@@ -400,6 +400,7 @@ a.back:hover { color:var(--accent); }
 .rail-month { position:absolute; right:54px; font-size:10px; color:var(--muted); white-space:nowrap;
               pointer-events:none; opacity:.75; transform-origin:right center;
               transition:transform .08s ease-out, opacity .08s ease-out; }  /* clear of ticks up to 42 px */
+.rail-month.crowded { visibility:hidden; }  /* would overlap a neighbour's label */
 .rail-tick.pending .rail-line { background:#e0a400; opacity:1; }
 .rail-tick.failed .rail-line { background:#d9534f; opacity:1; }
 .rail-tick.current .rail-line { background:var(--accent) !important; opacity:1 !important; min-width:30px; height:3px; }
@@ -731,11 +732,30 @@ if (list) {
     };
     // Magnify the ticks around a height on the screen (the pointer, or the period being read); returns the
     // nearest tick.
+    // Month labels never overlap: where two would, the one nearer the pointer stays (else the earlier one).
+    // Sizes come from the scale being set, not from the screen: a running transition would report a midway size.
+    const declutter = (grows = []) => {
+      const placed = [];
+      labels.map((l, i) => l && {l, i, g: grows[i] || 0}).filter(Boolean)
+        .sort((a, b) => b.g - a.g || a.i - b.i)
+        .forEach(({l, i, g}) => {
+          const r = ticks[i].getBoundingClientRect(), middle = r.top + r.height / 2;
+          const half = l.offsetHeight * (1 + 0.5 * g) / 2 + 1;
+          const clash = placed.some(p => middle - half < p.bottom && middle + half > p.top);
+          l.classList.toggle('crowded', clash);
+          if (!clash) placed.push({top: middle - half, bottom: middle + half});
+        });
+    };
+    declutter();
+    window.addEventListener('resize', () => declutter());
+    window.addEventListener('rail-redrawn', () => declutter());
     const magnify = y => {
       let nearest = null, best = Infinity;
+      const grows = [];
       ticks.forEach((t, i) => {
         const r = t.getBoundingClientRect(), d = Math.abs(y - (r.top + r.height / 2));
         const grow = Math.max(0, 1 - d / 90);  // like the Dock: the closer, the bigger
+        grows[i] = grow;
         lines[i].style.width = (12 + 30 * grow) + 'px';
         lines[i].style.opacity = 0.5 + 0.5 * grow;
         if (labels[i]) {  // like Time Machine: the dates near the pointer grow too
@@ -745,11 +765,13 @@ if (list) {
         }
         if (d < best) { best = d; nearest = t; }
       });
+      declutter(grows);
       return nearest;
     };
     const relax = () => {
       lines.forEach(l => { l.style.width = ''; l.style.opacity = ''; });
       labels.forEach(l => { if (l) { l.style.transform = ''; l.style.opacity = ''; l.style.color = ''; } });
+      declutter();
       tip.hidden = true;
     };
     let hovering = false, fade = null, scrolled = false;
