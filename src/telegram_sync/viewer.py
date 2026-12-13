@@ -316,10 +316,15 @@ if (list) {
     else if (mode === 'newest') window.scrollTo(0, document.documentElement.scrollHeight);
     else if (mode === 'after') list.scrollIntoView({block: 'start'});
   };
+  // Images and videos grow the page as they load; until the reader scrolls (or for 8 s), keep the opening
+  // position: the newest message at the bottom, the search hit, or the chosen day.
+  let pinned = true;
+  const unpin = () => { pinned = false; };
+  ['wheel', 'keydown', 'touchstart', 'pointerdown'].forEach(e => window.addEventListener(e, unpin, {once: true}));
+  setTimeout(unpin, 8000);
   settle();
-  let userScrolled = false;
-  ['wheel', 'keydown', 'touchstart'].forEach(e => window.addEventListener(e, () => userScrolled = true, {once: true}));
-  window.addEventListener('load', () => { if (!userScrolled) settle(); });
+  new ResizeObserver(() => { if (pinned) settle(); }).observe(list);
+  window.addEventListener('load', () => { if (pinned) settle(); });
 
   const MAX_CARDS = 300;  // cards kept in the page; the far end is unloaded and re-fetched when scrolled back to
   const cursorLink = (sentinel, key, id) => {
