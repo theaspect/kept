@@ -391,6 +391,7 @@ td .snippet { font-size:12px; color:var(--text); max-width:260px; overflow-wrap:
            background:color-mix(in srgb, var(--card-bg) 88%, var(--head-tint)); margin:-10px -12px 6px;
            padding:5px 12px; border-radius:12px 12px 0 0; }
 .msg-top > :last-child { margin-bottom:0; }
+.msg-top.stuck, .block .msg-top.stuck, .album .msg-top.stuck { border-radius:0; }
 .msg-top { cursor:pointer; } .msg-top a { cursor:pointer; }
 .block-handle { cursor:grab; }
 .album .msg-top { margin:-8px 0 6px; padding:4px 8px; border-radius:6px; }
@@ -686,6 +687,19 @@ if (list) {
   settle();
   new ResizeObserver(() => { if (pinned) settle(); }).observe(list);
   window.addEventListener('load', () => { if (pinned) settle(); });
+
+  // A header pinned under the chat title (its card's top scrolled away) loses its rounded top corners: the white
+  // card behind showed through them as little triangles (2026-12-14).
+  let stuckFrame = 0;
+  const markStuck = () => {
+    stuckFrame = 0;
+    list.querySelectorAll('.msg-top').forEach(band => {
+      const r = band.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > window.innerHeight) return band.classList.remove('stuck');
+      band.classList.toggle('stuck', r.top > band.parentElement.getBoundingClientRect().top + 1);
+    });
+  };
+  window.addEventListener('scroll', () => { if (!stuckFrame) stuckFrame = requestAnimationFrame(markStuck); });
 
   const MAX_CARDS = 300;  // cards kept in the page; the far end is unloaded and re-fetched when scrolled back to
   const cursorLink = (sentinel, key, id) => {
