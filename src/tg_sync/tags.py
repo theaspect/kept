@@ -40,64 +40,82 @@ def install(db: sqlite3.Connection) -> None:
 
 
 def _site_sql(site: str) -> str:
-    return f"SELECT message_id FROM latest_versions WHERE chat_id = ? AND link_site({LINK_TEXT}, '{site}')"
+    return "SELECT {cols} FROM latest_versions WHERE {chat} AND link_site(" + LINK_TEXT + f", '{site}')"
 
-# key: (section, label, SQL selecting message_id; every ? is the chat id)
+
+# key: (section, label, SQL template). {cols} becomes "message_id" (one chat) or "chat_id, message_id" (every chat);
+# {chat} becomes "chat_id = ?" or "1 = 1".
 FIXED: dict[str, tuple[str, str, str]] = {
     "video": ("Content", "🎬 video",
-              "SELECT message_id FROM latest_versions WHERE chat_id = ? AND content_type IN ('messageVideo', "
-              "'messageAnimation', 'messageVideoNote') UNION SELECT message_id FROM message_files WHERE chat_id = ? "
+              "SELECT {cols} FROM latest_versions WHERE {chat} AND content_type IN ('messageVideo', "
+              "'messageAnimation', 'messageVideoNote') UNION SELECT {cols} FROM message_files WHERE {chat} "
               "AND role LIKE '%video%'"),
     "photo": ("Content", "🖼 photo",
-              "SELECT message_id FROM latest_versions WHERE chat_id = ? AND content_type = 'messagePhoto' "
-              "UNION SELECT message_id FROM message_files WHERE chat_id = ? AND role LIKE '%photo%'"),
+              "SELECT {cols} FROM latest_versions WHERE {chat} AND content_type = 'messagePhoto' "
+              "UNION SELECT {cols} FROM message_files WHERE {chat} AND role LIKE '%photo%'"),
     "link": ("Links", "🔗 has link", _site_sql("any")),
     "preview": ("Links", "🪧 link preview",
-                "SELECT message_id FROM latest_versions WHERE chat_id = ? AND "
-                "json_extract(raw, '$.content.link_preview') IS NOT NULL UNION SELECT message_id FROM link_captures "
-                "WHERE chat_id = ? AND kind IN ('link_preview', 'mirror_preview') AND status = 'ok'"),
+                "SELECT {cols} FROM latest_versions WHERE {chat} AND "
+                "json_extract(raw, '$.content.link_preview') IS NOT NULL UNION SELECT {cols} FROM link_captures "
+                "WHERE {chat} AND kind IN ('link_preview', 'mirror_preview') AND status = 'ok'"),
     "iv": ("Links", "📖 Instant View",
-           "SELECT message_id FROM link_captures WHERE chat_id = ? AND kind = 'instant_view' AND status = 'ok'"),
+           "SELECT {cols} FROM link_captures WHERE {chat} AND kind = 'instant_view' AND status = 'ok'"),
     "twitter": ("Links", "🐦 Twitter / X", _site_sql("twitter")),
     "youtube": ("Links", "▶️ YouTube", _site_sql("youtube")),
     # Telegram had no preview (or mirror preview) for a link when asked, and has not had one since.
     "broken": ("Links", "⛓️‍💥 broken link",
-               "SELECT message_id FROM link_captures c WHERE chat_id = ? AND kind IN ('link_preview', "
+               "SELECT {cols} FROM link_captures c WHERE {chat} AND kind IN ('link_preview', "
                "'mirror_preview') AND status = 'unavailable' AND NOT EXISTS (SELECT 1 FROM link_captures o "
                "WHERE o.url = c.url AND o.kind = c.kind AND o.status = 'ok' AND o.id > c.id)"),
     "edited": ("State", "✏️ edited",
-               "SELECT message_id FROM message_versions WHERE chat_id = ? GROUP BY message_id HAVING count(*) > 1"),
+               "SELECT {cols} FROM message_versions WHERE {chat} GROUP BY chat_id, message_id HAVING count(*) > 1"),
     "deleted": ("State", "🗑 deleted in Telegram",
-                "SELECT message_id FROM message_events WHERE chat_id = ? AND event IN ('deleted', 'deleted_by_cleanup')"),
+                "SELECT {cols} FROM message_events WHERE {chat} AND event IN ('deleted', 'deleted_by_cleanup')"),
     "failed": ("State", "⚠ download failed",
-               "SELECT message_id FROM message_files WHERE chat_id = ? AND status = 'failed'"),
+               "SELECT {cols} FROM message_files WHERE {chat} AND status = 'failed'"),
     "pending": ("State", "⏳ pending download",
-                "SELECT message_id FROM message_files WHERE chat_id = ? AND status = 'pending'"),
+                "SELECT {cols} FROM message_files WHERE {chat} AND status = 'pending'"),
     "direct": ("Source", "✍️ written directly",
-               "SELECT message_id FROM latest_versions WHERE chat_id = ? AND json_extract(raw, '$.forward_info') IS NULL"),
+               "SELECT {cols} FROM latest_versions WHERE {chat} AND json_extract(raw, '$.forward_info') IS NULL"),
 }
 
 ORIGIN = "json_extract(raw, '$.forward_info.origin')"
 
 
-def tag_sql(key: str) -> tuple[str, int] | None:
-    """(SQL selecting message ids, how many chat-id parameters it takes), or None for an unknown tag."""
+def _template(key: str) -> str | None:
     if key in FIXED:
-        sql = FIXED[key][2]
-        return sql, sql.count("?")
+        return FIXED[key][2]
     kind, _, value = key.partition(":")
     if kind == "from" and value.lstrip("-").isdigit():
-        return (f"SELECT message_id FROM latest_versions WHERE chat_id = ? AND "
+        return (f"SELECT {{cols}} FROM latest_versions WHERE {{chat}} AND "
                 f"(json_extract(raw, '$.forward_info.origin.chat_id') = {int(value)} OR "
-                f"json_extract(raw, '$.forward_info.origin.sender_chat_id') = {int(value)})"), 1
+                f"json_extract(raw, '$.forward_info.origin.sender_chat_id') = {int(value)})")
     if kind == "from-user" and value.isdigit():
-        return (f"SELECT message_id FROM latest_versions WHERE chat_id = ? AND "
-                f"json_extract(raw, '$.forward_info.origin.sender_user_id') = {int(value)}"), 1
+        return (f"SELECT {{cols}} FROM latest_versions WHERE {{chat}} AND "
+                f"json_extract(raw, '$.forward_info.origin.sender_user_id') = {int(value)}")
     if kind == "from-name" and value:
-        safe = value.replace("'", "''")
-        return (f"SELECT message_id FROM latest_versions WHERE chat_id = ? AND "
-                f"json_extract(raw, '$.forward_info.origin.sender_name') = '{safe}'"), 1
+        safe = value.replace("'", "''").replace("{", "{{").replace("}", "}}")
+        return (f"SELECT {{cols}} FROM latest_versions WHERE {{chat}} AND "
+                f"json_extract(raw, '$.forward_info.origin.sender_name') = '{safe}'")
     return None
+
+
+def _fill(template: str, cols: str, chat: str) -> str:
+    return template.replace("{cols}", cols).replace("{chat}", chat).replace("{{", "{").replace("}}", "}")
+
+
+def tag_sql(key: str) -> tuple[str, int] | None:
+    """(SQL selecting the message ids of one chat, how many chat-id parameters it takes), or None if unknown."""
+    template = _template(key)
+    if template is None:
+        return None
+    return _fill(template, "message_id", "chat_id = ?"), template.count("{chat}")
+
+
+def every_chat_sql(key: str) -> str | None:
+    """SQL selecting (chat_id, message_id) of the tag's messages in every chat, without parameters."""
+    template = _template(key)
+    return _fill(template, "chat_id, message_id", "1 = 1") if template else None
 
 
 def filter_sql(keys: list[str], chat_id: int, column: str = "l.message_id") -> tuple[str, list[Any]]:

@@ -1,0 +1,139 @@
+"""Smart search (Q28): words and filters in one query, across every chat.
+
+    cats has:video site:twitter -is:deleted from:"News" in:"Saved Messages" after:2026-01-01
+
+- Words are searched in texts, captions and link previews (full text); the last word may be a prefix.
+- Filters: `has:video|photo|link|preview|iv`, `site:twitter|x|youtube|yt`,
+  `is:edited|deleted|failed|pending|broken|direct|forwarded`, `from:<name or id>` (a forward's origin, or
+  `from:direct`), `in:<chat name or id>`, `after:<date>`, `before:<date>`.
+- `-` in front of a word or a filter excludes it; quotes keep spaces. Everything must match.
+- An unknown `key:value` is searched as a word (so a URL like https://x.com still works).
+"""
+
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+from . import dates, tags
+
+TAG_TERMS: dict[tuple[str, str], str] = {
+    ("has", "video"): "video", ("has", "photo"): "photo", ("has", "link"): "link", ("has", "preview"): "preview",
+    ("has", "iv"): "iv", ("site", "twitter"): "twitter", ("site", "x"): "twitter", ("site", "youtube"): "youtube",
+    ("site", "yt"): "youtube", ("is", "edited"): "edited", ("is", "deleted"): "deleted", ("is", "failed"): "failed",
+    ("is", "pending"): "pending", ("is", "broken"): "broken", ("is", "direct"): "direct",
+}
+# The term the sidebar's tag stands for, shown in the search box.
+TERM_OF_TAG = {key: f"{kind}:{value}" for (kind, value), key in TAG_TERMS.items()
+               if (kind, value) not in (("site", "x"), ("site", "yt"))}
+
+TOKEN = re.compile(r'(-?)(?:([A-Za-z]+):)?(?:"([^"]*)"?|(\S+))')
+
+
+@dataclass
+class Query:
+    words: list[str] = field(default_factory=list)
+    not_words: list[str] = field(default_factory=list)
+    tags: list[tuple[str, bool]] = field(default_factory=list)       # (tag key, excluded)
+    sources: list[tuple[str, bool]] = field(default_factory=list)    # from: name or id
+    chats: list[tuple[str, bool]] = field(default_factory=list)      # in: name or id
+    after: str | None = None
+    before: str | None = None
+    problems: list[str] = field(default_factory=list)
+
+    @property
+    def filtered(self) -> bool:
+        return bool(self.tags or self.sources or self.chats or self.after or self.before or self.not_words)
+
+    @property
+    def empty(self) -> bool:
+        return not (self.words or self.filtered)
+
+
+def parse(text: str) -> Query:
+    q = Query()
+    for match in TOKEN.finditer(text or ""):
+        minus, key, quoted, bare = match.groups()
+        value = quoted if quoted is not None else (bare or "")
+        excluded = minus == "-"
+        kind = (key or "").lower()
+        if not kind:
+            if value:
+                (q.not_words if excluded else q.words).append(value)
+            continue
+        low = value.lower()
+        if kind == "is" and low == "forwarded":
+            q.tags.append(("direct", not excluded))
+        elif (kind, low) in TAG_TERMS:
+            q.tags.append((TAG_TERMS[(kind, low)], excluded))
+        elif kind == "from" and low == "direct":
+            q.tags.append(("direct", excluded))
+        elif kind == "from" and value:
+            q.sources.append((value, excluded))
+        elif kind == "in" and value:
+            q.chats.append((value, excluded))
+        elif kind in ("after", "before"):
+            if dates.valid(value):
+                setattr(q, kind, value)
+            else:
+                q.problems.append(f"{kind}:{value} is not a date (YYYY-MM-DD)")
+        elif kind in ("has", "site", "is"):
+            q.problems.append(f"unknown filter {kind}:{value}")
+        else:  # not a filter: a word that happens to contain a colon, like a URL
+            (q.not_words if excluded else q.words).append(f"{key}:{value}")
+    return q
+
+
+def fts(words: list[str], prefix_last: bool = True, joiner: str = " ") -> str:
+    """Words to a safe FTS5 query: each quoted; all must appear (or any, with joiner ' OR ')."""
+    quoted = [f'"{w.replace(chr(34), chr(34) * 2)}"' for w in words if w.strip()]
+    if quoted and prefix_last:
+        quoted[-1] += "*"
+    return joiner.join(quoted)
+
+
+def _named(column_sql: str, name: str) -> tuple[str, list[Any]]:
+    """A chat or user id column compared with an id, or with chats and people whose name contains the text."""
+    if name.lstrip("-").isdigit():
+        return f"{column_sql} = ?", [int(name)]
+    like = f"%{name}%"
+    return (f"({column_sql} IN (SELECT chat_id FROM chats WHERE title LIKE ?) OR {column_sql} IN (SELECT user_id "
+            f"FROM users WHERE trim(first_name || ' ' || last_name) LIKE ? OR username LIKE ?))"), [like, like, like]
+
+
+def conditions(q: Query) -> tuple[str, list[Any]]:
+    """SQL conditions on `m` (messages) for every filter of the query (not the words), and their parameters."""
+    sql, args = "", []
+    pair = "(m.chat_id, m.message_id)"
+    for key, excluded in q.tags:
+        sql += f" AND {pair} {'NOT ' if excluded else ''}IN ({tags.every_chat_sql(key)})"
+    for name, excluded in q.sources:
+        chat_cond, chat_args = _named(f"coalesce(json_extract(raw, '$.forward_info.origin.chat_id'), "
+                                      f"json_extract(raw, '$.forward_info.origin.sender_chat_id'))", name)
+        user_cond, user_args = _named("json_extract(raw, '$.forward_info.origin.sender_user_id')", name)
+        sql += (f" AND {pair} {'NOT ' if excluded else ''}IN (SELECT chat_id, message_id FROM latest_versions WHERE "
+                f"json_extract(raw, '$.forward_info') IS NOT NULL AND ({chat_cond} OR {user_cond} OR "
+                f"json_extract(raw, '$.forward_info.origin.sender_name') LIKE ?))")
+        args += [*chat_args, *user_args, f"%{name}%"]
+    for name, excluded in q.chats:
+        if name.lstrip("-").isdigit():
+            sql += f" AND m.chat_id {'!=' if excluded else '='} ?"
+            args.append(int(name))
+        else:
+            sql += f" AND m.chat_id {'NOT ' if excluded else ''}IN (SELECT chat_id FROM chats WHERE title LIKE ?)"
+            args.append(f"%{name}%")
+    if q.after:
+        sql += " AND m.date >= ?"
+        args.append(dates.day_start(q.after))
+    if q.before:
+        sql += " AND m.date < ?"
+        args.append(dates.day_start(q.before))
+    if q.not_words:
+        sql += " AND m.rowid NOT IN (SELECT rowid FROM message_search WHERE message_search MATCH ?)"
+        args.append(fts(q.not_words, prefix_last=False, joiner=" OR "))
+    return sql, args
+
+
+def quote(value: str) -> str:
+    """A value for the search box: quoted when it holds spaces (quotes inside are dropped)."""
+    value = value.replace('"', "")
+    return f'"{value}"' if re.search(r"\s", value) or not value else value

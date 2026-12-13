@@ -2,6 +2,11 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D025 Smart search: words and filters in one query, across every chat (2026-12-14)
+
+`cats has:video site:twitter -is:deleted from:"News" in:"Saved Messages" after:2026-01-01`: words go to FTS5 (the last one a prefix), filters are the sidebar's tags (`has:`, `site:`, `is:`), forward origins by name or id (`from:`), chats (`in:`) and days (`after:`, `before:`); `-` excludes; everything must match. Unknown `key:value` is a word (URLs keep working). Without words, results are the newest 200. The chat sidebar stays one tag at a time and shows its term in the search box.
+*Why:* the user: "make smart filters part of search, then we could make it more complicated, let the left sidebar clear the filter and work as radio" (Q28 "ok"). Tag queries became templates usable for one chat or all. Rejected: several sidebar tags at once (the list re-counted and jumped).
+
 ## D024 A file already in the archive is reused by its unique_id, not downloaded again (2026-12-14)
 
 Before a download, a stored file with the same `remote.unique_id` (Telegram's permanent id of a file, the same in every chat) is looked up; found, the pending file points at its sha256 and is counted as reused.

@@ -6,6 +6,7 @@ import tempfile
 import threading
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -133,6 +134,30 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("<mark>final</mark>", body)
         self.assertIn("1 result", body)
         self.assertIn("0 results", self.get("/search?q=draft")[2].decode())
+
+    def test_smart_search_filters_across_chats(self):
+        results = lambda q: self.get("/search?q=" + urllib.parse.quote(q))[2].decode()
+        video = results("has:video")
+        self.assertIn("1 result for", video)
+        self.assertIn("a clip", video)
+        self.assertIn("final about dogs", results("is:edited"))
+        self.assertIn("quoted", results("from:Ann"))                      # a person, by name
+        both = results("from:-1009")
+        self.assertIn("lost repost", both)
+        self.assertIn("repost", both)
+        self.assertIn("<mark>lost</mark> repost", results("from:-1009 -is:deleted lost"))
+        self.assertIn("0 results", results("from:-1009 -repost"))            # excluded word
+        self.assertIn("1 result for", results("cats"))
+        self.assertIn("0 results", results("cats -is:deleted"))              # message 1 is deleted in Telegram
+        self.assertIn("<mark>final</mark>", results('in:"Saved Messages" fin'))
+        self.assertIn("0 results", results("fin after:2030-01-01"))
+        self.assertIn("is not a date", results("fin before:soon"))
+        self.assertIn("1 result", results("https://x.com/a"))             # a URL is a phrase, not a filter
+        self.assertIn("Filters you can type", results(""))
+
+    def test_chat_tag_shows_as_a_search_term(self):
+        body = self.get("/chat/7?tags=video")[2].decode()
+        self.assertIn('value="in:&quot;Saved Messages&quot; has:video"', body)
 
     def test_media_streams_whole_and_by_range(self):
         status, headers, body = self.get(f"/media/{self.sha}")

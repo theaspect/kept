@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import archive, blocks, dates, files, media, origins, people, probe, render, tags
+from . import archive, blocks, dates, files, media, origins, people, probe, render, smart, tags
 from .render import esc
 
 PAGE_SIZE = 50
@@ -271,13 +271,27 @@ h1.chat-title { display:flex; align-items:center; gap:10px; }
   border-top:1px solid var(--line); }
 .block .msg { counter-increment:part; }
 .block .handle, .block .msg:hover > .handle, .block .handle:hover {
-  right:-25px; width:22px; height:26px; opacity:1; border-radius:0 7px 7px 0; background:var(--card);
+  right:-22px; width:22px; height:26px; opacity:1; border-radius:0 7px 7px 0; background:var(--card);
   border:1px solid var(--line); border-left:0; font-size:11px; color:var(--muted); display:flex; align-items:center;
   justify-content:center; }
 .block .handle:hover { background:var(--line); color:var(--text); }
 .block .handle::after { content:counter(part); }
+.part-cut { display:none; }
+.block .part-cut { display:block; position:absolute; top:40px; right:-22px; width:22px; height:22px; padding:0;
+                   border:0; border-radius:0 7px 7px 0; background:var(--card); color:var(--muted); font-size:12px;
+                   cursor:pointer; opacity:0; transition:opacity .12s; box-shadow:0 0 0 1px var(--line); }
+.block .msg:hover > .part-cut, .block .part-cut:focus-visible { opacity:1; }
+.block .part-cut:hover { color:#d9534f; background:var(--line); }
+.search-help { font-size:13px; margin:0 0 12px; } .search-help summary { cursor:pointer; color:var(--muted); }
+.search-help table { border-collapse:collapse; margin:6px 0; } .search-help td { padding:3px 10px 3px 0;
+  vertical-align:top; } .search-help code { background:var(--card); border-radius:4px; padding:0 4px; }
+.search-problem { color:#b03a36; font-size:13px; margin:0 0 8px; }
 .block.auto .handle { border-style:dashed; border-left:0; }
-.block-bar { position:absolute; top:-11px; right:10px; display:flex; gap:4px; align-items:center; z-index:2; }
+/* The bar sticks under the chat title while a long block scrolls by, like GitHub's file headers. Zero height: it
+   takes no room; its pill and scissors hang over the block's top edge. */
+.block-bar { position:sticky; top:calc(var(--header-height, 56px) + var(--chat-head-height, 0px) + 14px); height:0;
+             z-index:2; display:flex; justify-content:flex-end; align-items:flex-start; gap:4px; padding-right:10px; }
+.block-bar > * { transform:translateY(-11px); }
 .block-handle { font-size:11px; padding:1px 8px; border-radius:10px; background:var(--accent); color:#fff;
                 cursor:grab; user-select:none; }
 .block.auto .block-handle { background:var(--muted); }
@@ -827,6 +841,8 @@ if (list) {
       notify(`${n} message${n === 1 ? '' : 's'} selected`, actions);
     };
     list.addEventListener('click', e => {
+      const cut = e.target.closest('.part-cut');
+      if (cut) return post({action: 'detach', messages: [+cut.dataset.id]});
       const handle = e.target.closest('.handle');
       if (handle) {
         e.preventDefault();
@@ -1020,7 +1036,9 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
                else ' title="a file of this message is waiting to download"')
     at = f' data-pos="{pos}"' if pos is not None else ""  # a block member: the block's place, for the address bar
     grip = (f'<span class="handle" draggable="true" data-id="{message_id}" title="drag onto another message to join '
-            f'them, out of a block to detach; Shift+click selects a range, Ctrl+click one more"></span>') if handle else ""
+            f'them, out of a block to detach; Shift+click selects a range, Ctrl+click one more"></span>'
+            f'<button type="button" class="part-cut" data-id="{message_id}" title="cut this message out of the block">'
+            f'✂</button>') if handle else ""
     return (f'<div class="{classes}" id="m{message_id}" data-day="{day}"{tip}{at}>{grip}<div class="msg-head">{"".join(head)}</div>'
             f'{deletion_note(*gone) if gone else ""}'
             f'{render.forward_header(message, a.chat_title, a.user_name, a.origin_avatar, a.original)}{body}{notes}{render.stats_line(*state) if state else ''}</div>')
@@ -1498,6 +1516,18 @@ def _tag_label(a: Archive, tag: dict[str, Any]) -> str:
     return f"👤 {esc(value)}"
 
 
+def search_term(a: Archive, key: str) -> str:
+    """The smart-search term a sidebar tag stands for."""
+    if key in smart.TERM_OF_TAG:
+        return smart.TERM_OF_TAG[key]
+    kind, _, value = key.partition(":")
+    if kind == "from":
+        return f"from:{smart.quote(a.chat_title(int(value)) or value)}"
+    if kind == "from-user":
+        return f"from:{smart.quote(a.user_name(int(value)) or value)}"
+    return f"from:{smart.quote(value)}"
+
+
 def tag_sidebar(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any]) -> str:
     """Generated tags as quick filters, with counts within the current filter; click to add or remove one."""
     path = f"/chat/{chat_id}"
@@ -1572,30 +1602,66 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
             f'{tag_sidebar(a, chat_id, active, keep)}'
             f'{date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, "m.message_id")[0], tag_args)}'
             f'{top}<div id="messages" data-mode="{mode}">{cards(a, chat_id, rows, state, groups)}</div>{bottom}')
-    return page(title, body)
+    query = (f"in:{smart.quote(title)} " + " ".join(search_term(a, k) for k in active)) if active else ""
+    return page(title, body, query)
+
+
+SEARCH_HELP = """<details class="search-help"><summary>Filters you can type</summary><table>
+<tr><td><code>has:video</code> <code>has:photo</code> <code>has:link</code> <code>has:preview</code> <code>has:iv</code></td>
+<td>what the message holds (iv: an archived Instant View)</td></tr>
+<tr><td><code>site:twitter</code> <code>site:youtube</code></td><td>links to the site, any of its hosts and mirrors</td></tr>
+<tr><td><code>is:edited</code> <code>is:deleted</code> <code>is:failed</code> <code>is:pending</code> <code>is:broken</code>
+<code>is:direct</code> <code>is:forwarded</code></td><td>state: deleted in Telegram, a download failed or waits, a link
+Telegram has no preview for, written in the chat or forwarded</td></tr>
+<tr><td><code>from:"News"</code> <code>from:-1001234</code></td><td>forwarded from a chat or person (name or id)</td></tr>
+<tr><td><code>in:"Saved Messages"</code></td><td>only this chat</td></tr>
+<tr><td><code>after:2026-01-01</code> <code>before:2026-02-01</code></td><td>sent on or after, before a day</td></tr>
+<tr><td><code>-is:deleted</code> <code>-cats</code></td><td>a minus excludes a filter or a word</td></tr>
+</table><p class="muted">Words search texts, captions and link previews; the last word may be a prefix. Everything must
+match.</p></details>"""
 
 
 def search(a: Archive, params: dict[str, str]) -> bytes:
+    """Smart search (Q28): words and filters in one query, across every chat, newest first without words."""
     text = params.get("q", "")
-    match = fts_query(text)
-    if not match:
-        return page("Search", "<p class=muted>Type words to search.</p>", text)
-    date_sql, date_args, date_words = _date_filter(params)
+    q = smart.parse(text)
+    if q.empty:
+        return page("Search", f"<p class=muted>Type words, filters, or both.</p>{SEARCH_HELP}", text)
+    date_sql, date_args, date_words = _date_filter(params)  # ?from= and ?to= still work
+    cond, cond_args = smart.conditions(q)
     try:
-        rows = a.db.execute(
-            "SELECT s.chat_id, s.message_id, snippet(message_search, 0, char(1), char(2), '…', 18) AS snip, m.date "
-            f"FROM message_search s JOIN messages m ON m.rowid = s.rowid WHERE message_search MATCH ?{date_sql} "
-            "ORDER BY rank LIMIT 200", (match, *date_args)).fetchall()
+        if q.words:
+            rows = a.db.execute(
+                "SELECT m.chat_id, m.message_id, snippet(message_search, 0, char(1), char(2), '…', 18) AS snip, "
+                f"m.date FROM message_search s JOIN messages m ON m.rowid = s.rowid WHERE message_search MATCH ?"
+                f"{date_sql}{cond} ORDER BY rank LIMIT 200",
+                (smart.fts(q.words), *date_args, *cond_args)).fetchall()
+        else:
+            rows = a.db.execute(
+                "SELECT m.chat_id, m.message_id, m.date, (SELECT CASE WHEN v.text != '' THEN substr(v.text, 1, 240) "
+                "ELSE '[' || v.content_type || ']' END FROM message_versions v WHERE v.chat_id = m.chat_id AND "
+                "v.message_id = m.message_id ORDER BY v.version_no DESC LIMIT 1) AS snip "
+                f"FROM messages m WHERE 1 = 1{date_sql}{cond} ORDER BY m.date DESC LIMIT 200",
+                (*date_args, *cond_args)).fetchall()
     except sqlite3.OperationalError as e:
-        return page("Search", f"<p class=muted>Cannot search for that: {esc(e)}</p>", text)
+        return page("Search", f"<p class=muted>Cannot search for that: {esc(e)}</p>{SEARCH_HELP}", text)
+
+    def snippet(raw: str | None) -> str:
+        raw = raw or ""
+        if raw.startswith("[message") and raw.endswith("]"):  # no text: what kind of message it is
+            return f'<span class="muted">[{esc(raw[8:-1].lower())}]</span>'
+        return esc(raw).replace(chr(1), "<mark>").replace(chr(2), "</mark>")
+
     results = "".join(
         f'<div class="result"><div class="muted">{esc(a.chat_title(r["chat_id"]) or r["chat_id"])} · '
         f'<a href="/chat/{r["chat_id"]}?before={r["message_id"] + 1}#m{r["message_id"]}">'
-        f'{esc(render.when(r["date"]))}</a></div><div class="snippet">'
-        f'{esc(r["snip"]).replace(chr(1), "<mark>").replace(chr(2), "</mark>")}</div></div>' for r in rows)
-    heading = f'{len(rows)} result{"s" if len(rows) != 1 else ""} for “{esc(text)}”'
-    body = (f'<h1>{heading}{" · " + esc(date_words) if date_words else ""}</h1>'
-            f'{filter_form("/search", params, with_limit=False)}{results}')
+        f'{esc(render.when(r["date"]))}</a></div><div class="snippet">{snippet(r["snip"])}</div></div>' for r in rows)
+    count = f"{len(rows)}+" if len(rows) == 200 else str(len(rows))
+    heading = f'{count} result{"s" if len(rows) != 1 else ""} for “{esc(text)}”'
+    problems = "".join(f'<p class="search-problem">⚠ {esc(p)}</p>' for p in q.problems)
+    body = (f'<h1>{heading}{" · " + esc(date_words) if date_words else ""}</h1>{problems}{SEARCH_HELP}'
+            f'{"<p class=muted>The first 200, newest first.</p>" if len(rows) == 200 and not q.words else ""}'
+            f'{results}')
     return page(f"Search: {text}", body, text)
 
 
