@@ -483,9 +483,9 @@ class ViewerTest(unittest.TestCase):
     def test_tag_sidebar_and_filters(self):
         body = self.get("/chat/7")[2].decode()
         self.assertIn('id="tags"', body)
-        self.assertIn("🎬 video", body)
-        self.assertIn("✏️ edited", body)
-        self.assertIn("✍️ written directly", body)
+        self.assertIn('<span class="tag-icon">🎬</span><span class="tag-text">video</span>', body)  # icons in a column
+        self.assertIn('<span class="tag-icon">✏️</span><span class="tag-text">edited</span>', body)
+        self.assertIn('<span class="tag-icon">✍️</span><span class="tag-text">written directly</span>', body)
         video = self.get("/chat/7?tags=video")[2].decode()
         self.assertIn("a clip", video)
         self.assertNotIn("final about dogs", video)

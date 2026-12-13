@@ -544,7 +544,9 @@ a.zoom { cursor:zoom-in; }
 a.tag { display:flex; justify-content:space-between; align-items:center; gap:6px; padding:3px 6px; border-radius:6px;
         color:var(--text); text-decoration:none; }
 a.tag:hover { background:var(--line); } a.tag.on { background:var(--accent); color:var(--on-accent); }
-.tag-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:flex; align-items:center; gap:4px; }
+.tag-name { overflow:hidden; white-space:nowrap; display:flex; align-items:center; gap:6px; min-width:0; }
+.tag-icon { flex:0 0 18px; width:18px; display:inline-flex; justify-content:center; align-items:center; }
+.tag-text { overflow:hidden; text-overflow:ellipsis; }
 .tag-count { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; } a.tag.on .tag-count { color:var(--on-accent); }
 .tag-clear { display:block; margin:0 6px 8px; font-size:12px; }
 .active-filter { font-size:12px; color:var(--muted); margin-top:2px; }
@@ -2192,14 +2194,19 @@ def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], kee
 
 
 def _tag_label(a: Archive, tag: dict[str, Any]) -> str:
+    """An icon in a fixed-width box, then the name: emoji differ in width, and the names should line up."""
+    icon = lambda inner: f'<span class="tag-icon">{inner}</span>'
     if tag["label"]:
-        return esc(tag["label"])
+        first, _, rest = tag["label"].partition(" ")
+        if rest and not first[:1].isalnum() and not first.startswith("#"):  # "🎬 video": the emoji is the icon
+            return f'{icon(esc(first))}<span class="tag-text">{esc(rest)}</span>'
+        return f'{icon("")}<span class="tag-text">{esc(tag["label"])}</span>'
     kind, value = tag["who"]
     if kind == "chat":
-        return f'{a.avatar(int(value), 16)} {esc(a.chat_title(int(value)) or f"chat {value}")}'
+        return f'{icon(a.avatar(int(value), 16))}<span class="tag-text">{esc(a.chat_title(int(value)) or f"chat {value}")}</span>'
     if kind == "user":
-        return f'{a.user_avatar(int(value), 16)} {esc(a.user_name(int(value)) or f"user {value}")}'
-    return f"👤 {esc(value)}"
+        return f'{icon(a.user_avatar(int(value), 16))}<span class="tag-text">{esc(a.user_name(int(value)) or f"user {value}")}</span>'
+    return f'{icon("👤")}<span class="tag-text">{esc(value)}</span>'
 
 
 def search_term(a: Archive, key: str) -> str:
