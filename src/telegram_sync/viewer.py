@@ -38,6 +38,7 @@ class Archive:
     def __init__(self, path: Path):
         self.db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
         self.db.row_factory = sqlite3.Row
+        tags.install(self.db)
         self._titles: dict[int, str] | None = None
 
     def close(self) -> None:

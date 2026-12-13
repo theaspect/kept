@@ -1,5 +1,7 @@
 """Generated tags over the viewer's test archive: membership and the filtered timeline."""
 
+import json
+import sqlite3
 import sys
 import unittest
 from pathlib import Path
@@ -19,6 +21,49 @@ class ParseTest(unittest.TestCase):
         sql, args = tags.filter_sql(["video", "deleted"], 7)
         self.assertEqual(sql.count(" AND l.message_id IN ("), 2)
         self.assertEqual(args, [7, 7, 7])
+
+
+def links_message(message_id: int, text: str, preview_url: str | None = None) -> tuple[int, int, str]:
+    content = {"@type": "messageText", "text": {"@type": "formattedText", "text": text, "entities": []}}
+    if preview_url:
+        content["link_preview"] = {"url": preview_url}
+    return 7, message_id, json.dumps({"content": content})
+
+
+class LinkTagsTest(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        tags.install(self.db)
+        self.db.execute("CREATE TABLE latest_versions (chat_id, message_id, raw)")
+        self.db.executemany("INSERT INTO latest_versions VALUES (?, ?, ?)", [
+            links_message(1, "see https://x.com/a/status/1"),
+            links_message(2, "mirror fixupx.com/a/status/1 and mobile.twitter.com/b"),
+            links_message(3, "https://www.youtube.com/watch?v=abc"),
+            links_message(4, "short youtu.be/abc, shorts: https://m.youtube.com/shorts/xyz"),
+            links_message(5, "no link, just netflix.com-ish words and x.community"),
+            links_message(6, "photo", preview_url="https://music.youtube.com/watch?v=q"),
+            links_message(7, "https://example.org/page"),
+        ])
+
+    def ids(self, key: str) -> list[int]:
+        sql, n = tags.tag_sql(key)
+        return sorted(r[0] for r in self.db.execute(sql, [7] * n))
+
+    def test_sites_by_any_of_their_hosts(self):
+        self.assertEqual(self.ids("twitter"), [1, 2])
+        self.assertEqual(self.ids("youtube"), [3, 4, 6])
+
+    def test_has_link(self):
+        self.assertEqual(self.ids("link"), [1, 3, 4, 6, 7])  # bare hosts without an entity are not links
+
+    def test_broken_link_until_a_later_capture_succeeds(self):
+        self.db.execute("CREATE TABLE link_captures (id INTEGER PRIMARY KEY, chat_id, message_id, url, kind, status)")
+        self.db.executemany("INSERT INTO link_captures (chat_id, message_id, url, kind, status) VALUES (7, ?, ?, ?, ?)",
+                            [(7, "https://example.org/page", "link_preview", "unavailable"),
+                             (1, "https://fixupx.com/a/status/1", "mirror_preview", "unavailable"),
+                             (1, "https://fixupx.com/a/status/1", "mirror_preview", "ok"),
+                             (3, "https://www.youtube.com/watch?v=abc", "instant_view", "unavailable")])
+        self.assertEqual(self.ids("broken"), [7])
 
 
 if __name__ == "__main__":
