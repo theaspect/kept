@@ -4,6 +4,8 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q32 | 2026-12-14 | "Lower the log level": (a) a quieter file log by default (INFO: commands, your actions, progress, errors; TDLib traffic only when asked), or (b) more detail? | open | D014 |
+| — | 2026-12-14 | "Trying to carve out, nothing happened", "it happened but after a delay"; "log user actions" | A sync started before the lock fix held the archive locked; restart it. Viewer actions logged at INFO | viewer |
 | — | 2026-12-14 | "Sometimes I have x.com/123 then fixupx.com/123, join those too" (with a screenshot of two fxtwitter copies); "three messages already and the relevant is only the first one, the rest could be collapsed" | Added to Q29 (same post across mirror hosts) and Q31 (older copies collapsed) | Q29, Q31 |
 | — | 2026-12-14 | "For a grouped message, a convenient way to cut out a middle message"; "when you scroll a grouped message, the header should stay, like GitHub does" | ✂ under each part's tab; the block bar is sticky | D023 |
 | Q31 | 2026-12-14 | Collapse (any message: one line, click to expand) vs hide (in a group: gone, "1 hidden" brings it back); in a duplicate group the newest copy open and older ones collapsed by default; remembered in the overlay, undoable, still searchable. Hide single messages too? | open | — |

@@ -6,6 +6,7 @@ each request opens its own read-only connection, so a sync can write at the same
 
 import hmac
 import json
+import logging
 import mimetypes
 import re
 import secrets
@@ -19,6 +20,8 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from . import archive, blocks, dates, files, media, origins, people, probe, render, smart, tags
 from .render import esc
+
+log = logging.getLogger(__name__)
 
 PAGE_SIZE = 50
 # Telegram's seven name colours (accent_color_id 0-6), for avatars without a photo
@@ -1754,6 +1757,20 @@ def instant_view(a: Archive, capture_id: int) -> bytes:
     return page("Instant View", head + f'<article class="iv">{render.page_blocks(blocks, media_url)}</article>')
 
 
+def _describe_change(request: Any) -> str:
+    """A block change for the log: 'join #12, #13 onto #40 (after) in chat -100…' (message numbers as in Telegram)."""
+    if not isinstance(request, dict):
+        return "a malformed request"
+    number = lambda m: f"#{int(m) >> 20}" if str(m).lstrip("-").isdigit() else repr(m)
+    words = [str(request.get("action"))]
+    if request.get("messages"):
+        words.append(", ".join(number(m) for m in request["messages"][:20]) + (" …" if len(request["messages"]) > 20 else ""))
+    if request.get("target") is not None:
+        words.append(f"onto {number(request['target'])} ({request.get('place', 'after')})")
+    words.append(f"in chat {request.get('chat_id')}")
+    return " ".join(words)
+
+
 class Handler(BaseHTTPRequestHandler):
     archive_path: Path
     write_wait_ms = 15000  # how long a change waits for a sync's write to finish
@@ -1805,15 +1822,19 @@ class Handler(BaseHTTPRequestHandler):
             db.commit()
         except (ValueError, KeyError, TypeError) as e:
             db.rollback()
+            log.warning("viewer: block change refused: %s: %s", _describe_change(request), e)
             return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
         except sqlite3.OperationalError as e:  # "database is locked": a sync held it longer than we waited
             db.rollback()
             if "locked" not in str(e) and "busy" not in str(e):
                 raise
+            log.warning("viewer: block change waited %d ms for a sync's write and gave up: %s", self.write_wait_ms,
+                        _describe_change(request))
             return self.send_json(json.dumps({"error": "the archive is busy (a sync is writing): try again in a "
                                                        "moment"}).encode("utf-8"), 503)
         finally:
             db.close()
+        log.info("viewer: %s -> %s", _describe_change(request), result.get("message"))
         self.send_json(json.dumps(result).encode("utf-8"))
 
     def _get(self) -> None:
@@ -1844,6 +1865,7 @@ class Handler(BaseHTTPRequestHandler):
                 ids = [int(x) for x in params.get("ids", "").split(",") if x.isdigit()][:1000]
                 return self.send_json(json.dumps(a.downloads(chat_id, ids)).encode("utf-8"))
             if url.path == "/search":
+                log.info("viewer: search %r", params.get("q", ""))
                 return self.send_page(search(a, params))
             if m := re.fullmatch(r"/chat/(-?\d+)", url.path):
                 return self.send_page(chat(a, int(m.group(1)), params))

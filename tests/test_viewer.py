@@ -358,6 +358,15 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(caught.exception.code, 403)
         self.assertEqual(self.post({"action": "join", "chat_id": 7, "messages": [3], "target": 999})[0], 400)
 
+    def test_block_changes_and_searches_are_logged(self):
+        with self.assertLogs("tg_sync.viewer", "INFO") as logged:
+            self.post({"action": "join", "chat_id": 7, "messages": [3], "target": 10})
+            self.post({"action": "undo", "chat_id": 7})
+            self.get("/search?q=cats")
+        self.assertIn("viewer: join #0 onto #0 (after) in chat 7 -> joined 1 message", logged.output[0])
+        self.assertIn("undo in chat 7 -> undone", logged.output[1])
+        self.assertIn("viewer: search 'cats'", logged.output[2])
+
     def test_a_change_while_the_archive_is_locked_says_busy(self):
         self.server.RequestHandlerClass.write_wait_ms = 100
         holder = archive.connect()
