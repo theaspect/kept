@@ -201,6 +201,18 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE forward_origins ADD COLUMN state TEXT NOT NULL DEFAULT '{}';
     """,
+    # 14: derived: technical facts read from each stored file's header (probe.py)
+    """
+    CREATE TABLE media_info (
+        sha256      TEXT PRIMARY KEY REFERENCES media (sha256),
+        format      TEXT NOT NULL,
+        codec       TEXT NOT NULL,
+        width       INTEGER NOT NULL,
+        height      INTEGER NOT NULL,
+        seconds     REAL NOT NULL,
+        probed_at   TEXT NOT NULL
+    );
+    """,
 ]
 
 

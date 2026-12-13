@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import archive, dates, files, media, origins, people, render
+from . import archive, dates, files, media, origins, people, probe, render
 from .render import esc
 
 PAGE_SIZE = 50
@@ -159,6 +159,17 @@ class Archive:
             found.setdefault(row["message_id"], []).append(row)
         return found
 
+    def media_caption(self, url: str) -> str:
+        """'H.264 · 720×1280 · 2:10 · 11.8 MB' for a /media/<sha256> URL."""
+        sha = url.rsplit("/", 1)[-1]
+        row = self.db.execute("SELECT m.size, i.format, i.codec, i.width, i.height, i.seconds FROM media m "
+                              "LEFT JOIN media_info i USING (sha256) WHERE m.sha256 = ?", (sha,)).fetchone()
+        if row is None:
+            return ""
+        info = probe.Info(row["format"] or "", row["codec"] or "", row["width"] or 0, row["height"] or 0,
+                          row["seconds"] or 0.0) if row["format"] is not None else None
+        return probe.caption(info, row["size"])
+
     def deleted(self, chat_id: int, message_ids: list[int]) -> dict[int, tuple[str, str]]:
         """message id -> (event, when), for deleted messages among these. Our own cleanup wins over a deletion seen
         from Telegram: it explains it."""
@@ -212,7 +223,8 @@ h1.chat-title { display:flex; align-items:center; gap:10px; }
 .gone-icon { color:#d9534f; font-size:12px; white-space:nowrap; }
 a.forward-link { color:inherit; text-decoration:none; } a.forward-link:hover { text-decoration:underline; }
 a.tg-link { font-size:12px; color:var(--muted); text-decoration:none; } a.tg-link:hover { color:var(--accent); }
-.stats { font-size:12px; color:var(--muted); margin-top:6px; } .orig-stats { font-size:12px; color:var(--muted); }
+.stats { font-size:12px; color:var(--muted); margin-top:6px; }
+.media-meta { font-size:11px; color:var(--muted); margin:-2px 0 6px; font-variant-numeric:tabular-nums; } .orig-stats { font-size:12px; color:var(--muted); }
 .stats-table { border-collapse:collapse; font-size:13px; }
 .stats-table td, .stats-table th { border-bottom:1px solid var(--line); padding:3px 10px; text-align:left; }
 .msg-head { display:flex; gap:10px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-bottom:4px; }
@@ -809,6 +821,7 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         params = {k: v[-1] for k, v in parse_qs(url.query).items()}
         a = Archive(self.archive_path)
+        token = render.MEDIA_CAPTION.set(a.media_caption)
         try:
             if url.path == "/":
                 return self.send_page(home(a))
@@ -827,6 +840,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_media(a, m.group(1))
             self.send_page(page("Not found", "<p class=muted>Not found.</p>"), 404)
         finally:
+            render.MEDIA_CAPTION.reset(token)
             a.close()
 
     def send_media(self, a: Archive, sha256: str) -> None:
@@ -872,7 +886,11 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def serve(port: int = 8765, open_browser: bool = True) -> None:
-    archive.connect().close()  # create and migrate before serving read-only
+    db = archive.connect()  # create and migrate before serving read-only
+    probed = media.probe_missing(db)  # facts for files stored before probing existed (headers only)
+    db.close()
+    if probed:
+        print(f"Read the headers of {probed} media files.")
     handler = type("ArchiveHandler", (Handler,), {"archive_path": archive.path()})
     server = ThreadingHTTPServer(("127.0.0.1", port), handler)
     url = f"http://127.0.0.1:{server.server_address[1]}/"

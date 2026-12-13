@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import config
+from . import config, probe
 from .settings import MediaSettings
 
 CHUNK = 1 << 20
@@ -68,6 +68,7 @@ def store(db: sqlite3.Connection, source: Path, rules: MediaSettings, mime: str 
     if not is_external(size, extension, mime, rules):
         db.execute("INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) "
                    "VALUES (?, ?, ?, ?, 'inline', ?, ?)", (sha256, size, mime, extension, source.read_bytes(), now))
+        probe_stored(db, sha256)
         return Stored(sha256, size, "inline")
 
     target = external_path(sha256, extension)
@@ -75,6 +76,7 @@ def store(db: sqlite3.Connection, source: Path, rules: MediaSettings, mime: str 
         _write_external(target, source=source)
     db.execute("INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) "
                "VALUES (?, ?, ?, ?, 'file', NULL, ?)", (sha256, size, mime, extension, now))
+    probe_stored(db, sha256)
     return Stored(sha256, size, "file")
 
 
@@ -183,6 +185,35 @@ def select(db: sqlite3.Connection, extensions: list[str] | None = None, min_size
         query += " AND size <= ?"
         params.append(max_size)
     return [r[0] for r in db.execute(query, params)]
+
+
+def probe_stored(db: sqlite3.Connection, sha256: str) -> probe.Info | None:
+    """Read the stored file's header and remember its facts in media_info. None if it is gone."""
+    row = db.execute("SELECT size, extension, storage, data FROM media WHERE sha256 = ?", (sha256,)).fetchone()
+    if row is None:
+        return None
+    if row["storage"] == "inline":
+        import io
+        info = probe.probe_file(io.BytesIO(row["data"]), row["size"])
+    else:
+        path = external_path(sha256, row["extension"])
+        if not path.exists():
+            return None
+        with path.open("rb") as f:
+            info = probe.probe_file(f, row["size"])
+    db.execute("INSERT OR REPLACE INTO media_info (sha256, format, codec, width, height, seconds, probed_at) "
+               "VALUES (?, ?, ?, ?, ?, ?, ?)", (sha256, info.format, info.codec, info.width, info.height,
+                                               info.seconds, datetime.now(timezone.utc).isoformat(timespec="seconds")))
+    return info
+
+
+def probe_missing(db: sqlite3.Connection) -> int:
+    """Probe every stored item without facts yet (files stored before probing existed). Returns how many."""
+    missing = [r[0] for r in db.execute("SELECT sha256 FROM media WHERE sha256 NOT IN (SELECT sha256 FROM media_info)")]
+    for sha256 in missing:
+        probe_stored(db, sha256)
+    db.commit()
+    return len(missing)
 
 
 def verify(db: sqlite3.Connection, sha256: str) -> bool:

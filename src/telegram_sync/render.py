@@ -4,6 +4,7 @@ Formatted text: entity offsets and lengths are in UTF-16 code units (checked aga
 text is sliced as UTF-16. Entities nest; an improperly overlapping one is closed and reopened around the other.
 """
 
+import contextvars
 import html
 import json
 import re
@@ -129,6 +130,15 @@ def when(unix: int) -> str:
 
 MAX_MEDIA_HEIGHT = 520  # px; the same cap as .media in the viewer's CSS
 
+# Set per request by the viewer: media URL -> "H.264 · 720×1280 · 2:10 · 11.8 MB" (or "").
+MEDIA_CAPTION: contextvars.ContextVar[Callable[[str], str]] = contextvars.ContextVar("media_caption",
+                                                                                    default=lambda url: "")
+
+
+def _meta(url: str) -> str:
+    text = MEDIA_CAPTION.get()(url)
+    return f'<div class="media-meta">{esc(text)}</div>' if text else ""
+
 
 def _size(width: int | None, height: int | None) -> str:
     """Size from Telegram's dimensions: the exact aspect ratio, and a width that keeps the height within
@@ -146,7 +156,7 @@ def _image(url: str | None, alt: str = "", cls: str = "media", width: int | None
     if not url:
         return f'<div class="missing">{esc(alt or "image")} not downloaded</div>'
     return (f'<a href="{esc(url)}" target="_blank"><img class="{cls}" src="{esc(url)}" alt="{esc(alt)}"'
-            f'{_size(width, height)} loading="lazy"></a>')
+            f'{_size(width, height)} loading="lazy"></a>{_meta(url) if cls == "media" else ""}')
 
 
 def _video(url: str | None, loop: bool = False, cls: str = "media", width: int | None = None,
@@ -154,7 +164,7 @@ def _video(url: str | None, loop: bool = False, cls: str = "media", width: int |
     if not url:
         return '<div class="missing">video not downloaded</div>'
     extra = " autoplay muted loop playsinline" if loop else " controls preload=\"metadata\""
-    return f'<video class="{cls}" src="{esc(url)}"{_size(width, height)}{extra}></video>'
+    return f'<video class="{cls}" src="{esc(url)}"{_size(width, height)}{extra}></video>{_meta(url)}'
 
 
 def _largest_size(photo: dict[str, Any] | None) -> tuple[int | None, int | None]:
