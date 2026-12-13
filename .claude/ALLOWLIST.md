@@ -55,6 +55,8 @@ to 12-10); the next is `arseny30` with 545. Same single-person shape as Telethon
 No package registry, so no download counts.
 - OSV: none for `v1.8.71` or the 1.8.70 commit (ecosystem GIT and by commit); no TDLib entry at all.
 - Pulls in: OpenSSL, zlib (linked), gperf (build time only).
+- **Built with one local patch** (D020): `patches/tdlib-photo-preview-keeps-video.patch`, our own code; re-check it
+  at every TDLib update.
 
 ## vcpkg registry
 

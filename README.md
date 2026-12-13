@@ -49,7 +49,7 @@ curl -L -o third_party/vcpkg/vcpkg.exe https://github.com/microsoft/vcpkg-tool/r
 touch third_party/vcpkg/vcpkg.disable-metrics
 
 # 3. Build (takes a while the first time: OpenSSL, then TDLib)
-scripts\build-tdlib.cmd        # -> build\bin\tdjson.dll and its DLLs
+scripts\build-tdlib.cmd        # -> build\bin\tdjson.dll and its DLLs (applies patches\tdlib-*.patch first)
 scripts\build-hello-key.cmd    # -> build\bin\hello_key.dll (Windows Hello, C++/WinRT)
 ```
 

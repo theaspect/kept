@@ -2,6 +2,18 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D020 A local TDLib patch: "photo" previews keep their video (2026-12-14)
+
+`patches/tdlib-photo-preview-keeps-video.patch`, applied by `scripts/build-tdlib.cmd` (once; skipped when already
+applied). In `WebPagesManager::get_link_preview_type`, a preview of type `"photo"` that carries a video (or an
+animation) becomes `linkPreviewTypeVideo` with the photo as its cover (or `linkPreviewTypeAnimation`) instead of
+`linkPreviewTypePhoto` with the video dropped.
+*Why:* x.com posts with video arrive as `"photo"` previews carrying the video; Telegram Desktop plays it, TDLib
+logged "Receive wrong document for https://x.com/…" (19 times in `logs/tdlib.log`) and returned only the photo, so
+the archive never saw the video. The user chose the patch first ("let's try 1 first, then I consider pushing an
+issue" upstream). Cost: re-check the patch at each TDLib update; drop it if upstream fixes this.
+After the rebuild, the next sync records such messages as a new version (the preview "filled in" with the video).
+
 ## D019 Deletions noticed by sync; forwarded originals checked; archive and Telegram links (2026-12-14)
 
 - **Deletion detection:** after a complete read of a date range (no `--skip`/`--limit`), archived messages in it

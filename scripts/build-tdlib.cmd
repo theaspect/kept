@@ -18,6 +18,14 @@ set "VCPKG_ROOT=%ROOT%\third_party\vcpkg"
 echo === vcpkg: gperf, openssl, zlib
 "%VCPKG%" install gperf:x64-windows openssl:x64-windows zlib:x64-windows --classic --disable-metrics || exit /b 1
 
+echo === TDLib: our patches (patches\tdlib-*.patch), each applied once
+for %%P in ("%ROOT%\patches\tdlib-*.patch") do (
+  git -C third_party\td apply --reverse --check "%%~fP" >nul 2>&1 && (echo already applied: %%~nxP) || (
+    git -C third_party\td apply "%%~fP" || (echo patch failed: %%~nxP & exit /b 1)
+    echo applied: %%~nxP
+  )
+)
+
 echo === TDLib: configure
 cmake -S third_party\td -B build\td -G Ninja ^
   -DCMAKE_BUILD_TYPE=Release ^
