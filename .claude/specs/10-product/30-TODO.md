@@ -56,9 +56,11 @@ Refuse by default; DPAPI-only (`CryptProtectData`) behind an explicit opt-in fla
 `parallel_downloads` exists (default 1, the user's choice) but only 1 is implemented. More needs asynchronous
 `downloadFile` (`synchronous = false`) followed through `updateFile`, with the speed cap shared across files.
 
-## External video downloads
+## External video downloads and a yt-dlp preview tab
 
 YouTube and similar links need a downloader such as yt-dlp: a new dependency, needs a trust analysis first.
+The user (2026-12-14): "later we could add a yt-dlp preview generated": its result would be one more tab on the
+preview card, next to Telegram, Telegram now and the mirrors.
 
 ## Summaries and vector search (PLAN phase 9)
 

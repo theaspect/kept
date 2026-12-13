@@ -212,7 +212,25 @@ def link_preview(preview: dict[str, Any] | None, media_url: MediaUrl, iv_href: s
     return f'<div class="link-preview" data-type="{esc(kind.get("@type", ""))}">{inner}</div>'
 
 
-def content(message: dict[str, Any], media_url: MediaUrl, iv_href: str | None = None) -> str:
+def tabs(items: list[tuple[str, str]], active: int = 0, cls: str = "", titles: list[str] | None = None) -> str:
+    """A tab bar over panels: [(label, html)]. A single item is shown plainly, without a bar."""
+    if len(items) == 1:
+        return items[0][1]
+    active = max(0, min(active, len(items) - 1))
+    buttons, panels = [], []
+    for i, (label, body) in enumerate(items):
+        on = " active" if i == active else ""
+        title = f' title="{esc(titles[i])}"' if titles and titles[i] else ""
+        buttons.append(f'<button type="button" class="tab-button{on}"{title}>{esc(label)}</button>')
+        panels.append(f'<div class="tab-panel{on}">{body}</div>')
+    return f'<div class="tabs {cls}"><div class="tab-bar">{"".join(buttons)}</div>{"".join(panels)}</div>'
+
+
+Variant = tuple[str, str, str]  # (tab label, html, tooltip)
+
+
+def content(message: dict[str, Any], media_url: MediaUrl, iv_href: str | None = None,
+            variants: list[Variant] | None = None) -> str:
     """The body of a message."""
     c = message.get("content") or {}
     kind = c.get("@type", "")
@@ -221,6 +239,10 @@ def content(message: dict[str, Any], media_url: MediaUrl, iv_href: str | None = 
     if kind == "messageText":
         text = f'<div class="text">{formatted(c.get("text"))}</div>'
         preview = link_preview(c.get("link_preview"), media_url, iv_href)
+        if variants:  # other renderings of the link as tabs on the same card
+            items = ([("Telegram", preview, "the preview as the message was sent")] if preview else []) + variants
+            preview = tabs([(label, body) for label, body, _ in items], cls="preview-tabs",
+                           titles=[tip for _, _, tip in items])
         above = (c.get("link_preview_options") or {}).get("show_above_text") or \
             (c.get("link_preview") or {}).get("show_above_text")
         return preview + text if above else text + preview

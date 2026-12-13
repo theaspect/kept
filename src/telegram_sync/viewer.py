@@ -111,6 +111,20 @@ class Archive:
             found.setdefault(row["message_id"], []).append(row)
         return found
 
+    def histories(self, chat_id: int, message_ids: list[int]) -> dict[int, list[sqlite3.Row]]:
+        """Every version of those messages that have more than one, oldest first."""
+        if not message_ids:
+            return {}
+        marks = ",".join("?" * len(message_ids))
+        rows = self.db.execute(
+            f"SELECT * FROM message_versions WHERE chat_id = ? AND message_id IN ({marks}) AND message_id IN "
+            f"(SELECT message_id FROM message_versions WHERE chat_id = ? GROUP BY message_id HAVING count(*) > 1) "
+            f"ORDER BY message_id, version_no", (chat_id, *message_ids, chat_id))
+        found: dict[int, list[sqlite3.Row]] = {}
+        for row in rows:
+            found.setdefault(row["message_id"], []).append(row)
+        return found
+
     def deleted(self, chat_id: int, message_ids: list[int]) -> set[int]:
         if not message_ids:
             return set()
@@ -199,6 +213,13 @@ mark { background:var(--mark); color:inherit; }
 .result { background:var(--card); border-radius:10px; padding:10px 12px; margin:8px 0; }
 .result .snippet { white-space:pre-wrap; }
 .capture { margin-top:8px; } .capture-label { font-size:12px; color:var(--muted); }
+.tab-bar { display:flex; flex-wrap:wrap; gap:4px; margin:8px 0 0; }
+.tab-button { border:1px solid var(--line); background:var(--bg); color:var(--muted); border-radius:6px 6px 0 0;
+              padding:2px 10px; font:inherit; font-size:12px; cursor:pointer; }
+.tab-button.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+.tab-panel { display:none; } .tab-panel.active { display:block; }
+.preview-tabs > .tab-panel > .link-preview { margin-top:0; }
+.version-tabs > .tab-bar { margin-top:0; }
 .capture.gone { font-size:12px; color:#d9534f; margin-top:6px; }
 a.lp-iv { display:inline-block; margin-top:4px; font-size:13px; }
 article.iv { background:var(--card); border-radius:12px; padding:8px 20px 20px; margin-top:12px; line-height:1.6; }
@@ -209,7 +230,17 @@ blockquote.pull { font-size:18px; font-style:italic; }
 """
 
 SCRIPT = """document.addEventListener('click', e => {
-  if (e.target.classList.contains('spoiler')) e.target.classList.add('shown'); });
+  if (e.target.classList.contains('spoiler')) e.target.classList.add('shown');
+  const button = e.target.closest('.tab-button');
+  if (button) {  // show the panel at the clicked button's position, in this tab group only
+    const group = button.closest('.tabs');
+    const buttons = [...group.querySelector(':scope > .tab-bar').children];
+    const panels = [...group.querySelectorAll(':scope > .tab-panel')];
+    const index = buttons.indexOf(button);
+    buttons.forEach((b, i) => b.classList.toggle('active', i === index));
+    panels.forEach((p, i) => p.classList.toggle('active', i === index));
+    group.querySelectorAll('video').forEach(v => { if (!v.closest('.tab-panel.active')) v.pause(); });
+  } });
 
 // Chat pages: read top-down, newest at the bottom. Opens at the newest message, at a #m... message from search,
 // or at the top of a day chosen on the rail. Pages load while scrolling near either end.
@@ -290,48 +321,59 @@ def page(title: str, body: str, query: str = "") -> bytes:
 <main>{body}</main><script>{SCRIPT}</script></body></html>""".encode("utf-8")
 
 
-def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url) -> tuple[str | None, str]:
-    """(link to the archived Instant View of the message's own preview, HTML for the other captures)."""
+def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row],
+                  media_url) -> tuple[str | None, list[render.Variant], str]:
+    """(link to the archived Instant View of the message's own preview, preview variants for tabs, notes)."""
     own = (message.get("content") or {}).get("link_preview") or {}
     iv_by_url = {c["url"]: f"/iv/{c['id']}" for c in caps if c["kind"] == "instant_view" and c["status"] == "ok"}
-    extras = []
+    variants: list[render.Variant] = []
+    notes = []
     for c in caps:
         day = esc(c["captured_at"][:10])
         ok, gone = c["status"] == "ok", c["status"] == "unavailable"
         if c["kind"] == "mirror_preview" and ok:
             preview = render.raw_json(c["raw"])
             card = render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))
-            name = esc(c["detail"] or urlsplit(c["url"]).hostname or "")  # rule name; older captures: the host
-            extras.append(f'<div class="capture"><div class="capture-label">{name} mirror · captured {day}</div>'
-                          f'{card}</div>')
+            name = c["detail"] or urlsplit(c["url"]).hostname or "mirror"  # rule name; older captures: the host
+            variants.append((name, card, f"{c['url']} · captured {c['captured_at'][:10]}"))
         elif c["kind"] == "mirror_preview" and gone:
-            extras.append(f'<div class="capture gone">⚠ Mirror {esc(c["url"])} unavailable when checked on {day}</div>')
+            notes.append(f'<div class="capture gone">⚠ Mirror {esc(c["url"])} unavailable when checked on {day}</div>')
         elif c["kind"] == "link_preview" and own and ok:
             preview = render.raw_json(c["raw"])
             own_files = {f.unique_id for f in files.files_in(own)}
             if any(f.unique_id not in own_files for f in files.files_in(preview)):  # only when it brings new media
                 card = render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))
-                extras.append(f'<div class="capture"><div class="capture-label">Telegram\'s preview now · captured '
-                              f'{day}</div>{card}</div>')
+                variants.append(("Telegram now", card, f"Telegram's preview as of {c['captured_at'][:10]}"))
         elif c["kind"] == "link_preview" and not own and ok:
             preview = render.raw_json(c["raw"])
             card = render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))
-            extras.append(f'<div class="capture"><div class="capture-label">Preview built later · {day}</div>'
-                          f'{card}</div>')
+            variants.append(("Built later", card, f"preview built on {c['captured_at'][:10]}"))
         elif c["kind"] == "link_preview" and not own and gone:
-            extras.append(f'<div class="capture gone">⚠ No preview: the link was unavailable when checked on '
+            notes.append(f'<div class="capture gone">⚠ No preview: the link was unavailable when checked on '
                           f'{day}</div>')
         elif c["kind"] == "instant_view" and gone and own.get("url") == c["url"]:
-            extras.append(f'<div class="capture gone">⚠ Instant View unavailable when checked on {day}</div>')
-    return iv_by_url.get(own.get("url", "")), "".join(extras)
+            notes.append(f'<div class="capture gone">⚠ Instant View unavailable when checked on {day}</div>')
+    return iv_by_url.get(own.get("url", "")), variants, "".join(notes)
 
 
 def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str], deleted: set[int],
-                 caps: list[sqlite3.Row] | None = None) -> str:
+                 caps: list[sqlite3.Row] | None = None, history: list[sqlite3.Row] | None = None) -> str:
+    """One message. With `history` (all its versions), the body becomes version tabs, the newest selected."""
     message = render.raw_json(row["raw"])
     message_id = row["message_id"]
     media_url = lambda unique_id: urls.get((message_id, unique_id))
-    iv_href, extras = capture_parts(message, caps or [], media_url)
+    iv_href, variants, notes = capture_parts(message, caps or [], media_url)
+    if history and len(history) > 1:
+        items, tips = [], []
+        for i, v in enumerate(history):
+            this, before = render.raw_json(v["raw"]), render.raw_json(history[i - 1]["raw"]) if i else None
+            kind = "first seen" if before is None else (
+                "edited" if this.get("edit_date") != before.get("edit_date") else "filled in by Telegram")
+            items.append((f"v{v['version_no']}", render.content(this, media_url, iv_href, variants)))
+            tips.append(f"captured {v['captured_at'][:16].replace('T', ' ')} · {kind}")
+        body = render.tabs(items, active=len(items) - 1, cls="version-tabs", titles=tips)
+    else:
+        body = render.content(message, media_url, iv_href, variants)
     head = [f'<a href="/message/{row["chat_id"]}/{message_id}">{esc(render.when(message.get("date", 0)))}</a>']
     if message.get("edit_date"):
         head.append(f'<span>edited {esc(render.when(message["edit_date"]))}</span>')
@@ -342,13 +384,14 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     classes = "msg deleted" if message_id in deleted else "msg"
     day = render.when(message.get("date", 0))[:10]
     return (f'<div class="{classes}" id="m{message_id}" data-day="{day}"><div class="msg-head">{"".join(head)}</div>'
-            f'{render.forward_header(message, a.chat_title, a.user_name, a.origin_avatar)}{render.content(message, media_url, iv_href)}{extras}</div>')
+            f'{render.forward_header(message, a.chat_title, a.user_name, a.origin_avatar)}{body}{notes}</div>')
 
 
 def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row]) -> str:
     """Messages in order, consecutive album members grouped."""
     ids = [r["message_id"] for r in rows]
     urls, deleted, caps = a.media_urls(chat_id, ids), a.deleted(chat_id, ids), a.captures(chat_id, ids)
+    histories = a.histories(chat_id, ids)
     out, album, album_id = [], [], 0
     for row in rows:
         # TDLib's JSON carries 64-bit numbers as strings: "0" means no album (and is truthy as a string)
@@ -356,7 +399,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row]) -> str:
         if album and (not current or current != album_id):
             out.append(f'<div class="album">{"".join(album)}</div>' if len(album) > 1 else album[0])
             album = []
-        card = message_card(a, row, urls, deleted, caps.get(row["message_id"]))
+        card = message_card(a, row, urls, deleted, caps.get(row["message_id"]), histories.get(row["message_id"]))
         if current:
             album.append(card)
             album_id = current

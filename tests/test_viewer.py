@@ -94,7 +94,8 @@ class ViewerTest(unittest.TestCase):
     def test_chat_shows_newest_versions_deleted_mark_and_video(self):
         body = self.get("/chat/7")[2].decode()
         self.assertIn("final about dogs", body)
-        self.assertNotIn("draft about dogs", body)
+        self.assertIn('<div class="tab-panel active"><div class="text">final about dogs', body)  # shown
+        self.assertIn('<div class="tab-panel"><div class="text">draft about dogs', body)        # in the v1 tab
         self.assertIn("2 versions", body)
         self.assertIn("deleted in Telegram", body)
         self.assertIn(f'src="/media/{self.sha}"', body)
@@ -155,10 +156,20 @@ class ViewerTest(unittest.TestCase):
 
     def test_captures_show_mirror_instant_view_link_and_unavailable_mark(self):
         body = self.get("/chat/7")[2].decode()
-        self.assertIn("fixupx.com mirror · captured 2026-12-14", body)  # no rule name stored: the host
+        self.assertIn('class="tabs preview-tabs"', body)
+        self.assertIn('>Telegram</button>', body)
+        self.assertIn('>fixupx.com</button>', body)       # no rule name stored: the host
         self.assertIn("Mirror title", body)
         self.assertIn(f'href="/iv/{self.iv_id}"', body)
         self.assertIn("No preview: the link was unavailable when checked on 2026-12-14", body)
+
+    def test_versions_are_tabs_with_the_newest_selected(self):
+        body = self.get("/chat/7")[2].decode()
+        self.assertIn('class="tabs version-tabs"', body)
+        self.assertIn('>v1</button>', body)
+        self.assertIn('class="tab-button active" title="captured', body)
+        start = body.index('class="tabs version-tabs"')
+        self.assertLess(body.index("draft about dogs", start), body.index("final about dogs", start))  # v1 then v2
 
     def test_instant_view_page(self):
         body = self.get(f"/iv/{self.iv_id}")[2].decode()
