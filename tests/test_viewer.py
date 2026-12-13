@@ -164,7 +164,8 @@ class ViewerTest(unittest.TestCase):
     def test_date_rail_lists_days_oldest_first(self):
         body = self.get("/chat/7")[2].decode()
         self.assertIn('id="rail"', body)
-        self.assertIn('class="rail-day"', body)
+        self.assertIn('class="rail-tick month-start"', body)
+        self.assertIn('class="rail-now"', body)
         self.assertIn('href="/chat/7?after=0"', body)  # the first day starts at message 1
 
     def test_dates_are_optional_filters(self):

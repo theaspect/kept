@@ -227,18 +227,22 @@ a.tg-link { font-size:12px; color:var(--muted); text-decoration:none; } a.tg-lin
 .album .msg + .msg { border-top:1px solid var(--line); }
 img.media, video.media { height:auto; }
 .sentinel { text-align:center; padding:8px; color:var(--muted); font-size:13px; }
-#rail { position:fixed; right:0; top:60px; bottom:0; width:92px; overflow-y:auto; padding:8px 6px 24px;
-        border-left:1px solid var(--line); background:var(--card); font-size:11px; z-index:4; }
-.rail-month { margin-bottom:8px; }
-.rail-label { font-weight:600; color:var(--muted); margin:2px 0; }
-.rail-month.current .rail-label { color:var(--accent); }
-.rail-days { display:flex; flex-wrap:wrap; gap:2px; }
-.rail-day { display:inline-block; min-width:20px; padding:1px 2px; text-align:center; border-radius:4px;
-            color:var(--text); text-decoration:none; background:var(--bg); }
-.rail-day:hover { background:var(--line); }
-.rail-day.current { background:var(--accent); color:#fff; }
-@media (max-width: 960px) { #rail { width:72px; } main { margin-right:72px; } }
-@media (min-width: 961px) { main { padding-right:100px; } }
+#rail { position:fixed; right:0; top:64px; bottom:10px; width:64px; z-index:4; display:flex; flex-direction:column;
+        justify-content:space-between; align-items:flex-end; padding:6px 8px 4px 0; }
+.rail-tick { position:relative; flex:1 1 0; min-height:3px; max-height:26px; width:100%; display:flex;
+             align-items:center; justify-content:flex-end; text-decoration:none; }
+.rail-line { display:block; height:2px; width:12px; border-radius:1px; background:var(--muted); opacity:.5;
+             transition:width .08s ease-out, opacity .08s ease-out, background-color .08s; }
+.rail-tick.month-start .rail-line { width:20px; opacity:.75; }
+.rail-month { position:absolute; right:26px; font-size:10px; color:var(--muted); white-space:nowrap;
+              pointer-events:none; }
+.rail-tick.current .rail-line { background:var(--accent); opacity:1; width:30px; }
+.rail-now { font-size:11px; font-weight:600; color:var(--muted); text-decoration:none; padding-top:4px; }
+.rail-now:hover { color:var(--accent); }
+#rail-tip { position:fixed; right:74px; transform:translateY(-50%); z-index:6; pointer-events:none;
+            background:rgba(20,24,30,.88); color:#fff; font-size:12px; padding:3px 9px; border-radius:6px;
+            white-space:nowrap; box-shadow:0 2px 8px rgba(0,0,0,.25); }
+main { padding-right:80px; }
 .link-preview { border-left:3px solid var(--accent); padding:4px 10px; margin-top:8px; border-radius:4px;
                 background:rgba(42,106,216,.06); }
 .lp-site { font-weight:600; color:var(--accent); font-size:13px; } .lp-title { font-weight:600; display:block; }
@@ -308,6 +312,32 @@ if (list) {
   ['wheel', 'keydown', 'touchstart'].forEach(e => window.addEventListener(e, () => userScrolled = true, {once: true}));
   window.addEventListener('load', () => { if (!userScrolled) settle(); });
 
+  const MAX_CARDS = 300;  // cards kept in the page; the far end is unloaded and re-fetched when scrolled back to
+  const cursorLink = (sentinel, key, id) => {
+    const url = new URL(sentinel.dataset.href || location.href, location.origin);
+    url.searchParams.delete('before'); url.searchParams.delete('after'); url.searchParams.delete('skip');
+    url.searchParams.set(key, id);
+    return url.pathname + url.search;
+  };
+  const trim = keptOlder => {
+    const items = [...list.children];
+    if (items.length <= MAX_CARDS) return;
+    const extra = items.slice(...(keptOlder ? [MAX_CARDS] : [0, items.length - MAX_CARDS]));
+    const ids = el => [...(el.id ? [el] : []), ...el.querySelectorAll('[id^="m"]')].map(x => +x.id.slice(1)).filter(n => n);
+    if (keptOlder) {  // dropped the newest: the bottom loads again after the last kept message
+      extra.forEach(el => el.remove());
+      const last = Math.max(...ids(list.lastElementChild));
+      const s = document.getElementById('newer-sentinel');
+      s.dataset.href = cursorLink(s, 'after', last); s.textContent = 'scroll down for newer messages';
+    } else {  // dropped the oldest: keep the view still, the top loads again before the first kept message
+      const before = document.documentElement.scrollHeight;
+      extra.forEach(el => el.remove());
+      window.scrollBy(0, document.documentElement.scrollHeight - before);
+      const first = Math.min(...ids(list.firstElementChild));
+      const s = document.getElementById('older-sentinel');
+      s.dataset.href = cursorLink(s, 'before', first); s.textContent = 'scroll up for older messages';
+    }
+  };
   const loading = new Set();
   const load = async (sentinel, older) => {
     const link = sentinel.dataset.href;
@@ -323,6 +353,7 @@ if (list) {
     } else {
       list.append(...items);
     }
+    trim(older);
     const next = doc.getElementById(sentinel.id);
     sentinel.dataset.href = next ? next.dataset.href : '';
     sentinel.textContent = sentinel.dataset.href
@@ -338,22 +369,42 @@ if (list) {
   watch('older-sentinel', true);
   watch('newer-sentinel', false);
 
-  // Rail: highlight the day being read and keep it in view.
+  // Timeline rail (Time Machine style): ticks grow near the pointer, a label floats beside them, and the period
+  // being read is highlighted.
   const rail = document.getElementById('rail');
-  if (rail) {
+  const tip = document.getElementById('rail-tip');
+  if (rail && tip) {
+    const ticks = [...rail.querySelectorAll('.rail-tick')];
+    const lines = ticks.map(t => t.querySelector('.rail-line'));
+    const showTip = (tick, text) => {
+      const r = tick.getBoundingClientRect();
+      tip.textContent = text || tick.dataset.label;
+      tip.style.top = (r.top + r.height / 2) + 'px';
+      tip.hidden = false;
+    };
+    rail.addEventListener('mousemove', e => {
+      let nearest = null, best = Infinity;
+      ticks.forEach((t, i) => {
+        const r = t.getBoundingClientRect(), d = Math.abs(e.clientY - (r.top + r.height / 2));
+        const grow = Math.max(0, 1 - d / 90);  // like the Dock: the closer, the bigger
+        lines[i].style.width = (12 + 30 * grow) + 'px';
+        lines[i].style.opacity = 0.5 + 0.5 * grow;
+        if (d < best) { best = d; nearest = t; }
+      });
+      if (nearest) showTip(nearest);
+    });
+    rail.addEventListener('mouseleave', () => {
+      lines.forEach(l => { l.style.width = ''; l.style.opacity = ''; });
+      tip.hidden = true;
+    });
     let ticking = false;
     const mark = () => {
       ticking = false;
       const probe = window.innerHeight / 3;
       const card = [...list.querySelectorAll('[data-day]')].find(c => c.getBoundingClientRect().bottom > probe);
       if (!card) return;
-      rail.querySelectorAll('.current').forEach(e => e.classList.remove('current'));
-      const tick = rail.querySelector(`.rail-day[data-day="${card.dataset.day}"]`);
-      if (!tick) return;
-      tick.classList.add('current');
-      tick.closest('.rail-month').classList.add('current');
-      const r = tick.getBoundingClientRect(), box = rail.getBoundingClientRect();
-      if (r.top < box.top || r.bottom > box.bottom) tick.scrollIntoView({block: 'center'});
+      const day = card.dataset.day;
+      ticks.forEach(t => t.classList.toggle('current', t.dataset.start <= day && day <= t.dataset.end));
     };
     window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(mark); } });
     mark();
@@ -515,27 +566,51 @@ def filter_form(path: str, params: dict[str, str], with_limit: bool) -> str:
             f'<button>Apply</button> <a href="{esc(_link(path, {"q": params.get("q")}))}">clear</a></form>')
 
 
+RAIL_MAX_TICKS = 120  # more periods than this are merged: days into weeks, then weeks into months
+
+
 def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], keep: dict[str, Any]) -> str:
-    """Time-Machine-style rail: months, oldest at the top, newest at the bottom; a tick per day with messages.
-    A day opens the chat at its first message, reading downward."""
+    """Time-Machine-style timeline on the right edge: a tick per day with messages, oldest at the top, "Now" at the
+    bottom; days merge into weeks, then months, when there are too many. A tick opens the chat at its first message,
+    reading downward."""
     days = a.db.execute(f"SELECT date(m.date, 'unixepoch', 'localtime') AS day, count(*) AS n, "
                         f"min(m.message_id) AS first FROM messages m WHERE m.chat_id = ?{date_sql} "
                         f"GROUP BY day ORDER BY day", [chat_id, *date_args]).fetchall()
     if not days:
         return ""
-    path, out, month = f"/chat/{chat_id}", [], None
-    for d in days:
-        if d["day"][:7] != month:
-            if month is not None:
-                out.append("</div></div>")
-            month = d["day"][:7]
-            out.append(f'<div class="rail-month" data-month="{month}"><div class="rail-label">{month}</div>'
-                       f'<div class="rail-days">')
-        href = _link(path, {**keep, "after": d["first"] - 1})
-        out.append(f'<a class="rail-day" data-day="{d["day"]}" href="{esc(href)}" '
-                   f'title="{d["day"]} · {d["n"]} message{"s" if d["n"] != 1 else ""}">{d["day"][8:]}</a>')
-    out.append("</div></div>")
-    return f'<nav id="rail" aria-label="Jump to a date">{"".join(out)}</nav>'
+    import datetime as _dt
+
+    def week_of(day: str) -> str:
+        d = _dt.date.fromisoformat(day)
+        return (d - _dt.timedelta(days=d.weekday())).isoformat()  # Monday
+
+    periods = [(d["day"], d["day"], d["n"], d["first"]) for d in days]  # (start, end, count, first message id)
+    for key in (week_of, lambda day: day[:7] + "-01"):
+        if len(periods) <= RAIL_MAX_TICKS:
+            break
+        merged: dict[str, list] = {}
+        for begin, finish, n, first in periods:
+            k = key(begin)
+            if k in merged:
+                merged[k][1], merged[k][2], merged[k][3] = finish, merged[k][2] + n, min(merged[k][3], first)
+            else:
+                merged[k] = [begin, finish, n, first]
+        periods = [tuple(v) for v in merged.values()]
+
+    path, ticks, month = f"/chat/{chat_id}", [], None
+    for begin, finish, n, first in periods:
+        new_month = begin[:7] != month
+        month = begin[:7]
+        when = begin if begin == finish else f"{begin} – {finish}"
+        label = f"{when} · {n} message{'s' if n != 1 else ''}"
+        month_label = f'<span class="rail-month">{_dt.date.fromisoformat(begin).strftime("%b %Y")}</span>' \
+            if new_month else ""
+        href = _link(path, {**keep, "after": first - 1})
+        ticks.append(f'<a class="rail-tick{" month-start" if new_month else ""}" href="{esc(href)}" '
+                     f'data-start="{begin}" data-end="{finish}" data-label="{esc(label)}" aria-label="{esc(label)}">'
+                     f'{month_label}<span class="rail-line"></span></a>')
+    now = f'<a class="rail-now" href="{esc(_link(path, keep))}" title="the newest messages">Now</a>'
+    return f'<nav id="rail" aria-label="Timeline">{"".join(ticks)}{now}</nav><div id="rail-tip" hidden></div>'
 
 
 def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
