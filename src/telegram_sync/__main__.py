@@ -9,7 +9,7 @@
     keys             replace the stored API keys (window; one fingerprint)
     whoami           open the session (fingerprint) and print the account's name
     chats [TEXT]     list your chats (id, kind, title, lists and folders); TEXT filters by title or folder.
-                     Reads the local cache (output/chats.json, no fingerprint); --refresh asks Telegram again
+                     Reads the local cache (output/archive.sqlite, no fingerprint); --refresh asks Telegram again
 """
 
 import sys

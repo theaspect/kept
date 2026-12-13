@@ -1,15 +1,14 @@
 """Listing and naming chats: `chats` prints them; `resolve` turns `saved`, an id, `@username` or a title into an id.
 
-The list is cached in output/chats.json, so listing needs no session (and no fingerprint) until `--refresh`.
+The list is cached in the archive's `chats` table, so listing needs no session (and no fingerprint) until `--refresh`.
 """
 
 import json
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any
 
-from . import config
+from . import archive
 from .tdjson import TdClient, TdError
 
 MAIN = {"@type": "chatListMain"}
@@ -22,6 +21,7 @@ class ChatInfo:
     kind: str
     title: str
     lists: list[str] = field(default_factory=list)  # "main", "archive", folder names
+    raw: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)  # TDLib's chat object
 
 
 def _load_list(td: TdClient, chat_list: dict[str, Any], limit: int = 1000) -> list[int]:
@@ -67,7 +67,7 @@ def list_chats(td: TdClient) -> list[ChatInfo]:
             if chat_id not in infos:
                 chat = td.request({"@type": "getChat", "chat_id": chat_id})
                 title = "Saved Messages" if _kind(chat, my_id) == "saved" else chat["title"]
-                infos[chat_id] = ChatInfo(chat_id, _kind(chat, my_id), title)
+                infos[chat_id] = ChatInfo(chat_id, _kind(chat, my_id), title, raw=chat)
             infos[chat_id].lists.append(list_name)
 
     add(_load_list(td, MAIN), "main")
@@ -79,23 +79,36 @@ def list_chats(td: TdClient) -> list[ChatInfo]:
     return sorted(infos.values(), key=lambda c: (c.kind != "saved", c.title.lower()))
 
 
-def cache_path() -> Path:
-    return config.OUTPUT_DIR / "chats.json"
-
-
 def save_cache(rows: list[ChatInfo]) -> None:
-    config.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    payload = {"fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-               "chats": [asdict(c) for c in rows]}
-    cache_path().write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+    """Replace the cached chat list with `rows`."""
+    fetched_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    db = archive.connect()
+    try:
+        with db:
+            db.execute("DELETE FROM chats")
+            db.executemany(
+                "INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, ?, ?, ?, ?, ?)",
+                [(c.id, c.kind, c.title, json.dumps(c.lists, ensure_ascii=False),
+                  json.dumps(c.raw, ensure_ascii=False), fetched_at) for c in rows])
+            db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('chats_fetched_at', ?)", (fetched_at,))
+    finally:
+        db.close()
 
 
 def load_cache() -> tuple[list[ChatInfo], str] | None:
-    """(chats, fetched_at in UTC ISO format), or None if there is no cache yet."""
-    if not cache_path().exists():
+    """(chats, fetched_at in UTC ISO format), or None if the list was never fetched."""
+    if not archive.exists():
         return None
-    payload = json.loads(cache_path().read_text(encoding="utf-8"))
-    return [ChatInfo(**c) for c in payload["chats"]], payload["fetched_at"]
+    db = archive.connect()
+    try:
+        fetched = db.execute("SELECT value FROM meta WHERE key = 'chats_fetched_at'").fetchone()
+        if fetched is None:
+            return None
+        rows = [ChatInfo(r["chat_id"], r["kind"], r["title"], json.loads(r["lists"]), json.loads(r["raw"]))
+                for r in db.execute("SELECT * FROM chats ORDER BY kind != 'saved', lower(title)")]
+        return rows, fetched["value"]
+    finally:
+        db.close()
 
 
 def resolve(td: TdClient, spec: str) -> int:
