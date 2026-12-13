@@ -75,6 +75,14 @@ class ViewerTest(unittest.TestCase):
         db.executemany("INSERT INTO forward_origins (chat_id, message_id, origin_chat_id, origin_message_id, status, "
                        "link, checked_at) VALUES (7, ?, -1009, ?, ?, ?, '2026-12-14T00:00:00+00:00')",
                        [(8, 5 << 20, "exists", "https://t.me/c/9/5"), (9, 6 << 20, "deleted", "")])
+        popular = message(10, "popular post", 1767295000)
+        popular["interaction_info"] = {"view_count": 900, "forward_count": 0, "reactions": {"reactions": []}}
+        versions.record(db, popular, "history")
+        popular["interaction_info"] = {"view_count": 15600, "forward_count": 4, "reactions": {"reactions": [
+            {"type": {"@type": "reactionTypeEmoji", "emoji": "👍"}, "total_count": 7}]}}
+        versions.record(db, popular, "update")   # a second snapshot: the numbers grew
+        db.execute("UPDATE forward_origins SET state = ? WHERE status = 'exists'",
+                   (json.dumps({"interaction_info": {"view_count": 12345}}),))
         versions.record_deletion(db, 7, [1])
         db.commit()
         db.close()
@@ -98,7 +106,7 @@ class ViewerTest(unittest.TestCase):
     def test_home_lists_the_chat_with_an_avatar(self):
         body = self.get("/")[2].decode()
         self.assertIn("Saved Messages", body)
-        self.assertIn("8 messages", body)
+        self.assertIn("9 messages", body)
         self.assertIn('class="avatar"', body)
         self.assertIn("🔖", body)  # Saved Messages without a photo
 
@@ -136,9 +144,9 @@ class ViewerTest(unittest.TestCase):
 
     def test_newest_page_links_to_older_by_cursor(self):
         body = self.get("/chat/7?limit=1")[2].decode()
-        self.assertIn("lost repost", body)
+        self.assertIn("popular post", body)
         self.assertNotIn("a clip", body)
-        self.assertIn('data-href="/chat/7?limit=1&amp;before=9"', body)   # older page
+        self.assertIn('data-href="/chat/7?limit=1&amp;before=10"', body)   # older page
         self.assertIn('id="newer-sentinel" class="sentinel" data-href=""', body)  # already the newest
         self.assertIn('data-mode="newest"', body)
 
@@ -150,8 +158,8 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("after=2", body)  # newer page continues after message 2
 
     def test_skip_still_works(self):
-        self.assertIn("a clip", self.get("/chat/7?skip=5&limit=1")[2].decode())
-        self.assertIn("final about dogs", self.get("/chat/7?skip=6&limit=1")[2].decode())
+        self.assertIn("a clip", self.get("/chat/7?skip=6&limit=1")[2].decode())
+        self.assertIn("final about dogs", self.get("/chat/7?skip=7&limit=1")[2].decode())
 
     def test_date_rail_lists_days_oldest_first(self):
         body = self.get("/chat/7")[2].decode()
@@ -161,8 +169,8 @@ class ViewerTest(unittest.TestCase):
 
     def test_dates_are_optional_filters(self):
         self.assertIn("0 messages", self.get("/chat/7?from=2030-01-01")[2].decode())
-        self.assertIn("8 messages", self.get("/chat/7?to=2030-01-01")[2].decode())
-        self.assertIn("8 messages", self.get("/chat/7?from=not-a-date")[2].decode())  # ignored
+        self.assertIn("9 messages", self.get("/chat/7?to=2030-01-01")[2].decode())
+        self.assertIn("9 messages", self.get("/chat/7?from=not-a-date")[2].decode())  # ignored
         self.assertIn("0 results", self.get("/search?q=fin&from=2030-01-01")[2].decode())
 
     def test_captures_show_mirror_instant_view_link_and_unavailable_mark(self):
@@ -211,6 +219,18 @@ class ViewerTest(unittest.TestCase):
         from telegram_sync import viewer as v
         self.assertIn("📦 Removed from Telegram by archive cleanup on 2026-12-14", v.deletion_note(
             "deleted_by_cleanup", "2026-12-14T10:00:00+00:00"))
+
+    def test_cards_show_the_latest_numbers(self):
+        body = self.get("/chat/7")[2].decode()
+        self.assertIn('<div class="stats" title="as of', body)
+        self.assertIn("👁 15.6K · ↪ 4 · 👍 7", body)
+        self.assertIn("original: 👁 12.3K", body)     # the forwarded original's views
+
+    def test_history_page_shows_numbers_over_time(self):
+        body = self.get("/message/7/10")[2].decode()
+        self.assertIn("Views, forwards and reactions over time", body)
+        self.assertIn("<td>900</td>", body)
+        self.assertIn("<td>15600</td>", body)
 
     def test_unknown_paths_are_404(self):
         with self.assertRaises(urllib.error.HTTPError) as caught:

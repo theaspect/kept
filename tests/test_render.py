@@ -81,6 +81,21 @@ class ContentTest(unittest.TestCase):
         self.assertIn("not downloaded", render.content(message, lambda _: None))
 
 
+class StatsTest(unittest.TestCase):
+    def test_compact_numbers(self):
+        self.assertEqual([render.compact(n) for n in (0, 999, 1000, 1234, 15600, 123456, 1_250_000)],
+                         ["0", "999", "1K", "1.2K", "15.6K", "123K", "1.2M"])
+
+    def test_stats_parts(self):
+        state = {"interaction_info": {"view_count": 1234, "forward_count": 3, "reply_info": {"reply_count": 2},
+                                      "reactions": {"reactions": [
+                                          {"type": {"@type": "reactionTypeEmoji", "emoji": "👍"}, "total_count": 5},
+                                          {"type": {"@type": "reactionTypePaid"}, "total_count": 1}]}}}
+        self.assertEqual(render.stats_parts(state), ["👁 1.2K", "↪ 3", "💬 2", "👍 5", "⭐ 1"])
+        self.assertEqual(render.stats_parts({"interaction_info": None}), [])
+        self.assertEqual(render.stats_line({}), "")
+
+
 class SearchQueryTest(unittest.TestCase):
     def test_words_are_quoted_and_last_is_a_prefix(self):
         self.assertEqual(fts_query('cat "dog'), '"cat" "dog"*')

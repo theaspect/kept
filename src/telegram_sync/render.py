@@ -287,6 +287,47 @@ def content(message: dict[str, Any], media_url: MediaUrl, iv_href: str | None = 
     return body + caption_html
 
 
+def compact(n: int | None) -> str:
+    """1234 -> 1.2K, 1234567 -> 1.2M."""
+    n = int(n or 0)
+    for size, suffix in ((1_000_000_000, "B"), (1_000_000, "M"), (1_000, "K")):
+        if n >= size:
+            value = n / size
+            return f"{value:.1f}".rstrip("0").rstrip(".") + suffix if value < 100 else f"{value:.0f}{suffix}"
+    return str(n)
+
+
+def _reaction_label(reaction_type: dict[str, Any]) -> str:
+    kind = reaction_type.get("@type", "")
+    if kind == "reactionTypeEmoji":
+        return reaction_type.get("emoji", "?")
+    return "⭐" if kind == "reactionTypePaid" else "✨"  # paid stars, or a custom emoji (its picture is not kept)
+
+
+def stats_parts(state: dict[str, Any] | None) -> list[str]:
+    """['👁 3', '↪ 1', '💬 2', '👍 5', ...] from a message state; empty when everything is zero."""
+    info = (state or {}).get("interaction_info") or {}
+    parts = []
+    if info.get("view_count"):
+        parts.append(f"👁 {compact(info['view_count'])}")
+    if info.get("forward_count"):
+        parts.append(f"↪ {compact(info['forward_count'])}")
+    if (info.get("reply_info") or {}).get("reply_count"):
+        parts.append(f"💬 {compact(info['reply_info']['reply_count'])}")
+    for reaction in (info.get("reactions") or {}).get("reactions") or []:
+        if reaction.get("total_count"):
+            parts.append(f"{_reaction_label(reaction.get('type') or {})} {compact(reaction['total_count'])}")
+    return parts
+
+
+def stats_line(state: dict[str, Any] | None, captured_at: str = "") -> str:
+    parts = stats_parts(state)
+    if not parts:
+        return ""
+    title = f' title="as of {esc(captured_at[:16].replace("T", " "))}"' if captured_at else ""
+    return f'<div class="stats"{title}>{" · ".join(esc(p) for p in parts)}</div>'
+
+
 def telegram_link(href: str, title: str = "open in Telegram") -> str:
     return (f'<a class="tg-link" href="{esc(href)}" target="_blank" rel="noopener noreferrer" '
             f'title="{esc(title)}">↗ Telegram</a>')

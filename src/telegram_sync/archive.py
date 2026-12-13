@@ -197,6 +197,10 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX forward_origins_by_origin ON forward_origins (origin_chat_id, origin_message_id, id);
     """,
+    # 13: the original's views, forwards and reactions at each check
+    """
+    ALTER TABLE forward_origins ADD COLUMN state TEXT NOT NULL DEFAULT '{}';
+    """,
 ]
 
 

@@ -93,7 +93,7 @@ class Archive:
         archived = self.db.execute("SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?",
                                    (chat_id, message_id)).fetchone()
         local = f"/chat/{chat_id}?before={message_id + 1}#m{message_id}" if archived else ""
-        check = self.db.execute("SELECT status, link, checked_at FROM forward_origins WHERE origin_chat_id = ? AND "
+        check = self.db.execute("SELECT status, link, checked_at, state FROM forward_origins WHERE origin_chat_id = ? AND "
                                 "origin_message_id = ? ORDER BY id DESC LIMIT 1", (chat_id, message_id)).fetchone()
         if check and check["status"] == "deleted":
             return local, "", (f' <span class="gone-icon" title="the original was deleted in Telegram (checked on '
@@ -101,7 +101,10 @@ class Archive:
         if check and check["status"] == "inaccessible":
             return local, "", ""
         telegram = (check["link"] if check else "") or render.channel_post_link(chat_id, message_id) or ""
-        return local, telegram, ""
+        numbers = render.stats_parts(render.raw_json(check["state"])) if check else []
+        note = (f' <span class="orig-stats" title="the original, as of {esc(check["checked_at"][:10])}">original: '
+                f'{esc(" · ".join(numbers))}</span>') if numbers else ""
+        return local, telegram, note
 
     def origin_avatar(self, kind: str, owner_id: int) -> str:
         return self.user_avatar(owner_id) if kind == "user" else self.avatar(owner_id, 20)
@@ -131,6 +134,16 @@ class Archive:
         for row in rows:
             found.setdefault(row["message_id"], []).append(row)
         return found
+
+    def states(self, chat_id: int, message_ids: list[int]) -> dict[int, tuple[dict[str, Any], str]]:
+        """message id -> (latest state: views, forwards, replies, reactions, pinned; when it was captured)."""
+        if not message_ids:
+            return {}
+        marks = ",".join("?" * len(message_ids))
+        rows = self.db.execute(
+            f"SELECT message_id, state, captured_at FROM message_states WHERE id IN (SELECT max(id) FROM message_states "
+            f"WHERE chat_id = ? AND message_id IN ({marks}) GROUP BY message_id)", (chat_id, *message_ids))
+        return {r[0]: (render.raw_json(r[1]), r[2]) for r in rows}
 
     def histories(self, chat_id: int, message_ids: list[int]) -> dict[int, list[sqlite3.Row]]:
         """Every version of those messages that have more than one, oldest first."""
@@ -195,6 +208,9 @@ h1.chat-title { display:flex; align-items:center; gap:10px; }
 .gone-icon { color:#d9534f; font-size:12px; white-space:nowrap; }
 a.forward-link { color:inherit; text-decoration:none; } a.forward-link:hover { text-decoration:underline; }
 a.tg-link { font-size:12px; color:var(--muted); text-decoration:none; } a.tg-link:hover { color:var(--accent); }
+.stats { font-size:12px; color:var(--muted); margin-top:6px; } .orig-stats { font-size:12px; color:var(--muted); }
+.stats-table { border-collapse:collapse; font-size:13px; }
+.stats-table td, .stats-table th { border-bottom:1px solid var(--line); padding:3px 10px; text-align:left; }
 .msg-head { display:flex; gap:10px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-bottom:4px; }
 .msg-head a { color:var(--muted); }
 .badge { padding:0 6px; border-radius:6px; background:var(--line); }
@@ -401,7 +417,8 @@ def deletion_note(event: str, at: str) -> str:
 
 
 def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str], deleted: dict[int, tuple[str, str]],
-                 caps: list[sqlite3.Row] | None = None, history: list[sqlite3.Row] | None = None) -> str:
+                 caps: list[sqlite3.Row] | None = None, history: list[sqlite3.Row] | None = None,
+                 state: tuple[dict[str, Any], str] | None = None) -> str:
     """One message. With `history` (all its versions), the body becomes version tabs, the newest selected."""
     message = render.raw_json(row["raw"])
     message_id = row["message_id"]
@@ -430,14 +447,14 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     day = render.when(message.get("date", 0))[:10]
     return (f'<div class="{classes}" id="m{message_id}" data-day="{day}"><div class="msg-head">{"".join(head)}</div>'
             f'{deletion_note(*gone) if gone else ""}'
-            f'{render.forward_header(message, a.chat_title, a.user_name, a.origin_avatar, a.original)}{body}{notes}</div>')
+            f'{render.forward_header(message, a.chat_title, a.user_name, a.origin_avatar, a.original)}{body}{notes}{render.stats_line(*state) if state else ''}</div>')
 
 
 def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row]) -> str:
     """Messages in order, consecutive album members grouped."""
     ids = [r["message_id"] for r in rows]
     urls, deleted, caps = a.media_urls(chat_id, ids), a.deleted(chat_id, ids), a.captures(chat_id, ids)
-    histories = a.histories(chat_id, ids)
+    histories, states = a.histories(chat_id, ids), a.states(chat_id, ids)
     out, album, album_id = [], [], 0
     for row in rows:
         # TDLib's JSON carries 64-bit numbers as strings: "0" means no album (and is truthy as a string)
@@ -445,7 +462,8 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row]) -> str:
         if album and (not current or current != album_id):
             out.append(f'<div class="album">{"".join(album)}</div>' if len(album) > 1 else album[0])
             album = []
-        card = message_card(a, row, urls, deleted, caps.get(row["message_id"]), histories.get(row["message_id"]))
+        card = message_card(a, row, urls, deleted, caps.get(row["message_id"]), histories.get(row["message_id"]),
+                            states.get(row["message_id"]))
         if current:
             album.append(card)
             album_id = current
@@ -599,12 +617,26 @@ def message_history(a: Archive, chat_id: int, message_id: int) -> bytes:
         parts.append(f'<div class="version"><div class="muted">Version {v["version_no"]} · captured '
                      f'{esc(v["captured_at"])} · {kind} · from {esc(v["source"])}</div>'
                      f'{message_card(a, v, urls, deleted, caps)}</div>')
+    snapshots = a.db.execute("SELECT captured_at, state FROM message_states WHERE chat_id = ? AND message_id = ? "
+                             "ORDER BY id", (chat_id, message_id)).fetchall()
+    rows_html = []
+    for snap in snapshots:
+        state = render.raw_json(snap["state"])
+        info = state.get("interaction_info") or {}
+        reactions = " ".join(p for p in render.stats_parts({"interaction_info": {"reactions": info.get("reactions")}}))
+        rows_html.append(f"<tr><td>{esc(snap['captured_at'][:16].replace('T', ' '))}</td>"
+                         f"<td>{info.get('view_count') or 0}</td><td>{info.get('forward_count') or 0}</td>"
+                         f"<td>{(info.get('reply_info') or {}).get('reply_count') or 0}</td><td>{esc(reactions)}</td>"
+                         f"<td>{'📌' if state.get('is_pinned') else ''}</td></tr>")
+    stats_html = (f'<h2>Views, forwards and reactions over time</h2><table class="stats-table"><tr><th>captured</th>'
+                  f'<th>👁 views</th><th>↪ forwards</th><th>💬 replies</th><th>reactions</th><th>pinned</th></tr>'
+                  f'{"".join(rows_html)}</table>') if snapshots else ""
     events = a.db.execute("SELECT event, at FROM message_events WHERE chat_id = ? AND message_id = ? ORDER BY id",
                           (chat_id, message_id)).fetchall()
     event_html = "".join(f"<li>{esc(e['event'])} · {esc(e['at'])}</li>" for e in events)
     title = a.chat_title(chat_id) or str(chat_id)
     body = (f'<h1><a href="/chat/{chat_id}?before={message_id + 1}#m{message_id}">{esc(title)}</a> · message '
-            f'{message_id}</h1>{"".join(parts)}' + (f"<h2>Events</h2><ul>{event_html}</ul>" if events else ""))
+            f'{message_id}</h1>{"".join(parts)}{stats_html}' + (f"<h2>Events</h2><ul>{event_html}</ul>" if events else ""))
     return page(f"Message {message_id}", body)
 
 

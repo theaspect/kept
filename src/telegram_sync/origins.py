@@ -6,11 +6,13 @@ asks again after RECHECK_DAYS, so deletions get noticed. One row per check in `f
 exists, deleted (404) or inaccessible (400: a private chat this account cannot read).
 """
 
+import json
 import logging
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from . import versions
 from .tdjson import TdClient, TdError
 from .throttle import Throttle
 
@@ -52,10 +54,11 @@ def check(td: TdClient, db: sqlite3.Connection, messages: list[dict[str, Any]], 
             continue
         seen.add(origin)
         chat_id, message_id = origin
-        status, link = "exists", ""
+        status, link, state = "exists", "", {}
         try:
-            throttle.request(td, {"@type": "getMessage", "chat_id": chat_id, "message_id": message_id},
-                             expected_errors=frozenset({400, 404}))
+            original = throttle.request(td, {"@type": "getMessage", "chat_id": chat_id, "message_id": message_id},
+                                        expected_errors=frozenset({400, 404}))
+            state = versions.state_of(original)  # its views, forwards and reactions now
             try:
                 link = throttle.request(td, {"@type": "getMessageLink", "chat_id": chat_id, "message_id": message_id,
                                              "media_timestamp": 0, "checklist_task_id": 0, "poll_option_id": "",
@@ -68,7 +71,7 @@ def check(td: TdClient, db: sqlite3.Connection, messages: list[dict[str, Any]], 
             status = "deleted" if e.code == 404 else "inaccessible"
             counts["originals_deleted"] += status == "deleted"
         db.execute("INSERT INTO forward_origins (chat_id, message_id, origin_chat_id, origin_message_id, status, "
-                   "link, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                   "link, checked_at, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                    (message["chat_id"], message["id"], chat_id, message_id, status, link,
-                    _now().isoformat(timespec="seconds")))
+                    _now().isoformat(timespec="seconds"), json.dumps(state, ensure_ascii=False)))
     return {k: v for k, v in counts.items() if v}

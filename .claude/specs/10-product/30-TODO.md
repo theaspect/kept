@@ -13,6 +13,13 @@ channel). 2. archive: store locally, delete from Telegram." These rename the per
 - Unselected chats: `ignore`. Where the mode lives: in the overlay, set by command, and/or a config file (with the
   standing-selection question, Q15).
 
+## Detailed statistics (2026-12-14)
+
+Views, forwards, replies and reactions are snapshotted at each sync (`message_states`) and shown in the viewer, the
+originals' numbers too (`forward_origins.state`). The user: "if there are detailed statistics we could gather them
+later": TDLib's `getMessageStatistics` and `getChatStatistics` (graphs of views and shares over time, for channels
+and big groups the account administers).
+
 ## Periodic sync from a config file (2026-12-14)
 
 The user: "later we would have a file config to periodically run the sync process". A config (TOML) listing chats,
