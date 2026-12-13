@@ -616,7 +616,9 @@ if (list) {
       const day = card.dataset.day;
       ticks.forEach(t => t.classList.toggle('current', t.dataset.start <= day && day <= t.dataset.end));
       followInUrl(card);
-      if (!pinned) showWhereWeAre();  // not while the page is still settling into its opening position
+      // Show where we are once the reader scrolls, or right away when they came to a chosen place
+      // (a rail day, a search hit, an errors-page link); a plain opening at the newest message stays calm.
+      if (!pinned || mode === 'after' || target) showWhereWeAre();
     };
     window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(mark); } });
     mark();
