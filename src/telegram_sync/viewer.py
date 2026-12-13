@@ -305,7 +305,7 @@ a.back:hover { color:var(--accent); }
               transition:transform .08s ease-out, opacity .08s ease-out; }  /* clear of ticks up to 42 px */
 .rail-tick.pending .rail-line { background:#e0a400; opacity:1; }
 .rail-tick.failed .rail-line { background:#d9534f; opacity:1; }
-.rail-tick.current .rail-line { background:var(--accent); opacity:1; width:30px; }
+.rail-tick.current .rail-line { background:var(--accent) !important; opacity:1 !important; min-width:30px; height:3px; }
 .rail-now { font-size:11px; font-weight:600; color:var(--muted); text-decoration:none; padding-top:4px; }
 .rail-now:hover { color:var(--accent); }
 #rail-tip { position:fixed; right:132px; transform:translateY(-50%); z-index:6; pointer-events:none;
@@ -545,10 +545,12 @@ if (list) {
       tip.style.top = (r.top + r.height / 2) + 'px';
       tip.hidden = false;
     };
-    rail.addEventListener('mousemove', e => {
+    // Magnify the ticks around a height on the screen (the pointer, or the period being read); returns the
+    // nearest tick.
+    const magnify = y => {
       let nearest = null, best = Infinity;
       ticks.forEach((t, i) => {
-        const r = t.getBoundingClientRect(), d = Math.abs(e.clientY - (r.top + r.height / 2));
+        const r = t.getBoundingClientRect(), d = Math.abs(y - (r.top + r.height / 2));
         const grow = Math.max(0, 1 - d / 90);  // like the Dock: the closer, the bigger
         lines[i].style.width = (12 + 30 * grow) + 'px';
         lines[i].style.opacity = 0.5 + 0.5 * grow;
@@ -559,13 +561,31 @@ if (list) {
         }
         if (d < best) { best = d; nearest = t; }
       });
-      if (nearest) showTip(nearest);
-    });
-    rail.addEventListener('mouseleave', () => {
+      return nearest;
+    };
+    const relax = () => {
       lines.forEach(l => { l.style.width = ''; l.style.opacity = ''; });
       labels.forEach(l => { if (l) { l.style.transform = ''; l.style.opacity = ''; l.style.color = ''; } });
       tip.hidden = true;
+    };
+    let hovering = false, fade = null;
+    rail.addEventListener('mousemove', e => {
+      hovering = true;
+      clearTimeout(fade);
+      const nearest = magnify(e.clientY);
+      if (nearest) showTip(nearest);
     });
+    rail.addEventListener('mouseleave', () => { hovering = false; relax(); });
+    // While scrolling: magnify around the period being read and show its date; fade back when scrolling stops.
+    const showWhereWeAre = () => {
+      const current = ticks.find(t => t.classList.contains('current'));
+      if (!current || hovering) return;
+      const r = current.getBoundingClientRect();
+      magnify(r.top + r.height / 2);
+      showTip(current);
+      clearTimeout(fade);
+      fade = setTimeout(() => { if (!hovering) relax(); }, 1500);
+    };
     let ticking = false;
     const mark = () => {
       ticking = false;
@@ -575,6 +595,7 @@ if (list) {
       const day = card.dataset.day;
       ticks.forEach(t => t.classList.toggle('current', t.dataset.start <= day && day <= t.dataset.end));
       followInUrl(card);
+      if (!pinned) showWhereWeAre();  // not while the page is still settling into its opening position
     };
     window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(mark); } });
     mark();
