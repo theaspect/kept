@@ -1,5 +1,6 @@
 """The viewer over a temporary archive: every page answers, search finds, media streams with ranges."""
 
+import json
 import sys
 import tempfile
 import threading
@@ -47,6 +48,22 @@ class ViewerTest(unittest.TestCase):
                                                                 "sender_user_id": 777}}
         versions.record(db, forwarded, "history")
         db.execute("INSERT INTO users VALUES (777, 'Ann', 'Lee', 'ann', '{}', 'now')")
+        tweet = message(5, "https://x.com/a/status/1", 1767260000)
+        tweet["content"]["link_preview"] = {"url": "https://x.com/a/status/1", "title": "X post",
+                                            "type": {"@type": "linkPreviewTypePhoto"}}
+        versions.record(db, tweet, "history")
+        versions.record(db, message(6, "https://gone.example/page", 1767270000), "history")
+        mirror = {"url": "https://fixupx.com/a/status/1", "title": "Mirror title", "instant_view_version": 1,
+                  "type": {"@type": "linkPreviewTypeArticle"}}
+        iv = {"blocks": [{"@type": "pageBlockParagraph", "text": {"@type": "richTextPlain", "text": "IV body <x>"}}]}
+        for message_id, url, kind, status, raw in [
+                (5, mirror["url"], "mirror_preview", "ok", json.dumps(mirror)),
+                (5, mirror["url"], "instant_view", "ok", json.dumps(iv)),
+                (6, "https://gone.example/page", "link_preview", "unavailable", None)]:
+            db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, "
+                       "raw) VALUES (7, ?, ?, ?, ?, '2026-12-14T00:00:00+00:00', ?, ?)",
+                       (message_id, url, kind, url, status, raw))
+        cls.iv_id = db.execute("SELECT id FROM link_captures WHERE kind = 'instant_view'").fetchone()[0]
         versions.record_deletion(db, 7, [1])
         db.commit()
         db.close()
@@ -70,7 +87,7 @@ class ViewerTest(unittest.TestCase):
     def test_home_lists_the_chat_with_an_avatar(self):
         body = self.get("/")[2].decode()
         self.assertIn("Saved Messages", body)
-        self.assertIn("4 messages", body)
+        self.assertIn("6 messages", body)
         self.assertIn('class="avatar"', body)
         self.assertIn("🔖", body)  # Saved Messages without a photo
 
@@ -105,9 +122,9 @@ class ViewerTest(unittest.TestCase):
 
     def test_newest_page_links_to_older_by_cursor(self):
         body = self.get("/chat/7?limit=1")[2].decode()
-        self.assertIn("quoted", body)
+        self.assertIn("gone.example", body)
         self.assertNotIn("a clip", body)
-        self.assertIn('data-href="/chat/7?limit=1&amp;before=4"', body)   # older page
+        self.assertIn('data-href="/chat/7?limit=1&amp;before=6"', body)   # older page
         self.assertIn('id="newer-sentinel" class="sentinel" data-href=""', body)  # already the newest
         self.assertIn('data-mode="newest"', body)
 
@@ -119,8 +136,8 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("after=2", body)  # newer page continues after message 2
 
     def test_skip_still_works(self):
-        self.assertIn("a clip", self.get("/chat/7?skip=1&limit=1")[2].decode())
-        self.assertIn("final about dogs", self.get("/chat/7?skip=2&limit=1")[2].decode())
+        self.assertIn("a clip", self.get("/chat/7?skip=3&limit=1")[2].decode())
+        self.assertIn("final about dogs", self.get("/chat/7?skip=4&limit=1")[2].decode())
 
     def test_date_rail_lists_days_oldest_first(self):
         body = self.get("/chat/7")[2].decode()
@@ -130,9 +147,21 @@ class ViewerTest(unittest.TestCase):
 
     def test_dates_are_optional_filters(self):
         self.assertIn("0 messages", self.get("/chat/7?from=2030-01-01")[2].decode())
-        self.assertIn("4 messages", self.get("/chat/7?to=2030-01-01")[2].decode())
-        self.assertIn("4 messages", self.get("/chat/7?from=not-a-date")[2].decode())  # ignored
+        self.assertIn("6 messages", self.get("/chat/7?to=2030-01-01")[2].decode())
+        self.assertIn("6 messages", self.get("/chat/7?from=not-a-date")[2].decode())  # ignored
         self.assertIn("0 results", self.get("/search?q=fin&from=2030-01-01")[2].decode())
+
+    def test_captures_show_mirror_instant_view_link_and_unavailable_mark(self):
+        body = self.get("/chat/7")[2].decode()
+        self.assertIn("fixupx.com mirror · captured 2026-12-14", body)  # no rule name stored: the host
+        self.assertIn("Mirror title", body)
+        self.assertIn(f'href="/iv/{self.iv_id}"', body)
+        self.assertIn("No preview: the link was unavailable when checked on 2026-12-14", body)
+
+    def test_instant_view_page(self):
+        body = self.get(f"/iv/{self.iv_id}")[2].decode()
+        self.assertIn("<p>IV body &lt;x&gt;</p>", body)
+        self.assertIn("back to the message", body)
 
     def test_unknown_paths_are_404(self):
         with self.assertRaises(urllib.error.HTTPError) as caught:

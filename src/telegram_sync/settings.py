@@ -43,10 +43,31 @@ class ThrottleSettings:
 
 
 @dataclass(frozen=True)
+class MirrorRule:
+    """A link pattern and the mirror ("preview generator") to ask Telegram about instead."""
+    name: str                     # shown in the viewer, e.g. "FixupX"
+    match: str                    # regular expression with named groups, matched from the start of the URL
+    mirror: str                   # template filled with the named groups, e.g. "https://fixupx.com/{user}/status/{id}"
+    refresh_original: bool = False  # also capture Telegram's current preview of the original link
+
+
+DEFAULT_MIRRORS = (
+    MirrorRule("FixupX", r"https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/(?P<user>[A-Za-z0-9_]{1,30})/status/(?P<id>\d+)",
+               "https://fixupx.com/{user}/status/{id}", refresh_original=True),
+)
+
+
+@dataclass(frozen=True)
+class LinkSettings:
+    mirrors: tuple[MirrorRule, ...] = DEFAULT_MIRRORS
+
+
+@dataclass(frozen=True)
 class Settings:
     media: MediaSettings = field(default_factory=MediaSettings)
     logging: LoggingSettings = field(default_factory=LoggingSettings)
     throttle: ThrottleSettings = field(default_factory=ThrottleSettings)
+    links: LinkSettings = field(default_factory=LinkSettings)
 
 
 def load() -> Settings:
@@ -69,6 +90,9 @@ def load() -> Settings:
             payloads=bool(logs.get("payloads", log_defaults.payloads)),
             tdlib_verbosity=int(logs.get("tdlib_verbosity", log_defaults.tdlib_verbosity)),
         ),
+        links=LinkSettings(mirrors=tuple(
+            MirrorRule(str(r["name"]), str(r["match"]), str(r["mirror"]), bool(r.get("refresh_original", False)))
+            for r in data["links"]["mirrors"]) if "mirrors" in data.get("links", {}) else DEFAULT_MIRRORS),
         throttle=ThrottleSettings(**{
             name: type(getattr(throttle_defaults, name))(throttle.get(name, getattr(throttle_defaults, name)))
             for name in ThrottleSettings.__dataclass_fields__}),

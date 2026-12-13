@@ -9,6 +9,9 @@ Newest on top. Numbers are unique across the whole project's conversations.
 | — | 2026-12-14 | "Re-use the fingerprint for login to the local site", "for later", "don't do it now" | TODO | 30-TODO |
 | Q20 | 2026-12-14 | Password-protect the archive: which threat (other users, stolen laptop, copies)? EFS, BitLocker or SQLCipher? | open | 30-TODO |
 | — | 2026-12-14 | "I don't see marks for deletion: is it a separate step?" | Yes: `mark`, phase 3b, not built yet; channels: viewer marks by default | PLAN 3b |
+| — | 2026-12-14 | "Load the user info and cache"; "should have a user icon too" | Names cached (`users`); avatars for forward origins next | people.py |
+| — | 2026-12-14 | "Instant View available, what does it mean?"; "if preview is available but not loaded, load it too"; "config file with url and preview generator" | Captures during sync; configurable mirrors | D018 |
+| — | 2026-12-14 | "Have it one column with autoscroll"; "side line quick scroll by date like Time Machine; latest down, read top-down"; "the filter form is not needed with the side bar" | One column, both-way scrolling, date rail; form removed from chat pages | D017 |
 | Q19 | 2026-12-14 | "Upsync": (a) an incremental update from each chat's last synced point up to now, or (b) uploading archived messages back to Telegram? | open | PLAN phase 7 |
 | — | 2026-12-14 | "In the future I want to sync all chats and have a mode to upsync" | Planned in phase 7 | PLAN |
 | — | 2026-12-14 | "Can we throttle file download too?"; "keep parallel downloads, 1 by default" | Speed cap via parts, pause between files, run budget; parallel_downloads = 1 | D016 |

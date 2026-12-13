@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import archive, dates, media, people, render
+from . import archive, dates, files, media, people, render
 from .render import esc
 
 PAGE_SIZE = 50
@@ -81,6 +81,19 @@ class Archive:
         rows = self.db.execute(f"SELECT message_id, unique_id, sha256 FROM message_files WHERE chat_id = ? AND "
                                f"message_id IN ({marks}) AND status = 'stored'", (chat_id, *message_ids))
         return {(r["message_id"], r["unique_id"]): f"/media/{r['sha256']}" for r in rows}
+
+    def captures(self, chat_id: int, message_ids: list[int]) -> dict[int, list[sqlite3.Row]]:
+        """The newest capture attempt per (kind, url) for each message."""
+        if not message_ids:
+            return {}
+        marks = ",".join("?" * len(message_ids))
+        rows = self.db.execute(
+            f"SELECT * FROM link_captures WHERE id IN (SELECT max(id) FROM link_captures WHERE chat_id = ? AND "
+            f"message_id IN ({marks}) GROUP BY message_id, kind, url) ORDER BY id", (chat_id, *message_ids))
+        found: dict[int, list[sqlite3.Row]] = {}
+        for row in rows:
+            found.setdefault(row["message_id"], []).append(row)
+        return found
 
     def deleted(self, chat_id: int, message_ids: list[int]) -> set[int]:
         if not message_ids:
@@ -168,6 +181,14 @@ mark { background:var(--mark); color:inherit; }
 .version { border-top:1px solid var(--line); padding-top:10px; margin-top:16px; }
 .result { background:var(--card); border-radius:10px; padding:10px 12px; margin:8px 0; }
 .result .snippet { white-space:pre-wrap; }
+.capture { margin-top:8px; } .capture-label { font-size:12px; color:var(--muted); }
+.capture.gone { font-size:12px; color:#d9534f; margin-top:6px; }
+a.lp-iv { display:inline-block; margin-top:4px; font-size:13px; }
+article.iv { background:var(--card); border-radius:12px; padding:8px 20px 20px; margin-top:12px; line-height:1.6; }
+article.iv figure { margin:12px 0; } article.iv figcaption { font-size:13px; color:var(--muted); }
+.iv-subtitle { font-size:17px; color:var(--muted); } .iv-embed { padding:8px; border:1px dashed var(--line); }
+.iv-table { border-collapse:collapse; } .iv-table td, .iv-table th { border:1px solid var(--line); padding:4px 8px; }
+blockquote.pull { font-size:18px; font-style:italic; }
 """
 
 SCRIPT = """document.addEventListener('click', e => {
@@ -252,10 +273,48 @@ def page(title: str, body: str, query: str = "") -> bytes:
 <main>{body}</main><script>{SCRIPT}</script></body></html>""".encode("utf-8")
 
 
-def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str], deleted: set[int]) -> str:
+def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url) -> tuple[str | None, str]:
+    """(link to the archived Instant View of the message's own preview, HTML for the other captures)."""
+    own = (message.get("content") or {}).get("link_preview") or {}
+    iv_by_url = {c["url"]: f"/iv/{c['id']}" for c in caps if c["kind"] == "instant_view" and c["status"] == "ok"}
+    extras = []
+    for c in caps:
+        day = esc(c["captured_at"][:10])
+        ok, gone = c["status"] == "ok", c["status"] == "unavailable"
+        if c["kind"] == "mirror_preview" and ok:
+            preview = render.raw_json(c["raw"])
+            card = render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))
+            name = esc(c["detail"] or urlsplit(c["url"]).hostname or "")  # rule name; older captures: the host
+            extras.append(f'<div class="capture"><div class="capture-label">{name} mirror · captured {day}</div>'
+                          f'{card}</div>')
+        elif c["kind"] == "mirror_preview" and gone:
+            extras.append(f'<div class="capture gone">⚠ Mirror {esc(c["url"])} unavailable when checked on {day}</div>')
+        elif c["kind"] == "link_preview" and own and ok:
+            preview = render.raw_json(c["raw"])
+            own_files = {f.unique_id for f in files.files_in(own)}
+            if any(f.unique_id not in own_files for f in files.files_in(preview)):  # only when it brings new media
+                card = render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))
+                extras.append(f'<div class="capture"><div class="capture-label">Telegram\'s preview now · captured '
+                              f'{day}</div>{card}</div>')
+        elif c["kind"] == "link_preview" and not own and ok:
+            preview = render.raw_json(c["raw"])
+            card = render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))
+            extras.append(f'<div class="capture"><div class="capture-label">Preview built later · {day}</div>'
+                          f'{card}</div>')
+        elif c["kind"] == "link_preview" and not own and gone:
+            extras.append(f'<div class="capture gone">⚠ No preview: the link was unavailable when checked on '
+                          f'{day}</div>')
+        elif c["kind"] == "instant_view" and gone and own.get("url") == c["url"]:
+            extras.append(f'<div class="capture gone">⚠ Instant View unavailable when checked on {day}</div>')
+    return iv_by_url.get(own.get("url", "")), "".join(extras)
+
+
+def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str], deleted: set[int],
+                 caps: list[sqlite3.Row] | None = None) -> str:
     message = render.raw_json(row["raw"])
     message_id = row["message_id"]
     media_url = lambda unique_id: urls.get((message_id, unique_id))
+    iv_href, extras = capture_parts(message, caps or [], media_url)
     head = [f'<a href="/message/{row["chat_id"]}/{message_id}">{esc(render.when(message.get("date", 0)))}</a>']
     if message.get("edit_date"):
         head.append(f'<span>edited {esc(render.when(message["edit_date"]))}</span>')
@@ -266,13 +325,13 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     classes = "msg deleted" if message_id in deleted else "msg"
     day = render.when(message.get("date", 0))[:10]
     return (f'<div class="{classes}" id="m{message_id}" data-day="{day}"><div class="msg-head">{"".join(head)}</div>'
-            f'{render.forward_header(message, a.chat_title, a.user_name)}{render.content(message, media_url)}</div>')
+            f'{render.forward_header(message, a.chat_title, a.user_name)}{render.content(message, media_url, iv_href)}{extras}</div>')
 
 
 def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row]) -> str:
     """Messages in order, consecutive album members grouped."""
     ids = [r["message_id"] for r in rows]
-    urls, deleted = a.media_urls(chat_id, ids), a.deleted(chat_id, ids)
+    urls, deleted, caps = a.media_urls(chat_id, ids), a.deleted(chat_id, ids), a.captures(chat_id, ids)
     out, album, album_id = [], [], 0
     for row in rows:
         # TDLib's JSON carries 64-bit numbers as strings: "0" means no album (and is truthy as a string)
@@ -280,7 +339,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row]) -> str:
         if album and (not current or current != album_id):
             out.append(f'<div class="album">{"".join(album)}</div>' if len(album) > 1 else album[0])
             album = []
-        card = message_card(a, row, urls, deleted)
+        card = message_card(a, row, urls, deleted, caps.get(row["message_id"]))
         if current:
             album.append(card)
             album_id = current
@@ -388,8 +447,8 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
               f'{"scroll down for newer messages" if newer_href else "newest message"}</div>')
     mode = "after" if after is not None else ("jump" if before is not None or skip else "newest")
     summary = f"{total} messages{' · ' + esc(date_words) if date_words else ''}"
+    # No filter form: the date rail navigates; ?from=, ?to= and ?limit= still work in the URL.
     body = (f'<h1 class="chat-title">{a.avatar(chat_id, 36)}{a.kind_icon(chat_id)}{esc(title)}</h1>'
-            f'{filter_form(path, params, with_limit=True)}'
             f'<div class="muted">{summary}</div>{date_rail(a, chat_id, date_sql, date_args, keep)}'
             f'{top}<div id="messages" data-mode="{mode}">{cards(a, chat_id, rows)}</div>{bottom}')
     return page(title, body)
@@ -425,6 +484,7 @@ def message_history(a: Archive, chat_id: int, message_id: int) -> bytes:
     if not versions:
         return page("Not found", "<p class=muted>No such message in the archive.</p>")
     urls, deleted = a.media_urls(chat_id, [message_id]), a.deleted(chat_id, [message_id])
+    caps = a.captures(chat_id, [message_id]).get(message_id)
     parts = []
     for v in versions:
         kind = "edited by the sender" if v["version_no"] > 1 and render.raw_json(v["raw"]).get("edit_date") != \
@@ -432,7 +492,7 @@ def message_history(a: Archive, chat_id: int, message_id: int) -> bytes:
             ("filled in by Telegram" if v["version_no"] > 1 else "first seen")
         parts.append(f'<div class="version"><div class="muted">Version {v["version_no"]} · captured '
                      f'{esc(v["captured_at"])} · {kind} · from {esc(v["source"])}</div>'
-                     f'{message_card(a, v, urls, deleted)}</div>')
+                     f'{message_card(a, v, urls, deleted, caps)}</div>')
     events = a.db.execute("SELECT event, at FROM message_events WHERE chat_id = ? AND message_id = ? ORDER BY id",
                           (chat_id, message_id)).fetchall()
     event_html = "".join(f"<li>{esc(e['event'])} · {esc(e['at'])}</li>" for e in events)
@@ -440,6 +500,22 @@ def message_history(a: Archive, chat_id: int, message_id: int) -> bytes:
     body = (f'<h1><a href="/chat/{chat_id}?before={message_id + 1}#m{message_id}">{esc(title)}</a> · message '
             f'{message_id}</h1>{"".join(parts)}' + (f"<h2>Events</h2><ul>{event_html}</ul>" if events else ""))
     return page(f"Message {message_id}", body)
+
+
+def instant_view(a: Archive, capture_id: int) -> bytes:
+    c = a.db.execute("SELECT * FROM link_captures WHERE id = ? AND kind = 'instant_view' AND status = 'ok'",
+                     (capture_id,)).fetchone()
+    if c is None:
+        return page("Not found", "<p class=muted>No archived Instant View with that number.</p>")
+    urls = a.media_urls(c["chat_id"], [c["message_id"]])
+    media_url = lambda unique_id: urls.get((c["message_id"], unique_id))
+    original = render.safe_url(c["source_url"]) or ""
+    back = f'/chat/{c["chat_id"]}?before={c["message_id"] + 1}#m{c["message_id"]}'
+    head = (f'<div class="muted">Instant View of <a href="{esc(original)}" target="_blank" rel="noopener noreferrer">'
+            f'{esc(c["url"])}</a> · archived {esc(c["captured_at"][:10])} · <a href="{back}">back to the message</a>'
+            f'</div>')
+    blocks = render.raw_json(c["raw"]).get("blocks")
+    return page("Instant View", head + f'<article class="iv">{render.page_blocks(blocks, media_url)}</article>')
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -478,6 +554,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_page(chat(a, int(m.group(1)), params))
             if m := re.fullmatch(r"/message/(-?\d+)/(\d+)", url.path):
                 return self.send_page(message_history(a, int(m.group(1)), int(m.group(2))))
+            if m := re.fullmatch(r"/iv/(\d+)", url.path):
+                return self.send_page(instant_view(a, int(m.group(1))))
             if m := re.fullmatch(r"/media/([0-9a-f]{64})", url.path):
                 return self.send_media(a, m.group(1))
             self.send_page(page("Not found", "<p class=muted>Not found.</p>"), 404)

@@ -108,10 +108,29 @@ class LinksTest(unittest.TestCase):
                                         "video": {"@type": "file", "id": 51, "size": 9, "remote": {"unique_id": "VID"}}}}}
         self.td.pages[mirror] = {"@type": "webPageInstantView", "blocks": []}
         self.capture(text_message(3, tweet, {"url": tweet, "title": "X post"}))
-        self.assertEqual(self.captures(), [("mirror_preview", mirror, "ok"), ("instant_view", mirror, "ok")])
+        self.assertEqual(self.captures(), [("mirror_preview", mirror, "ok"), ("instant_view", mirror, "ok"),
+                                           ("link_preview", tweet, "unavailable")])  # refreshed original (FixupX rule)
         self.assertIn("mirror_preview.type.video.video", self.roles())
         raw = json.loads(self.db.execute("SELECT raw FROM link_captures WHERE kind = 'mirror_preview'").fetchone()[0])
         self.assertEqual(raw["url"], mirror)
+
+    def test_configured_rules_replace_the_default(self):
+        from telegram_sync.settings import MirrorRule
+        rules = (MirrorRule("rx", r"https?://(?:www\.)?reddit\.com/(?P<path>r/[^?#]+)", "https://rxddit.com/{path}"),)
+        self.assertEqual(links.mirror_of("https://www.reddit.com/r/example/comments/1/x/?a=b", rules),
+                         "https://rxddit.com/r/example/comments/1/x/")
+        self.assertIsNone(links.mirror_of("https://x.com/a/status/1", rules))
+        broken = (MirrorRule("bad", r"https?://a\.b/(?P<x>\d+)", "https://c.d/{y}"),)
+        self.assertIsNone(links.mirror_of("https://a.b/1", broken))  # a template naming a missing group is skipped
+
+    def test_refreshed_preview_of_the_original(self):
+        tweet = "https://x.com/u/status/9"
+        self.td.previews[tweet] = {"@type": "linkPreview", "url": tweet, "type": {"@type": "linkPreviewTypeVideo",
+                                   "video": {"video": {"@type": "file", "id": 61, "size": 5,
+                                                       "remote": {"unique_id": "NEWVID", "id": "rv"}}}}}
+        self.capture(text_message(8, tweet, {"url": tweet, "type": {"@type": "linkPreviewTypePhoto"}}))
+        self.assertIn(("link_preview", tweet, "ok"), self.captures())
+        self.assertIn("link_preview.type.video.video", self.roles())
 
     def test_unavailable_links_are_recorded_and_not_asked_again(self):
         url = "https://gone.example/deleted"

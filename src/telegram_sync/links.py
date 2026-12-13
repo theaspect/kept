@@ -3,8 +3,9 @@
 Per message, during sync:
 1. **Instant View** of a preview that has one (`instant_view_version > 0`): `getWebPageInstantView`.
 2. **A preview that was not loaded:** the message has a link but no preview: `getLinkPreview` on the link.
-3. **x.com / twitter.com status links:** the preview of the same path at fixupx.com (Telegram fetches it), and its
-   Instant View if it has one: FixupX embeds carry the tweet's text, images and video.
+3. **Mirrors** (settings `[[links.mirrors]]`, FixupX for x.com by default): the preview of the mirror URL
+   (Telegram fetches it) and its Instant View; with `refresh_original`, also Telegram's current preview of the
+   original link, which may have gained a video since the message was sent.
 Every attempt is a row in `link_captures` (ok, unavailable = Telegram has nothing, error = retried next run).
 Files found in what was captured are queued in `message_files` (roles `instant_view.*`, `mirror_preview.*`, ...)
 and downloaded with the message's own media. A link already captured ok, or found unavailable, is not asked again.
@@ -18,22 +19,35 @@ from datetime import datetime, timezone
 from typing import Any
 
 from . import files
+from .settings import DEFAULT_MIRRORS, MirrorRule
 from .tdjson import TdClient, TdError
 from .throttle import Throttle
 
 log = logging.getLogger("telegram_sync.links")
 
-_TWEET = re.compile(r"^https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/([A-Za-z0-9_]{1,30})/status/(\d+)", re.I)
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def mirror_of(url: str) -> str | None:
-    """The fixupx.com URL for an x.com or twitter.com status link, else None."""
-    match = _TWEET.match(url)
-    return f"https://fixupx.com/{match.group(1)}/status/{match.group(2)}" if match else None
+def mirrors_of(url: str, rules: tuple[MirrorRule, ...]) -> list[tuple[MirrorRule, str]]:
+    """(rule, mirror URL) for every configured mirror whose pattern matches the URL."""
+    found = []
+    for rule in rules:
+        match = re.match(rule.match, url, re.IGNORECASE)
+        if match:
+            try:
+                found.append((rule, rule.mirror.format(**match.groupdict())))
+            except (KeyError, IndexError) as e:
+                log.warning("mirror rule %s: template needs a group the pattern does not have: %s", rule.name, e)
+    return found
+
+
+def mirror_of(url: str, rules: tuple[MirrorRule, ...] = DEFAULT_MIRRORS) -> str | None:
+    """The first mirror URL for this link, else None."""
+    found = mirrors_of(url, rules)
+    return found[0][1] if found else None
 
 
 def _utf16_slice(text: str, offset: int, length: int) -> str:
@@ -107,7 +121,8 @@ def _instant_view(td, throttle, db, message, url: str, source_url: str, role: st
     return {f"instant_view_{status}": 1, "files_found": queued}
 
 
-def _preview(td, throttle, db, message, url: str, kind: str, source_url: str) -> tuple[dict[str, int], dict | None]:
+def _preview(td, throttle, db, message, url: str, kind: str, source_url: str,
+             note: str = "") -> tuple[dict[str, int], dict | None]:
     if _settled(db, url, kind):
         return {}, None
     length = len(url.encode("utf-16-le")) // 2
@@ -115,12 +130,13 @@ def _preview(td, throttle, db, message, url: str, kind: str, source_url: str) ->
         {"@type": "textEntity", "offset": 0, "length": length, "type": {"@type": "textEntityTypeUrl"}}]}
     status, detail, preview = _ask(td, throttle, {"@type": "getLinkPreview", "text": text,
                                                  "link_preview_options": None})
-    _record(db, message, url, kind, source_url, status, detail, preview)
+    _record(db, message, url, kind, source_url, status, detail or note, preview)
     queued = _queue_files(db, message, preview, kind) if preview else 0
     return {f"{kind}_{status}": 1, "files_found": queued}, preview
 
 
-def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throttle: Throttle) -> dict[str, int]:
+def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throttle: Throttle,
+            rules: tuple[MirrorRule, ...] = DEFAULT_MIRRORS) -> dict[str, int]:
     """Capture what Telegram can tell about the message's links. Returns counters for progress. Caller commits."""
     counts: dict[str, int] = {}
 
@@ -140,11 +156,14 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throt
             if built and built.get("instant_view_version"):
                 add(_instant_view(td, throttle, db, message, built.get("url") or url, url, "instant_view"))
             preview = preview or built
-        mirror = mirror_of(url)
-        if mirror:
-            more, built = _preview(td, throttle, db, message, mirror, "mirror_preview", url)
+        for rule, mirror in mirrors_of(url, rules):
+            more, built = _preview(td, throttle, db, message, mirror, "mirror_preview", url, note=rule.name)
             add(more)
             if built and built.get("instant_view_version"):
                 add(_instant_view(td, throttle, db, message, built.get("url") or mirror, url,
                                   "mirror_preview.instant_view"))
+            if rule.refresh_original and preview is not None and preview is not built:
+                # Telegram's preview as it is now: it may have gained a video since the message was sent
+                more, _ = _preview(td, throttle, db, message, url, "link_preview", url, note="refreshed")
+                add(more)
     return counts

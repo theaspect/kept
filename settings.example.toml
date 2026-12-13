@@ -29,6 +29,40 @@ max_download_bytes_per_run = 0
 # Seconds between two requests to the same outside site (FxTwitter, page snapshots).
 web_min_delay_seconds = 3.0
 
+[links]
+# Mirrors ("preview generators"): for a link matching `match` (a regular expression with named groups, checked from
+# the start of the URL), sync also asks Telegram for the preview of `mirror` (the groups filled in), and its Instant
+# View. Telegram fetches it, not this machine. refresh_original = true also captures Telegram's current preview of
+# the original link (it may have gained a video since the message was sent).
+# Defining [[links.mirrors]] here replaces the built-in list, so keep FixupX if you want it.
+
+[[links.mirrors]]
+name = "FixupX"
+match = 'https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/(?P<user>[A-Za-z0-9_]{1,30})/status/(?P<id>\d+)'
+mirror = "https://fixupx.com/{user}/status/{id}"
+refresh_original = true
+
+# More services of the same kind, off until uncommented (check they still exist before relying on them):
+# [[links.mirrors]]
+# name = "kkinstagram"
+# match = 'https?://(?:www\.)?instagram\.com/(?P<kind>p|reel|reels)/(?P<id>[A-Za-z0-9_-]+)'
+# mirror = "https://kkinstagram.com/{kind}/{id}"
+#
+# [[links.mirrors]]
+# name = "vxtiktok"
+# match = 'https?://(?:www\.)?tiktok\.com/(?P<path>@[^/]+/video/\d+)'
+# mirror = "https://vxtiktok.com/{path}"
+#
+# [[links.mirrors]]
+# name = "rxddit"
+# match = 'https?://(?:www\.|old\.)?reddit\.com/(?P<path>r/[^?#]+)'
+# mirror = "https://rxddit.com/{path}"
+#
+# [[links.mirrors]]
+# name = "FxBsky"
+# match = 'https?://bsky\.app/(?P<path>profile/[^/]+/post/[A-Za-z0-9]+)'
+# mirror = "https://fxbsky.app/{path}"
+
 [logging]
 # logs/telegram-sync.log: every request, answer, update type, state change and error. Secrets are always masked.
 level = "DEBUG"

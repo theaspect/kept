@@ -107,7 +107,7 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
         db.commit()
         if with_links:  # Instant View, missing previews, x.com mirrors: their files join this run's downloads
             for message in recorded:
-                counts = links.capture(td, db, message, throttle)
+                counts = links.capture(td, db, message, throttle, settings.links.mirrors)
                 if counts:
                     progress.update(0, **counts)
             db.commit()

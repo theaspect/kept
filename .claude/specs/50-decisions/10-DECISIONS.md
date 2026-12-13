@@ -2,6 +2,20 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D018 Link captures through Telegram; mirrors as configurable rules (2026-12-14)
+
+During sync, per message and only through Telegram (`links.py`): the Instant View of a preview that has one,
+a preview for a link that had none, and for every `[[links.mirrors]]` rule matching a link (FixupX for x.com by
+default) the mirror's preview and its Instant View; `refresh_original = true` also captures Telegram's current
+preview of the original link. Each attempt is a `link_captures` row (ok / unavailable / error; errors retried, the
+rest not asked again); found files join the run's downloads. The viewer shows the mirror card labelled with the
+rule's name, "Telegram's preview now" only when it brings media the message's preview lacks, an archived Instant
+View as a readable page (`/iv/<id>`), and "unavailable when checked on …" marks.
+*Why:* the user: "if a preview is available but not loaded, load it too"; "sometimes it's downloadable from X
+right away, nevertheless try fixup rendering too; have a config file where we store url and preview generator for
+it". A message's stored preview can be stale (Telegram showed a video where TDLib's copy had a photo). Rules in
+settings rather than code, so other fix-up services can be added without a release.
+
 ## D017 The viewer: standard-library HTTP server on 127.0.0.1, server-rendered pages, FTS5 search (2026-12-14)
 
 `python -m telegram_sync view` serves `http://127.0.0.1:8765/`: archived chats, chat timelines (newest first,
