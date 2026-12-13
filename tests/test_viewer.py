@@ -236,6 +236,18 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("<td>900</td>", body)
         self.assertIn("<td>15600</td>", body)
 
+    def test_best_preview_tab_is_opened(self):
+        own = {"url": "https://x.com/a/status/1", "title": "own"}
+        caps = [{"id": 1, "kind": "mirror_preview", "status": "ok", "url": "https://fixupx.com/a/status/1",
+                 "detail": "FixupX", "captured_at": "2026-12-14T00:00:00", "raw": '{"title": "mirror"}'}]
+        message = {"content": {"@type": "messageText", "link_preview": own}}
+        video_wins = lambda preview, url: (1, 720 * 1280) if preview.get("title") == "own" else (1, 480 * 852)
+        self.assertEqual(viewer.capture_parts(message, caps, lambda u: None, video_wins)[3], 0)   # Telegram's 720p
+        mirror_wins = lambda preview, url: (1, 1) if preview.get("title") == "mirror" else (0, 999999)
+        self.assertEqual(viewer.capture_parts(message, caps, lambda u: None, mirror_wins)[3], 1)  # video beats photo
+        tie = lambda preview, url: (0, 0)
+        self.assertEqual(viewer.capture_parts(message, caps, lambda u: None, tie)[3], 1)          # tie: the newest
+
     def test_pages_link_back_to_all_chats(self):
         for path in ("/chat/7", "/message/7/2", f"/iv/{self.iv_id}"):
             self.assertIn('class="back" href="/"', self.get(path)[2].decode(), path)

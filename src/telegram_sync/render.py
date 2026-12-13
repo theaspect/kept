@@ -240,7 +240,7 @@ Variant = tuple[str, str, str]  # (tab label, html, tooltip)
 
 
 def content(message: dict[str, Any], media_url: MediaUrl, iv_href: str | None = None,
-            variants: list[Variant] | None = None) -> str:
+            variants: list[Variant] | None = None, best: int = 0) -> str:
     """The body of a message."""
     c = message.get("content") or {}
     kind = c.get("@type", "")
@@ -251,7 +251,7 @@ def content(message: dict[str, Any], media_url: MediaUrl, iv_href: str | None = 
         preview = link_preview(c.get("link_preview"), media_url, iv_href)
         if variants:  # other renderings of the link as tabs on the same card
             items = ([("Telegram", preview, "the preview as the message was sent")] if preview else []) + variants
-            preview = tabs([(label, body) for label, body, _ in items], cls="preview-tabs",
+            preview = tabs([(label, body) for label, body, _ in items], cls="preview-tabs", active=best,
                            titles=[tip for _, _, tip in items])
         above = (c.get("link_preview_options") or {}).get("show_above_text") or \
             (c.get("link_preview") or {}).get("show_above_text")

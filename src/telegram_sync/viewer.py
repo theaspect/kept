@@ -159,6 +159,21 @@ class Archive:
             found.setdefault(row["message_id"], []).append(row)
         return found
 
+    def preview_score(self, preview: dict[str, Any] | None, media_url) -> tuple[int, int]:
+        """(has a playable video, largest pixel count) over the stored media of a link preview."""
+        best = (0, 0)
+        for ref in files.files_in(preview or {}):
+            url = media_url(ref.unique_id)
+            if not url:
+                continue
+            row = self.db.execute("SELECT format, codec, width, height FROM media_info WHERE sha256 = ?",
+                                  (url.rsplit("/", 1)[-1],)).fetchone()
+            if row is None:
+                continue
+            is_video = int(row["format"] in ("MP4", "MOV", "WebM") or bool(row["codec"]))
+            best = max(best, (is_video, (row["width"] or 0) * (row["height"] or 0)))
+        return best
+
     def media_caption(self, url: str) -> str:
         """'H.264 · 720×1280 · 2:10 · 11.8 MB' for a /media/<sha256> URL."""
         sha = url.rsplit("/", 1)[-1]
@@ -488,14 +503,16 @@ def page(title: str, body: str, query: str = "") -> bytes:
 <main>{body}</main><script>{SCRIPT}</script></body></html>""".encode("utf-8")
 
 
-def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row],
-                  media_url) -> tuple[str | None, list[render.Variant], str]:
-    """(link to the archived Instant View of the message's own preview, preview variants for tabs, notes)."""
+def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
+                  score=None) -> tuple[str | None, list[render.Variant], str, int]:
+    """(link to the archived Instant View of the message's own preview, preview variants for tabs, notes, index of
+    the best tab: a playable video beats a photo, more pixels beat fewer, the newest capture wins a tie)."""
     content = message.get("content") or {}
     own = content.get("link_preview") or {}
     text_message = content.get("@type") == "messageText"  # media captions never show previews
     iv_by_url = {c["url"]: f"/iv/{c['id']}" for c in caps if c["kind"] == "instant_view" and c["status"] == "ok"}
     variants: list[render.Variant] = []
+    scores = [score(own, media_url) if score and own else (0, 0)] if own else []
     notes = []
     for c in caps:
         day = esc(c["captured_at"][:10])
@@ -505,6 +522,7 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row],
             card = render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))
             name = c["detail"] or urlsplit(c["url"]).hostname or "mirror"  # rule name; older captures: the host
             variants.append((name, card, f"{c['url']} · captured {c['captured_at'][:10]}"))
+            scores.append(score(preview, media_url) if score else (0, 0))
         elif c["kind"] == "mirror_preview" and gone:
             notes.append(f'<div class="capture none">No mirror preview: Telegram has none for {esc(c["url"])} '
                          f'(checked on {day})</div>')
@@ -516,16 +534,19 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row],
             if any(f.unique_id not in own_files for f in files.files_in(preview)):  # only when it brings new media
                 card = render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))
                 variants.append(("Telegram now", card, f"Telegram's preview as of {c['captured_at'][:10]}"))
+                scores.append(score(preview, media_url) if score else (0, 0))
         elif c["kind"] == "link_preview" and not own and ok:
             preview = render.raw_json(c["raw"])
             card = render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))
             variants.append(("Built later", card, f"preview built on {c['captured_at'][:10]}"))
+            scores.append(score(preview, media_url) if score else (0, 0))
         elif c["kind"] == "link_preview" and not own and gone:
             notes.append(f'<div class="capture none">No preview: Telegram has none for this link (checked on '
                           f'{day})</div>')
         elif c["kind"] == "instant_view" and gone and own.get("url") == c["url"]:
             notes.append(f'<div class="capture gone">⚠ Instant View unavailable when checked on {day}</div>')
-    return iv_by_url.get(own.get("url", "")), variants, "".join(notes)
+    best = max(range(len(scores)), key=lambda i: (scores[i], i)) if scores else 0  # ties: the later capture
+    return iv_by_url.get(own.get("url", "")), variants, "".join(notes), best
 
 
 def deletion_note(event: str, at: str) -> str:
@@ -545,18 +566,18 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     message = render.raw_json(row["raw"])
     message_id = row["message_id"]
     media_url = lambda unique_id: urls.get((message_id, unique_id))
-    iv_href, variants, notes = capture_parts(message, caps or [], media_url)
+    iv_href, variants, notes, best = capture_parts(message, caps or [], media_url, a.preview_score)
     if history and len(history) > 1:
         items, tips = [], []
         for i, v in enumerate(history):
             this, before = render.raw_json(v["raw"]), render.raw_json(history[i - 1]["raw"]) if i else None
             kind = "first seen" if before is None else (
                 "edited" if this.get("edit_date") != before.get("edit_date") else "filled in by Telegram")
-            items.append((f"v{v['version_no']}", render.content(this, media_url, iv_href, variants)))
+            items.append((f"v{v['version_no']}", render.content(this, media_url, iv_href, variants, best)))
             tips.append(f"captured {v['captured_at'][:16].replace('T', ' ')} · {kind}")
         body = render.tabs(items, active=len(items) - 1, cls="version-tabs", titles=tips)
     else:
-        body = render.content(message, media_url, iv_href, variants)
+        body = render.content(message, media_url, iv_href, variants, best)
     head = [f'<a href="/message/{row["chat_id"]}/{message_id}">{esc(render.when(message.get("date", 0)))}</a>']
     if message_id not in deleted and (post := render.channel_post_link(row["chat_id"], message_id)):
         head.append(render.telegram_link(post))

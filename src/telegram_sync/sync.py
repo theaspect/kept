@@ -172,6 +172,29 @@ def download_file(td: TdClient, file_id: int, throttle: Throttle, settings: Sett
         offset += ready
 
 
+class WrongFile(Exception):
+    """TDLib returned a different file than the one asked for (a reused file id)."""
+
+
+def _unique_id(file: dict) -> str:
+    return (file.get("remote") or {}).get("unique_id", "")
+
+
+def repair_mismatched(db: sqlite3.Connection, chat_id: int) -> int:
+    """Stored files whose type contradicts their role (a 'video' that is a JPEG: the work of a reused file id before
+    downloads were checked) go back to the queue, with an id that must be renewed. Returns how many."""
+    rows = db.execute(
+        "SELECT f.message_id, f.unique_id FROM message_files f JOIN media_info i USING (sha256) "
+        "WHERE f.chat_id = ? AND f.status = 'stored' AND ((f.role LIKE '%video%' AND i.format IN ('JPEG', 'PNG', "
+        "'WebP', 'GIF')) OR (f.role LIKE '%photo' AND i.format IN ('MP4', 'MOV', 'WebM')))", (chat_id,)).fetchall()
+    for message_id, unique_id in rows:
+        db.execute("UPDATE message_files SET status = 'pending', sha256 = NULL, tdlib_file_id = 0, "
+                   "error = 'repair: stored file did not match its role', updated_at = ? "
+                   "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (_now(), chat_id, message_id, unique_id))
+    db.commit()
+    return len(rows)
+
+
 def renew_file_id(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, chat_id: int,
                   throttle: Throttle) -> int | None:
     """A fresh TDLib file id for a queued file whose id is from an earlier session ("File not found"), via its
@@ -217,15 +240,22 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
         key = (chat_id, row["message_id"], row["unique_id"])
         file_id = row["tdlib_file_id"]
         try:
+            # TDLib's file ids last one session and get reused: an old id can fail ("File not found") or, worse,
+            # name a different file. Either way, renew it from the permanent remote id and try again.
             try:
                 file = download_file(td, file_id, throttle, settings)
-            except TdError as e:
-                if e.code != 400:
+                if _unique_id(file) not in ("", row["unique_id"]):
+                    raise WrongFile(f"file id {file_id} is now {_unique_id(file)}, not {row['unique_id']}")
+            except (TdError, WrongFile) as e:
+                if isinstance(e, TdError) and e.code != 400:
                     raise
-                file_id = renew_file_id(td, db, row, chat_id, throttle)  # ids last one TDLib session only
+                log.debug("%s: renewing file id for %s: %s", label, row["unique_id"], e)
+                file_id = renew_file_id(td, db, row, chat_id, throttle)
                 if file_id is None:
                     raise
                 file = download_file(td, file_id, throttle, settings)
+                if _unique_id(file) not in ("", row["unique_id"]):
+                    raise WrongFile(f"renewed file id {file_id} is {_unique_id(file)}, not {row['unique_id']}")
             local = file.get("local") or {}
             if not local.get("is_downloading_completed") or not local.get("path"):
                 raise RuntimeError("download did not complete")
@@ -239,7 +269,7 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
                 td.request({"@type": "deleteFile", "file_id": file_id})
             except TdError as e:
                 log.debug("deleteFile %s: %s", file_id, e.message)
-        except (TdError, RuntimeError, OSError) as e:
+        except (TdError, RuntimeError, OSError, WrongFile) as e:
             db.execute("UPDATE message_files SET status = 'failed', error = ?, updated_at = ? "
                        "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (str(e), _now(), *key))
             db.commit()
@@ -309,6 +339,9 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
     log.info("%s: syncing %s to %s%s", label, _fmt(since), _fmt(until), window)
     sync_history(td, db, chat_id, label, since, until, throttle, settings, result, skip, limit, with_links)
     if with_media:
+        repaired = repair_mismatched(db, chat_id)
+        if repaired:
+            log.info("%s: %d stored files did not match their role; downloading them again", label, repaired)
         download_pending(td, db, chat_id, label, throttle, settings, result)
     refresh_chat(td, db, chat_id, throttle, settings)  # last: a small file, outside the run's byte budget
     log.info("%s: done: %d messages (%d unchanged), %d new versions, %d files stored (%.1f MB), %d failed, %d protected "

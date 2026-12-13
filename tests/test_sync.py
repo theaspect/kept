@@ -46,6 +46,7 @@ class FakeTelegram:
         self.avatar_unique_id: str | None = "AVATAR1"
         self.user_calls: list[int] = []
         self.stale: set[int] = set()        # file ids from an earlier TDLib session
+        self.aliases: dict[int, str] = {}   # file id -> the other file it names now (a reused id)
         self.originals: set[tuple[int, int]] = set()  # (chat id, message id) of originals that still exist
         self.message_checks = 0
         self.users = {CHAT: {"@type": "user", "id": CHAT, "first_name": "Me", "last_name": ""},
@@ -75,6 +76,8 @@ class FakeTelegram:
                 raise TdError(500, "Internal server error")
             if file_id in self.stale:
                 raise TdError(400, "File not found")
+            if file_id == 0:
+                raise TdError(400, "Invalid file identifier")  # what TDLib says to id 0
             size = self.sizes.get(file_id, 3)
             if limit and offset + limit < size:  # a part: TDLib reports the ready prefix from `offset`
                 return {"@type": "file", "id": file_id, "size": size,
@@ -82,8 +85,11 @@ class FakeTelegram:
                                   "downloaded_prefix_size": limit}}
             path = self.folder / f"tdlib_{file_id}.jpg"
             path.write_bytes((f"jpeg{file_id}".encode() * size)[:size])
-            return {"@type": "file", "id": file_id, "size": size,
+            done = {"@type": "file", "id": file_id, "size": size,
                     "local": {"path": str(path), "is_downloading_completed": True}}
+            if file_id in self.aliases:
+                done["remote"] = {"unique_id": self.aliases[file_id]}
+            return done
         if kind == "deleteFile":
             self.deleted.append(request["file_id"])
             return {"@type": "ok"}
@@ -248,6 +254,26 @@ class SyncTest(unittest.TestCase):
         self.assertEqual((result.files_stored, result.files_failed), (1, 0))
         row = self.db.execute("SELECT tdlib_file_id, remote_id, status FROM message_files").fetchone()
         self.assertEqual((row[0], row[1], row[2]), (7000, "r", "stored"))
+
+    def test_reused_file_id_naming_another_file_is_caught(self):
+        self.td.aliases = {7: "SOMEONE_ELSES"}           # id 7 now names a different file
+        self.td.sizes[7000] = 8
+        result = self.run_sync()
+        self.assertEqual((result.files_stored, result.files_failed), (1, 0))
+        row = self.db.execute("SELECT tdlib_file_id, sha256 FROM message_files").fetchone()
+        self.assertEqual(row[0], 7000)                     # renewed through the remote id
+        data = self.db.execute("SELECT data FROM media WHERE sha256 = ?", (row[1],)).fetchone()[0]
+        self.assertTrue(data.startswith(b"jpeg7000"))      # the right file, not file 7's impostor
+
+    def test_stored_file_contradicting_its_role_is_downloaded_again(self):
+        self.run_sync()
+        sha = self.db.execute("SELECT sha256 FROM message_files").fetchone()[0]
+        self.db.execute("UPDATE message_files SET role = 'mirror_preview.type.video.video'")
+        self.db.execute("UPDATE media_info SET format = 'JPEG' WHERE sha256 = ?", (sha,))
+        self.db.commit()
+        result = self.run_sync()
+        self.assertEqual(result.files_stored, 1)          # repaired: queued and downloaded again
+        self.assertEqual(self.db.execute("SELECT tdlib_file_id FROM message_files").fetchone()[0], 7000)
 
     def test_failed_download_is_retried_on_the_next_run(self):
         self.td.fail_downloads = {7}
