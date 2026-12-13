@@ -93,6 +93,19 @@ class GroupsTest(unittest.TestCase):
         state = blocks.load(self.db, 7)
         self.assertEqual((state["collapsed"], state["hidden"]), ({}, []))
 
+    def test_copies_inside_a_block_are_collapsed_and_labelled(self):
+        blocks.save(self.db, 7, {**blocks.empty(), "blocks": [{"anchor": 6, "members": [6, 8, 7]}]})
+        self.db.commit()
+        a = viewer.Archive(archive.path())
+        try:
+            body = viewer.chat(a, 7, {}).decode()
+        finally:
+            a.close()
+        self.assertIn('class="block manual" data-members="6,8,7"', body)   # the block keeps its members and order
+        self.assertIn('class="msg collapsed" id="m7"', body)               # 7 repeats 6
+        self.assertIn('copy of #0</a>', body)
+        self.assertNotIn('class="msg collapsed" id="m6"', body)
+
     def test_the_group_shows_at_its_oldest_copy_with_later_ones_collapsed(self):
         a = viewer.Archive(archive.path())
         try:

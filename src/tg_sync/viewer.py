@@ -309,6 +309,7 @@ a.hashtag { color:var(--accent); text-decoration:none; } a.hashtag:hover { text-
 .block.dup { outline:1px dashed color-mix(in srgb, var(--accent) 45%, transparent); outline-offset:2px; }
 .block.dup .handle { border-style:dashed; border-left:0; }
 .msg-tools { display:inline-flex; gap:4px; align-items:center; }
+a.copy-of { color:var(--warn); text-decoration:none; } a.copy-of:hover { text-decoration:underline; }
 .msg-tools button { border:0; background:none; padding:0 3px; font:inherit; font-size:12px; color:var(--muted);
                     cursor:pointer; border-radius:4px; }
 .msg-tools button:hover { background:var(--line); color:var(--text); }
@@ -1315,7 +1316,8 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
                  caps: list[sqlite3.Row] | None = None, history: list[sqlite3.Row] | None = None,
                  state: tuple[dict[str, Any], str] | None = None, download: str | None = None,
                  handle: bool = False, day: str | None = None, pos: int | None = None, collapsed: bool = False,
-                 in_group: bool = False, hidden: bool = False, separated: bool = False) -> str:
+                 in_group: bool = False, hidden: bool = False, separated: bool = False,
+                 copy_of: int | None = None) -> str:
     """One message. With `history` (all its versions), the body becomes version tabs, the newest selected.
     `download` ('pending' or 'failed') tints the card. `collapsed`: one line until opened; `hidden`: hidden inside
     its group; `separated`: the user split it off a group (a flag with ways back)."""
@@ -1342,6 +1344,9 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         head.append(f'<span>edited {esc(render.when(message["edit_date"]))}</span>')
     if row["version_no"] > 1:
         head.append(f'<a class="badge" href="/message/{row["chat_id"]}/{message_id}">{row["version_no"]} versions</a>')
+    if copy_of is not None:  # the same thing earlier in this block or group
+        head.append(f'<a class="copy-of" href="#m{copy_of}" title="the same content as an earlier part of this group">'
+                    f'copy of #{copy_of >> 20}</a>')
     if handle:  # timeline tools: remembered and undoable
         tools = [f'<button type="button" class="msg-collapse" data-id="{message_id}" title="'
                  f'{"expand" if collapsed else "collapse to one line"} (remembered; undo with Ctrl+Z)">'
@@ -1450,7 +1455,7 @@ def gap_note(a: Archive, chat_id: int, older: int | None, newer: int, oldest: bo
 
 def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State | None = None,
           groups: list[list[int]] | None = None, spans: list[coverage.Span] | None = None,
-          dups: list[list[int]] | None = None) -> str:
+          dups: list[list[int]] | None = None, copies: list[list[int]] | None = None) -> str:
     """Messages in order: consecutive album members grouped; manual blocks at their anchors, with placeholders at
     their members' own places; automatic groups (`groups`) joined."""
     state = state or blocks.empty()
@@ -1459,6 +1464,12 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
         members.update((m, {"anchor": group[0], "members": group, "kind": "dup"}) for m in group if m not in members)
     choices, hidden_ids = state.get("collapsed", {}), set(state.get("hidden", []))
     separated_ids = blocks.separated_by_user(state)
+    copy_of: dict[int, int] = {}  # a later copy inside a block or group -> its first copy there
+
+    def note_copies(ids_in: list[int]) -> None:
+        for group in copies or []:
+            inside = [m for m in ids_in if m in group]
+            copy_of.update((m, inside[0]) for m in inside[1:])
     by_id = {r["message_id"]: r for r in rows}
     group_by_id: dict[int, list[int]] = {}
     for group in groups or []:
@@ -1480,12 +1491,12 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
 
     def card(row: sqlite3.Row, day: str | None, pos: int | None, kind: str | None = None) -> str:
         mid = row["message_id"]
-        default = kind == "dup" and mid != pos  # later copies start collapsed
+        default = (kind == "dup" and mid != pos) or mid in copy_of  # later copies start collapsed
         collapsed = choices.get(str(mid), default)
         return message_card(a, row, urls, deleted, caps.get(mid), histories.get(mid), states.get(mid),
                             downloads.get(mid), handle=True, day=day, pos=pos, collapsed=collapsed,
                             in_group=kind is not None, hidden=kind is not None and mid in hidden_ids,
-                            separated=mid in separated_ids)
+                            separated=mid in separated_ids, copy_of=copy_of.get(mid) if kind != "dup" else None)
 
     def plain(seq: list[sqlite3.Row], day: str | None = None, pos: int | None = None, kind: str | None = None) -> str:
         out, album, album_id = [], [], 0
@@ -1524,6 +1535,8 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
             day = render.when(render.raw_json(row["raw"]).get("date", 0))[:10]
             seq = [by_id[m] for m in block["members"] if m in by_id]
             ids_in = [r["message_id"] for r in seq]
+            if kind != "dup":
+                note_copies(ids_in)
             out.append(block_box(kind, plain(seq, day, mid, kind), ids_in, mid, mid, joined_hashtags(seq),
                                  sum(m in hidden_ids for m in ids_in)))
             i += 1
@@ -1536,6 +1549,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
                 seq.append(rows[i])
                 i += 1
             ids_in = [r["message_id"] for r in seq]
+            note_copies(ids_in)
             out.append(block_box("auto", plain(seq, kind="auto"), ids_in, seq[0]["message_id"],
                                  seq[-1]["message_id"], joined_hashtags(seq), sum(m in hidden_ids for m in ids_in)))
     out.append(plain(loose))
@@ -2026,6 +2040,7 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
         rows = list(reversed(rows))
     state = blocks.load(a.db, chat_id)
     dups = duplicates.groups(a.db, chat_id, state)
+    copies = duplicates.groups(a.db, chat_id, state, include_manual=True)  # also inside blocks, for "copy of #N"
     rows, groups = whole_groups(a, chat_id, rows, select, args, state, {m for g in dups for m in g})
     spans = coverage.spans(a.db, chat_id)
     lead = ""
@@ -2052,7 +2067,7 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     bottom = (f'<div id="newer-sentinel" class="sentinel" data-href="{esc(newer_href)}">'
               f'{"scroll down for newer messages" if newer_href else "newest message"}</div>')
     mode = "after" if after is not None else ("jump" if before is not None or skip else "newest")
-    messages = (f'{top}<div id="messages" data-mode="{mode}">{lead}{cards(a, chat_id, rows, state, groups, spans, dups)}'
+    messages = (f'{top}<div id="messages" data-mode="{mode}">{lead}{cards(a, chat_id, rows, state, groups, spans, dups, copies)}'
                 f'</div>{bottom}')
     if params.get("fragment"):  # pages loaded by the script (scrolling, dragging the rail): no sidebar, rail, status
         render.HASHTAG_LINK.reset(hashtag_link)

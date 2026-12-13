@@ -78,10 +78,10 @@ def keys(message: dict[str, Any]) -> list[tuple]:
     return found
 
 
-def groups(db: sqlite3.Connection, chat_id: int, state: blocks.State) -> list[list[int]]:
-    """The chat's duplicate groups (oldest first within each), for messages not in a manual block and not taken
-    out by the user."""
-    excluded = set(blocks.member_of(state)) | set(state.get("unduplicated", []))
+def groups(db: sqlite3.Connection, chat_id: int, state: blocks.State, include_manual: bool = False) -> list[list[int]]:
+    """The chat's duplicate groups (oldest first within each), for messages not taken out by the user, and not in a
+    manual block unless `include_manual` (to spot copies inside a block, which keeps its own members and order)."""
+    excluded = (set() if include_manual else set(blocks.member_of(state))) | set(state.get("unduplicated", []))
     parent: dict[int, int] = {}
 
     def root(x: int) -> int:
