@@ -19,6 +19,7 @@ class FileRef:
     unique_id: str      # permanent
     size: int
     mime: str
+    remote_id: str = ""  # permanent; renews a session-bound file_id via getRemoteFile
 
 
 def _largest(photo: dict[str, Any]) -> dict[str, Any] | None:
@@ -29,10 +30,12 @@ def _largest(photo: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def _ref(role: str, file: dict[str, Any], mime: str) -> FileRef | None:
-    unique_id = (file.get("remote") or {}).get("unique_id", "")
+    remote = file.get("remote") or {}
+    unique_id = remote.get("unique_id", "")
     if not unique_id:
         return None
-    return FileRef(role, file["id"], unique_id, file.get("size") or file.get("expected_size") or 0, mime)
+    return FileRef(role, file["id"], unique_id, file.get("size") or file.get("expected_size") or 0, mime,
+                   remote.get("id", ""))
 
 
 def _walk(value: Any, path: str, mime: str) -> Iterator[FileRef]:
@@ -72,3 +75,21 @@ def files_in(value: Any, role_prefix: str = "") -> list[FileRef]:
 def files_of(message: dict[str, Any]) -> list[FileRef]:
     """Every file in the message's content, once each (by unique id)."""
     return files_in(message.get("content") or {})
+
+
+def find_remote_id(value: Any, unique_id: str) -> str:
+    """The remote id of the file with this unique id anywhere inside a TDLib object, or ''."""
+    if isinstance(value, dict):
+        remote = value.get("remote") if value.get("@type") == "file" else None
+        if remote and remote.get("unique_id") == unique_id and remote.get("id"):
+            return remote["id"]
+        children = value.values()
+    elif isinstance(value, list):
+        children = value
+    else:
+        return ""
+    for child in children:
+        found = find_remote_id(child, unique_id)
+        if found:
+            return found
+    return ""

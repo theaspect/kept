@@ -38,8 +38,9 @@ class ViewerTest(unittest.TestCase):
         clip.write_bytes(bytes(range(256)) * 4)
         stored = media.store(db, clip, MediaSettings())
         cls.sha = stored.sha256
-        db.execute("INSERT INTO message_files VALUES (7, 3, 'VID', 'video.video', 1024, 'video/mp4', 1, 'stored', ?, "
-                   "NULL, 'now')", (stored.sha256,))
+        db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+                   "status, sha256, error, updated_at) VALUES (7, 3, 'VID', 'video.video', 1024, 'video/mp4', "
+                   "1, 'stored', ?, NULL, 'now')", (stored.sha256,))
         db.execute("INSERT INTO chats VALUES (7, 'saved', 'Saved Messages', '[]', '{}', 'now')")
         forwarded = message(4, "quoted", 1767250000)
         forwarded["forward_info"] = {"date": 1767200000, "origin": {"@type": "messageOriginUser",

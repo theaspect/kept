@@ -80,10 +80,11 @@ def _queue_files(db: sqlite3.Connection, message: dict[str, Any], obj: Any, role
     for ref in files.files_in(obj, role_prefix):
         cursor = db.execute(
             "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
-            "updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?) "
-            "ON CONFLICT (chat_id, message_id, unique_id) DO UPDATE SET tdlib_file_id = excluded.tdlib_file_id "
+            "updated_at, remote_id) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?) "
+            "ON CONFLICT (chat_id, message_id, unique_id) DO UPDATE SET tdlib_file_id = excluded.tdlib_file_id, "
+            "remote_id = excluded.remote_id "
             "WHERE message_files.status != 'stored'",
-            (message["chat_id"], message["id"], ref.unique_id, ref.role, ref.size, ref.mime, ref.file_id, _now()))
+            (message["chat_id"], message["id"], ref.unique_id, ref.role, ref.size, ref.mime, ref.file_id, _now(), ref.remote_id))
         queued += cursor.rowcount
     return queued
 

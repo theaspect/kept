@@ -45,6 +45,7 @@ class FakeTelegram:
         self.sizes: dict[int, int] = {}       # file id -> size in bytes (default 3)
         self.avatar_unique_id: str | None = "AVATAR1"
         self.user_calls: list[int] = []
+        self.stale: set[int] = set()        # file ids from an earlier TDLib session
         self.users = {CHAT: {"@type": "user", "id": CHAT, "first_name": "Me", "last_name": ""},
                       777: {"@type": "user", "id": 777, "first_name": "Ann", "last_name": "Lee",
                             "usernames": {"active_usernames": ["ann"]}, "phone_number": "+15550001",
@@ -67,7 +68,9 @@ class FakeTelegram:
             file_id, offset, limit = request["file_id"], request["offset"], request["limit"]
             self.download_calls.append((file_id, offset, limit))
             if file_id in self.fail_downloads:
-                raise TdError(400, "FILE_REFERENCE_EXPIRED")
+                raise TdError(500, "Internal server error")
+            if file_id in self.stale:
+                raise TdError(400, "File not found")
             size = self.sizes.get(file_id, 3)
             if limit and offset + limit < size:  # a part: TDLib reports the ready prefix from `offset`
                 return {"@type": "file", "id": file_id, "size": size,
@@ -85,6 +88,8 @@ class FakeTelegram:
             if request["user_id"] in self.users:
                 return self.users[request["user_id"]]
             raise TdError(400, "User not found")
+        if kind == "getRemoteFile":
+            return {"@type": "file", "id": 7000, "size": 3, "remote": {"id": request["remote_file_id"]}}
         if kind == "getMe":
             return {"@type": "user", "id": 1}
         if kind == "getChat":
@@ -192,6 +197,16 @@ class SyncTest(unittest.TestCase):
         self.td.avatar_unique_id = "AVATAR2"              # new photo: downloaded
         self.run_sync()
         self.assertEqual(self.db.execute("SELECT unique_id FROM chat_photos").fetchone()[0], "AVATAR2")
+
+    def test_stale_file_id_is_renewed_from_the_remote_id(self):
+        self.run_sync(with_media=False)
+        self.db.execute("UPDATE message_files SET remote_id = ''")  # queued before remote ids were kept
+        self.db.commit()
+        self.td.stale = {7}
+        result = self.run_sync()
+        self.assertEqual((result.files_stored, result.files_failed), (1, 0))
+        row = self.db.execute("SELECT tdlib_file_id, remote_id, status FROM message_files").fetchone()
+        self.assertEqual((row[0], row[1], row[2]), (7000, "r", "stored"))
 
     def test_failed_download_is_retried_on_the_next_run(self):
         self.td.fail_downloads = {7}

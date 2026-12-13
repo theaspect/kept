@@ -170,6 +170,10 @@ MIGRATIONS: list[str] = [
         fetched_at  TEXT NOT NULL
     );
     """,
+    # 10: the permanent remote file id: TDLib's numeric file ids last one session only (getRemoteFile renews them)
+    """
+    ALTER TABLE message_files ADD COLUMN remote_id TEXT NOT NULL DEFAULT '';
+    """,
 ]
 
 

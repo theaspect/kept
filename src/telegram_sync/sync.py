@@ -44,10 +44,11 @@ def _register_files(db: sqlite3.Connection, message: dict) -> int:
     for ref in files.files_of(message):
         cursor = db.execute(
             "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
-            "updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?) "
-            "ON CONFLICT (chat_id, message_id, unique_id) DO UPDATE SET tdlib_file_id = excluded.tdlib_file_id "
+            "updated_at, remote_id) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?) "
+            "ON CONFLICT (chat_id, message_id, unique_id) DO UPDATE SET tdlib_file_id = excluded.tdlib_file_id, "
+            "remote_id = excluded.remote_id "
             "WHERE message_files.status != 'stored'",
-            (message["chat_id"], message["id"], ref.unique_id, ref.role, ref.size, ref.mime, ref.file_id, _now()))
+            (message["chat_id"], message["id"], ref.unique_id, ref.role, ref.size, ref.mime, ref.file_id, _now(), ref.remote_id))
         added += cursor.rowcount
     return added
 
@@ -130,7 +131,8 @@ def download_file(td: TdClient, file_id: int, throttle: Throttle, settings: Sett
     throttle.before_telegram()  # starting a file counts as one of our requests
     while True:
         file = throttle.request(td, {"@type": "downloadFile", "file_id": file_id, "priority": 1, "offset": offset,
-                                     "limit": chunk, "synchronous": True}, timeout=DOWNLOAD_TIMEOUT, paced=False)
+                                     "limit": chunk, "synchronous": True}, timeout=DOWNLOAD_TIMEOUT, paced=False,
+                                expected_errors=frozenset({400}))  # stale id: renewed by the caller
         local = file.get("local") or {}
         if local.get("is_downloading_completed"):
             throttle.after_download(max((file.get("size") or 0) - offset, 0))
@@ -142,9 +144,33 @@ def download_file(td: TdClient, file_id: int, throttle: Throttle, settings: Sett
         offset += ready
 
 
+def renew_file_id(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, chat_id: int,
+                  throttle: Throttle) -> int | None:
+    """A fresh TDLib file id for a queued file whose id is from an earlier session ("File not found"), via its
+    permanent remote id: from the row, or found again in the stored message or link capture. None if impossible."""
+    remote_id = row["remote_id"]
+    if not remote_id:
+        sources = [r[0] for r in db.execute(
+            "SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ? UNION ALL "
+            "SELECT raw FROM link_captures WHERE chat_id = ? AND message_id = ? AND raw IS NOT NULL",
+            (chat_id, row["message_id"], chat_id, row["message_id"]))]
+        remote_id = next((found for raw in sources if (found := files.find_remote_id(json.loads(raw), row["unique_id"]))), "")
+    if not remote_id:
+        return None
+    try:
+        file = throttle.request(td, {"@type": "getRemoteFile", "remote_file_id": remote_id, "file_type": None})
+    except TdError as e:
+        log.debug("getRemoteFile for %s: %s", row["unique_id"], e.message)
+        return None
+    db.execute("UPDATE message_files SET tdlib_file_id = ?, remote_id = ? WHERE chat_id = ? AND message_id = ? "
+               "AND unique_id = ?", (file["id"], remote_id, chat_id, row["message_id"], row["unique_id"]))
+    log.debug("renewed file id for %s: %s -> %s", row["unique_id"], row["tdlib_file_id"], file["id"])
+    return file["id"]
+
+
 def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, throttle: Throttle,
                      settings: Settings, result: SyncResult) -> None:
-    rows = db.execute("SELECT message_id, unique_id, role, size, mime, tdlib_file_id FROM message_files "
+    rows = db.execute("SELECT message_id, unique_id, role, size, mime, tdlib_file_id, remote_id FROM message_files "
                       "WHERE chat_id = ? AND status IN ('pending', 'failed') ORDER BY message_id DESC",
                       (chat_id,)).fetchall()
     if not rows:
@@ -161,8 +187,17 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
         if index:
             throttle.between_files()
         key = (chat_id, row["message_id"], row["unique_id"])
+        file_id = row["tdlib_file_id"]
         try:
-            file = download_file(td, row["tdlib_file_id"], throttle, settings)
+            try:
+                file = download_file(td, file_id, throttle, settings)
+            except TdError as e:
+                if e.code != 400:
+                    raise
+                file_id = renew_file_id(td, db, row, chat_id, throttle)  # ids last one TDLib session only
+                if file_id is None:
+                    raise
+                file = download_file(td, file_id, throttle, settings)
             local = file.get("local") or {}
             if not local.get("is_downloading_completed") or not local.get("path"):
                 raise RuntimeError("download did not complete")
@@ -173,9 +208,9 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
             result.files_stored += 1
             progress.update(1, stored=1, MB=round(stored.size / 1e6))
             try:  # the archive holds it now; free TDLib's copy
-                td.request({"@type": "deleteFile", "file_id": row["tdlib_file_id"]})
+                td.request({"@type": "deleteFile", "file_id": file_id})
             except TdError as e:
-                log.debug("deleteFile %s: %s", row["tdlib_file_id"], e.message)
+                log.debug("deleteFile %s: %s", file_id, e.message)
         except (TdError, RuntimeError, OSError) as e:
             db.execute("UPDATE message_files SET status = 'failed', error = ?, updated_at = ? "
                        "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (str(e), _now(), *key))
