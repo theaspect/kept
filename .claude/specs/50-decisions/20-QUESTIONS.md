@@ -4,6 +4,9 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q34 | 2026-12-14 | "Images are the same, could be joined" (a picture and a screenshot containing it; the same comic re-encoded at another size): join visually similar pictures? Needs pixels: Windows' own decoder (WIC) through the native DLL, or the browser computing a fingerprint per picture. Catches resized/re-encoded copies, not a picture inside a larger screenshot (that needs heavier matching, or the LLM phase) | open | — |
+| — | 2026-12-14 | "Update older history too" | All 128 commits rewritten with git filter-branch; real links, accounts, ids, a channel name and a message word replaced; backup kept in refs/original until confirmed | CLAUDE.md |
+| — | 2026-12-14 | "Too low contrast, use the official UX recommendation" | WCAG 2.2 AA palette | D029 |
 | Q33 | 2026-12-14 | "Having two scrolls misaligned is confusing; hide the native scroll" (done) / "or align the right scroll to the time machine": a native scrollbar cannot match the whole history (unknown heights, partial loading). Proposed: the rail as the scrollbar, a band over the days on screen, drag to scrub, the page jumps on release. Build it? | "Make the time machine draggable so it simulates scroll": built | viewer |
 | Q32 | 2026-12-14 | "Lower the log level": (a) a quieter file log by default (INFO: commands, your actions, progress, errors; TDLib traffic only when asked), or (b) more detail? | "(b) more detail, configurable, DEBUG for now": viewer requests logged, `viewer_console_level` = DEBUG | D014 |
 | — | 2026-12-14 | "Trying to carve out, nothing happened", "it happened but after a delay"; "log user actions" | A sync started before the lock fix held the archive locked; restart it. Viewer actions logged at INFO | viewer |

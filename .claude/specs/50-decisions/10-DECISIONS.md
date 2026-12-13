@@ -2,6 +2,11 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D029 Viewer colours meet WCAG 2.2 AA (2026-12-14)
+
+Every text colour reaches 4.5:1 on each background it sits on (cards, amber and red tinted cards, their header bands, the page), in light and dark mode; lines, ticks and borders are graphics (3:1). Tokens: `--muted`, `--accent`, `--danger`, `--warn`, `--ok` (text), `--on-accent` (text on the accent: dark in dark mode), `--band-tint` (the header bands' grey, independent of the text). No text is faded with opacity.
+*Why:* the user: "too low contrast, use the official UX recommendation"; grey header text measured 3.1-4.2:1 and red labels 3.2-3.4:1. Each colour moved to the nearest shade of its hue that passes everywhere.
+
 ## D028 Duplicates join automatically at their oldest copy; collapse, hide and rejoin are undoable (2026-12-14)
 
 Copies: the same forwarded original; the same own text of 16+ characters (links and hashtags removed); the same link or post across mirrors (twitter:<id>, youtube:<id>, tracking parameters dropped) or the same media file, each with no other own text or the same short text. A group stands at its oldest copy; later copies leave jumpable placeholders and show collapsed in the group. Manual blocks win; a copy split off by the user (`overlay_unduplicated`) carries a flag "separated by you" with rejoin (this message) and rejoin group (all split with it). Collapse (any message, `▾`/`▸`), hide (inside a group, "N hidden" brings them back) and every split are part of the block state: logged and undoable.
