@@ -13,7 +13,8 @@ from typing import Any
 
 # Sites recognised in links, by host (any subdomain: www., m., mobile., music.).
 SITES: dict[str, tuple[str, ...]] = {
-    "twitter": ("x.com", "twitter.com", "fixupx.com", "fxtwitter.com", "vxtwitter.com", "fixvx.com"),
+    "twitter": ("x.com", "twitter.com", "fixupx.com", "fxtwitter.com", "vxtwitter.com", "fixvx.com", "twittpr.com",
+                "xcancel.com", "nitter.net"),
     "youtube": ("youtube.com", "youtu.be", "youtube-nocookie.com"),
 }
 _SITE_PATTERNS = {

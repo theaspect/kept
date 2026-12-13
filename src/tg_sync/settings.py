@@ -53,7 +53,9 @@ class MirrorRule:
 
 
 DEFAULT_MIRRORS = (
-    MirrorRule("FixupX", r"https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/(?P<user>[A-Za-z0-9_]{1,30})/status/(?P<id>\d+)",
+    # x.com and the other front-ends and previewers of a post (not fxtwitter/fixupx: that is FixupX already)
+    MirrorRule("FixupX", r"https?://(?:www\.|mobile\.)?(?:(?:x|twitter|vxtwitter|fixvx|twittpr|xcancel)\.com|nitter\.net)"
+                         r"/(?P<user>[A-Za-z0-9_]{1,30})/status/(?P<id>\d+)",
                "https://fixupx.com/{user}/status/{id}", refresh_original=True),
 )
 

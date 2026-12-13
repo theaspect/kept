@@ -427,6 +427,7 @@ img.media, video.media { height:auto; }
 #messages, .msg, .album { scroll-margin-top: calc(var(--header-height, 57px) + var(--chat-head-height, 0px) + 8px); }
 a.back { display:inline-block; font-size:13px; color:var(--muted); text-decoration:none; margin-bottom:4px; }
 a.back:hover { color:var(--accent); }
+.back-row { display:flex; gap:18px; flex-wrap:wrap; }
 .rail-tick { position:relative; flex:1 1 0; min-height:3px; max-height:26px; width:100%; display:flex;
              align-items:center; justify-content:flex-end; text-decoration:none; }
 .rail-line { display:block; height:2px; width:12px; border-radius:1px; background:var(--muted); opacity:.5;
@@ -2254,9 +2255,10 @@ def instant_view(a: Archive, capture_id: int) -> bytes:
     media_url = lambda unique_id: urls.get((c["message_id"], unique_id))
     original = render.safe_url(c["source_url"]) or ""
     back = f'/chat/{c["chat_id"]}?before={c["message_id"] + 1}#m{c["message_id"]}'
-    head = (f'<a class="back" href="/" title="the list of all archived chats">← All chats</a><div class="muted">Instant View of <a href="{esc(original)}" target="_blank" rel="noopener noreferrer">'
-            f'{esc(c["url"])}</a> · archived {esc(c["captured_at"][:10])} · <a href="{back}">back to the message</a>'
-            f'</div>')
+    head = (f'<div class="back-row"><a class="back" href="/" title="the list of all archived chats">← All chats</a>'
+            f'<a class="back" href="{back}" title="the message this article came from">← Back to the message</a></div>'
+            f'<div class="muted">Instant View of <a href="{esc(original)}" target="_blank" rel="noopener noreferrer">'
+            f'{esc(c["url"])}</a> · archived {esc(c["captured_at"][:10])}</div>')
     blocks = render.raw_json(c["raw"]).get("blocks")
     return page("Instant View", head + f'<article class="iv">{render.page_blocks(blocks, media_url)}</article>')
 

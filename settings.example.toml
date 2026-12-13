@@ -38,7 +38,8 @@ web_min_delay_seconds = 3.0
 
 [[links.mirrors]]
 name = "FixupX"
-match = 'https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/(?P<user>[A-Za-z0-9_]{1,30})/status/(?P<id>\d+)'
+# x.com and the other front-ends and previewers of a post (not fxtwitter/fixupx: that is FixupX already)
+match = 'https?://(?:www\.|mobile\.)?(?:(?:x|twitter|vxtwitter|fixvx|twittpr|xcancel)\.com|nitter\.net)/(?P<user>[A-Za-z0-9_]{1,30})/status/(?P<id>\d+)'
 mirror = "https://fixupx.com/{user}/status/{id}"
 refresh_original = true
 

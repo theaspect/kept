@@ -81,6 +81,9 @@ class LinksTest(unittest.TestCase):
         self.assertEqual(links.mirror_of("https://mobile.twitter.com/a_b/status/1"), "https://fixupx.com/a_b/status/1")
         self.assertIsNone(links.mirror_of("https://x.com/someone"))
         self.assertIsNone(links.mirror_of("https://example.com/x/status/1"))
+        for front_end in ("vxtwitter.com", "fixvx.com", "twittpr.com", "xcancel.com", "nitter.net"):  # other previewers
+            self.assertEqual(links.mirror_of(f"https://{front_end}/someone/status/2"), "https://fixupx.com/someone/status/2")
+        self.assertIsNone(links.mirror_of("https://fxtwitter.com/someone/status/2"))  # FixupX already
 
     def test_instant_view_is_captured_with_its_photos(self):
         url = "https://example.com/article"
