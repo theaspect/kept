@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| — | 2026-12-14 | Blocks: "multiselect both on the messages and on dragging out multiple messages", "or dragging out multiple messages to another group", "shift+click", "a notification that 4 messages selected" | Proposed: Shift+click on handles selects a range, Ctrl+click toggles one; a bar "4 messages selected" with join, detach and clear; dragging any selected handle carries all of them | PLAN phase 4 |
 | Q27 | 2026-12-14 | Rule-made blocks (same album, forwarded in one action): shown already joined with a dashed handle meaning "proposed" (D010), or only as suggestions to accept? | open | D010 |
 | Q26 | 2026-12-14 | Blocks across chats, or within one chat only for now? | open | — |
 | Q25 | 2026-12-14 | Non-neighbours (Monday's message dropped onto Friday's): where does the block stand, at its earliest message or where it was dropped; and what stays at the other places: nothing, or a thin "moved into the block of Fri 12:03" line? | open | supersedes D010's limit |
