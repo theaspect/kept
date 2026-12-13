@@ -4,6 +4,10 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q31 | 2026-12-14 | Collapse (any message: one line, click to expand) vs hide (in a group: gone, "1 hidden" brings it back); in a duplicate group the newest copy open and older ones collapsed by default; remembered in the overlay, undoable, still searchable. Hide single messages too? | open | — |
+| Q30 | 2026-12-14 | A duplicate group stands at the newest copy (older ones leave jumpable placeholders), or at the oldest? | open | — |
+| Q29 | 2026-12-14 | Duplicates joined automatically on: same forwarded original; same text (not very short); same link with no own text or the same text; same media file with the same or no caption. Not on a link or photo alone. Agree? (Archive: 10 / 16 / 9 / 31 sets, mostly far apart) | open | — |
+| — | 2026-12-14 | "Sometimes messages are duplicated, join them automatically and allow me to hide a message in the group and/or collapse a message alone or in the group" | Q29-Q31 | — |
 | — | 2026-12-14 | "If two files from different chats are unrelated but the same, will it be downloaded once? Stored once?" | Stored once (content-addressed) but was downloaded again (35 such files so far); now reused by Telegram's unique_id | D024 |
 | Q28 | 2026-12-14 | Smart filters in the search box: syntax like `cats has:video site:twitter is:edited from:"News" in:"Saved Messages" after:2026-01-01 -is:deleted` (words = full-text, `-` = not, all must match); the sidebar fills in one `has:/is:/from:` term and works as radio. OK, other names? | open | — |
 | — | 2026-12-14 | "I don't like multiselect filters, make it only toggle, otherwise it jumping around"; "let the left sidebar clear filter and work as radio" | One tag at a time, whole-chat counts | tags.py, viewer |
