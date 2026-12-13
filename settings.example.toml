@@ -17,8 +17,15 @@ pause_between_batches_seconds = 1.0
 # Telegram may answer "Too Many Requests: retry after N". Wait if N is at most this many seconds; otherwise stop the
 # run cleanly and report, so a long ban is never sat through blindly.
 max_flood_wait_seconds = 600
-# Media files downloading at the same time.
-parallel_downloads = 2
+# Files downloading at once. Only 1 is implemented so far; a higher value logs a warning and uses 1.
+parallel_downloads = 1
+# Average download speed cap in bytes per second (1048576 = 1 MB/s; 0 = unlimited). Files are fetched in parts of
+# download_chunk_bytes, with pauses between parts to hold the average.
+download_bytes_per_second = 1048576
+download_chunk_bytes = 1048576
+pause_between_files_seconds = 1.0
+# Stop downloading after this many bytes in one run (0 = no limit); the rest stays pending for the next run.
+max_download_bytes_per_run = 0
 # Seconds between two requests to the same outside site (FxTwitter, page snapshots).
 web_min_delay_seconds = 3.0
 

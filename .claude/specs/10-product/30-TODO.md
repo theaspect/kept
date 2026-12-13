@@ -33,6 +33,11 @@ Policies set by command in the overlay, a Telegram folder (e.g. "Archive") as th
 
 Refuse by default; DPAPI-only (`CryptProtectData`) behind an explicit opt-in flag. Not implemented.
 
+## Parallel downloads
+
+`parallel_downloads` exists (default 1, the user's choice) but only 1 is implemented. More needs asynchronous
+`downloadFile` (`synchronous = false`) followed through `updateFile`, with the speed cap shared across files.
+
 ## External video downloads
 
 YouTube and similar links need a downloader such as yt-dlp: a new dependency, needs a trust analysis first.

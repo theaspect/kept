@@ -44,6 +44,8 @@ class Throttle:
         self._next_telegram = 0.0
         self._next_by_host: dict[str, float] = {}
         self.total_waited = 0.0
+        self.downloaded_bytes = 0          # this run, for the cap and max_download_bytes_per_run
+        self._download_started: float | None = None
 
     def _wait_until(self, moment: float, why: str) -> None:
         delay = moment - self.clock()
@@ -61,6 +63,24 @@ class Throttle:
         if self.rules.pause_between_batches_seconds > 0:
             self._wait_until(self.clock() + self.rules.pause_between_batches_seconds, "between history pages")
 
+    def after_download(self, size: int) -> None:
+        """Account for `size` downloaded bytes; pause so the run's average stays under download_bytes_per_second."""
+        now = self.clock()
+        if self._download_started is None:
+            self._download_started = now
+        self.downloaded_bytes += size
+        rate = self.rules.download_bytes_per_second
+        if rate > 0:
+            self._wait_until(self._download_started + self.downloaded_bytes / rate, "download speed cap")
+
+    def between_files(self) -> None:
+        if self.rules.pause_between_files_seconds > 0:
+            self._wait_until(self.clock() + self.rules.pause_between_files_seconds, "between files")
+
+    def download_budget_left(self) -> bool:
+        cap = self.rules.max_download_bytes_per_run
+        return cap <= 0 or self.downloaded_bytes < cap
+
     def before_web(self, url: str) -> None:
         """Call before each request to an outside site; spaces requests to the same host."""
         host = urlsplit(url).hostname or url
@@ -68,10 +88,12 @@ class Throttle:
         self._next_by_host[host] = self.clock() + self.rules.web_min_delay_seconds
 
     def request(self, td: TdClient, request: dict[str, Any], attempts: int = 5, timeout: float = 120.0,
-                expected_errors: frozenset[int] = frozenset()) -> dict[str, Any]:
-        """td.request with our pacing, honouring Telegram's flood waits up to max_flood_wait_seconds."""
+                expected_errors: frozenset[int] = frozenset(), paced: bool = True) -> dict[str, Any]:
+        """td.request with our pacing (unless `paced` is False: download parts are paced by the speed cap
+        instead), honouring Telegram's flood waits up to max_flood_wait_seconds."""
         for attempt in range(1, attempts + 1):
-            self.before_telegram()
+            if paced:
+                self.before_telegram()
             try:
                 return td.request(request, timeout=timeout, expected_errors=expected_errors)
             except TdError as e:

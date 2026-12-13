@@ -42,6 +42,8 @@ class FakeTelegram:
         self.fail_downloads: set[int] = set()
         self.deleted: list[int] = []
         self.history_calls = 0
+        self.sizes: dict[int, int] = {}       # file id -> size in bytes (default 3)
+        self.download_calls: list[tuple[int, int, int]] = []
 
     def request(self, request, timeout=120.0, expected_errors=frozenset()):
         kind = request["@type"]
@@ -56,12 +58,18 @@ class FakeTelegram:
             page = [m for m in self.messages if start == 0 or m["id"] <= start]
             return {"@type": "messages", "messages": page[:min(request["limit"], 3)]}  # small pages, like TDLib
         if kind == "downloadFile":
-            file_id = request["file_id"]
+            file_id, offset, limit = request["file_id"], request["offset"], request["limit"]
+            self.download_calls.append((file_id, offset, limit))
             if file_id in self.fail_downloads:
                 raise TdError(400, "FILE_REFERENCE_EXPIRED")
+            size = self.sizes.get(file_id, 3)
+            if limit and offset + limit < size:  # a part: TDLib reports the ready prefix from `offset`
+                return {"@type": "file", "id": file_id, "size": size,
+                        "local": {"path": "", "is_downloading_completed": False, "download_offset": offset,
+                                  "downloaded_prefix_size": limit}}
             path = self.folder / f"tdlib_{file_id}.jpg"
-            path.write_bytes(f"jpeg{file_id}".encode())
-            return {"@type": "file", "id": file_id,
+            path.write_bytes((f"jpeg{file_id}".encode() * size)[:size])
+            return {"@type": "file", "id": file_id, "size": size,
                     "local": {"path": str(path), "is_downloading_completed": True}}
         if kind == "deleteFile":
             self.deleted.append(request["file_id"])
@@ -131,6 +139,38 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT status FROM message_files").fetchone()[0], "failed")
         self.td.fail_downloads = set()
         self.assertEqual(self.run_sync().files_stored, 1)
+
+    def capped(self, **rules):
+        clock = {"now": 0.0}
+        self.settings = Settings(media=MediaSettings(inline_max_bytes=1000),
+                                 throttle=ThrottleSettings(pause_between_batches_seconds=0, **rules))
+        self.throttle = Throttle(self.settings.throttle, clock=lambda: clock["now"],
+                                 sleep=lambda s: clock.__setitem__("now", clock["now"] + s))
+        return clock
+
+    def test_speed_cap_downloads_in_parts_and_pauses(self):
+        clock = self.capped(download_bytes_per_second=1000, download_chunk_bytes=1000,
+                            pause_between_files_seconds=0, telegram_requests_per_second=1000)
+        self.td.sizes[7] = 4500
+        self.assertEqual(self.run_sync().files_stored, 1)
+        parts = [(offset, limit) for file_id, offset, limit in self.td.download_calls if file_id == 7]
+        self.assertEqual(parts, [(0, 1000), (1000, 1000), (2000, 1000), (3000, 1000), (4000, 1000)])
+        self.assertGreaterEqual(clock["now"], 4.5)  # 4500 bytes at 1000 B/s
+
+    def test_unlimited_speed_downloads_in_one_call(self):
+        self.capped(download_bytes_per_second=0)
+        self.td.sizes[7] = 4500
+        self.run_sync()
+        self.assertEqual([c for c in self.td.download_calls if c[0] == 7], [(7, 0, 0)])
+
+    def test_run_budget_leaves_the_rest_pending(self):
+        self.capped(max_download_bytes_per_run=1, download_bytes_per_second=0, pause_between_files_seconds=0)
+        self.td.messages.append(message(7, 41, "dog", photo_file=8))
+        self.td.messages.sort(key=lambda m: m["id"], reverse=True)
+        result = self.run_sync()
+        self.assertEqual(result.files_stored, 1)
+        statuses = sorted(r[0] for r in self.db.execute("SELECT status FROM message_files"))
+        self.assertEqual(statuses, ["pending", "stored"])
 
     def test_range_before_the_first_message_finds_nothing(self):
         result = self.run_sync(since_day=-10, until_day=-5)

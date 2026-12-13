@@ -4,8 +4,11 @@ Newest on top. Each says what was decided and why, naming the rejected alternati
 
 ## D016 Throttling: our rate, Telegram's flood waits with a ceiling, per-site web delays (2026-12-14)
 
-`[throttle]` in settings: 1 request/s of our own to Telegram (the user's choice), history pages of 50 with 1 s between them, 2
-parallel downloads, 3 s between requests to the same outside site. Telegram's `429 Too Many Requests: retry after
+`[throttle]` in settings: 1 request/s of our own to Telegram (the user's choice), history pages of 50 with 1 s
+between them, 3 s between requests to the same outside site. **Downloads** (added 2026-12-14, "can we throttle file
+download too?"): an average speed cap of 1 MB/s held by fetching files in 1 MB parts (`downloadFile` with
+offset/limit) and pausing between parts, 1 s between files, an optional byte budget per run (the rest stays
+pending), and `parallel_downloads` = 1 (more not implemented yet). Telegram's `429 Too Many Requests: retry after
 N` is honoured with a little jitter and retried, **unless N exceeds `max_flood_wait_seconds` (600)**: then the run
 stops cleanly with a message instead of hanging for hours. Every wait is logged.
 *Why:* the user asked for a throttling setting before the first real sync; Telegram limits and may flag accounts that

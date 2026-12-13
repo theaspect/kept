@@ -98,6 +98,26 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
     progress.finish()
 
 
+def download_file(td: TdClient, file_id: int, throttle: Throttle, settings: Settings) -> dict:
+    """Download one file in parts of download_chunk_bytes, pausing between parts to hold the speed cap.
+    TDLib keeps the parts; the last call reports the file complete."""
+    chunk = settings.throttle.download_chunk_bytes if settings.throttle.download_bytes_per_second > 0 else 0
+    offset = 0
+    throttle.before_telegram()  # starting a file counts as one of our requests
+    while True:
+        file = throttle.request(td, {"@type": "downloadFile", "file_id": file_id, "priority": 1, "offset": offset,
+                                     "limit": chunk, "synchronous": True}, timeout=DOWNLOAD_TIMEOUT, paced=False)
+        local = file.get("local") or {}
+        if local.get("is_downloading_completed"):
+            throttle.after_download(max((file.get("size") or 0) - offset, 0))
+            return file
+        ready = local.get("downloaded_prefix_size", 0)  # contiguous bytes available from `offset`
+        if ready <= 0:
+            raise RuntimeError("download stopped without progress")
+        throttle.after_download(ready)
+        offset += ready
+
+
 def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, throttle: Throttle,
                      settings: Settings, result: SyncResult) -> None:
     rows = db.execute("SELECT message_id, unique_id, role, size, mime, tdlib_file_id FROM message_files "
@@ -105,12 +125,20 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
                       (chat_id,)).fetchall()
     if not rows:
         return
+    if settings.throttle.parallel_downloads > 1:
+        log.warning("parallel_downloads = %d is not implemented yet; downloading one file at a time",
+                    settings.throttle.parallel_downloads)
     progress = Progress(f"{label} media", total=len(rows), unit="files")
-    for row in rows:
+    for index, row in enumerate(rows):
+        if not throttle.download_budget_left():
+            log.info("%s: max_download_bytes_per_run reached; %d files left for the next run", label,
+                     len(rows) - index)
+            break
+        if index:
+            throttle.between_files()
         key = (chat_id, row["message_id"], row["unique_id"])
         try:
-            file = throttle.request(td, {"@type": "downloadFile", "file_id": row["tdlib_file_id"], "priority": 1,
-                                         "offset": 0, "limit": 0, "synchronous": True}, timeout=DOWNLOAD_TIMEOUT)
+            file = download_file(td, row["tdlib_file_id"], throttle, settings)
             local = file.get("local") or {}
             if not local.get("is_downloading_completed") or not local.get("path"):
                 raise RuntimeError("download did not complete")
@@ -142,9 +170,10 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
     sync_history(td, db, chat_id, label, since, until, throttle, settings, result)
     if with_media:
         download_pending(td, db, chat_id, label, throttle, settings, result)
-    log.info("%s: done: %d messages, %d new versions, %d files stored, %d failed, %d protected skipped, "
-             "%.0f s spent waiting on the throttle", label, result.messages, result.new_versions, result.files_stored,
-             result.files_failed, result.protected_skipped, throttle.total_waited)
+    log.info("%s: done: %d messages, %d new versions, %d files stored (%.1f MB), %d failed, %d protected "
+             "skipped, %.0f s spent waiting on the throttle", label, result.messages, result.new_versions,
+             result.files_stored, throttle.downloaded_bytes / 1e6, result.files_failed, result.protected_skipped,
+             throttle.total_waited)
     return result
 
 

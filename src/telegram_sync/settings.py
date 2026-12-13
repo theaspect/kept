@@ -34,7 +34,11 @@ class ThrottleSettings:
     history_batch_size: int = 50                # messages per getChatHistory page (Telegram's maximum is 100)
     pause_between_batches_seconds: float = 1.0  # extra pause after each history page
     max_flood_wait_seconds: int = 600           # Telegram says "retry after N": wait if N <= this, else stop and report
-    parallel_downloads: int = 2                 # media files downloading at the same time
+    parallel_downloads: int = 1                 # files downloading at once (only 1 is implemented so far: TODO)
+    download_bytes_per_second: int = 1 << 20    # average download speed cap (0 = unlimited)
+    download_chunk_bytes: int = 1 << 20         # files are fetched in parts of this size to hold the cap
+    pause_between_files_seconds: float = 1.0
+    max_download_bytes_per_run: int = 0         # stop downloading after this much in one run (0 = no limit)
     web_min_delay_seconds: float = 3.0          # between two requests to the same outside site (FxTwitter, pages)
 
 
