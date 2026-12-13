@@ -409,9 +409,11 @@ a.back:hover { color:var(--accent); }
 #rail-tip { position:fixed; right:136px; transform:translateY(-50%); z-index:6; pointer-events:none;
             background:var(--card); color:var(--text); border:1px solid var(--line); font-size:12px;
             padding:3px 9px; border-radius:6px; white-space:nowrap; box-shadow:0 2px 6px rgba(0,0,0,.08);
-            min-width:170px; text-align:right; line-height:1.35; }
-.tip-date { font-weight:600; font-variant-numeric:tabular-nums; } .tip-info { color:var(--muted); font-size:11px; }
-.tip-info:empty { display:none; }
+            width:250px; box-sizing:border-box; text-align:right; line-height:1.35; }
+/* A fixed width: neither line may move the box's edge as the pointer passes ticks with longer or shorter text. */
+.tip-date { font-weight:600; font-variant-numeric:tabular-nums; }
+.tip-info, .tip-failed { font-size:11px; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
+.tip-info { color:var(--muted); } .tip-failed { color:#d9534f; } .tip-info:empty { display:none; }
 main { padding-right:136px; }
 #lightbox { position:fixed; inset:0; z-index:100; display:flex; align-items:center; justify-content:center;
             background:rgba(0, 0, 0, .88); cursor:zoom-out; }
@@ -736,8 +738,10 @@ if (list) {
       const [when, ...rest] = (text || tick.dataset.label || '').split(' · ');
       const range = when.match(/^([0-9]{4}-[0-9]{2}-)([0-9]{2}) – ([0-9]{4}-[0-9]{2}-)([0-9]{2})$/);
       const date = range && range[1] === range[3] ? `${range[1]}${range[2]} – ${range[4]}` : when;
-      tip.replaceChildren(Object.assign(document.createElement('div'), {className: 'tip-date', textContent: date}),
-                          Object.assign(document.createElement('div'), {className: 'tip-info', textContent: rest.join(' · ')}));
+      const failed = rest.filter(part => / failed/.test(part)), counts = rest.filter(part => !/ failed/.test(part));
+      const line = (className, textContent) => Object.assign(document.createElement('div'), {className, textContent});
+      tip.replaceChildren(line('tip-date', date), line('tip-info', counts.join(' · ')),
+                          ...(failed.length ? [line('tip-failed', failed.join(' · '))] : []));
       tip.style.top = (y ?? r.top + r.height / 2) + 'px';
       tip.hidden = false;
     };
