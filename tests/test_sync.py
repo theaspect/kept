@@ -299,6 +299,40 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(parts, [(0, 1000), (1000, 1000), (2000, 1000), (3000, 1000), (4000, 1000)])
         self.assertGreaterEqual(clock["now"], 4.5)  # 4500 bytes at 1000 B/s
 
+    def declare_photo_size(self, size):
+        """Make message 3 declare its photo as `size` bytes, as Telegram does in the file object."""
+        for m in self.td.messages:
+            if m["id"] == 3:
+                m["content"]["photo"]["sizes"][-1]["photo"]["size"] = size
+
+    def test_big_files_report_progress(self):
+        clock = self.capped(download_bytes_per_second=1000, download_chunk_bytes=1000,
+                            pause_between_files_seconds=0, telegram_requests_per_second=1000)
+        self.td.sizes[7] = 9000
+        self.declare_photo_size(9000)
+        saved = sync.BIG_FILE
+        sync.BIG_FILE = 5000
+        try:
+            with self.assertLogs("telegram_sync.sync", level="INFO") as logs:
+                self.run_sync()
+        finally:
+            sync.BIG_FILE = saved
+        lines = [line for line in logs.output if "MB" in line and "photo" in line]
+        self.assertIn("test: photo · 0.0 MB", lines[0])                        # the start line
+        self.assertTrue(any("(33%)" in line and "about 0:06 left" in line for line in lines), lines)
+
+    def test_uncapped_big_files_still_come_in_parts(self):
+        self.capped(download_bytes_per_second=0)
+        self.td.sizes[7] = 4500
+        self.declare_photo_size(4500)
+        saved = sync.UNCAPPED_CHUNK
+        sync.UNCAPPED_CHUNK = 2000
+        try:
+            self.run_sync()
+        finally:
+            sync.UNCAPPED_CHUNK = saved
+        self.assertEqual([c[1:] for c in self.td.download_calls if c[0] == 7], [(0, 2000), (2000, 2000), (4000, 2000)])
+
     def test_unlimited_speed_downloads_in_one_call(self):
         self.capped(download_bytes_per_second=0)
         self.td.sizes[7] = 4500

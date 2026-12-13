@@ -151,10 +151,26 @@ def _detect_deletions(db: sqlite3.Connection, chat_id: int, label: str, since: i
         log.info("%s: %d archived messages are no longer in Telegram (kept in the archive)", label, len(gone))
 
 
-def download_file(td: TdClient, file_id: int, throttle: Throttle, settings: Settings) -> dict:
-    """Download one file in parts of download_chunk_bytes, pausing between parts to hold the speed cap.
-    TDLib keeps the parts; the last call reports the file complete."""
-    chunk = settings.throttle.download_chunk_bytes if settings.throttle.download_bytes_per_second > 0 else 0
+BIG_FILE = 1 << 20         # files at least this big get a progress line while downloading
+UNCAPPED_CHUNK = 8 << 20   # with no speed cap, big files still come in parts of this size, for progress
+PROGRESS_EVERY = 3.0       # seconds between progress lines of one file
+
+
+def _mb(n: float) -> str:
+    return f"{n / 1e6:.1f}"
+
+
+def download_file(td: TdClient, file_id: int, throttle: Throttle, settings: Settings, size: int = 0,
+                  what: str = "") -> dict:
+    """Download one file in parts (download_chunk_bytes under the speed cap, UNCAPPED_CHUNK without it), pausing
+    between parts to hold the cap. TDLib keeps the parts; the last call reports the file complete. A file of
+    BIG_FILE or more reports its progress every PROGRESS_EVERY seconds."""
+    capped = settings.throttle.download_bytes_per_second > 0
+    chunk = settings.throttle.download_chunk_bytes if capped else (UNCAPPED_CHUNK if size > UNCAPPED_CHUNK else 0)
+    big = size >= BIG_FILE
+    started = last_report = throttle.clock()
+    if big:
+        log.info("%s · %s MB", what or "downloading a file", _mb(size))
     offset = 0
     throttle.before_telegram()  # starting a file counts as one of our requests
     while True:
@@ -170,6 +186,14 @@ def download_file(td: TdClient, file_id: int, throttle: Throttle, settings: Sett
             raise RuntimeError("download stopped without progress")
         throttle.after_download(ready)
         offset += ready
+        now = throttle.clock()
+        if big and now - last_report >= PROGRESS_EVERY:
+            last_report = now
+            rate = offset / max(now - started, 1e-9)
+            left = (size - offset) / rate if rate else 0
+            minutes, seconds = divmod(int(left), 60)
+            log.info("%s · %s / %s MB (%d%%) · %.1f MB/s · about %d:%02d left", what or "downloading", _mb(offset),
+                     _mb(size), 100 * offset / size, rate / 1e6, minutes, seconds)
 
 
 class WrongFile(Exception):
@@ -243,7 +267,7 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
             # TDLib's file ids last one session and get reused: an old id can fail ("File not found") or, worse,
             # name a different file. Either way, renew it from the permanent remote id and try again.
             try:
-                file = download_file(td, file_id, throttle, settings)
+                file = download_file(td, file_id, throttle, settings, row["size"], f"{label}: {row['role']}")
                 if _unique_id(file) not in ("", row["unique_id"]):
                     raise WrongFile(f"file id {file_id} is now {_unique_id(file)}, not {row['unique_id']}")
             except (TdError, WrongFile) as e:
@@ -253,7 +277,7 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
                 file_id = renew_file_id(td, db, row, chat_id, throttle)
                 if file_id is None:
                     raise
-                file = download_file(td, file_id, throttle, settings)
+                file = download_file(td, file_id, throttle, settings, row["size"], f"{label}: {row['role']}")
                 if _unique_id(file) not in ("", row["unique_id"]):
                     raise WrongFile(f"renewed file id {file_id} is {_unique_id(file)}, not {row['unique_id']}")
             local = file.get("local") or {}
