@@ -70,6 +70,9 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
                 return
             raise
     progress = Progress(label, total=limit)
+    # Link capture, names and originals: their own line, so the reading line does not repeat unchanged while
+    # these (1 request per second) run.
+    links_progress = Progress(f"{label} links", unit="messages checked")
     seen: set[int] = set()
     in_range = 0  # messages within the dates met so far, newest first (what skip and limit count)
     present: set[int] = set()  # ids Telegram still returns within the dates (deletion detection)
@@ -113,25 +116,26 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
         if with_links:  # Instant View, missing previews, x.com mirrors: their files join this run's downloads
             for message in recorded:
                 counts = links.capture(td, db, message, throttle, settings.links.mirrors)
-                if counts:
-                    progress.update(0, **counts)
+                links_progress.update(1, **counts)
             db.commit()
         named = people.refresh(td, db, recorded, throttle,  # names and avatars for senders and forward origins
                                lambda f: store_small_photo(td, db, f, throttle, settings))
         if named:
-            progress.update(0, **named)
+            links_progress.update(0, **named)
         checked = origins.check(td, db, recorded, throttle)  # do the forwarded originals still exist?
         if checked:
-            progress.update(0, **checked)
+            links_progress.update(0, **checked)
         db.commit()
         log.debug("%s: page done, oldest id %s, date %s", label, batch[-1]["id"], batch[-1]["date"])
         if reached_start:
             break
         from_id = batch[-1]["id"]
         throttle.after_history_page()
+    progress.finish()
+    if links_progress.done or links_progress.counters:
+        links_progress.finish()
     if complete:
         _detect_deletions(db, chat_id, label, since, until, present, result)
-    progress.finish()
 
 
 def _detect_deletions(db: sqlite3.Connection, chat_id: int, label: str, since: int | None, until: int | None,

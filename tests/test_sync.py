@@ -333,6 +333,13 @@ class SyncTest(unittest.TestCase):
             sync.UNCAPPED_CHUNK = saved
         self.assertEqual([c[1:] for c in self.td.download_calls if c[0] == 7], [(0, 2000), (2000, 2000), (4000, 2000)])
 
+    def test_link_phase_has_its_own_progress_line(self):
+        with self.assertLogs("telegram_sync.progress", level="INFO") as logs:
+            self.run_sync()
+        self.assertTrue(any(line.endswith("took 0:00") is False and "test links: 5 messages checked" in line
+                            for line in logs.output), logs.output)
+        self.assertTrue(any(":test: 5 messages" in line for line in logs.output), logs.output)  # reading, apart
+
     def test_unlimited_speed_downloads_in_one_call(self):
         self.capped(download_bytes_per_second=0)
         self.td.sizes[7] = 4500
