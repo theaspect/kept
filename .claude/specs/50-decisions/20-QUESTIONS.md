@@ -4,6 +4,9 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q19 | 2026-12-14 | "Upsync": (a) an incremental update from each chat's last synced point up to now, or (b) uploading archived messages back to Telegram? | open | PLAN phase 7 |
+| — | 2026-12-14 | "In the future I want to sync all chats and have a mode to upsync" | Planned in phase 7 | PLAN |
+| — | 2026-12-14 | "Can we throttle file download too?"; "keep parallel downloads, 1 by default" | Speed cap via parts, pause between files, run budget; parallel_downloads = 1 | D016 |
 | — | 2026-12-14 | "Save the phone in the vault next to the app key?"; "are they different entities?"; "are app id and hash public?" | Different entities (app vs account); app keys give no account access; postponed: "don't store phone for now, revert, write a TODO" | 30-TODO |
 | Q18 | 2026-12-14 | x.com links: keep the original message unchanged and store the fixupx preview beside it, or also edit the message in Telegram to the fixupx link? | "Yes, keep it": the original stays; the mirror preview is stored beside it | REQUIREMENTS §Social links first |
 | — | 2026-12-14 | "x.com links could be downloaded, so save right away; during sync replace with fixupx.com to generate a preview; preserve as much as possible" | Social links archived first: mirror preview via Telegram, tweet JSON and media via FxTwitter | REQUIREMENTS §Social links first |
