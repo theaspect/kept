@@ -27,6 +27,16 @@ originals' numbers too (`forward_origins.state`). The user: "if there are detail
 later": TDLib's `getMessageStatistics` and `getChatStatistics` (graphs of views and shares over time, for channels
 and big groups the account administers).
 
+## Hide block placeholders (Q25, 2026-12-14)
+
+The user: "later hide placeholders", "hide placeholders for later, I want to play around". A switch to hide the
+"moved into the block" lines, per chat or for all.
+
+## Blocks across chats (Q26)
+
+Open. Blocks are within one chat; members carry their chat id, so a block could later take messages of several
+chats (a channel post and the comment on it in Saved Messages).
+
 ## The viewer runs sync jobs (2026-12-14)
 
 The user: "an obvious thing: make the server able to run sync jobs". Start, watch and stop a sync of a chat (or a

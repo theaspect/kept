@@ -226,6 +226,44 @@ MIGRATIONS: list[str] = [
         recovered_at    TEXT NOT NULL
     );
     """,
+    # 16: blocks made in the viewer (D023): ordered members at an anchor, separated automatic groups, and the
+    # append-only log of changes with the state before and after (undo restores "before")
+    """
+    CREATE TABLE overlay_blocks (
+        block_id    INTEGER PRIMARY KEY,
+        chat_id     INTEGER NOT NULL,
+        anchor_id   INTEGER NOT NULL,       -- where the block stands in the timeline: where it was dropped
+        updated_at  TEXT NOT NULL
+    );
+    CREATE INDEX overlay_blocks_by_chat ON overlay_blocks (chat_id);
+    CREATE TABLE overlay_block_members (
+        chat_id     INTEGER NOT NULL,
+        message_id  INTEGER NOT NULL,
+        block_id    INTEGER NOT NULL,
+        position    INTEGER NOT NULL,       -- reading order inside the block
+        PRIMARY KEY (chat_id, message_id)   -- a message is in one manual block at most
+    );
+    CREATE INDEX overlay_block_members_by_block ON overlay_block_members (block_id, position);
+    CREATE TABLE overlay_separations (
+        chat_id     INTEGER NOT NULL,
+        before_id   INTEGER NOT NULL,
+        after_id    INTEGER NOT NULL,
+        decided_at  TEXT NOT NULL,
+        PRIMARY KEY (chat_id, before_id, after_id)
+    );
+    CREATE TABLE overlay_block_log (
+        id          INTEGER PRIMARY KEY,
+        chat_id     INTEGER NOT NULL,
+        at          TEXT NOT NULL,
+        how         TEXT NOT NULL,          -- viewer, command line
+        action      TEXT NOT NULL,          -- join, detach, break, undo
+        request     TEXT NOT NULL,
+        before      TEXT NOT NULL,          -- the chat's block state (JSON) before and after the change
+        after       TEXT NOT NULL,
+        undone_by   INTEGER                 -- the undo entry that reverted this one
+    );
+    CREATE INDEX overlay_block_log_by_chat ON overlay_block_log (chat_id, id);
+    """,
 ]
 
 

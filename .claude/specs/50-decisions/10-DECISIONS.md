@@ -2,6 +2,23 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D023 Manual blocks are ordered member lists, made by dragging in the viewer (2026-12-14)
+
+Supersedes D010 for manual decisions; D010's per-boundary rules still propose automatic groups.
+- **Manual block** (overlay): an ordered list of messages of one chat, anywhere in it, shown at its **anchor**,
+  the message it was dropped on; every other member leaves a jumpable placeholder at its own place. A message is in
+  one manual block at most; a block of one dissolves; if the anchor leaves, the first member becomes the anchor.
+- **Automatic group** (derived): consecutive messages with the same `date` (second) and sender, such as a forward of
+  several messages or a send of several files. Shown joined with a dashed handle and a ✂ to break it. Breaking or
+  detaching records **separations** (pairs of neighbours) in the overlay; a manual block always wins.
+- **Changes** come from the viewer: `POST /api/blocks` (join, detach, break, undo) with a per-run token and a Host
+  check. Every change is logged append-only with the chat's state before and after; undo restores "before" and is
+  itself logged. Current state lives in `overlay_blocks`, `overlay_block_members`, `overlay_separations`.
+*Why:* the user's drag design (handles, tabs, reorder, drag out, drag a whole block, multiselect) needs order and
+non-neighbours (Q24 "sure", Q25 "ok"); the log keeps D010's "when and how" and gives undo (Q27). Rejected:
+boundaries only (cannot reorder or join distant messages); member lists without a log (no undo, no provenance).
+Q26 (blocks across chats) is open: one chat for now; members carry their chat id so it can be added.
+
 ## D022 The project is named tg-sync; stored identifiers keep the old name (2026-12-14)
 
 Package `tg_sync` (`python -m tg_sync`), log `logs/tg-sync.log`, title "tg-sync"; the README says it is unofficial and

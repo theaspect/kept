@@ -4,8 +4,11 @@ Listens on 127.0.0.1 only and loads nothing from the internet: images and videos
 each request opens its own read-only connection, so a sync can write at the same time (WAL).
 """
 
+import hmac
+import json
 import mimetypes
 import re
+import secrets
 import sqlite3
 import webbrowser
 from http import HTTPStatus
@@ -14,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import archive, dates, files, media, origins, people, probe, render, tags
+from . import archive, blocks, dates, files, media, origins, people, probe, render, tags
 from .render import esc
 
 PAGE_SIZE = 50
@@ -253,6 +256,49 @@ h1.chat-title { display:flex; align-items:center; gap:10px; }
 .chats .meta, .muted { color:var(--muted); font-size:13px; }
 .msg { background:var(--bubble); border-radius:12px; padding:10px 12px; margin:10px 0;
        box-shadow:0 1px 1px rgba(0,0,0,.06); overflow-wrap:anywhere; }
+.msg { position:relative; }
+.handle { position:absolute; top:10px; right:-9px; width:4px; height:24px; border-radius:3px; background:var(--line);
+          cursor:grab; opacity:.8; transition:width .12s, right .12s, opacity .12s, background .12s; }
+.msg:hover > .handle, .handle:hover { width:14px; right:-19px; opacity:1; background:var(--muted); }
+.handle:active, .block-handle:active { cursor:grabbing; }
+.block { position:relative; background:var(--bubble); border-radius:12px; margin:24px 0 10px; counter-reset:part;
+         box-shadow:0 1px 1px rgba(0,0,0,.06); }
+.block.auto { outline:1px dashed color-mix(in srgb, var(--muted) 60%, transparent); outline-offset:2px; }
+.block > .msg, .block > .album { margin:0; border-radius:0; box-shadow:none; }
+.block > :nth-child(2) { border-radius:12px 12px 0 0; } .block > :last-child { border-radius:0 0 12px 12px; }
+.block > :nth-child(2):last-child { border-radius:12px; }
+.block > .msg + .msg, .block > .msg + .album, .block > .album + .msg, .block > .album + .album {
+  border-top:1px solid var(--line); }
+.block .msg { counter-increment:part; }
+.block .handle, .block .msg:hover > .handle, .block .handle:hover {
+  right:-25px; width:22px; height:26px; opacity:1; border-radius:0 7px 7px 0; background:var(--card);
+  border:1px solid var(--line); border-left:0; font-size:11px; color:var(--muted); display:flex; align-items:center;
+  justify-content:center; }
+.block .handle:hover { background:var(--line); color:var(--text); }
+.block .handle::after { content:counter(part); }
+.block.auto .handle { border-style:dashed; border-left:0; }
+.block-bar { position:absolute; top:-11px; right:10px; display:flex; gap:4px; align-items:center; z-index:2; }
+.block-handle { font-size:11px; padding:1px 8px; border-radius:10px; background:var(--accent); color:#fff;
+                cursor:grab; user-select:none; }
+.block.auto .block-handle { background:var(--muted); }
+.block-break { font:12px/1.4 inherit; border:0; border-radius:10px; padding:1px 7px; background:var(--card);
+               color:var(--text); cursor:pointer; box-shadow:0 0 0 1px var(--line); opacity:0;
+               transition:opacity .12s; }
+.block:hover .block-break, .block-break:focus-visible { opacity:1; }
+.moved { margin:4px 0 4px 14px; font-size:12px; }
+.moved a { color:var(--muted); text-decoration:none; border-bottom:1px dashed; }
+.moved a:hover { color:var(--accent); }
+.msg.drop-before { box-shadow:0 -3px 0 var(--accent); } .msg.drop-after { box-shadow:0 3px 0 var(--accent); }
+.msg.selected { outline:2px solid var(--accent); outline-offset:-2px; }
+.msg.selected > .handle, .block .msg.selected > .handle { background:var(--accent); color:#fff; opacity:1; }
+.msg.selected > .handle { width:14px; right:-19px; }
+.flash { animation:arrived 2s ease-out; }
+#toast { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); z-index:60; display:flex; gap:12px;
+         align-items:center; padding:6px 10px 6px 14px; border-radius:18px; background:var(--text); color:var(--bg);
+         font-size:13px; box-shadow:0 4px 14px rgba(0,0,0,.25); }
+#toast[hidden] { display:none; }
+#toast button { border:0; background:none; color:inherit; font:inherit; font-weight:600; text-decoration:underline;
+                cursor:pointer; padding:0; }
 .msg.download-pending { background:color-mix(in srgb, var(--bubble) 86%, #f0a020); }
 .msg.download-failed { background:color-mix(in srgb, var(--bubble) 88%, #e0453f); }
 .msg.deleted.elsewhere { border-left:3px solid #d9534f; } .msg.deleted.cleanup { border-left:3px solid #8a95a3; }
@@ -489,6 +535,22 @@ if (statusBar) {
           }
         }
       }
+      const shownCards = document.getElementById('messages');
+      if (chatId && shownCards) {  // card tints follow downloads as they finish or fail
+        const cardsNow = [...shownCards.querySelectorAll('.msg[id^="m"]')].slice(0, 1000);
+        if (cardsNow.length) {
+          const ids = cardsNow.map(c => c.id.slice(1)).join(',');
+          const states = await (await fetch(`/downloads.json?chat=${chatId}&ids=${ids}`)).json();
+          cardsNow.forEach(c => {
+            const s = states[c.id.slice(1)];
+            c.classList.toggle('download-pending', s === 'pending');
+            c.classList.toggle('download-failed', s === 'failed');
+            if (s) c.title = s === 'failed' ? 'a file of this message failed to download'
+                                            : 'a file of this message is waiting to download';
+            else c.removeAttribute('title');
+          });
+        }
+      }
       if (location.pathname === '/status' && data.totals.syncing) {
         const fresh = new DOMParser().parseFromString(await (await fetch('/status')).text(), 'text/html');
         document.getElementById('status-table').replaceWith(fresh.getElementById('status-table'));
@@ -549,7 +611,8 @@ if (list) {
     const items = [...list.children];
     if (items.length <= MAX_CARDS) return;
     const extra = items.slice(...(keptOlder ? [MAX_CARDS] : [0, items.length - MAX_CARDS]));
-    const ids = el => [...(el.id ? [el] : []), ...el.querySelectorAll('[id^="m"]')].map(x => +x.id.slice(1)).filter(n => n);
+    const ids = el => el.dataset.first ? [+el.dataset.first, +el.dataset.last]  // blocks, placeholders: their place
+      : [...(el.id ? [el] : []), ...el.querySelectorAll('[id^="m"]')].map(x => +x.id.slice(1)).filter(n => n);
     if (keptOlder) {  // dropped the newest: the bottom loads again after the last kept message
       extra.forEach(el => el.remove());
       const last = Math.max(...ids(list.lastElementChild));
@@ -604,8 +667,8 @@ if (list) {
     lastId = id;
     const url = new URL(location.href);
     ['before', 'after', 'skip'].forEach(k => url.searchParams.delete(k));
-    url.searchParams.set('before', id + 1);
-    url.hash = 'm' + id;
+    url.searchParams.set('before', +(card.dataset.pos || id) + 1);  // a block member: the page of the block's place
+    url.hash = card.id;
     history.replaceState(null, '', url.pathname + url.search + url.hash);
   };
 
@@ -696,11 +759,164 @@ if (list) {
     window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(mark); } });
     mark();
   }
+
+  // Blocks (D023): drag a message's handle onto another message to join them, out of a block to detach;
+  // Shift+click selects a range of handles, Ctrl+click one more; the bar drags a whole block, its scissors break
+  // it up. Every change can be undone from the notice or with Ctrl+Z.
+  const token = document.querySelector('meta[name="tg-token"]')?.content;
+  const chatMatch = location.pathname.match(/^[/]chat[/](-?[0-9]+)$/);
+  if (token && chatMatch) {
+    const chat = +chatMatch[1];
+    const note = document.createElement('div');
+    note.id = 'toast';
+    note.hidden = true;
+    document.body.append(note);
+    let noteTimer = null, noteActions = {};
+    const notify = (text, actions = {}, ms = 0) => {
+      clearTimeout(noteTimer);
+      noteActions = actions;
+      note.replaceChildren(Object.assign(document.createElement('span'), {textContent: text}),
+        ...Object.keys(actions).map(name => Object.assign(document.createElement('button'), {type: 'button', textContent: name})));
+      note.hidden = !text;
+      if (ms) noteTimer = setTimeout(() => { note.hidden = true; }, ms);
+    };
+    note.addEventListener('click', e => {
+      const button = e.target.closest('button');
+      if (button && noteActions[button.textContent]) noteActions[button.textContent]();
+    });
+
+    // A change reloads the page at the message it concerns; the notice survives the reload.
+    const post = async body => {
+      let data = {};
+      try {
+        const response = await fetch('/api/blocks', {method: 'POST', body: JSON.stringify({chat_id: chat, ...body}),
+                                                     headers: {'Content-Type': 'application/json', 'X-Token': token}});
+        data = await response.json();
+        if (!response.ok) return notify('⚠ ' + (data.error || response.status), {}, 6000);
+      } catch (e) { return notify('⚠ the viewer did not answer', {}, 6000); }
+      if (!data.changed) return notify(data.message || 'nothing changed', {}, 2500);
+      try { sessionStorage.setItem('tg-block-note', JSON.stringify(data)); } catch (e) {}
+      const url = new URL(location.href);
+      ['before', 'after', 'skip'].forEach(k => url.searchParams.delete(k));
+      if (data.focus) { url.searchParams.set('before', data.focus + 1); url.hash = 'm' + data.focus; }
+      history.replaceState(null, '', url.pathname + url.search + url.hash);
+      location.reload();
+    };
+    const undo = () => post({action: 'undo'});
+    try {
+      const left = JSON.parse(sessionStorage.getItem('tg-block-note') || 'null');
+      sessionStorage.removeItem('tg-block-note');
+      if (left && left.undo) notify('Undone', {}, 3000);
+      else if (left) notify(left.message.charAt(0).toUpperCase() + left.message.slice(1), {'Undo': undo}, 8000);
+    } catch (e) {}
+
+    let selected = [], lastClicked = null;
+    const handleIds = () => [...list.querySelectorAll('.handle')].map(h => +h.dataset.id);
+    const inOrder = () => handleIds().filter(id => selected.includes(id));
+    const showSelection = () => {
+      list.querySelectorAll('.msg.selected').forEach(m => m.classList.remove('selected'));
+      selected.forEach(id => document.getElementById('m' + id)?.classList.add('selected'));
+      if (!selected.length) return notify('');
+      const n = selected.length, actions = {};
+      if (n > 1) actions['Join'] = () => {
+        const [first, ...rest] = inOrder();
+        post({action: 'join', messages: rest, target: first, place: 'after'});
+      };
+      actions['Detach'] = () => post({action: 'detach', messages: inOrder()});
+      actions['Clear'] = () => { selected = []; showSelection(); };
+      notify(`${n} message${n === 1 ? '' : 's'} selected`, actions);
+    };
+    list.addEventListener('click', e => {
+      const handle = e.target.closest('.handle');
+      if (handle) {
+        e.preventDefault();
+        const id = +handle.dataset.id;
+        if (e.shiftKey && lastClicked !== null) {
+          const all = handleIds(), a = all.indexOf(lastClicked), b = all.indexOf(id);
+          if (a >= 0 && b >= 0) selected = [...new Set([...selected, ...all.slice(Math.min(a, b), Math.max(a, b) + 1)])];
+        } else if (e.ctrlKey || e.metaKey) {
+          selected = selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id];
+        } else {
+          selected = selected.length === 1 && selected[0] === id ? [] : [id];
+        }
+        lastClicked = id;
+        return showSelection();
+      }
+      const scissors = e.target.closest('.block-break');
+      if (scissors) {
+        const block = scissors.closest('.block');
+        const members = block.dataset.members.split(',').map(Number);
+        return post({action: block.classList.contains('auto') ? 'break' : 'detach', messages: members});
+      }
+      const jump = e.target.closest('a.jump');  // a placeholder: go to its block, right here when it is loaded
+      const there = jump && document.getElementById(jump.dataset.target);
+      if (there) {
+        e.preventDefault();
+        there.scrollIntoView({block: 'center', behavior: 'smooth'});
+        there.classList.remove('flash');
+        void there.offsetWidth;
+        there.classList.add('flash');
+      }
+    });
+    document.addEventListener('keydown', e => {
+      if (e.target.closest && e.target.closest('input, textarea')) return;
+      if (e.key === 'Escape' && selected.length) { selected = []; showSelection(); }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+    });
+
+    let dragging = null;
+    const dropPlace = (card, y) => {
+      const r = card.getBoundingClientRect();
+      return y < r.top + r.height / 2 ? 'before' : 'after';
+    };
+    const unmark = () => list.querySelectorAll('.drop-before, .drop-after')
+      .forEach(c => c.classList.remove('drop-before', 'drop-after'));
+    const cardAt = e => e.target instanceof Element ? e.target.closest('#messages .msg') : null;
+    list.addEventListener('dragstart', e => {
+      const whole = e.target.closest('.block-handle'), one = e.target.closest('.handle');
+      if (!whole && !one) return;
+      if (whole) dragging = whole.closest('.block').dataset.members.split(',').map(Number);
+      else {
+        const id = +one.dataset.id;
+        dragging = selected.includes(id) && selected.length > 1 ? inOrder() : [id];
+      }
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', dragging.join(','));
+      const shown = whole ? whole.closest('.block') : one.closest('.msg');
+      e.dataTransfer.setDragImage(shown, Math.max(0, shown.offsetWidth - 30), 16);
+      if (dragging.length > 1) notify(`moving ${dragging.length} messages: drop on a message to join, elsewhere to detach`);
+    });
+    document.addEventListener('dragover', e => {
+      if (!dragging) return;
+      e.preventDefault();
+      unmark();
+      const card = cardAt(e);
+      if (card && !dragging.includes(+card.id.slice(1))) card.classList.add('drop-' + dropPlace(card, e.clientY));
+      if (e.clientY < topBar.offsetHeight + 60) window.scrollBy(0, -20);  // drag towards an edge to scroll
+      else if (e.clientY > window.innerHeight - 60) window.scrollBy(0, 20);
+    });
+    document.addEventListener('drop', e => {
+      if (!dragging) return;
+      e.preventDefault();
+      const moving = dragging, card = cardAt(e);
+      dragging = null;
+      unmark();
+      if (!card) return post({action: 'detach', messages: moving});
+      const target = +card.id.slice(1);
+      if (!moving.includes(target)) post({action: 'join', messages: moving, target, place: dropPlace(card, e.clientY)});
+    });
+    document.addEventListener('dragend', () => { dragging = null; unmark(); });
+  }
 }"""
 
 
+# Changes (blocks) need this token, which only pages served by this viewer carry; with the Host check, other sites
+# and DNS-rebinding pages can neither read the archive nor change it.
+WRITE_TOKEN = secrets.token_urlsafe(24)
+
+
 def page(title: str, body: str, query: str = "") -> bytes:
-    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="tg-token" content="{WRITE_TOKEN}">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · tg-sync</title>
 <style>{CSS}</style></head><body>
 <header><a class="home" href="/">tg-sync</a>
@@ -767,7 +983,8 @@ def deletion_note(event: str, at: str) -> str:
 
 def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str], deleted: dict[int, tuple[str, str]],
                  caps: list[sqlite3.Row] | None = None, history: list[sqlite3.Row] | None = None,
-                 state: tuple[dict[str, Any], str] | None = None, download: str | None = None) -> str:
+                 state: tuple[dict[str, Any], str] | None = None, download: str | None = None,
+                 handle: bool = False, day: str | None = None, pos: int | None = None) -> str:
     """One message. With `history` (all its versions), the body becomes version tabs, the newest selected.
     `download` ('pending' or 'failed') tints the card."""
     message = render.raw_json(row["raw"])
@@ -795,41 +1012,134 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         head.append(f'<a class="badge" href="/message/{row["chat_id"]}/{message_id}">{row["version_no"]} versions</a>')
     gone = deleted.get(message_id)
     classes = f"msg deleted {'cleanup' if gone[0] == 'deleted_by_cleanup' else 'elsewhere'}" if gone else "msg"
-    day = render.when(message.get("date", 0))[:10]
+    day = day or render.when(message.get("date", 0))[:10]  # a block member: its block's day, for the rail
     tip = ""
     if download:
         classes += f" download-{download}"
         tip = (' title="a file of this message failed to download"' if download == "failed"
                else ' title="a file of this message is waiting to download"')
-    return (f'<div class="{classes}" id="m{message_id}" data-day="{day}"{tip}><div class="msg-head">{"".join(head)}</div>'
+    at = f' data-pos="{pos}"' if pos is not None else ""  # a block member: the block's place, for the address bar
+    grip = (f'<span class="handle" draggable="true" data-id="{message_id}" title="drag onto another message to join '
+            f'them, out of a block to detach; Shift+click selects a range, Ctrl+click one more"></span>') if handle else ""
+    return (f'<div class="{classes}" id="m{message_id}" data-day="{day}"{tip}{at}>{grip}<div class="msg-head">{"".join(head)}</div>'
             f'{deletion_note(*gone) if gone else ""}'
             f'{render.forward_header(message, a.chat_title, a.user_name, a.origin_avatar, a.original)}{body}{notes}{render.stats_line(*state) if state else ''}</div>')
 
 
-def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row]) -> str:
-    """Messages in order, consecutive album members grouped."""
-    ids = [r["message_id"] for r in rows]
+def block_box(kind: str, inner: str, member_ids: list[int], first: int, last: int) -> str:
+    """A block: its parts stacked, a bar with the whole-block handle and the break button. data-first/last: the
+    timeline positions it occupies (for paging)."""
+    tip = ("joined automatically: sent at the same second by the same sender" if kind == "auto"
+           else "a block you made")
+    return (f'<div class="block {kind}" data-members="{",".join(map(str, member_ids))}" data-first="{first}" '
+            f'data-last="{last}"><div class="block-bar" title="{tip}"><span class="block-handle" draggable="true" '
+            f'title="drag the whole block onto another message">⠿ {len(member_ids)}</span><button type="button" '
+            f'class="block-break" title="break into single messages (you can undo it)">✂</button></div>{inner}</div>')
+
+
+def placeholder(a: Archive, chat_id: int, row: sqlite3.Row, anchor: int) -> str:
+    """Where a message moved into a block used to stand: a line that jumps to the block."""
+    message_id = row["message_id"]
+    when = render.when(render.raw_json(row["raw"]).get("date", 0))
+    found = a.db.execute("SELECT date FROM messages WHERE chat_id = ? AND message_id = ?", (chat_id, anchor)).fetchone()
+    there = render.when(found[0]) if found else "?"
+    href = f"/chat/{chat_id}?before={anchor + 1}#m{anchor}"
+    return (f'<div class="moved" id="p{message_id}" data-first="{message_id}" data-last="{message_id}" '
+            f'data-day="{when[:10]}"><a class="jump" data-target="m{anchor}" href="{esc(href)}" title="jump to the '
+            f'block">↪ #{message_id >> 20} · {esc(when)} · moved into the block at {esc(there)}</a></div>')
+
+
+def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State | None = None,
+          groups: list[list[int]] | None = None) -> str:
+    """Messages in order: consecutive album members grouped; manual blocks at their anchors, with placeholders at
+    their members' own places; automatic groups (`groups`) joined."""
+    state = state or blocks.empty()
+    members = blocks.member_of(state)
+    by_id = {r["message_id"]: r for r in rows}
+    group_by_id: dict[int, list[int]] = {}
+    for group in groups or []:
+        shown = [m for m in group if m in by_id and m not in members]
+        if len(shown) > 1:
+            group_by_id.update((m, shown) for m in shown)
+    wanted = [m for r in rows if (b := members.get(r["message_id"])) and b["anchor"] == r["message_id"]
+              for m in b["members"] if m not in by_id]
+    if wanted:
+        marks = ",".join("?" * len(wanted))
+        for r in a.db.execute(f"SELECT chat_id, message_id, version_no, raw FROM latest_versions WHERE chat_id = ? "
+                              f"AND message_id IN ({marks})", (chat_id, *wanted)):
+            by_id[r["message_id"]] = r
+    ids = list(by_id)
     urls, deleted, caps = a.media_urls(chat_id, ids), a.deleted(chat_id, ids), a.captures(chat_id, ids)
     for key, error in a.failures(chat_id, ids).items():  # failed files: their error where the media would be
         urls.setdefault(key, render.FAILED + error)
     histories, states, downloads = a.histories(chat_id, ids), a.states(chat_id, ids), a.downloads(chat_id, ids)
-    out, album, album_id = [], [], 0
-    for row in rows:
-        # TDLib's JSON carries 64-bit numbers as strings: "0" means no album (and is truthy as a string)
-        current = int(render.raw_json(row["raw"]).get("media_album_id") or 0)
-        if album and (not current or current != album_id):
+
+    def card(row: sqlite3.Row, day: str | None, pos: int | None) -> str:
+        mid = row["message_id"]
+        return message_card(a, row, urls, deleted, caps.get(mid), histories.get(mid), states.get(mid),
+                            downloads.get(mid), handle=True, day=day, pos=pos)
+
+    def plain(seq: list[sqlite3.Row], day: str | None = None, pos: int | None = None) -> str:
+        out, album, album_id = [], [], 0
+        for row in seq:
+            # TDLib's JSON carries 64-bit numbers as strings: "0" means no album (and is truthy as a string)
+            current = int(render.raw_json(row["raw"]).get("media_album_id") or 0)
+            if album and (not current or current != album_id):
+                out.append(f'<div class="album">{"".join(album)}</div>' if len(album) > 1 else album[0])
+                album = []
+            if current:
+                album.append(card(row, day, pos))
+                album_id = current
+            else:
+                out.append(card(row, day, pos))
+        if album:
             out.append(f'<div class="album">{"".join(album)}</div>' if len(album) > 1 else album[0])
-            album = []
-        card = message_card(a, row, urls, deleted, caps.get(row["message_id"]), histories.get(row["message_id"]),
-                            states.get(row["message_id"]), downloads.get(row["message_id"]))
-        if current:
-            album.append(card)
-            album_id = current
+        return "".join(out)
+
+    out, loose, i = [], [], 0
+    while i < len(rows):
+        row = rows[i]
+        mid = row["message_id"]
+        block, group = members.get(mid), group_by_id.get(mid)
+        if not block and not group:
+            loose.append(row)
+            i += 1
+            continue
+        out.append(plain(loose))
+        loose = []
+        if block and block["anchor"] == mid:
+            day = render.when(render.raw_json(row["raw"]).get("date", 0))[:10]
+            seq = [by_id[m] for m in block["members"] if m in by_id]
+            out.append(block_box("manual", plain(seq, day, mid), [r["message_id"] for r in seq], mid, mid))
+            i += 1
+        elif block:
+            out.append(placeholder(a, chat_id, row, block["anchor"]))
+            i += 1
         else:
-            out.append(card)
-    if album:
-        out.append(f'<div class="album">{"".join(album)}</div>' if len(album) > 1 else album[0])
+            seq = []
+            while i < len(rows) and group_by_id.get(rows[i]["message_id"]) is group:
+                seq.append(rows[i])
+                i += 1
+            out.append(block_box("auto", plain(seq), [r["message_id"] for r in seq], seq[0]["message_id"],
+                                 seq[-1]["message_id"]))
+    out.append(plain(loose))
     return "".join(out)
+
+
+def whole_groups(a: Archive, chat_id: int, rows: list[sqlite3.Row], select: str, args: list[Any],
+                 state: blocks.State) -> tuple[list[sqlite3.Row], list[list[int]]]:
+    """The page's automatic groups, with the page widened so a group at either end is not cut in two."""
+    if not rows:
+        return rows, []
+    groups = blocks.runs(blocks.same_second(a.db, chat_id, [r["message_id"] for r in rows]), state)
+    present = {r["message_id"] for r in rows}
+    ends = {rows[0]["message_id"], rows[-1]["message_id"]}
+    missing = [m for g in groups if ends & set(g) for m in g if m not in present]
+    if missing:
+        marks = ",".join("?" * len(missing))
+        extra = a.db.execute(select + f" AND l.message_id IN ({marks})", [*args, *missing]).fetchall()
+        rows = sorted([*rows, *extra], key=lambda r: r["message_id"])
+    return rows, groups
 
 
 SYNCING_WINDOW = 30  # seconds: the archive changed this recently -> "syncing now"
@@ -1239,6 +1549,8 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
         rows = a.db.execute(select + cursor + " ORDER BY l.message_id DESC LIMIT ? OFFSET ?",
                             [*args, *([before] if before is not None else []), limit, skip]).fetchall()
         rows = list(reversed(rows))
+    state = blocks.load(a.db, chat_id)
+    rows, groups = whole_groups(a, chat_id, rows, select, args, state)
     total = a.db.execute("SELECT count(*) " + base, args).fetchone()[0]
     keep = {"from": params.get("from"), "to": params.get("to"), "limit": limit if limit != PAGE_SIZE else None,
             "tags": ",".join(active) or None}
@@ -1259,7 +1571,7 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
             f'{chat_status(a, chat_id)}{active_filter(a, chat_id, active, keep)}</div>'
             f'{tag_sidebar(a, chat_id, active, keep)}'
             f'{date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, "m.message_id")[0], tag_args)}'
-            f'{top}<div id="messages" data-mode="{mode}">{cards(a, chat_id, rows)}</div>{bottom}')
+            f'{top}<div id="messages" data-mode="{mode}">{cards(a, chat_id, rows, state, groups)}</div>{bottom}')
     return page(title, body)
 
 
@@ -1361,7 +1673,44 @@ class Handler(BaseHTTPRequestHandler):
         except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
             pass  # the browser hung up (a video paused or sought, a page left): normal, nothing to report
 
+    def host_ok(self) -> bool:
+        """Only requests addressed to this PC's viewer: a DNS-rebinding page names its own host."""
+        port = self.server.server_address[1]
+        return self.headers.get("Host", "") in (f"127.0.0.1:{port}", f"localhost:{port}")
+
+    def do_POST(self) -> None:
+        try:
+            self._post()
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+            pass
+
+    def _post(self) -> None:
+        if not self.host_ok() or not hmac.compare_digest(self.headers.get("X-Token", ""), WRITE_TOKEN):
+            return self.send_json(b'{"error": "forbidden"}', 403)
+        if urlsplit(self.path).path != "/api/blocks":
+            return self.send_json(b'{"error": "not found"}', 404)
+        length = int(self.headers.get("Content-Length") or 0)
+        if not 0 < length <= 1 << 20:
+            return self.send_json(b'{"error": "bad request"}', 400)
+        try:
+            request = json.loads(self.rfile.read(length))
+        except ValueError:
+            return self.send_json(b'{"error": "not JSON"}', 400)
+        db = archive.connect()
+        db.execute("PRAGMA busy_timeout = 10000")  # a sync may be writing
+        try:
+            result = blocks.apply(db, request)
+            db.commit()
+        except (ValueError, KeyError, TypeError) as e:
+            db.rollback()
+            return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+        finally:
+            db.close()
+        self.send_json(json.dumps(result).encode("utf-8"))
+
     def _get(self) -> None:
+        if not self.host_ok():
+            return self.send_page(page("Forbidden", "<p class=muted>Open the viewer at 127.0.0.1.</p>"), 403)
         url = urlsplit(self.path)
         params = {k: v[-1] for k, v in parse_qs(url.query).items()}
         a = Archive(self.archive_path)
@@ -1377,12 +1726,15 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/status":
                 return self.send_page(status_page(a))
             if url.path == "/status.json":
-                import json as _json
                 data = status_data(a)
                 data["totals"]["line"] = status_line(data["totals"])
                 for c in data["chats"]:
                     c["line"] = status_line(c)
-                return self.send_json(_json.dumps(data, ensure_ascii=False).encode("utf-8"))
+                return self.send_json(json.dumps(data, ensure_ascii=False).encode("utf-8"))
+            if url.path == "/downloads.json":  # live card tints while a sync runs
+                chat_id = int(params["chat"]) if params.get("chat", "").lstrip("-").isdigit() else 0
+                ids = [int(x) for x in params.get("ids", "").split(",") if x.isdigit()][:1000]
+                return self.send_json(json.dumps(a.downloads(chat_id, ids)).encode("utf-8"))
             if url.path == "/search":
                 return self.send_page(search(a, params))
             if m := re.fullmatch(r"/chat/(-?\d+)", url.path):
@@ -1398,8 +1750,8 @@ class Handler(BaseHTTPRequestHandler):
             render.MEDIA_CAPTION.reset(token)
             a.close()
 
-    def send_json(self, body: bytes) -> None:
-        self.send_response(200)
+    def send_json(self, body: bytes, status: int = 200) -> None:
+        self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")

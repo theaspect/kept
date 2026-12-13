@@ -5,6 +5,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -303,6 +304,44 @@ class ViewerTest(unittest.TestCase):
             db.execute("UPDATE message_files SET status = 'stored', error = NULL WHERE unique_id = 'VID'")
             db.commit()
             db.close()
+
+    def post(self, body, token=None, host=None):
+        headers = {"Content-Type": "application/json", "X-Token": viewer.WRITE_TOKEN if token is None else token}
+        if host:
+            headers["Host"] = host
+        request = urllib.request.Request(self.base + "/api/blocks", data=json.dumps(body).encode(), headers=headers,
+                                         method="POST")
+        try:
+            with urllib.request.urlopen(request) as response:
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_block_changes_need_the_token_and_this_host(self):
+        self.assertIn(f'<meta name="tg-token" content="{viewer.WRITE_TOKEN}">', self.get("/chat/7")[2].decode())
+        self.assertEqual(self.post({"action": "undo", "chat_id": 7}, token="guess")[0], 403)
+        self.assertEqual(self.post({"action": "undo", "chat_id": 7}, host="evil.example:80")[0], 403)
+        with self.assertRaises(urllib.error.HTTPError) as caught:  # pages too: a DNS-rebinding page names its host
+            self.get("/chat/7", headers={"Host": "evil.example"})
+        self.assertEqual(caught.exception.code, 403)
+        self.assertEqual(self.post({"action": "join", "chat_id": 7, "messages": [3], "target": 999})[0], 400)
+
+    def test_join_shows_a_block_at_the_drop_and_a_placeholder_that_jumps(self):
+        status, result = self.post({"action": "join", "chat_id": 7, "messages": [3], "target": 10, "place": "after"})
+        try:
+            self.assertEqual((status, result["changed"], result["focus"]), (200, True, 10))
+            body = self.get("/chat/7")[2].decode()
+            self.assertIn('class="block manual" data-members="10,3" data-first="10" data-last="10"', body)
+            self.assertIn('<div class="moved" id="p3"', body)
+            self.assertIn('class="jump" data-target="m10" href="/chat/7?before=11#m10"', body)
+            self.assertIn('class="handle" draggable="true" data-id="3"', body)
+            self.assertIn('data-pos="10"', body)                    # the member's card knows where its block stands
+            self.assertEqual(body.count('id="m3"'), 1)              # shown once, inside the block
+        finally:
+            self.post({"action": "undo", "chat_id": 7})
+        body = self.get("/chat/7")[2].decode()
+        self.assertNotIn('class="block', body)
+        self.assertNotIn('class="moved"', body)
 
     def test_cards_tinted_by_pending_and_failed_downloads(self):
         db = archive.connect()

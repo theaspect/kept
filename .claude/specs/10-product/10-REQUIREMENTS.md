@@ -176,6 +176,15 @@ Rules propose joins and splits per boundary between neighbouring messages; manua
 layer with when and how, never change the exported messages, and win over the rules forever: a manually separated
 boundary is never joined again (D009, D010).
 
+**In the viewer (D023):** every message has a handle on its right, a thin nub that grows on hover. Drag it onto
+another message to join (before or after it, by the half you drop on); a block shows as one card with a numbered tab
+per part on the right, which can be dragged to reorder, out to detach, or onto another message or block. The bar on
+top drags the whole block; its ✂ breaks it into single messages. Shift+click on handles selects a range,
+Ctrl+click one more; a small notice "4 messages selected" offers join, detach and clear, and dragging any selected
+handle carries all of them. A block stands where it was dropped; members from elsewhere leave a placeholder line
+that jumps to the block. Automatic groups (same second, same sender) show joined with dashed handles and a ✂. Every
+change can be undone (the notice, or Ctrl+Z).
+
 ## Self-destructing messages (Q23)
 
 Telegram's API terms (1.4) forbid "preventing self-destructing content from disappearing". A view-once or timed
