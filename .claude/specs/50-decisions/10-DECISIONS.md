@@ -2,6 +2,11 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D027 Each sync run records the span of history it read; gaps are shown (2026-12-14)
+
+`sync_coverage`: per run, the oldest and newest message id it went through, whether it reached the chat's first message and whether it started at the newest; saved with every page, so a cancelled run keeps its part. Overlapping spans join; two archived messages in different spans have a gap between them, marked in the timeline with the command that fills it; the chat head says complete, how many gaps, how far back, and how many messages predate tracking (unknown, not gaps).
+*Why:* the user: "mark that everything is loaded, i.e. it started to load messages then was cancelled and there's a gap in the history". Rejected: inferring gaps from message dates or ids (deleted messages leave id holes; quiet weeks look like gaps); treating messages archived before tracking as complete (earlier runs were cancelled).
+
 ## D026 Apache License 2.0 (2026-12-14)
 
 `LICENSE` holds the Apache-2.0 text (from apache.org, SHA-256 cfc7749b…); README and pyproject name it.

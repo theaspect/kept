@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import files, links, media, origins, people, versions
+from . import coverage, files, links, media, origins, people, versions
 from .progress import Progress
 from .settings import Settings
 from .tdjson import TdClient, TdError
@@ -79,12 +79,14 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
     in_range = 0  # messages within the dates met so far, newest first (what skip and limit count)
     present: set[int] = set()  # ids Telegram still returns within the dates (deletion detection)
     complete = skip == 0 and limit is None  # only a full read of the range can tell what is gone
+    run_id, run_low, run_high, history_ended = None, 0, 0, False  # the span this run reads (coverage)
     while True:
         page = throttle.request(td, {"@type": "getChatHistory", "chat_id": chat_id, "from_message_id": from_id,
                                      "offset": 0, "limit": settings.throttle.history_batch_size,
                                      "only_local": False})
         batch = [m for m in page.get("messages") or [] if m and m["id"] not in seen]
         if not batch:
+            history_ended = True  # past the chat's first message
             break
         reached_start = False
         recorded = []
@@ -103,6 +105,9 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
                 reached_start = True
                 complete = False
                 break
+            if run_id is None:  # read from here on, newest first: the span grows down page by page
+                run_id = coverage.start(db, chat_id, message["id"], at_newest=until is None and skip == 0)
+            run_low, run_high = message["id"], max(run_high, message["id"])
             if message.get("can_be_saved") is False:
                 result.protected_skipped += 1
                 progress.update(1, protected_skipped=1)
@@ -118,6 +123,8 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
             result.new_versions += int(added)
             result.unchanged += int(not added)
             progress.update(1, new_versions=int(added), unchanged=int(not added), files_found=pending)
+        if run_id is not None:  # saved with the page: an interrupted run keeps what it read
+            coverage.extend(db, run_id, run_low, run_high)
         db.commit()
         if with_links:  # Instant View, missing previews, x.com mirrors: their files join this run's downloads
             for message in recorded:
@@ -137,6 +144,9 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
             break
         from_id = batch[-1]["id"]
         throttle.after_history_page()
+    if run_id is not None:
+        coverage.extend(db, run_id, run_low, run_high, to_start=history_ended, finished=True)
+        db.commit()
     progress.finish()
     if links_progress.done or links_progress.counters:
         links_progress.finish()

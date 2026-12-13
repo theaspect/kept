@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import archive, config, sync  # noqa: E402
+from tg_sync import archive, config, coverage, sync  # noqa: E402
 from tg_sync.settings import MediaSettings, Settings, ThrottleSettings  # noqa: E402
 from tg_sync.tdjson import TdError  # noqa: E402
 from tg_sync.throttle import Throttle  # noqa: E402
@@ -57,6 +57,7 @@ class FakeTelegram:
                             "profile_photo": {"small": {"@type": "file", "id": 950, "size": 3,
                                                         "remote": {"unique_id": "ANN1", "id": "rann"}}}}}
         self.download_calls: list[tuple[int, int, int]] = []
+        self.interrupt_at_page = 0
 
     def request(self, request, timeout=120.0, expected_errors=frozenset()):
         kind = request["@type"]
@@ -67,6 +68,8 @@ class FakeTelegram:
             return older[0]
         if kind == "getChatHistory":
             self.history_calls += 1
+            if self.history_calls == self.interrupt_at_page:
+                raise KeyboardInterrupt  # the user pressed Ctrl+C while this page was asked for
             start = request["from_message_id"]
             page = [m for m in self.messages if start == 0 or m["id"] <= start]
             return {"@type": "messages", "messages": page[:min(request["limit"], 3)]}  # small pages, like TDLib
@@ -240,6 +243,28 @@ class SyncTest(unittest.TestCase):
                                "ORDER BY message_id").fetchall()
         self.assertEqual([r["status"] for r in rows], ["stored", "stored"])
         self.assertEqual(rows[0]["sha256"], rows[1]["sha256"])
+
+    def test_a_full_read_covers_the_whole_history(self):
+        self.run_sync()
+        found = coverage.spans(self.db, CHAT)
+        self.assertEqual([(x.low, x.high, x.to_start, x.at_newest) for x in found], [(1, 6, True, True)])
+        self.assertTrue(coverage.summary(self.db, CHAT)["complete"])
+
+    def test_an_interrupted_read_keeps_what_it_read_and_shows_the_hole(self):
+        self.td.interrupt_at_page = 2           # pages of 3: 6, 5, 4 read, then Ctrl+C
+        with self.assertRaises(KeyboardInterrupt):
+            self.run_sync()
+        row = self.db.execute("SELECT low_id, high_id, to_start, finished FROM sync_coverage").fetchone()
+        self.assertEqual(tuple(row), (4, 6, 0, 0))
+        c = coverage.summary(self.db, CHAT)
+        self.assertEqual((c["to_start"], c["complete"]), (False, False))
+        self.td.interrupt_at_page = 0
+        self.run_sync()                          # the next run reads everything: complete
+        self.assertTrue(coverage.summary(self.db, CHAT)["complete"])
+
+    def test_a_limited_read_is_not_complete(self):
+        self.run_sync(limit=2)
+        self.assertFalse(coverage.spans(self.db, CHAT)[0].to_start)
 
     def test_people_are_named_once_without_phone_numbers(self):
         forwarded = message(7, 41, "fwd")

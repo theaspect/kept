@@ -268,6 +268,21 @@ MIGRATIONS: list[str] = [
     """
     CREATE INDEX message_files_by_unique_id ON message_files (unique_id, status);
     """,
+    # 18: the span of history each sync run read (saved page by page), to show what is complete and where gaps are
+    """
+    CREATE TABLE sync_coverage (
+        id          INTEGER PRIMARY KEY,
+        chat_id     INTEGER NOT NULL,
+        low_id      INTEGER NOT NULL,       -- oldest message id the run went through
+        high_id     INTEGER NOT NULL,       -- newest
+        to_start    INTEGER NOT NULL DEFAULT 0,  -- it reached the chat's first message
+        at_newest   INTEGER NOT NULL DEFAULT 0,  -- it started at the newest message of its time
+        finished    INTEGER NOT NULL DEFAULT 0,  -- 0: interrupted (or still running)
+        started_at  TEXT NOT NULL,
+        updated_at  TEXT NOT NULL
+    );
+    CREATE INDEX sync_coverage_by_chat ON sync_coverage (chat_id, low_id);
+    """,
 ]
 
 

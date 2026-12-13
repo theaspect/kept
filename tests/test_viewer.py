@@ -162,6 +162,29 @@ class ViewerTest(unittest.TestCase):
         self.assertNotIn('id="m6"', body)
         self.assertNotIn('id="m2"', body)
 
+    def test_gaps_and_coverage_are_shown(self):
+        self.assertIn("History coverage unknown", self.get("/chat/7")[2].decode())
+        db = archive.connect()
+        db.executemany("INSERT INTO sync_coverage (chat_id, low_id, high_id, to_start, at_newest, finished, "
+                       "started_at, updated_at) VALUES (7, ?, ?, ?, 1, 1, 'now', '2026-12-14T00:00:00+00:00')",
+                       [(1, 5, 1), (6, 10, 0)])
+        db.commit()
+        try:
+            body = self.get("/chat/7")[2].decode()
+            self.assertIn("⚠ 1 gap (marked in the timeline)", body)
+            gap = body.index('class="gap"')
+            self.assertLess(body.index('id="m5"'), gap)
+            self.assertLess(gap, body.index('id="m6"'))
+            self.assertIn("sync --chat 7 --from 2026-01-01 --to 2026-01-01", body)
+            self.assertIn('class="gap" data-first="6"', self.get("/chat/7?after=5")[2].decode())  # at a page edge
+            db.execute("UPDATE sync_coverage SET low_id = 1 WHERE low_id = 6")
+            db.commit()
+            self.assertIn("✓ Complete history", self.get("/chat/7")[2].decode())
+        finally:
+            db.execute("DELETE FROM sync_coverage")
+            db.commit()
+            db.close()
+
     def test_chat_tag_shows_as_a_search_term(self):
         body = self.get("/chat/7?tags=video")[2].decode()
         self.assertIn('value="in:&quot;Saved Messages&quot; has:video"', body)
@@ -285,7 +308,7 @@ class ViewerTest(unittest.TestCase):
         import json as _json
         home = self.get("/")[2].decode()
         self.assertIn('href="/status" class="status-link"', home)
-        self.assertIn("9 messages · 0 images · 1 video", home)
+        self.assertIn("9 messages · 0 images · 1 video", home)  # figures never break inside
         status = self.get("/status")[2].decode()
         self.assertIn("Archive status", status)
         self.assertIn('id="status-table"', status)
@@ -293,7 +316,7 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(data["totals"]["messages"], 9)
         self.assertEqual(data["totals"]["videos"], 1)
         self.assertIn("syncing", data["totals"])
-        self.assertTrue(data["totals"]["line"].startswith("9 messages"))
+        self.assertTrue(data["totals"]["line"].startswith("9 messages"))
 
     def test_cards_show_the_message_number(self):
         self.assertIn('<span class="msg-no" title="message number in Telegram">#0</span>', self.get("/chat/7")[2].decode())
@@ -441,7 +464,7 @@ class ViewerTest(unittest.TestCase):
     def test_chat_page_has_its_own_status_line(self):
         body = self.get("/chat/7")[2].decode()
         self.assertIn('class="muted status-bar chat-status" data-chat="7"', body)
-        self.assertIn("9 messages · 0 images · 1 video", body)
+        self.assertIn("9 messages · 0 images · 1 video", body)
 
     def test_errors_page_lists_failed_downloads_and_capture_errors(self):
         import sqlite3
@@ -463,7 +486,7 @@ class ViewerTest(unittest.TestCase):
             self.assertIn(">photo</td>", body)         # the file in plain words
             self.assertIn("Link capture errors (1)", body)
             self.assertIn("500 Internal", body)
-            self.assertIn('class="errors-link" href="/errors">⚠ 2 errors', self.get("/")[2].decode())
+            self.assertIn('class="errors-link" href="/errors">⚠ 2 errors', self.get("/")[2].decode())
             db2 = sqlite3.connect(_archive.path())
             db2.execute("INSERT INTO download_recoveries (chat_id, message_id, unique_id, role, error, failed_at, "
                         "recovered_at) VALUES (7, 2, 'HEALED', 'photo', 'File download has failed or was canceled', "

@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import archive, blocks, dates, files, media, origins, people, probe, render, smart, tags
+from . import archive, blocks, coverage, dates, files, media, origins, people, probe, render, smart, tags
 from .log import TRACE
 from .render import esc
 
@@ -291,6 +291,11 @@ h1.chat-title { display:flex; align-items:center; gap:10px; }
 .search-help table { border-collapse:collapse; margin:6px 0; } .search-help td { padding:3px 10px 3px 0;
   vertical-align:top; } .search-help code { background:var(--card); border-radius:4px; padding:0 4px; }
 a.hashtag { color:var(--accent); text-decoration:none; } a.hashtag:hover { text-decoration:underline; }
+.gap { margin:14px 0; padding:8px 12px; border:1px dashed #d9a520; border-radius:10px; font-size:13px;
+       color:color-mix(in srgb, var(--text) 70%, #a07010); background:color-mix(in srgb, var(--bg) 90%, #f0a020); }
+.gap code { font-size:12px; background:var(--card); border-radius:4px; padding:0 4px; user-select:all; }
+.coverage { font-size:12px; } .coverage.ok { color:#2e8b57; } .coverage.warn { color:#b07a10; }
+.syncing, .errors-link { white-space:nowrap; }  /* '● syncing now' and '⚠ 2 errors' never break */
 .search-problem { color:#b03a36; font-size:13px; margin:0 0 8px; }
 .block.auto .handle { border-style:dashed; border-left:0; }
 /* The bar sticks under the chat title while a long block scrolls by, like GitHub's file headers. Zero height: it
@@ -1119,8 +1124,27 @@ def placeholder(a: Archive, chat_id: int, row: sqlite3.Row, anchor: int) -> str:
             f'block">↪ #{message_id >> 20} · {esc(when)} · moved into the block at {esc(there)}</a></div>')
 
 
+def gap_note(a: Archive, chat_id: int, older: int | None, newer: int, oldest: bool = False) -> str:
+    """A marker where the archive has a hole: a sync stopped before reading what lies between two messages, or
+    before reaching the chat's first message."""
+    when = lambda m: a.db.execute("SELECT date FROM messages WHERE chat_id = ? AND message_id = ?",
+                                  (chat_id, m)).fetchone()
+    upper = when(newer)
+    to_text = render.when(upper[0]) if upper else "?"
+    if oldest or older is None:
+        text = (f"⋯ Older messages were never loaded: the archive starts at {to_text}. To load them: "
+                f"<code>sync --chat {chat_id} --to {to_text[:10]}</code>")
+    else:
+        lower = when(older)
+        from_text = render.when(lower[0]) if lower else "?"
+        text = (f"⋯ Not loaded: a sync stopped before reading the messages between {esc(from_text)} and "
+                f"{esc(to_text)}. To fill it: <code>sync --chat {chat_id} --from {from_text[:10]} "
+                f"--to {to_text[:10]}</code>")
+    return f'<div class="gap" data-first="{newer}" data-last="{newer}">{text}</div>'
+
+
 def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State | None = None,
-          groups: list[list[int]] | None = None) -> str:
+          groups: list[list[int]] | None = None, spans: list[coverage.Span] | None = None) -> str:
     """Messages in order: consecutive album members grouped; manual blocks at their anchors, with placeholders at
     their members' own places; automatic groups (`groups`) joined."""
     state = state or blocks.empty()
@@ -1170,6 +1194,10 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
     while i < len(rows):
         row = rows[i]
         mid = row["message_id"]
+        if i and spans and coverage.gap_between(spans, rows[i - 1]["message_id"], mid):
+            out.append(plain(loose))
+            loose = []
+            out.append(gap_note(a, chat_id, rows[i - 1]["message_id"], mid))
         block, group = members.get(mid), group_by_id.get(mid)
         if not block and not group:
             loose.append(row)
@@ -1274,14 +1302,16 @@ def status_line(t: dict[str, Any]) -> str:
         parts.append(f'{t["failed"]} failed')
     if t["captures_error"]:
         parts.append(f'{t["captures_error"]} link errors')
-    return " · ".join(parts)
+    # Each figure stays on one line ("1 failed", not "1" and "failed"); lines break only between figures.
+    return " · ".join(part.replace(" ", " ") for part in parts)
 
 
 def status_bar(a: Archive) -> str:
     t = status_data(a)["totals"]
     live = '<span class="syncing">● syncing now</span>' if t["syncing"] else ""
     problems = t["failed"] + t["captures_error"]
-    errors = f' <a class="errors-link" href="/errors">⚠ {problems} errors</a>' if problems else ""
+    errors = (f' <a class="errors-link" href="/errors">⚠ {problems} error{"s" if problems != 1 else ""}</a>'
+              if problems else "")
     return (f'<div class="status-bar" data-live="{int(t["syncing"])}"><a href="/status" class="status-link">'
             f'<span id="status-line">{esc(status_line(t))}</span></a> {live}{errors}</div>')
 
@@ -1294,6 +1324,26 @@ def chat_status(a: Archive, chat_id: int) -> str:
     live = '<span class="syncing">● syncing now</span>' if c["syncing"] else '<span class="syncing"></span>'
     return (f'<div class="muted status-bar chat-status" data-chat="{chat_id}" data-live="{int(c["syncing"])}">'
             f'<span id="status-line">{esc(status_line(c))}</span> {live}</div>')
+
+
+def coverage_line(a: Archive, chat_id: int) -> str:
+    """How much of the chat's history is loaded: complete, gaps, how far back, messages from before tracking."""
+    c = coverage.summary(a.db, chat_id)
+    if not c["tracked"]:
+        return ('<div class="coverage muted">History coverage unknown: synced before it was tracked; the next sync '
+                'records it.</div>')
+    if c["complete"]:
+        return f'<div class="coverage ok">✓ Complete history, checked {esc(c["checked_at"][:10])}</div>'
+    parts = []
+    if c["gaps"]:
+        parts.append(f'⚠ {c["gaps"]} gap{"s" if c["gaps"] != 1 else ""} (marked in the timeline)')
+    if not c["to_start"]:
+        found = a.db.execute("SELECT date FROM messages WHERE chat_id = ? AND message_id = ?",
+                             (chat_id, c["low"])).fetchone()
+        parts.append(f"older than {esc(render.when(found[0])[:10]) if found else '?'} not loaded")
+    if c["untracked"]:
+        parts.append(f'{c["untracked"]} message{"s" if c["untracked"] != 1 else ""} from before tracking')
+    return f'<div class="coverage warn">{" · ".join(parts)}</div>'
 
 
 LOG_TAIL = 200  # warnings and errors from the end of the log file shown on /errors
@@ -1639,6 +1689,16 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
         rows = list(reversed(rows))
     state = blocks.load(a.db, chat_id)
     rows, groups = whole_groups(a, chat_id, rows, select, args, state)
+    spans = coverage.spans(a.db, chat_id)
+    lead = ""
+    if rows and spans:  # the hole may sit right above this page: between its first message and the one before
+        first = rows[0]["message_id"]
+        before = a.db.execute("SELECT max(message_id) FROM messages WHERE chat_id = ? AND message_id < ?",
+                              (chat_id, first)).fetchone()[0]
+        if before is not None and coverage.gap_between(spans, before, first):
+            lead = gap_note(a, chat_id, before, first)
+        elif before is None and (span := coverage.span_of(spans, first)) and not span.to_start:
+            lead = gap_note(a, chat_id, None, first, oldest=True)
     hashtag_link = render.HASHTAG_LINK.set(lambda tag: _link(f"/chat/{chat_id}", {
         "from": params.get("from"), "to": params.get("to"), "tags": f"hashtag:{tag}"}))
     total = a.db.execute("SELECT count(*) " + base, args).fetchone()[0]
@@ -1658,10 +1718,11 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     # No filter form: the date rail navigates; ?from=, ?to= and ?limit= still work in the URL.
     body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a><h1 class="chat-title">{a.avatar(chat_id, 36)}{a.kind_icon(chat_id)}{esc(title)}'
             f'</h1>'
-            f'{chat_status(a, chat_id)}{active_filter(a, chat_id, active, keep)}</div>'
+            f'{chat_status(a, chat_id)}{coverage_line(a, chat_id)}{active_filter(a, chat_id, active, keep)}</div>'
             f'{tag_sidebar(a, chat_id, active, keep)}'
             f'{date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, "m.message_id")[0], tag_args)}'
-            f'{top}<div id="messages" data-mode="{mode}">{cards(a, chat_id, rows, state, groups)}</div>{bottom}')
+            f'{top}<div id="messages" data-mode="{mode}">{lead}{cards(a, chat_id, rows, state, groups, spans)}'
+            f'</div>{bottom}')
     render.HASHTAG_LINK.reset(hashtag_link)
     query = (f"in:{smart.quote(title)} " + " ".join(search_term(a, k) for k in active)) if active else ""
     return page(title, body, query)

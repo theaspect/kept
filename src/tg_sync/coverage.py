@@ -1,0 +1,83 @@
+"""Which stretches of a chat's history the archive has read completely, and where the gaps are.
+
+Every sync run records the span of message ids it went through (newest first, page by page), saved after each page
+so an interrupted run keeps what it read. Spans that overlap join; two archived messages in different spans have a
+gap between them: some run stopped before reaching the other's messages. A span that reached the chat's first
+message has no older history missing; one that started at the newest message of the time knows nothing newer then.
+Messages archived before tracking began are in no span: their coverage is unknown, not a gap.
+"""
+
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
+
+@dataclass
+class Span:
+    low: int            # oldest message id read
+    high: int           # newest message id read
+    to_start: bool      # the run reached the chat's first message: nothing older is missing
+    at_newest: bool     # the run started at the newest message of its time
+    checked_at: str     # when the newest part was read (UTC, ISO 8601)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def start(db: sqlite3.Connection, chat_id: int, first_id: int, at_newest: bool) -> int:
+    """A new run's span, from its first message. Returns the run's id. The caller commits."""
+    now = _now()
+    return db.execute("INSERT INTO sync_coverage (chat_id, low_id, high_id, to_start, at_newest, started_at, "
+                      "updated_at) VALUES (?, ?, ?, 0, ?, ?, ?)",
+                      (chat_id, first_id, first_id, int(at_newest), now, now)).lastrowid
+
+
+def extend(db: sqlite3.Connection, run_id: int, low: int, high: int, to_start: bool = False,
+           finished: bool = False) -> None:
+    """Widen the run's span to what it has read so far. The caller commits."""
+    db.execute("UPDATE sync_coverage SET low_id = min(low_id, ?), high_id = max(high_id, ?), "
+               "to_start = max(to_start, ?), finished = max(finished, ?), updated_at = ? WHERE id = ?",
+               (low, high, int(to_start), int(finished), _now(), run_id))
+
+
+def spans(db: sqlite3.Connection, chat_id: int) -> list[Span]:
+    """The chat's read spans, overlapping ones joined, oldest first."""
+    rows = db.execute("SELECT low_id, high_id, to_start, at_newest, updated_at FROM sync_coverage WHERE chat_id = ? "
+                      "ORDER BY low_id, high_id DESC", (chat_id,)).fetchall()
+    joined: list[Span] = []
+    for low, high, to_start, at_newest, updated_at in rows:
+        if joined and low <= joined[-1].high:  # overlapping: one stretch read without a hole
+            last = joined[-1]
+            if high > last.high or (high == last.high and updated_at > last.checked_at):
+                last.high, last.at_newest, last.checked_at = high, bool(at_newest), updated_at
+            last.to_start = last.to_start or (bool(to_start) and low == last.low)
+        else:
+            joined.append(Span(low, high, bool(to_start), bool(at_newest), updated_at))
+    return joined
+
+
+def span_of(found: list[Span], message_id: int) -> Span | None:
+    return next((s for s in found if s.low <= message_id <= s.high), None)
+
+
+def gap_between(found: list[Span], older: int, newer: int) -> bool:
+    """Both messages were read, but not by one stretch: something between them was never read."""
+    a, b = span_of(found, older), span_of(found, newer)
+    return a is not None and b is not None and a is not b
+
+
+def summary(db: sqlite3.Connection, chat_id: int) -> dict:
+    """For the chat's status: tracked at all, complete, gaps, how far back it is loaded, when last checked."""
+    found = spans(db, chat_id)
+    if not found:
+        return {"tracked": False}
+    oldest = db.execute("SELECT min(message_id), max(message_id) FROM messages WHERE chat_id = ?",
+                        (chat_id,)).fetchone()
+    first = span_of(found, oldest[0]) if oldest and oldest[0] is not None else None
+    untracked = db.execute("SELECT count(*) FROM messages WHERE chat_id = ? AND NOT (" + (
+        " OR ".join("message_id BETWEEN ? AND ?" for _ in found)) + ")",
+        (chat_id, *[x for s in found for x in (s.low, s.high)])).fetchone()[0]
+    return {"tracked": True, "gaps": len(found) - 1, "to_start": bool(first and first.to_start),
+            "low": found[0].low, "checked_at": max(s.checked_at for s in found), "untracked": untracked,
+            "complete": len(found) == 1 and found[0].to_start and untracked == 0}
