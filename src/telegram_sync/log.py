@@ -35,6 +35,7 @@ def setup(level: str = "DEBUG", console_level: str = "INFO") -> None:
     file_handler.setFormatter(logging.Formatter("%(asctime)s.%(msecs)03d %(levelname)-7s %(name)s: %(message)s",
                                                 "%Y-%m-%d %H:%M:%S"))
     file_handler.setLevel(_level(level))
+    file_handler.addFilter(_ThinLiveRecords())
     console = _ConsoleHandler()  # stderr: keeps stdout for command output
     console.setFormatter(_ConsoleFormatter())
     console.setLevel(_level(console_level))
@@ -42,6 +43,25 @@ def setup(level: str = "DEBUG", console_level: str = "INFO") -> None:
     logger.addHandler(console)
     logger.setLevel(min(_level(level), _level(console_level)))
     logger.propagate = False
+
+
+class _ThinLiveRecords(logging.Filter):
+    """For the log file: live progress updates (one a second on the terminal) at most every LIVE_EVERY seconds per
+    logger; every other record passes."""
+
+    LIVE_EVERY = 10.0
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._last: dict[str, float] = {}
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if not getattr(record, "live", False):
+            return True
+        if record.created - self._last.get(record.name, 0.0) < self.LIVE_EVERY:
+            return False
+        self._last[record.name] = record.created
+        return True
 
 
 class _ConsoleHandler(logging.StreamHandler):

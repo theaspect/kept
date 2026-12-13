@@ -77,6 +77,23 @@ class LiveLineTest(unittest.TestCase):
         self.assertNotIn("\r", handler.stream.getvalue())
 
 
+class ThinLiveRecordsTest(unittest.TestCase):
+    def test_file_keeps_one_live_update_per_ten_seconds_and_every_other_record(self):
+        import logging
+        from telegram_sync import log
+        thin = log._ThinLiveRecords()
+
+        def record(t, live):
+            r = logging.LogRecord("telegram_sync.progress", logging.INFO, __file__, 1, "x", None, None)
+            r.created = t
+            if live:
+                r.live = True
+            return r
+        kept = [t for t in range(0, 25) if thin.filter(record(1000.0 + t, live=True))]
+        self.assertEqual(kept, [0, 10, 20])
+        self.assertTrue(thin.filter(record(1001.0, live=False)))
+
+
 class SetupTest(unittest.TestCase):
     def test_setup_adds_real_handlers_despite_the_package_null_handler(self):
         import logging
