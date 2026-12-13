@@ -304,6 +304,22 @@ class ViewerTest(unittest.TestCase):
             db.commit()
             db.close()
 
+    def test_cards_tinted_by_pending_and_failed_downloads(self):
+        db = archive.connect()
+        db.executemany("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+                       "status, updated_at) VALUES (7, ?, ?, 'photo', 10, 'image/jpeg', 1, ?, 'now')",
+                       [(1, "P1", "pending"), (2, "P2", "pending"), (2, "F2", "failed")])
+        db.commit()
+        try:
+            body = self.get("/chat/7")[2].decode()
+            self.assertRegex(body, r'class="msg[^"]* download-pending" id="m1"')  # m1 is also deleted
+            self.assertRegex(body, r'class="msg download-failed" id="m2"')  # a failure outweighs a pending file
+            self.assertRegex(body, r'class="msg" id="m3"')
+        finally:
+            db.execute("DELETE FROM message_files WHERE unique_id IN ('P1', 'P2', 'F2')")
+            db.commit()
+            db.close()
+
     def test_tag_sidebar_and_filters(self):
         body = self.get("/chat/7")[2].decode()
         self.assertIn('id="tags"', body)

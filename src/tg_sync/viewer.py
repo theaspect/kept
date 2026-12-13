@@ -134,6 +134,16 @@ class Archive:
                                f"message_id IN ({marks}) AND status = 'failed'", (chat_id, *message_ids))
         return {(r[0], r[1]): (r[2] or "unknown error").removeprefix("TDLib error ") for r in rows}
 
+    def downloads(self, chat_id: int, message_ids: list[int]) -> dict[int, str]:
+        """message id -> 'failed' or 'pending' for messages with such a file; a failure outweighs a pending one."""
+        if not message_ids:
+            return {}
+        marks = ",".join("?" * len(message_ids))
+        rows = self.db.execute(f"SELECT message_id, max(status = 'failed') FROM message_files WHERE chat_id = ? AND "
+                               f"message_id IN ({marks}) AND status IN ('pending', 'failed') GROUP BY message_id",
+                               (chat_id, *message_ids))
+        return {r[0]: "failed" if r[1] else "pending" for r in rows}
+
     def captures(self, chat_id: int, message_ids: list[int]) -> dict[int, list[sqlite3.Row]]:
         """The newest capture attempt per (kind, url) for each message."""
         if not message_ids:
@@ -243,6 +253,8 @@ h1.chat-title { display:flex; align-items:center; gap:10px; }
 .chats .meta, .muted { color:var(--muted); font-size:13px; }
 .msg { background:var(--bubble); border-radius:12px; padding:10px 12px; margin:10px 0;
        box-shadow:0 1px 1px rgba(0,0,0,.06); overflow-wrap:anywhere; }
+.msg.download-pending { background:color-mix(in srgb, var(--bubble) 86%, #f0a020); }
+.msg.download-failed { background:color-mix(in srgb, var(--bubble) 88%, #e0453f); }
 .msg.deleted.elsewhere { border-left:3px solid #d9534f; } .msg.deleted.cleanup { border-left:3px solid #8a95a3; }
 .deletion { font-size:12px; margin:2px 0 6px; padding:3px 8px; border-radius:6px; }
 .deletion.elsewhere { color:#b03a36; background:rgba(217,83,79,.10); }
@@ -755,8 +767,9 @@ def deletion_note(event: str, at: str) -> str:
 
 def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str], deleted: dict[int, tuple[str, str]],
                  caps: list[sqlite3.Row] | None = None, history: list[sqlite3.Row] | None = None,
-                 state: tuple[dict[str, Any], str] | None = None) -> str:
-    """One message. With `history` (all its versions), the body becomes version tabs, the newest selected."""
+                 state: tuple[dict[str, Any], str] | None = None, download: str | None = None) -> str:
+    """One message. With `history` (all its versions), the body becomes version tabs, the newest selected.
+    `download` ('pending' or 'failed') tints the card."""
     message = render.raw_json(row["raw"])
     message_id = row["message_id"]
     media_url = lambda unique_id: urls.get((message_id, unique_id))
@@ -783,7 +796,12 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     gone = deleted.get(message_id)
     classes = f"msg deleted {'cleanup' if gone[0] == 'deleted_by_cleanup' else 'elsewhere'}" if gone else "msg"
     day = render.when(message.get("date", 0))[:10]
-    return (f'<div class="{classes}" id="m{message_id}" data-day="{day}"><div class="msg-head">{"".join(head)}</div>'
+    tip = ""
+    if download:
+        classes += f" download-{download}"
+        tip = (' title="a file of this message failed to download"' if download == "failed"
+               else ' title="a file of this message is waiting to download"')
+    return (f'<div class="{classes}" id="m{message_id}" data-day="{day}"{tip}><div class="msg-head">{"".join(head)}</div>'
             f'{deletion_note(*gone) if gone else ""}'
             f'{render.forward_header(message, a.chat_title, a.user_name, a.origin_avatar, a.original)}{body}{notes}{render.stats_line(*state) if state else ''}</div>')
 
@@ -794,7 +812,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row]) -> str:
     urls, deleted, caps = a.media_urls(chat_id, ids), a.deleted(chat_id, ids), a.captures(chat_id, ids)
     for key, error in a.failures(chat_id, ids).items():  # failed files: their error where the media would be
         urls.setdefault(key, render.FAILED + error)
-    histories, states = a.histories(chat_id, ids), a.states(chat_id, ids)
+    histories, states, downloads = a.histories(chat_id, ids), a.states(chat_id, ids), a.downloads(chat_id, ids)
     out, album, album_id = [], [], 0
     for row in rows:
         # TDLib's JSON carries 64-bit numbers as strings: "0" means no album (and is truthy as a string)
@@ -803,7 +821,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row]) -> str:
             out.append(f'<div class="album">{"".join(album)}</div>' if len(album) > 1 else album[0])
             album = []
         card = message_card(a, row, urls, deleted, caps.get(row["message_id"]), histories.get(row["message_id"]),
-                            states.get(row["message_id"]))
+                            states.get(row["message_id"]), downloads.get(row["message_id"]))
         if current:
             album.append(card)
             album_id = current
