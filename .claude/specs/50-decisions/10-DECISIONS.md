@@ -2,6 +2,11 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D024 A file already in the archive is reused by its unique_id, not downloaded again (2026-12-14)
+
+Before a download, a stored file with the same `remote.unique_id` (Telegram's permanent id of a file, the same in every chat) is looked up; found, the pending file points at its sha256 and is counted as reused.
+*Why:* media was stored once (content-addressed) but fetched again for every message carrying it, and TDLib's copy is freed after storing. Rejected: keeping TDLib's copies as a cache (doubles the disk use).
+
 ## D023 Manual blocks are ordered member lists, made by dragging in the viewer (2026-12-14)
 
 Supersedes D010 for manual decisions; D010's per-boundary rules still propose automatic groups.

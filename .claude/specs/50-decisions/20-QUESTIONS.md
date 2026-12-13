@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| — | 2026-12-14 | "If two files from different chats are unrelated but the same, will it be downloaded once? Stored once?" | Stored once (content-addressed) but was downloaded again (35 such files so far); now reused by Telegram's unique_id | D024 |
 | Q28 | 2026-12-14 | Smart filters in the search box: syntax like `cats has:video site:twitter is:edited from:"News" in:"Saved Messages" after:2026-01-01 -is:deleted` (words = full-text, `-` = not, all must match); the sidebar fills in one `has:/is:/from:` term and works as radio. OK, other names? | open | — |
 | — | 2026-12-14 | "I don't like multiselect filters, make it only toggle, otherwise it jumping around"; "let the left sidebar clear filter and work as radio" | One tag at a time, whole-chat counts | tags.py, viewer |
 | — | 2026-12-14 | Q24 "sure"; Q25 "ok, later hide placeholders, make it jumpable right away", "hide placeholders for later, I want to play around"; Q26 "?" (explained: blocks across chats; one chat for now); Q27 "a good idea, but I want a quick break-the-group icon, and undo the breakage"; live card tints: "yes" | D023 | blocks.py |

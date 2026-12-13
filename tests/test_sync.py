@@ -231,6 +231,16 @@ class SyncTest(unittest.TestCase):
         self.assertIsNotNone(self.db.execute("SELECT 1 FROM media WHERE sha256 = ?", (row["sha256"],)).fetchone())
         self.assertEqual(self.td.deleted[0], 7)
 
+    def test_a_file_already_stored_is_reused_not_downloaded_again(self):
+        self.td.messages.insert(0, message(7, 20, "same cat again", photo_file=7))  # the same photo, U7, once more
+        result = self.run_sync()
+        self.assertEqual((result.files_stored, result.files_reused), (1, 1))
+        self.assertEqual(len([c for c in self.td.download_calls if c[0] == 7]), 1)
+        rows = self.db.execute("SELECT message_id, status, sha256 FROM message_files WHERE unique_id = 'U7' "
+                               "ORDER BY message_id").fetchall()
+        self.assertEqual([r["status"] for r in rows], ["stored", "stored"])
+        self.assertEqual(rows[0]["sha256"], rows[1]["sha256"])
+
     def test_people_are_named_once_without_phone_numbers(self):
         forwarded = message(7, 41, "fwd")
         forwarded["forward_info"] = {"@type": "messageForwardInfo", "date": START,

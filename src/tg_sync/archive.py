@@ -264,6 +264,10 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX overlay_block_log_by_chat ON overlay_block_log (chat_id, id);
     """,
+    # 17: find a file already stored under the same Telegram unique_id, from any chat or message (not downloaded twice)
+    """
+    CREATE INDEX message_files_by_unique_id ON message_files (unique_id, status);
+    """,
 ]
 
 

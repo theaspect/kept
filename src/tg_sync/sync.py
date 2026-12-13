@@ -34,6 +34,7 @@ class SyncResult:
     protected_skipped: int = 0
     self_destructing: int = 0   # archived as placeholders only (Telegram's API terms)
     files_stored: int = 0
+    files_reused: int = 0       # already in the archive from another message or chat: not downloaded again
     files_failed: int = 0
 
 
@@ -291,6 +292,28 @@ def describe_file(db: sqlite3.Connection, chat_id: int, message_id: int, role: s
     return f"{what} · message of {when}"
 
 
+def _reuse_stored(db: sqlite3.Connection, chat_id: int, row: sqlite3.Row) -> bool:
+    """Point the file at a copy already in the archive under the same unique_id (Telegram's permanent id of a file,
+    the same in every chat). Media is content-addressed, so it was never stored twice; this saves the download."""
+    if not row["unique_id"]:
+        return False
+    found = db.execute("SELECT f.sha256 FROM message_files f JOIN media USING (sha256) WHERE f.unique_id = ? AND "
+                       "f.status = 'stored' LIMIT 1", (row["unique_id"],)).fetchone()
+    if found is None:
+        return False
+    key = (chat_id, row["message_id"], row["unique_id"])
+    if row["status"] == "failed":  # it had failed before: keep a record that it recovered
+        db.execute("INSERT INTO download_recoveries (chat_id, message_id, unique_id, role, error, failed_at, "
+                   "recovered_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                   (*key, row["role"], row["error"] or "", row["updated_at"], _now()))
+    db.execute("UPDATE message_files SET status = 'stored', sha256 = ?, error = NULL, updated_at = ? "
+               "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (found[0], _now(), *key))
+    db.commit()
+    log.debug("file %s of message %s: already stored from another message, reused", row["unique_id"],
+              row["message_id"])
+    return True
+
+
 def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, throttle: Throttle,
                      settings: Settings, result: SyncResult) -> None:
     rows = db.execute("SELECT message_id, unique_id, role, size, mime, tdlib_file_id, remote_id, status, error, "
@@ -304,6 +327,10 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
                     settings.throttle.parallel_downloads)
     progress = Progress(f"{label} media", total=len(rows), unit="files")
     for index, row in enumerate(rows):
+        if _reuse_stored(db, chat_id, row):  # the same file came with another message or chat: no download
+            result.files_reused += 1
+            progress.update(1, reused=1)
+            continue
         if not throttle.download_budget_left():
             log.info("%s: max_download_bytes_per_run reached; %d files left for the next run", label,
                      len(rows) - index)
@@ -423,11 +450,11 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
             log.info("%s: %d stored files did not match their role; downloading them again", label, repaired)
         download_pending(td, db, chat_id, label, throttle, settings, result)
     refresh_chat(td, db, chat_id, throttle, settings)  # last: a small file, outside the run's byte budget
-    log.info("%s: done: %d messages (%d unchanged), %d new versions, %d files stored (%.1f MB), %d failed, %d protected "
-             "skipped, %d self-destructing kept as placeholders, %.0f s spent waiting on the throttle", label,
-             result.messages, result.unchanged, result.new_versions, result.files_stored,
-             throttle.downloaded_bytes / 1e6, result.files_failed, result.protected_skipped, result.self_destructing,
-             throttle.total_waited)
+    log.info("%s: done: %d messages (%d unchanged), %d new versions, %d files stored (%.1f MB), %d reused from the "
+             "archive, %d failed, %d protected skipped, %d self-destructing kept as placeholders, %.0f s spent waiting "
+             "on the throttle", label, result.messages, result.unchanged, result.new_versions, result.files_stored,
+             throttle.downloaded_bytes / 1e6, result.files_reused, result.files_failed, result.protected_skipped,
+             result.self_destructing, throttle.total_waited)
     return result
 
 
