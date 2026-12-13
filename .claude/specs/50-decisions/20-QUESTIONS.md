@@ -4,6 +4,13 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q18 | 2026-12-14 | x.com links: keep the original message unchanged and store the fixupx preview beside it, or also edit the message in Telegram to the fixupx link? | open | REQUIREMENTS §Social links first |
+| — | 2026-12-14 | "x.com links could be downloaded, so save right away; during sync replace with fixupx.com to generate a preview; preserve as much as possible" | Social links archived first: mirror preview via Telegram, tweet JSON and media via FxTwitter | REQUIREMENTS §Social links first |
+| — | 2026-12-14 | "Don't forget to have a detailed log in the file for analysis" | logs/telegram-sync.log, secrets masked; payloads optional | D014 |
+| — | 2026-12-14 | Login failed: "TDLib error 400: Unexpected setTdlibParameters" | Bug: state handled twice; fixed (updates only) | session.py |
+| — | 2026-12-14 | Q16 "1 db, overlay is integral part"; Q17 "hybrid with ability to move out or move in at my will"; cut-off by size and by file type, videos external right away | One database; manual moves logged, never undone | D009, D013 |
+| Q17 | 2026-12-14 | Media: hybrid, all in SQLite, or all files? | Hybrid, by size or type; manual moves | D013 |
+| Q16 | 2026-12-14 | One database or two? | One; overlay tables inside | D009 |
 | Q15 | 2026-12-14 | Standing chat selection: policies set by command in the overlay, a Telegram folder (e.g. "Archive") as the selection, or both? | open | REQUIREMENTS §Choosing chats |
 | — | 2026-12-14 | "How to choose which channel to sync?"; "for chats have a cache locally so I won't need to recheck again" | `chats` command with a local cache; `--chat` per run | REQUIREMENTS §Choosing chats |
 | — | 2026-12-14 | "Make it login to prod by default" | Production default, `--test` for test servers | D012 |

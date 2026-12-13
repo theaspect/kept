@@ -2,6 +2,27 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D014 A detailed log file with secrets masked (2026-12-14)
+
+`logs/telegram-sync.log` (rotating 20 MB × 5, git-ignored): every command, TDLib request and answer with timing,
+update types, authorization states, rejected answers, and full tracebacks of failures (the terminal gets one line
+and the log's path). `log.redact` masks API id and hash, database key, phone number, codes, passwords and email at
+any depth. `[logging] payloads = true` adds full payloads, message content included. TDLib's own log goes to
+`logs/tdlib.log` at verbosity 2 by default.
+*Why:* the user: "have a detailed log in the file for analysis". Masking in one place keeps secrets out whatever
+gets logged later.
+
+## D013 Media: small items inside SQLite, large or video files on disk by hash; manual moves win (2026-12-14)
+
+A file is inline only if it is at most `inline_max_bytes` (256 KB) **and** not an always-external type (video
+extensions and `video/*`). External files: `output/media/aa/bb/<sha256><ext>`, written once via a temporary name,
+deduplicated by hash. `media move-out|move-in` moves items by hand and logs it in `overlay_media_placement`;
+`media rebalance` applies changed settings to everything else and never undoes a manual placement.
+*Why:* the user: "let it be not only a setting but file extension too, so videos go external right away"; "hybrid
+with ability to move out or move in at my will" (Q17). SQLite's own guidance: small blobs read faster inside the
+database, large ones as files; one value is capped at 1 GB while Telegram files reach 2 to 4 GB. Rejected: all in
+SQLite (size cap, whole-file backups, no direct playback), all files (many tiny files, no transaction).
+
 ## D012 Production by default; `--test` for Telegram's test servers (2026-12-14)
 
 The real account is the default; `--test` sets `use_test_dc` and uses its own folders (`tdlib-data-test/`,
@@ -51,12 +72,12 @@ have them, but for now let's see", 2026-12-14): add a manual "link" decision whe
 | --- | --- | --- | --- |
 | **Raw** | every captured version of every message (full TDLib JSON), media, previews, Instant View, page snapshots | **Append-only.** A change in Telegram adds a version; nothing is updated or deleted, deletions included (recorded as an event) | `output/archive.sqlite` + media folders |
 | **Derived** | rule-made blocks, extracted text, FTS index, later summaries and embeddings | Rebuildable from raw at any time; may be dropped and recomputed | `output/archive.sqlite` (own tables) |
-| **Overlay** | the user's corrections: block merges and splits, chat policies, later notes and labels | Refers to raw messages by `(chat_id, message_id)`; never written by sync; wins over derived | `output/overlay.sqlite`, attached for queries |
+| **Overlay** | the user's corrections: block merges and splits, chat policies, manual media placements, later notes and labels | Refers to raw data by key; never written by sync; wins over derived | `overlay_*` tables in `output/archive.sqlite` |
 
-*Why:* the user: "it should not change original exported messages; it will be a metadata layer over" (2026-12-14).
-The overlay in its own file keeps the one irreplaceable human work apart: the raw and derived layers can be rebuilt
-or re-synced without touching it, and it can be backed up on its own. Rejected: corrections as flags on message rows
-(a re-sync or rebuild could overwrite them).
+*Why:* the user: "it should not change original exported messages; it will be a metadata layer over" (2026-12-14),
+and "1 db, overlay is integral part" (Q16). Overlay tables are prefixed `overlay_` and only user commands write them.
+Rejected: corrections as flags on message rows (a re-sync or rebuild could overwrite them); a separate overlay file
+(proposed first, for independent backups; the user prefers one database).
 
 ## D008 Windows Hello through a C++/WinRT DLL; the TDLib key is derived from its signature (2026-12-14)
 

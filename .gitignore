@@ -10,6 +10,12 @@ tdlib-data-*/
 td.binlog
 *.binlog
 
+# Logs (may hold chat names; secrets are masked)
+logs/
+
+# Personal settings (may name chats)
+settings.toml
+
 # Extracted output
 output/
 output-*/

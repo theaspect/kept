@@ -10,6 +10,12 @@
     whoami           open the session (fingerprint) and print the account's name
     chats [TEXT]     list your chats (id, kind, title, lists and folders); TEXT filters by title or folder.
                      Reads the local cache (output/archive.sqlite, no fingerprint); --refresh asks Telegram again
+    media stats                         how much is inside SQLite and how much in files
+    media move-out|move-in SHA... | --ext .pdf [--min-size BYTES]
+                                        move items by hand; recorded, and never undone by rebalance
+    media rebalance                     apply the current settings to everything not placed by hand
+
+    Detailed log: logs/telegram-sync.log (secrets masked); TDLib's own log: logs/tdlib.log
 """
 
 import sys
@@ -77,13 +83,60 @@ def _chats(argv: list[str]) -> int:
     return 0
 
 
+def _media(argv: list[str]) -> int:
+    from . import archive, media, settings
+    action = argv[0] if argv else "stats"
+    db = archive.connect()
+    try:
+        if action == "stats":
+            for storage, count, total in media.stats(db):
+                print(f"{storage:<7} {count:>8} items {total / 1e6:>12.1f} MB")
+            return 0
+        if action == "rebalance":
+            out, moved_in = media.rebalance(db, settings.load().media)
+            print(f"moved out: {out}, moved in: {moved_in} (manual placements untouched)")
+            return 0
+        if action in ("move-out", "move-in"):
+            args = argv[1:]
+            exts = [args[i + 1] for i, a in enumerate(args) if a == "--ext" and i + 1 < len(args)]
+            min_size = next((int(args[i + 1]) for i, a in enumerate(args) if a == "--min-size"), None)
+            hashes = [a for a in args if len(a) == 64 and all(c in "0123456789abcdef" for c in a)]
+            if exts or min_size is not None:
+                hashes += media.select(db, extensions=exts or None, min_size=min_size)
+            if not hashes:
+                print("name items by sha256, or select them with --ext .pdf and/or --min-size BYTES")
+                return 2
+            move = media.move_out if action == "move-out" else media.move_in
+            moved = sum(move(db, h, how=f"command line: media {action}") for h in dict.fromkeys(hashes))
+            print(f"{action}: {moved} moved, {len(set(hashes)) - moved} already there; recorded as manual placements")
+            return 0
+    finally:
+        db.close()
+    print(__doc__)
+    return 2
+
+
 def main(argv: list[str]) -> int:
+    from . import log as logfile, settings, tdjson
     test = "--test" in argv
     argv = [a for a in argv if a != "--test"]
     config.use_environment(production=not test)
+    log_settings = settings.load().logging
+    logfile.setup(log_settings.level)
+    tdjson.LOG_PAYLOADS = log_settings.payloads
+    logfile.logger.info("command: %s [%s]", " ".join(argv[1:]) or "(none)", config.environment_name())
     command = argv[1] if len(argv) > 1 else ""
     if command in ("login", "whoami", "chats"):
         print(f"[{config.environment_name()}]")
+    try:
+        return _dispatch(command, argv)
+    except Exception as e:  # anything unexpected: full details to the log, a short line to the terminal
+        logfile.logger.exception("command failed")
+        print(f"Error: {e}\nDetails: {logfile.LOG_FILE}")
+        return 1
+
+
+def _dispatch(command: str, argv: list[str]) -> int:
     try:
         if command == "login":
             return _login(argv[2:])
@@ -93,6 +146,8 @@ def main(argv: list[str]) -> int:
             return _whoami()
         if command == "chats":
             return _chats(argv[2:])
+        if command == "media":
+            return _media(argv[2:])
     except keystore.KeyLost as e:
         print(f"Cannot unlock: {e}.\n"
               f"Run `python -m telegram_sync login --reset` to log in again; the archive is not touched.")

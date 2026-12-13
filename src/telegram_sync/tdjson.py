@@ -7,13 +7,22 @@ update. This client is single-threaded: `request` waits for its answer and queue
 
 import ctypes
 import json
+import logging
 import os
+import time
 from collections import deque
 from typing import Any
 
 from . import config
+from .log import redact
 
 _dll = None
+log = logging.getLogger("telegram_sync.tdjson")
+LOG_PAYLOADS = False  # set from settings: full (redacted) payloads in the log
+
+
+def _payload(obj: dict[str, Any]) -> str:
+    return json.dumps(redact(obj), ensure_ascii=False)[:4000] if LOG_PAYLOADS else ""
 
 
 def _load() -> ctypes.CDLL:
@@ -50,8 +59,9 @@ def execute(request: dict[str, Any]) -> dict[str, Any] | None:
     return json.loads(result) if result else None
 
 
-def configure_logging(path: str, verbosity: int = 1) -> None:
-    """Send TDLib's own log to a file. Verbosity 1 = errors only, which keeps message content out of it."""
+def configure_logging(path: str, verbosity: int = 2) -> None:
+    """Send TDLib's own log to a file. 1 errors, 2 warnings, 3 info, 4+ debug (very large)."""
+    log.info("TDLib log: %s at verbosity %d", path, verbosity)
     execute({"@type": "setLogVerbosityLevel", "new_verbosity_level": verbosity})
     execute({"@type": "setLogStream",
              "log_stream": {"@type": "logStreamFile", "path": path, "max_file_size": 10 << 20, "redirect_stderr": False}})
@@ -74,6 +84,7 @@ class TdClient:
         self._next_extra += 1
         extra = f"r{self._next_extra}"
         payload = dict(request, **{"@extra": extra})
+        log.debug("send %s %s %s", extra, request.get("@type"), _payload(request))
         self._dll.td_send(self.client_id, json.dumps(payload).encode("utf-8"))
         return extra
 
@@ -88,6 +99,8 @@ class TdClient:
                 continue
             if event.get("@type") in REMEMBERED_UPDATES:
                 self.latest[event["@type"]] = event
+            if "@extra" not in event:
+                log.debug("update %s %s", event.get("@type"), _payload(event))
             return event
 
     def wait_for(self, update_type: str, timeout: float = 3.0) -> dict[str, Any] | None:
@@ -109,6 +122,7 @@ class TdClient:
     def request(self, request: dict[str, Any], timeout: float = 120.0) -> dict[str, Any]:
         """Send and wait for the answer; raise TdError on an "error" answer."""
         extra = self.send(request)
+        started = time.monotonic()
         waited = 0.0
         while waited < timeout:
             event = self._receive_raw(1.0)
@@ -118,7 +132,13 @@ class TdClient:
             if event.get("@extra") != extra:
                 self._backlog.append(event)
                 continue
+            elapsed_ms = (time.monotonic() - started) * 1000
             if event.get("@type") == "error":
+                log.warning("answer %s %s -> error %s %s (%.0f ms)", extra, request.get("@type"),
+                            event.get("code"), event.get("message"), elapsed_ms)
                 raise TdError(event.get("code", 0), event.get("message", ""))
+            log.debug("answer %s %s -> %s (%.0f ms) %s", extra, request.get("@type"), event.get("@type"),
+                      elapsed_ms, _payload(event))
             return event
+        log.error("timeout %s %s after %.0f s", extra, request.get("@type"), timeout)
         raise TimeoutError(f"no answer to {request.get('@type')} within {timeout:.0f} s")

@@ -50,6 +50,23 @@ Pages are fetched once at archive time and kept with their fetch date; a later r
 never overwrites a snapshot. Videos hosted elsewhere (YouTube and the like) need a downloader such as yt-dlp: a new
 dependency, later and only with a trust analysis.
 
+### Social links first: x.com through fixupx.com (2026-12-14)
+
+"We have links to x.com that could be downloaded, so save it right away; during sync replace it with
+fixupx.com to generate a preview. Sometimes at the time of sync the original is already deleted, so preserve as
+much as possible." For each x.com or twitter.com status link, **in the same sync pass, before anything slower**:
+
+1. **Telegram preview of the mirror:** `getLinkPreview` on the same path at `https://fixupx.com/...`. Telegram's
+   servers fetch it, so we contact nobody; FixupX's embed carries the tweet's text, images and video.
+2. **The tweet itself:** FxTwitter's JSON API (`api.fxtwitter.com/status/<id>`): text, author, date, media URLs;
+   then every image and video downloaded into the media store. **This contacts FxTwitter and Twitter's media
+   servers from the user's IP.**
+3. Later layers as for any link (Instant View, raw HTML, Edge snapshot).
+
+The original message is **not edited** in Telegram (the raw layer would gain a version, and the original link is
+part of the record); the mirror preview is stored beside it (proposed, Q18). Mirrors are a setting, a map from
+domain to mirror, so others can follow (instagram.com, tiktok.com, reddit.com and their fix-up services).
+
 ## Later: summaries and vector search
 
 "Later we will summarize and search using vector" (2026-12-14). Prepared now: each **block** gets one clean text

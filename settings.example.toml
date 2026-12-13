@@ -1,0 +1,17 @@
+# Copy to settings.toml (git-ignored) to change the defaults. No secrets here: they live in the Windows Hello vault.
+
+[media]
+# Files up to this size are kept inside the SQLite archive; bigger ones go to output/media/ as files.
+inline_max_bytes = 262144
+
+# These always go to files, whatever their size (videos).
+always_external_extensions = [".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".3gp", ".mpg", ".mpeg", ".wmv", ".flv"]
+always_external_mime_prefixes = ["video/"]
+
+[logging]
+# logs/telegram-sync.log: every request, answer, update type, state change and error. Secrets are always masked.
+level = "DEBUG"
+# true: also log full TDLib payloads, which include message content (still with secrets masked).
+payloads = false
+# logs/tdlib.log, TDLib's own log: 1 errors, 2 warnings, 3 info, 4+ debug (very large).
+tdlib_verbosity = 2

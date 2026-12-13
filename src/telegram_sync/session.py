@@ -2,11 +2,15 @@
 
 import base64
 import getpass
+import logging
 import shutil
 from typing import Any
 
-from . import config, keystore, tdjson
+from . import config, keystore, settings, tdjson
+from . import log as logfile
 from .tdjson import TdClient, TdError
+
+log = logging.getLogger("telegram_sync.session")
 
 
 class LoginRequired(Exception):
@@ -43,6 +47,7 @@ def _ask_until_accepted(td: TdClient, prompt, build_request) -> None:
             td.request(build_request(answer))
             return
         except TdError as e:
+            log.warning("login answer rejected: %s %s", e.code, e.message)
             print(f"  rejected: {e.message}")
 
 
@@ -93,7 +98,9 @@ def _handle_state(td: TdClient, state: dict[str, Any], secrets: keystore.Secrets
 def unlock_or_setup(interactive: bool) -> keystore.Secrets:
     """Open the vault (one fingerprint), or, on first use, show the API keys window and create it."""
     if keystore.exists():
+        log.info("unlocking the vault (Windows Hello)")
         return keystore.unlock()
+    log.info("no vault yet: asking for API keys")
     if not interactive:
         raise LoginRequired("no API keys yet: run `python -m telegram_sync login`")
     from . import setup_ui  # tkinter only when needed
@@ -108,20 +115,27 @@ def unlock_or_setup(interactive: bool) -> keystore.Secrets:
 def open_session(interactive: bool = False, secrets: keystore.Secrets | None = None) -> TdClient:
     """Return a ready client. Asks for the fingerprint; asks for phone and code only when `interactive`."""
     secrets = secrets or unlock_or_setup(interactive)
+    log.info("opening session: %s, database %s", config.environment_name(), config.TDLIB_DIR)
     config.TDLIB_DIR.mkdir(parents=True, exist_ok=True)
-    tdjson.configure_logging(str(config.TDLIB_DIR / "tdlib.log"))
+    tdjson.configure_logging(str(logfile.TDLIB_LOG_FILE), settings.load().logging.tdlib_verbosity)
     td = TdClient()
-    td.send({"@type": "getAuthorizationState"})  # wakes the client; the state also arrives as an update
+    # Any request starts the client. The authorization state is followed ONLY through updateAuthorizationState:
+    # asking with getAuthorizationState as well delivered WaitTdlibParameters twice, and the second
+    # setTdlibParameters failed with "400 Unexpected setTdlibParameters" (2026-12-14).
+    td.send({"@type": "getOption", "name": "version"})
+    handled = None
     while True:
         event = td.receive(timeout=5.0)
-        if event is None:
+        if event is None or event.get("@type") != "updateAuthorizationState":
             continue
-        state = None
-        if event.get("@type") == "updateAuthorizationState":
-            state = event["authorization_state"]
-        elif event.get("@type", "").startswith("authorizationState"):
-            state = event
-        if state and _handle_state(td, state, secrets, interactive):
+        state = event["authorization_state"]
+        if state["@type"] == handled:
+            log.debug("authorization state %s repeated; ignored", state["@type"])
+            continue
+        log.info("authorization state: %s", state["@type"])
+        handled = state["@type"]
+        if _handle_state(td, state, secrets, interactive):
+            log.info("session ready")
             return td
 
 
