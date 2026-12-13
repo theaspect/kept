@@ -294,6 +294,8 @@ a.back:hover { color:var(--accent); }
 .rail-month { position:absolute; right:54px; font-size:10px; color:var(--muted); white-space:nowrap;
               pointer-events:none; opacity:.75; transform-origin:right center;
               transition:transform .08s ease-out, opacity .08s ease-out; }  /* clear of ticks up to 42 px */
+.rail-tick.pending .rail-line { background:#e0a400; opacity:1; }
+.rail-tick.failed .rail-line { background:#d9534f; opacity:1; }
 .rail-tick.current .rail-line { background:var(--accent); opacity:1; width:30px; }
 .rail-now { font-size:11px; font-weight:600; color:var(--muted); text-decoration:none; padding-top:4px; }
 .rail-now:hover { color:var(--accent); }
@@ -382,6 +384,17 @@ if (statusBar) {
         document.getElementById('status-line').textContent = own.line;
         const flag = statusBar.querySelector('.syncing');
         if (flag) flag.textContent = own.syncing ? '● syncing now' : (location.pathname === '/status' ? 'idle' : '');
+      }
+      const rail = document.getElementById('rail');
+      if (chatId && rail && own && own.syncing && !rail.matches(':hover')) {
+        const fresh = new DOMParser().parseFromString(await (await fetch(location.pathname + location.search)).text(),
+                                                      'text/html').getElementById('rail');
+        if (fresh) {  // keep the highlight of the period being read
+          const current = rail.querySelector('.rail-tick.current');
+          rail.innerHTML = fresh.innerHTML;
+          if (current) rail.querySelector(`.rail-tick[data-start="${current.dataset.start}"]`)?.classList.add('current');
+          window.dispatchEvent(new Event('rail-redrawn'));
+        }
       }
       if (location.pathname === '/status' && data.totals.syncing) {
         const fresh = new DOMParser().parseFromString(await (await fetch('/status')).text(), 'text/html');
@@ -505,9 +518,14 @@ if (list) {
   const rail = document.getElementById('rail');
   const tip = document.getElementById('rail-tip');
   if (rail && tip) {
-    const ticks = [...rail.querySelectorAll('.rail-tick')];
-    const lines = ticks.map(t => t.querySelector('.rail-line'));
-    const labels = ticks.map(t => t.querySelector('.rail-month'));  // only month starts have one
+    let ticks = [...rail.querySelectorAll('.rail-tick')];
+    let lines = ticks.map(t => t.querySelector('.rail-line'));
+    let labels = ticks.map(t => t.querySelector('.rail-month'));  // only month starts have one
+    window.addEventListener('rail-redrawn', () => {
+      ticks = [...rail.querySelectorAll('.rail-tick')];
+      lines = ticks.map(t => t.querySelector('.rail-line'));
+      labels = ticks.map(t => t.querySelector('.rail-month'));
+    });
     const showTip = (tick, text) => {
       const r = tick.getBoundingClientRect();
       tip.textContent = text || tick.dataset.label;
@@ -969,34 +987,43 @@ def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], kee
     if not days:
         return ""
     import datetime as _dt
+    files_by_day = {r[0]: (r[1] or 0, r[2] or 0) for r in a.db.execute(
+        f"SELECT date(m.date, 'unixepoch', 'localtime') AS day, sum(f.status = 'pending'), sum(f.status = 'failed') "
+        f"FROM message_files f JOIN messages m USING (chat_id, message_id) WHERE f.chat_id = ?{date_sql} "
+        f"GROUP BY day", [chat_id, *date_args])}
 
     def week_of(day: str) -> str:
         d = _dt.date.fromisoformat(day)
         return (d - _dt.timedelta(days=d.weekday())).isoformat()  # Monday
 
-    periods = [(d["day"], d["day"], d["n"], d["first"]) for d in days]  # (start, end, count, first message id)
+    # (start, end, messages, first message id, files pending, files failed)
+    periods = [(d["day"], d["day"], d["n"], d["first"], *files_by_day.get(d["day"], (0, 0))) for d in days]
     for key in (week_of, lambda day: day[:7] + "-01"):
         if len(periods) <= RAIL_MAX_TICKS:
             break
         merged: dict[str, list] = {}
-        for begin, finish, n, first in periods:
+        for begin, finish, n, first, pending, failed in periods:
             k = key(begin)
             if k in merged:
-                merged[k][1], merged[k][2], merged[k][3] = finish, merged[k][2] + n, min(merged[k][3], first)
+                m = merged[k]
+                m[1], m[2], m[3], m[4], m[5] = finish, m[2] + n, min(m[3], first), m[4] + pending, m[5] + failed
             else:
-                merged[k] = [begin, finish, n, first]
+                merged[k] = [begin, finish, n, first, pending, failed]
         periods = [tuple(v) for v in merged.values()]
 
     path, ticks, month = f"/chat/{chat_id}", [], None
-    for begin, finish, n, first in periods:
+    for begin, finish, n, first, pending, failed in periods:
         new_month = begin[:7] != month
         month = begin[:7]
         when = begin if begin == finish else f"{begin} – {finish}"
         label = f"{when} · {n} message{'s' if n != 1 else ''}"
+        label += f" · {pending} file{'s' if pending != 1 else ''} pending" if pending else ""
+        label += f" · {failed} failed" if failed else ""
+        state = " failed" if failed else (" pending" if pending else "")
         month_label = f'<span class="rail-month">{_dt.date.fromisoformat(begin).strftime("%b %Y")}</span>' \
             if new_month else ""
         href = _link(path, {**keep, "after": first - 1})
-        ticks.append(f'<a class="rail-tick{" month-start" if new_month else ""}" href="{esc(href)}" '
+        ticks.append(f'<a class="rail-tick{" month-start" if new_month else ""}{state}" href="{esc(href)}" '
                      f'data-start="{begin}" data-end="{finish}" data-label="{esc(label)}" aria-label="{esc(label)}">'
                      f'{month_label}<span class="rail-line"></span></a>')
     now = f'<a class="rail-now" href="{esc(_link(path, keep))}" title="the newest messages">Now</a>'

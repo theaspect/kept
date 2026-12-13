@@ -265,6 +265,24 @@ class ViewerTest(unittest.TestCase):
     def test_cards_show_the_message_number(self):
         self.assertIn('<span class="msg-no" title="message number in Telegram">#0</span>', self.get("/chat/7")[2].decode())
 
+    def test_rail_marks_days_with_pending_or_failed_files(self):
+        import sqlite3
+        from telegram_sync import archive as _archive
+        db = sqlite3.connect(_archive.path())
+        db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
+                   "updated_at) VALUES (7, 9, 'WAITING', 'photo', 10, 'image/jpeg', 1, 'pending', 'now')")
+        db.commit()
+        db.close()
+        try:
+            body = self.get("/chat/7")[2].decode()
+            self.assertIn('class="rail-tick pending"', body)
+            self.assertIn("1 file pending", body)
+        finally:
+            db = sqlite3.connect(_archive.path())
+            db.execute("DELETE FROM message_files WHERE unique_id = 'WAITING'")
+            db.commit()
+            db.close()
+
     def test_chat_page_has_its_own_status_line(self):
         body = self.get("/chat/7")[2].decode()
         self.assertIn('class="muted status-bar chat-status" data-chat="7"', body)
