@@ -1,0 +1,43 @@
+# To decide later
+
+Decisions deliberately postponed. Each has what is known so far; pick it up when it starts to matter.
+
+## Store the phone number in the vault? (2026-12-14)
+
+**Postponed by the user:** "don't store phone for now". A first implementation was written and reverted.
+- **For:** a re-login after Telegram ends the session (terminated in Settings → Devices, or logged out by Telegram)
+  would not ask for the number. Safe: a number alone cannot log in (the code and 2FA password are still needed).
+- **Against:** small benefit. After a lost Hello key the vault cannot be opened, so the number is gone exactly
+  then; `login --reset` deletes the vault too; re-logins are rare. Once logged in, `getMe` gives the number anyway.
+- **If done:** app keys and the phone are **different entities**. App keys identify the application (one, shared by
+  every account and both environments); the phone identifies an account (one per account per environment). Proposed
+  layout: `telegram-sync/vault/v1` (salt, check, app keys) plus `telegram-sync/account/<production|test>` (phone,
+  later other per-account data), all sealed with the same Hello-derived key, so still one fingerprint. A reset
+  would then drop one environment's session and account entry and keep the app keys.
+
+## Content-protected chats (Q13)
+
+Postponed: the user's chats are unprotected. Until decided, messages with `can_be_saved = false` are skipped and
+reported.
+
+## Interlinked messages (D010)
+
+A block cannot skip over an unrelated message. The user expects such cases; add a manual "link" decision when real
+examples show the shape.
+
+## Standing chat selection (Q15)
+
+Policies set by command in the overlay, a Telegram folder (e.g. "Archive") as the selection, or both.
+
+## Fallback without Windows Hello
+
+Refuse by default; DPAPI-only (`CryptProtectData`) behind an explicit opt-in flag. Not implemented.
+
+## External video downloads
+
+YouTube and similar links need a downloader such as yt-dlp: a new dependency, needs a trust analysis first.
+
+## Summaries and vector search (PLAN phase 9)
+
+Embedding model: local (a new dependency) or an API (sends archive text out of the machine). Vector store:
+sqlite-vec (a new dependency) or brute force over SQLite rows.

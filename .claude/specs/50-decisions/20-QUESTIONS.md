@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| — | 2026-12-14 | "Save the phone in the vault next to the app key?"; "are they different entities?"; "are app id and hash public?" | Different entities (app vs account); app keys give no account access; postponed: "don't store phone for now, revert, write a TODO" | 30-TODO |
 | Q18 | 2026-12-14 | x.com links: keep the original message unchanged and store the fixupx preview beside it, or also edit the message in Telegram to the fixupx link? | "Yes, keep it": the original stays; the mirror preview is stored beside it | REQUIREMENTS §Social links first |
 | — | 2026-12-14 | "x.com links could be downloaded, so save right away; during sync replace with fixupx.com to generate a preview; preserve as much as possible" | Social links archived first: mirror preview via Telegram, tweet JSON and media via FxTwitter | REQUIREMENTS §Social links first |
 | — | 2026-12-14 | "Don't forget to have a detailed log in the file for analysis" | logs/telegram-sync.log, secrets masked; payloads optional | D014 |
