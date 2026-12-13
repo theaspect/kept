@@ -144,4 +144,5 @@ python -m unittest discover -s tests     # from the repository root; no Telegram
 - Postponed decisions: [.claude/specs/10-product/30-TODO.md](.claude/specs/10-product/30-TODO.md).
 
 **Not yet built:** marking messages with 👀 for review and the `archive` mode's cleanup, blocks of related messages,
-syncing all chats on a schedule, site icons and page snapshots, summaries and vector search.
+syncing all chats on a schedule, site icons and page snapshots, summaries and vector search, and a build
+action that publishes ready-made binaries.

@@ -13,6 +13,13 @@ channel). 2. archive: store locally, delete from Telegram." These rename the per
 - Unselected chats: `ignore`. Where the mode lives: in the overlay, set by command, and/or a config file (with the
   standing-selection question, Q15).
 
+## A build action that publishes binaries (2026-12-14)
+
+The user: "later we will add a build action to publish binary". A CI workflow (GitHub Actions on a Windows runner)
+that builds `tdjson.dll` (pinned TDLib and vcpkg, as `scripts/build-tdlib.cmd`) and `hello_key.dll`, runs the tests
+and attaches the DLLs to a release with their SHA-256. To settle then: the runner image and the actions used (each a
+dependency: trust analysis, pinned by commit), signing the DLLs, and whether a release bundles Python code too.
+
 ## Detailed statistics (2026-12-14)
 
 Views, forwards, replies and reactions are snapshotted at each sync (`message_states`) and shown in the viewer, the
