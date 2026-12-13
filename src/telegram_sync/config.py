@@ -1,7 +1,7 @@
 """Paths and the Telegram environment. Secrets are never here: they live in the vault (keystore.py).
 
-Development runs against Telegram's **test servers** by default (D012); `--prod` on the command line switches to the
-real account. Each environment has its own TDLib database and archive, since a TDLib database belongs to one.
+Runs against the real account (production) by default; `--test` on the command line switches to Telegram's test
+servers (D012). Each environment has its own TDLib database and archive, since a TDLib database belongs to one.
 """
 
 from pathlib import Path
@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BIN_DIR = ROOT / "build" / "bin"            # tdjson.dll, hello_key.dll and their DLLs
 APP_VERSION = "telegram-sync 0.1"
 
-USE_TEST_DC = True                          # flips to False at release (D012)
+USE_TEST_DC = False                         # --test sets it (D012)
 TDLIB_DIR: Path                             # TDLib's encrypted database: the account's auth key (secret)
 TDLIB_FILES_DIR: Path                       # TDLib's downloads (not encrypted by TDLib)
 OUTPUT_DIR: Path                            # the archive (private, not encrypted by design: D007)

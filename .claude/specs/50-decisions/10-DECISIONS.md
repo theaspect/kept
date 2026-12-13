@@ -2,13 +2,14 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
-## D012 Develop against Telegram's test servers; `--prod` for the real account (2026-12-14)
+## D012 Production by default; `--test` for Telegram's test servers (2026-12-14)
 
-`use_test_dc` is true unless `--prod` is given; each environment has its own folders (`tdlib-data-test/`,
+The real account is the default; `--test` sets `use_test_dc` and uses its own folders (`tdlib-data-test/`,
 `output-test/`). Test accounts use numbers `99966XYYYY` (code: X repeated) and are created on first login
-(`registerUser`). The default flips to production at release.
-*Why:* my.telegram.org: "Connect to the test server while developing. Switch to production before release."
-Test servers let sync and especially `clean` (deletions) be exercised with no risk to the real archive. Test numbers
+(`registerUser`).
+*Why:* the user: "make it login to prod by default" (2026-12-14), after the first login went to production and
+worked. my.telegram.org suggests test servers while developing: they stay the place to exercise anything that
+changes Telegram first (the 👀 tags, and especially `clean`), with no risk to the real account. Test numbers
 are shared by everyone, so test data is made up. The server addresses and RSA keys shown on the app page are public
 and already built into TDLib: both keys appear verbatim in `td/telegram/net/PublicRsaKeySharedMain.cpp`, the test
 address `149.154.167.40` in `ConnectionCreator.cpp` (checked 2026-12-14). Nothing to configure.
