@@ -12,6 +12,8 @@ animation) becomes `linkPreviewTypeVideo` with the photo as its cover (or `linkP
 logged "Receive wrong document for https://x.com/…" (19 times in `logs/tdlib.log`) and returned only the photo, so
 the archive never saw the video. The user chose the patch first ("let's try 1 first, then I consider pushing an
 issue" upstream). Cost: re-check the patch at each TDLib update; drop it if upstream fixes this.
+Reported upstream: https://github.com/tdlib/td/issues/3835 (2026-12-14). Verified locally after the rebuild:
+the x.com message gained a version with `linkPreviewTypeVideo`, the video downloaded, no more log lines.
 After the rebuild, the next sync records such messages as a new version (the preview "filled in" with the video).
 
 ## D019 Deletions noticed by sync; forwarded originals checked; archive and Telegram links (2026-12-14)

@@ -1,6 +1,8 @@
 # TDLib drops the video of "photo" link previews (x.com posts)
 
 Report for the TDLib developers; the fix we apply locally is `tdlib-photo-preview-keeps-video.patch` beside this file.
+Reported upstream on 2026-12-14 as https://github.com/tdlib/td/issues/3835 (from @theaspect). Drop the patch once
+TDLib fixes this.
 
 **TDLib:** 1.8.71 (tag `v1.8.71`, commit `b04fce43724cbbe58646f8a1966bb8fc9c3c2a6d`), Windows, JSON interface.
 
