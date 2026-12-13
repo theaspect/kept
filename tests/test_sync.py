@@ -191,6 +191,23 @@ class SyncTest(unittest.TestCase):
                                                "ORDER BY version_no")]
         self.assertEqual(kinds, ["messagePhoto", "messagePhoto"])
 
+    def test_one_replaced_image_in_an_album_downloads_only_that_image(self):
+        album = []
+        for i in range(10):
+            m = message(100 + i, 20, f"photo {i}", photo_file=200 + i)
+            m["media_album_id"] = "777"
+            album.append(m)
+        self.td.messages = sorted(album, key=lambda m: m["id"], reverse=True)
+        self.run_sync()
+        self.td.download_calls.clear()
+        replaced = message(104, 20, "photo 4", photo_file=299)     # image 4 of 10 swapped by the sender
+        replaced["media_album_id"], replaced["edit_date"] = "777", START + 21 * DAY
+        self.td.messages = [replaced if m["id"] == 104 else m for m in self.td.messages]
+        result = self.run_sync()
+        self.assertEqual(result.new_versions, 1)                    # only message 104 changed
+        self.assertEqual({c[0] for c in self.td.download_calls if c[0] < 900}, {299})  # only the new image fetched
+        self.assertEqual(result.files_stored, 1)
+
     def test_text_message_gaining_a_photo_is_a_new_version(self):
         self.run_sync()
         gained = message(4, 12, "now with a picture", photo_file=9)  # text message edited to add media
