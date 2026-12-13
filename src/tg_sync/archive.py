@@ -283,6 +283,24 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX sync_coverage_by_chat ON sync_coverage (chat_id, low_id);
     """,
+    # 19: duplicate groups (D028): messages the user took out of one; per-message view choices (collapsed, hidden in
+    # a group). Part of the block state: logged and undoable with it.
+    """
+    CREATE TABLE overlay_unduplicated (
+        chat_id     INTEGER NOT NULL,
+        message_id  INTEGER NOT NULL,
+        decided_at  TEXT NOT NULL,
+        PRIMARY KEY (chat_id, message_id)
+    );
+    CREATE TABLE overlay_message_view (
+        chat_id     INTEGER NOT NULL,
+        message_id  INTEGER NOT NULL,
+        collapsed   INTEGER,                -- NULL: the default (newer duplicates collapsed); 0 or 1: chosen
+        hidden      INTEGER NOT NULL DEFAULT 0,  -- hidden inside its group
+        decided_at  TEXT NOT NULL,
+        PRIMARY KEY (chat_id, message_id)
+    );
+    """,
 ]
 
 

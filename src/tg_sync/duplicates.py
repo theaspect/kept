@@ -1,0 +1,112 @@
+"""Duplicates (Q29-Q31, D028): the same thing saved more than once in a chat, joined automatically.
+
+Two messages are copies when they share any of these:
+- the same forwarded original (the same post of the same channel);
+- the same own text, of some length, ignoring hashtags (they label a message, they do not say anything);
+- the same link, the same post across mirrors (x.com, fixupx.com... status 123), with no other own text or the
+  same short text;
+- the same media file (Telegram's unique id), with no other own text or the same short text.
+Not on a link or a picture alone with different comments: that is two thoughts about one thing.
+
+A duplicate group stands at its oldest copy (like automatic groups); newer copies leave placeholders there and are
+shown collapsed in the group. A message in a manual block, or one the user took out of its group, is never grouped.
+"""
+
+import json
+import re
+import sqlite3
+from typing import Any
+from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit
+
+from . import blocks, files, links, tags
+
+MIN_TEXT = 16  # characters of own text (hashtags and links removed) that make a text alone a duplicate key
+MEDIA_ROLES = ("photo", "video", "animation", "document", "audio", "voice", "video_note")
+TRACKING = re.compile(r"^(utm_.*|fbclid|gclid|si|s|ref|ref_src|ref_url|igshid|feature)$")
+_URL = re.compile(r"(?:https?://|www\.)\S+|\b[\w-]+(?:\.[\w-]+)+/\S*", re.IGNORECASE)
+_HASHTAG = re.compile(r"(?<!\w)#\w+")
+
+
+def canonical(url: str) -> str:
+    """One name for one thing behind a URL: a tweet on any of its hosts is 'twitter:<id>', a YouTube video
+    'youtube:<id>'; otherwise host and path without www., a trailing slash or tracking parameters."""
+    parts = urlsplit(url if "://" in url else "https://" + url)
+    host = (parts.hostname or "").lower()
+    for prefix in ("www.", "m.", "mobile.", "music."):
+        host = host.removeprefix(prefix)
+    if host in tags.SITES["twitter"]:
+        status = re.match(r"/[^/]+/status(?:es)?/(\d+)", parts.path)
+        if status:
+            return f"twitter:{status.group(1)}"
+    if host in ("youtube.com", "youtube-nocookie.com"):
+        video = parse_qs(parts.query).get("v") or re.findall(r"^/(?:shorts|embed|live)/([\w-]+)", parts.path)
+        if video:
+            return f"youtube:{video[0]}"
+    if host == "youtu.be" and parts.path.strip("/"):
+        return f"youtube:{parts.path.strip('/').split('/')[0]}"
+    query = sorted((k, v) for k, v in parse_qsl(parts.query) if not TRACKING.match(k))
+    return host + parts.path.rstrip("/") + ("?" + urlencode(query) if query else "")
+
+
+def own_text(message: dict[str, Any]) -> str:
+    """The message's text or caption without links and hashtags, lowercase, spaces collapsed."""
+    content = message.get("content") or {}
+    formatted = content.get("text") or content.get("caption") or {}
+    text = formatted.get("text") or "" if isinstance(formatted, dict) else ""
+    text = _HASHTAG.sub(" ", _URL.sub(" ", text))
+    return " ".join(text.lower().split())
+
+
+def keys(message: dict[str, Any]) -> list[tuple]:
+    """Everything that makes two messages copies of each other."""
+    found: list[tuple] = []
+    origin = (message.get("forward_info") or {}).get("origin") or {}
+    source = origin.get("chat_id") or origin.get("sender_chat_id")
+    if source and origin.get("message_id"):
+        found.append(("origin", int(source), int(origin["message_id"])))
+    text = own_text(message)
+    if len(text) >= MIN_TEXT:
+        found.append(("text", text))
+        return found  # a long own text decides by itself: the same link with another comment is another thought
+    urls = links.urls_of(message)
+    if urls:
+        found.append(("link", canonical(urls[0]), text))
+    for ref in files.files_of(message):
+        if ref.role in MEDIA_ROLES and ref.unique_id:
+            found.append(("media", ref.unique_id, text))
+            break
+    return found
+
+
+def groups(db: sqlite3.Connection, chat_id: int, state: blocks.State) -> list[list[int]]:
+    """The chat's duplicate groups (oldest first within each), for messages not in a manual block and not taken
+    out by the user."""
+    excluded = set(blocks.member_of(state)) | set(state.get("unduplicated", []))
+    parent: dict[int, int] = {}
+
+    def root(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    first_with: dict[tuple, int] = {}
+    for message_id, raw in db.execute("SELECT message_id, raw FROM latest_versions WHERE chat_id = ? "
+                                      "ORDER BY message_id", (chat_id,)):
+        if message_id in excluded:
+            continue
+        message = json.loads(raw)
+        if (message.get("content") or {}).get("@type") == "tgsyncSelfDestructing":
+            continue
+        parent[message_id] = message_id
+        for key in keys(message):
+            if key in first_with:
+                a, b = root(first_with[key]), root(message_id)
+                if a != b:
+                    parent[max(a, b)] = min(a, b)
+            else:
+                first_with[key] = message_id
+    found: dict[int, list[int]] = {}
+    for message_id in parent:
+        found.setdefault(root(message_id), []).append(message_id)
+    return [sorted(g) for g in found.values() if len(g) > 1]

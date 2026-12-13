@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import archive, blocks, coverage, dates, files, media, origins, people, probe, render, smart, tags
+from . import archive, blocks, coverage, dates, duplicates, files, media, origins, people, probe, render, smart, tags
 from .log import TRACE
 from .render import esc
 
@@ -296,6 +296,27 @@ a.hashtag { color:var(--accent); text-decoration:none; } a.hashtag:hover { text-
 .gap code { font-size:12px; background:var(--card); border-radius:4px; padding:0 4px; user-select:all; }
 .coverage { font-size:12px; } .coverage.ok { color:#2e8b57; } .coverage.warn { color:#b07a10; }
 .syncing, .errors-link { white-space:nowrap; }  /* '● syncing now' and '⚠ 2 errors' never break */
+/* An album inside a block: its pictures span the block's width like any part, so every tab sits on the block's
+   edge (album items are inset 12px elsewhere, which left their tabs floating inside, 2026-12-14). */
+.block > .album { padding:0; background:none; }
+.block .album .msg { padding:8px 12px; }
+.block .album .msg-top { margin:-8px -12px 6px; padding:5px 12px; border-radius:0; }
+.block > .album:nth-child(2) .msg:first-child .msg-top { border-radius:12px 12px 0 0; }
+.block.dup { outline:1px dashed color-mix(in srgb, var(--accent) 45%, transparent); outline-offset:2px; }
+.block.dup .handle { border-style:dashed; border-left:0; }
+.msg-tools { display:inline-flex; gap:4px; align-items:center; }
+.msg-tools button { border:0; background:none; padding:0 3px; font:inherit; font-size:12px; color:var(--muted);
+                    cursor:pointer; border-radius:4px; }
+.msg-tools button:hover { background:var(--line); color:var(--text); }
+.separated-flag { color:#b07a10; white-space:nowrap; } .separated-flag button { color:#b07a10; text-decoration:underline; }
+.msg.collapsed .msg-body { display:none; } .msg.collapsed.peek .msg-body { display:block; }
+.msg.collapsed.peek .collapsed-line { display:none; }
+.collapsed-line { color:var(--muted); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+                  cursor:pointer; padding:2px 0; }
+.msg.collapsed .msg-top { margin-bottom:2px; }
+.msg.hidden-part { display:none; } .block.show-hidden .msg.hidden-part { display:block; opacity:.55; }
+.block-hidden { font-size:11px; border:0; border-radius:10px; padding:1px 8px; background:var(--card);
+                color:var(--muted); cursor:pointer; box-shadow:0 0 0 1px var(--line); }
 .search-problem { color:#b03a36; font-size:13px; margin:0 0 8px; }
 .block.auto .handle { border-style:dashed; border-left:0; }
 /* The bar sticks under the chat title while a long block scrolls by, like GitHub's file headers. Zero height: it
@@ -1068,6 +1089,19 @@ if (list) {
       const band = e.target.closest('.msg-top');
       if (band && !e.target.closest('a, button')) return toTopOf(band.closest('.msg'));
     });
+    list.addEventListener('click', e => {  // per-message view choices and the way back from a split
+      const fold = e.target.closest('.msg-collapse'), hide = e.target.closest('.msg-hide');
+      const back = e.target.closest('.rejoin'), peek = e.target.closest('.collapsed-line');
+      const reveal = e.target.closest('.block-hidden');
+      if (fold) return post({action: 'collapse', messages: [+fold.dataset.id],
+                             value: !fold.closest('.msg').classList.contains('collapsed')});
+      if (hide) return post({action: 'hide', messages: [+hide.dataset.id],
+                             value: !hide.closest('.msg').classList.contains('hidden-part')});
+      if (back) return post({action: back.dataset.scope === 'group' ? 'rejoin-group' : 'rejoin',
+                             messages: [+back.dataset.id]});
+      if (peek) return peek.closest('.msg').classList.toggle('peek');  // a look, not remembered
+      if (reveal) return reveal.closest('.block').classList.toggle('show-hidden');
+    });
     list.addEventListener('click', e => {
       const cut = e.target.closest('.part-cut');
       if (cut) return post({action: 'detach', messages: [+cut.dataset.id]});
@@ -1090,7 +1124,8 @@ if (list) {
       if (scissors) {
         const block = scissors.closest('.block');
         const members = block.dataset.members.split(',').map(Number);
-        return post({action: block.classList.contains('auto') ? 'break' : 'detach', messages: members});
+        const automatic = block.classList.contains('auto') || block.classList.contains('dup');
+        return post({action: automatic ? 'break' : 'detach', messages: members});
       }
       const jump = e.target.closest('a.jump');  // a placeholder: go to its block, right here when it is loaded
       const there = jump && document.getElementById(jump.dataset.target);
@@ -1228,9 +1263,11 @@ def deletion_note(event: str, at: str) -> str:
 def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str], deleted: dict[int, tuple[str, str]],
                  caps: list[sqlite3.Row] | None = None, history: list[sqlite3.Row] | None = None,
                  state: tuple[dict[str, Any], str] | None = None, download: str | None = None,
-                 handle: bool = False, day: str | None = None, pos: int | None = None) -> str:
+                 handle: bool = False, day: str | None = None, pos: int | None = None, collapsed: bool = False,
+                 in_group: bool = False, hidden: bool = False, separated: bool = False) -> str:
     """One message. With `history` (all its versions), the body becomes version tabs, the newest selected.
-    `download` ('pending' or 'failed') tints the card."""
+    `download` ('pending' or 'failed') tints the card. `collapsed`: one line until opened; `hidden`: hidden inside
+    its group; `separated`: the user split it off a group (a flag with ways back)."""
     message = render.raw_json(row["raw"])
     message_id = row["message_id"]
     media_url = lambda unique_id: urls.get((message_id, unique_id))
@@ -1254,8 +1291,22 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         head.append(f'<span>edited {esc(render.when(message["edit_date"]))}</span>')
     if row["version_no"] > 1:
         head.append(f'<a class="badge" href="/message/{row["chat_id"]}/{message_id}">{row["version_no"]} versions</a>')
+    if handle:  # timeline tools: remembered and undoable
+        tools = [f'<button type="button" class="msg-collapse" data-id="{message_id}" title="'
+                 f'{"expand" if collapsed else "collapse to one line"} (remembered; undo with Ctrl+Z)">'
+                 f'{"▸" if collapsed else "▾"}</button>']
+        if in_group:
+            tools.append(f'<button type="button" class="msg-hide" data-id="{message_id}" title="'
+                         f'{"show again" if hidden else "hide inside this group"}">{"👁" if hidden else "🙈"}</button>')
+        if separated:
+            tools.append(f'<span class="separated-flag" title="you split this message off its group">⛓️‍💥 separated by '
+                         f'you <button type="button" class="rejoin" data-id="{message_id}" data-scope="message">rejoin'
+                         f'</button> <button type="button" class="rejoin" data-id="{message_id}" data-scope="group">'
+                         f'rejoin group</button></span>')
+        head.append(f'<span class="msg-tools">{"".join(tools)}</span>')
     gone = deleted.get(message_id)
     classes = f"msg deleted {'cleanup' if gone[0] == 'deleted_by_cleanup' else 'elsewhere'}" if gone else "msg"
+    classes += " collapsed" * collapsed + " hidden-part" * hidden
     day = day or render.when(message.get("date", 0))[:10]  # a block member: its block's day, for the rail
     tip = ""
     if download:
@@ -1269,21 +1320,41 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
             f'✂</button>') if handle else ""
     top = (f'<div class="msg-head">{"".join(head)}</div>{deletion_note(*gone) if gone else ""}'
            f'{render.forward_header(message, a.chat_title, a.user_name, a.origin_avatar, a.original)}')
+    rest = f'{body}{notes}{render.stats_line(*state) if state else ""}'
+    if collapsed:  # one line; a click opens it for a look (the full body is already here)
+        rest = (f'<div class="collapsed-line" title="click to look; ▸ in the header opens it for good">'
+                f'{esc(collapsed_summary(message))}</div><div class="msg-body">{rest}</div>')
     return (f'<div class="{classes}" id="m{message_id}" data-day="{day}"{tip}{at}>{grip}<div class="msg-top">{top}</div>'
-            f'{body}{notes}{render.stats_line(*state) if state else ""}</div>')
+            f'{rest}</div>')
+
+
+def collapsed_summary(message: dict[str, Any]) -> str:
+    """A collapsed message in one line: its own text, else its link preview's title, else what it holds."""
+    content = message.get("content") or {}
+    formatted = content.get("text") or content.get("caption") or {}
+    text = " ".join(((formatted.get("text") if isinstance(formatted, dict) else "") or "").split())
+    if not text:
+        text = ((content.get("link_preview") or {}).get("title") or "").strip()
+    if not text:
+        kind = content.get("@type", "message").removeprefix("message").lower() or "message"
+        text = f"[{kind}]"
+    return text if len(text) <= 160 else text[:157] + "…"
 
 
 def block_box(kind: str, inner: str, member_ids: list[int], first: int, last: int,
-              hashtags: list[str] | None = None) -> str:
+              hashtags: list[str] | None = None, hidden: int = 0) -> str:
     """A block: its parts stacked, a bar with its parts' hashtags together, the whole-block handle and the break
     button. data-first/last: the timeline positions it occupies (for paging)."""
-    tip = ("joined automatically: sent at the same second by the same sender" if kind == "auto"
-           else "a block you made")
+    tip = {"auto": "joined automatically: sent at the same second by the same sender",
+           "dup": "copies of the same thing, joined automatically; the first one open, later ones collapsed"}.get(
+        kind, "a block you made")
     link = render.HASHTAG_LINK.get()
+    shown = (f'<button type="button" class="block-hidden" title="show or hide the parts hidden in this group">'
+             f'{hidden} hidden</button>') if hidden else ""
     labels = "".join(f'<a class="hashtag" href="{esc(link(t))}">#{esc(t)}</a>' for t in hashtags or [])
     return (f'<div class="block {kind}" data-members="{",".join(map(str, member_ids))}" data-first="{first}" '
             f'data-last="{last}"><div class="block-bar" title="{tip}">'
-            f'{f"<span class=block-tags>{labels}</span>" if labels else ""}<span class="block-handle" draggable="true" '
+            f'{f"<span class=block-tags>{labels}</span>" if labels else ""}{shown}<span class="block-handle" draggable="true" '
             f'title="drag the whole block onto another message; click to go to its top">⠿ {len(member_ids)}</span><button type="button" '
             f'class="block-break" title="break into single messages (you can undo it)">✂</button></div>{inner}</div>')
 
@@ -1293,7 +1364,7 @@ def joined_hashtags(seq: list[sqlite3.Row]) -> list[str]:
     return list(dict.fromkeys(t for r in seq for t in tags.hashtags_of(render.raw_json(r["raw"]))))
 
 
-def placeholder(a: Archive, chat_id: int, row: sqlite3.Row, anchor: int) -> str:
+def placeholder(a: Archive, chat_id: int, row: sqlite3.Row, anchor: int, kind: str = "manual") -> str:
     """Where a message moved into a block used to stand: a line that jumps to the block."""
     message_id = row["message_id"]
     when = render.when(render.raw_json(row["raw"]).get("date", 0))
@@ -1302,7 +1373,9 @@ def placeholder(a: Archive, chat_id: int, row: sqlite3.Row, anchor: int) -> str:
     href = f"/chat/{chat_id}?before={anchor + 1}#m{anchor}"
     return (f'<div class="moved" id="p{message_id}" data-first="{message_id}" data-last="{message_id}" '
             f'data-day="{when[:10]}"><a class="jump" data-target="m{anchor}" href="{esc(href)}" title="jump to the '
-            f'block">↪ #{message_id >> 20} · {esc(when)} · moved into the block at {esc(there)}</a></div>')
+            f'block">↪ #{message_id >> 20} · {esc(when)} · '
+            f'{"a copy, shown with the first one at" if kind == "dup" else "moved into the block at"} {esc(there)}'
+            f'</a></div>')
 
 
 def gap_note(a: Archive, chat_id: int, older: int | None, newer: int, oldest: bool = False) -> str:
@@ -1325,11 +1398,16 @@ def gap_note(a: Archive, chat_id: int, older: int | None, newer: int, oldest: bo
 
 
 def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State | None = None,
-          groups: list[list[int]] | None = None, spans: list[coverage.Span] | None = None) -> str:
+          groups: list[list[int]] | None = None, spans: list[coverage.Span] | None = None,
+          dups: list[list[int]] | None = None) -> str:
     """Messages in order: consecutive album members grouped; manual blocks at their anchors, with placeholders at
     their members' own places; automatic groups (`groups`) joined."""
     state = state or blocks.empty()
     members = blocks.member_of(state)
+    for group in dups or []:  # duplicate groups stand at their oldest copy, like manual blocks at their anchor
+        members.update((m, {"anchor": group[0], "members": group, "kind": "dup"}) for m in group if m not in members)
+    choices, hidden_ids = state.get("collapsed", {}), set(state.get("hidden", []))
+    separated_ids = blocks.separated_by_user(state)
     by_id = {r["message_id"]: r for r in rows}
     group_by_id: dict[int, list[int]] = {}
     for group in groups or []:
@@ -1349,12 +1427,16 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
         urls.setdefault(key, render.FAILED + error)
     histories, states, downloads = a.histories(chat_id, ids), a.states(chat_id, ids), a.downloads(chat_id, ids)
 
-    def card(row: sqlite3.Row, day: str | None, pos: int | None) -> str:
+    def card(row: sqlite3.Row, day: str | None, pos: int | None, kind: str | None = None) -> str:
         mid = row["message_id"]
+        default = kind == "dup" and mid != pos  # later copies start collapsed
+        collapsed = choices.get(str(mid), default)
         return message_card(a, row, urls, deleted, caps.get(mid), histories.get(mid), states.get(mid),
-                            downloads.get(mid), handle=True, day=day, pos=pos)
+                            downloads.get(mid), handle=True, day=day, pos=pos, collapsed=collapsed,
+                            in_group=kind is not None, hidden=kind is not None and mid in hidden_ids,
+                            separated=mid in separated_ids)
 
-    def plain(seq: list[sqlite3.Row], day: str | None = None, pos: int | None = None) -> str:
+    def plain(seq: list[sqlite3.Row], day: str | None = None, pos: int | None = None, kind: str | None = None) -> str:
         out, album, album_id = [], [], 0
         for row in seq:
             # TDLib's JSON carries 64-bit numbers as strings: "0" means no album (and is truthy as a string)
@@ -1363,10 +1445,10 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
                 out.append(f'<div class="album">{"".join(album)}</div>' if len(album) > 1 else album[0])
                 album = []
             if current:
-                album.append(card(row, day, pos))
+                album.append(card(row, day, pos, kind))
                 album_id = current
             else:
-                out.append(card(row, day, pos))
+                out.append(card(row, day, pos, kind))
         if album:
             out.append(f'<div class="album">{"".join(album)}</div>' if len(album) > 1 else album[0])
         return "".join(out)
@@ -1387,31 +1469,34 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
         out.append(plain(loose))
         loose = []
         if block and block["anchor"] == mid:
+            kind = block.get("kind", "manual")
             day = render.when(render.raw_json(row["raw"]).get("date", 0))[:10]
             seq = [by_id[m] for m in block["members"] if m in by_id]
-            out.append(block_box("manual", plain(seq, day, mid), [r["message_id"] for r in seq], mid, mid,
-                                 joined_hashtags(seq)))
+            ids_in = [r["message_id"] for r in seq]
+            out.append(block_box(kind, plain(seq, day, mid, kind), ids_in, mid, mid, joined_hashtags(seq),
+                                 sum(m in hidden_ids for m in ids_in)))
             i += 1
         elif block:
-            out.append(placeholder(a, chat_id, row, block["anchor"]))
+            out.append(placeholder(a, chat_id, row, block["anchor"], block.get("kind", "manual")))
             i += 1
         else:
             seq = []
             while i < len(rows) and group_by_id.get(rows[i]["message_id"]) is group:
                 seq.append(rows[i])
                 i += 1
-            out.append(block_box("auto", plain(seq), [r["message_id"] for r in seq], seq[0]["message_id"],
-                                 seq[-1]["message_id"], joined_hashtags(seq)))
+            ids_in = [r["message_id"] for r in seq]
+            out.append(block_box("auto", plain(seq, kind="auto"), ids_in, seq[0]["message_id"],
+                                 seq[-1]["message_id"], joined_hashtags(seq), sum(m in hidden_ids for m in ids_in)))
     out.append(plain(loose))
     return "".join(out)
 
 
 def whole_groups(a: Archive, chat_id: int, rows: list[sqlite3.Row], select: str, args: list[Any],
-                 state: blocks.State) -> tuple[list[sqlite3.Row], list[list[int]]]:
+                 state: blocks.State, exclude: set[int] | None = None) -> tuple[list[sqlite3.Row], list[list[int]]]:
     """The page's automatic groups, with the page widened so a group at either end is not cut in two."""
     if not rows:
         return rows, []
-    groups = blocks.runs(blocks.same_second(a.db, chat_id, [r["message_id"] for r in rows]), state)
+    groups = blocks.runs(blocks.same_second(a.db, chat_id, [r["message_id"] for r in rows]), state, exclude=exclude)
     present = {r["message_id"] for r in rows}
     ends = {rows[0]["message_id"], rows[-1]["message_id"]}
     missing = [m for g in groups if ends & set(g) for m in g if m not in present]
@@ -1889,7 +1974,8 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
                             [*args, *([before] if before is not None else []), limit, skip]).fetchall()
         rows = list(reversed(rows))
     state = blocks.load(a.db, chat_id)
-    rows, groups = whole_groups(a, chat_id, rows, select, args, state)
+    dups = duplicates.groups(a.db, chat_id, state)
+    rows, groups = whole_groups(a, chat_id, rows, select, args, state, {m for g in dups for m in g})
     spans = coverage.spans(a.db, chat_id)
     lead = ""
     if rows and spans:  # the hole may sit right above this page: between its first message and the one before
@@ -1922,7 +2008,7 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
             f'{chat_status(a, chat_id)}{coverage_line(a, chat_id)}{active_filter(a, chat_id, active, keep)}</div>'
             f'{tag_sidebar(a, chat_id, active, keep)}'
             f'{date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, "m.message_id")[0], tag_args)}'
-            f'{top}<div id="messages" data-mode="{mode}">{lead}{cards(a, chat_id, rows, state, groups, spans)}'
+            f'{top}<div id="messages" data-mode="{mode}">{lead}{cards(a, chat_id, rows, state, groups, spans, dups)}'
             f'</div>{bottom}')
     render.HASHTAG_LINK.reset(hashtag_link)
     query = (f"in:{smart.quote(title)} " + " ".join(search_term(a, k) for k in active)) if active else ""

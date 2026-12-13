@@ -6,7 +6,8 @@
   messages forwarded in one action. Shown joined, with a dashed handle. "Break" records manual separations; a
   message in a manual block never joins an automatic group.
 
-State of one chat: `{"blocks": [{"anchor": id, "members": [ids in reading order]}], "separated": [[a, b], ...]}`.
+State of one chat: `{"blocks": [{"anchor": id, "members": [ids in reading order]}], "separated": [[a, b], ...],
+"unduplicated": [ids taken out of duplicate groups], "collapsed": {"id": true/false}, "hidden": [ids]}`.
 Every change is logged with the state before and after (append-only `overlay_block_log`); undo restores "before".
 """
 
@@ -23,7 +24,7 @@ def _now() -> str:
 
 
 def empty() -> State:
-    return {"blocks": [], "separated": []}
+    return {"blocks": [], "separated": [], "unduplicated": [], "collapsed": {}, "hidden": []}
 
 
 def load(db: sqlite3.Connection, chat_id: int) -> State:
@@ -35,7 +36,13 @@ def load(db: sqlite3.Connection, chat_id: int) -> State:
         blocks.append({"anchor": anchor, "members": members})
     separated = [[r[0], r[1]] for r in db.execute("SELECT before_id, after_id FROM overlay_separations WHERE "
                                                   "chat_id = ? ORDER BY before_id, after_id", (chat_id,))]
-    return {"blocks": blocks, "separated": separated}
+    unduplicated = [r[0] for r in db.execute("SELECT message_id FROM overlay_unduplicated WHERE chat_id = ? "
+                                             "ORDER BY message_id", (chat_id,))]
+    views = db.execute("SELECT message_id, collapsed, hidden FROM overlay_message_view WHERE chat_id = ? "
+                       "ORDER BY message_id", (chat_id,)).fetchall()
+    return {"blocks": blocks, "separated": separated, "unduplicated": unduplicated,
+            "collapsed": {str(m): bool(c) for m, c, _ in views if c is not None},
+            "hidden": [m for m, _, h in views if h]}
 
 
 def save(db: sqlite3.Connection, chat_id: int, state: State) -> None:
@@ -51,9 +58,18 @@ def save(db: sqlite3.Connection, chat_id: int, state: State) -> None:
                        [(chat_id, m, block_id, i) for i, m in enumerate(block["members"])])
     db.executemany("INSERT INTO overlay_separations (chat_id, before_id, after_id, decided_at) VALUES (?, ?, ?, ?)",
                    [(chat_id, a, b, now) for a, b in state["separated"]])
+    db.execute("DELETE FROM overlay_unduplicated WHERE chat_id = ?", (chat_id,))
+    db.executemany("INSERT INTO overlay_unduplicated (chat_id, message_id, decided_at) VALUES (?, ?, ?)",
+                   [(chat_id, m, now) for m in state.get("unduplicated", [])])
+    db.execute("DELETE FROM overlay_message_view WHERE chat_id = ?", (chat_id,))
+    collapsed, hidden = state.get("collapsed", {}), set(state.get("hidden", []))
+    db.executemany("INSERT INTO overlay_message_view (chat_id, message_id, collapsed, hidden, decided_at) "
+                   "VALUES (?, ?, ?, ?, ?)",
+                   [(chat_id, m, None if str(m) not in collapsed else int(collapsed[str(m)]), int(m in hidden), now)
+                    for m in sorted({int(k) for k in collapsed} | hidden)])
 
 
-def tidy(blocks: list[dict[str, Any]], separated: set[tuple[int, int]]) -> State:
+def tidy(blocks: list[dict[str, Any]], separated: set[tuple[int, int]], extras: dict[str, Any] | None = None) -> State:
     """Blocks of one message dissolve; the anchor is always a member (the first, if its own one left)."""
     kept = []
     for block in blocks:
@@ -61,16 +77,22 @@ def tidy(blocks: list[dict[str, Any]], separated: set[tuple[int, int]]) -> State
         if len(members) < 2:
             continue
         kept.append({"anchor": block["anchor"] if block["anchor"] in members else members[0], "members": members})
-    return {"blocks": kept, "separated": [list(pair) for pair in sorted(separated)]}
+    extras = extras or {}
+    return {"blocks": kept, "separated": [list(pair) for pair in sorted(separated)],
+            "unduplicated": sorted(set(extras.get("unduplicated", []))),
+            "collapsed": {str(k): bool(v) for k, v in sorted(extras.get("collapsed", {}).items(), key=lambda i: int(i[0]))},
+            "hidden": sorted(set(extras.get("hidden", [])))}
 
 
 def member_of(state: State) -> dict[int, dict[str, Any]]:
     return {m: block for block in state["blocks"] for m in block["members"]}
 
 
-def _copy(state: State) -> tuple[list[dict[str, Any]], set[tuple[int, int]]]:
+def _copy(state: State) -> tuple[list[dict[str, Any]], set[tuple[int, int]], dict[str, Any]]:
     return ([{"anchor": b["anchor"], "members": list(b["members"])} for b in state["blocks"]],
-            {(a, b) for a, b in state["separated"]})
+            {(a, b) for a, b in state["separated"]},
+            {"unduplicated": list(state.get("unduplicated", [])), "collapsed": dict(state.get("collapsed", {})),
+             "hidden": list(state.get("hidden", []))})
 
 
 def join(state: State, moving: list[int], target: int, place: str = "after", run: list[int] | None = None) -> State:
@@ -79,7 +101,7 @@ def join(state: State, moving: list[int], target: int, place: str = "after", run
     moving = list(dict.fromkeys(m for m in moving if m != target))
     if not moving:
         return state
-    blocks, separated = _copy(state)
+    blocks, separated, extras = _copy(state)
     home = next((b for b in blocks if target in b["members"]), None)
     if home is None:
         home = {"anchor": target, "members": list(run) if run and target in run else [target]}
@@ -88,13 +110,15 @@ def join(state: State, moving: list[int], target: int, place: str = "after", run
         block["members"] = [m for m in block["members"] if m not in moving]
     at = home["members"].index(target) + (1 if place == "after" else 0)
     home["members"][at:at] = moving
-    return tidy(blocks, separated)
+    return tidy(blocks, separated, extras)
 
 
-def detach(state: State, moving: list[int], natural_runs: dict[int, list[int]]) -> State:
+def detach(state: State, moving: list[int], natural_runs: dict[int, list[int]],
+           duplicated: set[int] | None = None) -> State:
     """Take messages out of their blocks, back to their own places. A message that would fall back into an automatic
-    group (`natural_runs`: its group ignoring manual blocks) is separated from its neighbours there."""
-    blocks, separated = _copy(state)
+    group (`natural_runs`: its group ignoring manual blocks) is separated from its neighbours there; one in a
+    duplicate group (`duplicated`) is taken out of duplicate grouping."""
+    blocks, separated, extras = _copy(state)
     out = set(moving)
     for block in blocks:
         block["members"] = [m for m in block["members"] if m not in out]
@@ -106,21 +130,52 @@ def detach(state: State, moving: list[int], natural_runs: dict[int, list[int]]) 
                 separated.add((run[i - 1], m))
             if i < len(run) - 1:
                 separated.add((m, run[i + 1]))
-    return tidy(blocks, separated)
+        if duplicated and m in duplicated:
+            extras["unduplicated"].append(m)
+    return tidy(blocks, separated, extras)
 
 
 def break_group(state: State, run: list[int]) -> State:
     """Separate every neighbour pair of an automatic group: its messages show one by one."""
-    blocks, separated = _copy(state)
+    blocks, separated, extras = _copy(state)
     separated.update(zip(run, run[1:]))
-    return tidy(blocks, separated)
+    return tidy(blocks, separated, extras)
 
 
-def runs(messages: list[tuple[int, int, str]], state: State, ignore_manual: bool = False) -> list[list[int]]:
+def rejoin(state: State, ids: list[int]) -> State:
+    """Undo the user's separations of these messages: they may join their automatic or duplicate group again."""
+    blocks, separated, extras = _copy(state)
+    chosen = set(ids)
+    separated = {pair for pair in separated if not chosen & set(pair)}
+    extras["unduplicated"] = [m for m in extras["unduplicated"] if m not in chosen]
+    return tidy(blocks, separated, extras)
+
+
+def view(state: State, ids: list[int], collapsed: bool | None = None, hidden: bool | None = None) -> State:
+    """Collapse or expand messages, hide or show them inside their group."""
+    blocks, separated, extras = _copy(state)
+    for m in ids:
+        if collapsed is not None:
+            extras["collapsed"][str(m)] = collapsed
+        if hidden is True:
+            extras["hidden"].append(m)
+        elif hidden is False:
+            extras["hidden"] = [h for h in extras["hidden"] if h != m]
+    return tidy(blocks, separated, extras)
+
+
+def separated_by_user(state: State) -> set[int]:
+    """Messages the user split off an automatic or duplicate group (shown with a flag and a way back)."""
+    return {m for pair in state.get("separated", []) for m in pair} | set(state.get("unduplicated", []))
+
+
+def runs(messages: list[tuple[int, int, str]], state: State, ignore_manual: bool = False,
+         exclude: set[int] | None = None) -> list[list[int]]:
     """Automatic groups among `messages` ((id, date, sender) of every message on those dates, any order):
-    consecutive ids with the same date and sender, not separated, not in a manual block. Groups of two or more."""
+    consecutive ids with the same date and sender, not separated, not in a manual block (nor in `exclude`: members
+    of duplicate groups). Groups of two or more."""
     separated = {(a, b) for a, b in state["separated"]}
-    manual = set() if ignore_manual else set(member_of(state))
+    manual = (set() if ignore_manual else set(member_of(state))) | (exclude or set())
     found, current, key = [], [], None
     for message_id, date, sender in sorted(messages):
         joins = (current and (date, sender) == key and (current[-1], message_id) not in separated
@@ -200,21 +255,57 @@ def apply(db: sqlite3.Connection, request: dict[str, Any], how: str = "viewer") 
                                       (chat_id, *wanted))}
     if missing := [m for m in wanted if m not in known]:
         raise ValueError(f"not in this chat's archive: {missing}")
+    from . import duplicates  # duplicates builds on this module
     state = load(db, chat_id)
     members = member_of(state)
+    duplicate_of = {m: g for g in duplicates.groups(db, chat_id, state) for m in g}
     if action == "join":
         if target is None:
             raise ValueError("join needs a target")
         place = request.get("place", "after")
         if place not in ("before", "after"):
             raise ValueError("place must be before or after")
-        run = None if target in members else group_of(db, chat_id, target, state)
+        run = None if target in members else (duplicate_of.get(target) or group_of(db, chat_id, target, state))
         new = join(state, ids, target, place, run)
         message = f"joined {len(ids)} message{'s' if len(ids) != 1 else ''}"
         focus = member_of(new).get(target, {}).get("anchor", target)
     elif action == "detach":
-        new = detach(state, ids, {m: group_of(db, chat_id, m, state, ignore_manual=True) for m in ids})
+        new = detach(state, ids, {m: group_of(db, chat_id, m, state, ignore_manual=True) for m in ids},
+                     set(duplicate_of))
         message = f"detached {len(ids)} message{'s' if len(ids) != 1 else ''}"
+        focus = ids[0]
+    elif action == "break" and ids[0] in duplicate_of:  # a duplicate group: every copy on its own again
+        new = detach(state, duplicate_of[ids[0]], {}, set(duplicate_of))
+        message = "duplicates split"
+        focus = ids[0]
+    elif action == "rejoin-group":  # everything split off together with these messages
+        chosen = set(ids)
+        pairs = [tuple(p) for p in state["separated"]]
+        grew = True
+        while grew:  # linked through the user's separations, transitively: the parts of a broken group
+            grew = False
+            for a, b in pairs:
+                if (a in chosen) != (b in chosen):
+                    chosen |= {a, b}
+                    grew = True
+        taken_out = set(state.get("unduplicated", []))
+        for group in duplicates.groups(db, chat_id, {**state, "unduplicated": []}):  # the copies split with them
+            if chosen & set(group):
+                chosen |= set(group) & taken_out
+        new = rejoin(state, sorted(chosen))
+        message = f"rejoined {len(chosen)} message{'s' if len(chosen) != 1 else ''}"
+        focus = ids[0]
+    elif action == "rejoin":
+        new = rejoin(state, ids)
+        message = f"rejoined {len(ids)} message{'s' if len(ids) != 1 else ''}"
+        focus = ids[0]
+    elif action == "collapse":
+        new = view(state, ids, collapsed=bool(request.get("value", True)))
+        message = "collapsed" if request.get("value", True) else "expanded"
+        focus = ids[0]
+    elif action == "hide":
+        new = view(state, ids, hidden=bool(request.get("value", True)))
+        message = "hidden in the group" if request.get("value", True) else "shown again"
         focus = ids[0]
     elif action == "break":
         run = group_of(db, chat_id, ids[0], state)

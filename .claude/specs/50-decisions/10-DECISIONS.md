@@ -2,6 +2,11 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D028 Duplicates join automatically at their oldest copy; collapse, hide and rejoin are undoable (2026-12-14)
+
+Copies: the same forwarded original; the same own text of 16+ characters (links and hashtags removed); the same link or post across mirrors (twitter:<id>, youtube:<id>, tracking parameters dropped) or the same media file, each with no other own text or the same short text. A group stands at its oldest copy; later copies leave jumpable placeholders and show collapsed in the group. Manual blocks win; a copy split off by the user (`overlay_unduplicated`) carries a flag "separated by you" with rejoin (this message) and rejoin group (all split with it). Collapse (any message, `▾`/`▸`), hide (inside a group, "N hidden" brings them back) and every split are part of the block state: logged and undoable.
+*Why:* Q29 "yes", Q30 "the oldest, consistent with automatic grouping", Q31 "make it undoable"; the user's flag-and-undo idea for splits. Rejected: joining on a link or picture alone (different comments are different thoughts); the newest copy as the open one (inconsistent with automatic groups).
+
 ## D027 Each sync run records the span of history it read; gaps are shown (2026-12-14)
 
 `sync_coverage`: per run, the oldest and newest message id it went through, whether it reached the chat's first message and whether it started at the newest; saved with every page, so a cancelled run keeps its part. Overlapping spans join; two archived messages in different spans have a gap between them, marked in the timeline with the command that fills it; the chat head says complete, how many gaps, how far back, and how many messages predate tracking (unknown, not gaps).

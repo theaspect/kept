@@ -1,0 +1,109 @@
+"""Duplicates: which messages are copies, how a group shows, and the user's ways out and back."""
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from tg_sync import archive, blocks, config, duplicates, versions, viewer  # noqa: E402
+
+
+def text_message(message_id, text, *, origin=None, url_at=None, sender=1, date=None):
+    entities = []
+    if url_at is not None:
+        start, length = url_at
+        entities.append({"offset": start, "length": length, "type": {"@type": "textEntityTypeUrl"}})
+    message = {"@type": "message", "id": message_id, "chat_id": 7, "date": date or 1767225600 + message_id * 3600,
+               "is_outgoing": True, "sender_id": {"@type": "messageSenderUser", "user_id": sender},
+               "content": {"@type": "messageText", "text": {"text": text, "entities": entities}}}
+    if origin:
+        message["forward_info"] = {"date": 1, "origin": {"@type": "messageOriginChannel", "chat_id": origin[0],
+                                                          "message_id": origin[1]}}
+    return message
+
+
+FX, X = "https://fxtwitter.com/s/status/192", "https://x.com/s/status/192"
+
+
+class CanonicalTest(unittest.TestCase):
+    def test_one_name_per_thing(self):
+        self.assertEqual(duplicates.canonical("https://x.com/a/status/123?s=20"), "twitter:123")
+        self.assertEqual(duplicates.canonical("fixupx.com/a/status/123"), "twitter:123")
+        self.assertEqual(duplicates.canonical("https://www.youtube.com/watch?v=abc&t=5"), "youtube:abc")
+        self.assertEqual(duplicates.canonical("https://youtu.be/abc?si=x"), "youtube:abc")
+        self.assertEqual(duplicates.canonical("https://m.youtube.com/shorts/abc"), "youtube:abc")
+        self.assertEqual(duplicates.canonical("https://Example.org/page/?utm_source=t&id=2"), "example.org/page?id=2")
+
+    def test_own_text_ignores_links_and_hashtags(self):
+        self.assertEqual(duplicates.own_text(text_message(1, "https://x.com/a/status/1\n#Anger  ")), "")
+        self.assertEqual(duplicates.own_text(text_message(1, "Hello  World #tag")), "hello world")
+
+
+class GroupsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = config.OUTPUT_DIR
+        config.OUTPUT_DIR = Path(self.tmp.name)
+        self.db = archive.connect()
+        long_thought = "a long thought worth keeping"
+        for m in [
+            text_message(1, FX, url_at=(0, len(FX))),
+            text_message(2, X + "\n#anger", url_at=(0, len(X))),                            # same post, a hashtag
+            text_message(3, X + " my own very different comment", url_at=(0, len(X))),
+            text_message(4, "repost", origin=(-100, 5 << 20)),
+            text_message(5, "repost again", origin=(-100, 5 << 20)),                        # same original
+            text_message(6, long_thought),
+            text_message(7, long_thought + " #later"),                                      # same text
+            text_message(8, "ok"),
+            text_message(9, "ok"),                                                          # too short alone
+        ]:
+            versions.record(self.db, m, "history")
+        self.db.commit()
+
+    def tearDown(self):
+        self.db.close()
+        config.OUTPUT_DIR = self.saved
+        self.tmp.cleanup()
+
+    def test_copies_are_found(self):
+        self.assertEqual(duplicates.groups(self.db, 7, blocks.empty()), [[1, 2], [4, 5], [6, 7]])
+
+    def test_manual_blocks_and_the_users_choices_win(self):
+        state = {**blocks.empty(), "blocks": [{"anchor": 1, "members": [1, 8]}], "unduplicated": [4]}
+        self.assertEqual(duplicates.groups(self.db, 7, state), [[6, 7]])
+
+    def test_split_rejoin_collapse_hide_and_undo(self):
+        apply = lambda **request: blocks.apply(self.db, {"chat_id": 7, **request})
+        self.assertEqual(apply(action="detach", messages=[2])["message"], "detached 1 message")
+        self.assertEqual(blocks.load(self.db, 7)["unduplicated"], [2])
+        self.assertEqual(blocks.separated_by_user(blocks.load(self.db, 7)), {2})
+        apply(action="rejoin", messages=[2])
+        self.assertEqual(blocks.load(self.db, 7)["unduplicated"], [])
+        apply(action="break", messages=[6])                                    # the whole group
+        self.assertEqual(blocks.load(self.db, 7)["unduplicated"], [6, 7])
+        self.assertEqual(apply(action="rejoin-group", messages=[7])["message"], "rejoined 2 messages")
+        apply(action="collapse", messages=[6], value=True)
+        apply(action="hide", messages=[7], value=True)
+        state = blocks.load(self.db, 7)
+        self.assertEqual((state["collapsed"], state["hidden"]), ({"6": True}, [7]))
+        apply(action="undo")
+        apply(action="undo")
+        state = blocks.load(self.db, 7)
+        self.assertEqual((state["collapsed"], state["hidden"]), ({}, []))
+
+    def test_the_group_shows_at_its_oldest_copy_with_later_ones_collapsed(self):
+        a = viewer.Archive(archive.path())
+        try:
+            body = viewer.chat(a, 7, {}).decode()
+        finally:
+            a.close()
+        self.assertIn('class="block dup" data-members="1,2" data-first="1" data-last="1"', body)
+        self.assertIn('class="msg collapsed" id="m2"', body)
+        self.assertNotIn('class="msg collapsed" id="m1"', body)
+        self.assertIn("a copy, shown with the first one at", body)  # where the later copy of 6 stood: 7
+
+
+if __name__ == "__main__":
+    unittest.main()
