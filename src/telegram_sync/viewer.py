@@ -236,6 +236,7 @@ img.media, video.media { height:auto; }
 .chat-head { position:sticky; top:var(--header-height, 57px); z-index:3; background:var(--bg);
              margin:0 -16px; padding:8px 16px 6px; border-bottom:1px solid var(--line); }
 .chat-head h1 { margin:0 0 2px; }
+#messages, .msg, .album { scroll-margin-top: calc(var(--header-height, 57px) + var(--chat-head-height, 0px) + 8px); }
 a.back { display:inline-block; font-size:13px; color:var(--muted); text-decoration:none; margin-bottom:4px; }
 a.back:hover { color:var(--accent); }
 .rail-tick { position:relative; flex:1 1 0; min-height:3px; max-height:26px; width:100%; display:flex;
@@ -322,7 +323,11 @@ document.addEventListener('loadedmetadata', e => {
 
 // The chat title bar sticks right under the top bar, whatever height the top bar has.
 const topBar = document.querySelector('header');
-const keepHeight = () => document.documentElement.style.setProperty('--header-height', topBar.offsetHeight + 'px');
+const keepHeight = () => {
+  const root = document.documentElement.style, chatHead = document.querySelector('.chat-head');
+  root.setProperty('--header-height', topBar.offsetHeight + 'px');
+  root.setProperty('--chat-head-height', (chatHead ? chatHead.offsetHeight : 0) + 'px');
+};
 keepHeight();
 window.addEventListener('resize', keepHeight);
 
