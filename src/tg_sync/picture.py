@@ -187,7 +187,7 @@ def fingerprint(rows: list[list[float]], size: int = 8) -> int:
     return value
 
 
-PREVIEWED = ("messagePhoto", "messageVideo", "messageAnimation")
+PREVIEWED = ("messagePhoto", "messageVideo", "messageAnimation", "messageText")  # text: its link preview's media
 
 
 def preview_of(message: dict[str, Any]) -> tuple[bytes, float] | None:
@@ -203,6 +203,12 @@ def preview_of(message: dict[str, Any]) -> tuple[bytes, float] | None:
         width, height, mini = big.get("width", 0), big.get("height", 0), photo.get("minithumbnail")
     elif kind in ("messageVideo", "messageAnimation"):
         media = content.get("video" if kind == "messageVideo" else "animation") or {}
+        width, height, mini = media.get("width", 0), media.get("height", 0), media.get("minithumbnail")
+    elif kind == "messageText":  # a link preview's photo, video or GIF stands for the message's picture
+        shown = (content.get("link_preview") or {}).get("type") or {}
+        media = shown.get("video") or shown.get("animation") or shown.get("photo") or {}
+        if media.get("sizes"):  # a photo
+            return preview_of({"content": {"@type": "messagePhoto", "photo": media}})
         width, height, mini = media.get("width", 0), media.get("height", 0), media.get("minithumbnail")
     else:
         return None

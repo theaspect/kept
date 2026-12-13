@@ -70,6 +70,18 @@ class GroupsTest(unittest.TestCase):
     def test_copies_are_found(self):
         self.assertEqual(duplicates.groups(self.db, 7, blocks.empty()), [[1, 2], [4, 5], [6, 7]])
 
+    def test_the_same_bytes_under_another_file_id_are_a_copy(self):
+        for message_id, sha in ((8, "a" * 64), (9, "a" * 64)):  # "ok" twice: too short alone, but the same video
+            self.db.execute("INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) "
+                            "VALUES (?, 1, 'video/mp4', '.mp4', 'inline', x'00', 'now') ON CONFLICT DO NOTHING", (sha,))
+            self.db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+                            "status, sha256, updated_at) VALUES (7, ?, ?, ?, 1, 'video/mp4', 1, 'stored', ?, 'now')",
+                            (message_id, f"U{message_id}", "video.video" if message_id == 8 else
+                             "link_preview.type.video.video", sha))
+        self.assertIn([8, 9], duplicates.groups(self.db, 7, blocks.empty()))
+        found = duplicates.why(text_message(8, "ok"), text_message(9, "ok"), stored=duplicates.stored_files(self.db, 7))
+        self.assertIn("same file contents", found)
+
     def test_manual_blocks_and_the_users_choices_win(self):
         state = {**blocks.empty(), "blocks": [{"anchor": 1, "members": [1, 8]}], "unduplicated": [4]}
         self.assertEqual(duplicates.groups(self.db, 7, state), [[6, 7]])

@@ -1499,6 +1499,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
     copy_why: dict[int, str] = {}  # ... and why it counts as one
     part_why: dict[int, str] = {}  # why each part is in its block or group: the tooltip of its tab
     prints = picture.load(a.db, chat_id) if copies or dups else {}
+    stored = duplicates.stored_files(a.db, chat_id) if copies or dups else {}
 
     def note_copies(ids_in: list[int]) -> list[str]:
         """Mark later copies among these parts; returns every reason found (for the group's bar)."""
@@ -1508,7 +1509,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
             for m in inside[1:]:
                 copy_of[m] = inside[0]
                 found = duplicates.why(render.raw_json(by_id[inside[0]]["raw"]), render.raw_json(by_id[m]["raw"]),
-                                       prints) if inside[0] in by_id and m in by_id else []
+                                       prints, stored) if inside[0] in by_id and m in by_id else []
                 copy_why[m] = ", ".join(found)
                 reasons += found
         return list(dict.fromkeys(reasons))

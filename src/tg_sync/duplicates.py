@@ -6,6 +6,8 @@ Two messages are copies when they share any of these:
 - the same link, the same post across mirrors (x.com, fixupx.com... status 123), with no other own text or the
   same short text;
 - the same media file (Telegram's unique id), with no other own text or the same short text;
+- the same file contents (the stored bytes' hash: one video uploaded twice, or posted and also inside a link
+  preview), with the same own text;
 - a picture that looks the same (its preview's fingerprint within `picture_join_distance` bits, the same shape),
   with the same own text (Q34, D030).
 Not on a link or a picture alone with different comments: that is two thoughts about one thing.
@@ -81,14 +83,30 @@ def keys(message: dict[str, Any]) -> list[tuple]:
     return found
 
 
-REASONS = {"origin": "same original post", "text": "same text", "link": "same link", "media": "same file"}
+REASONS = {"origin": "same original post", "text": "same text", "link": "same link", "media": "same file",
+           "bytes": "same file contents"}
 
 
-def why(first: dict[str, Any], copy: dict[str, Any], prints: dict[int, tuple[int, float]] | None = None) -> list[str]:
+def stored_files(db: sqlite3.Connection, chat_id: int) -> dict[int, set[str]]:
+    """message id -> sha256 of its stored main media (its own, or inside its link preview; not thumbnails or Instant
+    View pictures): the same bytes under another Telegram id are the same file."""
+    found: dict[int, set[str]] = {}
+    for message_id, role, sha in db.execute("SELECT message_id, role, sha256 FROM message_files WHERE chat_id = ? AND "
+                                            "status = 'stored' AND sha256 IS NOT NULL", (chat_id,)):
+        last = role.rsplit(".", 1)[-1]
+        if last in MEDIA_ROLES and "thumbnail" not in role and not role.startswith("instant_view"):
+            found.setdefault(message_id, set()).add(sha)
+    return found
+
+
+def why(first: dict[str, Any], copy: dict[str, Any], prints: dict[int, tuple[int, float]] | None = None,
+        stored: dict[int, set[str]] | None = None) -> list[str]:
     """What makes `copy` a copy of `first`, in words: shared keys, else a picture that looks the same."""
     shared = {k[0] for k in keys(first)} & {k[0] for k in keys(copy)}
     found = [REASONS[k] for k in REASONS if k in shared and
              any(a == b for a in keys(first) for b in keys(copy) if a[0] == k)]
+    if stored and stored.get(first.get("id"), set()) & stored.get(copy.get("id"), set()) and own_text(first) == own_text(copy):
+        found.append(REASONS["bytes"])
     if not found and prints and first.get("id") in prints and copy.get("id") in prints:
         d = picture.distance(prints[first["id"]][0], prints[copy["id"]][0])
         found.append(f"picture looks the same ({d} of 64 bits differ)")
@@ -110,6 +128,7 @@ def groups(db: sqlite3.Connection, chat_id: int, state: blocks.State, include_ma
 
     first_with: dict[tuple, int] = {}
     texts: dict[int, str] = {}
+    stored = stored_files(db, chat_id)
     for message_id, raw in db.execute("SELECT message_id, raw FROM latest_versions WHERE chat_id = ? "
                                       "ORDER BY message_id", (chat_id,)):
         if message_id in excluded:
@@ -119,7 +138,8 @@ def groups(db: sqlite3.Connection, chat_id: int, state: blocks.State, include_ma
             continue
         parent[message_id] = message_id
         texts[message_id] = own_text(message)
-        for key in keys(message):
+        extra = [("bytes", sha, texts[message_id]) for sha in sorted(stored.get(message_id, ()))]
+        for key in keys(message) + extra:
             if key in first_with:
                 a, b = root(first_with[key]), root(message_id)
                 if a != b:

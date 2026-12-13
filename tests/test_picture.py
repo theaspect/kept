@@ -33,6 +33,14 @@ class CompareTest(unittest.TestCase):
         self.assertIsNone(picture.preview_of({"content": {"@type": "messageText"}}))
 
 
+class LinkPreviewTest(unittest.TestCase):
+    def test_a_link_previews_video_stands_for_the_messages_picture(self):
+        message = {"content": {"@type": "messageText", "text": {"text": "https://example.com", "entities": []},
+                               "link_preview": {"type": {"@type": "linkPreviewTypeVideo", "video": {
+                                   "width": 720, "height": 1280, "minithumbnail": {"data": "AAAA"}}}}}}
+        self.assertEqual(picture.preview_of(message), (b"\x00\x00\x00", 720 / 1280))
+
+
 class JoinTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
