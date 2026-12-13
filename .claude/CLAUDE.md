@@ -68,5 +68,7 @@ the standard library.
   `C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\`; MSVC
   14.44 needs a developer environment (`VsDevCmd.bat -arch=amd64` or `vcvars64.bat`). Windows SDK 10.0.22621 and
   10.0.26100 are installed.
-- **Multi-line edits.** Write a Python script to the scratchpad and run it with `python -I`, or use the Edit tool:
-  Python inside a bash heredoc mangles `\n` and `\t`.
+- **Multi-line edits.** Write a Python script to the scratchpad with the Write tool and run it with `python -I`, or
+  use the Edit tool. Never pass code containing backslash escapes (`\n`, `\r`, `\t`) through a bash heredoc: they
+  arrive as real control characters and break the file (twice in tests, 2026-12-14). After such an edit, a
+  `SyntaxError: unterminated string literal` means exactly this.
