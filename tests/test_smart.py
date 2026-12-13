@@ -28,6 +28,11 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(q.words, ["https://x.com/a"])
         self.assertEqual(q.problems, ["unknown filter has:nothing", "before:soon is not a date (YYYY-MM-DD)"])
 
+    def test_hashtags_are_filters(self):
+        q = smart.parse("#Утро -#tea beans")
+        self.assertEqual(q.tags, [("hashtag:утро", False), ("hashtag:tea", True)])
+        self.assertEqual(q.words, ["beans"])
+
     def test_fts_quotes_safely(self):
         self.assertEqual(smart.fts(['a"b', "c"]), '"a""b" "c"*')
         self.assertEqual(smart.fts(["x", "y"], prefix_last=False, joiner=" OR "), '"x" OR "y"')

@@ -24,7 +24,7 @@ class MediaSettings:
 class LoggingSettings:
     level: str = "DEBUG"           # logs/tg-sync.log
     console_level: str = "INFO"    # the terminal: progress and events (DEBUG shows every request)
-    viewer_console_level: str = "DEBUG"  # the viewer's terminal: every page and media request, your actions
+    viewer_console_level: str = "DEBUG"  # the viewer's terminal: your actions, problems; "TRACE": every request
     payloads: bool = False         # also log full TDLib requests/answers/updates (secrets masked, content included)
     tdlib_verbosity: int = 2       # logs/tdlib.log: 1 errors, 2 warnings, 3 info, 4+ debug (very large)
 

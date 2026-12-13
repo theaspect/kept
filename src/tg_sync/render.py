@@ -51,7 +51,6 @@ def _tags(entity: dict[str, Any], segment: str) -> tuple[str, str]:
         "textEntityTypePre": ("<pre>", "</pre>"),
         "textEntityTypeBlockQuote": ("<blockquote>", "</blockquote>"),
         "textEntityTypeExpandableBlockQuote": ('<blockquote class="expandable">', "</blockquote>"),
-        "textEntityTypeHashtag": ('<span class="tag">', "</span>"),
         "textEntityTypeCashtag": ('<span class="tag">', "</span>"),
         "textEntityTypeBotCommand": ('<span class="tag">', "</span>"),
         "textEntityTypeMentionName": ('<span class="mention">', "</span>"),
@@ -71,6 +70,9 @@ def _tags(entity: dict[str, Any], segment: str) -> tuple[str, str]:
         link = "tel:" + segment
     elif name == "textEntityTypeMention" and segment.startswith("@"):
         link = "https://t.me/" + quote(segment[1:])
+    elif name == "textEntityTypeHashtag":  # a filter in the archive, not a link out
+        href = HASHTAG_LINK.get()(segment.lstrip("#").lower())
+        return f'<a class="hashtag" href="{esc(href)}" title="show the messages with this hashtag">', "</a>"
     if link:
         return f'<a href="{esc(link)}" target="_blank" rel="noopener noreferrer">', "</a>"
     return "", ""  # custom emoji (its text is the fallback emoji), timestamps, card numbers: plain text
@@ -133,6 +135,11 @@ MAX_MEDIA_HEIGHT = 520  # px; the same cap as .media in the viewer's CSS
 # Set per request by the viewer: media URL -> "H.264 · 720×1280 · 2:10 · 11.8 MB" (or "").
 MEDIA_CAPTION: contextvars.ContextVar[Callable[[str], str]] = contextvars.ContextVar("media_caption",
                                                                                     default=lambda url: "")
+
+
+# Set by the chat page: hashtag -> the link that filters this chat by it. Elsewhere: a search for it.
+HASHTAG_LINK: contextvars.ContextVar[Callable[[str], str]] = contextvars.ContextVar(
+    "hashtag_link", default=lambda tag: "/search?q=" + quote("#" + tag))
 
 
 def _meta(url: str) -> str:

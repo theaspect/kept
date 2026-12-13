@@ -6,6 +6,7 @@ link preview, Instant View, Twitter/X with its mirrors, YouTube, broken link) an
 chat itself. The user's own tags (overlay) can join later as another kind of tag with the same shape.
 """
 
+import json
 import re
 import sqlite3
 from typing import Any
@@ -34,9 +35,36 @@ def links_to(text: str | None, site: str) -> int:
     return int(bool(pattern and pattern.search(text)))
 
 
+# The formatted text of a message (text or caption) as JSON: where Telegram marks its hashtags.
+HASHTAG_TEXT = "coalesce(json_extract(raw, '$.content.text'), json_extract(raw, '$.content.caption'))"
+
+
+def hashtags_in(formatted_json: str | None) -> list[str]:
+    """Hashtags Telegram marked in a formatted text (JSON), lowercase, without '#'. Only the message's own text:
+    a hashtag in a link preview's description is not the user's."""
+    if not formatted_json:
+        return []
+    formatted = json.loads(formatted_json)
+    units = (formatted.get("text") or "").encode("utf-16-le")  # entity offsets count UTF-16 code units
+    found = []
+    for entity in formatted.get("entities") or []:
+        if (entity.get("type") or {}).get("@type") == "textEntityTypeHashtag":
+            start, length = int(entity.get("offset", 0)), int(entity.get("length", 0))
+            tag = units[2 * start:2 * (start + length)].decode("utf-16-le", errors="replace").lstrip("#").lower()
+            if tag:
+                found.append(tag)
+    return list(dict.fromkeys(found))
+
+
+def has_hashtag(formatted_json: str | None, tag: str) -> int:
+    """SQL function has_hashtag(text, tag)."""
+    return int(tag.lower() in hashtags_in(formatted_json))
+
+
 def install(db: sqlite3.Connection) -> None:
     """Register the SQL functions the tag queries use; call once per connection."""
     db.create_function("link_site", 2, links_to, deterministic=True)
+    db.create_function("has_hashtag", 2, has_hashtag, deterministic=True)
 
 
 def _site_sql(site: str) -> str:
@@ -93,6 +121,9 @@ def _template(key: str) -> str | None:
     if kind == "from-user" and value.isdigit():
         return (f"SELECT {{cols}} FROM latest_versions WHERE {{chat}} AND "
                 f"json_extract(raw, '$.forward_info.origin.sender_user_id') = {int(value)}")
+    if kind == "hashtag" and value:
+        safe = value.lower().replace("'", "''")
+        return f"SELECT {{cols}} FROM latest_versions WHERE {{chat}} AND has_hashtag({HASHTAG_TEXT}, '{safe}')"
     if kind == "from-name" and value:
         safe = value.replace("'", "''").replace("{", "{{").replace("}", "}}")
         return (f"SELECT {{cols}} FROM latest_versions WHERE {{chat}} AND "
@@ -171,6 +202,15 @@ def counts(db: sqlite3.Connection, chat_id: int, active: list[str]) -> list[dict
         origins[key] = (who, origins.get(key, (who, 0))[1] + 1)
     for key, (who, n) in sorted(origins.items(), key=lambda item: -item[1][1]):
         found.append({"key": key, "section": "Source", "label": None, "who": who, "count": n})
+    hashtags: dict[str, int] = {}
+    for message_id, text in db.execute(f"SELECT message_id, {HASHTAG_TEXT} FROM latest_versions WHERE chat_id = ?",
+                                       [chat_id]):
+        if narrowed is not None and message_id not in narrowed:
+            continue
+        for tag in hashtags_in(text):
+            hashtags[tag] = hashtags.get(tag, 0) + 1
+    for tag, n in sorted(hashtags.items(), key=lambda item: (-item[1], item[0])):
+        found.append({"key": f"hashtag:{tag}", "section": "Hashtags", "label": f"#{tag}", "count": n})
     return found
 
 

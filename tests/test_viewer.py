@@ -358,8 +358,8 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(caught.exception.code, 403)
         self.assertEqual(self.post({"action": "join", "chat_id": 7, "messages": [3], "target": 999})[0], 400)
 
-    def test_every_request_is_logged_at_debug(self):
-        with self.assertLogs("tg_sync.viewer", "DEBUG") as logged:
+    def test_every_request_is_logged_at_trace(self):
+        with self.assertLogs("tg_sync.viewer", "TRACE") as logged:
             self.get("/status.json")
         self.assertRegex(logged.output[0], r"viewer: GET /status.json -> 200, \d+ (B|KB), \d+ ms")
 

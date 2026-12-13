@@ -3,12 +3,13 @@
 import json
 import sqlite3
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import tags  # noqa: E402
+from tg_sync import archive, config, tags, versions  # noqa: E402
 
 
 class ParseTest(unittest.TestCase):
@@ -64,6 +65,46 @@ class LinkTagsTest(unittest.TestCase):
                              (1, "https://fixupx.com/a/status/1", "mirror_preview", "ok"),
                              (3, "https://www.youtube.com/watch?v=abc", "instant_view", "unavailable")])
         self.assertEqual(self.ids("broken"), [7])
+
+
+class HashtagTest(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        tags.install(self.db)
+        self.db.execute("CREATE TABLE latest_versions (chat_id, message_id, raw)")
+
+        def tagged(message_id, text, *spans, key="text"):
+            entities = [{"offset": o, "length": n, "type": {"@type": "textEntityTypeHashtag"}} for o, n in spans]
+            content = {key: {"text": text, "entities": entities}}
+            return 7, message_id, json.dumps({"content": content})
+        self.db.executemany("INSERT INTO latest_versions VALUES (?, ?, ?)", [
+            tagged(1, "день #Утро и #tea", (5, 5), (13, 4)),
+            tagged(2, "🙂 #tea", (3, 4)),                          # an emoji: two UTF-16 units before the tag
+            tagged(3, "a caption #tea", (10, 4), key="caption"),
+            tagged(4, "not marked #tea"),                          # no entity: not a hashtag for Telegram
+        ])
+
+    def test_hashtags_from_entities(self):
+        self.assertEqual(tags.hashtags_in(json.dumps({"text": "день #Утро и #tea", "entities": [
+            {"offset": 5, "length": 5, "type": {"@type": "textEntityTypeHashtag"}},
+            {"offset": 13, "length": 4, "type": {"@type": "textEntityTypeHashtag"}}]})), ["утро", "tea"])
+        sql, n = tags.tag_sql("hashtag:TEA")
+        self.assertEqual(sorted(r[0] for r in self.db.execute(sql, [7] * n)), [1, 2, 3])
+
+    def test_sidebar_counts(self):  # on a real archive: counts runs every tag's query
+        with tempfile.TemporaryDirectory() as tmp:
+            saved, config.OUTPUT_DIR = config.OUTPUT_DIR, Path(tmp)
+            try:
+                db = archive.connect()
+                tags.install(db)
+                for _, message_id, raw in self.db.execute("SELECT * FROM latest_versions"):
+                    message = {"id": message_id, "chat_id": 7, "date": message_id, **json.loads(raw)}
+                    versions.record(db, message, "history")
+                found = {t["key"]: t["count"] for t in tags.counts(db, 7, []) if t["section"] == "Hashtags"}
+                db.close()
+            finally:
+                config.OUTPUT_DIR = saved
+        self.assertEqual(found, {"hashtag:tea": 3, "hashtag:утро": 1})
 
 
 if __name__ == "__main__":

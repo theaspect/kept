@@ -3,6 +3,7 @@
     cats has:video site:twitter -is:deleted from:"News" in:"Saved Messages" after:2026-01-01
 
 - Words are searched in texts, captions and link previews (full text); the last word may be a prefix.
+- `#hashtag`: messages Telegram marked with that hashtag (in their own text, not in a preview).
 - Filters: `has:video|photo|link|preview|iv`, `site:twitter|x|youtube|yt`,
   `is:edited|deleted|failed|pending|broken|direct|forwarded`, `from:<name or id>` (a forward's origin, or
   `from:direct`), `in:<chat name or id>`, `after:<date>`, `before:<date>`.
@@ -57,7 +58,9 @@ def parse(text: str) -> Query:
         excluded = minus == "-"
         kind = (key or "").lower()
         if not kind:
-            if value:
+            if re.fullmatch(r"#\w+", value):  # a hashtag: only messages Telegram marked with it
+                q.tags.append((f"hashtag:{value[1:].lower()}", excluded))
+            elif value:
                 (q.not_words if excluded else q.words).append(value)
             continue
         low = value.lower()

@@ -20,7 +20,14 @@ SECRET_FIELDS = {"api_hash", "database_encryption_key", "new_encryption_key", "p
 logger = logging.getLogger("tg_sync")
 
 
+# Below DEBUG: one line per viewer request (page, media range, status poll). Shown only when a level is "TRACE".
+TRACE = 5
+logging.addLevelName(TRACE, "TRACE")
+
+
 def _level(name: str) -> int:
+    if name.upper() == "TRACE":
+        return TRACE
     return getattr(logging, name.upper(), logging.INFO)
 
 

@@ -20,6 +20,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from . import archive, blocks, dates, files, media, origins, people, probe, render, smart, tags
+from .log import TRACE
 from .render import esc
 
 log = logging.getLogger(__name__)
@@ -289,6 +290,7 @@ h1.chat-title { display:flex; align-items:center; gap:10px; }
 .search-help { font-size:13px; margin:0 0 12px; } .search-help summary { cursor:pointer; color:var(--muted); }
 .search-help table { border-collapse:collapse; margin:6px 0; } .search-help td { padding:3px 10px 3px 0;
   vertical-align:top; } .search-help code { background:var(--card); border-radius:4px; padding:0 4px; }
+a.hashtag { color:var(--accent); text-decoration:none; } a.hashtag:hover { text-decoration:underline; }
 .search-problem { color:#b03a36; font-size:13px; margin:0 0 8px; }
 .block.auto .handle { border-style:dashed; border-left:0; }
 /* The bar sticks under the chat title while a long block scrolls by, like GitHub's file headers. Zero height: it
@@ -1571,6 +1573,8 @@ def search_term(a: Archive, key: str) -> str:
     if key in smart.TERM_OF_TAG:
         return smart.TERM_OF_TAG[key]
     kind, _, value = key.partition(":")
+    if kind == "hashtag":
+        return f"#{value}"
     if kind == "from":
         return f"from:{smart.quote(a.chat_title(int(value)) or value)}"
     if kind == "from-user":
@@ -1635,6 +1639,8 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
         rows = list(reversed(rows))
     state = blocks.load(a.db, chat_id)
     rows, groups = whole_groups(a, chat_id, rows, select, args, state)
+    hashtag_link = render.HASHTAG_LINK.set(lambda tag: _link(f"/chat/{chat_id}", {
+        "from": params.get("from"), "to": params.get("to"), "tags": f"hashtag:{tag}"}))
     total = a.db.execute("SELECT count(*) " + base, args).fetchone()[0]
     keep = {"from": params.get("from"), "to": params.get("to"), "limit": limit if limit != PAGE_SIZE else None,
             "tags": ",".join(active) or None}
@@ -1656,6 +1662,7 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
             f'{tag_sidebar(a, chat_id, active, keep)}'
             f'{date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, "m.message_id")[0], tag_args)}'
             f'{top}<div id="messages" data-mode="{mode}">{cards(a, chat_id, rows, state, groups)}</div>{bottom}')
+    render.HASHTAG_LINK.reset(hashtag_link)
     query = (f"in:{smart.quote(title)} " + " ".join(search_term(a, k) for k in active)) if active else ""
     return page(title, body, query)
 
@@ -1669,6 +1676,7 @@ SEARCH_HELP = """<details class="search-help"><summary>Filters you can type</sum
 Telegram has no preview for, written in the chat or forwarded</td></tr>
 <tr><td><code>from:"News"</code> <code>from:-1001234</code></td><td>forwarded from a chat or person (name or id)</td></tr>
 <tr><td><code>in:"Saved Messages"</code></td><td>only this chat</td></tr>
+<tr><td><code>#hashtag</code></td><td>messages Telegram marked with it (their own text, not previews)</td></tr>
 <tr><td><code>after:2026-01-01</code> <code>before:2026-02-01</code></td><td>sent on or after, before a day</td></tr>
 <tr><td><code>-is:deleted</code> <code>-cats</code></td><td>a minus excludes a filter or a word</td></tr>
 </table><p class="muted">Words search texts, captions and link previews; the last word may be a prefix. Everything must
@@ -1798,7 +1806,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def log_request_done(self, started: float, status: int, size: int) -> None:
-        log.debug("viewer: %s %s -> %d, %s, %.0f ms", self.command, self.path[:300], status,
+        log.log(TRACE, "viewer: %s %s -> %d, %s, %.0f ms", self.command, self.path[:300], status,
                   f"{size / 1024:.0f} KB" if size >= 1024 else f"{size} B", (time.perf_counter() - started) * 1000)
 
     def send_page(self, body: bytes, status: int = 200) -> None:

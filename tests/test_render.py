@@ -22,6 +22,18 @@ class ImageTest(unittest.TestCase):
         self.assertIn('<a class="zoom" href="/media/abc"', html)  # the script opens it in place; the link is the fallback
 
 
+class HashtagLinkTest(unittest.TestCase):
+    def test_hashtag_links_to_a_filter(self):
+        text = {"text": "see #Tea", "entities": [{"offset": 4, "length": 4,
+                                                  "type": {"@type": "textEntityTypeHashtag"}}]}
+        self.assertIn('<a class="hashtag" href="/search?q=%23tea"', render.formatted(text))
+        token = render.HASHTAG_LINK.set(lambda tag: f"/chat/7?tags=hashtag:{tag}")
+        try:
+            self.assertIn('href="/chat/7?tags=hashtag:tea"', render.formatted(text))
+        finally:
+            render.HASHTAG_LINK.reset(token)
+
+
 class SelfDestructingTest(unittest.TestCase):
     def test_placeholder_says_what_it_was(self):
         html = render.content({"content": {"@type": "tgsyncSelfDestructing", "was": "messageVideo"}}, lambda f: None)
