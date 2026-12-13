@@ -272,7 +272,11 @@ h1.chat-title { display:flex; align-items:center; gap:10px; }
 .handle:active, .block-handle:active { cursor:grabbing; }
 .block { position:relative; background:var(--bubble); border-radius:12px; margin:24px 0 10px; counter-reset:part;
          box-shadow:0 1px 1px rgba(0,0,0,.06); }
-.block.auto { outline:1px dashed color-mix(in srgb, var(--muted) 60%, transparent); outline-offset:2px; }
+/* A group must read as one at a glance: a 2px frame at 3:1 or more against the page (WCAG non-text contrast), solid
+   for your blocks, dashed for automatic ones (2026-12-14: the 1px faint dash was hard to see). */
+.block { outline:2px solid var(--accent); outline-offset:3px; }
+.block.auto { outline:2px dashed var(--muted); }
+.block.dup { outline:2px dashed var(--accent); }
 .block > .msg, .block > .album { margin:0; border-radius:0; box-shadow:none; }
 .block > :nth-child(2) { border-radius:12px 12px 0 0; } .block > :last-child { border-radius:0 0 12px 12px; }
 .block > :nth-child(2):last-child { border-radius:12px; }
@@ -280,13 +284,13 @@ h1.chat-title { display:flex; align-items:center; gap:10px; }
   border-top:1px solid var(--line); }
 .block .msg { counter-increment:part; }
 .block .handle, .block .msg:hover > .handle, .block .handle:hover {
-  right:-22px; width:22px; height:26px; opacity:1; border-radius:0 7px 7px 0; background:var(--card);
-  border:1px solid var(--line); border-left:0; font-size:11px; color:var(--muted); display:flex; align-items:center;
+  right:-27px; width:22px; height:26px; opacity:1; border-radius:0 7px 7px 0; background:var(--card);
+  border:1px solid var(--muted); border-left:0; font-size:11px; color:var(--text); display:flex; align-items:center;
   justify-content:center; }
 .block .handle:hover { background:var(--line); color:var(--text); }
 .block .handle::after { content:counter(part); }
 .part-cut { display:none; }
-.block .part-cut { display:block; position:absolute; top:40px; right:-22px; width:22px; height:22px; padding:0;
+.block .part-cut { display:block; position:absolute; top:40px; right:-27px; width:22px; height:22px; padding:0;
                    border:0; border-radius:0 7px 7px 0; background:var(--card); color:var(--muted); font-size:12px;
                    cursor:pointer; opacity:0; transition:opacity .12s; box-shadow:0 0 0 1px var(--line); }
 .block .msg:hover > .part-cut, .block .part-cut:focus-visible { opacity:1; }
@@ -306,7 +310,6 @@ a.hashtag { color:var(--accent); text-decoration:none; } a.hashtag:hover { text-
 .block .album .msg { padding:8px 12px; }
 .block .album .msg-top { margin:-8px -12px 6px; padding:5px 12px; border-radius:0; }
 .block > .album:nth-child(2) .msg:first-child .msg-top { border-radius:12px 12px 0 0; }
-.block.dup { outline:1px dashed color-mix(in srgb, var(--accent) 45%, transparent); outline-offset:2px; }
 .block.dup .handle { border-style:dashed; border-left:0; }
 .msg-tools { display:inline-flex; gap:4px; align-items:center; }
 a.copy-of { color:var(--warn); text-decoration:none; } a.copy-of:hover { text-decoration:underline; }
