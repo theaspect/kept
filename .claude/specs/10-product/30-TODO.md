@@ -2,6 +2,25 @@
 
 Decisions deliberately postponed. Each has what is known so far; pick it up when it starts to matter.
 
+## Chat modes: mirror and archive (2026-12-14)
+
+The user: "several modes for chats: 1. mirror: just store, record updates etc., don't delete (e.g. my personal
+channel). 2. archive: store locally, delete from Telegram." These rename the per-chat policies in REQUIREMENTS:
+- **mirror** (was `archive`): sync everything, record new versions, states and deletions; never delete anything in
+  Telegram.
+- **archive** (was `clean`): sync everything, then delete from Telegram after verification and the 👀 review
+  (REQUIREMENTS §Per-chat policy, §Review by date range).
+- Unselected chats: `ignore`. Where the mode lives: in the overlay, set by command, and/or a config file (with the
+  standing-selection question, Q15).
+
+## Periodic sync from a config file (2026-12-14)
+
+The user: "later we would have a file config to periodically run the sync process". A config (TOML) listing chats,
+their mode, the range to keep current (say the last N days, or everything since the last run: the "upsync" of
+Q19 a), and a schedule. Run by Windows Task Scheduler (`schtasks`), not a resident daemon. Open: unattended runs
+need the database key, but Windows Hello needs a fingerprint every start (D007); options are a long-running process
+unlocked once, or an explicit DPAPI opt-in for scheduled runs.
+
 ## Store the phone number in the vault? (2026-12-14)
 
 **Postponed by the user:** "don't store phone for now". A first implementation was written and reverted.

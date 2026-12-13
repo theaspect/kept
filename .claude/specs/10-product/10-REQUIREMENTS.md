@@ -100,8 +100,9 @@ others I want to preserve the original channel and just have an archive" (Q9, 20
 
 | Policy | Sync | Telegram afterwards |
 | --- | --- | --- |
-| `archive` (default for every chat) | everything | untouched |
-| `clean` | everything | messages deleted once verified archived |
+| **mirror** (was `archive`) | everything, with versions and deletions | untouched |
+| **archive** (was `clean`) | everything | messages deleted once verified and reviewed |
+| `ignore` (default) | nothing | untouched |
 
 **Cleanup is the only irreversible action in the project.** It touches **only messages the user sent**
 (`sender_id` is the user; in Saved Messages that is every message), Q12. Rules:
