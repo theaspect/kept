@@ -364,17 +364,24 @@ const list = document.getElementById('messages');
 if (list) {
   const mode = list.dataset.mode;
   const target = location.hash && document.querySelector(location.hash);
-  const settle = () => {
+  // Where the page itself last put the view; any other scroll is the reader's (wheel, keys, or dragging the
+  // scrollbar, which sends no pointer events).
+  let ownScrollY = null;
+  const ours = fn => { fn(); ownScrollY = window.scrollY; };
+  const settle = () => ours(() => {
     if (target) target.scrollIntoView({block: 'center'});
     else if (mode === 'newest') window.scrollTo(0, document.documentElement.scrollHeight);
     else if (mode === 'after') list.scrollIntoView({block: 'start'});
-  };
+  });
   // Images and videos grow the page as they load; until the reader scrolls (or for 8 s), keep the opening
   // position: the newest message at the bottom, the search hit, or the chosen day.
   let pinned = true;
   const unpin = () => { pinned = false; };
   ['wheel', 'keydown', 'touchstart', 'pointerdown'].forEach(e => window.addEventListener(e, unpin, {once: true}));
   setTimeout(unpin, 8000);
+  window.addEventListener('scroll', () => {
+    if (pinned && ownScrollY !== null && Math.abs(window.scrollY - ownScrollY) > 4) unpin();
+  });
   settle();
   new ResizeObserver(() => { if (pinned) settle(); }).observe(list);
   window.addEventListener('load', () => { if (pinned) settle(); });
@@ -399,7 +406,7 @@ if (list) {
     } else {  // dropped the oldest: keep the view still, the top loads again before the first kept message
       const before = document.documentElement.scrollHeight;
       extra.forEach(el => el.remove());
-      window.scrollBy(0, document.documentElement.scrollHeight - before);
+      ours(() => window.scrollBy(0, document.documentElement.scrollHeight - before));
       const first = Math.min(...ids(list.firstElementChild));
       const s = document.getElementById('older-sentinel');
       s.dataset.href = cursorLink(s, 'before', first); s.textContent = 'scroll up for older messages';
@@ -416,7 +423,7 @@ if (list) {
     if (older) {
       const before = document.documentElement.scrollHeight;
       list.prepend(...items);
-      window.scrollBy(0, document.documentElement.scrollHeight - before);  // keep the view where it was
+      ours(() => window.scrollBy(0, document.documentElement.scrollHeight - before));  // keep the view where it was
     } else {
       list.append(...items);
     }
