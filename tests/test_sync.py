@@ -319,7 +319,7 @@ class SyncTest(unittest.TestCase):
             sync.BIG_FILE = saved
         lines = [line for line in logs.output if "MB" in line and "photo" in line]
         self.assertIn("test: photo · 0.0 MB", lines[0])                        # the start line
-        self.assertTrue(any("(33%)" in line and "about 0:06 left" in line for line in lines), lines)
+        self.assertTrue(any("(44%)" in line and "about 0:05 left" in line for line in lines), lines)  # every 2 s
 
     def test_uncapped_big_files_still_come_in_parts(self):
         self.capped(download_bytes_per_second=0)

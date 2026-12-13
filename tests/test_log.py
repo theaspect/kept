@@ -54,6 +54,21 @@ class LiveLineTest(unittest.TestCase):
         self.assertIn("\r", out)
         self.assertTrue(out.rstrip("\n").endswith("done: 20 messages"))
 
+    def test_spinner_turns_on_its_own_and_stops_with_the_line(self):
+        import time
+        handler = self.make(tty=True)
+        handler.TURN_SECONDS = 0.01
+        self.emit(handler, "working", live=True)
+        time.sleep(0.2)
+        turned = handler.stream.getvalue().count("\r")
+        self.assertGreater(turned, 3)                       # redrawn by the spinner thread, not by new records
+        self.emit(handler, "done")
+        time.sleep(0.05)
+        settled = handler.stream.getvalue()
+        time.sleep(0.05)
+        self.assertEqual(handler.stream.getvalue(), settled)  # stopped with the line
+        self.assertTrue(settled.endswith("done\n"))
+
     def test_redirected_output_keeps_every_line(self):
         handler = self.make(tty=False)
         self.emit(handler, "10 messages", live=True)

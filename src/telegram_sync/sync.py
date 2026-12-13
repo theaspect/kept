@@ -157,7 +157,7 @@ def _detect_deletions(db: sqlite3.Connection, chat_id: int, label: str, since: i
 
 BIG_FILE = 1 << 20         # files at least this big get a progress line while downloading
 UNCAPPED_CHUNK = 8 << 20   # with no speed cap, big files still come in parts of this size, for progress
-PROGRESS_EVERY = 3.0       # seconds between progress lines of one file
+PROGRESS_EVERY = 2.0       # seconds between progress lines of one file
 
 
 def _mb(n: float) -> str:

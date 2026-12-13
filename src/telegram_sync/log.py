@@ -46,31 +46,73 @@ def setup(level: str = "DEBUG", console_level: str = "INFO") -> None:
 
 class _ConsoleHandler(logging.StreamHandler):
     """Records logged with extra={"live": True} (progress updates) rewrite one line in place when stderr is a
-    terminal; any other record first ends that line, so nothing is overwritten. Not a terminal (redirected to a
-    file): every record is its own line, as usual."""
+    terminal, led by a spinner that a background thread turns ~10 times a second until the line ends; any other
+    record first ends that line, so nothing is overwritten. Not a terminal (redirected to a file): every record is
+    its own line, as usual, without spinner."""
+
+    BRAILLE, ASCII = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏", "|/-\\"
+    TURN_SECONDS = 0.1
 
     def __init__(self) -> None:
         super().__init__()
-        self._live = False
+        self._live_text: str | None = None  # the live line being shown (without spinner), or None
+        self._frame = 0
+        self._spinner_thread = None
+
+    def _frames(self) -> str:
+        try:
+            self.BRAILLE.encode(getattr(self.stream, "encoding", None) or "utf-8")
+            return self.BRAILLE
+        except (UnicodeEncodeError, LookupError):
+            return self.ASCII
+
+    def _draw(self) -> None:
+        """Rewrite the live line with the next spinner frame. Call with the handler lock held."""
+        import shutil
+        frames = self._frames()
+        self._frame = (self._frame + 1) % len(frames)
+        width = max(shutil.get_terminal_size((100, 20)).columns - 1, 20)
+        text = f"{frames[self._frame]} {self._live_text}"
+        text = text if len(text) <= width else text[:width - 1] + "…"
+        self.stream.write("\r" + text.ljust(width))  # pad: no leftovers from a longer previous line
+        self.flush()
+
+    def _spin(self) -> None:
+        import time
+        while True:
+            time.sleep(self.TURN_SECONDS)
+            with self.lock:
+                if self._live_text is None:
+                    self._spinner_thread = None
+                    return
+                self._draw()
 
     def emit(self, record: logging.LogRecord) -> None:
         try:
             live = getattr(record, "live", False) and self.stream.isatty()
-            if not live:
-                if self._live:
-                    self.stream.write("\n")
-                    self._live = False
-                super().emit(record)
-                return
-            import shutil
-            width = max(shutil.get_terminal_size((100, 20)).columns - 1, 20)
-            text = self.format(record)
-            text = text if len(text) <= width else text[:width - 1] + "…"
-            self.stream.write("\r" + text.ljust(width))  # pad: no leftovers from a longer previous line
-            self.flush()
-            self._live = True
+            with self.lock:
+                if not live:
+                    if self._live_text is not None:
+                        self.stream.write("\n")
+                        self._live_text = None
+                else:
+                    self._live_text = self.format(record)
+                    self._draw()
+                    if self._spinner_thread is None:
+                        import threading
+                        self._spinner_thread = threading.Thread(target=self._spin, name="spinner", daemon=True)
+                        self._spinner_thread.start()
+                    return
+            super().emit(record)
         except Exception:
             self.handleError(record)
+
+    def close(self) -> None:
+        with self.lock:
+            if self._live_text is not None:
+                self.stream.write("\n")
+                self._live_text = None
+        super().close()
 
 
 class _ConsoleFormatter(logging.Formatter):

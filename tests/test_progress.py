@@ -30,6 +30,7 @@ class ProgressTest(unittest.TestCase):
 
     def test_reports_every_few_seconds_with_rate_and_time_left(self):
         p = Progress("Saved Messages", total=100, every_seconds=5, clock=lambda: self.now, logger=self.logger)
+        # (every_seconds given explicitly: the default is 2 s)
         for _ in range(10):
             self.now += 1
             p.update(2, new_versions=1)

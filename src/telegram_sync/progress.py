@@ -19,7 +19,7 @@ def _duration(seconds: float) -> str:
 
 
 class Progress:
-    def __init__(self, label: str, total: int | None = None, unit: str = "messages", every_seconds: float = 5.0,
+    def __init__(self, label: str, total: int | None = None, unit: str = "messages", every_seconds: float = 2.0,
                  clock: Callable[[], float] = time.monotonic, logger: logging.Logger = log):
         self.label, self.total, self.unit = label, total, unit
         self.every_seconds, self.clock, self.logger = every_seconds, clock, logger
