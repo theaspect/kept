@@ -1,0 +1,69 @@
+# telegram-sync - Development Guide
+
+## What This Is
+
+telegram-sync extracts messages from Telegram, with full **link previews** (site name, title, description, image,
+embedded media, Instant View), from the chats a user account can see.
+
+**Stack**: Python 3.12 (standard library only) talking to **TDLib** through its JSON interface (`tdjson.dll`) with
+`ctypes`. TDLib is built from source with Visual Studio 2022's MSVC, CMake and Ninja; OpenSSL, zlib and gperf come
+from a pinned vcpkg clone ([architecture](specs/20-technical/10-ARCHITECTURE.md)).
+
+**Platform**: Windows. Use the syntax of the shell you're in (Git Bash or PowerShell).
+
+## Specs Are the Source of Truth
+
+`.claude/specs/` holds the requirements, the architecture and the decisions ([CONTENTS](specs/CONTENTS.md)). Never
+guess on an unclear or incomplete spec: stop, ask with a concrete example, update the spec, then implement.
+
+**Number every question uniquely across the whole conversation** (Q1, Q2, ... and keep counting). The user answers
+by number. Log each question, its answer and the decision it led to in
+[50-decisions/20-QUESTIONS](specs/50-decisions/20-QUESTIONS.md), newest on top.
+
+**Keep the logs current as you go**: a decision goes to `10-DECISIONS.md` with a terse *Why* line naming the
+rejected alternative; a question and its answer go to `20-QUESTIONS.md`; a fact learned about Telegram's API goes to
+[60-research/10-TELEGRAM-API](specs/60-research/10-TELEGRAM-API.md), checked facts apart from unverified ones.
+
+## Secrets
+
+- **The TDLib database directory holds the account's auth keys.** Anyone with a copy is logged in as the user. It
+  lives under `tdlib-data/`, git-ignored, encrypted with a key that only Windows Hello unwraps
+  ([key storage](specs/20-technical/20-KEY-STORAGE.md)). Never commit, upload, print or copy it elsewhere, and never
+  log or persist the unwrapped key.
+- **`api_id` and `api_hash`** (from my.telegram.org) live only in the vault: a Windows Credential Manager record
+  sealed under the Windows Hello key (D011). Never write them to a file, a log or the console.
+- **Extracted messages are the user's private conversations.** `output/` is git-ignored. Test fixtures use made-up
+  content, never real messages.
+- Never send any of the above to an outside service.
+
+## Account Safety
+
+Telegram limits and may flag accounts that read history too fast. Honour `FLOOD_WAIT_N` (wait N seconds), page
+history in modest batches, and sync incrementally from a saved position per chat instead of re-reading everything.
+
+## Dependencies
+
+Every dependency, tool or download needs the user's yes first, with a trust analysis (global CLAUDE.md §New
+dependencies). Approved ranges: [ALLOWLIST.md](ALLOWLIST.md); a new yes is recorded there and in
+`~/.claude/ALLOWLIST.md`. *Proposed* entries are not approved: do not fetch or build them. The Python side stays on
+the standard library.
+
+## Version Control
+
+- **Commit on your own** when a logical unit of work is done (the user's standing permission for this repository,
+  2026-12-14: "it's a safe repository, you can commit at your discretion"; it overrides the global rule against
+  committing). Message: imperative subject under ~72 chars, optionally a blank line and a short body saying *why*.
+  Say in the reply what was committed.
+- **Before every commit**, check the staged list: no `tdlib-data/`, `output/`, `build/`, `third_party/`, `.env`,
+  logs, or anything holding keys or message content.
+- No other state-changing git commands (`push`, `rebase`, `merge`, `commit --amend`, branches) without asking.
+  Read-only inspection is fine.
+
+## Tooling Notes (Windows, Git Bash)
+
+- **Visual Studio's tools are not on the PATH.** CMake 3.31.6 and Ninja live under
+  `C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\`; MSVC
+  14.44 needs a developer environment (`VsDevCmd.bat -arch=amd64` or `vcvars64.bat`). Windows SDK 10.0.22621 and
+  10.0.26100 are installed.
+- **Multi-line edits.** Write a Python script to the scratchpad and run it with `python -I`, or use the Edit tool:
+  Python inside a bash heredoc mangles `\n` and `\t`.

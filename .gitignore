@@ -1,0 +1,36 @@
+# Secrets: Telegram api_id / api_hash
+.env
+*.env
+!.env.example
+
+# TDLib session database and downloaded files: contain the account's auth keys
+tdlib-data/
+*.tdlib/
+td.binlog
+*.binlog
+
+# Extracted output
+output/
+
+# TDLib source checkout, build tree and binaries
+third_party/td/
+third_party/vcpkg/
+build/
+vcpkg_installed/
+*.dll
+*.lib
+*.pdb
+*.exp
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# IDE / OS
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store

@@ -1,0 +1,17 @@
+# Plan
+
+In order. Each phase ends with something the user can run.
+
+| # | Phase | Delivers | Status |
+| --- | --- | --- | --- |
+| 1 | Build | `tdjson.dll` (TDLib 1.8.71) and `hello_key.dll` | done 2026-12-14 (`getOption version` → 1.8.71) |
+| 2 | Login | `python -m telegram_sync login`: API keys window, then phone, code, 2FA; vault under Windows Hello | written; vault parts tested, live login untested |
+| 3 | Sync Saved Messages | `sync --from --to`: SQLite archive (raw, append-only): messages, versions, previews; media downloaded; topics and tags | — |
+| 3b | Mark for review | the review tag on verified messages of a range (Saved Messages only, Q14) | — |
+| 4 | Blocks | grouping rules, manual merge/split storage | — |
+| 5 | Viewer | local web viewer on 127.0.0.1, **search first** (FTS5), then timeline, blocks, link library, versions | — |
+| 6 | Pages | Instant View, raw HTML, headless-Edge snapshots, readable text | — |
+| 7 | All chats and live sync | every chat; updates while running; re-read of recent windows for edits | — |
+| 8 | Cleanup | `clean` command for `clean`-policy chats: verify, dry run, delete, record | — |
+| 8b | Static export | the viewer's pages written to files | — |
+| 9 | Summaries and vectors | per-block summaries, embeddings, semantic search | needs decisions (model, store) |

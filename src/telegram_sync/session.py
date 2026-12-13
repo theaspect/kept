@@ -1,0 +1,138 @@
+"""Opening a TDLib session: unlock the database key with Windows Hello, then walk the authorization states."""
+
+import base64
+import getpass
+import shutil
+from typing import Any
+
+from . import config, keystore, tdjson
+from .tdjson import TdClient, TdError
+
+
+class LoginRequired(Exception):
+    pass
+
+
+def _tdlib_parameters(secrets: keystore.Secrets) -> dict[str, Any]:
+    return {
+        "@type": "setTdlibParameters",
+        "use_test_dc": False,
+        "database_directory": str(config.TDLIB_DIR),
+        "files_directory": str(config.TDLIB_FILES_DIR),
+        "database_encryption_key": base64.b64encode(secrets.database_key).decode(),
+        "use_file_database": True,
+        "use_chat_info_database": True,
+        "use_message_database": True,
+        "use_secret_chats": False,
+        "api_id": secrets.api_id,
+        "api_hash": secrets.api_hash,
+        "system_language_code": "en",
+        "device_model": "Windows PC",
+        "system_version": "",
+        "application_version": config.APP_VERSION,
+    }
+
+
+def _ask_until_accepted(td: TdClient, prompt, build_request) -> None:
+    """Prompt, send, and prompt again while TDLib rejects the answer (a mistyped code, say)."""
+    while True:
+        answer = prompt().strip()
+        if not answer:
+            continue
+        try:
+            td.request(build_request(answer))
+            return
+        except TdError as e:
+            print(f"  rejected: {e.message}")
+
+
+def _handle_state(td: TdClient, state: dict[str, Any], secrets: keystore.Secrets, interactive: bool) -> bool:
+    """Act on one authorization state. Returns True once ready."""
+    kind = state["@type"]
+    if kind == "authorizationStateWaitTdlibParameters":
+        td.request(_tdlib_parameters(secrets))
+        return False
+    if kind == "authorizationStateReady":
+        return True
+    if kind in ("authorizationStateClosed", "authorizationStateClosing", "authorizationStateLoggingOut"):
+        raise RuntimeError(f"TDLib session ended: {kind}")
+    if not interactive:
+        raise LoginRequired("not logged in: run `python -m telegram_sync login`")
+
+    if kind == "authorizationStateWaitPhoneNumber":
+        _ask_until_accepted(td, lambda: input("Phone number, international format (+...): "),
+                            lambda v: {"@type": "setAuthenticationPhoneNumber", "phone_number": v})
+    elif kind == "authorizationStateWaitEmailAddress":
+        _ask_until_accepted(td, lambda: input("Login email address: "),
+                            lambda v: {"@type": "setAuthenticationEmailAddress", "email_address": v})
+    elif kind == "authorizationStateWaitEmailCode":
+        _ask_until_accepted(td, lambda: input("Code sent to your email: "),
+                            lambda v: {"@type": "checkAuthenticationEmailCode",
+                                       "code": {"@type": "emailAddressAuthenticationCode", "code": v}})
+    elif kind == "authorizationStateWaitCode":
+        _ask_until_accepted(td, lambda: input("Login code (sent in Telegram or by SMS): "),
+                            lambda v: {"@type": "checkAuthenticationCode", "code": v})
+    elif kind == "authorizationStateWaitPassword":
+        hint = state.get("password_hint") or "none"
+        _ask_until_accepted(td, lambda: getpass.getpass(f"Two-step verification password (hint: {hint}): "),
+                            lambda v: {"@type": "checkAuthenticationPassword", "password": v})
+    elif kind == "authorizationStateWaitRegistration":
+        raise RuntimeError("this phone number has no Telegram account; sign up in an official app first")
+    else:
+        raise RuntimeError(f"unsupported login step: {kind}")
+    return False
+
+
+def unlock_or_setup(interactive: bool) -> keystore.Secrets:
+    """Open the vault (one fingerprint), or, on first use, show the API keys window and create it."""
+    if keystore.exists():
+        return keystore.unlock()
+    if not interactive:
+        raise LoginRequired("no API keys yet: run `python -m telegram_sync login`")
+    from . import setup_ui  # tkinter only when needed
+    print("Opening the API keys window...")
+    keys = setup_ui.ask_api_keys()
+    if keys is None:
+        raise LoginRequired("cancelled: no API keys entered")
+    print("Windows Hello will ask for your fingerprint (twice the very first time: create the key, then use it).")
+    return keystore.create(*keys)
+
+
+def open_session(interactive: bool = False, secrets: keystore.Secrets | None = None) -> TdClient:
+    """Return a ready client. Asks for the fingerprint; asks for phone and code only when `interactive`."""
+    secrets = secrets or unlock_or_setup(interactive)
+    config.TDLIB_DIR.mkdir(parents=True, exist_ok=True)
+    tdjson.configure_logging(str(config.TDLIB_DIR / "tdlib.log"))
+    td = TdClient()
+    td.send({"@type": "getAuthorizationState"})  # wakes the client; the state also arrives as an update
+    while True:
+        event = td.receive(timeout=5.0)
+        if event is None:
+            continue
+        state = None
+        if event.get("@type") == "updateAuthorizationState":
+            state = event["authorization_state"]
+        elif event.get("@type", "").startswith("authorizationState"):
+            state = event
+        if state and _handle_state(td, state, secrets, interactive):
+            return td
+
+
+def close(td: TdClient) -> None:
+    """Close the session cleanly, so TDLib flushes its database."""
+    td.send({"@type": "close"})
+    while True:
+        event = td.receive(timeout=10.0)
+        if event is None:
+            return
+        state = event.get("authorization_state", {}) if event.get("@type") == "updateAuthorizationState" else {}
+        if state.get("@type") == "authorizationStateClosed":
+            return
+
+
+def reset() -> None:
+    """Forget the TDLib session and the vault: delete tdlib-data/ (auth key, cache) and the Credential Manager
+    record (API keys, salt). The archive is not touched."""
+    if config.TDLIB_DIR.exists():
+        shutil.rmtree(config.TDLIB_DIR)
+    keystore.delete()

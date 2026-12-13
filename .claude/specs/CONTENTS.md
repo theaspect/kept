@@ -1,0 +1,11 @@
+# Specs
+
+| File | What it holds |
+| --- | --- |
+| [10-product/10-REQUIREMENTS](10-product/10-REQUIREMENTS.md) | What the extractor must do, and what is still open |
+| [10-product/20-PLAN](10-product/20-PLAN.md) | Phases in order, with status |
+| [20-technical/10-ARCHITECTURE](20-technical/10-ARCHITECTURE.md) | TDLib build, the `ctypes` bridge, the extraction flow |
+| [20-technical/20-KEY-STORAGE](20-technical/20-KEY-STORAGE.md) | Protecting the auth key and the archive: Windows Hello, recovery, encryption |
+| [50-decisions/10-DECISIONS](50-decisions/10-DECISIONS.md) | Decisions, newest on top, each with its *Why* |
+| [50-decisions/20-QUESTIONS](50-decisions/20-QUESTIONS.md) | Questions to the user and their answers, newest on top |
+| [60-research/10-TELEGRAM-API](60-research/10-TELEGRAM-API.md) | Facts about Telegram's APIs: previews, edits, export routes |

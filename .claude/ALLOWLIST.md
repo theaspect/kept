@@ -1,0 +1,133 @@
+# Allowlist: third-party tools, plugins and packages
+
+Approved items for this project, each with a version range and a dated trust analysis. A version inside the range is
+pre-approved; anything else goes through the global CLAUDE.md §New dependencies first. Inside a range, the version
+actually picked still gets the age check (at least two weeks old) and an [OSV](https://osv.dev) query, for it and for
+everything it resolves to.
+
+**Status** is *approved* or *proposed*. *Proposed* means awaiting the user's yes: do not fetch, build or run it.
+**Scope** is *build* (compiled into what we ship: `tdjson.dll` and the DLLs beside it) or *tool* (runs only on the
+developer machine during the build).
+
+| Item | Versions | Scope | Status | License |
+| --- | --- | --- | --- | --- |
+| [TDLib](#tdlib) | `[1.8.70, 1.9)`, pick: tag `v1.8.71` | build | approved 2026-12-14, before the two-week rule allowed (Q4) | BSL-1.0 |
+| [vcpkg registry](#vcpkg-registry) (port scripts, by commit) | commit `d7174ea7` (2026-12-02) or later | tool | approved 2026-12-14, before the two-week rule allowed (Q4) | MIT |
+| [vcpkg tool](#vcpkg-tool) (`vcpkg.exe`) | `2026-11-30` or later | tool | approved 2026-12-14, before the two-week rule allowed (Q4) | MIT |
+| [OpenSSL](#openssl) (3.5 LTS only) | `[3.5.10, 3.6)` | build | approved 2026-12-14, before the two-week rule allowed (Q4) | Apache-2.0 |
+| [zlib](#zlib) | `[1.4, 1.5)` | build | approved 2026-12-14 | Zlib |
+| [gperf](#gperf) | `[3.3, 3.4)` | tool | approved 2026-12-14 | GPL-3.0-or-later |
+| [vcpkg-fetched build tools](#vcpkg-fetched-build-tools) (Strawberry Perl, NASM, jom, MSYS2 packages) | as the vcpkg commit pins them, by SHA-512 | tool | approved 2026-12-14 | various, see entry |
+
+**Licenses read from the license file at the picked version (2026-12-14):** TDLib `LICENSE_1_0.txt` (Boost 1.0),
+vcpkg `LICENSE.txt` (MIT), OpenSSL `LICENSE.txt` (Apache-2.0), zlib `LICENSE` (zlib), NASM `LICENSE` (BSD-2-Clause),
+jom `LICENSE.GPL` (GPL). gperf: GPL v3, read from the copyright file vcpkg installed
+(`installed/x64-windows/share/gperf/copyright`) after the build (savannah returned HTML instead of `COPYING`). Strawberry Perl and the MSYS2 packages
+not read (build-time tools).
+
+**Python side:** standard library only (`ctypes`, `json`, `sqlite3`). No pip packages.
+
+## Why this set
+
+TDLib is Telegram's own client library (decision D002). Python talks to its JSON interface through `ctypes` (D003),
+so no third-party Python wrapper. TDLib has no official Windows binaries: it is built from source with the MSVC,
+CMake 3.31.6 and Ninja that Visual Studio 2022 already has, and OpenSSL, zlib and gperf come from vcpkg (TDLib's
+documented Windows route).
+
+**The two-week rule (checked 2026-12-14):** every pick passes by **2026-12-16**, the day the vcpkg commit turns 14
+days old. TDLib `v1.8.71` and OpenSSL 3.5.10 pass on 2026-12-15. **The user approved the set on 2026-12-14, before
+those dates (Q4):** an exception for TDLib, the vcpkg commit, the vcpkg tool and OpenSSL.
+
+## TDLib
+
+The client library: MTProto, encryption, local database, updates. Built into `tdjson.dll`.
+
+**Why tag `v1.8.71`:** TDLib tags rarely (`v1.8.0`, then `v1.8.71`); the tag is the maintainers' own "known good"
+point. Commit `b04fce43724cbbe58646f8a1966bb8fc9c3c2a6d`, 2026-12-01, 13 days old on 2026-12-14. Fallback today:
+the last commit of 1.8.70, `65497f383db83e9ef9ab70df2527f12c54918e2e` (2026-11-21, before "Update version to 1.8.71").
+Versions bump every 2 to 3 weeks (1.8.68 on 10-08, 1.8.69 on 10-20, 1.8.70 on 11-07, 1.8.71 on 11-21, 1.8.72 on
+12-08); master is at 1.8.72.
+
+**Trust analysis (2026-12-14):** the `tdlib` organization (Telegram), https://github.com/tdlib/td,
+https://core.telegram.org/tdlib. Since 2017-12-31, 9.4k stars, 2.3k forks, 95 contributors, not archived, last push
+2026-12-10. **One main developer:** `levlam` has 18,150 of about 18,900 commits and all of the last 100 (2026-12-04
+to 12-10); the next is `arseny30` with 545. Same single-person shape as Telethon, but inside Telegram's organization.
+No package registry, so no download counts.
+- OSV: none for `v1.8.71` or the 1.8.70 commit (ecosystem GIT and by commit); no TDLib entry at all.
+- Pulls in: OpenSSL, zlib (linked), gperf (build time only).
+
+## vcpkg registry
+
+`microsoft/vcpkg`: the port scripts that download, verify (SHA-512) and build OpenSSL, zlib and gperf. Used as a
+local clone pinned to one commit, so the versions below are fixed by that commit.
+
+**Why commit `d7174ea7ca8398c3aa270ce7d8e48470913fd71b` (2026-12-02):** "[openssl] Switch back from EOL 3.6 to LTS
+3.5 series (#54897)". The newest release tag, `2026.10.16`, pins OpenSSL 3.6.5 (out of support, below) and zlib
+1.3.2 (CVE-2026-85091, below). At this commit: `openssl` 3.5.10, `zlib` 1.4, `gperf` 3.3#1, `vcpkg-make`
+2026-07-09#2, `vcpkg-cmake` 2026-11-09, `vcpkg-cmake-config` 2026-07-21, `vcpkg-cmake-get-vars` 2025-05-29. No later
+commit has changed openssl, zlib or gperf (checked 2026-12-14).
+
+**Trust analysis (2026-12-14):** Microsoft, https://github.com/microsoft/vcpkg. Since 2016, 27.7k stars, 7.9k
+forks, MIT, active (last push 2026-12-12).
+
+## vcpkg tool
+
+`vcpkg.exe` from https://github.com/microsoft/vcpkg-tool. The registry commit expects release `2026-11-30`
+(`scripts/vcpkg-tool-metadata.txt`). Visual Studio bundles `2025-11-19`, a year older: try it first, and use
+`bootstrap-vcpkg.bat` (which downloads `2026-11-30`) only if it fails.
+
+**Trust analysis (2026-12-14):** Microsoft, MIT. Release `2026-11-30` published 2026-11-30T19:47Z. The metadata pins
+SHA-512 sums for the macOS and Linux binaries but **not for Windows**: the bootstrap downloads `vcpkg.exe`
+unverified, relying on HTTPS from GitHub and Microsoft's Authenticode signature (check it with
+`Get-AuthenticodeSignature`).
+
+## OpenSSL
+
+TLS and crypto for TDLib. Linked into `tdjson.dll`'s runtime (`libcrypto-3-x64.dll`, `libssl-3-x64.dll`).
+
+**Why 3.5.10, not 3.6.5:** openssl-library.org/source lists 3.5 (LTS, supported to **2030-04-08**), 4.0 and 4.1 as
+supported, and states that unlisted series are out of support: **3.6 is end of life**. OpenSSL does not assess EOL
+series, so the 12 advisories published 2026-11-10 to 12-01 against 3.5 (all *Low*) most likely affect 3.6.5 too and
+will never be fixed there. 3.5.10 was released 2026-12-01.
+
+**Trust analysis (2026-12-14):** OpenSSL Foundation and Corporation, https://github.com/openssl/openssl,
+https://openssl-library.org. Since 1998, Apache-2.0.
+- OSV: none for `openssl-3.5.10`. openssl-library.org's list: every 2026 advisory affecting 3.5 is fixed in 3.5.10;
+  the newest entries are dated 2026-12-01.
+
+## zlib
+
+Compression. TDLib uses it in `tdutils/td/utils/Gzip.cpp` (in-memory `deflate`/`inflate` only).
+
+**Why 1.4:** vcpkg's 1.3.2 port carried CVE-2026-85091 until a patch on 2026-11-04; 1.4 contains the upstream fix.
+zlib 1.4 was tagged 2026-11-05; vcpkg moved to it on 2026-11-13.
+
+**Trust analysis (2026-12-14):** Mark Adler, https://github.com/madler/zlib, https://zlib.net. Since 1995, Zlib
+license. OSV: none for `v1.4`.
+
+| Package (version) | Advisory | What it lets an attacker do | How it reaches us | Real risk | Fix | Fix age | OSV of fix |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| zlib (1.3.2, in vcpkg `2026.10.16`) | CVE-2026-85091, heap buffer overflow in `gz_write` after a failed `write()` (CVSS 4.0: integrity and availability high, attack complexity high) | Corrupt heap memory when a gz file write fails and the caller writes again | Not reached: TDLib's zlib wrapper calls only `deflate*`/`inflate*` (`Gzip.cpp`, read from the code at `65497f38`), not the `gz*` file API | None for us | zlib 1.4 (minor) | 39 days | none |
+
+## gperf
+
+GNU perfect hash generator. TDLib's build runs it to generate lookup tables (MIME types); nothing of gperf is linked.
+
+**Trust analysis (2026-12-14):** GNU project, https://www.gnu.org/software/gperf/,
+https://ftp.gnu.org/gnu/gperf/. Since 1989, GPL-3.0-or-later. 3.3 released 2025-04-20. OSV: none for `v3.3`.
+- Building it on Windows needs `vcpkg-make`, which fetches MSYS2 packages (next entry).
+
+## vcpkg-fetched build tools
+
+vcpkg downloads these on its own while building the ports above, each pinned by SHA-512 in the registry commit.
+They run only on this machine during the build.
+
+| Tool | Version | Source | Released | Needed by |
+| --- | --- | --- | --- | --- |
+| Strawberry Perl (portable) | 5.42.2.1 | github.com/StrawberryPerl/Perl-Dist-Strawberry | 2026-04-07 | OpenSSL's `Configure` |
+| NASM | 3.01 | nasm.us (mirrors nasm.dev, vcpkg.github.io) | 2025-10-10 | OpenSSL's assembly |
+| jom | 1.1.7 | download.qt.io (Qt) | 2026-03-31 | OpenSSL's parallel `nmake` |
+| MSYS2: `autoconf-wrapper`, `automake-wrapper`, `autoconf-archive`, `binutils`, `libtool`, `make`, `which`, plus their MSYS2 dependencies | as pinned | mirror.msys2.org | as pinned | gperf's autotools build |
+
+Licenses not yet read (Perl: Artistic or GPL; NASM: BSD-2-Clause; jom and MSYS2 packages: various GPL family; all
+build-time only).

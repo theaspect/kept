@@ -1,0 +1,36 @@
+# Questions
+
+Newest on top. Numbers are unique across the whole project's conversations.
+
+| # | Date | Question | Answer | Led to |
+| --- | --- | --- | --- | --- |
+| — | 2026-12-14 | Answers: Q12 "I will only archive my chats, so only my messages"; Q13 "postpone, my chats are unprotected"; blocks "I will definitely have interlinked messages, but for now let's see"; Q14 "eyes are good, but before deletion double check"; "it must be possible to put the same mark manually"; did not follow the "public reaction" point | `clean` deletes only the user's own messages; 👀 tag; re-check against Telegram right before deleting; a manual 👀 counts like ours | REQUIREMENTS §Per-chat policy, §Review by date range |
+| Q14 | 2026-12-14 | Review tag: which emoji ("❓" is not a Telegram reaction; 🤔 or 👀 are), and in chats other than Saved Messages, where reactions are public, mark only in the viewer? | 👀; the second half re-explained (a reaction in a chat with others is seen by them and may notify them) | REQUIREMENTS §Review by date range |
+| — | 2026-12-14 | "Date range for sync; mark synced messages with an icon like in favourites; export the first month, highlight with ?, I review and compare, then you remove" | Range → tag → review (untag = keep) → clean tagged and verified | REQUIREMENTS §Review by date range |
+| — | 2026-12-14 | "Is it possible to show me a UI so I put keys which will be stored in the Windows wallet securely under fingerprint?" | tkinter window; API keys sealed under the Hello key in Credential Manager; no `.env` | D011 |
+| — | 2026-12-14 | (Labelled Q10, about blocks, Q11) "Yes, propose merging, but if unmerged manually don't touch it, so you have to record decisions, when and how; manual will take precedence" | Boundary decisions with provenance | D010 |
+| — | 2026-12-14 | "Corrections are stored in the archive itself, yes, and it should not change original exported messages; it will be a metadata layer over" | Raw append-only, derived rebuildable, overlay in its own file | D009 |
+| Q13 | 2026-12-14 | Chats where the other side turned on content protection (`has_protected_content`, "can't be saved locally"): skip their media and keep text only, or skip them entirely? | Postponed: the user's chats are unprotected. Until decided, protected messages are skipped and reported | — |
+| Q12 | 2026-12-14 | In `clean` chats: delete only for yourself, or for everyone where Telegram allows (in a private chat that removes them from the other person's Telegram too)? | "Only my messages": `clean` touches only messages the user sent; for-me-only vs for-everyone still default for-me-only | REQUIREMENTS §Per-chat policy |
+| — | 2026-12-14 | Q8 again: "let's start with web with search"; Q9: "export everything possible and then remove from Telegram; for some chats clean up, for others preserve the original and just have an archive"; Q10: "everything possible" | Viewer with search first; per-chat policy `archive`/`clean`; every page layer | REQUIREMENTS §Per-chat policy, §Store everything; PLAN |
+| — | 2026-12-14 | "Later we will summarize and search using vector" | Per-block text documents prepared; model and store undecided | REQUIREMENTS §Later, PLAN phase 9 |
+| — | 2026-12-14 | Answer to Q10 (and Q9 b): "pages vanish over time, that's exactly the reason"; "I want to store everything possible locally" | Archive every layer: IV, raw HTML, headless-Edge snapshot, text | REQUIREMENTS §Store everything |
+| — | 2026-12-14 | "Note that there are two previews: a short one and detailed" | Read as the preview card plus Instant View; both archived | REQUIREMENTS §Two previews |
+| — | 2026-12-14 | Answer to Q8 and Q11: "yes, looks good with A and B, we can start with A" | Read as: blocks as proposed with manual merge/split (Q11); viewer and static export, viewer first (Q8). Gap for blocks not given: default 5 minutes, configurable | REQUIREMENTS §Blocks, ARCHITECTURE |
+| Q11 | 2026-12-14 | How are blocks usually made: several messages forwarded at once, a forward followed by your comment, or several messages typed in a row? What gap still counts as one block? Manual merge/split in the viewer wanted? | "Yes" (see the row above) | REQUIREMENTS §Blocks |
+| — | 2026-12-14 | "Sometimes I put several messages which are effectively a single block of discussion; they should be exported together" | Requirement added | REQUIREMENTS §Blocks |
+| Q10 | 2026-12-14 | Also save the linked pages (Instant View or the page itself)? Fetching tells those sites what is archived | "Everything possible" | REQUIREMENTS §Store everything |
+| Q9 | 2026-12-14 | "What to do with exported messages": clean up Telegram after archiving, or uses of the archive? | Both: per-chat policy (see the row above) | REQUIREMENTS §Per-chat policy |
+| Q8 | 2026-12-14 | Reading the archive: local web viewer, static HTML, Obsidian/Markdown, or a mix? Proposed: one HTML renderer, viewer plus static export | Viewer and static export; viewer first | ARCHITECTURE |
+| Q7 | 2026-12-14 | Earlier "we have winsdk locally": the Windows SDK (installed: 10.0.22621, 10.0.26100), or the Python `winsdk` package (not installed)? | "Windows SDK and Visual Studio, Python should be available too" | D008 |
+| Q6 | 2026-12-14 | Archive encryption: app-level AES-GCM through Windows CNG, EFS on the folders, or BitLocker only? | "Key should be protected, archive do not. It's not that secure" | D007 |
+| Q5 | 2026-12-14 | Master key wrapped by Windows Hello (fingerprint at every start) plus a one-time recovery code; spike route A (ncrypt via ctypes) first? | Hello for TDLib's key only; no recovery code (follows from Q6) | D007 |
+| — | 2026-12-14 | "Without it, a new PC, a Hello reset or a cleared TPM loses the archive for good. Explain" | The Hello key never leaves the TPM; only the recovery code could unwrap the master key elsewhere | led to Q6's answer |
+| — | 2026-12-14 | "Let's think how to store the key securely, ideally a fingerprint from the Windows wallet" | Proposal written | [KEY-STORAGE](../20-technical/20-KEY-STORAGE.md) |
+| Q4 | 2026-12-14 | Approve the dependency set now or wait until 2026-12-16? | "Approve all": approved now, before the two-week rule allowed | ALLOWLIST, D004 |
+| Q3 | 2026-12-14 | Output format? Download preview media? | "Everything and especially rich preview" | D005 |
+| Q2 | 2026-12-14 | One-off export or ongoing sync? | Ongoing | REQUIREMENTS, D005 |
+| Q1 | 2026-12-14 | Sources? | All; primary is Saved Messages ("favourites"), used as an archive | REQUIREMENTS |
+| — | 2026-12-14 | "Does Telegram have a concept of message version?" | No; see research §Edits and versions | ARCHITECTURE §Flow step 6 |
+| — | 2026-12-14 | "Initialize the repo" and "initialize Claude setup" | `git init`, `.gitignore`, this `.claude/` | — |
+| — | 2026-12-14 | Python or another language? | Python + TDLib | D002, D003 |

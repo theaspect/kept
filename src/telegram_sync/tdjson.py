@@ -1,0 +1,105 @@
+"""TDLib's JSON interface through ctypes (D003).
+
+tdjson.dll exports four functions: td_create_client_id, td_send, td_receive, td_execute. Requests and responses are
+JSON objects tagged with "@type"; a response carries back its request's "@extra". Everything else that arrives is an
+update. This client is single-threaded: `request` waits for its answer and queues the updates it meets on the way.
+"""
+
+import ctypes
+import json
+import os
+from collections import deque
+from typing import Any
+
+from . import config
+
+_dll = None
+
+
+def _load() -> ctypes.CDLL:
+    global _dll
+    if _dll is not None:
+        return _dll
+    dll_path = config.BIN_DIR / "tdjson.dll"
+    if not dll_path.exists():
+        raise FileNotFoundError(f"{dll_path} missing: run scripts\\build-tdlib.cmd")
+    os.add_dll_directory(str(config.BIN_DIR))  # libcrypto, libssl, zlib1 sit beside it
+    dll = ctypes.CDLL(str(dll_path))
+    dll.td_create_client_id.restype = ctypes.c_int
+    dll.td_create_client_id.argtypes = []
+    dll.td_send.restype = None
+    dll.td_send.argtypes = [ctypes.c_int, ctypes.c_char_p]
+    dll.td_receive.restype = ctypes.c_char_p
+    dll.td_receive.argtypes = [ctypes.c_double]
+    dll.td_execute.restype = ctypes.c_char_p
+    dll.td_execute.argtypes = [ctypes.c_char_p]
+    _dll = dll
+    return dll
+
+
+class TdError(Exception):
+    def __init__(self, code: int, message: str):
+        super().__init__(f"TDLib error {code}: {message}")
+        self.code = code
+        self.message = message
+
+
+def execute(request: dict[str, Any]) -> dict[str, Any] | None:
+    """Run a synchronous TDLib request (only those marked "Can be called synchronously")."""
+    result = _load().td_execute(json.dumps(request).encode("utf-8"))
+    return json.loads(result) if result else None
+
+
+def configure_logging(path: str, verbosity: int = 1) -> None:
+    """Send TDLib's own log to a file. Verbosity 1 = errors only, which keeps message content out of it."""
+    execute({"@type": "setLogVerbosityLevel", "new_verbosity_level": verbosity})
+    execute({"@type": "setLogStream",
+             "log_stream": {"@type": "logStreamFile", "path": path, "max_file_size": 10 << 20, "redirect_stderr": False}})
+
+
+class TdClient:
+    def __init__(self) -> None:
+        self._dll = _load()
+        self.client_id = self._dll.td_create_client_id()
+        self._next_extra = 0
+        self._backlog: deque[dict[str, Any]] = deque()
+
+    def send(self, request: dict[str, Any]) -> str:
+        self._next_extra += 1
+        extra = f"r{self._next_extra}"
+        payload = dict(request, **{"@extra": extra})
+        self._dll.td_send(self.client_id, json.dumps(payload).encode("utf-8"))
+        return extra
+
+    def _receive_raw(self, timeout: float) -> dict[str, Any] | None:
+        # td_receive serves every client of the process; this program has one, but filter anyway.
+        while True:
+            raw = self._dll.td_receive(timeout)
+            if not raw:
+                return None
+            event = json.loads(raw)
+            if event.get("@client_id", self.client_id) == self.client_id:
+                return event
+
+    def receive(self, timeout: float = 1.0) -> dict[str, Any] | None:
+        """Next update (queued ones first), or None after `timeout` seconds."""
+        if self._backlog:
+            return self._backlog.popleft()
+        return self._receive_raw(timeout)
+
+    def request(self, request: dict[str, Any], timeout: float = 120.0) -> dict[str, Any]:
+        """Send and wait for the answer; raise TdError on an "error" answer."""
+        extra = self.send(request)
+        waited = 0.0
+        while waited < timeout:
+            event = self._receive_raw(1.0)
+            if event is None:
+                waited += 1.0
+                continue
+            if event.get("@extra") != extra:
+                self._backlog.append(event)
+                continue
+            if event.get("@type") == "error":
+                raise TdError(event.get("code", 0), event.get("message", ""))
+            return event
+        raise TimeoutError(f"no answer to {request.get('@type')} within {timeout:.0f} s")

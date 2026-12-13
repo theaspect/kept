@@ -1,0 +1,104 @@
+# Decisions
+
+Newest on top. Each says what was decided and why, naming the rejected alternative.
+
+## D011 API keys entered in a window, sealed under the Hello key in Credential Manager; no `.env` (2026-12-14)
+
+`setup_ui.py` (tkinter) asks for `api_id` and `api_hash`. One Credential Manager record, `telegram-sync/vault/v1`,
+holds the salt, the check value and the API keys sealed with a key derived from the same Hello signature as TDLib's
+database key (`secretbox.py`: HKDF keystream plus HMAC-SHA256, fresh nonce per seal). One fingerprint per start
+unlocks both.
+*Why:* the user asked for the keys "stored in the Windows wallet securely under fingerprint". Credential Manager
+alone (DPAPI) would let any program of the user read them silently; sealing under the Hello key keeps the
+fingerprint in the loop. The standard library has no AES, hence the HKDF/HMAC construction. Rejected: `.env`
+(plain text on disk), the salt in a file beside TDLib's database (two places to lose).
+
+## D010 Blocks are decided per boundary; rules propose, manual decisions win forever (2026-12-14)
+
+A block is a run of consecutive messages in one chat. Between every two neighbouring messages there is a
+**boundary**, either *joined* (same block) or *separate*.
+- **Rules propose:** each rule run writes, per boundary, its verdict with the rule name and version, the signals
+  that fired (same album, same `date`, same source, reply, gap in seconds) and a confidence. Rule verdicts are
+  derived data, applied automatically but marked as proposals in the viewer so they can be reviewed.
+- **Manual decisions are recorded in the overlay, append-only:** boundary `(chat_id, message_before, message_after)`,
+  the decision (join or separate), **when** (UTC time), **how** (viewer, command line, accepting a proposal) and
+  the verdict it overrode. The newest manual decision on a boundary is in force.
+- **Precedence:** a boundary with a manual decision is never changed by a rule, whatever rules or versions come
+  later. A manual *separate* is a permanent "cannot join": the user's "if unmerged manually, don't touch it".
+- **Effective blocks** = the rules' verdicts, with every manual decision applied on top.
+
+*Why:* the user: "propose merging, but if unmerged manually don't touch it, so you have to record decisions, when and
+how; manual will take precedence" (2026-12-14). Rejected: storing block membership lists (a new message or a rule
+change would have to rewrite them, and a manual split could be silently undone).
+*Limit:* a block cannot skip over a message in between. The user expects interlinked messages ("I will definitely
+have them, but for now let's see", 2026-12-14): add a manual "link" decision when real cases show the shape.
+
+## D009 Three layers: raw exports never change; corrections are a metadata layer over them (2026-12-14)
+
+| Layer | Holds | Rule | File |
+| --- | --- | --- | --- |
+| **Raw** | every captured version of every message (full TDLib JSON), media, previews, Instant View, page snapshots | **Append-only.** A change in Telegram adds a version; nothing is updated or deleted, deletions included (recorded as an event) | `output/archive.sqlite` + media folders |
+| **Derived** | rule-made blocks, extracted text, FTS index, later summaries and embeddings | Rebuildable from raw at any time; may be dropped and recomputed | `output/archive.sqlite` (own tables) |
+| **Overlay** | the user's corrections: block merges and splits, chat policies, later notes and labels | Refers to raw messages by `(chat_id, message_id)`; never written by sync; wins over derived | `output/overlay.sqlite`, attached for queries |
+
+*Why:* the user: "it should not change original exported messages; it will be a metadata layer over" (2026-12-14).
+The overlay in its own file keeps the one irreplaceable human work apart: the raw and derived layers can be rebuilt
+or re-synced without touching it, and it can be backed up on its own. Rejected: corrections as flags on message rows
+(a re-sync or rebuild could overwrite them).
+
+## D008 Windows Hello through a C++/WinRT DLL; the TDLib key is derived from its signature (2026-12-14)
+
+`hello_key.dll` (C++/WinRT, Windows SDK) signs a salted challenge with a Hello key credential; HKDF-SHA256 over the
+signature gives TDLib's database key. Only the salt and a check value are stored.
+*Why:* the user has the Windows SDK and Visual Studio (Q7), whose C++/WinRT projection makes the documented
+`KeyCredentialManager` API short and safe; raw COM from `ctypes` would be fragile, and the `winsdk` Python package a
+new dependency. Deriving rather than wrapping needs no cipher, and the standard library has no AES.
+
+## D007 Windows Hello protects only TDLib's database key; the archive stays unencrypted (2026-12-14)
+
+The TDLib `database_encryption_key` is wrapped by a Windows Hello (TPM) key: fingerprint at every start, no
+recovery code; losing the Hello key means a fresh Telegram login. The archive in `output/` is plain SQLite and files.
+*Why:* the auth key is what gives access to the account; the archive is not sensitive enough to the user (Q6), and
+encrypting it would make it unreadable after a lost Hello key unless a recovery code were kept. Rejected: a master key
+for both, with a recovery code; EFS or app-level AES for the archive.
+
+## D006 Fetch `vcpkg.exe` with curl and check its signature before running it (2026-12-14)
+
+`vcpkg-tool` release `2026-11-30`, SHA-256 `7c4019759e715731e068fe689b91e3c95c0dd2d3e64da80300c0e90cc3ca565b`,
+Authenticode valid (Microsoft Corporation, Microsoft Code Signing PCA 2024). Telemetry off (`vcpkg.disable-metrics`).
+*Why:* `bootstrap-vcpkg.bat` runs the exe right after downloading it, and vcpkg pins no Windows hash. Visual Studio's
+bundled `vcpkg.exe` was rejected: it has no classic mode ("This vcpkg distribution does not have a classic mode
+instance").
+
+## D005 Archive in SQLite plus media files, with our own message versions (2026-12-14)
+
+One SQLite database (standard library `sqlite3`) holds chats, messages and every version of a message (its
+`edit_date`, a content hash, the full TDLib JSON, and the extracted link preview); media files sit beside it, named by
+TDLib's remote file id. *Why:* an ongoing sync needs updates in place and version rows (Q2, Q3); JSON or Markdown
+files would need rewriting on every edit. Markdown or HTML views can be generated from the database later.
+
+## D004 Build TDLib from source with Visual Studio's toolchain and a pinned vcpkg (2026-12-14)
+
+MSVC 14.44, CMake 3.31.6 and Ninja from the installed Visual Studio 2022; OpenSSL, zlib and gperf from a vcpkg clone
+pinned to commit `d7174ea7` (OpenSSL 3.5 LTS, zlib 1.4).
+*Why:* TDLib publishes no Windows binaries; a prebuilt `tdjson.dll` from a third party is unauditable code with the
+account's keys in reach. vcpkg's newest tag `2026.10.16` was rejected: it pins EOL OpenSSL 3.6.5 and zlib 1.3.2 with
+CVE-2026-85091.
+
+## D003 Call TDLib's JSON interface through `ctypes`, no wrapper package (2026-12-14)
+
+*Why:* four C functions are the whole interface, and TDLib ships a Python example of it. The community wrappers
+(Pytdbot, aiotdlib, python-telegram) are small projects that would add a trust risk larger than TDLib's own.
+
+## D002 TDLib rather than Telethon (2026-12-14)
+
+*Why:* TDLib is Telegram's own library, under the `tdlib` organization. Telethon (MIT, 12k stars, active) has a single
+maintainer, moved from GitHub to Codeberg in 2026, and calls v1 "for the most part in maintenance mode". The cost is
+a one-time C++ build. Pyrogram was out: archived in 2024.
+
+## D001 Read as a user account over MTProto (2026-12-14)
+
+*Why:* the alternatives lose the preview. The Bot API's `Message` carries only `link_preview_options`, not the
+preview's content, and a bot cannot read history. Telegram Desktop's export drops previews in its source
+(`export_data_types.cpp`: `MTPDmessageMediaWebPage` → `// Ignore web pages.`). Scraping `t.me/s/<channel>` works
+without login but only for public channels, and its HTML can change; it stays a possible fallback.

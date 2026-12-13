@@ -1,0 +1,49 @@
+# Telegram API facts
+
+Checked facts carry their source and date. Anything from memory is marked *unverified*.
+
+## Routes to messages with link previews (checked 2026-12-14)
+
+| Route | Preview data | Scope |
+| --- | --- | --- |
+| MTProto user client (TDLib, Telethon, GramJS, gotd…) | All: MTProto `webPage` (core.telegram.org/constructor/webPage), TDLib `linkPreview` | Every chat the account is in, full history |
+| `t.me/s/<channel>` HTML | Site name, title, description, image | Public channels; pages back with `?before=<id>` |
+| Bot API (10.5, 2026-11-22) | None: `Message.link_preview_options` only | Messages sent to the bot after it joined |
+| Telegram Desktop export | None: `export_data_types.cpp` ignores `MTPDmessageMediaWebPage` | Only the URL survives, in `text_entities` |
+
+## Link previews in TDLib (td_api.tl at tag v1.8.71)
+
+- `messageText text:formattedText link_preview:linkPreview link_preview_options:linkPreviewOptions`.
+- `linkPreview url display_url site_name title description:formattedText author type:LinkPreviewType
+  has_large_media show_large_media show_media_above_description skip_confirmation show_above_text
+  instant_view_version`.
+- 41 `LinkPreviewType` constructors, for example `linkPreviewTypeArticle photo`, `linkPreviewTypeVideo video cover
+  start_timestamp`, `linkPreviewTypeMessage`, `linkPreviewTypeStory`, `linkPreviewTypeUnsupported`.
+- `getLinkPreview(text, options)` builds a preview for a URL; `getWebPageInstantView(url, only_local)` returns the
+  Instant View page.
+- MTProto equivalent: `webPagePending` means the server has not built the preview yet; TDLib presumably delivers it
+  later as `updateMessageContent` (*unverified*).
+
+## Text entity offsets are UTF-16 (checked 2026-12-14 with the built tdjson.dll)
+
+`getTextEntities("see https://example.com 🙂 @durov")` returned the mention at offset **27**, length 6. In Python
+code points it starts at 26: the emoji is one code point but two UTF-16 units. Convert offsets through
+`text.encode("utf-16-le")` (2 bytes per unit) before slicing.
+
+## Edits and versions (checked 2026-12-14 against td_api.tl v1.8.71)
+
+**Telegram has no message versions.** The server keeps only the current content of each message.
+- `message.edit_date`: the time of the **last** edit (0 if never edited). No counter, no earlier versions.
+- Live updates while connected: `updateMessageContent` (new content) and `updateMessageEdited` (new `edit_date`,
+  `reply_markup`); deletions: `updateDeleteMessages`.
+- **The only edit history:** `getChatEventLog`, "service actions … in the last 48 hours. Available only in
+  supergroups and channels" (td_api.tl), with `chatEventMessageEdited old_message new_message`. It needs
+  administrator rights (*unverified* for TDLib; true for MTProto `channels.getAdminLog`).
+- Some changes leave `edit_date` alone: view counts, reactions, forwards (`interaction_info`), and a preview filled in
+  after sending.
+- MTProto's `pts`/`qts`/`seq` are sequence numbers for the update stream (to fetch missed updates with
+  `getDifference`), not per-message versions. TDLib handles them internally.
+
+**Consequence for a sync:** keep our own version history. Store each message with its `edit_date` and a hash of its
+content; when either changes on re-read or update, store the new state as a new version. Edits made while the tool
+was off are caught only by re-reading.
