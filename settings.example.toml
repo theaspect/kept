@@ -25,6 +25,8 @@ web_min_delay_seconds = 3.0
 [logging]
 # logs/telegram-sync.log: every request, answer, update type, state change and error. Secrets are always masked.
 level = "DEBUG"
+# The terminal: progress and events. "DEBUG" also shows every request.
+console_level = "INFO"
 # true: also log full TDLib payloads, which include message content (still with secrets masked).
 payloads = false
 # logs/tdlib.log, TDLib's own log: 1 errors, 2 warnings, 3 info, 4+ debug (very large).

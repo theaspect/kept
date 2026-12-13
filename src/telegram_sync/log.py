@@ -20,16 +20,35 @@ SECRET_FIELDS = {"api_hash", "database_encryption_key", "new_encryption_key", "p
 logger = logging.getLogger("telegram_sync")
 
 
-def setup(level: str = "DEBUG") -> None:
+def _level(name: str) -> int:
+    return getattr(logging, name.upper(), logging.INFO)
+
+
+def setup(level: str = "DEBUG", console_level: str = "INFO") -> None:
+    """File log with everything at `level`; terminal (stderr) with progress and events at `console_level`."""
     if logger.handlers:
         return
     LOG_DIR.mkdir(parents=True, exist_ok=True)
-    handler = logging.handlers.RotatingFileHandler(LOG_FILE, maxBytes=20 << 20, backupCount=5, encoding="utf-8")
-    handler.setFormatter(logging.Formatter("%(asctime)s.%(msecs)03d %(levelname)-7s %(name)s: %(message)s",
-                                           "%Y-%m-%d %H:%M:%S"))
-    logger.addHandler(handler)
-    logger.setLevel(getattr(logging, level.upper(), logging.DEBUG))
+    file_handler = logging.handlers.RotatingFileHandler(LOG_FILE, maxBytes=20 << 20, backupCount=5, encoding="utf-8")
+    file_handler.setFormatter(logging.Formatter("%(asctime)s.%(msecs)03d %(levelname)-7s %(name)s: %(message)s",
+                                                "%Y-%m-%d %H:%M:%S"))
+    file_handler.setLevel(_level(level))
+    console = logging.StreamHandler()  # stderr: keeps stdout for command output
+    console.setFormatter(_ConsoleFormatter())
+    console.setLevel(_level(console_level))
+    logger.addHandler(file_handler)
+    logger.addHandler(console)
+    logger.setLevel(min(_level(level), _level(console_level)))
     logger.propagate = False
+
+
+class _ConsoleFormatter(logging.Formatter):
+    """Short lines for the terminal: time, and the level only when it is a warning or worse."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        stamp = self.formatTime(record, "%H:%M:%S")
+        level = f" {record.levelname}:" if record.levelno >= logging.WARNING else ""
+        return f"{stamp}{level} {record.getMessage()}"
 
 
 def redact(value: Any) -> Any:
