@@ -349,11 +349,12 @@ td .snippet { font-size:12px; color:var(--text); max-width:260px; overflow-wrap:
 .msg-head { display:flex; gap:10px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-bottom:4px; }
 /* Each message's header stays under the chat title while the message scrolls by, like GitHub's file headers;
    it takes the card's own colour (tints included) so the text below slides under it. */
-.msg-head { position:sticky; top:calc(var(--header-height, 56px) + var(--chat-head-height, 0px)); z-index:1;
-            background:color-mix(in srgb, var(--card-bg) 88%, var(--head-tint)); margin:-10px -12px 6px;
-            padding:5px 12px; border-radius:12px 12px 0 0; }
-.album .msg-head { margin:-8px 0 6px; padding:4px 8px; border-radius:6px; }
-.block > .msg .msg-head { border-radius:0; } .block > .msg:nth-child(2) .msg-head { border-radius:12px 12px 0 0; }
+.msg-top { position:sticky; top:calc(var(--header-height, 56px) + var(--chat-head-height, 0px)); z-index:1;
+           background:color-mix(in srgb, var(--card-bg) 88%, var(--head-tint)); margin:-10px -12px 6px;
+           padding:5px 12px; border-radius:12px 12px 0 0; }
+.msg-top > :last-child { margin-bottom:0; }
+.album .msg-top { margin:-8px 0 6px; padding:4px 8px; border-radius:6px; }
+.block > .msg .msg-top { border-radius:0; } .block > .msg:nth-child(2) .msg-top { border-radius:12px 12px 0 0; }
 .msg-head a { color:var(--muted); }
 .msg-no { font-variant-numeric:tabular-nums; opacity:.8; }
 .badge { padding:0 6px; border-radius:6px; background:var(--line); }
@@ -1068,9 +1069,10 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
             f'them, out of a block to detach; Shift+click selects a range, Ctrl+click one more"></span>'
             f'<button type="button" class="part-cut" data-id="{message_id}" title="cut this message out of the block">'
             f'✂</button>') if handle else ""
-    return (f'<div class="{classes}" id="m{message_id}" data-day="{day}"{tip}{at}>{grip}<div class="msg-head">{"".join(head)}</div>'
-            f'{deletion_note(*gone) if gone else ""}'
-            f'{render.forward_header(message, a.chat_title, a.user_name, a.origin_avatar, a.original)}{body}{notes}{render.stats_line(*state) if state else ''}</div>')
+    top = (f'<div class="msg-head">{"".join(head)}</div>{deletion_note(*gone) if gone else ""}'
+           f'{render.forward_header(message, a.chat_title, a.user_name, a.origin_avatar, a.original)}')
+    return (f'<div class="{classes}" id="m{message_id}" data-day="{day}"{tip}{at}>{grip}<div class="msg-top">{top}</div>'
+            f'{body}{notes}{render.stats_line(*state) if state else ""}</div>')
 
 
 def block_box(kind: str, inner: str, member_ids: list[int], first: int, last: int) -> str:
