@@ -1,0 +1,87 @@
+"""Pacing (D016): our request rate to Telegram, Telegram's own "retry after N", and per-site delays on the web.
+
+Clock and sleep are injectable so the logic is tested without waiting.
+"""
+
+import logging
+import random
+import re
+import time
+from collections.abc import Callable
+from typing import Any
+from urllib.parse import urlsplit
+
+from .settings import ThrottleSettings
+from .tdjson import TdClient, TdError
+
+log = logging.getLogger("telegram_sync.throttle")
+_RETRY_AFTER = re.compile(r"retry after (\d+)", re.IGNORECASE)
+
+
+class FloodWaitTooLong(Exception):
+    """Telegram asked to wait longer than max_flood_wait_seconds: the run stops instead of hanging."""
+
+    def __init__(self, seconds: int, request_type: str):
+        super().__init__(f"Telegram asks to wait {seconds} s before more {request_type} requests; stopping. "
+                         f"Try again later, or raise max_flood_wait_seconds in settings.toml.")
+        self.seconds = seconds
+
+
+def retry_after(error: TdError) -> int | None:
+    """Seconds Telegram asks to wait, if this is a flood-wait error (429 "Too Many Requests: retry after N")."""
+    if error.code != 429:
+        return None
+    match = _RETRY_AFTER.search(error.message)
+    return int(match.group(1)) if match else 30
+
+
+class Throttle:
+    def __init__(self, rules: ThrottleSettings, clock: Callable[[], float] = time.monotonic,
+                 sleep: Callable[[float], None] = time.sleep):
+        self.rules = rules
+        self.clock = clock
+        self.sleep = sleep
+        self._next_telegram = 0.0
+        self._next_by_host: dict[str, float] = {}
+        self.total_waited = 0.0
+
+    def _wait_until(self, moment: float, why: str) -> None:
+        delay = moment - self.clock()
+        if delay > 0:
+            log.debug("throttle: waiting %.2f s (%s)", delay, why)
+            self.sleep(delay)
+            self.total_waited += delay
+
+    def before_telegram(self) -> None:
+        """Call before each of our own Telegram requests."""
+        self._wait_until(self._next_telegram, "telegram rate")
+        self._next_telegram = self.clock() + 1.0 / self.rules.telegram_requests_per_second
+
+    def after_history_page(self) -> None:
+        if self.rules.pause_between_batches_seconds > 0:
+            self._wait_until(self.clock() + self.rules.pause_between_batches_seconds, "between history pages")
+
+    def before_web(self, url: str) -> None:
+        """Call before each request to an outside site; spaces requests to the same host."""
+        host = urlsplit(url).hostname or url
+        self._wait_until(self._next_by_host.get(host, 0.0), f"web delay for {host}")
+        self._next_by_host[host] = self.clock() + self.rules.web_min_delay_seconds
+
+    def request(self, td: TdClient, request: dict[str, Any], attempts: int = 5) -> dict[str, Any]:
+        """td.request with our pacing, honouring Telegram's flood waits up to max_flood_wait_seconds."""
+        for attempt in range(1, attempts + 1):
+            self.before_telegram()
+            try:
+                return td.request(request)
+            except TdError as e:
+                seconds = retry_after(e)
+                if seconds is None or attempt == attempts:
+                    raise
+                if seconds > self.rules.max_flood_wait_seconds:
+                    log.error("flood wait %d s on %s exceeds the limit; stopping", seconds, request.get("@type"))
+                    raise FloodWaitTooLong(seconds, request.get("@type", "")) from e
+                pause = seconds + random.uniform(0.5, 2.0)  # a little jitter on top of what Telegram asked
+                log.warning("flood wait: Telegram asks %d s before more %s; waiting %.1f s (attempt %d)",
+                            seconds, request.get("@type"), pause, attempt)
+                self._wait_until(self.clock() + pause, "telegram flood wait")
+        raise AssertionError("unreachable")

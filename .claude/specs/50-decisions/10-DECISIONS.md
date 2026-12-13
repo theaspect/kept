@@ -2,6 +2,15 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D016 Throttling: our rate, Telegram's flood waits with a ceiling, per-site web delays (2026-12-14)
+
+`[throttle]` in settings: 2 requests/s of our own to Telegram, history pages of 50 with 1 s between them, 2
+parallel downloads, 3 s between requests to the same outside site. Telegram's `429 Too Many Requests: retry after
+N` is honoured with a little jitter and retried, **unless N exceeds `max_flood_wait_seconds` (600)**: then the run
+stops cleanly with a message instead of hanging for hours. Every wait is logged.
+*Why:* the user asked for a throttling setting before the first real sync; Telegram limits and may flag accounts that
+read history too fast (CLAUDE.md §Account safety). Defaults are conservative guesses, to be tuned from the log.
+
 ## D015 Message versions: a version per distinct content; state and deletions kept apart (2026-12-14)
 
 Tables (migration 4): `messages` (identity: chat, id, sent date, sender, album), `message_versions` (append-only:

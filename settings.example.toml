@@ -8,6 +8,20 @@ inline_max_bytes = 262144
 always_external_extensions = [".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".3gp", ".mpg", ".mpeg", ".wmv", ".flv"]
 always_external_mime_prefixes = ["video/"]
 
+[throttle]
+# Our own requests to Telegram per second (history pages, message re-checks, downloads started).
+telegram_requests_per_second = 2.0
+# Messages per history page (Telegram's maximum is 100), and an extra pause after each page.
+history_batch_size = 50
+pause_between_batches_seconds = 1.0
+# Telegram may answer "Too Many Requests: retry after N". Wait if N is at most this many seconds; otherwise stop the
+# run cleanly and report, so a long ban is never sat through blindly.
+max_flood_wait_seconds = 600
+# Media files downloading at the same time.
+parallel_downloads = 2
+# Seconds between two requests to the same outside site (FxTwitter, page snapshots).
+web_min_delay_seconds = 3.0
+
 [logging]
 # logs/telegram-sync.log: every request, answer, update type, state change and error. Secrets are always masked.
 level = "DEBUG"

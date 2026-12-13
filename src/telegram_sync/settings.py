@@ -28,17 +28,28 @@ class LoggingSettings:
 
 
 @dataclass(frozen=True)
+class ThrottleSettings:
+    telegram_requests_per_second: float = 2.0   # our own requests (history pages, getMessage, downloads started)
+    history_batch_size: int = 50                # messages per getChatHistory page (Telegram's maximum is 100)
+    pause_between_batches_seconds: float = 1.0  # extra pause after each history page
+    max_flood_wait_seconds: int = 600           # Telegram says "retry after N": wait if N <= this, else stop and report
+    parallel_downloads: int = 2                 # media files downloading at the same time
+    web_min_delay_seconds: float = 3.0          # between two requests to the same outside site (FxTwitter, pages)
+
+
+@dataclass(frozen=True)
 class Settings:
     media: MediaSettings = field(default_factory=MediaSettings)
     logging: LoggingSettings = field(default_factory=LoggingSettings)
+    throttle: ThrottleSettings = field(default_factory=ThrottleSettings)
 
 
 def load() -> Settings:
     if not SETTINGS_FILE.exists():
         return Settings()
     data = tomllib.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
-    media, logs = data.get("media", {}), data.get("logging", {})
-    defaults, log_defaults = MediaSettings(), LoggingSettings()
+    media, logs, throttle = data.get("media", {}), data.get("logging", {}), data.get("throttle", {})
+    defaults, log_defaults, throttle_defaults = MediaSettings(), LoggingSettings(), ThrottleSettings()
     return Settings(
         media=MediaSettings(
             inline_max_bytes=int(media.get("inline_max_bytes", defaults.inline_max_bytes)),
@@ -52,4 +63,7 @@ def load() -> Settings:
             payloads=bool(logs.get("payloads", log_defaults.payloads)),
             tdlib_verbosity=int(logs.get("tdlib_verbosity", log_defaults.tdlib_verbosity)),
         ),
+        throttle=ThrottleSettings(**{
+            name: type(getattr(throttle_defaults, name))(throttle.get(name, getattr(throttle_defaults, name)))
+            for name in ThrottleSettings.__dataclass_fields__}),
     )
