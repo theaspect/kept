@@ -164,8 +164,33 @@ def _mb(n: float) -> str:
     return f"{n / 1e6:.1f}"
 
 
+TRANSIENT_RETRIES = 3      # "download has failed or was canceled": tries before counting a file as failed
+TRANSIENT_PAUSE = 2.0      # seconds between those tries
+
+
+def _transient(e: TdError) -> bool:
+    """TDLib's catch-all for a download that broke locally, e.g. Windows denying the rename of its temp file while
+    an antivirus scans it ("Can't rename ... Access denied" in tdlib.log): usually fine a moment later."""
+    return e.code == 400 and "failed or was canceled" in e.message
+
+
 def download_file(td: TdClient, file_id: int, throttle: Throttle, settings: Settings, size: int = 0,
                   what: str = "") -> dict:
+    """download_file_once, retried TRANSIENT_RETRIES times on a transient local failure."""
+    for attempt in range(1, TRANSIENT_RETRIES + 1):
+        try:
+            return download_file_once(td, file_id, throttle, settings, size, what)
+        except TdError as e:
+            if not _transient(e) or attempt == TRANSIENT_RETRIES:
+                raise
+            log.info("%s: download broke locally (%s); trying again in %.0f s (%d/%d)", what or "file", e.message,
+                     TRANSIENT_PAUSE, attempt, TRANSIENT_RETRIES - 1)
+            throttle._wait_until(throttle.clock() + TRANSIENT_PAUSE, "transient download failure")
+    raise AssertionError("unreachable")
+
+
+def download_file_once(td: TdClient, file_id: int, throttle: Throttle, settings: Settings, size: int = 0,
+                       what: str = "") -> dict:
     """Download one file in parts (download_chunk_bytes under the speed cap, UNCAPPED_CHUNK without it), pausing
     between parts to hold the cap. TDLib keeps the parts; the last call reports the file complete. A file of
     BIG_FILE or more reports its progress every PROGRESS_EVERY seconds."""

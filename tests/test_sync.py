@@ -47,6 +47,7 @@ class FakeTelegram:
         self.user_calls: list[int] = []
         self.stale: set[int] = set()        # file ids from an earlier TDLib session
         self.aliases: dict[int, str] = {}   # file id -> the other file it names now (a reused id)
+        self.flaky: dict[int, int] = {}     # file id -> how many more times its download "fails or is canceled"
         self.originals: set[tuple[int, int]] = set()  # (chat id, message id) of originals that still exist
         self.message_checks = 0
         self.users = {CHAT: {"@type": "user", "id": CHAT, "first_name": "Me", "last_name": ""},
@@ -78,6 +79,9 @@ class FakeTelegram:
                 raise TdError(400, "File not found")
             if file_id == 0:
                 raise TdError(400, "Invalid file identifier")  # what TDLib says to id 0
+            if self.flaky.get(file_id, 0) > 0:
+                self.flaky[file_id] -= 1
+                raise TdError(400, "File download has failed or was canceled")
             size = self.sizes.get(file_id, 3)
             if limit and offset + limit < size:  # a part: TDLib reports the ready prefix from `offset`
                 return {"@type": "file", "id": file_id, "size": size,
@@ -314,6 +318,15 @@ class SyncTest(unittest.TestCase):
         result = self.run_sync()
         self.assertEqual(result.files_stored, 1)          # repaired: queued and downloaded again
         self.assertEqual(self.db.execute("SELECT tdlib_file_id FROM message_files").fetchone()[0], 7000)
+
+    def test_transient_local_failure_is_retried_in_the_same_run(self):
+        self.td.flaky = {7: 2}                              # fails twice (antivirus holding the temp file), then works
+        result = self.run_sync()
+        self.assertEqual((result.files_stored, result.files_failed), (1, 0))
+
+    def test_persistent_local_failure_still_counts_as_failed(self):
+        self.td.flaky = {7: 99, 7000: 99}
+        self.assertEqual(self.run_sync().files_failed, 1)
 
     def test_failed_download_is_retried_on_the_next_run(self):
         self.td.fail_downloads = {7}
