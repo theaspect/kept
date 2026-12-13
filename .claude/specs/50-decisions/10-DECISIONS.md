@@ -2,6 +2,11 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D026 Apache License 2.0 (2026-12-14)
+
+`LICENSE` holds the Apache-2.0 text (from apache.org, SHA-256 cfc7749b…); README and pyproject name it.
+*Why:* Q21 "ok": an explicit patent grant, no trademark rights (fits the API terms on the Telegram name), the same license as OpenSSL. Rejected: MIT (no patent grant), GPL-3.0 (forks must stay open: not wanted). Binaries must carry the TDLib, OpenSSL and zlib license texts (TODO: build action).
+
 ## D025 Smart search: words and filters in one query, across every chat (2026-12-14)
 
 `cats has:video site:twitter -is:deleted from:"News" in:"Saved Messages" after:2026-01-01`: words go to FTS5 (the last one a prefix), filters are the sidebar's tags (`has:`, `site:`, `is:`), forward origins by name or id (`from:`), chats (`in:`) and days (`after:`, `before:`); `-` excludes; everything must match. Unknown `key:value` is a word (URLs keep working). Without words, results are the newest 200. The chat sidebar stays one tag at a time and shows its term in the search box.

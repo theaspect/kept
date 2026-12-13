@@ -145,6 +145,11 @@ python -m unittest discover -s tests     # from the repository root; no Telegram
 - Specs, decisions and plan: [.claude/specs/](.claude/specs/CONTENTS.md).
 - Postponed decisions: [.claude/specs/10-product/30-TODO.md](.claude/specs/10-product/30-TODO.md).
 
-**Not yet built:** marking messages with 👀 for review and the `archive` mode's cleanup, blocks of related messages,
+**Not yet built:** marking messages with 👀 for review and the `archive` mode's cleanup, grouping duplicates,
 syncing all chats on a schedule, site icons and page snapshots, summaries and vector search, and a build
 action that publishes ready-made binaries.
+
+## License
+
+tg-sync is licensed under the [Apache License 2.0](LICENSE). It builds on TDLib (Boost Software License 1.0),
+OpenSSL (Apache License 2.0) and zlib (zlib License); binaries that include them must ship their license texts.

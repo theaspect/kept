@@ -3,6 +3,8 @@ name = "tg-sync"
 version = "0.1.0"
 description = "Archive Telegram messages, with full link previews, through TDLib"
 requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 dependencies = []  # standard library only (D003)
 
 [tool.pyright]
