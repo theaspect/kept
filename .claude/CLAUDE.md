@@ -32,8 +32,9 @@ rejected alternative; a question and its answer go to `20-QUESTIONS.md`; a fact 
   log or persist the unwrapped key.
 - **`api_id` and `api_hash`** (from my.telegram.org) live only in the vault: a Windows Credential Manager record
   sealed under the Windows Hello key (D011). Never write them to a file, a log or the console.
-- **Extracted messages are the user's private conversations.** `output/` is git-ignored. Test fixtures use made-up
-  content, never real messages.
+- **Extracted messages are the user's private conversations.** `output/` is git-ignored. Test fixtures and code
+  examples use made-up content: never real messages, nor real links, accounts, channel names or ids (not even ones
+  seen in a screenshot); `example.com`, `someone`, `1111…` instead.
 - Never send any of the above to an outside service.
 
 ## Account Safety
