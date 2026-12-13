@@ -408,7 +408,10 @@ a.back:hover { color:var(--accent); }
 .rail-now:hover { color:var(--accent); }
 #rail-tip { position:fixed; right:136px; transform:translateY(-50%); z-index:6; pointer-events:none;
             background:var(--card); color:var(--text); border:1px solid var(--line); font-size:12px;
-            padding:3px 9px; border-radius:6px; white-space:nowrap; box-shadow:0 2px 6px rgba(0,0,0,.08); }
+            padding:3px 9px; border-radius:6px; white-space:nowrap; box-shadow:0 2px 6px rgba(0,0,0,.08);
+            min-width:170px; text-align:right; line-height:1.35; }
+.tip-date { font-weight:600; font-variant-numeric:tabular-nums; } .tip-info { color:var(--muted); font-size:11px; }
+.tip-info:empty { display:none; }
 main { padding-right:136px; }
 #lightbox { position:fixed; inset:0; z-index:100; display:flex; align-items:center; justify-content:center;
             background:rgba(0, 0, 0, .88); cursor:zoom-out; }
@@ -726,9 +729,15 @@ if (list) {
     });
     // While hovering, the tip glides with the pointer and only its text follows the nearest period; snapping to
     // packed ticks made it hop about (2026-12-14). Scrolling still puts it beside the period being read.
+    // Two lines (the date, then the counts) in a box of steady width: one-day and several-day ticks alternate,
+    // and a box sized to each text made its edge jump (2026-12-14). "2025-02-11 – 2025-02-13" reads "2025-02-11 – 13".
     const showTip = (tick, text, y) => {
       const r = tick.getBoundingClientRect();
-      tip.textContent = text || tick.dataset.label;
+      const [when, ...rest] = (text || tick.dataset.label || '').split(' · ');
+      const range = when.match(/^([0-9]{4}-[0-9]{2}-)([0-9]{2}) – ([0-9]{4}-[0-9]{2}-)([0-9]{2})$/);
+      const date = range && range[1] === range[3] ? `${range[1]}${range[2]} – ${range[4]}` : when;
+      tip.replaceChildren(Object.assign(document.createElement('div'), {className: 'tip-date', textContent: date}),
+                          Object.assign(document.createElement('div'), {className: 'tip-info', textContent: rest.join(' · ')}));
       tip.style.top = (y ?? r.top + r.height / 2) + 'px';
       tip.hidden = false;
     };
