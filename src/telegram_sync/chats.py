@@ -85,9 +85,12 @@ def save_cache(rows: list[ChatInfo]) -> None:
     db = archive.connect()
     try:
         with db:
-            db.execute("DELETE FROM chats")
+            # Chats added by sync (forward origins, synced chats) stay; they just are not in any of your lists.
+            db.execute("UPDATE chats SET lists = '[]'")
             db.executemany(
-                "INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT (chat_id) DO UPDATE SET kind = excluded.kind, title = excluded.title, "
+                "lists = excluded.lists, raw = excluded.raw, fetched_at = excluded.fetched_at",
                 [(c.id, c.kind, c.title, json.dumps(c.lists, ensure_ascii=False),
                   json.dumps(c.raw, ensure_ascii=False), fetched_at) for c in rows])
             db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('chats_fetched_at', ?)", (fetched_at,))
@@ -105,7 +108,7 @@ def load_cache() -> tuple[list[ChatInfo], str] | None:
         if fetched is None:
             return None
         rows = [ChatInfo(r["chat_id"], r["kind"], r["title"], json.loads(r["lists"]), json.loads(r["raw"]))
-                for r in db.execute("SELECT * FROM chats ORDER BY kind != 'saved', lower(title)")]
+                for r in db.execute("SELECT * FROM chats WHERE lists != '[]' ORDER BY kind != 'saved', lower(title)")]
         return rows, fetched["value"]
     finally:
         db.close()

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import files, links, media, versions
+from . import files, links, media, people, versions
 from .progress import Progress
 from .settings import Settings
 from .tdjson import TdClient, TdError
@@ -110,6 +110,10 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
                 if counts:
                     progress.update(0, **counts)
             db.commit()
+        named = people.refresh(td, db, recorded, throttle)  # names for senders and forward origins, once each
+        if named:
+            progress.update(0, **named)
+        db.commit()
         log.debug("%s: page done, oldest id %s, date %s", label, batch[-1]["id"], batch[-1]["date"])
         if reached_start:
             break

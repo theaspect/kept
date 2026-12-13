@@ -44,6 +44,11 @@ class FakeTelegram:
         self.history_calls = 0
         self.sizes: dict[int, int] = {}       # file id -> size in bytes (default 3)
         self.avatar_unique_id: str | None = "AVATAR1"
+        self.user_calls: list[int] = []
+        self.users = {CHAT: {"@type": "user", "id": CHAT, "first_name": "Me", "last_name": ""},
+                      777: {"@type": "user", "id": 777, "first_name": "Ann", "last_name": "Lee",
+                            "usernames": {"active_usernames": ["ann"]}, "phone_number": "+15550001",
+                            "status": {"@type": "userStatusOnline"}}}
         self.download_calls: list[tuple[int, int, int]] = []
 
     def request(self, request, timeout=120.0, expected_errors=frozenset()):
@@ -75,6 +80,11 @@ class FakeTelegram:
         if kind == "deleteFile":
             self.deleted.append(request["file_id"])
             return {"@type": "ok"}
+        if kind == "getUser":
+            self.user_calls.append(request["user_id"])
+            if request["user_id"] in self.users:
+                return self.users[request["user_id"]]
+            raise TdError(400, "User not found")
         if kind == "getMe":
             return {"@type": "user", "id": 1}
         if kind == "getChat":
@@ -153,6 +163,23 @@ class SyncTest(unittest.TestCase):
         self.assertEqual((row["unique_id"], row["role"], row["status"]), ("U7", "photo", "stored"))
         self.assertIsNotNone(self.db.execute("SELECT 1 FROM media WHERE sha256 = ?", (row["sha256"],)).fetchone())
         self.assertEqual(self.td.deleted[0], 7)
+
+    def test_people_are_named_once_without_phone_numbers(self):
+        forwarded = message(7, 41, "fwd")
+        forwarded["forward_info"] = {"@type": "messageForwardInfo", "date": START,
+                                     "origin": {"@type": "messageOriginUser", "sender_user_id": 777}}
+        hidden = message(8, 42, "hidden")
+        hidden["forward_info"] = {"origin": {"@type": "messageOriginUser", "sender_user_id": 999}}
+        self.td.messages = sorted(self.td.messages + [forwarded, hidden], key=lambda m: m["id"], reverse=True)
+        self.run_sync()
+        row = self.db.execute("SELECT first_name, last_name, username, raw FROM users WHERE user_id = 777").fetchone()
+        self.assertEqual((row[0], row[1], row[2]), ("Ann", "Lee", "ann"))
+        self.assertNotIn("phone_number", row[3])
+        self.assertNotIn("status", row[3])
+        self.assertIsNone(self.db.execute("SELECT 1 FROM users WHERE user_id = 999").fetchone())  # unknown: skipped
+        asked = list(self.td.user_calls)
+        self.run_sync()
+        self.assertEqual([u for u in self.td.user_calls[len(asked):] if u != 999], [])  # known ones not asked again
 
     def test_chat_row_and_avatar_are_refreshed_only_when_changed(self):
         self.run_sync()

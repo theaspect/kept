@@ -41,6 +41,11 @@ class ViewerTest(unittest.TestCase):
         db.execute("INSERT INTO message_files VALUES (7, 3, 'VID', 'video.video', 1024, 'video/mp4', 1, 'stored', ?, "
                    "NULL, 'now')", (stored.sha256,))
         db.execute("INSERT INTO chats VALUES (7, 'saved', 'Saved Messages', '[]', '{}', 'now')")
+        forwarded = message(4, "quoted", 1767250000)
+        forwarded["forward_info"] = {"date": 1767200000, "origin": {"@type": "messageOriginUser",
+                                                                "sender_user_id": 777}}
+        versions.record(db, forwarded, "history")
+        db.execute("INSERT INTO users VALUES (777, 'Ann', 'Lee', 'ann', '{}', 'now')")
         versions.record_deletion(db, 7, [1])
         db.commit()
         db.close()
@@ -64,7 +69,7 @@ class ViewerTest(unittest.TestCase):
     def test_home_lists_the_chat_with_an_avatar(self):
         body = self.get("/")[2].decode()
         self.assertIn("Saved Messages", body)
-        self.assertIn("3 messages", body)
+        self.assertIn("4 messages", body)
         self.assertIn('class="avatar"', body)
         self.assertIn("🔖", body)  # Saved Messages without a photo
 
@@ -94,23 +99,27 @@ class ViewerTest(unittest.TestCase):
         status, headers, body = self.get(f"/media/{self.sha}", {"Range": "bytes=10-19"})
         self.assertEqual((status, body, headers["Content-Range"]), (206, bytes(range(10, 20)), "bytes 10-19/1024"))
 
+    def test_forward_shows_the_cached_name(self):
+        self.assertIn("Forwarded from <b>Ann Lee (@ann)</b>", self.get("/chat/7")[2].decode())
+
     def test_newest_page_links_to_older_by_cursor(self):
         body = self.get("/chat/7?limit=1")[2].decode()
-        self.assertIn("a clip", body)
-        self.assertNotIn("final about dogs", body)
-        self.assertIn('data-href="/chat/7?limit=1&amp;before=3"', body)   # older page
+        self.assertIn("quoted", body)
+        self.assertNotIn("a clip", body)
+        self.assertIn('data-href="/chat/7?limit=1&amp;before=4"', body)   # older page
         self.assertIn('id="newer-sentinel" class="sentinel" data-href=""', body)  # already the newest
         self.assertIn('data-mode="newest"', body)
 
     def test_after_reads_forward_from_a_point(self):
         body = self.get("/chat/7?after=1&limit=1")[2].decode()
         self.assertIn("final about dogs", body)
-        self.assertNotIn("a clip", body)
+        self.assertNotIn("quoted", body)
         self.assertIn('data-mode="after"', body)
         self.assertIn("after=2", body)  # newer page continues after message 2
 
     def test_skip_still_works(self):
-        self.assertIn("final about dogs", self.get("/chat/7?skip=1&limit=1")[2].decode())
+        self.assertIn("a clip", self.get("/chat/7?skip=1&limit=1")[2].decode())
+        self.assertIn("final about dogs", self.get("/chat/7?skip=2&limit=1")[2].decode())
 
     def test_date_rail_lists_days_oldest_first(self):
         body = self.get("/chat/7")[2].decode()
@@ -120,8 +129,8 @@ class ViewerTest(unittest.TestCase):
 
     def test_dates_are_optional_filters(self):
         self.assertIn("0 messages", self.get("/chat/7?from=2030-01-01")[2].decode())
-        self.assertIn("3 messages", self.get("/chat/7?to=2030-01-01")[2].decode())
-        self.assertIn("3 messages", self.get("/chat/7?from=not-a-date")[2].decode())  # ignored
+        self.assertIn("4 messages", self.get("/chat/7?to=2030-01-01")[2].decode())
+        self.assertIn("4 messages", self.get("/chat/7?from=not-a-date")[2].decode())  # ignored
         self.assertIn("0 results", self.get("/search?q=fin&from=2030-01-01")[2].decode())
 
     def test_unknown_paths_are_404(self):

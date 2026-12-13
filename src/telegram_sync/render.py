@@ -254,7 +254,8 @@ def content(message: dict[str, Any], media_url: MediaUrl) -> str:
     return body + caption_html
 
 
-def forward_header(message: dict[str, Any], chat_title: Callable[[int], str | None]) -> str:
+def forward_header(message: dict[str, Any], chat_title: Callable[[int], str | None],
+                   user_name: Callable[[int], str | None] = lambda _: None) -> str:
     info = message.get("forward_info")
     if not info:
         return ""
@@ -268,7 +269,7 @@ def forward_header(message: dict[str, Any], chat_title: Callable[[int], str | No
     elif kind == "messageOriginHiddenUser":
         name = origin.get("sender_name") or "hidden user"
     elif kind == "messageOriginUser":
-        name = f"user {origin.get('sender_user_id')}"
+        name = user_name(origin.get("sender_user_id")) or f"user {origin.get('sender_user_id')}"
     else:
         name = "unknown"
     return f'<div class="forward">Forwarded from <b>{esc(name)}</b> · {esc(when(info.get("date", 0)))}</div>'

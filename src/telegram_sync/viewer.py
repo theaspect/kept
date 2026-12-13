@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import archive, dates, media, render
+from . import archive, dates, media, people, render
 from .render import esc
 
 PAGE_SIZE = 50
@@ -63,6 +63,11 @@ class Archive:
         colour = AVATAR_COLOURS[(accent if isinstance(accent, int) else abs(chat_id)) % len(AVATAR_COLOURS)]
         initials = "".join(w[0] for w in title.split()[:2] if w).upper() or "?"
         return f'<span class="avatar" style="{style};background:{colour}">{esc(initials)}</span>'
+
+    def user_name(self, user_id: int | None) -> str | None:
+        row = self.db.execute("SELECT first_name, last_name, username FROM users WHERE user_id = ?",
+                              (user_id,)).fetchone()
+        return people.display_name(row["first_name"], row["last_name"], row["username"]) if row else None
 
     def kind_icon(self, chat_id: int) -> str:
         row = self.db.execute("SELECT kind FROM chats WHERE chat_id = ?", (chat_id,)).fetchone()
@@ -261,7 +266,7 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     classes = "msg deleted" if message_id in deleted else "msg"
     day = render.when(message.get("date", 0))[:10]
     return (f'<div class="{classes}" id="m{message_id}" data-day="{day}"><div class="msg-head">{"".join(head)}</div>'
-            f'{render.forward_header(message, a.chat_title)}{render.content(message, media_url)}</div>')
+            f'{render.forward_header(message, a.chat_title, a.user_name)}{render.content(message, media_url)}</div>')
 
 
 def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row]) -> str:

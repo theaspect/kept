@@ -159,6 +159,17 @@ MIGRATIONS: list[str] = [
         updated_at  TEXT NOT NULL
     );
     """,
+    # 9: people seen in messages (senders, forward origins): a cache of names, looked up once
+    """
+    CREATE TABLE users (
+        user_id     INTEGER PRIMARY KEY,
+        first_name  TEXT NOT NULL,
+        last_name   TEXT NOT NULL,
+        username    TEXT NOT NULL,          -- first active @username, or ''
+        raw         TEXT NOT NULL,          -- TDLib's user object without phone_number and status
+        fetched_at  TEXT NOT NULL
+    );
+    """,
 ]
 
 
