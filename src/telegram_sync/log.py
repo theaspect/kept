@@ -76,6 +76,7 @@ class _ConsoleHandler(logging.StreamHandler):
     def __init__(self) -> None:
         super().__init__()
         self._live_text: str | None = None  # the live line being shown (without spinner), or None
+        self._drawn = 0                     # characters of the last live line drawn, to blank its leftovers
         self._frame = 0
         self._spinner_thread = None
 
@@ -91,10 +92,13 @@ class _ConsoleHandler(logging.StreamHandler):
         import shutil
         frames = self._frames()
         self._frame = (self._frame + 1) % len(frames)
-        width = max(shutil.get_terminal_size((100, 20)).columns - 1, 20)
+        # Two columns of margin: some terminals report one more column than they show, and a line that reaches
+        # the last column wraps, which breaks rewriting it in place.
+        width = max(shutil.get_terminal_size((100, 20)).columns - 2, 20)
         text = f"{frames[self._frame]} {self._live_text}"
         text = text if len(text) <= width else text[:width - 1] + "…"
-        self.stream.write("\r" + text.ljust(width))  # pad: no leftovers from a longer previous line
+        self.stream.write("\r" + text + " " * max(self._drawn - len(text), 0))  # blank a longer previous line
+        self._drawn = len(text)
         self.flush()
 
     def _spin(self) -> None:
@@ -115,8 +119,9 @@ class _ConsoleHandler(logging.StreamHandler):
                     if self._live_text is not None:
                         self.stream.write("\n")
                         self._live_text = None
+                        self._drawn = 0
                 else:
-                    self._live_text = self.format(record)
+                    self._live_text = record.getMessage()  # no timestamp on the live line: it saves the room
                     self._draw()
                     if self._spinner_thread is None:
                         import threading

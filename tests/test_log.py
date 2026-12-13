@@ -69,6 +69,19 @@ class LiveLineTest(unittest.TestCase):
         self.assertEqual(handler.stream.getvalue(), settled)  # stopped with the line
         self.assertTrue(settled.endswith("done\n"))
 
+    def test_live_line_fits_the_terminal_without_timestamp(self):
+        import shutil
+        from unittest import mock
+        handler = self.make(tty=True)
+        with mock.patch.object(shutil, "get_terminal_size", return_value=__import__("os").terminal_size((40, 20))):
+            self.emit(handler, "x" * 100, live=True)
+            self.emit(handler, "short", live=True)
+        lines = handler.stream.getvalue().split(chr(13))[1:]
+        self.assertTrue(all(len(line) <= 38 for line in lines), [len(l) for l in lines])  # 40 columns - 2
+        self.assertTrue(lines[0].endswith("…"))
+        self.assertTrue(lines[1].startswith(handler._frames()[2] + " short"))           # no timestamp
+        self.assertEqual(len(lines[1]), len(lines[0]))                                   # blanks the longer line
+
     def test_redirected_output_keeps_every_line(self):
         handler = self.make(tty=False)
         self.emit(handler, "10 messages", live=True)
