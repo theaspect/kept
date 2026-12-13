@@ -47,3 +47,11 @@ code points it starts at 26: the emoji is one code point but two UTF-16 units. C
 **Consequence for a sync:** keep our own version history. Store each message with its `edit_date` and a hash of its
 content; when either changes on re-read or update, store the new state as a new version. Edits made while the tool
 was off are caught only by re-reading.
+
+## API Terms of Service (core.telegram.org/api/terms, read 2026-12-14)
+
+- §2.3: "the title of your app must not include the word 'Telegram'", except when preceded by "Unofficial".
+- §2.4: the official Telegram logo must not be used; the brand and logo are registered trademarks.
+- §2.2: users must be told the app uses the Telegram API; prominently in store descriptions.
+- §1.4: interfering with basic functionality is prohibited, including "preventing self-destructing content from
+  disappearing". Archiving and storage are otherwise not addressed; nothing on licensing.

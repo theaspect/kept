@@ -4,6 +4,11 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q23 | 2026-12-14 | Self-destructing messages (view-once media, timers): skip them, as Telegram's API terms §1.4 require, or store them anyway for private use? | open | 30-TODO |
+| Q22 | 2026-12-14 | "Is it allowed to name it telegram sync?" API terms §2.3: no "Telegram" in an app's title unless preceded by "Unofficial". Rename (a new name), or "Unofficial Telegram Sync"? | open | — |
+| Q21 | 2026-12-14 | "Propose a license": Apache-2.0 (recommended: patent grant, no trademark rights, same as OpenSSL), MIT, or GPL-3.0? | open | — |
+| — | 2026-12-14 | "Has link, twitter (x, fixup, twitter, fxtwitter), youtube with different urls"; "have a broken link too" | Links section: has link, preview, Instant View, Twitter/X with mirrors, YouTube on any host, broken link | tags.py |
+| — | 2026-12-14 | "Generated tags with quick filter: video, photo, source channel incl. written directly, deleted, error, pending; later my own tags" | Left sidebar with counts; ?tags= narrows timeline and rail, all must match | tags.py |
 | — | 2026-12-14 | "When you render a date range both options should be optional; also a count range like SQL skip/limit" | Both dates optional in sync and viewer; `--skip/--limit` and `?skip=&limit=` count newest first | D017 |
 | — | 2026-12-14 | "Fixup or any link could point to a deleted URL: preserve as much as possible and mark that the link was deleted" | Capture outcomes recorded per attempt; "link deleted" mark; nothing dropped | REQUIREMENTS §Links that are already gone |
 | — | 2026-12-14 | "Re-use the fingerprint for login to the local site", "for later", "don't do it now" | TODO | 30-TODO |
