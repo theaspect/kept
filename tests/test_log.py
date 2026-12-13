@@ -23,5 +23,29 @@ class RedactTest(unittest.TestCase):
         self.assertEqual(request["api_hash"], "ab" * 16, "the original must not change")
 
 
+class SetupTest(unittest.TestCase):
+    def test_setup_adds_real_handlers_despite_the_package_null_handler(self):
+        import logging
+        import tempfile
+        from telegram_sync import log
+        saved = (log.LOG_DIR, log.LOG_FILE, list(log.logger.handlers))
+        with tempfile.TemporaryDirectory() as tmp:
+            log.LOG_DIR, log.LOG_FILE = Path(tmp), Path(tmp) / "t.log"
+            log.logger.handlers = [logging.NullHandler()]
+            try:
+                log.setup("DEBUG", "CRITICAL")
+                log.logger.info("hello")
+                kinds = {type(h).__name__ for h in log.logger.handlers}
+                self.assertIn("RotatingFileHandler", kinds)
+                for h in log.logger.handlers:
+                    h.flush()
+                self.assertIn("hello", log.LOG_FILE.read_text(encoding="utf-8"))
+            finally:
+                for h in log.logger.handlers:
+                    h.close()
+                log.LOG_DIR, log.LOG_FILE = saved[0], saved[1]
+                log.logger.handlers = saved[2]
+
+
 if __name__ == "__main__":
     unittest.main()

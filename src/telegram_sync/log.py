@@ -26,7 +26,9 @@ def _level(name: str) -> int:
 
 def setup(level: str = "DEBUG", console_level: str = "INFO") -> None:
     """File log with everything at `level`; terminal (stderr) with progress and events at `console_level`."""
-    if logger.handlers:
+    # The package keeps a NullHandler (see __init__) so tests stay quiet; only a real handler means "already set up".
+    # Checking `logger.handlers` alone made every command silent, with no log file (2026-12-14).
+    if any(not isinstance(h, logging.NullHandler) for h in logger.handlers):
         return
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     file_handler = logging.handlers.RotatingFileHandler(LOG_FILE, maxBytes=20 << 20, backupCount=5, encoding="utf-8")

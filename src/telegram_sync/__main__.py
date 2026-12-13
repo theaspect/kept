@@ -183,6 +183,9 @@ def main(argv: list[str]) -> int:
     logfile.logger.info("%s [%s]", " ".join(argv[1:]) or "(no command)", config.environment_name())
     try:
         return _dispatch(command, argv)
+    except KeyboardInterrupt:
+        logfile.logger.warning("stopped (Ctrl+C). Safe to re-run: it continues where it stopped.")
+        return 130
     except Exception as e:  # anything unexpected: full details to the log, a short line to the terminal
         logfile.logger.exception("command failed")
         print(f"Error: {e}\nDetails: {logfile.LOG_FILE}")

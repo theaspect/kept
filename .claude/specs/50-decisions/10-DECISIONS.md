@@ -54,6 +54,9 @@ any depth. `[logging] payloads = true` adds full payloads, message content inclu
 `logs/tdlib.log` at verbosity 2 by default.
 *Why:* the user: "have a detailed log in the file for analysis". Masking in one place keeps secrets out whatever
 gets logged later.
+*Regression (2026-12-14, fixed the same day):* a NullHandler added to keep tests quiet made `log.setup` think it
+had already run, so commands printed nothing and wrote no log; the user saw a sync that looked frozen. `setup` now
+ignores NullHandlers, and `test_log.SetupTest` guards it.
 
 ## D013 Media: small items inside SQLite, large or video files on disk by hash; manual moves win (2026-12-14)
 
