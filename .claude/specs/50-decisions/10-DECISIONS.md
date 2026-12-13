@@ -2,6 +2,11 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D032 Derived groupings are cached per chat, recalculated on the chat's own changes (2026-12-14)
+
+Duplicate groups, copies inside blocks, similar pictures and the sidebar's tag counts are kept in the viewer's memory, keyed by a per-chat stamp: the chat's newest message version, its download states, link captures, deletion events, fingerprints, its newest block change, and the settings file. One duplicate scan feeds both groupings. Nothing derived is written to the archive.
+*Why:* "recalculated every time, but is it fast?" (534 ms a page, 347 ms a fragment on 1,300 messages), "we should cache, but recalculate on some signal". Measured after: 42 ms a page, 13 ms a fragment, 0.5 ms for the signal. Rejected: a whole-archive stamp (a sync in another chat would recalculate everything); storing groupings in the archive (stale after a rule or setting change).
+
 ## D031 Automatic groups need the same forward source; every join says why (2026-12-14)
 
 Automatic groups: consecutive messages with the same second, sender and forward source (a mixed batch of forwards splits per source). Every group's bar names its reason ("joined by you", "sent together at 11:20:51 · same sender, the same source", "copies: same link, same file"); later copies read "copy of #N: same file"; each part's tab tooltip says why it is there. Manual joins are in the block log with time and request.

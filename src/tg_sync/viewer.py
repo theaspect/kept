@@ -40,6 +40,41 @@ def fts_query(text: str) -> str:
     return " ".join(quoted)
 
 
+# Derived results (duplicate groups, copies, similar pictures, tag counts) cost ~0.5 s per chat page on 1,300
+# messages; they are kept here until the chat's own data or the settings change. The signal is per chat: a sync
+# writing to another chat, or a status poll, recalculates nothing.
+_memo: dict[tuple, Any] = {}
+
+
+def chat_stamp(db: sqlite3.Connection, chat_id: int) -> tuple:
+    """Everything a chat's derived results depend on, in a few small queries: when any of it changes, they are
+    recalculated (new or edited messages, downloads finishing, link captures, deletions, fingerprints, block changes,
+    settings)."""
+    found = db.execute(
+        "SELECT (SELECT max(rowid) FROM message_versions WHERE chat_id = ?1), "
+        "(SELECT count(*) || ':' || total(status = 'stored') || ':' || total(status = 'failed') FROM message_files "
+        "WHERE chat_id = ?1), (SELECT max(id) FROM link_captures WHERE chat_id = ?1), "
+        "(SELECT count(*) FROM message_events WHERE chat_id = ?1), "
+        "(SELECT count(*) FROM picture_fingerprints WHERE chat_id = ?1 AND fingerprint IS NOT NULL), "
+        "(SELECT max(id) FROM overlay_block_log WHERE chat_id = ?1)", (chat_id,)).fetchone()
+    try:
+        settings_changed = settings_file.SETTINGS_FILE.stat().st_mtime_ns
+    except OSError:
+        settings_changed = None
+    return (*found, settings_changed)
+
+
+def remembered(db: sqlite3.Connection, chat_id: int, name: str, compute):
+    """compute() once per state of the chat: unchanged data returns the earlier result."""
+    where = str(archive.path())  # tests (and --test) use other archives with the same chat ids
+    key = (name, where, chat_id, chat_stamp(db, chat_id))
+    if key not in _memo:
+        for old in [k for k in _memo if k[:3] == (name, where, chat_id)]:  # an older state of this chat: drop it
+            del _memo[old]
+        _memo[key] = compute()
+    return _memo[key]
+
+
 class Archive:
     """Read-only queries for one request."""
 
@@ -2158,7 +2193,7 @@ def tag_sidebar(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any
     """Generated tags as quick filters, with counts within the current filter; click to add or remove one."""
     path = f"/chat/{chat_id}"
     sections: dict[str, list[str]] = {}
-    for tag in tags.counts(a.db, chat_id, []):  # whole-chat counts: the list stays put while filtering
+    for tag in remembered(a.db, chat_id, "counts", lambda: tags.counts(a.db, chat_id, [])):  # whole chat: stays put
         on = tag["key"] in active
         if not tag["count"]:
             continue
@@ -2176,7 +2211,7 @@ def tag_sidebar(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any
 def active_filter(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any]) -> str:
     if not active:
         return ""
-    labels = {t["key"]: _tag_label(a, t) for t in tags.counts(a.db, chat_id, [])}
+    labels = {t["key"]: _tag_label(a, t) for t in remembered(a.db, chat_id, "counts", lambda: tags.counts(a.db, chat_id, []))}
     chips = " ".join(f'<span class="chip">{labels.get(k, esc(k))}</span>' for k in active)
     return (f'<div class="active-filter">filtered: {chips} <a href="{esc(_link(f"/chat/{chat_id}", {**keep, "tags": None}))}">'
             f'clear</a></div>')
@@ -2211,9 +2246,14 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
         rows = list(reversed(rows))
     state = blocks.load(a.db, chat_id)
     rules = settings_file.load().duplicates
-    dups = duplicates.groups(a.db, chat_id, state, rules=rules)
-    copies = duplicates.groups(a.db, chat_id, state, include_manual=True, rules=rules)  # also inside blocks
-    similar = similar_pictures(a, chat_id, rules, copies)
+
+    def grouping() -> tuple:
+        scanned, prints = duplicates.scan(a.db, chat_id), picture.load(a.db, chat_id)  # read once, used twice
+        dups = duplicates.groups(a.db, chat_id, state, rules=rules, scanned=scanned, prints=prints)
+        copies = duplicates.groups(a.db, chat_id, state, include_manual=True, rules=rules, scanned=scanned,
+                                   prints=prints)  # also inside blocks, for "copy of #N"
+        return dups, copies, similar_pictures(a, chat_id, rules, copies)
+    dups, copies, similar = remembered(a.db, chat_id, "grouping", grouping)
     rows, groups = whole_groups(a, chat_id, rows, select, args, state, {m for g in dups for m in g})
     spans = coverage.spans(a.db, chat_id)
     lead = ""

@@ -113,8 +113,25 @@ def why(first: dict[str, Any], copy: dict[str, Any], prints: dict[int, tuple[int
     return found
 
 
+def scan(db: sqlite3.Connection, chat_id: int) -> list[tuple[int, str, list[tuple]]]:
+    """(message id, own text, keys incl. stored file contents) of every message that can be a copy: the slow part
+    of finding duplicates (it parses every message), done once and shared by the groupings that need it."""
+    stored = stored_files(db, chat_id)
+    found = []
+    for message_id, raw in db.execute("SELECT message_id, raw FROM latest_versions WHERE chat_id = ? "
+                                      "ORDER BY message_id", (chat_id,)):
+        message = json.loads(raw)
+        if (message.get("content") or {}).get("@type") == "tgsyncSelfDestructing":
+            continue
+        text = own_text(message)
+        found.append((message_id, text,
+                      keys(message) + [("bytes", sha, text) for sha in sorted(stored.get(message_id, ()))]))
+    return found
+
+
 def groups(db: sqlite3.Connection, chat_id: int, state: blocks.State, include_manual: bool = False,
-           rules: DuplicateSettings | None = None) -> list[list[int]]:
+           rules: DuplicateSettings | None = None, scanned: list[tuple[int, str, list[tuple]]] | None = None,
+           prints: dict[int, tuple[int, float]] | None = None) -> list[list[int]]:
     """The chat's duplicate groups (oldest first within each), for messages not taken out by the user, and not in a
     manual block unless `include_manual` (to spot copies inside a block, which keeps its own members and order)."""
     excluded = (set() if include_manual else set(blocks.member_of(state))) | set(state.get("unduplicated", []))
@@ -128,18 +145,12 @@ def groups(db: sqlite3.Connection, chat_id: int, state: blocks.State, include_ma
 
     first_with: dict[tuple, int] = {}
     texts: dict[int, str] = {}
-    stored = stored_files(db, chat_id)
-    for message_id, raw in db.execute("SELECT message_id, raw FROM latest_versions WHERE chat_id = ? "
-                                      "ORDER BY message_id", (chat_id,)):
+    for message_id, text, found_keys in scanned if scanned is not None else scan(db, chat_id):
         if message_id in excluded:
             continue
-        message = json.loads(raw)
-        if (message.get("content") or {}).get("@type") == "tgsyncSelfDestructing":
-            continue
         parent[message_id] = message_id
-        texts[message_id] = own_text(message)
-        extra = [("bytes", sha, texts[message_id]) for sha in sorted(stored.get(message_id, ()))]
-        for key in keys(message) + extra:
+        texts[message_id] = text
+        for key in found_keys:
             if key in first_with:
                 a, b = root(first_with[key]), root(message_id)
                 if a != b:
@@ -148,7 +159,7 @@ def groups(db: sqlite3.Connection, chat_id: int, state: blocks.State, include_ma
                 first_with[key] = message_id
     rules = rules or DuplicateSettings()
     if rules.picture_join_distance >= 0:  # pictures that look the same, with the same (or no) own text
-        prints = {m: v for m, v in picture.load(db, chat_id).items() if m in parent}
+        prints = {m: v for m, v in (prints if prints is not None else picture.load(db, chat_id)).items() if m in parent}
         for a, b, _ in picture.close_pairs(prints, rules.picture_join_distance, rules.picture_aspect_tolerance):
             if texts.get(a, "") == texts.get(b, ""):
                 ra, rb = root(a), root(b)
