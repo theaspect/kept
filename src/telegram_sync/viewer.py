@@ -399,11 +399,21 @@ if (statusBar) {
       if (chatId && rail && own && own.syncing && !rail.matches(':hover')) {
         const fresh = new DOMParser().parseFromString(await (await fetch(location.pathname + location.search)).text(),
                                                       'text/html').getElementById('rail');
-        if (fresh) {  // keep the highlight of the period being read
-          const current = rail.querySelector('.rail-tick.current');
-          rail.innerHTML = fresh.innerHTML;
-          if (current) rail.querySelector(`.rail-tick[data-start="${current.dataset.start}"]`)?.classList.add('current');
-          window.dispatchEvent(new Event('rail-redrawn'));
+        if (fresh) {
+          const old = [...rail.querySelectorAll('.rail-tick')], updated = [...fresh.querySelectorAll('.rail-tick')];
+          const same = old.length === updated.length && old.every((t, i) => t.dataset.start === updated[i].dataset.start);
+          if (same) {  // update colours and tooltips in place: the magnification and highlight stay untouched
+            updated.forEach((u, i) => {
+              ['pending', 'failed'].forEach(c => old[i].classList.toggle(c, u.classList.contains(c)));
+              old[i].dataset.label = u.dataset.label;
+              old[i].setAttribute('aria-label', u.dataset.label);
+            });
+          } else {  // new days appeared: rebuild, keeping the highlight of the period being read
+            const current = rail.querySelector('.rail-tick.current');
+            rail.innerHTML = fresh.innerHTML;
+            if (current) rail.querySelector(`.rail-tick[data-start="${current.dataset.start}"]`)?.classList.add('current');
+            window.dispatchEvent(new Event('rail-redrawn'));
+          }
         }
       }
       if (location.pathname === '/status' && data.totals.syncing) {
@@ -568,23 +578,34 @@ if (list) {
       labels.forEach(l => { if (l) { l.style.transform = ''; l.style.opacity = ''; l.style.color = ''; } });
       tip.hidden = true;
     };
-    let hovering = false, fade = null;
+    let hovering = false, fade = null, scrolled = false;
+    // The magnification rests on the period being read once the reader has scrolled; only its date label fades.
+    const restOnCurrent = () => {
+      const current = ticks.find(t => t.classList.contains('current'));
+      if (!current) return relax();
+      const r = current.getBoundingClientRect();
+      magnify(r.top + r.height / 2);
+    };
     rail.addEventListener('mousemove', e => {
       hovering = true;
       clearTimeout(fade);
       const nearest = magnify(e.clientY);
       if (nearest) showTip(nearest);
     });
-    rail.addEventListener('mouseleave', () => { hovering = false; relax(); });
-    // While scrolling: magnify around the period being read and show its date; fade back when scrolling stops.
+    rail.addEventListener('mouseleave', () => {
+      hovering = false;
+      tip.hidden = true;
+      if (scrolled) restOnCurrent(); else relax();
+    });
+    window.addEventListener('rail-redrawn', () => { if (scrolled && !hovering) restOnCurrent(); });
     const showWhereWeAre = () => {
       const current = ticks.find(t => t.classList.contains('current'));
       if (!current || hovering) return;
-      const r = current.getBoundingClientRect();
-      magnify(r.top + r.height / 2);
+      scrolled = true;
+      restOnCurrent();
       showTip(current);
       clearTimeout(fade);
-      fade = setTimeout(() => { if (!hovering) relax(); }, 1500);
+      fade = setTimeout(() => { if (!hovering) tip.hidden = true; }, 1500);
     };
     let ticking = false;
     const mark = () => {
