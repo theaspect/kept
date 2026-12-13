@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import files, media, versions
+from . import files, links, media, versions
 from .progress import Progress
 from .settings import Settings
 from .tdjson import TdClient, TdError
@@ -53,7 +53,7 @@ def _register_files(db: sqlite3.Connection, message: dict) -> int:
 
 def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None,
                  until: int | None, throttle: Throttle, settings: Settings, result: SyncResult,
-                 skip: int = 0, limit: int | None = None) -> None:
+                 skip: int = 0, limit: int | None = None, with_links: bool = True) -> None:
     """Record the messages of the chat dated within [since, until] (Unix times; None = open). Counting newest
     first within those dates, the first `skip` are passed over and at most `limit` are recorded (OFFSET/LIMIT)."""
     from_id = 0
@@ -77,6 +77,7 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
         if not batch:
             break
         reached_start = False
+        recorded = []
         for message in batch:
             seen.add(message["id"])
             if until is not None and message["date"] > until:
@@ -96,11 +97,18 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
                 continue
             _, added = versions.record(db, message, "history")
             pending = _register_files(db, message)
+            recorded.append(message)
             result.messages += 1
             result.new_versions += int(added)
             result.unchanged += int(not added)
             progress.update(1, new_versions=int(added), unchanged=int(not added), files_found=pending)
         db.commit()
+        if with_links:  # Instant View, missing previews, x.com mirrors: their files join this run's downloads
+            for message in recorded:
+                counts = links.capture(td, db, message, throttle)
+                if counts:
+                    progress.update(0, **counts)
+            db.commit()
         log.debug("%s: page done, oldest id %s, date %s", label, batch[-1]["id"], batch[-1]["date"])
         if reached_start:
             break
@@ -175,12 +183,12 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
 
 def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None, until: int | None,
               settings: Settings, throttle: Throttle | None = None, with_media: bool = True,
-              skip: int = 0, limit: int | None = None) -> SyncResult:
+              skip: int = 0, limit: int | None = None, with_links: bool = True) -> SyncResult:
     throttle = throttle or Throttle(settings.throttle)
     result = SyncResult()
     window = (f", skipping the newest {skip}" if skip else "") + (f", at most {limit}" if limit is not None else "")
     log.info("%s: syncing %s to %s%s", label, _fmt(since), _fmt(until), window)
-    sync_history(td, db, chat_id, label, since, until, throttle, settings, result, skip, limit)
+    sync_history(td, db, chat_id, label, since, until, throttle, settings, result, skip, limit, with_links)
     if with_media:
         download_pending(td, db, chat_id, label, throttle, settings, result)
     log.info("%s: done: %d messages (%d unchanged), %d new versions, %d files stored (%.1f MB), %d failed, %d protected "

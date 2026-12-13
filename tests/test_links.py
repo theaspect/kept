@@ -1,0 +1,135 @@
+"""Link capture against a fake Telegram: Instant View, missing previews, x.com mirrors, unavailable links."""
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from telegram_sync import archive, config, links, versions  # noqa: E402
+from telegram_sync.settings import ThrottleSettings  # noqa: E402
+from telegram_sync.tdjson import TdError  # noqa: E402
+from telegram_sync.throttle import Throttle  # noqa: E402
+
+
+def photo(unique_id: str, file_id: int) -> dict:
+    return {"@type": "photo", "sizes": [{"@type": "photoSize", "width": 800, "height": 600, "photo": {
+        "@type": "file", "id": file_id, "size": 100, "remote": {"unique_id": unique_id}}}]}
+
+
+def text_message(message_id: int, text: str, preview: dict | None = None) -> dict:
+    url_len = len(text.encode("utf-16-le")) // 2
+    content = {"@type": "messageText", "text": {"@type": "formattedText", "text": text, "entities": [
+        {"@type": "textEntity", "offset": 0, "length": url_len, "type": {"@type": "textEntityTypeUrl"}}]}}
+    if preview:
+        content["link_preview"] = preview
+    return {"@type": "message", "id": message_id, "chat_id": 5, "date": 1767225600, "edit_date": 0,
+            "is_outgoing": True, "sender_id": {"@type": "messageSenderUser", "user_id": 5}, "content": content}
+
+
+class FakeTelegram:
+    def __init__(self):
+        self.calls: list[tuple[str, str]] = []
+        self.previews: dict[str, dict] = {}
+        self.pages: dict[str, dict] = {}
+
+    def request(self, request, timeout=120.0, expected_errors=frozenset()):
+        kind = request["@type"]
+        if kind == "getWebPageInstantView":
+            self.calls.append((kind, request["url"]))
+            if request["url"] in self.pages:
+                return self.pages[request["url"]]
+            raise TdError(404, "Not Found")
+        if kind == "getLinkPreview":
+            url = request["text"]["text"]
+            self.calls.append((kind, url))
+            if url in self.previews:
+                return self.previews[url]
+            raise TdError(404, "Not Found")
+        raise AssertionError(kind)
+
+
+class LinksTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved_output = config.OUTPUT_DIR
+        config.OUTPUT_DIR = Path(self.tmp.name)
+        self.db = archive.connect()
+        self.td = FakeTelegram()
+        self.throttle = Throttle(ThrottleSettings(), clock=lambda: 0.0, sleep=lambda s: None)
+
+    def tearDown(self):
+        self.db.close()
+        config.OUTPUT_DIR = self.saved_output
+        self.tmp.cleanup()
+
+    def capture(self, message):
+        versions.record(self.db, message, "history")
+        return links.capture(self.td, self.db, message, self.throttle)
+
+    def captures(self):
+        return [(r[0], r[1], r[2]) for r in self.db.execute("SELECT kind, url, status FROM link_captures ORDER BY id")]
+
+    def roles(self):
+        return sorted(r[0] for r in self.db.execute("SELECT role FROM message_files"))
+
+    def test_mirror_of_tweets(self):
+        self.assertEqual(links.mirror_of("https://x.com/someone/status/1111111111111111111?a=2&s=20"),
+                         "https://fixupx.com/someone/status/1111111111111111111")
+        self.assertEqual(links.mirror_of("https://mobile.twitter.com/a_b/status/1"), "https://fixupx.com/a_b/status/1")
+        self.assertIsNone(links.mirror_of("https://x.com/someone"))
+        self.assertIsNone(links.mirror_of("https://example.com/x/status/1"))
+
+    def test_instant_view_is_captured_with_its_photos(self):
+        url = "https://example.com/article"
+        self.td.pages[url] = {"@type": "webPageInstantView", "blocks": [
+            {"@type": "pageBlockTitle", "title": {"@type": "richTextPlain", "text": "Title"}},
+            {"@type": "pageBlockPhoto", "photo": photo("IVPHOTO", 31), "caption": {}}]}
+        counts = self.capture(text_message(1, url, {"url": url, "instant_view_version": 2, "title": "T"}))
+        self.assertEqual(self.captures(), [("instant_view", url, "ok")])
+        self.assertEqual(self.roles(), ["instant_view.photo"])
+        self.assertEqual(counts["instant_view_ok"], 1)
+
+    def test_missing_preview_is_built(self):
+        url = "https://example.com/page"
+        self.td.previews[url] = {"@type": "linkPreview", "url": url, "title": "Built later",
+                                 "type": {"@type": "linkPreviewTypeArticle", "photo": photo("LP", 41)}}
+        self.capture(text_message(2, url))
+        self.assertEqual(self.captures(), [("link_preview", url, "ok")])
+        self.assertEqual(self.roles(), ["link_preview.type.photo"])
+
+    def test_tweet_gets_a_mirror_preview_and_its_instant_view(self):
+        tweet = "https://x.com/someone/status/1111111111111111111"
+        mirror = "https://fixupx.com/someone/status/1111111111111111111"
+        self.td.previews[mirror] = {"@type": "linkPreview", "url": mirror, "instant_view_version": 1,
+                                    "type": {"@type": "linkPreviewTypeVideo", "video": {
+                                        "video": {"@type": "file", "id": 51, "size": 9, "remote": {"unique_id": "VID"}}}}}
+        self.td.pages[mirror] = {"@type": "webPageInstantView", "blocks": []}
+        self.capture(text_message(3, tweet, {"url": tweet, "title": "X post"}))
+        self.assertEqual(self.captures(), [("mirror_preview", mirror, "ok"), ("instant_view", mirror, "ok")])
+        self.assertIn("mirror_preview.type.video.video", self.roles())
+        raw = json.loads(self.db.execute("SELECT raw FROM link_captures WHERE kind = 'mirror_preview'").fetchone()[0])
+        self.assertEqual(raw["url"], mirror)
+
+    def test_unavailable_links_are_recorded_and_not_asked_again(self):
+        url = "https://gone.example/deleted"
+        self.capture(text_message(4, url))
+        self.capture(text_message(5, url))
+        self.assertEqual(self.captures(), [("link_preview", url, "unavailable")])
+        self.assertEqual(self.td.calls, [("getLinkPreview", url)])
+
+    def test_errors_are_retried(self):
+        url = "https://example.com/flaky"
+        original = self.td.request
+        self.td.request = lambda request, **kw: (_ for _ in ()).throw(TdError(500, "Internal"))
+        self.capture(text_message(6, url))
+        self.td.request = original
+        self.td.previews[url] = {"@type": "linkPreview", "url": url}
+        self.capture(text_message(7, url))
+        self.assertEqual([c[2] for c in self.captures()], ["error", "ok"])
+
+
+if __name__ == "__main__":
+    unittest.main()

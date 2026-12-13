@@ -132,6 +132,24 @@ MIGRATIONS: list[str] = [
         SELECT m.rowid, l.text, l.chat_id, l.message_id
         FROM latest_versions l JOIN messages m USING (chat_id, message_id);
     """,
+    # 7: link captures (raw layer, append-only): every attempt to get more about a link, with its outcome
+    """
+    CREATE TABLE link_captures (
+        id          INTEGER PRIMARY KEY,
+        chat_id     INTEGER NOT NULL,
+        message_id  INTEGER NOT NULL,
+        url         TEXT NOT NULL,          -- the URL asked about (for a mirror: the mirror URL)
+        kind        TEXT NOT NULL,          -- instant_view, link_preview, mirror_preview
+        source_url  TEXT NOT NULL,          -- the link as it appears in the message
+        captured_at TEXT NOT NULL,
+        status      TEXT NOT NULL CHECK (status IN ('ok', 'unavailable', 'error')),
+        detail      TEXT NOT NULL DEFAULT '',  -- error code and message, or a note
+        raw         TEXT,                   -- TDLib's answer (JSON) when ok
+        FOREIGN KEY (chat_id, message_id) REFERENCES messages (chat_id, message_id)
+    );
+    CREATE INDEX link_captures_by_url ON link_captures (url, kind, status);
+    CREATE INDEX link_captures_by_message ON link_captures (chat_id, message_id);
+    """,
 ]
 
 

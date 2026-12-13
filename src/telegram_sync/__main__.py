@@ -10,10 +10,13 @@
     whoami           open the session (fingerprint) and print the account's name
     chats [TEXT]     list your chats (id, kind, title, lists and folders); TEXT filters by title or folder.
                      Reads the local cache (output/archive.sqlite, no fingerprint); --refresh asks Telegram again
-    sync --chat <saved|id|@name|title> [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--skip N] [--limit N] [--no-media]
+    sync --chat <saved|id|@name|title> [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--skip N] [--limit N]
+         [--no-media] [--no-links]
                      archive a chat: every message version, link preview and media file; safe to interrupt and
                      re-run. Dates are local days, both ends included, each optional (open = from the start /
-                     up to now). --skip/--limit count messages newest first within the dates, like OFFSET/LIMIT
+                     up to now). --skip/--limit count messages newest first within the dates, like OFFSET/LIMIT.
+                     Links: Instant View, missing previews and x.com mirrors (fixupx) are captured through
+                     Telegram unless --no-links
     view [--port 8765] [--no-browser]
                      open the archive in your browser: search, chats, message versions (this PC only;
                      no fingerprint needed, no network)
@@ -111,7 +114,7 @@ def _sync(argv: list[str]) -> int:
     spec = _option(argv, "--chat")
     if not spec:
         print("usage: sync --chat <saved | id | @username | part of a title> [--from YYYY-MM-DD] "
-              "[--to YYYY-MM-DD] [--skip N] [--limit N] [--no-media]")
+              "[--to YYYY-MM-DD] [--skip N] [--limit N] [--no-media] [--no-links]")
         return 2
     since, until = dates.day_start(_option(argv, "--from")), dates.day_end(_option(argv, "--to"))
     if since is not None and until is not None and since > until:
@@ -125,7 +128,7 @@ def _sync(argv: list[str]) -> int:
         chat_id = chats.resolve(td, spec)
         title = next((c.title for c in (chats.load_cache() or ([], ""))[0] if c.id == chat_id), str(chat_id))
         result = sync.sync_chat(td, db, chat_id, title, since, until, rules, with_media="--no-media" not in argv,
-                                skip=skip, limit=limit)
+                                skip=skip, limit=limit, with_links="--no-links" not in argv)
     finally:
         db.close()
         session.close(td)

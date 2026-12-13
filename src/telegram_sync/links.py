@@ -1,0 +1,149 @@
+"""Capturing more about the links in a message, through Telegram only (the sites see nothing).
+
+Per message, during sync:
+1. **Instant View** of a preview that has one (`instant_view_version > 0`): `getWebPageInstantView`.
+2. **A preview that was not loaded:** the message has a link but no preview: `getLinkPreview` on the link.
+3. **x.com / twitter.com status links:** the preview of the same path at fixupx.com (Telegram fetches it), and its
+   Instant View if it has one: FixupX embeds carry the tweet's text, images and video.
+Every attempt is a row in `link_captures` (ok, unavailable = Telegram has nothing, error = retried next run).
+Files found in what was captured are queued in `message_files` (roles `instant_view.*`, `mirror_preview.*`, ...)
+and downloaded with the message's own media. A link already captured ok, or found unavailable, is not asked again.
+"""
+
+import json
+import logging
+import re
+import sqlite3
+from datetime import datetime, timezone
+from typing import Any
+
+from . import files
+from .tdjson import TdClient, TdError
+from .throttle import Throttle
+
+log = logging.getLogger("telegram_sync.links")
+
+_TWEET = re.compile(r"^https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/([A-Za-z0-9_]{1,30})/status/(\d+)", re.I)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def mirror_of(url: str) -> str | None:
+    """The fixupx.com URL for an x.com or twitter.com status link, else None."""
+    match = _TWEET.match(url)
+    return f"https://fixupx.com/{match.group(1)}/status/{match.group(2)}" if match else None
+
+
+def _utf16_slice(text: str, offset: int, length: int) -> str:
+    units = text.encode("utf-16-le")
+    return units[2 * offset:2 * (offset + length)].decode("utf-16-le", errors="replace")
+
+
+def urls_of(message: dict[str, Any]) -> list[str]:
+    """Links in the message: its preview's URL, then URLs and text links in the text or caption, in order."""
+    content = message.get("content") or {}
+    found: list[str] = []
+    preview_url = (content.get("link_preview") or {}).get("url")
+    if preview_url:
+        found.append(preview_url)
+    for key in ("text", "caption"):
+        formatted = content.get(key) or {}
+        text = formatted.get("text") or ""
+        for entity in formatted.get("entities") or []:
+            kind = (entity.get("type") or {}).get("@type")
+            if kind == "textEntityTypeUrl":
+                url = _utf16_slice(text, entity.get("offset", 0), entity.get("length", 0))
+                found.append(url if "://" in url else "https://" + url)
+            elif kind == "textEntityTypeTextUrl":
+                found.append(entity["type"].get("url", ""))
+    return list(dict.fromkeys(u for u in found if u))
+
+
+def _settled(db: sqlite3.Connection, url: str, kind: str) -> bool:
+    """Already captured ok, or known to be unavailable: do not ask Telegram again."""
+    return db.execute("SELECT 1 FROM link_captures WHERE url = ? AND kind = ? AND status IN ('ok', 'unavailable') "
+                      "LIMIT 1", (url, kind)).fetchone() is not None
+
+
+def _record(db: sqlite3.Connection, message: dict[str, Any], url: str, kind: str, source_url: str, status: str,
+            detail: str = "", raw: dict[str, Any] | None = None) -> None:
+    db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, detail, "
+               "raw) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+               (message["chat_id"], message["id"], url, kind, source_url, _now(), status, detail,
+                json.dumps(raw, ensure_ascii=False) if raw is not None else None))
+
+
+def _queue_files(db: sqlite3.Connection, message: dict[str, Any], obj: Any, role_prefix: str) -> int:
+    queued = 0
+    for ref in files.files_in(obj, role_prefix):
+        cursor = db.execute(
+            "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
+            "updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?) "
+            "ON CONFLICT (chat_id, message_id, unique_id) DO UPDATE SET tdlib_file_id = excluded.tdlib_file_id "
+            "WHERE message_files.status != 'stored'",
+            (message["chat_id"], message["id"], ref.unique_id, ref.role, ref.size, ref.mime, ref.file_id, _now()))
+        queued += cursor.rowcount
+    return queued
+
+
+def _ask(td: TdClient, throttle: Throttle, request: dict[str, Any]) -> tuple[str, str, dict[str, Any] | None]:
+    """(status, detail, answer) for one capture request."""
+    try:
+        return "ok", "", throttle.request(td, request, expected_errors=frozenset({404}))
+    except TdError as e:
+        status = "unavailable" if e.code == 404 else "error"
+        return status, f"{e.code} {e.message}", None
+
+
+def _instant_view(td, throttle, db, message, url: str, source_url: str, role: str) -> dict[str, int]:
+    if _settled(db, url, "instant_view"):
+        return {}
+    status, detail, page = _ask(td, throttle, {"@type": "getWebPageInstantView", "url": url, "only_local": False})
+    _record(db, message, url, "instant_view", source_url, status, detail, page)
+    queued = _queue_files(db, message, page.get("blocks"), role) if page else 0
+    return {f"instant_view_{status}": 1, "files_found": queued}
+
+
+def _preview(td, throttle, db, message, url: str, kind: str, source_url: str) -> tuple[dict[str, int], dict | None]:
+    if _settled(db, url, kind):
+        return {}, None
+    length = len(url.encode("utf-16-le")) // 2
+    text = {"@type": "formattedText", "text": url, "entities": [
+        {"@type": "textEntity", "offset": 0, "length": length, "type": {"@type": "textEntityTypeUrl"}}]}
+    status, detail, preview = _ask(td, throttle, {"@type": "getLinkPreview", "text": text,
+                                                 "link_preview_options": None})
+    _record(db, message, url, kind, source_url, status, detail, preview)
+    queued = _queue_files(db, message, preview, kind) if preview else 0
+    return {f"{kind}_{status}": 1, "files_found": queued}, preview
+
+
+def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throttle: Throttle) -> dict[str, int]:
+    """Capture what Telegram can tell about the message's links. Returns counters for progress. Caller commits."""
+    counts: dict[str, int] = {}
+
+    def add(more: dict[str, int]) -> None:
+        for key, value in more.items():
+            counts[key] = counts.get(key, 0) + value
+
+    content = message.get("content") or {}
+    preview = content.get("link_preview")
+    if preview and preview.get("instant_view_version") and preview.get("url"):
+        add(_instant_view(td, throttle, db, message, preview["url"], preview["url"], "instant_view"))
+
+    for url in urls_of(message):
+        if not preview:  # a link without a preview: ask Telegram to build one
+            more, built = _preview(td, throttle, db, message, url, "link_preview", url)
+            add(more)
+            if built and built.get("instant_view_version"):
+                add(_instant_view(td, throttle, db, message, built.get("url") or url, url, "instant_view"))
+            preview = preview or built
+        mirror = mirror_of(url)
+        if mirror:
+            more, built = _preview(td, throttle, db, message, mirror, "mirror_preview", url)
+            add(more)
+            if built and built.get("instant_view_version"):
+                add(_instant_view(td, throttle, db, message, built.get("url") or mirror, url,
+                                  "mirror_preview.instant_view"))
+    return counts

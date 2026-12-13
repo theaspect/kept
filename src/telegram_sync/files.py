@@ -61,9 +61,14 @@ def _walk(value: Any, path: str, mime: str) -> Iterator[FileRef]:
         yield from _walk(child, f"{path}.{key}" if path else key, mime)
 
 
-def files_of(message: dict[str, Any]) -> list[FileRef]:
-    """Every file in the message's content, once each (by unique id)."""
+def files_in(value: Any, role_prefix: str = "") -> list[FileRef]:
+    """Every file anywhere in a TDLib object (an Instant View page, a link preview), once each (by unique id)."""
     seen: dict[str, FileRef] = {}
-    for ref in _walk(message.get("content") or {}, "", ""):
+    for ref in _walk(value, role_prefix, ""):
         seen.setdefault(ref.unique_id, ref)
     return list(seen.values())
+
+
+def files_of(message: dict[str, Any]) -> list[FileRef]:
+    """Every file in the message's content, once each (by unique id)."""
+    return files_in(message.get("content") or {})
