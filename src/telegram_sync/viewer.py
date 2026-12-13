@@ -194,7 +194,9 @@ h1 { font-size:20px; margin:4px 0 14px; } h2 { font-size:16px; margin:20px 0 8px
 a { color:var(--accent); }
 .chats a { display:flex; align-items:center; gap:12px; padding:10px 14px; margin-bottom:6px;
            background:var(--card); border-radius:10px; text-decoration:none; color:var(--text); }
-.chats .chat-name { flex:1; font-weight:500; } .kind { font-size:.9em; }
+.chats .chat-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.chats .chat-name { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.kind { font-size:.9em; }
 .avatar { display:inline-flex; align-items:center; justify-content:center; flex:none; border-radius:50%;
           color:#fff; font-weight:600; object-fit:cover; vertical-align:middle; }
 h1.chat-title { display:flex; align-items:center; gap:10px; }
@@ -541,15 +543,29 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row]) -> str:
     return "".join(out)
 
 
+def _counted(n: int, word: str) -> str:
+    return f"{n:,} {word}{'' if n == 1 else 's'}"
+
+
 def home(a: Archive) -> bytes:
     rows = a.db.execute("SELECT chat_id, count(*) AS n, min(date) AS first, max(date) AS last FROM messages "
                         "GROUP BY chat_id ORDER BY last DESC").fetchall()
-    items = "".join(
-        f'<a href="/chat/{r["chat_id"]}">{a.avatar(r["chat_id"])}<span class="chat-name">'
-        f'{a.kind_icon(r["chat_id"])}{esc(a.chat_title(r["chat_id"]) or r["chat_id"])}</span>'
-        f'<span class="meta">{r["n"]} messages · {esc(render.when(r["first"])[:10])} – '
-        f'{esc(render.when(r["last"])[:10])}</span></a>' for r in rows)
-    body = f'<h1>Archived chats</h1><div class="chats">{items or "<p class=muted>Nothing archived yet.</p>"}</div>'
+    media_counts = {r["chat_id"]: r for r in a.db.execute(
+        "SELECT f.chat_id, sum(m.mime LIKE 'image/%') AS images, sum(m.mime LIKE 'video/%') AS videos, "
+        "sum(m.mime NOT LIKE 'image/%' AND m.mime NOT LIKE 'video/%') AS files "
+        "FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' GROUP BY f.chat_id")}
+    items = []
+    for r in rows:
+        counts = media_counts.get(r["chat_id"])
+        parts = [_counted(r["n"], "message")]
+        if counts:
+            parts += [_counted(counts[k], word) for k, word in (("images", "image"), ("videos", "video"),
+                                                                ("files", "file")) if counts[k]]
+        parts.append(f'{render.when(r["first"])[:10]} – {render.when(r["last"])[:10]}')
+        items.append(f'<a href="/chat/{r["chat_id"]}">{a.avatar(r["chat_id"])}<span class="chat-info">'
+                     f'<span class="chat-name">{a.kind_icon(r["chat_id"])}{esc(a.chat_title(r["chat_id"]) or r["chat_id"])}'
+                     f'</span><span class="meta">{esc(" · ".join(parts))}</span></span></a>')
+    body = f'<h1>Archived chats</h1><div class="chats">{"".join(items) or "<p class=muted>Nothing archived yet.</p>"}</div>'
     return page("Archive", body)
 
 
