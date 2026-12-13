@@ -2,8 +2,9 @@
 
 - **Manual blocks** (overlay, made in the viewer): an ordered list of messages anywhere in one chat, shown where the
   user dropped them (the anchor). Every other member leaves a placeholder at its own place in the timeline.
-- **Automatic groups** (derived, D010's rules): consecutive messages with the same date and sender, such as several
-  messages forwarded in one action. Shown joined, with a dashed handle. "Break" records manual separations; a
+- **Automatic groups** (derived, D010's rules): consecutive messages with the same date (second), the same sender
+  and the same forward source, such as several posts of one channel forwarded in one action. A mixed batch of
+  forwards from several sources splits into one group per source (2026-12-14). Shown joined, with a dashed handle. "Break" records manual separations; a
   message in a manual block never joins an automatic group.
 
 State of one chat: `{"blocks": [{"anchor": id, "members": [ids in reading order]}], "separated": [[a, b], ...],
@@ -194,15 +195,22 @@ def runs(messages: list[tuple[int, int, str]], state: State, ignore_manual: bool
     return found
 
 
+ORIGIN_KEY = ("coalesce(json_extract(l.raw, '$.forward_info.origin.chat_id'), "
+              "json_extract(l.raw, '$.forward_info.origin.sender_chat_id'), "
+              "json_extract(l.raw, '$.forward_info.origin.sender_user_id'), "
+              "json_extract(l.raw, '$.forward_info.origin.sender_name'), '')")
+
+
 def same_second(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) -> list[tuple[int, int, str]]:
-    """(id, date, sender) of every message of the chat sent in the same seconds as these: all an automatic group
-    can be made of (dates follow message ids, so such messages are contiguous)."""
+    """(id, date, sender and forward source) of every message of the chat sent in the same seconds as these: all an
+    automatic group can be made of (dates follow message ids, so such messages are contiguous)."""
     if not message_ids:
         return []
     marks = ",".join("?" * len(message_ids))
     return [tuple(r) for r in db.execute(
-        f"SELECT message_id, date, coalesce(sender_id, '') FROM messages WHERE chat_id = ? AND date IN "
-        f"(SELECT date FROM messages WHERE chat_id = ? AND message_id IN ({marks}))",
+        f"SELECT m.message_id, m.date, coalesce(m.sender_id, '') || ' from ' || {ORIGIN_KEY} FROM messages m "
+        f"LEFT JOIN latest_versions l ON l.chat_id = m.chat_id AND l.message_id = m.message_id WHERE m.chat_id = ? AND "
+        f"m.date IN (SELECT date FROM messages WHERE chat_id = ? AND message_id IN ({marks}))",
         (chat_id, chat_id, *message_ids))]
 
 

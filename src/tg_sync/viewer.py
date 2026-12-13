@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import archive, blocks, coverage, dates, duplicates, files, media, origins, people, probe, render, smart, tags
+from . import archive, blocks, coverage, dates, duplicates, files, media, origins, people, picture, probe, render, settings as settings_file, smart, tags
 from .log import TRACE
 from .render import esc
 
@@ -312,7 +312,8 @@ a.hashtag { color:var(--accent); text-decoration:none; } a.hashtag:hover { text-
 .block > .album:nth-child(2) .msg:first-child .msg-top { border-radius:12px 12px 0 0; }
 .block.dup .handle { border-style:dashed; border-left:0; }
 .msg-tools { display:inline-flex; gap:4px; align-items:center; }
-a.copy-of { color:var(--warn); text-decoration:none; } a.copy-of:hover { text-decoration:underline; }
+a.copy-of, a.similar-to { color:var(--warn); text-decoration:none; }
+a.copy-of:hover, a.similar-to:hover { text-decoration:underline; }
 .msg-tools button { border:0; background:none; padding:0 3px; font:inherit; font-size:12px; color:var(--muted);
                     cursor:pointer; border-radius:4px; }
 .msg-tools button:hover { background:var(--line); color:var(--text); }
@@ -332,6 +333,8 @@ a.copy-of { color:var(--warn); text-decoration:none; } a.copy-of:hover { text-de
 .block-bar { position:sticky; top:calc(var(--header-height, 56px) + var(--chat-head-height, 0px) + 14px); height:0;
              z-index:2; display:flex; justify-content:flex-end; align-items:flex-start; gap:4px; padding-right:10px; }
 .block-bar > * { transform:translateY(-11px); }
+.block-why { font-size:11px; padding:1px 8px; border-radius:10px; background:var(--card); color:var(--muted);
+             box-shadow:0 0 0 1px var(--line); white-space:nowrap; }
 .block-tags { display:flex; gap:6px; font-size:11px; padding:1px 8px; border-radius:10px; background:var(--card);
               box-shadow:0 0 0 1px var(--line); }
 .block-handle { font-size:11px; padding:1px 8px; border-radius:10px; background:var(--accent); color:var(--on-accent);
@@ -1320,7 +1323,8 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
                  state: tuple[dict[str, Any], str] | None = None, download: str | None = None,
                  handle: bool = False, day: str | None = None, pos: int | None = None, collapsed: bool = False,
                  in_group: bool = False, hidden: bool = False, separated: bool = False,
-                 copy_of: int | None = None) -> str:
+                 copy_of: int | None = None, similar_to: int | None = None, chat_id: int | None = None,
+                 copy_why: str = "", why_here: str = "") -> str:
     """One message. With `history` (all its versions), the body becomes version tabs, the newest selected.
     `download` ('pending' or 'failed') tints the card. `collapsed`: one line until opened; `hidden`: hidden inside
     its group; `separated`: the user split it off a group (a flag with ways back)."""
@@ -1348,8 +1352,11 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     if row["version_no"] > 1:
         head.append(f'<a class="badge" href="/message/{row["chat_id"]}/{message_id}">{row["version_no"]} versions</a>')
     if copy_of is not None:  # the same thing earlier in this block or group
-        head.append(f'<a class="copy-of" href="#m{copy_of}" title="the same content as an earlier part of this group">'
-                    f'copy of #{copy_of >> 20}</a>')
+        head.append(f'<a class="copy-of" href="#m{copy_of}" title="why it was joined: {esc(copy_why) or "a copy"}">'
+                    f'copy of #{copy_of >> 20}{": " + esc(copy_why) if copy_why else ""}</a>')
+    if similar_to is not None:  # looks like another picture, not close enough to join on its own
+        head.append(f'<a class="similar-to" href="/chat/{chat_id}?before={similar_to + 1}#m{similar_to}" title="the '
+                    f'pictures look alike; drag one onto the other to join them">similar to #{similar_to >> 20}?</a>')
     if handle:  # timeline tools: remembered and undoable
         tools = [f'<button type="button" class="msg-collapse" data-id="{message_id}" title="'
                  f'{"expand" if collapsed else "collapse to one line"} (remembered; undo with Ctrl+Z)">'
@@ -1373,8 +1380,10 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         tip = (' title="a file of this message failed to download"' if download == "failed"
                else ' title="a file of this message is waiting to download"')
     at = f' data-pos="{pos}"' if pos is not None else ""  # a block member: the block's place, for the address bar
-    grip = (f'<span class="handle" draggable="true" data-id="{message_id}" title="drag onto another message to join '
-            f'them, out of a block to detach; Shift+click selects a range, Ctrl+click one more"></span>'
+    hint = ("drag onto another message to join them, out of a block to detach; Shift+click selects a range, "
+            "Ctrl+click one more")
+    grip = (f'<span class="handle" draggable="true" data-id="{message_id}" title="'
+            f'{esc(why_here) + chr(10) + chr(10) if why_here else ""}{hint}"></span>'
             f'<button type="button" class="part-cut" data-id="{message_id}" title="cut this message out of the block">'
             f'✂</button>') if handle else ""
     top = (f'<div class="msg-head">{"".join(head)}</div>{deletion_note(*gone) if gone else ""}'
@@ -1401,7 +1410,7 @@ def collapsed_summary(message: dict[str, Any]) -> str:
 
 
 def block_box(kind: str, inner: str, member_ids: list[int], first: int, last: int,
-              hashtags: list[str] | None = None, hidden: int = 0) -> str:
+              hashtags: list[str] | None = None, hidden: int = 0, why: str = "") -> str:
     """A block: its parts stacked, a bar with its parts' hashtags together, the whole-block handle and the break
     button. data-first/last: the timeline positions it occupies (for paging)."""
     tip = {"auto": "joined automatically: sent at the same second by the same sender",
@@ -1413,6 +1422,7 @@ def block_box(kind: str, inner: str, member_ids: list[int], first: int, last: in
     labels = "".join(f'<a class="hashtag" href="{esc(link(t))}">#{esc(t)}</a>' for t in hashtags or [])
     return (f'<div class="block {kind}" data-members="{",".join(map(str, member_ids))}" data-first="{first}" '
             f'data-last="{last}"><div class="block-bar" title="{tip}">'
+            f'{f"<span class=block-why>{esc(why)}</span>" if why else ""}'
             f'{f"<span class=block-tags>{labels}</span>" if labels else ""}{shown}<span class="block-handle" draggable="true" '
             f'title="drag the whole block onto another message; click to go to its top">⠿ {len(member_ids)}</span><button type="button" '
             f'class="block-break" title="break into single messages (you can undo it)">✂</button></div>{inner}</div>')
@@ -1437,6 +1447,22 @@ def placeholder(a: Archive, chat_id: int, row: sqlite3.Row, anchor: int, kind: s
             f'</a></div>')
 
 
+def similar_pictures(a: Archive, chat_id: int, rules, copies: list[list[int]]) -> dict[int, int]:
+    """message id -> the closest other picture that looks similar but was not joined (for a look), in this chat."""
+    if rules.picture_similar_distance <= max(rules.picture_join_distance, -1):
+        return {}
+    together = {m: i for i, g in enumerate(copies) for m in g}
+    best: dict[int, tuple[int, int]] = {}
+    for x, y, d in picture.close_pairs(picture.load(a.db, chat_id), rules.picture_similar_distance,
+                                       rules.picture_aspect_tolerance):
+        if d <= rules.picture_join_distance or (x in together and together.get(y) == together[x]):
+            continue  # joined already
+        for m, other in ((x, y), (y, x)):
+            if m not in best or d < best[m][1]:
+                best[m] = (other, d)
+    return {m: other for m, (other, _) in best.items()}
+
+
 def gap_note(a: Archive, chat_id: int, older: int | None, newer: int, oldest: bool = False) -> str:
     """A marker where the archive has a hole: a sync stopped before reading what lies between two messages, or
     before reaching the chat's first message."""
@@ -1458,7 +1484,8 @@ def gap_note(a: Archive, chat_id: int, older: int | None, newer: int, oldest: bo
 
 def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State | None = None,
           groups: list[list[int]] | None = None, spans: list[coverage.Span] | None = None,
-          dups: list[list[int]] | None = None, copies: list[list[int]] | None = None) -> str:
+          dups: list[list[int]] | None = None, copies: list[list[int]] | None = None,
+          similar: dict[int, int] | None = None) -> str:
     """Messages in order: consecutive album members grouped; manual blocks at their anchors, with placeholders at
     their members' own places; automatic groups (`groups`) joined."""
     state = state or blocks.empty()
@@ -1468,11 +1495,22 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
     choices, hidden_ids = state.get("collapsed", {}), set(state.get("hidden", []))
     separated_ids = blocks.separated_by_user(state)
     copy_of: dict[int, int] = {}  # a later copy inside a block or group -> its first copy there
+    copy_why: dict[int, str] = {}  # ... and why it counts as one
+    part_why: dict[int, str] = {}  # why each part is in its block or group: the tooltip of its tab
+    prints = picture.load(a.db, chat_id) if copies or dups else {}
 
-    def note_copies(ids_in: list[int]) -> None:
+    def note_copies(ids_in: list[int]) -> list[str]:
+        """Mark later copies among these parts; returns every reason found (for the group's bar)."""
+        reasons: list[str] = []
         for group in copies or []:
             inside = [m for m in ids_in if m in group]
-            copy_of.update((m, inside[0]) for m in inside[1:])
+            for m in inside[1:]:
+                copy_of[m] = inside[0]
+                found = duplicates.why(render.raw_json(by_id[inside[0]]["raw"]), render.raw_json(by_id[m]["raw"]),
+                                       prints) if inside[0] in by_id and m in by_id else []
+                copy_why[m] = ", ".join(found)
+                reasons += found
+        return list(dict.fromkeys(reasons))
     by_id = {r["message_id"]: r for r in rows}
     group_by_id: dict[int, list[int]] = {}
     for group in groups or []:
@@ -1499,7 +1537,9 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
         return message_card(a, row, urls, deleted, caps.get(mid), histories.get(mid), states.get(mid),
                             downloads.get(mid), handle=True, day=day, pos=pos, collapsed=collapsed,
                             in_group=kind is not None, hidden=kind is not None and mid in hidden_ids,
-                            separated=mid in separated_ids, copy_of=copy_of.get(mid) if kind != "dup" else None)
+                            separated=mid in separated_ids, copy_of=copy_of.get(mid),
+                            similar_to=(similar or {}).get(mid), chat_id=chat_id, copy_why=copy_why.get(mid, ""),
+                            why_here=part_why.get(mid, ""))
 
     def plain(seq: list[sqlite3.Row], day: str | None = None, pos: int | None = None, kind: str | None = None) -> str:
         out, album, album_id = [], [], 0
@@ -1538,10 +1578,17 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
             day = render.when(render.raw_json(row["raw"]).get("date", 0))[:10]
             seq = [by_id[m] for m in block["members"] if m in by_id]
             ids_in = [r["message_id"] for r in seq]
-            if kind != "dup":
-                note_copies(ids_in)
+            reasons = note_copies(ids_in)
+            why = ("copies: " + ", ".join(reasons)) if kind == "dup" else "joined by you"
+            for m in ids_in:
+                if kind == "dup":
+                    part_why[m] = ("Why here: the first copy" if m == mid else
+                                   f"Why here: a copy of #{mid >> 20}: {copy_why.get(m) or 'the same content'}")
+                else:
+                    part_why[m] = "Why here: you joined it" + (
+                        f" (and it is a copy of #{copy_of[m] >> 20}: {copy_why.get(m)})" if m in copy_of else "")
             out.append(block_box(kind, plain(seq, day, mid, kind), ids_in, mid, mid, joined_hashtags(seq),
-                                 sum(m in hidden_ids for m in ids_in)))
+                                 sum(m in hidden_ids for m in ids_in), why))
             i += 1
         elif block:
             out.append(placeholder(a, chat_id, row, block["anchor"], block.get("kind", "manual")))
@@ -1553,8 +1600,15 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
                 i += 1
             ids_in = [r["message_id"] for r in seq]
             note_copies(ids_in)
+            first = render.raw_json(seq[0]["raw"])
+            source = "the same source" if first.get("forward_info") else "you"
+            why = f"sent together at {render.when(first.get('date', 0))[11:]} · same sender, {source}"
+            for m in ids_in:
+                part_why[m] = (f"Why here: {why} (automatic: consecutive messages sent in the same second by the "
+                               f"same sender, from the same source)")
             out.append(block_box("auto", plain(seq, kind="auto"), ids_in, seq[0]["message_id"],
-                                 seq[-1]["message_id"], joined_hashtags(seq), sum(m in hidden_ids for m in ids_in)))
+                                 seq[-1]["message_id"], joined_hashtags(seq), sum(m in hidden_ids for m in ids_in),
+                                 why))
     out.append(plain(loose))
     return "".join(out)
 
@@ -2042,8 +2096,10 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
                             [*args, *([before] if before is not None else []), limit, skip]).fetchall()
         rows = list(reversed(rows))
     state = blocks.load(a.db, chat_id)
-    dups = duplicates.groups(a.db, chat_id, state)
-    copies = duplicates.groups(a.db, chat_id, state, include_manual=True)  # also inside blocks, for "copy of #N"
+    rules = settings_file.load().duplicates
+    dups = duplicates.groups(a.db, chat_id, state, rules=rules)
+    copies = duplicates.groups(a.db, chat_id, state, include_manual=True, rules=rules)  # also inside blocks
+    similar = similar_pictures(a, chat_id, rules, copies)
     rows, groups = whole_groups(a, chat_id, rows, select, args, state, {m for g in dups for m in g})
     spans = coverage.spans(a.db, chat_id)
     lead = ""
@@ -2070,7 +2126,7 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     bottom = (f'<div id="newer-sentinel" class="sentinel" data-href="{esc(newer_href)}">'
               f'{"scroll down for newer messages" if newer_href else "newest message"}</div>')
     mode = "after" if after is not None else ("jump" if before is not None or skip else "newest")
-    messages = (f'{top}<div id="messages" data-mode="{mode}">{lead}{cards(a, chat_id, rows, state, groups, spans, dups, copies)}'
+    messages = (f'{top}<div id="messages" data-mode="{mode}">{lead}{cards(a, chat_id, rows, state, groups, spans, dups, copies, similar)}'
                 f'</div>{bottom}')
     if params.get("fragment"):  # pages loaded by the script (scrolling, dragging the rail): no sidebar, rail, status
         render.HASHTAG_LINK.reset(hashtag_link)
@@ -2390,6 +2446,10 @@ class Handler(BaseHTTPRequestHandler):
 def serve(port: int = 8765, open_browser: bool = True) -> None:
     db = archive.connect()  # create and migrate before serving read-only
     probed = media.probe_missing(db)  # facts for files stored before probing existed (headers only)
+    printed = picture.fill_missing(db)  # fingerprints from the tiny previews of photos and videos archived earlier
+    db.commit()
+    if printed:
+        print(f"Fingerprinted {printed} pictures from their previews.")
     db.close()
     if probed:
         print(f"Read the headers of {probed} media files.")

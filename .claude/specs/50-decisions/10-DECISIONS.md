@@ -2,6 +2,16 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D031 Automatic groups need the same forward source; every join says why (2026-12-14)
+
+Automatic groups: consecutive messages with the same second, sender and forward source (a mixed batch of forwards splits per source). Every group's bar names its reason ("joined by you", "sent together at 11:20:51 · same sender, the same source", "copies: same link, same file"); later copies read "copy of #N: same file"; each part's tab tooltip says why it is there. Manual joins are in the block log with time and request.
+*Why:* the user: "why the group is automatic? what's the rule" (a batch mixed a channel's paintings with an unrelated video), "you should always record a reason why it was joined", "a tooltip with the reason when I hover over the handle". Rejected: same second and sender alone (too coarse for mixed forwards).
+
+## D030 Pictures that look alike, from Telegram's tiny previews (2026-12-14)
+
+Each photo or video carries a ~40x40 baseline-JPEG preview; `picture.py` decodes it with the standard library (Docker: no Windows or browser decoder) into a 64-bit difference hash (`picture_fingerprints`, derived, filled in sync and at viewer start). `[duplicates]` settings: join at `picture_join_distance` (2) with the same aspect ratio (5%) and the same own text; "similar to #N?" up to `picture_similar_distance` (6), never joined. Bare http(s) addresses without an entity count as links (clickable, and for the link rules).
+*Why:* Q34 "make it configurable and let's try"; on the archive the re-saved comic pair is at 0, random pairs ~32, a phone-screenshot series at 2-6 (hence the low default). Rejected: comparing file bytes (re-saves differ); decoding full images (slow in pure Python, and previews suffice for copies).
+
 ## D029 Viewer colours meet WCAG 2.2 AA (2026-12-14)
 
 Every text colour reaches 4.5:1 on each background it sits on (cards, amber and red tinted cards, their header bands, the page), in light and dark mode; lines, ticks and borders are graphics (3:1). Tokens: `--muted`, `--accent`, `--danger`, `--warn`, `--ok` (text), `--on-accent` (text on the accent: dark in dark mode), `--band-tint` (the header bands' grey, independent of the text). No text is faded with opacity.

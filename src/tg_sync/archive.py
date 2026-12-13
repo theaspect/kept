@@ -301,6 +301,17 @@ MIGRATIONS: list[str] = [
         PRIMARY KEY (chat_id, message_id)
     );
     """,
+    # 20: a fingerprint of each photo and video from Telegram's own tiny preview (derived; D030)
+    """
+    CREATE TABLE picture_fingerprints (
+        chat_id     INTEGER NOT NULL,
+        message_id  INTEGER NOT NULL,
+        version_no  INTEGER NOT NULL,       -- of the version it was taken from: a replaced photo gets a new one
+        fingerprint INTEGER,                -- 64-bit difference hash, stored minus 2^63; NULL: no readable preview
+        aspect      REAL,                   -- width / height
+        PRIMARY KEY (chat_id, message_id)
+    );
+    """,
 ]
 
 

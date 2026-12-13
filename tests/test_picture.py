@@ -1,0 +1,67 @@
+"""Picture fingerprints: comparing them, storing them, and joining pictures that look the same."""
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from tg_sync import archive, blocks, config, duplicates, picture, versions  # noqa: E402
+from tg_sync.settings import DuplicateSettings  # noqa: E402
+
+
+def photo(message_id, caption="", mini="AAAA", width=1000, height=1000):
+    return {"@type": "message", "id": message_id, "chat_id": 7, "date": 1767225600 + message_id * 3600,
+            "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+            "content": {"@type": "messagePhoto", "caption": {"text": caption, "entities": []},
+                        "photo": {"minithumbnail": {"width": 40, "height": 40, "data": mini},
+                                  "sizes": [{"type": "y", "width": width, "height": height,
+                                             "photo": {"@type": "file", "id": message_id, "size": 10,
+                                                       "remote": {"unique_id": f"U{message_id}"}}}]}}}
+
+
+class CompareTest(unittest.TestCase):
+    def test_distance_and_close_pairs_need_the_same_shape(self):
+        prints = {1: (0b1111, 1.0), 2: (0b1110, 1.0), 3: (0b1110, 1.6), 4: (0xFFFF << 40, 1.0)}
+        self.assertEqual(picture.distance(0b1111, 0b0110), 2)
+        self.assertEqual(picture.close_pairs(prints, 2, 0.05), [(1, 2, 1)])   # 3 has another shape, 4 is far
+
+    def test_preview_of_a_photo(self):
+        data, aspect = picture.preview_of(photo(1, width=800, height=400))
+        self.assertEqual((data, aspect), (b"\x00\x00\x00", 2.0))
+        self.assertIsNone(picture.preview_of({"content": {"@type": "messageText"}}))
+
+
+class JoinTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = config.OUTPUT_DIR
+        config.OUTPUT_DIR = Path(self.tmp.name)
+        self.db = archive.connect()
+        for m in (photo(1), photo(2), photo(3, caption="a different thought"), photo(4)):
+            versions.record(self.db, m, "history")
+        self.assertEqual(picture.fill_missing(self.db), 4)  # "AAAA" is no JPEG: stored without a fingerprint
+        self.assertEqual(picture.fill_missing(self.db), 0)  # done once per version
+        self.assertEqual(picture.load(self.db, 7), {})
+        for message_id, value in ((1, 0b1010), (2, 0b1011), (3, 0b1010), (4, 0xFFFF << 30)):  # made-up prints
+            self.db.execute("UPDATE picture_fingerprints SET fingerprint = ?, aspect = 1.0 WHERE message_id = ?",
+                            (value - (1 << 63), message_id))
+        self.db.commit()
+
+    def tearDown(self):
+        self.db.close()
+        config.OUTPUT_DIR = self.saved
+        self.tmp.cleanup()
+
+    def test_pictures_that_look_the_same_join_with_the_same_text(self):
+        found = duplicates.groups(self.db, 7, blocks.empty())
+        self.assertEqual(found, [[1, 2]])                 # 3 has its own caption, 4 looks different
+        self.assertEqual(duplicates.groups(self.db, 7, blocks.empty(),
+                                           rules=DuplicateSettings(picture_join_distance=-1)), [])  # switched off
+        why = duplicates.why(photo(1), photo(2), picture.load(self.db, 7))
+        self.assertEqual(why, ["picture looks the same (1 of 64 bits differ)"])
+
+
+if __name__ == "__main__":
+    unittest.main()

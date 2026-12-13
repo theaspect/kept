@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from . import files
+from .render import bare_url_entities
 from .settings import DEFAULT_MIRRORS, MirrorRule
 from .tdjson import TdClient, TdError
 from .throttle import Throttle
@@ -65,7 +66,8 @@ def urls_of(message: dict[str, Any]) -> list[str]:
     for key in ("text", "caption"):
         formatted = content.get(key) or {}
         text = formatted.get("text") or ""
-        for entity in formatted.get("entities") or []:
+        marked = list(formatted.get("entities") or [])
+        for entity in marked + bare_url_entities(text, marked):  # unmarked addresses count too
             kind = (entity.get("type") or {}).get("@type")
             if kind == "textEntityTypeUrl":
                 url = _utf16_slice(text, entity.get("offset", 0), entity.get("length", 0))

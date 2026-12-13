@@ -5,7 +5,9 @@ Two messages are copies when they share any of these:
 - the same own text, of some length, ignoring hashtags (they label a message, they do not say anything);
 - the same link, the same post across mirrors (x.com, fixupx.com... status 123), with no other own text or the
   same short text;
-- the same media file (Telegram's unique id), with no other own text or the same short text.
+- the same media file (Telegram's unique id), with no other own text or the same short text;
+- a picture that looks the same (its preview's fingerprint within `picture_join_distance` bits, the same shape),
+  with the same own text (Q34, D030).
 Not on a link or a picture alone with different comments: that is two thoughts about one thing.
 
 A duplicate group stands at its oldest copy (like automatic groups); newer copies leave placeholders there and are
@@ -18,7 +20,8 @@ import sqlite3
 from typing import Any
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit
 
-from . import blocks, files, links, tags
+from . import blocks, files, links, picture, tags
+from .settings import DuplicateSettings
 
 MIN_TEXT = 16  # characters of own text (hashtags and links removed) that make a text alone a duplicate key
 MEDIA_ROLES = ("photo", "video", "animation", "document", "audio", "voice", "video_note")
@@ -78,7 +81,22 @@ def keys(message: dict[str, Any]) -> list[tuple]:
     return found
 
 
-def groups(db: sqlite3.Connection, chat_id: int, state: blocks.State, include_manual: bool = False) -> list[list[int]]:
+REASONS = {"origin": "same original post", "text": "same text", "link": "same link", "media": "same file"}
+
+
+def why(first: dict[str, Any], copy: dict[str, Any], prints: dict[int, tuple[int, float]] | None = None) -> list[str]:
+    """What makes `copy` a copy of `first`, in words: shared keys, else a picture that looks the same."""
+    shared = {k[0] for k in keys(first)} & {k[0] for k in keys(copy)}
+    found = [REASONS[k] for k in REASONS if k in shared and
+             any(a == b for a in keys(first) for b in keys(copy) if a[0] == k)]
+    if not found and prints and first.get("id") in prints and copy.get("id") in prints:
+        d = picture.distance(prints[first["id"]][0], prints[copy["id"]][0])
+        found.append(f"picture looks the same ({d} of 64 bits differ)")
+    return found
+
+
+def groups(db: sqlite3.Connection, chat_id: int, state: blocks.State, include_manual: bool = False,
+           rules: DuplicateSettings | None = None) -> list[list[int]]:
     """The chat's duplicate groups (oldest first within each), for messages not taken out by the user, and not in a
     manual block unless `include_manual` (to spot copies inside a block, which keeps its own members and order)."""
     excluded = (set() if include_manual else set(blocks.member_of(state))) | set(state.get("unduplicated", []))
@@ -91,6 +109,7 @@ def groups(db: sqlite3.Connection, chat_id: int, state: blocks.State, include_ma
         return x
 
     first_with: dict[tuple, int] = {}
+    texts: dict[int, str] = {}
     for message_id, raw in db.execute("SELECT message_id, raw FROM latest_versions WHERE chat_id = ? "
                                       "ORDER BY message_id", (chat_id,)):
         if message_id in excluded:
@@ -99,6 +118,7 @@ def groups(db: sqlite3.Connection, chat_id: int, state: blocks.State, include_ma
         if (message.get("content") or {}).get("@type") == "tgsyncSelfDestructing":
             continue
         parent[message_id] = message_id
+        texts[message_id] = own_text(message)
         for key in keys(message):
             if key in first_with:
                 a, b = root(first_with[key]), root(message_id)
@@ -106,6 +126,14 @@ def groups(db: sqlite3.Connection, chat_id: int, state: blocks.State, include_ma
                     parent[max(a, b)] = min(a, b)
             else:
                 first_with[key] = message_id
+    rules = rules or DuplicateSettings()
+    if rules.picture_join_distance >= 0:  # pictures that look the same, with the same (or no) own text
+        prints = {m: v for m, v in picture.load(db, chat_id).items() if m in parent}
+        for a, b, _ in picture.close_pairs(prints, rules.picture_join_distance, rules.picture_aspect_tolerance):
+            if texts.get(a, "") == texts.get(b, ""):
+                ra, rb = root(a), root(b)
+                if ra != rb:
+                    parent[max(ra, rb)] = min(ra, rb)
     found: dict[int, list[int]] = {}
     for message_id in parent:
         found.setdefault(root(message_id), []).append(message_id)

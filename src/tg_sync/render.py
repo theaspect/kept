@@ -78,6 +78,27 @@ def _tags(entity: dict[str, Any], segment: str) -> tuple[str, str]:
     return "", ""  # custom emoji (its text is the fallback emoji), timestamps, card numbers: plain text
 
 
+# An http(s) address in plain text, without the punctuation that usually ends a sentence after it.
+BARE_URL = re.compile(r"https?://[^\s<>\"'«»]+[^\s<>\"'«».,;:!?)\]]")
+LINK_ENTITIES = {"textEntityTypeUrl", "textEntityTypeTextUrl", "textEntityTypeEmailAddress", "textEntityTypeMention",
+                 "textEntityTypeMentionName", "textEntityTypeCode", "textEntityTypePre", "textEntityTypePreCode"}
+
+
+def bare_url_entities(text: str, entities: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """URL entities for http(s) addresses Telegram left unmarked (some forwards have none), in UTF-16 offsets;
+    none inside an existing link, mention or code."""
+    taken = [(int(e.get("offset", 0)), int(e.get("offset", 0)) + int(e.get("length", 0)))
+             for e in entities if (e.get("type") or {}).get("@type") in LINK_ENTITIES]
+    found = []
+    for match in BARE_URL.finditer(text):
+        start = len(text[:match.start()].encode("utf-16-le")) // 2
+        length = len(match.group().encode("utf-16-le")) // 2
+        if not any(start < end and start + length > begin for begin, end in taken):
+            found.append({"@type": "textEntity", "offset": start, "length": length,
+                          "type": {"@type": "textEntityTypeUrl"}})
+    return found
+
+
 def formatted(text_obj: dict[str, Any] | None) -> str:
     """A TDLib formattedText as HTML. Newlines stay as characters (CSS keeps them: white-space: pre-wrap)."""
     if not text_obj:
@@ -90,7 +111,8 @@ def formatted(text_obj: dict[str, Any] | None) -> str:
         return units[2 * start:2 * end].decode("utf-16-le", errors="replace")
 
     entities = []
-    for e in text_obj.get("entities") or []:
+    marked = list(text_obj.get("entities") or [])
+    for e in marked + bare_url_entities(text, marked):
         start = max(0, min(int(e.get("offset", 0)), length))
         end = max(start, min(start + int(e.get("length", 0)), length))
         if end > start:

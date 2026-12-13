@@ -103,7 +103,8 @@ class GroupsTest(unittest.TestCase):
             a.close()
         self.assertIn('class="block manual" data-members="6,8,7"', body)   # the block keeps its members and order
         self.assertIn('class="msg collapsed" id="m7"', body)               # 7 repeats 6
-        self.assertIn('copy of #0</a>', body)
+        self.assertIn('copy of #0: same text</a>', body)              # with the reason it was joined
+        self.assertIn('Why here: you joined it (and it is a copy of #0: same text)', body)
         self.assertNotIn('class="msg collapsed" id="m6"', body)
 
     def test_the_group_shows_at_its_oldest_copy_with_later_ones_collapsed(self):

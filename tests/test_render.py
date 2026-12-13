@@ -22,6 +22,24 @@ class ImageTest(unittest.TestCase):
         self.assertIn('<a class="zoom" href="/media/abc"', html)  # the script opens it in place; the link is the fallback
 
 
+class BareUrlTest(unittest.TestCase):
+    def test_unmarked_addresses_become_links(self):
+        out = render.formatted({"text": "see https://example.com/a/1, and 🙂 http://example.org.", "entities": []})
+        self.assertIn('<a href="https://example.com/a/1"', out)
+        self.assertIn('<a href="http://example.org"', out)            # the full stop is not part of it
+        self.assertIn("1</a>, and", out)
+
+    def test_marked_links_are_left_alone(self):
+        text = "go https://example.com now"
+        marked = [{"offset": 3, "length": 19, "type": {"@type": "textEntityTypeTextUrl", "url": "https://example.net"}}]
+        self.assertEqual(render.bare_url_entities(text, marked), [])
+
+    def test_the_link_rules_see_them(self):
+        from tg_sync import links
+        message = {"content": {"@type": "messageText", "text": {"text": "https://x.com/someone/status/1", "entities": []}}}
+        self.assertEqual(links.urls_of(message), ["https://x.com/someone/status/1"])
+
+
 class HashtagLinkTest(unittest.TestCase):
     def test_hashtag_links_to_a_filter(self):
         text = {"text": "see #Tea", "entities": [{"offset": 4, "length": 4,

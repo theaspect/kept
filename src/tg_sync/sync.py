@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import coverage, files, links, media, origins, people, versions
+from . import coverage, files, links, media, origins, people, picture, versions
 from .progress import Progress
 from .settings import Settings
 from .tdjson import TdClient, TdError
@@ -125,6 +125,7 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
             progress.update(1, new_versions=int(added), unchanged=int(not added), files_found=pending)
         if run_id is not None:  # saved with the page: an interrupted run keeps what it read
             coverage.extend(db, run_id, run_low, run_high)
+        picture.fill_missing(db, chat_id)  # fingerprints of the page's photos and videos, from their tiny previews
         db.commit()
         if with_links:  # Instant View, missing previews, x.com mirrors: their files join this run's downloads
             for message in recorded:

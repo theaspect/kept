@@ -71,6 +71,16 @@ refresh_original = true
 # match = 'https?://bsky\.app/(?P<path>profile/[^/]+/post/[A-Za-z0-9]+)'
 # mirror = "https://fxbsky.app/{path}"
 
+[duplicates]
+# Pictures that look alike, from a 64-bit fingerprint of Telegram's tiny preview of each photo or video. Re-saved or
+# resized copies differ by 0-2 bits; unrelated pictures by about 32; screenshots of one app can come close.
+# Pictures at most this many bits apart, with the same shape, join as copies (0: only identical previews; -1: never).
+picture_join_distance = 2
+# Up to this distance they are marked "similar picture?" for you to look at; they are not joined.
+picture_similar_distance = 6
+# Copies must have the same shape: width/height within this share of each other.
+picture_aspect_tolerance = 0.05
+
 [logging]
 # logs/tg-sync.log: every request, answer, update type, state change and error. Secrets are always masked.
 level = "DEBUG"
