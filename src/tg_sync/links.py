@@ -118,6 +118,7 @@ def _instant_view(td, throttle, db, message, url: str, source_url: str, role: st
     status, detail, page = _ask(td, throttle, {"@type": "getWebPageInstantView", "url": url, "only_local": False})
     _record(db, message, url, "instant_view", source_url, status, detail, page)
     queued = _queue_files(db, message, page.get("blocks"), role) if page else 0
+    db.commit()  # before the next request: the viewer may want to write
     return {f"instant_view_{status}": 1, "files_found": queued}
 
 
@@ -132,6 +133,7 @@ def _preview(td, throttle, db, message, url: str, kind: str, source_url: str,
                                                  "link_preview_options": None})
     _record(db, message, url, kind, source_url, status, detail or note, preview)
     queued = _queue_files(db, message, preview, kind) if preview else 0
+    db.commit()  # before the next request: the viewer may want to write
     return {f"{kind}_{status}": 1, "files_found": queued}, preview
 
 

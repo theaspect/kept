@@ -96,6 +96,7 @@ def refresh(td: TdClient, db: sqlite3.Connection, messages: list[dict[str, Any]]
                    "VALUES (?, ?, ?, ?, ?, ?)",
                    (user_id, user.get("first_name", ""), user.get("last_name", ""), usernames[0] if usernames else "",
                     json.dumps(kept, ensure_ascii=False), _now()))
+        db.commit()  # before the next request or the avatar download: never hold the write lock across them
         counts["people_named"] += 1
         small = (user.get("profile_photo") or {}).get("small")
         counts["avatars"] += _avatar(db, "user_photos", "user_id", user_id, small, store_photo)
@@ -116,6 +117,7 @@ def refresh(td: TdClient, db: sqlite3.Connection, messages: list[dict[str, Any]]
             kind_type.get("@type"), "channel" if kind_type.get("is_channel") else "supergroup")
         db.execute("INSERT OR IGNORE INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, ?, ?, '[]', ?, ?)",
                    (chat_id, kind, chat.get("title", str(chat_id)), json.dumps(chat, ensure_ascii=False), _now()))
+        db.commit()
         counts["people_named"] += 1
         small = (chat.get("photo") or {}).get("small")
         counts["avatars"] += _avatar(db, "chat_photos", "chat_id", chat_id, small, store_photo)

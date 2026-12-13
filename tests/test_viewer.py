@@ -358,6 +358,19 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(caught.exception.code, 403)
         self.assertEqual(self.post({"action": "join", "chat_id": 7, "messages": [3], "target": 999})[0], 400)
 
+    def test_a_change_while_the_archive_is_locked_says_busy(self):
+        self.server.RequestHandlerClass.write_wait_ms = 100
+        holder = archive.connect()
+        holder.execute("BEGIN IMMEDIATE")  # a sync in the middle of a write
+        try:
+            status, result = self.post({"action": "join", "chat_id": 7, "messages": [3], "target": 10})
+            self.assertEqual(status, 503)
+            self.assertIn("busy", result["error"])
+        finally:
+            holder.rollback()
+            holder.close()
+            self.server.RequestHandlerClass.write_wait_ms = 15000
+
     def test_join_shows_a_block_at_the_drop_and_a_placeholder_that_jumps(self):
         status, result = self.post({"action": "join", "chat_id": 7, "messages": [3], "target": 10, "place": "after"})
         try:

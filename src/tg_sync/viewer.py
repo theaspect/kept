@@ -1744,6 +1744,7 @@ def instant_view(a: Archive, capture_id: int) -> bytes:
 
 class Handler(BaseHTTPRequestHandler):
     archive_path: Path
+    write_wait_ms = 15000  # how long a change waits for a sync's write to finish
 
     def log_message(self, format: str, *args: Any) -> None:  # keep the terminal quiet
         pass
@@ -1786,13 +1787,19 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self.send_json(b'{"error": "not JSON"}', 400)
         db = archive.connect()
-        db.execute("PRAGMA busy_timeout = 10000")  # a sync may be writing
+        db.execute(f"PRAGMA busy_timeout = {self.write_wait_ms}")  # a sync may be writing: wait for its commit
         try:
             result = blocks.apply(db, request)
             db.commit()
         except (ValueError, KeyError, TypeError) as e:
             db.rollback()
             return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+        except sqlite3.OperationalError as e:  # "database is locked": a sync held it longer than we waited
+            db.rollback()
+            if "locked" not in str(e) and "busy" not in str(e):
+                raise
+            return self.send_json(json.dumps({"error": "the archive is busy (a sync is writing): try again in a "
+                                                       "moment"}).encode("utf-8"), 503)
         finally:
             db.close()
         self.send_json(json.dumps(result).encode("utf-8"))

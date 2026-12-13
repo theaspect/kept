@@ -122,8 +122,8 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
         if with_links:  # Instant View, missing previews, x.com mirrors: their files join this run's downloads
             for message in recorded:
                 counts = links.capture(td, db, message, throttle, settings.links.mirrors)
+                db.commit()  # message by message: never hold the archive's write lock across Telegram requests
                 links_progress.update(1, **counts)
-            db.commit()
         named = people.refresh(td, db, recorded, throttle,  # names and avatars for senders and forward origins
                                lambda f: store_small_photo(td, db, f, throttle, settings))
         if named:
@@ -274,6 +274,7 @@ def renew_file_id(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, chat_i
         return None
     db.execute("UPDATE message_files SET tdlib_file_id = ?, remote_id = ? WHERE chat_id = ? AND message_id = ? "
                "AND unique_id = ?", (file["id"], remote_id, chat_id, row["message_id"], row["unique_id"]))
+    db.commit()  # before the download: an open write would lock the viewer out for the whole file (2026-12-14)
     log.debug("renewed file id for %s: %s -> %s", row["unique_id"], row["tdlib_file_id"], file["id"])
     return file["id"]
 
@@ -417,6 +418,7 @@ def refresh_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, throttle: T
     db.execute("INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, ?, ?, '[]', ?, ?) "
                "ON CONFLICT (chat_id) DO UPDATE SET kind = excluded.kind, title = excluded.title, raw = excluded.raw",
                (chat_id, kind, title, json.dumps(chat, ensure_ascii=False), _now()))
+    db.commit()  # before the avatar download
     small = (chat.get("photo") or {}).get("small")
     unique_id = ((small or {}).get("remote") or {}).get("unique_id")
     if not unique_id:

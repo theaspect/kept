@@ -74,4 +74,5 @@ def check(td: TdClient, db: sqlite3.Connection, messages: list[dict[str, Any]], 
                    "link, checked_at, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                    (message["chat_id"], message["id"], chat_id, message_id, status, link,
                     _now().isoformat(timespec="seconds"), json.dumps(state, ensure_ascii=False)))
+        db.commit()  # before the next request: never hold the archive's write lock across Telegram requests
     return {k: v for k, v in counts.items() if v}
