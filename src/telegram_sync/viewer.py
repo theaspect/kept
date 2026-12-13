@@ -419,6 +419,20 @@ if (list) {
   watch('older-sentinel', true);
   watch('newer-sentinel', false);
 
+  // The address bar follows the message being read: reloading or sharing it opens the chat right there.
+  // replaceState: no reload, no extra history entries; skipped while the opening position is still settling.
+  let lastId = null;
+  const followInUrl = card => {
+    const id = +card.id.slice(1);
+    if (!id || id === lastId || pinned) return;
+    lastId = id;
+    const url = new URL(location.href);
+    ['before', 'after', 'skip'].forEach(k => url.searchParams.delete(k));
+    url.searchParams.set('before', id + 1);
+    url.hash = 'm' + id;
+    history.replaceState(null, '', url.pathname + url.search + url.hash);
+  };
+
   // Timeline rail (Time Machine style): ticks grow near the pointer, a label floats beside them, and the period
   // being read is highlighted.
   const rail = document.getElementById('rail');
@@ -455,6 +469,7 @@ if (list) {
       if (!card) return;
       const day = card.dataset.day;
       ticks.forEach(t => t.classList.toggle('current', t.dataset.start <= day && day <= t.dataset.end));
+      followInUrl(card);
     };
     window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(mark); } });
     mark();
