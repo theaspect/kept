@@ -202,7 +202,7 @@ class ViewerTest(unittest.TestCase):
     def test_forward_links_to_the_original_or_marks_it_deleted(self):
         body = self.get("/chat/7")[2].decode()
         self.assertIn('class="forward-link" href="https://t.me/c/9/5" target="_blank"', body)
-        self.assertIn("🗑 original deleted", body)
+        self.assertIn("🗑 deleted in the source chat", body)  # names the chat when known
 
     def test_archived_original_gets_both_links(self):
         from telegram_sync import render

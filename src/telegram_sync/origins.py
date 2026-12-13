@@ -46,7 +46,7 @@ def _recent(db: sqlite3.Connection, chat_id: int, message_id: int) -> bool:
 
 def check(td: TdClient, db: sqlite3.Connection, messages: list[dict[str, Any]], throttle: Throttle) -> dict[str, int]:
     """Check the originals of these forwarded messages (not checked within RECHECK_DAYS). Caller commits."""
-    counts = {"originals_exist": 0, "originals_deleted": 0}
+    counts = {"source_posts_ok": 0, "source_posts_deleted": 0}  # the Telegram posts these were forwarded from
     seen: set[tuple[int, int]] = set()
     for message in messages:
         origin = origin_of(message)
@@ -66,10 +66,10 @@ def check(td: TdClient, db: sqlite3.Connection, messages: list[dict[str, Any]], 
                                         expected_errors=frozenset({400}))["link"]
             except TdError as e:
                 log.debug("no link for %s/%s: %s", chat_id, message_id, e.message)
-            counts["originals_exist"] += 1
+            counts["source_posts_ok"] += 1
         except TdError as e:
             status = "deleted" if e.code == 404 else "inaccessible"
-            counts["originals_deleted"] += status == "deleted"
+            counts["source_posts_deleted"] += status == "deleted"
         db.execute("INSERT INTO forward_origins (chat_id, message_id, origin_chat_id, origin_message_id, status, "
                    "link, checked_at, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                    (message["chat_id"], message["id"], chat_id, message_id, status, link,

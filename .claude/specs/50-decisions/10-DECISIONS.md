@@ -23,7 +23,7 @@ After the rebuild, the next sync records such messages as a new version (the pre
 - **Originals of forwards** (`origins.py`): a channel origin or a Saved Messages source names a message; sync asks
   `getMessage` (exists / deleted on 404 / inaccessible on 400) and `getMessageLink`, again after 7 days.
 - **Viewer:** the forward line's name opens the original in the archive when archived, else in Telegram; a separate
-  "↗ Telegram" link when both exist; "🗑 original deleted (checked on …)". Messages of channels and supergroups get
+  "↗ Telegram" link when both exist; "🗑 deleted in <source chat>" (renamed from "original deleted", which read as if the linked page were gone). Messages of channels and supergroups get
   "↗ Telegram" from ids alone (`t.me/c/<id>/<server id>`). A deleted message carries a spelled-out note:
   "📦 Removed from Telegram by archive cleanup on …" (our `clean`) or "🗑 Deleted in Telegram, not by this archive.
   Noticed on … while syncing" (anything else), each with "The archived copy is kept."

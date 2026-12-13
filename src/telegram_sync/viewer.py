@@ -96,8 +96,10 @@ class Archive:
         check = self.db.execute("SELECT status, link, checked_at, state FROM forward_origins WHERE origin_chat_id = ? AND "
                                 "origin_message_id = ? ORDER BY id DESC LIMIT 1", (chat_id, message_id)).fetchone()
         if check and check["status"] == "deleted":
-            return local, "", (f' <span class="gone-icon" title="the original was deleted in Telegram (checked on '
-                               f'{esc(check["checked_at"][:10])})">🗑 original deleted</span>')
+            source = self.chat_title(chat_id) or "the source chat"
+            return local, "", (f' <span class="gone-icon" title="the Telegram post this was forwarded from no longer '
+                               f'exists in {esc(source)} (checked on {esc(check["checked_at"][:10])}); this archived '
+                               f'copy is kept">🗑 deleted in {esc(source)}</span>')
         if check and check["status"] == "inaccessible":
             return local, "", ""
         telegram = (check["link"] if check else "") or render.channel_post_link(chat_id, message_id) or ""
