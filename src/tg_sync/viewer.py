@@ -402,6 +402,7 @@ a.back:hover { color:var(--accent); }
               transition:transform .08s ease-out, opacity .08s ease-out; }  /* clear of ticks up to 42 px */
 .rail-month.crowded { visibility:hidden; }
 #rail { cursor:grab; user-select:none; touch-action:none; } #rail.dragging { cursor:grabbing; }
+#rail.dragging .rail-line, #rail.dragging .rail-month { transition:none; }  /* follow the pointer at once */
 .rail-tick.in-view::after { content:""; position:absolute; right:-4px; top:0; bottom:0; width:50px;
                             background:color-mix(in srgb, var(--accent) 13%, transparent); pointer-events:none; }
 .rail-tick.in-view + .rail-tick.in-view::after { top:-1px; }  /* adjacent ticks: one continuous band */  /* would overlap a neighbour's label */
@@ -413,13 +414,13 @@ a.back:hover { color:var(--accent); }
 #rail-tip { position:fixed; right:136px; transform:translateY(-14px); z-index:6; pointer-events:none;
             background:var(--card); color:var(--text); border:1px solid var(--line); font-size:12px;
             padding:3px 9px; border-radius:6px; white-space:nowrap; box-shadow:0 2px 6px rgba(0,0,0,.08);
-            width:286px; box-sizing:border-box; text-align:left; line-height:1.35; }
+            box-sizing:border-box; text-align:right; line-height:1.35; }
 /* A fixed width and fixed slots: only digits change as the pointer passes ticks. */
 .tip-date { font-weight:600; font-variant-numeric:tabular-nums; }
-.tip-slots { display:grid; grid-template-columns:4.6fr 5.2fr 6fr; gap:4px; font-size:11px; color:var(--muted); }
-.tip-slot { white-space:nowrap; } .tip-slot:last-child { text-align:right; }
+.tip-slots { display:flex; justify-content:flex-end; gap:10px; font-size:11px; color:var(--muted); }
+.tip-slot { white-space:nowrap; }
 .tip-slot.zero { visibility:hidden; }  /* none pending or failed: the slot keeps its room, nothing shifts */
-.tip-num { display:inline-block; min-width:4.2ch; text-align:right; margin-right:3px; color:var(--text);
+.tip-num { display:inline-block; text-align:right; margin-right:3px; color:var(--text);
            font-variant-numeric:tabular-nums; }
 .tip-slot:nth-child(1) .tip-num { color:#d9534f; } .tip-slot:nth-child(2) .tip-num { color:#b07a10; }
 .tip-failed { font-size:11px; color:#d9534f; overflow:hidden; text-overflow:ellipsis; }
@@ -585,6 +586,7 @@ if (statusBar) {
               Object.assign(old[i].dataset, u.dataset);
               old[i].setAttribute('aria-label', u.dataset.label);
             });
+            window.dispatchEvent(new Event('rail-counts'));  // the tooltip may need room for a bigger number
           } else {  // new days appeared: rebuild, keeping the highlight of the period being read
             const current = rail.querySelector('.rail-tick.current');
             rail.innerHTML = fresh.innerHTML;
@@ -686,9 +688,10 @@ if (list) {
     }
   };
   const loading = new Set();
+  let paused = false;  // while the rail is dragged: pages loading mid-drag would shift everything
   const load = async (sentinel, older) => {
     const link = sentinel.dataset.href;
-    if (!link || loading.has(sentinel)) return;
+    if (!link || loading.has(sentinel) || paused) return;
     loading.add(sentinel);
     sentinel.textContent = older ? 'loading older messages…' : 'loading newer messages…';
     const doc = new DOMParser().parseFromString(await (await fetch(link)).text(), 'text/html');
@@ -760,6 +763,33 @@ if (list) {
     const row = make('div', 'tip-slots');
     row.append(...slots.map(s => s.cell));
     tip.replaceChildren(tipDate, row, tipFailed);
+    // Sized to this rail: each number as wide as its largest value here, a column dropped when it is zero on every
+    // tick, and the box as wide as its widest date with those columns, measured once (a worst-case box was wide
+    // and sparse, 2026-12-14). Redone when the rail changes.
+    const sizeTip = () => {
+      const all = ticks.map(t => t.dataset);
+      tip.style.width = 'max-content';
+      slots.forEach(({key, cell, number}) => {
+        cell.hidden = key !== 'n' && !all.some(d => +d[key] > 0);
+        number.style.minWidth = Math.max(1, ...all.map(d => (+d[key] || 0).toLocaleString().length)) + 'ch';
+        number.textContent = '';
+      });
+      const wasHidden = tip.hidden;
+      tip.style.visibility = 'hidden';
+      tip.hidden = false;
+      tipFailed.textContent = '';
+      let widest = 0;
+      for (const when of new Set(all.map(d => d.when || d.start))) {
+        tipDate.textContent = when;
+        widest = Math.max(widest, tip.getBoundingClientRect().width);
+      }
+      tip.style.width = Math.ceil(widest) + 'px';
+      tip.hidden = wasHidden;
+      tip.style.visibility = '';
+    };
+    sizeTip();
+    window.addEventListener('rail-redrawn', sizeTip);
+    window.addEventListener('rail-counts', sizeTip);
     const showTip = (tick, text, y) => {
       const r = tick.getBoundingClientRect(), d = tick.dataset;
       tipDate.textContent = d.when || d.start;
@@ -790,10 +820,12 @@ if (list) {
     declutter();
     window.addEventListener('resize', () => declutter());
     window.addEventListener('rail-redrawn', () => declutter());
-    const magnify = y => {
+    const magnify = (y, centers) => {  // centers: tick middles measured once (while dragging)
       let nearest = null, best = Infinity;
       ticks.forEach((t, i) => {
-        const r = t.getBoundingClientRect(), d = Math.abs(y - (r.top + r.height / 2));
+        let middle = centers && centers[i];
+        if (middle === undefined) { const r = t.getBoundingClientRect(); middle = r.top + r.height / 2; }
+        const d = Math.abs(y - middle);
         const grow = Math.max(0, 1 - d / 90);  // like the Dock: the closer, the bigger
         lines[i].style.width = (12 + 30 * grow) + 'px';
         lines[i].style.opacity = 0.5 + 0.5 * grow;
@@ -837,30 +869,53 @@ if (list) {
     let drag = null;
     const cardOn = tick => [...list.querySelectorAll('[data-day]')]
       .find(c => c.dataset.day >= tick.dataset.start && c.dataset.day <= tick.dataset.end);
+    // Kept light so the rail keeps up with the pointer: ticks measured once per drag (the rail does not move),
+    // one step per frame for the latest position only, and a scroll only when the day under the pointer changes
+    // (every mouse event did all of it, and the work trailed behind, 2026-12-14).
+    let frame = 0;
+    const step = () => {
+      frame = 0;
+      if (!drag) return;
+      const tick = magnify(drag.y, drag.centers);
+      if (!tick) return;
+      showTip(tick, null, drag.y);
+      if (tick === drag.tick) return;
+      drag.tick = tick;
+      const card = cardOn(tick);
+      if (card) ours(() => card.scrollIntoView({block: 'start'}));
+    };
     rail.addEventListener('pointerdown', e => {
       if (e.button !== 0 || e.target.closest('.rail-now')) return;
-      drag = {startY: e.clientY, moved: false, tick: null};
+      drag = {startY: e.clientY, y: e.clientY, moved: false, tick: null,
+              centers: ticks.map(t => { const r = t.getBoundingClientRect(); return r.top + r.height / 2; })};
       rail.setPointerCapture(e.pointerId);
       e.preventDefault();
     });
     rail.addEventListener('pointermove', e => {
       if (!drag) return;
       if (!drag.moved && Math.abs(e.clientY - drag.startY) < 4) return;  // a click, so far
-      drag.moved = true;
-      rail.classList.add('dragging');
-      hovering = true;
-      const tick = magnify(e.clientY);
-      if (!tick) return;
-      showTip(tick, null, e.clientY);
-      drag.tick = tick;
-      const card = cardOn(tick);
-      if (card) ours(() => card.scrollIntoView({block: 'start'}));
+      if (!drag.moved) {
+        drag.moved = true;
+        rail.classList.add('dragging');
+        hovering = true;
+        paused = true;
+      }
+      drag.y = e.clientY;
+      if (!frame) frame = requestAnimationFrame(step);
     });
+    const resumeLoading = () => {  // pages near either end that would have loaded during the drag load now
+      paused = false;
+      [['older-sentinel', true], ['newer-sentinel', false]].forEach(([id, older]) => {
+        const sentinel = document.getElementById(id), r = sentinel && sentinel.getBoundingClientRect();
+        if (r && r.bottom > -800 && r.top < window.innerHeight + 800) load(sentinel, older);
+      });
+    };
     const endDrag = e => {
       if (!drag) return;
       const {moved, tick} = drag;
       drag = null;
       rail.classList.remove('dragging');
+      if (moved) resumeLoading();
       if (!moved) {  // a click: the tick under the pointer opens its day, as a link would
         const clicked = document.elementFromPoint(e.clientX, e.clientY)?.closest('.rail-tick');
         if (clicked) location.href = clicked.href;
@@ -869,7 +924,12 @@ if (list) {
       if (tick && !cardOn(tick)) location.href = tick.href;  // not loaded: open that day
     };
     rail.addEventListener('pointerup', endDrag);
-    rail.addEventListener('pointercancel', () => { drag = null; rail.classList.remove('dragging'); });
+    rail.addEventListener('pointercancel', () => {
+      const moved = drag && drag.moved;
+      drag = null;
+      rail.classList.remove('dragging');
+      if (moved) resumeLoading();
+    });
     rail.addEventListener('click', e => {  // pointer clicks are handled above; Enter on a focused tick still opens it
       if (e.detail && e.target.closest('.rail-tick')) e.preventDefault();
     });
