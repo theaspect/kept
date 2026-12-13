@@ -336,8 +336,8 @@ class ViewerTest(unittest.TestCase):
         source = self.get("/chat/7?tags=from:-1009")[2].decode()
         self.assertIn("lost repost", source)
         self.assertNotIn("popular post", source)
-        both = self.get("/chat/7?tags=from:-1009,deleted")[2].decode()   # all tags must match: none here
-        self.assertNotIn("lost repost", both)
+        self.assertIn("lost repost", self.get("/chat/7?tags=from:-1009,deleted")[2].decode())  # one tag: the first
+        self.assertIn('href="/chat/7?tags=edited"', video)                  # another tag switches, not adds
         self.assertIn("tags=from%3A-1009", source)                         # sentinels and rail keep the filter
 
     def test_chat_page_has_its_own_status_line(self):

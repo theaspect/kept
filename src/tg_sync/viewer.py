@@ -1192,11 +1192,11 @@ def tag_sidebar(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any
     """Generated tags as quick filters, with counts within the current filter; click to add or remove one."""
     path = f"/chat/{chat_id}"
     sections: dict[str, list[str]] = {}
-    for tag in tags.counts(a.db, chat_id, active):
+    for tag in tags.counts(a.db, chat_id, []):  # whole-chat counts: the list stays put while filtering
         on = tag["key"] in active
-        if not tag["count"] and not on:
+        if not tag["count"]:
             continue
-        chosen = [k for k in active if k != tag["key"]] if on else active + [tag["key"]]
+        chosen = [] if on else [tag["key"]]  # one tag at a time: a click switches, a second click clears
         href = _link(path, {**keep, "tags": ",".join(chosen) or None})
         sections.setdefault(tag["section"], []).append(
             f'<a class="tag{" on" if on else ""}" href="{esc(href)}" title="{"remove" if on else "add"} this filter">'
@@ -1225,7 +1225,7 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     skip, before, after = number("skip") or 0, number("before"), number("after")
     limit = min(number("limit") or PAGE_SIZE, 1000)
     date_sql, date_args, date_words = _date_filter(params)
-    active = tags.parse(params.get("tags"))
+    active = tags.parse(params.get("tags"))[:1]  # one tag at a time (2026-12-14: several made the list jump)
     tag_filter, tag_args = tags.filter_sql(active, chat_id)
     base = ("FROM latest_versions l JOIN messages m USING (chat_id, message_id) WHERE l.chat_id = ?" + date_sql +
             tag_filter)
