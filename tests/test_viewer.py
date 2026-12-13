@@ -92,20 +92,34 @@ class ViewerTest(unittest.TestCase):
         status, headers, body = self.get(f"/media/{self.sha}", {"Range": "bytes=10-19"})
         self.assertEqual((status, body, headers["Content-Range"]), (206, bytes(range(10, 20)), "bytes 10-19/1024"))
 
-    def test_chat_paging_with_skip_and_limit(self):
+    def test_newest_page_links_to_older_by_cursor(self):
         body = self.get("/chat/7?limit=1")[2].decode()
         self.assertIn("a clip", body)
         self.assertNotIn("final about dogs", body)
-        self.assertIn("1–1 of 3", body)
-        self.assertIn("skip=1", body)  # the "older" link
-        body = self.get("/chat/7?skip=1&limit=1")[2].decode()
+        self.assertIn('data-href="/chat/7?limit=1&amp;before=3"', body)   # older page
+        self.assertIn('id="newer-sentinel" class="sentinel" data-href=""', body)  # already the newest
+        self.assertIn('data-mode="newest"', body)
+
+    def test_after_reads_forward_from_a_point(self):
+        body = self.get("/chat/7?after=1&limit=1")[2].decode()
         self.assertIn("final about dogs", body)
-        self.assertIn("2–2 of 3", body)
+        self.assertNotIn("a clip", body)
+        self.assertIn('data-mode="after"', body)
+        self.assertIn("after=2", body)  # newer page continues after message 2
+
+    def test_skip_still_works(self):
+        self.assertIn("final about dogs", self.get("/chat/7?skip=1&limit=1")[2].decode())
+
+    def test_date_rail_lists_days_oldest_first(self):
+        body = self.get("/chat/7")[2].decode()
+        self.assertIn('id="rail"', body)
+        self.assertIn('class="rail-day"', body)
+        self.assertIn('href="/chat/7?after=0"', body)  # the first day starts at message 1
 
     def test_dates_are_optional_filters(self):
-        self.assertIn("0 of 0", self.get("/chat/7?from=2030-01-01")[2].decode())
-        self.assertIn("1–3 of 3", self.get("/chat/7?to=2030-01-01")[2].decode())
-        self.assertIn("1–3 of 3", self.get("/chat/7?from=not-a-date")[2].decode())  # ignored
+        self.assertIn("0 messages", self.get("/chat/7?from=2030-01-01")[2].decode())
+        self.assertIn("3 messages", self.get("/chat/7?to=2030-01-01")[2].decode())
+        self.assertIn("3 messages", self.get("/chat/7?from=not-a-date")[2].decode())  # ignored
         self.assertIn("0 results", self.get("/search?q=fin&from=2030-01-01")[2].decode())
 
     def test_unknown_paths_are_404(self):

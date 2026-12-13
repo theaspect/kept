@@ -127,17 +127,31 @@ def when(unix: int) -> str:
     return datetime.fromtimestamp(unix).strftime("%Y-%m-%d %H:%M") if unix else ""
 
 
-def _image(url: str | None, alt: str = "", cls: str = "media") -> str:
+def _size(width: int | None, height: int | None) -> str:
+    """width/height attributes, so the browser reserves the space before the media arrives (no jumping)."""
+    return f' width="{int(width)}" height="{int(height)}"' if width and height else ""
+
+
+def _image(url: str | None, alt: str = "", cls: str = "media", width: int | None = None,
+           height: int | None = None) -> str:
     if not url:
         return f'<div class="missing">{esc(alt or "image")} not downloaded</div>'
-    return f'<a href="{esc(url)}" target="_blank"><img class="{cls}" src="{esc(url)}" alt="{esc(alt)}" loading="lazy"></a>'
+    return (f'<a href="{esc(url)}" target="_blank"><img class="{cls}" src="{esc(url)}" alt="{esc(alt)}"'
+            f'{_size(width, height)} loading="lazy"></a>')
 
 
-def _video(url: str | None, loop: bool = False, cls: str = "media") -> str:
+def _video(url: str | None, loop: bool = False, cls: str = "media", width: int | None = None,
+           height: int | None = None) -> str:
     if not url:
         return '<div class="missing">video not downloaded</div>'
     extra = " autoplay muted loop playsinline" if loop else " controls preload=\"metadata\""
-    return f'<video class="{cls}" src="{esc(url)}"{extra}></video>'
+    return f'<video class="{cls}" src="{esc(url)}"{_size(width, height)}{extra}></video>'
+
+
+def _largest_size(photo: dict[str, Any] | None) -> tuple[int | None, int | None]:
+    sizes = (photo or {}).get("sizes") or []
+    best = max(sizes, key=lambda s: s.get("width", 0) * s.get("height", 0), default=None)
+    return (best.get("width"), best.get("height")) if best else (None, None)
 
 
 def _unique_id(file_obj: dict[str, Any] | None) -> str:
@@ -160,9 +174,11 @@ def link_preview(preview: dict[str, Any] | None, media_url: MediaUrl) -> str:
     video = kind.get("video") or kind.get("animation")
     if video:
         file_obj = video.get("video") or video.get("animation")
-        media = _video(media_url(_unique_id(file_obj)), loop="animation" in kind)
+        media = _video(media_url(_unique_id(file_obj)), loop="animation" in kind,
+                       width=video.get("width"), height=video.get("height"))
     elif photo:
-        media = _image(media_url(_unique_id(photo)), preview.get("title", ""))
+        media = _image(media_url(_unique_id(photo)), preview.get("title", ""),
+                       width=_largest_size(kind.get("photo"))[0], height=_largest_size(kind.get("photo"))[1])
     large = preview.get("show_large_media") or not preview.get("has_large_media")
     media_html = f'<div class="lp-media {"large" if large else "small"}">{media}</div>' if media else ""
     url = safe_url(preview.get("url", ""))
@@ -177,7 +193,9 @@ def link_preview(preview: dict[str, Any] | None, media_url: MediaUrl) -> str:
     if description:
         parts.append(f'<div class="lp-desc text">{description}</div>')
     if preview.get("instant_view_version"):
-        parts.append('<div class="lp-iv">Instant View available</div>')
+        parts.append('<div class="lp-iv" title="Telegram has a full-article version of this page (the INSTANT VIEW '
+                     'button in Telegram). Archiving it comes with the page-capture step.">'
+                     'Instant View exists in Telegram · not archived yet</div>')
     body = "".join(parts)
     inner = (media_html + body) if preview.get("show_media_above_description") else (body + media_html)
     return f'<div class="link-preview" data-type="{esc(kind.get("@type", ""))}">{inner}</div>'
@@ -196,11 +214,15 @@ def content(message: dict[str, Any], media_url: MediaUrl) -> str:
             (c.get("link_preview") or {}).get("show_above_text")
         return preview + text if above else text + preview
     if kind == "messagePhoto":
-        body = _image(media_url(_unique_id(_largest_photo(c.get("photo")))), "photo")
+        width, height = _largest_size(c.get("photo"))
+        body = _image(media_url(_unique_id(_largest_photo(c.get("photo")))), "photo", width=width, height=height)
     elif kind == "messageVideo":
-        body = _video(media_url(_unique_id((c.get("video") or {}).get("video"))))
+        video = c.get("video") or {}
+        body = _video(media_url(_unique_id(video.get("video"))), width=video.get("width"), height=video.get("height"))
     elif kind == "messageAnimation":
-        body = _video(media_url(_unique_id((c.get("animation") or {}).get("animation"))), loop=True)
+        animation = c.get("animation") or {}
+        body = _video(media_url(_unique_id(animation.get("animation"))), loop=True, width=animation.get("width"),
+                      height=animation.get("height"))
     elif kind == "messageVideoNote":
         body = _video(media_url(_unique_id((c.get("video_note") or {}).get("video"))), cls="media round")
     elif kind in ("messageAudio", "messageVoiceNote"):

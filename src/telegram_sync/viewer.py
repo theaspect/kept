@@ -95,8 +95,24 @@ a { color:var(--accent); }
 .media { display:block; max-width:100%; max-height:520px; border-radius:8px; margin:4px 0; }
 .media.round { width:240px; height:240px; object-fit:cover; border-radius:50%; }
 .sticker { max-width:180px; max-height:180px; } .sticker-emoji { font-size:64px; }
-.album { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:6px; }
-.album .msg { margin:0; }
+.album { background:var(--bubble); border-radius:12px; padding:2px 12px; margin:10px 0;
+         box-shadow:0 1px 1px rgba(0,0,0,.06); }
+.album .msg { box-shadow:none; background:none; border-radius:0; padding:8px 0; margin:0; }
+.album .msg + .msg { border-top:1px solid var(--line); }
+img.media, video.media { height:auto; }
+.sentinel { text-align:center; padding:8px; color:var(--muted); font-size:13px; }
+#rail { position:fixed; right:0; top:60px; bottom:0; width:92px; overflow-y:auto; padding:8px 6px 24px;
+        border-left:1px solid var(--line); background:var(--card); font-size:11px; z-index:4; }
+.rail-month { margin-bottom:8px; }
+.rail-label { font-weight:600; color:var(--muted); margin:2px 0; }
+.rail-month.current .rail-label { color:var(--accent); }
+.rail-days { display:flex; flex-wrap:wrap; gap:2px; }
+.rail-day { display:inline-block; min-width:20px; padding:1px 2px; text-align:center; border-radius:4px;
+            color:var(--text); text-decoration:none; background:var(--bg); }
+.rail-day:hover { background:var(--line); }
+.rail-day.current { background:var(--accent); color:#fff; }
+@media (max-width: 960px) { #rail { width:72px; } main { margin-right:72px; } }
+@media (min-width: 961px) { main { padding-right:100px; } }
 .link-preview { border-left:3px solid var(--accent); padding:4px 10px; margin-top:8px; border-radius:4px;
                 background:rgba(42,106,216,.06); }
 .lp-site { font-weight:600; color:var(--accent); font-size:13px; } .lp-title { font-weight:600; display:block; }
@@ -123,7 +139,75 @@ mark { background:var(--mark); color:inherit; }
 """
 
 SCRIPT = """document.addEventListener('click', e => {
-  if (e.target.classList.contains('spoiler')) e.target.classList.add('shown'); });"""
+  if (e.target.classList.contains('spoiler')) e.target.classList.add('shown'); });
+
+// Chat pages: read top-down, newest at the bottom. Opens at the newest message, at a #m... message from search,
+// or at the top of a day chosen on the rail. Pages load while scrolling near either end.
+const list = document.getElementById('messages');
+if (list) {
+  const mode = list.dataset.mode;
+  const target = location.hash && document.querySelector(location.hash);
+  const settle = () => {
+    if (target) target.scrollIntoView({block: 'center'});
+    else if (mode === 'newest') window.scrollTo(0, document.documentElement.scrollHeight);
+    else if (mode === 'after') list.scrollIntoView({block: 'start'});
+  };
+  settle();
+  let userScrolled = false;
+  ['wheel', 'keydown', 'touchstart'].forEach(e => window.addEventListener(e, () => userScrolled = true, {once: true}));
+  window.addEventListener('load', () => { if (!userScrolled) settle(); });
+
+  const loading = new Set();
+  const load = async (sentinel, older) => {
+    const link = sentinel.dataset.href;
+    if (!link || loading.has(sentinel)) return;
+    loading.add(sentinel);
+    sentinel.textContent = older ? 'loading older messages…' : 'loading newer messages…';
+    const doc = new DOMParser().parseFromString(await (await fetch(link)).text(), 'text/html');
+    const items = [...doc.getElementById('messages').children];
+    if (older) {
+      const before = document.documentElement.scrollHeight;
+      list.prepend(...items);
+      window.scrollBy(0, document.documentElement.scrollHeight - before);  // keep the view where it was
+    } else {
+      list.append(...items);
+    }
+    const next = doc.getElementById(sentinel.id);
+    sentinel.dataset.href = next ? next.dataset.href : '';
+    sentinel.textContent = sentinel.dataset.href
+      ? (older ? 'scroll up for older messages' : 'scroll down for newer messages')
+      : (older ? 'beginning of the archive' : 'newest message');
+    loading.delete(sentinel);
+  };
+  const watch = (id, older) => {
+    const sentinel = document.getElementById(id);
+    if (sentinel) new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) load(sentinel, older); },
+                                           {rootMargin: '800px 0px'}).observe(sentinel);
+  };
+  watch('older-sentinel', true);
+  watch('newer-sentinel', false);
+
+  // Rail: highlight the day being read and keep it in view.
+  const rail = document.getElementById('rail');
+  if (rail) {
+    let ticking = false;
+    const mark = () => {
+      ticking = false;
+      const probe = window.innerHeight / 3;
+      const card = [...list.querySelectorAll('[data-day]')].find(c => c.getBoundingClientRect().bottom > probe);
+      if (!card) return;
+      rail.querySelectorAll('.current').forEach(e => e.classList.remove('current'));
+      const tick = rail.querySelector(`.rail-day[data-day="${card.dataset.day}"]`);
+      if (!tick) return;
+      tick.classList.add('current');
+      tick.closest('.rail-month').classList.add('current');
+      const r = tick.getBoundingClientRect(), box = rail.getBoundingClientRect();
+      if (r.top < box.top || r.bottom > box.bottom) tick.scrollIntoView({block: 'center'});
+    };
+    window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(mark); } });
+    mark();
+  }
+}"""
 
 
 def page(title: str, body: str, query: str = "") -> bytes:
@@ -148,7 +232,8 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     if message_id in deleted:
         head.append('<span class="badge del">deleted in Telegram</span>')
     classes = "msg deleted" if message_id in deleted else "msg"
-    return (f'<div class="{classes}" id="m{message_id}"><div class="msg-head">{"".join(head)}</div>'
+    day = render.when(message.get("date", 0))[:10]
+    return (f'<div class="{classes}" id="m{message_id}" data-day="{day}"><div class="msg-head">{"".join(head)}</div>'
             f'{render.forward_header(message, a.chat_title)}{render.content(message, media_url)}</div>')
 
 
@@ -158,7 +243,8 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row]) -> str:
     urls, deleted = a.media_urls(chat_id, ids), a.deleted(chat_id, ids)
     out, album, album_id = [], [], 0
     for row in rows:
-        current = render.raw_json(row["raw"]).get("media_album_id", 0) or 0
+        # TDLib's JSON carries 64-bit numbers as strings: "0" means no album (and is truthy as a string)
+        current = int(render.raw_json(row["raw"]).get("media_album_id") or 0)
         if album and (not current or current != album_id):
             out.append(f'<div class="album">{"".join(album)}</div>' if len(album) > 1 else album[0])
             album = []
@@ -199,7 +285,7 @@ def _date_filter(params: dict[str, str]) -> tuple[str, list[Any], str]:
 
 
 def _link(path: str, params: dict[str, Any]) -> str:
-    kept = {k: v for k, v in params.items() if v not in (None, "", 0)}
+    kept = {k: v for k, v in params.items() if v is not None and v != "" and not (k == "skip" and v == 0)}
     return path + ("?" + urlencode(kept) if kept else "")
 
 
@@ -213,33 +299,65 @@ def filter_form(path: str, params: dict[str, str], with_limit: bool) -> str:
             f'<button>Apply</button> <a href="{esc(_link(path, {"q": params.get("q")}))}">clear</a></form>')
 
 
+def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], keep: dict[str, Any]) -> str:
+    """Time-Machine-style rail: months, oldest at the top, newest at the bottom; a tick per day with messages.
+    A day opens the chat at its first message, reading downward."""
+    days = a.db.execute(f"SELECT date(m.date, 'unixepoch', 'localtime') AS day, count(*) AS n, "
+                        f"min(m.message_id) AS first FROM messages m WHERE m.chat_id = ?{date_sql} "
+                        f"GROUP BY day ORDER BY day", [chat_id, *date_args]).fetchall()
+    if not days:
+        return ""
+    path, out, month = f"/chat/{chat_id}", [], None
+    for d in days:
+        if d["day"][:7] != month:
+            if month is not None:
+                out.append("</div></div>")
+            month = d["day"][:7]
+            out.append(f'<div class="rail-month" data-month="{month}"><div class="rail-label">{month}</div>'
+                       f'<div class="rail-days">')
+        href = _link(path, {**keep, "after": d["first"] - 1})
+        out.append(f'<a class="rail-day" data-day="{d["day"]}" href="{esc(href)}" '
+                   f'title="{d["day"]} · {d["n"]} message{"s" if d["n"] != 1 else ""}">{d["day"][8:]}</a>')
+    out.append("</div></div>")
+    return f'<nav id="rail" aria-label="Jump to a date">{"".join(out)}</nav>'
+
+
 def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
-    """Newest first in pages of `limit` after skipping `skip` (OFFSET/LIMIT), optionally within from/to dates;
-    `before` (from search results) shows the page ending just before that message id."""
+    """A page of `limit` messages, oldest at the top (read top-down), optionally within from/to dates:
+    the newest by default; `before=<id>` the page just older than that message; `after=<id>` the page just
+    newer; `skip` = OFFSET counted newest first. Scrolling near either end loads the next page."""
     title = a.chat_title(chat_id) or str(chat_id)
-    skip = int(params["skip"]) if params.get("skip", "").isdigit() else 0
-    limit = min(int(params["limit"]), 1000) if params.get("limit", "").isdigit() and int(params["limit"]) else PAGE_SIZE
-    before = int(params["before"]) if params.get("before", "").isdigit() else None
+    number = lambda key: int(params[key]) if params.get(key, "").isdigit() else None
+    skip, before, after = number("skip") or 0, number("before"), number("after")
+    limit = min(number("limit") or PAGE_SIZE, 1000)
     date_sql, date_args, date_words = _date_filter(params)
-    where = "l.chat_id = ?" + date_sql + (" AND l.message_id < ?" if before else "")
-    args = [chat_id, *date_args, *([before] if before else [])]
-    total = a.db.execute(f"SELECT count(*) FROM latest_versions l JOIN messages m USING (chat_id, message_id) "
-                         f"WHERE {where}", args).fetchone()[0]
-    rows = a.db.execute(f"SELECT l.chat_id, l.message_id, l.version_no, l.raw FROM latest_versions l JOIN messages m "
-                        f"USING (chat_id, message_id) WHERE {where} ORDER BY l.message_id DESC LIMIT ? OFFSET ?",
-                        [*args, limit, skip]).fetchall()
-    rows = list(reversed(rows))  # oldest at the top of the page, like a chat
-    keep = {"from": params.get("from"), "to": params.get("to"), "limit": limit if limit != PAGE_SIZE else None,
-            "before": before}
+    base = "FROM latest_versions l JOIN messages m USING (chat_id, message_id) WHERE l.chat_id = ?" + date_sql
+    select = "SELECT l.chat_id, l.message_id, l.version_no, l.raw " + base
+    args = [chat_id, *date_args]
+    if after is not None:
+        rows = a.db.execute(select + " AND l.message_id > ? ORDER BY l.message_id LIMIT ?",
+                            [*args, after, limit]).fetchall()
+    else:
+        cursor = " AND l.message_id < ?" if before is not None else ""
+        rows = a.db.execute(select + cursor + " ORDER BY l.message_id DESC LIMIT ? OFFSET ?",
+                            [*args, *([before] if before is not None else []), limit, skip]).fetchall()
+        rows = list(reversed(rows))
+    total = a.db.execute("SELECT count(*) " + base, args).fetchone()[0]
+    keep = {"from": params.get("from"), "to": params.get("to"), "limit": limit if limit != PAGE_SIZE else None}
     path = f"/chat/{chat_id}"
-    older = (f'<a href="{esc(_link(path, {**keep, "skip": skip + limit}))}">← older</a>'
-             if skip + limit < total else "<span></span>")
-    newer = (f'<a href="{esc(_link(path, {**keep, "skip": max(skip - limit, 0)}))}">newer →</a>'
-             if skip else "<span></span>")
-    shown = f"{skip + 1}–{skip + len(rows)} of {total}" if rows else f"0 of {total}"
+    exists = lambda op, message_id: a.db.execute(f"SELECT 1 {base} AND l.message_id {op} ? LIMIT 1",
+                                                 [*args, message_id]).fetchone() is not None
+    older_href = _link(path, {**keep, "before": rows[0]["message_id"]}) if rows and exists("<", rows[0]["message_id"]) else ""
+    newer_href = _link(path, {**keep, "after": rows[-1]["message_id"]}) if rows and exists(">", rows[-1]["message_id"]) else ""
+    top = (f'<div id="older-sentinel" class="sentinel" data-href="{esc(older_href)}">'
+           f'{"scroll up for older messages" if older_href else "beginning of the archive"}</div>')
+    bottom = (f'<div id="newer-sentinel" class="sentinel" data-href="{esc(newer_href)}">'
+              f'{"scroll down for newer messages" if newer_href else "newest message"}</div>')
+    mode = "after" if after is not None else ("jump" if before is not None or skip else "newest")
+    summary = f"{total} messages{' · ' + esc(date_words) if date_words else ''}"
     body = (f'<h1>{esc(title)}</h1>{filter_form(path, params, with_limit=True)}'
-            f'<div class="muted">{shown} messages, newest first{" · " + esc(date_words) if date_words else ""}</div>'
-            f'<div class="pager">{older}{newer}</div>{cards(a, chat_id, rows)}<div class="pager">{older}{newer}</div>')
+            f'<div class="muted">{summary}</div>{date_rail(a, chat_id, date_sql, date_args, keep)}'
+            f'{top}<div id="messages" data-mode="{mode}">{cards(a, chat_id, rows)}</div>{bottom}')
     return page(title, body)
 
 
@@ -305,6 +423,12 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self) -> None:
+        try:
+            self._get()
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+            pass  # the browser hung up (a video paused or sought, a page left): normal, nothing to report
+
+    def _get(self) -> None:
         url = urlsplit(self.path)
         params = {k: v[-1] for k, v in parse_qs(url.query).items()}
         a = Archive(self.archive_path)

@@ -28,6 +28,7 @@ DOWNLOAD_TIMEOUT = 6 * 3600  # one file; big videos on a slow line
 class SyncResult:
     messages: int = 0
     new_versions: int = 0
+    unchanged: int = 0          # already archived with the same content: nothing written
     protected_skipped: int = 0
     files_stored: int = 0
     files_failed: int = 0
@@ -97,7 +98,8 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
             pending = _register_files(db, message)
             result.messages += 1
             result.new_versions += int(added)
-            progress.update(1, new_versions=int(added), files_found=pending)
+            result.unchanged += int(not added)
+            progress.update(1, new_versions=int(added), unchanged=int(not added), files_found=pending)
         db.commit()
         log.debug("%s: page done, oldest id %s, date %s", label, batch[-1]["id"], batch[-1]["date"])
         if reached_start:
@@ -181,8 +183,8 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
     sync_history(td, db, chat_id, label, since, until, throttle, settings, result, skip, limit)
     if with_media:
         download_pending(td, db, chat_id, label, throttle, settings, result)
-    log.info("%s: done: %d messages, %d new versions, %d files stored (%.1f MB), %d failed, %d protected "
-             "skipped, %.0f s spent waiting on the throttle", label, result.messages, result.new_versions,
+    log.info("%s: done: %d messages (%d unchanged), %d new versions, %d files stored (%.1f MB), %d failed, %d protected "
+             "skipped, %.0f s spent waiting on the throttle", label, result.messages, result.unchanged, result.new_versions,
              result.files_stored, throttle.downloaded_bytes / 1e6, result.files_failed, result.protected_skipped,
              throttle.total_waited)
     return result
