@@ -313,8 +313,11 @@ h1.chat-title { display:flex; align-items:center; gap:10px; }
 #toast[hidden] { display:none; }
 #toast button { border:0; background:none; color:inherit; font:inherit; font-weight:600; text-decoration:underline;
                 cursor:pointer; padding:0; }
-.msg.download-pending { background:color-mix(in srgb, var(--bubble) 86%, #f0a020); }
-.msg.download-failed { background:color-mix(in srgb, var(--bubble) 88%, #e0453f); }
+.msg { --card-bg:var(--bubble); --head-tint:var(--muted); }
+.msg.download-pending { --card-bg:color-mix(in srgb, var(--bubble) 86%, #f0a020); --head-tint:#f0a020;
+                        background:var(--card-bg); }
+.msg.download-failed { --card-bg:color-mix(in srgb, var(--bubble) 88%, #e0453f); --head-tint:#e0453f;
+                       background:var(--card-bg); }
 .msg.deleted.elsewhere { border-left:3px solid #d9534f; } .msg.deleted.cleanup { border-left:3px solid #8a95a3; }
 .deletion { font-size:12px; margin:2px 0 6px; padding:3px 8px; border-radius:6px; }
 .deletion.elsewhere { color:#b03a36; background:rgba(217,83,79,.10); }
@@ -347,8 +350,10 @@ td .snippet { font-size:12px; color:var(--text); max-width:260px; overflow-wrap:
 /* Each message's header stays under the chat title while the message scrolls by, like GitHub's file headers;
    it takes the card's own colour (tints included) so the text below slides under it. */
 .msg-head { position:sticky; top:calc(var(--header-height, 56px) + var(--chat-head-height, 0px)); z-index:1;
-            background:inherit; padding:3px 0; margin-top:-3px; }
-.album .msg-head { background:var(--bubble); }
+            background:color-mix(in srgb, var(--card-bg) 88%, var(--head-tint)); margin:-10px -12px 6px;
+            padding:5px 12px; border-radius:12px 12px 0 0; }
+.album .msg-head { margin:-8px 0 6px; padding:4px 8px; border-radius:6px; }
+.block > .msg .msg-head { border-radius:0; } .block > .msg:nth-child(2) .msg-head { border-radius:12px 12px 0 0; }
 .msg-head a { color:var(--muted); }
 .msg-no { font-variant-numeric:tabular-nums; opacity:.8; }
 .badge { padding:0 6px; border-radius:6px; background:var(--line); }
