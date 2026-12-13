@@ -1601,9 +1601,11 @@ def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], kee
 
     # (start, end, messages, first message id, files pending, files failed)
     periods = [(d["day"], d["day"], d["n"], d["first"], *files_by_day.get(d["day"], (0, 0))) for d in days]
-    for key in (week_of, lambda day: day[:7] + "-01"):
+    level = "day"
+    for level_name, key in (("week", week_of), ("month", lambda day: day[:7] + "-01")):
         if len(periods) <= RAIL_MAX_TICKS:
             break
+        level = level_name
         merged: dict[str, list] = {}
         for begin, finish, n, first, pending, failed in periods:
             k = key(begin)
@@ -1614,18 +1616,32 @@ def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], kee
                 merged[k] = [begin, finish, n, first, pending, failed]
         periods = [tuple(v) for v in merged.values()]
 
+    # Every tick of one rail spans a whole period of the same kind, named the same way: a tick of one busy day
+    # beside one of three quiet ones read as a jumble of single dates and ranges (2026-12-14).
+    def bounds(begin: str) -> tuple[str, str, str]:
+        d = _dt.date.fromisoformat(begin)
+        if level == "week":
+            monday = d - _dt.timedelta(days=d.weekday())
+            return monday.isoformat(), (monday + _dt.timedelta(days=6)).isoformat(), f"week of {monday.isoformat()}"
+        if level == "month":
+            first_day = d.replace(day=1)
+            last_day = (first_day + _dt.timedelta(days=32)).replace(day=1) - _dt.timedelta(days=1)
+            return first_day.isoformat(), last_day.isoformat(), first_day.strftime("%B %Y")
+        return begin, begin, begin
+
     path, ticks, month = f"/chat/{chat_id}", [], None
     for begin, finish, n, first, pending, failed in periods:
         new_month = begin[:7] != month
         month = begin[:7]
-        when = begin if begin == finish else f"{begin} – {finish}"
+        active = begin  # the first day with messages: names the month (a week may start in the one before)
+        begin, finish, when = bounds(begin)
         label = f"{when} · {n} message{'s' if n != 1 else ''}"
         label += f" · {pending} file{'s' if pending != 1 else ''} pending" if pending else ""
         if failed:
             names = [n for day, ns in failed_names.items() if begin <= day <= finish for n in ns]
             label += f" · {failed} failed: " + ", ".join(names[:3]) + (" …" if len(names) > 3 else "")
         state = " failed" if failed else (" pending" if pending else "")
-        month_label = f'<span class="rail-month">{_dt.date.fromisoformat(begin).strftime("%b %Y")}</span>' \
+        month_label = f'<span class="rail-month">{_dt.date.fromisoformat(active).strftime("%b %Y")}</span>' \
             if new_month else ""
         href = _link(path, {**keep, "after": first - 1})
         ticks.append(f'<a class="rail-tick{" month-start" if new_month else ""}{state}" href="{esc(href)}" '
