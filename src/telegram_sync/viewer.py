@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import archive, dates, files, media, origins, people, probe, render
+from . import archive, dates, files, media, origins, people, probe, render, tags
 from .render import esc
 
 PAGE_SIZE = 50
@@ -312,6 +312,21 @@ a.back:hover { color:var(--accent); }
             background:rgba(20,24,30,.88); color:#fff; font-size:12px; padding:3px 9px; border-radius:6px;
             white-space:nowrap; box-shadow:0 2px 8px rgba(0,0,0,.25); }
 main { padding-right:136px; }
+#tags { position:fixed; left:0; top:64px; bottom:10px; width:210px; overflow-y:auto; padding:8px 10px;
+        font-size:13px; z-index:4; }
+.tag-section { margin-bottom:12px; } .tag-title { font-size:11px; text-transform:uppercase; letter-spacing:.04em;
+  color:var(--muted); margin:4px 4px 2px; }
+a.tag { display:flex; justify-content:space-between; align-items:center; gap:6px; padding:3px 6px; border-radius:6px;
+        color:var(--text); text-decoration:none; }
+a.tag:hover { background:var(--line); } a.tag.on { background:var(--accent); color:#fff; }
+.tag-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:flex; align-items:center; gap:4px; }
+.tag-count { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; } a.tag.on .tag-count { color:#fff; }
+.tag-clear { display:block; margin:0 6px 8px; font-size:12px; }
+.active-filter { font-size:12px; color:var(--muted); margin-top:2px; }
+.chip { display:inline-flex; align-items:center; gap:3px; background:var(--accent); color:#fff; border-radius:10px;
+        padding:0 7px; margin-right:2px; }
+@media (min-width: 1100px) { body:has(#tags) main { padding-left:220px; max-width:980px; } }
+@media (max-width: 1099px) { #tags { display:none; } }
 .link-preview { border-left:3px solid var(--accent); padding:4px 10px; margin-top:8px; border-radius:4px;
                 background:rgba(42,106,216,.06); }
 .lp-site { font-weight:600; color:var(--accent); font-size:13px; } .lp-title { font-weight:600; display:block; }
@@ -1036,13 +1051,14 @@ def filter_form(path: str, params: dict[str, str], with_limit: bool) -> str:
 RAIL_MAX_TICKS = 120  # more periods than this are merged: days into weeks, then weeks into months
 
 
-def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], keep: dict[str, Any]) -> str:
+def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], keep: dict[str, Any],
+              tag_sql: str = "", tag_args: list[Any] | None = None) -> str:
     """Time-Machine-style timeline on the right edge: a tick per day with messages, oldest at the top, "Now" at the
     bottom; days merge into weeks, then months, when there are too many. A tick opens the chat at its first message,
     reading downward."""
     days = a.db.execute(f"SELECT date(m.date, 'unixepoch', 'localtime') AS day, count(*) AS n, "
-                        f"min(m.message_id) AS first FROM messages m WHERE m.chat_id = ?{date_sql} "
-                        f"GROUP BY day ORDER BY day", [chat_id, *date_args]).fetchall()
+                        f"min(m.message_id) AS first FROM messages m WHERE m.chat_id = ?{date_sql}{tag_sql} "
+                        f"GROUP BY day ORDER BY day", [chat_id, *date_args, *(tag_args or [])]).fetchall()
     if not days:
         return ""
     import datetime as _dt
@@ -1097,6 +1113,45 @@ def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], kee
     return f'<nav id="rail" aria-label="Timeline">{"".join(ticks)}{now}</nav><div id="rail-tip" hidden></div>'
 
 
+def _tag_label(a: Archive, tag: dict[str, Any]) -> str:
+    if tag["label"]:
+        return esc(tag["label"])
+    kind, value = tag["who"]
+    if kind == "chat":
+        return f'{a.avatar(int(value), 16)} {esc(a.chat_title(int(value)) or f"chat {value}")}'
+    if kind == "user":
+        return f'{a.user_avatar(int(value), 16)} {esc(a.user_name(int(value)) or f"user {value}")}'
+    return f"👤 {esc(value)}"
+
+
+def tag_sidebar(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any]) -> str:
+    """Generated tags as quick filters, with counts within the current filter; click to add or remove one."""
+    path = f"/chat/{chat_id}"
+    sections: dict[str, list[str]] = {}
+    for tag in tags.counts(a.db, chat_id, active):
+        on = tag["key"] in active
+        if not tag["count"] and not on:
+            continue
+        chosen = [k for k in active if k != tag["key"]] if on else active + [tag["key"]]
+        href = _link(path, {**keep, "tags": ",".join(chosen) or None})
+        sections.setdefault(tag["section"], []).append(
+            f'<a class="tag{" on" if on else ""}" href="{esc(href)}" title="{"remove" if on else "add"} this filter">'
+            f'<span class="tag-name">{_tag_label(a, tag)}</span><span class="tag-count">{tag["count"]:,}</span></a>')
+    body = "".join(f'<div class="tag-section"><div class="tag-title">{esc(name)}</div>{"".join(items)}</div>'
+                   for name, items in sections.items())
+    clear = f'<a class="tag-clear" href="{esc(_link(path, {**keep, "tags": None}))}">clear filters</a>' if active else ""
+    return f'<nav id="tags" aria-label="Filters">{clear}{body}</nav>'
+
+
+def active_filter(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any]) -> str:
+    if not active:
+        return ""
+    labels = {t["key"]: _tag_label(a, t) for t in tags.counts(a.db, chat_id, [])}
+    chips = " ".join(f'<span class="chip">{labels.get(k, esc(k))}</span>' for k in active)
+    return (f'<div class="active-filter">filtered: {chips} <a href="{esc(_link(f"/chat/{chat_id}", {**keep, "tags": None}))}">'
+            f'clear</a></div>')
+
+
 def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     """A page of `limit` messages, oldest at the top (read top-down), optionally within from/to dates:
     the newest by default; `before=<id>` the page just older than that message; `after=<id>` the page just
@@ -1106,9 +1161,12 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     skip, before, after = number("skip") or 0, number("before"), number("after")
     limit = min(number("limit") or PAGE_SIZE, 1000)
     date_sql, date_args, date_words = _date_filter(params)
-    base = "FROM latest_versions l JOIN messages m USING (chat_id, message_id) WHERE l.chat_id = ?" + date_sql
+    active = tags.parse(params.get("tags"))
+    tag_filter, tag_args = tags.filter_sql(active, chat_id)
+    base = ("FROM latest_versions l JOIN messages m USING (chat_id, message_id) WHERE l.chat_id = ?" + date_sql +
+            tag_filter)
     select = "SELECT l.chat_id, l.message_id, l.version_no, l.raw " + base
-    args = [chat_id, *date_args]
+    args = [chat_id, *date_args, *tag_args]
     if after is not None:
         rows = a.db.execute(select + " AND l.message_id > ? ORDER BY l.message_id LIMIT ?",
                             [*args, after, limit]).fetchall()
@@ -1118,7 +1176,8 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
                             [*args, *([before] if before is not None else []), limit, skip]).fetchall()
         rows = list(reversed(rows))
     total = a.db.execute("SELECT count(*) " + base, args).fetchone()[0]
-    keep = {"from": params.get("from"), "to": params.get("to"), "limit": limit if limit != PAGE_SIZE else None}
+    keep = {"from": params.get("from"), "to": params.get("to"), "limit": limit if limit != PAGE_SIZE else None,
+            "tags": ",".join(active) or None}
     path = f"/chat/{chat_id}"
     exists = lambda op, message_id: a.db.execute(f"SELECT 1 {base} AND l.message_id {op} ? LIMIT 1",
                                                  [*args, message_id]).fetchone() is not None
@@ -1133,7 +1192,9 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     # No filter form: the date rail navigates; ?from=, ?to= and ?limit= still work in the URL.
     body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a><h1 class="chat-title">{a.avatar(chat_id, 36)}{a.kind_icon(chat_id)}{esc(title)}'
             f'</h1>'
-            f'{chat_status(a, chat_id)}</div>{date_rail(a, chat_id, date_sql, date_args, keep)}'
+            f'{chat_status(a, chat_id)}{active_filter(a, chat_id, active, keep)}</div>'
+            f'{tag_sidebar(a, chat_id, active, keep)}'
+            f'{date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, "m.message_id")[0], tag_args)}'
             f'{top}<div id="messages" data-mode="{mode}">{cards(a, chat_id, rows)}</div>{bottom}')
     return page(title, body)
 

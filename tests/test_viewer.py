@@ -304,6 +304,26 @@ class ViewerTest(unittest.TestCase):
             db.commit()
             db.close()
 
+    def test_tag_sidebar_and_filters(self):
+        body = self.get("/chat/7")[2].decode()
+        self.assertIn('id="tags"', body)
+        self.assertIn("🎬 video", body)
+        self.assertIn("✏️ edited", body)
+        self.assertIn("✍️ written directly", body)
+        video = self.get("/chat/7?tags=video")[2].decode()
+        self.assertIn("a clip", video)
+        self.assertNotIn("final about dogs", video)
+        self.assertIn('class="active-filter"', video)
+        edited = self.get("/chat/7?tags=edited")[2].decode()
+        self.assertIn("final about dogs", edited)
+        self.assertNotIn("a clip", edited)
+        source = self.get("/chat/7?tags=from:-1009")[2].decode()
+        self.assertIn("lost repost", source)
+        self.assertNotIn("popular post", source)
+        both = self.get("/chat/7?tags=from:-1009,deleted")[2].decode()   # all tags must match: none here
+        self.assertNotIn("lost repost", both)
+        self.assertIn("tags=from%3A-1009", source)                         # sentinels and rail keep the filter
+
     def test_chat_page_has_its_own_status_line(self):
         body = self.get("/chat/7")[2].decode()
         self.assertIn('class="muted status-bar chat-status" data-chat="7"', body)
