@@ -247,24 +247,15 @@ def renew_file_id(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, chat_i
     return file["id"]
 
 
-KINDS = (("animation", "GIF"), ("video_note", "round video"), ("voice", "voice message"), ("video", "video"),
-         ("photo", "photo"), ("audio", "audio"), ("sticker", "sticker"), ("document", "document"))
+def mirror_name(db: sqlite3.Connection, chat_id: int, message_id: int) -> str:
+    rule = db.execute("SELECT detail FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
+                      "kind = 'mirror_preview' AND status = 'ok' ORDER BY id DESC LIMIT 1", (chat_id, message_id)).fetchone()
+    return rule[0] if rule and rule[0] else ""
 
 
 def describe_file(db: sqlite3.Connection, chat_id: int, message_id: int, role: str) -> str:
     """'FixupX video · message of 2026-11-30 00:39' from a file's role and its message."""
-    kind = next((name for key, name in KINDS if key in role), "file")
-    if role.startswith("mirror_preview"):
-        rule = db.execute("SELECT detail FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
-                          "kind = 'mirror_preview' AND status = 'ok' ORDER BY id DESC LIMIT 1",
-                          (chat_id, message_id)).fetchone()
-        what = f"{(rule[0] if rule and rule[0] else 'mirror')} {kind}"
-    elif role.startswith("link_preview"):
-        what = f"preview {kind}"
-    elif role.startswith("instant_view") or ".instant_view" in role:
-        what = f"Instant View {kind}"
-    else:
-        what = kind
+    what = files.describe_role(role, mirror_name(db, chat_id, message_id))
     sent = db.execute("SELECT date FROM messages WHERE chat_id = ? AND message_id = ?", (chat_id, message_id)).fetchone()
     when = datetime.fromtimestamp(sent[0]).strftime("%Y-%m-%d %H:%M") if sent else f"message {message_id >> 20}"
     return f"{what} · message of {when}"

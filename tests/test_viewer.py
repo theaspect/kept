@@ -262,6 +262,9 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("syncing", data["totals"])
         self.assertTrue(data["totals"]["line"].startswith("9 messages"))
 
+    def test_cards_show_the_message_number(self):
+        self.assertIn('<span class="msg-no" title="message number in Telegram">#0</span>', self.get("/chat/7")[2].decode())
+
     def test_chat_page_has_its_own_status_line(self):
         body = self.get("/chat/7")[2].decode()
         self.assertIn('class="muted status-bar chat-status" data-chat="7"', body)
@@ -283,6 +286,8 @@ class ViewerTest(unittest.TestCase):
             body = self.get("/errors")[2].decode()
             self.assertIn("Failed downloads (1)", body)
             self.assertIn("FILE_REFERENCE_EXPIRED", body)
+            self.assertIn(" · #0</a>", body)          # the message number (test ids are small)
+            self.assertIn(">photo</td>", body)         # the file in plain words
             self.assertIn("Link capture errors (1)", body)
             self.assertIn("500 Internal", body)
             self.assertIn('class="errors-link" href="/errors">⚠ 2 errors', self.get("/")[2].decode())

@@ -77,6 +77,22 @@ def files_of(message: dict[str, Any]) -> list[FileRef]:
     return files_in(message.get("content") or {})
 
 
+KINDS = (("animation", "GIF"), ("video_note", "round video"), ("voice", "voice message"), ("video", "video"),
+         ("photo", "photo"), ("audio", "audio"), ("sticker", "sticker"), ("document", "document"))
+
+
+def describe_role(role: str, mirror_name: str = "") -> str:
+    """'FixupX video', 'preview photo', 'Instant View photo', 'document'... from a file's role in its message."""
+    kind = next((name for key, name in KINDS if key in role), "file")
+    if role.startswith("mirror_preview"):
+        return f"{mirror_name or 'mirror'} {kind}"
+    if role.startswith("link_preview"):
+        return f"preview {kind}"
+    if role.startswith("instant_view") or ".instant_view" in role:
+        return f"Instant View {kind}"
+    return kind
+
+
 def find_remote_id(value: Any, unique_id: str) -> str:
     """The remote id of the file with this unique id anywhere inside a TDLib object, or ''."""
     if isinstance(value, dict):

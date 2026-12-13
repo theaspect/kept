@@ -247,6 +247,9 @@ a.tg-link { font-size:12px; color:var(--muted); text-decoration:none; } a.tg-lin
 .status-bar a.status-link { color:inherit; text-decoration:none; } a.errors-link { color:#d9534f; margin-left:8px; }
 td.err { color:#b03a36; } td.url { overflow-wrap:anywhere; max-width:280px; }
 .log-problems { list-style:none; padding:0; font-size:13px; }
+td .snippet { font-size:12px; color:var(--text); max-width:260px; overflow-wrap:anywhere; }
+.msg:target { outline:2px solid var(--accent); outline-offset:2px; animation:arrived 2s ease-out; }
+@keyframes arrived { from { background:rgba(42,106,216,.18); } }
 .log-problems li { padding:4px 0; border-bottom:1px solid var(--line); }
 .logmsg { white-space:pre-wrap; overflow-wrap:anywhere; } .lvl-warning { color:#c28a00; } .lvl-error { color:#d9534f; }
 .media-meta { font-size:11px; color:var(--muted); margin:-2px 0 6px; font-variant-numeric:tabular-nums; } .orig-stats { font-size:12px; color:var(--muted); }
@@ -254,6 +257,7 @@ td.err { color:#b03a36; } td.url { overflow-wrap:anywhere; max-width:280px; }
 .stats-table td, .stats-table th { border-bottom:1px solid var(--line); padding:3px 10px; text-align:left; }
 .msg-head { display:flex; gap:10px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-bottom:4px; }
 .msg-head a { color:var(--muted); }
+.msg-no { font-variant-numeric:tabular-nums; opacity:.8; }
 .badge { padding:0 6px; border-radius:6px; background:var(--line); }
 .badge.del { background:#d9534f; color:#fff; }
 .text { white-space:pre-wrap; }
@@ -626,7 +630,8 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         body = render.tabs(items, active=len(items) - 1, cls="version-tabs", titles=tips)
     else:
         body = render.content(message, media_url, iv_href, variants, best)
-    head = [f'<a href="/message/{row["chat_id"]}/{message_id}">{esc(render.when(message.get("date", 0)))}</a>']
+    head = [f'<a href="/message/{row["chat_id"]}/{message_id}">{esc(render.when(message.get("date", 0)))}</a>',
+            f'<span class="msg-no" title="message number in Telegram">#{message_id >> 20}</span>']
     if message_id not in deleted and (post := render.channel_post_link(row["chat_id"], message_id)):
         head.append(render.telegram_link(post))
     if message.get("edit_date"):
@@ -784,14 +789,29 @@ def errors_page(a: Archive) -> bytes:
         "SELECT c.chat_id, c.message_id, c.kind, c.url, c.detail, c.captured_at FROM link_captures c "
         "WHERE c.status = 'error' AND c.id = (SELECT max(id) FROM link_captures x WHERE x.url = c.url AND "
         "x.kind = c.kind) ORDER BY c.captured_at DESC").fetchall()
-    msg_link = lambda chat_id, message_id: (f'<a href="/chat/{chat_id}?before={message_id + 1}#m{message_id}">'
-                                            f'{esc(a.chat_title(chat_id) or chat_id)} · {message_id >> 20}</a>')
+    def msg_link(chat_id: int, message_id: int) -> str:
+        """The message as a reader recognizes it: chat, date and time, the start of its text."""
+        row = a.db.execute("SELECT m.date, l.text FROM messages m LEFT JOIN latest_versions l USING (chat_id, message_id) "
+                           "WHERE m.chat_id = ? AND m.message_id = ?", (chat_id, message_id)).fetchone()
+        when = render.when(row["date"]) if row else ""
+        text = " ".join((row["text"] or "").split()) if row else ""
+        snippet = (text[:60] + "…") if len(text) > 60 else text
+        return (f'<a href="/chat/{chat_id}?before={message_id + 1}#m{message_id}">{esc(when)} · #{message_id >> 20}</a>'
+                f'<div class="muted">{esc(a.chat_title(chat_id) or chat_id)}</div>'
+                f'<div class="snippet">{esc(snippet) or "<i>no text</i>"}</div>')
+
+    def mirror_of(chat_id: int, message_id: int) -> str:
+        row = a.db.execute("SELECT detail FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
+                           "kind = 'mirror_preview' AND status = 'ok' ORDER BY id DESC LIMIT 1",
+                           (chat_id, message_id)).fetchone()
+        return row["detail"] if row and row["detail"] else ""
     parts = ['<a class="back" href="/">← All chats</a><h1>Errors</h1>',
              '<p class="muted">Failed downloads and link captures are retried on the next sync.</p>']
     parts.append(f"<h2>Failed downloads ({len(failed)})</h2>")
     if failed:
         rows = "".join(f'<tr><td>{esc(r["updated_at"][:19].replace("T", " "))}</td>'
-                       f'<td>{msg_link(r["chat_id"], r["message_id"])}</td><td>{esc(r["role"])}</td>'
+                       f'<td>{msg_link(r["chat_id"], r["message_id"])}</td>'
+                       f'<td title="{esc(r["role"])}">{esc(files.describe_role(r["role"], mirror_of(r["chat_id"], r["message_id"])))}</td>'
                        f'<td>{(r["size"] or 0) / 1e6:.1f} MB</td><td class="err">{esc(r["error"] or "")}</td></tr>'
                        for r in failed)
         parts.append(f'<div class="table-wrap"><table class="stats-table"><tr><th>when</th><th>message</th>'
