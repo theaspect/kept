@@ -56,7 +56,7 @@ the standard library.
   committing). Message: imperative subject under ~72 chars, optionally a blank line and a short body saying *why*.
   Say in the reply what was committed.
 - **Commit identity:** `Constantine <theaspect@users.noreply.github.com>`, set in this repository's own git config
-  (the user's choice, 2026-12-14; the global identity is a work address). Commits before `d45f57a` carry the
+  (the user's choice, 2026-12-14; the global identity is a work address). Commits before `d376bb6` carry the
   global one; rewriting them changes history and needs the user's yes.
 - **Before every commit**, check the staged list: no `tdlib-data/`, `output/`, `build/`, `third_party/`, `.env`,
   logs, or anything holding keys or message content.
