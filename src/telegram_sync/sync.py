@@ -247,6 +247,29 @@ def renew_file_id(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, chat_i
     return file["id"]
 
 
+KINDS = (("animation", "GIF"), ("video_note", "round video"), ("voice", "voice message"), ("video", "video"),
+         ("photo", "photo"), ("audio", "audio"), ("sticker", "sticker"), ("document", "document"))
+
+
+def describe_file(db: sqlite3.Connection, chat_id: int, message_id: int, role: str) -> str:
+    """'FixupX video · message of 2026-11-30 00:39' from a file's role and its message."""
+    kind = next((name for key, name in KINDS if key in role), "file")
+    if role.startswith("mirror_preview"):
+        rule = db.execute("SELECT detail FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
+                          "kind = 'mirror_preview' AND status = 'ok' ORDER BY id DESC LIMIT 1",
+                          (chat_id, message_id)).fetchone()
+        what = f"{(rule[0] if rule and rule[0] else 'mirror')} {kind}"
+    elif role.startswith("link_preview"):
+        what = f"preview {kind}"
+    elif role.startswith("instant_view") or ".instant_view" in role:
+        what = f"Instant View {kind}"
+    else:
+        what = kind
+    sent = db.execute("SELECT date FROM messages WHERE chat_id = ? AND message_id = ?", (chat_id, message_id)).fetchone()
+    when = datetime.fromtimestamp(sent[0]).strftime("%Y-%m-%d %H:%M") if sent else f"message {message_id >> 20}"
+    return f"{what} · message of {when}"
+
+
 def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, throttle: Throttle,
                      settings: Settings, result: SyncResult) -> None:
     rows = db.execute("SELECT message_id, unique_id, role, size, mime, tdlib_file_id, remote_id FROM message_files "
@@ -266,12 +289,14 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
         if index:
             throttle.between_files()
         key = (chat_id, row["message_id"], row["unique_id"])
+        what = (f"{label}: file {index + 1}/{len(rows)} · "
+                f"{describe_file(db, chat_id, row['message_id'], row['role'])}")
         file_id = row["tdlib_file_id"]
         try:
             # TDLib's file ids last one session and get reused: an old id can fail ("File not found") or, worse,
             # name a different file. Either way, renew it from the permanent remote id and try again.
             try:
-                file = download_file(td, file_id, throttle, settings, row["size"], f"{label}: {row['role']}")
+                file = download_file(td, file_id, throttle, settings, row["size"], what)
                 if _unique_id(file) not in ("", row["unique_id"]):
                     raise WrongFile(f"file id {file_id} is now {_unique_id(file)}, not {row['unique_id']}")
             except (TdError, WrongFile) as e:
@@ -281,7 +306,7 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
                 file_id = renew_file_id(td, db, row, chat_id, throttle)
                 if file_id is None:
                     raise
-                file = download_file(td, file_id, throttle, settings, row["size"], f"{label}: {row['role']}")
+                file = download_file(td, file_id, throttle, settings, row["size"], what)
                 if _unique_id(file) not in ("", row["unique_id"]):
                     raise WrongFile(f"renewed file id {file_id} is {_unique_id(file)}, not {row['unique_id']}")
             local = file.get("local") or {}
