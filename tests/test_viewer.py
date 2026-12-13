@@ -205,6 +205,23 @@ class ViewerTest(unittest.TestCase):
         self.assertIn('data-start="2025-12-29" data-end="2026-01-04" data-label="week of 2025-12-29 · 9 messages', body)
         self.assertIn('<span class="rail-month">Jan 2026</span>', body)  # named by its first day with messages
 
+    def test_all_chats_page_lists_known_chats_with_the_command_to_archive(self):
+        db = archive.connect()
+        db.execute("INSERT INTO chats VALUES (-1005550001, 'channel', 'Made-up channel', '[\"main\", \"News\"]', "
+                   "'{}', 'now')")
+        db.commit()
+        try:
+            self.assertIn('href="/chats">All your chats (', self.get("/")[2].decode())
+            body = self.get("/chats")[2].decode()
+            self.assertIn("Made-up channel", body)
+            self.assertIn("not archived · <code class=\"command\">sync --chat -1005550001</code>", body)
+            self.assertIn('data-list="News">News (1)</button>', body)
+            self.assertLess(body.index("Saved Messages"), body.index("Made-up channel"))  # archived chats first
+        finally:
+            db.execute("DELETE FROM chats WHERE chat_id = -1005550001")
+            db.commit()
+            db.close()
+
     def test_chat_tag_shows_as_a_search_term(self):
         body = self.get("/chat/7?tags=video")[2].decode()
         self.assertIn('value="in:&quot;Saved Messages&quot; has:video"', body)

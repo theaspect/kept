@@ -326,6 +326,22 @@ a.copy-of:hover, a.similar-to:hover { text-decoration:underline; }
 .msg.hidden-part { display:none; } .block.show-hidden .msg.hidden-part { display:block; opacity:.55; }
 .block-hidden { font-size:11px; border:0; border-radius:10px; padding:1px 8px; background:var(--card);
                 color:var(--muted); cursor:pointer; box-shadow:0 0 0 1px var(--line); }
+.all-chats-link { font-size:14px; font-weight:400; margin-left:12px; }
+.chat-filters { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin:10px 0 14px; }
+.chat-filters input { padding:6px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card);
+                      color:var(--text); font:inherit; min-width:220px; }
+.filter-group { display:inline-flex; flex-wrap:wrap; gap:4px; }
+button.pick { border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:14px;
+              padding:2px 10px; font:inherit; font-size:13px; cursor:pointer; }
+button.pick.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+.known-chat { display:flex; align-items:center; gap:12px; padding:8px 14px; margin-bottom:4px; background:var(--card);
+              border-radius:10px; }
+.known-chat .chat-name a { color:var(--text); text-decoration:none; } .known-chat .chat-name a:hover { color:var(--accent); }
+.kind-name { font-size:12px; color:var(--muted); margin-left:8px; font-weight:400; }
+.list-chip { font-size:11px; border:1px solid var(--line); border-radius:8px; padding:0 6px; margin-right:4px;
+             color:var(--muted); } .list-chip.faint { border-style:dashed; }
+.archived-state { color:var(--ok); white-space:nowrap; } .not-archived { color:var(--muted); white-space:nowrap; }
+code.command { font-size:12px; background:var(--bg); border-radius:4px; padding:0 4px; cursor:pointer; user-select:all; }
 .search-problem { color:var(--danger); font-size:13px; margin:0 0 8px; }
 .block.auto .handle { border-style:dashed; border-left:0; }
 /* The bar sticks under the chat title while a long block scrolls by, like GitHub's file headers. Zero height: it
@@ -580,6 +596,42 @@ document.addEventListener('click', e => {
     panels.forEach((p, i) => p.classList.toggle('active', i === index));
     group.querySelectorAll('video').forEach(v => { if (!v.closest('.tab-panel.active')) v.pause(); });
   } });
+
+// All chats: filter by name as you type; toggles narrow by archived, type and list (one pick per row of toggles).
+const known = document.getElementById('all-chats');
+if (known) {
+  const box = document.getElementById('chat-filter'), counter = document.getElementById('chat-count');
+  const rows = [...known.querySelectorAll('.known-chat')];
+  const picked = {};
+  const apply = () => {
+    const words = box.value.trim().toLowerCase();
+    let shown = 0;
+    rows.forEach(r => {
+      const ok = (!words || r.dataset.title.includes(words))
+        && (picked.archived === undefined || r.dataset.archived === picked.archived)
+        && (picked.kind === undefined || r.dataset.kind === picked.kind)
+        && (picked.list === undefined || r.dataset.lists.split('|').includes(picked.list));
+      r.hidden = !ok;
+      shown += ok;
+    });
+    counter.textContent = `${shown.toLocaleString()} shown`;
+  };
+  box.addEventListener('input', apply);
+  document.querySelector('.chat-filters').addEventListener('click', e => {
+    const b = e.target.closest('button.pick');
+    if (!b) return;
+    const key = Object.keys(b.dataset)[0], value = b.dataset[key];
+    const on = picked[key] === value;
+    b.parentElement.querySelectorAll('button.pick').forEach(x => x.classList.remove('on'));
+    if (on) delete picked[key]; else { picked[key] = value; b.classList.add('on'); }
+    apply();
+  });
+  known.addEventListener('click', e => {  // a click on the command selects it, ready to copy
+    const command = e.target.closest('code.command');
+    if (command) getSelection().selectAllChildren(command);
+  });
+  apply();
+}
 
 // Chat pages: read top-down, newest at the bottom. Opens at the newest message, at a #m... message from search,
 // or at the top of a day chosen on the rail. Pages load while scrolling near either end.
@@ -1899,9 +1951,69 @@ def home(a: Archive) -> bytes:
                      f'<span class="chat-name">{a.kind_icon(r["chat_id"])}{esc(a.chat_title(r["chat_id"]) or r["chat_id"])}'
                      f'</span><span class="meta"><span>{esc(" · ".join(parts))}</span><span class="span">{esc(span)}</span></span>'
                      f'</span></a>')
-    body = (f'{status_bar(a)}<h1>Archived chats</h1>'
-            f'<div class="chats">{"".join(items) or "<p class=muted>Nothing archived yet.</p>"}</div>')
+    known = a.db.execute("SELECT count(*) FROM chats").fetchone()[0]
+    body = (f'{status_bar(a)}<h1>Archived chats <a class="all-chats-link" href="/chats">All your chats ({known:,}) →'
+            f'</a></h1><div class="chats">{"".join(items) or "<p class=muted>Nothing archived yet.</p>"}</div>')
     return page("Archive", body)
+
+
+KIND_NAMES = {"saved": "Saved Messages", "private": "private", "group": "group", "supergroup": "supergroup",
+              "channel": "channel", "secret": "secret chat"}
+
+
+def all_chats(a: Archive) -> bytes:
+    """Every chat the archive knows (the chat list from `chats --refresh`, plus chats seen as forward sources):
+    archived ones with their numbers, the rest with the command that starts them. Filtered in the page."""
+    archived = {r[0]: (r[1], r[2]) for r in a.db.execute("SELECT chat_id, count(*), max(date) FROM messages "
+                                                          "GROUP BY chat_id")}
+    rows = a.db.execute("SELECT chat_id, kind, title, lists FROM chats").fetchall()
+
+    def order(r: sqlite3.Row) -> tuple:
+        lists = json.loads(r["lists"] or "[]")
+        place = 0 if r["chat_id"] in archived else 1 if "main" in lists else 2 if "archive" in lists else 3
+        return place, -(archived.get(r["chat_id"], (0, 0))[1]), r["title"].lower()
+
+    lists_seen: dict[str, int] = {}
+    items = []
+    for r in sorted(rows, key=order):
+        chat_id, lists = r["chat_id"], json.loads(r["lists"] or "[]")
+        for name in lists:
+            lists_seen[name] = lists_seen.get(name, 0) + 1
+        chips = "".join(f'<span class="list-chip">{esc(n)}</span>' for n in lists) or \
+            '<span class="list-chip faint">seen as a forward source</span>'
+        if chat_id in archived:
+            count, last = archived[chat_id]
+            state = (f'<span class="archived-state">{count:,} message{"s" if count != 1 else ""} · last '
+                     f'{esc(render.when(last)[:10])}</span>')
+            href = f"/chat/{chat_id}"
+        else:
+            state = (f'<span class="not-archived">not archived · <code class="command">sync --chat {chat_id}'
+                     f'</code></span>')
+            href = ""
+        title = f'{a.kind_icon(chat_id)}{esc(r["title"] or str(chat_id))}'
+        name = f'<a href="{href}">{title}</a>' if href else title
+        items.append(f'<div class="known-chat" data-title="{esc((r["title"] or "").lower())}" data-kind="{esc(r["kind"])}" '
+                     f'data-lists="{esc("|".join(lists) or "-")}" data-archived="{int(chat_id in archived)}">'
+                     f'{a.avatar(chat_id, 32)}<span class="chat-info"><span class="chat-name">{name}'
+                     f'<span class="kind-name">{esc(KIND_NAMES.get(r["kind"], r["kind"]))}</span></span>'
+                     f'<span class="meta"><span>{chips}</span>{state}</span></span></div>')
+    kinds = sorted({r["kind"] for r in rows}, key=lambda k: list(KIND_NAMES).index(k) if k in KIND_NAMES else 99)
+    toggles = ('<div class="chat-filters"><input id="chat-filter" type="search" placeholder="Filter by name" '
+               'autocomplete="off">'
+               '<span class="filter-group"><button type="button" class="pick" data-archived="1">archived</button>'
+               '<button type="button" class="pick" data-archived="0">not archived</button></span>'
+               '<span class="filter-group">' + "".join(
+                   f'<button type="button" class="pick" data-kind="{esc(k)}">{esc(KIND_NAMES.get(k, k))}</button>'
+                   for k in kinds) + '</span><span class="filter-group">' + "".join(
+                   f'<button type="button" class="pick" data-list="{esc(n)}">{esc(n)} ({c})</button>'
+                   for n, c in sorted(lists_seen.items(), key=lambda i: (i[0] not in ("main", "archive"), i[0])))
+               + '</span><span id="chat-count" class="muted"></span></div>')
+    note = ('<p class="muted">From your chat list (refresh it with <code>python -m tg_sync chats --refresh</code>) and '
+            'the chats messages were forwarded from. Archive one with the command shown, or several with repeated '
+            '<code>--chat</code>.</p>')
+    body = (f'<a class="back" href="/">← Archived chats</a><h1>All your chats ({len(rows):,})</h1>{note}{toggles}'
+            f'<div id="all-chats">{"".join(items)}</div>')
+    return page("All chats", body)
 
 
 def _date_filter(params: dict[str, str]) -> tuple[str, list[Any], str]:
@@ -2368,6 +2480,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_page(errors_page(a, params.get("show") == "all"))
             if url.path == "/status":
                 return self.send_page(status_page(a))
+            if url.path == "/chats":
+                return self.send_page(all_chats(a))
             if url.path == "/status.json":
                 data = status_data(a)
                 data["totals"]["line"] = status_line(data["totals"])

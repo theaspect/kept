@@ -143,6 +143,7 @@ archive's overlay tables: Telegram is never touched.
 | Page | What it shows |
 | --- | --- |
 | **Home** (`/`) | every archived chat with its photo, counts and date span; the archive's status line on top |
+| **All chats** (`/chats`) | every chat the archive knows (your chat list and forward sources), archived or not, filterable by name, type, list or folder; not archived ones show the `sync` command to start them |
 | **Chat** (`/chat/<id>`) | the timeline, described below |
 | **Search** (`/search?q=…`) | results across all chats; see [Search](#search) |
 | **Message** (`/message/<chat>/<id>`) | every captured version of one message (click a card's date) |
