@@ -362,6 +362,12 @@ a.copy-of:hover, a.similar-to:hover { text-decoration:underline; }
 .block-hidden { font-size:11px; border:0; border-radius:10px; padding:1px 8px; background:var(--card);
                 color:var(--muted); cursor:pointer; box-shadow:0 0 0 1px var(--line); }
 .all-chats-link { font-size:14px; font-weight:400; margin-left:12px; }
+.chat-badge { display:flex; flex-wrap:wrap; gap:4px 10px; font-size:12px; margin-top:2px; }
+.chat-badge:empty { display:none; }
+.badge-part { white-space:nowrap; color:var(--muted); }
+.badge-part.syncing, .badge-part.complete { color:var(--ok); font-weight:600; }
+.badge-part.pending, .badge-part.gaps, .badge-part.partial { color:var(--warn); }
+.badge-part.failed { color:var(--danger); }
 .chat-filters { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin:10px 0 14px; }
 .chat-filters input { padding:6px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card);
                       color:var(--text); font:inherit; min-width:220px; }
@@ -740,6 +746,13 @@ if (statusBar) {
           }
         }
       }
+      document.querySelectorAll('.chat-badge[data-chat]').forEach(el => {  // home: each chat's own state
+        const c = data.chats.find(x => String(x.chat_id) === el.dataset.chat);
+        if (!c || !c.badge) return;
+        el.replaceChildren(...c.badge.flatMap(([cls, text], i) => [
+          ...(i ? [document.createTextNode(' ')] : []),
+          Object.assign(document.createElement('span'), {className: `badge-part ${cls}`, textContent: text})]));
+      });
       const shownCards = document.getElementById('messages');
       if (chatId && shownCards) {  // card tints follow downloads as they finish or fail
         const cardsNow = [...shownCards.querySelectorAll('.msg[id^="m"]')].slice(0, 1000);
@@ -1988,6 +2001,34 @@ def _counted(n: int, word: str) -> str:
     return f"{n:,} {word}{'' if n == 1 else 's'}"
 
 
+def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, str]]:
+    """A chat's state in a few words for its row on the home page: (css class, text) pairs."""
+    if c is None:
+        return []
+    parts = []
+    if c.get("syncing"):
+        parts.append(("syncing", "● syncing now"))
+    if c.get("pending"):
+        parts.append(("pending", f'{c["pending"]:,}\u00a0pending ({c["pending_mb"]:.0f}\u00a0MB)'))
+    if c.get("failed"):
+        parts.append(("failed", f'{c["failed"]:,}\u00a0failed'))
+    cov = coverage.summary(a.db, c["chat_id"])
+    if not cov["tracked"]:
+        parts.append(("unknown", "coverage unknown"))
+    elif cov["complete"]:
+        parts.append(("complete", "✓\u00a0complete"))
+    else:
+        if cov["gaps"]:
+            parts.append(("gaps", f'⚠\u00a0{cov["gaps"]}\u00a0gap{"s" if cov["gaps"] != 1 else ""}'))
+        if not cov["to_start"]:
+            parts.append(("partial", "older not loaded"))
+    return parts
+
+
+def badge_html(parts: list[tuple[str, str]]) -> str:
+    return " ".join(f'<span class="badge-part {cls}">{esc(text)}</span>' for cls, text in parts)
+
+
 def home(a: Archive) -> bytes:
     rows = a.db.execute("SELECT chat_id, count(*) AS n, min(date) AS first, max(date) AS last FROM messages "
                         "GROUP BY chat_id ORDER BY last DESC").fetchall()
@@ -1995,6 +2036,7 @@ def home(a: Archive) -> bytes:
         "SELECT f.chat_id, sum(m.mime LIKE 'image/%') AS images, sum(m.mime LIKE 'video/%') AS videos, "
         "sum(m.mime NOT LIKE 'image/%' AND m.mime NOT LIKE 'video/%') AS files "
         "FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' GROUP BY f.chat_id")}
+    states = {c["chat_id"]: c for c in status_data(a)["chats"]}
     items = []
     for r in rows:
         counts = media_counts.get(r["chat_id"])
@@ -2006,7 +2048,8 @@ def home(a: Archive) -> bytes:
         items.append(f'<a href="/chat/{r["chat_id"]}">{a.avatar(r["chat_id"])}<span class="chat-info">'
                      f'<span class="chat-name">{a.kind_icon(r["chat_id"])}{esc(a.chat_title(r["chat_id"]) or r["chat_id"])}'
                      f'</span><span class="meta"><span>{esc(" · ".join(parts))}</span><span class="span">{esc(span)}</span></span>'
-                     f'</span></a>')
+                     f'<span class="chat-badge" data-chat="{r["chat_id"]}">{badge_html(chat_badge(a, states.get(r["chat_id"])))}'
+                     f'</span></span></a>')
     known = a.db.execute("SELECT count(*) FROM chats").fetchone()[0]
     body = (f'{status_bar(a)}<h1>Archived chats <a class="all-chats-link" href="/chats">All your chats ({known:,}) →'
             f'</a></h1><div class="chats">{"".join(items) or "<p class=muted>Nothing archived yet.</p>"}</div>')
@@ -2561,6 +2604,7 @@ class Handler(BaseHTTPRequestHandler):
                 data["totals"]["line"] = status_line(data["totals"])
                 for c in data["chats"]:
                     c["line"] = status_line(c)
+                    c["badge"] = chat_badge(a, c)
                 return self.send_json(json.dumps(data, ensure_ascii=False).encode("utf-8"))
             if url.path == "/downloads.json":  # live card tints while a sync runs
                 chat_id = int(params["chat"]) if params.get("chat", "").lstrip("-").isdigit() else 0
