@@ -27,6 +27,18 @@ originals' numbers too (`forward_origins.state`). The user: "if there are detail
 later": TDLib's `getMessageStatistics` and `getChatStatistics` (graphs of views and shares over time, for channels
 and big groups the account administers).
 
+## The viewer runs sync jobs (2026-12-14)
+
+The user: "an obvious thing: make the server able to run sync jobs". Start, watch and stop a sync of a chat (or a
+selection) from the viewer, with the live progress the terminal shows today, instead of a second terminal. The viewer
+holds the unlocked session once (one fingerprint at start), which also answers the unattended-run question below.
+Needs: one sync at a time per account (TDLib database lock), the write token of the block API, a job log page.
+
+## Scheduled sync of a chat selection, cron style (2026-12-14)
+
+The user: "and sync by cron selection of chats". A schedule per selection (`0 3 * * *`-like, or "every 6 h") naming
+chats or a Telegram folder (Q15), run by the viewer's job runner above while it is up, or by Task Scheduler.
+
 ## Periodic sync from a config file (2026-12-14)
 
 The user: "later we would have a file config to periodically run the sync process". A config (TOML) listing chats,
@@ -95,7 +107,10 @@ YouTube and similar links need a downloader such as yt-dlp: a new dependency, ne
 The user (2026-12-14): "later we could add a yt-dlp preview generated": its result would be one more tab on the
 preview card, next to Telegram, Telegram now and the mirrors.
 
-## Summaries and vector search (PLAN phase 9)
+## Working with an LLM, and vector search (PLAN phase 9)
 
+The user: "ability to work with an LLM and use a vector search" (2026-12-14). Summaries per block, questions over the
+archive ("what did I save about X last spring?"), tag suggestions, all answered with links to the messages.
 Embedding model: local (a new dependency) or an API (sends archive text out of the machine). Vector store:
-sqlite-vec (a new dependency) or brute force over SQLite rows.
+sqlite-vec (a new dependency) or brute force over SQLite rows. An API model sends private messages to an outside
+service: needs the user's explicit yes per provider, and a clear switch.
