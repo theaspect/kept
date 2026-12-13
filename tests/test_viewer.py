@@ -171,9 +171,9 @@ class ViewerTest(unittest.TestCase):
         self.assertIn('href="/chat/7?after=0"', body)  # the first day starts at message 1
 
     def test_dates_are_optional_filters(self):
-        self.assertIn("0 messages", self.get("/chat/7?from=2030-01-01")[2].decode())
-        self.assertIn("9 messages", self.get("/chat/7?to=2030-01-01")[2].decode())
-        self.assertIn("9 messages", self.get("/chat/7?from=not-a-date")[2].decode())  # ignored
+        self.assertIn("rail", self.get("/chat/7?from=2030-01-01")[2].decode())
+        self.assertIn("lost repost", self.get("/chat/7?to=2030-01-01")[2].decode())
+        self.assertIn("lost repost", self.get("/chat/7?from=not-a-date")[2].decode())  # ignored
         self.assertIn("0 results", self.get("/search?q=fin&from=2030-01-01")[2].decode())
 
     def test_captures_show_mirror_instant_view_link_and_unavailable_mark(self):
@@ -247,6 +247,25 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(viewer.capture_parts(message, caps, lambda u: None, mirror_wins)[3], 1)  # video beats photo
         tie = lambda preview, url: (0, 0)
         self.assertEqual(viewer.capture_parts(message, caps, lambda u: None, tie)[3], 1)          # tie: the newest
+
+    def test_status_bar_page_and_json(self):
+        import json as _json
+        home = self.get("/")[2].decode()
+        self.assertIn('class="status-bar" href="/status"', home)
+        self.assertIn("9 messages · 0 images · 1 video", home)
+        status = self.get("/status")[2].decode()
+        self.assertIn("Archive status", status)
+        self.assertIn('id="status-table"', status)
+        data = _json.loads(self.get("/status.json")[2])
+        self.assertEqual(data["totals"]["messages"], 9)
+        self.assertEqual(data["totals"]["videos"], 1)
+        self.assertIn("syncing", data["totals"])
+        self.assertTrue(data["totals"]["line"].startswith("9 messages"))
+
+    def test_chat_page_has_its_own_status_line(self):
+        body = self.get("/chat/7")[2].decode()
+        self.assertIn('class="muted status-bar chat-status" data-chat="7"', body)
+        self.assertIn("9 messages · 0 images · 1 video", body)
 
     def test_pages_link_back_to_all_chats(self):
         for path in ("/chat/7", "/message/7/2", f"/iv/{self.iv_id}"):

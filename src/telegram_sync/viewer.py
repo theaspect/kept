@@ -239,6 +239,11 @@ h1.chat-title { display:flex; align-items:center; gap:10px; }
 a.forward-link { color:inherit; text-decoration:none; } a.forward-link:hover { text-decoration:underline; }
 a.tg-link { font-size:12px; color:var(--muted); text-decoration:none; } a.tg-link:hover { color:var(--accent); }
 .stats { font-size:12px; color:var(--muted); margin-top:6px; }
+.status-bar { display:block; font-size:13px; color:var(--muted); background:var(--card); border-radius:10px;
+              padding:8px 14px; margin-bottom:12px; text-decoration:none; }
+.status-bar .syncing { color:#2e9e57; font-weight:600; }
+.status-bar.chat-status { background:none; padding:0; margin:0; font-size:12px; }
+.table-wrap { overflow-x:auto; }
 .media-meta { font-size:11px; color:var(--muted); margin:-2px 0 6px; font-variant-numeric:tabular-nums; } .orig-stats { font-size:12px; color:var(--muted); }
 .stats-table { border-collapse:collapse; font-size:13px; }
 .stats-table td, .stats-table th { border-bottom:1px solid var(--line); padding:3px 10px; text-align:left; }
@@ -349,6 +354,29 @@ document.addEventListener('loadedmetadata', e => {
   v.style.width = `min(100%, ${Math.round(520 * real)}px)`;
   v.style.height = 'auto';
 }, true);
+
+// Status (home and /status): while a sync runs, refresh the numbers every 2 s; reload the table on /status.
+const statusBar = document.querySelector('.status-bar');
+if (statusBar) {
+  const refresh = async () => {
+    try {
+      const data = await (await fetch('/status.json')).json();
+      const chatId = statusBar.dataset.chat;
+      const own = chatId ? data.chats.find(c => String(c.chat_id) === chatId) : data.totals;
+      if (own) {
+        document.getElementById('status-line').textContent = own.line;
+        const flag = statusBar.querySelector('.syncing');
+        if (flag) flag.textContent = own.syncing ? '● syncing now' : (location.pathname === '/status' ? 'idle' : '');
+      }
+      if (location.pathname === '/status' && data.totals.syncing) {
+        const fresh = new DOMParser().parseFromString(await (await fetch('/status')).text(), 'text/html');
+        document.getElementById('status-table').replaceWith(fresh.getElementById('status-table'));
+      }
+      setTimeout(refresh, (own && own.syncing) || data.totals.syncing ? 2000 : 15000);
+    } catch (e) { setTimeout(refresh, 15000); }
+  };
+  setTimeout(refresh, statusBar.dataset.live === '1' ? 2000 : 15000);
+}
 
 // The chat title bar sticks right under the top bar, whatever height the top bar has.
 const topBar = document.querySelector('header');
@@ -632,6 +660,107 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row]) -> str:
     return "".join(out)
 
 
+SYNCING_WINDOW = 30  # seconds: the archive changed this recently -> "syncing now"
+
+
+def status_data(a: Archive) -> dict[str, Any]:
+    """Totals and per-chat numbers: messages, versions, stored media by kind, pending and failed downloads, link
+    captures, last change. Cheap aggregate queries; safe while a sync writes (WAL)."""
+    import time
+    from datetime import datetime
+    per_chat: dict[int, dict[str, Any]] = {}
+
+    def chat(chat_id: int) -> dict[str, Any]:
+        return per_chat.setdefault(chat_id, {
+            "chat_id": chat_id, "title": a.chat_title(chat_id) or str(chat_id), "messages": 0, "versions": 0,
+            "images": 0, "videos": 0, "files": 0, "stored_mb": 0.0, "pending": 0, "pending_mb": 0.0, "failed": 0,
+            "captures_ok": 0, "captures_none": 0, "captures_error": 0, "last_change": ""})
+
+    for r in a.db.execute("SELECT chat_id, count(*) FROM messages GROUP BY chat_id"):
+        chat(r[0])["messages"] = r[1]
+    for r in a.db.execute("SELECT chat_id, count(*), max(captured_at) FROM message_versions GROUP BY chat_id"):
+        c = chat(r[0]); c["versions"] = r[1]; c["last_change"] = max(c["last_change"], r[2] or "")
+    for r in a.db.execute(
+            "SELECT f.chat_id, sum(m.mime LIKE 'image/%'), sum(m.mime LIKE 'video/%'), "
+            "sum(m.mime NOT LIKE 'image/%' AND m.mime NOT LIKE 'video/%'), sum(m.size) "
+            "FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' GROUP BY f.chat_id"):
+        c = chat(r[0]); c["images"], c["videos"], c["files"], c["stored_mb"] = r[1] or 0, r[2] or 0, r[3] or 0, (r[4] or 0) / 1e6
+    for r in a.db.execute("SELECT chat_id, status, count(*), sum(size), max(updated_at) FROM message_files "
+                          "WHERE status IN ('pending', 'failed') OR updated_at IS NOT NULL GROUP BY chat_id, status"):
+        c = chat(r[0])
+        if r[1] == "pending":
+            c["pending"], c["pending_mb"] = r[2], (r[3] or 0) / 1e6
+        elif r[1] == "failed":
+            c["failed"] = r[2]
+        c["last_change"] = max(c["last_change"], r[4] or "")
+    for r in a.db.execute("SELECT chat_id, status, count(*), max(captured_at) FROM link_captures GROUP BY chat_id, status"):
+        c = chat(r[0])
+        c[{"ok": "captures_ok", "unavailable": "captures_none"}.get(r[1], "captures_error")] += r[2]
+        c["last_change"] = max(c["last_change"], r[3] or "")
+    totals = {k: sum(c[k] for c in per_chat.values()) for k in
+              ("messages", "versions", "images", "videos", "files", "stored_mb", "pending", "pending_mb", "failed",
+               "captures_ok", "captures_none", "captures_error")}
+    def recent(stamp: str) -> bool:
+        try:
+            return time.time() - datetime.fromisoformat(stamp).timestamp() < SYNCING_WINDOW
+        except ValueError:
+            return False
+
+    for c in per_chat.values():
+        c["syncing"] = recent(c["last_change"])
+    totals["last_change"] = max((c["last_change"] for c in per_chat.values()), default="")
+    totals["syncing"] = any(c["syncing"] for c in per_chat.values())
+    return {"totals": totals, "chats": sorted(per_chat.values(), key=lambda c: c["last_change"], reverse=True)}
+
+
+def status_line(t: dict[str, Any]) -> str:
+    parts = [_counted(t["messages"], "message"), _counted(t["images"], "image"), _counted(t["videos"], "video"),
+             _counted(t["files"], "file"), f'{t["stored_mb"]:.1f} MB stored']
+    if t["pending"]:
+        parts.append(f'{t["pending"]} pending ({t["pending_mb"]:.1f} MB)')
+    if t["failed"]:
+        parts.append(f'{t["failed"]} failed')
+    return " · ".join(parts)
+
+
+def status_bar(a: Archive) -> str:
+    t = status_data(a)["totals"]
+    live = '<span class="syncing">● syncing now</span>' if t["syncing"] else ""
+    return (f'<a class="status-bar" href="/status" data-live="{int(t["syncing"])}"><span id="status-line">'
+            f'{esc(status_line(t))}</span> {live}</a>')
+
+
+def chat_status(a: Archive, chat_id: int) -> str:
+    """The chat's own numbers under its title, refreshed live while a sync writes to it."""
+    c = next((c for c in status_data(a)["chats"] if c["chat_id"] == chat_id), None)
+    if c is None:
+        return '<div class="muted">0 messages</div>'
+    live = '<span class="syncing">● syncing now</span>' if c["syncing"] else '<span class="syncing"></span>'
+    return (f'<div class="muted status-bar chat-status" data-chat="{chat_id}" data-live="{int(c["syncing"])}">'
+            f'<span id="status-line">{esc(status_line(c))}</span> {live}</div>')
+
+
+def status_page(a: Archive) -> bytes:
+    data = status_data(a)
+    t = data["totals"]
+    head = ('<tr><th>chat</th><th>messages</th><th>versions</th><th>images</th><th>videos</th><th>files</th>'
+            '<th>stored</th><th>pending</th><th>failed</th><th>links ok / none / error</th><th>last change</th></tr>')
+    rows = "".join(
+        f'<tr><td><a href="/chat/{c["chat_id"]}">{esc(c["title"])}</a></td><td>{c["messages"]}</td>'
+        f'<td>{c["versions"]}</td><td>{c["images"]}</td><td>{c["videos"]}</td><td>{c["files"]}</td>'
+        f'<td>{c["stored_mb"]:.1f} MB</td><td>{c["pending"]} ({c["pending_mb"]:.1f} MB)</td><td>{c["failed"]}</td>'
+        f'<td>{c["captures_ok"]} / {c["captures_none"]} / {c["captures_error"]}</td>'
+        f'<td>{esc(c["last_change"][:19].replace("T", " "))}</td></tr>' for c in data["chats"])
+    live = "● syncing now" if t["syncing"] else "idle"
+    body = (f'<a class="back" href="/">← All chats</a><h1>Archive status</h1>'
+            f'<div class="status-bar" data-live="{int(t["syncing"])}"><span id="status-line">{esc(status_line(t))}'
+            f'</span> <span class="syncing">{live}</span></div>'
+            f'<div class="table-wrap"><table class="stats-table" id="status-table">{head}{rows}</table></div>'
+            f'<p class="muted">Pending sizes are what Telegram declares; "none" are links Telegram has no preview for. '
+            f'Updates every 2 seconds while a sync is running.</p>')
+    return page("Status", body)
+
+
 def _counted(n: int, word: str) -> str:
     return f"{n:,} {word}{'' if n == 1 else 's'}"
 
@@ -655,7 +784,8 @@ def home(a: Archive) -> bytes:
                      f'<span class="chat-name">{a.kind_icon(r["chat_id"])}{esc(a.chat_title(r["chat_id"]) or r["chat_id"])}'
                      f'</span><span class="meta"><span>{esc(" · ".join(parts))}</span><span class="span">{esc(span)}</span></span>'
                      f'</span></a>')
-    body = f'<h1>Archived chats</h1><div class="chats">{"".join(items) or "<p class=muted>Nothing archived yet.</p>"}</div>'
+    body = (f'{status_bar(a)}<h1>Archived chats</h1>'
+            f'<div class="chats">{"".join(items) or "<p class=muted>Nothing archived yet.</p>"}</div>')
     return page("Archive", body)
 
 
@@ -771,7 +901,7 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     # No filter form: the date rail navigates; ?from=, ?to= and ?limit= still work in the URL.
     body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a><h1 class="chat-title">{a.avatar(chat_id, 36)}{a.kind_icon(chat_id)}{esc(title)}'
             f'</h1>'
-            f'<div class="muted">{summary}</div></div>{date_rail(a, chat_id, date_sql, date_args, keep)}'
+            f'{chat_status(a, chat_id)}</div>{date_rail(a, chat_id, date_sql, date_args, keep)}'
             f'{top}<div id="messages" data-mode="{mode}">{cards(a, chat_id, rows)}</div>{bottom}')
     return page(title, body)
 
@@ -885,6 +1015,15 @@ class Handler(BaseHTTPRequestHandler):
             for key in ("from", "to"):  # a malformed date is simply ignored
                 if not dates.valid(params.get(key)):
                     params.pop(key)
+            if url.path == "/status":
+                return self.send_page(status_page(a))
+            if url.path == "/status.json":
+                import json as _json
+                data = status_data(a)
+                data["totals"]["line"] = status_line(data["totals"])
+                for c in data["chats"]:
+                    c["line"] = status_line(c)
+                return self.send_json(_json.dumps(data, ensure_ascii=False).encode("utf-8"))
             if url.path == "/search":
                 return self.send_page(search(a, params))
             if m := re.fullmatch(r"/chat/(-?\d+)", url.path):
@@ -899,6 +1038,14 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             render.MEDIA_CAPTION.reset(token)
             a.close()
+
+    def send_json(self, body: bytes) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
 
     def send_media(self, a: Archive, sha256: str) -> None:
         row = a.db.execute("SELECT size, mime, extension, storage, data FROM media WHERE sha256 = ?",
