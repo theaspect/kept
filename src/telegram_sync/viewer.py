@@ -228,7 +228,10 @@ a.tg-link { font-size:12px; color:var(--muted); text-decoration:none; } a.tg-lin
 img.media, video.media { height:auto; }
 .sentinel { text-align:center; padding:8px; color:var(--muted); font-size:13px; }
 #rail { position:fixed; right:0; top:64px; bottom:10px; width:64px; z-index:4; display:flex; flex-direction:column;
-        justify-content:space-between; align-items:flex-end; padding:6px 8px 4px 0; }
+        justify-content:flex-end; align-items:flex-end; padding:6px 8px 4px 0; }
+.chat-head { position:sticky; top:var(--header-height, 57px); z-index:3; background:var(--bg);
+             margin:0 -16px; padding:8px 16px 6px; border-bottom:1px solid var(--line); }
+.chat-head h1 { margin:0 0 2px; }
 .rail-tick { position:relative; flex:1 1 0; min-height:3px; max-height:26px; width:100%; display:flex;
              align-items:center; justify-content:flex-end; text-decoration:none; }
 .rail-line { display:block; height:2px; width:12px; border-radius:1px; background:var(--muted); opacity:.5;
@@ -298,6 +301,12 @@ SCRIPT = """document.addEventListener('click', e => {
 
 // Chat pages: read top-down, newest at the bottom. Opens at the newest message, at a #m... message from search,
 // or at the top of a day chosen on the rail. Pages load while scrolling near either end.
+// The chat title bar sticks right under the top bar, whatever height the top bar has.
+const topBar = document.querySelector('header');
+const keepHeight = () => document.documentElement.style.setProperty('--header-height', topBar.offsetHeight + 'px');
+keepHeight();
+window.addEventListener('resize', keepHeight);
+
 const list = document.getElementById('messages');
 if (list) {
   const mode = list.dataset.mode;
@@ -647,8 +656,9 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     mode = "after" if after is not None else ("jump" if before is not None or skip else "newest")
     summary = f"{total} messages{' · ' + esc(date_words) if date_words else ''}"
     # No filter form: the date rail navigates; ?from=, ?to= and ?limit= still work in the URL.
-    body = (f'<h1 class="chat-title">{a.avatar(chat_id, 36)}{a.kind_icon(chat_id)}{esc(title)}</h1>'
-            f'<div class="muted">{summary}</div>{date_rail(a, chat_id, date_sql, date_args, keep)}'
+    body = (f'<div class="chat-head"><h1 class="chat-title">{a.avatar(chat_id, 36)}{a.kind_icon(chat_id)}{esc(title)}'
+            f'</h1>'
+            f'<div class="muted">{summary}</div></div>{date_rail(a, chat_id, date_sql, date_args, keep)}'
             f'{top}<div id="messages" data-mode="{mode}">{cards(a, chat_id, rows)}</div>{bottom}')
     return page(title, body)
 
