@@ -7,10 +7,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from telegram_sync import archive, config, sync  # noqa: E402
-from telegram_sync.settings import MediaSettings, Settings, ThrottleSettings  # noqa: E402
-from telegram_sync.tdjson import TdError  # noqa: E402
-from telegram_sync.throttle import Throttle  # noqa: E402
+from tg_sync import archive, config, sync  # noqa: E402
+from tg_sync.settings import MediaSettings, Settings, ThrottleSettings  # noqa: E402
+from tg_sync.tdjson import TdError  # noqa: E402
+from tg_sync.throttle import Throttle  # noqa: E402
 
 CHAT = 42
 DAY = 86400
@@ -375,7 +375,7 @@ class SyncTest(unittest.TestCase):
         saved = sync.BIG_FILE
         sync.BIG_FILE = 5000
         try:
-            with self.assertLogs("telegram_sync.sync", level="INFO") as logs:
+            with self.assertLogs("tg_sync.sync", level="INFO") as logs:
                 self.run_sync()
         finally:
             sync.BIG_FILE = saved
@@ -397,7 +397,7 @@ class SyncTest(unittest.TestCase):
         self.assertEqual([c[1:] for c in self.td.download_calls if c[0] == 7], [(0, 2000), (2000, 2000), (4000, 2000)])
 
     def test_link_phase_has_its_own_progress_line(self):
-        with self.assertLogs("telegram_sync.progress", level="INFO") as logs:
+        with self.assertLogs("tg_sync.progress", level="INFO") as logs:
             self.run_sync()
         self.assertTrue(any(line.endswith("took 0:00") is False and "test links: 5 messages checked" in line
                             for line in logs.output), logs.output)

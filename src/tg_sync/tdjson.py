@@ -17,7 +17,7 @@ from . import config
 from .log import redact
 
 _dll = None
-log = logging.getLogger("telegram_sync.tdjson")
+log = logging.getLogger("tg_sync.tdjson")
 LOG_PAYLOADS = False  # set from settings: full (redacted) payloads in the log
 
 

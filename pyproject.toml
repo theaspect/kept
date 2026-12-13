@@ -1,5 +1,5 @@
 [project]
-name = "telegram-sync"
+name = "tg-sync"
 version = "0.1.0"
 description = "Archive Telegram messages, with full link previews, through TDLib"
 requires-python = ">=3.12"

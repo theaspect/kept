@@ -1,4 +1,6 @@
-# telegram-sync
+# tg-sync
+
+*An unofficial tool, not affiliated with Telegram: it uses the Telegram API through TDLib.*
 
 Archive your Telegram chats on your own Windows PC, **link previews included**: the preview card as Telegram showed
 it, its photo or video, the Instant View version of the page, and preview "mirrors" such as FixupX for x.com. Every
@@ -53,8 +55,8 @@ scripts\build-tdlib.cmd        # -> build\bin\tdjson.dll and its DLLs (applies p
 scripts\build-hello-key.cmd    # -> build\bin\hello_key.dll (Windows Hello, C++/WinRT)
 ```
 
-Check Windows Hello works with the build: `cd src` then `python -m telegram_sync.hello_key selftest` (two
-fingerprint prompts; it must print `deterministic: True`), and `python -m telegram_sync.hello_key delete` afterwards.
+Check Windows Hello works with the build: `cd src` then `python -m tg_sync.hello_key selftest` (two
+fingerprint prompts; it must print `deterministic: True`), and `python -m tg_sync.hello_key delete` afterwards.
 
 ## First run
 
@@ -62,7 +64,7 @@ All commands run from `src/`:
 
 ```
 cd src
-python -m telegram_sync login
+python -m tg_sync login
 ```
 
 A window asks for your API keys; Windows Hello asks for your fingerprint (twice the first time: it creates its key,
@@ -90,7 +92,7 @@ A sync is safe to interrupt (Ctrl+C) and re-run: it continues where it stopped a
 
 ## The viewer
 
-`python -m telegram_sync view` (no fingerprint, no network; reachable from this PC only):
+`python -m tg_sync view` (no fingerprint, no network; reachable from this PC only):
 
 - **Search** across text, captions and preview titles and descriptions.
 - **Chats** read top-down, newest at the bottom, loading more as you scroll either way; a **date rail** on the right
@@ -116,7 +118,7 @@ Copy [settings.example.toml](settings.example.toml) to `settings.toml` (git-igno
 | `output/archive.sqlite` | The archive: messages, versions, captures, people, your corrections | ignored |
 | `output/media/` | Large media and videos, by SHA-256 | ignored |
 | `tdlib-data/` | TDLib's database, encrypted: your Telegram session | ignored |
-| `logs/telegram-sync.log` | Detailed log (secrets masked); `logs/tdlib.log` is TDLib's own | ignored |
+| `logs/tg-sync.log` | Detailed log (secrets masked); `logs/tdlib.log` is TDLib's own | ignored |
 | Windows Credential Manager, `telegram-sync/vault/v1` | Salt, check value, sealed API keys | not a file |
 
 Add `--test` and the first three become `output-test/` and `tdlib-data-test/`.
@@ -139,7 +141,7 @@ Add `--test` and the first three become `output-test/` and `tdlib-data-test/`.
 python -m unittest discover -s tests     # from the repository root; no Telegram needed
 ```
 
-- Code: [src/telegram_sync/](src/telegram_sync/), with [native/hello_key/](native/hello_key/) for Windows Hello.
+- Code: [src/tg_sync/](src/tg_sync/), with [native/hello_key/](native/hello_key/) for Windows Hello.
 - Specs, decisions and plan: [.claude/specs/](.claude/specs/CONTENTS.md).
 - Postponed decisions: [.claude/specs/10-product/30-TODO.md](.claude/specs/10-product/30-TODO.md).
 

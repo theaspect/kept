@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BIN_DIR = ROOT / "build" / "bin"            # tdjson.dll, hello_key.dll and their DLLs
-APP_VERSION = "telegram-sync 0.1"
+APP_VERSION = "tg-sync 0.1"
 
 USE_TEST_DC = False                         # --test sets it (D012)
 TDLIB_DIR: Path                             # TDLib's encrypted database: the account's auth key (secret)

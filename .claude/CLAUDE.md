@@ -1,8 +1,8 @@
-# telegram-sync - Development Guide
+# tg-sync - Development Guide
 
 ## What This Is
 
-telegram-sync extracts messages from Telegram, with full **link previews** (site name, title, description, image,
+tg-sync extracts messages from Telegram, with full **link previews** (site name, title, description, image,
 embedded media, Instant View), from the chats a user account can see.
 
 **Stack**: Python 3.12 (standard library only) talking to **TDLib** through its JSON interface (`tdjson.dll`) with

@@ -8,7 +8,7 @@ import time
 from collections import Counter
 from collections.abc import Callable
 
-log = logging.getLogger("telegram_sync.progress")
+log = logging.getLogger("tg_sync.progress")
 
 
 def _duration(seconds: float) -> str:

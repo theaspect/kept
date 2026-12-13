@@ -8,10 +8,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from telegram_sync import archive, config, links, versions  # noqa: E402
-from telegram_sync.settings import ThrottleSettings  # noqa: E402
-from telegram_sync.tdjson import TdError  # noqa: E402
-from telegram_sync.throttle import Throttle  # noqa: E402
+from tg_sync import archive, config, links, versions  # noqa: E402
+from tg_sync.settings import ThrottleSettings  # noqa: E402
+from tg_sync.tdjson import TdError  # noqa: E402
+from tg_sync.throttle import Throttle  # noqa: E402
 
 
 def photo(unique_id: str, file_id: int) -> dict:
@@ -115,7 +115,7 @@ class LinksTest(unittest.TestCase):
         self.assertEqual(raw["url"], mirror)
 
     def test_configured_rules_replace_the_default(self):
-        from telegram_sync.settings import MirrorRule
+        from tg_sync.settings import MirrorRule
         rules = (MirrorRule("rx", r"https?://(?:www\.)?reddit\.com/(?P<path>r/[^?#]+)", "https://rxddit.com/{path}"),)
         self.assertEqual(links.mirror_of("https://www.reddit.com/r/example/comments/1/x/?a=b", rules),
                          "https://rxddit.com/r/example/comments/1/x/")

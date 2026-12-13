@@ -72,7 +72,7 @@ refresh_original = true
 # mirror = "https://fxbsky.app/{path}"
 
 [logging]
-# logs/telegram-sync.log: every request, answer, update type, state change and error. Secrets are always masked.
+# logs/tg-sync.log: every request, answer, update type, state change and error. Secrets are always masked.
 level = "DEBUG"
 # The terminal: progress and events. "DEBUG" also shows every request.
 console_level = "INFO"

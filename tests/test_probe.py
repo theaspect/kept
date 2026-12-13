@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from telegram_sync import probe  # noqa: E402
+from tg_sync import probe  # noqa: E402
 
 
 def box(kind: bytes, payload: bytes) -> bytes:

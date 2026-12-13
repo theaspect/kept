@@ -10,7 +10,7 @@ from . import config, keystore, settings, tdjson
 from . import log as logfile
 from .tdjson import TdClient, TdError
 
-log = logging.getLogger("telegram_sync.session")
+log = logging.getLogger("tg_sync.session")
 
 
 class LoginRequired(Exception):
@@ -62,7 +62,7 @@ def _handle_state(td: TdClient, state: dict[str, Any], secrets: keystore.Secrets
     if kind in ("authorizationStateClosed", "authorizationStateClosing", "authorizationStateLoggingOut"):
         raise RuntimeError(f"TDLib session ended: {kind}")
     if not interactive:
-        raise LoginRequired("not logged in: run `python -m telegram_sync login`")
+        raise LoginRequired("not logged in: run `python -m tg_sync login`")
 
     if kind == "authorizationStateWaitPhoneNumber":
         if config.USE_TEST_DC:
@@ -102,7 +102,7 @@ def unlock_or_setup(interactive: bool) -> keystore.Secrets:
         return keystore.unlock()
     log.info("no vault yet: asking for API keys")
     if not interactive:
-        raise LoginRequired("no API keys yet: run `python -m telegram_sync login`")
+        raise LoginRequired("no API keys yet: run `python -m tg_sync login`")
     from . import setup_ui  # tkinter only when needed
     print("Opening the API keys window...")
     keys = setup_ui.ask_api_keys()

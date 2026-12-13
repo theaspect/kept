@@ -6,8 +6,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from telegram_sync import render  # noqa: E402
-from telegram_sync.viewer import fts_query  # noqa: E402
+from tg_sync import render  # noqa: E402
+from tg_sync.viewer import fts_query  # noqa: E402
 
 
 def ft(text, *entities):

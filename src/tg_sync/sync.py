@@ -21,7 +21,7 @@ from .settings import Settings
 from .tdjson import TdClient, TdError
 from .throttle import Throttle
 
-log = logging.getLogger("telegram_sync.sync")
+log = logging.getLogger("tg_sync.sync")
 DOWNLOAD_TIMEOUT = 6 * 3600  # one file; big videos on a slow line
 
 

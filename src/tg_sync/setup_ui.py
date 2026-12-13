@@ -18,7 +18,7 @@ def ask_api_keys(current_id: int | None = None) -> tuple[int, str] | None:
 
     result: list[tuple[int, str]] = []
     root = tk.Tk()
-    root.title("telegram-sync: Telegram API keys")
+    root.title("tg-sync: Telegram API keys")
     root.resizable(False, False)
     frame = ttk.Frame(root, padding=16)
     frame.grid()

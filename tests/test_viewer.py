@@ -11,8 +11,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from telegram_sync import archive, config, media, versions, viewer  # noqa: E402
-from telegram_sync.settings import MediaSettings  # noqa: E402
+from tg_sync import archive, config, media, versions, viewer  # noqa: E402
+from tg_sync.settings import MediaSettings  # noqa: E402
 
 
 def message(message_id, text, date, edit_date=0, unique_id=None):
@@ -205,7 +205,7 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("🗑 deleted in the source chat", body)  # names the chat when known
 
     def test_archived_original_gets_both_links(self):
-        from telegram_sync import render
+        from tg_sync import render
         html = render.forward_header({"forward_info": {"date": 1, "origin": {"@type": "messageOriginChannel",
                                                                              "chat_id": -1009, "message_id": 5}}},
                                      lambda _: "Chan", original=lambda m: ("/chat/-1009?before=6#m5", "https://t.me/c/9/0", ""))
@@ -213,14 +213,14 @@ class ViewerTest(unittest.TestCase):
         self.assertIn('class="tg-link" href="https://t.me/c/9/0"', html)
 
     def test_channel_post_links(self):
-        from telegram_sync import render
+        from tg_sync import render
         self.assertEqual(render.channel_post_link(-1001234567890, 5 << 20), "https://t.me/c/1234567890/5")
         self.assertIsNone(render.channel_post_link(42, 5 << 20))  # private chats and Saved Messages: no web link
 
     def test_deletion_marks_differ_for_cleanup_and_elsewhere(self):
         body = self.get("/chat/7")[2].decode()
         self.assertIn("🗑 Deleted in Telegram, not by this archive.", body)          # message 1: seen deleted
-        from telegram_sync import viewer as v
+        from tg_sync import viewer as v
         self.assertIn("📦 Removed from Telegram by archive cleanup on 2026-12-14", v.deletion_note(
             "deleted_by_cleanup", "2026-12-14T10:00:00+00:00"))
 
@@ -267,7 +267,7 @@ class ViewerTest(unittest.TestCase):
 
     def test_rail_marks_days_with_pending_or_failed_files(self):
         import sqlite3
-        from telegram_sync import archive as _archive
+        from tg_sync import archive as _archive
         db = sqlite3.connect(_archive.path())
         db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
                    "updated_at) VALUES (7, 9, 'WAITING', 'photo', 10, 'image/jpeg', 1, 'pending', 'now')")
@@ -285,7 +285,7 @@ class ViewerTest(unittest.TestCase):
 
     def test_failed_file_is_named_on_the_rail_and_shown_in_place(self):
         import sqlite3
-        from telegram_sync import archive as _archive
+        from tg_sync import archive as _archive
         db = sqlite3.connect(_archive.path())
         db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
                    "error, updated_at) VALUES (7, 3, 'VIDBAD', 'video.video', 10, 'video/mp4', 1, 'failed', "
@@ -331,7 +331,7 @@ class ViewerTest(unittest.TestCase):
 
     def test_errors_page_lists_failed_downloads_and_capture_errors(self):
         import sqlite3
-        from telegram_sync import archive as _archive
+        from tg_sync import archive as _archive
         db = sqlite3.connect(_archive.path())
         db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
                    "error, updated_at) VALUES (7, 2, 'BROKEN', 'photo', 2000000, 'image/jpeg', 1, 'failed', "
@@ -374,14 +374,14 @@ class ViewerTest(unittest.TestCase):
 
     def test_log_problems_join_tracebacks(self):
         import tempfile
-        from telegram_sync import log as logfile, viewer as v
+        from tg_sync import log as logfile, viewer as v
         saved = logfile.LOG_FILE
         with tempfile.TemporaryDirectory() as tmp:
             logfile.LOG_FILE = Path(tmp) / "t.log"
             logfile.LOG_FILE.write_text("\n".join([
-                "2026-12-14 01:00:00.000 INFO    telegram_sync: fine",
-                "2026-12-14 01:00:01.000 WARNING telegram_sync.sync: file photo failed",
-                "2026-12-14 01:00:02.000 ERROR   telegram_sync: command failed",
+                "2026-12-14 01:00:00.000 INFO    tg_sync: fine",
+                "2026-12-14 01:00:01.000 WARNING tg_sync.sync: file photo failed",
+                "2026-12-14 01:00:02.000 ERROR   tg_sync: command failed",
                 "Traceback (most recent call last):",
                 "  boom"]) + "\n", encoding="utf-8")
             try:

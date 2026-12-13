@@ -16,7 +16,7 @@ from . import versions
 from .tdjson import TdClient, TdError
 from .throttle import Throttle
 
-log = logging.getLogger("telegram_sync.origins")
+log = logging.getLogger("tg_sync.origins")
 RECHECK_DAYS = 7
 
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from telegram_sync.progress import Progress  # noqa: E402
+from tg_sync.progress import Progress  # noqa: E402
 
 
 class Capture(logging.Handler):

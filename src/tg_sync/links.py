@@ -23,7 +23,7 @@ from .settings import DEFAULT_MIRRORS, MirrorRule
 from .tdjson import TdClient, TdError
 from .throttle import Throttle
 
-log = logging.getLogger("telegram_sync.links")
+log = logging.getLogger("tg_sync.links")
 
 
 

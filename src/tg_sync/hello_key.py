@@ -4,10 +4,10 @@ derives TDLib's database key and the vault key from them).
 See .claude/specs/20-technical/20-KEY-STORAGE.md. The DLL is native/hello_key/hello_key.cpp, built by
 scripts/build-hello-key.cmd into build/bin/hello_key.dll.
 
-    python -m telegram_sync.hello_key check      # is Windows Hello available? (no prompt)
-    python -m telegram_sync.hello_key status     # does the self-test key exist? (no prompt)
-    python -m telegram_sync.hello_key selftest   # sign twice (two prompts), check the signature is deterministic
-    python -m telegram_sync.hello_key delete     # remove the test key from the Windows Hello container
+    python -m tg_sync.hello_key check      # is Windows Hello available? (no prompt)
+    python -m tg_sync.hello_key status     # does the self-test key exist? (no prompt)
+    python -m tg_sync.hello_key selftest   # sign twice (two prompts), check the signature is deterministic
+    python -m tg_sync.hello_key delete     # remove the test key from the Windows Hello container
 """
 
 import ctypes
@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 DLL_PATH = Path(__file__).resolve().parents[2] / "build" / "bin" / "hello_key.dll"
+# Stored names keep the project's first name (telegram-sync): renaming them would lose the vault (D022).
 KEY_NAME = "telegram-sync.vault.v1"
 SELFTEST_KEY_NAME = "telegram-sync.selftest"
 

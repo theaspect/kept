@@ -5,6 +5,9 @@ TDLib.
 
 ## What is protected, and what is not
 
+The stored names below keep the project's first name, telegram-sync: the Hello key name and the signing context
+are inputs to the key derivation, so renaming them would make a new key and lose the vault (D022).
+
 | Data | Where | Protection |
 | --- | --- | --- |
 | Telegram auth key, TDLib's message and chat databases | `tdlib-data/` | Encrypted by TDLib with `database_encryption_key`; that key is wrapped by **Windows Hello** |
@@ -41,7 +44,7 @@ keychain".
 **A C++/WinRT DLL**, `native/hello_key/hello_key.cpp` → `build/bin/hello_key.dll` (`scripts/build-hello-key.cmd`),
 over the documented WinRT `KeyCredentialManager`, with headers and `WindowsApp.lib` from the Windows SDK. Three C
 exports (`hk_is_supported`, `hk_sign`, `hk_delete`) each run on their own MTA thread; Python calls them through
-`ctypes` (`src/telegram_sync/hello_key.py`).
+`ctypes` (`src/tg_sync/hello_key.py`).
 
 Rejected: `ncrypt.dll` with the Passport key storage provider from `ctypes` (whether a console app gets the prompt
 was unverified); WinRT COM vtables by hand from `ctypes` (fragile); the `winrt`/`winsdk` Python packages (a new

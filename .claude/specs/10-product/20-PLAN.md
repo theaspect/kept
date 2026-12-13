@@ -5,7 +5,7 @@ In order. Each phase ends with something the user can run.
 | # | Phase | Delivers | Status |
 | --- | --- | --- | --- |
 | 1 | Build | `tdjson.dll` (TDLib 1.8.71) and `hello_key.dll` | done 2026-12-14 (`getOption version` → 1.8.71) |
-| 2 | Login | `python -m telegram_sync login`: API keys window, then phone, code, 2FA; vault under Windows Hello | done 2026-12-14: first production login (fingerprint, phone, code, 2FA) succeeded |
+| 2 | Login | `python -m tg_sync login`: API keys window, then phone, code, 2FA; vault under Windows Hello | done 2026-12-14: first production login (fingerprint, phone, code, 2FA) succeeded |
 | 3 | Sync a chat | `sync --chat --from --to --skip --limit`: messages, versions, previews, media | done 2026-12-14; first real run: 7 messages, 7 files, 0 failed |
 | 3b | Mark for review | the review tag on verified messages of a range (Saved Messages only, Q14) | — |
 | 4 | Blocks | grouping rules, manual merge/split storage | — |

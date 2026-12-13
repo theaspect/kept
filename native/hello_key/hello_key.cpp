@@ -1,4 +1,4 @@
-// hello_key.dll: a Windows Hello key credential for telegram-sync, callable from Python through ctypes.
+// hello_key.dll: a Windows Hello key credential for tg-sync, callable from Python through ctypes.
 //
 // Windows Hello keys live in the TPM, cannot be exported, and can only sign. Python derives TDLib's database key
 // from the signature of a fixed challenge (.claude/specs/20-technical/20-KEY-STORAGE.md). Each export runs the WinRT

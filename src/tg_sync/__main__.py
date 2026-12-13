@@ -1,4 +1,4 @@
-"""Command line: python -m telegram_sync <command> [--test] (run from src/).
+"""Command line: python -m tg_sync <command> [--test] (run from src/).
 
     Runs against your real account; --test uses Telegram's test servers instead (D012).
 
@@ -25,7 +25,7 @@
                                         move items by hand; recorded, and never undone by rebalance
     media rebalance                     apply the current settings to everything not placed by hand
 
-    Detailed log: logs/telegram-sync.log (secrets masked); TDLib's own log: logs/tdlib.log
+    Detailed log: logs/tg-sync.log (secrets masked); TDLib's own log: logs/tdlib.log
 """
 
 import sys
@@ -214,7 +214,7 @@ def _dispatch(command: str, argv: list[str]) -> int:
             return 0
     except keystore.KeyLost as e:
         print(f"Cannot unlock: {e}.\n"
-              f"Run `python -m telegram_sync login --reset` to log in again; the archive is not touched.")
+              f"Run `python -m tg_sync login --reset` to log in again; the archive is not touched.")
         return 3
     except session.LoginRequired as e:
         print(e)

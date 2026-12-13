@@ -16,7 +16,7 @@ from typing import Any
 from .tdjson import TdClient, TdError
 from .throttle import Throttle
 
-log = logging.getLogger("telegram_sync.people")
+log = logging.getLogger("tg_sync.people")
 DROPPED_USER_FIELDS = ("phone_number", "status")
 
 

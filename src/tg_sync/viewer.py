@@ -644,9 +644,9 @@ if (list) {
 
 def page(title: str, body: str, query: str = "") -> bytes:
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · telegram-sync</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · tg-sync</title>
 <style>{CSS}</style></head><body>
-<header><a class="home" href="/">telegram-sync</a>
+<header><a class="home" href="/">tg-sync</a>
 <form action="/search"><input name="q" value="{esc(query)}" placeholder="Search messages, captions, link previews"
  autofocus><button>Search</button></form></header>
 <main>{body}</main><script>{SCRIPT}</script></body></html>""".encode("utf-8")

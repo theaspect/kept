@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 from . import hello_key, secretbox, wincred
 
+# Stored names keep the project's first name (telegram-sync): renaming them would lose the vault (D022).
 VAULT_TARGET = "telegram-sync/vault/v1"
 FORMAT_VERSION = 1
 
@@ -52,7 +53,7 @@ def _write(salt: bytes, check: bytes, vault_key: bytes, api_id: int, api_hash: s
         "check": base64.b64encode(check).decode(),
         "api": secretbox.seal(vault_key, api),
     }
-    wincred.write(VAULT_TARGET, json.dumps(record).encode(), comment="telegram-sync: encrypted under Windows Hello")
+    wincred.write(VAULT_TARGET, json.dumps(record).encode(), comment="tg-sync: encrypted under Windows Hello")
 
 
 def create(api_id: int, api_hash: str) -> Secrets:

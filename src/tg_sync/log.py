@@ -1,4 +1,4 @@
-"""Detailed file log for analysis: logs/telegram-sync.log (rotating, git-ignored). TDLib's own log: logs/tdlib.log.
+"""Detailed file log for analysis: logs/tg-sync.log (rotating, git-ignored). TDLib's own log: logs/tdlib.log.
 
 Secrets are masked before anything is written: API hash, database key, phone number, login codes, passwords, email.
 Message content is logged only with `payloads = true` in settings.toml ([logging]).
@@ -11,13 +11,13 @@ from typing import Any
 from . import config
 
 LOG_DIR = config.ROOT / "logs"
-LOG_FILE = LOG_DIR / "telegram-sync.log"
+LOG_FILE = LOG_DIR / "tg-sync.log"
 TDLIB_LOG_FILE = LOG_DIR / "tdlib.log"
 
 SECRET_FIELDS = {"api_hash", "database_encryption_key", "new_encryption_key", "phone_number", "code", "password",
                  "email_address", "token", "api_id"}
 
-logger = logging.getLogger("telegram_sync")
+logger = logging.getLogger("tg_sync")
 
 
 def _level(name: str) -> int:

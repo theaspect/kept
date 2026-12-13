@@ -2,6 +2,16 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D022 The project is named tg-sync; stored identifiers keep the old name (2026-12-14)
+
+Package `tg_sync` (`python -m tg_sync`), log `logs/tg-sync.log`, title "tg-sync"; the README says it is unofficial and
+uses the Telegram API (terms 2.2). The Hello key `telegram-sync.vault.v1`, the signed context
+`telegram-sync/vault/v1/`, the vault record `telegram-sync/vault/v1` and the TDLib patch's comment keep the old
+spelling. The folder `C:\Work\telegram-sync` is the user's to rename.
+*Why:* Telegram's API terms 2.3 forbid "Telegram" in an app's title unless preceded by "Unofficial"; the user chose
+"rename to tg-sync" over "Unofficial Telegram Sync". Stored names are key-derivation inputs: renaming them means a
+new key, an unreadable vault and a new login, for no gain.
+
 ## D021 Self-destructing messages are kept as placeholders only (2026-12-14)
 
 `self_destruct_type` set, or `auto_delete_in` > 0: the archive keeps a stand-in (`tgsyncSelfDestructing`) with id,
@@ -55,7 +65,7 @@ settings rather than code, so other fix-up services can be added without a relea
 
 ## D017 The viewer: standard-library HTTP server on 127.0.0.1, server-rendered pages, FTS5 search (2026-12-14)
 
-`python -m telegram_sync view` serves `http://127.0.0.1:8765/`: archived chats, chat timelines (newest first,
+`python -m tg_sync view` serves `http://127.0.0.1:8765/`: archived chats, chat timelines (newest first,
 `skip`/`limit` paging like OFFSET/LIMIT, optional `from`/`to` dates), search (FTS5 over the newest version's text,
 captions and preview titles and descriptions; every word required, the last one as a prefix; optional dates),
 per-message version history with "edited by the sender" vs "filled in by Telegram", deleted marks, and media from
@@ -98,7 +108,7 @@ previews filled in later and changes Telegram makes without an edit).
 
 ## D014 A detailed log file with secrets masked (2026-12-14)
 
-`logs/telegram-sync.log` (rotating 20 MB × 5, git-ignored): every command, TDLib request and answer with timing,
+`logs/tg-sync.log` (rotating 20 MB × 5, git-ignored): every command, TDLib request and answer with timing,
 update types, authorization states, rejected answers, and full tracebacks of failures (the terminal gets one line
 and the log's path). `log.redact` masks API id and hash, database key, phone number, codes, passwords and email at
 any depth. `[logging] payloads = true` adds full payloads, message content included. TDLib's own log goes to
