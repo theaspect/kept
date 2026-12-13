@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import archive, config, tags, versions  # noqa: E402
+from tg_sync import archive, blocks, config, tags, versions  # noqa: E402
 
 
 class ParseTest(unittest.TestCase):
@@ -77,6 +77,9 @@ class HashtagTest(unittest.TestCase):
             entities = [{"offset": o, "length": n, "type": {"@type": "textEntityTypeHashtag"}} for o, n in spans]
             content = {key: {"text": text, "entities": entities}}
             return 7, message_id, json.dumps({"content": content})
+        self.db.execute("CREATE TABLE overlay_block_members (chat_id, message_id, block_id, position)")
+        self.db.execute("CREATE TABLE messages (chat_id, message_id, date, sender_id)")  # each its own second
+        self.db.executemany("INSERT INTO messages VALUES (7, ?, ?, 'u')", [(i, i) for i in range(1, 5)])
         self.db.executemany("INSERT INTO latest_versions VALUES (?, ?, ?)", [
             tagged(1, "день #Утро и #tea", (5, 5), (13, 4)),
             tagged(2, "🙂 #tea", (3, 4)),                          # an emoji: two UTF-16 units before the tag
@@ -90,6 +93,27 @@ class HashtagTest(unittest.TestCase):
             {"offset": 13, "length": 4, "type": {"@type": "textEntityTypeHashtag"}}]})), ["утро", "tea"])
         sql, n = tags.tag_sql("hashtag:TEA")
         self.assertEqual(sorted(r[0] for r in self.db.execute(sql, [7] * n)), [1, 2, 3])
+
+    def test_joined_messages_carry_their_parts_hashtags(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            saved, config.OUTPUT_DIR = config.OUTPUT_DIR, Path(tmp)
+            try:
+                db = archive.connect()
+                tags.install(db)
+                for _, message_id, raw in self.db.execute("SELECT * FROM latest_versions"):
+                    message = {"id": message_id, "chat_id": 7, "date": message_id, **json.loads(raw)}
+                    versions.record(db, message, "history")
+                plain = lambda message_id, date: {"id": message_id, "chat_id": 7, "date": date,
+                                                  "content": {"@type": "messageText", "text": {"text": "x"}}}
+                versions.record(db, plain(20, 300), "history")   # in a manual block with #tea message 1
+                versions.record(db, plain(30, 2), "history")     # sent in the same second as #tea message 2
+                blocks.save(db, 7, {"blocks": [{"anchor": 1, "members": [1, 20]}], "separated": []})
+                sql, n = tags.tag_sql("hashtag:tea")
+                found = sorted(r[0] for r in db.execute(sql, [7] * n))
+                db.close()
+            finally:
+                config.OUTPUT_DIR = saved
+        self.assertEqual(found, [1, 2, 3, 20, 30])
 
     def test_sidebar_counts(self):  # on a real archive: counts runs every tag's query
         with tempfile.TemporaryDirectory() as tmp:

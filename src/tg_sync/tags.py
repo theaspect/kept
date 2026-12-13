@@ -56,6 +56,13 @@ def hashtags_in(formatted_json: str | None) -> list[str]:
     return list(dict.fromkeys(found))
 
 
+def hashtags_of(message: dict[str, Any]) -> list[str]:
+    """Hashtags of a TDLib message (its text or caption)."""
+    content = message.get("content") or {}
+    formatted = content.get("text") or content.get("caption")
+    return hashtags_in(json.dumps(formatted)) if isinstance(formatted, dict) else []
+
+
 def has_hashtag(formatted_json: str | None, tag: str) -> int:
     """SQL function has_hashtag(text, tag)."""
     return int(tag.lower() in hashtags_in(formatted_json))
@@ -122,8 +129,16 @@ def _template(key: str) -> str | None:
         return (f"SELECT {{cols}} FROM latest_versions WHERE {{chat}} AND "
                 f"json_extract(raw, '$.forward_info.origin.sender_user_id') = {int(value)}")
     if kind == "hashtag" and value:
+        # A joined message carries the hashtags of all its parts: the other members of a manual block, and the
+        # messages sent with a tagged one (same second, same sender: an automatic group) come along.
         safe = value.lower().replace("'", "''")
-        return f"SELECT {{cols}} FROM latest_versions WHERE {{chat}} AND has_hashtag({HASHTAG_TEXT}, '{safe}')"
+        tagged = (f"SELECT chat_id, message_id FROM latest_versions WHERE {{chat}} AND "
+                  f"has_hashtag({HASHTAG_TEXT}, '{safe}')")
+        return (f"{tagged.replace('chat_id, message_id', '{cols}', 1)} "
+                f"UNION SELECT {{cols}} FROM overlay_block_members WHERE {{chat}} AND block_id IN (SELECT block_id FROM "
+                f"overlay_block_members WHERE (chat_id, message_id) IN ({tagged})) "
+                f"UNION SELECT {{cols}} FROM messages WHERE {{chat}} AND (chat_id, date, sender_id) IN (SELECT chat_id, "
+                f"date, sender_id FROM messages WHERE (chat_id, message_id) IN ({tagged}))")
     if kind == "from-name" and value:
         safe = value.replace("'", "''").replace("{", "{{").replace("}", "}}")
         return (f"SELECT {{cols}} FROM latest_versions WHERE {{chat}} AND "

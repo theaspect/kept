@@ -303,6 +303,8 @@ a.hashtag { color:var(--accent); text-decoration:none; } a.hashtag:hover { text-
 .block-bar { position:sticky; top:calc(var(--header-height, 56px) + var(--chat-head-height, 0px) + 14px); height:0;
              z-index:2; display:flex; justify-content:flex-end; align-items:flex-start; gap:4px; padding-right:10px; }
 .block-bar > * { transform:translateY(-11px); }
+.block-tags { display:flex; gap:6px; font-size:11px; padding:1px 8px; border-radius:10px; background:var(--card);
+              box-shadow:0 0 0 1px var(--line); }
 .block-handle { font-size:11px; padding:1px 8px; border-radius:10px; background:var(--accent); color:#fff;
                 cursor:grab; user-select:none; }
 .block.auto .block-handle { background:var(--muted); }
@@ -1271,15 +1273,24 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
             f'{body}{notes}{render.stats_line(*state) if state else ""}</div>')
 
 
-def block_box(kind: str, inner: str, member_ids: list[int], first: int, last: int) -> str:
-    """A block: its parts stacked, a bar with the whole-block handle and the break button. data-first/last: the
-    timeline positions it occupies (for paging)."""
+def block_box(kind: str, inner: str, member_ids: list[int], first: int, last: int,
+              hashtags: list[str] | None = None) -> str:
+    """A block: its parts stacked, a bar with its parts' hashtags together, the whole-block handle and the break
+    button. data-first/last: the timeline positions it occupies (for paging)."""
     tip = ("joined automatically: sent at the same second by the same sender" if kind == "auto"
            else "a block you made")
+    link = render.HASHTAG_LINK.get()
+    labels = "".join(f'<a class="hashtag" href="{esc(link(t))}">#{esc(t)}</a>' for t in hashtags or [])
     return (f'<div class="block {kind}" data-members="{",".join(map(str, member_ids))}" data-first="{first}" '
-            f'data-last="{last}"><div class="block-bar" title="{tip}"><span class="block-handle" draggable="true" '
+            f'data-last="{last}"><div class="block-bar" title="{tip}">'
+            f'{f"<span class=block-tags>{labels}</span>" if labels else ""}<span class="block-handle" draggable="true" '
             f'title="drag the whole block onto another message; click to go to its top">⠿ {len(member_ids)}</span><button type="button" '
             f'class="block-break" title="break into single messages (you can undo it)">✂</button></div>{inner}</div>')
+
+
+def joined_hashtags(seq: list[sqlite3.Row]) -> list[str]:
+    """Every part's hashtags, once each, in reading order: a block carries them all."""
+    return list(dict.fromkeys(t for r in seq for t in tags.hashtags_of(render.raw_json(r["raw"]))))
 
 
 def placeholder(a: Archive, chat_id: int, row: sqlite3.Row, anchor: int) -> str:
@@ -1378,7 +1389,8 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
         if block and block["anchor"] == mid:
             day = render.when(render.raw_json(row["raw"]).get("date", 0))[:10]
             seq = [by_id[m] for m in block["members"] if m in by_id]
-            out.append(block_box("manual", plain(seq, day, mid), [r["message_id"] for r in seq], mid, mid))
+            out.append(block_box("manual", plain(seq, day, mid), [r["message_id"] for r in seq], mid, mid,
+                                 joined_hashtags(seq)))
             i += 1
         elif block:
             out.append(placeholder(a, chat_id, row, block["anchor"]))
@@ -1389,7 +1401,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
                 seq.append(rows[i])
                 i += 1
             out.append(block_box("auto", plain(seq), [r["message_id"] for r in seq], seq[0]["message_id"],
-                                 seq[-1]["message_id"]))
+                                 seq[-1]["message_id"], joined_hashtags(seq)))
     out.append(plain(loose))
     return "".join(out)
 
