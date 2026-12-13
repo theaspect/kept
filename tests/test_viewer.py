@@ -155,6 +155,13 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("1 result", results("https://x.com/a"))             # a URL is a phrase, not a filter
         self.assertIn("Filters you can type", results(""))
 
+    def test_chat_page_can_return_an_id_range(self):  # for refreshing the loaded stretch after a block change
+        body = self.get("/chat/7?first=3&last=5")[2].decode()
+        self.assertIn('id="m3"', body)
+        self.assertIn('id="m5"', body)
+        self.assertNotIn('id="m6"', body)
+        self.assertNotIn('id="m2"', body)
+
     def test_chat_tag_shows_as_a_search_term(self):
         body = self.get("/chat/7?tags=video")[2].decode()
         self.assertIn('value="in:&quot;Saved Messages&quot; has:video"', body)

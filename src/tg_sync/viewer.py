@@ -809,20 +809,39 @@ if (list) {
         if (!response.ok) return notify('⚠ ' + (data.error || response.status), {}, 6000);
       } catch (e) { return notify('⚠ the viewer did not answer', {}, 6000); }
       if (!data.changed) return notify(data.message || 'nothing changed', {}, 2500);
-      try { sessionStorage.setItem('tg-block-note', JSON.stringify(data)); } catch (e) {}
-      const url = new URL(location.href);
-      ['before', 'after', 'skip'].forEach(k => url.searchParams.delete(k));
-      if (data.focus) { url.searchParams.set('before', data.focus + 1); url.hash = 'm' + data.focus; }
-      history.replaceState(null, '', url.pathname + url.search + url.hash);
-      location.reload();
+      selected = [];
+      await refreshInPlace(body.target, body.messages || []);
+      if (data.undo) notify('Undone', {}, 3000);
+      else notify(data.message.charAt(0).toUpperCase() + data.message.slice(1), {'Undo': undo}, 8000);
     };
     const undo = () => post({action: 'undo'});
-    try {
-      const left = JSON.parse(sessionStorage.getItem('tg-block-note') || 'null');
-      sessionStorage.removeItem('tg-block-note');
-      if (left && left.undo) notify('Undone', {}, 3000);
-      else if (left) notify(left.message.charAt(0).toUpperCase() + left.message.slice(1), {'Undo': undo}, 8000);
-    } catch (e) {}
+
+    // After a change, fetch the stretch already loaded and swap it in, holding the view still: the card dropped
+    // onto stays where it was on screen, else the first card that was in view (a reload jumped to the block's
+    // anchor, which looked random, 2026-12-14).
+    const span = el => el.dataset.first ? [+el.dataset.first, +el.dataset.last]
+      : [...(el.id ? [el] : []), ...el.querySelectorAll('[id^="m"]')].map(x => +x.id.slice(1)).filter(n => n);
+    const refreshInPlace = async (target, moving) => {
+      if (!list.firstElementChild) return location.reload();
+      const top = topBar.offsetHeight;
+      const inView = [...list.querySelectorAll('.msg[id^="m"], .moved')].filter(el => {
+        const r = el.getBoundingClientRect();
+        return r.bottom > top && r.top < window.innerHeight && !moving.includes(+el.id.slice(1));
+      });
+      const anchors = [...(target ? [document.getElementById('m' + target)] : []), ...inView]
+        .filter(Boolean).map(el => ({id: el.id, top: el.getBoundingClientRect().top}));
+      const url = new URL(location.href);
+      ['before', 'after', 'skip'].forEach(k => url.searchParams.delete(k));
+      url.searchParams.set('first', Math.min(...span(list.firstElementChild)));
+      url.searchParams.set('last', Math.max(...span(list.lastElementChild)));
+      const doc = new DOMParser().parseFromString(await (await fetch(url.pathname + url.search)).text(), 'text/html');
+      list.replaceChildren(...doc.getElementById('messages').children);
+      const kept = anchors.find(a => document.getElementById(a.id));
+      if (kept) ours(() => window.scrollBy(0, document.getElementById(kept.id).getBoundingClientRect().top - kept.top));
+      const changed = target && document.getElementById('m' + target);
+      const shown = changed && (changed.closest('.block') || changed);
+      if (shown) { shown.classList.remove('flash'); void shown.offsetWidth; shown.classList.add('flash'); }
+    };
 
     let selected = [], lastClicked = null;
     const handleIds = () => [...list.querySelectorAll('.handle')].map(h => +h.dataset.id);
@@ -1571,7 +1590,11 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
             tag_filter)
     select = "SELECT l.chat_id, l.message_id, l.version_no, l.raw " + base
     args = [chat_id, *date_args, *tag_args]
-    if after is not None:
+    first, last = number("first"), number("last")
+    if first is not None and last is not None:  # the stretch already on the page, after a block change
+        rows = a.db.execute(select + " AND l.message_id BETWEEN ? AND ? ORDER BY l.message_id LIMIT 3000",
+                            [*args, first, last]).fetchall()
+    elif after is not None:
         rows = a.db.execute(select + " AND l.message_id > ? ORDER BY l.message_id LIMIT ?",
                             [*args, after, limit]).fetchall()
     else:

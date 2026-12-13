@@ -37,6 +37,13 @@ The user: "later hide placeholders", "hide placeholders for later, I want to pla
 Open. Blocks are within one chat; members carry their chat id, so a block could later take messages of several
 chats (a channel post and the comment on it in Saved Messages).
 
+## Run inside Docker (2026-12-14)
+
+The user: "we should be able to run it inside Docker". Needs: TDLib built for Linux (the same pinned sources, a
+multi-stage image), the archive and `tdlib-data/` on volumes, the viewer bound to the container's interface with the
+Host check accepting the published address. Windows Hello is not there: the database key needs another unlock in a
+container (a passphrase typed at start, or a key handed in by the host), a security decision to make first (D007).
+
 ## The viewer runs sync jobs (2026-12-14)
 
 The user: "an obvious thing: make the server able to run sync jobs". Start, watch and stop a sync of a chat (or a
