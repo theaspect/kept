@@ -1697,7 +1697,10 @@ def search(a: Archive, params: dict[str, str]) -> bytes:
                 f"FROM messages m WHERE 1 = 1{date_sql}{cond} ORDER BY m.date DESC LIMIT 200",
                 (*date_args, *cond_args)).fetchall()
     except sqlite3.OperationalError as e:
+        log.info("viewer: search %r failed: %s", text, e)
         return page("Search", f"<p class=muted>Cannot search for that: {esc(e)}</p>{SEARCH_HELP}", text)
+    log.info("viewer: search %r: %s result%s", text, f"{len(rows)}+" if len(rows) == 200 else len(rows),
+             "" if len(rows) == 1 else "s")
 
     def snippet(raw: str | None) -> str:
         raw = raw or ""
@@ -1880,7 +1883,6 @@ class Handler(BaseHTTPRequestHandler):
                 ids = [int(x) for x in params.get("ids", "").split(",") if x.isdigit()][:1000]
                 return self.send_json(json.dumps(a.downloads(chat_id, ids)).encode("utf-8"))
             if url.path == "/search":
-                log.info("viewer: search %r", params.get("q", ""))
                 return self.send_page(search(a, params))
             if m := re.fullmatch(r"/chat/(-?\d+)", url.path):
                 return self.send_page(chat(a, int(m.group(1)), params))

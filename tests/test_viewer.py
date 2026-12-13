@@ -365,7 +365,7 @@ class ViewerTest(unittest.TestCase):
             self.get("/search?q=cats")
         self.assertIn("viewer: join #0 onto #0 (after) in chat 7 -> joined 1 message", logged.output[0])
         self.assertIn("undo in chat 7 -> undone", logged.output[1])
-        self.assertIn("viewer: search 'cats'", logged.output[2])
+        self.assertIn("viewer: search 'cats': 1 result", logged.output[2])
 
     def test_a_change_while_the_archive_is_locked_says_busy(self):
         self.server.RequestHandlerClass.write_wait_ms = 100
