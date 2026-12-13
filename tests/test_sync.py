@@ -179,6 +179,29 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT max(version_no) FROM message_versions WHERE message_id = 4")
                          .fetchone()[0], 2)
 
+    def test_replaced_media_is_a_new_version_and_both_files_are_kept(self):
+        self.run_sync()
+        replaced = message(3, 10, "cat", photo_file=8)          # the sender swapped the photo (editMessageMedia)
+        replaced["edit_date"] = START + 11 * DAY
+        self.td.messages = [replaced if m["id"] == 3 else m for m in self.td.messages]
+        self.assertEqual(self.run_sync().new_versions, 1)
+        files = {r[0]: r[1] for r in self.db.execute("SELECT unique_id, status FROM message_files WHERE message_id = 3")}
+        self.assertEqual(files, {"U7": "stored", "U8": "stored"})  # old photo kept, new one downloaded
+        kinds = [r[0] for r in self.db.execute("SELECT content_type FROM message_versions WHERE message_id = 3 "
+                                               "ORDER BY version_no")]
+        self.assertEqual(kinds, ["messagePhoto", "messagePhoto"])
+
+    def test_text_message_gaining_a_photo_is_a_new_version(self):
+        self.run_sync()
+        gained = message(4, 12, "now with a picture", photo_file=9)  # text message edited to add media
+        gained["edit_date"] = START + 13 * DAY
+        self.td.messages = [gained if m["id"] == 4 else m for m in self.td.messages]
+        self.run_sync()
+        kinds = [r[0] for r in self.db.execute("SELECT content_type FROM message_versions WHERE message_id = 4 "
+                                               "ORDER BY version_no")]
+        self.assertEqual(kinds, ["messageText", "messagePhoto"])
+        self.assertEqual(self.db.execute("SELECT status FROM message_files WHERE message_id = 4").fetchone()[0], "stored")
+
     def test_largest_photo_is_stored_and_tdlib_copy_freed(self):
         result = self.run_sync()
         self.assertEqual(result.files_stored, 1)
