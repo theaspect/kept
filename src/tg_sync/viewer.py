@@ -344,6 +344,11 @@ td .snippet { font-size:12px; color:var(--text); max-width:260px; overflow-wrap:
 .stats-table { border-collapse:collapse; font-size:13px; }
 .stats-table td, .stats-table th { border-bottom:1px solid var(--line); padding:3px 10px; text-align:left; }
 .msg-head { display:flex; gap:10px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-bottom:4px; }
+/* Each message's header stays under the chat title while the message scrolls by, like GitHub's file headers;
+   it takes the card's own colour (tints included) so the text below slides under it. */
+.msg-head { position:sticky; top:calc(var(--header-height, 56px) + var(--chat-head-height, 0px)); z-index:1;
+            background:inherit; padding:3px 0; margin-top:-3px; }
+.album .msg-head { background:var(--bubble); }
 .msg-head a { color:var(--muted); }
 .msg-no { font-variant-numeric:tabular-nums; opacity:.8; }
 .badge { padding:0 6px; border-radius:6px; background:var(--line); }
