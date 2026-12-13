@@ -42,6 +42,14 @@ match = 'https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/(?P<user>[A-Za-z0-9_]{1,
 mirror = "https://fixupx.com/{user}/status/{id}"
 refresh_original = true
 
+# FixupX "direct media" (d.): the link returns the media file itself instead of an embed page, so Telegram's preview
+# is built from the actual video. FixupX does not document which quality it returns; compare the captions of the two
+# mirror tabs in the viewer. Uncomment to try:
+# [[links.mirrors]]
+# name = "FixupX direct"
+# match = 'https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/(?P<user>[A-Za-z0-9_]{1,30})/status/(?P<id>\d+)'
+# mirror = "https://d.fixupx.com/{user}/status/{id}"
+
 # More services of the same kind, off until uncommented (check they still exist before relying on them):
 # [[links.mirrors]]
 # name = "kkinstagram"
