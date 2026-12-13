@@ -1,0 +1,24 @@
+"""Command-line options."""
+
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from tg_sync import __main__ as cli  # noqa: E402
+
+
+class OptionsTest(unittest.TestCase):
+    def test_chat_repeats(self):
+        argv = ["--chat", "saved", "--from", "2026-01-01", "--chat", "@channel", "--chat", "-1001234"]
+        self.assertEqual(cli._options(argv, "--chat"), ["saved", "@channel", "-1001234"])
+        self.assertEqual(cli._option(argv, "--from"), "2026-01-01")
+        self.assertEqual(cli._options(["--chat"], "--chat"), [])  # a dangling option has no value
+
+    def test_sync_without_chat_prints_usage(self):
+        self.assertEqual(cli._sync([]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

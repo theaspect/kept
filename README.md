@@ -78,7 +78,7 @@ then uses it); then your phone number, the login code Telegram sends, and your t
 | `keys` | Replace the stored API keys |
 | `whoami` | Print the account's name |
 | `chats [TEXT]` | List your chats with id, kind and folders. Cached locally; `--refresh` asks Telegram again |
-| `sync --chat <chat>` | Archive a chat. `<chat>` is `saved`, an id, `@username` or part of a title |
+| `sync --chat <chat> [--chat <chat> ...]` | Archive chats, one after another. `<chat>` is `saved`, an id, `@username` or part of a title; repeat `--chat` for several |
 | `view` | Open the archive in your browser at http://127.0.0.1:8765/ |
 | `media stats` / `rebalance` / `move-out` / `move-in` | Where media is kept: inside SQLite or as files |
 

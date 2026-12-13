@@ -10,10 +10,10 @@
     whoami           open the session (fingerprint) and print the account's name
     chats [TEXT]     list your chats (id, kind, title, lists and folders); TEXT filters by title or folder.
                      Reads the local cache (output/archive.sqlite, no fingerprint); --refresh asks Telegram again
-    sync --chat <saved|id|@name|title> [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--skip N] [--limit N]
-         [--no-media] [--no-links]
-                     archive a chat: every message version, link preview and media file; safe to interrupt and
-                     re-run. Dates are local days, both ends included, each optional (open = from the start /
+    sync --chat <saved|id|@name|title> [--chat ...] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--skip N]
+         [--limit N] [--no-media] [--no-links]
+                     archive chats: every message version, link preview and media file; safe to interrupt and
+                     re-run. --chat repeats for several chats, synced one after another under one throttle. Dates are local days, both ends included, each optional (open = from the start /
                      up to now). --skip/--limit count messages newest first within the dates, like OFFSET/LIMIT.
                      Links: Instant View, missing previews and x.com mirrors (fixupx) are captured through
                      Telegram unless --no-links
@@ -100,6 +100,11 @@ def _option(argv: list[str], name: str) -> str | None:
     return None
 
 
+def _options(argv: list[str], name: str) -> list[str]:
+    """Every value of a repeatable option: --chat a --chat b -> ["a", "b"]."""
+    return [argv[i + 1] for i, arg in enumerate(argv) if arg == name and i + 1 < len(argv)]
+
+
 def _int_option(argv: list[str], name: str) -> int | None:
     value = _option(argv, name)
     if value is None:
@@ -111,9 +116,11 @@ def _int_option(argv: list[str], name: str) -> int | None:
 
 def _sync(argv: list[str]) -> int:
     from . import archive, chats, dates, settings, sync
-    spec = _option(argv, "--chat")
-    if not spec:
-        print("usage: sync --chat <saved | id | @username | part of a title> [--from YYYY-MM-DD] "
+    from .tdjson import TdError
+    from .throttle import Throttle
+    specs = _options(argv, "--chat")
+    if not specs:
+        print("usage: sync --chat <saved | id | @username | part of a title> [--chat ...] [--from YYYY-MM-DD] "
               "[--to YYYY-MM-DD] [--skip N] [--limit N] [--no-media] [--no-links]")
         return 2
     since, until = dates.day_start(_option(argv, "--from")), dates.day_end(_option(argv, "--to"))
@@ -124,20 +131,32 @@ def _sync(argv: list[str]) -> int:
     rules = settings.load()
     td = session.open_session(interactive=False)
     db = archive.connect()
+    failed = False
     try:
-        chat_id = chats.resolve(td, spec)
-        title = next((c.title for c in (chats.load_cache() or ([], ""))[0] if c.id == chat_id), str(chat_id))
-        result = sync.sync_chat(td, db, chat_id, title, since, until, rules, with_media="--no-media" not in argv,
-                                skip=skip, limit=limit, with_links="--no-links" not in argv)
+        targets: dict[int, str] = {}  # every chat resolved before any sync starts: a typo fails fast
+        cached = (chats.load_cache() or ([], ""))[0]
+        for spec in specs:
+            chat_id = chats.resolve(td, spec)
+            targets[chat_id] = next((c.title for c in cached if c.id == chat_id), str(chat_id))
+        throttle = Throttle(rules.throttle)  # one budget and pace for the whole run
+        for chat_id, title in targets.items():
+            try:
+                result = sync.sync_chat(td, db, chat_id, title, since, until, rules, throttle,
+                                        with_media="--no-media" not in argv, skip=skip, limit=limit,
+                                        with_links="--no-links" not in argv)
+            except TdError as e:  # one chat failing does not stop the others
+                print(f"{title}: failed: {e}")
+                failed = True
+                continue
+            failed = failed or result.files_failed > 0
+            print(f"{title}: {result.messages} messages ({result.new_versions} new versions, {result.unchanged} "
+                  f"unchanged), {result.files_stored} files stored, {result.files_reused} reused from the archive, "
+                  f"{result.files_failed} failed, {result.protected_skipped} protected skipped, "
+                  f"{result.self_destructing} self-destructing kept as placeholders.")
     finally:
         db.close()
         session.close(td)
-    print(f"{title}: {result.messages} messages ({result.new_versions} new versions, {result.unchanged} unchanged), "
-          f"{result.files_stored} files stored, {result.files_reused} reused from the archive, "
-          f"{result.files_failed} failed, "
-          f"{result.protected_skipped} protected skipped, {result.self_destructing} self-destructing kept as "
-          f"placeholders.")
-    return 0 if result.files_failed == 0 else 1
+    return 1 if failed else 0
 
 
 def _media(argv: list[str]) -> int:
