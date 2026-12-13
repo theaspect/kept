@@ -434,10 +434,13 @@ if (list) {
   // scrollbar, which sends no pointer events).
   let ownScrollY = null;
   const ours = fn => { fn(); ownScrollY = window.scrollY; };
+  // Hold a message, not the list: older pages load above the chosen day right away, and "the top of the list"
+  // would then be an older day (the rail seemed to jump back up, 2026-12-14).
+  const dayStart = mode === 'after' ? list.firstElementChild : null;
   const settle = () => ours(() => {
     if (target) target.scrollIntoView({block: 'center'});
     else if (mode === 'newest') window.scrollTo(0, document.documentElement.scrollHeight);
-    else if (mode === 'after') list.scrollIntoView({block: 'start'});
+    else if (dayStart) dayStart.scrollIntoView({block: 'start'});
   });
   // Images and videos grow the page as they load; until the reader scrolls (or for 8 s), keep the opening
   // position: the newest message at the bottom, the search hit, or the chosen day.
