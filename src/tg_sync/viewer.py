@@ -383,7 +383,8 @@ button.sort.on { color:var(--text); font-weight:600; } .sort-group { color:var(-
 .kind-name { font-size:12px; color:var(--muted); font-weight:400; margin-right:2px; }
 .list-chip { font-size:11px; border:1px solid var(--line); border-radius:8px; padding:0 6px; margin-right:4px;
              color:var(--muted); } .list-chip.faint { border-style:dashed; }
-.archived-state { color:var(--ok); white-space:nowrap; } .not-archived { color:var(--muted); white-space:nowrap; }
+.archived-state { color:var(--ok); } .not-archived { color:var(--muted); }  /* may wrap; the command stays whole */
+.known-chat .meta > * { min-width:0; } code.command { white-space:nowrap; }
 code.command { font-size:12px; background:var(--bg); border-radius:4px; padding:0 4px; cursor:pointer; user-select:all; }
 .search-problem { color:var(--danger); font-size:13px; margin:0 0 8px; }
 .block.auto .handle { border-style:dashed; border-left:0; }
