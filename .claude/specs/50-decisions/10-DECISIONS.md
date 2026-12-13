@@ -2,6 +2,14 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D021 Self-destructing messages are kept as placeholders only (2026-12-14)
+
+`self_destruct_type` set, or `auto_delete_in` > 0: the archive keeps a stand-in (`tgsyncSelfDestructing`) with id,
+date, sender, the original content type and the timer; no content, files, links or forward origin.
+*Why:* Telegram's API terms 1.4 forbid keeping self-destructing content; the user chose "keep a placeholder" over
+skipping, so the timeline shows that a message existed. Rejected: archiving them anyway (breaks the terms), skipping
+without trace (a silent gap).
+
 ## D020 A local TDLib patch: "photo" previews keep their video (2026-12-14)
 
 `patches/tdlib-photo-preview-keeps-video.patch`, applied by `scripts/build-tdlib.cmd` (once; skipped when already

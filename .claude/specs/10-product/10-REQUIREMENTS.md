@@ -176,6 +176,14 @@ Rules propose joins and splits per boundary between neighbouring messages; manua
 layer with when and how, never change the exported messages, and win over the rules forever: a manually separated
 boundary is never joined again (D009, D010).
 
+## Self-destructing messages (Q23)
+
+Telegram's API terms (1.4) forbid "preventing self-destructing content from disappearing". A view-once or timed
+message (`self_destruct_type`), or one under a chat's auto-delete timer (`auto_delete_in` > 0), is archived as a
+**placeholder only**: id, date, sender, what kind it was and which timer, without text, caption, media, links or
+forward origin. The viewer shows "⏱ Self-destructing photo: its content is not archived". The user: "yes, keep a
+placeholder" (2026-12-14).
+
 ## Open
 
 - **Deleted messages:** keep them in the archive marked deleted (assumed), or remove them?

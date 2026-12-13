@@ -16,6 +16,13 @@ def ft(text, *entities):
                          for o, n, t, extra in entities]}
 
 
+class SelfDestructingTest(unittest.TestCase):
+    def test_placeholder_says_what_it_was(self):
+        html = render.content({"content": {"@type": "tgsyncSelfDestructing", "was": "messageVideo"}}, lambda f: None)
+        self.assertIn("Self-destructing video", html)
+        self.assertIn("not archived", html)
+
+
 class FormattedTextTest(unittest.TestCase):
     def test_offsets_are_utf16(self):
         # The emoji is 2 UTF-16 units: the mention starts at 27 for TDLib, at 26 in Python characters.

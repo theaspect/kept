@@ -108,5 +108,25 @@ class VersionsTest(unittest.TestCase):
         self.assertEqual(self.count("message_versions"), 1)
 
 
+class SelfDestructingTest(unittest.TestCase):
+    def test_timed_view_once_and_auto_delete_become_placeholders(self):
+        timed = {"@type": "message", "id": 5, "chat_id": 7, "date": 100, "is_outgoing": False,
+                 "sender_id": {"@type": "messageSenderUser", "user_id": 9},
+                 "self_destruct_type": {"@type": "messageSelfDestructTypeImmediately"},
+                 "forward_info": {"origin": {"@type": "messageOriginUser", "sender_user_id": 3}},
+                 "content": {"@type": "messagePhoto", "caption": {"text": "secret"},
+                             "photo": {"sizes": [{"photo": {"@type": "file", "id": 1}}]}}}
+        self.assertTrue(versions.self_destructing(timed))
+        self.assertTrue(versions.self_destructing({"auto_delete_in": 3600.0}))
+        self.assertFalse(versions.self_destructing({"auto_delete_in": 0, "self_destruct_type": None}))
+        kept = versions.placeholder(timed)
+        self.assertEqual(kept["content"], {"@type": versions.PLACEHOLDER, "was": "messagePhoto",
+                                           "timer": "messageSelfDestructTypeImmediately"})
+        self.assertEqual((kept["id"], kept["date"], kept["sender_id"]["user_id"]), (5, 100, 9))
+        self.assertNotIn("secret", str(kept))
+        self.assertNotIn("forward_info", kept)
+        self.assertEqual(versions.plain_text(kept), "")
+
+
 if __name__ == "__main__":
     unittest.main()

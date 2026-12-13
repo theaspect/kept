@@ -259,6 +259,10 @@ def content(message: dict[str, Any], media_url: MediaUrl, iv_href: str | None = 
     """The body of a message."""
     c = message.get("content") or {}
     kind = c.get("@type", "")
+    if kind == "tgsyncSelfDestructing":
+        was = c.get("was", "").removeprefix("message").lower() or "message"
+        return (f'<div class="text self-destructing">⏱ Self-destructing {esc(was)}: its content is not archived '
+                f'(Telegram\'s API terms).</div>')
     caption = formatted(c.get("caption"))
     caption_html = f'<div class="text">{caption}</div>' if caption else ""
     if kind == "messageText":

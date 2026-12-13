@@ -134,7 +134,8 @@ def _sync(argv: list[str]) -> int:
         session.close(td)
     print(f"{title}: {result.messages} messages ({result.new_versions} new versions, {result.unchanged} unchanged), "
           f"{result.files_stored} files stored, {result.files_failed} failed, "
-          f"{result.protected_skipped} protected skipped.")
+          f"{result.protected_skipped} protected skipped, {result.self_destructing} self-destructing kept as "
+          f"placeholders.")
     return 0 if result.files_failed == 0 else 1
 
 

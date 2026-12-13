@@ -25,6 +25,26 @@ NOISE_FIELDS = (
 )
 
 
+# Content type of a self-destructing message's stand-in: our own name, never one of TDLib's.
+PLACEHOLDER = "tgsyncSelfDestructing"
+PLACEHOLDER_FIELDS = ("@type", "id", "chat_id", "date", "sender_id", "is_outgoing", "media_album_id")
+
+
+def self_destructing(message: dict[str, Any]) -> bool:
+    """A view-once or timed message, or one under a chat's auto-delete timer. Telegram's API terms (1.4) forbid
+    keeping such content from disappearing, so only a placeholder is archived (Q23)."""
+    return bool(message.get("self_destruct_type")) or (message.get("auto_delete_in") or 0) > 0
+
+
+def placeholder(message: dict[str, Any]) -> dict[str, Any]:
+    """The message without its content: who sent it and when, what kind it was, and which timer it had."""
+    kept = {key: message[key] for key in PLACEHOLDER_FIELDS if key in message}
+    timer = message.get("self_destruct_type") or {}
+    kept["content"] = {"@type": PLACEHOLDER, "was": (message.get("content") or {}).get("@type", ""),
+                       "timer": timer.get("@type") or ("auto_delete" if message.get("auto_delete_in") else "")}
+    return kept
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 

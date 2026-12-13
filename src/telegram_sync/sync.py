@@ -32,6 +32,7 @@ class SyncResult:
     unchanged: int = 0          # already archived with the same content: nothing written
     deleted_noticed: int = 0    # archived messages Telegram no longer has (complete reads only)
     protected_skipped: int = 0
+    self_destructing: int = 0   # archived as placeholders only (Telegram's API terms)
     files_stored: int = 0
     files_failed: int = 0
 
@@ -105,6 +106,10 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
                 result.protected_skipped += 1
                 progress.update(1, protected_skipped=1)
                 continue
+            if versions.self_destructing(message):
+                message = versions.placeholder(message)  # no content, no files, no links
+                result.self_destructing += 1
+                progress.update(0, self_destructing=1)
             _, added = versions.record(db, message, "history")
             pending = _register_files(db, message)
             recorded.append(message)
@@ -419,8 +424,9 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
         download_pending(td, db, chat_id, label, throttle, settings, result)
     refresh_chat(td, db, chat_id, throttle, settings)  # last: a small file, outside the run's byte budget
     log.info("%s: done: %d messages (%d unchanged), %d new versions, %d files stored (%.1f MB), %d failed, %d protected "
-             "skipped, %.0f s spent waiting on the throttle", label, result.messages, result.unchanged, result.new_versions,
-             result.files_stored, throttle.downloaded_bytes / 1e6, result.files_failed, result.protected_skipped,
+             "skipped, %d self-destructing kept as placeholders, %.0f s spent waiting on the throttle", label,
+             result.messages, result.unchanged, result.new_versions, result.files_stored,
+             throttle.downloaded_bytes / 1e6, result.files_failed, result.protected_skipped, result.self_destructing,
              throttle.total_waited)
     return result
 
