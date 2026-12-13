@@ -1521,7 +1521,7 @@ def block_box(kind: str, inner: str, member_ids: list[int], first: int, last: in
               hashtags: list[str] | None = None, hidden: int = 0, why: str = "") -> str:
     """A block: its parts stacked, a bar with its parts' hashtags together, the whole-block handle and the break
     button. data-first/last: the timeline positions it occupies (for paging)."""
-    tip = {"auto": "joined automatically: sent at the same second by the same sender",
+    tip = {"auto": "joined automatically: sent in the same second by the same sender (a batch forwarded at once)",
            "dup": "copies of the same thing, joined automatically; the first one open, later ones collapsed"}.get(
         kind, "a block you made")
     link = render.HASHTAG_LINK.get()
@@ -1710,11 +1710,10 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
             ids_in = [r["message_id"] for r in seq]
             note_copies(ids_in)
             first = render.raw_json(seq[0]["raw"])
-            source = "the same source" if first.get("forward_info") else "you"
-            why = f"sent together at {render.when(first.get('date', 0))[11:]} · same sender, {source}"
+            why = f"sent together at {render.when(first.get('date', 0))[11:]} · same sender"
             for m in ids_in:
                 part_why[m] = (f"Why here: {why} (automatic: consecutive messages sent in the same second by the "
-                               f"same sender, from the same source)")
+                               f"same sender, such as a batch forwarded at once)")
             out.append(block_box("auto", plain(seq, kind="auto"), ids_in, seq[0]["message_id"],
                                  seq[-1]["message_id"], joined_hashtags(seq), sum(m in hidden_ids for m in ids_in),
                                  why))

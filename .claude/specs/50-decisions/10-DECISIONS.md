@@ -2,6 +2,11 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D033 Sent-together groups ignore the forward source (supersedes D031's source rule) (2026-12-14)
+
+Automatic groups are consecutive messages of the same second and sender again, whatever the forward source; D031's reasons stay ("sent together at 11:20:51 · same sender").
+*Why:* Q35: "source doesn't matter: messages from chat 1 could be in chat 2 with some other discussion, and later all moved to chat 3; technically it's the same group". Rejected: splitting by source (it splits one discussion gathered from several chats).
+
 ## D032 Derived groupings are cached per chat, recalculated on the chat's own changes (2026-12-14)
 
 Duplicate groups, copies inside blocks, similar pictures and the sidebar's tag counts are kept in the viewer's memory, keyed by a per-chat stamp: the chat's newest message version, its download states, link captures, deletion events, fingerprints, its newest block change, and the settings file. One duplicate scan feeds both groupings. Nothing derived is written to the archive.

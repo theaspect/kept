@@ -221,7 +221,7 @@ Messages that belong together show as one card with a numbered tab per part on i
 | --- | --- | --- |
 | solid blue | **your block** | you, by dragging |
 | dashed blue | **duplicates**: copies of one thing | automatically: the same original post, text, link (also across mirrors such as x.com and fixupx.com), file, or a picture that looks the same |
-| dashed grey | **sent together** | automatically: consecutive messages of the same second, sender and forward source |
+| dashed grey | **sent together** | automatically: consecutive messages of the same second and sender, such as a batch forwarded at once (from any sources) |
 
 Every group says why it exists in its bar ("joined by you", "copies: same link", "sent together at 11:20:51"), and
 hovering a part's tab says why that part is there. A duplicate group stands at its oldest copy; later copies show
