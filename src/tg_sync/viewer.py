@@ -415,6 +415,10 @@ a.back:hover { color:var(--accent); }
 .tip-info, .tip-failed { font-size:11px; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
 .tip-info { color:var(--muted); } .tip-failed { color:#d9534f; } .tip-info:empty { display:none; }
 main { padding-right:136px; }
+/* Chat pages: the rail is the scrollbar. The browser's own one measured only the loaded stretch of messages, beside
+   a rail measuring the whole history: two misaligned scrollbars (2026-12-14). Wheel, keys and touch still scroll. */
+html:has(#rail) { scrollbar-width:none; }
+html:has(#rail)::-webkit-scrollbar { display:none; }
 #lightbox { position:fixed; inset:0; z-index:100; display:flex; align-items:center; justify-content:center;
             background:rgba(0, 0, 0, .88); cursor:zoom-out; }
 #lightbox[hidden] { display:none; }
