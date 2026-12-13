@@ -18,6 +18,8 @@ from . import archive, dates, media, render
 from .render import esc
 
 PAGE_SIZE = 50
+# Telegram's seven name colours (accent_color_id 0-6), for avatars without a photo
+AVATAR_COLOURS = ("#e17076", "#faa774", "#a695e7", "#7bc862", "#6ec9cb", "#65aadd", "#ee7aae")
 
 
 def fts_query(text: str) -> str:
@@ -45,6 +47,27 @@ class Archive:
         if self._titles is None:
             self._titles = {r["chat_id"]: r["title"] for r in self.db.execute("SELECT chat_id, title FROM chats")}
         return self._titles.get(chat_id) if chat_id is not None else None
+
+    def avatar(self, chat_id: int, size: int = 40) -> str:
+        """The chat's photo in a circle, or Telegram-style initials on the chat's accent colour."""
+        row = self.db.execute("SELECT c.title, c.kind, json_extract(c.raw, '$.accent_color_id') AS accent, "
+                              "p.sha256 FROM chats c LEFT JOIN chat_photos p USING (chat_id) WHERE c.chat_id = ?",
+                              (chat_id,)).fetchone()
+        title, kind, accent, sha = (row["title"], row["kind"], row["accent"], row["sha256"]) if row else \
+            (str(chat_id), "", None, None)
+        style = f"width:{size}px;height:{size}px;font-size:{size * 0.42:.0f}px"
+        if sha:
+            return f'<img class="avatar" src="/media/{sha}" alt="" style="{style}">'
+        if kind == "saved":
+            return f'<span class="avatar" style="{style};background:#65aadd">🔖</span>'
+        colour = AVATAR_COLOURS[(accent if isinstance(accent, int) else abs(chat_id)) % len(AVATAR_COLOURS)]
+        initials = "".join(w[0] for w in title.split()[:2] if w).upper() or "?"
+        return f'<span class="avatar" style="{style};background:{colour}">{esc(initials)}</span>'
+
+    def kind_icon(self, chat_id: int) -> str:
+        row = self.db.execute("SELECT kind FROM chats WHERE chat_id = ?", (chat_id,)).fetchone()
+        icon = {"channel": "📢", "supergroup": "👥", "group": "👥", "secret": "🔒"}.get(row["kind"] if row else "")
+        return f'<span class="kind" title="{esc(row["kind"])}">{icon}</span> ' if icon else ""
 
     def media_urls(self, chat_id: int, message_ids: list[int]) -> dict[tuple[int, str], str]:
         if not message_ids:
@@ -80,8 +103,12 @@ header button { padding:8px 14px; border:0; border-radius:8px; background:var(--
 main { max-width:760px; margin:0 auto; padding:16px; }
 h1 { font-size:20px; margin:4px 0 14px; } h2 { font-size:16px; margin:20px 0 8px; color:var(--muted); }
 a { color:var(--accent); }
-.chats a { display:flex; justify-content:space-between; gap:12px; padding:12px 14px; margin-bottom:6px;
+.chats a { display:flex; align-items:center; gap:12px; padding:10px 14px; margin-bottom:6px;
            background:var(--card); border-radius:10px; text-decoration:none; color:var(--text); }
+.chats .chat-name { flex:1; font-weight:500; } .kind { font-size:.9em; }
+.avatar { display:inline-flex; align-items:center; justify-content:center; flex:none; border-radius:50%;
+          color:#fff; font-weight:600; object-fit:cover; vertical-align:middle; }
+h1.chat-title { display:flex; align-items:center; gap:10px; }
 .chats .meta, .muted { color:var(--muted); font-size:13px; }
 .msg { background:var(--bubble); border-radius:12px; padding:10px 12px; margin:10px 0;
        box-shadow:0 1px 1px rgba(0,0,0,.06); overflow-wrap:anywhere; }
@@ -263,7 +290,8 @@ def home(a: Archive) -> bytes:
     rows = a.db.execute("SELECT chat_id, count(*) AS n, min(date) AS first, max(date) AS last FROM messages "
                         "GROUP BY chat_id ORDER BY last DESC").fetchall()
     items = "".join(
-        f'<a href="/chat/{r["chat_id"]}"><span>{esc(a.chat_title(r["chat_id"]) or r["chat_id"])}</span>'
+        f'<a href="/chat/{r["chat_id"]}">{a.avatar(r["chat_id"])}<span class="chat-name">'
+        f'{a.kind_icon(r["chat_id"])}{esc(a.chat_title(r["chat_id"]) or r["chat_id"])}</span>'
         f'<span class="meta">{r["n"]} messages · {esc(render.when(r["first"])[:10])} – '
         f'{esc(render.when(r["last"])[:10])}</span></a>' for r in rows)
     body = f'<h1>Archived chats</h1><div class="chats">{items or "<p class=muted>Nothing archived yet.</p>"}</div>'
@@ -355,7 +383,8 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
               f'{"scroll down for newer messages" if newer_href else "newest message"}</div>')
     mode = "after" if after is not None else ("jump" if before is not None or skip else "newest")
     summary = f"{total} messages{' · ' + esc(date_words) if date_words else ''}"
-    body = (f'<h1>{esc(title)}</h1>{filter_form(path, params, with_limit=True)}'
+    body = (f'<h1 class="chat-title">{a.avatar(chat_id, 36)}{a.kind_icon(chat_id)}{esc(title)}</h1>'
+            f'{filter_form(path, params, with_limit=True)}'
             f'<div class="muted">{summary}</div>{date_rail(a, chat_id, date_sql, date_args, keep)}'
             f'{top}<div id="messages" data-mode="{mode}">{cards(a, chat_id, rows)}</div>{bottom}')
     return page(title, body)

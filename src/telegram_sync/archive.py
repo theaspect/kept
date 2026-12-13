@@ -150,6 +150,15 @@ MIGRATIONS: list[str] = [
     CREATE INDEX link_captures_by_url ON link_captures (url, kind, status);
     CREATE INDEX link_captures_by_message ON link_captures (chat_id, message_id);
     """,
+    # 8: chat avatars (the small profile photo), refreshed by sync when Telegram's photo changes
+    """
+    CREATE TABLE chat_photos (
+        chat_id     INTEGER PRIMARY KEY,
+        unique_id   TEXT NOT NULL,
+        sha256      TEXT NOT NULL REFERENCES media (sha256),
+        updated_at  TEXT NOT NULL
+    );
+    """,
 ]
 
 

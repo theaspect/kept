@@ -61,10 +61,12 @@ class ViewerTest(unittest.TestCase):
         with urllib.request.urlopen(request) as response:
             return response.status, dict(response.headers), response.read()
 
-    def test_home_lists_the_chat(self):
-        _, _, body = self.get("/")
-        self.assertIn("Saved Messages", body.decode())
-        self.assertIn("3 messages", body.decode())
+    def test_home_lists_the_chat_with_an_avatar(self):
+        body = self.get("/")[2].decode()
+        self.assertIn("Saved Messages", body)
+        self.assertIn("3 messages", body)
+        self.assertIn('class="avatar"', body)
+        self.assertIn("🔖", body)  # Saved Messages without a photo
 
     def test_chat_shows_newest_versions_deleted_mark_and_video(self):
         body = self.get("/chat/7")[2].decode()

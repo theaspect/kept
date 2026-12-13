@@ -43,6 +43,7 @@ class FakeTelegram:
         self.deleted: list[int] = []
         self.history_calls = 0
         self.sizes: dict[int, int] = {}       # file id -> size in bytes (default 3)
+        self.avatar_unique_id: str | None = "AVATAR1"
         self.download_calls: list[tuple[int, int, int]] = []
 
     def request(self, request, timeout=120.0, expected_errors=frozenset()):
@@ -74,6 +75,15 @@ class FakeTelegram:
         if kind == "deleteFile":
             self.deleted.append(request["file_id"])
             return {"@type": "ok"}
+        if kind == "getMe":
+            return {"@type": "user", "id": 1}
+        if kind == "getChat":
+            chat = {"@type": "chat", "id": CHAT, "title": "Test channel", "accent_color_id": 3,
+                    "type": {"@type": "chatTypeSupergroup", "supergroup_id": 9, "is_channel": True}}
+            if self.avatar_unique_id:
+                chat["photo"] = {"@type": "chatPhotoInfo", "small": {
+                    "@type": "file", "id": 900, "size": 3, "remote": {"unique_id": self.avatar_unique_id}}}
+            return chat
         raise AssertionError(f"unexpected request {kind}")
 
 
@@ -142,7 +152,19 @@ class SyncTest(unittest.TestCase):
         row = self.db.execute("SELECT unique_id, role, status, sha256 FROM message_files").fetchone()
         self.assertEqual((row["unique_id"], row["role"], row["status"]), ("U7", "photo", "stored"))
         self.assertIsNotNone(self.db.execute("SELECT 1 FROM media WHERE sha256 = ?", (row["sha256"],)).fetchone())
-        self.assertEqual(self.td.deleted, [7])
+        self.assertEqual(self.td.deleted[0], 7)
+
+    def test_chat_row_and_avatar_are_refreshed_only_when_changed(self):
+        self.run_sync()
+        chat = self.db.execute("SELECT kind, title FROM chats WHERE chat_id = ?", (CHAT,)).fetchone()
+        self.assertEqual((chat["kind"], chat["title"]), ("channel", "Test channel"))
+        self.assertEqual(self.db.execute("SELECT unique_id FROM chat_photos").fetchone()[0], "AVATAR1")
+        calls = len([c for c in self.td.download_calls if c[0] == 900])
+        self.run_sync()                                   # same photo: not downloaded again
+        self.assertEqual(len([c for c in self.td.download_calls if c[0] == 900]), calls)
+        self.td.avatar_unique_id = "AVATAR2"              # new photo: downloaded
+        self.run_sync()
+        self.assertEqual(self.db.execute("SELECT unique_id FROM chat_photos").fetchone()[0], "AVATAR2")
 
     def test_failed_download_is_retried_on_the_next_run(self):
         self.td.fail_downloads = {7}

@@ -8,6 +8,7 @@
 Messages that cannot be saved (content protection) are skipped and counted (Q13, postponed).
 """
 
+import json
 import logging
 import sqlite3
 from dataclasses import dataclass
@@ -181,6 +182,37 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
     progress.finish()
 
 
+def refresh_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, throttle: Throttle, settings: Settings) -> None:
+    """Update the chat's row in the chat list (title, kind) and its avatar, fetched only when Telegram's changed."""
+    from . import chats
+    chat = throttle.request(td, {"@type": "getChat", "chat_id": chat_id})
+    my_id = throttle.request(td, {"@type": "getMe"})["id"]
+    kind = chats._kind(chat, my_id)
+    title = "Saved Messages" if kind == "saved" else chat.get("title", str(chat_id))
+    db.execute("INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, ?, ?, '[]', ?, ?) "
+               "ON CONFLICT (chat_id) DO UPDATE SET kind = excluded.kind, title = excluded.title, raw = excluded.raw",
+               (chat_id, kind, title, json.dumps(chat, ensure_ascii=False), _now()))
+    small = (chat.get("photo") or {}).get("small")
+    unique_id = ((small or {}).get("remote") or {}).get("unique_id")
+    if not unique_id:
+        db.commit()
+        return
+    known = db.execute("SELECT unique_id FROM chat_photos WHERE chat_id = ?", (chat_id,)).fetchone()
+    if known and known[0] == unique_id:
+        db.commit()
+        return
+    try:
+        file = download_file(td, small["id"], throttle, settings)
+        stored = media.store(db, Path(file["local"]["path"]), settings.media, "image/jpeg")
+        db.execute("INSERT INTO chat_photos (chat_id, unique_id, sha256, updated_at) VALUES (?, ?, ?, ?) "
+                   "ON CONFLICT (chat_id) DO UPDATE SET unique_id = excluded.unique_id, sha256 = excluded.sha256, "
+                   "updated_at = excluded.updated_at", (chat_id, unique_id, stored.sha256, _now()))
+        td.request({"@type": "deleteFile", "file_id": small["id"]})
+    except (TdError, RuntimeError, OSError, KeyError) as e:
+        log.warning("chat %s: avatar not saved: %s", chat_id, e)
+    db.commit()
+
+
 def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None, until: int | None,
               settings: Settings, throttle: Throttle | None = None, with_media: bool = True,
               skip: int = 0, limit: int | None = None, with_links: bool = True) -> SyncResult:
@@ -191,6 +223,7 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
     sync_history(td, db, chat_id, label, since, until, throttle, settings, result, skip, limit, with_links)
     if with_media:
         download_pending(td, db, chat_id, label, throttle, settings, result)
+    refresh_chat(td, db, chat_id, throttle, settings)  # last: a small file, outside the run's byte budget
     log.info("%s: done: %d messages (%d unchanged), %d new versions, %d files stored (%.1f MB), %d failed, %d protected "
              "skipped, %.0f s spent waiting on the throttle", label, result.messages, result.unchanged, result.new_versions,
              result.files_stored, throttle.downloaded_bytes / 1e6, result.files_failed, result.protected_skipped,
