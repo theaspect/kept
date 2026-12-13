@@ -69,6 +69,13 @@ class ContentTest(unittest.TestCase):
         self.assertIn('class="lp-media large"', out)
         self.assertLess(out.index("look"), out.index("link-preview"))  # card under the text by default
 
+    def test_portrait_video_keeps_its_shape(self):
+        message = {"content": {"@type": "messageVideo", "video": {
+            "width": 480, "height": 852, "video": {"remote": {"unique_id": "v"}}}}}
+        out = render.content(message, lambda _: "/media/v")
+        self.assertIn("aspect-ratio:480/852", out)
+        self.assertIn("width:min(100%,293px)", out)  # 520 px tall at most, narrow rather than letterboxed
+
     def test_missing_media_says_so(self):
         message = {"content": {"@type": "messageVideo", "video": {"video": {"remote": {"unique_id": "v"}}}}}
         self.assertIn("not downloaded", render.content(message, lambda _: None))

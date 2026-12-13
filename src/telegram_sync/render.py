@@ -127,9 +127,18 @@ def when(unix: int) -> str:
     return datetime.fromtimestamp(unix).strftime("%Y-%m-%d %H:%M") if unix else ""
 
 
+MAX_MEDIA_HEIGHT = 520  # px; the same cap as .media in the viewer's CSS
+
+
 def _size(width: int | None, height: int | None) -> str:
-    """width/height attributes, so the browser reserves the space before the media arrives (no jumping)."""
-    return f' width="{int(width)}" height="{int(height)}"' if width and height else ""
+    """Size from Telegram's dimensions: the exact aspect ratio, and a width that keeps the height within
+    MAX_MEDIA_HEIGHT, so a portrait video is narrow instead of letterboxed, and the space is reserved before the
+    media arrives (no jumping). Without dimensions the browser sizes it from the file."""
+    if not (width and height):
+        return ""
+    w, h = int(width), int(height)
+    fit = round(MAX_MEDIA_HEIGHT * w / h)
+    return f' width="{w}" height="{h}" style="aspect-ratio:{w}/{h};width:min(100%,{fit}px);height:auto"'
 
 
 def _image(url: str | None, alt: str = "", cls: str = "media", width: int | None = None,
