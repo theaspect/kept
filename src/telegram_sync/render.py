@@ -151,8 +151,21 @@ def _size(width: int | None, height: int | None) -> str:
     return f' width="{w}" height="{h}" style="aspect-ratio:{w}/{h};width:min(100%,{fit}px);height:auto"'
 
 
+FAILED = "failed:"  # a media URL starting with this carries a download error instead of an address
+
+
+def _failure(url: str | None, what: str) -> str | None:
+    """The in-place note for a file whose download failed, or None."""
+    if not (url and url.startswith(FAILED)):
+        return None
+    return (f'<div class="missing failed">⚠ {esc(what)} download failed: {esc(url[len(FAILED):])} · retried on the '
+            f'next sync</div>')
+
+
 def _image(url: str | None, alt: str = "", cls: str = "media", width: int | None = None,
            height: int | None = None) -> str:
+    if (note := _failure(url, alt or "image")):
+        return note
     if not url:
         return f'<div class="missing">{esc(alt or "image")} not downloaded</div>'
     return (f'<a href="{esc(url)}" target="_blank"><img class="{cls}" src="{esc(url)}" alt="{esc(alt)}"'
@@ -161,6 +174,8 @@ def _image(url: str | None, alt: str = "", cls: str = "media", width: int | None
 
 def _video(url: str | None, loop: bool = False, cls: str = "media", width: int | None = None,
            height: int | None = None) -> str:
+    if (note := _failure(url, "video")):
+        return note
     if not url:
         return '<div class="missing">video not downloaded</div>'
     extra = " autoplay muted loop playsinline" if loop else " controls preload=\"metadata\""

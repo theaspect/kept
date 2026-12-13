@@ -124,6 +124,15 @@ class Archive:
                                f"message_id IN ({marks}) AND status = 'stored'", (chat_id, *message_ids))
         return {(r["message_id"], r["unique_id"]): f"/media/{r['sha256']}" for r in rows}
 
+    def failures(self, chat_id: int, message_ids: list[int]) -> dict[tuple[int, str], str]:
+        """(message id, unique id) -> the error, for files whose download failed."""
+        if not message_ids:
+            return {}
+        marks = ",".join("?" * len(message_ids))
+        rows = self.db.execute(f"SELECT message_id, unique_id, error FROM message_files WHERE chat_id = ? AND "
+                               f"message_id IN ({marks}) AND status = 'failed'", (chat_id, *message_ids))
+        return {(r[0], r[1]): (r[2] or "unknown error").removeprefix("TDLib error ") for r in rows}
+
     def captures(self, chat_id: int, message_ids: list[int]) -> dict[int, list[sqlite3.Row]]:
         """The newest capture attempt per (kind, url) for each message."""
         if not message_ids:
@@ -309,6 +318,7 @@ main { padding-right:136px; }
 .lp-author, .lp-iv { font-size:12px; color:var(--muted); } .lp-desc { font-size:14px; }
 .lp-media.small .media { max-width:160px; max-height:160px; }
 .missing, .unsupported { color:var(--muted); font-style:italic; padding:6px 0; }
+.missing.failed { color:#b03a36; font-style:normal; font-size:13px; }
 .document { display:inline-block; padding:8px 10px; border:1px solid var(--line); border-radius:8px;
             text-decoration:none; }
 .spoiler { background:var(--muted); color:transparent; border-radius:4px; cursor:pointer; }
@@ -674,6 +684,8 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row]) -> str:
     """Messages in order, consecutive album members grouped."""
     ids = [r["message_id"] for r in rows]
     urls, deleted, caps = a.media_urls(chat_id, ids), a.deleted(chat_id, ids), a.captures(chat_id, ids)
+    for key, error in a.failures(chat_id, ids).items():  # failed files: their error where the media would be
+        urls.setdefault(key, render.FAILED + error)
     histories, states = a.histories(chat_id, ids), a.states(chat_id, ids)
     out, album, album_id = [], [], 0
     for row in rows:
@@ -987,6 +999,12 @@ def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], kee
     if not days:
         return ""
     import datetime as _dt
+    failed_names: dict[str, list[str]] = {}
+    for r in a.db.execute(
+            f"SELECT date(m.date, 'unixepoch', 'localtime') AS day, f.role, f.message_id FROM message_files f "
+            f"JOIN messages m USING (chat_id, message_id) WHERE f.chat_id = ? AND f.status = 'failed'{date_sql}",
+            [chat_id, *date_args]):
+        failed_names.setdefault(r[0], []).append(f"{files.describe_role(r[1])} #{r[2] >> 20}")
     files_by_day = {r[0]: (r[1] or 0, r[2] or 0) for r in a.db.execute(
         f"SELECT date(m.date, 'unixepoch', 'localtime') AS day, sum(f.status = 'pending'), sum(f.status = 'failed') "
         f"FROM message_files f JOIN messages m USING (chat_id, message_id) WHERE f.chat_id = ?{date_sql} "
@@ -1018,7 +1036,9 @@ def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], kee
         when = begin if begin == finish else f"{begin} – {finish}"
         label = f"{when} · {n} message{'s' if n != 1 else ''}"
         label += f" · {pending} file{'s' if pending != 1 else ''} pending" if pending else ""
-        label += f" · {failed} failed" if failed else ""
+        if failed:
+            names = [n for day, ns in failed_names.items() if begin <= day <= finish for n in ns]
+            label += f" · {failed} failed: " + ", ".join(names[:3]) + (" …" if len(names) > 3 else "")
         state = " failed" if failed else (" pending" if pending else "")
         month_label = f'<span class="rail-month">{_dt.date.fromisoformat(begin).strftime("%b %Y")}</span>' \
             if new_month else ""

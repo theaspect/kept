@@ -283,6 +283,27 @@ class ViewerTest(unittest.TestCase):
             db.commit()
             db.close()
 
+    def test_failed_file_is_named_on_the_rail_and_shown_in_place(self):
+        import sqlite3
+        from telegram_sync import archive as _archive
+        db = sqlite3.connect(_archive.path())
+        db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
+                   "error, updated_at) VALUES (7, 3, 'VIDBAD', 'video.video', 10, 'video/mp4', 1, 'failed', "
+                   "'TDLib error 400: File download has failed or was canceled', 'now')")
+        db.execute("UPDATE message_files SET status = 'failed', error = 'TDLib error 400: boom' WHERE unique_id = 'VID'")
+        db.commit()
+        db.close()
+        try:
+            body = self.get("/chat/7")[2].decode()
+            self.assertIn("2 failed: video #0, video #0", body)             # the rail tooltip names them
+            self.assertIn("⚠ video download failed: 400: boom", body)      # the card says so where the video was
+        finally:
+            db = sqlite3.connect(_archive.path())
+            db.execute("DELETE FROM message_files WHERE unique_id = 'VIDBAD'")
+            db.execute("UPDATE message_files SET status = 'stored', error = NULL WHERE unique_id = 'VID'")
+            db.commit()
+            db.close()
+
     def test_chat_page_has_its_own_status_line(self):
         body = self.get("/chat/7")[2].decode()
         self.assertIn('class="muted status-bar chat-status" data-chat="7"', body)
