@@ -410,14 +410,19 @@ a.back:hover { color:var(--accent); }
 .rail-tick.current .rail-line { background:var(--accent) !important; opacity:1 !important; min-width:30px; height:3px; }
 .rail-now { font-size:11px; font-weight:600; color:var(--muted); text-decoration:none; padding-top:4px; }
 .rail-now:hover { color:var(--accent); }
-#rail-tip { position:fixed; right:136px; transform:translateY(-50%); z-index:6; pointer-events:none;
+#rail-tip { position:fixed; right:136px; transform:translateY(-14px); z-index:6; pointer-events:none;
             background:var(--card); color:var(--text); border:1px solid var(--line); font-size:12px;
             padding:3px 9px; border-radius:6px; white-space:nowrap; box-shadow:0 2px 6px rgba(0,0,0,.08);
-            width:250px; box-sizing:border-box; text-align:right; line-height:1.35; }
-/* A fixed width: neither line may move the box's edge as the pointer passes ticks with longer or shorter text. */
+            width:286px; box-sizing:border-box; text-align:left; line-height:1.35; }
+/* A fixed width and fixed slots: only digits change as the pointer passes ticks. */
 .tip-date { font-weight:600; font-variant-numeric:tabular-nums; }
-.tip-info, .tip-failed { font-size:11px; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
-.tip-info { color:var(--muted); } .tip-failed { color:#d9534f; } .tip-info:empty { display:none; }
+.tip-slots { display:grid; grid-template-columns:5.2fr 6fr 4.6fr; gap:4px; font-size:11px; color:var(--muted); }
+.tip-slot { white-space:nowrap; } .tip-slot.zero { opacity:.45; }
+.tip-num { display:inline-block; min-width:4.2ch; text-align:right; margin-right:3px; color:var(--text);
+           font-variant-numeric:tabular-nums; }
+.tip-slot:nth-child(1):not(.zero) .tip-num { color:#b07a10; } .tip-slot:nth-child(3):not(.zero) .tip-num { color:#d9534f; }
+.tip-failed { font-size:11px; color:#d9534f; overflow:hidden; text-overflow:ellipsis; }
+.tip-failed:empty { display:none; }
 main { padding-right:136px; }
 /* Chat pages: the rail is the scrollbar. The browser's own one measured only the loaded stretch of messages, beside
    a rail measuring the whole history: two misaligned scrollbars (2026-12-14). Wheel, keys and touch still scroll. */
@@ -576,7 +581,7 @@ if (statusBar) {
           if (same) {  // update colours and tooltips in place: the magnification and highlight stay untouched
             updated.forEach((u, i) => {
               ['pending', 'failed'].forEach(c => old[i].classList.toggle(c, u.classList.contains(c)));
-              old[i].dataset.label = u.dataset.label;
+              Object.assign(old[i].dataset, u.dataset);
               old[i].setAttribute('aria-label', u.dataset.label);
             });
           } else {  // new days appeared: rebuild, keeping the highlight of the period being read
@@ -741,17 +746,28 @@ if (list) {
     // packed ticks made it hop about (2026-12-14). Scrolling still puts it beside the period being read.
     // Two lines (the date, then the counts) in a box of steady width: one-day and several-day ticks alternate,
     // and a box sized to each text made its edge jump (2026-12-14). "2025-02-11 – 2025-02-13" reads "2025-02-11 – 13".
+    // The period, then three fixed slots: only the numbers change as the pointer moves (labels never move or
+    // turn singular, 2026-12-14). Anchored by its first line: a line of failed files grows downward.
+    const make = (tag, className, textContent = '') => Object.assign(document.createElement(tag), {className, textContent});
+    const slots = ['pending', 'n', 'failed'].map(key => {
+      const cell = make('span', 'tip-slot');
+      const number = make('span', 'tip-num');
+      cell.append(number, make('span', 'tip-word', {pending: 'pending', n: 'messages', failed: 'failed'}[key]));
+      return {key, cell, number};
+    });
+    const tipDate = make('div', 'tip-date'), tipFailed = make('div', 'tip-failed');
+    const row = make('div', 'tip-slots');
+    row.append(...slots.map(s => s.cell));
+    tip.replaceChildren(tipDate, row, tipFailed);
     const showTip = (tick, text, y) => {
-      const r = tick.getBoundingClientRect();
-      const [when, ...rest] = (text || tick.dataset.label || '').split(' · ');
-      const range = when.match(/^([0-9]{4}-[0-9]{2}-)([0-9]{2}) – ([0-9]{4}-[0-9]{2}-)([0-9]{2})$/);
-      const date = range && range[1] === range[3] ? `${range[1]}${range[2]} – ${range[4]}` : when;
-      const failed = rest.filter(part => / failed/.test(part));
-      const pending = rest.filter(part => / pending/.test(part));  // first: what still needs doing
-      const counts = [...pending, ...rest.filter(part => !/ failed| pending/.test(part))];
-      const line = (className, textContent) => Object.assign(document.createElement('div'), {className, textContent});
-      tip.replaceChildren(line('tip-date', date), line('tip-info', counts.join(' · ')),
-                          ...(failed.length ? [line('tip-failed', failed.join(' · '))] : []));
+      const r = tick.getBoundingClientRect(), d = tick.dataset;
+      tipDate.textContent = d.when || d.start;
+      slots.forEach(({key, cell, number}) => {
+        const value = +(d[key] || 0);
+        number.textContent = value.toLocaleString();
+        cell.classList.toggle('zero', !value);
+      });
+      tipFailed.textContent = d.failedNames || '';
       tip.style.top = (y ?? r.top + r.height / 2) + 'px';
       tip.hidden = false;
     };
@@ -1702,6 +1718,7 @@ def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], kee
         begin, finish, when = bounds(begin)
         label = f"{when} · {n} message{'s' if n != 1 else ''}"
         label += f" · {pending} file{'s' if pending != 1 else ''} pending" if pending else ""
+        names: list[str] = []
         if failed:
             names = [n for day, ns in failed_names.items() if begin <= day <= finish for n in ns]
             label += f" · {failed} failed: " + ", ".join(names[:3]) + (" …" if len(names) > 3 else "")
@@ -1710,7 +1727,9 @@ def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], kee
             if new_month else ""
         href = _link(path, {**keep, "after": first - 1})
         ticks.append(f'<a class="rail-tick{" month-start" if new_month else ""}{state}" href="{esc(href)}" draggable="false" '
-                     f'data-start="{begin}" data-end="{finish}" data-label="{esc(label)}" aria-label="{esc(label)}">'
+                     f'data-start="{begin}" data-end="{finish}" data-label="{esc(label)}" aria-label="{esc(label)}" '
+                     f'data-when="{esc(when)}" data-n="{n}" data-pending="{pending}" data-failed="{failed}" '
+                     f'data-failed-names="{esc(", ".join(names[:3]) + (" …" if len(names) > 3 else "")) if failed else ""}">'
                      f'{month_label}<span class="rail-line"></span></a>')
     now = f'<a class="rail-now" href="{esc(_link(path, keep))}" title="the newest messages">Now</a>'
     return f'<nav id="rail" aria-label="Timeline">{"".join(ticks)}{now}</nav><div id="rail-tip" hidden></div>'
