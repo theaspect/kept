@@ -4,6 +4,11 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q27 | 2026-12-14 | Rule-made blocks (same album, forwarded in one action): shown already joined with a dashed handle meaning "proposed" (D010), or only as suggestions to accept? | open | D010 |
+| Q26 | 2026-12-14 | Blocks across chats, or within one chat only for now? | open | — |
+| Q25 | 2026-12-14 | Non-neighbours (Monday's message dropped onto Friday's): where does the block stand, at its earliest message or where it was dropped; and what stays at the other places: nothing, or a thin "moved into the block of Fri 12:03" line? | open | supersedes D010's limit |
+| Q24 | 2026-12-14 | The drag model is an ordered member list, which D010 rejected for boundaries: replace D010 for manual blocks (rules keep proposing per boundary, a manual block wins over them)? | open | D010 |
+| — | 2026-12-14 | "Chain messages: a handle on the right to drag onto another message; joined ones render as one big message with the parts' handles like tabs on the right; reorder, detach by dragging out, drag to another message; the top handle drags the whole block" | Design proposed; Q24-Q27 | PLAN phase 4 |
 | Q23 | 2026-12-14 | Self-destructing messages (view-once media, timers): skip them, as Telegram's API terms §1.4 require, or store them anyway for private use? | open | 30-TODO |
 | Q22 | 2026-12-14 | "Is it allowed to name it telegram sync?" API terms §2.3: no "Telegram" in an app's title unless preceded by "Unofficial". Rename (a new name), or "Unofficial Telegram Sync"? | open | — |
 | Q21 | 2026-12-14 | "Propose a license": Apache-2.0 (recommended: patent grant, no trademark rights, same as OpenSSL), MIT, or GPL-3.0? | open | — |
