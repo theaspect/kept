@@ -10,7 +10,7 @@ always_external_mime_prefixes = ["video/"]
 
 [throttle]
 # Our own requests to Telegram per second (history pages, message re-checks, downloads started).
-telegram_requests_per_second = 2.0
+telegram_requests_per_second = 1.0
 # Messages per history page (Telegram's maximum is 100), and an extra pause after each page.
 history_batch_size = 50
 pause_between_batches_seconds = 1.0

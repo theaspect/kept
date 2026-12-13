@@ -29,7 +29,7 @@ class LoggingSettings:
 
 @dataclass(frozen=True)
 class ThrottleSettings:
-    telegram_requests_per_second: float = 2.0   # our own requests (history pages, getMessage, downloads started)
+    telegram_requests_per_second: float = 1.0   # our own requests (history pages, getMessage, downloads started)
     history_batch_size: int = 50                # messages per getChatHistory page (Telegram's maximum is 100)
     pause_between_batches_seconds: float = 1.0  # extra pause after each history page
     max_flood_wait_seconds: int = 600           # Telegram says "retry after N": wait if N <= this, else stop and report

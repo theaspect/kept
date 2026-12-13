@@ -4,7 +4,7 @@ Newest on top. Each says what was decided and why, naming the rejected alternati
 
 ## D016 Throttling: our rate, Telegram's flood waits with a ceiling, per-site web delays (2026-12-14)
 
-`[throttle]` in settings: 2 requests/s of our own to Telegram, history pages of 50 with 1 s between them, 2
+`[throttle]` in settings: 1 request/s of our own to Telegram (the user's choice), history pages of 50 with 1 s between them, 2
 parallel downloads, 3 s between requests to the same outside site. Telegram's `429 Too Many Requests: retry after
 N` is honoured with a little jitter and retried, **unless N exceeds `max_flood_wait_seconds` (600)**: then the run
 stops cleanly with a message instead of hanging for hours. Every wait is logged.
