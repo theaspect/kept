@@ -406,9 +406,9 @@ a.back:hover { color:var(--accent); }
 .rail-tick.current .rail-line { background:var(--accent) !important; opacity:1 !important; min-width:30px; height:3px; }
 .rail-now { font-size:11px; font-weight:600; color:var(--muted); text-decoration:none; padding-top:4px; }
 .rail-now:hover { color:var(--accent); }
-#rail-tip { position:fixed; right:132px; transform:translateY(-50%); z-index:6; pointer-events:none;
-            background:rgba(20,24,30,.88); color:#fff; font-size:12px; padding:3px 9px; border-radius:6px;
-            white-space:nowrap; box-shadow:0 2px 8px rgba(0,0,0,.25); }
+#rail-tip { position:fixed; right:136px; transform:translateY(-50%); z-index:6; pointer-events:none;
+            background:var(--card); color:var(--text); border:1px solid var(--line); font-size:12px;
+            padding:3px 9px; border-radius:6px; white-space:nowrap; box-shadow:0 2px 6px rgba(0,0,0,.08); }
 main { padding-right:136px; }
 #lightbox { position:fixed; inset:0; z-index:100; display:flex; align-items:center; justify-content:center;
             background:rgba(0, 0, 0, .88); cursor:zoom-out; }
@@ -724,10 +724,12 @@ if (list) {
       lines = ticks.map(t => t.querySelector('.rail-line'));
       labels = ticks.map(t => t.querySelector('.rail-month'));
     });
-    const showTip = (tick, text) => {
+    // While hovering, the tip glides with the pointer and only its text follows the nearest period; snapping to
+    // packed ticks made it hop about (2026-12-14). Scrolling still puts it beside the period being read.
+    const showTip = (tick, text, y) => {
       const r = tick.getBoundingClientRect();
       tip.textContent = text || tick.dataset.label;
-      tip.style.top = (r.top + r.height / 2) + 'px';
+      tip.style.top = (y ?? r.top + r.height / 2) + 'px';
       tip.hidden = false;
     };
     // Magnify the ticks around a height on the screen (the pointer, or the period being read); returns the
@@ -781,7 +783,7 @@ if (list) {
       hovering = true;
       clearTimeout(fade);
       const nearest = magnify(e.clientY);
-      if (nearest) showTip(nearest);
+      if (nearest) showTip(nearest, null, e.clientY);
     });
     rail.addEventListener('mouseleave', () => {
       hovering = false;
