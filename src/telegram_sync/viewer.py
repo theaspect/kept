@@ -195,6 +195,8 @@ a { color:var(--accent); }
 .chats a { display:flex; align-items:center; gap:12px; padding:10px 14px; margin-bottom:6px;
            background:var(--card); border-radius:10px; text-decoration:none; color:var(--text); }
 .chats .chat-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.chats .meta { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.chats .meta .span { white-space:nowrap; }
 .chats .chat-name { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .kind { font-size:.9em; }
 .avatar { display:inline-flex; align-items:center; justify-content:center; flex:none; border-radius:50%;
@@ -561,10 +563,11 @@ def home(a: Archive) -> bytes:
         if counts:
             parts += [_counted(counts[k], word) for k, word in (("images", "image"), ("videos", "video"),
                                                                 ("files", "file")) if counts[k]]
-        parts.append(f'{render.when(r["first"])[:10]} – {render.when(r["last"])[:10]}')
+        span = f'{render.when(r["first"])[:10]} – {render.when(r["last"])[:10]}'
         items.append(f'<a href="/chat/{r["chat_id"]}">{a.avatar(r["chat_id"])}<span class="chat-info">'
                      f'<span class="chat-name">{a.kind_icon(r["chat_id"])}{esc(a.chat_title(r["chat_id"]) or r["chat_id"])}'
-                     f'</span><span class="meta">{esc(" · ".join(parts))}</span></span></a>')
+                     f'</span><span class="meta"><span>{esc(" · ".join(parts))}</span><span class="span">{esc(span)}</span></span>'
+                     f'</span></a>')
     body = f'<h1>Archived chats</h1><div class="chats">{"".join(items) or "<p class=muted>Nothing archived yet.</p>"}</div>'
     return page("Archive", body)
 

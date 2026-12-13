@@ -109,7 +109,7 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("9 messages", body)
         self.assertIn('class="avatar"', body)
         self.assertIn("🔖", body)  # Saved Messages without a photo
-        self.assertIn("9 messages · 1 video · 2026-01-01", body)  # counts on the line under the name
+        self.assertIn("<span>9 messages · 1 video</span><span class=\"span\">2026-01-01 – ", body)  # counts left, dates right
         self.assertIn('class="chat-info"', body)
 
     def test_chat_shows_newest_versions_deleted_mark_and_video(self):
