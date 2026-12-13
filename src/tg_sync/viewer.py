@@ -371,8 +371,16 @@ button.pick { border:1px solid var(--line); background:var(--card); color:var(--
 button.pick.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
 .known-chat { display:flex; align-items:center; gap:12px; padding:8px 14px; margin-bottom:4px; background:var(--card);
               border-radius:10px; }
+.known-chat .chat-info { display:flex; flex-direction:column; gap:2px; flex:1; min-width:0; }
+.known-chat .chat-line { display:flex; justify-content:space-between; gap:10px; align-items:baseline; }
+.known-chat .chat-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.known-chat .meta { display:flex; justify-content:space-between; gap:4px 10px; flex-wrap:wrap; font-size:13px; }
+.known-chat .chips { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+.last-active { font-size:12px; color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums; }
+button.sort { border:0; background:none; color:var(--accent); font:inherit; font-size:13px; cursor:pointer; padding:0 4px; }
+button.sort.on { color:var(--text); font-weight:600; } .sort-group { color:var(--muted); font-size:13px; align-items:center; }
 .known-chat .chat-name a { color:var(--text); text-decoration:none; } .known-chat .chat-name a:hover { color:var(--accent); }
-.kind-name { font-size:12px; color:var(--muted); margin-left:8px; font-weight:400; }
+.kind-name { font-size:12px; color:var(--muted); font-weight:400; margin-right:2px; }
 .list-chip { font-size:11px; border:1px solid var(--line); border-radius:8px; padding:0 6px; margin-right:4px;
              color:var(--muted); } .list-chip.faint { border-style:dashed; }
 .archived-state { color:var(--ok); white-space:nowrap; } .not-archived { color:var(--muted); white-space:nowrap; }
@@ -660,6 +668,17 @@ if (known) {
     b.parentElement.querySelectorAll('button.pick').forEach(x => x.classList.remove('on'));
     if (on) delete picked[key]; else { picked[key] = value; b.classList.add('on'); }
     apply();
+  });
+  document.querySelector('.sort-group').addEventListener('click', e => {  // reorder the rows in place
+    const b = e.target.closest('button.sort');
+    if (!b) return;
+    b.parentElement.querySelectorAll('button.sort').forEach(x => x.classList.toggle('on', x === b));
+    const by = {
+      order: (x, y) => x.dataset.order - y.dataset.order,
+      date: (x, y) => y.dataset.date - x.dataset.date || x.dataset.title.localeCompare(y.dataset.title),
+      name: (x, y) => x.dataset.title.localeCompare(y.dataset.title),
+    }[b.dataset.sort];
+    known.append(...rows.slice().sort(by));
   });
   known.addEventListener('click', e => {  // a click on the command selects it, ready to copy
     const command = e.target.closest('code.command');
@@ -2001,7 +2020,8 @@ def all_chats(a: Archive) -> bytes:
     archived ones with their numbers, the rest with the command that starts them. Filtered in the page."""
     archived = {r[0]: (r[1], r[2]) for r in a.db.execute("SELECT chat_id, count(*), max(date) FROM messages "
                                                           "GROUP BY chat_id")}
-    rows = a.db.execute("SELECT chat_id, kind, title, lists FROM chats").fetchall()
+    rows = a.db.execute("SELECT chat_id, kind, title, lists, coalesce(json_extract(raw, '$.last_message.date'), 0) "
+                        "AS last FROM chats").fetchall()
 
     def order(r: sqlite3.Row) -> tuple:
         lists = json.loads(r["lists"] or "[]")
@@ -2027,11 +2047,14 @@ def all_chats(a: Archive) -> bytes:
             href = ""
         title = f'{a.kind_icon(chat_id)}{esc(r["title"] or str(chat_id))}'
         name = f'<a href="{href}">{title}</a>' if href else title
+        active = max(r["last"] or 0, archived.get(chat_id, (0, 0))[1] or 0)  # newest message, archived or not
+        when = f'<span class="last-active">{esc(render.when(active)[:10])}</span>' if active else ""
         items.append(f'<div class="known-chat" data-title="{esc((r["title"] or "").lower())}" data-kind="{esc(r["kind"])}" '
+                     f'data-date="{active}" data-order="{len(items)}" '
                      f'data-lists="{esc("|".join(lists) or "-")}" data-archived="{int(chat_id in archived)}">'
-                     f'{a.avatar(chat_id, 32)}<span class="chat-info"><span class="chat-name">{name}'
-                     f'<span class="kind-name">{esc(KIND_NAMES.get(r["kind"], r["kind"]))}</span></span>'
-                     f'<span class="meta"><span>{chips}</span>{state}</span></span></div>')
+                     f'{a.avatar(chat_id, 32)}<span class="chat-info"><span class="chat-line"><span class="chat-name">'
+                     f'{name}</span>{when}</span><span class="meta"><span class="chips"><span class="kind-name">'
+                     f'{esc(KIND_NAMES.get(r["kind"], r["kind"]))}</span>{chips}</span>{state}</span></span></div>')
     kinds = sorted({r["kind"] for r in rows}, key=lambda k: list(KIND_NAMES).index(k) if k in KIND_NAMES else 99)
     toggles = ('<div class="chat-filters"><input id="chat-filter" type="search" placeholder="Filter by name" '
                'autocomplete="off">'
@@ -2042,7 +2065,11 @@ def all_chats(a: Archive) -> bytes:
                    for k in kinds) + '</span><span class="filter-group">' + "".join(
                    f'<button type="button" class="pick" data-list="{esc(n)}">{esc(n)} ({c})</button>'
                    for n, c in sorted(lists_seen.items(), key=lambda i: (i[0] not in ("main", "archive"), i[0])))
-               + '</span><span id="chat-count" class="muted"></span></div>')
+               + '</span><span class="filter-group sort-group">sort: '
+                 '<button type="button" class="sort on" data-sort="order">archived first</button>'
+                 '<button type="button" class="sort" data-sort="date">recent</button>'
+                 '<button type="button" class="sort" data-sort="name">name</button></span>'
+                 '<span id="chat-count" class="muted"></span></div>')
     note = ('<p class="muted">From your chat list (refresh it with <code>python -m tg_sync chats --refresh</code>) and '
             'the chats messages were forwarded from. Archive one with the command shown, or several with repeated '
             '<code>--chat</code>.</p>')

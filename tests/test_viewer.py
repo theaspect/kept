@@ -217,6 +217,8 @@ class ViewerTest(unittest.TestCase):
             self.assertIn("not archived · <code class=\"command\">sync --chat -1005550001</code>", body)
             self.assertIn('data-list="News">News (1)</button>', body)
             self.assertLess(body.index("Saved Messages"), body.index("Made-up channel"))  # archived chats first
+            self.assertIn('data-sort="date">recent</button>', body)
+            self.assertIn('data-sort="name">name</button>', body)
         finally:
             db.execute("DELETE FROM chats WHERE chat_id = -1005550001")
             db.commit()
