@@ -738,7 +738,9 @@ if (list) {
       const [when, ...rest] = (text || tick.dataset.label || '').split(' · ');
       const range = when.match(/^([0-9]{4}-[0-9]{2}-)([0-9]{2}) – ([0-9]{4}-[0-9]{2}-)([0-9]{2})$/);
       const date = range && range[1] === range[3] ? `${range[1]}${range[2]} – ${range[4]}` : when;
-      const failed = rest.filter(part => / failed/.test(part)), counts = rest.filter(part => !/ failed/.test(part));
+      const failed = rest.filter(part => / failed/.test(part));
+      const pending = rest.filter(part => / pending/.test(part));  // first: what still needs doing
+      const counts = [...pending, ...rest.filter(part => !/ failed| pending/.test(part))];
       const line = (className, textContent) => Object.assign(document.createElement('div'), {className, textContent});
       tip.replaceChildren(line('tip-date', date), line('tip-info', counts.join(' · ')),
                           ...(failed.length ? [line('tip-failed', failed.join(' · '))] : []));
