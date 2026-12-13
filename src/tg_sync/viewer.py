@@ -416,12 +416,12 @@ a.back:hover { color:var(--accent); }
             width:286px; box-sizing:border-box; text-align:left; line-height:1.35; }
 /* A fixed width and fixed slots: only digits change as the pointer passes ticks. */
 .tip-date { font-weight:600; font-variant-numeric:tabular-nums; }
-.tip-slots { display:grid; grid-template-columns:5.2fr 4.6fr 6fr; gap:4px; font-size:11px; color:var(--muted); }
+.tip-slots { display:grid; grid-template-columns:4.6fr 5.2fr 6fr; gap:4px; font-size:11px; color:var(--muted); }
 .tip-slot { white-space:nowrap; } .tip-slot:last-child { text-align:right; }
 .tip-slot.zero { visibility:hidden; }  /* none pending or failed: the slot keeps its room, nothing shifts */
 .tip-num { display:inline-block; min-width:4.2ch; text-align:right; margin-right:3px; color:var(--text);
            font-variant-numeric:tabular-nums; }
-.tip-slot:nth-child(1) .tip-num { color:#b07a10; } .tip-slot:nth-child(2) .tip-num { color:#d9534f; }
+.tip-slot:nth-child(1) .tip-num { color:#d9534f; } .tip-slot:nth-child(2) .tip-num { color:#b07a10; }
 .tip-failed { font-size:11px; color:#d9534f; overflow:hidden; text-overflow:ellipsis; }
 .tip-failed:empty { display:none; }
 main { padding-right:136px; }
@@ -750,7 +750,7 @@ if (list) {
     // The period, then three fixed slots: only the numbers change as the pointer moves (labels never move or
     // turn singular, 2026-12-14). Anchored by its first line: a line of failed files grows downward.
     const make = (tag, className, textContent = '') => Object.assign(document.createElement(tag), {className, textContent});
-    const slots = ['pending', 'failed', 'n'].map(key => {  // messages rightmost: always there, always in place
+    const slots = ['failed', 'pending', 'n'].map(key => {  // messages rightmost: always there, always in place
       const cell = make('span', 'tip-slot');
       const number = make('span', 'tip-num');
       cell.append(number, make('span', 'tip-word', {pending: 'pending', n: 'messages', failed: 'failed'}[key]));
