@@ -134,15 +134,129 @@ A sync is safe to interrupt (Ctrl+C) and re-run: it continues where it stopped a
 
 ## The viewer
 
-`python -m tg_sync view` (no fingerprint, no network; reachable from this PC only):
+`python -m tg_sync view [--port 8765] [--no-browser]` opens the archive in your browser. It needs no fingerprint and
+no network, and only this PC can reach it. Changes you make in it (blocks, collapsing, hiding) are stored in the
+archive's overlay tables: Telegram is never touched.
 
-- **Search** across text, captions and preview titles and descriptions.
-- **Chats** read top-down, newest at the bottom, loading more as you scroll either way; a **date rail** on the right
-  jumps to any day.
-- **Tabs on the card:** the preview as sent, Telegram's preview now, each mirror; message versions v1..vN.
-- **Instant View** pages, readable offline.
-- **Links** to the original of a forward (in the archive and in Telegram), "↗ Telegram" on channel posts.
-- **Marks:** 🗑 deleted in Telegram, 📦 removed by archive cleanup, ⚠ link unavailable.
+### Pages
+
+| Page | What it shows |
+| --- | --- |
+| **Home** (`/`) | every archived chat with its photo, counts and date span; the archive's status line on top |
+| **Chat** (`/chat/<id>`) | the timeline, described below |
+| **Search** (`/search?q=…`) | results across all chats; see [Search](#search) |
+| **Message** (`/message/<chat>/<id>`) | every captured version of one message (click a card's date) |
+| **Instant View** (`/iv/<id>`) | an article saved from Telegram's Instant View, readable offline |
+| **Status** (`/status`) | totals and per-chat numbers: messages, media, pending and failed downloads, links |
+| **Errors** (`/errors`) | failed downloads and link captures, with the error; *show all* also lists those that recovered |
+
+While a sync runs, the status line, the status page, the rail's colours and the cards' tints refresh by themselves.
+
+### Reading a chat
+
+- **Top-down, newest at the bottom.** The chat opens at the newest message; scrolling near either end loads more.
+  The address bar follows the message you are reading, so reloading or sharing the link opens the same place.
+- **The header of each message** (date, `#number`, ↗ Telegram, edits, source) stays pinned under the chat title while
+  the message scrolls by. Click the header band to go back to the message's top.
+- **Card colours:** amber, a file is still waiting to download; red, a download failed (hover for which).
+- **Marks:** 🗑 deleted in Telegram, 📦 removed by the archive's cleanup, ⏱ a self-destructing message (only a
+  placeholder is kept), "edited", "N versions" (opens the versions page).
+- **Pictures** open enlarged on the page: Esc, the ✕ (visible on hover) or a click outside closes them;
+  Ctrl+click or middle-click opens the file in a new tab. Under each picture or video: format, size and length.
+- **Tabs on a card** switch between the preview as sent, Telegram's preview now, each mirror (FixupX…), and the
+  message's versions v1…vN. The best one is selected first.
+- **Links:** "↗ Telegram" opens a channel post in Telegram; "Forwarded from …" opens the original in the archive if it
+  is there, or in Telegram; 📖 opens an archived Instant View; `#hashtags` filter the chat by that hashtag.
+- **Spoilers** reveal on click.
+- **History coverage** under the chat title: "✓ Complete history", or how many gaps, how far back it is loaded, and
+  messages from before tracking. A dashed amber box marks a gap in the timeline, with the `sync` command that fills it
+  (click the command to select it).
+
+### The date rail
+
+The right edge is the chat's whole history, oldest at the top, "Now" at the bottom. It replaces the browser's
+scrollbar on chat pages.
+
+- **Ticks** are days, or weeks or months when there are many; amber ticks have pending downloads, red ones failures.
+- **Hover** magnifies the ticks near the pointer; a tooltip shows the period and its failed, pending and message
+  counts.
+- **Click** a tick to open that day; **drag** along the rail to scroll through time, the page following live (days not
+  loaded yet appear at once as a short page).
+- **The band** over the ticks marks the days on screen; the highlighted tick is the one you are reading.
+
+### Filters (left sidebar)
+
+Wide windows show a sidebar of tags with counts for the chat: **Content** (video, photo), **Links** (has link, link
+preview, Instant View, Twitter/X, YouTube, broken link), **State** (edited, deleted, download failed or pending),
+**Source** (written directly, and every chat or person messages were forwarded from) and **Hashtags**.
+
+- Click a tag to show only its messages (the rail and scrolling follow); click it again, or *clear*, to show all.
+  One tag at a time.
+- The search box then shows the same filter as a search, ready to refine.
+
+### Search
+
+Type words, filters, or both, in the box at the top. Everything must match.
+
+| Type | Finds |
+| --- | --- |
+| `cats dog` | messages with both words in text, caption or link preview; the last word may be a prefix |
+| `has:video` `has:photo` `has:link` `has:preview` `has:iv` | what a message holds (`iv`: an archived Instant View) |
+| `site:twitter` `site:youtube` | links to the site, on any of its hosts and mirrors |
+| `is:edited` `is:deleted` `is:failed` `is:pending` `is:broken` `is:direct` `is:forwarded` | state |
+| `from:"News"` `from:-1001234` | forwarded from a chat or person, by name or id |
+| `in:"Saved Messages"` | only this chat |
+| `#hashtag` | messages Telegram marked with it |
+| `after:2026-01-01` `before:2026-02-01` | sent on or after, before a day |
+| `-is:deleted` `-cats` | a minus excludes a filter or a word |
+
+Without words, the newest 200 matches are listed.
+
+### Blocks and groups
+
+Messages that belong together show as one card with a numbered tab per part on its right.
+
+| Frame | Kind | Made by |
+| --- | --- | --- |
+| solid blue | **your block** | you, by dragging |
+| dashed blue | **duplicates**: copies of one thing | automatically: the same original post, text, link (also across mirrors such as x.com and fixupx.com), file, or a picture that looks the same |
+| dashed grey | **sent together** | automatically: consecutive messages of the same second, sender and forward source |
+
+Every group says why it exists in its bar ("joined by you", "copies: same link", "sent together at 11:20:51"), and
+hovering a part's tab says why that part is there. A duplicate group stands at its oldest copy; later copies show
+collapsed, and where they used to be a line "↪ … a copy, shown with the first one" jumps to the group. A message
+moved into one of your blocks leaves a similar line at its old place. Inside any group, a repeat reads "copy of #N:
+why"; a picture that only looks similar reads "similar to #N?" (not joined: drag one onto the other if they are).
+
+What you can do:
+
+- **Join:** every message has a thin handle on its right (it grows on hover). Drag it onto another message: it lands
+  before or after it, by the half you drop on. Dragging near the top or bottom edge scrolls.
+- **Reorder:** drag a tab within its block.
+- **Take one out:** drag its tab off the card, or click the ✂ under its tab.
+- **Move a whole block:** drag its ⠿ pill onto another message or block. Click the pill to go to the block's top.
+- **Break a group:** the ✂ in the bar splits it into single messages.
+- **Select several:** Shift+click handles for a range, Ctrl+click to add or remove one; a notice "N messages
+  selected" offers *Join*, *Detach* and *Clear*, and dragging any selected handle carries them all. Esc clears.
+- **Collapse:** ▾ in a message's header folds it to one line, ▸ opens it; remembered. Clicking a folded line opens it
+  just for a look.
+- **Hide inside a group:** 🙈 in the header hides the part; the bar then shows "N hidden" to show them again
+  (👁 unhides).
+- **Undo a split:** a message you took out of a group shows "⛓️‍💥 separated by you" with *rejoin* (this message) and
+  *rejoin group* (everything split off with it).
+- **Undo anything:** after each change a notice offers *Undo* for 8 seconds; Ctrl+Z undoes the last change any time,
+  and repeats further back. Every change is kept in a log.
+
+A block's bar also shows the hashtags of all its parts; filtering by one of them shows the whole block.
+
+### Keyboard
+
+| Key | Does |
+| --- | --- |
+| Esc | closes an enlarged picture; clears the selection |
+| Ctrl+Z | undoes the last block change |
+| Tab, Enter | move between links and rail ticks, and open them |
+| Wheel, arrows, Page Up/Down, Home/End | scroll |
 
 ## Settings
 
