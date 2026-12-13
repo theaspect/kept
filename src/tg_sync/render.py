@@ -168,7 +168,7 @@ def _image(url: str | None, alt: str = "", cls: str = "media", width: int | None
         return note
     if not url:
         return f'<div class="missing">{esc(alt or "image")} not downloaded</div>'
-    return (f'<a href="{esc(url)}" target="_blank"><img class="{cls}" src="{esc(url)}" alt="{esc(alt)}"'
+    return (f'<a class="zoom" href="{esc(url)}" target="_blank"><img class="{cls}" src="{esc(url)}" alt="{esc(alt)}"'
             f'{_size(width, height)} loading="lazy"></a>{_meta(url) if cls == "media" else ""}')
 
 

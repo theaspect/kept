@@ -313,6 +313,17 @@ a.back:hover { color:var(--accent); }
             background:rgba(20,24,30,.88); color:#fff; font-size:12px; padding:3px 9px; border-radius:6px;
             white-space:nowrap; box-shadow:0 2px 8px rgba(0,0,0,.25); }
 main { padding-right:136px; }
+#lightbox { position:fixed; inset:0; z-index:100; display:flex; align-items:center; justify-content:center;
+            background:rgba(0, 0, 0, .88); cursor:zoom-out; }
+#lightbox[hidden] { display:none; }
+#lightbox img { max-width:96vw; max-height:96vh; object-fit:contain; cursor:default; box-shadow:0 4px 30px #000; }
+.lb-close { position:absolute; top:14px; right:18px; width:40px; height:40px; border:0; border-radius:50%;
+            background:rgba(255, 255, 255, .16); color:#fff; font-size:20px; cursor:pointer; opacity:0;
+            transition:opacity .15s; }
+#lightbox:hover .lb-close, .lb-close:focus-visible { opacity:1; }
+.lb-close:hover { background:rgba(255, 255, 255, .3); }
+html.lightbox-open { overflow:hidden; }
+a.zoom { cursor:zoom-in; }
 #tags { position:fixed; left:0; top:64px; bottom:10px; width:210px; overflow-y:auto; padding:8px 10px;
         font-size:13px; z-index:4; }
 .tag-section { margin-bottom:12px; } .tag-title { font-size:11px; text-transform:uppercase; letter-spacing:.04em;
@@ -370,7 +381,41 @@ article.iv figure { margin:12px 0; } article.iv figcaption { font-size:13px; col
 blockquote.pull { font-size:18px; font-style:italic; }
 """
 
-SCRIPT = """document.addEventListener('click', e => {
+SCRIPT = """// Images enlarge on the page instead of opening their file: Esc, the close button (shown on hover) or a click
+// outside the image closes it. Ctrl, Shift or middle click still open the file in a new tab.
+const lightbox = (() => {
+  const box = document.createElement('div');
+  box.id = 'lightbox';
+  box.hidden = true;
+  box.innerHTML = '<img alt=""><button type="button" class="lb-close" aria-label="Close" title="Close (Esc)">✕</button>';
+  document.body.append(box);
+  const img = box.querySelector('img');
+  const close = () => {
+    if (box.hidden) return;
+    box.hidden = true;
+    img.removeAttribute('src');
+    document.documentElement.classList.remove('lightbox-open');
+  };
+  box.addEventListener('click', e => { if (e.target !== img) close(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  return {
+    open(src, alt) {
+      img.src = src;
+      img.alt = alt || '';
+      box.hidden = false;
+      document.documentElement.classList.add('lightbox-open');
+      box.querySelector('.lb-close').focus({preventScroll: true});
+    },
+  };
+})();
+document.addEventListener('click', e => {
+  const zoom = e.target.closest('a.zoom');
+  if (zoom && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+    e.preventDefault();
+    const shown = zoom.querySelector('img');
+    lightbox.open(zoom.href, shown && shown.alt);
+    return;
+  }
   if (e.target.classList.contains('spoiler')) e.target.classList.add('shown');
   const button = e.target.closest('.tab-button');
   if (button) {  // show the panel at the clicked button's position, in this tab group only

@@ -16,6 +16,12 @@ def ft(text, *entities):
                          for o, n, t, extra in entities]}
 
 
+class ImageTest(unittest.TestCase):
+    def test_image_enlarges_on_the_page(self):
+        html = render._image("/media/abc", "photo")
+        self.assertIn('<a class="zoom" href="/media/abc"', html)  # the script opens it in place; the link is the fallback
+
+
 class SelfDestructingTest(unittest.TestCase):
     def test_placeholder_says_what_it_was(self):
         html = render.content({"content": {"@type": "tgsyncSelfDestructing", "was": "messageVideo"}}, lambda f: None)
