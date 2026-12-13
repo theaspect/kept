@@ -10,6 +10,9 @@
     whoami           open the session (fingerprint) and print the account's name
     chats [TEXT]     list your chats (id, kind, title, lists and folders); TEXT filters by title or folder.
                      Reads the local cache (output/archive.sqlite, no fingerprint); --refresh asks Telegram again
+    sync --chat <saved|id|@name|title> [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--no-media]
+                     archive a chat for a date range (local days, both ends included): every message version,
+                     link preview and media file; safe to interrupt and re-run
     media stats                         how much is inside SQLite and how much in files
     media move-out|move-in SHA... | --ext .pdf [--min-size BYTES]
                                         move items by hand; recorded, and never undone by rebalance
@@ -83,6 +86,49 @@ def _chats(argv: list[str]) -> int:
     return 0
 
 
+def _option(argv: list[str], name: str) -> str | None:
+    for i, arg in enumerate(argv):
+        if arg == name and i + 1 < len(argv):
+            return argv[i + 1]
+    return None
+
+
+def _day_bounds(text: str | None, end: bool) -> int | None:
+    """YYYY-MM-DD in local time: the start of that day, or (end=True) its last second."""
+    if not text:
+        return None
+    from datetime import datetime, timedelta
+    day = datetime.strptime(text, "%Y-%m-%d").astimezone()
+    return int((day + timedelta(days=1) if end else day).timestamp()) - (1 if end else 0)
+
+
+def _sync(argv: list[str]) -> int:
+    from . import archive, chats, settings, sync
+    spec = _option(argv, "--chat")
+    if not spec:
+        print("usage: sync --chat <saved | id | @username | part of a title> [--from YYYY-MM-DD] "
+              "[--to YYYY-MM-DD] [--no-media]")
+        return 2
+    since, until = _day_bounds(_option(argv, "--from"), end=False), _day_bounds(_option(argv, "--to"), end=True)
+    if since is not None and until is not None and since > until:
+        print("--from is after --to")
+        return 2
+    rules = settings.load()
+    td = session.open_session(interactive=False)
+    db = archive.connect()
+    try:
+        chat_id = chats.resolve(td, spec)
+        title = next((c.title for c in (chats.load_cache() or ([], ""))[0] if c.id == chat_id), str(chat_id))
+        result = sync.sync_chat(td, db, chat_id, title, since, until, rules, with_media="--no-media" not in argv)
+    finally:
+        db.close()
+        session.close(td)
+    print(f"{title}: {result.messages} messages ({result.new_versions} new versions), "
+          f"{result.files_stored} files stored, {result.files_failed} failed, "
+          f"{result.protected_skipped} protected skipped.")
+    return 0 if result.files_failed == 0 else 1
+
+
 def _media(argv: list[str]) -> int:
     from . import archive, media, settings
     action = argv[0] if argv else "stats"
@@ -146,6 +192,8 @@ def _dispatch(command: str, argv: list[str]) -> int:
             return _chats(argv[2:])
         if command == "media":
             return _media(argv[2:])
+        if command == "sync":
+            return _sync(argv[2:])
     except keystore.KeyLost as e:
         print(f"Cannot unlock: {e}.\n"
               f"Run `python -m telegram_sync login --reset` to log in again; the archive is not touched.")

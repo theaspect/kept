@@ -67,12 +67,13 @@ class Throttle:
         self._wait_until(self._next_by_host.get(host, 0.0), f"web delay for {host}")
         self._next_by_host[host] = self.clock() + self.rules.web_min_delay_seconds
 
-    def request(self, td: TdClient, request: dict[str, Any], attempts: int = 5) -> dict[str, Any]:
+    def request(self, td: TdClient, request: dict[str, Any], attempts: int = 5, timeout: float = 120.0,
+                expected_errors: frozenset[int] = frozenset()) -> dict[str, Any]:
         """td.request with our pacing, honouring Telegram's flood waits up to max_flood_wait_seconds."""
         for attempt in range(1, attempts + 1):
             self.before_telegram()
             try:
-                return td.request(request)
+                return td.request(request, timeout=timeout, expected_errors=expected_errors)
             except TdError as e:
                 seconds = retry_after(e)
                 if seconds is None or attempt == attempts:

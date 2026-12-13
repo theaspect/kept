@@ -1,0 +1,142 @@
+"""Sync against a fake Telegram: date range, idempotence, edits, protected messages, media download and retry."""
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from telegram_sync import archive, config, sync  # noqa: E402
+from telegram_sync.settings import MediaSettings, Settings, ThrottleSettings  # noqa: E402
+from telegram_sync.tdjson import TdError  # noqa: E402
+from telegram_sync.throttle import Throttle  # noqa: E402
+
+CHAT = 42
+DAY = 86400
+START = 1767225600  # 2026-01-01 00:00 UTC
+
+
+def message(message_id: int, day: int, text: str = "", photo_file: int | None = None, can_be_saved: bool = True):
+    content = {"@type": "messageText", "text": {"@type": "formattedText", "text": text or f"m{message_id}",
+                                                "entities": []}}
+    if photo_file is not None:
+        file = {"@type": "file", "id": photo_file, "size": 3,
+                "local": {"@type": "localFile", "path": "", "is_downloading_completed": False},
+                "remote": {"@type": "remoteFile", "id": "r", "unique_id": f"U{photo_file}"}}
+        content = {"@type": "messagePhoto", "caption": {"@type": "formattedText", "text": text, "entities": []},
+                   "photo": {"@type": "photo", "sizes": [
+                       {"@type": "photoSize", "type": "s", "width": 90, "height": 90,
+                        "photo": dict(file, id=photo_file + 1000, remote={"unique_id": f"small{photo_file}"})},
+                       {"@type": "photoSize", "type": "y", "width": 1280, "height": 960, "photo": file}]}}
+    return {"@type": "message", "id": message_id, "chat_id": CHAT, "date": START + day * DAY, "edit_date": 0,
+            "is_outgoing": True, "can_be_saved": can_be_saved, "sender_id": {"@type": "messageSenderUser",
+                                                                            "user_id": CHAT},
+            "content": content}
+
+
+class FakeTelegram:
+    def __init__(self, messages, folder: Path):
+        self.messages = sorted(messages, key=lambda m: m["id"], reverse=True)
+        self.folder = folder
+        self.fail_downloads: set[int] = set()
+        self.deleted: list[int] = []
+        self.history_calls = 0
+
+    def request(self, request, timeout=120.0, expected_errors=frozenset()):
+        kind = request["@type"]
+        if kind == "getChatMessageByDate":
+            older = [m for m in self.messages if m["date"] <= request["date"]]
+            if not older:
+                raise TdError(404, "Not Found")
+            return older[0]
+        if kind == "getChatHistory":
+            self.history_calls += 1
+            start = request["from_message_id"]
+            page = [m for m in self.messages if start == 0 or m["id"] <= start]
+            return {"@type": "messages", "messages": page[:min(request["limit"], 3)]}  # small pages, like TDLib
+        if kind == "downloadFile":
+            file_id = request["file_id"]
+            if file_id in self.fail_downloads:
+                raise TdError(400, "FILE_REFERENCE_EXPIRED")
+            path = self.folder / f"tdlib_{file_id}.jpg"
+            path.write_bytes(f"jpeg{file_id}".encode())
+            return {"@type": "file", "id": file_id,
+                    "local": {"path": str(path), "is_downloading_completed": True}}
+        if kind == "deleteFile":
+            self.deleted.append(request["file_id"])
+            return {"@type": "ok"}
+        raise AssertionError(f"unexpected request {kind}")
+
+
+class SyncTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved_output = config.OUTPUT_DIR
+        config.OUTPUT_DIR = Path(self.tmp.name) / "output"
+        self.db = archive.connect()
+        self.settings = Settings(media=MediaSettings(inline_max_bytes=1000),
+                                 throttle=ThrottleSettings(pause_between_batches_seconds=0))
+        self.throttle = Throttle(self.settings.throttle, clock=lambda: 0.0, sleep=lambda s: None)
+        self.td = FakeTelegram([
+            message(1, 0), message(2, 3), message(3, 10, "cat", photo_file=7), message(4, 12),
+            message(5, 15, can_be_saved=False), message(6, 40),
+        ], Path(self.tmp.name))
+
+    def tearDown(self):
+        self.db.close()
+        config.OUTPUT_DIR = self.saved_output
+        self.tmp.cleanup()
+
+    def run_sync(self, since_day=None, until_day=None, with_media=True):
+        since = START + since_day * DAY if since_day is not None else None
+        until = START + until_day * DAY if until_day is not None else None
+        return sync.sync_chat(self.td, self.db, CHAT, "test", since, until, self.settings, self.throttle, with_media)
+
+    def ids(self):
+        return [r[0] for r in self.db.execute("SELECT message_id FROM messages ORDER BY message_id")]
+
+    def test_only_the_date_range_is_recorded(self):
+        result = self.run_sync(since_day=2, until_day=20)
+        self.assertEqual(self.ids(), [2, 3, 4])
+        self.assertEqual(result.protected_skipped, 1)
+        self.assertEqual(result.messages, 3)
+
+    def test_open_range_records_everything_savable(self):
+        self.run_sync()
+        self.assertEqual(self.ids(), [1, 2, 3, 4, 6])
+
+    def test_rerun_adds_nothing_and_an_edit_adds_a_version(self):
+        self.run_sync()
+        again = self.run_sync()
+        self.assertEqual((again.new_versions, again.files_stored), (0, 0))
+        edited = message(4, 12, "m4 edited")
+        edited["edit_date"] = START + 13 * DAY
+        self.td.messages = [edited if m["id"] == 4 else m for m in self.td.messages]
+        self.assertEqual(self.run_sync().new_versions, 1)
+        self.assertEqual(self.db.execute("SELECT max(version_no) FROM message_versions WHERE message_id = 4")
+                         .fetchone()[0], 2)
+
+    def test_largest_photo_is_stored_and_tdlib_copy_freed(self):
+        result = self.run_sync()
+        self.assertEqual(result.files_stored, 1)
+        row = self.db.execute("SELECT unique_id, role, status, sha256 FROM message_files").fetchone()
+        self.assertEqual((row["unique_id"], row["role"], row["status"]), ("U7", "photo", "stored"))
+        self.assertIsNotNone(self.db.execute("SELECT 1 FROM media WHERE sha256 = ?", (row["sha256"],)).fetchone())
+        self.assertEqual(self.td.deleted, [7])
+
+    def test_failed_download_is_retried_on_the_next_run(self):
+        self.td.fail_downloads = {7}
+        self.assertEqual(self.run_sync().files_failed, 1)
+        self.assertEqual(self.db.execute("SELECT status FROM message_files").fetchone()[0], "failed")
+        self.td.fail_downloads = set()
+        self.assertEqual(self.run_sync().files_stored, 1)
+
+    def test_range_before_the_first_message_finds_nothing(self):
+        result = self.run_sync(since_day=-10, until_day=-5)
+        self.assertEqual(result.messages, 0)
+        self.assertEqual(self.td.history_calls, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

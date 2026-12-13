@@ -98,7 +98,7 @@ def _handle_state(td: TdClient, state: dict[str, Any], secrets: keystore.Secrets
 def unlock_or_setup(interactive: bool) -> keystore.Secrets:
     """Open the vault (one fingerprint), or, on first use, show the API keys window and create it."""
     if keystore.exists():
-        log.info("unlocking the vault (Windows Hello)")
+        log.info("Windows Hello: confirm with your fingerprint")
         return keystore.unlock()
     log.info("no vault yet: asking for API keys")
     if not interactive:
@@ -115,7 +115,7 @@ def unlock_or_setup(interactive: bool) -> keystore.Secrets:
 def open_session(interactive: bool = False, secrets: keystore.Secrets | None = None) -> TdClient:
     """Return a ready client. Asks for the fingerprint; asks for phone and code only when `interactive`."""
     secrets = secrets or unlock_or_setup(interactive)
-    log.info("opening session: %s, database %s", config.environment_name(), config.TDLIB_DIR)
+    log.debug("opening session: %s, database %s", config.environment_name(), config.TDLIB_DIR)
     config.TDLIB_DIR.mkdir(parents=True, exist_ok=True)
     tdjson.configure_logging(str(logfile.TDLIB_LOG_FILE), settings.load().logging.tdlib_verbosity)
     td = TdClient()
@@ -132,10 +132,10 @@ def open_session(interactive: bool = False, secrets: keystore.Secrets | None = N
         if state["@type"] == handled:
             log.debug("authorization state %s repeated; ignored", state["@type"])
             continue
-        log.info("authorization state: %s", state["@type"])
+        log.debug("authorization state: %s", state["@type"])
         handled = state["@type"]
         if _handle_state(td, state, secrets, interactive):
-            log.info("session ready")
+            log.debug("session ready")
             return td
 
 

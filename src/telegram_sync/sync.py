@@ -1,0 +1,152 @@
+"""Sync one chat into the archive for a date range (PLAN phase 3).
+
+1. History, newest first, from the end of the range back to its start, a page at a time; every message recorded as
+   a version (versions.py) and its files registered as pending. Committed after each page, so an interrupted run
+   simply continues next time: recording is idempotent.
+2. Media: each pending file downloaded (synchronously), stored by hash (media.py), then removed from TDLib's own
+   cache so it is not kept twice.
+Messages that cannot be saved (content protection) are skipped and counted (Q13, postponed).
+"""
+
+import logging
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+from . import files, media, versions
+from .progress import Progress
+from .settings import Settings
+from .tdjson import TdClient, TdError
+from .throttle import Throttle
+
+log = logging.getLogger("telegram_sync.sync")
+DOWNLOAD_TIMEOUT = 6 * 3600  # one file; big videos on a slow line
+
+
+@dataclass
+class SyncResult:
+    messages: int = 0
+    new_versions: int = 0
+    protected_skipped: int = 0
+    files_stored: int = 0
+    files_failed: int = 0
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _register_files(db: sqlite3.Connection, message: dict) -> int:
+    added = 0
+    for ref in files.files_of(message):
+        cursor = db.execute(
+            "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
+            "updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?) "
+            "ON CONFLICT (chat_id, message_id, unique_id) DO UPDATE SET tdlib_file_id = excluded.tdlib_file_id "
+            "WHERE message_files.status != 'stored'",
+            (message["chat_id"], message["id"], ref.unique_id, ref.role, ref.size, ref.mime, ref.file_id, _now()))
+        added += cursor.rowcount
+    return added
+
+
+def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None,
+                 until: int | None, throttle: Throttle, settings: Settings, result: SyncResult) -> None:
+    """Record every message of the chat dated within [since, until] (Unix times; None = open)."""
+    from_id = 0
+    if until is not None:
+        try:
+            from_id = throttle.request(td, {"@type": "getChatMessageByDate", "chat_id": chat_id, "date": until},
+                                       expected_errors=frozenset({404}))["id"]
+        except TdError as e:
+            if e.code == 404:
+                log.info("%s: no messages before the end of the range", label)
+                return
+            raise
+    progress = Progress(label)
+    seen: set[int] = set()
+    while True:
+        page = throttle.request(td, {"@type": "getChatHistory", "chat_id": chat_id, "from_message_id": from_id,
+                                     "offset": 0, "limit": settings.throttle.history_batch_size,
+                                     "only_local": False})
+        batch = [m for m in page.get("messages") or [] if m and m["id"] not in seen]
+        if not batch:
+            break
+        reached_start = False
+        for message in batch:
+            seen.add(message["id"])
+            if until is not None and message["date"] > until:
+                continue
+            if since is not None and message["date"] < since:
+                reached_start = True
+                break
+            if message.get("can_be_saved") is False:
+                result.protected_skipped += 1
+                progress.update(1, protected_skipped=1)
+                continue
+            _, added = versions.record(db, message, "history")
+            pending = _register_files(db, message)
+            result.messages += 1
+            result.new_versions += int(added)
+            progress.update(1, new_versions=int(added), files_found=pending)
+        db.commit()
+        log.debug("%s: page done, oldest id %s, date %s", label, batch[-1]["id"], batch[-1]["date"])
+        if reached_start:
+            break
+        from_id = batch[-1]["id"]
+        throttle.after_history_page()
+    progress.finish()
+
+
+def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, throttle: Throttle,
+                     settings: Settings, result: SyncResult) -> None:
+    rows = db.execute("SELECT message_id, unique_id, role, size, mime, tdlib_file_id FROM message_files "
+                      "WHERE chat_id = ? AND status IN ('pending', 'failed') ORDER BY message_id DESC",
+                      (chat_id,)).fetchall()
+    if not rows:
+        return
+    progress = Progress(f"{label} media", total=len(rows), unit="files")
+    for row in rows:
+        key = (chat_id, row["message_id"], row["unique_id"])
+        try:
+            file = throttle.request(td, {"@type": "downloadFile", "file_id": row["tdlib_file_id"], "priority": 1,
+                                         "offset": 0, "limit": 0, "synchronous": True}, timeout=DOWNLOAD_TIMEOUT)
+            local = file.get("local") or {}
+            if not local.get("is_downloading_completed") or not local.get("path"):
+                raise RuntimeError("download did not complete")
+            stored = media.store(db, Path(local["path"]), settings.media, row["mime"])
+            db.execute("UPDATE message_files SET status = 'stored', sha256 = ?, error = NULL, updated_at = ? "
+                       "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (stored.sha256, _now(), *key))
+            db.commit()
+            result.files_stored += 1
+            progress.update(1, stored=1, MB=round(stored.size / 1e6))
+            try:  # the archive holds it now; free TDLib's copy
+                td.request({"@type": "deleteFile", "file_id": row["tdlib_file_id"]})
+            except TdError as e:
+                log.debug("deleteFile %s: %s", row["tdlib_file_id"], e.message)
+        except (TdError, RuntimeError, OSError) as e:
+            db.execute("UPDATE message_files SET status = 'failed', error = ?, updated_at = ? "
+                       "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (str(e), _now(), *key))
+            db.commit()
+            result.files_failed += 1
+            log.warning("%s: file %s of message %s failed: %s", label, row["role"], row["message_id"], e)
+            progress.update(1, failed=1)
+    progress.finish()
+
+
+def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None, until: int | None,
+              settings: Settings, throttle: Throttle | None = None, with_media: bool = True) -> SyncResult:
+    throttle = throttle or Throttle(settings.throttle)
+    result = SyncResult()
+    log.info("%s: syncing %s to %s", label, _fmt(since), _fmt(until))
+    sync_history(td, db, chat_id, label, since, until, throttle, settings, result)
+    if with_media:
+        download_pending(td, db, chat_id, label, throttle, settings, result)
+    log.info("%s: done: %d messages, %d new versions, %d files stored, %d failed, %d protected skipped, "
+             "%.0f s spent waiting on the throttle", label, result.messages, result.new_versions, result.files_stored,
+             result.files_failed, result.protected_skipped, throttle.total_waited)
+    return result
+
+
+def _fmt(moment: int | None) -> str:
+    return datetime.fromtimestamp(moment).strftime("%Y-%m-%d %H:%M") if moment is not None else "(open)"

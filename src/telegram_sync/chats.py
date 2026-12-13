@@ -28,7 +28,7 @@ def _load_list(td: TdClient, chat_list: dict[str, Any], limit: int = 1000) -> li
     """Make TDLib load the whole list (it answers 404 once everything is loaded), then return its chat ids."""
     while True:
         try:
-            td.request({"@type": "loadChats", "chat_list": chat_list, "limit": 100})
+            td.request({"@type": "loadChats", "chat_list": chat_list, "limit": 100}, expected_errors=frozenset({404}))
         except TdError as e:
             if e.code == 404:
                 break

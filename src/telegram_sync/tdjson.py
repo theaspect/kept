@@ -61,7 +61,7 @@ def execute(request: dict[str, Any]) -> dict[str, Any] | None:
 
 def configure_logging(path: str, verbosity: int = 2) -> None:
     """Send TDLib's own log to a file. 1 errors, 2 warnings, 3 info, 4+ debug (very large)."""
-    log.info("TDLib log: %s at verbosity %d", path, verbosity)
+    log.debug("TDLib log: %s at verbosity %d", path, verbosity)
     execute({"@type": "setLogVerbosityLevel", "new_verbosity_level": verbosity})
     execute({"@type": "setLogStream",
              "log_stream": {"@type": "logStreamFile", "path": path, "max_file_size": 10 << 20, "redirect_stderr": False}})
@@ -119,8 +119,10 @@ class TdClient:
             return self._backlog.popleft()
         return self._receive_raw(timeout)
 
-    def request(self, request: dict[str, Any], timeout: float = 120.0) -> dict[str, Any]:
-        """Send and wait for the answer; raise TdError on an "error" answer."""
+    def request(self, request: dict[str, Any], timeout: float = 120.0,
+                expected_errors: frozenset[int] = frozenset()) -> dict[str, Any]:
+        """Send and wait for the answer; raise TdError on an "error" answer. Error codes in `expected_errors` are
+        normal answers for this call (loadChats' 404 = everything loaded) and are logged quietly."""
         extra = self.send(request)
         started = time.monotonic()
         waited = 0.0
@@ -134,8 +136,9 @@ class TdClient:
                 continue
             elapsed_ms = (time.monotonic() - started) * 1000
             if event.get("@type") == "error":
-                log.warning("answer %s %s -> error %s %s (%.0f ms)", extra, request.get("@type"),
-                            event.get("code"), event.get("message"), elapsed_ms)
+                level = logging.DEBUG if event.get("code") in expected_errors else logging.WARNING
+                log.log(level, "answer %s %s -> error %s %s (%.0f ms)", extra, request.get("@type"),
+                        event.get("code"), event.get("message"), elapsed_ms)
                 raise TdError(event.get("code", 0), event.get("message", ""))
             log.debug("answer %s %s -> %s (%.0f ms) %s", extra, request.get("@type"), event.get("@type"),
                       elapsed_ms, _payload(event))

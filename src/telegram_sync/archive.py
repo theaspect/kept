@@ -102,6 +102,24 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX message_events_by_message ON message_events (chat_id, message_id);
     """,
+    # 5: files referenced by messages and their download status (bookkeeping; content lives in `media`)
+    """
+    CREATE TABLE message_files (
+        chat_id         INTEGER NOT NULL,
+        message_id      INTEGER NOT NULL,
+        unique_id       TEXT NOT NULL,      -- Telegram's permanent file id (remote.unique_id)
+        role            TEXT NOT NULL,      -- where in the message: photo, video, link_preview.type.photo, ...
+        size            INTEGER NOT NULL,   -- bytes, as Telegram reports (0 if unknown)
+        mime            TEXT NOT NULL,
+        tdlib_file_id   INTEGER NOT NULL,   -- TDLib's local id, valid in this TDLib database only
+        status          TEXT NOT NULL CHECK (status IN ('pending', 'stored', 'failed')),
+        sha256          TEXT REFERENCES media (sha256),
+        error           TEXT,
+        updated_at      TEXT NOT NULL,
+        PRIMARY KEY (chat_id, message_id, unique_id)
+    );
+    CREATE INDEX message_files_pending ON message_files (status, chat_id);
+    """,
 ]
 
 

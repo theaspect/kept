@@ -1,0 +1,69 @@
+"""Finding the files a message carries: its media, and the media of its link preview (any of the 41 types).
+
+Walks the content generically instead of listing every content type, so new TDLib types are covered too. A `photo`
+contributes only its largest size; thumbnails and other small helper images are skipped.
+"""
+
+from collections.abc import Iterator
+from dataclasses import dataclass
+from typing import Any
+
+SKIPPED_KEYS = {"thumbnail", "minithumbnail", "outline", "premium_animation", "album_cover_minithumbnail",
+                "storyboards", "alternative_videos"}
+
+
+@dataclass(frozen=True)
+class FileRef:
+    role: str           # path inside the content, e.g. "photo", "video", "link_preview.type.photo"
+    file_id: int        # TDLib's local id
+    unique_id: str      # permanent
+    size: int
+    mime: str
+
+
+def _largest(photo: dict[str, Any]) -> dict[str, Any] | None:
+    sizes = photo.get("sizes") or []
+    best = max(sizes, key=lambda s: (s.get("width", 0) * s.get("height", 0), s.get("photo", {}).get("size", 0)),
+               default=None)
+    return best.get("photo") if best else None
+
+
+def _ref(role: str, file: dict[str, Any], mime: str) -> FileRef | None:
+    unique_id = (file.get("remote") or {}).get("unique_id", "")
+    if not unique_id:
+        return None
+    return FileRef(role, file["id"], unique_id, file.get("size") or file.get("expected_size") or 0, mime)
+
+
+def _walk(value: Any, path: str, mime: str) -> Iterator[FileRef]:
+    if isinstance(value, list):
+        for item in value:
+            yield from _walk(item, path, mime)
+        return
+    if not isinstance(value, dict):
+        return
+    kind = value.get("@type")
+    if kind == "photo":
+        file = _largest(value)
+        ref = _ref(path or "photo", file, "image/jpeg") if file else None
+        if ref:
+            yield ref
+        return
+    if kind == "file":
+        ref = _ref(path or "file", value, mime)
+        if ref:
+            yield ref
+        return
+    mime = value.get("mime_type", mime)
+    for key, child in value.items():
+        if key in SKIPPED_KEYS or key.startswith("@"):
+            continue
+        yield from _walk(child, f"{path}.{key}" if path else key, mime)
+
+
+def files_of(message: dict[str, Any]) -> list[FileRef]:
+    """Every file in the message's content, once each (by unique id)."""
+    seen: dict[str, FileRef] = {}
+    for ref in _walk(message.get("content") or {}, "", ""):
+        seen.setdefault(ref.unique_id, ref)
+    return list(seen.values())

@@ -29,7 +29,7 @@ class FakeTd:
         self.failures = list(failures)
         self.calls = 0
 
-    def request(self, request):
+    def request(self, request, **options):
         self.calls += 1
         if self.failures:
             raise self.failures.pop(0)
