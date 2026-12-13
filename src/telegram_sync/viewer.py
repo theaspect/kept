@@ -307,6 +307,19 @@ SCRIPT = """document.addEventListener('click', e => {
 
 // Chat pages: read top-down, newest at the bottom. Opens at the newest message, at a #m... message from search,
 // or at the top of a day chosen on the rail. Pages load while scrolling near either end.
+// Videos are sized from Telegram's dimensions up front; once the browser knows the real ones, use those (Telegram
+// can report wrong sizes, e.g. 320x320 for a portrait clip), keeping the same height cap.
+document.addEventListener('loadedmetadata', e => {
+  const v = e.target;
+  if (!(v instanceof HTMLVideoElement) || !v.classList.contains('media') || !v.videoWidth || !v.videoHeight) return;
+  const shown = v.getAttribute('width') && v.getAttribute('height') ? v.getAttribute('width') / v.getAttribute('height') : 0;
+  const real = v.videoWidth / v.videoHeight;
+  if (shown && Math.abs(shown - real) < 0.02) return;
+  v.style.aspectRatio = `${v.videoWidth} / ${v.videoHeight}`;
+  v.style.width = `min(100%, ${Math.round(520 * real)}px)`;
+  v.style.height = 'auto';
+}, true);
+
 // The chat title bar sticks right under the top bar, whatever height the top bar has.
 const topBar = document.querySelector('header');
 const keepHeight = () => document.documentElement.style.setProperty('--header-height', topBar.offsetHeight + 'px');
