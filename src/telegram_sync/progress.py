@@ -30,6 +30,8 @@ class Progress:
     def update(self, done: int = 1, **counters: int) -> None:
         self.done += done
         self.counters.update(counters)
+        if self.total and self.done >= self.total:
+            return  # finish() prints the final line; no "100% ... 0:00 left" right before it
         if self.clock() - self.last_report >= self.every_seconds:
             self.report()
 
