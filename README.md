@@ -28,7 +28,7 @@ Your Telegram session is locked under **Windows Hello**: each run asks for your 
 - Windows 11 with **Windows Hello** set up (fingerprint, face or PIN) and a TPM.
 - **Python 3.12** (python.org build, with tkinter).
 - **Visual Studio 2022** with the C++ workload (MSVC, CMake, Ninja) and a **Windows SDK** (10.0.22621 or later).
-- Telegram API keys (`api_id`, `api_hash`) from https://my.telegram.org, "API development tools".
+- Telegram API keys (`api_id`, `api_hash`): see [Telegram API keys](#telegram-api-keys) below.
 
 No Python packages are needed. Third-party code (TDLib, OpenSSL, zlib, gperf and the build tools vcpkg fetches) is
 pinned and analysed in [.claude/ALLOWLIST.md](.claude/ALLOWLIST.md).
@@ -57,6 +57,47 @@ scripts\build-hello-key.cmd    # -> build\bin\hello_key.dll (Windows Hello, C++/
 
 Check Windows Hello works with the build: `cd src` then `python -m tg_sync.hello_key selftest` (two
 fingerprint prompts; it must print `deterministic: True`), and `python -m tg_sync.hello_key delete` afterwards.
+
+## Telegram API keys
+
+Every program that talks to Telegram as a user account (not a bot) identifies itself with two values:
+
+- **`api_id`**: a number, such as `1234567`;
+- **`api_hash`**: 32 hexadecimal characters.
+
+They name the *application*, not you. Telegram issues them once per developer account, and tg-sync needs your own
+pair: it is not shipped with one.
+
+### How to get them
+
+1. Open https://my.telegram.org and sign in with your phone number (Telegram sends the code to your Telegram app,
+   not by SMS).
+2. Choose **API development tools**.
+3. Fill in the form once: an app title (say "My archive"), a short name (5-32 letters or digits), any URL or none,
+   platform **Desktop**, a sentence of description. Submit.
+4. The page shows **App api_id** and **App api_hash**. Copy them into the window `python -m tg_sync login` opens.
+
+The form can be filled once per account; afterwards the same page shows the same pair again.
+
+### How they differ from logging in
+
+| | API keys (`api_id`, `api_hash`) | Your login (the session) |
+| --- | --- | --- |
+| What it is | the application's name tag | proof that *you* are signed in |
+| Where it comes from | my.telegram.org, once | phone number, login code, two-step password |
+| What it lets someone do alone | nothing with your account: they still need your phone and code | **everything**: read and send messages as you, without any code |
+| Where tg-sync keeps it | Windows Credential Manager, sealed under your Windows Hello key | `tdlib-data/`, encrypted with a key only Windows Hello can rebuild |
+| To revoke it | delete the app on my.telegram.org | Telegram > Settings > Devices > end the "tg-sync" session |
+
+So the session is the real secret; the API keys are not a password.
+
+### Keep them private anyway
+
+**Never publish your API keys**: not in a repository, an issue, a screenshot, a log or a chat. They are not a login,
+but they are yours: Telegram's terms make you responsible for what is done with them, someone misusing a leaked pair
+(floods, spam) can get it banned, and every program you use it in then stops working. tg-sync never writes them to a
+file or a log; they live only in the vault ([Security model](#security-model)). If they leak, create a new app on
+my.telegram.org and run `python -m tg_sync keys` to replace them.
 
 ## First run
 
