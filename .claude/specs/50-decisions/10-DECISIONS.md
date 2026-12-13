@@ -2,6 +2,21 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D019 Deletions noticed by sync; forwarded originals checked; archive and Telegram links (2026-12-14)
+
+- **Deletion detection:** after a complete read of a date range (no `--skip`/`--limit`), archived messages in it
+  that Telegram no longer returns get a `deleted` event once; the copy stays. A partial read concludes nothing.
+- **Originals of forwards** (`origins.py`): a channel origin or a Saved Messages source names a message; sync asks
+  `getMessage` (exists / deleted on 404 / inaccessible on 400) and `getMessageLink`, again after 7 days.
+- **Viewer:** the forward line's name opens the original in the archive when archived, else in Telegram; a separate
+  "↗ Telegram" link when both exist; "🗑 original deleted (checked on …)". Messages of channels and supergroups get
+  "↗ Telegram" from ids alone (`t.me/c/<id>/<server id>`). A deleted message carries a spelled-out note:
+  "📦 Removed from Telegram by archive cleanup on …" (our `clean`) or "🗑 Deleted in Telegram, not by this archive.
+  Noticed on … while syncing" (anything else), each with "The archived copy is kept."
+*Why:* the user: "should be clickable if the message exists in the original chat"; "an icon marking that the
+message does not exist in Telegram anymore"; "two links: one inside our preview and another to Telegram"; "if
+deleted by the archive the mark should be different from deletion outside the sync, and more verbatim".
+
 ## D018 Link captures through Telegram; mirrors as configurable rules (2026-12-14)
 
 During sync, per message and only through Telegram (`links.py`): the Instant View of a preview that has one,

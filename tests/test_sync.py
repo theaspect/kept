@@ -46,6 +46,8 @@ class FakeTelegram:
         self.avatar_unique_id: str | None = "AVATAR1"
         self.user_calls: list[int] = []
         self.stale: set[int] = set()        # file ids from an earlier TDLib session
+        self.originals: set[tuple[int, int]] = set()  # (chat id, message id) of originals that still exist
+        self.message_checks = 0
         self.users = {CHAT: {"@type": "user", "id": CHAT, "first_name": "Me", "last_name": ""},
                       777: {"@type": "user", "id": 777, "first_name": "Ann", "last_name": "Lee",
                             "usernames": {"active_usernames": ["ann"]}, "phone_number": "+15550001",
@@ -90,6 +92,14 @@ class FakeTelegram:
             if request["user_id"] in self.users:
                 return self.users[request["user_id"]]
             raise TdError(400, "User not found")
+        if kind == "getMessage":
+            self.message_checks += 1
+            key = (request["chat_id"], request["message_id"])
+            if key in self.originals:
+                return {"@type": "message", "chat_id": key[0], "id": key[1]}
+            raise TdError(404, "Not Found")
+        if kind == "getMessageLink":
+            return {"@type": "messageLink", "link": f"https://t.me/c/1/{request['message_id'] >> 20}", "is_public": False}
         if kind == "getRemoteFile":
             return {"@type": "file", "id": 7000, "size": 3, "remote": {"id": request["remote_file_id"]}}
         if kind == "getMe":
@@ -188,6 +198,34 @@ class SyncTest(unittest.TestCase):
         asked = list(self.td.user_calls)
         self.run_sync()
         self.assertEqual([u for u in self.td.user_calls[len(asked):] if u != 999], [])  # known ones not asked again
+
+    def test_deleted_messages_are_noticed_on_a_complete_read_only(self):
+        self.run_sync()
+        self.td.messages = [m for m in self.td.messages if m["id"] != 4]
+        self.run_sync(limit=10)                                  # partial read: nothing concluded
+        self.assertEqual(self.db.execute("SELECT count(*) FROM message_events").fetchone()[0], 0)
+        result = self.run_sync()                                 # complete read: 4 is gone
+        self.assertEqual(result.deleted_noticed, 1)
+        self.assertEqual([tuple(r) for r in self.db.execute("SELECT message_id, event FROM message_events")],
+                         [(4, "deleted")])
+        self.run_sync()                                          # recorded once
+        self.assertEqual(self.db.execute("SELECT count(*) FROM message_events").fetchone()[0], 1)
+        self.assertIsNotNone(self.db.execute("SELECT 1 FROM messages WHERE message_id = 4").fetchone())  # kept
+
+    def test_forwarded_originals_are_checked_once_a_week(self):
+        alive, gone = message(7, 41, "alive"), message(8, 42, "gone")
+        alive["forward_info"] = {"origin": {"@type": "messageOriginChannel", "chat_id": -1009, "message_id": 5 << 20}}
+        gone["forward_info"] = {"origin": {"@type": "messageOriginChannel", "chat_id": -1009, "message_id": 6 << 20}}
+        self.td.messages = sorted(self.td.messages + [alive, gone], key=lambda m: m["id"], reverse=True)
+        self.td.originals = {(-1009, 5 << 20)}
+        self.run_sync()
+        rows = dict(self.db.execute("SELECT origin_message_id >> 20, status FROM forward_origins").fetchall())
+        self.assertEqual(rows, {5: "exists", 6: "deleted"})
+        self.assertEqual(self.db.execute("SELECT link FROM forward_origins WHERE status = 'exists'").fetchone()[0],
+                         "https://t.me/c/1/5")
+        checks = self.td.message_checks
+        self.run_sync()
+        self.assertEqual(self.td.message_checks, checks)          # not asked again within a week
 
     def test_chat_row_and_avatar_are_refreshed_only_when_changed(self):
         self.run_sync()

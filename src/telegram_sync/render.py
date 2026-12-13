@@ -287,9 +287,25 @@ def content(message: dict[str, Any], media_url: MediaUrl, iv_href: str | None = 
     return body + caption_html
 
 
+def telegram_link(href: str, title: str = "open in Telegram") -> str:
+    return (f'<a class="tg-link" href="{esc(href)}" target="_blank" rel="noopener noreferrer" '
+            f'title="{esc(title)}">↗ Telegram</a>')
+
+
+def channel_post_link(chat_id: int, message_id: int) -> str | None:
+    """t.me link of a message in a channel or supergroup, from ids alone (works for members of private ones).
+    TDLib message ids are the server's id shifted by 20 bits; supergroup chat ids are -100 followed by their id."""
+    if chat_id > -1000000000000:
+        return None
+    return f"https://t.me/c/{-chat_id - 1000000000000}/{message_id >> 20}"
+
+
 def forward_header(message: dict[str, Any], chat_title: Callable[[int], str | None],
                    user_name: Callable[[int], str | None] = lambda _: None,
-                   avatar: Callable[[str, int], str] = lambda kind, owner: "") -> str:
+                   avatar: Callable[[str, int], str] = lambda kind, owner: "",
+                   original: Callable[[dict[str, Any]], tuple[str, str, str]] = lambda m: ("", "", "")) -> str:
+    """'Forwarded from' line. `original` gives (archive link, Telegram link, note such as a deleted mark): the name
+    opens the archive's copy if there is one, else Telegram's; a separate "↗ Telegram" link when both exist."""
     info = message.get("forward_info")
     if not info:
         return ""
@@ -309,8 +325,17 @@ def forward_header(message: dict[str, Any], chat_title: Callable[[int], str | No
         picture = avatar("user", origin.get("sender_user_id"))
     else:
         name = "unknown"
-    return (f'<div class="forward">Forwarded from {picture}<b>{esc(name)}</b> · '
-            f'{esc(when(info.get("date", 0)))}</div>')
+    local, telegram, note = original(message)
+    label = f"<b>{esc(name)}</b> · {esc(when(info.get('date', 0)))}"
+    extra = ""
+    if local:
+        label = f'<a class="forward-link" href="{esc(local)}" title="open the original in the archive">{label}</a>'
+        if telegram:
+            extra = f" {telegram_link(telegram, 'open the original in Telegram')}"
+    elif telegram:
+        label = (f'<a class="forward-link" href="{esc(telegram)}" target="_blank" rel="noopener noreferrer" '
+                 f'title="open the original in Telegram">{label}</a>')
+    return f'<div class="forward">Forwarded from {picture}{label}{extra}{note}</div>'
 
 
 def raw_json(text: str) -> dict[str, Any]:

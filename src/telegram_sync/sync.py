@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import files, links, media, people, versions
+from . import files, links, media, origins, people, versions
 from .progress import Progress
 from .settings import Settings
 from .tdjson import TdClient, TdError
@@ -30,6 +30,7 @@ class SyncResult:
     messages: int = 0
     new_versions: int = 0
     unchanged: int = 0          # already archived with the same content: nothing written
+    deleted_noticed: int = 0    # archived messages Telegram no longer has (complete reads only)
     protected_skipped: int = 0
     files_stored: int = 0
     files_failed: int = 0
@@ -71,6 +72,8 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
     progress = Progress(label, total=limit)
     seen: set[int] = set()
     in_range = 0  # messages within the dates met so far, newest first (what skip and limit count)
+    present: set[int] = set()  # ids Telegram still returns within the dates (deletion detection)
+    complete = skip == 0 and limit is None  # only a full read of the range can tell what is gone
     while True:
         page = throttle.request(td, {"@type": "getChatHistory", "chat_id": chat_id, "from_message_id": from_id,
                                      "offset": 0, "limit": settings.throttle.history_batch_size,
@@ -88,10 +91,12 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
                 reached_start = True
                 break
             in_range += 1
+            present.add(message["id"])
             if in_range <= skip:
                 continue
             if limit is not None and in_range > skip + limit:
                 reached_start = True
+                complete = False
                 break
             if message.get("can_be_saved") is False:
                 result.protected_skipped += 1
@@ -115,13 +120,35 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
                                lambda f: store_small_photo(td, db, f, throttle, settings))
         if named:
             progress.update(0, **named)
+        checked = origins.check(td, db, recorded, throttle)  # do the forwarded originals still exist?
+        if checked:
+            progress.update(0, **checked)
         db.commit()
         log.debug("%s: page done, oldest id %s, date %s", label, batch[-1]["id"], batch[-1]["date"])
         if reached_start:
             break
         from_id = batch[-1]["id"]
         throttle.after_history_page()
+    if complete:
+        _detect_deletions(db, chat_id, label, since, until, present, result)
     progress.finish()
+
+
+def _detect_deletions(db: sqlite3.Connection, chat_id: int, label: str, since: int | None, until: int | None,
+                      present: set[int], result: "SyncResult") -> None:
+    """After a complete read of [since, until]: archived messages in it that Telegram no longer returns were
+    deleted. Recorded once as an event; the archived copy stays."""
+    query = ("SELECT message_id FROM messages m WHERE chat_id = ?" + (" AND date >= ?" if since is not None else "") +
+             (" AND date <= ?" if until is not None else "") +
+             " AND NOT EXISTS (SELECT 1 FROM message_events e WHERE e.chat_id = m.chat_id AND "
+             "e.message_id = m.message_id AND e.event IN ('deleted', 'deleted_by_cleanup'))")
+    args = [chat_id] + ([since] if since is not None else []) + ([until] if until is not None else [])
+    gone = [r[0] for r in db.execute(query, args) if r[0] not in present]
+    if gone:
+        versions.record_deletion(db, chat_id, gone, details={"noticed_by": "sync: missing from history"})
+        db.commit()
+        result.deleted_noticed += len(gone)
+        log.info("%s: %d archived messages are no longer in Telegram (kept in the archive)", label, len(gone))
 
 
 def download_file(td: TdClient, file_id: int, throttle: Throttle, settings: Settings) -> dict:

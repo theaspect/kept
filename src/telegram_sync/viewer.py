@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import archive, dates, files, media, people, render
+from . import archive, dates, files, media, origins, people, render
 from .render import esc
 
 PAGE_SIZE = 50
@@ -82,6 +82,27 @@ class Archive:
         return (f'<span class="avatar" style="{style};background:{AVATAR_COLOURS[accent % len(AVATAR_COLOURS)]}">'
                 f'{esc(initials)}</span>')
 
+    def original(self, message: dict[str, Any]) -> tuple[str, str, str]:
+        """(archive link, Telegram link, note) for the original of a forwarded message. The archive link when the
+        original is archived; Telegram's link when it still existed at the last check (unchecked: computed from the
+        ids for channels); a deleted mark when the last check found it gone."""
+        found = origins.origin_of(message)
+        if not found:
+            return "", "", ""
+        chat_id, message_id = found
+        archived = self.db.execute("SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?",
+                                   (chat_id, message_id)).fetchone()
+        local = f"/chat/{chat_id}?before={message_id + 1}#m{message_id}" if archived else ""
+        check = self.db.execute("SELECT status, link, checked_at FROM forward_origins WHERE origin_chat_id = ? AND "
+                                "origin_message_id = ? ORDER BY id DESC LIMIT 1", (chat_id, message_id)).fetchone()
+        if check and check["status"] == "deleted":
+            return local, "", (f' <span class="gone-icon" title="the original was deleted in Telegram (checked on '
+                               f'{esc(check["checked_at"][:10])})">🗑 original deleted</span>')
+        if check and check["status"] == "inaccessible":
+            return local, "", ""
+        telegram = (check["link"] if check else "") or render.channel_post_link(chat_id, message_id) or ""
+        return local, telegram, ""
+
     def origin_avatar(self, kind: str, owner_id: int) -> str:
         return self.user_avatar(owner_id) if kind == "user" else self.avatar(owner_id, 20)
 
@@ -125,12 +146,19 @@ class Archive:
             found.setdefault(row["message_id"], []).append(row)
         return found
 
-    def deleted(self, chat_id: int, message_ids: list[int]) -> set[int]:
+    def deleted(self, chat_id: int, message_ids: list[int]) -> dict[int, tuple[str, str]]:
+        """message id -> (event, when), for deleted messages among these. Our own cleanup wins over a deletion seen
+        from Telegram: it explains it."""
         if not message_ids:
-            return set()
+            return {}
         marks = ",".join("?" * len(message_ids))
-        return {r[0] for r in self.db.execute(f"SELECT DISTINCT message_id FROM message_events WHERE chat_id = ? "
-                                              f"AND message_id IN ({marks})", (chat_id, *message_ids))}
+        found: dict[int, tuple[str, str]] = {}
+        for message_id, event, at in self.db.execute(
+                f"SELECT message_id, event, min(at) FROM message_events WHERE chat_id = ? AND message_id IN ({marks}) "
+                f"AND event IN ('deleted', 'deleted_by_cleanup') GROUP BY message_id, event", (chat_id, *message_ids)):
+            if message_id not in found or event == "deleted_by_cleanup":
+                found[message_id] = (event, at)
+        return found
 
 
 CSS = """
@@ -160,7 +188,13 @@ h1.chat-title { display:flex; align-items:center; gap:10px; }
 .chats .meta, .muted { color:var(--muted); font-size:13px; }
 .msg { background:var(--bubble); border-radius:12px; padding:10px 12px; margin:10px 0;
        box-shadow:0 1px 1px rgba(0,0,0,.06); overflow-wrap:anywhere; }
-.msg.deleted { outline:2px dashed #d9534f; }
+.msg.deleted.elsewhere { border-left:3px solid #d9534f; } .msg.deleted.cleanup { border-left:3px solid #8a95a3; }
+.deletion { font-size:12px; margin:2px 0 6px; padding:3px 8px; border-radius:6px; }
+.deletion.elsewhere { color:#b03a36; background:rgba(217,83,79,.10); }
+.deletion.cleanup { color:var(--muted); background:var(--bg); }
+.gone-icon { color:#d9534f; font-size:12px; white-space:nowrap; }
+a.forward-link { color:inherit; text-decoration:none; } a.forward-link:hover { text-decoration:underline; }
+a.tg-link { font-size:12px; color:var(--muted); text-decoration:none; } a.tg-link:hover { color:var(--accent); }
 .msg-head { display:flex; gap:10px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-bottom:4px; }
 .msg-head a { color:var(--muted); }
 .badge { padding:0 6px; border-radius:6px; background:var(--line); }
@@ -356,7 +390,17 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row],
     return iv_by_url.get(own.get("url", "")), variants, "".join(notes)
 
 
-def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str], deleted: set[int],
+def deletion_note(event: str, at: str) -> str:
+    """The mark on a message that is no longer in Telegram, spelled out."""
+    day = esc(at[:10])
+    if event == "deleted_by_cleanup":
+        return (f'<div class="deletion cleanup">📦 Removed from Telegram by archive cleanup on {day}. '
+                f'The archived copy is kept.</div>')
+    return (f'<div class="deletion elsewhere">🗑 Deleted in Telegram, not by this archive. Noticed on {day} while '
+            f'syncing. The archived copy is kept.</div>')
+
+
+def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str], deleted: dict[int, tuple[str, str]],
                  caps: list[sqlite3.Row] | None = None, history: list[sqlite3.Row] | None = None) -> str:
     """One message. With `history` (all its versions), the body becomes version tabs, the newest selected."""
     message = render.raw_json(row["raw"])
@@ -375,16 +419,18 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     else:
         body = render.content(message, media_url, iv_href, variants)
     head = [f'<a href="/message/{row["chat_id"]}/{message_id}">{esc(render.when(message.get("date", 0)))}</a>']
+    if message_id not in deleted and (post := render.channel_post_link(row["chat_id"], message_id)):
+        head.append(render.telegram_link(post))
     if message.get("edit_date"):
         head.append(f'<span>edited {esc(render.when(message["edit_date"]))}</span>')
     if row["version_no"] > 1:
         head.append(f'<a class="badge" href="/message/{row["chat_id"]}/{message_id}">{row["version_no"]} versions</a>')
-    if message_id in deleted:
-        head.append('<span class="badge del">deleted in Telegram</span>')
-    classes = "msg deleted" if message_id in deleted else "msg"
+    gone = deleted.get(message_id)
+    classes = f"msg deleted {'cleanup' if gone[0] == 'deleted_by_cleanup' else 'elsewhere'}" if gone else "msg"
     day = render.when(message.get("date", 0))[:10]
     return (f'<div class="{classes}" id="m{message_id}" data-day="{day}"><div class="msg-head">{"".join(head)}</div>'
-            f'{render.forward_header(message, a.chat_title, a.user_name, a.origin_avatar)}{body}{notes}</div>')
+            f'{deletion_note(*gone) if gone else ""}'
+            f'{render.forward_header(message, a.chat_title, a.user_name, a.origin_avatar, a.original)}{body}{notes}</div>')
 
 
 def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row]) -> str:

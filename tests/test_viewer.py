@@ -64,6 +64,17 @@ class ViewerTest(unittest.TestCase):
                        "raw) VALUES (7, ?, ?, ?, ?, '2026-12-14T00:00:00+00:00', ?, ?)",
                        (message_id, url, kind, url, status, raw))
         cls.iv_id = db.execute("SELECT id FROM link_captures WHERE kind = 'instant_view'").fetchone()[0]
+        repost = message(8, "repost", 1767280000)
+        repost["forward_info"] = {"date": 1767200000, "origin": {"@type": "messageOriginChannel",
+                                                                "chat_id": -1009, "message_id": 5 << 20}}
+        versions.record(db, repost, "history")
+        lost = message(9, "lost repost", 1767290000)
+        lost["forward_info"] = {"date": 1767200000, "origin": {"@type": "messageOriginChannel",
+                                                              "chat_id": -1009, "message_id": 6 << 20}}
+        versions.record(db, lost, "history")
+        db.executemany("INSERT INTO forward_origins (chat_id, message_id, origin_chat_id, origin_message_id, status, "
+                       "link, checked_at) VALUES (7, ?, -1009, ?, ?, ?, '2026-12-14T00:00:00+00:00')",
+                       [(8, 5 << 20, "exists", "https://t.me/c/9/5"), (9, 6 << 20, "deleted", "")])
         versions.record_deletion(db, 7, [1])
         db.commit()
         db.close()
@@ -87,7 +98,7 @@ class ViewerTest(unittest.TestCase):
     def test_home_lists_the_chat_with_an_avatar(self):
         body = self.get("/")[2].decode()
         self.assertIn("Saved Messages", body)
-        self.assertIn("6 messages", body)
+        self.assertIn("8 messages", body)
         self.assertIn('class="avatar"', body)
         self.assertIn("🔖", body)  # Saved Messages without a photo
 
@@ -97,7 +108,7 @@ class ViewerTest(unittest.TestCase):
         self.assertIn('<div class="tab-panel active"><div class="text">final about dogs', body)  # shown
         self.assertIn('<div class="tab-panel"><div class="text">draft about dogs', body)        # in the v1 tab
         self.assertIn("2 versions", body)
-        self.assertIn("deleted in Telegram", body)
+        self.assertIn("Deleted in Telegram, not by this archive", body)
         self.assertIn(f'src="/media/{self.sha}"', body)
 
     def test_history_shows_every_version(self):
@@ -125,9 +136,9 @@ class ViewerTest(unittest.TestCase):
 
     def test_newest_page_links_to_older_by_cursor(self):
         body = self.get("/chat/7?limit=1")[2].decode()
-        self.assertIn("gone.example", body)
+        self.assertIn("lost repost", body)
         self.assertNotIn("a clip", body)
-        self.assertIn('data-href="/chat/7?limit=1&amp;before=6"', body)   # older page
+        self.assertIn('data-href="/chat/7?limit=1&amp;before=9"', body)   # older page
         self.assertIn('id="newer-sentinel" class="sentinel" data-href=""', body)  # already the newest
         self.assertIn('data-mode="newest"', body)
 
@@ -139,8 +150,8 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("after=2", body)  # newer page continues after message 2
 
     def test_skip_still_works(self):
-        self.assertIn("a clip", self.get("/chat/7?skip=3&limit=1")[2].decode())
-        self.assertIn("final about dogs", self.get("/chat/7?skip=4&limit=1")[2].decode())
+        self.assertIn("a clip", self.get("/chat/7?skip=5&limit=1")[2].decode())
+        self.assertIn("final about dogs", self.get("/chat/7?skip=6&limit=1")[2].decode())
 
     def test_date_rail_lists_days_oldest_first(self):
         body = self.get("/chat/7")[2].decode()
@@ -150,8 +161,8 @@ class ViewerTest(unittest.TestCase):
 
     def test_dates_are_optional_filters(self):
         self.assertIn("0 messages", self.get("/chat/7?from=2030-01-01")[2].decode())
-        self.assertIn("6 messages", self.get("/chat/7?to=2030-01-01")[2].decode())
-        self.assertIn("6 messages", self.get("/chat/7?from=not-a-date")[2].decode())  # ignored
+        self.assertIn("8 messages", self.get("/chat/7?to=2030-01-01")[2].decode())
+        self.assertIn("8 messages", self.get("/chat/7?from=not-a-date")[2].decode())  # ignored
         self.assertIn("0 results", self.get("/search?q=fin&from=2030-01-01")[2].decode())
 
     def test_captures_show_mirror_instant_view_link_and_unavailable_mark(self):
@@ -175,6 +186,31 @@ class ViewerTest(unittest.TestCase):
         body = self.get(f"/iv/{self.iv_id}")[2].decode()
         self.assertIn("<p>IV body &lt;x&gt;</p>", body)
         self.assertIn("back to the message", body)
+
+    def test_forward_links_to_the_original_or_marks_it_deleted(self):
+        body = self.get("/chat/7")[2].decode()
+        self.assertIn('class="forward-link" href="https://t.me/c/9/5" target="_blank"', body)
+        self.assertIn("🗑 original deleted", body)
+
+    def test_archived_original_gets_both_links(self):
+        from telegram_sync import render
+        html = render.forward_header({"forward_info": {"date": 1, "origin": {"@type": "messageOriginChannel",
+                                                                             "chat_id": -1009, "message_id": 5}}},
+                                     lambda _: "Chan", original=lambda m: ("/chat/-1009?before=6#m5", "https://t.me/c/9/0", ""))
+        self.assertIn('class="forward-link" href="/chat/-1009?before=6#m5"', html)
+        self.assertIn('class="tg-link" href="https://t.me/c/9/0"', html)
+
+    def test_channel_post_links(self):
+        from telegram_sync import render
+        self.assertEqual(render.channel_post_link(-1001234567890, 5 << 20), "https://t.me/c/1234567890/5")
+        self.assertIsNone(render.channel_post_link(42, 5 << 20))  # private chats and Saved Messages: no web link
+
+    def test_deletion_marks_differ_for_cleanup_and_elsewhere(self):
+        body = self.get("/chat/7")[2].decode()
+        self.assertIn("🗑 Deleted in Telegram, not by this archive.", body)          # message 1: seen deleted
+        from telegram_sync import viewer as v
+        self.assertIn("📦 Removed from Telegram by archive cleanup on 2026-12-14", v.deletion_note(
+            "deleted_by_cleanup", "2026-12-14T10:00:00+00:00"))
 
     def test_unknown_paths_are_404(self):
         with self.assertRaises(urllib.error.HTTPError) as caught:

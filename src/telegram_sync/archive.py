@@ -183,6 +183,20 @@ MIGRATIONS: list[str] = [
         updated_at  TEXT NOT NULL
     );
     """,
+    # 12: checks of forwarded messages' originals (append-only; the newest row per original is in force)
+    """
+    CREATE TABLE forward_origins (
+        id                  INTEGER PRIMARY KEY,
+        chat_id             INTEGER NOT NULL,       -- the archived (forwarded) message
+        message_id          INTEGER NOT NULL,
+        origin_chat_id      INTEGER NOT NULL,       -- the original
+        origin_message_id   INTEGER NOT NULL,
+        status              TEXT NOT NULL CHECK (status IN ('exists', 'deleted', 'inaccessible')),
+        link                TEXT NOT NULL DEFAULT '',  -- t.me link from getMessageLink, when it exists
+        checked_at          TEXT NOT NULL
+    );
+    CREATE INDEX forward_origins_by_origin ON forward_origins (origin_chat_id, origin_message_id, id);
+    """,
 ]
 
 
