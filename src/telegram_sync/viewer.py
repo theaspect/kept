@@ -244,6 +244,11 @@ a.tg-link { font-size:12px; color:var(--muted); text-decoration:none; } a.tg-lin
 .status-bar .syncing { color:#2e9e57; font-weight:600; }
 .status-bar.chat-status { background:none; padding:0; margin:0; font-size:12px; }
 .table-wrap { overflow-x:auto; }
+.status-bar a.status-link { color:inherit; text-decoration:none; } a.errors-link { color:#d9534f; margin-left:8px; }
+td.err { color:#b03a36; } td.url { overflow-wrap:anywhere; max-width:280px; }
+.log-problems { list-style:none; padding:0; font-size:13px; }
+.log-problems li { padding:4px 0; border-bottom:1px solid var(--line); }
+.logmsg { white-space:pre-wrap; overflow-wrap:anywhere; } .lvl-warning { color:#c28a00; } .lvl-error { color:#d9534f; }
 .media-meta { font-size:11px; color:var(--muted); margin:-2px 0 6px; font-variant-numeric:tabular-nums; } .orig-stats { font-size:12px; color:var(--muted); }
 .stats-table { border-collapse:collapse; font-size:13px; }
 .stats-table td, .stats-table th { border-bottom:1px solid var(--line); padding:3px 10px; text-align:left; }
@@ -720,14 +725,18 @@ def status_line(t: dict[str, Any]) -> str:
         parts.append(f'{t["pending"]} pending ({t["pending_mb"]:.1f} MB)')
     if t["failed"]:
         parts.append(f'{t["failed"]} failed')
+    if t["captures_error"]:
+        parts.append(f'{t["captures_error"]} link errors')
     return " · ".join(parts)
 
 
 def status_bar(a: Archive) -> str:
     t = status_data(a)["totals"]
     live = '<span class="syncing">● syncing now</span>' if t["syncing"] else ""
-    return (f'<a class="status-bar" href="/status" data-live="{int(t["syncing"])}"><span id="status-line">'
-            f'{esc(status_line(t))}</span> {live}</a>')
+    problems = t["failed"] + t["captures_error"]
+    errors = f' <a class="errors-link" href="/errors">⚠ {problems} errors</a>' if problems else ""
+    return (f'<div class="status-bar" data-live="{int(t["syncing"])}"><a href="/status" class="status-link">'
+            f'<span id="status-line">{esc(status_line(t))}</span></a> {live}{errors}</div>')
 
 
 def chat_status(a: Archive, chat_id: int) -> str:
@@ -738,6 +747,76 @@ def chat_status(a: Archive, chat_id: int) -> str:
     live = '<span class="syncing">● syncing now</span>' if c["syncing"] else '<span class="syncing"></span>'
     return (f'<div class="muted status-bar chat-status" data-chat="{chat_id}" data-live="{int(c["syncing"])}">'
             f'<span id="status-line">{esc(status_line(c))}</span> {live}</div>')
+
+
+LOG_TAIL = 200  # warnings and errors from the end of the log file shown on /errors
+
+
+def log_problems(limit: int = LOG_TAIL) -> list[tuple[str, str, str]]:
+    """(time, level, message) of the last `limit` WARNING/ERROR records in the log file (secrets are already masked
+    there); a traceback's lines join the record they belong to."""
+    from . import log as logfile
+    from collections import deque
+    import re as _re
+    path = logfile.LOG_FILE
+    if not path.exists():
+        return []
+    head = _re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\.\d{3} (\w+)\s+[\w.]+: (.*)$")
+    found: deque = deque(maxlen=limit)
+    current = None
+    with path.open(encoding="utf-8", errors="replace") as f:
+        for line in f:
+            m = head.match(line.rstrip("\n"))
+            if m:
+                current = [m.group(1), m.group(2), m.group(3)] if m.group(2) in ("WARNING", "ERROR", "CRITICAL") else None
+                if current:
+                    found.append(current)
+            elif current is not None:
+                current[2] += "\n" + line.rstrip("\n")
+    return [tuple(x) for x in reversed(found)]
+
+
+def errors_page(a: Archive) -> bytes:
+    failed = a.db.execute(
+        "SELECT chat_id, message_id, role, error, updated_at, size FROM message_files WHERE status = 'failed' "
+        "ORDER BY updated_at DESC").fetchall()
+    captures = a.db.execute(
+        "SELECT c.chat_id, c.message_id, c.kind, c.url, c.detail, c.captured_at FROM link_captures c "
+        "WHERE c.status = 'error' AND c.id = (SELECT max(id) FROM link_captures x WHERE x.url = c.url AND "
+        "x.kind = c.kind) ORDER BY c.captured_at DESC").fetchall()
+    msg_link = lambda chat_id, message_id: (f'<a href="/chat/{chat_id}?before={message_id + 1}#m{message_id}">'
+                                            f'{esc(a.chat_title(chat_id) or chat_id)} · {message_id >> 20}</a>')
+    parts = ['<a class="back" href="/">← All chats</a><h1>Errors</h1>',
+             '<p class="muted">Failed downloads and link captures are retried on the next sync.</p>']
+    parts.append(f"<h2>Failed downloads ({len(failed)})</h2>")
+    if failed:
+        rows = "".join(f'<tr><td>{esc(r["updated_at"][:19].replace("T", " "))}</td>'
+                       f'<td>{msg_link(r["chat_id"], r["message_id"])}</td><td>{esc(r["role"])}</td>'
+                       f'<td>{(r["size"] or 0) / 1e6:.1f} MB</td><td class="err">{esc(r["error"] or "")}</td></tr>'
+                       for r in failed)
+        parts.append(f'<div class="table-wrap"><table class="stats-table"><tr><th>when</th><th>message</th>'
+                     f'<th>file</th><th>size</th><th>error</th></tr>{rows}</table></div>')
+    else:
+        parts.append('<p class="muted">None.</p>')
+    parts.append(f"<h2>Link capture errors ({len(captures)})</h2>")
+    if captures:
+        rows = "".join(f'<tr><td>{esc(r["captured_at"][:19].replace("T", " "))}</td>'
+                       f'<td>{msg_link(r["chat_id"], r["message_id"])}</td><td>{esc(r["kind"])}</td>'
+                       f'<td class="url">{esc(r["url"])}</td><td class="err">{esc(r["detail"])}</td></tr>'
+                       for r in captures)
+        parts.append(f'<div class="table-wrap"><table class="stats-table"><tr><th>when</th><th>message</th>'
+                     f'<th>kind</th><th>url</th><th>error</th></tr>{rows}</table></div>')
+    else:
+        parts.append('<p class="muted">None.</p>')
+    problems = log_problems()
+    parts.append(f"<h2>Recent warnings and errors in the log ({len(problems)})</h2>")
+    if problems:
+        items = "".join(f'<li><span class="muted">{esc(when)}</span> <b class="lvl-{esc(level.lower())}">'
+                        f'{esc(level)}</b> <span class="logmsg">{esc(text)}</span></li>' for when, level, text in problems)
+        parts.append(f'<ul class="log-problems">{items}</ul>')
+    else:
+        parts.append('<p class="muted">None.</p>')
+    return page("Errors", "".join(parts))
 
 
 def status_page(a: Archive) -> bytes:
@@ -756,6 +835,7 @@ def status_page(a: Archive) -> bytes:
             f'<div class="status-bar" data-live="{int(t["syncing"])}"><span id="status-line">{esc(status_line(t))}'
             f'</span> <span class="syncing">{live}</span></div>'
             f'<div class="table-wrap"><table class="stats-table" id="status-table">{head}{rows}</table></div>'
+            f'<p><a href="/errors">All errors →</a></p>'
             f'<p class="muted">Pending sizes are what Telegram declares; "none" are links Telegram has no preview for. '
             f'Updates every 2 seconds while a sync is running.</p>')
     return page("Status", body)
@@ -1015,6 +1095,8 @@ class Handler(BaseHTTPRequestHandler):
             for key in ("from", "to"):  # a malformed date is simply ignored
                 if not dates.valid(params.get(key)):
                     params.pop(key)
+            if url.path == "/errors":
+                return self.send_page(errors_page(a))
             if url.path == "/status":
                 return self.send_page(status_page(a))
             if url.path == "/status.json":

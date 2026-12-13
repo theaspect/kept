@@ -251,7 +251,7 @@ class ViewerTest(unittest.TestCase):
     def test_status_bar_page_and_json(self):
         import json as _json
         home = self.get("/")[2].decode()
-        self.assertIn('class="status-bar" href="/status"', home)
+        self.assertIn('href="/status" class="status-link"', home)
         self.assertIn("9 messages · 0 images · 1 video", home)
         status = self.get("/status")[2].decode()
         self.assertIn("Archive status", status)
@@ -266,6 +266,51 @@ class ViewerTest(unittest.TestCase):
         body = self.get("/chat/7")[2].decode()
         self.assertIn('class="muted status-bar chat-status" data-chat="7"', body)
         self.assertIn("9 messages · 0 images · 1 video", body)
+
+    def test_errors_page_lists_failed_downloads_and_capture_errors(self):
+        import sqlite3
+        from telegram_sync import archive as _archive
+        db = sqlite3.connect(_archive.path())
+        db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
+                   "error, updated_at) VALUES (7, 2, 'BROKEN', 'photo', 2000000, 'image/jpeg', 1, 'failed', "
+                   "'TDLib error 400: FILE_REFERENCE_EXPIRED', '2026-12-14T01:00:00+00:00')")
+        db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, detail) "
+                   "VALUES (7, 6, 'https://flaky.example/', 'link_preview', 'https://flaky.example/', "
+                   "'2026-12-14T02:00:00+00:00', 'error', '500 Internal')")
+        db.commit()
+        db.close()
+        try:
+            body = self.get("/errors")[2].decode()
+            self.assertIn("Failed downloads (1)", body)
+            self.assertIn("FILE_REFERENCE_EXPIRED", body)
+            self.assertIn("Link capture errors (1)", body)
+            self.assertIn("500 Internal", body)
+            self.assertIn('class="errors-link" href="/errors">⚠ 2 errors', self.get("/")[2].decode())
+        finally:
+            db = sqlite3.connect(_archive.path())
+            db.execute("DELETE FROM message_files WHERE unique_id = 'BROKEN'")
+            db.execute("DELETE FROM link_captures WHERE url = 'https://flaky.example/'")
+            db.commit()
+            db.close()
+
+    def test_log_problems_join_tracebacks(self):
+        import tempfile
+        from telegram_sync import log as logfile, viewer as v
+        saved = logfile.LOG_FILE
+        with tempfile.TemporaryDirectory() as tmp:
+            logfile.LOG_FILE = Path(tmp) / "t.log"
+            logfile.LOG_FILE.write_text("\n".join([
+                "2026-12-14 01:00:00.000 INFO    telegram_sync: fine",
+                "2026-12-14 01:00:01.000 WARNING telegram_sync.sync: file photo failed",
+                "2026-12-14 01:00:02.000 ERROR   telegram_sync: command failed",
+                "Traceback (most recent call last):",
+                "  boom"]) + "\n", encoding="utf-8")
+            try:
+                problems = v.log_problems()
+            finally:
+                logfile.LOG_FILE = saved
+        self.assertEqual([p[1] for p in problems], ["ERROR", "WARNING"])   # newest first, INFO left out
+        self.assertIn("Traceback", problems[0][2])
 
     def test_pages_link_back_to_all_chats(self):
         for path in ("/chat/7", "/message/7/2", f"/iv/{self.iv_id}"):
