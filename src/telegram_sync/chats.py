@@ -1,0 +1,116 @@
+"""Listing and naming chats: `chats` prints them; `resolve` turns `saved`, an id, `@username` or a title into an id.
+
+The list is cached in output/chats.json, so listing needs no session (and no fingerprint) until `--refresh`.
+"""
+
+import json
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from . import config
+from .tdjson import TdClient, TdError
+
+MAIN = {"@type": "chatListMain"}
+ARCHIVE = {"@type": "chatListArchive"}
+
+
+@dataclass
+class ChatInfo:
+    id: int
+    kind: str
+    title: str
+    lists: list[str] = field(default_factory=list)  # "main", "archive", folder names
+
+
+def _load_list(td: TdClient, chat_list: dict[str, Any], limit: int = 1000) -> list[int]:
+    """Make TDLib load the whole list (it answers 404 once everything is loaded), then return its chat ids."""
+    while True:
+        try:
+            td.request({"@type": "loadChats", "chat_list": chat_list, "limit": 100})
+        except TdError as e:
+            if e.code == 404:
+                break
+            raise
+    return td.request({"@type": "getChats", "chat_list": chat_list, "limit": limit})["chat_ids"]
+
+
+def _kind(chat: dict[str, Any], my_id: int) -> str:
+    chat_type = chat["type"]
+    match chat_type["@type"]:
+        case "chatTypePrivate":
+            return "saved" if chat_type["user_id"] == my_id else "private"
+        case "chatTypeBasicGroup":
+            return "group"
+        case "chatTypeSupergroup":
+            return "channel" if chat_type["is_channel"] else "supergroup"
+        case "chatTypeSecret":
+            return "secret"
+    return chat_type["@type"]
+
+
+def folders(td: TdClient) -> list[tuple[int, str]]:
+    """The user's Telegram chat folders as (id, name)."""
+    update = td.wait_for("updateChatFolders")
+    if not update:
+        return []
+    return [(f["id"], f["name"]["text"]["text"]) for f in update["chat_folders"]]
+
+
+def list_chats(td: TdClient) -> list[ChatInfo]:
+    my_id = td.request({"@type": "getMe"})["id"]
+    infos: dict[int, ChatInfo] = {}
+
+    def add(chat_ids: list[int], list_name: str) -> None:
+        for chat_id in chat_ids:
+            if chat_id not in infos:
+                chat = td.request({"@type": "getChat", "chat_id": chat_id})
+                title = "Saved Messages" if _kind(chat, my_id) == "saved" else chat["title"]
+                infos[chat_id] = ChatInfo(chat_id, _kind(chat, my_id), title)
+            infos[chat_id].lists.append(list_name)
+
+    add(_load_list(td, MAIN), "main")
+    add(_load_list(td, ARCHIVE), "archive")
+    for folder_id, name in folders(td):
+        add(_load_list(td, {"@type": "chatListFolder", "chat_folder_id": folder_id}), name)
+    if my_id not in infos:  # Saved Messages may be hidden from the lists
+        add([td.request({"@type": "createPrivateChat", "user_id": my_id, "force": False})["id"]], "main")
+    return sorted(infos.values(), key=lambda c: (c.kind != "saved", c.title.lower()))
+
+
+def cache_path() -> Path:
+    return config.OUTPUT_DIR / "chats.json"
+
+
+def save_cache(rows: list[ChatInfo]) -> None:
+    config.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    payload = {"fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+               "chats": [asdict(c) for c in rows]}
+    cache_path().write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def load_cache() -> tuple[list[ChatInfo], str] | None:
+    """(chats, fetched_at in UTC ISO format), or None if there is no cache yet."""
+    if not cache_path().exists():
+        return None
+    payload = json.loads(cache_path().read_text(encoding="utf-8"))
+    return [ChatInfo(**c) for c in payload["chats"]], payload["fetched_at"]
+
+
+def resolve(td: TdClient, spec: str) -> int:
+    """`saved`, a numeric chat id, `@username`, or a unique part of a title."""
+    if spec.lower() == "saved":
+        my_id = td.request({"@type": "getMe"})["id"]
+        return td.request({"@type": "createPrivateChat", "user_id": my_id, "force": False})["id"]
+    if spec.lstrip("-").isdigit():
+        return td.request({"@type": "getChat", "chat_id": int(spec)})["id"]
+    if spec.startswith("@"):
+        return td.request({"@type": "searchPublicChat", "username": spec[1:]})["id"]
+    cached = load_cache()
+    rows = cached[0] if cached else list_chats(td)
+    matches = [c for c in rows if spec.lower() in c.title.lower()]
+    if len(matches) != 1:
+        found = ", ".join(f"{c.title} ({c.id})" for c in matches[:10]) or "none"
+        raise ValueError(f"'{spec}' must match exactly one chat title; matches: {found}")
+    return matches[0].id

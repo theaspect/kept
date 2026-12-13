@@ -8,6 +8,8 @@
                      the archive is not touched
     keys             replace the stored API keys (window; one fingerprint)
     whoami           open the session (fingerprint) and print the account's name
+    chats [TEXT]     list your chats (id, kind, title, lists and folders); TEXT filters by title or folder.
+                     Reads the local cache (output/chats.json, no fingerprint); --refresh asks Telegram again
 """
 
 import sys
@@ -52,12 +54,35 @@ def _whoami() -> int:
     return 0
 
 
+def _chats(argv: list[str]) -> int:
+    from . import chats
+    refresh = "--refresh" in argv
+    text = " ".join(a for a in argv if a != "--refresh").lower()
+    cached = None if refresh else chats.load_cache()
+    if cached:
+        rows, fetched_at = cached
+        print(f"(cached {fetched_at} UTC; --refresh to update from Telegram)")
+    else:
+        td = session.open_session(interactive=False)
+        try:
+            rows = chats.list_chats(td)
+        finally:
+            session.close(td)
+        chats.save_cache(rows)
+    rows = [c for c in rows if not text or text in c.title.lower() or any(text in l.lower() for l in c.lists)]
+    print(f"{'id':>16}  {'kind':<10}  {'lists / folders':<28}  title")
+    for c in rows:
+        print(f"{c.id:>16}  {c.kind:<10}  {', '.join(c.lists)[:28]:<28}  {c.title}")
+    print(f"{len(rows)} chats")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     test = "--test" in argv
     argv = [a for a in argv if a != "--test"]
     config.use_environment(production=not test)
     command = argv[1] if len(argv) > 1 else ""
-    if command in ("login", "whoami"):
+    if command in ("login", "whoami", "chats"):
         print(f"[{config.environment_name()}]")
     try:
         if command == "login":
@@ -66,6 +91,8 @@ def main(argv: list[str]) -> int:
             return _keys()
         if command == "whoami":
             return _whoami()
+        if command == "chats":
+            return _chats(argv[2:])
     except keystore.KeyLost as e:
         print(f"Cannot unlock: {e}.\n"
               f"Run `python -m telegram_sync login --reset` to log in again; the archive is not touched.")

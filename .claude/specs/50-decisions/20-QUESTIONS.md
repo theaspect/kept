@@ -4,6 +4,9 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q15 | 2026-12-14 | Standing chat selection: policies set by command in the overlay, a Telegram folder (e.g. "Archive") as the selection, or both? | open | REQUIREMENTS §Choosing chats |
+| — | 2026-12-14 | "How to choose which channel to sync?"; "for chats have a cache locally so I won't need to recheck again" | `chats` command with a local cache; `--chat` per run | REQUIREMENTS §Choosing chats |
+| — | 2026-12-14 | "Make it login to prod by default" | Production default, `--test` for test servers | D012 |
 | — | 2026-12-14 | Answers: Q12 "I will only archive my chats, so only my messages"; Q13 "postpone, my chats are unprotected"; blocks "I will definitely have interlinked messages, but for now let's see"; Q14 "eyes are good, but before deletion double check"; "it must be possible to put the same mark manually"; did not follow the "public reaction" point | `clean` deletes only the user's own messages; 👀 tag; re-check against Telegram right before deleting; a manual 👀 counts like ours | REQUIREMENTS §Per-chat policy, §Review by date range |
 | Q14 | 2026-12-14 | Review tag: which emoji ("❓" is not a Telegram reaction; 🤔 or 👀 are), and in chats other than Saved Messages, where reactions are public, mark only in the viewer? | 👀; the second half re-explained (a reaction in a chat with others is seen by them and may notify them) | REQUIREMENTS §Review by date range |
 | — | 2026-12-14 | "Date range for sync; mark synced messages with an icon like in favourites; export the first month, highlight with ?, I review and compare, then you remove" | Range → tag → review (untag = keep) → clean tagged and verified | REQUIREMENTS §Review by date range |

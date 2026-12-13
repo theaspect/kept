@@ -57,6 +57,16 @@ document (its messages, preview, Instant View and page text), the unit to summar
 embedding model, local (a new dependency) or an API (sends the archive's text out of the machine), and the vector
 store (sqlite-vec, a new dependency, or brute force over SQLite rows).
 
+## Choosing chats (2026-12-14)
+
+- **`chats [TEXT]`** lists every chat: id, kind (saved, private, group, supergroup, channel, secret), the lists and
+  Telegram folders it is in, title. **Cached** in `output/chats.json`, so listing needs no session and no
+  fingerprint; `--refresh` asks Telegram again (the user: "have a cache locally so I won't need to recheck").
+- **Per run:** `sync --chat <saved | id | @username | unique part of a title>`.
+- **Standing selection** (proposed, Q15): a policy per chat in the overlay, `ignore` (default), `archive` or
+  `clean`; `sync` without `--chat` covers every selected chat. Optionally, a Telegram chat folder (say "Archive")
+  marks chats as selected, so the choice can be made in the Telegram app on any device.
+
 ## Per-chat policy: archive, or archive then clean up
 
 "Ideally I want to export everything possible and then remove from Telegram. For some chats I want to clean up, for

@@ -57,12 +57,18 @@ def configure_logging(path: str, verbosity: int = 1) -> None:
              "log_stream": {"@type": "logStreamFile", "path": path, "max_file_size": 10 << 20, "redirect_stderr": False}})
 
 
+# Updates whose latest value is kept whichever loop happened to receive them (e.g. the chat folders, sent once at
+# start while the session is still logging in).
+REMEMBERED_UPDATES = {"updateChatFolders"}
+
+
 class TdClient:
     def __init__(self) -> None:
         self._dll = _load()
         self.client_id = self._dll.td_create_client_id()
         self._next_extra = 0
         self._backlog: deque[dict[str, Any]] = deque()
+        self.latest: dict[str, dict[str, Any]] = {}
 
     def send(self, request: dict[str, Any]) -> str:
         self._next_extra += 1
@@ -78,8 +84,21 @@ class TdClient:
             if not raw:
                 return None
             event = json.loads(raw)
-            if event.get("@client_id", self.client_id) == self.client_id:
-                return event
+            if event.get("@client_id", self.client_id) != self.client_id:
+                continue
+            if event.get("@type") in REMEMBERED_UPDATES:
+                self.latest[event["@type"]] = event
+            return event
+
+    def wait_for(self, update_type: str, timeout: float = 3.0) -> dict[str, Any] | None:
+        """The latest remembered update of this type, waiting up to `timeout` seconds if none came yet."""
+        waited = 0.0
+        while update_type not in self.latest and waited < timeout:
+            event = self._receive_raw(0.5)
+            waited += 0.5
+            if event is not None:
+                self._backlog.append(event)
+        return self.latest.get(update_type)
 
     def receive(self, timeout: float = 1.0) -> dict[str, Any] | None:
         """Next update (queued ones first), or None after `timeout` seconds."""
