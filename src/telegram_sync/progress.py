@@ -52,7 +52,7 @@ class Progress:
         return " | ".join(parts)
 
     def report(self) -> None:
-        self.logger.info(self.line())
+        self.logger.info(self.line(), extra={"live": True})  # rewritten in place on a terminal
         self.last_report = self.clock()
 
     def finish(self) -> None:

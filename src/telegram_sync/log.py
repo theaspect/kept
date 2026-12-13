@@ -35,13 +35,42 @@ def setup(level: str = "DEBUG", console_level: str = "INFO") -> None:
     file_handler.setFormatter(logging.Formatter("%(asctime)s.%(msecs)03d %(levelname)-7s %(name)s: %(message)s",
                                                 "%Y-%m-%d %H:%M:%S"))
     file_handler.setLevel(_level(level))
-    console = logging.StreamHandler()  # stderr: keeps stdout for command output
+    console = _ConsoleHandler()  # stderr: keeps stdout for command output
     console.setFormatter(_ConsoleFormatter())
     console.setLevel(_level(console_level))
     logger.addHandler(file_handler)
     logger.addHandler(console)
     logger.setLevel(min(_level(level), _level(console_level)))
     logger.propagate = False
+
+
+class _ConsoleHandler(logging.StreamHandler):
+    """Records logged with extra={"live": True} (progress updates) rewrite one line in place when stderr is a
+    terminal; any other record first ends that line, so nothing is overwritten. Not a terminal (redirected to a
+    file): every record is its own line, as usual."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._live = False
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            live = getattr(record, "live", False) and self.stream.isatty()
+            if not live:
+                if self._live:
+                    self.stream.write("\n")
+                    self._live = False
+                super().emit(record)
+                return
+            import shutil
+            width = max(shutil.get_terminal_size((100, 20)).columns - 1, 20)
+            text = self.format(record)
+            text = text if len(text) <= width else text[:width - 1] + "…"
+            self.stream.write("\r" + text.ljust(width))  # pad: no leftovers from a longer previous line
+            self.flush()
+            self._live = True
+        except Exception:
+            self.handleError(record)
 
 
 class _ConsoleFormatter(logging.Formatter):

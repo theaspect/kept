@@ -23,6 +23,45 @@ class RedactTest(unittest.TestCase):
         self.assertEqual(request["api_hash"], "ab" * 16, "the original must not change")
 
 
+class LiveLineTest(unittest.TestCase):
+    def emit(self, handler, message, live=False):
+        import logging
+        record = logging.LogRecord("telegram_sync.progress", logging.INFO, __file__, 1, message, None, None)
+        if live:
+            record.live = True
+        handler.emit(record)
+
+    def make(self, tty: bool):
+        import io
+        from telegram_sync import log
+
+        class Stream(io.StringIO):
+            def isatty(self):
+                return tty
+
+        handler = log._ConsoleHandler()
+        handler.setStream(Stream())
+        handler.setFormatter(log._ConsoleFormatter())
+        return handler
+
+    def test_terminal_rewrites_progress_in_place(self):
+        handler = self.make(tty=True)
+        self.emit(handler, "10 messages", live=True)
+        self.emit(handler, "20 messages", live=True)
+        self.emit(handler, "done: 20 messages")
+        out = handler.stream.getvalue()
+        self.assertEqual(out.count("\n"), 2)              # the live line ended once, then the final line
+        self.assertIn("\r", out)
+        self.assertTrue(out.rstrip("\n").endswith("done: 20 messages"))
+
+    def test_redirected_output_keeps_every_line(self):
+        handler = self.make(tty=False)
+        self.emit(handler, "10 messages", live=True)
+        self.emit(handler, "20 messages", live=True)
+        self.assertEqual(handler.stream.getvalue().count("\n"), 2)
+        self.assertNotIn("\r", handler.stream.getvalue())
+
+
 class SetupTest(unittest.TestCase):
     def test_setup_adds_real_handlers_despite_the_package_null_handler(self):
         import logging

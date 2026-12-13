@@ -197,7 +197,7 @@ def download_file(td: TdClient, file_id: int, throttle: Throttle, settings: Sett
             left = (size - offset) / rate if rate else 0
             minutes, seconds = divmod(int(left), 60)
             log.info("%s · %s / %s MB (%d%%) · %.1f MB/s · about %d:%02d left", what or "downloading", _mb(offset),
-                     _mb(size), 100 * offset / size, rate / 1e6, minutes, seconds)
+                     _mb(size), 100 * offset / size, rate / 1e6, minutes, seconds, extra={"live": True})
 
 
 class WrongFile(Exception):

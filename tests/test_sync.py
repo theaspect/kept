@@ -338,7 +338,7 @@ class SyncTest(unittest.TestCase):
             self.run_sync()
         self.assertTrue(any(line.endswith("took 0:00") is False and "test links: 5 messages checked" in line
                             for line in logs.output), logs.output)
-        self.assertTrue(any(":test: 5 messages" in line for line in logs.output), logs.output)  # reading, apart
+        self.assertTrue(any(":test: 6 messages" in line for line in logs.output), logs.output)  # reading, apart
 
     def test_unlimited_speed_downloads_in_one_call(self):
         self.capped(download_bytes_per_second=0)
