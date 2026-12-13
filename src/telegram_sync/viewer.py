@@ -247,7 +247,11 @@ a.tg-link { font-size:12px; color:var(--muted); text-decoration:none; } a.tg-lin
 .status-bar.chat-status { background:none; padding:0; margin:0; font-size:12px; }
 .table-wrap { overflow-x:auto; }
 .status-bar a.status-link { color:inherit; text-decoration:none; } a.errors-link { color:#d9534f; margin-left:8px; }
-td.err { color:#b03a36; } td.url { overflow-wrap:anywhere; max-width:280px; }
+td.err { color:#b03a36; } td.was { color:var(--muted); text-decoration:line-through; }
+h2.ok { color:#2e9e57; }
+.toggle { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; margin-bottom:8px; }
+.toggle a { padding:4px 14px; font-size:13px; text-decoration:none; color:var(--muted); background:var(--card); }
+.toggle a.on { background:var(--accent); color:#fff; } td.url { overflow-wrap:anywhere; max-width:280px; }
 .log-problems { list-style:none; padding:0; font-size:13px; }
 td .snippet { font-size:12px; color:var(--text); max-width:260px; overflow-wrap:anywhere; }
 .msg:target { outline:2px solid var(--accent); outline-offset:2px; animation:arrived 2s ease-out; }
@@ -783,7 +787,8 @@ def log_problems(limit: int = LOG_TAIL) -> list[tuple[str, str, str]]:
     return [tuple(x) for x in reversed(found)]
 
 
-def errors_page(a: Archive) -> bytes:
+def errors_page(a: Archive, show_all: bool = False) -> bytes:
+    """Unrecovered errors by default; with show_all, also what failed earlier and has since recovered."""
     failed = a.db.execute(
         "SELECT chat_id, message_id, role, error, updated_at, size FROM message_files WHERE status = 'failed' "
         "ORDER BY updated_at DESC").fetchall()
@@ -807,7 +812,9 @@ def errors_page(a: Archive) -> bytes:
                            "kind = 'mirror_preview' AND status = 'ok' ORDER BY id DESC LIMIT 1",
                            (chat_id, message_id)).fetchone()
         return row["detail"] if row and row["detail"] else ""
-    parts = ['<a class="back" href="/">← All chats</a><h1>Errors</h1>',
+    toggle = (f'<div class="toggle"><a href="/errors" class="{"" if show_all else "on"}">Unrecovered</a>'
+              f'<a href="/errors?show=all" class="{"on" if show_all else ""}">All</a></div>')
+    parts = ['<a class="back" href="/">← All chats</a><h1>Errors</h1>', toggle,
              '<p class="muted">Failed downloads and link captures are retried on the next sync.</p>']
     parts.append(f"<h2>Failed downloads ({len(failed)})</h2>")
     if failed:
@@ -829,6 +836,35 @@ def errors_page(a: Archive) -> bytes:
         parts.append(f'<div class="table-wrap"><table class="stats-table"><tr><th>when</th><th>message</th>'
                      f'<th>kind</th><th>url</th><th>error</th></tr>{rows}</table></div>')
     else:
+        parts.append('<p class="muted">None.</p>')
+    recovered = a.db.execute(
+        "SELECT chat_id, message_id, role, error, failed_at, recovered_at FROM download_recoveries "
+        "ORDER BY recovered_at DESC LIMIT 200").fetchall()
+    healed = a.db.execute(
+        "SELECT e.chat_id, e.message_id, e.kind, e.url, e.detail, e.captured_at AS failed_at, "
+        "min(o.captured_at) AS recovered_at FROM link_captures e JOIN link_captures o ON o.url = e.url AND "
+        "o.kind = e.kind AND o.status IN ('ok', 'unavailable') AND o.id > e.id WHERE e.status = 'error' "
+        "GROUP BY e.id ORDER BY recovered_at DESC LIMIT 200").fetchall()
+    if not show_all:
+        if recovered or healed:
+            parts.append(f'<p class="muted"><a href="/errors?show=all">✓ {len(recovered) + len(healed)} recovered '
+                         f'errors</a> are hidden.</p>')
+    else:
+        parts.append(f'<h2 class="ok">✓ Recovered ({len(recovered) + len(healed)})</h2>')
+    if show_all and (recovered or healed):
+        rows = "".join(
+            f'<tr><td>{esc(r["recovered_at"][:19].replace("T", " "))}</td><td>{msg_link(r["chat_id"], r["message_id"])}</td>'
+            f'<td>{esc(files.describe_role(r["role"], mirror_of(r["chat_id"], r["message_id"])))}</td>'
+            f'<td>{esc(r["failed_at"][:19].replace("T", " "))}</td><td class="was">{esc(r["error"])}</td></tr>'
+            for r in recovered)
+        rows += "".join(
+            f'<tr><td>{esc(r["recovered_at"][:19].replace("T", " "))}</td><td>{msg_link(r["chat_id"], r["message_id"])}</td>'
+            f'<td>{esc(r["kind"].replace("_", " "))}<div class="muted url">{esc(r["url"])}</div></td>'
+            f'<td>{esc(r["failed_at"][:19].replace("T", " "))}</td><td class="was">{esc(r["detail"])}</td></tr>'
+            for r in healed)
+        parts.append(f'<div class="table-wrap"><table class="stats-table"><tr><th>recovered</th><th>message</th>'
+                     f'<th>what</th><th>failed</th><th>the error was</th></tr>{rows}</table></div>')
+    elif show_all:
         parts.append('<p class="muted">None.</p>')
     problems = log_problems()
     parts.append(f"<h2>Recent warnings and errors in the log ({len(problems)})</h2>")
@@ -1118,7 +1154,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not dates.valid(params.get(key)):
                     params.pop(key)
             if url.path == "/errors":
-                return self.send_page(errors_page(a))
+                return self.send_page(errors_page(a, params.get("show") == "all"))
             if url.path == "/status":
                 return self.send_page(status_page(a))
             if url.path == "/status.json":

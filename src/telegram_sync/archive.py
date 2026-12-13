@@ -213,6 +213,19 @@ MIGRATIONS: list[str] = [
         probed_at   TEXT NOT NULL
     );
     """,
+    # 15: downloads that failed and later succeeded (append-only), for the errors page's "recovered" list
+    """
+    CREATE TABLE download_recoveries (
+        id              INTEGER PRIMARY KEY,
+        chat_id         INTEGER NOT NULL,
+        message_id      INTEGER NOT NULL,
+        unique_id       TEXT NOT NULL,
+        role            TEXT NOT NULL,
+        error           TEXT NOT NULL,      -- the last error before it worked
+        failed_at       TEXT NOT NULL,
+        recovered_at    TEXT NOT NULL
+    );
+    """,
 ]
 
 

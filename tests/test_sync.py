@@ -328,6 +328,15 @@ class SyncTest(unittest.TestCase):
         self.td.flaky = {7: 99, 7000: 99}
         self.assertEqual(self.run_sync().files_failed, 1)
 
+    def test_recovered_download_is_recorded(self):
+        self.td.fail_downloads = {7}
+        self.run_sync()
+        self.td.fail_downloads = set()
+        self.run_sync()
+        row = self.db.execute("SELECT unique_id, error FROM download_recoveries").fetchone()
+        self.assertEqual(row[0], "U7")
+        self.assertIn("Internal server error", row[1])
+
     def test_failed_download_is_retried_on_the_next_run(self):
         self.td.fail_downloads = {7}
         self.assertEqual(self.run_sync().files_failed, 1)

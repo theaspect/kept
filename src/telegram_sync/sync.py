@@ -288,7 +288,8 @@ def describe_file(db: sqlite3.Connection, chat_id: int, message_id: int, role: s
 
 def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, throttle: Throttle,
                      settings: Settings, result: SyncResult) -> None:
-    rows = db.execute("SELECT message_id, unique_id, role, size, mime, tdlib_file_id, remote_id FROM message_files "
+    rows = db.execute("SELECT message_id, unique_id, role, size, mime, tdlib_file_id, remote_id, status, error, "
+                      "updated_at FROM message_files "
                       "WHERE chat_id = ? AND status IN ('pending', 'failed') ORDER BY message_id DESC",
                       (chat_id,)).fetchall()
     if not rows:
@@ -329,6 +330,10 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
             if not local.get("is_downloading_completed") or not local.get("path"):
                 raise RuntimeError("download did not complete")
             stored = media.store(db, Path(local["path"]), settings.media, row["mime"])
+            if row["status"] == "failed":  # it had failed before: keep a record that it recovered
+                db.execute("INSERT INTO download_recoveries (chat_id, message_id, unique_id, role, error, failed_at, "
+                           "recovered_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                           (*key, row["role"], row["error"] or "", row["updated_at"], _now()))
             db.execute("UPDATE message_files SET status = 'stored', sha256 = ?, error = NULL, updated_at = ? "
                        "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (stored.sha256, _now(), *key))
             db.commit()

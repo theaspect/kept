@@ -291,10 +291,25 @@ class ViewerTest(unittest.TestCase):
             self.assertIn("Link capture errors (1)", body)
             self.assertIn("500 Internal", body)
             self.assertIn('class="errors-link" href="/errors">⚠ 2 errors', self.get("/")[2].decode())
+            db2 = sqlite3.connect(_archive.path())
+            db2.execute("INSERT INTO download_recoveries (chat_id, message_id, unique_id, role, error, failed_at, "
+                        "recovered_at) VALUES (7, 2, 'HEALED', 'photo', 'File download has failed or was canceled', "
+                        "'2026-12-13T20:37:43+00:00', '2026-12-14T03:00:00+00:00')")
+            db2.commit()
+            db2.close()
+            body = self.get("/errors")[2].decode()                       # default: unrecovered only
+            self.assertNotIn("✓ Recovered (1)", body)
+            self.assertIn("1 recovered errors</a> are hidden", body)
+            self.assertIn('<a href="/errors" class="on">Unrecovered</a>', body)
+            body = self.get("/errors?show=all")[2].decode()
+            self.assertIn("✓ Recovered (1)", body)
+            self.assertIn('class="was">File download has failed or was canceled', body)
+            self.assertIn('<a href="/errors?show=all" class="on">All</a>', body)
         finally:
             db = sqlite3.connect(_archive.path())
             db.execute("DELETE FROM message_files WHERE unique_id = 'BROKEN'")
             db.execute("DELETE FROM link_captures WHERE url = 'https://flaky.example/'")
+            db.execute("DELETE FROM download_recoveries")
             db.commit()
             db.close()
 
