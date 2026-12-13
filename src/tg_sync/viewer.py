@@ -688,6 +688,7 @@ if (list) {
     const url = new URL(sentinel.dataset.href || location.href, location.origin);
     url.searchParams.delete('before'); url.searchParams.delete('after'); url.searchParams.delete('skip');
     url.searchParams.set(key, id);
+    url.searchParams.set('fragment', '1');
     return url.pathname + url.search;
   };
   const trim = keptOlder => {
@@ -717,7 +718,9 @@ if (list) {
     if (!link || loading.has(sentinel) || paused) return;
     loading.add(sentinel);
     sentinel.textContent = older ? 'loading older messages…' : 'loading newer messages…';
-    const doc = new DOMParser().parseFromString(await (await fetch(link)).text(), 'text/html');
+    const url = new URL(link, location.origin);
+    url.searchParams.set('fragment', '1');  // only the messages: no sidebar counts, rail or status to compute
+    const doc = new DOMParser().parseFromString(await (await fetch(url.pathname + url.search)).text(), 'text/html');
     const items = [...doc.getElementById('messages').children];
     if (older) {
       const before = document.documentElement.scrollHeight;
@@ -906,6 +909,36 @@ if (list) {
       drag.tick = tick;
       const card = cardOn(tick);
       if (card) ours(() => card.scrollIntoView({block: 'start'}));
+      else showDay(tick);
+    };
+    // A day not loaded shows at once while dragging: a small page (DRAG_PAGE messages, fast to render) from that
+    // day replaces the list. A short pause skips days swept past; a request overtaken by the pointer is dropped
+    // (waiting for the release felt broken, 2026-12-14). Scrolling from there loads full pages again.
+    const DRAG_PAGE = 20;
+    let dayTimer = 0, dayRequest = null, wanted = null;
+    const showDay = (tick, wait = 60) => {
+      wanted = tick;
+      clearTimeout(dayTimer);
+      dayTimer = setTimeout(async () => {
+        if (dayRequest) dayRequest.abort();
+        dayRequest = new AbortController();
+        const url = new URL(tick.href, location.origin);
+        url.searchParams.set('limit', DRAG_PAGE);
+        url.searchParams.set('fragment', '1');
+        let doc;
+        try {
+          const response = await fetch(url.pathname + url.search, {signal: dayRequest.signal});
+          doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+        } catch (e) { return; }  // overtaken: a newer day is on its way
+        if (wanted !== tick || cardOn(tick)) return;
+        list.replaceChildren(...doc.getElementById('messages').children);
+        ['older-sentinel', 'newer-sentinel'].forEach(id => {  // scrolling on from here continues from this day
+          const mine = document.getElementById(id), theirs = doc.getElementById(id);
+          if (mine && theirs) { mine.dataset.href = theirs.dataset.href; mine.textContent = theirs.textContent; }
+        });
+        const first = cardOn(tick) || list.firstElementChild;
+        if (first) ours(() => first.scrollIntoView({block: 'start'}));
+      }, wait);
     };
     rail.addEventListener('pointerdown', e => {
       if (e.button !== 0 || e.target.closest('.rail-now')) return;
@@ -944,7 +977,7 @@ if (list) {
         if (clicked) location.href = clicked.href;
         return;
       }
-      if (tick && !cardOn(tick)) location.href = tick.href;  // not loaded: open that day
+      if (tick && !cardOn(tick)) showDay(tick, 0);  // not shown yet: right away, in place
     };
     rail.addEventListener('pointerup', endDrag);
     rail.addEventListener('pointercancel', () => {
@@ -1051,6 +1084,7 @@ if (list) {
       ['before', 'after', 'skip'].forEach(k => url.searchParams.delete(k));
       url.searchParams.set('first', Math.min(...span(list.firstElementChild)));
       url.searchParams.set('last', Math.max(...span(list.lastElementChild)));
+      url.searchParams.set('fragment', '1');
       const doc = new DOMParser().parseFromString(await (await fetch(url.pathname + url.search)).text(), 'text/html');
       list.replaceChildren(...doc.getElementById('messages').children);
       const kept = anchors.find(a => document.getElementById(a.id));
@@ -2001,6 +2035,11 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     bottom = (f'<div id="newer-sentinel" class="sentinel" data-href="{esc(newer_href)}">'
               f'{"scroll down for newer messages" if newer_href else "newest message"}</div>')
     mode = "after" if after is not None else ("jump" if before is not None or skip else "newest")
+    messages = (f'{top}<div id="messages" data-mode="{mode}">{lead}{cards(a, chat_id, rows, state, groups, spans, dups)}'
+                f'</div>{bottom}')
+    if params.get("fragment"):  # pages loaded by the script (scrolling, dragging the rail): no sidebar, rail, status
+        render.HASHTAG_LINK.reset(hashtag_link)
+        return page(title, messages)
     summary = f"{total} messages{' · ' + esc(date_words) if date_words else ''}"
     # No filter form: the date rail navigates; ?from=, ?to= and ?limit= still work in the URL.
     body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a><h1 class="chat-title">{a.avatar(chat_id, 36)}{a.kind_icon(chat_id)}{esc(title)}'
@@ -2008,8 +2047,7 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
             f'{chat_status(a, chat_id)}{coverage_line(a, chat_id)}{active_filter(a, chat_id, active, keep)}</div>'
             f'{tag_sidebar(a, chat_id, active, keep)}'
             f'{date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, "m.message_id")[0], tag_args)}'
-            f'{top}<div id="messages" data-mode="{mode}">{lead}{cards(a, chat_id, rows, state, groups, spans, dups)}'
-            f'</div>{bottom}')
+            f'{messages}')
     render.HASHTAG_LINK.reset(hashtag_link)
     query = (f"in:{smart.quote(title)} " + " ".join(search_term(a, k) for k in active)) if active else ""
     return page(title, body, query)

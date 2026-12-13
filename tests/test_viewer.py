@@ -1,6 +1,7 @@
 """The viewer over a temporary archive: every page answers, search finds, media streams with ranges."""
 
 import json
+import re
 import sys
 import tempfile
 import threading
@@ -154,6 +155,15 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("is not a date", results("fin before:soon"))
         self.assertIn("1 result", results("https://x.com/a"))             # a URL is a phrase, not a filter
         self.assertIn("Filters you can type", results(""))
+
+    def test_fragments_carry_only_the_messages(self):  # for scrolling and dragging the rail: fast to render
+        body = self.get("/chat/7?after=0&limit=2&fragment=1")[2].decode()
+        self.assertIn('id="messages"', body)
+        self.assertIn('id="newer-sentinel"', body)
+        self.assertNotIn('id="rail"', body)
+        self.assertNotIn('id="tags"', body)
+        self.assertNotIn('class="muted status-bar', body)
+        self.assertEqual(len(re.findall(r'class="msg[^"]*" id="m', body)), 2)
 
     def test_chat_page_can_return_an_id_range(self):  # for refreshing the loaded stretch after a block change
         body = self.get("/chat/7?first=3&last=5")[2].decode()
