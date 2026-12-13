@@ -118,7 +118,9 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual((status, body, headers["Content-Range"]), (206, bytes(range(10, 20)), "bytes 10-19/1024"))
 
     def test_forward_shows_the_cached_name(self):
-        self.assertIn("Forwarded from <b>Ann Lee (@ann)</b>", self.get("/chat/7")[2].decode())
+        body = self.get("/chat/7")[2].decode()
+        self.assertIn("<b>Ann Lee (@ann)</b>", body)
+        self.assertIn(">AL</span><b>Ann Lee", body)  # initials avatar before the name (no photo stored)
 
     def test_newest_page_links_to_older_by_cursor(self):
         body = self.get("/chat/7?limit=1")[2].decode()

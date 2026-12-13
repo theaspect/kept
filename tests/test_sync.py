@@ -49,7 +49,9 @@ class FakeTelegram:
         self.users = {CHAT: {"@type": "user", "id": CHAT, "first_name": "Me", "last_name": ""},
                       777: {"@type": "user", "id": 777, "first_name": "Ann", "last_name": "Lee",
                             "usernames": {"active_usernames": ["ann"]}, "phone_number": "+15550001",
-                            "status": {"@type": "userStatusOnline"}}}
+                            "status": {"@type": "userStatusOnline"},
+                            "profile_photo": {"small": {"@type": "file", "id": 950, "size": 3,
+                                                        "remote": {"unique_id": "ANN1", "id": "rann"}}}}}
         self.download_calls: list[tuple[int, int, int]] = []
 
     def request(self, request, timeout=120.0, expected_errors=frozenset()):
@@ -182,6 +184,7 @@ class SyncTest(unittest.TestCase):
         self.assertNotIn("phone_number", row[3])
         self.assertNotIn("status", row[3])
         self.assertIsNone(self.db.execute("SELECT 1 FROM users WHERE user_id = 999").fetchone())  # unknown: skipped
+        self.assertEqual(self.db.execute("SELECT unique_id FROM user_photos WHERE user_id = 777").fetchone()[0], "ANN1")
         asked = list(self.td.user_calls)
         self.run_sync()
         self.assertEqual([u for u in self.td.user_calls[len(asked):] if u != 999], [])  # known ones not asked again

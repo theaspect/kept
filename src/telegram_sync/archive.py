@@ -174,6 +174,15 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE message_files ADD COLUMN remote_id TEXT NOT NULL DEFAULT '';
     """,
+    # 11: avatars of people named in messages (their small profile photo)
+    """
+    CREATE TABLE user_photos (
+        user_id     INTEGER PRIMARY KEY,
+        unique_id   TEXT NOT NULL,
+        sha256      TEXT NOT NULL REFERENCES media (sha256),
+        updated_at  TEXT NOT NULL
+    );
+    """,
 ]
 
 

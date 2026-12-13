@@ -111,7 +111,8 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
                 if counts:
                     progress.update(0, **counts)
             db.commit()
-        named = people.refresh(td, db, recorded, throttle)  # names for senders and forward origins, once each
+        named = people.refresh(td, db, recorded, throttle,  # names and avatars for senders and forward origins
+                               lambda f: store_small_photo(td, db, f, throttle, settings))
         if named:
             progress.update(0, **named)
         db.commit()
@@ -221,6 +222,28 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
     progress.finish()
 
 
+def store_small_photo(td: TdClient, db: sqlite3.Connection, file_obj: dict, throttle: Throttle,
+                      settings: Settings) -> str | None:
+    """Download a small profile photo into the media store; returns its sha256, or None if it cannot be had.
+    A file id from an earlier TDLib session is renewed from the photo's remote id."""
+    file_id, remote_id = file_obj.get("id"), (file_obj.get("remote") or {}).get("id")
+    try:
+        try:
+            file = download_file(td, file_id, throttle, settings)
+        except TdError as e:
+            if e.code != 400 or not remote_id:
+                raise
+            file_id = throttle.request(td, {"@type": "getRemoteFile", "remote_file_id": remote_id,
+                                            "file_type": None})["id"]
+            file = download_file(td, file_id, throttle, settings)
+        stored = media.store(db, Path(file["local"]["path"]), settings.media, "image/jpeg")
+        td.request({"@type": "deleteFile", "file_id": file_id})
+        return stored.sha256
+    except (TdError, RuntimeError, OSError, KeyError) as e:
+        log.debug("small photo %s not saved: %s", (file_obj.get("remote") or {}).get("unique_id"), e)
+        return None
+
+
 def refresh_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, throttle: Throttle, settings: Settings) -> None:
     """Update the chat's row in the chat list (title, kind) and its avatar, fetched only when Telegram's changed."""
     from . import chats
@@ -240,15 +263,13 @@ def refresh_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, throttle: T
     if known and known[0] == unique_id:
         db.commit()
         return
-    try:
-        file = download_file(td, small["id"], throttle, settings)
-        stored = media.store(db, Path(file["local"]["path"]), settings.media, "image/jpeg")
+    sha = store_small_photo(td, db, small, throttle, settings)
+    if sha:
         db.execute("INSERT INTO chat_photos (chat_id, unique_id, sha256, updated_at) VALUES (?, ?, ?, ?) "
                    "ON CONFLICT (chat_id) DO UPDATE SET unique_id = excluded.unique_id, sha256 = excluded.sha256, "
-                   "updated_at = excluded.updated_at", (chat_id, unique_id, stored.sha256, _now()))
-        td.request({"@type": "deleteFile", "file_id": small["id"]})
-    except (TdError, RuntimeError, OSError, KeyError) as e:
-        log.warning("chat %s: avatar not saved: %s", chat_id, e)
+                   "updated_at = excluded.updated_at", (chat_id, unique_id, sha, _now()))
+    else:
+        log.warning("chat %s: avatar not saved", chat_id)
     db.commit()
 
 

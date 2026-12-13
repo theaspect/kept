@@ -266,24 +266,29 @@ def content(message: dict[str, Any], media_url: MediaUrl, iv_href: str | None = 
 
 
 def forward_header(message: dict[str, Any], chat_title: Callable[[int], str | None],
-                   user_name: Callable[[int], str | None] = lambda _: None) -> str:
+                   user_name: Callable[[int], str | None] = lambda _: None,
+                   avatar: Callable[[str, int], str] = lambda kind, owner: "") -> str:
     info = message.get("forward_info")
     if not info:
         return ""
     origin = info.get("origin") or {}
     kind = origin.get("@type", "")
+    picture = ""
     if kind in ("messageOriginChannel", "messageOriginChat"):
         chat_id = origin.get("chat_id") or origin.get("sender_chat_id")
         name = chat_title(chat_id) or f"chat {chat_id}"
+        picture = avatar("chat", chat_id)
         signature = origin.get("author_signature")
         name = f"{name} ({signature})" if signature else name
     elif kind == "messageOriginHiddenUser":
         name = origin.get("sender_name") or "hidden user"
     elif kind == "messageOriginUser":
         name = user_name(origin.get("sender_user_id")) or f"user {origin.get('sender_user_id')}"
+        picture = avatar("user", origin.get("sender_user_id"))
     else:
         name = "unknown"
-    return f'<div class="forward">Forwarded from <b>{esc(name)}</b> · {esc(when(info.get("date", 0)))}</div>'
+    return (f'<div class="forward">Forwarded from {picture}<b>{esc(name)}</b> · '
+            f'{esc(when(info.get("date", 0)))}</div>')
 
 
 def raw_json(text: str) -> dict[str, Any]:

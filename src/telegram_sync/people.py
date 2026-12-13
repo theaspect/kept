@@ -9,6 +9,7 @@ the rest (hidden forwards, inaccessible channels) stay unnamed.
 import json
 import logging
 import sqlite3
+from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 
@@ -46,16 +47,43 @@ def display_name(first: str, last: str, username: str) -> str:
     return f"{name} (@{username})" if username else name
 
 
-def refresh(td: TdClient, db: sqlite3.Connection, messages: list[dict[str, Any]], throttle: Throttle) -> dict[str, int]:
-    """Look up every user and chat the messages mention that is not cached yet. Returns counters. Caller commits."""
+StorePhoto = Callable[[dict[str, Any]], str | None]  # a TDLib file (small photo) -> sha256 in the media store
+
+
+def _avatar(db: sqlite3.Connection, table: str, key: str, owner_id: int, small: dict[str, Any] | None,
+            store_photo: StorePhoto | None) -> bool:
+    """Store the small photo unless the same one is already stored. True if a photo was stored."""
+    unique_id = ((small or {}).get("remote") or {}).get("unique_id")
+    if not unique_id or store_photo is None:
+        return False
+    known = db.execute(f"SELECT unique_id FROM {table} WHERE {key} = ?", (owner_id,)).fetchone()
+    if known and known[0] == unique_id:
+        return False
+    sha = store_photo(small)
+    if not sha:
+        return False
+    db.execute(f"INSERT INTO {table} ({key}, unique_id, sha256, updated_at) VALUES (?, ?, ?, ?) "
+               f"ON CONFLICT ({key}) DO UPDATE SET unique_id = excluded.unique_id, sha256 = excluded.sha256, "
+               f"updated_at = excluded.updated_at", (owner_id, unique_id, sha, _now()))
+    return True
+
+
+def refresh(td: TdClient, db: sqlite3.Connection, messages: list[dict[str, Any]], throttle: Throttle,
+            store_photo: StorePhoto | None = None) -> dict[str, int]:
+    """Look up every user and chat the messages mention that is not cached yet, with their avatars (also for ones
+    cached earlier without an avatar). Returns counters. Caller commits."""
     users, chats = set(), set()
     for message in messages:
         more_users, more_chats = mentioned(message)
         users |= more_users
         chats |= more_chats
-    counts = {"people_named": 0}
+    counts = {"people_named": 0, "avatars": 0}
     for user_id in sorted(users):
-        if db.execute("SELECT 1 FROM users WHERE user_id = ?", (user_id,)).fetchone():
+        cached = db.execute("SELECT raw FROM users WHERE user_id = ?", (user_id,)).fetchone()
+        if cached:  # named before; fetch the avatar if it was never stored
+            if not db.execute("SELECT 1 FROM user_photos WHERE user_id = ?", (user_id,)).fetchone():
+                small = (json.loads(cached[0]).get("profile_photo") or {}).get("small")
+                counts["avatars"] += _avatar(db, "user_photos", "user_id", user_id, small, store_photo)
             continue
         try:
             user = throttle.request(td, {"@type": "getUser", "user_id": user_id}, expected_errors=frozenset({400, 404}))
@@ -69,8 +97,14 @@ def refresh(td: TdClient, db: sqlite3.Connection, messages: list[dict[str, Any]]
                    (user_id, user.get("first_name", ""), user.get("last_name", ""), usernames[0] if usernames else "",
                     json.dumps(kept, ensure_ascii=False), _now()))
         counts["people_named"] += 1
+        small = (user.get("profile_photo") or {}).get("small")
+        counts["avatars"] += _avatar(db, "user_photos", "user_id", user_id, small, store_photo)
     for chat_id in sorted(chats):
-        if db.execute("SELECT 1 FROM chats WHERE chat_id = ?", (chat_id,)).fetchone():
+        cached = db.execute("SELECT raw FROM chats WHERE chat_id = ?", (chat_id,)).fetchone()
+        if cached:
+            if not db.execute("SELECT 1 FROM chat_photos WHERE chat_id = ?", (chat_id,)).fetchone():
+                small = (json.loads(cached[0]).get("photo") or {}).get("small")
+                counts["avatars"] += _avatar(db, "chat_photos", "chat_id", chat_id, small, store_photo)
             continue
         try:
             chat = throttle.request(td, {"@type": "getChat", "chat_id": chat_id}, expected_errors=frozenset({400, 404}))
@@ -83,4 +117,6 @@ def refresh(td: TdClient, db: sqlite3.Connection, messages: list[dict[str, Any]]
         db.execute("INSERT OR IGNORE INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, ?, ?, '[]', ?, ?)",
                    (chat_id, kind, chat.get("title", str(chat_id)), json.dumps(chat, ensure_ascii=False), _now()))
         counts["people_named"] += 1
+        small = (chat.get("photo") or {}).get("small")
+        counts["avatars"] += _avatar(db, "chat_photos", "chat_id", chat_id, small, store_photo)
     return {k: v for k, v in counts.items() if v}

@@ -69,6 +69,22 @@ class Archive:
                               (user_id,)).fetchone()
         return people.display_name(row["first_name"], row["last_name"], row["username"]) if row else None
 
+    def user_avatar(self, user_id: int, size: int = 20) -> str:
+        row = self.db.execute("SELECT u.first_name, u.last_name, json_extract(u.raw, '$.accent_color_id') AS accent, "
+                              "p.sha256 FROM users u LEFT JOIN user_photos p USING (user_id) WHERE u.user_id = ?",
+                              (user_id,)).fetchone()
+        style = f"width:{size}px;height:{size}px;font-size:{size * 0.45:.0f}px"
+        if row and row["sha256"]:
+            return f'<img class="avatar" src="/media/{row["sha256"]}" alt="" style="{style}">'
+        name = f'{row["first_name"]} {row["last_name"]}' if row else "?"
+        accent = row["accent"] if row and isinstance(row["accent"], int) else abs(user_id or 0)
+        initials = "".join(w[0] for w in name.split()[:2] if w).upper() or "?"
+        return (f'<span class="avatar" style="{style};background:{AVATAR_COLOURS[accent % len(AVATAR_COLOURS)]}">'
+                f'{esc(initials)}</span>')
+
+    def origin_avatar(self, kind: str, owner_id: int) -> str:
+        return self.user_avatar(owner_id) if kind == "user" else self.avatar(owner_id, 20)
+
     def kind_icon(self, chat_id: int) -> str:
         row = self.db.execute("SELECT kind FROM chats WHERE chat_id = ?", (chat_id,)).fetchone()
         icon = {"channel": "📢", "supergroup": "👥", "group": "👥", "secret": "🔒"}.get(row["kind"] if row else "")
@@ -137,6 +153,7 @@ h1.chat-title { display:flex; align-items:center; gap:10px; }
 .badge.del { background:#d9534f; color:#fff; }
 .text { white-space:pre-wrap; }
 .forward { font-size:13px; color:var(--accent); margin-bottom:4px; }
+.forward .avatar { margin:0 4px 0 2px; }
 .media { display:block; max-width:100%; max-height:520px; border-radius:8px; margin:4px 0; }
 .media.round { width:240px; height:240px; object-fit:cover; border-radius:50%; }
 .sticker { max-width:180px; max-height:180px; } .sticker-emoji { font-size:64px; }
@@ -325,7 +342,7 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     classes = "msg deleted" if message_id in deleted else "msg"
     day = render.when(message.get("date", 0))[:10]
     return (f'<div class="{classes}" id="m{message_id}" data-day="{day}"><div class="msg-head">{"".join(head)}</div>'
-            f'{render.forward_header(message, a.chat_title, a.user_name)}{render.content(message, media_url, iv_href)}{extras}</div>')
+            f'{render.forward_header(message, a.chat_title, a.user_name, a.origin_avatar)}{render.content(message, media_url, iv_href)}{extras}</div>')
 
 
 def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row]) -> str:
