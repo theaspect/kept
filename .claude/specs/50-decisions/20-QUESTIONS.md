@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q33 | 2026-12-14 | "Having two scrolls misaligned is confusing; hide the native scroll" (done) / "or align the right scroll to the time machine": a native scrollbar cannot match the whole history (unknown heights, partial loading). Proposed: the rail as the scrollbar, a band over the days on screen, drag to scrub, the page jumps on release. Build it? | open | — |
 | Q32 | 2026-12-14 | "Lower the log level": (a) a quieter file log by default (INFO: commands, your actions, progress, errors; TDLib traffic only when asked), or (b) more detail? | "(b) more detail, configurable, DEBUG for now": viewer requests logged, `viewer_console_level` = DEBUG | D014 |
 | — | 2026-12-14 | "Trying to carve out, nothing happened", "it happened but after a delay"; "log user actions" | A sync started before the lock fix held the archive locked; restart it. Viewer actions logged at INFO | viewer |
 | — | 2026-12-14 | "Sometimes I have x.com/123 then fixupx.com/123, join those too" (with a screenshot of two fxtwitter copies); "three messages already and the relevant is only the first one, the rest could be collapsed" | Added to Q29 (same post across mirror hosts) and Q31 (older copies collapsed) | Q29, Q31 |
