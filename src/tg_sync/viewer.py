@@ -356,6 +356,8 @@ td .snippet { font-size:12px; color:var(--text); max-width:260px; overflow-wrap:
            background:color-mix(in srgb, var(--card-bg) 88%, var(--head-tint)); margin:-10px -12px 6px;
            padding:5px 12px; border-radius:12px 12px 0 0; }
 .msg-top > :last-child { margin-bottom:0; }
+.msg-top { cursor:pointer; } .msg-top a { cursor:pointer; }
+.block-handle { cursor:grab; }
 .album .msg-top { margin:-8px 0 6px; padding:4px 8px; border-radius:6px; }
 .block > .msg .msg-top { border-radius:0; } .block > .msg:nth-child(2) .msg-top { border-radius:12px 12px 0 0; }
 .msg-head a { color:var(--muted); }
@@ -873,6 +875,19 @@ if (list) {
       actions['Clear'] = () => { selected = []; showSelection(); };
       notify(`${n} message${n === 1 ? '' : 's'} selected`, actions);
     };
+    // A click on a message's pinned header band (not on its links) or on a block's pill goes back to its top,
+    // like GitHub's sticky file headers.
+    const toTopOf = el => {
+      const chatHead = document.querySelector('.chat-head');
+      const below = topBar.offsetHeight + (chatHead ? chatHead.offsetHeight : 0) + (el.classList.contains('block') ? 16 : 4);
+      window.scrollBy({top: el.getBoundingClientRect().top - below, behavior: 'smooth'});
+    };
+    list.addEventListener('click', e => {
+      const pill = e.target.closest('.block-handle');
+      if (pill) return toTopOf(pill.closest('.block'));
+      const band = e.target.closest('.msg-top');
+      if (band && !e.target.closest('a, button')) return toTopOf(band.closest('.msg'));
+    });
     list.addEventListener('click', e => {
       const cut = e.target.closest('.part-cut');
       if (cut) return post({action: 'detach', messages: [+cut.dataset.id]});
@@ -1085,7 +1100,7 @@ def block_box(kind: str, inner: str, member_ids: list[int], first: int, last: in
            else "a block you made")
     return (f'<div class="block {kind}" data-members="{",".join(map(str, member_ids))}" data-first="{first}" '
             f'data-last="{last}"><div class="block-bar" title="{tip}"><span class="block-handle" draggable="true" '
-            f'title="drag the whole block onto another message">⠿ {len(member_ids)}</span><button type="button" '
+            f'title="drag the whole block onto another message; click to go to its top">⠿ {len(member_ids)}</span><button type="button" '
             f'class="block-break" title="break into single messages (you can undo it)">✂</button></div>{inner}</div>')
 
 
