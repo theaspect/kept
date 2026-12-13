@@ -4,7 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
-| Q18 | 2026-12-14 | x.com links: keep the original message unchanged and store the fixupx preview beside it, or also edit the message in Telegram to the fixupx link? | open | REQUIREMENTS §Social links first |
+| Q18 | 2026-12-14 | x.com links: keep the original message unchanged and store the fixupx preview beside it, or also edit the message in Telegram to the fixupx link? | "Yes, keep it": the original stays; the mirror preview is stored beside it | REQUIREMENTS §Social links first |
 | — | 2026-12-14 | "x.com links could be downloaded, so save right away; during sync replace with fixupx.com to generate a preview; preserve as much as possible" | Social links archived first: mirror preview via Telegram, tweet JSON and media via FxTwitter | REQUIREMENTS §Social links first |
 | — | 2026-12-14 | "Don't forget to have a detailed log in the file for analysis" | logs/telegram-sync.log, secrets masked; payloads optional | D014 |
 | — | 2026-12-14 | Login failed: "TDLib error 400: Unexpected setTdlibParameters" | Bug: state handled twice; fixed (updates only) | session.py |

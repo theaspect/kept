@@ -63,8 +63,8 @@ much as possible." For each x.com or twitter.com status link, **in the same sync
    servers from the user's IP.**
 3. Later layers as for any link (Instant View, raw HTML, Edge snapshot).
 
-The original message is **not edited** in Telegram (the raw layer would gain a version, and the original link is
-part of the record); the mirror preview is stored beside it (proposed, Q18). Mirrors are a setting, a map from
+The original message is **never edited** in Telegram: the raw record shows what the user actually saved; the mirror
+preview is stored beside it (Q18, decided 2026-12-14). Mirrors are a setting, a map from
 domain to mirror, so others can follow (instagram.com, tiktok.com, reddit.com and their fix-up services).
 
 ## Later: summaries and vector search
