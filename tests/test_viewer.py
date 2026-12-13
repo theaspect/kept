@@ -233,6 +233,10 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("<td>900</td>", body)
         self.assertIn("<td>15600</td>", body)
 
+    def test_pages_link_back_to_all_chats(self):
+        for path in ("/chat/7", "/message/7/2", f"/iv/{self.iv_id}"):
+            self.assertIn('class="back" href="/"', self.get(path)[2].decode(), path)
+
     def test_unknown_paths_are_404(self):
         with self.assertRaises(urllib.error.HTTPError) as caught:
             self.get("/nope")

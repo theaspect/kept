@@ -232,6 +232,8 @@ img.media, video.media { height:auto; }
 .chat-head { position:sticky; top:var(--header-height, 57px); z-index:3; background:var(--bg);
              margin:0 -16px; padding:8px 16px 6px; border-bottom:1px solid var(--line); }
 .chat-head h1 { margin:0 0 2px; }
+a.back { display:inline-block; font-size:13px; color:var(--muted); text-decoration:none; margin-bottom:4px; }
+a.back:hover { color:var(--accent); }
 .rail-tick { position:relative; flex:1 1 0; min-height:3px; max-height:26px; width:100%; display:flex;
              align-items:center; justify-content:flex-end; text-decoration:none; }
 .rail-line { display:block; height:2px; width:12px; border-radius:1px; background:var(--muted); opacity:.5;
@@ -661,7 +663,7 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     mode = "after" if after is not None else ("jump" if before is not None or skip else "newest")
     summary = f"{total} messages{' · ' + esc(date_words) if date_words else ''}"
     # No filter form: the date rail navigates; ?from=, ?to= and ?limit= still work in the URL.
-    body = (f'<div class="chat-head"><h1 class="chat-title">{a.avatar(chat_id, 36)}{a.kind_icon(chat_id)}{esc(title)}'
+    body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a><h1 class="chat-title">{a.avatar(chat_id, 36)}{a.kind_icon(chat_id)}{esc(title)}'
             f'</h1>'
             f'<div class="muted">{summary}</div></div>{date_rail(a, chat_id, date_sql, date_args, keep)}'
             f'{top}<div id="messages" data-mode="{mode}">{cards(a, chat_id, rows)}</div>{bottom}')
@@ -725,7 +727,7 @@ def message_history(a: Archive, chat_id: int, message_id: int) -> bytes:
                           (chat_id, message_id)).fetchall()
     event_html = "".join(f"<li>{esc(e['event'])} · {esc(e['at'])}</li>" for e in events)
     title = a.chat_title(chat_id) or str(chat_id)
-    body = (f'<h1><a href="/chat/{chat_id}?before={message_id + 1}#m{message_id}">{esc(title)}</a> · message '
+    body = (f'<a class="back" href="/" title="the list of all archived chats">← All chats</a><h1><a href="/chat/{chat_id}?before={message_id + 1}#m{message_id}">{esc(title)}</a> · message '
             f'{message_id}</h1>{"".join(parts)}{stats_html}' + (f"<h2>Events</h2><ul>{event_html}</ul>" if events else ""))
     return page(f"Message {message_id}", body)
 
@@ -739,7 +741,7 @@ def instant_view(a: Archive, capture_id: int) -> bytes:
     media_url = lambda unique_id: urls.get((c["message_id"], unique_id))
     original = render.safe_url(c["source_url"]) or ""
     back = f'/chat/{c["chat_id"]}?before={c["message_id"] + 1}#m{c["message_id"]}'
-    head = (f'<div class="muted">Instant View of <a href="{esc(original)}" target="_blank" rel="noopener noreferrer">'
+    head = (f'<a class="back" href="/" title="the list of all archived chats">← All chats</a><div class="muted">Instant View of <a href="{esc(original)}" target="_blank" rel="noopener noreferrer">'
             f'{esc(c["url"])}</a> · archived {esc(c["captured_at"][:10])} · <a href="{back}">back to the message</a>'
             f'</div>')
     blocks = render.raw_json(c["raw"]).get("blocks")
