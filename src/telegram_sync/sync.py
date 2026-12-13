@@ -51,8 +51,10 @@ def _register_files(db: sqlite3.Connection, message: dict) -> int:
 
 
 def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None,
-                 until: int | None, throttle: Throttle, settings: Settings, result: SyncResult) -> None:
-    """Record every message of the chat dated within [since, until] (Unix times; None = open)."""
+                 until: int | None, throttle: Throttle, settings: Settings, result: SyncResult,
+                 skip: int = 0, limit: int | None = None) -> None:
+    """Record the messages of the chat dated within [since, until] (Unix times; None = open). Counting newest
+    first within those dates, the first `skip` are passed over and at most `limit` are recorded (OFFSET/LIMIT)."""
     from_id = 0
     if until is not None:
         try:
@@ -63,8 +65,9 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
                 log.info("%s: no messages before the end of the range", label)
                 return
             raise
-    progress = Progress(label)
+    progress = Progress(label, total=limit)
     seen: set[int] = set()
+    in_range = 0  # messages within the dates met so far, newest first (what skip and limit count)
     while True:
         page = throttle.request(td, {"@type": "getChatHistory", "chat_id": chat_id, "from_message_id": from_id,
                                      "offset": 0, "limit": settings.throttle.history_batch_size,
@@ -78,6 +81,12 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
             if until is not None and message["date"] > until:
                 continue
             if since is not None and message["date"] < since:
+                reached_start = True
+                break
+            in_range += 1
+            if in_range <= skip:
+                continue
+            if limit is not None and in_range > skip + limit:
                 reached_start = True
                 break
             if message.get("can_be_saved") is False:
@@ -163,11 +172,13 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
 
 
 def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None, until: int | None,
-              settings: Settings, throttle: Throttle | None = None, with_media: bool = True) -> SyncResult:
+              settings: Settings, throttle: Throttle | None = None, with_media: bool = True,
+              skip: int = 0, limit: int | None = None) -> SyncResult:
     throttle = throttle or Throttle(settings.throttle)
     result = SyncResult()
-    log.info("%s: syncing %s to %s", label, _fmt(since), _fmt(until))
-    sync_history(td, db, chat_id, label, since, until, throttle, settings, result)
+    window = (f", skipping the newest {skip}" if skip else "") + (f", at most {limit}" if limit is not None else "")
+    log.info("%s: syncing %s to %s%s", label, _fmt(since), _fmt(until), window)
+    sync_history(td, db, chat_id, label, since, until, throttle, settings, result, skip, limit)
     if with_media:
         download_pending(td, db, chat_id, label, throttle, settings, result)
     log.info("%s: done: %d messages, %d new versions, %d files stored (%.1f MB), %d failed, %d protected "

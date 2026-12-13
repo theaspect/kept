@@ -1,0 +1,118 @@
+"""The viewer over a temporary archive: every page answers, search finds, media streams with ranges."""
+
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from telegram_sync import archive, config, media, versions, viewer  # noqa: E402
+from telegram_sync.settings import MediaSettings  # noqa: E402
+
+
+def message(message_id, text, date, edit_date=0, unique_id=None):
+    content = {"@type": "messageText", "text": {"@type": "formattedText", "text": text, "entities": []}}
+    if unique_id:
+        content = {"@type": "messageVideo", "caption": {"@type": "formattedText", "text": text, "entities": []},
+                   "video": {"video": {"@type": "file", "id": 1, "size": 10, "remote": {"unique_id": unique_id}}}}
+    return {"@type": "message", "id": message_id, "chat_id": 7, "date": date, "edit_date": edit_date,
+            "is_outgoing": True, "sender_id": {"@type": "messageSenderUser", "user_id": 7}, "content": content}
+
+
+class ViewerTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.saved_output = config.OUTPUT_DIR
+        config.OUTPUT_DIR = Path(cls.tmp.name)
+        db = archive.connect()
+        versions.record(db, message(1, "first cats", 1767225600), "history")
+        versions.record(db, message(2, "draft about dogs", 1767229200), "history")
+        versions.record(db, message(2, "final about dogs", 1767229200, edit_date=1767232800), "update")
+        versions.record(db, message(3, "a clip", 1767240000, unique_id="VID"), "history")
+        clip = Path(cls.tmp.name) / "clip.mp4"
+        clip.write_bytes(bytes(range(256)) * 4)
+        stored = media.store(db, clip, MediaSettings())
+        cls.sha = stored.sha256
+        db.execute("INSERT INTO message_files VALUES (7, 3, 'VID', 'video.video', 1024, 'video/mp4', 1, 'stored', ?, "
+                   "NULL, 'now')", (stored.sha256,))
+        db.execute("INSERT INTO chats VALUES (7, 'saved', 'Saved Messages', '[]', '{}', 'now')")
+        versions.record_deletion(db, 7, [1])
+        db.commit()
+        db.close()
+        handler = type("H", (viewer.Handler,), {"archive_path": archive.path()})
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        cls.base = f"http://127.0.0.1:{cls.server.server_address[1]}"
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        config.OUTPUT_DIR = cls.saved_output
+        cls.tmp.cleanup()
+
+    def get(self, path, headers=None):
+        request = urllib.request.Request(self.base + path, headers=headers or {})
+        with urllib.request.urlopen(request) as response:
+            return response.status, dict(response.headers), response.read()
+
+    def test_home_lists_the_chat(self):
+        _, _, body = self.get("/")
+        self.assertIn("Saved Messages", body.decode())
+        self.assertIn("3 messages", body.decode())
+
+    def test_chat_shows_newest_versions_deleted_mark_and_video(self):
+        body = self.get("/chat/7")[2].decode()
+        self.assertIn("final about dogs", body)
+        self.assertNotIn("draft about dogs", body)
+        self.assertIn("2 versions", body)
+        self.assertIn("deleted in Telegram", body)
+        self.assertIn(f'src="/media/{self.sha}"', body)
+
+    def test_history_shows_every_version(self):
+        body = self.get("/message/7/2")[2].decode()
+        self.assertIn("draft about dogs", body)
+        self.assertIn("final about dogs", body)
+        self.assertIn("edited by the sender", body)
+
+    def test_search_finds_newest_text_by_prefix(self):
+        body = self.get("/search?q=fin")[2].decode()
+        self.assertIn("<mark>final</mark>", body)
+        self.assertIn("1 result", body)
+        self.assertIn("0 results", self.get("/search?q=draft")[2].decode())
+
+    def test_media_streams_whole_and_by_range(self):
+        status, headers, body = self.get(f"/media/{self.sha}")
+        self.assertEqual((status, len(body), headers["Content-Type"]), (200, 1024, "video/mp4"))
+        status, headers, body = self.get(f"/media/{self.sha}", {"Range": "bytes=10-19"})
+        self.assertEqual((status, body, headers["Content-Range"]), (206, bytes(range(10, 20)), "bytes 10-19/1024"))
+
+    def test_chat_paging_with_skip_and_limit(self):
+        body = self.get("/chat/7?limit=1")[2].decode()
+        self.assertIn("a clip", body)
+        self.assertNotIn("final about dogs", body)
+        self.assertIn("1–1 of 3", body)
+        self.assertIn("skip=1", body)  # the "older" link
+        body = self.get("/chat/7?skip=1&limit=1")[2].decode()
+        self.assertIn("final about dogs", body)
+        self.assertIn("2–2 of 3", body)
+
+    def test_dates_are_optional_filters(self):
+        self.assertIn("0 of 0", self.get("/chat/7?from=2030-01-01")[2].decode())
+        self.assertIn("1–3 of 3", self.get("/chat/7?to=2030-01-01")[2].decode())
+        self.assertIn("1–3 of 3", self.get("/chat/7?from=not-a-date")[2].decode())  # ignored
+        self.assertIn("0 results", self.get("/search?q=fin&from=2030-01-01")[2].decode())
+
+    def test_unknown_paths_are_404(self):
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.get("/nope")
+        self.assertEqual(caught.exception.code, 404)
+
+
+if __name__ == "__main__":
+    unittest.main()

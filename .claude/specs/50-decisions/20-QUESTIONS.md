@@ -4,6 +4,11 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| — | 2026-12-14 | "When you render a date range both options should be optional; also a count range like SQL skip/limit" | Both dates optional in sync and viewer; `--skip/--limit` and `?skip=&limit=` count newest first | D017 |
+| — | 2026-12-14 | "Fixup or any link could point to a deleted URL: preserve as much as possible and mark that the link was deleted" | Capture outcomes recorded per attempt; "link deleted" mark; nothing dropped | REQUIREMENTS §Links that are already gone |
+| — | 2026-12-14 | "Re-use the fingerprint for login to the local site", "for later", "don't do it now" | TODO | 30-TODO |
+| Q20 | 2026-12-14 | Password-protect the archive: which threat (other users, stolen laptop, copies)? EFS, BitLocker or SQLCipher? | open | 30-TODO |
+| — | 2026-12-14 | "I don't see marks for deletion: is it a separate step?" | Yes: `mark`, phase 3b, not built yet; channels: viewer marks by default | PLAN 3b |
 | Q19 | 2026-12-14 | "Upsync": (a) an incremental update from each chat's last synced point up to now, or (b) uploading archived messages back to Telegram? | open | PLAN phase 7 |
 | — | 2026-12-14 | "In the future I want to sync all chats and have a mode to upsync" | Planned in phase 7 | PLAN |
 | — | 2026-12-14 | "Can we throttle file download too?"; "keep parallel downloads, 1 by default" | Speed cap via parts, pause between files, run budget; parallel_downloads = 1 | D016 |

@@ -96,10 +96,21 @@ class SyncTest(unittest.TestCase):
         config.OUTPUT_DIR = self.saved_output
         self.tmp.cleanup()
 
-    def run_sync(self, since_day=None, until_day=None, with_media=True):
+    def run_sync(self, since_day=None, until_day=None, with_media=True, skip=0, limit=None):
         since = START + since_day * DAY if since_day is not None else None
         until = START + until_day * DAY if until_day is not None else None
-        return sync.sync_chat(self.td, self.db, CHAT, "test", since, until, self.settings, self.throttle, with_media)
+        return sync.sync_chat(self.td, self.db, CHAT, "test", since, until, self.settings, self.throttle, with_media,
+                              skip=skip, limit=limit)
+
+    def test_skip_and_limit_count_newest_first(self):
+        # newest first: 6, 5 (protected), 4, 3, 2, 1; skip 1 -> start at 5; limit 2 -> 5 and 4
+        result = self.run_sync(skip=1, limit=2)
+        self.assertEqual(self.ids(), [4])
+        self.assertEqual(result.protected_skipped, 1)
+
+    def test_limit_within_dates(self):
+        self.run_sync(since_day=2, until_day=20, limit=2)   # in range newest first: 5 (protected), 4, 3, 2
+        self.assertEqual(self.ids(), [4])
 
     def ids(self):
         return [r[0] for r in self.db.execute("SELECT message_id FROM messages ORDER BY message_id")]

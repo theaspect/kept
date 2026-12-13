@@ -103,12 +103,23 @@ def record(db: sqlite3.Connection, message: dict[str, Any], source: str) -> tupl
     if latest and latest[1] == digest:
         return latest[0], False
     version_no = latest[0] + 1 if latest else 1
+    text = plain_text(message)
     db.execute("INSERT INTO message_versions (chat_id, message_id, version_no, captured_at, edit_date, content_type, "
                "content_hash, text, source, raw) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                (chat_id, message_id, version_no, now, message.get("edit_date", 0),
-                (message.get("content") or {}).get("@type", ""), digest, plain_text(message), source,
+                (message.get("content") or {}).get("@type", ""), digest, text, source,
                 json.dumps(message, ensure_ascii=False)))
+    _index_for_search(db, chat_id, message_id, text)
     return version_no, True
+
+
+def _index_for_search(db: sqlite3.Connection, chat_id: int, message_id: int, text: str) -> None:
+    """Keep the derived full-text index on the newest version (rowid = the message's row in `messages`)."""
+    rowid = db.execute("SELECT rowid FROM messages WHERE chat_id = ? AND message_id = ?",
+                       (chat_id, message_id)).fetchone()[0]
+    db.execute("DELETE FROM message_search WHERE rowid = ?", (rowid,))
+    db.execute("INSERT INTO message_search (rowid, text, chat_id, message_id) VALUES (?, ?, ?, ?)",
+               (rowid, text, chat_id, message_id))
 
 
 def _record_state(db: sqlite3.Connection, message: dict[str, Any], now: str) -> None:

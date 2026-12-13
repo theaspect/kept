@@ -1,0 +1,385 @@
+"""Local web viewer (PLAN phase 5): search first, chat timelines, message versions, media. Standard library only.
+
+Listens on 127.0.0.1 only and loads nothing from the internet: images and videos come from the archive. Read-only:
+each request opens its own read-only connection, so a sync can write at the same time (WAL).
+"""
+
+import mimetypes
+import re
+import sqlite3
+import webbrowser
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlencode, urlsplit
+
+from . import archive, dates, media, render
+from .render import esc
+
+PAGE_SIZE = 50
+
+
+def fts_query(text: str) -> str:
+    """User text to a safe FTS5 query: every word must appear; the last one may be a prefix."""
+    words = [w.strip('"').replace('"', '""') for w in text.split() if w.strip('"')]
+    if not words:
+        return ""
+    quoted = [f'"{w}"' for w in words]
+    quoted[-1] += "*"
+    return " ".join(quoted)
+
+
+class Archive:
+    """Read-only queries for one request."""
+
+    def __init__(self, path: Path):
+        self.db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        self.db.row_factory = sqlite3.Row
+        self._titles: dict[int, str] | None = None
+
+    def close(self) -> None:
+        self.db.close()
+
+    def chat_title(self, chat_id: int | None) -> str | None:
+        if self._titles is None:
+            self._titles = {r["chat_id"]: r["title"] for r in self.db.execute("SELECT chat_id, title FROM chats")}
+        return self._titles.get(chat_id) if chat_id is not None else None
+
+    def media_urls(self, chat_id: int, message_ids: list[int]) -> dict[tuple[int, str], str]:
+        if not message_ids:
+            return {}
+        marks = ",".join("?" * len(message_ids))
+        rows = self.db.execute(f"SELECT message_id, unique_id, sha256 FROM message_files WHERE chat_id = ? AND "
+                               f"message_id IN ({marks}) AND status = 'stored'", (chat_id, *message_ids))
+        return {(r["message_id"], r["unique_id"]): f"/media/{r['sha256']}" for r in rows}
+
+    def deleted(self, chat_id: int, message_ids: list[int]) -> set[int]:
+        if not message_ids:
+            return set()
+        marks = ",".join("?" * len(message_ids))
+        return {r[0] for r in self.db.execute(f"SELECT DISTINCT message_id FROM message_events WHERE chat_id = ? "
+                                              f"AND message_id IN ({marks})", (chat_id, *message_ids))}
+
+
+CSS = """
+:root { --bg:#eef1f5; --card:#fff; --text:#1c1f23; --muted:#6b7480; --accent:#2a6ad8; --line:#dde2e8;
+        --mark:#ffe58a; --bubble:#ffffff; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#0f1318; --card:#182029; --text:#e6e9ee; --muted:#8b95a3; --accent:#6ea2ff; --line:#2a3440;
+          --mark:#6b5a12; --bubble:#1d2732; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 "Segoe UI", system-ui, sans-serif; }
+header { position:sticky; top:0; z-index:5; background:var(--card); border-bottom:1px solid var(--line);
+         padding:10px 16px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+header a.home { font-weight:600; color:var(--text); text-decoration:none; }
+header form { flex:1; min-width:200px; display:flex; gap:8px; }
+header input { flex:1; padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--bg);
+               color:var(--text); font:inherit; }
+header button { padding:8px 14px; border:0; border-radius:8px; background:var(--accent); color:#fff; font:inherit; }
+main { max-width:760px; margin:0 auto; padding:16px; }
+h1 { font-size:20px; margin:4px 0 14px; } h2 { font-size:16px; margin:20px 0 8px; color:var(--muted); }
+a { color:var(--accent); }
+.chats a { display:flex; justify-content:space-between; gap:12px; padding:12px 14px; margin-bottom:6px;
+           background:var(--card); border-radius:10px; text-decoration:none; color:var(--text); }
+.chats .meta, .muted { color:var(--muted); font-size:13px; }
+.msg { background:var(--bubble); border-radius:12px; padding:10px 12px; margin:10px 0;
+       box-shadow:0 1px 1px rgba(0,0,0,.06); overflow-wrap:anywhere; }
+.msg.deleted { outline:2px dashed #d9534f; }
+.msg-head { display:flex; gap:10px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-bottom:4px; }
+.msg-head a { color:var(--muted); }
+.badge { padding:0 6px; border-radius:6px; background:var(--line); }
+.badge.del { background:#d9534f; color:#fff; }
+.text { white-space:pre-wrap; }
+.forward { font-size:13px; color:var(--accent); margin-bottom:4px; }
+.media { display:block; max-width:100%; max-height:520px; border-radius:8px; margin:4px 0; }
+.media.round { width:240px; height:240px; object-fit:cover; border-radius:50%; }
+.sticker { max-width:180px; max-height:180px; } .sticker-emoji { font-size:64px; }
+.album { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:6px; }
+.album .msg { margin:0; }
+.link-preview { border-left:3px solid var(--accent); padding:4px 10px; margin-top:8px; border-radius:4px;
+                background:rgba(42,106,216,.06); }
+.lp-site { font-weight:600; color:var(--accent); font-size:13px; } .lp-title { font-weight:600; display:block; }
+.lp-author, .lp-iv { font-size:12px; color:var(--muted); } .lp-desc { font-size:14px; }
+.lp-media.small .media { max-width:160px; max-height:160px; }
+.missing, .unsupported { color:var(--muted); font-style:italic; padding:6px 0; }
+.document { display:inline-block; padding:8px 10px; border:1px solid var(--line); border-radius:8px;
+            text-decoration:none; }
+.spoiler { background:var(--muted); color:transparent; border-radius:4px; cursor:pointer; }
+.spoiler.shown { background:none; color:inherit; }
+blockquote { margin:6px 0; padding:2px 10px; border-left:3px solid var(--accent); }
+pre { background:var(--bg); padding:8px; border-radius:6px; overflow-x:auto; white-space:pre; }
+code { background:var(--bg); padding:0 4px; border-radius:4px; }
+mark { background:var(--mark); color:inherit; }
+.pager { display:flex; justify-content:space-between; margin:16px 0; }
+.filters { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:0 0 10px; font-size:13px; }
+.filters input { padding:4px 6px; border:1px solid var(--line); border-radius:6px; background:var(--card);
+                 color:var(--text); font:inherit; }
+.filters input[type=number] { width:80px; }
+.filters button { padding:4px 10px; border:0; border-radius:6px; background:var(--accent); color:#fff; font:inherit; }
+.version { border-top:1px solid var(--line); padding-top:10px; margin-top:16px; }
+.result { background:var(--card); border-radius:10px; padding:10px 12px; margin:8px 0; }
+.result .snippet { white-space:pre-wrap; }
+"""
+
+SCRIPT = """document.addEventListener('click', e => {
+  if (e.target.classList.contains('spoiler')) e.target.classList.add('shown'); });"""
+
+
+def page(title: str, body: str, query: str = "") -> bytes:
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · telegram-sync</title>
+<style>{CSS}</style></head><body>
+<header><a class="home" href="/">telegram-sync</a>
+<form action="/search"><input name="q" value="{esc(query)}" placeholder="Search messages, captions, link previews"
+ autofocus><button>Search</button></form></header>
+<main>{body}</main><script>{SCRIPT}</script></body></html>""".encode("utf-8")
+
+
+def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str], deleted: set[int]) -> str:
+    message = render.raw_json(row["raw"])
+    message_id = row["message_id"]
+    media_url = lambda unique_id: urls.get((message_id, unique_id))
+    head = [f'<a href="/message/{row["chat_id"]}/{message_id}">{esc(render.when(message.get("date", 0)))}</a>']
+    if message.get("edit_date"):
+        head.append(f'<span>edited {esc(render.when(message["edit_date"]))}</span>')
+    if row["version_no"] > 1:
+        head.append(f'<a class="badge" href="/message/{row["chat_id"]}/{message_id}">{row["version_no"]} versions</a>')
+    if message_id in deleted:
+        head.append('<span class="badge del">deleted in Telegram</span>')
+    classes = "msg deleted" if message_id in deleted else "msg"
+    return (f'<div class="{classes}" id="m{message_id}"><div class="msg-head">{"".join(head)}</div>'
+            f'{render.forward_header(message, a.chat_title)}{render.content(message, media_url)}</div>')
+
+
+def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row]) -> str:
+    """Messages in order, consecutive album members grouped."""
+    ids = [r["message_id"] for r in rows]
+    urls, deleted = a.media_urls(chat_id, ids), a.deleted(chat_id, ids)
+    out, album, album_id = [], [], 0
+    for row in rows:
+        current = render.raw_json(row["raw"]).get("media_album_id", 0) or 0
+        if album and (not current or current != album_id):
+            out.append(f'<div class="album">{"".join(album)}</div>' if len(album) > 1 else album[0])
+            album = []
+        card = message_card(a, row, urls, deleted)
+        if current:
+            album.append(card)
+            album_id = current
+        else:
+            out.append(card)
+    if album:
+        out.append(f'<div class="album">{"".join(album)}</div>' if len(album) > 1 else album[0])
+    return "".join(out)
+
+
+def home(a: Archive) -> bytes:
+    rows = a.db.execute("SELECT chat_id, count(*) AS n, min(date) AS first, max(date) AS last FROM messages "
+                        "GROUP BY chat_id ORDER BY last DESC").fetchall()
+    items = "".join(
+        f'<a href="/chat/{r["chat_id"]}"><span>{esc(a.chat_title(r["chat_id"]) or r["chat_id"])}</span>'
+        f'<span class="meta">{r["n"]} messages · {esc(render.when(r["first"])[:10])} – '
+        f'{esc(render.when(r["last"])[:10])}</span></a>' for r in rows)
+    body = f'<h1>Archived chats</h1><div class="chats">{items or "<p class=muted>Nothing archived yet.</p>"}</div>'
+    return page("Archive", body)
+
+
+def _date_filter(params: dict[str, str]) -> tuple[str, list[Any], str]:
+    """SQL condition on m.date for the optional from/to dates, its parameters, and a description."""
+    sql, args, words = "", [], []
+    if (since := dates.day_start(params.get("from"))) is not None:
+        sql += " AND m.date >= ?"
+        args.append(since)
+        words.append(f"from {params['from']}")
+    if (until := dates.day_end(params.get("to"))) is not None:
+        sql += " AND m.date <= ?"
+        args.append(until)
+        words.append(f"to {params['to']}")
+    return sql, args, " ".join(words)
+
+
+def _link(path: str, params: dict[str, Any]) -> str:
+    kept = {k: v for k, v in params.items() if v not in (None, "", 0)}
+    return path + ("?" + urlencode(kept) if kept else "")
+
+
+def filter_form(path: str, params: dict[str, str], with_limit: bool) -> str:
+    hidden = f'<input type="hidden" name="q" value="{esc(params["q"])}">' if "q" in params else ""
+    limit = (f'<label>show <input type="number" name="limit" min="1" max="1000" value="{esc(params.get("limit", ""))}"'
+             f' placeholder="{PAGE_SIZE}"></label>') if with_limit else ""
+    return (f'<form class="filters" action="{esc(path)}">{hidden}'
+            f'<label>from <input type="date" name="from" value="{esc(params.get("from", ""))}"></label>'
+            f'<label>to <input type="date" name="to" value="{esc(params.get("to", ""))}"></label>{limit}'
+            f'<button>Apply</button> <a href="{esc(_link(path, {"q": params.get("q")}))}">clear</a></form>')
+
+
+def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
+    """Newest first in pages of `limit` after skipping `skip` (OFFSET/LIMIT), optionally within from/to dates;
+    `before` (from search results) shows the page ending just before that message id."""
+    title = a.chat_title(chat_id) or str(chat_id)
+    skip = int(params["skip"]) if params.get("skip", "").isdigit() else 0
+    limit = min(int(params["limit"]), 1000) if params.get("limit", "").isdigit() and int(params["limit"]) else PAGE_SIZE
+    before = int(params["before"]) if params.get("before", "").isdigit() else None
+    date_sql, date_args, date_words = _date_filter(params)
+    where = "l.chat_id = ?" + date_sql + (" AND l.message_id < ?" if before else "")
+    args = [chat_id, *date_args, *([before] if before else [])]
+    total = a.db.execute(f"SELECT count(*) FROM latest_versions l JOIN messages m USING (chat_id, message_id) "
+                         f"WHERE {where}", args).fetchone()[0]
+    rows = a.db.execute(f"SELECT l.chat_id, l.message_id, l.version_no, l.raw FROM latest_versions l JOIN messages m "
+                        f"USING (chat_id, message_id) WHERE {where} ORDER BY l.message_id DESC LIMIT ? OFFSET ?",
+                        [*args, limit, skip]).fetchall()
+    rows = list(reversed(rows))  # oldest at the top of the page, like a chat
+    keep = {"from": params.get("from"), "to": params.get("to"), "limit": limit if limit != PAGE_SIZE else None,
+            "before": before}
+    path = f"/chat/{chat_id}"
+    older = (f'<a href="{esc(_link(path, {**keep, "skip": skip + limit}))}">← older</a>'
+             if skip + limit < total else "<span></span>")
+    newer = (f'<a href="{esc(_link(path, {**keep, "skip": max(skip - limit, 0)}))}">newer →</a>'
+             if skip else "<span></span>")
+    shown = f"{skip + 1}–{skip + len(rows)} of {total}" if rows else f"0 of {total}"
+    body = (f'<h1>{esc(title)}</h1>{filter_form(path, params, with_limit=True)}'
+            f'<div class="muted">{shown} messages, newest first{" · " + esc(date_words) if date_words else ""}</div>'
+            f'<div class="pager">{older}{newer}</div>{cards(a, chat_id, rows)}<div class="pager">{older}{newer}</div>')
+    return page(title, body)
+
+
+def search(a: Archive, params: dict[str, str]) -> bytes:
+    text = params.get("q", "")
+    match = fts_query(text)
+    if not match:
+        return page("Search", "<p class=muted>Type words to search.</p>", text)
+    date_sql, date_args, date_words = _date_filter(params)
+    try:
+        rows = a.db.execute(
+            "SELECT s.chat_id, s.message_id, snippet(message_search, 0, char(1), char(2), '…', 18) AS snip, m.date "
+            f"FROM message_search s JOIN messages m ON m.rowid = s.rowid WHERE message_search MATCH ?{date_sql} "
+            "ORDER BY rank LIMIT 200", (match, *date_args)).fetchall()
+    except sqlite3.OperationalError as e:
+        return page("Search", f"<p class=muted>Cannot search for that: {esc(e)}</p>", text)
+    results = "".join(
+        f'<div class="result"><div class="muted">{esc(a.chat_title(r["chat_id"]) or r["chat_id"])} · '
+        f'<a href="/chat/{r["chat_id"]}?before={r["message_id"] + 1}#m{r["message_id"]}">'
+        f'{esc(render.when(r["date"]))}</a></div><div class="snippet">'
+        f'{esc(r["snip"]).replace(chr(1), "<mark>").replace(chr(2), "</mark>")}</div></div>' for r in rows)
+    heading = f'{len(rows)} result{"s" if len(rows) != 1 else ""} for “{esc(text)}”'
+    body = (f'<h1>{heading}{" · " + esc(date_words) if date_words else ""}</h1>'
+            f'{filter_form("/search", params, with_limit=False)}{results}')
+    return page(f"Search: {text}", body, text)
+
+
+def message_history(a: Archive, chat_id: int, message_id: int) -> bytes:
+    versions = a.db.execute("SELECT * FROM message_versions WHERE chat_id = ? AND message_id = ? ORDER BY version_no",
+                            (chat_id, message_id)).fetchall()
+    if not versions:
+        return page("Not found", "<p class=muted>No such message in the archive.</p>")
+    urls, deleted = a.media_urls(chat_id, [message_id]), a.deleted(chat_id, [message_id])
+    parts = []
+    for v in versions:
+        kind = "edited by the sender" if v["version_no"] > 1 and render.raw_json(v["raw"]).get("edit_date") != \
+            render.raw_json(versions[v["version_no"] - 2]["raw"]).get("edit_date") else \
+            ("filled in by Telegram" if v["version_no"] > 1 else "first seen")
+        parts.append(f'<div class="version"><div class="muted">Version {v["version_no"]} · captured '
+                     f'{esc(v["captured_at"])} · {kind} · from {esc(v["source"])}</div>'
+                     f'{message_card(a, v, urls, deleted)}</div>')
+    events = a.db.execute("SELECT event, at FROM message_events WHERE chat_id = ? AND message_id = ? ORDER BY id",
+                          (chat_id, message_id)).fetchall()
+    event_html = "".join(f"<li>{esc(e['event'])} · {esc(e['at'])}</li>" for e in events)
+    title = a.chat_title(chat_id) or str(chat_id)
+    body = (f'<h1><a href="/chat/{chat_id}?before={message_id + 1}#m{message_id}">{esc(title)}</a> · message '
+            f'{message_id}</h1>{"".join(parts)}' + (f"<h2>Events</h2><ul>{event_html}</ul>" if events else ""))
+    return page(f"Message {message_id}", body)
+
+
+class Handler(BaseHTTPRequestHandler):
+    archive_path: Path
+
+    def log_message(self, format: str, *args: Any) -> None:  # keep the terminal quiet
+        pass
+
+    def send_page(self, body: bytes, status: int = 200) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self) -> None:
+        url = urlsplit(self.path)
+        params = {k: v[-1] for k, v in parse_qs(url.query).items()}
+        a = Archive(self.archive_path)
+        try:
+            if url.path == "/":
+                return self.send_page(home(a))
+            for key in ("from", "to"):  # a malformed date is simply ignored
+                if not dates.valid(params.get(key)):
+                    params.pop(key)
+            if url.path == "/search":
+                return self.send_page(search(a, params))
+            if m := re.fullmatch(r"/chat/(-?\d+)", url.path):
+                return self.send_page(chat(a, int(m.group(1)), params))
+            if m := re.fullmatch(r"/message/(-?\d+)/(\d+)", url.path):
+                return self.send_page(message_history(a, int(m.group(1)), int(m.group(2))))
+            if m := re.fullmatch(r"/media/([0-9a-f]{64})", url.path):
+                return self.send_media(a, m.group(1))
+            self.send_page(page("Not found", "<p class=muted>Not found.</p>"), 404)
+        finally:
+            a.close()
+
+    def send_media(self, a: Archive, sha256: str) -> None:
+        row = a.db.execute("SELECT size, mime, extension, storage, data FROM media WHERE sha256 = ?",
+                           (sha256,)).fetchone()
+        if row is None:
+            return self.send_page(page("Not found", "<p class=muted>Not in the archive.</p>"), 404)
+        mime = row["mime"] or mimetypes.guess_type("x" + row["extension"])[0] or "application/octet-stream"
+        size = row["size"]
+        start, end = 0, size - 1
+        ranged = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
+        if ranged and size:
+            if ranged.group(1):
+                start = int(ranged.group(1))
+                end = min(int(ranged.group(2)), size - 1) if ranged.group(2) else size - 1
+            else:  # the last N bytes
+                start = max(size - int(ranged.group(2) or 0), 0)
+            if start > end:
+                self.send_response(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.end_headers()
+                return
+        self.send_response(HTTPStatus.PARTIAL_CONTENT if ranged else HTTPStatus.OK)
+        self.send_header("Content-Type", mime)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(end - start + 1))
+        self.send_header("Cache-Control", "private, max-age=31536000, immutable")  # content-addressed
+        if ranged:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.end_headers()
+        if row["storage"] == "inline":
+            self.wfile.write(row["data"][start:end + 1])
+            return
+        with media.external_path(sha256, row["extension"]).open("rb") as f:
+            f.seek(start)
+            left = end - start + 1
+            while left > 0:
+                chunk = f.read(min(left, 1 << 20))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                left -= len(chunk)
+
+
+def serve(port: int = 8765, open_browser: bool = True) -> None:
+    archive.connect().close()  # create and migrate before serving read-only
+    handler = type("ArchiveHandler", (Handler,), {"archive_path": archive.path()})
+    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    url = f"http://127.0.0.1:{server.server_address[1]}/"
+    print(f"Viewer: {url}  (this PC only; Ctrl+C to stop)")
+    if open_browser:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+

@@ -120,6 +120,18 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX message_files_pending ON message_files (status, chat_id);
     """,
+    # 6: derived (D009): the newest version per message, and a full-text index over it (rowid = messages.rowid)
+    """
+    CREATE VIEW latest_versions AS
+        SELECT v.* FROM message_versions v
+        WHERE v.version_no = (SELECT max(version_no) FROM message_versions
+                              WHERE chat_id = v.chat_id AND message_id = v.message_id);
+    CREATE VIRTUAL TABLE message_search USING fts5(
+        text, chat_id UNINDEXED, message_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2');
+    INSERT INTO message_search (rowid, text, chat_id, message_id)
+        SELECT m.rowid, l.text, l.chat_id, l.message_id
+        FROM latest_versions l JOIN messages m USING (chat_id, message_id);
+    """,
 ]
 
 

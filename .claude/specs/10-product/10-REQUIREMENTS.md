@@ -67,6 +67,15 @@ The original message is **never edited** in Telegram: the raw record shows what 
 preview is stored beside it (Q18, decided 2026-12-14). Mirrors are a setting, a map from
 domain to mirror, so others can follow (instagram.com, tiktok.com, reddit.com and their fix-up services).
 
+### Links that are already gone (2026-12-14)
+
+"Fixup or any link could point to a deleted URL, so preserve as much as possible and mark that the link was
+deleted." Every capture attempt for a link (mirror preview, FxTwitter, Instant View, raw HTML, Edge snapshot) is
+recorded with its time and outcome: `ok`, `gone` (404 or 410, "tweet not found", "post deleted", an empty
+preview where one existed before) or `error` (timeouts and the like, retried later). Nothing captured earlier is
+ever dropped when a later attempt finds the link gone: the message's own Telegram preview, made when it was
+sent, often outlives the page. The viewer marks such links "link deleted (checked on …)" and shows what survived.
+
 ## Later: summaries and vector search
 
 "Later we will summarize and search using vector" (2026-12-14). Prepared now: each **block** gets one clean text

@@ -15,6 +15,24 @@ Decisions deliberately postponed. Each has what is known so far; pick it up when
   later other per-account data), all sealed with the same Hello-derived key, so still one fingerprint. A reset
   would then drop one environment's session and account entry and keep the app keys.
 
+## Password-protect the archive? (Q20, 2026-12-14)
+
+The user asked "can we have a password protection for the db?" (said MySQL; it is SQLite). This would revisit D007
+(archive not encrypted). SQLite has no built-in encryption. Options:
+- **EFS** on `output/` (`cipher /e`, Windows 11 Pro): database and media, unlocked by the Windows login; no
+  dependency; reversible. Suggested first.
+- **BitLocker**: stolen disk only.
+- **SQLCipher** keyed from the Hello vault: the database file unreadable without the fingerprint, copies and backups
+  included; needs SQLCipher (vcpkg port) and a Python binding (trust analysis); external media still need EFS or
+  app-level encryption.
+- **Fingerprint gate on the viewer**: guards opening the viewer, not the file.
+Depends on the threat: other users of the PC, a stolen laptop, or copies and backups.
+
+**Fingerprint login for the local viewer** (the user: "we could re-use the fingerprint for login to the local site",
+"for later"): `view` asks Windows Hello before serving. Pairs with a random per-run token in the URL the viewer
+opens, kept as a cookie, so other programs and users on the machine cannot read the archive through the port.
+**Not now** (the user: "don't do it now"): the viewer only listens on 127.0.0.1, with no token and no login.
+
 ## Content-protected chats (Q13)
 
 Postponed: the user's chats are unprotected. Until decided, messages with `can_be_saved = false` are skipped and

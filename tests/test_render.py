@@ -1,0 +1,85 @@
+"""Rendering: UTF-16 entity offsets, nesting, escaping, safe links, previews, search queries."""
+
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from telegram_sync import render  # noqa: E402
+from telegram_sync.viewer import fts_query  # noqa: E402
+
+
+def ft(text, *entities):
+    return {"@type": "formattedText", "text": text,
+            "entities": [{"@type": "textEntity", "offset": o, "length": n, "type": {"@type": t, **extra}}
+                         for o, n, t, extra in entities]}
+
+
+class FormattedTextTest(unittest.TestCase):
+    def test_offsets_are_utf16(self):
+        # The emoji is 2 UTF-16 units: the mention starts at 27 for TDLib, at 26 in Python characters.
+        text = "see https://example.com 🙂 @example_user"
+        out = render.formatted(ft(text, (4, 19, "textEntityTypeUrl", {}), (27, 13, "textEntityTypeMention", {})))
+        self.assertIn('<a href="https://example.com"', out)
+        self.assertIn('href="https://t.me/example_user"', out)
+        self.assertIn(">@example_user</a>", out)
+        self.assertIn("🙂", out)
+
+    def test_nesting(self):
+        out = render.formatted(ft("bold italic", (0, 11, "textEntityTypeBold", {}), (5, 6, "textEntityTypeItalic", {})))
+        self.assertEqual(out, "<strong>bold <em>italic</em></strong>")
+
+    def test_overlap_is_closed_and_reopened(self):
+        out = render.formatted(ft("abcdef", (0, 4, "textEntityTypeBold", {}), (2, 4, "textEntityTypeItalic", {})))
+        self.assertEqual(out, "<strong>ab<em>cd</em></strong><em>ef</em>")
+
+    def test_text_is_escaped(self):
+        out = render.formatted(ft("<script>x</script> & co", (0, 8, "textEntityTypeBold", {})))
+        self.assertEqual(out, "<strong>&lt;script&gt;</strong>x&lt;/script&gt; &amp; co")
+
+    def test_unsafe_link_is_not_a_link(self):
+        out = render.formatted(ft("click", (0, 5, "textEntityTypeTextUrl", {"url": "javascript:alert(1)"})))
+        self.assertEqual(out, "click")
+        self.assertIsNone(render.safe_url("data:text/html,x"))
+        self.assertEqual(render.safe_url("example.com/a"), "https://example.com/a")
+
+    def test_text_url_and_pre_code(self):
+        out = render.formatted(ft("site\ncode", (0, 4, "textEntityTypeTextUrl", {"url": "https://a.b/?q=1&r=2"}),
+                                  (5, 4, "textEntityTypePreCode", {"language": "py"})))
+        self.assertIn('href="https://a.b/?q=1&amp;r=2"', out)
+        self.assertIn('<pre><code class="language-py">code</code></pre>', out)
+
+    def test_entities_past_the_end_are_clamped(self):
+        self.assertEqual(render.formatted(ft("hi", (0, 99, "textEntityTypeBold", {}))), "<strong>hi</strong>")
+
+
+class ContentTest(unittest.TestCase):
+    def test_link_preview_card_with_local_photo(self):
+        photo = {"@type": "photo", "sizes": [
+            {"@type": "photoSize", "width": 90, "height": 90, "photo": {"remote": {"unique_id": "small"}}},
+            {"@type": "photoSize", "width": 800, "height": 600, "photo": {"remote": {"unique_id": "big"}}}]}
+        message = {"content": {"@type": "messageText", "text": ft("look https://x.org"), "link_preview": {
+            "url": "https://x.org", "site_name": "X <Org>", "title": "Title", "has_large_media": True,
+            "show_large_media": True, "description": ft("desc"),
+            "type": {"@type": "linkPreviewTypeArticle", "photo": photo}}}}
+        out = render.content(message, lambda unique_id: {"big": "/media/abc"}.get(unique_id))
+        self.assertIn("X &lt;Org&gt;", out)
+        self.assertIn('src="/media/abc"', out)
+        self.assertIn('class="lp-media large"', out)
+        self.assertLess(out.index("look"), out.index("link-preview"))  # card under the text by default
+
+    def test_missing_media_says_so(self):
+        message = {"content": {"@type": "messageVideo", "video": {"video": {"remote": {"unique_id": "v"}}}}}
+        self.assertIn("not downloaded", render.content(message, lambda _: None))
+
+
+class SearchQueryTest(unittest.TestCase):
+    def test_words_are_quoted_and_last_is_a_prefix(self):
+        self.assertEqual(fts_query('cat "dog'), '"cat" "dog"*')
+        self.assertEqual(fts_query('a"b'), '"a""b"*')
+        self.assertEqual(fts_query("   "), "")
+
+
+if __name__ == "__main__":
+    unittest.main()

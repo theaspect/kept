@@ -2,6 +2,18 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D017 The viewer: standard-library HTTP server on 127.0.0.1, server-rendered pages, FTS5 search (2026-12-14)
+
+`python -m telegram_sync view` serves `http://127.0.0.1:8765/`: archived chats, chat timelines (newest first,
+`skip`/`limit` paging like OFFSET/LIMIT, optional `from`/`to` dates), search (FTS5 over the newest version's text,
+captions and preview titles and descriptions; every word required, the last one as a prefix; optional dates),
+per-message version history with "edited by the sender" vs "filled in by Telegram", deleted marks, and media from
+the archive with HTTP ranges so videos seek. Read-only connections per request (WAL lets a sync run meanwhile).
+Nothing is loaded from the internet; every string is escaped; only http(s), tg, mailto and tel links are links.
+No login yet (the user: "don't do it now"; TODO: fingerprint login).
+*Why:* the user: "start with web with search" (Q8). Standard library only (D003). Rejected: a JavaScript front end
+(a build step and dependencies for no gain at this size), Datasette (a generic table browser, a dependency).
+
 ## D016 Throttling: our rate, Telegram's flood waits with a ceiling, per-site web delays (2026-12-14)
 
 `[throttle]` in settings: 1 request/s of our own to Telegram (the user's choice), history pages of 50 with 1 s
