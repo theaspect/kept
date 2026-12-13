@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| — | 2026-12-14 | Blocks: "if a message isn't grouped, don't show the handle fully, just a tiny nub, and extend on hover" | A single message shows a thin nub at its right edge that grows into the full handle on hover; grouped messages show their tab handles in full | PLAN phase 4 |
 | — | 2026-12-14 | Blocks: "multiselect both on the messages and on dragging out multiple messages", "or dragging out multiple messages to another group", "shift+click", "a notification that 4 messages selected" | Proposed: Shift+click on handles selects a range, Ctrl+click toggles one; a small notice "4 messages selected" ("add small message somewhere": a compact toast, not a bar) with join, detach and clear; dragging any selected handle carries all of them | PLAN phase 4 |
 | Q27 | 2026-12-14 | Rule-made blocks (same album, forwarded in one action): shown already joined with a dashed handle meaning "proposed" (D010), or only as suggestions to accept? | open | D010 |
 | Q26 | 2026-12-14 | Blocks across chats, or within one chat only for now? | open | — |
