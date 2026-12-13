@@ -2,6 +2,25 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D015 Message versions: a version per distinct content; state and deletions kept apart (2026-12-14)
+
+Tables (migration 4): `messages` (identity: chat, id, sent date, sender, album), `message_versions` (append-only:
+version number, capture time, `edit_date`, content type, content hash, search text, source, full TDLib JSON),
+`message_states` (pinned and `interaction_info`, i.e. reactions, tags, views: a snapshot only when it changes),
+`message_events` (`deleted`, `deleted_by_cleanup`).
+- **Content hash** (`versions.canonical`): the message without state fields and local noise (`sending_state`,
+  unread flags, countdowns, `edit_date`, ...). A TDLib `file` counts only by size and permanent `remote.unique_id`:
+  its numeric id is local and `local` holds paths and download progress.
+- A new version whenever the hash differs from the newest one, including a change back to an earlier text. A new
+  version with an unchanged `edit_date` means Telegram filled something in (a link preview), not a user edit.
+- The 👀 review tag is state: `clean` reads it from the newest `message_states` row and from Telegram itself.
+
+*Why:* the user: "you have to figure out how to store message versions" (2026-12-14); Telegram keeps no history.
+Hashing a denylist rather than a whitelist keeps any new TDLib content field in the record; the cost, a spurious
+version if TDLib adds a noisy field, shows up in the log and is fixed by extending `NOISE_FIELDS`. Rejected:
+diffs between versions (full JSON per version is simpler and a few KB each); versions keyed on `edit_date` (misses
+previews filled in later and changes Telegram makes without an edit).
+
 ## D014 A detailed log file with secrets masked (2026-12-14)
 
 `logs/telegram-sync.log` (rotating 20 MB × 5, git-ignored): every command, TDLib request and answer with timing,

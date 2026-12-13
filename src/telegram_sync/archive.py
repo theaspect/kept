@@ -49,6 +49,59 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX overlay_media_placement_sha ON overlay_media_placement (sha256, id);
     """,
+    # 4: messages and their versions (raw layer, append-only: D009, D015)
+    """
+    CREATE TABLE messages (                 -- identity: what never changes about a message
+        chat_id         INTEGER NOT NULL,
+        message_id      INTEGER NOT NULL,
+        date            INTEGER NOT NULL,   -- sent, Unix time
+        sender_id       TEXT NOT NULL,      -- "user:<id>" or "chat:<id>"
+        is_outgoing     INTEGER NOT NULL,
+        media_album_id  INTEGER NOT NULL DEFAULT 0,
+        first_seen_at   TEXT NOT NULL,      -- UTC, when we first archived it
+        PRIMARY KEY (chat_id, message_id)
+    );
+    CREATE INDEX messages_by_date ON messages (chat_id, date);
+
+    CREATE TABLE message_versions (         -- one row per distinct content; never updated or deleted
+        id              INTEGER PRIMARY KEY,
+        chat_id         INTEGER NOT NULL,
+        message_id      INTEGER NOT NULL,
+        version_no      INTEGER NOT NULL,   -- 1, 2, ... per message
+        captured_at     TEXT NOT NULL,      -- UTC, when we saw this content
+        edit_date       INTEGER NOT NULL,   -- Telegram's last edit time at capture (0 = never edited); unchanged
+                                            -- edit_date with new content = filled in by Telegram (a preview)
+        content_type    TEXT NOT NULL,      -- messageText, messagePhoto, ...
+        content_hash    TEXT NOT NULL,      -- SHA-256 of the canonical content (versions.canonical)
+        text            TEXT NOT NULL,      -- plain text and caption, for search
+        source          TEXT NOT NULL,      -- history, update, recheck
+        raw             TEXT NOT NULL,      -- the full TDLib message as received (JSON)
+        UNIQUE (chat_id, message_id, version_no),
+        FOREIGN KEY (chat_id, message_id) REFERENCES messages (chat_id, message_id)
+    );
+
+    CREATE TABLE message_states (           -- reactions, tags, views, pinned: snapshots when they change
+        id              INTEGER PRIMARY KEY,
+        chat_id         INTEGER NOT NULL,
+        message_id      INTEGER NOT NULL,
+        captured_at     TEXT NOT NULL,
+        state_hash      TEXT NOT NULL,
+        state           TEXT NOT NULL,      -- JSON: is_pinned, interaction_info
+        FOREIGN KEY (chat_id, message_id) REFERENCES messages (chat_id, message_id)
+    );
+    CREATE INDEX message_states_by_message ON message_states (chat_id, message_id, id);
+
+    CREATE TABLE message_events (           -- deletions and other facts about a message; never removed
+        id              INTEGER PRIMARY KEY,
+        chat_id         INTEGER NOT NULL,
+        message_id      INTEGER NOT NULL,
+        event           TEXT NOT NULL,      -- deleted (seen from Telegram), deleted_by_cleanup
+        at              TEXT NOT NULL,
+        details         TEXT NOT NULL DEFAULT '{}',
+        FOREIGN KEY (chat_id, message_id) REFERENCES messages (chat_id, message_id)
+    );
+    CREATE INDEX message_events_by_message ON message_events (chat_id, message_id);
+    """,
 ]
 
 
