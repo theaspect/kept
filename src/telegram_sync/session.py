@@ -16,7 +16,7 @@ class LoginRequired(Exception):
 def _tdlib_parameters(secrets: keystore.Secrets) -> dict[str, Any]:
     return {
         "@type": "setTdlibParameters",
-        "use_test_dc": False,
+        "use_test_dc": config.USE_TEST_DC,
         "database_directory": str(config.TDLIB_DIR),
         "files_directory": str(config.TDLIB_FILES_DIR),
         "database_encryption_key": base64.b64encode(secrets.database_key).decode(),
@@ -60,6 +60,9 @@ def _handle_state(td: TdClient, state: dict[str, Any], secrets: keystore.Secrets
         raise LoginRequired("not logged in: run `python -m telegram_sync login`")
 
     if kind == "authorizationStateWaitPhoneNumber":
+        if config.USE_TEST_DC:
+            print("Test servers: use a test number 99966XYYYY (X = 1, 2 or 3, YYYY any digits); the code is X "
+                  "repeated (X=2: 22222).\nTest numbers are shared by everyone: put nothing private there.")
         _ask_until_accepted(td, lambda: input("Phone number, international format (+...): "),
                             lambda v: {"@type": "setAuthenticationPhoneNumber", "phone_number": v})
     elif kind == "authorizationStateWaitEmailAddress":
@@ -77,7 +80,11 @@ def _handle_state(td: TdClient, state: dict[str, Any], secrets: keystore.Secrets
         _ask_until_accepted(td, lambda: getpass.getpass(f"Two-step verification password (hint: {hint}): "),
                             lambda v: {"@type": "checkAuthenticationPassword", "password": v})
     elif kind == "authorizationStateWaitRegistration":
-        raise RuntimeError("this phone number has no Telegram account; sign up in an official app first")
+        if not config.USE_TEST_DC:
+            raise RuntimeError("this phone number has no Telegram account; sign up in an official app first")
+        _ask_until_accepted(td, lambda: input("New test account, first name: "),
+                            lambda v: {"@type": "registerUser", "first_name": v, "last_name": "",
+                                       "disable_notification": True})
     else:
         raise RuntimeError(f"unsupported login step: {kind}")
     return False

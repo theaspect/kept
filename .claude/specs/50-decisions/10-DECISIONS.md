@@ -2,6 +2,17 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D012 Develop against Telegram's test servers; `--prod` for the real account (2026-12-14)
+
+`use_test_dc` is true unless `--prod` is given; each environment has its own folders (`tdlib-data-test/`,
+`output-test/`). Test accounts use numbers `99966XYYYY` (code: X repeated) and are created on first login
+(`registerUser`). The default flips to production at release.
+*Why:* my.telegram.org: "Connect to the test server while developing. Switch to production before release."
+Test servers let sync and especially `clean` (deletions) be exercised with no risk to the real archive. Test numbers
+are shared by everyone, so test data is made up. The server addresses and RSA keys shown on the app page are public
+and already built into TDLib: both keys appear verbatim in `td/telegram/net/PublicRsaKeySharedMain.cpp`, the test
+address `149.154.167.40` in `ConnectionCreator.cpp` (checked 2026-12-14). Nothing to configure.
+
 ## D011 API keys entered in a window, sealed under the Hello key in Credential Manager; no `.env` (2026-12-14)
 
 `setup_ui.py` (tkinter) asks for `api_id` and `api_hash`. One Credential Manager record, `telegram-sync/vault/v1`,

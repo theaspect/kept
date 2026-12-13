@@ -1,4 +1,6 @@
-"""Command line: python -m telegram_sync <command> (run from src/).
+"""Command line: python -m telegram_sync <command> [--prod] (run from src/).
+
+    Runs against Telegram's TEST servers unless --prod is given (D012).
 
     login            first time: a window asks for the API keys; then phone, code, 2FA password in this terminal.
                      Everything secret is locked under Windows Hello.
@@ -51,7 +53,12 @@ def _whoami() -> int:
 
 
 def main(argv: list[str]) -> int:
+    production = "--prod" in argv
+    argv = [a for a in argv if a != "--prod"]
+    config.use_environment(production)
     command = argv[1] if len(argv) > 1 else ""
+    if command in ("login", "whoami"):
+        print(f"[{config.environment_name()}]")
     try:
         if command == "login":
             return _login(argv[2:])

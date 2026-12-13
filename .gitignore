@@ -5,12 +5,14 @@
 
 # TDLib session database and downloaded files: contain the account's auth keys
 tdlib-data/
+tdlib-data-*/
 *.tdlib/
 td.binlog
 *.binlog
 
 # Extracted output
 output/
+output-*/
 
 # TDLib source checkout, build tree and binaries
 third_party/td/
