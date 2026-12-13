@@ -10,10 +10,11 @@
     whoami           open the session (fingerprint) and print the account's name
     chats [TEXT]     list your chats (id, kind, title, lists and folders); TEXT filters by title or folder.
                      Reads the local cache (output/archive.sqlite, no fingerprint); --refresh asks Telegram again
-    sync --chat <saved|id|@name|title> [--chat ...] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--skip N]
-         [--limit N] [--no-media] [--no-links]
+    sync --chat <saved|id|@name|title> [--chat ...] | --loaded  [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+         [--skip N] [--limit N] [--no-media] [--no-links]
                      archive chats: every message version, link preview and media file; safe to interrupt and
-                     re-run. --chat repeats for several chats, synced one after another under one throttle. Dates are local days, both ends included, each optional (open = from the start /
+                     re-run. --chat repeats for several chats, synced one after another under one throttle;
+                     --loaded refreshes every chat already in the archive (and only those). Dates are local days, both ends included, each optional (open = from the start /
                      up to now). --skip/--limit count messages newest first within the dates, like OFFSET/LIMIT.
                      Links: Instant View, missing previews and x.com mirrors (fixupx) are captured through
                      Telegram unless --no-links
@@ -105,6 +106,11 @@ def _options(argv: list[str], name: str) -> list[str]:
     return [argv[i + 1] for i, arg in enumerate(argv) if arg == name and i + 1 < len(argv)]
 
 
+def _loaded_chats(db) -> list[int]:
+    """Chats that already have messages in the archive, most messages first."""
+    return [r[0] for r in db.execute("SELECT chat_id FROM messages GROUP BY chat_id ORDER BY count(*) DESC")]
+
+
 def _int_option(argv: list[str], name: str) -> int | None:
     value = _option(argv, name)
     if value is None:
@@ -119,9 +125,10 @@ def _sync(argv: list[str]) -> int:
     from .tdjson import TdError
     from .throttle import Throttle
     specs = _options(argv, "--chat")
-    if not specs:
-        print("usage: sync --chat <saved | id | @username | part of a title> [--chat ...] [--from YYYY-MM-DD] "
-              "[--to YYYY-MM-DD] [--skip N] [--limit N] [--no-media] [--no-links]")
+    loaded = "--loaded" in argv
+    if not specs and not loaded:
+        print("usage: sync --chat <saved | id | @username | part of a title> [--chat ...] | --loaded "
+              "[--from YYYY-MM-DD] [--to YYYY-MM-DD] [--skip N] [--limit N] [--no-media] [--no-links]")
         return 2
     since, until = dates.day_start(_option(argv, "--from")), dates.day_end(_option(argv, "--to"))
     if since is not None and until is not None and since > until:
@@ -138,6 +145,12 @@ def _sync(argv: list[str]) -> int:
         for spec in specs:
             chat_id = chats.resolve(td, spec)
             targets[chat_id] = next((c.title for c in cached if c.id == chat_id), str(chat_id))
+        if loaded:  # every chat already archived, titles from the archive's own chat rows
+            titles = {r[0]: r[1] for r in db.execute("SELECT chat_id, title FROM chats")}
+            for chat_id in _loaded_chats(db):
+                targets.setdefault(chat_id, titles.get(chat_id, str(chat_id)))
+            print(f"Refreshing {len(targets)} chat{'s' if len(targets) != 1 else ''}: "
+                  + ", ".join(targets.values()))
         throttle = Throttle(rules.throttle)  # one budget and pace for the whole run
         for chat_id, title in targets.items():
             try:

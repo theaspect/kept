@@ -16,6 +16,13 @@ class OptionsTest(unittest.TestCase):
         self.assertEqual(cli._option(argv, "--from"), "2026-01-01")
         self.assertEqual(cli._options(["--chat"], "--chat"), [])  # a dangling option has no value
 
+    def test_loaded_chats_are_the_archived_ones(self):
+        import sqlite3
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE messages (chat_id, message_id)")
+        db.executemany("INSERT INTO messages VALUES (?, ?)", [(7, 1), (-100, 1), (-100, 2), (7, 3), (-100, 4)])
+        self.assertEqual(cli._loaded_chats(db), [-100, 7])
+
     def test_sync_without_chat_prints_usage(self):
         self.assertEqual(cli._sync([]), 2)
 
