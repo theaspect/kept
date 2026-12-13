@@ -400,7 +400,11 @@ a.back:hover { color:var(--accent); }
 .rail-month { position:absolute; right:54px; font-size:10px; color:var(--muted); white-space:nowrap;
               pointer-events:none; opacity:.75; transform-origin:right center;
               transition:transform .08s ease-out, opacity .08s ease-out; }  /* clear of ticks up to 42 px */
-.rail-month.crowded { visibility:hidden; }  /* would overlap a neighbour's label */
+.rail-month.crowded { visibility:hidden; }
+#rail { cursor:grab; user-select:none; touch-action:none; } #rail.dragging { cursor:grabbing; }
+.rail-tick.in-view::after { content:""; position:absolute; right:-4px; top:0; bottom:0; width:50px;
+                            background:color-mix(in srgb, var(--accent) 13%, transparent); pointer-events:none; }
+.rail-tick.in-view + .rail-tick.in-view::after { top:-1px; }  /* adjacent ticks: one continuous band */  /* would overlap a neighbour's label */
 .rail-tick.pending .rail-line { background:#e0a400; opacity:1; }
 .rail-tick.failed .rail-line { background:#d9534f; opacity:1; }
 .rail-tick.current .rail-line { background:var(--accent) !important; opacity:1 !important; min-width:30px; height:3px; }
@@ -810,6 +814,48 @@ if (list) {
       if (scrolled) restOnCurrent(); else relax();
     });
     window.addEventListener('rail-redrawn', () => { if (scrolled && !hovering) restOnCurrent(); });
+
+    // Drag along the rail to scroll: the page follows live through the loaded days; let go over a day not loaded
+    // yet and the page opens there. A plain click on a tick still jumps (Q33, 2026-12-14).
+    let drag = null;
+    const cardOn = tick => [...list.querySelectorAll('[data-day]')]
+      .find(c => c.dataset.day >= tick.dataset.start && c.dataset.day <= tick.dataset.end);
+    rail.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || e.target.closest('.rail-now')) return;
+      drag = {startY: e.clientY, moved: false, tick: null};
+      rail.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    rail.addEventListener('pointermove', e => {
+      if (!drag) return;
+      if (!drag.moved && Math.abs(e.clientY - drag.startY) < 4) return;  // a click, so far
+      drag.moved = true;
+      rail.classList.add('dragging');
+      hovering = true;
+      const tick = magnify(e.clientY);
+      if (!tick) return;
+      showTip(tick, null, e.clientY);
+      drag.tick = tick;
+      const card = cardOn(tick);
+      if (card) ours(() => card.scrollIntoView({block: 'start'}));
+    });
+    const endDrag = e => {
+      if (!drag) return;
+      const {moved, tick} = drag;
+      drag = null;
+      rail.classList.remove('dragging');
+      if (!moved) {  // a click: the tick under the pointer opens its day, as a link would
+        const clicked = document.elementFromPoint(e.clientX, e.clientY)?.closest('.rail-tick');
+        if (clicked) location.href = clicked.href;
+        return;
+      }
+      if (tick && !cardOn(tick)) location.href = tick.href;  // not loaded: open that day
+    };
+    rail.addEventListener('pointerup', endDrag);
+    rail.addEventListener('pointercancel', () => { drag = null; rail.classList.remove('dragging'); });
+    rail.addEventListener('click', e => {  // pointer clicks are handled above; Enter on a focused tick still opens it
+      if (e.detail && e.target.closest('.rail-tick')) e.preventDefault();
+    });
     const showWhereWeAre = () => {
       const current = ticks.find(t => t.classList.contains('current'));
       if (!current || hovering) return;
@@ -827,6 +873,15 @@ if (list) {
       if (!card) return;
       const day = card.dataset.day;
       ticks.forEach(t => t.classList.toggle('current', t.dataset.start <= day && day <= t.dataset.end));
+      // The band: every period with a message on screen, like a scrollbar's thumb.
+      const onScreen = [...list.querySelectorAll('[data-day]')].filter(c => {
+        const r = c.getBoundingClientRect();
+        return r.bottom > topBar.offsetHeight && r.top < window.innerHeight;
+      }).map(c => c.dataset.day);
+      if (onScreen.length) {
+        const first = onScreen.reduce((a, b) => a < b ? a : b), last = onScreen.reduce((a, b) => a > b ? a : b);
+        ticks.forEach(t => t.classList.toggle('in-view', t.dataset.start <= last && t.dataset.end >= first));
+      }
       followInUrl(card);
       // Show where we are once the reader scrolls, or right away when they came to a chosen place
       // (a rail day, a search hit, an errors-page link); a plain opening at the newest message stays calm.
@@ -1654,7 +1709,7 @@ def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], kee
         month_label = f'<span class="rail-month">{_dt.date.fromisoformat(active).strftime("%b %Y")}</span>' \
             if new_month else ""
         href = _link(path, {**keep, "after": first - 1})
-        ticks.append(f'<a class="rail-tick{" month-start" if new_month else ""}{state}" href="{esc(href)}" '
+        ticks.append(f'<a class="rail-tick{" month-start" if new_month else ""}{state}" href="{esc(href)}" draggable="false" '
                      f'data-start="{begin}" data-end="{finish}" data-label="{esc(label)}" aria-label="{esc(label)}">'
                      f'{month_label}<span class="rail-line"></span></a>')
     now = f'<a class="rail-now" href="{esc(_link(path, keep))}" title="the newest messages">Now</a>'
