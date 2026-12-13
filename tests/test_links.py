@@ -139,6 +139,16 @@ class LinksTest(unittest.TestCase):
         self.assertEqual(self.captures(), [("link_preview", url, "unavailable")])
         self.assertEqual(self.td.calls, [("getLinkPreview", url)])
 
+    def test_media_captions_and_disabled_previews_are_not_asked(self):
+        video = text_message(9, "https://t.me/examplebot")
+        video["content"] = {"@type": "messageVideo", "caption": video["content"]["text"]}
+        self.capture(video)
+        disabled = text_message(10, "https://example.com/quiet")
+        disabled["content"]["link_preview_options"] = {"@type": "linkPreviewOptions", "is_disabled": True}
+        self.capture(disabled)
+        self.assertEqual(self.td.calls, [])
+        self.assertEqual(self.captures(), [])
+
     def test_errors_are_retried(self):
         url = "https://example.com/flaky"
         original = self.td.request

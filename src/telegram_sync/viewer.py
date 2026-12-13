@@ -297,6 +297,7 @@ mark { background:var(--mark); color:inherit; }
 .preview-tabs > .tab-panel > .link-preview { margin-top:0; }
 .version-tabs > .tab-bar { margin-top:0; }
 .capture.gone { font-size:12px; color:#d9534f; margin-top:6px; }
+.capture.none { font-size:12px; color:var(--muted); margin-top:6px; }
 a.lp-iv { display:inline-block; margin-top:4px; font-size:13px; }
 article.iv { background:var(--card); border-radius:12px; padding:8px 20px 20px; margin-top:12px; line-height:1.6; }
 article.iv figure { margin:12px 0; } article.iv figcaption { font-size:13px; color:var(--muted); }
@@ -490,7 +491,9 @@ def page(title: str, body: str, query: str = "") -> bytes:
 def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row],
                   media_url) -> tuple[str | None, list[render.Variant], str]:
     """(link to the archived Instant View of the message's own preview, preview variants for tabs, notes)."""
-    own = (message.get("content") or {}).get("link_preview") or {}
+    content = message.get("content") or {}
+    own = content.get("link_preview") or {}
+    text_message = content.get("@type") == "messageText"  # media captions never show previews
     iv_by_url = {c["url"]: f"/iv/{c['id']}" for c in caps if c["kind"] == "instant_view" and c["status"] == "ok"}
     variants: list[render.Variant] = []
     notes = []
@@ -503,7 +506,10 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row],
             name = c["detail"] or urlsplit(c["url"]).hostname or "mirror"  # rule name; older captures: the host
             variants.append((name, card, f"{c['url']} · captured {c['captured_at'][:10]}"))
         elif c["kind"] == "mirror_preview" and gone:
-            notes.append(f'<div class="capture gone">⚠ Mirror {esc(c["url"])} unavailable when checked on {day}</div>')
+            notes.append(f'<div class="capture none">No mirror preview: Telegram has none for {esc(c["url"])} '
+                         f'(checked on {day})</div>')
+        elif c["kind"] == "link_preview" and not text_message:
+            continue  # captured before captions were excluded: not meaningful for a media message
         elif c["kind"] == "link_preview" and own and ok:
             preview = render.raw_json(c["raw"])
             own_files = {f.unique_id for f in files.files_in(own)}
@@ -515,8 +521,8 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row],
             card = render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))
             variants.append(("Built later", card, f"preview built on {c['captured_at'][:10]}"))
         elif c["kind"] == "link_preview" and not own and gone:
-            notes.append(f'<div class="capture gone">⚠ No preview: the link was unavailable when checked on '
-                          f'{day}</div>')
+            notes.append(f'<div class="capture none">No preview: Telegram has none for this link (checked on '
+                          f'{day})</div>')
         elif c["kind"] == "instant_view" and gone and own.get("url") == c["url"]:
             notes.append(f'<div class="capture gone">⚠ Instant View unavailable when checked on {day}</div>')
     return iv_by_url.get(own.get("url", "")), variants, "".join(notes)

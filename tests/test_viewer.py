@@ -183,7 +183,8 @@ class ViewerTest(unittest.TestCase):
         self.assertIn('>fixupx.com</button>', body)       # no rule name stored: the host
         self.assertIn("Mirror title", body)
         self.assertIn(f'href="/iv/{self.iv_id}"', body)
-        self.assertIn("No preview: the link was unavailable when checked on 2026-12-14", body)
+        self.assertIn("No preview: Telegram has none for this link (checked on 2026-12-14)", body)
+        self.assertNotIn("⚠ No preview", body)  # neutral, not a warning
 
     def test_versions_are_tabs_with_the_newest_selected(self):
         body = self.get("/chat/7")[2].decode()

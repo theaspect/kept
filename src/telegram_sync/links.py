@@ -146,11 +146,14 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throt
 
     content = message.get("content") or {}
     preview = content.get("link_preview")
+    # Only text messages can show a link preview (captions of media never do), and not when the sender turned it off.
+    can_have_preview = (content.get("@type") == "messageText" and
+                        not (content.get("link_preview_options") or {}).get("is_disabled"))
     if preview and preview.get("instant_view_version") and preview.get("url"):
         add(_instant_view(td, throttle, db, message, preview["url"], preview["url"], "instant_view"))
 
     for url in urls_of(message):
-        if not preview:  # a link without a preview: ask Telegram to build one
+        if not preview and can_have_preview:  # a link without a preview: ask Telegram to build one
             more, built = _preview(td, throttle, db, message, url, "link_preview", url)
             add(more)
             if built and built.get("instant_view_version"):
@@ -162,7 +165,7 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throt
             if built and built.get("instant_view_version"):
                 add(_instant_view(td, throttle, db, message, built.get("url") or mirror, url,
                                   "mirror_preview.instant_view"))
-            if rule.refresh_original and preview is not None and preview is not built:
+            if rule.refresh_original and can_have_preview and preview is not None and preview is not built:
                 # Telegram's preview as it is now: it may have gained a video since the message was sent
                 more, _ = _preview(td, throttle, db, message, url, "link_preview", url, note="refreshed")
                 add(more)
