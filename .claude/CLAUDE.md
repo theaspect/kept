@@ -54,6 +54,9 @@ the standard library.
   2026-12-14: "it's a safe repository, you can commit at your discretion"; it overrides the global rule against
   committing). Message: imperative subject under ~72 chars, optionally a blank line and a short body saying *why*.
   Say in the reply what was committed.
+- **Commit identity:** `Constantine <theaspect@users.noreply.github.com>`, set in this repository's own git config
+  (the user's choice, 2026-12-14; the global identity is a work address). Commits before `d45f57a` carry the
+  global one; rewriting them changes history and needs the user's yes.
 - **Before every commit**, check the staged list: no `tdlib-data/`, `output/`, `build/`, `third_party/`, `.env`,
   logs, or anything holding keys or message content.
 - No other state-changing git commands (`push`, `rebase`, `merge`, `commit --amend`, branches) without asking.
