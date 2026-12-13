@@ -87,7 +87,7 @@ The form can be filled once per account; afterwards the same page shows the same
 | Where it comes from | my.telegram.org, once | phone number, login code, two-step password |
 | What it lets someone do alone | nothing with your account: they still need your phone and code | **everything**: read and send messages as you, without any code |
 | Where tg-sync keeps it | Windows Credential Manager, sealed under your Windows Hello key | `tdlib-data/`, encrypted with a key only Windows Hello can rebuild |
-| To revoke it | delete the app on my.telegram.org | Telegram > Settings > Devices > end the "tg-sync" session |
+| To revoke it | delete the app on my.telegram.org | Telegram > Settings > Devices > end this program's session (listed under your app's title) |
 
 So the session is the real secret; the API keys are not a password.
 
