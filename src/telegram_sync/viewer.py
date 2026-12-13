@@ -258,7 +258,7 @@ a.tg-link { font-size:12px; color:var(--muted); text-decoration:none; } a.tg-lin
 .album .msg + .msg { border-top:1px solid var(--line); }
 img.media, video.media { height:auto; }
 .sentinel { text-align:center; padding:8px; color:var(--muted); font-size:13px; }
-#rail { position:fixed; right:0; top:64px; bottom:10px; width:64px; z-index:4; display:flex; flex-direction:column;
+#rail { position:fixed; right:0; top:64px; bottom:10px; width:124px; z-index:4; display:flex; flex-direction:column;
         justify-content:flex-end; align-items:flex-end; padding:6px 8px 4px 0; }
 .chat-head { position:sticky; top:var(--header-height, 57px); z-index:3; background:var(--bg);
              margin:0 -16px; padding:8px 16px 6px; border-bottom:1px solid var(--line); }
@@ -271,15 +271,16 @@ a.back:hover { color:var(--accent); }
 .rail-line { display:block; height:2px; width:12px; border-radius:1px; background:var(--muted); opacity:.5;
              transition:width .08s ease-out, opacity .08s ease-out, background-color .08s; }
 .rail-tick.month-start .rail-line { width:20px; opacity:.75; }
-.rail-month { position:absolute; right:26px; font-size:10px; color:var(--muted); white-space:nowrap;
-              pointer-events:none; }
+.rail-month { position:absolute; right:54px; font-size:10px; color:var(--muted); white-space:nowrap;
+              pointer-events:none; opacity:.75; transform-origin:right center;
+              transition:transform .08s ease-out, opacity .08s ease-out; }  /* clear of ticks up to 42 px */
 .rail-tick.current .rail-line { background:var(--accent); opacity:1; width:30px; }
 .rail-now { font-size:11px; font-weight:600; color:var(--muted); text-decoration:none; padding-top:4px; }
 .rail-now:hover { color:var(--accent); }
-#rail-tip { position:fixed; right:74px; transform:translateY(-50%); z-index:6; pointer-events:none;
+#rail-tip { position:fixed; right:132px; transform:translateY(-50%); z-index:6; pointer-events:none;
             background:rgba(20,24,30,.88); color:#fff; font-size:12px; padding:3px 9px; border-radius:6px;
             white-space:nowrap; box-shadow:0 2px 8px rgba(0,0,0,.25); }
-main { padding-right:80px; }
+main { padding-right:136px; }
 .link-preview { border-left:3px solid var(--accent); padding:4px 10px; margin-top:8px; border-radius:4px;
                 background:rgba(42,106,216,.06); }
 .lp-site { font-weight:600; color:var(--accent); font-size:13px; } .lp-title { font-weight:600; display:block; }
@@ -456,6 +457,7 @@ if (list) {
   if (rail && tip) {
     const ticks = [...rail.querySelectorAll('.rail-tick')];
     const lines = ticks.map(t => t.querySelector('.rail-line'));
+    const labels = ticks.map(t => t.querySelector('.rail-month'));  // only month starts have one
     const showTip = (tick, text) => {
       const r = tick.getBoundingClientRect();
       tip.textContent = text || tick.dataset.label;
@@ -469,12 +471,18 @@ if (list) {
         const grow = Math.max(0, 1 - d / 90);  // like the Dock: the closer, the bigger
         lines[i].style.width = (12 + 30 * grow) + 'px';
         lines[i].style.opacity = 0.5 + 0.5 * grow;
+        if (labels[i]) {  // like Time Machine: the dates near the pointer grow too
+          labels[i].style.transform = `scale(${1 + 0.5 * grow})`;
+          labels[i].style.opacity = 0.75 + 0.25 * grow;
+          labels[i].style.color = grow > 0.5 ? 'var(--text)' : '';
+        }
         if (d < best) { best = d; nearest = t; }
       });
       if (nearest) showTip(nearest);
     });
     rail.addEventListener('mouseleave', () => {
       lines.forEach(l => { l.style.width = ''; l.style.opacity = ''; });
+      labels.forEach(l => { if (l) { l.style.transform = ''; l.style.opacity = ''; l.style.color = ''; } });
       tip.hidden = true;
     });
     let ticking = false;
