@@ -10,6 +10,7 @@ import logging
 import mimetypes
 import re
 import secrets
+import time
 import sqlite3
 import webbrowser
 from http import HTTPStatus
@@ -1793,10 +1794,15 @@ class Handler(BaseHTTPRequestHandler):
     archive_path: Path
     write_wait_ms = 15000  # how long a change waits for a sync's write to finish
 
-    def log_message(self, format: str, *args: Any) -> None:  # keep the terminal quiet
+    def log_message(self, format: str, *args: Any) -> None:  # http.server's own lines: ours are below
         pass
 
+    def log_request_done(self, started: float, status: int, size: int) -> None:
+        log.debug("viewer: %s %s -> %d, %s, %.0f ms", self.command, self.path[:300], status,
+                  f"{size / 1024:.0f} KB" if size >= 1024 else f"{size} B", (time.perf_counter() - started) * 1000)
+
     def send_page(self, body: bytes, status: int = 200) -> None:
+        self.log_request_done(getattr(self, "started", time.perf_counter()), status, len(body))
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -1805,6 +1811,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self) -> None:
+        self.started = time.perf_counter()
         try:
             self._get()
         except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
@@ -1816,6 +1823,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.headers.get("Host", "") in (f"127.0.0.1:{port}", f"localhost:{port}")
 
     def do_POST(self) -> None:
+        self.started = time.perf_counter()
         try:
             self._post()
         except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
@@ -1898,6 +1906,7 @@ class Handler(BaseHTTPRequestHandler):
             a.close()
 
     def send_json(self, body: bytes, status: int = 200) -> None:
+        self.log_request_done(getattr(self, "started", time.perf_counter()), status, len(body))
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -1925,6 +1934,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Range", f"bytes */{size}")
                 self.end_headers()
                 return
+        self.log_request_done(getattr(self, "started", time.perf_counter()),
+                              206 if ranged else 200, end - start + 1)
         self.send_response(HTTPStatus.PARTIAL_CONTENT if ranged else HTTPStatus.OK)
         self.send_header("Content-Type", mime)
         self.send_header("Accept-Ranges", "bytes")

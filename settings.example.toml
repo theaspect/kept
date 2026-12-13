@@ -76,6 +76,9 @@ refresh_original = true
 level = "DEBUG"
 # The terminal: progress and events. "DEBUG" also shows every request.
 console_level = "INFO"
+# The viewer's terminal: "DEBUG" shows every page and media request with its time; "INFO" only your actions
+# (block changes, searches) and problems.
+viewer_console_level = "DEBUG"
 # true: also log full TDLib payloads, which include message content (still with secrets masked).
 payloads = false
 # logs/tdlib.log, TDLib's own log: 1 errors, 2 warnings, 3 info, 4+ debug (very large).

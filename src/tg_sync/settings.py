@@ -24,6 +24,7 @@ class MediaSettings:
 class LoggingSettings:
     level: str = "DEBUG"           # logs/tg-sync.log
     console_level: str = "INFO"    # the terminal: progress and events (DEBUG shows every request)
+    viewer_console_level: str = "DEBUG"  # the viewer's terminal: every page and media request, your actions
     payloads: bool = False         # also log full TDLib requests/answers/updates (secrets masked, content included)
     tdlib_verbosity: int = 2       # logs/tdlib.log: 1 errors, 2 warnings, 3 info, 4+ debug (very large)
 
@@ -87,6 +88,7 @@ def load() -> Settings:
         logging=LoggingSettings(
             level=str(logs.get("level", log_defaults.level)),
             console_level=str(logs.get("console_level", log_defaults.console_level)),
+            viewer_console_level=str(logs.get("viewer_console_level", log_defaults.viewer_console_level)),
             payloads=bool(logs.get("payloads", log_defaults.payloads)),
             tdlib_verbosity=int(logs.get("tdlib_verbosity", log_defaults.tdlib_verbosity)),
         ),

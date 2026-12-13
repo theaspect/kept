@@ -198,9 +198,10 @@ def main(argv: list[str]) -> int:
     argv = [a for a in argv if a != "--test"]
     config.use_environment(production=not test)
     log_settings = settings.load().logging
-    logfile.setup(log_settings.level, log_settings.console_level)
-    tdjson.LOG_PAYLOADS = log_settings.payloads
     command = argv[1] if len(argv) > 1 else ""
+    console = log_settings.viewer_console_level if command == "view" else log_settings.console_level
+    logfile.setup(log_settings.level, console)
+    tdjson.LOG_PAYLOADS = log_settings.payloads
     logfile.logger.info("%s [%s]", " ".join(argv[1:]) or "(no command)", config.environment_name())
     try:
         return _dispatch(command, argv)
