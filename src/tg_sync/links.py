@@ -260,7 +260,8 @@ def fx_urls(url: str, rules: tuple[MirrorRule, ...]) -> list[str]:
 
 
 def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throttle: Throttle,
-            rules: tuple[MirrorRule, ...] = DEFAULT_MIRRORS, options: LinkSettings | None = None) -> dict[str, int]:
+            rules: tuple[MirrorRule, ...] = DEFAULT_MIRRORS, options: LinkSettings | None = None,
+            transcript_sources: tuple[str, ...] = ()) -> dict[str, int]:
     """Capture what Telegram can tell about the message's links. Returns counters for progress. Caller commits."""
     options = options or LinkSettings(mirrors=rules)
     counts: dict[str, int] = {}
@@ -307,8 +308,11 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throt
                 for asked in both:
                     more, _ = _preview(td, throttle, db, message, asked, "link_preview", url, note="refreshed")
                     add(more)
-        from . import threads  # lazily: threads uses this module's helpers
-        add(threads.capture(td, db, message, url, throttle, options))  # an X post: its thread (FxEmbed's API)
+        from . import threads, xcaptions  # lazily: they use this module's helpers
+        more, answer = threads.capture(td, db, message, url, throttle, options)  # an X post: its thread
+        add(more)
+        if "x" in transcript_sources and threads.post_id(url):  # X's own captions of its video
+            add(xcaptions.capture(db, message, url, throttle, answer))
         for post in fx_urls(url, rules):  # FxEmbed translates: one tab per language (kind translation)
             for language in options.translations:
                 if not needs_translation(db, message, url, language.language):

@@ -86,6 +86,14 @@ class LinkSettings:
 
 
 @dataclass(frozen=True)
+class TranscriptSettings:
+    """Where a video's transcript comes from, tried in order: "x" (X's own captions of a linked post's video, from
+    X's video server), "whisper" (local, once installed); "fxembed" once FxEmbed serves captions (FxEmbed#2858)."""
+    sources: tuple[str, ...] = ("x", "whisper")
+    whisper_url: str = "http://127.0.0.1:8178/inference"  # a local whisper.cpp server
+
+
+@dataclass(frozen=True)
 class OcrSettings:
     """Text in pictures (ocr.py)."""
     engine: str = "windows"           # "windows" (Windows' own OCR) or "none"; Docker will need another engine
@@ -107,6 +115,7 @@ class Settings:
     links: LinkSettings = field(default_factory=LinkSettings)
     duplicates: DuplicateSettings = field(default_factory=DuplicateSettings)
     ocr: OcrSettings = field(default_factory=OcrSettings)
+    transcripts: TranscriptSettings = field(default_factory=TranscriptSettings)
 
 
 def load() -> Settings:
@@ -144,6 +153,10 @@ def load() -> Settings:
         throttle=ThrottleSettings(**{
             name: type(getattr(throttle_defaults, name))(throttle.get(name, getattr(throttle_defaults, name)))
             for name in ThrottleSettings.__dataclass_fields__}),
+        transcripts=TranscriptSettings(
+            sources=tuple(str(s).lower() for s in data.get("transcripts", {}).get("sources",
+                                                                              TranscriptSettings.sources)),
+            whisper_url=str(data.get("transcripts", {}).get("whisper_url", TranscriptSettings.whisper_url))),
         ocr=OcrSettings(engine=str(data.get("ocr", {}).get("engine", OcrSettings.engine)).lower(),
                         languages=tuple(str(l) for l in data.get("ocr", {}).get("languages", OcrSettings.languages))),
         duplicates=DuplicateSettings(**{

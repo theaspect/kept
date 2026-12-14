@@ -148,10 +148,16 @@ def record(db: sqlite3.Connection, message: dict[str, Any], source: str) -> tupl
 
 
 def picture_texts(db: sqlite3.Connection, chat_id: int, message_id: int) -> list[str]:
-    """The text read in the message's stored pictures (ocr.py), each picture once."""
-    return [r[0] for r in db.execute(
+    """Text found for the message beyond its own: read in its pictures (ocr.py), each picture once, and the captions
+    of a linked post's video (xcaptions.py), each track once. All of it is searchable."""
+    found = [r[0] for r in db.execute(
         "SELECT DISTINCT t.text FROM message_files f JOIN media_text t USING (sha256) WHERE f.chat_id = ? AND "
         "f.message_id = ? AND f.status = 'stored' AND trim(t.text) != ''", (chat_id, message_id))]
+    for (raw,) in db.execute("SELECT raw FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
+                             "kind = 'captions' AND status = 'ok' AND raw IS NOT NULL", (chat_id, message_id)):
+        for video in json.loads(raw).get("videos") or []:
+            found += [t["text"] for t in video.get("tracks") or [] if (t.get("text") or "").strip()]
+    return found
 
 
 def reindex(db: sqlite3.Connection, chat_id: int, message_id: int) -> None:

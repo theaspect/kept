@@ -16,6 +16,8 @@ from tg_sync import threads as _threads  # noqa: E402
 
 # Tests never call an outside site: any attempt fails the test that made it
 _mock.patch.object(_threads, "_get_json", side_effect=AssertionError("tests never call outside sites")).start()
+from tg_sync import xcaptions as _xcaptions  # noqa: E402
+_mock.patch.object(_xcaptions, "_get_text", side_effect=AssertionError("tests never call outside sites")).start()
 
 CHAT = 42
 DAY = 86400

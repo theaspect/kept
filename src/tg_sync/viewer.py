@@ -1651,7 +1651,9 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
             if len(posts) > 1:
                 shown = {k["url"]: k for k in caps if k["kind"] == "thread_post" and k["status"] == "ok"}
                 notes.append(thread_box(posts, c["source_url"], shown, media_url, iv_by_url))
-        elif c["kind"] in ("thread", "thread_post"):
+        elif c["kind"] == "captions" and ok:
+            notes.append(captions_box(render.raw_json(c["raw"])))
+        elif c["kind"] in ("thread", "thread_post", "captions"):
             continue
         elif c["kind"] == "story" and ok:
             notes.append(story_card(render.raw_json(c["raw"]), media_url, c["captured_at"]))
@@ -1757,6 +1759,19 @@ def nothing_left(message: dict[str, Any], caps: list[sqlite3.Row]) -> bool:
     for url in urls:
         text = text.replace(url, "")
     return not text.strip()
+
+
+def captions_box(captured: dict[str, Any]) -> str:
+    """X's captions of the linked post's video, folded: what is said in it, searchable."""
+    parts = []
+    for video in captured.get("videos") or []:
+        for track in video.get("tracks") or []:
+            if not (track.get("text") or "").strip():
+                continue
+            label = track.get("label") or track.get("language") or "captions"
+            parts.append(f'<details class="picture-text"><summary>💬 Captions · {esc(label)}</summary>'
+                         f'<div class="text">{esc(track["text"])}</div></details>')
+    return "".join(parts)
 
 
 def thread_box(posts: list[dict[str, Any]], url: str, previews: dict[str, Any], media_url, iv_by_url) -> str:

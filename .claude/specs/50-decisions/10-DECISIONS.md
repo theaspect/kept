@@ -2,6 +2,18 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D046 Video transcripts: sources in order, X's own captions first (2026-12-14)
+
+`[transcripts] sources = ["x", "whisper"]`, tried in order. "x" (xcaptions.py): for an x.com post with a video (by
+Telegram's preview of it, so most posts cost nothing), the HLS master playlist from FxEmbed's answer (reused from the
+thread question, or asked for older posts) and its subtitle tracks and WebVTT segments from video.twimg.com, once per
+post (kind `captions`; none settled, failures retried next run), paced per host, a busy answer ends the run's
+requests. The text (X's word-timing tags stripped) shows under the post folded and joins the message's search.
+"whisper" waits for the trust analysis and the user's yes; "fxembed" replaces "x" once FxEmbed#2858 is live.
+*Why:* Q42 "implement for now direct getting of the transcript; if not available run Whisper; later take the third
+option to get the transcript from FxEmbed when merged"; "it should be configurable". Rejected: asking every x.com
+post for captions (most have no video); Whisper first (a dependency, slower than reading existing captions).
+
 ## D045 Chats with an auto-delete timer: marked, never synced (2026-12-14)
 
 The list of chats marks a chat whose `message_auto_delete_time` is set ("⏱ messages disappear after 7 days · not

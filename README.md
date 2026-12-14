@@ -27,6 +27,9 @@ Your Telegram session is locked under **Windows Hello**: each run asks for your 
   it in replies; the thread shows under the post (🧵), each part with its media through Telegram. The one direct
   request to an outside site: FxEmbed learns which posts are archived. Paced by `web_min_delay_seconds`, and a
   busy answer ends the calls for the run; off with `x_threads = false`.
+- **What is said in videos** (`[transcripts] sources`, tried in order): `"x"` reads X's own captions of a
+  linked post's video from X's video server, once per post and only for posts with a video (X learns which
+  videos are archived); `"whisper"` (local speech-to-text) is planned. Shown under the post (💬), searchable.
 - **Text in pictures:** each stored picture is read once by the engine in `[ocr]` (Windows' own OCR to start:
   offline; add the "Optical character recognition" feature of Russian and English in Windows Settings →
   Time & language → Language). The text is searchable and shows under the picture, folded (📝).

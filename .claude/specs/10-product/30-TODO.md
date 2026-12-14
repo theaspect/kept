@@ -429,7 +429,7 @@ preview is asked for both the clean link and the link as shared, whose old cache
 deleted post. Open: x.com's own preview 404 alone is not taken as deleted (X refuses previews of live posts too); a
 deleted post with only a picture kept by Telegram's preview shows that preview, open.
 
-## Subtitles of X videos (Q42, 2026-12-14, waiting for the user's yes)
+## Subtitles of X videos (Q42, 2026-12-14; source "x" done: D046; "whisper" waits for the trust analysis; "fxembed" when FxEmbed#2858 is live)
 
 The user: "do X videos have subtitles available?", "on the site it definitely does" (a screenshot with CC on). X
 keeps captions per video (an SRT the author uploaded, or automatic ones); download tools take them, *unverified*,
