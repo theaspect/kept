@@ -54,10 +54,12 @@ and big groups the account administers).
 The user: "later hide placeholders", "hide placeholders for later, I want to play around". A switch to hide the
 "moved into the block" lines, per chat or for all.
 
-## Blocks across chats (Q26)
+## An "All chats" timeline (Q38, 2026-12-14)
 
-Open. Blocks are within one chat; members carry their chat id, so a block could later take messages of several
-chats (a channel post and the comment on it in Saved Messages).
+The user: "a virtual chat that merges all messages historically; I don't think you need to join cross chat" (Q26
+answered: blocks, copies and replies stay within one chat). Every archived message in date order, each card naming
+its chat, with search, tags, the rail and date jumps. Open (Q38): keep each chat's own groups there (read-only) or
+show plain messages. The same post saved in two chats shows twice.
 
 ## Run inside Docker (2026-12-14)
 
