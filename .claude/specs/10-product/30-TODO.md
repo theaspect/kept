@@ -147,6 +147,34 @@ folder locally (read in place, never committed or uploaded) and write down its f
   note name").
 - **Where unmatched notes go** (Saved Messages, or a chat of their own per vault): to decide with the folder in hand.
 
+## Import an X (Twitter) data export (2026-12-14)
+
+The user: "write as TODO an export from Twitter". X's "Download an archive of your data" (Settings → Your account)
+gives a ZIP: an HTML viewer plus `data/*.js` files, each a JavaScript assignment around a JSON array
+(`window.YTD.tweets.part0 = [ … ]`), and media folders such as `data/tweets_media/`. From memory, *unverified*
+until a real export is opened: `tweets.js` (the user's posts, replies and reposts: `tweet.id_str`, `full_text`,
+`created_at`, `entities.urls[].expanded_url`, `extended_entities.media[]`, `in_reply_to_status_id_str`),
+`like.js` (liked posts: `tweetId`, `fullText`, `expandedUrl`), `direct-messages.js`, `account.js`; bookmarks may
+or may not be included.
+Plan:
+- **Read with the stdlib only:** `zipfile`, strip the `window.YTD… =` prefix, `json.loads`; paths checked against
+  traversal, a size cap (like the Telegram Desktop import).
+- **Where it goes:** a source of its own beside Telegram chats, never mixed into them: virtual chats such as
+  "X · my posts", "X · likes" (and "X · messages" if wanted), with negative ids out of Telegram's range, so the
+  viewer, tags, search, duplicates and the Timeline work on them unchanged. Raw rows keep the export's JSON;
+  versions as usual (a newer export adds versions, deletes nothing).
+- **Threads:** the user's own reply chains (`in_reply_to_status_id_str` pointing to their own posts) join like
+  replies do (D039).
+- **Media:** the export's own files go into the media store (content-addressed, stored once); a liked post has
+  no media in the export: its preview comes through Telegram as for any x.com link (FixupX mirror, thread, the
+  translation tab), once per post.
+- **Duplicates across sources:** a post archived from a Telegram link and the same post from the export share
+  `twitter:<id>` (duplicates.canonical): shown as copies on the Timeline, never joined inside a chat (Q26).
+- **On the import page below:** drop the ZIP; a summary of what was found before anything is written; the import
+  is a batch (its rows tagged, undoable).
+- Open questions for when it is built: which parts the user wants (posts, likes, DMs: DMs are other people's
+  words too), and whether a later export replaces or adds.
+
 ## One import page: drop a folder or a zip (2026-12-14)
 
 Both imports above, and later ones, start the same way: drop a folder or a `.zip` onto the import page (or pick one;
