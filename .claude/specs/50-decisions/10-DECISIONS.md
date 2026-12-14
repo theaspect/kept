@@ -2,6 +2,16 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D055 OCR: the reading with the most plausible words wins (2026-12-15)
+
+With several OCR languages, each Windows recognizer reads the picture and the reading with the most letters in
+plausible words wins: one alphabet per word, lower case, Capitalised or ALL CAPS, no digits inside; a tie goes to the
+recognizer whose alphabet the text is in.
+*Why:* checked after the user installed the OCR languages: on a Russian screenshot the English recognizer made
+lookalike garbage ("nepBbllh 3aKOH P060TOTeXHVIKl") with 206 letters against 202 for the right Russian reading, and
+the old rule (most letters) picked the garbage. Rejected: a fixed language order (English pictures are common), a
+dictionary (not in the standard library, one per language).
+
 ## D054 A file missing from the fresh message: replaced first, gone last (2026-12-15)
 
 When a download needs the message again (`getMessage`, to renew a file id) and the file is no longer in it:

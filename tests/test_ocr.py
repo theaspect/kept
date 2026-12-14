@@ -90,6 +90,15 @@ class OcrTest(unittest.TestCase):
         else:
             self.assertTrue(engine.languages)
 
+    def test_a_reading_in_the_wrong_alphabet_loses(self):
+        russian = "3 часа назад\nВторое правило садовника: поливать\nутром и вечером, но не в полдень"
+        misread = "3 qaca Ha3aa\nBTopoe npaBVIJlo caAOBHVIKa: noJlVIBaTb\nyTpOM VI BeqepOM, HO He B noJlAeHb"
+        self.assertGreater(sum(ch.isalpha() for ch in misread), sum(ch.isalpha() for ch in russian) - 10)
+        self.assertGreater(ocr.plausible_letters(russian), 2 * ocr.plausible_letters(misread))
+        self.assertEqual(ocr.plausible_letters("Don't stop: e-mail, OK? x2"), len("Dontstopemail" "OK"))
+        same = "if it works, ship it"                        # both recognizers read Latin text alike
+        self.assertGreater(ocr.score(same, "en-US"), ocr.score(same, "ru"))
+
     def test_install_commands(self):
         # the component names are the same in every Windows display language
         self.assertEqual(ocr.install_commands(("ru", "en-US", "en", "de")), (

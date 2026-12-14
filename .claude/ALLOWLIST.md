@@ -20,9 +20,10 @@ developer machine during the build).
 | [vcpkg-fetched build tools](#vcpkg-fetched-build-tools) (Strawberry Perl, NASM, jom, MSYS2 packages) | as the vcpkg commit pins them, by SHA-512 | tool | approved 2026-12-14 | various, see entry |
 | [whisper.cpp](#whispercpp) (`whisper-cli` only) | `[1.9.6, 1.10)`, pick: tag `v1.9.6` | tool | approved 2026-12-14 (Q43) | MIT |
 | [Whisper model](#whisper-model) (`ggml-large-v3-turbo-q5_0.bin`) | as pinned by SHA-256 | tool | approved 2026-12-14 (Q43) | MIT |
-| [llama.cpp](#llamacpp) (`llama.dll`, `llama-embedding`, `llama-server`) | pick: tag `b12870` | tool | proposed 2026-12-15 (D053) | MIT |
-| [Embedding model](#embedding-model) (`Qwen3-Embedding-0.6B-Q8_0.gguf`) | as pinned by SHA-256 | tool | proposed 2026-12-15 (D053) | Apache-2.0 |
-| [vec1](#vec1) (SQLite's own vector extension, `ext/vec1/vec1.c`) | as released with SQLite, pick: SQLite 3.54.1's (vec1 0.8) | build | proposed 2026-12-15 (D053, Q55) | public domain |
+| [llama.cpp](#llamacpp) (`llama.dll`, `llama-embedding`, `llama-server`) | pick: tag `b12870` | tool | approved 2026-12-15 (Q55) | MIT |
+| [Embedding model](#embedding-model) (`Qwen3-Embedding-0.6B-Q8_0.gguf`) | as pinned by SHA-256 | tool | approved 2026-12-15 (Q55) | Apache-2.0 |
+| [Larger embedding model](#larger-embedding-model) (`Qwen3-Embedding-4B-Q4_K_M.gguf`) | as pinned by SHA-256 | tool | proposed 2026-12-15 (Q56) | Apache-2.0 |
+| [vec1](#vec1) (SQLite's own vector extension, `ext/vec1/vec1.c`) | as released with SQLite, pick: SQLite 3.54.1's (vec1 0.8) | build | approved 2026-12-15 (Q55) | public domain |
 | [sqlite-vec](#sqlite-vec) (loadable extension, built from the amalgamation) | `[0.1.9, 0.2)`, pick: `v0.1.9` | build | alternative, not proposed (vec1 chosen, Q55) | Apache-2.0 / MIT |
 | [Vulkan build pieces](#vulkan-build-pieces) (vcpkg ports: vulkan-headers, vulkan-loader, shaderc, glslang, spirv-tools, spirv-headers) | as the vcpkg commit pins them (1.4.363.0 set, shaderc 2026.2) | tool | approved 2026-12-14 (Q44) | Apache-2.0 / BSD / MIT |
 
@@ -222,6 +223,16 @@ release), 639,150,592 bytes, SHA-256 `06507c7b42688469c4e7298b0a1e16deff06caf291
 2.0. Repository created 2025-06-05, last changed 2025-07-14; about 270k downloads a month, 588 likes (2026-12-15).
 1024-dimension vectors, multilingual (Russian and English mixed), up to 32k tokens per input. Data, not code; loaded
 only by the pinned llama.cpp, checked against its SHA-256 before use.
+
+## Larger embedding model
+
+`Qwen3-Embedding-4B-Q4_K_M.gguf` from https://huggingface.co/Qwen/Qwen3-Embedding-4B-GGUF (Qwen's own release),
+2.50 GB, SHA-256 `2b0cf8f17b4c723c27303015383c27ec4bf2d8314bb677d05e920dd70bb0f16b`. Apache 2.0. Repository created
+2025-06-05, last changed 2025-08-03; about 88k downloads a month (2026-12-15). 2560-dimension vectors (Matryoshka:
+the first 1024 are a usable vector on their own), 32k tokens. MTEB multilingual, from the model card: mean 69.45
+against 64.33 for the 0.6B (retrieval 69.60 against 64.64). Fits the 4 GB RTX 3050 Ti at Q4_K_M with room for its
+buffers (Q5_K_M 2.89 GB is tighter, Q8_0 4.28 GB does not fit); the 8B does not fit (4.68 GB at Q4_K_M). Data, not
+code; loaded only by the pinned llama.cpp, checked against its SHA-256 before use.
 
 ## vec1
 

@@ -10,6 +10,7 @@ version are kept, so a better one can read them again.
 
 import ctypes
 import logging
+import re
 import sqlite3
 import time
 from pathlib import Path
@@ -62,9 +63,38 @@ def install_commands(languages) -> tuple[str, ...]:
 WO_OK, WO_NO_LANGUAGE, WO_BUFFER_TOO_SMALL = 0, -1, -4
 
 
+# A word as people write it: letters of one alphabet, lower case, Capitalised or ALL CAPS, maybe with a hyphen or
+# an apostrophe inside, punctuation around it. A recognizer reading another alphabet makes lookalike garbage instead
+# ("BTopoe npaBVIJlo caAOBHVIKa" for "Второе правило садовника"): digits and capitals inside its words.
+_WORD = re.compile(r"[\W_]*((?:[a-z]+|[A-Z][a-z]*|[A-Z]+)(?:['’-](?:[a-z]+|[A-Z][a-z]*|[A-Z]+))*|"
+                   r"(?:[а-яё]+|[А-ЯЁ][а-яё]*|[А-ЯЁ]+)(?:-(?:[а-яё]+|[А-ЯЁ][а-яё]*|[А-ЯЁ]+))*)[\W_]*")
+
+
+def plausible_letters(text: str) -> int:
+    """Letters in words that look written, not misread (_WORD): how a reading is scored against another."""
+    total = 0
+    for token in text.split():
+        match = _WORD.fullmatch(token)
+        if match:
+            total += sum(ch.isalpha() for ch in match.group(1))
+    return total
+
+
+CYRILLIC_LANGUAGES = ("ru", "uk", "be", "bg", "sr", "mk", "kk")
+
+
+def score(text: str, language: str) -> tuple[int, int]:
+    """(plausible letters, letters of the language's own alphabet): the Russian recognizer reads Latin text about as
+    well as the English one, so a tie goes to the recognizer whose alphabet the text is in."""
+    cyrillic = language.split("-")[0].lower() in CYRILLIC_LANGUAGES
+    own = sum(ch.isalpha() and (("\u0400" <= ch <= "\u04ff") == cyrillic) for ch in text)
+    return plausible_letters(text), own
+
+
 class WindowsEngine:
-    """Windows.Media.Ocr. With several languages, each reads the picture and the one finding the most letters wins
-    (one Windows recognizer reads one script well)."""
+    """Windows.Media.Ocr. With several languages, each reads the picture and the reading with the most letters in
+    plausible words wins (one Windows recognizer reads one alphabet well; given another, it makes lookalike garbage
+    with as many letters: plausible_letters)."""
     name, version = "windows", "1"
     DLL_PATH = config.BIN_DIR / "win_ocr.dll"
 
@@ -104,7 +134,7 @@ class WindowsEngine:
 
     def read(self, data: bytes) -> tuple[str, str]:
         found = [(self._call(self.dll.wo_read, data, len(data), language), language) for language in self.languages]
-        return max(found, key=lambda f: sum(ch.isalpha() for ch in f[0]))
+        return max(found, key=lambda f: score(*f))
 
 
 def engine_from(settings) -> Engine | None:
