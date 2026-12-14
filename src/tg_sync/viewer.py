@@ -510,10 +510,10 @@ code.command { font-size:12px; background:var(--bg); border-radius:4px; padding:
 #toast[hidden] { display:none; }
 #toast button { border:0; background:none; color:inherit; font:inherit; font-weight:600; text-decoration:underline;
                 cursor:pointer; padding:0; }
-.msg { --card-bg:var(--bubble); --head-tint:var(--band-tint); }
-.msg.download-pending { --card-bg:color-mix(in srgb, var(--bubble) 86%, #f0a020); --head-tint:#f0a020;
+.msg { --card-bg:var(--bubble); --head-tint:var(--band-tint); --head-mix:3%; }  /* plain: a near-white band */
+.msg.download-pending { --card-bg:color-mix(in srgb, var(--bubble) 86%, #f0a020); --head-tint:#f0a020; --head-mix:12%;
                         background:var(--card-bg); }
-.msg.download-failed { --card-bg:color-mix(in srgb, var(--bubble) 88%, #e0453f); --head-tint:#e0453f;
+.msg.download-failed { --card-bg:color-mix(in srgb, var(--bubble) 88%, #e0453f); --head-tint:#e0453f; --head-mix:12%;
                        background:var(--card-bg); }
 .msg.deleted.elsewhere { border-left:3px solid #d9534f; } .msg.deleted.cleanup { border-left:3px solid #8a95a3; }
 .deletion { font-size:12px; margin:2px 0 6px; padding:3px 8px; border-radius:6px; }
@@ -547,16 +547,12 @@ td .snippet { font-size:12px; color:var(--text); max-width:260px; overflow-wrap:
 /* Each message's header stays under the chat title while the message scrolls by, like GitHub's file headers;
    it takes the card's own colour (tints included) so the text below slides under it. */
 .msg-top { position:sticky; top:calc(var(--header-height, 56px) + var(--chat-head-height, 0px)); z-index:1;
-           background:color-mix(in srgb, var(--card-bg) 88%, var(--head-tint)); margin:-10px -12px 6px;
-           padding:5px 12px; border-radius:12px 12px 0 0; }
+           background:color-mix(in srgb, var(--card-bg), var(--head-tint) var(--head-mix)); margin:-10px -12px 6px;
+           padding:5px 12px; border-radius:12px 12px 0 0; border-bottom:1px solid var(--line); }
 .msg-top > :last-child { margin-bottom:0; }
-/* Header text at 7:1 or more on the grey, amber and red bands (light 8.4-9.9, dark 7.2-9.6): small text at the
-   4.5:1 minimum read as faint (2026-12-14). */
-/* The header band: the main text colour, 13px, medium weight (12px grey read faint even at 9:1; asked three times,
-   2026-12-14) */
-/* Semibold: Segoe UI has no 500, which drew regular strokes that blend into the band (measured on a screenshot:
-   'Forwarded from' never darker than 3.5:1, 2026-12-14). Everything in the band in the dark text colour. */
-.msg-top .msg-head, .msg-top .forward { font-size:13px; font-weight:600; }
+/* The header band: near-white on a plain card, with a line under it (the user: "the problem is the dim grey
+   header", 2026-12-14); amber and red only when a download waits or failed. Text in the main colour, 13px. */
+.msg-top .msg-head, .msg-top .forward { font-size:13px; }
 .msg-top .msg-head, .msg-top .msg-head a, .msg-top a.tg-link, .msg-top .msg-tools button,
 .msg-top .forward, .msg-top .forward a, .msg-top a.forward-link { color:var(--head-text); }
 .msg-top a.tg-link, .msg-top .msg-tools button { font-size:13px; }
