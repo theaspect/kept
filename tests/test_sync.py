@@ -1,5 +1,6 @@
 """Sync against a fake Telegram: date range, idempotence, edits, protected messages, media download and retry."""
 
+import re
 import sys
 import tempfile
 import unittest
@@ -454,6 +455,22 @@ class SyncTest(unittest.TestCase):
             if m["id"] == 3:
                 m["content"]["photo"]["sizes"][-1]["photo"]["size"] = size
 
+    def test_progress_uses_the_real_size_when_telegram_declared_less(self):
+        self.capped(download_bytes_per_second=1000, download_chunk_bytes=1000, pause_between_files_seconds=0,
+                    telegram_requests_per_second=1000)
+        self.td.sizes[7] = 9000
+        self.declare_photo_size(3000)  # a preview's declared size, far below the file's
+        saved = sync.BIG_FILE
+        sync.BIG_FILE = 2000
+        try:
+            with self.assertLogs("tg_sync.sync", level="INFO") as logs:
+                self.run_sync()
+        finally:
+            sync.BIG_FILE = saved
+        percents = [int(p) for line in logs.output for p in re.findall(r"\((\d+)%\)", line)]
+        self.assertTrue(percents and max(percents) <= 100, percents)     # never 3013%
+        self.assertFalse(any("about -" in line for line in logs.output))  # never a negative time left
+
     def test_big_files_report_progress(self):
         clock = self.capped(download_bytes_per_second=1000, download_chunk_bytes=1000,
                             pause_between_files_seconds=0, telegram_requests_per_second=1000)
@@ -466,7 +483,7 @@ class SyncTest(unittest.TestCase):
                 self.run_sync()
         finally:
             sync.BIG_FILE = saved
-        lines = [line for line in logs.output if "MB" in line and "photo" in line]
+        lines = [line for line in logs.output if "file 1/1" in line and "photo" in line]
         self.assertTrue(all("mirror_preview" not in line and "type." not in line for line in lines))
         self.assertIn("test: file 1/1 · photo · message of ", lines[0])         # the start line: which file
         self.assertTrue(any("(44%)" in line and "about 0:05 left" in line for line in lines), lines)  # every 2 s

@@ -2,6 +2,11 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D048 Red only for what can still be fixed (2026-12-14)
+
+Danger red stays for failed downloads and link errors the next sync retries; the summary reads "↻ N to retry" and counts each link by its newest attempt (an error since fixed or settled is not one: the archive showed 10 link errors, 3 open). What is gone for good is neutral: a message deleted in Telegram, a deleted forwarded original, an Instant View no longer available. Download progress takes the file's real size from each answer (a preview video declared at 6 MB was 180 MB: "3013%", a negative time left).
+*Why:* the user: "errors are too menacing; red only if recoverable; if files or links are gone we can do nothing, no need for red danger at all"; "something is wrong with the percentage". Rejected: one colour for every problem (alarm fatigue: nothing to do about most of them).
+
 ## D047 The settings page: every setting, kept in the archive over an optional file (2026-12-14)
 
 `/settings` (settings_page.py): every setting is declared once (label, help, control, range or choices, when it

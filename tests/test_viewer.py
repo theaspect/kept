@@ -714,7 +714,7 @@ class ViewerTest(unittest.TestCase):
             self.assertIn(">photo</td>", body)         # the file in plain words
             self.assertIn("Link capture errors (1)", body)
             self.assertIn("500 Internal", body)
-            self.assertIn('class="errors-link" href="/errors">⚠ 2 errors', self.get("/")[2].decode())
+            self.assertIn('↻ 2 to retry</a>', self.get("/")[2].decode())  # only what can still be fixed
             db2 = sqlite3.connect(_archive.path())
             db2.execute("INSERT INTO download_recoveries (chat_id, message_id, unique_id, role, error, failed_at, "
                         "recovered_at) VALUES (7, 2, 'HEALED', 'photo', 'File download has failed or was canceled', "

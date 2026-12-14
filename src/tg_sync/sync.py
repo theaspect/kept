@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import coverage, extras, facts, files, links, media, ocr, origins, people, picture, speech, versions
+from . import coverage, extras, facts, files, links, media, ocr, origins, people, picture, speech, units, versions
 from .progress import Progress
 from .settings import Settings
 from .tdjson import TdClient, TdError
@@ -219,8 +219,9 @@ def download_file_once(td: TdClient, file_id: int, throttle: Throttle, settings:
     big = size >= BIG_FILE
     started = last_report = throttle.clock()
     if big:
-        log.info("%s · %s MB", what or "downloading a file", _mb(size))
+        log.info("%s · %s", what or "downloading a file", units.size(size))
     offset = 0
+    total = size  # Telegram's declared size, corrected from each answer: a preview's video can be far bigger
     throttle.before_telegram()  # starting a file counts as one of our requests
     while True:
         file = throttle.request(td, {"@type": "downloadFile", "file_id": file_id, "priority": 1, "offset": offset,
@@ -235,14 +236,16 @@ def download_file_once(td: TdClient, file_id: int, throttle: Throttle, settings:
             raise RuntimeError("download stopped without progress")
         throttle.after_download(ready)
         offset += ready
+        total = max(file.get("size") or file.get("expected_size") or total, offset)  # never less than we have
         now = throttle.clock()
-        if big and now - last_report >= PROGRESS_EVERY:
+        if (big or total >= BIG_FILE) and now - last_report >= PROGRESS_EVERY:
             last_report = now
             rate = offset / max(now - started, 1e-9)
-            left = (size - offset) / rate if rate else 0
+            left = max(total - offset, 0) / rate if rate else 0
             minutes, seconds = divmod(int(left), 60)
-            log.info("%s · %s / %s MB (%d%%) · %.1f MB/s · about %d:%02d left", what or "downloading", _mb(offset),
-                     _mb(size), 100 * offset / size, rate / 1e6, minutes, seconds, extra={"live": True})
+            log.info("%s · %s of %s (%d%%) · %s/s · about %d:%02d left", what or "downloading", units.size(offset),
+                     units.size(total), 100 * offset / total if total else 0, units.size(rate), minutes, seconds,
+                     extra={"live": True})
 
 
 class WrongFile(Exception):

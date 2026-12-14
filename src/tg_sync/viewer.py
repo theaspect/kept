@@ -430,7 +430,7 @@ a.hashtag { color:var(--accent); text-decoration:none; } a.hashtag:hover { text-
        color:var(--text); background:color-mix(in srgb, var(--bg) 90%, #f0a020); }
 .gap code { font-size:12px; background:var(--card); border-radius:4px; padding:0 4px; user-select:all; }
 .coverage { font-size:12px; } .coverage.ok { color:var(--ok); } .coverage.warn { color:var(--warn); }
-.syncing, .errors-link { white-space:nowrap; }  /* '● syncing now' and '⚠ 2 errors' never break */
+.syncing, .errors-link { white-space:nowrap; }  /* '● syncing now' and '↻ 2 to retry' never break */
 /* An album inside a block: its pictures span the block's width like any part, so every tab sits on the block's
    edge (album items are inset 12px elsewhere, which left their tabs floating inside, 2026-12-14). */
 .block > .album { padding:0; background:none; }
@@ -525,11 +525,12 @@ code.command { font-size:12px; background:var(--bg); border-radius:4px; padding:
                         background:var(--card-bg); }
 .msg.download-failed { --card-bg:color-mix(in srgb, var(--bubble) 88%, #e0453f); --head-tint:#e0453f; --head-mix:12%;
                        background:var(--card-bg); }
-.msg.deleted.elsewhere { border-left:3px solid #d9534f; } .msg.deleted.cleanup { border-left:3px solid #8a95a3; }
+/* Red only for what can still be fixed (failed downloads); what is gone for good is neutral (the user, 2026-12-14). */
+.msg.deleted.elsewhere { border-left:3px solid #8a95a3; } .msg.deleted.cleanup { border-left:3px solid #8a95a3; }
 .deletion { font-size:12px; margin:2px 0 6px; padding:3px 8px; border-radius:6px; }
-.deletion.elsewhere { color:var(--danger); background:rgba(217,83,79,.10); }
+.deletion.elsewhere { color:var(--muted); background:var(--bg); }
 .deletion.cleanup { color:var(--muted); background:var(--bg); }
-.gone-icon { color:var(--danger); font-size:12px; white-space:nowrap; }
+.gone-icon { color:var(--muted); font-size:12px; white-space:nowrap; }
 a.forward-link { color:inherit; text-decoration:none; } a.forward-link:hover { text-decoration:underline; }
 a.tg-link { font-size:12px; color:var(--muted); text-decoration:none; } a.tg-link:hover { color:var(--accent); }
 .stats { font-size:12px; color:var(--muted); margin-top:6px; }
@@ -718,7 +719,7 @@ mark { background:var(--mark); color:inherit; }
 .tab-panel { display:none; } .tab-panel.active { display:block; }
 .preview-tabs > .tab-panel > .link-preview { margin-top:0; }
 .version-tabs > .tab-bar { margin-top:0; }
-.capture.gone { font-size:12px; color:var(--danger); margin-top:6px; }
+.capture.gone { font-size:12px; color:var(--muted); margin-top:6px; }
 .capture.none { font-size:12px; color:var(--muted); margin-top:6px; }
 .dead-post { white-space:nowrap; cursor:help; }
 header a.settings-link { order:3; color:var(--muted); text-decoration:none; font-size:14px; white-space:nowrap; }
@@ -1700,7 +1701,7 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
             notes.append(f'<div class="capture none">No preview: Telegram has none for this link (checked on '
                           f'{day})</div>')
         elif c["kind"] == "instant_view" and gone and own.get("url") == c["url"]:
-            notes.append(f'<div class="capture gone">⚠ Instant View unavailable when checked on {day}</div>')
+            notes.append(f'<div class="capture gone">Instant View no longer available (checked on {day})</div>')
     best = (max(range(len(scores)), key=lambda i: (scores[i], i not in translated, i))  # ties: the later capture,
             if scores else 0)                                                            # never a translation
     return iv_by_url.get(own.get("url", "")), variants, "".join(notes), best
@@ -2259,7 +2260,9 @@ def status_data(a: Archive) -> dict[str, Any]:
         elif r[1] == "failed":
             c["failed"] = r[2]
         c["last_change"] = max(c["last_change"], r[4] or "")
-    for r in a.db.execute("SELECT chat_id, status, count(*), max(captured_at) FROM link_captures GROUP BY chat_id, status"):
+    for r in a.db.execute("SELECT chat_id, status, count(*), max(captured_at) FROM link_captures c WHERE id = (SELECT "
+                          "max(id) FROM link_captures x WHERE x.url = c.url AND x.kind = c.kind) GROUP BY chat_id, "
+                          "status"):  # each link by its newest attempt: an error since fixed or settled is not one
         c = chat(r[0])
         c[{"ok": "captures_ok", "unavailable": "captures_none"}.get(r[1], "captures_error")] += r[2]
         c["last_change"] = max(c["last_change"], r[3] or "")
@@ -2288,7 +2291,7 @@ def status_line(t: dict[str, Any], failed: bool = True) -> str:
     if t["failed"] and failed:
         parts.append(f'{units.count(t["failed"])} failed')
     if t["captures_error"]:
-        parts.append(units.count(t["captures_error"], "link error"))
+        parts.append(units.count(t["captures_error"], "link to retry", "links to retry"))
     # Each figure stays on one line ("1 failed", not "1" and "failed"); lines break only between figures.
     return " · ".join(part.replace(" ", " ") for part in parts)
 
@@ -2296,9 +2299,9 @@ def status_line(t: dict[str, Any], failed: bool = True) -> str:
 def status_bar(a: Archive) -> str:
     t = status_data(a)["totals"]
     live = '<span class="syncing">● syncing now</span>' if t["syncing"] else ""
-    problems = t["failed"] + t["captures_error"]
-    errors = (f' <a class="errors-link" href="/errors">⚠ {problems} error{"s" if problems != 1 else ""}</a>'
-              if problems else "")
+    problems = t["failed"] + t["captures_error"]  # only what can still be fixed: retried by the next sync
+    errors = (f' <a class="errors-link" href="/errors" title="downloads and links the next sync tries again">'
+              f'↻ {units.count(problems)} to retry</a>' if problems else "")
     return (f'<div class="status-bar" data-live="{int(t["syncing"])}"><a href="/status" class="status-link">'
             f'<span id="status-line">{esc(status_line(t))}</span></a> {live}{errors}</div>')
 
