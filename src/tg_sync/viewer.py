@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import archive, blocks, coverage, dates, duplicates, facts, files, links, ocr, media, origins, people, picture, probe, render, settings as settings_file, smart, tags
+from . import archive, blocks, coverage, dates, duplicates, facts, files, links, ocr, speech, media, origins, people, picture, probe, render, settings as settings_file, smart, tags
 from .log import TRACE
 from .render import esc
 
@@ -1839,7 +1839,8 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
                  copy_of: int | None = None, reply_to: int | None = None, similar_to: int | None = None,
                  chat_id: int | None = None,
                  copy_why: str = "", why_here: str = "", original: tuple[int, int] | None = None,
-                 in_chat: bool = False, picture_texts: list[str] | None = None) -> str:
+                 in_chat: bool = False, picture_texts: list[str] | None = None,
+                 speech_texts: list[tuple[str, str]] | None = None) -> str:
     """One message. With `history` (all its versions), the body becomes version tabs, the newest selected.
     `download` ('pending' or 'failed') tints the card. `collapsed`: one line until opened; `hidden`: hidden inside
     its group; `separated`: the user split it off a group (a flag with ways back)."""
@@ -1923,6 +1924,9 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
            f'{render.forward_header(message, a.chat_title, a.user_name, a.origin_avatar, a.original)}')
     read = "".join(f'<details class="picture-text"><summary>📝 Text in the picture</summary>'
                    f'<div class="text">{esc(t)}</div></details>' for t in picture_texts or [])
+    read += "".join(f'<details class="picture-text"><summary>🗣 What is said{" · " + esc(lang) if lang else ""} '
+                    f'(Whisper)</summary><div class="text">{esc(t)}</div></details>'
+                    for lang, t in speech_texts or [])
     rest = f'{body}{read}{notes}{render.stats_line(*state) if state else ""}'
     if collapsed:  # one line; a click opens it for a look (the full body is already here)
         rest = (f'<div class="collapsed-line" title="click to look; ▸ in the header opens it for good">'
@@ -2088,6 +2092,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
         urls.setdefault(key, error)
     histories, states, downloads = a.histories(chat_id, ids), a.states(chat_id, ids), a.downloads(chat_id, ids)
     read_texts = ocr.texts_of(a.db, chat_id, ids)  # text found in the pictures
+    heard = speech.texts_of(a.db, chat_id, ids)  # what is said in the videos
     # The timeline: forwards of posts archived in another chat (the originals are on the timeline too), and the groups
     # made only of such forwards whose originals are one group there as well (the same, or a part of it)
     elsewhere = archived_originals(a, list(by_id.values())) if timeline else {}
@@ -2119,7 +2124,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
                             separated=mid in separated_ids, copy_of=copy_of.get(mid), reply_to=replies.get(mid),
                             similar_to=(similar or {}).get(mid), chat_id=chat_id, copy_why=copy_why.get(mid, ""),
                             why_here=part_why.get(mid, ""), original=elsewhere.get(mid), in_chat=timeline,
-                            picture_texts=read_texts.get(mid))
+                            picture_texts=read_texts.get(mid), speech_texts=heard.get(mid))
 
     def plain(seq: list[sqlite3.Row], day: str | None = None, pos: int | None = None, kind: str | None = None) -> str:
         out, album, album_id = [], [], 0

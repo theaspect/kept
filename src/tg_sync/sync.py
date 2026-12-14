@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import coverage, extras, facts, files, links, media, ocr, origins, people, picture, versions
+from . import coverage, extras, facts, files, links, media, ocr, origins, people, picture, speech, versions
 from .progress import Progress
 from .settings import Settings
 from .tdjson import TdClient, TdError
@@ -544,6 +544,8 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
         download_pending(td, db, chat_id, label, throttle, settings, result)
         if engine := ocr.engine_from(settings):  # text in the pictures just stored (and any not read yet)
             ocr.read_pending(db, engine, chat_id, label)
+        if hearing := speech.engine_from(settings):  # what is said in videos without captions
+            speech.read_pending(db, hearing, chat_id, label)
     refresh_chat(td, db, chat_id, throttle, settings)  # last: a small file, outside the run's byte budget
     log.info("%s: done: %d messages (%d unchanged), %d new versions, %d files stored (%.1f MB), %d reused from the "
              "archive, %d failed, %d gone, %d protected skipped, %d self-destructing kept as placeholders, %.0f s spent waiting "

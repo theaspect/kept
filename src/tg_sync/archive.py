@@ -374,6 +374,18 @@ MIGRATIONS: list[str] = [
         PRIMARY KEY (sha256, engine)
     );
     """,
+    # 24: derived (speech.py): what is said in each stored video, per speech engine (Whisper first)
+    """
+    CREATE TABLE media_speech (
+        sha256      TEXT NOT NULL REFERENCES media (sha256),
+        engine      TEXT NOT NULL,          -- "whisper"
+        version     TEXT NOT NULL,          -- the model: a newer one hears the video again
+        language    TEXT NOT NULL,          -- what the engine heard ("ru", "en"); empty: no sound
+        text        TEXT NOT NULL,          -- empty: nothing said
+        read_at     TEXT NOT NULL,
+        PRIMARY KEY (sha256, engine)
+    );
+    """,
 ]
 
 

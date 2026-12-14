@@ -429,7 +429,11 @@ preview is asked for both the clean link and the link as shared, whose old cache
 deleted post. Open: x.com's own preview 404 alone is not taken as deleted (X refuses previews of live posts too); a
 deleted post with only a picture kept by Telegram's preview shows that preview, open.
 
-## Subtitles of X videos (Q42, 2026-12-14; source "x" done: D046; "whisper" waits for the trust analysis; "fxembed" when FxEmbed#2858 is live)
+## Subtitles of X videos (Q42, 2026-12-14; sources "x" and "whisper" done: D046; "fxembed" when FxEmbed#2858 is live)
+
+Whisper on the CPU runs at about 1.25x real time (27 hours of archived video: about 22 hours). A CUDA build would
+be several times faster on the RTX 3050 Ti but needs NVIDIA's CUDA toolkit: a new install, a trust analysis
+and the user's yes first. Also later: one model load for many videos (whisper-cli reloads it per file, 10-15 s).
 
 The user: "do X videos have subtitles available?", "on the site it definitely does" (a screenshot with CC on). X
 keeps captions per video (an SRT the author uploaded, or automatic ones); download tools take them, *unverified*,

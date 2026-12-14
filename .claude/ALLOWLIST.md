@@ -18,6 +18,8 @@ developer machine during the build).
 | [zlib](#zlib) | `[1.4, 1.5)` | build | approved 2026-12-14 | Zlib |
 | [gperf](#gperf) | `[3.3, 3.4)` | tool | approved 2026-12-14 | GPL-3.0-or-later |
 | [vcpkg-fetched build tools](#vcpkg-fetched-build-tools) (Strawberry Perl, NASM, jom, MSYS2 packages) | as the vcpkg commit pins them, by SHA-512 | tool | approved 2026-12-14 | various, see entry |
+| [whisper.cpp](#whispercpp) (`whisper-cli` only) | `[1.9.6, 1.10)`, pick: tag `v1.9.6` | tool | approved 2026-12-14 (Q43) | MIT |
+| [Whisper model](#whisper-model) (`ggml-large-v3-turbo-q5_0.bin`) | as pinned by SHA-256 | tool | approved 2026-12-14 (Q43) | MIT |
 
 **Licenses read from the license file at the picked version (2026-12-14):** TDLib `LICENSE_1_0.txt` (Boost 1.0),
 vcpkg `LICENSE.txt` (MIT), OpenSSL `LICENSE.txt` (Apache-2.0), zlib `LICENSE` (zlib), NASM `LICENSE` (BSD-2-Clause),
@@ -133,3 +135,31 @@ They run only on this machine during the build.
 
 Licenses not yet read (Perl: Artistic or GPL; NASM: BSD-2-Clause; jom and MSYS2 packages: various GPL family; all
 build-time only).
+
+## whisper.cpp
+
+Speech-to-text for videos without captions (D046, Q43): `whisper-cli` transcribes one WAV file per run.
+
+**Trust analysis (2026-12-14):** ggml-org (Georgi Gerganov and team), https://github.com/ggml-org/whisper.cpp; no
+package registry (GitHub source releases). Since 2022-09-25, 56,165 stars, 6,423 forks, 100+ contributors (the
+maintainer list is not public), not archived, last push 2026-12-11. Release binaries downloaded about 290k to 520k
+times per release. MIT.
+- **Pick: tag `v1.9.6`**, commit `96ec4d9823e9d0211944172da35f9f29134af990`, released 2026-11-23 (21 days old).
+- **OSV (by commit):** one hit, [CVE-2026-150756](https://nvd.nist.gov/vuln/detail/CVE-2026-150756), published
+  2026-12-13: an out-of-bounds read in `whisper_encode_internal` reached through **whisper-server**'s `offset_t`
+  request parameter; CVSS 4.0 availability-low (a crash), affects every version up to v1.9.6, no fix yet
+  ([issue 4213](https://github.com/ggml-org/whisper.cpp/issues/4213)). **Verdict: excluded, not accepted:** only the
+  `whisper-cli` target is built and run (one file per run, no network port); the server is never built.
+- Pulls in: nothing; its `ggml` library is vendored in the source. Built with the installed MSVC, CMake and Ninja,
+  CPU only (no CUDA, no Vulkan).
+
+## Whisper model
+
+The weights `whisper-cli` reads.
+
+**Trust analysis (2026-12-14):** ggerganov, https://huggingface.co/ggerganov/whisper.cpp: OpenAI's Whisper weights
+converted to ggml. Repository since 2023-03-22, 1,724 likes; files unchanged since 2024-10-29. MIT.
+- **Pick: `ggml-large-v3-turbo-q5_0.bin`**, 574 MB, SHA-256
+  `394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2` (published in the repository; checked after the
+  download). Data, not code: read by whisper.cpp.
+- OSV: not applicable (no package); none for the repository.

@@ -9,7 +9,13 @@ Telegram's preview of it, so most posts cost nothing), the HLS master playlist f
 thread question, or asked for older posts) and its subtitle tracks and WebVTT segments from video.twimg.com, once per
 post (kind `captions`; none settled, failures retried next run), paced per host, a busy answer ends the run's
 requests. The text (X's word-timing tags stripped) shows under the post folded and joins the message's search.
-"whisper" waits for the trust analysis and the user's yes; "fxembed" replaces "x" once FxEmbed#2858 is live.
+"whisper" (speech.py, Q43 approved): each stored video with sound (not GIFs) of a message without captions, once
+per model (`media_speech`, migration 24): its sound to a temporary 16 kHz mono WAV through Media Foundation
+(native/win_audio, our code: the decoder's PCM mixed down and resampled linearly), `whisper-cli` v1.9.6 with
+ggml-large-v3-turbo-q5_0 on the CPU (cores minus two), the WAV deleted; videos over `max_minutes` (30) skipped.
+Measured on the real archive: 15 s of video in 28.7 s (the model load dominates), 81 s in 64.4 s (1.25x real time);
+1,932 videos, 27.1 hours: about 22 hours for a first pass, resumable. "fxembed" replaces "x" once FxEmbed#2858 is
+live.
 *Why:* Q42 "implement for now direct getting of the transcript; if not available run Whisper; later take the third
 option to get the transcript from FxEmbed when merged"; "it should be configurable". Rejected: asking every x.com
 post for captions (most have no video); Whisper first (a dependency, slower than reading existing captions).

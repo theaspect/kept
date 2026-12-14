@@ -90,7 +90,10 @@ class TranscriptSettings:
     """Where a video's transcript comes from, tried in order: "x" (X's own captions of a linked post's video, from
     X's video server), "whisper" (local, once installed); "fxembed" once FxEmbed serves captions (FxEmbed#2858)."""
     sources: tuple[str, ...] = ("x", "whisper")
-    whisper_url: str = "http://127.0.0.1:8178/inference"  # a local whisper.cpp server
+    whisper_cli: str = "build/bin/whisper-cli.exe"                     # from the project folder
+    whisper_model: str = "third_party/models/ggml-large-v3-turbo-q5_0.bin"
+    whisper_threads: int = 0      # 0: the CPU's cores minus two
+    max_minutes: int = 30         # longer videos are not heard (they would take long on the CPU)
 
 
 @dataclass(frozen=True)
@@ -156,7 +159,10 @@ def load() -> Settings:
         transcripts=TranscriptSettings(
             sources=tuple(str(s).lower() for s in data.get("transcripts", {}).get("sources",
                                                                               TranscriptSettings.sources)),
-            whisper_url=str(data.get("transcripts", {}).get("whisper_url", TranscriptSettings.whisper_url))),
+            whisper_cli=str(data.get("transcripts", {}).get("whisper_cli", TranscriptSettings.whisper_cli)),
+            whisper_model=str(data.get("transcripts", {}).get("whisper_model", TranscriptSettings.whisper_model)),
+            whisper_threads=int(data.get("transcripts", {}).get("whisper_threads", 0)),
+            max_minutes=int(data.get("transcripts", {}).get("max_minutes", TranscriptSettings.max_minutes))),
         ocr=OcrSettings(engine=str(data.get("ocr", {}).get("engine", OcrSettings.engine)).lower(),
                         languages=tuple(str(l) for l in data.get("ocr", {}).get("languages", OcrSettings.languages))),
         duplicates=DuplicateSettings(**{

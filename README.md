@@ -29,7 +29,8 @@ Your Telegram session is locked under **Windows Hello**: each run asks for your 
   busy answer ends the calls for the run; off with `x_threads = false`.
 - **What is said in videos** (`[transcripts] sources`, tried in order): `"x"` reads X's own captions of a
   linked post's video from X's video server, once per post and only for posts with a video (X learns which
-  videos are archived); `"whisper"` (local speech-to-text) is planned. Shown under the post (💬), searchable.
+  videos are archived); `"whisper"` hears every other stored video on this PC (whisper.cpp's command-line
+  tool and a 574 MB model, CPU only: about 1.25x real time). Shown under the message (💬, 🗣), searchable.
 - **Text in pictures:** each stored picture is read once by the engine in `[ocr]` (Windows' own OCR to start:
   offline; add the "Optical character recognition" feature of Russian and English in Windows Settings →
   Time & language → Language). The text is searchable and shows under the picture, folded (📝).
@@ -73,6 +74,8 @@ touch third_party/vcpkg/vcpkg.disable-metrics
 scripts\build-tdlib.cmd        # -> build\bin\tdjson.dll and its DLLs (applies patches\tdlib-*.patch first)
 scripts\build-hello-key.cmd    # -> build\bin\hello_key.dll (Windows Hello, C++/WinRT)
 scripts\build-win-ocr.cmd      # -> build\bin\win_ocr.dll (Windows' own OCR, C++/WinRT; optional)
+scripts\build-win-audio.cmd    # -> build\bin\win_audio.dll (a video's sound as WAV, Media Foundation; optional)
+scripts\build-whisper.cmd      # -> build\bin\whisper-cli.exe (third_party\whisper.cpp v1.9.6; optional)
 ```
 
 Check Windows Hello works with the build: `cd src` then `python -m tg_sync.hello_key selftest` (two
@@ -143,6 +146,7 @@ then uses it); then your phone number, the login code Telegram sends, and your t
 | `sync --loaded` | Refresh every chat already in the archive, and only those; combines with `--chat` and the date options |
 | `links --chat <chat> [...]` / `links --loaded` | Capture the links of messages already archived (previews, Instant View, mirrors, linked posts) without reading the history again; only links not captured yet reach Telegram. `--no-media` skips the downloads |
 | `ocr [--chat <id> ...]` | Read the text in archived pictures not read yet (`[ocr]` engine); a sync does it after its downloads |
+| `transcribe [--chat <id> ...]` | Hear archived videos without captions with Whisper (`[transcripts]`); a sync does it after its downloads |
 | `view` | Open the archive in your browser at http://127.0.0.1:8765/ |
 | `media stats` / `rebalance` / `move-out` / `move-in` | Where media is kept: inside SQLite or as files |
 

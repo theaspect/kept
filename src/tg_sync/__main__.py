@@ -23,6 +23,8 @@
                      Telegram posts) without reading the history again; only links not captured yet are asked
     ocr [--chat <saved|id|@name|title> ...]
                      read the text in archived pictures not read yet ([ocr] engine; no Telegram needed)
+    transcribe [--chat <id> ...]
+                     hear archived videos without captions with Whisper ([transcripts]; no Telegram needed)
     view [--port 8765] [--no-browser]
                      open the archive in your browser: search, chats, message versions (this PC only;
                      no fingerprint needed, no network)
@@ -138,6 +140,24 @@ def _ocr(argv: list[str]) -> int:
         for chat_id in chats:
             done = ocr.read_pending(db, engine, chat_id, str(chat_id) if chat_id else "all chats")
             print(f"{chat_id or 'All chats'}: {done} pictures read ({engine.name}, {', '.join(engine.languages)}).")
+    finally:
+        db.close()
+    return 0
+
+
+def _transcribe(argv: list[str]) -> int:
+    from . import archive, settings, speech
+    rules = settings.load()
+    engine = speech.engine_from(rules)
+    if engine is None:
+        print("Whisper is off: not among [transcripts] sources, or it cannot run here (see logs/tg-sync.log).")
+        return 1
+    db = archive.connect()
+    try:
+        chats = [int(c) for c in _options(argv, "--chat") if c.lstrip("-").isdigit()] or [None]
+        for chat_id in chats:
+            done = speech.read_pending(db, engine, chat_id, str(chat_id) if chat_id else "all chats")
+            print(f"{chat_id or 'All chats'}: {done} videos heard ({engine.version}, {engine.threads} threads).")
     finally:
         db.close()
     return 0
@@ -302,6 +322,8 @@ def _dispatch(command: str, argv: list[str]) -> int:
             return _links(argv[2:])
         if command == "ocr":
             return _ocr(argv[2:])
+        if command == "transcribe":
+            return _transcribe(argv[2:])
         if command == "view":
             from . import viewer
             port = _option(argv[2:], "--port")

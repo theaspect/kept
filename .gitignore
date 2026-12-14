@@ -23,6 +23,8 @@ output-*/
 # TDLib source checkout, build tree and binaries
 third_party/td/
 third_party/vcpkg/
+third_party/whisper.cpp/
+third_party/models/
 build/
 vcpkg_installed/
 *.dll
