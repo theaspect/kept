@@ -543,7 +543,9 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
                         f"Telegram's API terms forbid keeping them, so it is not synced")
     result = SyncResult()
     window = (f", skipping the newest {skip}" if skip else "") + (f", at most {limit}" if limit is not None else "")
-    log.info("%s: syncing %s to %s%s", label, _fmt(since, "(start)"), _fmt(until, "(end)"), window)
+    # a plain sentence: "Made-up chat: syncing messages from the chat's first message to its newest" (no --from/--to)
+    log.info("%s: syncing messages from %s to %s%s", label, _fmt(since, "the chat's first message"),
+             _fmt(until, "its newest" if since is None else "the newest"), window)
     facts.fill_missing(db, chat_id)  # messages archived before facts existed, or by an older derivation
     sync_history(td, db, chat_id, label, since, until, throttle, settings, result, skip, limit, with_links)
     if with_media:
