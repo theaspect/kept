@@ -2310,14 +2310,18 @@ def _clock(seconds: float) -> str:
     return f"{hours}:{rest // 60:02d}:{rest % 60:02d}" if hours else f"{rest // 60}:{rest % 60:02d}"
 
 
-def progress_view(state: dict[str, Any] | None) -> dict[str, Any] | None:
-    """A live state as the page shows it: percent (None when the end is unknown) and one plain sentence."""
+def progress_view(state: dict[str, Any] | None, archived: int = 0) -> dict[str, Any] | None:
+    """A live state as the page shows it: percent (None when the end is unknown) and one plain sentence.
+    `archived`: the chat's archived messages, the reading's expected total when the sync sent none (a sync
+    started before it did)."""
     if not state:
         return None
     current = state.get("current") or {}
     got = (state.get("bytes") or 0) + (current.get("got") or 0)
     done, total, total_bytes = state.get("done") or 0, state.get("total"), state.get("total_bytes") or 0
     estimate, fraction, unit = state.get("estimate") or 0, state.get("fraction"), state.get("unit", "")
+    if state.get("phase") == "reading messages" and not total and not estimate and fraction is None:
+        estimate = archived
     phase = (state.get("phase") or "working").capitalize()
     step = f"Step {state['step']} of {state['steps']} · " if state.get("step") and state.get("steps", 0) > 1 else ""
     percent = None
@@ -2403,7 +2407,7 @@ def status_data(a: Archive) -> dict[str, Any]:
 
     live = live_progress()  # a long Whisper batch writes nothing for minutes: the running process still counts
     for c in per_chat.values():
-        c["progress"] = progress_view(live.get(c["chat_id"]))
+        c["progress"] = progress_view(live.get(c["chat_id"]), c["messages"])
         c["syncing"] = recent(c["last_change"]) or c["progress"] is not None
     totals["last_change"] = max((c["last_change"] for c in per_chat.values()), default="")
     totals["progress"] = progress_view(live.get(None))

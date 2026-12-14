@@ -292,6 +292,8 @@ class ViewerTest(unittest.TestCase):
         view = viewer.progress_view({**base, "fraction": 0.25})                                # a first sync
         self.assertEqual((view["percent"], view["text"]),
                          (25.0, "Step 1 of 4 · Reading messages: 1,102 messages, about 25% of the history"))
+        view = viewer.progress_view({**base, "steps": 1}, archived=3073)     # a sync that sent no total
+        self.assertEqual(view["text"], "Reading messages: 1,102 of about 3,073 messages (36%)")
         view = viewer.progress_view({**base, "steps": 1})                    # no measure, a lone step
         self.assertEqual((view["percent"], view["text"]), (None, "Reading messages: 1,102 messages so far"))
         self.assertIn('class="bar" hidden', viewer.progress_html("7", view))  # the sentence alone: nothing slides
