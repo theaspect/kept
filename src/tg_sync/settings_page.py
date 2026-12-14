@@ -12,7 +12,7 @@ from dataclasses import asdict, fields
 from datetime import datetime, timezone
 from typing import Any
 
-from . import config, links, settings as settings_file
+from . import config, links, settings as settings_file, units
 from .render import esc
 
 # ---- the declarations ----
@@ -38,14 +38,14 @@ SETTINGS: dict[str, dict[str, Any]] = {
     # transcripts
     "transcripts.sources": dict(
         label="Video transcripts, in order", kind="order", options={
-            "x": "X's own captions of a linked post's video (asks X's video server, once per post)",
-            "fxembed": "FxEmbed's captions (once FxEmbed#2858 is live)",
-            "whisper": "Whisper on this PC, for every other video"},
+            "x": ("X captions", "the captions X shows on a linked post's video (asks X's video server, once per post)"),
+            "fxembed": ("FxEmbed captions", "the same captions through FxEmbed, once FxEmbed#2858 is live"),
+            "whisper": ("Whisper", "speech-to-text on this PC, for every other video")},
         help="Tried from the top; drag to reorder, switch a source off to skip it.", applies="sync"),
     "transcripts.voice_sources": dict(
         label="Voice messages, in order", kind="order", options={
-            "telegram": "Telegram's own transcript (Premium, or the weekly trial)",
-            "whisper": "Whisper, for the ones Telegram refused"},
+            "telegram": ("Telegram", "Telegram's own transcript (Premium, or the weekly free tries)"),
+            "whisper": ("Whisper", "speech-to-text on this PC, for the ones Telegram refused")},
         help="Without Telegram, Whisper hears every voice message.", applies="sync"),
     "transcripts.whisper_backend": dict(
         label="Whisper runs on", kind="choice", choices={"vulkan": "GPU (Vulkan)", "cpu": "CPU"},
@@ -319,7 +319,7 @@ def health() -> list[dict[str, str]]:
     current = settings_file.load()
     model = config.ROOT / current.transcripts.whisper_model
     found.append({"what": "Whisper model", "state": "ok" if model.exists() else "warn",
-                  "detail": f"{model.name}, {model.stat().st_size / MB:.0f} MB" if model.exists() else
+                  "detail": f"{model.name}, {units.size(model.stat().st_size)}" if model.exists() else
                   f"{model.name} missing (ALLOWLIST.md)"})
     devices = speech.gpu_devices()
     chosen = current.transcripts.whisper_gpu_device
@@ -393,8 +393,8 @@ def _control(name: str, spec: dict[str, Any], st: dict[str, Any], devices: list[
         return (f'<ol class="order" {attr}>' + "".join(
             f'<li draggable="true" data-value="{esc(k)}"><span class="grip">⠿</span>'
             f'<label class="switch small"><input type="checkbox" {"checked" if k in value else ""}>'
-            f'<span class="knob"></span></label><span class="order-text"><b>{esc(k)}</b> '
-            f'{esc(spec["options"][k])}</span></li>' for k in chosen) + '</ol>')
+            f'<span class="knob"></span></label><span class="order-text"><b>{esc(spec["options"][k][0])}</b>'
+            f'<span>{esc(spec["options"][k][1])}</span></span></li>' for k in chosen) + '</ol>')
     if kind == "translations":
         rows = "".join(f'<div class="row-item"><input class="lang" value="{esc(t["language"])}" maxlength="2" '
                        f'placeholder="ru"><input class="label" value="{esc(t["label"])}" placeholder="🇷🇺 Russian">'
@@ -447,7 +447,9 @@ def _default_text(spec: dict[str, Any], default: Any) -> str:
         return "automatic" if default == -1 else f"device {default}"
     if kind in ("int", "float", "bytes"):
         return _with_unit(default / spec.get("scale", 1), spec.get("unit", ""))
-    if kind in ("list", "order"):
+    if kind == "order":  # by their names, not their keys: "X captions, then Whisper"
+        return ", then ".join(spec["options"][k][0] for k in default if k in spec["options"]) or "none"
+    if kind == "list":
         return ", ".join(default) or "none"
     if kind in ("mirrors", "translations"):
         return f"{len(default)} built in"
@@ -478,8 +480,8 @@ def page_html(db: sqlite3.Connection) -> str:
                         f'{"".join(folded)}</details>')
         count = sum(1 for n in changed if n.startswith(section + "."))
         badge = f'<span class="count" title="changed in this page">{count}</span>' if count else ""
-        header = (f'<header><span class="icon">{icon}</span><div><h2>{esc(title)}{badge}</h2>'
-                  f'<p>{esc(about)}</p></div></header>')
+        header = (f'<div class="card-head"><span class="icon">{icon}</span><div><h2>{esc(title)}{badge}</h2>'
+                  f'<p>{esc(about)}</p></div></div>')
         if advanced:  # folded until opened (opened when it holds a change)
             cards.append(f'<details class="card advanced" id="{section}"{" open" if count else ""}><summary>{header}'
                          f'<span class="open-hint">Advanced · show</span></summary>{"".join(rows)}</details>')
@@ -494,8 +496,8 @@ def page_html(db: sqlite3.Connection) -> str:
     return (f'<div class="settings-page"><nav class="settings-nav">{"".join(nav)}</nav><div class="settings-main">'
             f'<div class="settings-head"><h1>Settings</h1><p class="muted">Changes save as you make them and are kept '
             f'in the archive; settings.toml is never written. Each value says when it takes effect.</p>{layers}</div>'
-            f'<section class="card health" id="health"><header><span class="icon">🩺</span><div><h2>This PC</h2>'
-            f'<p>What the settings depend on.</p></div></header><div class="health-list" id="health-list">'
+            f'<section class="card health" id="health"><div class="card-head"><span class="icon">🩺</span><div><h2>This PC</h2>'
+            f'<p>What the settings depend on.</p></div></div><div class="health-list" id="health-list">'
             f'<div class="muted">checking…</div></div></section>'
             f'{"".join(cards)}</div></div><div id="toast" class="toast" hidden></div>')
 
@@ -522,11 +524,11 @@ body:has(.settings-page) main { max-width:1140px; padding-right:16px; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:6px 22px 10px;
         margin-bottom:18px; box-shadow:0 1px 2px rgba(0,0,0,.04), 0 6px 18px rgba(0,0,0,.04);
         scroll-margin-top:calc(var(--header-height, 56px) + 16px); }
-.card header { display:flex; gap:14px; align-items:flex-start; padding:14px 0 10px; }
-.card header .icon { font-size:24px; line-height:1; width:42px; height:42px; display:grid; place-items:center;
+.card-head { display:flex; gap:14px; align-items:flex-start; padding:14px 0 10px; }
+.card-head .icon { font-size:24px; line-height:1; width:42px; height:42px; display:grid; place-items:center;
                      border-radius:12px; background:color-mix(in srgb, var(--accent) 12%, var(--card)); flex:none; }
 .card h2 { margin:2px 0 2px; font-size:18px; display:flex; align-items:center; gap:8px; }
-.card header p { margin:0; color:var(--muted); font-size:13.5px; }
+.card-head p { margin:0; color:var(--muted); font-size:13.5px; }
 .count { font-size:11px; font-weight:700; background:var(--accent); color:var(--on-accent); border-radius:999px;
          padding:1px 7px; }
 .card.advanced > summary { list-style:none; cursor:pointer; display:flex; align-items:center; justify-content:space-between; }
@@ -574,7 +576,8 @@ body:has(.settings-page) main { max-width:1140px; padding-right:16px; }
 .order li { display:flex; align-items:center; gap:10px; padding:8px 10px; border:1px solid var(--line);
             border-radius:10px; background:var(--bg); font-size:13px; cursor:grab; }
 .order li.dragging { opacity:.5; } .order li.over { border-color:var(--accent); }
-.order .grip { color:var(--muted); } .order-text { color:var(--muted); } .order-text b { color:var(--text); margin-right:4px; }
+.order .grip { color:var(--muted); } .order-text { color:var(--muted); display:flex; flex-direction:column; }
+.order-text b { color:var(--text); font-size:13.5px; }
 .list-editor { width:100%; display:flex; flex-direction:column; gap:8px; }
 .list-editor .rows { display:flex; flex-direction:column; gap:8px; }
 .row-item { display:flex; gap:8px; } .row-item .lang { width:56px; text-align:center; } .row-item .label { flex:1; }
@@ -588,7 +591,7 @@ body:has(.settings-page) main { max-width:1140px; padding-right:16px; }
   background:var(--card); color:var(--text); padding:6px 12px; border-radius:9px; cursor:pointer; }
 .list-actions button.primary { background:var(--accent); color:var(--on-accent); border-color:var(--accent); font-weight:600; }
 .tester { margin-top:4px; } .tester input { width:100%; } .test-result { font-size:12.5px; margin-top:6px; word-break:break-all; }
-.health-list { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px; padding:4px 0 12px; }
+.health-list { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px; padding:4px 0 12px; align-items:start; }
 .health-item { display:flex; gap:10px; padding:10px 12px; border-radius:12px; background:var(--bg); align-items:flex-start; }
 .health-item .dot { width:10px; height:10px; border-radius:50%; margin-top:5px; flex:none; }
 .health-item.ok .dot { background:var(--ok); } .health-item.warn .dot { background:#e0a400; } .health-item.off .dot { background:var(--line); }
