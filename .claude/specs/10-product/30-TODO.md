@@ -44,6 +44,44 @@ multi-stage image), the archive and `tdlib-data/` on volumes, the viewer bound t
 Host check accepting the published address. Windows Hello is not there: the database key needs another unlock in a
 container (a passphrase typed at start, or a key handed in by the host), a security decision to make first (D007).
 
+## Everything in the web UI, with a settings page (2026-12-14)
+
+The user: "we should move completely to the web UI, store settings editable in the settings page". The command line
+stays for scripts, but every task gets a page: first login (phone, code, 2FA password typed into the page and handed
+straight to TDLib, never stored or logged), unlock, sync jobs (next section), chat selections, settings.
+- **Settings page:** the non-secret settings of `settings.toml` as a form with the defaults shown, written back to
+  the file (comments kept) and validated by the same loader; the cache signal already covers the settings mtime.
+- **Secrets are write-only:** `api_id`/`api_hash` fields save to the vault and are never shown back (only "set on
+  2026-12-14 · replace"). Nothing secret goes into `settings.toml`.
+- Every write keeps today's guards (X-Token, Host check), and a page that can start syncs or change settings needs
+  a logged-in session as soon as the viewer listens beyond localhost (below).
+
+## Secure auth in the web UI and in Docker (2026-12-14, Q36)
+
+The user: "think how to securely store auth, if you will run in Docker". What there is to protect: TDLib's database
+key (the account's auth key, D007), the vault (`api_id`, `api_hash`), and access to the viewer itself. Windows
+Hello is not in a container, and the stdlib has no AES and no ECDSA.
+
+**Proposed: a passkey with the WebAuthn PRF extension does in the browser what Hello does today.** PRF gives a
+secret that is deterministic per passkey and salt, only the authenticator can make, and needs the fingerprint
+(Windows Hello, a phone, a security key's `hmac-secret`). That's the same shape as D008's deterministic signature:
+HKDF over it gives the database key, the check value and the vault key, so the key derivation stays as it is and only
+the source of the secret changes.
+- The server stays locked after every start: the page asks for the passkey, posts the PRF output, and the server
+  checks it against the check value. The key lives only in memory: never on the volume, never in an env variable.
+- The same check is the login: a match opens a session (HttpOnly, SameSite=Strict cookie, plus the X-Token for
+  writes). No signature verification is needed, which matters with no ECDSA in the stdlib.
+- WebAuthn needs a secure context: `localhost` is one. Reaching the container from another machine needs HTTPS (a
+  certificate the user supplies; the stdlib `ssl` module serves it).
+- Several passkeys (laptop, phone, a spare key): each wraps the same master key; losing all of them means logging
+  in to Telegram again, as losing the Hello key does now.
+- **Fallback:** a passphrase through `hashlib.scrypt` (stdlib), for a browser without PRF.
+- **Vault outside Windows:** no Credential Manager, so a sealed file on the volume. Either an encrypt-then-MAC built
+  from the stdlib only (an HMAC-SHA256 keystream and an HMAC tag: a known-sound construction, but our own code), or
+  the `cryptography` package (a dependency: needs a trust analysis and a yes). To decide.
+- **Trade-off:** scheduled syncs (cron section) can't run while the server is locked after a restart. Keeping the key
+  in a Docker secret would allow them but leaves the key at rest on the host: weaker than today. Needs a choice (Q36).
+
 ## The viewer runs sync jobs (2026-12-14)
 
 The user: "an obvious thing: make the server able to run sync jobs". Start, watch and stop a sync of a chat (or a
