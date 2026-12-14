@@ -137,16 +137,19 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
         picture.fill_missing(db, chat_id)  # fingerprints of the page's photos and videos, from their tiny previews
         db.commit()
         if with_links:  # Instant View, missing previews, x.com mirrors: their files join this run's downloads
-            for message in recorded:
+            for number, message in enumerate(recorded, 1):
+                progress.doing(f"checking links: message {number:,} of {len(recorded):,} of this page")
                 counts = links.capture(td, db, message, throttle, settings.links.mirrors, settings.links,
                                        settings.transcripts.sources)
                 counts.update(extras.capture(td, db, message, throttle, settings.links))  # stories, transcripts
                 db.commit()  # message by message: never hold the archive's write lock across Telegram requests
                 links_progress.update(1, **counts)
+        progress.doing("names and pictures of the people in this page")
         named = people.refresh(td, db, recorded, throttle,  # names and avatars for senders and forward origins
                                lambda f: store_small_photo(td, db, f, throttle, settings))
         if named:
             links_progress.update(0, **named)
+        progress.doing("checking that forwarded originals still exist")
         checked = origins.check(td, db, recorded, throttle)  # do the forwarded originals still exist?
         if checked:
             links_progress.update(0, **checked)
@@ -156,6 +159,7 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
         if not progress.estimate or progress.done > progress.estimate:  # the archive's count no longer fits
             progress.estimate = 0
             progress.fraction = min(0.99, 1 - batch[-1]["id"] / newest_id) if newest_id else None
+        progress.doing("")
         if reached_start:
             break
         from_id = batch[-1]["id"]

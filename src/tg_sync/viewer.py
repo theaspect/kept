@@ -2246,7 +2246,36 @@ def whole_groups(a: Archive, chat_id: int, rows: list[sqlite3.Row], select: str,
 
 
 SYNCING_WINDOW = 30  # seconds: the archive changed this recently -> "syncing now"
-LIVE_STALE = 60      # seconds: a live progress file not rewritten for this long belongs to a process that stopped
+LIVE_STALE = 60      # seconds: a live file this old counts only while its process still runs (asked of Windows)
+LIVE_OLDEST = 6 * 3600  # seconds: older than this it never counts (the process id may belong to another program now)
+
+
+def _running(pid: int) -> bool:
+    """Is this process still running? (Windows: OpenProcess and its exit code; elsewhere: signal 0.)"""
+    import os
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        return True
+    import ctypes
+    from ctypes import wintypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ctypes.get_last_error() == 5  # access denied: it exists
+    try:
+        code = wintypes.DWORD()
+        return bool(kernel32.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259  # STILL_ACTIVE
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def live_progress() -> dict[int | None, dict[str, Any]]:
@@ -2264,7 +2293,10 @@ def live_progress() -> dict[int | None, dict[str, Any]]:
             state = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue  # being replaced right now: the next poll reads it
-        if now - state.get("updated", 0) > LIVE_STALE:
+        age = now - state.get("updated", 0)
+        # a step can stand still for minutes (links waiting on a site, a long Whisper batch): its file still counts
+        # while the process runs; a process that stopped without removing its file is left out
+        if age > LIVE_OLDEST or (age > LIVE_STALE and not _running(int(state.get("pid") or 0))):
             continue
         key = state.get("chat_id")
         if key not in found or state["updated"] > found[key]["updated"]:
@@ -2309,6 +2341,8 @@ def progress_view(state: dict[str, Any] | None) -> dict[str, Any] | None:
     if current.get("of"):
         parts.append(f"now {current.get('what', 'a file')}: {units.size(current.get('got') or 0)} of "
                      f"{units.size(current['of'])}")
+    if state.get("activity"):
+        parts.append(f"now {state['activity']}")
     return {"percent": percent, "text": " · ".join(parts)}
 
 

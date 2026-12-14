@@ -67,11 +67,19 @@ class Progress:
         self.started = self.last_report = clock()
         self.last_published = float("-inf")
         self.current: dict | None = None  # the file being downloaded: what, got, of (bytes)
+        self.activity = ""
         # for the live bar only (the terminal line keeps exact figures): an expected total when `total` is unknown,
         # or how far through, 0..1, when even that is unknown
         self.estimate: int = 0
         self.fraction: float | None = None
         self.publish()
+
+    def doing(self, activity: str) -> None:
+        """What the step is busy with between its counted items ("checking links: message 3 of 50 of this page"):
+        shown under the bar, and it keeps the live file fresh while the count stands still."""
+        self.activity = activity
+        if self.clock() - self.last_published >= LIVE_EVERY:
+            self.publish()
 
     def current_file(self, what: str, got: int, of: int) -> None:
         """Part of one file arrived: the live state shows it (published at most every LIVE_EVERY seconds)."""
@@ -111,6 +119,7 @@ class Progress:
                  "done": self.done, "total": self.total, "unit": self.unit, "bytes": self.counters["bytes"],
                  "total_bytes": self.total_bytes, "left_seconds": self.left_seconds(), "current": self.current,
                  "estimate": self.estimate, "fraction": self.fraction, "step": step_of(self.phase),
+                 "activity": self.activity,
                  "steps": len(STEPS),
                  "counters": {k: v for k, v in self.counters.items() if k != "bytes"}}
         path = live_dir() / f"{os.getpid()}.json"

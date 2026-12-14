@@ -190,7 +190,8 @@ While a sync runs, the status line, the status page, the rail's colours and the 
 chat's row on the home page and its page show a progress bar of what is running: reading messages, checking links,
 downloading files (by size, with the file being downloaded), reading text in pictures, transcribing; the `ocr` and
 `transcribe` commands over all chats show theirs under the status line. Each run writes its state to
-`output/live/<process id>.json` every 2 seconds and removes it when done; one not updated for a minute is ignored.
+`output/live/<process id>.json` every 2 seconds and removes it when done; one left by a process that
+stopped is ignored.
 
 ### Reading a chat
 

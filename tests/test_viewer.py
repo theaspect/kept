@@ -256,8 +256,13 @@ class ViewerTest(unittest.TestCase):
                  "total": 1568, "unit": "files", "bytes": 1_800_000_000, "total_bytes": 9_000_000_000,
                  "left_seconds": 4800, "current": {"what": "video, 230 MB", "got": 100_000_000, "of": 230_000_000}}
         (live / "1111.json").write_text(json.dumps(state), encoding="utf-8")
-        (live / "2222.json").write_text(json.dumps({**state, "chat_id": 8, "updated": time.time() - 600}),
-                                        encoding="utf-8")  # a process that died: ignored
+        (live / "2222.json").write_text(json.dumps({**state, "pid": 4_000_000, "chat_id": 8,
+                                                    "updated": time.time() - 600}),
+                                        encoding="utf-8")  # a process that stopped: ignored
+        import os
+        (live / "3333.json").write_text(json.dumps({**state, "pid": os.getpid(), "chat_id": 9, "phase": "reading messages",
+                                                    "updated": time.time() - 600, "activity": "checking links"}),
+                                        encoding="utf-8")  # still running, its count standing still: shown
         try:
             home = self.get("/")[2].decode()
             self.assertIn('class="sync-progress" data-progress="7"', home)
@@ -268,6 +273,10 @@ class ViewerTest(unittest.TestCase):
             self.assertTrue(seven["syncing"])                   # running counts as syncing, writes or not
             self.assertAlmostEqual(seven["progress"]["percent"], 100 * 1.9e9 / 9e9)
             self.assertNotIn(8, [c["chat_id"] for c in data["chats"] if c.get("progress")])
+            live_now = viewer.live_progress()
+            self.assertNotIn(8, live_now)
+            self.assertEqual(live_now[9]["activity"], "checking links")
+            self.assertIn("now checking links", viewer.progress_view(live_now[9])["text"])
         finally:
             for f in live.iterdir():
                 f.unlink()
