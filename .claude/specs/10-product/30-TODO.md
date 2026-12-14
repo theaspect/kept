@@ -473,6 +473,24 @@ The user: "you should allow proxy configuration". Two separate routes:
 - **Settings:** `[proxy.telegram]` and `[proxy.http]` (type, host, port, user); a password goes to the vault. On the
   settings page with a *Test* button. Localhost model servers bypass the proxy.
 
+## Videos from X when Telegram has none (D054 step 4, a way out, not built)
+
+The user (Q54): "write a possible way out" for a post whose video Telegram lost and cannot rebuild. Possible route:
+- **Where the video is:** FxEmbed's API (already used for threads, D043: `api.fxtwitter.com/<user>/status/<id>`)
+  lists each video's `formats`: MP4 variants at several bitrates on `video.twimg.com`, and the HLS master playlist the
+  captions come from (xcaptions.py). The thread capture we keep today is trimmed and holds no video URLs (checked
+  2026-12-15: none of the 37 gone videos with a thread capture has one), so the API is asked again for these posts.
+- **What to download:** the best MP4 variant at or under a size cap (settings: `x_videos.max_bytes`, default 200 MB),
+  through `web.get` with a streaming variant (a file, not memory), paced like the other X requests (one post at a
+  time, `FLOOD`-style backoff on 429), never more than N per run.
+- **Where it goes:** the media store like any file, as a `link_capture` of kind `x_video` (status ok/unavailable)
+  with the file row role `x_video.video`; the viewer shows it as a preview tab "from X" beside Telegram's, with the
+  date it was fetched. A post X has deleted gets `unavailable` and is not asked again.
+- **When:** only for files `gone` after D054's steps 1-3, and only when the setting is on (default off: it downloads
+  from an outside site, which nothing else in the archive does).
+- **Open questions for the build:** whether X's MP4 URLs need the `tag=` query FxEmbed gives (they expire?); the
+  size cap; whether to apply it also to previews that never had a video (a photo preview of a video post).
+
 ## Translate posts (FxEmbed, 2026-12-14, done: D040)
 
 Confirmed in FxEmbed's docs (docs.fxembed.com/guide/url-modifiers/translate): a two-letter ISO 639-1 code as the

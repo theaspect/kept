@@ -44,6 +44,11 @@ Checked facts carry their source and date. Anything from memory is marked *unver
 - **`getLinkPreview` error 500 "Request timeout exceeded"** after about 120 s (checked 2026-12-14, six Instagram
   links): Telegram's server waited for the site and gave up; the site does not answer Telegram's fetcher. The
   sync now settles a link that times out twice ("unavailable"), so it costs no more two-minute waits.
+- **Link previews are rebuilt with new file ids** (*unverified*, inferred 2026-12-15): 59 link-preview files
+  were missing from `getMessage`'s answer at download time although the posts still exist on X; the message's
+  content hash includes file unique ids, so a rebuilt preview reads as a new version. Whether Telegram rebuilds
+  previews on a schedule, when the page changes, or when someone shares the link again is not known; the next sync
+  (D054) will show whether the fresh message carries new copies or a preview without media.
 - **`FILE_DOWNLOAD_LIMIT`** appears thousands of times in tdlib.log during big runs; TDLib retries those itself and
   the downloads complete (*meaning unverified*: probably the per-account download rate limit).
 

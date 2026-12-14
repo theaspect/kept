@@ -398,6 +398,13 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX overlay_settings_by_name ON overlay_settings (name, id);
     """,
+    # 26: D054: a link-preview file marked gone may only have been replaced (Telegram rebuilt the shared preview with
+    #     new copies under new ids): back to the queue once, where a rebuilt preview now brings the new copy
+    """
+    UPDATE message_files SET status = 'pending',
+           error = 'recheck: Telegram may have rebuilt the link preview with a new copy'
+    WHERE status = 'gone' AND role LIKE 'link_preview%' AND error LIKE 'Telegram no longer has this file%';
+    """,
 ]
 
 

@@ -187,8 +187,8 @@ def _timed_out_before(db: sqlite3.Connection, url: str, kind: str) -> bool:
 
 
 def _preview(td, throttle, db, message, url: str, kind: str, source_url: str,
-             note: str = "") -> tuple[dict[str, int], dict | None]:
-    if _settled(db, url, kind):
+             note: str = "", force: bool = False) -> tuple[dict[str, int], dict | None]:
+    if not force and _settled(db, url, kind):
         return {}, None
     length = len(url.encode("utf-16-le")) // 2
     text = {"@type": "formattedText", "text": url, "entities": [
@@ -202,6 +202,14 @@ def _preview(td, throttle, db, message, url: str, kind: str, source_url: str,
     queued = _queue_files(db, message, preview, kind) if preview else 0
     db.commit()  # before the next request: the viewer may want to write
     return {f"{kind}_{status}": 1, "files_found": queued}, preview
+
+
+def refresh_preview(td: TdClient, throttle: Throttle, db: sqlite3.Connection, message: dict[str, Any],
+                    url: str) -> dict | None:
+    """Telegram's preview of `url` as it is now, asked even when one was captured before, its files queued: the
+    message's own preview lost a file (D054). None when Telegram has none."""
+    _, preview = _preview(td, throttle, db, message, url, "link_preview", clean_url(url), note="rebuilt", force=True)
+    return preview
 
 
 def _message_link(td, throttle, db, message, url: str) -> dict[str, int]:

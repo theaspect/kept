@@ -203,6 +203,8 @@ stopped is ignored.
 - **Card colours:** amber, a file is still waiting to download; red, a download failed (hover for which). The
   chat's status line under its title shows *⚠ N failed*: click it to list only those messages. A failed file is
   retried on every sync; a file Telegram no longer has in its message is *gone* (🚫, for good), not failed.
+  When Telegram rebuilt the link preview with a new copy of the file, the sync keeps the message's new version
+  (the version tabs show both; "link preview rebuilt by Telegram") and downloads the new copy.
 - **Marks:** 🗑 deleted in Telegram, 📦 removed by the archive's cleanup, ⏱ a self-destructing message (only a
   placeholder is kept), "edited", "N versions" (opens the versions page), 🚫 *post deleted*: the linked post is
   gone (hover for which and when it was checked), *↩ reply to #N* (with the quoted part above the text). A message that is only such links, with no preview of its own

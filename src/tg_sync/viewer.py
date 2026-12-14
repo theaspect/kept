@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import archive, blocks, coverage, dates, duplicates, facts, files, links, ocr, settings_page, speech, units, media, origins, people, picture, probe, render, settings as settings_file, smart, tags
+from . import archive, blocks, coverage, dates, duplicates, facts, files, links, ocr, settings_page, speech, units, media, origins, people, picture, probe, render, settings as settings_file, smart, tags, versions
 from .log import TRACE
 from .render import esc
 
@@ -604,8 +604,9 @@ img.media, video.media { height:auto; }
 .sentinel { text-align:center; padding:8px; color:var(--muted); font-size:13px; }
 #rail { position:fixed; right:0; top:64px; bottom:10px; width:124px; z-index:4; display:flex; flex-direction:column;
         justify-content:flex-end; align-items:flex-end; padding:6px 8px 4px 0; }
+/* 32px wider on the right than the cards: the drag handles stick out up to 28px and must slide under it, not beside */
 .chat-head { position:sticky; top:var(--header-height, 57px); z-index:3; background:var(--bg);
-             margin:0 -16px; padding:8px 16px 6px; border-bottom:1px solid var(--line); }
+             margin:0 -32px 0 -16px; padding:8px 32px 6px 16px; border-bottom:1px solid var(--line); }
 .chat-head h1 { margin:0 0 2px; }
 #messages, .msg, .album { scroll-margin-top: calc(var(--header-height, 57px) + var(--chat-head-height, 0px) + 8px); }
 a.back { display:inline-block; font-size:13px; color:var(--muted); text-decoration:none; margin-bottom:4px; }
@@ -1877,8 +1878,7 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         items, tips = [], []
         for i, v in enumerate(history):
             this, before = render.raw_json(v["raw"]), render.raw_json(history[i - 1]["raw"]) if i else None
-            kind = "first seen" if before is None else (
-                "edited" if this.get("edit_date") != before.get("edit_date") else "filled in by Telegram")
+            kind = version_kind(this, before)
             items.append((f"v{v['version_no']}", render.content(this, media_url, iv_href, variants, best)))
             tips.append(f"captured {v['captured_at'][:16].replace('T', ' ')} · {kind}")
         body = render.tabs(items, active=len(items) - 1, cls="version-tabs", titles=tips)
@@ -3231,18 +3231,35 @@ def search(a: Archive, params: dict[str, str]) -> bytes:
     return page(f"Search: {text}", body, text)
 
 
+def _without_preview(message: dict[str, Any]) -> dict[str, Any]:
+    content = dict((versions.canonical(message).get("content") or {}))
+    content.pop("link_preview", None)
+    return content
+
+
+def version_kind(this: dict[str, Any], before: dict[str, Any] | None) -> str:
+    """How a version came about, from the one before it: 'first seen', 'edited by the sender', 'link preview rebuilt
+    by Telegram' (new copies of its files under new ids, D054) or 'filled in by Telegram'."""
+    if before is None:
+        return "first seen"
+    if this.get("edit_date") != before.get("edit_date"):
+        return "edited by the sender"
+    if _without_preview(this) == _without_preview(before):
+        return "link preview rebuilt by Telegram"
+    return "filled in by Telegram"
+
+
 def message_history(a: Archive, chat_id: int, message_id: int) -> bytes:
-    versions = a.db.execute("SELECT * FROM message_versions WHERE chat_id = ? AND message_id = ? ORDER BY version_no",
-                            (chat_id, message_id)).fetchall()
-    if not versions:
+    rows = a.db.execute("SELECT * FROM message_versions WHERE chat_id = ? AND message_id = ? ORDER BY version_no",
+                        (chat_id, message_id)).fetchall()
+    if not rows:
         return page("Not found", "<p class=muted>No such message in the archive.</p>")
     urls, deleted = a.media_urls(chat_id, [message_id]), a.deleted(chat_id, [message_id])
     caps = a.captures(chat_id, [message_id]).get(message_id)
     parts = []
-    for v in versions:
-        kind = "edited by the sender" if v["version_no"] > 1 and render.raw_json(v["raw"]).get("edit_date") != \
-            render.raw_json(versions[v["version_no"] - 2]["raw"]).get("edit_date") else \
-            ("filled in by Telegram" if v["version_no"] > 1 else "first seen")
+    for v in rows:
+        before = render.raw_json(rows[v["version_no"] - 2]["raw"]) if v["version_no"] > 1 else None
+        kind = version_kind(render.raw_json(v["raw"]), before)
         parts.append(f'<div class="version"><div class="muted">Version {v["version_no"]} · captured '
                      f'{esc(v["captured_at"])} · {kind} · from {esc(v["source"])}</div>'
                      f'{message_card(a, v, urls, deleted, caps)}</div>')

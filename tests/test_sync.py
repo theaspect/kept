@@ -44,6 +44,24 @@ def message(message_id: int, day: int, text: str = "", photo_file: int | None = 
             "content": content}
 
 
+def preview_video(file_id: int | None) -> dict:
+    """A link preview of a made-up page, with a video when file_id is given (a photo otherwise)."""
+    preview = {"@type": "linkPreview", "url": "https://example.com/v/1111", "display_url": "example.com/v/1111",
+               "site_name": "Example", "title": "someone", "type": {"@type": "linkPreviewTypeArticle", "photo": None}}
+    if file_id is not None:
+        video = {"@type": "file", "id": file_id, "size": 3, "local": {"path": "", "is_downloading_completed": False},
+                 "remote": {"@type": "remoteFile", "id": f"r{file_id}", "unique_id": f"V{file_id}"}}
+        preview["type"] = {"@type": "linkPreviewTypeVideo", "video": {"@type": "video", "mime_type": "video/mp4",
+                                                                     "video": video}}
+    return preview
+
+
+def message_with_preview(message_id: int, day: int, file_id: int | None) -> dict:
+    m = message(message_id, day, "https://example.com/v/1111")
+    m["content"]["link_preview"] = preview_video(file_id)
+    return m
+
+
 class FakeTelegram:
     def __init__(self, messages, folder: Path):
         self.messages = sorted(messages, key=lambda m: m["id"], reverse=True)
@@ -60,6 +78,7 @@ class FakeTelegram:
         self.originals: set[tuple[int, int]] = set()  # (chat id, message id) of originals that still exist
         self.refetched: dict[tuple[int, int], dict] = {}  # (chat id, message id) -> the message as getMessage has it
         self.message_checks = 0
+        self.link_preview: dict | None = None  # what getLinkPreview answers now (None: Telegram has none)
         self.users = {CHAT: {"@type": "user", "id": CHAT, "first_name": "Me", "last_name": ""},
                       777: {"@type": "user", "id": 777, "first_name": "Ann", "last_name": "Lee",
                             "usernames": {"active_usernames": ["ann"]}, "phone_number": "+15550001",
@@ -130,6 +149,10 @@ class FakeTelegram:
             return {"@type": "messageLink", "link": f"https://t.me/c/1/{request['message_id'] >> 20}", "is_public": False}
         if kind == "getRemoteFile":
             return {"@type": "file", "id": 7000, "size": 3, "remote": {"id": request["remote_file_id"]}}
+        if kind == "getLinkPreview":
+            if self.link_preview is None:
+                raise TdError(404, "Not Found")
+            return self.link_preview
         if kind == "getMe":
             return {"@type": "user", "id": 1}
         if kind == "getChat":
@@ -368,6 +391,53 @@ class SyncTest(unittest.TestCase):
             self.run_sync()
         self.assertIn("7 days", str(caught.exception))
         self.assertEqual(self.db.execute("SELECT count(*) FROM messages").fetchone()[0], 0)  # nothing read
+
+    def preview_sync(self, refetched_file: int | None) -> sync.SyncResult:
+        """Message 7's preview video V70 has a stale id; getMessage now shows the preview rebuilt (D054)."""
+        self.td.messages = [message_with_preview(7, 50, 70)]
+        self.td.stale = {70}
+        self.td.refetched[(CHAT, 7)] = message_with_preview(7, 50, refetched_file)
+        return self.run_sync()
+
+    def files(self) -> dict[str, tuple[str, str]]:
+        return {r[0]: (r[1], r[2] or "") for r in self.db.execute("SELECT unique_id, status, error FROM message_files")}
+
+    def test_a_rebuilt_preview_is_a_new_version_with_the_new_copy(self):
+        result = self.preview_sync(71)                       # the same video, uploaded again under a new id
+        self.assertEqual((result.files_replaced, result.files_gone, result.files_failed), (1, 0, 0))
+        found = self.files()
+        self.assertEqual(found["V70"][0], "gone")
+        self.assertIn("new copy is in version 2", found["V70"][1])
+        self.assertEqual(found["V71"][0], "stored")         # downloaded in the same run
+        versions = self.db.execute("SELECT version_no, source FROM message_versions WHERE message_id = 7").fetchall()
+        self.assertEqual([tuple(v) for v in versions], [(1, "history"), (2, "download")])
+
+    def test_a_preview_rebuilt_without_the_file_is_asked_for_again(self):
+        self.td.link_preview = preview_video(72)             # Telegram's preview of the link, asked now, has it
+        result = self.preview_sync(None)
+        self.assertEqual((result.files_replaced, result.files_gone), (1, 0))
+        found = self.files()
+        self.assertEqual((found["V70"][0], found["V72"][0]), ("gone", "stored"))
+        capture = self.db.execute("SELECT kind, status, detail FROM link_captures WHERE message_id = 7").fetchone()
+        self.assertEqual(tuple(capture), ("link_preview", "ok", "rebuilt"))
+
+    def test_a_preview_file_with_no_new_copy_anywhere_is_gone(self):
+        result = self.preview_sync(None)                     # and getLinkPreview has none
+        self.assertEqual((result.files_replaced, result.files_gone), (0, 1))
+        self.assertEqual(self.files()["V70"][0], "gone")
+
+    def test_gone_preview_files_are_checked_again_once(self):
+        db = self.db
+        db.execute("INSERT INTO messages (chat_id, message_id, date, sender_id, is_outgoing, media_album_id, "
+                   "first_seen_at) VALUES (1, 1, 0, '', 0, 0, '')")
+        for unique_id, role in (("P1", "link_preview.type.video.video"), ("P2", "photo")):
+            db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+                       "status, error, updated_at) VALUES (1, 1, ?, ?, 3, '', 0, 'gone', "
+                       "'Telegram no longer has this file in the message', '')", (unique_id, role))
+        from tg_sync import archive as archive_module
+        db.execute(archive_module.MIGRATIONS[25])            # migration 26 (D054)
+        found = self.files()
+        self.assertEqual((found["P1"][0], found["P2"][0]), ("pending", "gone"))
 
     def test_file_the_message_no_longer_holds_is_gone_not_failed(self):
         self.td.stale = {7}

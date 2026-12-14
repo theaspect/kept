@@ -38,6 +38,7 @@ class SyncResult:
     files_reused: int = 0       # already in the archive from another message or chat: not downloaded again
     files_failed: int = 0
     files_gone: int = 0         # Telegram no longer has them: for good, never retried
+    files_replaced: int = 0     # Telegram rebuilt the link preview: a new copy queued in their place (D054)
 
 
 def _now() -> str:
@@ -281,6 +282,10 @@ class FileGone(Exception):
     """The message no longer holds this file: Telegram replaced its link preview, or the message was edited."""
 
 
+class FileReplaced(Exception):
+    """Telegram rebuilt the message's link preview: this copy of the file is gone, a new one is queued (D054)."""
+
+
 def _unique_id(file: dict) -> str:
     return (file.get("remote") or {}).get("unique_id", "")
 
@@ -307,12 +312,43 @@ def _save_file_id(db: sqlite3.Connection, chat_id: int, row: sqlite3.Row, file_i
     log.debug("renewed file id for %s: %s -> %s", row["unique_id"], row["tdlib_file_id"], file_id)
 
 
+def _record_fresh(db: sqlite3.Connection, fresh: dict) -> int | None:
+    """The message as getMessage has it now, kept as a new version when it differs (a link preview Telegram
+    rebuilt, an edit), and its new files queued. The version number in force, or None when it may not be kept."""
+    if fresh.get("can_be_saved") is False or versions.self_destructing(fresh):
+        return None
+    version_no, _ = versions.record(db, fresh, "download")
+    _register_files(db, fresh)
+    db.commit()
+    return version_no
+
+
+def _missing(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, old: dict, fresh: dict,
+             version_no: int | None, throttle: Throttle) -> Exception:
+    """What became of a file the fresh message no longer holds (D054). Telegram rebuilds a link preview now and then
+    (one preview is shared by every message linking there), and a rebuilt preview carries new copies of its files
+    under new ids: FileReplaced when the fresh message has one of the same kind, or else Telegram's preview of the
+    link asked afresh has; FileGone when neither does."""
+    kind = files.describe_role(row["role"])
+    if version_no is not None and any(files.describe_role(f.role) == kind for f in files.files_of(fresh)):
+        return FileReplaced(f"Telegram rebuilt the link preview; the new copy is in version {version_no}")
+    url = ((old.get("content") or {}).get("link_preview") or {}).get("url")
+    if row["role"].startswith("link_preview") and url:
+        preview = links.refresh_preview(td, throttle, db, fresh, url)
+        if preview and any(files.describe_role(f.role) == kind for f in files.files_in(preview, "link_preview")):
+            return FileReplaced("Telegram rebuilt the link preview without it; a fresh preview of the link brought "
+                                "a new copy")
+    return FileGone("Telegram no longer has this file in the message (its link preview was replaced, or the "
+                    "message was edited)")
+
+
 def renew_from_message(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, chat_id: int,
                        throttle: Throttle) -> int | None:
     """The file's id in the message as Telegram has it now. Unlike getRemoteFile's, this id knows its source, so
     TDLib can refresh an expired file reference (getRemoteFile's ids fail with "File source is not found" in
-    tdlib.log). None if the message cannot be had; FileGone if it no longer holds the file. Files of link captures
-    (mirrors, linked posts, previews built later) were never in the message: None."""
+    tdlib.log). The fresh message is kept as a version when it changed. None if the message cannot be had;
+    FileReplaced or FileGone if it no longer holds the file (_missing). Files of link captures (mirrors, linked
+    posts, previews built later) were never in the message: None."""
     stored = db.execute("SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ?",
                         (chat_id, row["message_id"])).fetchone()
     if stored is None or files.find_file(json.loads(stored[0]), row["unique_id"]) is None:
@@ -323,10 +359,10 @@ def renew_from_message(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, c
     except TdError as e:
         log.debug("getMessage %s for its file %s: %s", row["message_id"], row["unique_id"], e.message)
         return None
+    version_no = _record_fresh(db, fresh)
     file = files.find_file(fresh, row["unique_id"])
     if file is None:
-        raise FileGone("Telegram no longer has this file in the message (its link preview was replaced, or the "
-                       "message was edited)")
+        raise _missing(td, db, row, json.loads(stored[0]), fresh, version_no, throttle)
     _save_file_id(db, chat_id, row, file["id"], (file.get("remote") or {}).get("id") or row["remote_id"])
     return file["id"]
 
@@ -394,13 +430,21 @@ def _reuse_stored(db: sqlite3.Connection, chat_id: int, row: sqlite3.Row) -> boo
 
 
 def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, throttle: Throttle,
-                     settings: Settings, result: SyncResult) -> None:
-    rows = db.execute("SELECT message_id, unique_id, role, size, mime, tdlib_file_id, remote_id, status, error, "
-                      "updated_at FROM message_files "
-                      "WHERE chat_id = ? AND status IN ('pending', 'failed') ORDER BY message_id DESC",
-                      (chat_id,)).fetchall()
+                     settings: Settings, result: SyncResult, only: set[int] | None = None) -> None:
+    """Download the chat's pending and failed files. `only`: the new copies queued for these messages in this run
+    (files Telegram replaced), downloaded in a second pass."""
+    columns = ("SELECT message_id, unique_id, role, size, mime, tdlib_file_id, remote_id, status, error, updated_at "
+               "FROM message_files WHERE chat_id = ? ")
+    if only is None:
+        rows = db.execute(columns + "AND status IN ('pending', 'failed') ORDER BY message_id DESC",
+                          (chat_id,)).fetchall()
+    else:
+        marks = ",".join("?" * len(only))
+        rows = db.execute(columns + f"AND status = 'pending' AND message_id IN ({marks}) ORDER BY message_id DESC",
+                          (chat_id, *sorted(only))).fetchall()
     if not rows:
         return
+    replaced: set[int] = set()
     if settings.throttle.parallel_downloads > 1:
         log.warning("parallel_downloads = %d is not implemented yet; downloading one file at a time",
                     settings.throttle.parallel_downloads)
@@ -458,6 +502,14 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
                 td.request({"@type": "deleteFile", "file_id": file_id})
             except TdError as e:
                 log.debug("deleteFile %s: %s", file_id, e.message)
+        except FileReplaced as e:  # this copy is gone; the new one is queued and downloaded below
+            db.execute("UPDATE message_files SET status = 'gone', error = ?, updated_at = ? "
+                       "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (str(e), _now(), *key))
+            db.commit()
+            result.files_replaced += 1
+            replaced.add(row["message_id"])
+            log.info("%s: file %s of message %s was replaced: %s", label, row["role"], row["message_id"], e)
+            progress.update(1, replaced=1)
         except FileGone as e:  # not a failure: nothing left to retry
             db.execute("UPDATE message_files SET status = 'gone', error = ?, updated_at = ? "
                        "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (str(e), _now(), *key))
@@ -473,6 +525,8 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
             log.warning("%s: file %s of message %s failed: %s", label, row["role"], row["message_id"], e)
             progress.update(1, failed=1)
     progress.finish()
+    if replaced and only is None:
+        download_pending(td, db, chat_id, label, throttle, settings, result, only=replaced)
 
 
 def store_small_photo(td: TdClient, db: sqlite3.Connection, file_obj: dict, throttle: Throttle,
@@ -581,9 +635,10 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
     finally:
         STEPS.clear()
     log.info("%s: done: %d messages (%d unchanged), %d new versions, %d files stored (%.1f MB), %d reused from the "
-             "archive, %d failed, %d gone, %d protected skipped, %d self-destructing kept as placeholders, %.0f s spent waiting "
-             "on the throttle", label, result.messages, result.unchanged, result.new_versions, result.files_stored,
-             throttle.downloaded_bytes / 1e6, result.files_reused, result.files_failed, result.files_gone, result.protected_skipped,
+             "archive, %d failed, %d gone, %d replaced by new copies, %d protected skipped, %d self-destructing kept as "
+             "placeholders, %.0f s spent waiting on the throttle", label, result.messages, result.unchanged,
+             result.new_versions, result.files_stored, throttle.downloaded_bytes / 1e6, result.files_reused,
+             result.files_failed, result.files_gone, result.files_replaced, result.protected_skipped,
              result.self_destructing, throttle.total_waited)
     return result
 

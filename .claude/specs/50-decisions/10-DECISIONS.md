@@ -2,6 +2,27 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D054 A file missing from the fresh message: replaced first, gone last (2026-12-15)
+
+When a download needs the message again (`getMessage`, to renew a file id) and the file is no longer in it:
+1. **The fresh message is kept as a new version** whenever it differs (source `download`), its new files queued. The
+   viewer's version tabs show both: the newest selected, the earlier one with its old preview (the user: "have it as a
+   new version showing the previous one"); a version that differs only in its link preview is labelled "link
+   preview rebuilt by Telegram".
+2. **A new copy of the same kind** (a preview video for a preview video) in the fresh message: the old file is `gone`
+   with "the new copy is in version N", and the new copy is downloaded in the same run (a second pass).
+3. **Otherwise, for a link-preview file,** Telegram's preview of the link is asked afresh (a `link_preview` capture
+   with the note "rebuilt", asked even when one was captured before); a new copy there is downloaded the same way and
+   shows as a preview tab.
+4. **Only when neither has one** is the file `gone` as before (D036).
+Migration 26 puts the link-preview files marked gone back in the queue once (59 on 2026-12-15: 49 videos, 649 MB,
+9 photos, 1 animation), so the next sync applies this.
+*Why:* posts on FxTwitter were shown as "video gone" while the videos are still on X (one even had X's captions):
+a link preview is shared by every message linking to the page, and Telegram rebuilds it now and then, uploading its
+files again under new ids, so "not in the message any more" usually meant "replaced", not "deleted". Rejected:
+keeping only the newest preview (the earlier version is history, D015); treating any file of the new preview as the
+replacement (a photo is no copy of a video). Downloading the video from X itself is the later fallback (TODO).
+
 ## D053 Semantic search: local embeddings, SQLite's vec1, merged with full-text search (2026-12-15)
 
 **What gets a vector (Q51, "everything possible"):** each message, each block (its messages as one text), and each

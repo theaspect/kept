@@ -124,6 +124,18 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("Deleted in Telegram, not by this archive", body)
         self.assertIn(f'src="/media/{self.sha}"', body)
 
+    def test_version_kind_names_a_rebuilt_link_preview(self):
+        def m(edit_date: int, unique_id: str, text: str = "https://example.com/v/1111") -> dict:
+            video = {"@type": "file", "id": 1, "size": 3, "remote": {"unique_id": unique_id}}
+            return {"id": 1, "chat_id": 1, "edit_date": edit_date, "content": {
+                "@type": "messageText", "text": {"@type": "formattedText", "text": text, "entities": []},
+                "link_preview": {"url": "https://example.com/v/1111", "type": {"@type": "linkPreviewTypeVideo",
+                                                                               "video": {"video": video}}}}}
+        self.assertEqual(viewer.version_kind(m(0, "A"), None), "first seen")
+        self.assertEqual(viewer.version_kind(m(0, "B"), m(0, "A")), "link preview rebuilt by Telegram")
+        self.assertEqual(viewer.version_kind(m(5, "A", "new text"), m(0, "A")), "edited by the sender")
+        self.assertEqual(viewer.version_kind(m(0, "A", "more"), m(0, "A")), "filled in by Telegram")
+
     def test_history_shows_every_version(self):
         body = self.get("/message/7/2")[2].decode()
         self.assertIn("draft about dogs", body)

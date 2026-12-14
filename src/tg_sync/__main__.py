@@ -203,7 +203,8 @@ def _links(argv: list[str]) -> int:
         for chat_id, title in targets.items():
             result = sync.capture_links(td, db, chat_id, title, rules, throttle, with_media="--no-media" not in argv)
             print(f"{title}: {result.files_stored} files stored, {result.files_reused} reused, "
-                  f"{result.files_failed} failed, {result.files_gone} gone from Telegram.")
+                  f"{result.files_failed} failed, {result.files_gone} gone from Telegram, "
+                  f"{result.files_replaced} replaced by new copies.")
     finally:
         db.close()
         session.close(td)
@@ -265,7 +266,7 @@ def _sync(argv: list[str]) -> int:
             print(f"{title}: {result.messages} messages ({result.new_versions} new versions, {result.unchanged} "
                   f"unchanged), {result.files_stored} files stored, {result.files_reused} reused from the archive, "
                   f"{result.files_failed} failed, {result.files_gone} gone from Telegram, "
-                  f"{result.protected_skipped} protected skipped, "
+                  f"{result.files_replaced} replaced by new copies, {result.protected_skipped} protected skipped, "
                   f"{result.self_destructing} self-destructing kept as placeholders.")
     finally:
         db.close()
