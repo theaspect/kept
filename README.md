@@ -17,7 +17,9 @@ Your Telegram session is locked under **Windows Hello**: each run asks for your 
   go inside the SQLite archive, large ones and all videos into `output/media/`, named by their SHA-256 (stored once).
 - **Links, through Telegram only** (the sites see nothing): the Instant View page, a preview built later for links
   that had none, Telegram's current preview when it changed (a photo that became a video), and mirror previews
-  defined in settings (FixupX for x.com by default). Links Telegram has nothing for are marked unavailable.
+  defined in settings (FixupX for x.com by default). A link to a Telegram post (`t.me/<channel>/<id>`) loads the
+  post itself, with its media. Links are asked about without share trackers (`?s=…&t=…`, `?igsh=…`, `utm_…`).
+  Links Telegram has nothing for are marked unavailable.
 - **Views, forwards, replies, reactions and pins**, as snapshots at each sync; for forwards, the original's numbers.
 - **Names** of the people and channels messages are forwarded from (without contacts' phone numbers).
 - **Deletions:** a message Telegram no longer has stays in the archive, marked "Deleted in Telegram, not by this
@@ -121,6 +123,7 @@ then uses it); then your phone number, the login code Telegram sends, and your t
 | `chats [TEXT]` | List your chats with id, kind and folders. Cached locally; `--refresh` asks Telegram again |
 | `sync --chat <chat> [--chat <chat> ...]` | Archive chats, one after another. `<chat>` is `saved`, an id, `@username` or part of a title; repeat `--chat` for several |
 | `sync --loaded` | Refresh every chat already in the archive, and only those; combines with `--chat` and the date options |
+| `links --chat <chat> [...]` / `links --loaded` | Capture the links of messages already archived (previews, Instant View, mirrors, linked posts) without reading the history again; only links not captured yet reach Telegram. `--no-media` skips the downloads |
 | `view` | Open the archive in your browser at http://127.0.0.1:8765/ |
 | `media stats` / `rebalance` / `move-out` / `move-in` | Where media is kept: inside SQLite or as files |
 
@@ -166,7 +169,8 @@ While a sync runs, the status line, the status page, the rail's colours and the 
 - **Pictures** open enlarged on the page: Esc, the ✕ (visible on hover) or a click outside closes them;
   Ctrl+click or middle-click opens the file in a new tab. Under each picture or video: format, size and length.
 - **Tabs on a card** switch between the preview as sent, Telegram's preview now, each mirror (FixupX…), and the
-  message's versions v1…vN. The best one is selected first.
+  message's versions v1…vN. The best one is selected first (a playable video beats a picture).
+- **Linked Telegram posts** appear inside the card under a blue bar: the channel, the date and the post's content.
 - **Links:** "↗ Telegram" opens a channel post in Telegram; "Forwarded from …" opens the original in the archive if it
   is there, or in Telegram; 📖 opens an archived Instant View; `#hashtags` filter the chat by that hashtag.
 - **Spoilers** reveal on click.

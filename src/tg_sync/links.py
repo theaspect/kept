@@ -6,6 +6,11 @@ Per message, during sync:
 3. **Mirrors** (settings `[[links.mirrors]]`, FixupX for x.com by default): the preview of the mirror URL
    (Telegram fetches it) and its Instant View; with `refresh_original`, also Telegram's current preview of the
    original link, which may have gained a video since the message was sent.
+4. **A link to a Telegram post** (`t.me/<channel>/<id>`, `t.me/c/<chat>/<id>`): the post itself through
+   `getMessageLinkInfo`, whatever the message's preview settings (such previews are often off, or 404). Kind
+   `message_link`; its media is queued as `linked_message.*`. A post the account cannot see is "unavailable".
+Links are asked about clean (clean_url): share trackers such as `?s=52&t=…` on x.com or `?igsh=…` on Instagram
+make Telegram answer 404 or an old cached preview, where the clean link gets a fresh one with the video.
 Every attempt is a row in `link_captures` (ok, unavailable = Telegram has nothing, error = retried next run).
 Files found in what was captured are queued in `message_files` (roles `instant_view.*`, `mirror_preview.*`, ...)
 and downloaded with the message's own media. A link already captured ok, or found unavailable, is not asked again.
@@ -17,8 +22,9 @@ import re
 import sqlite3
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from . import files
+from . import files, tags
 from .render import bare_url_entities
 from .settings import DEFAULT_MIRRORS, MirrorRule
 from .tdjson import TdClient, TdError
@@ -30,6 +36,24 @@ log = logging.getLogger("tg_sync.links")
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+# Query parameters that only say who shared a link and where from; anywhere.
+TRACKERS = re.compile(r"^(utm_\w+|fbclid|gclid|yclid|dclid|msclkid|mc_cid|mc_eid|igsh|igshid|si|mibextid|ref_src|"
+                      r"ref_url|share_id|feature|pp)$", re.IGNORECASE)
+# Hosts whose post links need no query at all (x.com's ?s=…&t=… are share trackers too).
+NO_QUERY_HOSTS = tags.SITES["twitter"]
+
+
+def clean_url(url: str) -> str:
+    """The link without share trackers and without a fragment: what Telegram is asked about."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower().removeprefix("www.").removeprefix("mobile.").removeprefix("m.")
+    if host in NO_QUERY_HOSTS:
+        query = ""
+    else:
+        query = urlencode([(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if not TRACKERS.match(k)])
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
 
 
 def mirrors_of(url: str, rules: tuple[MirrorRule, ...]) -> list[tuple[MirrorRule, str]]:
@@ -75,6 +99,15 @@ def urls_of(message: dict[str, Any]) -> list[str]:
             elif kind == "textEntityTypeTextUrl":
                 found.append(entity["type"].get("url", ""))
     return list(dict.fromkeys(u for u in found if u))
+
+
+MESSAGE_LINK = re.compile(r"^https?://(?:www\.)?(?:t\.me|telegram\.me|telegram\.dog)/(?:s/)?"
+                          r"(?:c/\d+|[A-Za-z][A-Za-z0-9_]{3,})(?:/\d+){1,2}/?(?:[?#].*)?$", re.IGNORECASE)
+
+
+def is_message_link(url: str) -> bool:
+    """A link to one Telegram post: t.me/<username>/<id>, t.me/c/<chat>/<id>, with a topic id or not."""
+    return bool(MESSAGE_LINK.match(url))
 
 
 def _settled(db: sqlite3.Connection, url: str, kind: str) -> bool:
@@ -139,6 +172,26 @@ def _preview(td, throttle, db, message, url: str, kind: str, source_url: str,
     return {f"{kind}_{status}": 1, "files_found": queued}, preview
 
 
+def _message_link(td, throttle, db, message, url: str) -> dict[str, int]:
+    """The linked post as Telegram has it now, with its chat's title (TDLib has just loaded the chat)."""
+    if _settled(db, url, "message_link"):
+        return {}
+    status, detail, info = _ask(td, throttle, {"@type": "getMessageLinkInfo", "url": url.replace("/s/", "/", 1)})
+    linked = (info or {}).get("message")
+    if status == "ok" and not linked:  # a private chat the account is not in, or a deleted post
+        status, detail = "unavailable", "the account cannot see this post"
+    if linked:
+        try:
+            chat = throttle.request(td, {"@type": "getChat", "chat_id": info["chat_id"]})
+            info["tgsync_chat_title"] = chat.get("title", "")
+        except TdError as e:
+            log.debug("getChat %s for a linked post: %s", info.get("chat_id"), e.message)
+    _record(db, message, url, "message_link", url, status, detail, info if linked else None)
+    queued = _queue_files(db, message, linked.get("content"), "linked_message") if linked else 0
+    db.commit()  # before the next request: the viewer may want to write
+    return {f"message_link_{status}": 1, "files_found": queued}
+
+
 def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throttle: Throttle,
             rules: tuple[MirrorRule, ...] = DEFAULT_MIRRORS) -> dict[str, int]:
     """Capture what Telegram can tell about the message's links. Returns counters for progress. Caller commits."""
@@ -156,7 +209,11 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throt
     if preview and preview.get("instant_view_version") and preview.get("url"):
         add(_instant_view(td, throttle, db, message, preview["url"], preview["url"], "instant_view"))
 
-    for url in urls_of(message):
+    for written in urls_of(message):
+        url = clean_url(written)
+        if is_message_link(url):  # a Telegram post: the post itself says more than any preview
+            add(_message_link(td, throttle, db, message, url))
+            continue
         if not preview and can_have_preview:  # a link without a preview: ask Telegram to build one
             more, built = _preview(td, throttle, db, message, url, "link_preview", url)
             add(more)

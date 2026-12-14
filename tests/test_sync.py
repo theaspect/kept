@@ -352,6 +352,13 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(self.run_sync().files_failed, 1)
         self.assertIn("no longer has this file", self.db.execute("SELECT error FROM message_files").fetchone()[0])
 
+    def test_links_of_archived_messages_are_captured_without_reading_history(self):
+        self.run_sync(with_media=False)
+        calls = self.td.history_calls
+        result = sync.capture_links(self.td, self.db, CHAT, "test", self.settings, self.throttle)
+        self.assertEqual(self.td.history_calls, calls)      # no history read
+        self.assertEqual(result.files_stored, 1)            # and the queued files downloaded
+
     def test_reused_file_id_naming_another_file_is_caught(self):
         self.td.aliases = {7: "SOMEONE_ELSES"}           # id 7 now names a different file
         self.td.sizes[7000] = 8

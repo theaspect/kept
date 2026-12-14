@@ -18,6 +18,9 @@
                      up to now). --skip/--limit count messages newest first within the dates, like OFFSET/LIMIT.
                      Links: Instant View, missing previews and x.com mirrors (fixupx) are captured through
                      Telegram unless --no-links
+    links --chat <saved|id|@name|title> [--chat ...] | --loaded  [--no-media]
+                     capture the links of messages already archived (previews, Instant View, mirrors, linked
+                     Telegram posts) without reading the history again; only links not captured yet are asked
     view [--port 8765] [--no-browser]
                      open the archive in your browser: search, chats, message versions (this PC only;
                      no fingerprint needed, no network)
@@ -120,6 +123,46 @@ def _int_option(argv: list[str], name: str) -> int | None:
     return int(value)
 
 
+def _links(argv: list[str]) -> int:
+    from . import archive, settings, sync
+    from .throttle import Throttle
+    specs, loaded = _options(argv, "--chat"), "--loaded" in argv
+    if not specs and not loaded:
+        print("usage: links --chat <saved | id | @username | part of a title> [--chat ...] | --loaded [--no-media]")
+        return 2
+    rules = settings.load()
+    td = session.open_session(interactive=False)
+    db = archive.connect()
+    try:
+        targets = _targets(td, db, specs, loaded)
+        throttle = Throttle(rules.throttle)
+        for chat_id, title in targets.items():
+            result = sync.capture_links(td, db, chat_id, title, rules, throttle, with_media="--no-media" not in argv)
+            print(f"{title}: {result.files_stored} files stored, {result.files_reused} reused, "
+                  f"{result.files_failed} failed.")
+    finally:
+        db.close()
+        session.close(td)
+    return 0
+
+
+def _targets(td, db, specs: list[str], loaded: bool) -> dict[int, str]:
+    """chat id -> title for --chat specs and --loaded, every one resolved before any work starts (a typo fails
+    fast)."""
+    from . import chats
+    targets: dict[int, str] = {}
+    cached = (chats.load_cache() or ([], ""))[0]
+    for spec in specs:
+        chat_id = chats.resolve(td, spec)
+        targets[chat_id] = next((c.title for c in cached if c.id == chat_id), str(chat_id))
+    if loaded:  # every chat already archived, titles from the archive's own chat rows
+        titles = {r[0]: r[1] for r in db.execute("SELECT chat_id, title FROM chats")}
+        for chat_id in _loaded_chats(db):
+            targets.setdefault(chat_id, titles.get(chat_id, str(chat_id)))
+        print(f"Refreshing {len(targets)} chat{'s' if len(targets) != 1 else ''}: " + ", ".join(targets.values()))
+    return targets
+
+
 def _sync(argv: list[str]) -> int:
     from . import archive, chats, dates, settings, sync
     from .tdjson import TdError
@@ -140,17 +183,7 @@ def _sync(argv: list[str]) -> int:
     db = archive.connect()
     failed = False
     try:
-        targets: dict[int, str] = {}  # every chat resolved before any sync starts: a typo fails fast
-        cached = (chats.load_cache() or ([], ""))[0]
-        for spec in specs:
-            chat_id = chats.resolve(td, spec)
-            targets[chat_id] = next((c.title for c in cached if c.id == chat_id), str(chat_id))
-        if loaded:  # every chat already archived, titles from the archive's own chat rows
-            titles = {r[0]: r[1] for r in db.execute("SELECT chat_id, title FROM chats")}
-            for chat_id in _loaded_chats(db):
-                targets.setdefault(chat_id, titles.get(chat_id, str(chat_id)))
-            print(f"Refreshing {len(targets)} chat{'s' if len(targets) != 1 else ''}: "
-                  + ", ".join(targets.values()))
+        targets = _targets(td, db, specs, loaded)
         throttle = Throttle(rules.throttle)  # one budget and pace for the whole run
         for chat_id, title in targets.items():
             try:
@@ -241,6 +274,8 @@ def _dispatch(command: str, argv: list[str]) -> int:
             return _media(argv[2:])
         if command == "sync":
             return _sync(argv[2:])
+        if command == "links":
+            return _links(argv[2:])
         if command == "view":
             from . import viewer
             port = _option(argv[2:], "--port")

@@ -24,6 +24,21 @@ Checked facts carry their source and date. Anything from memory is marked *unver
 - MTProto equivalent: `webPagePending` means the server has not built the preview yet; TDLib presumably delivers it
   later as `updateMessageContent` (*unverified*).
 
+### Checked on the real archive (2026-12-14)
+
+- **Share trackers change the answer.** For an x.com post on fixupx.com, `getLinkPreview` with `?s=52&t=…` returned
+  a still picture (Telegram's old cached preview of that exact URL), and the same link without the query returned
+  the video. Other tracked links (fixupx, Instagram `?igsh=`) returned 404. So links are asked about clean.
+- **Previews of `t.me/<channel>/<id>` links** returned 404 for both links tried. `getMessageLinkInfo(url)` is the
+  route to the post itself (`messageLinkInfo is_public chat_id message_thread_id message media_timestamp
+  for_album`; `message` is null when the account cannot see it). Whether it resolves a public username without
+  joining, and how hard Telegram rate-limits that (`contacts.resolveUsername`), is *unverified* on this account.
+- **Expired file references:** a file id from `getRemoteFile` has no source, so a download whose file reference
+  expired fails with "File source is not found" (tdlib.log, `DownloadWaitFileReference`) and the request gets
+  "400 File download has failed or was canceled". A file id from `getMessage` has the message as its source.
+- **`FILE_DOWNLOAD_LIMIT`** appears thousands of times in tdlib.log during big runs; TDLib retries those itself and
+  the downloads complete (*meaning unverified*: probably the per-account download rate limit).
+
 ## Text entity offsets are UTF-16 (checked 2026-12-14 with the built tdjson.dll)
 
 `getTextEntities("see https://example.com 🙂 @durov")` returned the mention at offset **27**, length 6. In Python

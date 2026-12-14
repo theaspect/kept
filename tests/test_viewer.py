@@ -253,6 +253,15 @@ class ViewerTest(unittest.TestCase):
             db.commit()
             db.close()
 
+    def test_linked_post_is_shown_inside_the_card(self):
+        info = {"@type": "messageLinkInfo", "chat_id": -1001111111111, "tgsync_chat_title": "Example channel",
+                "message": {"@type": "message", "id": 5 << 20, "date": 1767225600, "content": {
+                    "@type": "messageText", "text": {"@type": "formattedText", "text": "post text", "entities": []}}}}
+        html = viewer.linked_post(info, "https://t.me/example_channel/5", lambda _: None, "2026-12-14T00:00:00")
+        self.assertIn('class="linked-post"', html)
+        self.assertIn(">Example channel</a>", html)
+        self.assertIn("post text", html)
+
     def test_chat_tag_shows_as_a_search_term(self):
         body = self.get("/chat/7?tags=video")[2].decode()
         self.assertIn('value="in:&quot;Saved Messages&quot; has:video"', body)

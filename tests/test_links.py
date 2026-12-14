@@ -34,6 +34,7 @@ class FakeTelegram:
         self.calls: list[tuple[str, str]] = []
         self.previews: dict[str, dict] = {}
         self.pages: dict[str, dict] = {}
+        self.posts: dict[str, dict] = {}   # t.me link -> the linked message
 
     def request(self, request, timeout=120.0, expected_errors=frozenset()):
         kind = request["@type"]
@@ -48,6 +49,13 @@ class FakeTelegram:
             if url in self.previews:
                 return self.previews[url]
             raise TdError(404, "Not Found")
+        if kind == "getMessageLinkInfo":
+            self.calls.append((kind, request["url"]))
+            post = self.posts.get(request["url"])
+            return {"@type": "messageLinkInfo", "is_public": True, "chat_id": post["chat_id"] if post else 0,
+                    "message": post}
+        if kind == "getChat":
+            return {"@type": "chat", "id": request["chat_id"], "title": "Example channel"}
         raise AssertionError(kind)
 
 
@@ -151,6 +159,45 @@ class LinksTest(unittest.TestCase):
         self.capture(disabled)
         self.assertEqual(self.td.calls, [])
         self.assertEqual(self.captures(), [])
+
+    def test_link_to_a_telegram_post_loads_the_post(self):
+        self.assertTrue(links.is_message_link("https://t.me/example_channel/434"))
+        self.assertTrue(links.is_message_link("https://t.me/c/1111111111/22?single"))
+        self.assertTrue(links.is_message_link("https://t.me/s/example_channel/434"))
+        self.assertFalse(links.is_message_link("https://t.me/examplebot"))
+        self.assertFalse(links.is_message_link("https://t.me/+AbCdEf123"))
+        self.assertFalse(links.is_message_link("https://example.com/a/434"))
+        url = "https://t.me/example_channel/434"
+        post = {"@type": "message", "id": 434 << 20, "chat_id": -1001111111111, "date": 1767225600,
+                "content": {"@type": "messagePhoto", "photo": photo("POSTPHOTO", 71),
+                            "caption": {"@type": "formattedText", "text": "a caption", "entities": []}}}
+        self.td.posts[url] = post
+        quiet = text_message(11, url)
+        quiet["content"]["link_preview_options"] = {"@type": "linkPreviewOptions", "is_disabled": True}
+        self.capture(quiet)                                  # loaded even with the preview turned off
+        self.assertEqual(self.captures(), [("message_link", url, "ok")])
+        self.assertEqual(self.roles(), ["linked_message.photo"])
+        raw = json.loads(self.db.execute("SELECT raw FROM link_captures").fetchone()[0])
+        self.assertEqual(raw["tgsync_chat_title"], "Example channel")
+        self.capture(text_message(12, url))                  # asked once
+        self.assertEqual([c for c in self.td.calls if c[0] == "getMessageLinkInfo"], [("getMessageLinkInfo", url)])
+
+    def test_post_the_account_cannot_see_is_unavailable(self):
+        url = "https://t.me/c/1111111111/5"
+        self.capture(text_message(13, url))
+        self.assertEqual(self.captures(), [("message_link", url, "unavailable")])
+
+    def test_links_are_asked_about_without_share_trackers(self):
+        self.assertEqual(links.clean_url("https://fixupx.com/someone/status/1111?s=52&t=AbCd"),
+                         "https://fixupx.com/someone/status/1111")
+        self.assertEqual(links.clean_url("https://www.instagram.com/reel/AbC/?igsh=MXyz=="),
+                         "https://www.instagram.com/reel/AbC/")
+        self.assertEqual(links.clean_url("https://youtu.be/abc?si=XYZ&t=42"), "https://youtu.be/abc?t=42")
+        self.assertEqual(links.clean_url("https://example.com/a?id=5&utm_source=tg#top"), "https://example.com/a?id=5")
+        url = "https://example.com/page?utm_source=share"
+        self.td.previews["https://example.com/page"] = {"@type": "linkPreview", "url": "https://example.com/page"}
+        self.capture(text_message(14, url))
+        self.assertEqual(self.captures(), [("link_preview", "https://example.com/page", "ok")])
 
     def test_errors_are_retried(self):
         url = "https://example.com/flaky"

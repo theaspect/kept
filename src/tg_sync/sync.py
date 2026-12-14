@@ -281,8 +281,10 @@ def renew_from_message(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, c
     """The file's id in the message as Telegram has it now. Unlike getRemoteFile's, this id knows its source, so
     TDLib can refresh an expired file reference (getRemoteFile's ids fail with "File source is not found" in
     tdlib.log). None if the message cannot be had; FileGone if it no longer holds the file. Files of link captures
-    (roles mirror_…) are not in the message: None."""
-    if row["role"].startswith("mirror_"):
+    (mirrors, linked posts, previews built later) were never in the message: None."""
+    stored = db.execute("SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ?",
+                        (chat_id, row["message_id"])).fetchone()
+    if stored is None or files.find_file(json.loads(stored[0]), row["unique_id"]) is None:
         return None
     try:
         fresh = throttle.request(td, {"@type": "getMessage", "chat_id": chat_id, "message_id": row["message_id"]},
@@ -481,6 +483,24 @@ def refresh_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, throttle: T
     else:
         log.warning("chat %s: avatar not saved", chat_id)
     db.commit()
+
+
+def capture_links(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, settings: Settings,
+                  throttle: Throttle, with_media: bool = True) -> SyncResult:
+    """The links of every message already archived, without reading the history again: only links not yet
+    captured (or failed) reach Telegram. Then the files found are downloaded, unless with_media is False."""
+    result = SyncResult()
+    rows = db.execute("SELECT raw FROM latest_versions WHERE chat_id = ? ORDER BY message_id DESC", (chat_id,))
+    progress = Progress(f"{label} links", total=None, unit="messages checked")
+    for (raw,) in rows.fetchall():
+        message = json.loads(raw)
+        counts = links.capture(td, db, message, throttle, settings.links.mirrors)
+        db.commit()  # message by message: never hold the archive's write lock across Telegram requests
+        progress.update(1, **counts)
+    progress.finish()
+    if with_media:
+        download_pending(td, db, chat_id, label, throttle, settings, result)
+    return result
 
 
 def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None, until: int | None,

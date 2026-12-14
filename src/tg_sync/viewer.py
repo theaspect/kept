@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import archive, blocks, coverage, dates, duplicates, files, media, origins, people, picture, probe, render, settings as settings_file, smart, tags
+from . import archive, blocks, coverage, dates, duplicates, files, links, media, origins, people, picture, probe, render, settings as settings_file, smart, tags
 from .log import TRACE
 from .render import esc
 
@@ -480,6 +480,8 @@ td .snippet { font-size:12px; color:var(--text); max-width:260px; overflow-wrap:
 .badge.del { background:#b3261e; color:#fff; }
 .text { white-space:pre-wrap; }
 .forward { font-size:13px; color:var(--accent); margin-bottom:4px; }
+.linked-post { border-left:3px solid var(--accent); padding:4px 0 2px 10px; margin:6px 0; }
+.linked-head { font-size:12px; color:var(--muted); margin-bottom:2px; } .linked-head a { color:var(--accent); }
 .forward .avatar { margin:0 4px 0 2px; }
 .media { display:block; max-width:100%; max-height:520px; border-radius:8px; margin:4px 0; }
 .media.round { width:240px; height:240px; object-fit:cover; border-radius:50%; }
@@ -1420,7 +1422,11 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
     content = message.get("content") or {}
     own = content.get("link_preview") or {}
     text_message = content.get("@type") == "messageText"  # media captions never show previews
+    # Captures asked before links were cleaned (…?s=52&t=…) give way to the newer one of the clean link
+    newest = {(c["kind"], links.clean_url(c["url"])): c for c in caps}
+    caps = [c for c in caps if newest[(c["kind"], links.clean_url(c["url"]))] is c]
     iv_by_url = {c["url"]: f"/iv/{c['id']}" for c in caps if c["kind"] == "instant_view" and c["status"] == "ok"}
+    posts = {c["url"] for c in caps if c["kind"] == "message_link"}  # loaded as posts: no "no preview" note
     variants: list[render.Variant] = []
     scores = [score(own, media_url) if score and own else (0, 0)] if own else []
     notes = []
@@ -1450,6 +1456,13 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
             card = render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))
             variants.append(("Built later", card, f"preview built on {c['captured_at'][:10]}"))
             scores.append(score(preview, media_url) if score else (0, 0))
+        elif c["kind"] == "message_link" and ok:
+            notes.append(linked_post(render.raw_json(c["raw"]), c["url"], media_url, c["captured_at"]))
+        elif c["kind"] == "message_link" and gone:
+            why = esc(c["detail"] or "Telegram has nothing")
+            notes.append(f'<div class="capture none">Linked post not available: {why} (checked on {day})</div>')
+        elif c["kind"] == "link_preview" and not own and gone and c["url"] in posts:
+            continue
         elif c["kind"] == "link_preview" and not own and gone:
             notes.append(f'<div class="capture none">No preview: Telegram has none for this link (checked on '
                           f'{day})</div>')
@@ -1457,6 +1470,16 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
             notes.append(f'<div class="capture gone">⚠ Instant View unavailable when checked on {day}</div>')
     best = max(range(len(scores)), key=lambda i: (scores[i], i)) if scores else 0  # ties: the later capture
     return iv_by_url.get(own.get("url", "")), variants, "".join(notes), best
+
+
+def linked_post(info: dict[str, Any], url: str, media_url, captured_at: str) -> str:
+    """The Telegram post a message links to, inside the card: where it is from, when, and its content."""
+    post = info.get("message") or {}
+    where = info.get("tgsync_chat_title") or "Telegram"
+    head = (f'↪ <a href="{esc(url)}" target="_blank" rel="noopener">{esc(where)}</a> · '
+            f'{esc(render.when(post.get("date", 0)))}')
+    return (f'<div class="linked-post" title="the linked post, loaded on {esc(captured_at[:10])}">'
+            f'<div class="linked-head">{head}</div>{render.content(post, media_url)}</div>')
 
 
 def deletion_note(event: str, at: str) -> str:
