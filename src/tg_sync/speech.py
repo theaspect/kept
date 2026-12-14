@@ -122,6 +122,25 @@ def discrete_gpu() -> int:
     return next((i for i, kind in enumerate(kinds) if kind.endswith("DISCRETE_GPU")), -1)
 
 
+def gpu_devices() -> list[dict[str, str]]:
+    """The Vulkan devices in their order (vulkaninfo): name, and "dedicated" or "built-in"; [] without vulkaninfo."""
+    try:
+        listing = subprocess.run(["vulkaninfo", "--summary"], capture_output=True, timeout=30,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.decode("utf-8", "replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    devices: list[dict[str, str]] = []
+    for line in listing.splitlines():
+        key, _, value = line.strip().partition("=")
+        if key.strip() == "deviceType":
+            kind = value.strip()
+            devices.append({"name": "", "type": "dedicated" if kind.endswith("DISCRETE_GPU") else
+                            "built-in" if kind.endswith("INTEGRATED_GPU") else kind.removeprefix("PHYSICAL_DEVICE_TYPE_").lower()})
+        elif key.strip() == "deviceName" and devices and not devices[-1]["name"]:
+            devices[-1]["name"] = value.strip()
+    return devices
+
+
 def engine_from(settings, for_voice: bool = False) -> WhisperEngine | None:
     """Whisper as configured, or None (not among the sources, or it cannot run here: logged once). A missing Vulkan
     build falls back to the CPU one."""

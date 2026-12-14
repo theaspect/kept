@@ -2,6 +2,21 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D047 The settings page: every setting, kept in the archive over an optional file (2026-12-14)
+
+`/settings` (settings_page.py): every setting is declared once (label, help, control, range or choices, when it
+applies), a test checking every dataclass field has its declaration. Layers: defaults < `settings.toml` (optional,
+only read) < page changes in `overlay_settings` (migration 25, append-only, the newest row per name wins, NULL puts
+the lower layers back: Reset). A change is validated by its declaration and by parsing every value together
+(settings.parse) before it is kept; X-Token and Host check like block changes. Cards per section, throttle and
+logging folded under Advanced; switches, segmented choices, units, drag-ordered transcript sources, list editors
+for mirrors (with a link tester) and translations, the GPU picked from vulkaninfo's list; a health panel. The
+derived-results cache counts a page change like a file change. Numbers everywhere through units.py: "15.5 GB",
+"1,743 pending".
+*Why:* Q45 "settings.toml should be optional, 2 and 3 yes" after "I'm not sure rewriting the file on the server is a
+good idea"; Q46 "every setting we have, yes, draw a beautiful UI"; "for size I want a human-readable format, 1.2 GB;
+for numbers 3,123 messages". Rejected: rewriting settings.toml (Docker mounts, hand comments, two writers).
+
 ## D046 Video transcripts: sources in order, X's own captions first (2026-12-14)
 
 `[transcripts] sources = ["x", "whisper"]`, tried in order. "x" (xcaptions.py): for an x.com post with a video (by

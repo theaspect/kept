@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import archive, blocks, coverage, dates, duplicates, facts, files, links, ocr, speech, media, origins, people, picture, probe, render, settings as settings_file, smart, tags
+from . import archive, blocks, coverage, dates, duplicates, facts, files, links, ocr, settings_page, speech, units, media, origins, people, picture, probe, render, settings as settings_file, smart, tags
 from .log import TRACE
 from .render import esc
 
@@ -61,7 +61,11 @@ def chat_stamp(db: sqlite3.Connection, chat_id: int) -> tuple[tuple, tuple]:
         settings_changed = settings_file.SETTINGS_FILE.stat().st_mtime_ns
     except OSError:
         settings_changed = None
-    return (*found[:4], settings_changed), tuple(found[4:])
+    try:  # a change in the settings page counts like a change of the file
+        page_changed = db.execute("SELECT max(id) FROM overlay_settings").fetchone()[0]
+    except sqlite3.Error:
+        page_changed = None
+    return (*found[:4], settings_changed, page_changed), tuple(found[4:])
 
 
 NOISE_HOLD_SECONDS = 30.0  # a sync's downloads and captures recalculate a chat's derived results at most this often
@@ -717,6 +721,8 @@ mark { background:var(--mark); color:inherit; }
 .capture.gone { font-size:12px; color:var(--danger); margin-top:6px; }
 .capture.none { font-size:12px; color:var(--muted); margin-top:6px; }
 .dead-post { white-space:nowrap; cursor:help; }
+header a.settings-link { order:3; color:var(--muted); text-decoration:none; font-size:14px; white-space:nowrap; }
+header a.settings-link:hover { color:var(--accent); }
 .msg-top a.in-chat { display:inline-flex; align-items:center; gap:5px; font-weight:600; text-decoration:none;
                      background:var(--card); border-radius:10px; padding:0 8px 0 2px; }
 .msg-top a.in-chat:hover { color:var(--accent); }
@@ -1595,7 +1601,7 @@ def page(title: str, body: str, query: str = "") -> bytes:
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="tg-token" content="{WRITE_TOKEN}">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · tg-sync</title>
 <style>{CSS}</style></head><body>
-<header><a class="home" href="/">tg-sync</a>
+<header><a class="home" href="/">tg-sync</a><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a>
 <form action="/search"><input name="q" value="{esc(query)}" placeholder="Search messages, captions, link previews"
  autofocus><button>Search</button></form></header>
 <main>{body}</main><script>const BADGE_TIPS = {json.dumps(BADGE_TIPS)};
@@ -2276,13 +2282,13 @@ def status_data(a: Archive) -> dict[str, Any]:
 def status_line(t: dict[str, Any], failed: bool = True) -> str:
     """`failed=False` for a chat's own line: there the failed count is a link of its own (failed_link)."""
     parts = [_counted(t["messages"], "message"), _counted(t["images"], "image"), _counted(t["videos"], "video"),
-             _counted(t["files"], "file"), f'{t["stored_mb"]:.1f} MB stored']
+             _counted(t["files"], "file"), f'{units.size(t["stored_mb"] * 1e6)} stored']
     if t["pending"]:
-        parts.append(f'{t["pending"]} pending ({t["pending_mb"]:.1f} MB)')
+        parts.append(f'{units.count(t["pending"])} pending ({units.size(t["pending_mb"] * 1e6)})')
     if t["failed"] and failed:
-        parts.append(f'{t["failed"]} failed')
+        parts.append(f'{units.count(t["failed"])} failed')
     if t["captures_error"]:
-        parts.append(f'{t["captures_error"]} link errors')
+        parts.append(units.count(t["captures_error"], "link error"))
     # Each figure stays on one line ("1 failed", not "1" and "failed"); lines break only between figures.
     return " · ".join(part.replace(" ", " ") for part in parts)
 
@@ -2395,7 +2401,7 @@ def errors_page(a: Archive, show_all: bool = False) -> bytes:
         rows = "".join(f'<tr><td>{esc(r["updated_at"][:19].replace("T", " "))}</td>'
                        f'<td>{msg_link(r["chat_id"], r["message_id"])}</td>'
                        f'<td title="{esc(r["role"])}">{esc(files.describe_role(r["role"], mirror_of(r["chat_id"], r["message_id"])))}</td>'
-                       f'<td>{(r["size"] or 0) / 1e6:.1f} MB</td><td class="err">{esc(r["error"] or "")}</td></tr>'
+                       f'<td>{units.size(r["size"] or 0)}</td><td class="err">{esc(r["error"] or "")}</td></tr>'
                        for r in failed)
         parts.append(f'<div class="table-wrap"><table class="stats-table"><tr><th>when</th><th>message</th>'
                      f'<th>file</th><th>size</th><th>error</th></tr>{rows}</table></div>')
@@ -2457,10 +2463,12 @@ def status_page(a: Archive) -> bytes:
     head = ('<tr><th>chat</th><th>messages</th><th>versions</th><th>images</th><th>videos</th><th>files</th>'
             '<th>stored</th><th>pending</th><th>failed</th><th>links ok / none / error</th><th>last change</th></tr>')
     rows = "".join(
-        f'<tr><td><a href="/chat/{c["chat_id"]}">{esc(c["title"])}</a></td><td>{c["messages"]}</td>'
-        f'<td>{c["versions"]}</td><td>{c["images"]}</td><td>{c["videos"]}</td><td>{c["files"]}</td>'
-        f'<td>{c["stored_mb"]:.1f} MB</td><td>{c["pending"]} ({c["pending_mb"]:.1f} MB)</td><td>{c["failed"]}</td>'
-        f'<td>{c["captures_ok"]} / {c["captures_none"]} / {c["captures_error"]}</td>'
+        f'<tr><td><a href="/chat/{c["chat_id"]}">{esc(c["title"])}</a></td><td>{units.count(c["messages"])}</td>'
+        f'<td>{units.count(c["versions"])}</td><td>{units.count(c["images"])}</td><td>{units.count(c["videos"])}</td>'
+        f'<td>{units.count(c["files"])}</td><td>{units.size(c["stored_mb"] * 1e6)}</td>'
+        f'<td>{units.count(c["pending"])} ({units.size(c["pending_mb"] * 1e6)})</td><td>{units.count(c["failed"])}</td>'
+        f'<td>{units.count(c["captures_ok"])} / {units.count(c["captures_none"])} / '
+        f'{units.count(c["captures_error"])}</td>'
         f'<td>{esc(c["last_change"][:19].replace("T", " "))}</td></tr>' for c in data["chats"])
     live = "● syncing now" if t["syncing"] else "idle"
     body = (f'<a class="back" href="/">← All chats</a><h1>Archive status</h1>'
@@ -2497,7 +2505,7 @@ def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, str]]:
     if c.get("syncing"):
         parts.append(("syncing", "● syncing now"))
     if c.get("pending"):
-        parts.append(("pending", f'{c["pending"]:,}\u00a0pending ({c["pending_mb"]:.0f}\u00a0MB)'))
+        parts.append(("pending", f'{c["pending"]:,}\u00a0pending ({units.size(c["pending_mb"] * 1e6)})'.replace(" ", "\u00a0")))
     if c.get("failed"):
         parts.append(("failed", f'{c["failed"]:,}\u00a0failed'))
     cov = coverage.summary(a.db, c["chat_id"])
@@ -3199,6 +3207,8 @@ class Handler(BaseHTTPRequestHandler):
     def _post(self) -> None:
         if not self.host_ok() or not hmac.compare_digest(self.headers.get("X-Token", ""), WRITE_TOKEN):
             return self.send_json(b'{"error": "forbidden"}', 403)
+        if urlsplit(self.path).path == "/api/settings":
+            return self._post_setting()
         if urlsplit(self.path).path != "/api/blocks":
             return self.send_json(b'{"error": "not found"}', 404)
         length = int(self.headers.get("Content-Length") or 0)
@@ -3229,6 +3239,35 @@ class Handler(BaseHTTPRequestHandler):
             db.close()
         log.info("viewer: %s -> %s", _describe_change(request), result.get("message"))
         self.send_json(json.dumps(result).encode("utf-8"))
+
+    def _post_setting(self) -> None:
+        """A change made in the settings page: validated, kept in the archive (settings.toml is never written)."""
+        length = int(self.headers.get("Content-Length") or 0)
+        if not 0 < length <= 1 << 20:
+            return self.send_json(b'{"error": "bad request"}', 400)
+        try:
+            request = json.loads(self.rfile.read(length))
+            name = str(request["name"])
+        except (ValueError, KeyError, TypeError):
+            return self.send_json(b'{"error": "not a setting change"}', 400)
+        db = archive.connect()
+        db.execute(f"PRAGMA busy_timeout = {self.write_wait_ms}")  # a sync may be writing: wait for its commit
+        try:
+            result = settings_page.change(db, name, request.get("value"), reset=bool(request.get("reset")))
+            db.commit()
+        except settings_page.Invalid as e:
+            db.rollback()
+            return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+        except sqlite3.OperationalError as e:
+            db.rollback()
+            if "locked" not in str(e) and "busy" not in str(e):
+                raise
+            return self.send_json(b'{"error": "the archive is busy (a sync is writing): try again in a moment"}', 503)
+        finally:
+            db.close()
+        log.info("viewer: setting %s %s", name, "reset" if request.get("reset") else f"-> {result['value']!r}")
+        result["applies"] = settings_page.SETTINGS[name]["applies"]
+        self.send_json(json.dumps(result, ensure_ascii=False).encode("utf-8"))
 
     def _get(self) -> None:
         if not self.host_ok():
@@ -3264,6 +3303,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_page(search(a, params))
             if url.path == "/all":
                 return self.send_page(timeline(a, params))
+            if url.path == "/settings":
+                body = (f"<style>{settings_page.CSS}</style>{settings_page.page_html(a.db)}"
+                        f"<script>{settings_page.SCRIPT}</script>")
+                return self.send_page(page("Settings", body))
+            if url.path == "/api/settings/health":
+                return self.send_json(json.dumps(settings_page.health(), ensure_ascii=False).encode("utf-8"))
+            if url.path == "/api/mirror-test":
+                found = settings_page.mirror_test(params.get("url", ""))
+                return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8"))
             if m := re.fullmatch(r"/chat/(-?\d+)", url.path):
                 return self.send_page(chat(a, int(m.group(1)), params))
             if m := re.fullmatch(r"/message/(-?\d+)/(\d+)", url.path):

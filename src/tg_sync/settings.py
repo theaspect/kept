@@ -1,10 +1,15 @@
-"""User settings: defaults here, overridden by settings.toml in the project root (optional, git-ignored).
+"""User settings, in three layers (Q45): the defaults here < settings.toml in the project root (optional, git-ignored,
+only ever read) < the changes made in the settings page (`overlay_settings` in the archive: the newest row per name
+wins, a NULL value puts the lower layers back). settings_page.py describes each setting for the page.
 
 No secrets ever go here: those live in the vault (keystore.py).
 """
 
+import json
+import sqlite3
 import tomllib
 from dataclasses import dataclass, field
+from typing import Any
 
 from . import config
 
@@ -128,10 +133,58 @@ class Settings:
     transcripts: TranscriptSettings = field(default_factory=TranscriptSettings)
 
 
-def load() -> Settings:
+def file_values() -> dict[str, Any]:
+    """settings.toml as it is, or {} when there is none (it is optional)."""
     if not SETTINGS_FILE.exists():
+        return {}
+    return tomllib.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+
+
+def page_changes(db: sqlite3.Connection | None = None) -> dict[str, tuple[Any, str]]:
+    """'section.field' -> (value, when set) of the settings page's changes in force (the newest row per name, unless
+    it put the lower layers back). Read from the archive; {} without one (or before the migration)."""
+    own = db is None
+    if own:
+        path = config.OUTPUT_DIR / "archive.sqlite"
+        if not path.exists():
+            return {}
+        try:
+            db = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+        except sqlite3.Error:
+            return {}
+    try:
+        rows = db.execute("SELECT name, value, set_at FROM overlay_settings o WHERE id = (SELECT max(id) FROM "
+                          "overlay_settings x WHERE x.name = o.name)").fetchall()
+    except sqlite3.Error:  # an archive from before the settings page
+        rows = []
+    finally:
+        if own:
+            db.close()
+    return {name: (json.loads(value), at) for name, value, at in rows if value is not None}
+
+
+def merged(data: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
+    """The file's values with the page's changes laid over them ('section.field' -> value)."""
+    out = {section: dict(values) if isinstance(values, dict) else values for section, values in data.items()}
+    for name, value in changes.items():
+        section, _, key = name.partition(".")
+        out.setdefault(section, {})[key] = value
+    return out
+
+
+def load(with_page: bool = True) -> Settings:
+    """The settings in force: defaults < settings.toml < the settings page's changes."""
+    data = file_values()
+    if with_page:
+        data = merged(data, {name: value for name, (value, _) in page_changes().items()})
+    return parse(data)
+
+
+def parse(data: dict[str, Any]) -> Settings:
+    """Settings from layered raw values (a missing value: its default). Raises ValueError, TypeError or KeyError for a
+    value of the wrong shape: the settings page validates a change by parsing it."""
+    if not data:
         return Settings()
-    data = tomllib.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
     media, logs, throttle = data.get("media", {}), data.get("logging", {}), data.get("throttle", {})
     defaults, log_defaults, throttle_defaults = MediaSettings(), LoggingSettings(), ThrottleSettings()
     return Settings(

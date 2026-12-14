@@ -112,7 +112,7 @@ straight to TDLib, never stored or logged), unlock, sync jobs (next section), ch
 - Every write keeps today's guards (X-Token, Host check), and a page that can start syncs or change settings needs
   a logged-in session as soon as the viewer listens beyond localhost (below).
 
-**Settings page design (2026-12-14, the user: "let's think to move configuration to a separate page"; Q45, Q46):**
+**Settings page design (2026-12-14, the user: "let's think to move configuration to a separate page"; Q45, Q46; built: D047):**
 1. **One declaration per setting:** name, type, default, description, choices or range, and when it takes effect
    (next sync, now, after restart), as field metadata on the settings dataclasses. The page's form, the
    validation (page and file alike) and `settings.example.toml` are all generated from it: no second parser, no

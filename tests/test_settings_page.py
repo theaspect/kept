@@ -1,0 +1,101 @@
+"""The settings page: every setting described, changes kept in the archive over settings.toml, bad values refused."""
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from tg_sync import archive, config, settings, settings_page  # noqa: E402
+
+
+class SettingsPageTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = config.OUTPUT_DIR, settings.SETTINGS_FILE
+        config.OUTPUT_DIR = Path(self.tmp.name)
+        settings.SETTINGS_FILE = Path(self.tmp.name) / "settings.toml"  # none unless a test writes one
+        self.db = archive.connect()
+
+    def tearDown(self):
+        self.db.close()
+        config.OUTPUT_DIR, settings.SETTINGS_FILE = self.saved
+        self.tmp.cleanup()
+
+    def test_every_setting_of_the_code_is_described_once(self):
+        self.assertEqual(sorted(settings_page.dataclass_names()), sorted(settings_page.SETTINGS))
+        for name, spec in settings_page.SETTINGS.items():
+            self.assertIn(name.partition(".")[0], settings_page.SECTIONS, name)
+            self.assertIn(spec["applies"], settings_page.APPLIES, name)
+            self.assertTrue(spec.get("label"), name)
+
+    def test_a_change_is_kept_in_the_archive_and_read_over_the_file(self):
+        settings.SETTINGS_FILE.write_text("[transcripts]\nwhisper_batch = 8\n", encoding="utf-8")
+        self.assertEqual(settings.load().transcripts.whisper_batch, 8)                  # from the file
+        self.assertEqual(settings_page.state(self.db, "transcripts.whisper_batch")["source"], "file")
+        st = settings_page.change(self.db, "transcripts.whisper_batch", 24)
+        self.db.commit()
+        self.assertEqual((st["value"], st["source"]), (24, "page"))
+        self.assertEqual(settings.load().transcripts.whisper_batch, 24)                 # the page wins
+        self.assertEqual(settings.SETTINGS_FILE.read_text(encoding="utf-8"),
+                         "[transcripts]\nwhisper_batch = 8\n")                          # never written
+        st = settings_page.change(self.db, "transcripts.whisper_batch", None, reset=True)
+        self.db.commit()
+        self.assertEqual((st["value"], st["source"]), (8, "file"))                      # back to the file
+        self.assertEqual(st["default"], 16)
+
+    def test_without_settings_toml_the_defaults_and_the_page_are_all(self):
+        self.assertFalse(settings.SETTINGS_FILE.exists())
+        settings_page.change(self.db, "links.x_threads", False)
+        self.db.commit()
+        self.assertFalse(settings.load().links.x_threads)
+        self.assertTrue(settings.load(with_page=False).links.x_threads)
+        self.assertFalse(settings.SETTINGS_FILE.exists())                               # the page never creates it
+
+    def test_bad_values_are_refused_with_the_reason(self):
+        cases = [("transcripts.whisper_batch", 0, "between 1 and 64"),
+                 ("transcripts.whisper_backend", "cuda", "one of vulkan, cpu"),
+                 ("links.stories", "yes", "on or off"),
+                 ("transcripts.sources", ["x", "magic"], "only x, fxembed, whisper"),
+                 ("links.mirrors", [{"name": "bad", "match": "(", "mirror": "https://example.com/"}], "pattern of"),
+                 ("links.translations", [{"language": "russian"}], "two-letter"),
+                 ("throttle.download_bytes_per_second", -1, "between 0 and")]
+        for name, value, reason in cases:
+            with self.assertRaises(settings_page.Invalid) as caught:
+                settings_page.change(self.db, name, value)
+            self.assertIn(reason, str(caught.exception), name)
+        self.assertEqual(settings.page_changes(self.db), {})                            # nothing kept
+
+    def test_lists_and_rules_round_trip(self):
+        rule = {"name": "Example", "match": r"https?://example\.com/(?P<id>\d+)", "mirror": "https://mirror.example/{id}",
+                "refresh_original": False}
+        settings_page.change(self.db, "links.mirrors", [rule])
+        settings_page.change(self.db, "links.translations", [{"language": "EN", "label": "English"}])
+        settings_page.change(self.db, "transcripts.sources", ["whisper", "x"])
+        self.db.commit()
+        current = settings.load()
+        self.assertEqual([r.name for r in current.links.mirrors], ["Example"])
+        self.assertEqual(current.links.translations[0].language, "en")
+        self.assertEqual(current.transcripts.sources, ("whisper", "x"))
+        self.assertEqual(settings_page.mirror_test("https://example.com/42"),
+                         [{"rule": "Example", "mirror": "https://mirror.example/42"}])
+
+    def test_the_page_draws_every_setting(self):
+        with mock.patch.object(settings_page, "_control", wraps=settings_page._control) as control, \
+                mock.patch("tg_sync.speech.gpu_devices", return_value=[{"name": "Made-up GPU", "type": "dedicated"}]):
+            body = settings_page.page_html(self.db)
+        self.assertEqual(control.call_count, len(settings_page.SETTINGS))
+        from tg_sync.render import esc
+        for spec in settings_page.SETTINGS.values():
+            self.assertIn(esc(spec["label"]), body)
+        self.assertIn("default: 1 run<", body)                                          # not "1 runs"
+        self.assertNotIn("e+0", body)                                                   # no 1.04858e+06 limits
+        self.assertIn("settings.toml (none: optional)", body)
+        self.assertIn("Made-up GPU · dedicated", body)
+        self.assertIn('<details class="card advanced" id="throttle">', body)            # folded by default
+
+
+if __name__ == "__main__":
+    unittest.main()

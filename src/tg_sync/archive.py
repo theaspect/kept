@@ -386,6 +386,18 @@ MIGRATIONS: list[str] = [
         PRIMARY KEY (sha256, engine)
     );
     """,
+    # 25: overlay (Q45): changes made in the settings page, over the defaults and settings.toml (never written).
+    #     Append-only: the newest row per name is in force; a NULL value puts the lower layers back (Reset).
+    """
+    CREATE TABLE overlay_settings (
+        id          INTEGER PRIMARY KEY,
+        name        TEXT NOT NULL,          -- 'section.field', e.g. 'transcripts.whisper_batch'
+        value       TEXT,                   -- JSON; NULL: back to settings.toml or the default
+        set_at      TEXT NOT NULL,          -- UTC, ISO 8601
+        how         TEXT NOT NULL           -- e.g. "settings page"
+    );
+    CREATE INDEX overlay_settings_by_name ON overlay_settings (name, id);
+    """,
 ]
 
 

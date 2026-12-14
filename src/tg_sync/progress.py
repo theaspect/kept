@@ -21,7 +21,8 @@ def _duration(seconds: float) -> str:
 
 
 def _size(n: float) -> str:
-    return f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{n / 1e6:.0f} MB"
+    from .units import size
+    return size(n)
 
 
 def _rate(per_second: float) -> str:
