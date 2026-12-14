@@ -172,8 +172,12 @@ Plan:
   `twitter:<id>` (duplicates.canonical): shown as copies on the Timeline, never joined inside a chat (Q26).
 - **On the import page below:** drop the ZIP; a summary of what was found before anything is written; the import
   is a batch (its rows tagged, undoable).
-- Open questions for when it is built: which parts the user wants (posts, likes, DMs: DMs are other people's
-  words too), and whether a later export replaces or adds.
+- **The user has such archives already and wants them "in the same history"** (2026-12-14): one archive, not a
+  side store; several exports (older and newer) merge: a post is one message by its id, a newer export adds a
+  version only when its content differs, and nothing an older export had is dropped. They appear in the Timeline
+  with the Telegram chats.
+- Before building: open one of the user's exports locally to confirm the file names and fields above (nothing
+  leaves the PC); then ask which parts to import (posts, likes, DMs: DMs are other people's words too).
 
 ## One import page: drop a folder or a zip (2026-12-14)
 
