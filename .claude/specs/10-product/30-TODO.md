@@ -219,6 +219,46 @@ into the archive itself, so vectors sit beside the messages and one query can mi
 native loadable extension (`enable_load_extension`): a new dependency, so a trust analysis and a yes first; keep a
 brute-force fallback for a Python built without extension loading.
 
+### Models: describe images, read their text, transcribe videos (researched 2026-12-14)
+
+The user: "the best model to generate a summary for an image and probably the video, extract text from the image,
+transcribe the video; all of this will be used for vector search". Everything is turned into **text** stored per
+file (caption, OCR text, transcript, with the model and its version), and that text is embedded: one vector space
+for messages, pictures and videos, and the text stays searchable with FTS too.
+- **Local by default.** Messages are private: an API model (Claude, Gemini) only per provider with the user's yes.
+  The models run as separate local servers (llama.cpp / Ollama, whisper.cpp) that our stdlib code calls over HTTP on
+  localhost, which also fits Docker (sibling containers). Each server and model is a dependency: trust analysis first.
+- **This machine:** RTX 3050 Ti with **4 GB VRAM**, 64 GB RAM, i7-11800H. 2-4B vision models at 4-bit fit the GPU;
+  8B ones run split with the CPU, slowly. A first pass over the archive is a background job of hours to days,
+  resumable and throttled like downloads.
+- **Pictures, a description and their text in one pass:** Qwen3-VL-4B (Apache 2.0, strong OCR, Russian included)
+  or Gemma 3 4B (better runtime support, a bit weaker). **Text-heavy screenshots and documents:** a small OCR model,
+  PaddleOCR-VL (0.9B, 109 languages, runs on CPU) or GLM-OCR (0.9B, MIT). Check the newest ones at build time: this
+  field changes monthly (a Qwen3.8 VLM appeared in 2026-08).
+- **Video:** the transcript plus a few keyframes (scene changes, ffmpeg: a dependency) described by the vision model,
+  then summarised. **Speech:** Whisper large-v3-turbo (MIT, 99 languages, fits 4 GB) as the default; for Russian,
+  GigaAM v3 (Sber, Russian only) measured slightly better in a small test; Parakeet v3 is faster but weaker on Russian.
+- **Embeddings (multilingual, Russian and English mixed):** Qwen3-Embedding-0.6B (Apache 2.0, 32k input) or
+  harrier-oss-v1-0.6b (MIT, about 5 points higher on MTEB multilingual, 2026-11), or BGE-M3 (dense plus sparse, 4 GB
+  VRAM). Store in sqlite-vec (above).
+- Sources: llamaindex.ai/insights/best-vision-language-models, vdf.ai/blog/best-local-ocr-models,
+  getaight.ai/blog/best-embedding-models, voice.smolevich.com/blog/stt-models-comparison-2026,
+  onresonant.com/resources/which-transcription-model (all read 2026-12-14; benchmarks from the sites, not ours).
+
+## Instagram pictures and videos (2026-12-14)
+
+The user: "there's an Instagram download bot; think how we can use it for Instagram images". Instagram links get no
+useful preview from Telegram. Two ways, the first preferred:
+1. **A mirror previewer, like FixupX for x.com:** a `[[links.mirrors]]` rule rewriting `instagram.com/p/…` and
+   `/reel/…` to a mirror site whose page carries the picture or video in its preview (kkinstagram, instagramez,
+   vxinstagram, … *unverified: these come and go; test which ones Telegram previews*). It costs nothing new: Telegram
+   fetches the mirror, the sync already captures mirror previews and downloads their media, and the viewer shows them
+   as a tab.
+2. **A download bot (such as @SaveAsBot):** the sync would send each Instagram link to the bot and archive its reply.
+   That **sends messages from the user's account**, which the sync never does (standing rule), and hands every saved
+   link to a third party; bots also rate-limit, change and vanish, and replies must be matched to their links. Only
+   with the user's explicit yes, opt-in per run, throttled hard, in a chat kept apart from the archive.
+
 ## Indexes for the queries that scan
 
 The user (2026-12-14): "add indices". The archive grows with every sync, and some queries scan whole tables: tags and
