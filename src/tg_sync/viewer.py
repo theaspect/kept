@@ -592,7 +592,9 @@ img.media, video.media { height:auto; }
 a.back { display:inline-block; font-size:13px; color:var(--muted); text-decoration:none; margin-bottom:4px; }
 a.back:hover { color:var(--accent); }
 .back-row { display:flex; gap:18px; flex-wrap:wrap; }
-.rail-tick { position:relative; flex:1 1 0; min-height:3px; max-height:26px; width:100%; display:flex;
+/* Each tick at most 6% of the window's height: the rail fills it at any zoom (a fixed 26px left the top half
+   empty when zoomed out, 2026-12-14), and a chat of a few months still gets no giant gaps. */
+.rail-tick { position:relative; flex:1 1 0; min-height:3px; max-height:6vh; width:100%; display:flex;
              align-items:center; justify-content:flex-end; text-decoration:none; }
 .rail-line { display:block; height:2px; width:12px; border-radius:1px; background:var(--muted); opacity:.5;
              transition:width .08s ease-out, opacity .08s ease-out, background-color .08s; }
