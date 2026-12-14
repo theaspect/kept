@@ -377,6 +377,23 @@ preview is asked for both the clean link and the link as shared, whose old cache
 deleted post. Open: x.com's own preview 404 alone is not taken as deleted (X refuses previews of live posts too); a
 deleted post with only a picture kept by Telegram's preview shows that preview, open.
 
+## Text in pictures, OCR (Q41, 2026-12-14, waiting for the engine choice)
+
+The user: "you should try to extract text from the photos too". Telegram's API has no OCR. Checked on this PC
+(2026-12-14): Windows' OCR (`Windows.Media.Ocr.OcrEngine`) loads, but `AvailableRecognizerLanguages` is empty and
+`IsLanguageSupported` is false for ru and en: the "Optical character recognition" features of Russian and English
+are not installed (Settings → Time & language → Language → Russian → Language options; or
+`Add-WindowsCapability -Online -Name Language.OCR~~~ru-RU~0.0.1.0`, admin).
+The same whatever the engine:
+- per stored picture (by sha256, so a picture saved twice is read once): `media_text (sha256, engine, version,
+  text, read_at)`, a derived table; the engine and its version kept, so a better engine can re-read later;
+- a background step after downloads, paced like downloads, resumable; photos, link-preview pictures, the first
+  frame of a video later;
+- the text joins the message's full-text search (and the facts), and shows under the picture, folded:
+  "📝 Text in the picture";
+- engines behind one small interface (`read(path) -> text`), so the TODO's model choices (local, OpenRouter) plug
+  in the same way.
+
 ## X threads (Q40, 2026-12-14, done: D043)
 
 The user: "looks like it's a thread, is it possible to check?" (an X post whose author continues it in replies to
