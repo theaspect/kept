@@ -14,7 +14,10 @@ per model (`media_speech`, migration 24): its sound to a temporary 16 kHz mono W
 (native/win_audio, our code: the decoder's PCM mixed down and resampled linearly), `whisper-cli` v1.9.6 with
 ggml-large-v3-turbo-q5_0 on the CPU (cores minus two), the WAV deleted; videos over `max_minutes` (30) skipped.
 Measured on the real archive: 15 s of video in 28.7 s (the model load dominates), 81 s in 64.4 s (1.25x real time);
-1,932 videos, 27.1 hours: about 22 hours for a first pass, resumable. "fxembed" replaces "x" once FxEmbed#2858 is
+1,932 videos, 27.1 hours: about 22 hours for a first pass, resumable. `whisper_workers` (videos at once, the threads
+split between them: helps short clips, where the model load dominates) and `whisper_priority` ("below_normal" by
+default, "idle", "normal": the process class of whisper-cli) are settings (the user: "does it parallel? should be
+configurable, or a lower-priority task, also configurable"). "fxembed" replaces "x" once FxEmbed#2858 is
 live.
 *Why:* Q42 "implement for now direct getting of the transcript; if not available run Whisper; later take the third
 option to get the transcript from FxEmbed when merged"; "it should be configurable". Rejected: asking every x.com

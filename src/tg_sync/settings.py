@@ -92,7 +92,9 @@ class TranscriptSettings:
     sources: tuple[str, ...] = ("x", "whisper")
     whisper_cli: str = "build/bin/whisper-cli.exe"                     # from the project folder
     whisper_model: str = "third_party/models/ggml-large-v3-turbo-q5_0.bin"
-    whisper_threads: int = 0      # 0: the CPU's cores minus two
+    whisper_threads: int = 0      # 0: the CPU's cores minus two; split between the workers
+    whisper_workers: int = 1      # videos heard at once (helps with many short clips: the model loads per video)
+    whisper_priority: str = "below_normal"  # "normal", "below_normal" or "idle": Whisper yields to other work
     max_minutes: int = 30         # longer videos are not heard (they would take long on the CPU)
 
 
@@ -162,6 +164,9 @@ def load() -> Settings:
             whisper_cli=str(data.get("transcripts", {}).get("whisper_cli", TranscriptSettings.whisper_cli)),
             whisper_model=str(data.get("transcripts", {}).get("whisper_model", TranscriptSettings.whisper_model)),
             whisper_threads=int(data.get("transcripts", {}).get("whisper_threads", 0)),
+            whisper_workers=max(1, int(data.get("transcripts", {}).get("whisper_workers", 1))),
+            whisper_priority=str(data.get("transcripts", {}).get("whisper_priority",
+                                                                 TranscriptSettings.whisper_priority)).lower(),
             max_minutes=int(data.get("transcripts", {}).get("max_minutes", TranscriptSettings.max_minutes))),
         ocr=OcrSettings(engine=str(data.get("ocr", {}).get("engine", OcrSettings.engine)).lower(),
                         languages=tuple(str(l) for l in data.get("ocr", {}).get("languages", OcrSettings.languages))),

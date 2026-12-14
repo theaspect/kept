@@ -12,7 +12,7 @@ from tg_sync import archive, config, media, speech, versions, viewer  # noqa: E4
 
 
 class FakeEngine:
-    name, version, max_minutes, threads = "whisper", "test-model", 30, 1
+    name, version, max_minutes, threads, workers = "whisper", "test-model", 30, 1, 2  # two at once
 
     def __init__(self, said):
         self.said, self.heard = said, []

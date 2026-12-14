@@ -39,7 +39,9 @@ web_min_delay_seconds = 3.0
 sources = ["x", "whisper"]
 whisper_cli = "build/bin/whisper-cli.exe"
 whisper_model = "third_party/models/ggml-large-v3-turbo-q5_0.bin"
-whisper_threads = 0      # 0: the CPU's cores minus two
+whisper_threads = 0      # 0: the CPU's cores minus two, split between the workers
+whisper_workers = 1      # videos heard at once: more helps with many short clips (the model loads per video)
+whisper_priority = "below_normal"  # "normal", "below_normal" or "idle": how much Whisper yields to other work
 max_minutes = 30         # longer videos are skipped
 
 [ocr]
