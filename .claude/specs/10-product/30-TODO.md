@@ -42,6 +42,25 @@ dependency: trust analysis, pinned by commit), signing the DLLs, and whether a r
 - **Effort:** about a day for the Windows exe (paths, a build script, a test that the frozen exe starts and logs
   in); each further platform is mainly the TDLib build in CI (the action above).
 
+## Rename to tg-keep (2026-12-14, analysed, not started)
+
+The user: "tg-keep is great, analyze it" (Q37). No project of that name found on GitHub (a search on 2026-12-14
+turned up only keep-alive bots and Telegram CLIs: tg-cli by WireCatLabs and by jackwener, both sync-to-SQLite
+tools). Check PyPI and npm before deciding. The API terms are met: "tg", not "Telegram".
+What a rename touches:
+- **Must NOT change, ever:** the Windows Hello key name `telegram-sync.vault.v1`, the challenge prefix it signs
+  (`telegram-sync/vault/v1/` + salt) and the Credential Manager record `telegram-sync/vault/v1`. They derive the
+  vault key and TDLib's database key: a renamed one opens nothing, and the account must log in again and re-enter
+  the API keys. They are identifiers, not branding: keep them, with a comment saying why.
+- **Safe to change:** the package (`src/tg_sync` to `tg_keep`, `python -m tg_keep`, every import and test),
+  `pyproject.toml` `name`, the viewer's title and header, `logs/tg-sync.log`, the Credential Manager comment and
+  user name, the setup window's title, the localStorage key (one browser setting resets), the README and specs.
+- **Seen by Telegram:** `APP_VERSION = "tg-sync 0.1"` is the application version in Settings → Devices; changing it
+  is harmless (the session stays).
+- **The repository folder** (`c:\Work\telegram-sync`) and the GitHub repository name: a rename on GitHub redirects;
+  the local folder is the user's choice. Commits keep their history.
+- Effort: an hour, mostly a mechanical rename and the test run; one commit.
+
 ## Detailed statistics (2026-12-14)
 
 Views, forwards, replies and reactions are snapshotted at each sync (`message_states`) and shown in the viewer, the
@@ -54,7 +73,10 @@ and big groups the account administers).
 The user: "later hide placeholders", "hide placeholders for later, I want to play around". A switch to hide the
 "moved into the block" lines, per chat or for all.
 
-## An "All chats" timeline (Q38, 2026-12-14)
+## An "All chats" timeline (Q38, 2026-12-14, first version done: D041, `/all`)
+
+Next: the tag sidebar and filters across chats (tags.filter_sql binds one chat), the date rail, and card ids that
+cannot collide (two chats can both have a message #5: a jump link may land on the other chat's card).
 
 The user: "a virtual chat that merges all messages historically; I don't think you need to join cross chat" (Q26
 answered: blocks, copies and replies stay within one chat). Every archived message in date order, each card naming
@@ -394,8 +416,11 @@ SQLite is 3.49.1; checked):
   `tsvector`/`tsquery`: words, phrases (`"a b"`), prefixes (`cat*`), `AND`/`OR`/`NOT`, `NEAR`, column filters, BM25
   ranking (`bm25()`), `highlight()` and `snippet()`.
 - **No stemming for Russian.** FTS5 ships only the `porter` stemmer (English): "кошка" does not find "кошки".
-  PostgreSQL has a Russian snowball dictionary. Options: prefix queries (`кошк*`), a small stemmer of our own in
-  Python (Snowball's Russian rules are short and public) applied at indexing and query time, or trigrams below.
+  It is not a compile option: SQLite has no Russian stemmer at all. PostgreSQL has a Russian snowball dictionary.
+  Ways: a loadable extension with Snowball stemmers (e.g. fts5-snowball: a native dependency, trust analysis), a
+  custom FTS5 tokenizer (Python's stdlib `sqlite3` cannot register one; APSW can, a dependency), or Snowball's
+  Russian rules (short and public) in our own Python, stemming the text into a second FTS column at indexing and
+  the query the same way: stdlib only, preferred. Prefix queries (`кошк*`) or trigrams (below) are the stopgaps.
 - **Trigrams:** `tokenize = 'trigram'` (SQLite 3.34+) indexes every 3-character sequence: `MATCH` finds any
   substring, and `LIKE '%…%'` and `GLOB` on that table use the index, which is what `pg_trgm`'s index gives.
   Missing: `pg_trgm`'s `similarity()` and fuzzy matching of misspellings (could be scored in Python on the

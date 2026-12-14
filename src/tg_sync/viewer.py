@@ -701,6 +701,12 @@ mark { background:var(--mark); color:inherit; }
 .capture.gone { font-size:12px; color:var(--danger); margin-top:6px; }
 .capture.none { font-size:12px; color:var(--muted); margin-top:6px; }
 .dead-post { white-space:nowrap; cursor:help; }
+.chat-run { position:relative; margin:14px 0 6px; font-size:13px; font-weight:600; }
+.chat-run a { display:inline-flex; align-items:center; gap:6px; color:var(--text); text-decoration:none;
+              background:var(--card); border:1px solid var(--line); border-radius:12px; padding:2px 10px 2px 4px; }
+.chat-run a:hover { border-color:var(--accent); }
+#messages.readonly .block-handle, #messages.readonly .block-break, #messages.readonly .part-cut { display:none; }
+.timeline-link { display:inline-block; margin:6px 0 0; font-weight:600; }
 .transcript { font-size:14px; margin-top:6px; padding:4px 8px; border-left:3px solid var(--line); }
 .transcript.pending { color:var(--muted); }
 .story-ref { color:var(--muted); font-size:13px; }
@@ -988,6 +994,7 @@ if (list) {
     return url.pathname + url.search;
   };
   const trim = keptOlder => {
+    if (list.dataset.all) return;  // the timeline: ids of different chats do not order; keep every loaded card
     const items = [...list.children];
     if (items.length <= MAX_CARDS) return;
     const extra = items.slice(...(keptOlder ? [MAX_CARDS] : [0, items.length - MAX_CARDS]));
@@ -1045,6 +1052,7 @@ if (list) {
   // replaceState: no reload, no extra history entries; skipped while the opening position is still settling.
   let lastId = null;
   const followInUrl = card => {
+    if (list.dataset.all) return;  // the timeline's address is a date cursor, not one chat's message
     const id = +card.id.slice(1);
     if (!id || id === lastId || pinned) return;
     lastId = id;
@@ -1906,7 +1914,8 @@ def gap_note(a: Archive, chat_id: int, older: int | None, newer: int, oldest: bo
 def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State | None = None,
           groups: list[list[int]] | None = None, spans: list[coverage.Span] | None = None,
           dups: list[list[int]] | None = None, copies: list[list[int]] | None = None,
-          similar: dict[int, int] | None = None, replies: dict[int, int] | None = None) -> str:
+          similar: dict[int, int] | None = None, replies: dict[int, int] | None = None,
+          editable: bool = True) -> str:
     """Messages in order: consecutive album members grouped; manual blocks at their anchors, with placeholders at
     their members' own places; automatic groups (`groups`) joined."""
     state = state or blocks.empty()
@@ -1961,7 +1970,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
                    or nothing_left(render.raw_json(row["raw"]), caps.get(mid) or []))
         collapsed = choices.get(str(mid), default)
         return message_card(a, row, urls, deleted, caps.get(mid), histories.get(mid), states.get(mid),
-                            downloads.get(mid), handle=True, day=day, pos=pos, collapsed=collapsed,
+                            downloads.get(mid), handle=editable, day=day, pos=pos, collapsed=collapsed,
                             in_group=kind is not None, hidden=kind is not None and mid in hidden_ids,
                             separated=mid in separated_ids, copy_of=copy_of.get(mid), reply_to=replies.get(mid),
                             similar_to=(similar or {}).get(mid), chat_id=chat_id, copy_why=copy_why.get(mid, ""),
@@ -2385,7 +2394,9 @@ def home(a: Archive) -> bytes:
                      f'<span class="chat-badge" data-chat="{r["chat_id"]}">{badge_html(r["chat_id"], chat_badge(a, states.get(r["chat_id"])))}'
                      f'</span></span></a>')
     known = a.db.execute("SELECT count(*) FROM chats").fetchone()[0]
-    body = (f'{status_bar(a)}<h1>Archived chats <a class="all-chats-link" href="/chats">All your chats ({known:,}) →'
+    timeline = ('<a class="timeline-link" href="/all" title="every archived message by date, from every chat">'
+                '🗂 Timeline: every chat by date →</a>') if rows else ""
+    body = (f'{status_bar(a)}{timeline}<h1>Archived chats <a class="all-chats-link" href="/chats">All your chats ({known:,}) →'
             f'</a></h1><div class="chats">{"".join(items) or "<p class=muted>Nothing archived yet.</p>"}</div>')
     return page("Archive", body)
 
@@ -2649,6 +2660,84 @@ def active_filter(a: Archive, chat_id: int, active: list[str], keep: dict[str, A
             f'clear</a></div>')
 
 
+def chat_grouping(a: Archive, chat_id: int, state: blocks.State) -> tuple:
+    """(duplicate and reply groups, copies, similar pictures, replies) of one chat, remembered per its state."""
+    rules = settings_file.load().duplicates
+
+    def grouping() -> tuple:
+        scanned, prints = duplicates.scan(a.db, chat_id), picture.load(a.db, chat_id)  # read once, used twice
+        replies = duplicates.reply_links(a.db, chat_id)
+        dups = duplicates.groups(a.db, chat_id, state, rules=rules, scanned=scanned, prints=prints, replies=replies)
+        copies = duplicates.groups(a.db, chat_id, state, include_manual=True, rules=rules, scanned=scanned,
+                                   prints=prints, with_replies=False)  # also inside blocks, for "copy of #N"
+        return dups, copies, similar_pictures(a, chat_id, rules, copies), replies
+    return tuple(remembered(a.db, chat_id, "grouping", grouping))
+
+
+def _timeline_cursor(value: str | None) -> tuple[int, int, int] | None:
+    """'date_chat_message' -> the three numbers of a place in the timeline, else None."""
+    parts = (value or "").split("_")
+    if len(parts) != 3 or not all(p.lstrip("-").isdigit() for p in parts):
+        return None
+    return int(parts[0]), int(parts[1]), int(parts[2])
+
+
+def timeline(a: Archive, params: dict[str, str]) -> bytes:
+    """Every archived message by date, across chats (Q38): each chat's own groups kept (blocks, copies, replies),
+    never across chats (Q26); read-only, joining and cutting stay on the chat's page. A label marks every change of
+    chat. Pages by (date, chat, message), loaded while scrolling."""
+    limit = min(int(params["limit"]) if params.get("limit", "").isdigit() else PAGE_SIZE, 1000)
+    date_sql, date_args, date_words = _date_filter(params)
+    base = "FROM latest_versions l JOIN messages m USING (chat_id, message_id) WHERE 1 = 1" + date_sql
+    select = "SELECT l.chat_id, l.message_id, l.version_no, l.raw, m.date " + base
+    before, after = _timeline_cursor(params.get("before")), _timeline_cursor(params.get("after"))
+    if after is not None:
+        rows = a.db.execute(select + " AND (m.date, l.chat_id, l.message_id) > (?, ?, ?) "
+                            "ORDER BY m.date, l.chat_id, l.message_id LIMIT ?", [*date_args, *after, limit]).fetchall()
+    else:
+        cursor = " AND (m.date, l.chat_id, l.message_id) < (?, ?, ?)" if before is not None else ""
+        rows = a.db.execute(select + cursor + " ORDER BY m.date DESC, l.chat_id DESC, l.message_id DESC LIMIT ?",
+                            [*date_args, *(before or ()), limit]).fetchall()
+        rows = list(reversed(rows))
+    place = lambda r: f'{r["date"]}_{r["chat_id"]}_{r["message_id"]}'
+    exists = lambda op, r: a.db.execute(f"SELECT 1 {base} AND (m.date, l.chat_id, l.message_id) {op} (?, ?, ?) "
+                                        f"LIMIT 1", [*date_args, r["date"], r["chat_id"], r["message_id"]]).fetchone()
+    keep = {"from": params.get("from"), "to": params.get("to"), "limit": limit if limit != PAGE_SIZE else None}
+    older = _link("/all", {**keep, "before": place(rows[0])}) if rows and exists("<", rows[0]) else ""
+    newer = _link("/all", {**keep, "after": place(rows[-1])}) if rows and exists(">", rows[-1]) else ""
+    out, start = [], 0
+    for i in range(1, len(rows) + 1):  # runs of one chat: its own groups, under a label naming it
+        if i < len(rows) and rows[i]["chat_id"] == rows[start]["chat_id"]:
+            continue
+        run, chat_id = rows[start:i], rows[start]["chat_id"]
+        state = blocks.load(a.db, chat_id)
+        dups, copies, similar, replies = chat_grouping(a, chat_id, state)
+        groups = blocks.runs(blocks.same_second(a.db, chat_id, [r["message_id"] for r in run]), state,
+                             exclude={m for g in dups for m in g})
+        title = a.chat_title(chat_id) or str(chat_id)
+        out.append(f'<div class="chat-run" data-chat="{chat_id}"><a href="/chat/{chat_id}?before='
+                   f'{run[-1]["message_id"] + 1}#m{run[0]["message_id"]}" title="open this chat here">'
+                   f'{a.avatar(chat_id, 18)}{esc(title)}</a></div>')
+        out.append(cards(a, chat_id, run, state, groups, None, dups, copies, similar, replies, editable=False))
+        start = i
+    top = (f'<div id="older-sentinel" class="sentinel" data-href="{esc(older)}">'
+           f'{"scroll up for older messages" if older else "beginning of the archive"}</div>')
+    bottom = (f'<div id="newer-sentinel" class="sentinel" data-href="{esc(newer)}">'
+              f'{"scroll down for newer messages" if newer else "newest message"}</div>')
+    mode = "after" if after is not None else ("jump" if before is not None else "newest")
+    messages = (f'{top}<div id="messages" class="readonly" data-all="1" data-mode="{mode}">{"".join(out)}</div>'
+                f'{bottom}')
+    if params.get("fragment"):
+        return page("Timeline", messages)
+    total = a.db.execute("SELECT count(*) " + base, date_args).fetchone()[0]
+    chats = a.db.execute("SELECT count(DISTINCT chat_id) FROM messages").fetchone()[0]
+    body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a>'
+            f'<h1 class="chat-title">🗂 Timeline</h1><div class="muted">{total:,} messages from {chats} chats by '
+            f'date{" · " + esc(date_words) if date_words else ""}; each chat keeps its own groups; join and cut in '
+            f'the chat itself</div></div>{messages}')
+    return page("Timeline", body)
+
+
 def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     """A page of `limit` messages, oldest at the top (read top-down), optionally within from/to dates:
     the newest by default; `before=<id>` the page just older than that message; `after=<id>` the page just
@@ -2677,16 +2766,7 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
                             [*args, *([before] if before is not None else []), limit, skip]).fetchall()
         rows = list(reversed(rows))
     state = blocks.load(a.db, chat_id)
-    rules = settings_file.load().duplicates
-
-    def grouping() -> tuple:
-        scanned, prints = duplicates.scan(a.db, chat_id), picture.load(a.db, chat_id)  # read once, used twice
-        replies = duplicates.reply_links(a.db, chat_id)
-        dups = duplicates.groups(a.db, chat_id, state, rules=rules, scanned=scanned, prints=prints, replies=replies)
-        copies = duplicates.groups(a.db, chat_id, state, include_manual=True, rules=rules, scanned=scanned,
-                                   prints=prints, with_replies=False)  # also inside blocks, for "copy of #N"
-        return dups, copies, similar_pictures(a, chat_id, rules, copies), replies
-    dups, copies, similar, replies = remembered(a.db, chat_id, "grouping", grouping)
+    dups, copies, similar, replies = chat_grouping(a, chat_id, state)
     rows, groups = whole_groups(a, chat_id, rows, select, args, state, {m for g in dups for m in g})
     spans = coverage.spans(a.db, chat_id)
     lead = ""
@@ -2971,6 +3051,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(json.dumps(a.downloads(chat_id, ids)).encode("utf-8"))
             if url.path == "/search":
                 return self.send_page(search(a, params))
+            if url.path == "/all":
+                return self.send_page(timeline(a, params))
             if m := re.fullmatch(r"/chat/(-?\d+)", url.path):
                 return self.send_page(chat(a, int(m.group(1)), params))
             if m := re.fullmatch(r"/message/(-?\d+)/(\d+)", url.path):

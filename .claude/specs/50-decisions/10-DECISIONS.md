@@ -2,6 +2,17 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D041 The Timeline: every chat by date, read-only (2026-12-14)
+
+`/all` pages every archived message by (date, chat, message) through the same scroll sentinels. Consecutive messages
+of one chat render with that chat's own groups and cache (blocks, copies, replies: Q26, nothing joins across chats),
+under a label linking to the chat at that place. No handles, ✂ or block handles there; the page keeps every loaded
+card (one chat's ids do not order across chats) and does not write the reading position into the address. First
+version without the tag sidebar and the rail.
+*Why:* Q38 "(a) agree": "a virtual chat that merges all messages historically; I don't think you need to join cross
+chat". Rejected: plain messages without groups (copies and replies would come apart again); editing from the
+timeline (a drop target in another chat would need cross-chat blocks).
+
 ## D040 Translation tabs, stories, transcripts, hidden previews: each asked once (2026-12-14)
 
 - FxEmbed translations: for each `[[links.translations]]` (default `ru`, label "🇷🇺 Russian"), the post's FxEmbed

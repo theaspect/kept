@@ -158,6 +158,7 @@ archive's overlay tables: Telegram is never touched.
 | **Search** (`/search?q=…`) | results across all chats; see [Search](#search) |
 | **Message** (`/message/<chat>/<id>`) | every captured version of one message (click a card's date) |
 | **Instant View** (`/iv/<id>`) | an article saved from Telegram's Instant View, readable offline |
+| **Timeline** (`/all`) | every archived message from every chat by date, a label wherever the chat changes; each chat keeps its own groups (blocks, copies, replies), never mixed across chats; read-only (join and cut in the chat itself) |
 | **Status** (`/status`) | totals and per-chat numbers: messages, media, pending and failed downloads, links |
 | **Errors** (`/errors`) | failed downloads and link captures, with the error; *show all* also lists those that recovered |
 
