@@ -2,6 +2,38 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D053 Semantic search: local embeddings, sqlite-vec, merged with full-text search (2026-12-15)
+
+**What gets a vector (Q51, "everything possible"):** each message, each block (its messages as one text), and each
+text attached to a file or a link: the text read from a picture, a transcript, a link's preview, an Instant View or
+page text. A text longer than the model's comfortable length is cut into passages of about 400 words that overlap a
+little. Every vector points back to a message, so any hit opens that message (in its block). Each vector stores a
+hash of its text, the model and its dimensions: a changed text (an edit, a new transcript) is embedded again, and a
+changed model rebuilds the index.
+**Model (Q49):** local first, chosen in settings (provider, model file, device); OpenRouter is a later provider of
+the same setting (it sends the archive's text out of the machine: off by default, with its own yes). Default model
+Qwen3-Embedding-0.6B (Apache 2.0, multilingual, 1024 dimensions, Q8_0 GGUF of 639 MB); queries carry the model's
+search instruction, stored texts none; vectors are normalised.
+**How the model runs (Q53), a setting with three modes, one pinned llama.cpp version for all:**
+`load` (default): `llama.dll` loaded into the viewer through ctypes, the model kept in video memory after the first
+query (a query then takes milliseconds) and unloaded after 10 idle minutes; `cli`: `llama-embedding` per batch or
+query (about a second each, nothing kept loaded); `server`: `llama-server` started by us on 127.0.0.1 with a random
+port and API key, stopped with us. Indexing runs in large batches on the GPU in every mode, the CPU when no Vulkan
+device is free.
+**Store (Q50):** sqlite-vec's `vec0` tables, inline in `archive.sqlite` by default, or in a separate
+`output/vectors.sqlite` attached to it (a setting). No pure-Python fallback: this Python's SQLite loads extensions
+(checked: 3.49.1, `enable_load_extension`); without the extension, search by meaning is off with a clear message,
+and search by words still works.
+**Search (Q52):** one search box, both kinds merged: FTS5 ranks by words (BM25), the vectors by meaning, and the two
+lists are fused by rank (reciprocal rank fusion); each hit says whether it matched by words, by meaning, or both.
+Each message gets "Similar messages" (its own vector, no model call).
+**When:** "making the search index" is the last step of a sync (its own progress step), and `tg-sync embed` builds or
+resumes it alone.
+*Why:* the user: "SQLite has a vector extension, let's think how can we implement semantic search". Rejected: an API
+model first (private messages leave the machine); a pure-Python fallback (the user expects no other SQLite build);
+a process per query as the only mode (about a second per new search); llama-server as the default (a network port,
+the kind of server already refused for Whisper); meaning search alone (it misses exact names, numbers, rare words).
+
 ## D052 Live progress bars from a file per running process (2026-12-14)
 
 progress.Progress, given a phase (reading messages, checking links, downloading files, reading text in pictures, transcribing videos or voice messages), writes `output/live/<pid>.json` at once and then at most every 2 s (done, total, bytes of total for downloads, the part of the file being downloaded, time left), and removes it at the end; the viewer reads the fresh ones (under 60 s old) into /status.json and draws a bar on the chat's home row, its page, and under the status line for runs over all chats. A running process counts as "syncing" (the page polls every 2 s), even when it writes nothing to the archive for minutes (a Whisper batch).

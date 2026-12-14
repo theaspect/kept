@@ -20,6 +20,9 @@ developer machine during the build).
 | [vcpkg-fetched build tools](#vcpkg-fetched-build-tools) (Strawberry Perl, NASM, jom, MSYS2 packages) | as the vcpkg commit pins them, by SHA-512 | tool | approved 2026-12-14 | various, see entry |
 | [whisper.cpp](#whispercpp) (`whisper-cli` only) | `[1.9.6, 1.10)`, pick: tag `v1.9.6` | tool | approved 2026-12-14 (Q43) | MIT |
 | [Whisper model](#whisper-model) (`ggml-large-v3-turbo-q5_0.bin`) | as pinned by SHA-256 | tool | approved 2026-12-14 (Q43) | MIT |
+| [llama.cpp](#llamacpp) (`llama.dll`, `llama-embedding`, `llama-server`) | pick: tag `b12870` | tool | proposed 2026-12-15 (D053) | MIT |
+| [Embedding model](#embedding-model) (`Qwen3-Embedding-0.6B-Q8_0.gguf`) | as pinned by SHA-256 | tool | proposed 2026-12-15 (D053) | Apache-2.0 |
+| [sqlite-vec](#sqlite-vec) (loadable extension, built from the amalgamation) | `[0.1.9, 0.2)`, pick: `v0.1.9` | build | proposed 2026-12-15 (D053) | Apache-2.0 / MIT |
 | [Vulkan build pieces](#vulkan-build-pieces) (vcpkg ports: vulkan-headers, vulkan-loader, shaderc, glslang, spirv-tools, spirv-headers) | as the vcpkg commit pins them (1.4.363.0 set, shaderc 2026.2) | tool | approved 2026-12-14 (Q44) | Apache-2.0 / BSD / MIT |
 
 **Licenses read from the license file at the picked version (2026-12-14):** TDLib `LICENSE_1_0.txt` (Boost 1.0),
@@ -187,3 +190,49 @@ only under `third_party/vcpkg/installed/`. At run time `whisper-cli` uses the dr
   vulkan-loader 1 (2023). All are crashes on malformed shader input found by fuzzing. **Verdict: accepted:** `glslc`
   only compiles whisper.cpp's own shader sources, once, at build time; no outside input reaches it.
 - Pulls in: nothing beyond the six ports (and vcpkg's own CMake helper ports).
+
+## llama.cpp
+
+Embeddings for search by meaning (D053): `llama.dll` loaded into the viewer through ctypes (mode `load`), the
+`llama-embedding` tool (mode `cli`), `llama-server` (mode `server`). The same pinned build for all three.
+
+**Trust analysis (2026-12-15):** ggml-org (Georgi Gerganov and team), https://github.com/ggml-org/llama.cpp; no
+package registry (GitHub source releases, a numbered `bNNNNN` tag per merge). Since 2023-03-10, 139,245 stars, 27,179
+forks, hundreds of contributors (top: ggerganov 2,143 commits, ngxson 740, JohannesGaessler 414, CISC 411, slaren
+362), not archived, last push 2026-12-14. MIT.
+- **Pick: tag `b12870`**, commit `c2d2fc6a1066f773b57ff63d4aaec32132240186`, released 2026-11-30 (15 days old). The
+  newest is `b13267` (2026-12-14).
+- **OSV (by commit):** none. **GitHub advisories** of the repository, 13 in all; the four from 2026 are fixed before
+  `b12870`: GHSA-3p4r-fq3f-q74v (GGUF `mem_size` overflow, high, fixed in b8146), GHSA-96jg-mvhq-q7q7 (GGUF tensor
+  parsing, high, fixed in b7824), GHSA-8947-pfff-2f3c (llama-server out-of-bounds write, low, fixed in c78fb90);
+  GHSA-j8rj-fmpv-wcxw (unauthenticated RCE in the **RPC backend**, critical, versions up to b7991, no patched version
+  listed). **Verdict: accepted, the RPC backend excluded:** `GGML_RPC` stays off (its default), so it is never built.
+  The older ones (2024-2025: GGUF parsing, tokenizer, RPC) are all fixed long before. Most concern malicious model
+  files: we load only the one model pinned by SHA-256 below.
+- Pulls in: `ggml` (in the source tree), and for `llama-server` its vendored cpp-httplib and nlohmann/json; Vulkan
+  through the approved [Vulkan build pieces](#vulkan-build-pieces). Built with the installed MSVC, CMake and Ninja;
+  `LLAMA_CURL` off (no downloads by the tools).
+- The ctypes binding follows `llama.h` of this exact tag (structs by value): every upgrade re-checks it.
+
+## Embedding model
+
+`Qwen3-Embedding-0.6B-Q8_0.gguf` from https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF (Qwen, Alibaba's own
+release), 639,150,592 bytes, SHA-256 `06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439`. Apache
+2.0. Repository created 2025-06-05, last changed 2025-07-14; about 270k downloads a month, 588 likes (2026-12-15).
+1024-dimension vectors, multilingual (Russian and English mixed), up to 32k tokens per input. Data, not code; loaded
+only by the pinned llama.cpp, checked against its SHA-256 before use.
+
+## sqlite-vec
+
+Vector store (D053): the `vec0` virtual table, a loadable SQLite extension, inline in the archive by default.
+
+**Trust analysis (2026-12-15):** Alex Garcia (asg017), https://github.com/asg017/sqlite-vec; also published to PyPI
+and npm as `sqlite-vec` (not used: we build the C source). Since 2024-04-20, 8,300 stars, 376 forks; **one main
+developer** (asg017: 441 commits; the next has 5). Not archived; last push 2026-05-18 (quiet for seven months).
+Apache-2.0 or MIT, at our choice.
+- **Pick: `v0.1.9`** (commit `e9f598abfa0c06b328d8fe5da9c3760cce74be10`, 2026-03-31, the newest stable; later tags
+  are `0.1.10-alpha.*`). Built from `sqlite-vec-0.1.9-amalgamation.zip` (54 KB: one C file and a header) with the
+  installed MSVC into a DLL, rather than the release's prebuilt `loadable-windows-x86_64` (143 KB, sha256
+  `51581189…5983`).
+- **OSV:** none (PyPI and npm `sqlite-vec` 0.1.9); no GitHub advisories.
+- Pulls in: nothing (it uses the host SQLite through the extension API).

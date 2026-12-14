@@ -396,8 +396,14 @@ service: needs the user's explicit yes per provider, and a clear switch.
 
 The user (2026-12-14): "SQLite has a vector extension": the preferred store is that extension, sqlite-vec, loaded
 into the archive itself, so vectors sit beside the messages and one query can mix them with the filters. It is a
-native loadable extension (`enable_load_extension`): a new dependency, so a trust analysis and a yes first; keep a
-brute-force fallback for a Python built without extension loading.
+native loadable extension (`enable_load_extension`): a new dependency, so a trust analysis and a yes first.
+
+**Decided (D053, Q49-Q53, 2026-12-15):** vectors for messages, blocks and every text of a file or link (passages of
+about 400 words), all pointing back to a message; a local model first (Qwen3-Embedding-0.6B through a pinned
+llama.cpp; modes `load` in the viewer by default, `cli`, `server`), OpenRouter later; sqlite-vec inline in the archive
+by default or in a separate attached file, no Python fallback; one search box fusing FTS5 and vector ranks, each hit
+labelled; "Similar messages"; indexing as the last step of a sync and as `tg-sync embed`. Dependencies proposed in
+ALLOWLIST.md (llama.cpp `b12870`, the model by SHA-256, sqlite-vec `v0.1.9`), awaiting the user's yes.
 
 ### Models: describe images, read their text, transcribe videos (researched 2026-12-14)
 
