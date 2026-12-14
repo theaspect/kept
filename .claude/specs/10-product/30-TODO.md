@@ -127,9 +127,12 @@ straight to TDLib, never stored or logged), unlock, sync jobs (next section), ch
 5. **Writes:** X-Token and Host check like block changes; validated before anything is written (an error shown,
    the file untouched); the new file written whole and swapped in, the previous one kept for undo.
 6. **Secrets** stay in the vault: write-only fields later, with the web login.
-Open: Q45 where page edits live ((a) settings.toml regenerated from the declarations, hand comments lost,
-recommended; (b) an overrides file over a hand-edited settings.toml; (c) the archive database); Q46 all sections in
-the first version (recommended: all, advanced folded) or the everyday ones first.
+Open: Q45 where page edits live. The user doubts rewriting the file from the server (Docker mounts, hand edits and
+comments lost, two writers). Now proposed (b'): the server never writes settings.toml; page changes go to an
+append-only overlay table in the archive (`overlay_settings`: name, value, set_at; the newest per name wins), so
+precedence is default < settings.toml < page, each value on the page says where it comes from, and Reset drops the
+page's change; history and undo come free. Alternative (b): an overrides file beside settings.toml. Q46 all sections
+in the first version (recommended: all, advanced folded) or the everyday ones first.
 
 ## Import a Telegram Desktop chat export, JSON or HTML (2026-12-14)
 
