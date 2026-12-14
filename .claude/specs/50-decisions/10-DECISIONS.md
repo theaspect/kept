@@ -2,6 +2,19 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D038 Derived results persist; sync noise held 30 s; a file decides a copy (2026-12-14)
+
+Duplicate groups, similar pictures and tag counts are kept in `output/viewer-cache.sqlite` (JSON, keyed by the
+chat's stamp and the code's own stamp), so a restart is not cold. The stamp splits into firm (messages, deletions,
+fingerprints, blocks, settings: recalculated at once) and sync noise (downloads, link captures: at most every 30 s).
+Fingerprint pairs are found through slice buckets. Over 100 ms, requests and recalculations are logged at INFO.
+A message with a file of its own is a copy only by that file (its id, bytes or picture), never by its caption.
+*Why:* "rendering is visibly slow" (a cold page 1.4 s, cold again after every download), "persist the cache but don't
+recalculate it too often", "add timings to logs if it takes visible time, >100 ms"; "despite the text is the same,
+the videos are probably different" (a download bot's caption joined 43 different videos). Supersedes D032's
+"nothing derived is written": still never into the archive. Rejected: pickle (loading it runs code); recalculating
+on every download (each page and scroll paid 0.5-1.4 s while a sync ran).
+
 ## D037 Docker auth: a passkey, locked after restart; only secrets sealed (2026-12-14, planned)
 
 In the web UI and Docker, a passkey with WebAuthn PRF gives the secret Windows Hello gives today; the key lives only

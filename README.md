@@ -147,7 +147,7 @@ archive's overlay tables: Telegram is never touched.
 
 | Page | What it shows |
 | --- | --- |
-| **Home** (`/`) | every archived chat with its photo, counts, date span and state (syncing, pending, failed, history coverage), refreshed live; click *N failed* to open that chat's failed messages; the archive's status line on top |
+| **Home** (`/`) | every archived chat with its photo, counts, date span and state (syncing, pending, failed, *✓ all messages*: the history has no gaps, files may still be downloading; hover any part for what it means), refreshed live; click *N failed* to open that chat's failed messages; the archive's status line on top |
 | **All chats** (`/chats`) | every chat the archive knows (your chat list and forward sources), archived or not, filterable by name, type, list or folder; not archived ones show the `sync` command to start them |
 | **Chat** (`/chat/<id>`) | the timeline, described below |
 | **Search** (`/search?q=…`) | results across all chats; see [Search](#search) |
@@ -199,7 +199,8 @@ scrollbar on chat pages.
 
 Wide windows show a sidebar of tags with counts for the chat: **Content** (video, photo, voice message), **Links** (has link, link
 preview, Instant View, Twitter/X, YouTube, broken link), **State** (edited, deleted, download failed or pending, file gone),
-**Source** (written directly, and every chat or person messages were forwarded from) and **Hashtags**.
+**Source** (written directly, and every chat or person messages were forwarded from) and **Hashtags**. *«*
+at its top collapses it to icons (names and counts in their tooltips); *»* opens it again; the browser remembers.
 
 - Click a tag to show only its messages (the rail and scrolling follow); click it again, or *clear*, to show all.
   One tag at a time.

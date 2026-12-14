@@ -2,7 +2,9 @@
 
 Two messages are copies when they share any of these:
 - the same forwarded original (the same post of the same channel);
-- the same own text, of some length, ignoring hashtags (they label a message, they do not say anything);
+- the same own text, of some length, ignoring hashtags (they label a message, they do not say anything), for
+  messages without a file of their own: a caption says nothing about which file it is under (a download bot puts
+  the same "thanks for using us" under every video);
 - the same link, the same post across mirrors (x.com, fixupx.com... status 123), with no other own text or the
   same short text;
 - the same media file (Telegram's unique id), with no other own text or the same short text;
@@ -70,16 +72,17 @@ def keys(message: dict[str, Any]) -> list[tuple]:
     if source and origin.get("message_id"):
         found.append(("origin", int(source), int(origin["message_id"])))
     text = own_text(message)
+    media = next((ref.unique_id for ref in files.files_of(message) if ref.unique_id and not ref.role.startswith("link_preview")
+                  and ref.role.rsplit(".", 1)[-1] in MEDIA_ROLES), None)  # its own file: video.video, photo...
+    if media is not None:  # a file of its own decides: the same caption under another file is another message
+        found.append(("media", media, text))
+        return found
     if len(text) >= MIN_TEXT:
         found.append(("text", text))
         return found  # a long own text decides by itself: the same link with another comment is another thought
     urls = links.urls_of(message)
     if urls:
         found.append(("link", canonical(urls[0]), text))
-    for ref in files.files_of(message):
-        if ref.role in MEDIA_ROLES and ref.unique_id:
-            found.append(("media", ref.unique_id, text))
-            break
     return found
 
 

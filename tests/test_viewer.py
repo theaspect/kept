@@ -227,7 +227,7 @@ class ViewerTest(unittest.TestCase):
     def test_home_shows_each_chats_state(self):
         body = self.get("/")[2].decode()
         self.assertIn('class="chat-badge" data-chat="7"', body)
-        self.assertIn('class="badge-part unknown">coverage unknown</span>', body)
+        self.assertIn('class="badge-part unknown" title="synced before history coverage was recorded; the next sync records it">coverage unknown</span>', body)
         data = json.loads(self.get("/status.json")[2])
         self.assertIn(["unknown", "coverage unknown"], next(c for c in data["chats"] if c["chat_id"] == 7)["badge"])
 
@@ -385,12 +385,16 @@ class ViewerTest(unittest.TestCase):
         from unittest import mock
         calls = []
         compute = lambda: calls.append(1) or len(calls)
-        stamps = iter([(("m1",), ("f1",)), (("m1",), ("f2",)), (("m2",), ("f2",))])
+        stamps = iter([(("m1",), ("f1",)), (("m1",), ("f2",)), (("m2",), ("f2",)), (("m2",), ("f2",))])
         with mock.patch.object(viewer, "chat_stamp", lambda db, chat: next(stamps)):
             viewer._memo.pop(("test", str(archive.path()), 99), None)
             self.assertEqual(viewer.remembered(None, 99, "test", compute), 1)
             self.assertEqual(viewer.remembered(None, 99, "test", compute), 1)   # a download finished: held
             self.assertEqual(viewer.remembered(None, 99, "test", compute), 2)   # a new message: at once
+            viewer._memo.clear()                                                # a restart: from the cache file
+            self.assertEqual(viewer.remembered(None, 99, "test", compute), 2)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(viewer._decode(viewer._encode(([[1, 2]], {5: 6}))), [[[1, 2]], {5: 6}])
 
     def test_deleted_post_is_marked_and_collapsed_when_nothing_is_left(self):
         tweet = "https://x.com/someone/status/1111?s=52&t=AbCd"

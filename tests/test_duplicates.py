@@ -67,6 +67,18 @@ class GroupsTest(unittest.TestCase):
         config.OUTPUT_DIR = self.saved
         self.tmp.cleanup()
 
+    def test_the_same_caption_under_different_videos_is_not_a_copy(self):
+        def video(message_id, unique_id):
+            m = text_message(message_id, "Thanks for using the example bot")
+            m["content"] = {"@type": "messageVideo", "caption": {"text": "Thanks for using the example bot",
+                                                                 "entities": []},
+                            "video": {"@type": "video", "video": {"@type": "file", "id": message_id, "size": 1,
+                                                "remote": {"id": "R", "unique_id": unique_id}}}}
+            return m
+        a, b, c = video(20, "VA"), video(21, "VB"), video(22, "VA")
+        self.assertFalse(set(duplicates.keys(a)) & set(duplicates.keys(b)))   # another video: not a copy
+        self.assertEqual(duplicates.keys(a), duplicates.keys(c))              # the same video: a copy
+
     def test_copies_are_found(self):
         self.assertEqual(duplicates.groups(self.db, 7, blocks.empty()), [[1, 2], [4, 5], [6, 7]])
 

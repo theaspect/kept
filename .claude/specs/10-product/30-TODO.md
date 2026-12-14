@@ -351,6 +351,24 @@ story_poster_chat_id story_id via_mention`. The message holds only the reference
 `story.*`, "unavailable" when gone, not asked again) and show it inside the card under the poster's name. 8 such
 messages in the archive now.
 
+## Search: full text, stemming, substrings (2026-12-14)
+
+The user: "does SQLite have full-text search like PostgreSQL, and trigram search?" Yes, both, built in (this Python's
+SQLite is 3.49.1; checked):
+- **FTS5** (in use: `message_search`, tokenizer `unicode61 remove_diacritics 2`) is the counterpart of PostgreSQL's
+  `tsvector`/`tsquery`: words, phrases (`"a b"`), prefixes (`cat*`), `AND`/`OR`/`NOT`, `NEAR`, column filters, BM25
+  ranking (`bm25()`), `highlight()` and `snippet()`.
+- **No stemming for Russian.** FTS5 ships only the `porter` stemmer (English): "кошка" does not find "кошки".
+  PostgreSQL has a Russian snowball dictionary. Options: prefix queries (`кошк*`), a small stemmer of our own in
+  Python (Snowball's Russian rules are short and public) applied at indexing and query time, or trigrams below.
+- **Trigrams:** `tokenize = 'trigram'` (SQLite 3.34+) indexes every 3-character sequence: `MATCH` finds any
+  substring, and `LIKE '%…%'` and `GLOB` on that table use the index, which is what `pg_trgm`'s index gives.
+  Missing: `pg_trgm`'s `similarity()` and fuzzy matching of misspellings (could be scored in Python on the
+  candidates), and queries shorter than 3 characters. The index is several times the text's size.
+- Plan: a second FTS5 table with the trigram tokenizer beside `message_search` (same rowids), filled by the same
+  code; the search box uses words first and falls back to substrings when the words find nothing, or with a
+  `~word` term. Measure the index size on the real archive first.
+
 ## Indexes for the queries that scan
 
 The user (2026-12-14): "add indices". The archive grows with every sync, and some queries scan whole tables: tags and

@@ -66,17 +66,82 @@ def chat_stamp(db: sqlite3.Connection, chat_id: int) -> tuple[tuple, tuple]:
 
 NOISE_HOLD_SECONDS = 30.0  # a sync's downloads and captures recalculate a chat's derived results at most this often
 SLOW_MS = 100              # anything slower is logged with its time
+# The code that computes derived results: a new version recalculates what a persisted cache holds
+CODE_STAMP = max(p.stat().st_mtime_ns for p in Path(__file__).parent.glob("*.py"))
+
+
+def _cache_db() -> sqlite3.Connection:
+    """output/viewer-cache.sqlite, next to the archive: derived results only (rebuilt if deleted)."""
+    db = sqlite3.connect(archive.path().with_name("viewer-cache.sqlite"), timeout=5)
+    db.execute("CREATE TABLE IF NOT EXISTS memo (name TEXT NOT NULL, chat_id INTEGER NOT NULL, code INTEGER NOT NULL, "
+               "firm TEXT NOT NULL, noise TEXT NOT NULL, value TEXT NOT NULL, computed_at REAL NOT NULL, "
+               "PRIMARY KEY (name, chat_id))")
+    return db
+
+
+def _encode(value: Any) -> Any:
+    """JSON keeps lists and string keys: a dict keyed by message ids is kept as pairs."""
+    if isinstance(value, dict) and value and all(isinstance(k, int) for k in value):
+        return {"__int_keyed__": [[k, _encode(v)] for k, v in value.items()]}
+    if isinstance(value, dict):
+        return {k: _encode(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_encode(v) for v in value]
+    return value
+
+
+def _decode(value: Any) -> Any:
+    if isinstance(value, dict) and "__int_keyed__" in value:
+        return {k: _decode(v) for k, v in value["__int_keyed__"]}
+    if isinstance(value, dict):
+        return {k: _decode(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_decode(v) for v in value]
+    return value
+
+
+def _persisted(name: str, chat_id: int) -> tuple | None:
+    """(firm, noise, computed at, value) from the cache file, if this code wrote it."""
+    try:
+        db = _cache_db()
+        try:
+            row = db.execute("SELECT firm, noise, computed_at, value FROM memo WHERE name = ? AND chat_id = ? AND "
+                             "code = ?", (name, chat_id, CODE_STAMP)).fetchone()
+        finally:
+            db.close()
+    except sqlite3.Error as e:
+        log.debug("viewer: cache file unreadable: %s", e)
+        return None
+    if row is None:
+        return None
+    return tuple(json.loads(row[0])), tuple(json.loads(row[1])), row[2], _decode(json.loads(row[3]))
+
+
+def _persist(name: str, chat_id: int, held: tuple) -> None:
+    firm, noise, at, value = held
+    try:
+        db = _cache_db()
+        try:
+            with db:
+                db.execute("INSERT OR REPLACE INTO memo (name, chat_id, code, firm, noise, value, computed_at) "
+                           "VALUES (?, ?, ?, ?, ?, ?, ?)", (name, chat_id, CODE_STAMP, json.dumps(firm),
+                                                            json.dumps(noise), json.dumps(_encode(value)), at))
+        finally:
+            db.close()
+    except sqlite3.Error as e:  # a cache: the page is served all the same
+        log.debug("viewer: cache file not written: %s", e)
 
 
 def remembered(db: sqlite3.Connection, chat_id: int, name: str, compute):
-    """compute() once per state of the chat. A firm change recalculates at once; sync noise only when the result is
-    older than NOISE_HOLD_SECONDS (a running sync would otherwise make every page and scroll recalculate)."""
+    """compute() once per state of the chat, kept across restarts (output/viewer-cache.sqlite). A firm change
+    recalculates at once; sync noise only when the result is older than NOISE_HOLD_SECONDS (a running sync would
+    otherwise make every page and scroll recalculate)."""
     where = str(archive.path())  # tests (and --test) use other archives with the same chat ids
     key = (name, where, chat_id)
     firm, noise = chat_stamp(db, chat_id)
-    held = _memo.get(key)
-    if held is not None and held[0] == firm and (held[1] == noise or
-                                                 time.monotonic() - held[2] < NOISE_HOLD_SECONDS):
+    held = _memo.get(key) or _persisted(name, chat_id)
+    if held is not None and held[0] == firm and (held[1] == noise or time.time() - held[2] < NOISE_HOLD_SECONDS):
+        _memo[key] = held
         return held[3]
     started = time.perf_counter()
     value = compute()
@@ -85,7 +150,8 @@ def remembered(db: sqlite3.Connection, chat_id: int, name: str, compute):
         why = ("first time" if held is None else "messages, blocks or settings changed" if held[0] != firm
                else "downloads or link captures changed")
         log.info("viewer: %s of chat %s recalculated in %.0f ms (%s)", name, chat_id, took, why)
-    _memo[key] = (firm, noise, time.monotonic(), value)
+    _memo[key] = (firm, noise, time.time(), value)
+    _persist(name, chat_id, _memo[key])
     return value
 
 
@@ -567,7 +633,16 @@ html:has(#rail)::-webkit-scrollbar { display:none; }
 html.lightbox-open { overflow:hidden; }
 a.zoom { cursor:zoom-in; }
 #tags { position:fixed; left:0; top:64px; bottom:10px; width:210px; overflow-y:auto; padding:8px 10px;
-        font-size:13px; z-index:4; }
+        font-size:13px; z-index:4; scrollbar-width:thin; scrollbar-color:var(--line) transparent; }
+#tags::-webkit-scrollbar { width:6px; } #tags::-webkit-scrollbar-thumb { background:var(--line); border-radius:3px; }
+.tags-toggle { display:block; margin:0 0 6px auto; border:0; background:none; color:var(--muted); cursor:pointer;
+               font-size:14px; padding:2px 6px; border-radius:6px; } .tags-toggle:hover { background:var(--line); }
+html.tags-narrow #tags { width:36px; padding:8px 4px; }
+html.tags-narrow #tags .tag-text, html.tags-narrow #tags .tag-count, html.tags-narrow #tags .tag-clear-text { display:none; }
+html.tags-narrow #tags .tag-title { font-size:0; border-top:1px solid var(--line); margin:4px 2px; }
+html.tags-narrow #tags a.tag { justify-content:center; padding:4px 0; }
+html.tags-narrow #tags .tags-toggle { margin:0 auto 6px; }
+html.tags-narrow .tag-clear { text-align:center; margin:0 0 8px; }
 .tag-section { margin-bottom:12px; } .tag-title { font-size:11px; text-transform:uppercase; letter-spacing:.04em;
   color:var(--muted); margin:4px 4px 2px; }
 a.tag { display:flex; justify-content:space-between; align-items:center; gap:6px; padding:3px 6px; border-radius:6px;
@@ -581,7 +656,8 @@ a.tag:hover { background:var(--line); } a.tag.on { background:var(--accent); col
 .active-filter { font-size:12px; color:var(--muted); margin-top:2px; }
 .chip { display:inline-flex; align-items:center; gap:3px; background:var(--accent); color:var(--on-accent); border-radius:10px;
         padding:0 7px; margin-right:2px; }
-@media (min-width: 1100px) { body:has(#tags) main { padding-left:220px; max-width:980px; } }
+@media (min-width: 1100px) { body:has(#tags) main { padding-left:220px; max-width:980px; }
+  html.tags-narrow body:has(#tags) main { padding-left:56px; } }
 @media (max-width: 1099px) { #tags { display:none; } }
 .link-preview { border-left:3px solid var(--accent); padding:4px 10px; margin-top:8px; border-radius:4px;
                 background:rgba(42,106,216,.06); }
@@ -736,6 +812,18 @@ document.addEventListener('loadedmetadata', e => {
   v.style.height = 'auto';
 }, true);
 
+// The tag sidebar: only its icons, or the names too (remembered in this browser).
+document.addEventListener('click', e => {
+  const toggle = e.target.closest('.tags-toggle');
+  if (!toggle) return;
+  const narrow = document.documentElement.classList.toggle('tags-narrow');
+  toggle.textContent = narrow ? '»' : '«';
+  try { localStorage.setItem('tg-sync-tags-narrow', narrow ? '1' : '0'); } catch (err) { /* private window */ }
+});
+document.querySelectorAll('.tags-toggle').forEach(t => {
+  t.textContent = document.documentElement.classList.contains('tags-narrow') ? '»' : '«';
+});
+
 // A span acting as a link inside a link (the failed count on a home row): go to its own page, not the row's.
 document.addEventListener('click', e => {
   const link = e.target.closest('[data-href]');
@@ -797,7 +885,8 @@ if (statusBar) {
         el.replaceChildren(...c.badge.flatMap(([cls, text], i) => [
           ...(i ? [document.createTextNode(' ')] : []),
           Object.assign(document.createElement('span'), {className: `badge-part ${cls}`, textContent: text},
-                        cls === 'failed' ? {role: 'link', tabIndex: 0, title: 'show the messages whose files failed to download'} : {}),
+                        BADGE_TIPS[cls] ? {title: BADGE_TIPS[cls]} : {},
+                        cls === 'failed' ? {role: 'link', tabIndex: 0} : {}),
         ]));
         el.querySelectorAll('.badge-part.failed').forEach(s => { s.dataset.href = `/chat/${el.dataset.chat}?tags=failed`; });
       });
@@ -1430,7 +1519,8 @@ def page(title: str, body: str, query: str = "") -> bytes:
 <header><a class="home" href="/">tg-sync</a>
 <form action="/search"><input name="q" value="{esc(query)}" placeholder="Search messages, captions, link previews"
  autofocus><button>Search</button></form></header>
-<main>{body}</main><script>{SCRIPT}</script></body></html>""".encode("utf-8")
+<main>{body}</main><script>const BADGE_TIPS = {json.dumps(BADGE_TIPS)};
+{SCRIPT}</script></body></html>""".encode("utf-8")
 
 
 def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
@@ -2143,6 +2233,18 @@ def _counted(n: int, word: str) -> str:
     return f"{n:,} {word}{'' if n == 1 else 's'}"
 
 
+BADGE_TIPS = {  # what each part of a home row's state means
+    "syncing": "a sync is reading this chat's messages or downloading its files right now",
+    "pending": "files found in messages and not downloaded yet; the next sync (or the running one) gets them",
+    "failed": "show the messages whose files failed to download (retried on every sync)",
+    "complete": "every message from the chat's first to its newest is archived, without gaps; files may still be "
+                "downloading",
+    "gaps": "stretches of the history no sync has read yet (marked in the chat's timeline)",
+    "partial": "messages older than the oldest archived one were never read",
+    "unknown": "synced before history coverage was recorded; the next sync records it",
+}
+
+
 def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, str]]:
     """A chat's state in a few words for its row on the home page: (css class, text) pairs."""
     if c is None:
@@ -2158,7 +2260,7 @@ def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, str]]:
     if not cov["tracked"]:
         parts.append(("unknown", "coverage unknown"))
     elif cov["complete"]:
-        parts.append(("complete", "✓\u00a0complete"))
+        parts.append(("complete", "✓\u00a0all\u00a0messages"))
     else:
         if cov["gaps"]:
             parts.append(("gaps", f'⚠\u00a0{cov["gaps"]}\u00a0gap{"s" if cov["gaps"] != 1 else ""}'))
@@ -2170,9 +2272,9 @@ def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, str]]:
 def badge_html(chat_id: int, parts: list[tuple[str, str]]) -> str:
     """The failed part opens the chat's failed messages: a span acting as a link, the row itself being one."""
     def part(cls: str, text: str) -> str:
-        link = (f' role="link" tabindex="0" data-href="/chat/{chat_id}?tags=failed" title="show the messages whose '
-                f'files failed to download"' if cls == "failed" else "")
-        return f'<span class="badge-part {cls}"{link}>{esc(text)}</span>'
+        link = f' role="link" tabindex="0" data-href="/chat/{chat_id}?tags=failed"' if cls == "failed" else ""
+        tip = f' title="{esc(BADGE_TIPS[cls])}"' if cls in BADGE_TIPS else ""
+        return f'<span class="badge-part {cls}"{link}{tip}>{esc(text)}</span>'
     return " ".join(part(cls, text) for cls, text in parts)
 
 
@@ -2383,6 +2485,18 @@ def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], kee
     return f'<nav id="rail" aria-label="Timeline">{"".join(ticks)}{now}</nav><div id="rail-tip" hidden></div>'
 
 
+def _tag_text(a: Archive, tag: dict[str, Any]) -> str:
+    """The tag's name as plain text, for its tooltip."""
+    if tag["label"]:
+        return tag["label"]
+    kind, value = tag["who"]
+    if kind == "chat":
+        return a.chat_title(int(value)) or f"chat {value}"
+    if kind == "user":
+        return a.user_name(int(value)) or f"user {value}"
+    return str(value)
+
+
 def _tag_label(a: Archive, tag: dict[str, Any]) -> str:
     """An icon in a fixed-width box, then the name: emoji differ in width, and the names should line up."""
     icon = lambda inner: f'<span class="tag-icon">{inner}</span>'
@@ -2390,6 +2504,8 @@ def _tag_label(a: Archive, tag: dict[str, Any]) -> str:
         first, _, rest = tag["label"].partition(" ")
         if rest and not first[:1].isalnum() and not first.startswith("#"):  # "🎬 video": the emoji is the icon
             return f'{icon(esc(first))}<span class="tag-text">{esc(rest)}</span>'
+        if tag["label"].startswith("#"):  # a hashtag: # is its icon, so it shows when only icons do
+            return f'{icon("#")}<span class="tag-text">{esc(tag["label"][1:])}</span>'
         return f'{icon("")}<span class="tag-text">{esc(tag["label"])}</span>'
     kind, value = tag["who"]
     if kind == "chat":
@@ -2423,13 +2539,20 @@ def tag_sidebar(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any
             continue
         chosen = [] if on else [tag["key"]]  # one tag at a time: a click switches, a second click clears
         href = _link(path, {**keep, "tags": ",".join(chosen) or None})
+        tip = f'{_tag_text(a, tag)} · {tag["count"]:,} · {"remove" if on else "add"} this filter'
         sections.setdefault(tag["section"], []).append(
-            f'<a class="tag{" on" if on else ""}" href="{esc(href)}" title="{"remove" if on else "add"} this filter">'
+            f'<a class="tag{" on" if on else ""}" href="{esc(href)}" title="{esc(tip)}">'
             f'<span class="tag-name">{_tag_label(a, tag)}</span><span class="tag-count">{tag["count"]:,}</span></a>')
     body = "".join(f'<div class="tag-section"><div class="tag-title">{esc(name)}</div>{"".join(items)}</div>'
                    for name, items in sections.items())
-    clear = f'<a class="tag-clear" href="{esc(_link(path, {**keep, "tags": None}))}">clear filters</a>' if active else ""
-    return f'<nav id="tags" aria-label="Filters">{clear}{body}</nav>'
+    clear = (f'<a class="tag-clear" href="{esc(_link(path, {**keep, "tags": None}))}" title="clear filters">✕'
+             f'<span class="tag-clear-text"> clear filters</span></a>' if active else "")
+    # Collapsed to icons or not, remembered in this browser; set before the sidebar is drawn, so it never jumps
+    early = ("<script>try{if(localStorage.getItem('tg-sync-tags-narrow')==='1')"
+             "document.documentElement.classList.add('tags-narrow')}catch(e){}</script>")
+    toggle = ('<button type="button" class="tags-toggle" title="show only the icons, or the names too">'
+              '«</button>')
+    return f'{early}<nav id="tags" aria-label="Filters">{toggle}{clear}{body}</nav>'
 
 
 def active_filter(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any]) -> str:
