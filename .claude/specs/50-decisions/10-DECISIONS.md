@@ -2,6 +2,21 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D057 OCR of video frames: the first, then every N seconds, distinct texts only (2026-12-15)
+
+The OCR step also reads stored videos and animations (not round videos or video stickers): our Media Foundation
+helper (`win_audio.dll`, `wa_frames`) writes the first frame, then one every `ocr.video_every_seconds`, at most
+`ocr.video_frames`, as BMP pictures; each is read like a picture, and only texts that say something new are kept
+(blank ones and near-repeats, 80% alike after dropping case and punctuation, are dropped), joined in one text per
+video. **Defaults 0 seconds and 1 frame: the first frame only** (the user: "set it by default 0 and 1"); 0 frames
+turns videos off. The frame settings are part of the stored version, so changing them reads the videos again. A
+video Windows cannot decode is kept as read with no text (not retried). The text shows under the video ("Text in the
+video") and is searchable.
+*Why:* the user: "sometimes there's a caption in the first frame of the video, run it through OCR", then "try to save
+every N seconds and up to X images and run OCR, save only different labels". On the archive, a clip with nothing on
+its first frame had its caption two seconds in. Rejected: Telegram's video thumbnail (too small to read); ffmpeg (a
+dependency, while Media Foundation decodes MP4 already); keeping every frame's text (the same caption 10 times).
+
 ## D056 Tags on the card: hashtags, filters and the user's own (2026-12-15)
 
 Each card's last line carries its tags on the right (views and reactions stay on the left): the user's own tags

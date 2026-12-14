@@ -205,6 +205,8 @@ stopped is ignored.
   retried on every sync; a file Telegram no longer has in its message is *gone* (🚫, for good), not failed.
   When Telegram rebuilt the link preview with a new copy of the file, the sync keeps the message's new version
   (the version tabs show both; "link preview rebuilt by Telegram") and downloads the new copy.
+- **Text in videos:** the OCR step also reads videos: by default their first frame, or one every N seconds up to X
+  frames (settings page, *Text in pictures*); only texts that differ are kept, shown under the video and searchable.
 - **Tags:** each card's last line shows its tags on the right: your own (🏷), its #hashtags and the sidebar
   filters it matches; click one to filter the chat by it. **+ tag** adds a tag of your own (the field suggests the
   tags already used, or type a new one); × removes it. Your tags have their own section, *My tags*, in the sidebar,

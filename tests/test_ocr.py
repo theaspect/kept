@@ -63,7 +63,8 @@ class OcrTest(unittest.TestCase):
         found = self.db.execute("SELECT message_id FROM message_search WHERE message_search MATCH 'wall' "
                                 "ORDER BY message_id").fetchall()
         self.assertEqual([r[0] for r in found], [1 << 20, 2 << 20])  # both messages holding it
-        self.assertEqual(ocr.texts_of(self.db, 7, [1 << 20, 3 << 20]), {1 << 20: ["Made-up sign on a wall"]})
+        self.assertEqual(ocr.texts_of(self.db, 7, [1 << 20, 3 << 20]),
+                         {1 << 20: [("picture", "Made-up sign on a wall")]})
         newer = FakeEngine({})
         newer.version = "2"
         self.assertEqual(ocr.read_pending(self.db, newer, 7), 1)   # a new engine version reads it again
@@ -98,6 +99,32 @@ class OcrTest(unittest.TestCase):
         self.assertEqual(ocr.plausible_letters("Don't stop: e-mail, OK? x2"), len("Dontstopemail" "OK"))
         same = "if it works, ship it"                        # both recognizers read Latin text alike
         self.assertGreater(ocr.score(same, "en-US"), ocr.score(same, "ru"))
+
+    def test_distinct_texts_drop_repeats_and_blanks(self):
+        texts = ["Made-up caption on a clip", "", "Made-up caption on a cIip!", "Another line entirely"]
+        self.assertEqual(ocr.distinct_texts(texts), ["Made-up caption on a clip", "Another line entirely"])
+
+    def test_video_frames_are_read_and_only_new_texts_kept(self):
+        self.stored(1 << 20, b"\x0a\x0b\x0c", role="video")
+        self.db.execute("UPDATE media SET mime = 'video/mp4', extension = '.mp4'")
+        self.db.commit()
+
+        class FakeFrames:
+            def __init__(self):
+                self.asked = []
+
+            def frames(self, video, work, every_seconds, count):
+                self.asked.append((every_seconds, count))
+                return [b"f1", b"f2", b"f3"][:count]
+        frames = FakeFrames()
+        engine = FakeEngine({b"f1": "Made-up caption", b"f2": "Made-up caption.", b"f3": "Second caption"})
+        self.assertEqual(ocr.read_pending(self.db, engine, 7, frames=frames, every_seconds=2, frame_count=3), 1)
+        self.assertEqual(frames.asked, [(2, 3)])
+        self.assertEqual(ocr.texts_of(self.db, 7, [1 << 20]), {1 << 20: [("video", "Made-up caption\n\nSecond caption")]})
+        self.assertEqual(ocr.read_pending(self.db, engine, 7, frames=frames, every_seconds=2, frame_count=3), 0)
+        self.assertEqual(ocr.read_pending(self.db, engine, 7, frames=frames, every_seconds=0, frame_count=1), 1)  # a
+        # change of the frame settings reads the video again
+        self.assertEqual(ocr.read_pending(self.db, engine, 7, frames=frames, frame_count=0), 0)  # 0 frames: no videos
 
     def test_install_commands(self):
         # the component names are the same in every Windows display language

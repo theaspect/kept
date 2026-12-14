@@ -112,7 +112,9 @@ class TranscriptSettings:
 class OcrSettings:
     """Text in pictures (ocr.py)."""
     engine: str = "windows"           # "windows" (Windows' own OCR) or "none"; Docker will need another engine
-    languages: tuple[str, ...] = ("ru", "en-US")  # each reads the picture; the one finding most letters wins
+    languages: tuple[str, ...] = ("ru", "en-US")  # each reads the picture; the most letters in plausible words wins
+    video_every_seconds: float = 0    # videos: the first frame, then one every N seconds (0: the first only)
+    video_frames: int = 1             # videos: at most this many frames read (0: videos not read)
 
 
 @dataclass(frozen=True)
@@ -233,7 +235,10 @@ def parse(data: dict[str, Any]) -> Settings:
                                                                  TranscriptSettings.whisper_priority)).lower(),
             max_minutes=int(data.get("transcripts", {}).get("max_minutes", TranscriptSettings.max_minutes))),
         ocr=OcrSettings(engine=str(data.get("ocr", {}).get("engine", OcrSettings.engine)).lower(),
-                        languages=tuple(str(l) for l in data.get("ocr", {}).get("languages", OcrSettings.languages))),
+                        languages=tuple(str(l) for l in data.get("ocr", {}).get("languages", OcrSettings.languages)),
+                        video_every_seconds=max(0.0, float(data.get("ocr", {}).get(
+                            "video_every_seconds", OcrSettings.video_every_seconds))),
+                        video_frames=max(0, int(data.get("ocr", {}).get("video_frames", OcrSettings.video_frames)))),
         duplicates=DuplicateSettings(**{
             name: type(getattr(DuplicateSettings(), name))(data.get("duplicates", {}).get(
                 name, getattr(DuplicateSettings(), name)))

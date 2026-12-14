@@ -141,7 +141,8 @@ def _ocr(argv: list[str]) -> int:
     try:
         chats = [int(c) for c in _options(argv, "--chat") if c.lstrip("-").isdigit()] or [None]
         for chat_id in chats:
-            done = ocr.read_pending(db, engine, chat_id, str(chat_id) if chat_id else "all chats")
+            done = ocr.read_pending(db, engine, chat_id, str(chat_id) if chat_id else "all chats",
+                                    every_seconds=rules.ocr.video_every_seconds, frame_count=rules.ocr.video_frames)
             print(f"{chat_id or 'All chats'}: {done} pictures read ({engine.name}, {', '.join(engine.languages)}).")
     finally:
         db.close()

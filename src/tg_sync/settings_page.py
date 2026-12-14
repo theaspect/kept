@@ -83,7 +83,14 @@ SETTINGS: dict[str, dict[str, Any]] = {
         applies="sync"),
     "ocr.languages": dict(
         label="Languages", kind="list", placeholder="ru, en-US",
-        help="Each reads the picture; the reading that finds the most letters wins.", applies="sync"),
+        help="Each reads the picture; the reading with the most letters in plausible words wins.", applies="sync"),
+    "ocr.video_frames": dict(
+        label="Video frames read", kind="int", min=0, max=60, unit="frames",
+        help="A caption often sits on a video: its first frame is read, then one every so often (below), up to this "
+             "many; only texts that differ are kept. 0: videos are not read.", applies="sync"),
+    "ocr.video_every_seconds": dict(
+        label="A frame every", kind="int", min=0, max=600, unit="seconds",
+        help="0: only the first frame. A change reads the videos again.", applies="sync"),
     # links
     "links.hidden_previews": dict(
         label="Previews Telegram does not show", kind="bool",

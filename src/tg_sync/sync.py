@@ -653,7 +653,8 @@ def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, 
             log.info("%s: %d stored files did not match their role; downloading them again", label, repaired)
         download_pending(td, db, chat_id, label, throttle, settings, result)
         if engine := ocr.engine_from(settings):  # text in the pictures just stored (and any not read yet)
-            ocr.read_pending(db, engine, chat_id, label)
+            ocr.read_pending(db, engine, chat_id, label, every_seconds=settings.ocr.video_every_seconds,
+                             frame_count=settings.ocr.video_frames)
         speech.read_all(db, settings, chat_id, label)  # what is said in videos and voice messages
     refresh_chat(td, db, chat_id, throttle, settings)  # last: a small file, outside the run's byte budget
 

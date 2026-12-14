@@ -1983,7 +1983,7 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
                  copy_of: int | None = None, reply_to: int | None = None, similar_to: int | None = None,
                  chat_id: int | None = None,
                  copy_why: str = "", why_here: str = "", original: tuple[int, int] | None = None,
-                 in_chat: bool = False, picture_texts: list[str] | None = None,
+                 in_chat: bool = False, picture_texts: list[tuple[str, str]] | None = None,
                  speech_texts: list[tuple[str, str]] | None = None, tag_keys: list[str] | None = None) -> str:
     """One message. With `history` (all its versions), the body becomes version tabs, the newest selected.
     `tag_keys`: its tags, shown as chips at the bottom right with a way to add one (None: no tag row).
@@ -2066,8 +2066,9 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
             f'✂</button>') if handle else ""
     top = (f'<div class="msg-head">{"".join(head)}</div>{deletion_note(*gone) if gone else ""}{reply_quote(message)}'
            f'{render.forward_header(message, a.chat_title, a.user_name, a.origin_avatar, a.original)}')
-    read = "".join(f'<details class="picture-text"><summary>📝 Text in the picture</summary>'
-                   f'<div class="text">{esc(t)}</div></details>' for t in picture_texts or [])
+    read = "".join(f'<details class="picture-text"><summary>📝 Text in the '
+                   f'{"video" if where == "video" else "picture"}</summary>'
+                   f'<div class="text">{esc(t)}</div></details>' for where, t in picture_texts or [])
     read += "".join(f'<details class="picture-text"><summary>🗣 What is said{" · " + esc(lang) if lang else ""} '
                     f'(Whisper)</summary><div class="text">{esc(t)}</div></details>'
                     for lang, t in speech_texts or [])

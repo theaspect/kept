@@ -9,6 +9,7 @@ version are kept, so a better one can read them again.
 """
 
 import ctypes
+import difflib
 import logging
 import re
 import sqlite3
@@ -162,25 +163,114 @@ def _bytes_of(db: sqlite3.Connection, sha256: str) -> bytes | None:
 
 
 # Pictures worth reading: photos and preview pictures, not stickers, avatars or thumbnails
+NOT_READ = "AND NOT EXISTS (SELECT 1 FROM media_text t WHERE t.sha256 = f.sha256 AND t.engine = ? AND t.version = ?)"
 PICTURES = ("SELECT DISTINCT f.sha256 FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' "
-            "AND m.mime LIKE 'image/%' AND f.role NOT LIKE '%sticker%' AND f.role NOT LIKE '%thumbnail%' "
-            "AND NOT EXISTS (SELECT 1 FROM media_text t WHERE t.sha256 = f.sha256 AND t.engine = ? AND t.version = ?)")
+            "AND m.mime LIKE 'image/%' AND f.role NOT LIKE '%sticker%' AND f.role NOT LIKE '%thumbnail%' " + NOT_READ)
+# Videos and animations whose frames are read (D057): a caption often sits on them; not round videos (faces) or
+# video stickers
+VIDEOS = ("SELECT DISTINCT f.sha256, m.extension, m.storage FROM message_files f JOIN media m USING (sha256) WHERE "
+          "f.status = 'stored' AND m.mime LIKE 'video/%' AND f.role NOT LIKE '%sticker%' AND f.role NOT LIKE "
+          "'%video_note%' " + NOT_READ)
 
 
-def read_pending(db: sqlite3.Connection, engine: Engine, chat_id: int | None = None, label: str = "") -> int:
-    """Read every stored picture (of one chat, or all) this engine has not read yet; returns how many. Commits as
-    it goes, and refreshes the search text of the messages holding each picture."""
+class FrameGrabber:
+    """Frames of a video as BMP pictures, through win_audio.dll (Windows' Media Foundation, D057)."""
+    DLL_PATH = config.BIN_DIR / "win_audio.dll"
+
+    def __init__(self):
+        if not self.DLL_PATH.exists():
+            raise Unavailable(f"the media helper {self.DLL_PATH.name} is not built", PROJECT_CMD,
+                              ("scripts\\build-win-audio.cmd",))
+        self.dll = ctypes.CDLL(str(self.DLL_PATH))
+        if not hasattr(self.dll, "wa_frames"):
+            raise Unavailable(f"{self.DLL_PATH.name} is older than the frame reader: build it again", PROJECT_CMD,
+                              ("scripts\\build-win-audio.cmd",))
+        self.dll.wa_frames.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32]
+        self.dll.wa_frames.restype = self.dll.wa_last_hresult.restype = ctypes.c_int32
+
+    def frames(self, video: Path, work: Path, every_seconds: float, count: int) -> list[bytes]:
+        """The first frame, then one every `every_seconds` (0: the first only), at most `count`, as BMP bytes; none
+        when Windows cannot decode the video (no video stream, a missing codec)."""
+        folder = work / "frames"
+        folder.mkdir(exist_ok=True)
+        for old in folder.glob("frame_*.bmp"):
+            old.unlink()
+        written = self.dll.wa_frames(str(video), str(folder), int(every_seconds * 1000), max(1, count))
+        if written <= 0:
+            log.debug("frames of %s: code %d, HRESULT %#x", video.name, written, self.dll.wa_last_hresult() & 0xffffffff)
+            return []
+        return [path.read_bytes() for path in sorted(folder.glob("frame_*.bmp"))]
+
+
+def _comparable(text: str) -> str:
+    return " ".join(re.sub(r"[^\w]+", " ", text.lower()).split())
+
+
+def distinct_texts(texts: list[str], alike: float = 0.8) -> list[str]:
+    """The texts that say something new, in order: empty ones and near-repeats of an earlier one dropped (the same
+    caption read again on the next frame, with a letter or two read differently)."""
+    kept: list[str] = []
+    for text in texts:
+        plain = _comparable(text)
+        if not plain:
+            continue
+        if any(difflib.SequenceMatcher(None, plain, _comparable(k)).ratio() >= alike for k in kept):
+            continue
+        kept.append(text.strip())
+    return kept
+
+
+def _frames() -> FrameGrabber | None:
+    try:
+        return FrameGrabber()
+    except (Unavailable, OSError) as e:
+        log.warning("OCR of video frames off: %s", e)
+        return None
+
+
+def _keep(db: sqlite3.Connection, engine: Engine, sha256: str, text: str, language: str,
+          version: str | None = None) -> None:
+    db.execute("INSERT OR REPLACE INTO media_text (sha256, engine, version, language, text, read_at) "
+               "VALUES (?, ?, ?, ?, ?, datetime('now'))", (sha256, engine.name, version or engine.version, language,
+                                                          text))
+    if text.strip():
+        for chat, message in db.execute("SELECT DISTINCT chat_id, message_id FROM message_files WHERE sha256 = ?",
+                                        (sha256,)).fetchall():
+            versions.reindex(db, chat, message)
+    db.commit()
+
+
+def video_version(engine: Engine, every_seconds: float, count: int) -> str:
+    """The version kept with a video's text: the engine's and how its frames were picked, so a change of either
+    reads the videos again."""
+    return f"{engine.version}:{every_seconds:g}s:{count}"
+
+
+def read_pending(db: sqlite3.Connection, engine: Engine, chat_id: int | None = None, label: str = "",
+                 frames: FrameGrabber | None = None, every_seconds: float = 0, frame_count: int = 1) -> int:
+    """Read every stored picture, and the frames of every stored video (the first, then one every `every_seconds`,
+    at most `frame_count`; 0 frames: no videos), of one chat or all, this engine has not read yet; returns how many.
+    A video keeps its distinct texts only. Commits as it goes, and refreshes the search text of the messages."""
+    import tempfile
     from .progress import Progress
-    rows = db.execute(PICTURES + (" AND f.chat_id = ?" if chat_id is not None else ""),
-                      (engine.name, engine.version, *([chat_id] if chat_id is not None else []))).fetchall()
-    if not rows:
+    from .speech import _path_of
+    where = (" AND f.chat_id = ?" if chat_id is not None else "")
+    args = (engine.name, engine.version, *([chat_id] if chat_id is not None else []))
+    pictures = [r[0] for r in db.execute(PICTURES + where, args).fetchall()]
+    version = video_version(engine, every_seconds, frame_count)
+    videos = (db.execute(VIDEOS + where, (engine.name, version, *args[2:])).fetchall() if frame_count > 0 else [])
+    if videos and frames is None:
+        frames = _frames()
+        if frames is None:
+            videos = []
+    if not pictures and not videos:
         return 0
-    log.debug("OCR: %s to read with %s %s", units.count(len(rows), "picture"), engine.name,
-              ", ".join(getattr(engine, "languages", ())))
-    progress = Progress(f"{label} text in pictures".strip(), total=len(rows), unit="pictures",
+    log.debug("OCR: %s and the frames of %s to read with %s %s", units.count(len(pictures), "picture"),
+              units.count(len(videos), "video"), engine.name, ", ".join(getattr(engine, "languages", ())))
+    progress = Progress(f"{label} text in pictures".strip(), total=len(pictures) + len(videos), unit="pictures",
                         phase="reading text in pictures", chat_id=chat_id)
     done = 0
-    for (sha256,) in rows:
+    for sha256 in pictures:
         data = _bytes_of(db, sha256)
         if data is None:
             progress.update(1, missing=1)
@@ -195,28 +285,50 @@ def read_pending(db: sqlite3.Connection, engine: Engine, chat_id: int | None = N
             continue
         log.debug("OCR of picture %s (%s): %s letters, read as %s, in %.0f ms", sha256[:12], units.size(len(data)),
                   f"{sum(ch.isalpha() for ch in text):,}", language or "-", (time.monotonic() - started) * 1000)
-        db.execute("INSERT OR REPLACE INTO media_text (sha256, engine, version, language, text, read_at) "
-                   "VALUES (?, ?, ?, ?, ?, datetime('now'))", (sha256, engine.name, engine.version, language, text))
-        if text.strip():
-            for chat, message in db.execute("SELECT DISTINCT chat_id, message_id FROM message_files WHERE sha256 = ?",
-                                            (sha256,)).fetchall():
-                versions.reindex(db, chat, message)
-        db.commit()
+        _keep(db, engine, sha256, text, language)
         done += 1
         progress.update(1, with_text=int(bool(text.strip())))
+    if videos:
+        progress.doing("reading the text in the frames of each video")
+        with tempfile.TemporaryDirectory(dir=config.OUTPUT_DIR, prefix=".frames-") as work:
+            for sha256, extension, storage in videos:
+                path = _path_of(db, sha256, extension, storage, Path(work))
+                if path is None:
+                    progress.update(1, missing=1)
+                    continue
+                started = time.monotonic()
+                shots = frames.frames(path, Path(work), every_seconds, frame_count)
+                readings: list[tuple[str, str]] = []
+                try:  # a video Windows cannot decode is kept as read, with no text: not retried
+                    readings = [engine.read(shot) for shot in shots]
+                except (RuntimeError, OSError) as e:
+                    log.debug("OCR of the frames of %s failed: %s", sha256[:12], e)
+                    progress.update(1, failed=1)
+                    continue
+                kept = distinct_texts([text for text, _ in readings])
+                language = next((lang for text, lang in readings if text.strip()), "")
+                log.debug("OCR of %s of video %s: %s distinct, read as %s, in %.0f ms", units.count(len(shots), "frame"),
+                          sha256[:12], units.count(len(kept), "text"), language or "-",
+                          (time.monotonic() - started) * 1000)
+                _keep(db, engine, sha256, "\n\n".join(kept), language, version)
+                if storage != "file" and path.exists():
+                    path.unlink()  # an inline video written out for its frames
+                done += 1
+                progress.update(1, with_text=int(bool(kept)))
     progress.finish()
     return done
 
 
-def texts_of(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) -> dict[int, list[str]]:
-    """message id -> the texts read in its pictures (non-empty, each picture once)."""
+def texts_of(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) -> dict[int, list[tuple[str, str]]]:
+    """message id -> (where, text) for the texts read in its pictures ("picture") and the frames of its videos
+    ("video"): non-empty, each file once."""
     if not message_ids:
         return {}
     marks = ",".join("?" * len(message_ids))
-    found: dict[int, list[str]] = {}
-    for message_id, text in db.execute(
-            f"SELECT DISTINCT f.message_id, t.text FROM message_files f JOIN media_text t USING (sha256) WHERE "
-            f"f.chat_id = ? AND f.message_id IN ({marks}) AND f.status = 'stored' AND trim(t.text) != ''",
-            (chat_id, *message_ids)):
-        found.setdefault(message_id, []).append(text)
+    found: dict[int, list[tuple[str, str]]] = {}
+    for message_id, mime, text in db.execute(
+            f"SELECT DISTINCT f.message_id, m.mime, t.text FROM message_files f JOIN media_text t USING (sha256) "
+            f"JOIN media m USING (sha256) WHERE f.chat_id = ? AND f.message_id IN ({marks}) AND f.status = 'stored' "
+            f"AND trim(t.text) != ''", (chat_id, *message_ids)):
+        found.setdefault(message_id, []).append(("video" if mime.startswith("video/") else "picture", text))
     return found

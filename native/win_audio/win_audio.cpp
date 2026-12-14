@@ -1,5 +1,6 @@
 // win_audio.dll: a video's or audio file's sound as a 16 kHz mono 16-bit WAV file, through Windows' own Media
-// Foundation (no third-party decoder), for whisper-cli. Callable from Python through ctypes.
+// Foundation (no third-party decoder), for whisper-cli; and frames of a video as BMP pictures, for OCR (D057).
+// Callable from Python through ctypes.
 //
 // Return codes: 0 OK, else one of the WA_* values below (negative = failure).
 
@@ -9,6 +10,7 @@
 #include <mfreadwrite.h>
 #include <mferror.h>
 
+#include <climits>
 #include <cstdint>
 #include <cstdio>
 #include <vector>
@@ -16,6 +18,7 @@
 enum : int32_t {
     WA_OK = 0,
     WA_NO_AUDIO = -1,   // the file has no audio stream Windows can decode
+    WA_NO_VIDEO = -2,   // the file has no video stream Windows can decode
     WA_FAILED = -5,     // bad arguments, or the output file could not be written
     WA_EXCEPTION = -6,  // a Media Foundation error; wa_last_hresult() tells which
 };
@@ -86,6 +89,38 @@ static bool write_wav(const wchar_t* path, const std::vector<uint8_t>& pcm) {
     if (_wfopen_s(&f, path, L"wb") != 0 || !f) return false;
     bool ok = fwrite(header.data(), 1, header.size(), f) == header.size() &&
               (pcm.empty() || fwrite(pcm.data(), 1, pcm.size(), f) == pcm.size());
+    fclose(f);
+    return ok;
+}
+
+// A top-down 32-bit BMP of `width` x `height` pixels (BGRA rows of `stride` bytes; negative: bottom-up rows).
+static bool write_bmp(const wchar_t* path, const BYTE* pixels, uint32_t width, uint32_t height, LONG stride) {
+    const uint32_t row = width * 4, size = row * height;
+    std::vector<uint8_t> out;
+    out.reserve(54 + size);
+    out.insert(out.end(), {'B', 'M'});
+    put32(out, 54 + size);
+    put32(out, 0);
+    put32(out, 54);
+    put32(out, 40);                                           // BITMAPINFOHEADER
+    put32(out, width);
+    put32(out, static_cast<uint32_t>(-static_cast<int32_t>(height)));  // negative height: rows top to bottom
+    put16(out, 1);
+    put16(out, 32);
+    put32(out, 0);                                            // BI_RGB
+    put32(out, size);
+    put32(out, 2835);
+    put32(out, 2835);
+    put32(out, 0);
+    put32(out, 0);
+    for (uint32_t y = 0; y < height; ++y) {
+        const BYTE* line = stride >= 0 ? pixels + static_cast<size_t>(y) * stride
+                                       : pixels + static_cast<size_t>(height - 1 - y) * static_cast<size_t>(-stride);
+        out.insert(out.end(), line, line + row);
+    }
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, path, L"wb") != 0 || !f) return false;
+    bool ok = fwrite(out.data(), 1, out.size(), f) == out.size();
     fclose(f);
     return ok;
 }
@@ -184,6 +219,114 @@ __declspec(dllexport) int32_t wa_to_wav(const wchar_t* in_path, const wchar_t* o
         if (hr == MF_E_INVALIDSTREAMNUMBER || hr == MF_E_NO_MORE_TYPES) result = WA_NO_AUDIO;
     }
     release(actual);
+    release(wanted);
+    release(reader);
+    release(attributes);
+    MFShutdown();
+    if (com) CoUninitialize();
+    return result;
+}
+
+// Writes frames of `in_path`'s first video stream as 32-bit BMPs `out_dir\frame_000.bmp`, `frame_001.bmp`...: the
+// first frame, then one every `every_ms` milliseconds of the video, at most `max_frames` (every_ms 0: the first
+// only). Returns how many were written (0 or more), or a negative WA_* code.
+__declspec(dllexport) int32_t wa_frames(const wchar_t* in_path, const wchar_t* out_dir, uint32_t every_ms,
+                                        uint32_t max_frames) {
+    if (!in_path || !out_dir || !max_frames) return WA_FAILED;
+    g_last_hresult = 0;
+    HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    bool com = SUCCEEDED(hr);
+    hr = MFStartup(MF_VERSION, MFSTARTUP_LITE);
+    if (FAILED(hr)) {
+        g_last_hresult = hr;
+        if (com) CoUninitialize();
+        return WA_EXCEPTION;
+    }
+
+    int32_t result = WA_EXCEPTION;
+    IMFAttributes* attributes = nullptr;
+    IMFSourceReader* reader = nullptr;
+    IMFMediaType* wanted = nullptr;
+    const DWORD video = static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM);
+    UINT32 width = 0, height = 0;
+    LONG stride = 0;
+    // the frame size and row stride of the current output type (it may change mid-stream)
+    auto read_type = [&]() -> HRESULT {
+        IMFMediaType* actual = nullptr;
+        HRESULT got = reader->GetCurrentMediaType(video, &actual);
+        if (SUCCEEDED(got)) got = MFGetAttributeSize(actual, MF_MT_FRAME_SIZE, &width, &height);
+        if (SUCCEEDED(got)) stride = static_cast<LONG>(MFGetAttributeUINT32(actual, MF_MT_DEFAULT_STRIDE, width * 4));
+        release(actual);
+        return got;
+    };
+
+    do {
+        if (FAILED(hr = MFCreateAttributes(&attributes, 1))) break;
+        // lets the reader convert any decoded format (NV12, YUY2...) to RGB32
+        attributes->SetUINT32(MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, TRUE);
+        if (FAILED(hr = MFCreateSourceReaderFromURL(in_path, attributes, &reader))) break;
+        reader->SetStreamSelection(static_cast<DWORD>(MF_SOURCE_READER_ALL_STREAMS), FALSE);
+        if (FAILED(reader->SetStreamSelection(video, TRUE))) {
+            result = WA_NO_VIDEO;
+            hr = S_OK;
+            break;
+        }
+        if (FAILED(hr = MFCreateMediaType(&wanted))) break;
+        wanted->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
+        wanted->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_RGB32);
+        hr = reader->SetCurrentMediaType(video, nullptr, wanted);
+        if (hr == MF_E_INVALIDMEDIATYPE || hr == MF_E_TOPO_CODEC_NOT_FOUND) {
+            result = WA_NO_VIDEO;  // a codec Windows does not have (VP9 or AV1 without the store extensions)
+            hr = S_OK;
+            break;
+        }
+        if (FAILED(hr) || FAILED(hr = read_type())) break;
+
+        uint32_t written = 0;
+        LONGLONG next = 0;  // the next wanted moment, in 100-ns units
+        const LONGLONG step = static_cast<LONGLONG>(every_ms) * 10000;
+        bool write_failed = false;
+        while (written < max_frames) {
+            DWORD flags = 0;
+            LONGLONG at = 0;
+            IMFSample* sample = nullptr;
+            if (FAILED(hr = reader->ReadSample(video, 0, nullptr, &flags, &at, &sample))) break;
+            if (flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) {
+                if (FAILED(hr = read_type())) {
+                    release(sample);
+                    break;
+                }
+            }
+            const bool end = (flags & MF_SOURCE_READERF_ENDOFSTREAM) != 0;
+            if (sample && at >= next && width && height) {
+                IMFMediaBuffer* buffer = nullptr;
+                if (SUCCEEDED(hr = sample->ConvertToContiguousBuffer(&buffer))) {
+                    BYTE* data = nullptr;
+                    DWORD length = 0;
+                    if (SUCCEEDED(hr = buffer->Lock(&data, nullptr, &length))) {
+                        wchar_t name[MAX_PATH];
+                        swprintf_s(name, L"%s\\frame_%03u.bmp", out_dir, written);
+                        const size_t needed = static_cast<size_t>(stride >= 0 ? stride : -stride) * height;
+                        if (length >= needed && write_bmp(name, data, width, height, stride)) ++written;
+                        else write_failed = true;
+                        buffer->Unlock();
+                    }
+                    release(buffer);
+                }
+                next = step ? at + step : LLONG_MAX;  // every_ms 0: nothing after the first
+            }
+            release(sample);
+            if (FAILED(hr) || write_failed || end || next == LLONG_MAX) break;
+        }
+        if (FAILED(hr)) break;
+        result = write_failed && !written ? WA_FAILED : static_cast<int32_t>(written);
+        if (!written && !write_failed) result = WA_NO_VIDEO;
+    } while (false);
+
+    if (FAILED(hr)) {
+        g_last_hresult = hr;
+        if (hr == MF_E_INVALIDSTREAMNUMBER || hr == MF_E_NO_MORE_TYPES) result = WA_NO_VIDEO;
+    }
     release(wanted);
     release(reader);
     release(attributes);
