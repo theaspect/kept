@@ -554,9 +554,13 @@ td .snippet { font-size:12px; color:var(--text); max-width:260px; overflow-wrap:
    4.5:1 minimum read as faint (2026-12-14). */
 /* The header band: the main text colour, 13px, medium weight (12px grey read faint even at 9:1; asked three times,
    2026-12-14) */
-.msg-top .msg-head { font-size:13px; font-weight:500; }
-.msg-top .msg-head, .msg-top .msg-head a, .msg-top a.tg-link, .msg-top .msg-tools button { color:var(--head-text); }
+/* Semibold: Segoe UI has no 500, which drew regular strokes that blend into the band (measured on a screenshot:
+   'Forwarded from' never darker than 3.5:1, 2026-12-14). Everything in the band in the dark text colour. */
+.msg-top .msg-head, .msg-top .forward { font-size:13px; font-weight:600; }
+.msg-top .msg-head, .msg-top .msg-head a, .msg-top a.tg-link, .msg-top .msg-tools button,
+.msg-top .forward, .msg-top .forward a, .msg-top a.forward-link { color:var(--head-text); }
 .msg-top a.tg-link, .msg-top .msg-tools button { font-size:13px; }
+.msg-top .forward a:hover, .msg-top .msg-head a:hover { color:var(--accent); }
 .msg-top a.tg-link:hover, .msg-top .msg-head a:hover { color:var(--accent); }
 .msg-top.stuck, .block .msg-top.stuck, .album .msg-top.stuck { border-radius:0; }
 .msg-top { cursor:pointer; } .msg-top a { cursor:pointer; }
