@@ -170,6 +170,7 @@ While a sync runs, the status line, the status page, the rail's colours and the 
   The address bar follows the message you are reading, so reloading or sharing the link opens the same place.
 - **The header of each message** (date, `#number`, ↗ Telegram, edits, source) stays pinned under the chat title while
   the message scrolls by. Click the header band to go back to the message's top.
+- **Videos** pause by themselves once scrolled out of view (not in fullscreen).
 - **Card colours:** amber, a file is still waiting to download; red, a download failed (hover for which). The
   chat's status line under its title shows *⚠ N failed*: click it to list only those messages. A failed file is
   retried on every sync; a file Telegram no longer has in its message is *gone* (🚫, for good), not failed.
