@@ -112,6 +112,25 @@ straight to TDLib, never stored or logged), unlock, sync jobs (next section), ch
 - Every write keeps today's guards (X-Token, Host check), and a page that can start syncs or change settings needs
   a logged-in session as soon as the viewer listens beyond localhost (below).
 
+**Settings page design (2026-12-14, the user: "let's think to move configuration to a separate page"; Q45, Q46):**
+1. **One declaration per setting:** name, type, default, description, choices or range, and when it takes effect
+   (next sync, now, after restart), as field metadata on the settings dataclasses. The page's form, the
+   validation (page and file alike) and `settings.example.toml` are all generated from it: no second parser, no
+   comments drifting from the code.
+2. **`/settings`**, linked from the header: a card per section. Everyday: transcripts, OCR, links (mirrors and
+   translations as editable lists), duplicates, media. Advanced, folded: throttle (account safety), logging. Each
+   value shows its default and a "changed" mark. Helpers: a mirror rule tester (paste a link, see its mirror URL,
+   `links.mirrors_of`); transcript sources ordered by dragging; the GPU picked from the detected list.
+3. **Health beside the settings:** whisper-cli builds present (CPU, Vulkan), the GPU found (`speech.discrete_gpu`),
+   the model file, Windows' OCR languages (none today), the audio and OCR helpers: what is now only in the log.
+4. **When it applies:** said per setting; a running sync keeps the settings it started with (a notice says so).
+5. **Writes:** X-Token and Host check like block changes; validated before anything is written (an error shown,
+   the file untouched); the new file written whole and swapped in, the previous one kept for undo.
+6. **Secrets** stay in the vault: write-only fields later, with the web login.
+Open: Q45 where page edits live ((a) settings.toml regenerated from the declarations, hand comments lost,
+recommended; (b) an overrides file over a hand-edited settings.toml; (c) the archive database); Q46 all sections in
+the first version (recommended: all, advanced folded) or the everyday ones first.
+
 ## Import a Telegram Desktop chat export, JSON or HTML (2026-12-14)
 
 The user: "allow to import a chat history export in either format, HTML or JSON, which Telegram allows". Telegram
