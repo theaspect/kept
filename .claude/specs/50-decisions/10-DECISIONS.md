@@ -31,7 +31,8 @@ change).
 
 `/all` pages every archived message by (date, chat, message) through the same scroll sentinels. Consecutive messages
 of one chat render with that chat's own groups and cache (blocks, copies, replies: Q26, nothing joins across chats),
-under a label linking to the chat at that place. No handles, ✂ or block handles there; the page keeps every loaded
+with every card naming its chat in its header (a chip linking to the message there; a label only where the
+chat changed scrolled away: "I want some kind of note from what chat the message comes from"). No handles, ✂ or block handles there; the page keeps every loaded
 card (one chat's ids do not order across chats) and does not write the reading position into the address. First
 version without the tag sidebar and the rail. A lone forward of a post archived in another chat starts collapsed
 there (the original is on the timeline too), with *↪ original in …*; not inside a group or album (the user: "hide the

@@ -717,10 +717,9 @@ mark { background:var(--mark); color:inherit; }
 .capture.gone { font-size:12px; color:var(--danger); margin-top:6px; }
 .capture.none { font-size:12px; color:var(--muted); margin-top:6px; }
 .dead-post { white-space:nowrap; cursor:help; }
-.chat-run { position:relative; margin:14px 0 6px; font-size:13px; font-weight:600; }
-.chat-run a { display:inline-flex; align-items:center; gap:6px; color:var(--text); text-decoration:none;
-              background:var(--card); border:1px solid var(--line); border-radius:12px; padding:2px 10px 2px 4px; }
-.chat-run a:hover { border-color:var(--accent); }
+.msg-top a.in-chat { display:inline-flex; align-items:center; gap:5px; font-weight:600; text-decoration:none;
+                     background:var(--card); border-radius:10px; padding:0 8px 0 2px; }
+.msg-top a.in-chat:hover { color:var(--accent); }
 #messages.readonly .block-handle, #messages.readonly .block-break, #messages.readonly .part-cut { display:none; }
 .timeline-avatar { background:var(--accent); color:var(--on-accent); font-weight:600; }
 .transcript { font-size:14px; margin-top:6px; padding:4px 8px; border-left:3px solid var(--line); }
@@ -1821,7 +1820,8 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
                  in_group: bool = False, hidden: bool = False, separated: bool = False,
                  copy_of: int | None = None, reply_to: int | None = None, similar_to: int | None = None,
                  chat_id: int | None = None,
-                 copy_why: str = "", why_here: str = "", original: tuple[int, int] | None = None) -> str:
+                 copy_why: str = "", why_here: str = "", original: tuple[int, int] | None = None,
+                 in_chat: bool = False) -> str:
     """One message. With `history` (all its versions), the body becomes version tabs, the newest selected.
     `download` ('pending' or 'failed') tints the card. `collapsed`: one line until opened; `hidden`: hidden inside
     its group; `separated`: the user split it off a group (a flag with ways back)."""
@@ -1842,6 +1842,10 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         body = render.content(message, media_url, iv_href, variants, best)
     head = [f'<a href="/message/{row["chat_id"]}/{message_id}">{esc(render.when(message.get("date", 0)))}</a>',
             f'<span class="msg-no" title="message number in Telegram">#{message_id >> 20}</span>']
+    if in_chat:  # the timeline: which chat this message is in, a link to it there
+        where = a.chat_title(row["chat_id"]) or str(row["chat_id"])
+        head.insert(0, f'<a class="in-chat" href="/chat/{row["chat_id"]}?before={message_id + 1}#m{message_id}" '
+                       f'title="open it in {esc(where)}">{a.avatar(row["chat_id"], 16)}{esc(where)}</a>')
     if message_id not in deleted and (post := render.channel_post_link(row["chat_id"], message_id)):
         head.append(render.telegram_link(post))
     if message.get("edit_date"):
@@ -2093,7 +2097,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
                             in_group=kind is not None, hidden=kind is not None and mid in hidden_ids,
                             separated=mid in separated_ids, copy_of=copy_of.get(mid), reply_to=replies.get(mid),
                             similar_to=(similar or {}).get(mid), chat_id=chat_id, copy_why=copy_why.get(mid, ""),
-                            why_here=part_why.get(mid, ""), original=elsewhere.get(mid))
+                            why_here=part_why.get(mid, ""), original=elsewhere.get(mid), in_chat=timeline)
 
     def plain(seq: list[sqlite3.Row], day: str | None = None, pos: int | None = None, kind: str | None = None) -> str:
         out, album, album_id = [], [], 0
@@ -2856,8 +2860,8 @@ def _timeline_cursor(value: str | None) -> tuple[int, int, int] | None:
 
 def timeline(a: Archive, params: dict[str, str]) -> bytes:
     """Every archived message by date, across chats (Q38): each chat's own groups kept (blocks, copies, replies),
-    never across chats (Q26); read-only, joining and cutting stay on the chat's page. A label marks every change of
-    chat. Pages by (date, chat, message), loaded while scrolling."""
+    never across chats (Q26); read-only, joining and cutting stay on the chat's page. Every card names its chat.
+    Pages by (date, chat, message), loaded while scrolling."""
     limit = min(int(params["limit"]) if params.get("limit", "").isdigit() else PAGE_SIZE, 1000)
     date_sql, date_args, date_words = _date_filter(params)
     base = "FROM latest_versions l JOIN messages m USING (chat_id, message_id) WHERE 1 = 1" + date_sql
@@ -2886,10 +2890,6 @@ def timeline(a: Archive, params: dict[str, str]) -> bytes:
         dups, copies, similar, replies = chat_grouping(a, chat_id, state)
         groups = blocks.runs(blocks.same_second(a.db, chat_id, [r["message_id"] for r in run]), state,
                              exclude={m for g in dups for m in g})
-        title = a.chat_title(chat_id) or str(chat_id)
-        out.append(f'<div class="chat-run" data-chat="{chat_id}"><a href="/chat/{chat_id}?before='
-                   f'{run[-1]["message_id"] + 1}#m{run[0]["message_id"]}" title="open this chat here">'
-                   f'{a.avatar(chat_id, 18)}{esc(title)}</a></div>')
         out.append(cards(a, chat_id, run, state, groups, None, dups, copies, similar, replies, editable=False,
                          timeline=True))
         start = i

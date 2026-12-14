@@ -408,7 +408,7 @@ class ViewerTest(unittest.TestCase):
     def test_all_chats_timeline_reads_every_chat_by_date(self):
         body = self.get("/all")[2].decode()
         self.assertIn('Σ</span>Timeline</h1>', body)
-        self.assertIn('class="chat-run" data-chat="7"', body)                 # a label names the chat
+        self.assertIn('class="in-chat" href="/chat/7?before=', body)          # every card names its chat
         self.assertIn('id="messages" class="readonly" data-all="1"', body)
         self.assertNotIn('class="handle"', body)                               # read-only: no handles
         home = self.get("/")[2].decode()
