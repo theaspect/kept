@@ -215,6 +215,26 @@ chat, the text parser tolerant of the locale's date formats (the user's exports 
 the media store, several exports of one chat merged (a message is the same by date, sender and text). Through the
 import page. Open one of the user's exports locally before building.
 
+**Whole history from an iPhone backup (2026-12-14, the user has iTunes):** no third-party tool is needed: an
+unencrypted iTunes/Finder backup keeps an index, `Manifest.db` (SQLite: `Files(fileID, domain, relativePath, …)`),
+and each file under `<first two hex of fileID>/<fileID>`; WhatsApp's message database is, *unverified*, domain
+`AppDomainGroup-group.net.whatsapp.WhatsApp.shared`, path `ChatStorage.sqlite` (tables such as `ZWAMESSAGE`,
+`ZWACHATSESSION`, `ZWAMEDIAITEM`; dates in Apple's 2001 epoch), its media under `Message/Media/…`. All readable with
+`sqlite3`, so the import covers every chat and the whole history, not the export's recent messages.
+- Backups live in `%APPDATA%\Apple Computer\MobileSync\Backup\<device>` (iTunes from apple.com) or
+  `%USERPROFILE%\Apple\MobileSync\Backup\<device>` (iTunes from the Microsoft Store). Checked 2026-12-14: none on
+  this PC yet.
+- An **encrypted** backup needs AES to read (no AES in the stdlib: the `cryptography` package, a dependency): make it
+  unencrypted (iTunes → device → Summary → Backups → This computer, untick "Encrypt local iPhone backup"), import,
+  then encrypt again or delete it: an unencrypted backup leaves all the phone's data readable on disk.
+- **Size beforehand:** a computer backup is always the whole phone (no per-app choice). It leaves out what is already
+  in iCloud (iCloud Photos on: the photo library is not in it), apps, store purchases and synced media. On the phone,
+  Settings → General → iPhone Storage → WhatsApp shows "Documents & Data": about what WhatsApp adds. The backup goes
+  to C:, which needs the room.
+- **Whether WhatsApp is in it** can only be confirmed on a real backup: a read-only look at `Manifest.db` (counts
+  and table names, no messages printed) is the first step once the user has made one.
+- If the photo library would make the backup too big (iCloud Photos off), start from one exported chat instead.
+
 ## One import page: drop a folder or a zip (2026-12-14)
 
 Both imports above, and later ones, start the same way: drop a folder or a `.zip` onto the import page (or pick one;
