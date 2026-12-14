@@ -381,6 +381,12 @@ class ViewerTest(unittest.TestCase):
         tie = lambda preview, url: (0, 0)
         self.assertEqual(viewer.capture_parts(message, caps, lambda u: None, tie)[3], 1)          # tie: the newest
 
+    def test_live_refresh_asks_for_the_rail_only(self):
+        body = self.get("/chat/7?part=rail")[2].decode()
+        self.assertIn('id="rail"', body)
+        self.assertNotIn("<style>", body)                                       # not the whole page
+        self.assertNotIn('id="messages"', body)
+
     def test_all_chats_timeline_reads_every_chat_by_date(self):
         body = self.get("/all")[2].decode()
         self.assertIn('<h1 class="chat-title">🗂 Timeline</h1>', body)

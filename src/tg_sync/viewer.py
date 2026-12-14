@@ -861,6 +861,7 @@ document.addEventListener('keydown', e => {
 // Status (home and /status): while a sync runs, refresh the numbers every 2 s; reload the table on /status.
 const statusBar = document.querySelector('.status-bar');
 if (statusBar) {
+  let railFetched = 0;
   const refresh = async () => {
     try {
       const data = await (await fetch('/status.json')).json();
@@ -877,8 +878,13 @@ if (statusBar) {
         if (flag) flag.textContent = own.syncing ? '● syncing now' : (location.pathname === '/status' ? 'idle' : '');
       }
       const rail = document.getElementById('rail');
-      if (chatId && rail && own && own.syncing && !rail.matches(':hover')) {
-        const fresh = new DOMParser().parseFromString(await (await fetch(location.pathname + location.search)).text(),
+      // The rail's colours while a sync runs: only the rail (?part=rail), at most every 10 s; fetching the whole page
+      // every 2 s cost 100-870 ms of the viewer's time each (2026-12-14)
+      if (chatId && rail && own && own.syncing && !rail.matches(':hover') && Date.now() - railFetched > 10000) {
+        railFetched = Date.now();
+        const railUrl = new URL(location.href);
+        railUrl.searchParams.set('part', 'rail');
+        const fresh = new DOMParser().parseFromString(await (await fetch(railUrl.pathname + railUrl.search)).text(),
                                                       'text/html').getElementById('rail');
         if (fresh) {
           const old = [...rail.querySelectorAll('.rail-tick')], updated = [...fresh.querySelectorAll('.rail-tick')];
@@ -2815,6 +2821,11 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     date_sql, date_args, date_words = _date_filter(params)
     active = tags.parse(params.get("tags"))[:1]  # one tag at a time (2026-12-14: several made the list jump)
     tag_filter, tag_args = tags.filter_sql(active, chat_id)
+    if params.get("part") == "rail":  # the live refresh while a sync runs: the rail only, not the whole page
+        keep = {"from": params.get("from"), "to": params.get("to"),
+                "limit": limit if limit != PAGE_SIZE else None, "tags": ",".join(active) or None}
+        return date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, "m.message_id")[0],
+                         tag_args).encode("utf-8")  # a fragment: the script picks #rail out of it
     base = ("FROM latest_versions l JOIN messages m USING (chat_id, message_id) WHERE l.chat_id = ?" + date_sql +
             tag_filter)
     select = "SELECT l.chat_id, l.message_id, l.version_no, l.raw " + base
