@@ -188,6 +188,12 @@ class Archive:
         initials = "".join(w[0] for w in title.split()[:2] if w).upper() or "?"
         return f'<span class="avatar" style="{style};background:{colour}">{esc(initials)}</span>'
 
+    @staticmethod
+    def timeline_avatar(size: int = 40) -> str:
+        """The Timeline's picture: Σ, the sum of every chat, on the accent colour."""
+        return (f'<span class="avatar timeline-avatar" style="width:{size}px;height:{size}px;'
+                f'font-size:{size * 0.55:.0f}px">Σ</span>')
+
     def user_name(self, user_id: int | None) -> str | None:
         row = self.db.execute("SELECT first_name, last_name, username FROM users WHERE user_id = ?",
                               (user_id,)).fetchone()
@@ -710,7 +716,7 @@ mark { background:var(--mark); color:inherit; }
               background:var(--card); border:1px solid var(--line); border-radius:12px; padding:2px 10px 2px 4px; }
 .chat-run a:hover { border-color:var(--accent); }
 #messages.readonly .block-handle, #messages.readonly .block-break, #messages.readonly .part-cut { display:none; }
-.timeline-link { display:inline-block; margin:6px 0 0; font-weight:600; }
+.timeline-avatar { background:var(--accent); color:var(--on-accent); font-weight:600; }
 .transcript { font-size:14px; margin-top:6px; padding:4px 8px; border-left:3px solid var(--line); }
 .transcript.pending { color:var(--muted); }
 .story-ref { color:var(--muted); font-size:13px; }
@@ -2480,10 +2486,19 @@ def home(a: Archive) -> bytes:
                      f'</span><span class="meta"><span>{esc(" · ".join(parts))}</span><span class="span">{esc(span)}</span></span>'
                      f'<span class="chat-badge" data-chat="{r["chat_id"]}">{badge_html(r["chat_id"], chat_badge(a, states.get(r["chat_id"])))}'
                      f'</span></span></a>')
+    if len(rows) > 1:  # the Timeline: every chat in one, as the first row (a chat of chats)
+        total = sum(r["n"] for r in rows)
+        media = [sum(c[k] or 0 for c in media_counts.values()) for k in ("images", "videos", "files")]
+        parts = [_counted(total, "message")] + [_counted(n, word) for n, word in zip(media, ("image", "video", "file"))
+                                                 if n]
+        span = f'{render.when(min(r["first"] for r in rows))[:10]} – {render.when(max(r["last"] for r in rows))[:10]}'
+        items.insert(0, f'<a href="/all" class="timeline-row" title="every archived message by date, from every chat">'
+                        f'{a.timeline_avatar()}<span class="chat-info"><span class="chat-name">Timeline</span>'
+                        f'<span class="meta"><span>{esc(" · ".join(parts))} · {len(rows)} chats</span>'
+                        f'<span class="span">{esc(span)}</span></span>'
+                        f'<span class="chat-badge muted">every chat in one, by date</span></span></a>')
     known = a.db.execute("SELECT count(*) FROM chats").fetchone()[0]
-    timeline = ('<a class="timeline-link" href="/all" title="every archived message by date, from every chat">'
-                '🗂 Timeline: every chat by date →</a>') if rows else ""
-    body = (f'{status_bar(a)}{timeline}<h1>Archived chats <a class="all-chats-link" href="/chats">All your chats ({known:,}) →'
+    body = (f'{status_bar(a)}<h1>Archived chats <a class="all-chats-link" href="/chats">All your chats ({known:,}) →'
             f'</a></h1><div class="chats">{"".join(items) or "<p class=muted>Nothing archived yet.</p>"}</div>')
     return page("Archive", body)
 
@@ -2861,7 +2876,7 @@ def timeline(a: Archive, params: dict[str, str]) -> bytes:
     total = a.db.execute("SELECT count(*) " + base, date_args).fetchone()[0]
     chats = a.db.execute("SELECT count(DISTINCT chat_id) FROM messages").fetchone()[0]
     body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a>'
-            f'<h1 class="chat-title">🗂 Timeline</h1><div class="muted">{total:,} messages from {chats} chats by '
+            f'<h1 class="chat-title">{a.timeline_avatar(36)}Timeline</h1><div class="muted">{total:,} messages from {chats} chats by '
             f'date{" · " + esc(date_words) if date_words else ""}; each chat keeps its own groups; join and cut in '
             f'the chat itself</div></div>{messages}')
     return page("Timeline", body)

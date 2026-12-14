@@ -402,12 +402,12 @@ class ViewerTest(unittest.TestCase):
 
     def test_all_chats_timeline_reads_every_chat_by_date(self):
         body = self.get("/all")[2].decode()
-        self.assertIn('<h1 class="chat-title">🗂 Timeline</h1>', body)
+        self.assertIn('Σ</span>Timeline</h1>', body)
         self.assertIn('class="chat-run" data-chat="7"', body)                 # a label names the chat
         self.assertIn('id="messages" class="readonly" data-all="1"', body)
         self.assertNotIn('class="handle"', body)                               # read-only: no handles
         home = self.get("/")[2].decode()
-        self.assertIn('href="/all"', home)
+        self.assertNotIn('href="/all"', home)       # one archived chat here: no timeline row (it would repeat it)
         self.assertIsNone(viewer._timeline_cursor("1_2"))
         self.assertEqual(viewer._timeline_cursor("1767225600_-1001_5"), (1767225600, -1001, 5))
 
@@ -426,6 +426,7 @@ class ViewerTest(unittest.TestCase):
             for m in posts:
                 versions.record(db, m, "history")
             db.commit()
+            self.assertIn('href="/all" class="timeline-row"', self.get("/")[2].decode())  # several chats: a row
             body = self.get("/all")[2].decode()
             self.assertIn(f'class="msg collapsed" id="m{42 << 20}"', body)        # the copy: collapsed
             self.assertIn("↪ original in", body)
