@@ -20,6 +20,28 @@ that builds `tdjson.dll` (pinned TDLib and vcpkg, as `scripts/build-tdlib.cmd`) 
 and attaches the DLLs to a release with their SHA-256. To settle then: the runner image and the actions used (each a
 dependency: trust analysis, pinned by commit), signing the DLLs, and whether a release bundles Python code too.
 
+**One binary for the server and the CLI (analysed 2026-12-14, not started).** The code already has one entry point
+(`python -m tg_sync <command>`, `view` is the server), so this is packaging, not a split:
+- **What goes in:** our stdlib-only Python, the Python runtime, and the native files from `build/bin`: `tdjson.dll`,
+  `hello_key.dll`, `libcrypto-3-x64.dll`, `libssl-3-x64.dll`, `libz.dll`.
+- **Code changes, small:** `config.ROOT` is the repository (`Path(__file__).parents[2]`), so `BIN_DIR`, `logs/`,
+  `output/`, `tdlib-data/` and the settings file would point inside the package. A frozen build needs the DLLs
+  from the bundle (`sys._MEIPASS` or next to the exe) and the data in a user folder (`%LOCALAPPDATA%\tg-sync`, or
+  next to the exe for a portable copy) or a `--data` option. The viewer's CSS and JS are inline already.
+- **Ways, each a dependency except the first (trust analysis first):**
+  - Python's official *embeddable* zip plus our code as a zipapp and a small launcher: no third-party tool, but a
+    folder, not one file.
+  - **PyInstaller `--onefile`:** one exe of about 15 MB plus the DLLs (TDLib about 30 MB). It unpacks to a temp
+    folder on every start (a second or two), and antivirus tools sometimes flag such exes.
+  - **Nuitka:** compiles to C with the MSVC already installed; starts faster, harder to flag, slower builds.
+- **Platform:** a binary is per OS and CPU, and Python does not cross-compile. Windows x64 is what exists now
+  (MSVC, vcpkg). Linux x64 (Docker, a server) needs `libtdjson.so` built on Linux, and Windows Hello and the
+  Credential Manager don't exist there: it waits for the passkey and vault file (D037). macOS (arm64) is the same
+  with a Mac build and Keychain. For Docker the image is the package (a Python base image plus `libtdjson.so`):
+  no single binary needed there.
+- **Effort:** about a day for the Windows exe (paths, a build script, a test that the frozen exe starts and logs
+  in); each further platform is mainly the TDLib build in CI (the action above).
+
 ## Detailed statistics (2026-12-14)
 
 Views, forwards, replies and reactions are snapshotted at each sync (`message_states`) and shown in the viewer, the
@@ -205,6 +227,13 @@ Refuse by default; DPAPI-only (`CryptProtectData`) behind an explicit opt-in fla
 
 `parallel_downloads` exists (default 1, the user's choice) but only 1 is implemented. More needs asynchronous
 `downloadFile` (`synchronous = false`) followed through `updateFile`, with the speed cap shared across files.
+
+The user (2026-12-14): "parallelize file checking? If you get a batch, local processing could be async." Measured:
+local processing (SHA-256, copy into `output/media/`, the header probe) takes about 12 ms per file (25 random archived
+files, 164 MB: hashing 900 MB/s, copying 1,470 MB/s), while one file takes 4-5 s to download. The bottleneck is
+`download_bytes_per_second = 1 MiB` (the run showed 0.1 files/s, 11 GB in), and tdlib.log holds 12,306
+`FILE_DOWNLOAD_LIMIT` lines: Telegram limits too. So async local processing would save under 1%. The levers are
+the cap (raise it in settings), then parallel downloads; both trade speed against account safety.
 
 ## External video downloads and a yt-dlp preview tab
 
