@@ -1054,6 +1054,14 @@ const keepHeight = () => {
 };
 keepHeight();
 window.addEventListener('resize', keepHeight);
+// The chat head grows and shrinks on its own (the live progress lines of a running sync come and go): measure again
+// whenever it does, or the cards' sticky headers stop short of it and a strip of the card shows between them.
+if (window.ResizeObserver) {
+  const watcher = new ResizeObserver(keepHeight);
+  watcher.observe(topBar);
+  const head = document.querySelector('.chat-head');
+  if (head) watcher.observe(head);
+}
 
 const list = document.getElementById('messages');
 if (list) {
