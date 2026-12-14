@@ -11,7 +11,9 @@ card (one chat's ids do not order across chats) and does not write the reading p
 version without the tag sidebar and the rail. A lone forward of a post archived in another chat starts collapsed
 there (the original is on the timeline too), with *↪ original in …*; not inside a group or album (the user: "hide the
 message if it was clearly forwarded from another chat in the super journal; render it collapsed so you can still expand;
-don't do this if there's a group").
+don't do this if there's a group"). Then: "but if the group is equal or a subgroup of the original, you can hide
+it": a group made only of such forwards whose originals are one post, one album, one sent-together batch or one
+block in their chat collapses too; one assembled from separate posts stays open.
 *Why:* Q38 "(a) agree": "a virtual chat that merges all messages historically; I don't think you need to join cross
 chat". Rejected: plain messages without groups (copies and replies would come apart again); editing from the
 timeline (a drop target in another chat would need cross-chat blocks).

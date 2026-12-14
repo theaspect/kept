@@ -1923,7 +1923,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
           groups: list[list[int]] | None = None, spans: list[coverage.Span] | None = None,
           dups: list[list[int]] | None = None, copies: list[list[int]] | None = None,
           similar: dict[int, int] | None = None, replies: dict[int, int] | None = None,
-          editable: bool = True, elsewhere: dict[int, tuple[int, int]] | None = None) -> str:
+          editable: bool = True, timeline: bool = False) -> str:
     """Messages in order: consecutive album members grouped; manual blocks at their anchors, with placeholders at
     their members' own places; automatic groups (`groups`) joined."""
     state = state or blocks.empty()
@@ -1970,6 +1970,20 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
     for key, error in a.failures(chat_id, ids).items():  # failed or gone files: why, where the media would be
         urls.setdefault(key, error)
     histories, states, downloads = a.histories(chat_id, ids), a.states(chat_id, ids), a.downloads(chat_id, ids)
+    # The timeline: forwards of posts archived in another chat (the originals are on the timeline too), and the groups
+    # made only of such forwards whose originals are one group there as well (the same, or a part of it)
+    elsewhere = archived_originals(a, list(by_id.values())) if timeline else {}
+    hidden_parts: set[int] = set()
+    if elsewhere:
+        albums: dict[int, list[int]] = {}
+        for m, r in by_id.items():
+            if album := int(render.raw_json(r["raw"]).get("media_album_id") or 0):
+                albums.setdefault(album, []).append(m)
+        candidates = ({tuple(b["members"]) for b in members.values()} | {tuple(g) for g in group_by_id.values()}
+                      | {tuple(g) for g in albums.values() if len(g) > 1})
+        for group in candidates:
+            if all(m in elsewhere for m in group) and originals_together(a, [elsewhere[m] for m in group]):
+                hidden_parts.update(group)
 
     def card(row: sqlite3.Row, day: str | None, pos: int | None, kind: str | None = None) -> str:
         mid = row["message_id"]
@@ -1979,14 +1993,14 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
         alone = kind is None and not int(message.get("media_album_id") or 0)
         default = ((kind == "dup" and mid != pos) or mid in copy_of
                    or nothing_left(message, caps.get(mid) or [])
-                   or (alone and mid in (elsewhere or {})))
+                   or (alone and mid in elsewhere) or mid in hidden_parts)
         collapsed = choices.get(str(mid), default)
         return message_card(a, row, urls, deleted, caps.get(mid), histories.get(mid), states.get(mid),
                             downloads.get(mid), handle=editable, day=day, pos=pos, collapsed=collapsed,
                             in_group=kind is not None, hidden=kind is not None and mid in hidden_ids,
                             separated=mid in separated_ids, copy_of=copy_of.get(mid), reply_to=replies.get(mid),
                             similar_to=(similar or {}).get(mid), chat_id=chat_id, copy_why=copy_why.get(mid, ""),
-                            why_here=part_why.get(mid, ""), original=(elsewhere or {}).get(mid))
+                            why_here=part_why.get(mid, ""), original=elsewhere.get(mid))
 
     def plain(seq: list[sqlite3.Row], day: str | None = None, pos: int | None = None, kind: str | None = None) -> str:
         out, album, album_id = [], [], 0
@@ -2706,6 +2720,27 @@ def archived_originals(a: Archive, rows: list[sqlite3.Row]) -> dict[int, tuple[i
     return {m: origin for m, origin in wanted.items() if origin in found}
 
 
+def originals_together(a: Archive, originals: list[tuple[int, int]]) -> bool:
+    """Whether these originals are one post, or parts of one group in their chat: an album, a sent-together batch, or
+    one block there. Posts the forwarding chat put together from separate ones are not."""
+    chats, ids = {c for c, _ in originals}, sorted({m for _, m in originals})
+    if len(chats) != 1:
+        return False
+    if len(ids) == 1:
+        return True
+    chat_id = chats.pop()
+    marks = ",".join("?" * len(ids))
+    albums = {int(render.raw_json(r[0]).get("media_album_id") or 0) for r in a.db.execute(
+        f"SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id IN ({marks})", (chat_id, *ids))}
+    if len(albums) == 1 and 0 not in albums:
+        return True
+    state = blocks.load(a.db, chat_id)
+    wanted = set(ids)
+    if any(wanted <= set(g) for g in blocks.runs(blocks.same_second(a.db, chat_id, ids), state)):
+        return True
+    return any(wanted <= set(b["members"]) for b in state["blocks"])
+
+
 def _timeline_cursor(value: str | None) -> tuple[int, int, int] | None:
     """'date_chat_message' -> the three numbers of a place in the timeline, else None."""
     parts = (value or "").split("_")
@@ -2751,7 +2786,7 @@ def timeline(a: Archive, params: dict[str, str]) -> bytes:
                    f'{run[-1]["message_id"] + 1}#m{run[0]["message_id"]}" title="open this chat here">'
                    f'{a.avatar(chat_id, 18)}{esc(title)}</a></div>')
         out.append(cards(a, chat_id, run, state, groups, None, dups, copies, similar, replies, editable=False,
-                         elsewhere=archived_originals(a, run)))
+                         timeline=True))
         start = i
     top = (f'<div id="older-sentinel" class="sentinel" data-href="{esc(older)}">'
            f'{"scroll up for older messages" if older else "beginning of the archive"}</div>')

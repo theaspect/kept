@@ -412,6 +412,25 @@ class ViewerTest(unittest.TestCase):
             self.assertIn("↪ original in", body)
             self.assertNotIn(f'class="msg collapsed" id="m{43 << 20}"', body)     # its original is not archived
             self.assertNotIn(f'class="msg collapsed" id="m{41 << 20}"', body)     # the original stays open
+            # an album forwarded whole, its originals one album there: every part collapsed
+            album = [made(-1009990001, (50 + i) << 20, f"original part {i}", album="777") for i in range(2)]
+            copies = [made(-1009990002, (60 + i) << 20, f"forwarded part {i}", origin=(-1009990001, (50 + i) << 20),
+                           album="888") for i in range(2)]
+            # two separate posts forwarded as one album here: their originals are not one group, it stays open
+            loose = [made(-1009990001, (70 + i) << 20, f"separate post {i}") for i in range(2)]
+            mixed = [made(-1009990002, (80 + i) << 20, f"put together {i}", origin=(-1009990001, (70 + i) << 20),
+                          album="999") for i in range(2)]
+            for m in [*album, *copies, *loose, *mixed]:
+                m["date"] = 1767300000 + (m["id"] >> 20) * 100  # parts of each album in one second, posts apart
+                if m["media_album_id"] != "0":
+                    m["date"] = 1767300000 + int(m["media_album_id"])
+                versions.record(db, m, "history")
+            db.commit()
+            posts += [*album, *copies, *loose, *mixed]
+            body = self.get("/all")[2].decode()
+            for i in range(2):
+                self.assertIn(f'class="msg collapsed" id="m{(60 + i) << 20}"', body)
+                self.assertNotIn(f'class="msg collapsed" id="m{(80 + i) << 20}"', body)
         finally:
             db.execute("DELETE FROM message_search WHERE chat_id IN (-1009990001, -1009990002)")
             db.execute("DELETE FROM message_states WHERE chat_id IN (-1009990001, -1009990002)")
