@@ -453,8 +453,9 @@ The other way: local transcription (Whisper, Models above), no request to X, als
   call the thread question already makes.
 - **Upstream (2026-12-14):** the user asked to fork FxEmbed to theaspect/FxEmbed and implement it there, the issue
   to come with a PR: `?captions=1` on `/2/status`, `/2/thread`, `/2/conversation` adds `captions` (language,
-  label, auto_generated, vtt url, segments) to each video. Written in c:/Work/FxEmbed (uncommitted, tests
-  not run locally: `npm install` needs the user's yes). Once merged and deployed, the sync needs only the
+  label, auto_generated, vtt url, segments) to each video. Branch `video-captions` (bd0b27ed) on
+  theaspect/FxEmbed; issue FxEmbed#2857, pull request FxEmbed#2858 (opened 2026-12-14; tests not run
+  locally, at the user's word: CI upstream). Once merged and deployed, the sync needs only the
   thread call with `captions=1`: no request to X's servers from this machine.
 
 ## Text in pictures, OCR (Q41, 2026-12-14; the Windows engine done: D044)
