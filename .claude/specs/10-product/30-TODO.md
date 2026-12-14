@@ -196,7 +196,8 @@ Plan:
   A long entry could show as a band over its hours later (a Timeline view question, not now).
 - **Re-importing** a newer export adds new entries and a version for an edited one; nothing is dropped.
 - **Through the import page** (drop the CSV or ZIP, a summary before writing, undoable).
-- Before building: open one of the user's exports locally (nothing leaves the PC) to fix the columns and ids.
+- The user has a **JSON export** and will add it later (2026-12-14): build from that format first, opened
+  locally (nothing leaves the PC) to fix the fields and ids; the CSV report can follow.
 
 ## One import page: drop a folder or a zip (2026-12-14)
 
