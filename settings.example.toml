@@ -36,6 +36,14 @@ web_min_delay_seconds = 3.0
 # the original link (it may have gained a video since the message was sent).
 # Defining [[links.mirrors]] here replaces the built-in list, so keep FixupX if you want it.
 
+# Also ask Telegram about links whose preview it does not show (in a photo or video caption, or turned off by the
+# sender), once each: what the link is gets archived. A link Telegram has nothing for is never asked again.
+hidden_previews = true
+# Telegram Premium: ask Telegram to transcribe voice and round-video messages, once each.
+transcripts = true
+# Load the stories shared into a chat (they expire: a gone one is marked and not asked again).
+stories = true
+
 [[links.mirrors]]
 name = "FixupX"
 # x.com and the other front-ends and previewers of a post (not fxtwitter/fixupx: that is FixupX already)
@@ -50,6 +58,13 @@ refresh_original = true
 # name = "FixupX direct"
 # match = 'https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/(?P<user>[A-Za-z0-9_]{1,30})/status/(?P<id>\d+)'
 # mirror = "https://d.fixupx.com/{user}/status/{id}"
+
+# Translations: FxEmbed (FixupX, FxTwitter) translates a post when a two-letter language code ends its URL; each one
+# here is one more preview tab, named by `label`, for x.com posts and fxtwitter/fixupx links. An empty list
+# (translations = []) turns them off. Defining any replaces the built-in Russian one.
+[[links.translations]]
+language = "ru"
+label = "🇷🇺 Russian"
 
 # More services of the same kind, off until uncommented (check they still exist before relying on them):
 # [[links.mirrors]]

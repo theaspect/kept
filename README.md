@@ -20,7 +20,12 @@ Your Telegram session is locked under **Windows Hello**: each run asks for your 
   defined in settings (FixupX for x.com by default). A link to a Telegram post (`t.me/<channel>/<id>`) loads the
   post itself, with its media. Links are asked about without share trackers (`?s=…&t=…`, `?igsh=…`, `utm_…`);
   Telegram's own preview is asked for the link as shared too, since its old cached preview may be all that is left
-  of a deleted post. Links Telegram has nothing for are marked unavailable. A post FixupX has nothing for is
+  of a deleted post. Links Telegram has nothing for are marked unavailable. x.com posts also get a 🇷🇺 Russian
+  tab, translated by FxEmbed (settings `[[links.translations]]`). Links in photo and video captions, and links
+  whose preview the sender turned off, are asked about once too (`hidden_previews`).
+- **Stories** shared into a chat are loaded with their picture or video; one Telegram no longer has is marked
+  🚫 *story gone*. **Voice and round-video messages** get Telegram's transcript (Telegram Premium), shown under the
+  player and searchable. Both are asked once per message (`stories`, `transcripts` in `[links]`). A post FixupX has nothing for is
   deleted (or its account went private): it is marked, and never asked about again.
 - **Views, forwards, replies, reactions and pins**, as snapshots at each sync; for forwards, the original's numbers.
 - **Names** of the people and channels messages are forwarded from (without contacts' phone numbers).

@@ -95,7 +95,17 @@ def plain_text(message: dict[str, Any]) -> str:
     description = preview.get("description") or {}
     if description.get("text"):
         parts.append(description["text"])
+    if spoken := transcript_of(message):
+        parts.append(spoken)
     return "\n".join(parts)
+
+
+def transcript_of(message: dict[str, Any]) -> str:
+    """Telegram's transcript of a voice or round-video message, if it has one."""
+    content = message.get("content") or {}
+    holder = content.get("voice_note") or content.get("video_note") or {}
+    result = holder.get("speech_recognition_result") or {}
+    return result.get("text", "") if result.get("@type") == "speechRecognitionResultText" else ""
 
 
 def _sender(message: dict[str, Any]) -> str:

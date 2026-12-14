@@ -381,6 +381,22 @@ class ViewerTest(unittest.TestCase):
         tie = lambda preview, url: (0, 0)
         self.assertEqual(viewer.capture_parts(message, caps, lambda u: None, tie)[3], 1)          # tie: the newest
 
+    def test_translation_tab_has_its_label_and_never_opens_first_on_a_tie(self):
+        from tg_sync import render
+        own = {"url": "https://x.com/a/status/1", "title": "own"}
+        caps = [{"id": 1, "kind": "translation", "status": "ok", "url": "https://fixupx.com/a/status/1/ru",
+                 "source_url": "https://x.com/a/status/1", "detail": "🇷🇺 Russian",
+                 "captured_at": "2026-12-14T00:00:00", "raw": '{"title": "перевод"}'}]
+        message = {"content": {"@type": "messageText", "link_preview": own}}
+        _, variants, _, best = viewer.capture_parts(message, caps, lambda u: None, lambda p, u: (0, 0))
+        self.assertEqual([v[0] for v in variants], ["🇷🇺 Russian"])
+        self.assertEqual(best, 0)                                           # the original stays open
+        note = {"@type": "voiceNote", "speech_recognition_result": {"@type": "speechRecognitionResultText",
+                                                                    "text": "made-up words"}}
+        body = render.content({"content": {"@type": "messageVoiceNote", "voice_note": note}}, lambda u: None)
+        self.assertIn('class="transcript"', body)
+        self.assertIn("made-up words", body)
+
     def test_sync_noise_recalculates_at_most_every_half_minute(self):
         from unittest import mock
         calls = []

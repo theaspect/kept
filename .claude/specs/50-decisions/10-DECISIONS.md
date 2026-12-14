@@ -2,6 +2,23 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D040 Translation tabs, stories, transcripts, hidden previews: each asked once (2026-12-14)
+
+- FxEmbed translations: for each `[[links.translations]]` (default `ru`, label "🇷🇺 Russian"), the post's FxEmbed
+  URL with `/<language>` is asked as kind `translation`: one more preview tab, never opened first on a tie, and its
+  absence never marks a post deleted.
+- Stories: `getStory` once per shared story (kind `story`, media `story.*`); "Story not found" is "unavailable":
+  🚫 *story gone*, not asked again.
+- Transcripts: `recognizeSpeech` once per voice or round-video message without one, the message re-read for up to
+  30 s and archived as a version ("transcript"); refused (no Premium) is not retried; searchable.
+- Hidden previews (Q39): links in captions and turned-off previews are asked once; the answer shows under a media
+  message, as "Built later" on a text one. All four are switches in `[links]`.
+*Why:* the user: "add translation to Russian as a separate tab with the flag, configurable"; "I have Premium, get
+transcripts if available"; "load stories, and mark as gone"; Q39 "if it's one-off you can go, I don't want to
+re-request the same broken on each call; a toggle to skip". Rejected: translations as mirrors (a missing
+translation would have marked the post deleted); waiting for the transcript update stream (a re-read is simpler
+and survives a missed update).
+
 ## D039 A reply joins the message it answers (2026-12-14)
 
 A reply or quote to a message of the same chat is grouped with it, like copies (D028): the group stands at the

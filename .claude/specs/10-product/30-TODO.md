@@ -323,7 +323,11 @@ The user: "you should allow proxy configuration". Two separate routes:
 - **Settings:** `[proxy.telegram]` and `[proxy.http]` (type, host, port, user); a password goes to the vault. On the
   settings page with a *Test* button. Localhost model servers bypass the proxy.
 
-## Translate posts (FxEmbed, 2026-12-14)
+## Translate posts (FxEmbed, 2026-12-14, done: D040)
+
+Confirmed in FxEmbed's docs (docs.fxembed.com/guide/url-modifiers/translate): a two-letter ISO 639-1 code as the
+last path segment, on fxtwitter.com and fixupx.com (not vxtwitter, fixvx or x.com). Whether Telegram's preview of
+it carries the translated text is to be seen on the first sync.
 
 The user: "does fxtwitter allow translation?" FxEmbed's docs (docs.fxembed.com, read 2026-12-14) say a post is
 translated by "appending a language code to the URL"; the exact form is *unverified* (from memory:
@@ -355,7 +359,7 @@ useful preview from Telegram. Two ways, the first preferred:
    link to a third party; bots also rate-limit, change and vanish, and replies must be matched to their links. Only
    with the user's explicit yes, opt-in per run, throttled hard, in a chat kept apart from the archive.
 
-## Telegram's own transcripts of voice messages (2026-12-14)
+## Telegram's own transcripts of voice messages (2026-12-14, done: D040)
 
 The user: "can you save Telegram audio transcripts?" Yes, for voice notes and round videos (td_api.tl v1.8.71):
 - `voiceNote` and `videoNote` carry `speech_recognition_result`: `speechRecognitionResultPending partial_text`,
@@ -372,7 +376,7 @@ The user: "can you save Telegram audio transcripts?" Yes, for voice notes and ro
 - The archive has no voice notes yet (1 audio file, 8 stories as of 2026-12-14). The 🎤 *voice message* tag and
   `has:voice` are in.
 
-## Stories shared into a chat (2026-12-14)
+## Stories shared into a chat (2026-12-14, done: D040)
 
 The user asked what "[Story]" means (#3065): a story someone shared into the chat, `messageStory
 story_poster_chat_id story_id via_mention`. The message holds only the reference, so the viewer shows a placeholder.

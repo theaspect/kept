@@ -352,11 +352,11 @@ CSS = """
    header bands, the page); lines and ticks are graphics and need 3:1 (2026-12-14). */
 :root { --bg:#eef1f5; --card:#fff; --text:#1c1f23; --muted:#59606a; --accent:#255cbc; --line:#dde2e8;
         --danger:#a33e3b; --warn:#80590c; --ok:#246c44; --on-accent:#fff; --band-tint:#6b7480;
-        --mark:#ffe58a; --bubble:#ffffff; --head-text:#353a41; }
+        --mark:#ffe58a; --bubble:#ffffff; --head-text:#1c1f23; }
 @media (prefers-color-scheme: dark) {
   :root { --bg:#0f1318; --card:#182029; --text:#e6e9ee; --muted:#afb6c0; --accent:#8cb6ff; --line:#2a3440;
           --danger:#eba4a2; --warn:#d0b172; --ok:#8ec0a4; --on-accent:#0f1318; --band-tint:#8b95a3;
-          --mark:#6b5a12; --bubble:#1d2732; --head-text:#dde1e7; } }
+          --mark:#6b5a12; --bubble:#1d2732; --head-text:#eef1f5; } }
 * { box-sizing: border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 "Segoe UI", system-ui, sans-serif; }
 header { position:sticky; top:0; z-index:5; background:var(--card); border-bottom:1px solid var(--line);
@@ -552,7 +552,11 @@ td .snippet { font-size:12px; color:var(--text); max-width:260px; overflow-wrap:
 .msg-top > :last-child { margin-bottom:0; }
 /* Header text at 7:1 or more on the grey, amber and red bands (light 8.4-9.9, dark 7.2-9.6): small text at the
    4.5:1 minimum read as faint (2026-12-14). */
+/* The header band: the main text colour, 13px, medium weight (12px grey read faint even at 9:1; asked three times,
+   2026-12-14) */
+.msg-top .msg-head { font-size:13px; font-weight:500; }
 .msg-top .msg-head, .msg-top .msg-head a, .msg-top a.tg-link, .msg-top .msg-tools button { color:var(--head-text); }
+.msg-top a.tg-link, .msg-top .msg-tools button { font-size:13px; }
 .msg-top a.tg-link:hover, .msg-top .msg-head a:hover { color:var(--accent); }
 .msg-top.stuck, .block .msg-top.stuck, .album .msg-top.stuck { border-radius:0; }
 .msg-top { cursor:pointer; } .msg-top a { cursor:pointer; }
@@ -697,6 +701,10 @@ mark { background:var(--mark); color:inherit; }
 .capture.gone { font-size:12px; color:var(--danger); margin-top:6px; }
 .capture.none { font-size:12px; color:var(--muted); margin-top:6px; }
 .dead-post { white-space:nowrap; cursor:help; }
+.transcript { font-size:14px; margin-top:6px; padding:4px 8px; border-left:3px solid var(--line); }
+.transcript.pending { color:var(--muted); }
+.story-ref { color:var(--muted); font-size:13px; }
+.caption-preview { margin-top:6px; }
 .missing.gone { color:var(--muted); font-style:normal; font-size:13px; }
 a.lp-iv { display:inline-block; margin-top:4px; font-size:13px; }
 article.iv { background:var(--card); border-radius:12px; padding:8px 20px 20px; margin-top:12px; line-height:1.6; }
@@ -1539,6 +1547,7 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
     previewed = {links.clean_url(c["url"]) for c in caps if c["kind"] == "link_preview" and c["status"] == "ok"}
     noted: set[str] = set()
     seen = {_preview_key(own)} if own else set()
+    translated: set[int] = set()  # indexes of translation tabs: never opened first on a tie
     iv_by_url = {c["url"]: f"/iv/{c['id']}" for c in caps if c["kind"] == "instant_view" and c["status"] == "ok"}
     posts = {c["url"] for c in caps if c["kind"] == "message_link"}  # loaded as posts: no "no preview" note
     variants: list[render.Variant] = []
@@ -1558,8 +1567,28 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
         elif c["kind"] == "mirror_preview" and gone:
             notes.append(f'<div class="capture none">No mirror preview: Telegram has none for {esc(c["url"])} '
                          f'(checked on {day})</div>')
+        elif c["kind"] == "translation" and ok:
+            preview = render.raw_json(c["raw"])
+            card = render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))
+            translated.add(len(scores))
+            variants.append((c["detail"] or "translation", card, f"translated by FxEmbed: {c['url']} · captured "
+                                                                  f"{c['captured_at'][:10]}"))
+            scores.append(score(preview, media_url) if score else (0, 0))
+        elif c["kind"] == "translation":
+            continue  # none: the tabs without it say enough
+        elif c["kind"] == "story" and ok:
+            notes.append(story_card(render.raw_json(c["raw"]), media_url, c["captured_at"]))
+        elif c["kind"] == "story" and gone:
+            notes.append(f'<div class="capture none">🚫 The story is gone: Telegram no longer has it (checked on '
+                         f'{day})</div>')
+        elif c["kind"] == "link_preview" and not text_message and ok:  # a caption's link: Telegram shows none
+            preview = render.raw_json(c["raw"])
+            notes.append(f'<div class="caption-preview" title="Telegram shows no preview for a link in a caption; '
+                         f'this one was asked for on {day}">'
+                         f'{render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))}'
+                         f'</div>')
         elif c["kind"] == "link_preview" and not text_message:
-            continue  # captured before captions were excluded: not meaningful for a media message
+            continue
         elif c["kind"] == "link_preview" and ok:
             preview = render.raw_json(c["raw"])
             own_files = {f.unique_id for f in files.files_in(own)}
@@ -1587,7 +1616,8 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
                           f'{day})</div>')
         elif c["kind"] == "instant_view" and gone and own.get("url") == c["url"]:
             notes.append(f'<div class="capture gone">⚠ Instant View unavailable when checked on {day}</div>')
-    best = max(range(len(scores)), key=lambda i: (scores[i], i)) if scores else 0  # ties: the later capture
+    best = (max(range(len(scores)), key=lambda i: (scores[i], i not in translated, i))  # ties: the later capture,
+            if scores else 0)                                                            # never a translation
     return iv_by_url.get(own.get("url", "")), variants, "".join(notes), best
 
 
@@ -1644,6 +1674,21 @@ def nothing_left(message: dict[str, Any], caps: list[sqlite3.Row]) -> bool:
     return not text.strip()
 
 
+def story_card(story: dict[str, Any], media_url, captured_at: str) -> str:
+    """A story shared into the chat, as loaded: who posted it, when, its picture or video and caption."""
+    content = story.get("content") or {}
+    if content.get("@type") == "storyContentPhoto":
+        shaped = {"@type": "messagePhoto", "photo": content.get("photo"), "caption": story.get("caption")}
+    elif content.get("@type") == "storyContentVideo":
+        shaped = {"@type": "messageVideo", "video": content.get("video"), "caption": story.get("caption")}
+    else:
+        shaped = {"@type": "messageText", "text": story.get("caption") or {"text": "(a story of a kind not shown)"}}
+    where = story.get("tgsync_chat_title") or "a chat"
+    head = f'📖 Story of {esc(where)} · {esc(render.when(story.get("date", 0)))}'
+    return (f'<div class="linked-post story" title="the story, loaded on {esc(captured_at[:10])}">'
+            f'<div class="linked-head">{head}</div>{render.content({"content": shaped}, media_url)}</div>')
+
+
 def linked_post(info: dict[str, Any], url: str, media_url, captured_at: str) -> str:
     """The Telegram post a message links to, inside the card: where it is from, when, and its content."""
     post = info.get("message") or {}
@@ -1698,6 +1743,9 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         head.append(f'<span>edited {esc(render.when(message["edit_date"]))}</span>')
     if dead := dead_posts(caps or []):
         head.append(dead_mark(dead))
+    if any(c["kind"] == "story" and c["status"] == "unavailable" for c in caps or []):
+        head.append('<span class="dead-post" title="the story shared here expired or was deleted: Telegram no longer '
+                    'has it, and it is not asked about again">🚫 story gone</span>')
     if row["version_no"] > 1:
         head.append(f'<a class="badge" href="/message/{row["chat_id"]}/{message_id}">{row["version_no"]} versions</a>')
     if reply_to is not None:  # a reply within this chat: it stands with the message it answers

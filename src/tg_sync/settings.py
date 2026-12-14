@@ -63,8 +63,24 @@ DEFAULT_MIRRORS = (
 
 
 @dataclass(frozen=True)
+class Translation:
+    """FxEmbed translates a post when a two-letter language code ends its URL (fixupx.com/…/status/1/ru)."""
+    language: str                 # ISO 639-1, e.g. "ru"
+    label: str                    # the tab's name in the viewer, e.g. "🇷🇺 Russian"
+
+
+DEFAULT_TRANSLATIONS = (Translation("ru", "🇷🇺 Russian"),)
+
+
+@dataclass(frozen=True)
 class LinkSettings:
     mirrors: tuple[MirrorRule, ...] = DEFAULT_MIRRORS
+    translations: tuple[Translation, ...] = DEFAULT_TRANSLATIONS
+    # Also ask Telegram about links whose preview Telegram does not show (in a photo or video caption, or turned off
+    # by the sender): once per link, an answer of none is not asked again (Q39)
+    hidden_previews: bool = True
+    transcripts: bool = True      # ask Telegram (Premium) to transcribe voice and round-video messages, once each
+    stories: bool = True          # load the stories shared into a chat (getStory), once each
 
 
 @dataclass(frozen=True)
@@ -106,9 +122,15 @@ def load() -> Settings:
             max_file_mb=max(0, int(logs.get("max_file_mb", log_defaults.max_file_mb))),
             keep_files=max(0, int(logs.get("keep_files", log_defaults.keep_files))),
         ),
-        links=LinkSettings(mirrors=tuple(
-            MirrorRule(str(r["name"]), str(r["match"]), str(r["mirror"]), bool(r.get("refresh_original", False)))
-            for r in data["links"]["mirrors"]) if "mirrors" in data.get("links", {}) else DEFAULT_MIRRORS),
+        links=LinkSettings(
+            mirrors=tuple(
+                MirrorRule(str(r["name"]), str(r["match"]), str(r["mirror"]), bool(r.get("refresh_original", False)))
+                for r in data["links"]["mirrors"]) if "mirrors" in data.get("links", {}) else DEFAULT_MIRRORS,
+            translations=tuple(Translation(str(t["language"]).lower(), str(t.get("label") or t["language"]))
+                               for t in data["links"]["translations"])
+            if "translations" in data.get("links", {}) else DEFAULT_TRANSLATIONS,
+            **{name: bool(data.get("links", {}).get(name, getattr(LinkSettings(), name)))
+               for name in ("hidden_previews", "transcripts", "stories")}),
         throttle=ThrottleSettings(**{
             name: type(getattr(throttle_defaults, name))(throttle.get(name, getattr(throttle_defaults, name)))
             for name in ThrottleSettings.__dataclass_fields__}),

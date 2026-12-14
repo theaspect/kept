@@ -28,7 +28,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from . import files, tags
 from .render import bare_url_entities
-from .settings import DEFAULT_MIRRORS, MirrorRule
+from .settings import DEFAULT_MIRRORS, LinkSettings, MirrorRule
 from .tdjson import TdClient, TdError
 from .throttle import Throttle
 
@@ -216,9 +216,16 @@ def _message_link(td, throttle, db, message, url: str) -> dict[str, int]:
     return {f"message_link_{status}": 1, "files_found": queued}
 
 
+def fx_urls(url: str, rules: tuple[MirrorRule, ...]) -> list[str]:
+    """The post on FxEmbed's hosts: its mirrors there, or the link itself when it is one already."""
+    found = [mirror for _, mirror in mirrors_of(url, rules) if on_previewer(mirror)]
+    return found + ([url.rstrip("/")] if on_previewer(url) and "/status/" in url else [])
+
+
 def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throttle: Throttle,
-            rules: tuple[MirrorRule, ...] = DEFAULT_MIRRORS) -> dict[str, int]:
+            rules: tuple[MirrorRule, ...] = DEFAULT_MIRRORS, options: LinkSettings | None = None) -> dict[str, int]:
     """Capture what Telegram can tell about the message's links. Returns counters for progress. Caller commits."""
+    options = options or LinkSettings(mirrors=rules)
     counts: dict[str, int] = {}
 
     def add(more: dict[str, int]) -> None:
@@ -227,9 +234,11 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throt
 
     content = message.get("content") or {}
     preview = content.get("link_preview")
-    # Only text messages can show a link preview (captions of media never do), and not when the sender turned it off.
+    # Only text messages can show a link preview (captions of media never do), and not when the sender turned it off;
+    # with hidden_previews the others are asked too (once), to archive what the link is (Q39)
     can_have_preview = (content.get("@type") == "messageText" and
                         not (content.get("link_preview_options") or {}).get("is_disabled"))
+    ask_preview = can_have_preview or options.hidden_previews
     if preview and preview.get("instant_view_version") and preview.get("url"):
         add(_instant_view(td, throttle, db, message, preview["url"], preview["url"], "instant_view"))
 
@@ -243,7 +252,7 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throt
         # Telegram's preview: of the clean link, and of the link as shared, which may still get Telegram's older
         # cached preview (all that is left of a deleted post)
         both = list(dict.fromkeys((url, written)))
-        if not preview and can_have_preview:  # a link without a preview: ask Telegram to build one
+        if not preview and ask_preview:  # a link without a preview: ask Telegram to build one
             for asked in both:
                 more, built = _preview(td, throttle, db, message, asked, "link_preview", url)
                 add(more)
@@ -261,4 +270,9 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throt
                 for asked in both:
                     more, _ = _preview(td, throttle, db, message, asked, "link_preview", url, note="refreshed")
                     add(more)
+        for post in fx_urls(url, rules):  # FxEmbed translates: one tab per language (kind translation)
+            for language in options.translations:
+                more, _ = _preview(td, throttle, db, message, f"{post}/{language.language}", "translation", url,
+                                   note=language.label)
+                add(more)
     return counts

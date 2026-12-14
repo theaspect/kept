@@ -286,6 +286,17 @@ def tabs(items: list[tuple[str, str]], active: int = 0, cls: str = "", titles: l
 Variant = tuple[str, str, str]  # (tab label, html, tooltip)
 
 
+def _transcript(holder: dict[str, Any] | None) -> str:
+    """Telegram's transcript under a voice or round-video message: the text, or that it is on its way."""
+    result = (holder or {}).get("speech_recognition_result") or {}
+    kind = result.get("@type")
+    if kind == "speechRecognitionResultText":
+        return f'<div class="transcript" title="Telegram\'s transcript">📝 {esc(result.get("text", ""))}</div>'
+    if kind == "speechRecognitionResultPending" and result.get("partial_text"):
+        return f'<div class="transcript pending">📝 {esc(result["partial_text"])}…</div>'
+    return ""
+
+
 def content(message: dict[str, Any], media_url: MediaUrl, iv_href: str | None = None,
             variants: list[Variant] | None = None, best: int = 0) -> str:
     """The body of a message."""
@@ -319,12 +330,15 @@ def content(message: dict[str, Any], media_url: MediaUrl, iv_href: str | None = 
                       height=animation.get("height"))
     elif kind == "messageVideoNote":
         body = _video(media_url(_unique_id((c.get("video_note") or {}).get("video"))), cls="media round")
+        body += _transcript(c.get("video_note"))
     elif kind in ("messageAudio", "messageVoiceNote"):
         holder = c.get("audio") or c.get("voice_note") or {}
         url = media_url(_unique_id(holder.get("audio") or holder.get("voice")))
         title = holder.get("title") or holder.get("file_name") or ("voice message" if kind == "messageVoiceNote" else "audio")
         body = (f'<div class="file-name">{esc(title)}</div><audio controls preload="none" src="{esc(url)}"></audio>'
-                if url else f'<div class="missing">{esc(title)} not downloaded</div>')
+                if url else f'<div class="missing">{esc(title)} not downloaded</div>') + _transcript(c.get("voice_note"))
+    elif kind == "messageStory":
+        body = '<div class="story-ref">📖 A story shared into the chat</div>'
     elif kind == "messageDocument":
         document = c.get("document") or {}
         name = document.get("file_name") or "document"

@@ -73,9 +73,10 @@ class LinksTest(unittest.TestCase):
         config.OUTPUT_DIR = self.saved_output
         self.tmp.cleanup()
 
-    def capture(self, message):
+    def capture(self, message, **options):
+        from tg_sync.settings import LinkSettings
         versions.record(self.db, message, "history")
-        return links.capture(self.td, self.db, message, self.throttle)
+        return links.capture(self.td, self.db, message, self.throttle, options=LinkSettings(**options))
 
     def captures(self):
         return [(r[0], r[1], r[2]) for r in self.db.execute("SELECT kind, url, status FROM link_captures ORDER BY id")]
@@ -120,7 +121,8 @@ class LinksTest(unittest.TestCase):
         self.td.pages[mirror] = {"@type": "webPageInstantView", "blocks": []}
         self.capture(text_message(3, tweet, {"url": tweet, "title": "X post"}))
         self.assertEqual(self.captures(), [("mirror_preview", mirror, "ok"), ("instant_view", mirror, "ok"),
-                                           ("link_preview", tweet, "unavailable")])  # refreshed original (FixupX rule)
+                                           ("link_preview", tweet, "unavailable"),  # refreshed original (FixupX rule)
+                                           ("translation", mirror + "/ru", "unavailable")])
         self.assertIn("mirror_preview.type.video.video", self.roles())
         raw = json.loads(self.db.execute("SELECT raw FROM link_captures WHERE kind = 'mirror_preview'").fetchone()[0])
         self.assertEqual(raw["url"], mirror)
@@ -150,15 +152,34 @@ class LinksTest(unittest.TestCase):
         self.assertEqual(self.captures(), [("link_preview", url, "unavailable")])
         self.assertEqual(self.td.calls, [("getLinkPreview", url)])
 
-    def test_media_captions_and_disabled_previews_are_not_asked(self):
-        video = text_message(9, "https://t.me/examplebot")
+    def test_previews_telegram_does_not_show_are_asked_once_behind_a_toggle(self):
+        video = text_message(9, "https://example.com/clip")
         video["content"] = {"@type": "messageVideo", "caption": video["content"]["text"]}
-        self.capture(video)
         disabled = text_message(10, "https://example.com/quiet")
         disabled["content"]["link_preview_options"] = {"@type": "linkPreviewOptions", "is_disabled": True}
+        self.capture(video, hidden_previews=False)
+        self.capture(disabled, hidden_previews=False)
+        self.assertEqual(self.td.calls, [])                       # off: not asked
+        self.td.previews["https://example.com/clip"] = {"@type": "linkPreview", "url": "https://example.com/clip"}
+        self.capture(video)
         self.capture(disabled)
-        self.assertEqual(self.td.calls, [])
-        self.assertEqual(self.captures(), [])
+        self.assertEqual(self.captures(), [("link_preview", "https://example.com/clip", "ok"),
+                                           ("link_preview", "https://example.com/quiet", "unavailable")])
+        self.td.calls.clear()
+        self.capture(video)
+        self.capture(disabled)
+        self.assertEqual(self.td.calls, [])                       # once: neither the answer nor the none is asked again
+
+    def test_fxembed_translation_is_one_more_capture(self):
+        tweet = "https://fxtwitter.com/someone/status/1111"
+        self.td.previews[tweet + "/ru"] = {"@type": "linkPreview", "url": tweet + "/ru", "title": "перевод"}
+        self.capture(text_message(16, tweet, {"url": tweet, "title": "own"}))
+        self.assertIn(("translation", tweet + "/ru", "ok"), self.captures())
+        label = self.db.execute("SELECT detail FROM link_captures WHERE kind = 'translation'").fetchone()[0]
+        self.assertEqual(label, "🇷🇺 Russian")
+        self.td.calls.clear()
+        self.capture(text_message(17, tweet, {"url": tweet, "title": "own"}), translations=())
+        self.assertEqual(self.td.calls, [])                       # none configured (and the rest settled)
 
     def test_link_to_a_telegram_post_loads_the_post(self):
         self.assertTrue(links.is_message_link("https://t.me/example_channel/434"))
@@ -192,7 +213,8 @@ class LinksTest(unittest.TestCase):
         self.capture(text_message(15, tweet))                # nothing anywhere: FixupX has nothing, so it is deleted
         self.assertIn(("mirror_preview", "https://fixupx.com/someone/status/1111", "unavailable"), self.captures())
         asked = [c[1] for c in self.td.calls if c[0] == "getLinkPreview"]
-        self.assertEqual(asked, ["https://x.com/someone/status/1111", tweet, "https://fixupx.com/someone/status/1111"])
+        self.assertEqual(asked, ["https://x.com/someone/status/1111", tweet, "https://fixupx.com/someone/status/1111",
+                                 "https://fixupx.com/someone/status/1111/ru"])
         self.td.calls.clear()
         self.db.execute("UPDATE link_captures SET status = 'error' WHERE kind = 'link_preview'")
         self.capture(text_message(15, tweet))                # even the errors are not retried: it is gone

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import coverage, files, links, media, origins, people, picture, versions
+from . import coverage, extras, files, links, media, origins, people, picture, versions
 from .progress import Progress
 from .settings import Settings
 from .tdjson import TdClient, TdError
@@ -130,7 +130,8 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
         db.commit()
         if with_links:  # Instant View, missing previews, x.com mirrors: their files join this run's downloads
             for message in recorded:
-                counts = links.capture(td, db, message, throttle, settings.links.mirrors)
+                counts = links.capture(td, db, message, throttle, settings.links.mirrors, settings.links)
+                counts.update(extras.capture(td, db, message, throttle, settings.links))  # stories, transcripts
                 db.commit()  # message by message: never hold the archive's write lock across Telegram requests
                 links_progress.update(1, **counts)
         named = people.refresh(td, db, recorded, throttle,  # names and avatars for senders and forward origins
@@ -502,7 +503,8 @@ def capture_links(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str
     progress = Progress(f"{label} links", total=None, unit="messages checked")
     for (raw,) in rows.fetchall():
         message = json.loads(raw)
-        counts = links.capture(td, db, message, throttle, settings.links.mirrors)
+        counts = links.capture(td, db, message, throttle, settings.links.mirrors, settings.links)
+        counts.update(extras.capture(td, db, message, throttle, settings.links))
         db.commit()  # message by message: never hold the archive's write lock across Telegram requests
         progress.update(1, **counts)
     progress.finish()
