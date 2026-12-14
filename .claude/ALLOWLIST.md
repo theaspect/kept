@@ -22,7 +22,8 @@ developer machine during the build).
 | [Whisper model](#whisper-model) (`ggml-large-v3-turbo-q5_0.bin`) | as pinned by SHA-256 | tool | approved 2026-12-14 (Q43) | MIT |
 | [llama.cpp](#llamacpp) (`llama.dll`, `llama-embedding`, `llama-server`) | pick: tag `b12870` | tool | proposed 2026-12-15 (D053) | MIT |
 | [Embedding model](#embedding-model) (`Qwen3-Embedding-0.6B-Q8_0.gguf`) | as pinned by SHA-256 | tool | proposed 2026-12-15 (D053) | Apache-2.0 |
-| [sqlite-vec](#sqlite-vec) (loadable extension, built from the amalgamation) | `[0.1.9, 0.2)`, pick: `v0.1.9` | build | proposed 2026-12-15 (D053) | Apache-2.0 / MIT |
+| [vec1](#vec1) (SQLite's own vector extension, `ext/vec1/vec1.c`) | as released with SQLite, pick: SQLite 3.54.1's (vec1 0.8) | build | proposed 2026-12-15 (D053, Q55) | public domain |
+| [sqlite-vec](#sqlite-vec) (loadable extension, built from the amalgamation) | `[0.1.9, 0.2)`, pick: `v0.1.9` | build | alternative, not proposed (vec1 chosen, Q55) | Apache-2.0 / MIT |
 | [Vulkan build pieces](#vulkan-build-pieces) (vcpkg ports: vulkan-headers, vulkan-loader, shaderc, glslang, spirv-tools, spirv-headers) | as the vcpkg commit pins them (1.4.363.0 set, shaderc 2026.2) | tool | approved 2026-12-14 (Q44) | Apache-2.0 / BSD / MIT |
 
 **Licenses read from the license file at the picked version (2026-12-14):** TDLib `LICENSE_1_0.txt` (Boost 1.0),
@@ -222,9 +223,33 @@ release), 639,150,592 bytes, SHA-256 `06507c7b42688469c4e7298b0a1e16deff06caf291
 1024-dimension vectors, multilingual (Russian and English mixed), up to 32k tokens per input. Data, not code; loaded
 only by the pinned llama.cpp, checked against its SHA-256 before use.
 
+## vec1
+
+Vector store (D053, Q55): SQLite's own vector extension, the `vec1` virtual table, a loadable extension built from one
+C file, inline in the archive by default.
+
+**Trust analysis (2026-12-15):** the SQLite developers (https://sqlite.org/vec1.html, manual
+https://sqlite.org/vec1doc.html); the source is in SQLite's own tree, `ext/vec1/vec1.c` (begun 2026-02-04), under
+SQLite's blessing (public domain). Not announced in SQLite's release notes, but shipped in the release source trees:
+3.54.1 (2026-10-16) and 3.55.0 (2026-12-07) both carry `VEC1_VERSION "0.8"`. SQLite: since 2000, the most widely
+deployed database, three core developers, tested far beyond most C code; vec1 itself is young ("more and better
+testing" is on its roadmap).
+- **Pick: vec1.c of SQLite 3.54.1** (tag `version-3.54.1`, 378 KB, 2 months old). 3.55.0's is 8 days old today (it
+  passes the two-week rule on 2026-12-21). Built with the installed MSVC (`cl /O2 /DNDEBUG /arch:AVX2 vec1.c -link
+  -dll`), with `sqlite3.h` and `sqlite3ext.h` of the same release.
+- **Runs on this Python's SQLite (3.49.1):** the newest API it calls is `sqlite3_vtab_in` (3.38).
+- **OSV:** none (no package; SQLite's own entries concern the library, not this extension).
+- Pulls in: nothing (it uses the host SQLite through the extension API).
+- **What it offers:** exact search (no index or a flat one; the manual suggests it below about 5,000 vectors) or
+  approximate search (IVFADC with optional OPQ/PQ quantization, trained with `vec1_train()` and rebuilt as the data
+  grows); L2 or cosine distance; metadata columns (chat id, date) filtered inside the search; float32 vectors only,
+  in machine byte order; partition keys only on its roadmap. Query: `SELECT rowid FROM t(:v, '{K: 50}')`.
+- **Why over sqlite-vec:** the SQLite team's own code under SQLite's licence, active (last change 2026-12-11), with an
+  approximate index for a larger archive; sqlite-vec has one developer and no change since 2026-05.
+
 ## sqlite-vec
 
-Vector store (D053): the `vec0` virtual table, a loadable SQLite extension, inline in the archive by default.
+The alternative to vec1 (not proposed since Q55): the `vec0` virtual table, a loadable SQLite extension.
 
 **Trust analysis (2026-12-15):** Alex Garcia (asg017), https://github.com/asg017/sqlite-vec; also published to PyPI
 and npm as `sqlite-vec` (not used: we build the C source). Since 2024-04-20, 8,300 stars, 376 forks; **one main

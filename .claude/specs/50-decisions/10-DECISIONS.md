@@ -2,7 +2,7 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
-## D053 Semantic search: local embeddings, sqlite-vec, merged with full-text search (2026-12-15)
+## D053 Semantic search: local embeddings, SQLite's vec1, merged with full-text search (2026-12-15)
 
 **What gets a vector (Q51, "everything possible"):** each message, each block (its messages as one text), and each
 text attached to a file or a link: the text read from a picture, a transcript, a link's preview, an Instant View or
@@ -20,7 +20,9 @@ query (a query then takes milliseconds) and unloaded after 10 idle minutes; `cli
 query (about a second each, nothing kept loaded); `server`: `llama-server` started by us on 127.0.0.1 with a random
 port and API key, stopped with us. Indexing runs in large batches on the GPU in every mode, the CPU when no Vulkan
 device is free.
-**Store (Q50):** sqlite-vec's `vec0` tables, inline in `archive.sqlite` by default, or in a separate
+**Store (Q50, Q55):** SQLite's own vector extension `vec1` (in SQLite's source tree, public domain; first planned
+as sqlite-vec, replaced on the user's pointer to https://sqlite.org/vec1.html), its tables inline in `archive.sqlite`
+by default, or in a separate
 `output/vectors.sqlite` attached to it (a setting). No pure-Python fallback: this Python's SQLite loads extensions
 (checked: 3.49.1, `enable_load_extension`); without the extension, search by meaning is off with a clear message,
 and search by words still works.

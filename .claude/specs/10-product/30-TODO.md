@@ -400,10 +400,11 @@ native loadable extension (`enable_load_extension`): a new dependency, so a trus
 
 **Decided (D053, Q49-Q53, 2026-12-15):** vectors for messages, blocks and every text of a file or link (passages of
 about 400 words), all pointing back to a message; a local model first (Qwen3-Embedding-0.6B through a pinned
-llama.cpp; modes `load` in the viewer by default, `cli`, `server`), OpenRouter later; sqlite-vec inline in the archive
+llama.cpp; modes `load` in the viewer by default, `cli`, `server`), OpenRouter later; vec1 inline in the archive
 by default or in a separate attached file, no Python fallback; one search box fusing FTS5 and vector ranks, each hit
 labelled; "Similar messages"; indexing as the last step of a sync and as `tg-sync embed`. Dependencies proposed in
-ALLOWLIST.md (llama.cpp `b12870`, the model by SHA-256, sqlite-vec `v0.1.9`), awaiting the user's yes.
+ALLOWLIST.md (llama.cpp `b12870`, the model by SHA-256, SQLite's own vec1 0.8 from the 3.54.1 source instead of
+sqlite-vec, Q55), awaiting the user's yes.
 
 ### Models: describe images, read their text, transcribe videos (researched 2026-12-14)
 

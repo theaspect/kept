@@ -80,7 +80,7 @@ sent, often outlives the page. The viewer marks such links "link deleted (checke
 
 "Later we will summarize and search using vector" (2026-12-14). Prepared now: each **block** gets one clean text
 document (its messages, preview, Instant View and page text), the unit to summarize and embed. Search by meaning is
-decided (D053): local embeddings first, vectors in sqlite-vec, merged with full-text search.
+decided (D053): local embeddings first, vectors in SQLite's vec1, merged with full-text search.
 
 ## Choosing chats (2026-12-14)
 
