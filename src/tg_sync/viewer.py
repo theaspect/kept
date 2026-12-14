@@ -568,6 +568,12 @@ a.tg-link { font-size:12px; color:var(--muted); text-decoration:none; } a.tg-lin
 .mtag-input { font-size:12px; padding:1px 6px; border:1px solid var(--accent); border-radius:10px; width:12em;
               background:var(--bg); color:var(--text); }
 #messages.readonly .mtag-add, #messages.readonly .mtag-remove { display:none; }
+/* the chat's switch for AI assistants (D059): quiet when off, the accent when shared */
+.share-switch { margin-left:auto; font-size:12px; font-weight:400; border:1px solid var(--line); border-radius:12px;
+                background:var(--card); color:var(--muted); padding:2px 10px; cursor:pointer; white-space:nowrap; }
+.share-switch:hover { border-color:var(--accent); color:var(--text); }
+.share-switch.on { border-color:var(--accent); color:var(--text);
+                   background:color-mix(in srgb, var(--card), var(--accent) 14%); }
 .status-bar { display:block; font-size:13px; color:var(--muted); background:var(--card); border-radius:10px;
               padding:8px 14px; margin-bottom:12px; text-decoration:none; }
 .status-bar .syncing { color:var(--ok); font-weight:600; }
@@ -1739,6 +1745,24 @@ if (list) {
     });
   }, true);
 })();
+
+// The chat's switch for AI assistants (D059): one click shares the chat with the MCP server, or stops.
+document.addEventListener('click', async e => {
+  const button = e.target.closest && e.target.closest('.share-switch');
+  if (!button) return;
+  const token = (document.querySelector('meta[name="tg-token"]') || {}).content || '';
+  const shared = button.dataset.on !== '1';
+  try {
+    const response = await fetch('/api/chat-share', {method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-Token': token},
+      body: JSON.stringify({chat_id: +button.dataset.chat, shared})});
+    const data = await response.json();
+    if (!response.ok) { button.title = '\u26a0 ' + (data.error || response.status); return; }
+  } catch (err) { button.title = '\u26a0 the viewer did not answer'; return; }
+  button.dataset.on = shared ? '1' : '0';
+  button.classList.toggle('on', shared);
+  button.textContent = '🤖 ' + (shared ? 'shared with AI' : 'not shared with AI');
+});
 """
 
 
@@ -2092,6 +2116,21 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
                 f'{esc(collapsed_summary(message))}</div><div class="msg-body">{rest}</div>')
     return (f'<div class="{classes}" id="m{message_id}" data-day="{day}"{tip}{at}>{grip}<div class="msg-top">{top}</div>'
             f'{rest}</div>')
+
+
+def share_switch(a: Archive, chat_id: int) -> str:
+    """The chat's switch for AI assistants (D059): shared or not with the MCP server."""
+    try:
+        row = a.db.execute("SELECT value FROM chat_settings WHERE chat_id = ? AND name = 'mcp'", (chat_id,)).fetchone()
+    except sqlite3.Error:  # an archive from before migration 28
+        return ""
+    on = bool(row and row[0] == "1")
+    tip = ("shared with AI assistants (MCP): an assistant can search and read this chat, and what it reads goes to "
+           "its provider; click to stop sharing" if on else
+           "not shared with AI assistants (MCP); click to let an assistant search and read this chat (the server "
+           "itself is turned on in Settings)")
+    return (f'<button type="button" class="share-switch{" on" if on else ""}" data-chat="{chat_id}" '
+            f'data-on="{int(on)}" title="{esc(tip)}">🤖 {"shared with AI" if on else "not shared with AI"}</button>')
 
 
 def tag_chips(chat_id: int, message_id: int, keys: list[str]) -> str:
@@ -3312,7 +3351,7 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     summary = f"{total} messages{' · ' + esc(date_words) if date_words else ''}"
     # No filter form: the date rail navigates; ?from=, ?to= and ?limit= still work in the URL.
     body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a><h1 class="chat-title">{a.avatar(chat_id, 36)}{a.kind_icon(chat_id)}{esc(title)}'
-            f'</h1>'
+            f'{share_switch(a, chat_id)}</h1>'
             f'{chat_status(a, chat_id)}{coverage_line(a, chat_id)}{active_filter(a, chat_id, active, keep)}</div>'
             f'{tag_sidebar(a, chat_id, active, keep)}'
             f'{date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, "m.message_id")[0], tag_args)}'
@@ -3520,6 +3559,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_setting()
         if urlsplit(self.path).path == "/api/tags":
             return self._post_tag()
+        if urlsplit(self.path).path == "/api/chat-share":
+            return self._post_share()
         if urlsplit(self.path).path != "/api/blocks":
             return self.send_json(b'{"error": "not found"}', 404)
         length = int(self.headers.get("Content-Length") or 0)
@@ -3550,6 +3591,34 @@ class Handler(BaseHTTPRequestHandler):
             db.close()
         log.info("viewer: %s -> %s", _describe_change(request), result.get("message"))
         self.send_json(json.dumps(result).encode("utf-8"))
+
+    def _post_share(self) -> None:
+        """Share a chat with AI assistants, or stop (D059)."""
+        from . import mcp
+        length = int(self.headers.get("Content-Length") or 0)
+        if not 0 < length <= 1 << 12:
+            return self.send_json(b'{"error": "bad request"}', 400)
+        try:
+            request = json.loads(self.rfile.read(length))
+            chat_id, shared = int(request["chat_id"]), bool(request["shared"])
+        except (ValueError, KeyError, TypeError):
+            return self.send_json(b'{"error": "not a share change"}', 400)
+        db = archive.connect()
+        db.execute(f"PRAGMA busy_timeout = {self.write_wait_ms}")
+        try:
+            if db.execute("SELECT 1 FROM chats WHERE chat_id = ?", (chat_id,)).fetchone() is None:
+                return self.send_json(b'{"error": "no such chat in the archive"}', 400)
+            mcp.set_shared(db, chat_id, shared)
+            db.commit()
+        except sqlite3.OperationalError as e:
+            db.rollback()
+            if "locked" not in str(e) and "busy" not in str(e):
+                raise
+            return self.send_json(b'{"error": "the archive is busy (a sync is writing): try again in a moment"}', 503)
+        finally:
+            db.close()
+        log.info("viewer: chat %s %s AI assistants", chat_id, "shared with" if shared else "no longer shared with")
+        self.send_json(json.dumps({"chat_id": chat_id, "shared": shared}).encode("utf-8"))
 
     def _post_tag(self) -> None:
         """Add or remove one of the user's own tags on a message (D056); answers with the tag and its count in the chat."""

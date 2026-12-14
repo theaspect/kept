@@ -2,6 +2,26 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D059 An MCP server for AI assistants: off until wanted, shared chat by chat (2026-12-15)
+
+`python -m tg_sync mcp` (mcp.py) speaks MCP over stdio (newline-delimited JSON-RPC 2.0; protocol versions
+2025-06-18, 2025-03-26, 2024-11-05), standard library only; started by the assistant (Claude Code: `claude mcp
+add`; Claude Desktop: `claude_desktop_config.json`; both lines are on the settings page, "This PC"). It reads the
+archive only: no TDLib, no fingerprint.
+**What it hands out goes to the assistant's provider** (Q57: "yes, if the user wants to"): `mcp.enabled` is off by
+default (every tool call refused), and only the chats the user shares are visible (Q59): each chat's header has a
+switch, kept in the overlay (`overlay_chat_settings`, migration 28; view `chat_settings`, name `mcp`). Pictures only
+with `mcp.pictures` (off; text, including text read in pictures, otherwise); changes with `mcp.changes` (on: the
+user's own tags, joining and splitting blocks, undo; the overlay only, never Telegram's data) (Q60). At most
+`mcp.max_results` messages per answer. Every call is logged with what went out ("4 message(s) from chat(s) …").
+**Tools:** list_chats, search (the viewer's smart search: words and filters, newest first without words), get_message
+(text, preview, text in pictures and videos, transcripts, tags, earlier versions, files), context (neighbours and the
+block), timeline (paged), list_tags, get_picture, tag_message, join_messages, detach_messages, undo_block_change. Each
+message carries its viewer link for citing. Search by meaning joins `search` once the vectors exist (D053).
+*Why:* the user: "let's think about MCP server"; Q57-Q60. Rejected: the official MCP Python SDK (a dependency; stdio
+JSON-RPC is small); an HTTP transport (a port, when both clients start a stdio server); every chat visible once the
+server is on (the provider would see private chats the user never meant to share).
+
 ## D058 Proxies: TDLib's own for Telegram, urllib's for other sites, secrets in the vault (2026-12-15)
 
 **Telegram:** the settings page's *Proxy* section (`proxy.telegram`: none, SOCKS5, HTTP CONNECT or MTProto; host,

@@ -422,6 +422,22 @@ MIGRATIONS: list[str] = [
         WHERE added = 1 AND id = (SELECT max(id) FROM overlay_message_tags
                                   WHERE chat_id = o.chat_id AND message_id = o.message_id AND tag = o.tag);
     """,
+    # 28: overlay (D059): settings of one chat, append-only (the newest row per chat and name is in force); first one:
+    #     'mcp' = '1' shares the chat with AI assistants through the MCP server
+    """
+    CREATE TABLE overlay_chat_settings (
+        id          INTEGER PRIMARY KEY,
+        chat_id     INTEGER NOT NULL,
+        name        TEXT NOT NULL,
+        value       TEXT NOT NULL,
+        at          TEXT NOT NULL,          -- UTC
+        how         TEXT NOT NULL           -- e.g. "viewer"
+    );
+    CREATE INDEX overlay_chat_settings_by_chat ON overlay_chat_settings (chat_id, name, id);
+    CREATE VIEW chat_settings AS
+        SELECT chat_id, name, value FROM overlay_chat_settings o
+        WHERE id = (SELECT max(id) FROM overlay_chat_settings WHERE chat_id = o.chat_id AND name = o.name);
+    """,
 ]
 
 

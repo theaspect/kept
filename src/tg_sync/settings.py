@@ -78,6 +78,15 @@ DEFAULT_TRANSLATIONS = (Translation("ru", "🇷🇺 Russian"),)
 
 
 @dataclass(frozen=True)
+class McpSettings:
+    """The MCP server for AI assistants (mcp.py, D059): what it hands to the assistant's model, so to its provider."""
+    enabled: bool = False             # off: every tool call is refused
+    pictures: bool = False            # stored pictures may be sent (get_picture); text only otherwise
+    changes: bool = True              # the user's own tags, joining and splitting blocks (the overlay only)
+    max_results: int = 50             # messages per answer at most
+
+
+@dataclass(frozen=True)
 class ProxySettings:
     """Proxies (proxy.py, D058). A password or an MTProto secret lives in the vault, never here."""
     telegram: str = "none"            # none (direct) | socks5 | http (CONNECT) | mtproto
@@ -145,6 +154,7 @@ class Settings:
     ocr: OcrSettings = field(default_factory=OcrSettings)
     transcripts: TranscriptSettings = field(default_factory=TranscriptSettings)
     proxy: ProxySettings = field(default_factory=ProxySettings)
+    mcp: McpSettings = field(default_factory=McpSettings)
 
 
 def file_values() -> dict[str, Any]:
@@ -256,7 +266,21 @@ def parse(data: dict[str, Any]) -> Settings:
                 name, getattr(DuplicateSettings(), name)))
             for name in DuplicateSettings.__dataclass_fields__}),
         proxy=_proxy(data.get("proxy", {})),
+        mcp=_mcp(data.get("mcp", {})),
     )
+
+
+def _mcp(values: dict[str, Any]) -> McpSettings:
+    defaults = McpSettings()
+    found = {}
+    for name in McpSettings.__dataclass_fields__:
+        value, default = values.get(name, getattr(defaults, name)), getattr(defaults, name)
+        if isinstance(default, bool) and not isinstance(value, bool):
+            raise ValueError(f"mcp.{name} must be true or false")
+        found[name] = type(default)(value)
+    if found["max_results"] < 1:
+        raise ValueError("mcp.max_results must be at least 1")
+    return McpSettings(**found)
 
 
 def _proxy(values: dict[str, Any]) -> ProxySettings:

@@ -4,6 +4,10 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q60 | 2026-12-15 | May the MCP server change things (the user's own tags, joining blocks), or stay read-only? Pictures too, or text only? | "Probably should be allowed to change, like tag, join etc.; for text or picture configurable": `mcp.changes` (on) and `mcp.pictures` (off) | D059 |
+| Q59 | 2026-12-15 | Which chats does the MCP server see: none until picked, the channels, or everything? | "Allowed by the user in the chat's setting": a switch in each chat's header | D059 |
+| Q58 | 2026-12-15 | MCP clients: Claude Code, Claude Desktop, or both? | "Both": one stdio server, a setup line for each | D059 |
+| Q57 | 2026-12-15 | An MCP server hands messages to the assistant's model, so to its provider: accepted? | "Yes, if the user wants to": off by default, `mcp.enabled` | D059 |
 | Q56 | 2026-12-15 | "Can we fit a bigger version?" Qwen3-Embedding-4B Q4_K_M (2.50 GB, fits the 4 GB card; MTEB multilingual 69.5 against 64.3; indexing about 7 times slower; first 1,024 of its 2,560 dimensions stored) as the default, the 0.6B kept? The 8B does not fit (4.68 GB). | "Let's do 4B Q4 but allow to choose": the 4B is the default, the model a setting | D053 |
 | Q55 | 2026-12-15 | Approve llama.cpp `b12870`, Qwen3-Embedding-0.6B Q8_0 (by SHA-256) and sqlite-vec `v0.1.9`? | "Why not https://sqlite.org/vec1.html": vec1 (SQLite's own, public domain, in SQLite 3.54.1's source, loads into 3.49.1) replaces sqlite-vec in the proposal; then "llama yes, qwen yes (can we fit bigger version?), vec1 yes": all three approved, recorded in both ALLOWLIST.md files; the 4B model proposed (Q56) | D053 |
 | Q54 | 2026-12-15 | 59 link-preview files marked gone (49 videos, 649 MB) while the posts still exist: Telegram rebuilt the shared preview with new file ids. Fix: (1) take the replacement file, (2) else ask Telegram for a fresh preview, (3) recheck the 59, (4) later, X's own video via FxEmbed? | "1. have it as a new version showing the previous one; 2 yes; 3 yes; 4 yes, write a possible way out" | D054 |

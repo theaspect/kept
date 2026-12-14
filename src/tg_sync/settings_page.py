@@ -25,6 +25,9 @@ SECTIONS = {  # key: (icon, title, what it is about, advanced: folded by default
               "stories.", False),
     "duplicates": ("🧩", "Copies and similar pictures", "When two messages count as the same thing.", False),
     "media": ("🗄", "Media storage", "Where downloaded files are kept: inside the archive or as files beside it.", False),
+    "mcp": ("🤖", "AI assistants (MCP)", "Lets an AI assistant (Claude Code, Claude Desktop) search and read the archive "
+            "through tg-sync's MCP server. What it reads goes to the assistant's provider: only the chats you share "
+            "(each chat's own switch, in its header) are visible.", False),
     "proxy": ("🛡", "Proxy", "How the sync reaches Telegram and other sites: directly, or through a proxy. A password "
               "or an MTProto secret is kept in the vault: python -m tg_sync proxy-secret.", False),
     "throttle": ("🐢", "Pace and limits", "How fast the sync talks to Telegram and other sites. Telegram limits, and "
@@ -93,6 +96,19 @@ SETTINGS: dict[str, dict[str, Any]] = {
     "ocr.video_every_seconds": dict(
         label="A frame every", kind="int", min=0, max=600, unit="seconds",
         help="0: only the first frame. A change reads the videos again.", applies="sync"),
+    # mcp
+    "mcp.enabled": dict(label="Share with AI assistants", kind="bool",
+                        help="Off: the server answers every request with a refusal. On: the chats you share are "
+                             "searchable and readable by the assistant, and leave this PC for its provider.",
+                        applies="now"),
+    "mcp.pictures": dict(label="Pictures too", kind="bool",
+                         help="Let the assistant ask for a stored picture of a shared chat; otherwise text only "
+                              "(text read in pictures included).", applies="now"),
+    "mcp.changes": dict(label="Allow changes", kind="bool",
+                        help="Let the assistant add or remove your own tags and join or split blocks (kept apart from "
+                             "what Telegram sent, undoable).", applies="now"),
+    "mcp.max_results": dict(label="Messages per answer", kind="int", min=1, max=200, unit="messages", advanced=True,
+                            help="The most messages one search or page hands out.", applies="now"),
     # proxy
     "proxy.telegram": dict(
         label="Telegram through", kind="choice",
@@ -375,11 +391,32 @@ def health() -> list[dict[str, Any]]:
     except OSError as e:
         found.append({"what": "Windows OCR", "state": "warn", "detail": f"cannot load the helper: {e}"})
     found.append(_proxy_health(current.proxy))
+    found.append(_mcp_health(current.mcp))
     file = settings_file.SETTINGS_FILE
     found.append({"what": "settings.toml", "state": "ok" if file.exists() else "off",
                   "detail": "present, read under the page's changes" if file.exists() else
                   "not present (optional): defaults and the page's changes"})
     return found
+
+
+def _mcp_health(rules) -> dict[str, Any]:
+    """The MCP server: on or off, how many chats are shared, and how to add it to Claude Code and Claude Desktop."""
+    from . import mcp
+    try:
+        db = sqlite3.connect(f"file:{config.OUTPUT_DIR / 'archive.sqlite'}?mode=ro", uri=True)
+        try:
+            shared = len(mcp.shared_chats(db))
+        finally:
+            db.close()
+    except sqlite3.Error:
+        shared = 0
+    lines = mcp.setup_lines()
+    state = "ok" if rules.enabled and shared else ("warn" if rules.enabled else "off")
+    detail = (f"on, {shared} chat(s) shared" if rules.enabled else "off") + (
+        "; share a chat with the switch in its header" if not shared else "")
+    return {"what": "AI assistants (MCP)", "state": state, "detail": detail,
+            "where": f"a terminal, for Claude Code; for Claude Desktop, add the JSON below to {lines['desktop_file']}",
+            "commands": [lines["claude_code"], lines["claude_desktop"]]}
 
 
 def _proxy_health(rules) -> dict[str, Any]:

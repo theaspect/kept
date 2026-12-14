@@ -65,6 +65,14 @@ languages = ["ru", "en-US"]
 video_every_seconds = 0.0
 video_frames = 1
 
+[mcp]
+# The MCP server for AI assistants (`python -m tg_sync mcp`, started by Claude Code or Claude Desktop). What it reads
+# goes to the assistant's provider: off until turned on, and only the chats shared one by one (each chat's header).
+enabled = false
+pictures = false     # stored pictures may be sent too; otherwise text only
+changes = true       # the user's own tags, joining and splitting blocks (kept apart from Telegram's data, undoable)
+max_results = 50     # messages per answer at most
+
 [proxy]
 # Telegram: "none" (direct), "socks5", "http" (CONNECT) or "mtproto"; TDLib's own proxy, set before login. A password
 # or an MTProto secret is never written here: `python -m tg_sync proxy-secret` keeps it in the vault.
