@@ -510,7 +510,7 @@ code.command { font-size:12px; background:var(--bg); border-radius:4px; padding:
 #toast[hidden] { display:none; }
 #toast button { border:0; background:none; color:inherit; font:inherit; font-weight:600; text-decoration:underline;
                 cursor:pointer; padding:0; }
-.msg { --card-bg:var(--bubble); --head-tint:var(--accent); --head-mix:12%; }  /* plain: a clear light-blue band */
+.msg { --card-bg:var(--bubble); --head-tint:var(--accent); --head-mix:20%; }  /* plain: a clear light-blue band */
 .msg.download-pending { --card-bg:color-mix(in srgb, var(--bubble) 86%, #f0a020); --head-tint:#f0a020; --head-mix:12%;
                         background:var(--card-bg); }
 .msg.download-failed { --card-bg:color-mix(in srgb, var(--bubble) 88%, #e0453f); --head-tint:#e0453f; --head-mix:12%;
@@ -549,7 +549,7 @@ td .snippet { font-size:12px; color:var(--text); max-width:260px; overflow-wrap:
 .msg-top { position:sticky; top:calc(var(--header-height, 56px) + var(--chat-head-height, 0px)); z-index:1;
            background:color-mix(in srgb, var(--card-bg), var(--head-tint) var(--head-mix)); margin:-10px -12px 6px;
            padding:5px 12px; border-radius:12px 12px 0 0;
-           border-bottom:1px solid color-mix(in srgb, var(--card-bg), var(--head-tint) 30%); }
+           border-bottom:1px solid color-mix(in srgb, var(--card-bg), var(--head-tint) 45%); }
 .msg-top > :last-child { margin-bottom:0; }
 /* The header band: a light tint of the accent on a plain card, with a line of the same hue under it (grey read dim,
    near-white could not be told from the card: the user, 2026-12-14); amber and red when a download waits or failed.
