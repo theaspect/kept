@@ -93,15 +93,14 @@ class OcrTest(unittest.TestCase):
     def test_install_commands(self):
         # the component names are the same in every Windows display language
         self.assertEqual(ocr.install_commands(("ru", "en-US", "en", "de")), (
-            'Add-WindowsCapability -Online -Name "Language.OCR~~~ru-RU~0.0.1.0"',
-            'Add-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0"',
-            'Add-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0"',
-            'Add-WindowsCapability -Online -Name "Language.OCR~~~de-DE~0.0.1.0"'))
+            "dism /Online /Add-Capability /CapabilityName:Language.OCR~~~ru-RU~0.0.1.0",
+            "dism /Online /Add-Capability /CapabilityName:Language.OCR~~~en-US~0.0.1.0",  # en and en-US: once
+            "dism /Online /Add-Capability /CapabilityName:Language.OCR~~~de-DE~0.0.1.0"))
 
     def test_unavailable_carries_its_fix(self):
         e = ocr.Unavailable("Windows has no OCR language installed", ocr.ADMIN_POWERSHELL, ocr.install_commands(("ru",)))
         self.assertEqual(e.problem, "Windows has no OCR language installed")
-        self.assertIn("PowerShell as administrator", str(e))  # the log line says where and what to run
+        self.assertIn("as administrator", str(e))  # the log line says where and what to run
         self.assertIn("Language.OCR~~~ru-RU~0.0.1.0", str(e))
         self.assertEqual(str(ocr.Unavailable("plain")), "plain")
 

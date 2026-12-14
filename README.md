@@ -35,9 +35,9 @@ Your Telegram session is locked under **Windows Hello**: each run asks for your 
   (💬, 🗣), searchable.
 - **Text in pictures:** each stored picture is read once by the engine in `[ocr]` (Windows' own OCR to start:
   offline). Windows needs its OCR component for each language; the settings page (This PC) shows the commands
-  that install a missing one, the same in every Windows display language. For Russian and English, in PowerShell
-  as administrator: `Add-WindowsCapability -Online -Name "Language.OCR~~~ru-RU~0.0.1.0"` and the same with
-  `en-US`. The text is searchable and shows under the picture, folded (📝).
+  that install a missing one, the same in every Windows display language. For Russian and English, in a terminal
+  opened as administrator: `dism /Online /Add-Capability /CapabilityName:Language.OCR~~~ru-RU~0.0.1.0` and the
+  same with `en-US` (DISM: `Add-WindowsCapability` failed here with "source files not found"). The text is searchable and shows under the picture, folded (📝).
 - **Stories** shared into a chat are loaded with their picture or video; one Telegram no longer has is marked
   🚫 *story gone*. **Voice and round-video messages** get Telegram's transcript (Telegram Premium), shown under the
   player and searchable. Both are asked once per message (`stories`, `transcripts` in `[links]`). A post FixupX has nothing for is

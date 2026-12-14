@@ -1,8 +1,8 @@
 """Text in pictures (Q41): read once per stored picture, kept in `media_text`, searchable, shown under the picture.
 
 Engines are a setting (`[ocr] engine`): "windows" (Windows' own OCR through build/bin/win_ocr.dll: offline, no third
-party; reads the languages whose OCR component is installed: `install_commands` gives the PowerShell lines, the
-same in every Windows display language) or "none". Docker, later,
+party; reads the languages whose OCR component is installed: `install_commands` gives the DISM lines, the same
+in every Windows display language) or "none". Docker, later,
 needs an engine that runs there (a local model server, OpenRouter): one more class with `name`, `version` and
 `read`. A picture is read by each engine once (by sha256: a picture saved twice is read once); the engine's name and
 version are kept, so a better one can read them again.
@@ -11,10 +11,11 @@ version are kept, so a better one can read them again.
 import ctypes
 import logging
 import sqlite3
+import time
 from pathlib import Path
 from typing import Protocol
 
-from . import config, media, versions
+from . import config, media, units, versions
 
 log = logging.getLogger(__name__)
 
@@ -37,7 +38,7 @@ class Unavailable(Exception):
         super().__init__(problem + fix)
 
 
-ADMIN_POWERSHELL = "PowerShell as administrator (right-click Start, then Terminal (Admin))"
+ADMIN_POWERSHELL = "a terminal opened as administrator (right-click Start, then Terminal (Admin))"
 PROJECT_CMD = "a Command Prompt in the project folder"
 # Windows names its OCR components by a full language tag; a bare language gets its usual region
 REGIONS = {"en": "en-US", "uk": "uk-UA", "ja": "ja-JP", "zh": "zh-CN", "ko": "ko-KR", "cs": "cs-CZ", "da": "da-DK",
@@ -51,9 +52,11 @@ def full_tag(language: str) -> str:
 
 
 def install_commands(languages) -> tuple[str, ...]:
-    """PowerShell lines installing Windows' OCR for these languages (run as administrator). The names don't depend
-    on the display language, unlike the Settings app's menus."""
-    return tuple(f'Add-WindowsCapability -Online -Name "Language.OCR~~~{full_tag(l)}~0.0.1.0"' for l in languages)
+    """DISM lines installing Windows' OCR for these languages (as administrator, in PowerShell or cmd). The names
+    don't depend on the display language, unlike the Settings app's menus. DISM, not Add-WindowsCapability: on this
+    PC (2026-12-14) the latter failed with "source files not found" where DISM installed the same component."""
+    return tuple(f"dism /Online /Add-Capability /CapabilityName:Language.OCR~~~{full_tag(l)}~0.0.1.0"
+                 for l in dict.fromkeys(full_tag(l) for l in languages))
 
 
 WO_OK, WO_NO_LANGUAGE, WO_BUFFER_TOO_SMALL = 0, -1, -4
@@ -142,6 +145,8 @@ def read_pending(db: sqlite3.Connection, engine: Engine, chat_id: int | None = N
                       (engine.name, engine.version, *([chat_id] if chat_id is not None else []))).fetchall()
     if not rows:
         return 0
+    log.debug("OCR: %s to read with %s %s", units.count(len(rows), "picture"), engine.name,
+              ", ".join(getattr(engine, "languages", ())))
     progress = Progress(f"{label} text in pictures".strip(), total=len(rows), unit="pictures")
     done = 0
     for (sha256,) in rows:
@@ -149,12 +154,16 @@ def read_pending(db: sqlite3.Connection, engine: Engine, chat_id: int | None = N
         if data is None:
             progress.update(1, missing=1)
             continue
+        started = time.monotonic()
         try:
             text, language = engine.read(data)
         except (RuntimeError, OSError) as e:  # not a picture Windows can decode, say: skipped, tried next run
-            log.debug("OCR of %s: %s", sha256[:12], e)
+            log.debug("OCR of picture %s (%s) failed after %.0f ms: %s", sha256[:12], units.size(len(data)),
+                      (time.monotonic() - started) * 1000, e)
             progress.update(1, failed=1)
             continue
+        log.debug("OCR of picture %s (%s): %s letters, read as %s, in %.0f ms", sha256[:12], units.size(len(data)),
+                  f"{sum(ch.isalpha() for ch in text):,}", language or "-", (time.monotonic() - started) * 1000)
         db.execute("INSERT OR REPLACE INTO media_text (sha256, engine, version, language, text, read_at) "
                    "VALUES (?, ?, ?, ?, ?, datetime('now'))", (sha256, engine.name, engine.version, language, text))
         if text.strip():

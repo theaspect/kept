@@ -2,6 +2,16 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D051 Fixes shown as commands; Windows OCR installed with DISM (2026-12-14)
+
+The settings page's "This PC" lists, for each problem with a known fix, where to run it and the commands, with a Copy button; the log warning carries the same lines. Windows OCR languages: `dism /Online /Add-Capability /CapabilityName:Language.OCR~~~<tag>~0.0.1.0` in a terminal opened as administrator, one per configured language (`ru` → `ru-RU`, `en` → `en-US`).
+*Why:* the user could not find the Settings route on a Russian Windows ("i can't find in russian windows"); command names don't depend on the display language. Rejected: `Add-WindowsCapability`, which failed on this PC (build 26300) with "source files not found" where DISM installed the same component; describing the Settings menus (they differ per language and Windows version).
+
+## D050 Log levels for tools and outside sites (2026-12-14)
+
+DEBUG (file only): each request to an outside site (web.py: FxEmbed, X's video server: URL, answer code, size, time); each whisper-cli batch (the command, files, length of sound, the GPU ggml reports, time, speed against real time); each OCR read (picture, letters found, language, time); vulkaninfo's device list. INFO: what Whisper is about to do in a chat (how many, on which GPU, model, batch, workers, priority), and the existing progress lines. WARNING: whisper-cli stopping with an error (with the end of its stderr), a failed Whisper batch, a site refusing for load. TDLib requests were already at DEBUG with their times (tdjson.py). No message text or transcript goes to the log, only ids, URLs and timings.
+*Why:* the user asked "do you log running whisper, ocr, requests to x or fxembed or other tools?", then "yes add all, with recommended level". Rejected: INFO per request or per batch (hundreds of lines a run in the terminal); TRACE (off by default, so the lines would be missing when a problem has already happened).
+
 ## D049 `verify`: stored files checked against Telegram's declared sizes (2026-12-14)
 
 `python -m tg_sync verify [--deep] [--repair]` (verify.py): size different from the declared one, type contradicting the role, a file missing from output/media, and with --deep contents no longer matching their SHA-256; --repair queues them for a fresh download (the id renewed, checked by permanent id on the first answer). On the real archive (deep, 27 s): 3,927 of 3,928 sizes exact, the one exception an Instant View photo (declared 23.5 KB, stored 92.1 KB, stored before the first-answer check); no type, missing or corrupt file.

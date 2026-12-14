@@ -109,8 +109,8 @@ class SettingsPageTest(unittest.TestCase):
         self.assertEqual(items["Windows OCR"]["detail"], "Windows has no OCR language installed")
         self.assertEqual(items["Windows OCR"]["where"], ocr.ADMIN_POWERSHELL)
         self.assertEqual(items["Windows OCR"]["commands"],
-                         ['Add-WindowsCapability -Online -Name "Language.OCR~~~ru-RU~0.0.1.0"',
-                          'Add-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0"'])
+                         ["dism /Online /Add-Capability /CapabilityName:Language.OCR~~~ru-RU~0.0.1.0",
+                          "dism /Online /Add-Capability /CapabilityName:Language.OCR~~~en-US~0.0.1.0"])
         self.assertNotIn("commands", items["settings.toml"])                            # nothing to fix there
 
 

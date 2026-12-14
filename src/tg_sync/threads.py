@@ -17,11 +17,10 @@ import re
 import sqlite3
 import time
 import urllib.error
-import urllib.request
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import links, tags
+from . import links, tags, web
 from .settings import LinkSettings
 from .tdjson import TdClient
 from .throttle import Throttle
@@ -43,9 +42,7 @@ def post_id(url: str) -> str | None:
 
 
 def _get_json(url: str) -> Any:
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-    with urllib.request.urlopen(request, timeout=20) as response:
-        return json.load(response)
+    return json.loads(web.get(url, {"User-Agent": USER_AGENT, "Accept": "application/json"}, "FxEmbed"))
 
 
 def fetch(url: str, throttle: Throttle) -> tuple[str, str, Any]:

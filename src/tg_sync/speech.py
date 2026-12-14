@@ -20,10 +20,12 @@ import os
 import sqlite3
 import subprocess
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-from . import config, media, versions
+from . import config, media, units, versions
+from .progress import _duration
 
 log = logging.getLogger(__name__)
 
@@ -40,6 +42,7 @@ WA_OK, WA_NO_AUDIO = 0, -1
 # Windows process priority classes for whisper-cli (subprocess.*_PRIORITY_CLASS)
 PRIORITIES = {"normal": 0x00000020, "below_normal": 0x00004000, "idle": 0x00000040}
 CLI = {"vulkan": "build/bin/whisper-cli-vulkan.exe", "cpu": "build/bin/whisper-cli.exe"}
+WAV_BYTES_PER_SECOND = 16000 * 2  # what win_audio writes: 16 kHz mono, 16-bit
 MAX_BATCH_SECONDS = 2 * 3600  # sound per whisper-cli run at most (the WAVs take 115 MB an hour)
 
 Heard = tuple[str, str]  # (text, language)
@@ -61,7 +64,8 @@ class WhisperEngine:
         self.threads = max(1, total // self.workers)          # per worker
         if priority not in PRIORITIES:
             raise Unavailable(f"whisper_priority {priority!r}: one of {', '.join(PRIORITIES)}")
-        self.priority = PRIORITIES[priority]
+        self.priority, self.priority_name = PRIORITIES[priority], priority
+        self.runs_on = "the CPU"
         self.env = dict(os.environ, **({"GGML_VK_VISIBLE_DEVICES": str(gpu_device)} if gpu_device >= 0 else {}))
         self.version = f"{model.stem}"
         self.audio = ctypes.CDLL(str(helper))
@@ -78,6 +82,7 @@ class WhisperEngine:
     def transcribe_many(self, paths: list[Path]) -> list[Heard | Exception]:
         """Several files in one whisper-cli run (the model loads once): a result, or the error, per file."""
         results: list[Heard | Exception | None] = [None] * len(paths)
+        started = time.monotonic()
         with tempfile.TemporaryDirectory(dir=config.OUTPUT_DIR, prefix=".speech-") as work:
             wavs: dict[int, Path] = {}
             for i, path in enumerate(paths):
@@ -95,9 +100,23 @@ class WhisperEngine:
                 command = [str(self.cli), "-m", str(self.model), "-l", "auto", "-oj", "-np", "-t", str(self.threads)]
                 for wav in wavs.values():
                     command += ["-f", str(wav)]  # each result lands beside its input: <i>.wav.json
+                sound = sum(max(0, w.stat().st_size - 44) for w in wavs.values()) / WAV_BYTES_PER_SECOND
+                log.debug("whisper-cli: %s, %s of sound (decoded in %s): %s", units.count(len(wavs), "file"),
+                          _duration(sound), _duration(time.monotonic() - started), subprocess.list2cmdline(command))
+                ran = time.monotonic()
                 done = subprocess.run(command, capture_output=True, env=self.env,
                                       timeout=max(600, self.max_minutes * 60 * 4) * len(wavs),
                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | self.priority)
+                took = time.monotonic() - ran
+                stderr = done.stderr.decode("utf-8", "replace")
+                for line in [l for l in stderr.splitlines() if "ggml_vulkan:" in l and "=" in l][:2]:
+                    log.debug("whisper-cli: %s", line.strip())  # the GPU it ran on
+                if done.returncode:
+                    log.warning("whisper-cli stopped with exit code %d after %s: %s", done.returncode, _duration(took),
+                                " ".join(stderr[-500:].split()))
+                else:
+                    log.debug("whisper-cli: %s heard in %s (%.1fx real time)", units.count(len(wavs), "file"),
+                              _duration(took), sound / took if took > 0 else 0)
                 for i, wav in wavs.items():
                     out = wav.with_name(wav.name + ".json")
                     if not out.exists():
@@ -110,24 +129,22 @@ class WhisperEngine:
         return [r if r is not None else RuntimeError("not heard") for r in results]
 
 
-def discrete_gpu() -> int:
-    """The first discrete GPU in Vulkan's device order (vulkaninfo, part of the graphics drivers), else -1. ggml's own
-    choice is device 0, which on a laptop is the integrated GPU (checked 2026-12-14: Intel UHD before the RTX)."""
-    try:
-        listing = subprocess.run(["vulkaninfo", "--summary"], capture_output=True, timeout=30,
-                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.decode("utf-8", "replace")
-    except (OSError, subprocess.TimeoutExpired):
-        return -1
-    kinds = [line.split("=", 1)[1].strip() for line in listing.splitlines() if line.strip().startswith("deviceType")]
-    return next((i for i, kind in enumerate(kinds) if kind.endswith("DISCRETE_GPU")), -1)
+def discrete_gpu(devices: list[dict[str, str]] | None = None) -> int:
+    """The first dedicated GPU in Vulkan's device order, else -1. ggml's own choice is device 0, which on a laptop is
+    the integrated GPU (checked 2026-12-14: Intel UHD before the RTX)."""
+    found = gpu_devices() if devices is None else devices
+    return next((i for i, d in enumerate(found) if d["type"] == "dedicated"), -1)
 
 
 def gpu_devices() -> list[dict[str, str]]:
-    """The Vulkan devices in their order (vulkaninfo): name, and "dedicated" or "built-in"; [] without vulkaninfo."""
+    """The Vulkan devices in their order (vulkaninfo, part of the graphics drivers): name, and "dedicated" or
+    "built-in"; [] without vulkaninfo."""
+    started = time.monotonic()
     try:
         listing = subprocess.run(["vulkaninfo", "--summary"], capture_output=True, timeout=30,
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.decode("utf-8", "replace")
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired) as e:
+        log.debug("vulkaninfo: cannot run (%s): no GPU list", e)
         return []
     devices: list[dict[str, str]] = []
     for line in listing.splitlines():
@@ -138,6 +155,8 @@ def gpu_devices() -> list[dict[str, str]]:
                             "built-in" if kind.endswith("INTEGRATED_GPU") else kind.removeprefix("PHYSICAL_DEVICE_TYPE_").lower()})
         elif key.strip() == "deviceName" and devices and not devices[-1]["name"]:
             devices[-1]["name"] = value.strip()
+    log.debug("vulkaninfo: %s in %.0f ms", "; ".join(f"{i}: {d['name']} ({d['type']})" for i, d in enumerate(devices))
+              or "no GPU", (time.monotonic() - started) * 1000)
     return devices
 
 
@@ -152,15 +171,20 @@ def engine_from(settings, for_voice: bool = False) -> WhisperEngine | None:
     if not t.whisper_cli and backend == "vulkan" and not cli.exists():
         log.warning("Whisper: %s missing (scripts\\build-whisper.cmd vulkan): using the CPU build", cli)
         backend, cli = "cpu", config.ROOT / CLI["cpu"]
-    device = t.whisper_gpu_device
-    if backend == "vulkan" and device < 0 and cli.exists():
-        device = discrete_gpu()  # the dedicated card, not the integrated one ggml takes by default
+    device, devices = t.whisper_gpu_device, []
+    if backend == "vulkan" and cli.exists():
+        devices = gpu_devices()
+        if device < 0:
+            device = discrete_gpu(devices)  # the dedicated card, not the integrated one ggml takes by default
     try:
-        return WhisperEngine(cli, config.ROOT / t.whisper_model, t.whisper_threads, t.max_minutes,
-                             t.whisper_workers, t.whisper_priority, t.whisper_batch, device, backend)
+        engine = WhisperEngine(cli, config.ROOT / t.whisper_model, t.whisper_threads, t.max_minutes,
+                               t.whisper_workers, t.whisper_priority, t.whisper_batch, device, backend)
     except (Unavailable, OSError) as e:
         log.warning("Whisper off: %s", e)
         return None
+    if backend == "vulkan":
+        engine.runs_on = devices[device]["name"] if 0 <= device < len(devices) else "the first GPU Vulkan lists"
+    return engine
 
 
 # Videos worth hearing: stored, with sound (not GIFs), of messages without X's captions, not heard by this model
@@ -214,6 +238,9 @@ def read_pending(db: sqlite3.Connection, engine: WhisperEngine, chat_id: int | N
         batch.append(row)
         seconds += row[3] or 60
     batches.append(batch)
+    log.info("%s: Whisper will hear %s on %s (model %s, batches of %d, %s, %s priority)", label or "all chats",
+             units.count(len(rows), "voice message" if voice else "video"), getattr(engine, "runs_on", "the CPU"), engine.version,
+             engine.batch, units.count(engine.workers, "worker"), getattr(engine, "priority_name", "normal").replace("_", " "))
     progress = Progress(f"{label} {'voice' if voice else 'speech'}".strip(), total=len(rows),
                         unit="voice messages" if voice else "videos")
     done = 0
@@ -233,7 +260,8 @@ def read_pending(db: sqlite3.Connection, engine: WhisperEngine, chat_id: int | N
                 try:
                     results = future.result()
                 except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError) as e:
-                    log.info("speech batch: %s", e)
+                    log.warning("%s: a Whisper batch of %s failed: %s", label or "all chats",
+                                units.count(len(batches[futures.index(future)]), "file"), e)
                     progress.update(len(batches[futures.index(future)]), failed=len(batches[futures.index(future)]))
                     continue
                 for sha256, result in results:

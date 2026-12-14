@@ -18,11 +18,10 @@ import logging
 import re
 import sqlite3
 import urllib.error
-import urllib.request
 from typing import Any
 from urllib.parse import urljoin
 
-from . import links, threads, versions
+from . import links, threads, versions, web
 from .throttle import Throttle
 
 log = logging.getLogger(__name__)
@@ -35,9 +34,7 @@ _TAG = re.compile(r"<[^>]+>")
 
 
 def _get_text(url: str) -> str:
-    request = urllib.request.Request(url, headers={"User-Agent": threads.USER_AGENT})
-    with urllib.request.urlopen(request, timeout=20) as response:
-        return response.read().decode("utf-8", "replace")
+    return web.get(url, {"User-Agent": threads.USER_AGENT}, "X video server").decode("utf-8", "replace")
 
 
 def parse_tracks(master: str, master_url: str) -> list[dict[str, Any]]:
