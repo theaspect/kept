@@ -199,6 +199,22 @@ Plan:
 - The user has a **JSON export** and will add it later (2026-12-14): build from that format first, opened
   locally (nothing leaves the PC) to fix the fields and ids; the CSV report can follow.
 
+## Import WhatsApp chats (2026-12-14)
+
+The user: "how can I export all WhatsApp history from the mobile phone?" From memory, *unverified*:
+- **WhatsApp's own export is per chat:** in a chat, ⋮ → More → Export chat (Android), or the chat's name → Export
+  chat (iPhone); "include media" or not; it shares a ZIP with the text (`_chat.txt` on iPhone, `WhatsApp Chat with
+  <name>.txt` on Android: one line per message, `date, time - sender: text`, the date format following the phone's
+  locale) and the media files. Limits around 10,000 recent messages with media, 40,000 without. No "export all".
+- **Backups** (Google Drive, iCloud, the phone's local backup) are only for restoring WhatsApp; an end-to-end
+  encrypted backup or the Android `msgstore.db.crypt15` needs its key and third-party tools to read (each a
+  dependency); an unencrypted iPhone backup through Finder/iTunes holds `ChatStorage.sqlite` (third-party readers).
+- "Request account info" gives account data, not messages.
+Plan: import the per-chat ZIPs into the same archive (like the X and Toggl imports): one virtual chat per exported
+chat, the text parser tolerant of the locale's date formats (the user's exports first, to fix the format), media into
+the media store, several exports of one chat merged (a message is the same by date, sender and text). Through the
+import page. Open one of the user's exports locally before building.
+
 ## One import page: drop a folder or a zip (2026-12-14)
 
 Both imports above, and later ones, start the same way: drop a folder or a `.zip` onto the import page (or pick one;
