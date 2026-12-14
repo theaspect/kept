@@ -513,10 +513,23 @@ def capture_links(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str
     return result
 
 
+class TimedChat(Exception):
+    """The chat deletes its messages after a while (Telegram's auto-delete timer): not synced."""
+
+
+def auto_delete_time(td: TdClient, chat_id: int, throttle: Throttle) -> int:
+    """Seconds after which Telegram deletes the chat's messages (its auto-delete timer), 0 when it keeps them."""
+    return int(throttle.request(td, {"@type": "getChat", "chat_id": chat_id}).get("message_auto_delete_time") or 0)
+
+
 def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None, until: int | None,
               settings: Settings, throttle: Throttle | None = None, with_media: bool = True,
               skip: int = 0, limit: int | None = None, with_links: bool = True) -> SyncResult:
     throttle = throttle or Throttle(settings.throttle)
+    if timer := auto_delete_time(td, chat_id, throttle):  # its messages could only be kept as placeholders
+        from .render import duration
+        raise TimedChat(f"its messages disappear after {duration(timer)} (Telegram's auto-delete timer); "
+                        f"Telegram's API terms forbid keeping them, so it is not synced")
     result = SyncResult()
     window = (f", skipping the newest {skip}" if skip else "") + (f", at most {limit}" if limit is not None else "")
     log.info("%s: syncing %s to %s%s", label, _fmt(since), _fmt(until), window)

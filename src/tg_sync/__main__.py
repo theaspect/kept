@@ -210,6 +210,9 @@ def _sync(argv: list[str]) -> int:
                 result = sync.sync_chat(td, db, chat_id, title, since, until, rules, throttle,
                                         with_media="--no-media" not in argv, skip=skip, limit=limit,
                                         with_links="--no-links" not in argv)
+            except sync.TimedChat as e:  # Telegram deletes its messages after a while: skipped, not a failure
+                print(f"{title}: skipped: {e}")
+                continue
             except TdError as e:  # one chat failing does not stop the others
                 print(f"{title}: failed: {e}")
                 failed = True

@@ -127,7 +127,8 @@ class FakeTelegram:
             return {"@type": "user", "id": 1}
         if kind == "getChat":
             chat = {"@type": "chat", "id": CHAT, "title": "Test channel", "accent_color_id": 3,
-                    "type": {"@type": "chatTypeSupergroup", "supergroup_id": 9, "is_channel": True}}
+                    "type": {"@type": "chatTypeSupergroup", "supergroup_id": 9, "is_channel": True},
+                    "message_auto_delete_time": getattr(self, "auto_delete", 0)}
             if self.avatar_unique_id:
                 chat["photo"] = {"@type": "chatPhotoInfo", "small": {
                     "@type": "file", "id": 900, "size": 3, "remote": {"unique_id": self.avatar_unique_id}}}
@@ -351,6 +352,13 @@ class SyncTest(unittest.TestCase):
         result = self.run_sync()
         self.assertEqual((result.files_stored, result.files_failed), (1, 0))
         self.assertEqual(self.db.execute("SELECT tdlib_file_id FROM message_files").fetchone()[0], 8)
+
+    def test_a_chat_with_an_auto_delete_timer_is_not_synced(self):
+        self.td.auto_delete = 7 * 86400
+        with self.assertRaises(sync.TimedChat) as caught:
+            self.run_sync()
+        self.assertIn("7 days", str(caught.exception))
+        self.assertEqual(self.db.execute("SELECT count(*) FROM messages").fetchone()[0], 0)  # nothing read
 
     def test_file_the_message_no_longer_holds_is_gone_not_failed(self):
         self.td.stale = {7}

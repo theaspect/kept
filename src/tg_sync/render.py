@@ -286,6 +286,15 @@ def tabs(items: list[tuple[str, str]], active: int = 0, cls: str = "", titles: l
 Variant = tuple[str, str, str]  # (tab label, html, tooltip)
 
 
+def duration(seconds: int) -> str:
+    """'7 days', '1 day', '12 hours', '30 minutes': a timer's length in words."""
+    for size, unit in ((86400, "day"), (3600, "hour"), (60, "minute")):
+        if seconds >= size and seconds % size == 0 or seconds >= size * 2:
+            count = round(seconds / size)
+            return f"{count} {unit}{'s' if count != 1 else ''}"
+    return f"{seconds} seconds"
+
+
 def _transcript(holder: dict[str, Any] | None) -> str:
     """Telegram's transcript under a voice or round-video message: the text, or that it is on its way."""
     result = (holder or {}).get("speech_recognition_result") or {}

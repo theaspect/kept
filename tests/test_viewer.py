@@ -224,6 +224,23 @@ class ViewerTest(unittest.TestCase):
             db.commit()
             db.close()
 
+    def test_chats_with_an_auto_delete_timer_are_marked_not_offered(self):
+        from tg_sync import render
+        self.assertEqual([render.duration(s) for s in (604800, 2678400, 86400, 43200, 1800)],
+                         ["7 days", "31 days", "1 day", "12 hours", "30 minutes"])
+        db = archive.connect()
+        db.execute("INSERT INTO chats VALUES (-1005550002, 'group', 'Made-up timed group', '[\"main\"]', "
+                   "'{\"message_auto_delete_time\": 604800}', 'now')")
+        db.commit()
+        try:
+            body = self.get("/chats")[2].decode()
+            self.assertIn("⏱ messages disappear after 7 days · not archived", body)
+            self.assertNotIn("sync --chat -1005550002", body)          # no command offered for it
+        finally:
+            db.execute("DELETE FROM chats WHERE chat_id = -1005550002")
+            db.commit()
+            db.close()
+
     def test_home_shows_each_chats_state(self):
         body = self.get("/")[2].decode()
         self.assertIn('class="chat-badge" data-chat="7"', body)

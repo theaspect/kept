@@ -725,6 +725,7 @@ mark { background:var(--mark); color:inherit; }
 .transcript { font-size:14px; margin-top:6px; padding:4px 8px; border-left:3px solid var(--line); }
 .transcript.pending { color:var(--muted); }
 .story-ref { color:var(--muted); font-size:13px; }
+.not-archived.timed { color:var(--warn); }
 .picture-text { margin-top:6px; font-size:14px; } .picture-text summary { cursor:pointer; color:var(--muted);
   font-size:13px; } .picture-text .text { white-space:pre-wrap; border-left:3px solid var(--line); padding-left:8px; }
 .thread { margin-top:8px; border-left:3px solid var(--accent); padding:2px 0 2px 10px; }
@@ -2549,7 +2550,8 @@ def all_chats(a: Archive) -> bytes:
     archived = {r[0]: (r[1], r[2]) for r in a.db.execute("SELECT chat_id, count(*), max(date) FROM messages "
                                                           "GROUP BY chat_id")}
     rows = a.db.execute("SELECT chat_id, kind, title, lists, coalesce(json_extract(raw, '$.last_message.date'), 0) "
-                        "AS last FROM chats").fetchall()
+                        "AS last, coalesce(json_extract(raw, '$.message_auto_delete_time'), 0) AS timer "
+                        "FROM chats").fetchall()
 
     def order(r: sqlite3.Row) -> tuple:
         lists = json.loads(r["lists"] or "[]")
@@ -2569,6 +2571,11 @@ def all_chats(a: Archive) -> bytes:
             state = (f'<span class="archived-state">{count:,} message{"s" if count != 1 else ""} · last '
                      f'{esc(render.when(last)[:10])}</span>')
             href = f"/chat/{chat_id}"
+        elif r["timer"]:  # Telegram deletes its messages after a while: not to be kept (API terms 1.4)
+            state = (f'<span class="not-archived timed" title="Telegram\'s API terms forbid keeping messages from '
+                     f'disappearing, so a sync skips this chat">⏱ messages disappear after '
+                     f'{esc(render.duration(r["timer"]))} · not archived</span>')
+            href = ""
         else:
             state = (f'<span class="not-archived">not archived · <code class="command">sync --chat {chat_id}'
                      f'</code></span>')

@@ -2,6 +2,15 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D045 Chats with an auto-delete timer: marked, never synced (2026-12-14)
+
+The list of chats marks a chat whose `message_auto_delete_time` is set ("⏱ messages disappear after 7 days · not
+archived") instead of offering `sync --chat`; `sync_chat` asks `getChat` first and raises `TimedChat` for one, which
+the `sync` command reports as skipped. Messages under a timer elsewhere stay placeholders (Q23).
+*Why:* the user: "if a chat is time bound you should respect it"; "there could be chats deleted after some time; I
+don't think we need to download it, mark it in the list of chats". Telegram's API terms 1.4 forbid keeping such
+messages from disappearing. Rejected: syncing them as placeholders only (a chat of empty shells).
+
 ## D044 Text in pictures: engines behind a setting, Windows' own OCR first (2026-12-14)
 
 ocr.py: `[ocr] engine` ("windows" or "none") and `languages` (each reads the picture, the one finding the most
