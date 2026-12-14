@@ -435,8 +435,8 @@ a.hashtag { color:var(--accent); text-decoration:none; } a.hashtag:hover { text-
 .sync-progress .bar { display:block; height:6px; border-radius:3px; overflow:hidden;
   background:color-mix(in srgb, var(--accent) 15%, transparent); }
 .sync-progress .bar > span { display:block; height:100%; border-radius:3px; background:var(--accent); transition:width .6s ease; }
-.sync-progress.indeterminate .bar > span { width:35% !important; animation:progress-slide 1.4s ease-in-out infinite; }
-@keyframes progress-slide { from { transform:translateX(-100%); } to { transform:translateX(290%); } }
+/* display:flex and block above outrank the browser's own [hidden] rule: a finished run's bar showed full and blue */
+.sync-progress[hidden], .sync-progress .bar[hidden] { display:none; }
 .sync-progress .progress-text { font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
 .status-bar .sync-progress { flex-basis:100%; }
 /* An album inside a block: its pictures span the block's width like any part, so every tab sits on the block's
@@ -1004,8 +1004,8 @@ if (statusBar) {
                                    : (data.chats.find(x => String(x.chat_id) === key) || {}).progress;
         el.hidden = !view;
         if (!view) return;
-        el.classList.toggle('indeterminate', view.percent === null);
-        el.querySelector('.bar > span').style.width = view.percent === null ? '100%' : view.percent.toFixed(1) + '%';
+        el.querySelector('.bar').hidden = view.percent === null;  // nothing to measure: the sentence alone
+        if (view.percent !== null) el.querySelector('.bar > span').style.width = view.percent.toFixed(1) + '%';
         el.querySelector('.progress-text').textContent = view.text;
       });
       if (location.pathname === '/status' && data.totals.syncing) {
@@ -2285,19 +2285,25 @@ def progress_view(state: dict[str, Any] | None) -> dict[str, Any] | None:
     current = state.get("current") or {}
     got = (state.get("bytes") or 0) + (current.get("got") or 0)
     done, total, total_bytes = state.get("done") or 0, state.get("total"), state.get("total_bytes") or 0
+    estimate, fraction, unit = state.get("estimate") or 0, state.get("fraction"), state.get("unit", "")
     phase = (state.get("phase") or "working").capitalize()
-    parts = []
-    if total:
-        parts.append(f"{phase}: {done:,} of {total:,} {state.get('unit', '')}".strip())
-    else:
-        parts.append(f"{phase}: {done:,} {state.get('unit', '')} so far".strip())
+    step = f"Step {state['step']} of {state['steps']} · " if state.get("step") and state.get("steps", 0) > 1 else ""
     percent = None
     if total_bytes:
         percent = min(100.0, 100 * got / total_bytes)
-        parts.append(f"{units.size(got)} of {units.size(total_bytes)} ({percent:.0f}%)")
+        parts = [f"{step}{phase}: {done:,} of {total:,} {unit}".strip(),
+                 f"{units.size(got)} of {units.size(total_bytes)} ({percent:.0f}%)"]
     elif total:
         percent = min(100.0, 100 * done / total)
-        parts[0] += f" ({percent:.0f}%)"
+        parts = [f"{step}{phase}: {done:,} of {total:,} {unit} ({percent:.0f}%)"]
+    elif estimate:  # an expected total: never shown as finished while it runs
+        percent = min(99.0, 100 * done / estimate)
+        parts = [f"{step}{phase}: {done:,} of about {max(estimate, done):,} {unit} ({percent:.0f}%)"]
+    elif fraction is not None:
+        percent = 100 * fraction
+        parts = [f"{step}{phase}: {done:,} {unit}, about {percent:.0f}% of the history"]
+    else:  # nothing to measure against: the sentence only, no bar
+        parts = [f"{step}{phase}: {done:,} {unit} so far".strip()]
     if state.get("left_seconds") is not None and done:
         parts.append(f"about {_clock(state['left_seconds'])} left")
     if current.get("of"):
@@ -2307,12 +2313,12 @@ def progress_view(state: dict[str, Any] | None) -> dict[str, Any] | None:
 
 
 def progress_html(key: str, view: dict[str, Any] | None) -> str:
-    """The bar and its sentence; hidden (kept for live updates) when nothing runs. `key`: a chat id, or "all"."""
+    """The bar and its sentence; hidden (kept for live updates) when nothing runs. `key`: a chat id, or "all".
+    Without a measure (percent None) the sentence shows alone: no bar sliding back and forth."""
     percent = view["percent"] if view else None
-    indeterminate = " indeterminate" if view and percent is None else ""
-    width = f"{percent:.1f}%" if percent is not None else "100%"
-    return (f'<span class="sync-progress{indeterminate}" data-progress="{key}"{"" if view else " hidden"}>'
-            f'<span class="bar"><span style="width:{width}"></span></span>'
+    width = f"{percent:.1f}%" if percent is not None else "0%"
+    return (f'<span class="sync-progress" data-progress="{key}"{"" if view else " hidden"}>'
+            f'<span class="bar"{"" if percent is not None else " hidden"}><span style="width:{width}"></span></span>'
             f'<span class="progress-text">{esc(view["text"]) if view else ""}</span></span>')
 
 

@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import coverage, extras, facts, files, links, media, ocr, origins, people, picture, speech, units, versions
-from .progress import Progress
+from .progress import STEPS, Progress
 from .settings import Settings
 from .tdjson import TdClient, TdError
 from .throttle import Throttle
@@ -74,6 +74,13 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
                 return
             raise
     progress = Progress(label, total=limit, phase="reading messages", chat_id=chat_id)
+    # How much there is to read, for the live bar: the archived messages of these dates (exact for a chat archived
+    # in full, a few short when new ones came); none archived (a first sync): how far down the message ids the
+    # reading has gone (ids count up within a chat), set page by page below
+    progress.estimate = db.execute(
+        "SELECT count(*) FROM messages WHERE chat_id = ? AND (? IS NULL OR date >= ?) AND (? IS NULL OR date <= ?)",
+        (chat_id, since, since, until, until)).fetchone()[0]
+    newest_id = 0
     # Link capture, names and originals: their own line, so the reading line does not repeat unchanged while
     # these (1 request per second) run.
     links_progress = Progress(f"{label} links", unit="messages checked")  # no phase: it runs beside the reading
@@ -145,6 +152,10 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
             links_progress.update(0, **checked)
         db.commit()
         log.debug("%s: page done, oldest id %s, date %s", label, batch[-1]["id"], batch[-1]["date"])
+        newest_id = newest_id or batch[0]["id"]
+        if not progress.estimate or progress.done > progress.estimate:  # the archive's count no longer fits
+            progress.estimate = 0
+            progress.fraction = min(0.99, 1 - batch[-1]["id"] / newest_id) if newest_id else None
         if reached_start:
             break
         from_id = batch[-1]["id"]
@@ -556,6 +567,26 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
     log.info("%s: syncing messages from %s to %s%s", label, _fmt(since, "the chat's first message"),
              _fmt(until, "its newest" if since is None else "the newest"), window)
     facts.fill_missing(db, chat_id)  # messages archived before facts existed, or by an older derivation
+    t = settings.transcripts
+    STEPS[:] = ["reading messages", *(["downloading files"] if with_media else []),
+                *(["reading text in pictures"] if with_media and settings.ocr.engine != "none" else []),
+                *(["transcribing"] if with_media and "whisper" in (*t.sources, *t.voice_sources) else [])]
+    try:
+        _sync_steps(td, db, chat_id, label, since, until, settings, throttle, with_media, skip, limit, with_links,
+                    result)
+    finally:
+        STEPS.clear()
+    log.info("%s: done: %d messages (%d unchanged), %d new versions, %d files stored (%.1f MB), %d reused from the "
+             "archive, %d failed, %d gone, %d protected skipped, %d self-destructing kept as placeholders, %.0f s spent waiting "
+             "on the throttle", label, result.messages, result.unchanged, result.new_versions, result.files_stored,
+             throttle.downloaded_bytes / 1e6, result.files_reused, result.files_failed, result.files_gone, result.protected_skipped,
+             result.self_destructing, throttle.total_waited)
+    return result
+
+
+def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None,
+                until: int | None, settings: Settings, throttle: Throttle, with_media: bool, skip: int,
+                limit: int | None, with_links: bool, result: SyncResult) -> None:
     sync_history(td, db, chat_id, label, since, until, throttle, settings, result, skip, limit, with_links)
     if with_media:
         repaired = repair_mismatched(db, chat_id)
@@ -566,12 +597,6 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
             ocr.read_pending(db, engine, chat_id, label)
         speech.read_all(db, settings, chat_id, label)  # what is said in videos and voice messages
     refresh_chat(td, db, chat_id, throttle, settings)  # last: a small file, outside the run's byte budget
-    log.info("%s: done: %d messages (%d unchanged), %d new versions, %d files stored (%.1f MB), %d reused from the "
-             "archive, %d failed, %d gone, %d protected skipped, %d self-destructing kept as placeholders, %.0f s spent waiting "
-             "on the throttle", label, result.messages, result.unchanged, result.new_versions, result.files_stored,
-             throttle.downloaded_bytes / 1e6, result.files_reused, result.files_failed, result.files_gone, result.protected_skipped,
-             result.self_destructing, throttle.total_waited)
-    return result
 
 
 def _fmt(moment: int | None, missing: str) -> str:

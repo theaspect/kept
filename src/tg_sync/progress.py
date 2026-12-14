@@ -42,6 +42,12 @@ def _counter(name: str, count: int) -> str:
 
 
 LIVE_EVERY = 2.0  # seconds between rewrites of the live file
+STEPS: list[str] = []  # the running sync's steps in order (set by sync_chat): the live state says "step 2 of 4"
+
+
+def step_of(phase: str) -> int:
+    """1-based place of a phase among STEPS ("transcribing videos" is the step "transcribing"), 0 when not one."""
+    return next((i + 1 for i, step in enumerate(STEPS) if phase.startswith(step)), 0)
 
 
 def live_dir() -> Path:
@@ -61,6 +67,10 @@ class Progress:
         self.started = self.last_report = clock()
         self.last_published = float("-inf")
         self.current: dict | None = None  # the file being downloaded: what, got, of (bytes)
+        # for the live bar only (the terminal line keeps exact figures): an expected total when `total` is unknown,
+        # or how far through, 0..1, when even that is unknown
+        self.estimate: int = 0
+        self.fraction: float | None = None
         self.publish()
 
     def current_file(self, what: str, got: int, of: int) -> None:
@@ -85,8 +95,11 @@ class Progress:
         got = self.counters["bytes"] + (self.current["got"] if self.current else 0)
         if self.total_bytes and got and elapsed > 0:  # by bytes: files differ hugely in size
             return max(0.0, (self.total_bytes - got) / (got / elapsed))
-        if self.total and self.done and elapsed > 0:
-            return max(0.0, (self.total - self.done) / (self.done / elapsed))
+        expected = self.total or self.estimate
+        if expected and self.done and elapsed > 0:
+            return max(0.0, (expected - self.done) / (self.done / elapsed))
+        if self.fraction and elapsed > 0:
+            return max(0.0, elapsed * (1 - self.fraction) / self.fraction)
         return None
 
     def publish(self) -> None:
@@ -97,6 +110,8 @@ class Progress:
         state = {"pid": os.getpid(), "updated": time.time(), "chat_id": self.chat_id, "phase": self.phase,
                  "done": self.done, "total": self.total, "unit": self.unit, "bytes": self.counters["bytes"],
                  "total_bytes": self.total_bytes, "left_seconds": self.left_seconds(), "current": self.current,
+                 "estimate": self.estimate, "fraction": self.fraction, "step": step_of(self.phase),
+                 "steps": len(STEPS),
                  "counters": {k: v for k, v in self.counters.items() if k != "bytes"}}
         path = live_dir() / f"{os.getpid()}.json"
         try:

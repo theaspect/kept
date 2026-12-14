@@ -273,6 +273,20 @@ class ViewerTest(unittest.TestCase):
                 f.unlink()
         self.assertIn('data-progress="7" hidden', self.get("/")[2].decode())  # kept, hidden, for live updates
 
+    def test_progress_reads_as_a_sentence_with_its_step(self):
+        base = {"done": 1102, "unit": "messages", "phase": "reading messages", "step": 1, "steps": 4}
+        view = viewer.progress_view({**base, "estimate": 3073, "left_seconds": 125})
+        self.assertEqual(view["text"], "Step 1 of 4 · Reading messages: 1,102 of about 3,073 messages (36%) · "
+                                       "about 2:05 left")
+        self.assertAlmostEqual(view["percent"], 100 * 1102 / 3073)
+        self.assertEqual(viewer.progress_view({**base, "estimate": 1000})["percent"], 99.0)  # an estimate: not done
+        view = viewer.progress_view({**base, "fraction": 0.25})                                # a first sync
+        self.assertEqual((view["percent"], view["text"]),
+                         (25.0, "Step 1 of 4 · Reading messages: 1,102 messages, about 25% of the history"))
+        view = viewer.progress_view({**base, "steps": 1})                    # no measure, a lone step
+        self.assertEqual((view["percent"], view["text"]), (None, "Reading messages: 1,102 messages so far"))
+        self.assertIn('class="bar" hidden', viewer.progress_html("7", view))  # the sentence alone: nothing slides
+
     def test_failed_count_opens_the_failed_messages(self):
         import sqlite3
         from tg_sync import archive as _archive
