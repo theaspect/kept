@@ -2,6 +2,18 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D043 X threads through FxEmbed's API, once per post, paced (2026-12-14)
+
+threads.py: for each x.com (or mirror) post, `GET api.fxtwitter.com/2/thread/{id}` once, ever (kind `thread`: a
+thread, a single post or a 404 are settled; errors retried next run); the author's own posts kept, oldest first.
+Each other post's media comes through Telegram (its FixupX preview, kind `thread_post`), never from X. Pacing:
+`throttle.before_web` (`web_min_delay_seconds`, 3 s), at most `x_threads_per_run` (200) calls a run, a 429 with a
+short Retry-After waited once, else 429 or 5xx end the calls for the run; a generic User-Agent. Tests block every
+outside call.
+*Why:* Q40 "it's OK, do it, but respect API load and throttle". Rejected: `/2/conversation` (others' replies, paged:
+more calls for what is not the author's); downloading media from X's servers (a second outside site; Telegram
+already fetches it through FixupX).
+
 ## D042 Facts of each message kept at archive time (2026-12-14)
 
 `message_facts` (migration 22, facts.py): content type, own preview, linked sites, forward origin, hashtags, reply

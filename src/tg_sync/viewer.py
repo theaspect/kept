@@ -714,6 +714,9 @@ mark { background:var(--mark); color:inherit; }
 .transcript { font-size:14px; margin-top:6px; padding:4px 8px; border-left:3px solid var(--line); }
 .transcript.pending { color:var(--muted); }
 .story-ref { color:var(--muted); font-size:13px; }
+.thread { margin-top:8px; border-left:3px solid var(--accent); padding:2px 0 2px 10px; }
+.thread summary { cursor:pointer; font-size:13px; font-weight:600; color:var(--text); }
+.thread-post { margin:6px 0; } .thread-post.this { color:var(--muted); font-size:12px; }
 .caption-preview { margin-top:6px; }
 .missing.gone { color:var(--muted); font-style:normal; font-size:13px; }
 a.lp-iv { display:inline-block; margin-top:4px; font-size:13px; }
@@ -1607,6 +1610,13 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
             scores.append(score(preview, media_url) if score else (0, 0))
         elif c["kind"] == "translation":
             continue  # none: the tabs without it say enough
+        elif c["kind"] == "thread" and ok:
+            posts = render.raw_json(c["raw"]).get("posts") or []
+            if len(posts) > 1:
+                shown = {k["url"]: k for k in caps if k["kind"] == "thread_post" and k["status"] == "ok"}
+                notes.append(thread_box(posts, c["source_url"], shown, media_url, iv_by_url))
+        elif c["kind"] in ("thread", "thread_post"):
+            continue
         elif c["kind"] == "story" and ok:
             notes.append(story_card(render.raw_json(c["raw"]), media_url, c["captured_at"]))
         elif c["kind"] == "story" and gone:
@@ -1703,6 +1713,28 @@ def nothing_left(message: dict[str, Any], caps: list[sqlite3.Row]) -> bool:
     for url in urls:
         text = text.replace(url, "")
     return not text.strip()
+
+
+def thread_box(posts: list[dict[str, Any]], url: str, previews: dict[str, Any], media_url, iv_by_url) -> str:
+    """An X thread under the post: the author's other posts in order, each as Telegram's preview of it (with its
+    media) when one was captured, else its text from FxEmbed."""
+    from . import threads
+    focal = threads.post_id(url)
+    who = posts[0]["author"]["screen_name"]
+    items = []
+    for post in posts:
+        when = esc(render.when(int(post.get("created_timestamp") or 0)))
+        mirror = f"https://fixupx.com/{post['author']['screen_name']}/status/{post['id']}"
+        if post["id"] == focal:
+            items.append(f'<div class="thread-post this"><div class="linked-head">{when} · this post</div></div>')
+            continue
+        preview = previews.get(mirror)
+        body = (render.link_preview(render.raw_json(preview["raw"]), media_url, iv_by_url.get(mirror))
+                if preview else f'<div class="text">{esc(post.get("text", ""))}</div>')
+        items.append(f'<div class="thread-post"><div class="linked-head"><a href="{esc(post.get("url") or mirror)}" '
+                     f'target="_blank" rel="noopener">{when}</a></div>{body}</div>')
+    return (f'<details class="thread" open><summary>🧵 Thread · {len(posts)} posts by @{esc(who)}</summary>'
+            f'{"".join(items)}</details>')
 
 
 def story_card(story: dict[str, Any], media_url, captured_at: str) -> str:

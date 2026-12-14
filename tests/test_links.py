@@ -12,6 +12,11 @@ from tg_sync import archive, config, links, versions  # noqa: E402
 from tg_sync.settings import ThrottleSettings  # noqa: E402
 from tg_sync.tdjson import TdError  # noqa: E402
 from tg_sync.throttle import Throttle  # noqa: E402
+from unittest import mock as _mock  # noqa: E402
+from tg_sync import threads as _threads  # noqa: E402
+
+# Tests never call an outside site: any attempt fails the test that made it
+_mock.patch.object(_threads, "_get_json", side_effect=AssertionError("tests never call outside sites")).start()
 
 
 def photo(unique_id: str, file_id: int) -> dict:
@@ -76,6 +81,7 @@ class LinksTest(unittest.TestCase):
     def capture(self, message, **options):
         from tg_sync.settings import LinkSettings
         versions.record(self.db, message, "history")
+        options.setdefault("x_threads", False)  # threads have their own tests (test_threads)
         return links.capture(self.td, self.db, message, self.throttle, options=LinkSettings(**options))
 
     def captures(self):

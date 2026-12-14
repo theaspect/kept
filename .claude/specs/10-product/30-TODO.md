@@ -377,7 +377,7 @@ preview is asked for both the clean link and the link as shared, whose old cache
 deleted post. Open: x.com's own preview 404 alone is not taken as deleted (X refuses previews of live posts too); a
 deleted post with only a picture kept by Telegram's preview shows that preview, open.
 
-## X threads (Q40, 2026-12-14, waiting for the user's yes)
+## X threads (Q40, 2026-12-14, done: D043)
 
 The user: "looks like it's a thread, is it possible to check?" (an X post whose author continues it in replies to
 themselves). Telegram's preview and FxEmbed's embed show the one post only.

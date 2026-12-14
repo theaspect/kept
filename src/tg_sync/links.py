@@ -270,6 +270,8 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throt
                 for asked in both:
                     more, _ = _preview(td, throttle, db, message, asked, "link_preview", url, note="refreshed")
                     add(more)
+        from . import threads  # lazily: threads uses this module's helpers
+        add(threads.capture(td, db, message, url, throttle, options))  # an X post: its thread (FxEmbed's API)
         for post in fx_urls(url, rules):  # FxEmbed translates: one tab per language (kind translation)
             for language in options.translations:
                 more, _ = _preview(td, throttle, db, message, f"{post}/{language.language}", "translation", url,

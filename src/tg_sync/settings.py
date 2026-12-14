@@ -81,6 +81,9 @@ class LinkSettings:
     hidden_previews: bool = True
     transcripts: bool = True      # ask Telegram (Premium) to transcribe voice and round-video messages, once each
     stories: bool = True          # load the stories shared into a chat (getStory), once each
+    # X threads through FxEmbed's API (threads.py): the one direct request to an outside site; once per post
+    x_threads: bool = True
+    x_threads_per_run: int = 200  # API calls at most per run (spaced by throttle.web_min_delay_seconds)
 
 
 @dataclass(frozen=True)
@@ -130,7 +133,9 @@ def load() -> Settings:
                                for t in data["links"]["translations"])
             if "translations" in data.get("links", {}) else DEFAULT_TRANSLATIONS,
             **{name: bool(data.get("links", {}).get(name, getattr(LinkSettings(), name)))
-               for name in ("hidden_previews", "transcripts", "stories")}),
+               for name in ("hidden_previews", "transcripts", "stories", "x_threads")},
+            x_threads_per_run=max(0, int(data.get("links", {}).get("x_threads_per_run",
+                                                                  LinkSettings().x_threads_per_run)))),
         throttle=ThrottleSettings(**{
             name: type(getattr(throttle_defaults, name))(throttle.get(name, getattr(throttle_defaults, name)))
             for name in ThrottleSettings.__dataclass_fields__}),

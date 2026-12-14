@@ -381,6 +381,19 @@ class ViewerTest(unittest.TestCase):
         tie = lambda preview, url: (0, 0)
         self.assertEqual(viewer.capture_parts(message, caps, lambda u: None, tie)[3], 1)          # tie: the newest
 
+    def test_an_x_thread_shows_under_its_post(self):
+        posts = [{"id": str(i), "url": f"https://x.com/someone/status/{i}", "text": f"part {i} of a made-up thread",
+                  "created_timestamp": 1767225600 + i, "author": {"name": "Someone", "screen_name": "someone"},
+                  "replying_to": None, "media": {"photos": 0, "videos": 0}} for i in (1111, 1112)]
+        caps = [{"id": 1, "kind": "thread", "status": "ok", "url": "https://api.fxtwitter.com/2/thread/1111",
+                 "source_url": "https://x.com/someone/status/1111", "detail": "2 posts by the author",
+                 "captured_at": "2026-12-14T00:00:00", "raw": json.dumps({"posts": posts})}]
+        message = {"content": {"@type": "messageText", "text": {"text": "https://x.com/someone/status/1111"}}}
+        notes = viewer.capture_parts(message, caps, lambda u: None)[2]
+        self.assertIn("🧵 Thread · 2 posts by @someone", notes)
+        self.assertIn("part 1112 of a made-up thread", notes)      # the other post, by its text
+        self.assertIn("this post", notes)                           # the linked one is only marked
+
     def test_live_refresh_asks_for_the_rail_only(self):
         body = self.get("/chat/7?part=rail")[2].decode()
         self.assertIn('id="rail"', body)

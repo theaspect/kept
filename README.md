@@ -15,7 +15,7 @@ Your Telegram session is locked under **Windows Hello**: each run asks for your 
   in later is a version too ("filled in by Telegram").
 - **Media:** photos (largest size), videos, GIFs, voice, documents, stickers, chat and people avatars. Small files
   go inside the SQLite archive, large ones and all videos into `output/media/`, named by their SHA-256 (stored once).
-- **Links, through Telegram only** (the sites see nothing): the Instant View page, a preview built later for links
+- **Links, through Telegram** (the sites see nothing, except FxEmbed below): the Instant View page, a preview built later for links
   that had none, Telegram's current preview when it changed (a photo that became a video), and mirror previews
   defined in settings (FixupX for x.com by default). A link to a Telegram post (`t.me/<channel>/<id>`) loads the
   post itself, with its media. Links are asked about without share trackers (`?s=…&t=…`, `?igsh=…`, `utm_…`);
@@ -23,6 +23,10 @@ Your Telegram session is locked under **Windows Hello**: each run asks for your 
   of a deleted post. Links Telegram has nothing for are marked unavailable. x.com posts also get a 🇷🇺 Russian
   tab, translated by FxEmbed (settings `[[links.translations]]`). Links in photo and video captions, and links
   whose preview the sender turned off, are asked about once too (`hidden_previews`).
+- **X threads:** for each x.com post, FxEmbed's API (api.fxtwitter.com) is asked once whether the author continued
+  it in replies; the thread shows under the post (🧵), each part with its media through Telegram. The one direct
+  request to an outside site: FxEmbed learns which posts are archived. Paced by `web_min_delay_seconds`, at most
+  `x_threads_per_run` a run, and a busy answer ends the calls for the run; off with `x_threads = false`.
 - **Stories** shared into a chat are loaded with their picture or video; one Telegram no longer has is marked
   🚫 *story gone*. **Voice and round-video messages** get Telegram's transcript (Telegram Premium), shown under the
   player and searchable. Both are asked once per message (`stories`, `transcripts` in `[links]`). A post FixupX has nothing for is

@@ -7,6 +7,7 @@ import logging
 import random
 import re
 import time
+from collections import Counter
 from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlsplit
@@ -46,6 +47,8 @@ class Throttle:
         self.total_waited = 0.0
         self.downloaded_bytes = 0          # this run, for the cap and max_download_bytes_per_run
         self._download_started: float | None = None
+        self.web_calls: Counter[str] = Counter()  # requests to each outside host this run
+        self.web_blocked: set[str] = set()  # hosts that asked us to back off: left alone this run
 
     def _wait_until(self, moment: float, why: str) -> None:
         delay = moment - self.clock()
@@ -81,7 +84,7 @@ class Throttle:
         cap = self.rules.max_download_bytes_per_run
         return cap <= 0 or self.downloaded_bytes < cap
 
-    def before_web(self, url: str) -> None:
+    def before_web(self, url: str) -> None:  # web_calls / web_blocked: per-host counts and refusals, this run
         """Call before each request to an outside site; spaces requests to the same host."""
         host = urlsplit(url).hostname or url
         self._wait_until(self._next_by_host.get(host, 0.0), f"web delay for {host}")

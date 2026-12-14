@@ -8,9 +8,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from tg_sync import archive, config, coverage, sync  # noqa: E402
-from tg_sync.settings import MediaSettings, Settings, ThrottleSettings  # noqa: E402
+from tg_sync.settings import LinkSettings, MediaSettings, Settings, ThrottleSettings  # noqa: E402
 from tg_sync.tdjson import TdError  # noqa: E402
 from tg_sync.throttle import Throttle  # noqa: E402
+from unittest import mock as _mock  # noqa: E402
+from tg_sync import threads as _threads  # noqa: E402
+
+# Tests never call an outside site: any attempt fails the test that made it
+_mock.patch.object(_threads, "_get_json", side_effect=AssertionError("tests never call outside sites")).start()
 
 CHAT = 42
 DAY = 86400
@@ -137,7 +142,8 @@ class SyncTest(unittest.TestCase):
         config.OUTPUT_DIR = Path(self.tmp.name) / "output"
         self.db = archive.connect()
         self.settings = Settings(media=MediaSettings(inline_max_bytes=1000),
-                                 throttle=ThrottleSettings(pause_between_batches_seconds=0))
+                                 throttle=ThrottleSettings(pause_between_batches_seconds=0),
+                                 links=LinkSettings(x_threads=False))
         self.throttle = Throttle(self.settings.throttle, clock=lambda: 0.0, sleep=lambda s: None)
         self.td = FakeTelegram([
             message(1, 0), message(2, 3), message(3, 10, "cat", photo_file=7), message(4, 12),
@@ -412,7 +418,8 @@ class SyncTest(unittest.TestCase):
     def capped(self, **rules):
         clock = {"now": 0.0}
         self.settings = Settings(media=MediaSettings(inline_max_bytes=1000),
-                                 throttle=ThrottleSettings(pause_between_batches_seconds=0, **rules))
+                                 throttle=ThrottleSettings(pause_between_batches_seconds=0, **rules),
+                                 links=LinkSettings(x_threads=False))
         self.throttle = Throttle(self.settings.throttle, clock=lambda: clock["now"],
                                  sleep=lambda s: clock.__setitem__("now", clock["now"] + s))
         return clock
