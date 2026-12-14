@@ -42,16 +42,26 @@ dependency: trust analysis, pinned by commit), signing the DLLs, and whether a r
 - **Effort:** about a day for the Windows exe (paths, a build script, a test that the frozen exe starts and logs
   in); each further platform is mainly the TDLib build in CI (the action above).
 
-## Rename to tg-keep (2026-12-14, analysed, not started)
+## Rename to tg-keep (2026-12-14, analysed; later, the user's call)
 
 The user: "tg-keep is great, analyze it" (Q37). No project of that name found on GitHub (a search on 2026-12-14
 turned up only keep-alive bots and Telegram CLIs: tg-cli by WireCatLabs and by jackwener, both sync-to-SQLite
 tools). Check PyPI and npm before deciding. The API terms are met: "tg", not "Telegram".
 What a rename touches:
-- **Must NOT change, ever:** the Windows Hello key name `telegram-sync.vault.v1`, the challenge prefix it signs
-  (`telegram-sync/vault/v1/` + salt) and the Credential Manager record `telegram-sync/vault/v1`. They derive the
-  vault key and TDLib's database key: a renamed one opens nothing, and the account must log in again and re-enter
-  the API keys. They are identifiers, not branding: keep them, with a comment saying why.
+- **The key names: renamed too, with a fresh login (the user, 2026-12-14: "for names write a TODO so I will
+  relogin"; "later").** The Windows Hello key `telegram-sync.vault.v1`, the challenge prefix it signs
+  (`telegram-sync/vault/v1/` + salt) and the Credential Manager record `telegram-sync/vault/v1` derive the vault key
+  and TDLib's database key: renamed, they open nothing, so the rename goes with a new login. Steps, in this order:
+  1. `python -m tg_sync login --reset` with the old code (drops the session, the vault record and TDLib's
+     database; the archive in `output/` is untouched); stop the viewer and any sync first.
+  2. Delete the old Hello key `telegram-sync.vault.v1` (and `telegram-sync.selftest`) so nothing stale stays in
+     the Windows key store; a small command for it, or a step in `login --reset`.
+  3. Rename everything (the names below plus `tg-keep.vault.v1`, `tg-keep/vault/v1/`, `tg-keep/vault/v1`), run the
+     tests, commit.
+  4. `python -m tg_keep setup` (API keys into the new vault) and `python -m tg_keep login` (phone, code, 2FA);
+     Settings → Devices then shows the new session, and the old one can be ended there.
+  5. A sync re-reads nothing it has: the archive keys on chat and message ids, not on the session; downloads that
+     were pending get new file ids from the new session.
 - **Safe to change:** the package (`src/tg_sync` to `tg_keep`, `python -m tg_keep`, every import and test),
   `pyproject.toml` `name`, the viewer's title and header, `logs/tg-sync.log`, the Credential Manager comment and
   user name, the setup window's title, the localStorage key (one browser setting resets), the README and specs.
@@ -59,7 +69,7 @@ What a rename touches:
   is harmless (the session stays).
 - **The repository folder** (`c:\Work\telegram-sync`) and the GitHub repository name: a rename on GitHub redirects;
   the local folder is the user's choice. Commits keep their history.
-- Effort: an hour, mostly a mechanical rename and the test run; one commit.
+- Effort: an hour, mostly a mechanical rename and the test run, one commit; plus the user's login.
 
 ## Detailed statistics (2026-12-14)
 
