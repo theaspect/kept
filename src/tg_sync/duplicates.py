@@ -124,24 +124,18 @@ def scan(db: sqlite3.Connection, chat_id: int) -> list[tuple[int, str, list[tupl
     of finding duplicates (it parses every message), done once and shared by the groupings that need it."""
     stored = stored_files(db, chat_id)
     found = []
-    for message_id, raw in db.execute("SELECT message_id, raw FROM latest_versions WHERE chat_id = ? "
-                                      "ORDER BY message_id", (chat_id,)):
-        message = json.loads(raw)
-        if (message.get("content") or {}).get("@type") == "tgsyncSelfDestructing":
-            continue
-        text = own_text(message)
-        found.append((message_id, text,
-                      keys(message) + [("bytes", sha, text) for sha in sorted(stored.get(message_id, ()))]))
+    for message_id, text, dup_keys in db.execute("SELECT message_id, own_text, dup_keys FROM message_facts WHERE "
+                                                 "chat_id = ? AND dup_keys IS NOT NULL ORDER BY message_id",
+                                                 (chat_id,)):  # facts.py: keys kept at archive time
+        found.append((message_id, text, [tuple(k) for k in json.loads(dup_keys)]
+                      + [("bytes", sha, text) for sha in sorted(stored.get(message_id, ()))]))
     return found
 
 
 def reply_links(db: sqlite3.Connection, chat_id: int) -> dict[int, int]:
     """reply -> the message it answers, for replies (and quotes) within this chat."""
-    rows = db.execute("SELECT message_id, json_extract(raw, '$.reply_to.message_id'), "
-                      "json_extract(raw, '$.reply_to.chat_id') FROM latest_versions WHERE chat_id = ? AND "
-                      "json_extract(raw, '$.reply_to.@type') = 'messageReplyToMessage'", (chat_id,))
-    return {m: int(answered) for m, answered, where in rows
-            if answered and int(where or chat_id) == chat_id and int(answered) != m}
+    return {m: answered for m, answered in db.execute("SELECT message_id, reply_to FROM message_facts WHERE "
+                                                      "chat_id = ? AND reply_to IS NOT NULL", (chat_id,))}
 
 
 def groups(db: sqlite3.Connection, chat_id: int, state: blocks.State, include_manual: bool = False,

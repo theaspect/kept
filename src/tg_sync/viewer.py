@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import archive, blocks, coverage, dates, duplicates, files, links, media, origins, people, picture, probe, render, settings as settings_file, smart, tags
+from . import archive, blocks, coverage, dates, duplicates, facts, files, links, media, origins, people, picture, probe, render, settings as settings_file, smart, tags
 from .log import TRACE
 from .render import esc
 
@@ -3201,6 +3201,9 @@ def serve(port: int = 8765, open_browser: bool = True) -> None:
     probed = media.probe_missing(db)  # facts for files stored before probing existed (headers only)
     printed = picture.fill_missing(db)  # fingerprints from the tiny previews of photos and videos archived earlier
     db.commit()
+    derived = facts.fill_missing(db)  # facts for tags and duplicates, for messages archived before they existed
+    if derived:
+        print(f"Indexed {derived} messages for tags and duplicates.")
     if printed:
         print(f"Fingerprinted {printed} pictures from their previews.")
     db.close()

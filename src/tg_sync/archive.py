@@ -340,6 +340,28 @@ MIGRATIONS: list[str] = [
     CREATE INDEX message_files_pending ON message_files (status, chat_id);
     CREATE INDEX message_files_by_unique_id ON message_files (unique_id, status);
     """,
+    # 22: derived (facts.py): what tags, duplicates and source filters need from each message's newest version, as
+    #     columns instead of parsing raw JSON on every page; written with each version, filled at start for the rest
+    """
+    CREATE TABLE message_facts (
+        chat_id         INTEGER NOT NULL,
+        message_id      INTEGER NOT NULL,
+        version_no      INTEGER NOT NULL,   -- the version these facts are of
+        derived         INTEGER NOT NULL,   -- facts.DERIVED that computed them: an older one is recomputed
+        content_type    TEXT NOT NULL,
+        has_preview     INTEGER NOT NULL,   -- its own link preview
+        sites           TEXT NOT NULL,      -- ',link,twitter,youtube,': links in its text, caption or preview
+        forwarded       INTEGER NOT NULL,
+        origin_chat     INTEGER,            -- forwarded from: a chat (channel post or group)...
+        origin_user     INTEGER,            -- ... a person
+        origin_name     TEXT,               -- ... a person who hides their account
+        hashtags        TEXT NOT NULL,      -- ',cats,later,': marked by Telegram in its own text
+        reply_to        INTEGER,            -- the message of this chat it answers
+        own_text        TEXT NOT NULL,      -- duplicates.own_text
+        dup_keys        TEXT,               -- duplicates.keys as JSON; NULL: never a copy (self-destructing)
+        PRIMARY KEY (chat_id, message_id)
+    );
+    """,
 ]
 
 

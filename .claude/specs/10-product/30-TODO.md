@@ -439,7 +439,7 @@ SQLite is 3.49.1; checked):
   code; the search box uses words first and falls back to substrings when the words find nothing, or with a
   `~word` term. Measure the index size on the real archive first.
 
-## Indexes for the queries that scan
+## Indexes for the queries that scan (tags and duplicates done: D042)
 
 The user (2026-12-14): "add indices". The archive grows with every sync, and some queries scan whole tables: tags and
 smart search over `json_extract(raw, …)` and `link_site(…)`, hashtags, the duplicate keys, `latest_versions`.

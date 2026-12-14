@@ -2,6 +2,19 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D042 Facts of each message kept at archive time (2026-12-14)
+
+`message_facts` (migration 22, facts.py): content type, own preview, linked sites, forward origin, hashtags, reply
+target, own text and duplicate keys of each message's newest version, written by `versions.record` with the version
+and backfilled at viewer and sync start (`fill_missing`; `DERIVED` recomputes rows after a change in what is
+derived). Tags, the sidebar counts, the duplicate scan, reply links and `from:` search read these columns.
+Measured on the real archive (3,073 messages): tag counts 386 to 28 ms, the duplicate scan 234 to 16 ms, reply
+links 31 to 1 ms; backfill of 4,373 messages 0.7 s; counts, every tag's members and the duplicate groups identical
+to before.
+*Why:* "(indexing them at sync time) ... do it". Rejected: SQLite expression indexes on `json_extract` (the site
+and hashtag tests are Python functions, which an index cannot use); a cache only (still slow cold and after every
+change).
+
 ## D041 The Timeline: every chat by date, read-only (2026-12-14)
 
 `/all` pages every archived message by (date, chat, message) through the same scroll sentinels. Consecutive messages

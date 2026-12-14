@@ -31,6 +31,16 @@ def links_message(message_id: int, text: str, preview_url: str | None = None) ->
     return 7, message_id, json.dumps({"content": content})
 
 
+def add_facts(db: sqlite3.Connection) -> None:
+    """The facts the tag queries read (facts.py), made from the test's latest_versions rows."""
+    from tg_sync import facts
+    db.execute(f"CREATE TABLE message_facts (chat_id, message_id, version_no, derived, {', '.join(facts.COLUMNS)})")
+    for chat_id, message_id, raw in db.execute("SELECT chat_id, message_id, raw FROM latest_versions").fetchall():
+        found = facts.of({"id": message_id, "chat_id": chat_id, **json.loads(raw)})
+        db.execute(f"INSERT INTO message_facts VALUES (?, ?, 1, ?, {', '.join('?' * len(facts.COLUMNS))})",
+                   (chat_id, message_id, facts.DERIVED, *(found[c] for c in facts.COLUMNS)))
+
+
 class LinkTagsTest(unittest.TestCase):
     def setUp(self):
         self.db = sqlite3.connect(":memory:")
@@ -45,6 +55,7 @@ class LinkTagsTest(unittest.TestCase):
             links_message(6, "photo", preview_url="https://music.youtube.com/watch?v=q"),
             links_message(7, "https://example.org/page"),
         ])
+        add_facts(self.db)
 
     def ids(self, key: str) -> list[int]:
         sql, n = tags.tag_sql(key)
@@ -86,6 +97,7 @@ class HashtagTest(unittest.TestCase):
             tagged(3, "a caption #tea", (10, 4), key="caption"),
             tagged(4, "not marked #tea"),                          # no entity: not a hashtag for Telegram
         ])
+        add_facts(self.db)
 
     def test_hashtags_from_entities(self):
         self.assertEqual(tags.hashtags_in(json.dumps({"text": "день #Утро и #tea", "entities": [

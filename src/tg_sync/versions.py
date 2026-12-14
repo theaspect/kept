@@ -15,6 +15,8 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any
 
+from . import facts
+
 # Top-level message fields that are state or noise, not content.
 STATE_FIELDS = ("is_pinned", "interaction_info")
 NOISE_FIELDS = (
@@ -140,6 +142,7 @@ def record(db: sqlite3.Connection, message: dict[str, Any], source: str) -> tupl
                 (message.get("content") or {}).get("@type", ""), digest, text, source,
                 json.dumps(message, ensure_ascii=False)))
     _index_for_search(db, chat_id, message_id, text)
+    facts.store(db, message, version_no)  # derived columns for tags and duplicates, kept with the version
     return version_no, True
 
 

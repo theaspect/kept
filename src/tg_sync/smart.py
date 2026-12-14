@@ -110,12 +110,10 @@ def conditions(q: Query) -> tuple[str, list[Any]]:
     for key, excluded in q.tags:
         sql += f" AND {pair} {'NOT ' if excluded else ''}IN ({tags.every_chat_sql(key)})"
     for name, excluded in q.sources:
-        chat_cond, chat_args = _named(f"coalesce(json_extract(raw, '$.forward_info.origin.chat_id'), "
-                                      f"json_extract(raw, '$.forward_info.origin.sender_chat_id'))", name)
-        user_cond, user_args = _named("json_extract(raw, '$.forward_info.origin.sender_user_id')", name)
-        sql += (f" AND {pair} {'NOT ' if excluded else ''}IN (SELECT chat_id, message_id FROM latest_versions WHERE "
-                f"json_extract(raw, '$.forward_info') IS NOT NULL AND ({chat_cond} OR {user_cond} OR "
-                f"json_extract(raw, '$.forward_info.origin.sender_name') LIKE ?))")
+        chat_cond, chat_args = _named("origin_chat", name)
+        user_cond, user_args = _named("origin_user", name)
+        sql += (f" AND {pair} {'NOT ' if excluded else ''}IN (SELECT chat_id, message_id FROM message_facts WHERE "
+                f"forwarded = 1 AND ({chat_cond} OR {user_cond} OR origin_name LIKE ?))")
         args += [*chat_args, *user_args, f"%{name}%"]
     for name, excluded in q.chats:
         if name.lstrip("-").isdigit():

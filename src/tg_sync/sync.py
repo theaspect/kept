@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import coverage, extras, files, links, media, origins, people, picture, versions
+from . import coverage, extras, facts, files, links, media, origins, people, picture, versions
 from .progress import Progress
 from .settings import Settings
 from .tdjson import TdClient, TdError
@@ -520,6 +520,7 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
     result = SyncResult()
     window = (f", skipping the newest {skip}" if skip else "") + (f", at most {limit}" if limit is not None else "")
     log.info("%s: syncing %s to %s%s", label, _fmt(since), _fmt(until), window)
+    facts.fill_missing(db, chat_id)  # messages archived before facts existed, or by an older derivation
     sync_history(td, db, chat_id, label, since, until, throttle, settings, result, skip, limit, with_links)
     if with_media:
         repaired = repair_mismatched(db, chat_id)

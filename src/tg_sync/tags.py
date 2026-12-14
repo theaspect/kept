@@ -76,25 +76,26 @@ def install(db: sqlite3.Connection) -> None:
 
 
 def _site_sql(site: str) -> str:
-    return "SELECT {cols} FROM latest_versions WHERE {chat} AND link_site(" + LINK_TEXT + f", '{site}')"
+    """Messages linking to the site ('any': to anything), from the facts kept at archive time (facts.py)."""
+    return "SELECT {cols} FROM message_facts WHERE {chat} AND instr(sites, " + f"',{'link' if site == 'any' else site},') > 0"
 
 
 # key: (section, label, SQL template). {cols} becomes "message_id" (one chat) or "chat_id, message_id" (every chat);
 # {chat} becomes "chat_id = ?" or "1 = 1".
 FIXED: dict[str, tuple[str, str, str]] = {
     "video": ("Content", "🎬 video",
-              "SELECT {cols} FROM latest_versions WHERE {chat} AND content_type IN ('messageVideo', "
+              "SELECT {cols} FROM message_facts WHERE {chat} AND content_type IN ('messageVideo', "
               "'messageAnimation', 'messageVideoNote') UNION SELECT {cols} FROM message_files WHERE {chat} "
               "AND role LIKE '%video%'"),
     "photo": ("Content", "🖼 photo",
-              "SELECT {cols} FROM latest_versions WHERE {chat} AND content_type = 'messagePhoto' "
+              "SELECT {cols} FROM message_facts WHERE {chat} AND content_type = 'messagePhoto' "
               "UNION SELECT {cols} FROM message_files WHERE {chat} AND role LIKE '%photo%'"),
     "voice": ("Content", "🎤 voice message",
-              "SELECT {cols} FROM latest_versions WHERE {chat} AND content_type = 'messageVoiceNote'"),
+              "SELECT {cols} FROM message_facts WHERE {chat} AND content_type = 'messageVoiceNote'"),
     "link": ("Links", "🔗 has link", _site_sql("any")),
     "preview": ("Links", "🪧 link preview",
-                "SELECT {cols} FROM latest_versions WHERE {chat} AND "
-                "json_extract(raw, '$.content.link_preview') IS NOT NULL UNION SELECT {cols} FROM link_captures "
+                "SELECT {cols} FROM message_facts WHERE {chat} AND has_preview = 1 "
+                "UNION SELECT {cols} FROM link_captures "
                 "WHERE {chat} AND kind IN ('link_preview', 'mirror_preview') AND status = 'ok'"),
     "iv": ("Links", "📖 Instant View",
            "SELECT {cols} FROM link_captures WHERE {chat} AND kind = 'instant_view' AND status = 'ok'"),
@@ -116,7 +117,7 @@ FIXED: dict[str, tuple[str, str, str]] = {
     "pending": ("State", "⏳ pending download",
                 "SELECT {cols} FROM message_files WHERE {chat} AND status = 'pending'"),
     "direct": ("Source", "✍️ written directly",
-               "SELECT {cols} FROM latest_versions WHERE {chat} AND json_extract(raw, '$.forward_info') IS NULL"),
+               "SELECT {cols} FROM message_facts WHERE {chat} AND forwarded = 0"),
 }
 
 ORIGIN = "json_extract(raw, '$.forward_info.origin')"
@@ -127,18 +128,14 @@ def _template(key: str) -> str | None:
         return FIXED[key][2]
     kind, _, value = key.partition(":")
     if kind == "from" and value.lstrip("-").isdigit():
-        return (f"SELECT {{cols}} FROM latest_versions WHERE {{chat}} AND "
-                f"(json_extract(raw, '$.forward_info.origin.chat_id') = {int(value)} OR "
-                f"json_extract(raw, '$.forward_info.origin.sender_chat_id') = {int(value)})")
+        return f"SELECT {{cols}} FROM message_facts WHERE {{chat}} AND origin_chat = {int(value)}"
     if kind == "from-user" and value.isdigit():
-        return (f"SELECT {{cols}} FROM latest_versions WHERE {{chat}} AND "
-                f"json_extract(raw, '$.forward_info.origin.sender_user_id') = {int(value)}")
+        return f"SELECT {{cols}} FROM message_facts WHERE {{chat}} AND origin_user = {int(value)}"
     if kind == "hashtag" and value:
         # A joined message carries the hashtags of all its parts: the other members of a manual block, and the
         # messages sent with a tagged one (same second, same sender: an automatic group) come along.
-        safe = value.lower().replace("'", "''")
-        tagged = (f"SELECT chat_id, message_id FROM latest_versions WHERE {{chat}} AND "
-                  f"has_hashtag({HASHTAG_TEXT}, '{safe}')")
+        safe = value.lower().replace("'", "''").replace("{", "{{").replace("}", "}}")
+        tagged = f"SELECT chat_id, message_id FROM message_facts WHERE {{chat}} AND instr(hashtags, ',{safe},') > 0"
         return (f"{tagged.replace('chat_id, message_id', '{cols}', 1)} "
                 f"UNION SELECT {{cols}} FROM overlay_block_members WHERE {{chat}} AND block_id IN (SELECT block_id FROM "
                 f"overlay_block_members WHERE (chat_id, message_id) IN ({tagged})) "
@@ -146,8 +143,7 @@ def _template(key: str) -> str | None:
                 f"date, sender_id FROM messages WHERE (chat_id, message_id) IN ({tagged}))")
     if kind == "from-name" and value:
         safe = value.replace("'", "''").replace("{", "{{").replace("}", "}}")
-        return (f"SELECT {{cols}} FROM latest_versions WHERE {{chat}} AND "
-                f"json_extract(raw, '$.forward_info.origin.sender_name') = '{safe}'")
+        return f"SELECT {{cols}} FROM message_facts WHERE {{chat}} AND origin_name = '{safe}'"
     return None
 
 
@@ -203,10 +199,8 @@ def counts(db: sqlite3.Connection, chat_id: int, active: list[str]) -> list[dict
     for key, (section, label, _) in FIXED.items():
         ids = sets[key] if narrowed is None else sets[key] & narrowed
         found.append({"key": key, "section": section, "label": label, "count": len(ids)})
-    rows = db.execute(
-        f"SELECT message_id, coalesce(json_extract({ORIGIN}, '$.chat_id'), json_extract({ORIGIN}, '$.sender_chat_id')), "
-        f"json_extract({ORIGIN}, '$.sender_user_id'), json_extract({ORIGIN}, '$.sender_name') FROM latest_versions "
-        f"WHERE chat_id = ? AND json_extract(raw, '$.forward_info') IS NOT NULL", [chat_id]).fetchall()
+    rows = db.execute("SELECT message_id, origin_chat, origin_user, origin_name FROM message_facts "
+                      "WHERE chat_id = ? AND forwarded = 1", [chat_id]).fetchall()
     origins: dict[str, tuple[tuple[str, Any], int]] = {}
     for message_id, chat, user, name in rows:
         if narrowed is not None and message_id not in narrowed:
@@ -223,11 +217,11 @@ def counts(db: sqlite3.Connection, chat_id: int, active: list[str]) -> list[dict
     for key, (who, n) in sorted(origins.items(), key=lambda item: -item[1][1]):
         found.append({"key": key, "section": "Source", "label": None, "who": who, "count": n})
     hashtags: dict[str, int] = {}
-    for message_id, text in db.execute(f"SELECT message_id, {HASHTAG_TEXT} FROM latest_versions WHERE chat_id = ?",
-                                       [chat_id]):
+    for message_id, marked in db.execute("SELECT message_id, hashtags FROM message_facts WHERE chat_id = ? AND "
+                                         "hashtags != ''", [chat_id]):
         if narrowed is not None and message_id not in narrowed:
             continue
-        for tag in hashtags_in(text):
+        for tag in marked.strip(",").split(","):
             hashtags[tag] = hashtags.get(tag, 0) + 1
     for tag, n in sorted(hashtags.items(), key=lambda item: (-item[1], item[0])):
         found.append({"key": f"hashtag:{tag}", "section": "Hashtags", "label": f"#{tag}", "count": n})
