@@ -22,7 +22,7 @@ developer machine during the build).
 | [Whisper model](#whisper-model) (`ggml-large-v3-turbo-q5_0.bin`) | as pinned by SHA-256 | tool | approved 2026-12-14 (Q43) | MIT |
 | [llama.cpp](#llamacpp) (`llama.dll`, `llama-embedding`, `llama-server`) | pick: tag `b12870` | tool | approved 2026-12-15 (Q55) | MIT |
 | [Embedding model](#embedding-model) (`Qwen3-Embedding-0.6B-Q8_0.gguf`) | as pinned by SHA-256 | tool | approved 2026-12-15 (Q55) | Apache-2.0 |
-| [Larger embedding model](#larger-embedding-model) (`Qwen3-Embedding-4B-Q4_K_M.gguf`) | as pinned by SHA-256 | tool | proposed 2026-12-15 (Q56) | Apache-2.0 |
+| [Larger embedding model](#larger-embedding-model) (`Qwen3-Embedding-4B-Q4_K_M.gguf`) | as pinned by SHA-256 | tool | approved 2026-12-15 (Q56), the default; the 0.6B selectable | Apache-2.0 |
 | [vec1](#vec1) (SQLite's own vector extension, `ext/vec1/vec1.c`) | as released with SQLite, pick: SQLite 3.54.1's (vec1 0.8) | build | approved 2026-12-15 (Q55) | public domain |
 | [sqlite-vec](#sqlite-vec) (loadable extension, built from the amalgamation) | `[0.1.9, 0.2)`, pick: `v0.1.9` | build | alternative, not proposed (vec1 chosen, Q55) | Apache-2.0 / MIT |
 | [Vulkan build pieces](#vulkan-build-pieces) (vcpkg ports: vulkan-headers, vulkan-loader, shaderc, glslang, spirv-tools, spirv-headers) | as the vcpkg commit pins them (1.4.363.0 set, shaderc 2026.2) | tool | approved 2026-12-14 (Q44) | Apache-2.0 / BSD / MIT |

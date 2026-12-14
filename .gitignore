@@ -24,6 +24,8 @@ output-*/
 third_party/td/
 third_party/vcpkg/
 third_party/whisper.cpp/
+third_party/llama.cpp/
+third_party/vec1/
 third_party/models/
 build/
 vcpkg_installed/
