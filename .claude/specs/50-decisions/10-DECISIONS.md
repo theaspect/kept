@@ -2,6 +2,18 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D044 Text in pictures: engines behind a setting, Windows' own OCR first (2026-12-14)
+
+ocr.py: `[ocr] engine` ("windows" or "none") and `languages` (each reads the picture, the one finding the most
+letters wins). The Windows engine is `build/bin/win_ocr.dll` (native/win_ocr, C++/WinRT, Windows.Media.Ocr): pictures
+go in as bytes, so no temporary copies of photos are written. Each stored picture (photos and preview pictures, not
+stickers or thumbnails) is read once per engine and version (`media_text`, migration 23), after a sync's downloads
+or by `ocr`; the text joins the message's full-text search and shows under it folded ("📝 Text in the picture").
+On this PC Windows has no OCR language yet: the engine says so and stays off until the features are installed.
+*Why:* Q41 "make it configurable, start with Windows"; "later it will run inside Docker". Rejected: OCR in the
+viewer at page time (slow, repeated); a model first (a dependency and GPU load before the simple engine is tried).
+Docker needs a second engine (a local model server or OpenRouter) behind the same `read(bytes)`.
+
 ## D043 X threads through FxEmbed's API, once per post, paced (2026-12-14)
 
 threads.py: for each x.com (or mirror) post, `GET api.fxtwitter.com/2/thread/{id}` once, ever (kind `thread`: a

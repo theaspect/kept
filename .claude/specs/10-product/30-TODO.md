@@ -377,7 +377,10 @@ preview is asked for both the clean link and the link as shared, whose old cache
 deleted post. Open: x.com's own preview 404 alone is not taken as deleted (X refuses previews of live posts too); a
 deleted post with only a picture kept by Telegram's preview shows that preview, open.
 
-## Text in pictures, OCR (Q41, 2026-12-14, waiting for the engine choice)
+## Text in pictures, OCR (Q41, 2026-12-14; the Windows engine done: D044)
+
+Next: an engine that runs in Docker (a local model server, or OpenRouter) behind the same `read(bytes)`; the
+first frame of videos; the user installs Windows' OCR languages to switch the Windows one on.
 
 The user: "you should try to extract text from the photos too". Telegram's API has no OCR. Checked on this PC
 (2026-12-14): Windows' OCR (`Windows.Media.Ocr.OcrEngine`) loads, but `AvailableRecognizerLanguages` is empty and

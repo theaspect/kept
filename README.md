@@ -27,6 +27,9 @@ Your Telegram session is locked under **Windows Hello**: each run asks for your 
   it in replies; the thread shows under the post (🧵), each part with its media through Telegram. The one direct
   request to an outside site: FxEmbed learns which posts are archived. Paced by `web_min_delay_seconds`, and a
   busy answer ends the calls for the run; off with `x_threads = false`.
+- **Text in pictures:** each stored picture is read once by the engine in `[ocr]` (Windows' own OCR to start:
+  offline; add the "Optical character recognition" feature of Russian and English in Windows Settings →
+  Time & language → Language). The text is searchable and shows under the picture, folded (📝).
 - **Stories** shared into a chat are loaded with their picture or video; one Telegram no longer has is marked
   🚫 *story gone*. **Voice and round-video messages** get Telegram's transcript (Telegram Premium), shown under the
   player and searchable. Both are asked once per message (`stories`, `transcripts` in `[links]`). A post FixupX has nothing for is
@@ -66,6 +69,7 @@ touch third_party/vcpkg/vcpkg.disable-metrics
 # 3. Build (takes a while the first time: OpenSSL, then TDLib)
 scripts\build-tdlib.cmd        # -> build\bin\tdjson.dll and its DLLs (applies patches\tdlib-*.patch first)
 scripts\build-hello-key.cmd    # -> build\bin\hello_key.dll (Windows Hello, C++/WinRT)
+scripts\build-win-ocr.cmd      # -> build\bin\win_ocr.dll (Windows' own OCR, C++/WinRT; optional)
 ```
 
 Check Windows Hello works with the build: `cd src` then `python -m tg_sync.hello_key selftest` (two
@@ -135,6 +139,7 @@ then uses it); then your phone number, the login code Telegram sends, and your t
 | `sync --chat <chat> [--chat <chat> ...]` | Archive chats, one after another. `<chat>` is `saved`, an id, `@username` or part of a title; repeat `--chat` for several |
 | `sync --loaded` | Refresh every chat already in the archive, and only those; combines with `--chat` and the date options |
 | `links --chat <chat> [...]` / `links --loaded` | Capture the links of messages already archived (previews, Instant View, mirrors, linked posts) without reading the history again; only links not captured yet reach Telegram. `--no-media` skips the downloads |
+| `ocr [--chat <id> ...]` | Read the text in archived pictures not read yet (`[ocr]` engine); a sync does it after its downloads |
 | `view` | Open the archive in your browser at http://127.0.0.1:8765/ |
 | `media stats` / `rebalance` / `move-out` / `move-in` | Where media is kept: inside SQLite or as files |
 
