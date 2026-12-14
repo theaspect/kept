@@ -180,8 +180,6 @@ UNCAPPED_CHUNK = 8 << 20   # with no speed cap, big files still come in parts of
 PROGRESS_EVERY = 1.0       # seconds between progress lines of one file
 
 
-def _mb(n: float) -> str:
-    return f"{n / 1e6:.1f}"
 
 
 TRANSIENT_RETRIES = 3      # "download has failed or was canceled": tries before counting a file as failed
@@ -545,10 +543,7 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
                         f"Telegram's API terms forbid keeping them, so it is not synced")
     result = SyncResult()
     window = (f", skipping the newest {skip}" if skip else "") + (f", at most {limit}" if limit is not None else "")
-    span = ("the whole chat" if since is None and until is None else  # no --from/--to: its first message to now
-            f"from {_fmt(since) if since is not None else 'its first message'} to "
-            f"{_fmt(until) if until is not None else 'now'}")
-    log.info("%s: syncing %s%s", label, span, window)
+    log.info("%s: syncing %s to %s%s", label, _fmt(since, "(start)"), _fmt(until, "(end)"), window)
     facts.fill_missing(db, chat_id)  # messages archived before facts existed, or by an older derivation
     sync_history(td, db, chat_id, label, since, until, throttle, settings, result, skip, limit, with_links)
     if with_media:
@@ -568,5 +563,6 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
     return result
 
 
-def _fmt(moment: int | None) -> str:
-    return datetime.fromtimestamp(moment).strftime("%Y-%m-%d %H:%M") if moment is not None else "(open)"
+def _fmt(moment: int | None, missing: str) -> str:
+    """A --from/--to bound for the log: its date, or `missing` ("(start)", "(end)") when not given."""
+    return datetime.fromtimestamp(moment).strftime("%Y-%m-%d %H:%M") if moment is not None else missing
