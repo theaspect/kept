@@ -4,6 +4,7 @@
 
 - Words are searched in texts, captions and link previews (full text); the last word may be a prefix.
 - `#hashtag`: messages Telegram marked with that hashtag (in their own text, not in a preview).
+- `tag:<name>`: messages carrying one of your own tags (added in the viewer).
 - Filters: `has:video|photo|link|preview|iv`, `site:twitter|x|youtube|yt`,
   `is:edited|deleted|failed|pending|broken|direct|forwarded`, `from:<name or id>` (a forward's origin, or
   `from:direct`), `in:<chat name or id>`, `after:<date>`, `before:<date>`.
@@ -68,6 +69,8 @@ def parse(text: str) -> Query:
             q.tags.append(("direct", not excluded))
         elif (kind, low) in TAG_TERMS:
             q.tags.append((TAG_TERMS[(kind, low)], excluded))
+        elif kind == "tag" and tags.normalize(value):
+            q.tags.append((f"tag:{tags.normalize(value)}", excluded))
         elif kind == "from" and low == "direct":
             q.tags.append(("direct", excluded))
         elif kind == "from" and value:

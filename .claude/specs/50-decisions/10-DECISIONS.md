@@ -2,6 +2,23 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D056 Tags on the card: hashtags, filters and the user's own (2026-12-15)
+
+Each card's last line carries its tags on the right (views and reactions stay on the left): the user's own tags
+first (accent), then its Telegram hashtags, then every sidebar filter it matches (video, Twitter / X, edited...).
+Each chip filters the chat by itself, like the sidebar. "+ tag" opens a field suggesting the tags already used (the
+user's own, most used first, then the hashtags of every chat) and takes a new one as typed; × removes one of the
+user's own (hashtags and filters come from the message and cannot be removed). A new tag appears at once in the
+sidebar's "My tags" section (first), with its count; at 0 it leaves. Search: `tag:<name>`.
+Stored in the overlay, append-only (`overlay_message_tags`, migration 27; the view `message_tags` holds the newest
+state per message and tag), in the stored form: no `#`, lower case, spaces as `_`, no commas (filters are
+comma-separated in links), at most 64 characters. The viewer's derived results count a tag change as a firm change.
+*Why:* the user: "i want here in the right side tags be rendered. use derived tags from tg #tag, and filterable
+attributes from the left menu, make it clickable. allow to add custom tags, propose existing but allow new tags,
+custom tags could be removed. new custom tag appear to the left filter menu". Rejected: storing the user's tags as
+hashtags edited into the text (the archive never changes what Telegram sent); a tag table updated in place (the
+overlay keeps every change, like blocks).
+
 ## D055 OCR: the reading with the most plausible words wins (2026-12-15)
 
 With several OCR languages, each Windows recognizer reads the picture and the reading with the most letters in

@@ -42,5 +42,12 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(smart.quote("Новости"), "Новости")
 
 
+
+class OwnTagTerm(unittest.TestCase):
+    def test_tag_term_finds_own_tags(self):
+        q = smart.parse("cats tag:Read_Later -tag:done")
+        self.assertEqual(q.tags, [("tag:read_later", False), ("tag:done", True)])
+        self.assertEqual(q.words, ["cats"])
+
 if __name__ == "__main__":
     unittest.main()

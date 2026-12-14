@@ -205,6 +205,10 @@ stopped is ignored.
   retried on every sync; a file Telegram no longer has in its message is *gone* (🚫, for good), not failed.
   When Telegram rebuilt the link preview with a new copy of the file, the sync keeps the message's new version
   (the version tabs show both; "link preview rebuilt by Telegram") and downloads the new copy.
+- **Tags:** each card's last line shows its tags on the right: your own (🏷), its #hashtags and the sidebar
+  filters it matches; click one to filter the chat by it. **+ tag** adds a tag of your own (the field suggests the
+  tags already used, or type a new one); × removes it. Your tags have their own section, *My tags*, in the sidebar,
+  and search finds them with `tag:<name>`.
 - **Marks:** 🗑 deleted in Telegram, 📦 removed by the archive's cleanup, ⏱ a self-destructing message (only a
   placeholder is kept), "edited", "N versions" (opens the versions page), 🚫 *post deleted*: the linked post is
   gone (hover for which and when it was checked), *↩ reply to #N* (with the quoted part above the text). A message that is only such links, with no preview of its own

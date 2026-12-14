@@ -3,7 +3,8 @@
 Each tag is a query returning message ids of one chat. Fixed tags cover content (video, photo), links (any link,
 link preview, Instant View, Twitter/X with its mirrors, YouTube, broken link) and state (edited, deleted, download failed or pending); source tags are made per forward origin
 (`from:<chat id>`, `from-user:<user id>`, `from-name:<hidden sender>`) plus `direct` for messages written in the
-chat itself. The user's own tags (overlay) can join later as another kind of tag with the same shape.
+chat itself. The user's own tags (`tag:<name>`, D056) live in the overlay (`message_tags`): added and removed in the
+viewer, filtered like any other.
 """
 
 import json
@@ -141,6 +142,9 @@ def _template(key: str) -> str | None:
                 f"overlay_block_members WHERE (chat_id, message_id) IN ({tagged})) "
                 f"UNION SELECT {{cols}} FROM messages WHERE {{chat}} AND (chat_id, date, sender_id) IN (SELECT chat_id, "
                 f"date, sender_id FROM messages WHERE (chat_id, message_id) IN ({tagged}))")
+    if kind == "tag" and value:
+        safe = normalize(value).replace("'", "''").replace("{", "{{").replace("}", "}}")
+        return f"SELECT {{cols}} FROM message_tags WHERE {{chat}} AND tag = '{safe}'"
     if kind == "from-name" and value:
         safe = value.replace("'", "''").replace("{", "{{").replace("}", "}}")
         return f"SELECT {{cols}} FROM message_facts WHERE {{chat}} AND origin_name = '{safe}'"
@@ -196,6 +200,12 @@ def counts(db: sqlite3.Connection, chat_id: int, active: list[str]) -> list[dict
         chosen = sets[key] if key in sets else members(db, chat_id, key)
         narrowed = chosen if narrowed is None else narrowed & chosen
     found = []
+    mine: dict[str, int] = {}
+    for message_id, tag in db.execute("SELECT message_id, tag FROM message_tags WHERE chat_id = ?", [chat_id]):
+        if narrowed is None or message_id in narrowed:
+            mine[tag] = mine.get(tag, 0) + 1
+    for tag, n in sorted(mine.items(), key=lambda item: (-item[1], item[0])):  # the user's own first
+        found.append({"key": f"tag:{tag}", "section": "My tags", "label": f"{CUSTOM_ICON} {tag}", "count": n})
     for key, (section, label, _) in FIXED.items():
         ids = sets[key] if narrowed is None else sets[key] & narrowed
         found.append({"key": key, "section": section, "label": label, "count": len(ids)})
@@ -226,6 +236,74 @@ def counts(db: sqlite3.Connection, chat_id: int, active: list[str]) -> list[dict
     for tag, n in sorted(hashtags.items(), key=lambda item: (-item[1], item[0])):
         found.append({"key": f"hashtag:{tag}", "section": "Hashtags", "label": f"#{tag}", "count": n})
     return found
+
+
+CUSTOM_ICON = "🏷"
+
+
+def normalize(name: str | None) -> str:
+    """A tag as typed to its stored form: no leading '#', lower case, spaces as '_', no commas (filters are
+    comma-separated in links), at most 64 characters."""
+    return "_".join((name or "").replace(",", " ").strip().lstrip("#").lower().split())[:64]
+
+
+def label_of(key: str) -> str:
+    """'🎬 video', '#cats', '🏷 later': how a tag key reads on a card."""
+    if key in FIXED:
+        return FIXED[key][1]
+    kind, _, value = key.partition(":")
+    if kind == "hashtag":
+        return f"#{value}"
+    if kind == "tag":
+        return f"{CUSTOM_ICON} {value}"
+    return key
+
+
+def of_messages(db: sqlite3.Connection, chat_id: int) -> dict[int, list[str]]:
+    """The tag keys each message of the chat carries, for the chips on its card: the user's own tags, its hashtags,
+    then every fixed filter it matches (in the sidebar's order)."""
+    found: dict[int, list[str]] = {}
+    for message_id, tag in db.execute("SELECT message_id, tag FROM message_tags WHERE chat_id = ? ORDER BY tag",
+                                      [chat_id]):
+        found.setdefault(message_id, []).append(f"tag:{tag}")
+    for message_id, marked in db.execute("SELECT message_id, hashtags FROM message_facts WHERE chat_id = ? AND "
+                                         "hashtags != ''", [chat_id]):
+        found.setdefault(message_id, []).extend(f"hashtag:{t}" for t in marked.strip(",").split(",") if t)
+    for key in FIXED:
+        for message_id in members(db, chat_id, key):
+            found.setdefault(message_id, []).append(key)
+    return found
+
+
+def set_custom(db: sqlite3.Connection, chat_id: int, message_id: int, name: str, add: bool,
+               how: str = "viewer") -> str:
+    """Add or remove one of the user's own tags on a message (the caller commits); returns the stored name."""
+    tag = normalize(name)
+    if not tag:
+        raise ValueError("a tag needs a name")
+    if db.execute("SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?", (chat_id, message_id)).fetchone() is None:
+        raise ValueError("no such message in the archive")
+    last = db.execute("SELECT added FROM overlay_message_tags WHERE chat_id = ? AND message_id = ? AND tag = ? "
+                      "ORDER BY id DESC LIMIT 1", (chat_id, message_id, tag)).fetchone()
+    if bool(last and last[0]) == add:
+        return tag  # already so
+    db.execute("INSERT INTO overlay_message_tags (chat_id, message_id, tag, added, at, how) "
+               "VALUES (?, ?, ?, ?, datetime('now'), ?)", (chat_id, message_id, tag, int(add), how))
+    return tag
+
+
+def names(db: sqlite3.Connection) -> list[str]:
+    """Tag names to suggest when adding one: the user's own (most used first), then the hashtags of every chat."""
+    used: dict[str, int] = {}
+    for (tag,) in db.execute("SELECT tag FROM message_tags"):
+        used[tag] = used.get(tag, 0) + 1
+    seen: dict[str, int] = {}
+    for (marked,) in db.execute("SELECT hashtags FROM message_facts WHERE hashtags != ''"):
+        for tag in marked.strip(",").split(","):
+            if tag and tag not in used:
+                seen[tag] = seen.get(tag, 0) + 1
+    by_use = lambda found: [t for t, _ in sorted(found.items(), key=lambda item: (-item[1], item[0]))]
+    return by_use(used) + by_use(seen)
 
 
 def parse(text: str | None) -> list[str]:

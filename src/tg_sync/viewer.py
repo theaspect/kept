@@ -55,6 +55,7 @@ def chat_stamp(db: sqlite3.Connection, chat_id: int) -> tuple[tuple, tuple]:
         "(SELECT count(*) FROM message_events WHERE chat_id = ?1), "
         "(SELECT count(*) FROM picture_fingerprints WHERE chat_id = ?1 AND fingerprint IS NOT NULL), "
         "(SELECT max(id) FROM overlay_block_log WHERE chat_id = ?1), "
+        "(SELECT max(id) FROM overlay_message_tags WHERE chat_id = ?1), "
         "(SELECT count(*) || ':' || total(status = 'stored') || ':' || total(status = 'failed') FROM message_files "
         "WHERE chat_id = ?1), (SELECT max(id) FROM link_captures WHERE chat_id = ?1)", (chat_id,)).fetchone()
     try:
@@ -65,7 +66,7 @@ def chat_stamp(db: sqlite3.Connection, chat_id: int) -> tuple[tuple, tuple]:
         page_changed = db.execute("SELECT max(id) FROM overlay_settings").fetchone()[0]
     except sqlite3.Error:
         page_changed = None
-    return (*found[:4], settings_changed, page_changed), tuple(found[4:])
+    return (*found[:5], settings_changed, page_changed), tuple(found[5:])
 
 
 NOISE_HOLD_SECONDS = 30.0  # a sync's downloads and captures recalculate a chat's derived results at most this often
@@ -542,6 +543,27 @@ code.command { font-size:12px; background:var(--bg); border-radius:4px; padding:
 a.forward-link { color:inherit; text-decoration:none; } a.forward-link:hover { text-decoration:underline; }
 a.tg-link { font-size:12px; color:var(--muted); text-decoration:none; } a.tg-link:hover { color:var(--accent); }
 .stats { font-size:12px; color:var(--muted); margin-top:6px; }
+/* The card's last line: views and reactions on the left, its tags on the right (D056): the user's own in the accent,
+   hashtags in the link colour, the sidebar's filters quiet; a click filters the chat by one. */
+.msg-foot { display:flex; align-items:flex-end; gap:6px 12px; flex-wrap:wrap; margin-top:6px; }
+.msg-foot > .stats { margin-top:0; }
+.msg-tags { display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; align-items:center; margin-left:auto; }
+.mtag { display:inline-flex; align-items:center; border-radius:10px; font-size:11.5px; line-height:1.6;
+        border:1px solid var(--line); background:var(--card); }
+.mtag-link { padding:0 7px; color:var(--muted); text-decoration:none; white-space:nowrap; }
+.mtag-link:hover { color:var(--text); }
+.mtag.hashtag .mtag-link { color:var(--accent); }
+.mtag.custom { border-color:var(--accent); background:color-mix(in srgb, var(--card), var(--accent) 12%); }
+.mtag.custom .mtag-link { color:var(--text); padding-right:2px; }
+.mtag-remove { border:0; background:none; color:var(--muted); cursor:pointer; padding:0 6px 0 2px; font-size:13px;
+               line-height:1; }
+.mtag-remove:hover { color:var(--danger); }
+.mtag-add { border:1px dashed var(--line); background:none; color:var(--muted); border-radius:10px; font-size:11.5px;
+            line-height:1.6; padding:0 7px; cursor:pointer; }
+.mtag-add:hover { color:var(--accent); border-color:var(--accent); }
+.mtag-input { font-size:12px; padding:1px 6px; border:1px solid var(--accent); border-radius:10px; width:12em;
+              background:var(--bg); color:var(--text); }
+#messages.readonly .mtag-add, #messages.readonly .mtag-remove { display:none; }
 .status-bar { display:block; font-size:13px; color:var(--muted); background:var(--card); border-radius:10px;
               padding:8px 14px; margin-bottom:12px; text-decoration:none; }
 .status-bar .syncing { color:var(--ok); font-weight:600; }
@@ -1609,7 +1631,103 @@ if (list) {
     });
     document.addEventListener('dragend', () => { dragging = null; unmark(); });
   }
-}"""
+}
+// Tags of your own on a card (D056): "+ tag" opens a field suggesting the tags already used (yours first, then
+// hashtags), Enter adds, Esc cancels; × removes one. The sidebar's "My tags" follows without a reload.
+(() => {
+  const token = (document.querySelector('meta[name="tg-token"]') || {}).content || '';
+  let names = null;
+  const datalist = () => document.getElementById('tag-options') ||
+    document.body.appendChild(Object.assign(document.createElement('datalist'), {id: 'tag-options'}));
+  const fill = () => datalist().replaceChildren(...(names || []).map(n => Object.assign(document.createElement('option'), {value: n})));
+  const suggest = async () => {
+    if (names) return;
+    try { names = (await (await fetch('/api/tag-names')).json()).names || []; } catch (err) { names = []; }
+    fill();
+  };
+  const send = async (box, tag, add) => {
+    try {
+      const response = await fetch('/api/tags', {method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-Token': token},
+        body: JSON.stringify({chat_id: +box.dataset.chat, message_id: +box.dataset.id, tag, add})});
+      const data = await response.json();
+      return response.ok ? data : {error: data.error || String(response.status)};
+    } catch (err) { return {error: 'the viewer did not answer'}; }
+  };
+  const sidebar = data => {
+    const nav = document.getElementById('tags');
+    if (!nav) return;
+    let link = [...nav.querySelectorAll('a.tag')].find(a => a.dataset.key === data.key);
+    if (!data.count) { if (link) link.remove(); return; }
+    if (!link) {
+      let section = [...nav.querySelectorAll('.tag-section')].find(s => (s.querySelector('.tag-title') || {}).textContent === 'My tags');
+      if (!section) {
+        section = Object.assign(document.createElement('div'), {className: 'tag-section'});
+        section.append(Object.assign(document.createElement('div'), {className: 'tag-title', textContent: 'My tags'}));
+        const first = nav.querySelector('.tag-section');
+        if (first) nav.insertBefore(section, first); else nav.append(section);
+      }
+      link = Object.assign(document.createElement('a'), {className: 'tag', href: data.href, title: data.label});
+      link.dataset.key = data.key;
+      link.dataset.name = data.name;
+      const name = Object.assign(document.createElement('span'), {className: 'tag-name'});
+      name.append(Object.assign(document.createElement('span'), {className: 'tag-icon', textContent: '🏷'}),
+                  Object.assign(document.createElement('span'), {className: 'tag-text', textContent: data.name}));
+      link.append(name, Object.assign(document.createElement('span'), {className: 'tag-count'}));
+      section.append(link);
+    }
+    link.querySelector('.tag-count').textContent = data.count.toLocaleString('en-US');
+  };
+  const chip = data => {
+    const span = Object.assign(document.createElement('span'), {className: 'mtag custom'});
+    span.dataset.key = data.key;
+    span.append(Object.assign(document.createElement('a'), {className: 'mtag-link', href: data.href,
+                                                            textContent: data.label, title: 'show only the messages tagged ' + data.label}),
+                Object.assign(document.createElement('button'), {type: 'button', className: 'mtag-remove',
+                                                                 textContent: '\u00d7', title: 'remove the tag ' + data.name}));
+    return span;
+  };
+  document.addEventListener('click', async e => {
+    const add = e.target.closest && e.target.closest('.mtag-add');
+    const remove = e.target.closest && e.target.closest('.mtag-remove');
+    if (!add && !remove) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const box = (add || remove).closest('.msg-tags');
+    if (remove) {
+      const span = remove.closest('.mtag');
+      const data = await send(box, span.dataset.key.slice(4), false);
+      if (data.error) { remove.title = '\u26a0 ' + data.error; return; }
+      span.remove();
+      sidebar(data);
+      return;
+    }
+    const input = Object.assign(document.createElement('input'), {type: 'text', className: 'mtag-input',
+                                                                  placeholder: 'new or existing tag'});
+    input.setAttribute('list', 'tag-options');
+    input.setAttribute('aria-label', 'a tag for this message');
+    add.hidden = true;
+    box.append(input);
+    input.focus();
+    suggest();
+    const close = () => { input.remove(); add.hidden = false; };
+    input.addEventListener('input', () => input.setCustomValidity(''));
+    input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) close(); }, 200));
+    input.addEventListener('keydown', async k => {
+      if (k.key === 'Escape') { k.preventDefault(); close(); return; }
+      if (k.key !== 'Enter' || !input.value.trim()) return;
+      k.preventDefault();
+      const data = await send(box, input.value, true);
+      if (data.error) { input.setCustomValidity(data.error); input.reportValidity(); return; }
+      if (!box.querySelector(`.mtag[data-key="${CSS.escape(data.key)}"]`))
+        box.insertBefore(chip(data), box.querySelector('.mtag:not(.custom)') || add);
+      sidebar(data);
+      if (names && !names.includes(data.name)) { names.unshift(data.name); fill(); }
+      close();
+    });
+  }, true);
+})();
+"""
 
 
 # Changes (blocks) need this token, which only pages served by this viewer carry; with the Host check, other sites
@@ -1866,8 +1984,9 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
                  chat_id: int | None = None,
                  copy_why: str = "", why_here: str = "", original: tuple[int, int] | None = None,
                  in_chat: bool = False, picture_texts: list[str] | None = None,
-                 speech_texts: list[tuple[str, str]] | None = None) -> str:
+                 speech_texts: list[tuple[str, str]] | None = None, tag_keys: list[str] | None = None) -> str:
     """One message. With `history` (all its versions), the body becomes version tabs, the newest selected.
+    `tag_keys`: its tags, shown as chips at the bottom right with a way to add one (None: no tag row).
     `download` ('pending' or 'failed') tints the card. `collapsed`: one line until opened; `hidden`: hidden inside
     its group; `separated`: the user split it off a group (a flag with ways back)."""
     message = render.raw_json(row["raw"])
@@ -1952,12 +2071,30 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     read += "".join(f'<details class="picture-text"><summary>🗣 What is said{" · " + esc(lang) if lang else ""} '
                     f'(Whisper)</summary><div class="text">{esc(t)}</div></details>'
                     for lang, t in speech_texts or [])
-    rest = f'{body}{read}{notes}{render.stats_line(*state) if state else ""}'
+    stats = render.stats_line(*state) if state else ""
+    chips = tag_chips(row["chat_id"], message_id, tag_keys) if tag_keys is not None else ""
+    rest = f'{body}{read}{notes}' + (f'<div class="msg-foot">{stats}{chips}</div>' if stats or chips else "")
     if collapsed:  # one line; a click opens it for a look (the full body is already here)
         rest = (f'<div class="collapsed-line" title="click to look; ▸ in the header opens it for good">'
                 f'{esc(collapsed_summary(message))}</div><div class="msg-body">{rest}</div>')
     return (f'<div class="{classes}" id="m{message_id}" data-day="{day}"{tip}{at}>{grip}<div class="msg-top">{top}</div>'
             f'{rest}</div>')
+
+
+def tag_chips(chat_id: int, message_id: int, keys: list[str]) -> str:
+    """A card's tags (D056): each filters the chat by itself; the user's own carry × to remove them; "+ tag" adds one."""
+    chips = []
+    for key in keys:
+        label = tags.label_of(key)
+        kind = {"tag": "custom", "hashtag": "hashtag"}.get(key.partition(":")[0] if ":" in key else "", "fixed")
+        href = _link(f"/chat/{chat_id}", {"tags": key})
+        remove = (f'<button type="button" class="mtag-remove" title="remove the tag {esc(key[4:])}">×</button>'
+                  if kind == "custom" else "")
+        chips.append(f'<span class="mtag {kind}" data-key="{esc(key)}"><a class="mtag-link" href="{esc(href)}" '
+                     f'title="show only the messages tagged {esc(label)}">{esc(label)}</a>{remove}</span>')
+    add = ('<button type="button" class="mtag-add" title="add a tag of your own: existing tags are suggested, a new '
+           'one is made as you type it">+ tag</button>')
+    return f'<div class="msg-tags" data-chat="{chat_id}" data-id="{message_id}">{"".join(chips)}{add}</div>'
 
 
 def reply_elsewhere(a: Archive, message: dict[str, Any]) -> str | None:
@@ -2117,6 +2254,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
         urls.setdefault(key, error)
     histories, states, downloads = a.histories(chat_id, ids), a.states(chat_id, ids), a.downloads(chat_id, ids)
     read_texts = ocr.texts_of(a.db, chat_id, ids)  # text found in the pictures
+    tagged = remembered(a.db, chat_id, "message_tags", lambda: tags.of_messages(a.db, chat_id))
     heard = speech.texts_of(a.db, chat_id, ids)  # what is said in the videos
     # The timeline: forwards of posts archived in another chat (the originals are on the timeline too), and the groups
     # made only of such forwards whose originals are one group there as well (the same, or a part of it)
@@ -2149,7 +2287,8 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
                             separated=mid in separated_ids, copy_of=copy_of.get(mid), reply_to=replies.get(mid),
                             similar_to=(similar or {}).get(mid), chat_id=chat_id, copy_why=copy_why.get(mid, ""),
                             why_here=part_why.get(mid, ""), original=elsewhere.get(mid), in_chat=timeline,
-                            picture_texts=read_texts.get(mid), speech_texts=heard.get(mid))
+                            picture_texts=read_texts.get(mid), speech_texts=heard.get(mid),
+                            tag_keys=tagged.get(mid, []))
 
     def plain(seq: list[sqlite3.Row], day: str | None = None, pos: int | None = None, kind: str | None = None) -> str:
         out, album, album_id = [], [], 0
@@ -2929,6 +3068,8 @@ def search_term(a: Archive, key: str) -> str:
     kind, _, value = key.partition(":")
     if kind == "hashtag":
         return f"#{value}"
+    if kind == "tag":
+        return f"tag:{smart.quote(value)}"
     if kind == "from":
         return f"from:{smart.quote(a.chat_title(int(value)) or value)}"
     if kind == "from-user":
@@ -2948,7 +3089,7 @@ def tag_sidebar(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any
         href = _link(path, {**keep, "tags": ",".join(chosen) or None})
         tip = f'{_tag_text(a, tag)} · {tag["count"]:,} · {"remove" if on else "add"} this filter'
         sections.setdefault(tag["section"], []).append(
-            f'<a class="tag{" on" if on else ""}" href="{esc(href)}" title="{esc(tip)}" '
+            f'<a class="tag{" on" if on else ""}" href="{esc(href)}" title="{esc(tip)}" data-key="{esc(tag["key"])}" '
             f'data-name="{esc(_tag_text(a, tag).lower())}">'
             f'<span class="tag-name">{_tag_label(a, tag)}</span><span class="tag-count">{tag["count"]:,}</span></a>')
     body = "".join(f'<div class="tag-section"><div class="tag-title">{esc(name)}</div>{"".join(items)}</div>'
@@ -3364,6 +3505,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(b'{"error": "forbidden"}', 403)
         if urlsplit(self.path).path == "/api/settings":
             return self._post_setting()
+        if urlsplit(self.path).path == "/api/tags":
+            return self._post_tag()
         if urlsplit(self.path).path != "/api/blocks":
             return self.send_json(b'{"error": "not found"}', 404)
         length = int(self.headers.get("Content-Length") or 0)
@@ -3394,6 +3537,40 @@ class Handler(BaseHTTPRequestHandler):
             db.close()
         log.info("viewer: %s -> %s", _describe_change(request), result.get("message"))
         self.send_json(json.dumps(result).encode("utf-8"))
+
+    def _post_tag(self) -> None:
+        """Add or remove one of the user's own tags on a message (D056); answers with the tag and its count in the chat."""
+        length = int(self.headers.get("Content-Length") or 0)
+        if not 0 < length <= 1 << 16:
+            return self.send_json(b'{"error": "bad request"}', 400)
+        try:
+            request = json.loads(self.rfile.read(length))
+            chat_id, message_id = int(request["chat_id"]), int(request["message_id"])
+            name, add = str(request["tag"]), bool(request.get("add", True))
+        except (ValueError, KeyError, TypeError):
+            return self.send_json(b'{"error": "not a tag change"}', 400)
+        db = archive.connect()
+        db.execute(f"PRAGMA busy_timeout = {self.write_wait_ms}")  # a sync may be writing: wait for its commit
+        try:
+            tag = tags.set_custom(db, chat_id, message_id, name, add)
+            db.commit()
+            count = db.execute("SELECT count(*) FROM message_tags WHERE chat_id = ? AND tag = ?",
+                               (chat_id, tag)).fetchone()[0]
+        except ValueError as e:
+            db.rollback()
+            return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+        except sqlite3.OperationalError as e:
+            db.rollback()
+            if "locked" not in str(e) and "busy" not in str(e):
+                raise
+            return self.send_json(b'{"error": "the archive is busy (a sync is writing): try again in a moment"}', 503)
+        finally:
+            db.close()
+        log.info("viewer: tag %r %s message #%s of chat %s", tag, "added to" if add else "removed from",
+                 message_id >> 20, chat_id)
+        key = f"tag:{tag}"
+        self.send_json(json.dumps({"key": key, "name": tag, "label": tags.label_of(key), "count": count,
+                                   "href": _link(f"/chat/{chat_id}", {"tags": key})}, ensure_ascii=False).encode("utf-8"))
 
     def _post_setting(self) -> None:
         """A change made in the settings page: validated, kept in the archive (settings.toml is never written)."""
@@ -3462,6 +3639,8 @@ class Handler(BaseHTTPRequestHandler):
                 body = (f"<style>{settings_page.CSS}</style>{settings_page.page_html(a.db)}"
                         f"<script>{settings_page.SCRIPT}</script>")
                 return self.send_page(page("Settings", body))
+            if url.path == "/api/tag-names":
+                return self.send_json(json.dumps({"names": tags.names(a.db)}, ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/settings/health":
                 return self.send_json(json.dumps(settings_page.health(), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/mirror-test":

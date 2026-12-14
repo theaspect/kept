@@ -405,6 +405,23 @@ MIGRATIONS: list[str] = [
            error = 'recheck: Telegram may have rebuilt the link preview with a new copy'
     WHERE status = 'gone' AND role LIKE 'link_preview%' AND error LIKE 'Telegram no longer has this file%';
     """,
+    # 27: overlay (D056): the user's own tags on messages, append-only (the newest row per message and tag is in force)
+    """
+    CREATE TABLE overlay_message_tags (
+        id          INTEGER PRIMARY KEY,
+        chat_id     INTEGER NOT NULL,
+        message_id  INTEGER NOT NULL,
+        tag         TEXT NOT NULL,          -- tags.normalize(): lower case, no '#', no spaces or commas
+        added       INTEGER NOT NULL CHECK (added IN (0, 1)),  -- 1 added, 0 removed
+        at          TEXT NOT NULL,          -- UTC
+        how         TEXT NOT NULL           -- e.g. "viewer"
+    );
+    CREATE INDEX overlay_message_tags_by_message ON overlay_message_tags (chat_id, message_id, tag, id);
+    CREATE VIEW message_tags AS
+        SELECT chat_id, message_id, tag FROM overlay_message_tags o
+        WHERE added = 1 AND id = (SELECT max(id) FROM overlay_message_tags
+                                  WHERE chat_id = o.chat_id AND message_id = o.message_id AND tag = o.tag);
+    """,
 ]
 
 

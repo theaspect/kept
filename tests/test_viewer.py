@@ -476,7 +476,7 @@ class ViewerTest(unittest.TestCase):
     def test_tag_sidebar_has_a_filter_and_names_to_match(self):
         body = self.get("/chat/7")[2].decode()
         self.assertIn('class="tags-filter"', body)
-        self.assertRegex(body, r'class="tag[^"]*" href="[^"]*" title="[^"]*" data-name="[^"]+"')
+        self.assertRegex(body, r'class="tag[^"]*" href="[^"]*" title="[^"]*" data-key="[^"]+" data-name="[^"]+"')
 
     def test_live_refresh_asks_for_the_rail_only(self):
         body = self.get("/chat/7?part=rail")[2].decode()
@@ -661,6 +661,40 @@ class ViewerTest(unittest.TestCase):
                 return response.status, json.loads(response.read())
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
+
+    def post_tag(self, body, token=None):
+        headers = {"Content-Type": "application/json", "X-Token": viewer.WRITE_TOKEN if token is None else token}
+        request = urllib.request.Request(self.base + "/api/tags", data=json.dumps(body).encode(), headers=headers,
+                                         method="POST")
+        try:
+            with urllib.request.urlopen(request) as response:
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_cards_show_their_tags_as_filters(self):
+        body = self.get("/chat/7")[2].decode()
+        self.assertRegex(body, r'<div class="msg-tags" data-chat="7" data-id="3">.*?data-key="video"')  # the clip
+        self.assertIn('class="mtag-add"', body)
+        self.assertIn('href="/chat/7?tags=video"', body)
+
+    def test_own_tags_are_added_filtered_suggested_and_removed(self):
+        self.assertEqual(self.post_tag({"chat_id": 7, "message_id": 1, "tag": "x"}, token="guess")[0], 403)
+        self.assertEqual(self.post_tag({"chat_id": 7, "message_id": 999, "tag": "x"})[0], 400)  # no such message
+        status, data = self.post_tag({"chat_id": 7, "message_id": 1, "tag": "#Read Later"})
+        self.assertEqual((status, data["key"], data["name"], data["count"]), (200, "tag:read_later", "read_later", 1))
+        try:
+            body = self.get("/chat/7")[2].decode()
+            self.assertIn('<span class="mtag custom" data-key="tag:read_later">', body)  # on the card, removable
+            self.assertIn('<div class="tag-title">My tags</div>', body)                   # and in the sidebar
+            filtered = self.get("/chat/7?tags=tag:read_later")[2].decode()
+            self.assertIn("first cats", filtered)
+            self.assertNotIn("final about dogs", filtered)
+            self.assertIn("read_later", json.loads(self.get("/api/tag-names")[2])["names"])
+        finally:
+            status, data = self.post_tag({"chat_id": 7, "message_id": 1, "tag": "read_later", "add": False})
+        self.assertEqual((status, data["count"]), (200, 0))
+        self.assertNotIn('data-key="tag:read_later"', self.get("/chat/7")[2].decode())
 
     def test_block_changes_need_the_token_and_this_host(self):
         self.assertIn(f'<meta name="tg-token" content="{viewer.WRITE_TOKEN}">', self.get("/chat/7")[2].decode())
