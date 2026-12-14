@@ -833,6 +833,19 @@ document.addEventListener('loadedmetadata', e => {
   v.style.height = 'auto';
 }, true);
 
+// A playing video pauses once it is scrolled out of view (the user, 2026-12-14); only videos that play are watched,
+// so cards loaded later and preview tabs need nothing more. Fullscreen is left alone.
+const offscreen = new IntersectionObserver(entries => entries.forEach(entry => {
+  const video = entry.target;
+  if (!entry.isIntersecting && !video.paused && document.fullscreenElement !== video) video.pause();
+}));
+document.addEventListener('play', e => {
+  if (e.target instanceof HTMLVideoElement) offscreen.observe(e.target);
+}, true);
+document.addEventListener('pause', e => {
+  if (e.target instanceof HTMLVideoElement) offscreen.unobserve(e.target);
+}, true);
+
 // The tag sidebar: only its icons, or the names too (remembered in this browser).
 document.addEventListener('click', e => {
   const toggle = e.target.closest('.tags-toggle');
