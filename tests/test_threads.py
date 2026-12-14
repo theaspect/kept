@@ -130,10 +130,8 @@ class ThreadsTest(unittest.TestCase):
         self.assertEqual(self.thread_rows(), [(api, "ok")])            # a single post: no thread, settled
         self.assertEqual(len(self.calls), 2)
 
-    def test_the_run_cap_and_the_switch(self):
-        self.answers[threads.API.format(id="6666")] = {"code": 200, "status": post("6666", "someone", "x", 1)}
+    def test_the_switch(self):
         self.capture(1 << 20, "https://x.com/someone/status/6666", x_threads=False)
-        self.capture(2 << 20, "https://x.com/someone/status/7777", x_threads_per_run=0)
         self.assertEqual(self.calls, [])
 
 

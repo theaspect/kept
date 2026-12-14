@@ -47,7 +47,6 @@ stories = true
 # post. The only direct request to an outside site (FxEmbed learns which posts are archived); media still comes
 # through Telegram. Calls are spaced by [throttle] web_min_delay_seconds; a busy answer ends them for the run.
 x_threads = true
-x_threads_per_run = 200
 
 [[links.mirrors]]
 name = "FixupX"

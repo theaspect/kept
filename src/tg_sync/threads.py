@@ -4,7 +4,7 @@ Telegram's preview (and FixupX's) shows one post only. `GET https://api.fxtwitte
 post with its ancestors and the author's own chain. This is the one place this machine talks to an outside site
 directly (the user's yes, 2026-12-14: "respect API load and throttle"):
 - once per post, ever: an answer (a thread, no thread, or gone) is never asked again; errors are retried next run;
-- `throttle.before_web` spaces calls to the host (`web_min_delay_seconds`), at most `x_threads_per_run` a run;
+- `throttle.before_web` spaces calls to the host (`web_min_delay_seconds`; no cap per run: the user, 2026-12-14);
 - "too many requests" (429): one wait if the server names a short one, else no more calls this run; 5xx too;
 - a generic User-Agent: nothing about the user.
 Only the text comes from the API; each thread post's media comes through Telegram, from its FixupX preview (kind
@@ -103,7 +103,7 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], url: 
     key = API.format(id=found)
     if links._settled(db, key, "thread"):
         return {}
-    if HOST in throttle.web_blocked or throttle.web_calls[HOST] >= options.x_threads_per_run:
+    if HOST in throttle.web_blocked:  # it asked us to back off: not again this run
         return {}
     status, detail, answer = fetch(key, throttle)
     posts = chain(answer, found) if status == "ok" else []

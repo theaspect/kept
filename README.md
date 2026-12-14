@@ -25,8 +25,8 @@ Your Telegram session is locked under **Windows Hello**: each run asks for your 
   whose preview the sender turned off, are asked about once too (`hidden_previews`).
 - **X threads:** for each x.com post, FxEmbed's API (api.fxtwitter.com) is asked once whether the author continued
   it in replies; the thread shows under the post (🧵), each part with its media through Telegram. The one direct
-  request to an outside site: FxEmbed learns which posts are archived. Paced by `web_min_delay_seconds`, at most
-  `x_threads_per_run` a run, and a busy answer ends the calls for the run; off with `x_threads = false`.
+  request to an outside site: FxEmbed learns which posts are archived. Paced by `web_min_delay_seconds`, and a
+  busy answer ends the calls for the run; off with `x_threads = false`.
 - **Stories** shared into a chat are loaded with their picture or video; one Telegram no longer has is marked
   🚫 *story gone*. **Voice and round-video messages** get Telegram's transcript (Telegram Premium), shown under the
   player and searchable. Both are asked once per message (`stories`, `transcripts` in `[links]`). A post FixupX has nothing for is
