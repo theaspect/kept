@@ -179,6 +179,25 @@ Plan:
 - Before building: open one of the user's exports locally to confirm the file names and fields above (nothing
   leaves the PC); then ask which parts to import (posts, likes, DMs: DMs are other people's words too).
 
+## Import Toggl Track history (2026-12-14)
+
+The user: "also I want Toggl history merged into one" (the same archive and Timeline, like the X exports). Toggl
+Track's exports, from memory, *unverified* until a real one is opened: the detailed report as CSV (Reports →
+Detailed → export; columns such as User, Email, Client, Project, Task, Description, Billable, Start date, Start
+time, End date, End time, Duration, Tags) and a workspace or account data export as a ZIP of JSON. The Toggl API
+(v9, `GET /api/v9/me/time_entries`) needs an API token (the vault) and is an outside service: only with the
+user's yes, later.
+Plan:
+- **A source of its own in the same archive:** a virtual chat "Toggl", one message per time entry, dated at its
+  start; the text is the description, with project, client and tags (tags as hashtags, so the sidebar and search
+  filter them), the duration and the end time shown in the card. Ids from Toggl's own entry ids when the export
+  has them, else from (start, description, project), so several exports merge without doubles.
+- **On the Timeline** with the Telegram chats and the X posts: what was worked on beside what was read and saved.
+  A long entry could show as a band over its hours later (a Timeline view question, not now).
+- **Re-importing** a newer export adds new entries and a version for an edited one; nothing is dropped.
+- **Through the import page** (drop the CSV or ZIP, a summary before writing, undoable).
+- Before building: open one of the user's exports locally (nothing leaves the PC) to fix the columns and ids.
+
 ## One import page: drop a folder or a zip (2026-12-14)
 
 Both imports above, and later ones, start the same way: drop a folder or a `.zip` onto the import page (or pick one;
