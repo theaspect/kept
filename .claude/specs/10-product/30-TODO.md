@@ -131,7 +131,8 @@ Open: Q45 where page edits live. The user doubts rewriting the file from the ser
 comments lost, two writers). Now proposed (b'): the server never writes settings.toml; page changes go to an
 append-only overlay table in the archive (`overlay_settings`: name, value, set_at; the newest per name wins), so
 precedence is default < settings.toml < page, each value on the page says where it comes from, and Reset drops the
-page's change; history and undo come free. Alternative (b): an overrides file beside settings.toml. Q46 all sections
+page's change; history and undo come free. **Chosen (Q45): (b'), settings.toml optional** (without it the defaults
+and the page's changes are all there is; the page never creates it). Q46 all sections
 in the first version (recommended: all, advanced folded) or the everyday ones first.
 
 ## Import a Telegram Desktop chat export, JSON or HTML (2026-12-14)
