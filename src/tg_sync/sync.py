@@ -195,11 +195,11 @@ def _transient(e: TdError) -> bool:
 
 
 def download_file(td: TdClient, file_id: int, throttle: Throttle, settings: Settings, size: int = 0,
-                  what: str = "") -> dict:
+                  what: str = "", unique_id: str = "") -> dict:
     """download_file_once, retried TRANSIENT_RETRIES times on a transient local failure."""
     for attempt in range(1, TRANSIENT_RETRIES + 1):
         try:
-            return download_file_once(td, file_id, throttle, settings, size, what)
+            return download_file_once(td, file_id, throttle, settings, size, what, unique_id)
         except TdError as e:
             if not _transient(e) or attempt == TRANSIENT_RETRIES:
                 raise
@@ -210,7 +210,7 @@ def download_file(td: TdClient, file_id: int, throttle: Throttle, settings: Sett
 
 
 def download_file_once(td: TdClient, file_id: int, throttle: Throttle, settings: Settings, size: int = 0,
-                       what: str = "") -> dict:
+                       what: str = "", unique_id: str = "") -> dict:
     """Download one file in parts (download_chunk_bytes under the speed cap, UNCAPPED_CHUNK without it), pausing
     between parts to hold the cap. TDLib keeps the parts; the last call reports the file complete. A file of
     BIG_FILE or more reports its progress every PROGRESS_EVERY seconds."""
@@ -227,6 +227,14 @@ def download_file_once(td: TdClient, file_id: int, throttle: Throttle, settings:
         file = throttle.request(td, {"@type": "downloadFile", "file_id": file_id, "priority": 1, "offset": offset,
                                      "limit": chunk, "synchronous": True}, timeout=DOWNLOAD_TIMEOUT, paced=False,
                                 expected_errors=frozenset({400}))  # stale id: renewed by the caller
+        if offset == 0 and unique_id and _unique_id(file) not in ("", unique_id):
+            # a reused id naming another file: stop now, not after downloading all of it (a preview video declared
+            # at 6 MB was 237 MB and counting, 2026-12-14); the caller renews the id
+            try:
+                td.request({"@type": "cancelDownloadFile", "file_id": file_id, "only_if_pending": False})
+            except TdError as e:
+                log.debug("cancelDownloadFile %s: %s", file_id, e.message)
+            raise WrongFile(f"file id {file_id} is now {_unique_id(file)}, not {unique_id}")
         local = file.get("local") or {}
         if local.get("is_downloading_completed"):
             throttle.after_download(max((file.get("size") or 0) - offset, 0))
@@ -399,7 +407,7 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
             # TDLib's file ids last one session and get reused: an old id can fail ("File not found") or, worse,
             # name a different file. Either way, renew it from the permanent remote id and try again.
             try:
-                file = download_file(td, file_id, throttle, settings, row["size"], what)
+                file = download_file(td, file_id, throttle, settings, row["size"], what, row["unique_id"])
                 if _unique_id(file) not in ("", row["unique_id"]):
                     raise WrongFile(f"file id {file_id} is now {_unique_id(file)}, not {row['unique_id']}")
             except (TdError, WrongFile) as e:
@@ -409,7 +417,7 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
                 file_id = renew_file_id(td, db, row, chat_id, throttle)
                 if file_id is None:
                     raise
-                file = download_file(td, file_id, throttle, settings, row["size"], what)
+                file = download_file(td, file_id, throttle, settings, row["size"], what, row["unique_id"])
                 if _unique_id(file) not in ("", row["unique_id"]):
                     raise WrongFile(f"renewed file id {file_id} is {_unique_id(file)}, not {row['unique_id']}")
             local = file.get("local") or {}

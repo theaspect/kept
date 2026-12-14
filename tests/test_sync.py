@@ -83,6 +83,9 @@ class FakeTelegram:
             start = request["from_message_id"]
             page = [m for m in self.messages if start == 0 or m["id"] <= start]
             return {"@type": "messages", "messages": page[:min(request["limit"], 3)]}  # small pages, like TDLib
+        if kind == "cancelDownloadFile":
+            self.cancelled = getattr(self, "cancelled", []) + [request["file_id"]]
+            return {"@type": "ok"}
         if kind == "downloadFile":
             file_id, offset, limit = request["file_id"], request["offset"], request["limit"]
             self.download_calls.append((file_id, offset, limit))
@@ -393,6 +396,7 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(row[0], 7000)                     # renewed through the remote id
         data = self.db.execute("SELECT data FROM media WHERE sha256 = ?", (row[1],)).fetchone()[0]
         self.assertTrue(data.startswith(b"jpeg7000"))      # the right file, not file 7's impostor
+        self.assertEqual(self.td.cancelled, [7])           # the impostor stopped on its first answer
 
     def test_stored_file_contradicting_its_role_is_downloaded_again(self):
         self.run_sync()
