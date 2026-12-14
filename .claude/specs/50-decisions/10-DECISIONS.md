@@ -2,6 +2,16 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D035 Links are asked about clean; linked Telegram posts are loaded as posts (2026-12-14)
+
+Share trackers (`?s=…&t=…` on x.com hosts: the whole query; `igsh`, `si`, `utm_…`, `fbclid`… anywhere) are dropped before Telegram is asked. A `t.me/<channel>/<id>` link is captured with `getMessageLinkInfo` whatever the preview settings, shown inside the card, its media queued as `linked_message.*`. `links` captures archived messages' links without reading history.
+*Why:* the user: "try to load this", "remove the referrer parts". The tracked URL got a stale picture or 404 where the clean one got the video; previews of t.me posts 404. Rejected: asking with the URL as written (keeps Telegram's stale cache); re-syncing whole histories to re-capture links (pages every message again).
+
+## D034 A stale file is renewed from its message first (2026-12-14)
+
+On a 400, `getMessage` gives the file's id with the message as its source, so TDLib can refresh an expired file reference; `getRemoteFile` stays the fallback. A file the message no longer holds fails saying so.
+*Why:* the 4 failed preview videos: "File source is not found" in tdlib.log. Rejected: more retries (the same sourceless id fails every time; each file already gets 3 tries on each id, and failed files are retried every run).
+
 ## D033 Sent-together groups ignore the forward source (supersedes D031's source rule) (2026-12-14)
 
 Automatic groups are consecutive messages of the same second and sender again, whatever the forward source; D031's reasons stay ("sent together at 11:20:51 · same sender").
