@@ -429,6 +429,17 @@ preview is asked for both the clean link and the link as shared, whose old cache
 deleted post. Open: x.com's own preview 404 alone is not taken as deleted (X refuses previews of live posts too); a
 deleted post with only a picture kept by Telegram's preview shows that preview, open.
 
+## Subtitles of X videos (Q42, 2026-12-14, waiting for the user's yes)
+
+The user: "do X videos have subtitles available?", "on the site it definitely does" (a screenshot with CC on). X
+keeps captions per video (an SRT the author uploaded, or automatic ones); download tools take them, *unverified*,
+from the video's HLS master playlist on video.twimg.com (`#EXT-X-MEDIA:TYPE=SUBTITLES` pointing to WebVTT).
+Telegram's preview carries the video file only; FxEmbed's API documents no caption field (`media.videos[].formats`
+may hold the playlist URL: to check on one real post). Getting them means requests to X's own servers: a second
+outside site (X learns which videos are archived), so only with the user's yes; then, like threads: once per
+video, paced per host, stdlib only, the text kept with the video (shown under it, searchable, like picture text).
+The other way: local transcription (Whisper, Models above), no request to X, also for videos without captions.
+
 ## Text in pictures, OCR (Q41, 2026-12-14; the Windows engine done: D044)
 
 Next: an engine that runs in Docker (a local model server, or OpenRouter) behind the same `read(bytes)`; the
