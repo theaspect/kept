@@ -142,7 +142,7 @@ archive's overlay tables: Telegram is never touched.
 
 | Page | What it shows |
 | --- | --- |
-| **Home** (`/`) | every archived chat with its photo, counts and date span; the archive's status line on top |
+| **Home** (`/`) | every archived chat with its photo, counts, date span and state (syncing, pending, failed, history coverage), refreshed live; click *N failed* to open that chat's failed messages; the archive's status line on top |
 | **All chats** (`/chats`) | every chat the archive knows (your chat list and forward sources), archived or not, filterable by name, type, list or folder; not archived ones show the `sync` command to start them |
 | **Chat** (`/chat/<id>`) | the timeline, described below |
 | **Search** (`/search?q=…`) | results across all chats; see [Search](#search) |
@@ -159,7 +159,8 @@ While a sync runs, the status line, the status page, the rail's colours and the 
   The address bar follows the message you are reading, so reloading or sharing the link opens the same place.
 - **The header of each message** (date, `#number`, ↗ Telegram, edits, source) stays pinned under the chat title while
   the message scrolls by. Click the header band to go back to the message's top.
-- **Card colours:** amber, a file is still waiting to download; red, a download failed (hover for which).
+- **Card colours:** amber, a file is still waiting to download; red, a download failed (hover for which). The
+  chat's status line under its title shows *⚠ N failed*: click it to list only those messages.
 - **Marks:** 🗑 deleted in Telegram, 📦 removed by the archive's cleanup, ⏱ a self-destructing message (only a
   placeholder is kept), "edited", "N versions" (opens the versions page).
 - **Pictures** open enlarged on the page: Esc, the ✕ (visible on hover) or a click outside closes them;

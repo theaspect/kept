@@ -270,11 +270,11 @@ CSS = """
    header bands, the page); lines and ticks are graphics and need 3:1 (2026-12-14). */
 :root { --bg:#eef1f5; --card:#fff; --text:#1c1f23; --muted:#59606a; --accent:#255cbc; --line:#dde2e8;
         --danger:#a33e3b; --warn:#80590c; --ok:#246c44; --on-accent:#fff; --band-tint:#6b7480;
-        --mark:#ffe58a; --bubble:#ffffff; }
+        --mark:#ffe58a; --bubble:#ffffff; --head-text:#353a41; }
 @media (prefers-color-scheme: dark) {
   :root { --bg:#0f1318; --card:#182029; --text:#e6e9ee; --muted:#afb6c0; --accent:#8cb6ff; --line:#2a3440;
           --danger:#eba4a2; --warn:#d0b172; --ok:#8ec0a4; --on-accent:#0f1318; --band-tint:#8b95a3;
-          --mark:#6b5a12; --bubble:#1d2732; } }
+          --mark:#6b5a12; --bubble:#1d2732; --head-text:#dde1e7; } }
 * { box-sizing: border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 "Segoe UI", system-ui, sans-serif; }
 header { position:sticky; top:0; z-index:5; background:var(--card); border-bottom:1px solid var(--line);
@@ -465,6 +465,10 @@ td .snippet { font-size:12px; color:var(--text); max-width:260px; overflow-wrap:
            background:color-mix(in srgb, var(--card-bg) 88%, var(--head-tint)); margin:-10px -12px 6px;
            padding:5px 12px; border-radius:12px 12px 0 0; }
 .msg-top > :last-child { margin-bottom:0; }
+/* Header text at 7:1 or more on the grey, amber and red bands (light 8.4-9.9, dark 7.2-9.6): small text at the
+   4.5:1 minimum read as faint (2026-12-14). */
+.msg-top .msg-head, .msg-top .msg-head a, .msg-top a.tg-link, .msg-top .msg-tools button { color:var(--head-text); }
+.msg-top a.tg-link:hover, .msg-top .msg-head a:hover { color:var(--accent); }
 .msg-top.stuck, .block .msg-top.stuck, .album .msg-top.stuck { border-radius:0; }
 .msg-top { cursor:pointer; } .msg-top a { cursor:pointer; }
 .block-handle { cursor:grab; }
