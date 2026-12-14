@@ -2,6 +2,25 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D058 Proxies: TDLib's own for Telegram, urllib's for other sites, secrets in the vault (2026-12-15)
+
+**Telegram:** the settings page's *Proxy* section (`proxy.telegram`: none, SOCKS5, HTTP CONNECT or MTProto; host,
+port, user). At every session start, right after `setTdlibParameters` and before login, TDLib's own proxy list is
+made to match: the matching entry enabled (added if missing), or any proxy disabled for a direct connection. TDLib
+keeps the list in its encrypted database. **Other sites** (FxEmbed, X's video server): `proxy.web`, `system` by
+default (urllib's own lookup: HTTPS_PROXY, NO_PROXY and Windows' Internet Settings, as before), `none`, or a given
+HTTP proxy. A **password or an MTProto secret** is kept in the vault record, sealed under the Hello-derived key
+(`python -m tg_sync proxy-secret`, one fingerprint), never in the settings. The "This PC" panel checks the connection:
+a TCP connection to a Telegram data centre through the proxy (SOCKS5 or CONNECT), no data sent; a proxy with a login
+is only checked for an answer (its password opens with the vault, at sync time).
+**This PC (2026-12-15):** `chisel.exe` serves SOCKS5 on port 1080 (no login) and `privoxy.exe` HTTP on 127.0.0.1:8118,
+with `HTTPS_PROXY=http://localhost:8118` in the environment: Telegram set to SOCKS5 127.0.0.1:1080 (the check passed);
+other sites stay on `system` (privoxy). Chisel answers slowly (1.2-1.7 s for the SOCKS greeting, about 2.4 s to reach
+Telegram), so the check waits up to 15 s.
+*Why:* the user: "let's setup proxy" (and earlier, "you should allow proxy configuration"). Rejected: Telegram
+through privoxy's HTTP CONNECT (one more hop, and privoxy may limit CONNECT ports); our own SOCKS client for urllib
+(privoxy already gives an HTTP proxy); the password in the settings (they are not secret storage).
+
 ## D057 OCR of video frames: the first, then every N seconds, distinct texts only (2026-12-15)
 
 The OCR step also reads stored videos and animations (not round videos or video stickers): our Media Foundation

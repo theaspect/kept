@@ -461,7 +461,7 @@ for messages, pictures and videos, and the text stays searchable with FTS too.
   openrouter.ai/blog/announcements/announcing-audio-apis, openrouter.ai/docs/guides/overview/multimodal/stt,
   openrouter.ai/cohere/transcribe-2, github.com/bcastelino/ocr-text-vision-pro (free model list, may be dated).
 
-## Proxy configuration (2026-12-14)
+## Proxy configuration (2026-12-14; built 2026-12-15: D058)
 
 The user: "you should allow proxy configuration". Two separate routes:
 - **Telegram:** TDLib has proxies built in: `addProxy` with `proxyTypeSocks5` (user, password), `proxyTypeHttp`

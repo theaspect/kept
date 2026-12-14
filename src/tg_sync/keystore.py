@@ -28,9 +28,10 @@ class Secrets:
     api_id: int
     api_hash: str
     _vault_key: bytes  # encrypts the API keys; kept so they can be replaced without another prompt
+    proxy_secret: str = ""  # the proxy's password or MTProto secret (D058), if one was stored
 
     def __repr__(self) -> str:  # never print secrets by accident
-        return f"Secrets(api_id={self.api_id}, api_hash=***, database_key=***)"
+        return f"Secrets(api_id={self.api_id}, api_hash=***, database_key=***, proxy_secret=***)"
 
 
 def _derive(signature: bytes, salt: bytes) -> tuple[bytes, bytes, bytes]:
@@ -44,7 +45,7 @@ def exists() -> bool:
     return wincred.read(VAULT_TARGET) is not None
 
 
-def _write(salt: bytes, check: bytes, vault_key: bytes, api_id: int, api_hash: str) -> None:
+def _write(salt: bytes, check: bytes, vault_key: bytes, api_id: int, api_hash: str, proxy_secret: str = "") -> None:
     api = json.dumps({"api_id": api_id, "api_hash": api_hash}).encode()
     record = {
         "version": FORMAT_VERSION,
@@ -53,6 +54,8 @@ def _write(salt: bytes, check: bytes, vault_key: bytes, api_id: int, api_hash: s
         "check": base64.b64encode(check).decode(),
         "api": secretbox.seal(vault_key, api),
     }
+    if proxy_secret:
+        record["proxy"] = secretbox.seal(vault_key, proxy_secret.encode())
     wincred.write(VAULT_TARGET, json.dumps(record).encode(), comment="tg-sync: encrypted under Windows Hello")
 
 
@@ -84,15 +87,24 @@ def unlock() -> Secrets:
     if not hmac.compare_digest(check, base64.b64decode(record["check"])):
         raise KeyLost("the Windows Hello key changed: its signature no longer matches")
     api = json.loads(secretbox.open_box(vault_key, record["api"]))
-    return Secrets(database_key, int(api["api_id"]), api["api_hash"], vault_key)
+    proxy_secret = secretbox.open_box(vault_key, record["proxy"]).decode() if record.get("proxy") else ""
+    return Secrets(database_key, int(api["api_id"]), api["api_hash"], vault_key, proxy_secret)
 
 
 def replace_api_keys(current: Secrets, api_id: int, api_hash: str) -> Secrets:
     """Store new API keys under the same salt (no extra prompt: `current` is already unlocked)."""
     record = json.loads(wincred.read(VAULT_TARGET))
     salt, check = base64.b64decode(record["salt"]), base64.b64decode(record["check"])
-    _write(salt, check, current._vault_key, api_id, api_hash)
-    return Secrets(current.database_key, api_id, api_hash, current._vault_key)
+    _write(salt, check, current._vault_key, api_id, api_hash, current.proxy_secret)
+    return Secrets(current.database_key, api_id, api_hash, current._vault_key, current.proxy_secret)
+
+
+def replace_proxy_secret(current: Secrets, proxy_secret: str) -> Secrets:
+    """Store (or, empty, remove) the proxy's password or MTProto secret, under the same salt (no extra prompt)."""
+    record = json.loads(wincred.read(VAULT_TARGET))
+    salt, check = base64.b64decode(record["salt"]), base64.b64decode(record["check"])
+    _write(salt, check, current._vault_key, current.api_id, current.api_hash, proxy_secret)
+    return Secrets(current.database_key, current.api_id, current.api_hash, current._vault_key, proxy_secret)
 
 
 def delete() -> None:

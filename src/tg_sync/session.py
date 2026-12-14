@@ -6,7 +6,7 @@ import logging
 import shutil
 from typing import Any
 
-from . import config, keystore, settings, tdjson
+from . import config, keystore, proxy, settings, tdjson
 from . import log as logfile
 from .tdjson import TdClient, TdError
 
@@ -56,6 +56,7 @@ def _handle_state(td: TdClient, state: dict[str, Any], secrets: keystore.Secrets
     kind = state["@type"]
     if kind == "authorizationStateWaitTdlibParameters":
         td.request(_tdlib_parameters(secrets))
+        proxy.apply(td, settings.load().proxy, secrets.proxy_secret)  # before login: every connection goes through it
         return False
     if kind == "authorizationStateReady":
         return True

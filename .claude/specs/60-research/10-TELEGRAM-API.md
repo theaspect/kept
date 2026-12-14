@@ -44,6 +44,12 @@ Checked facts carry their source and date. Anything from memory is marked *unver
 - **`getLinkPreview` error 500 "Request timeout exceeded"** after about 120 s (checked 2026-12-14, six Instagram
   links): Telegram's server waited for the site and gave up; the site does not answer Telegram's fetcher. The
   sync now settles a link that times out twice ("unavailable"), so it costs no more two-minute waits.
+- **Proxies in TDLib 1.8.71** (checked 2026-12-15 against td_api.tl): `addProxy proxy:proxy enable:Bool
+  comment:string = AddedProxy`, with `proxy server:string port:int32 type:ProxyType` (`proxyTypeSocks5 username
+  password`, `proxyTypeHttp username password http_only`, `proxyTypeMtproto secret`, and a new `proxyTypeWeb path
+  secret`); `getProxies`, `enableProxy proxy_id`, `disableProxy`, `editProxy`, `pingProxy proxy`, `testProxy proxy
+  dc_id timeout`; all can be called before authorization. Older docs show `addProxy server port enable type`: not
+  this version.
 - **Link previews are rebuilt with new file ids** (*unverified*, inferred 2026-12-15): 59 link-preview files
   were missing from `getMessage`'s answer at download time although the posts still exist on X; the message's
   content hash includes file unique ids, so a rebuilt preview reads as a new version. Whether Telegram rebuilds

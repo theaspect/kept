@@ -78,6 +78,17 @@ DEFAULT_TRANSLATIONS = (Translation("ru", "🇷🇺 Russian"),)
 
 
 @dataclass(frozen=True)
+class ProxySettings:
+    """Proxies (proxy.py, D058). A password or an MTProto secret lives in the vault, never here."""
+    telegram: str = "none"            # none (direct) | socks5 | http (CONNECT) | mtproto
+    telegram_host: str = ""
+    telegram_port: int = 0
+    telegram_user: str = ""           # SOCKS5 / HTTP login name, if the proxy wants one
+    web: str = "system"               # our requests to outside sites: system (Windows / HTTPS_PROXY) | none | http
+    web_url: str = ""                 # web = http: e.g. http://127.0.0.1:8118
+
+
+@dataclass(frozen=True)
 class LinkSettings:
     mirrors: tuple[MirrorRule, ...] = DEFAULT_MIRRORS
     translations: tuple[Translation, ...] = DEFAULT_TRANSLATIONS
@@ -113,7 +124,7 @@ class OcrSettings:
     """Text in pictures (ocr.py)."""
     engine: str = "windows"           # "windows" (Windows' own OCR) or "none"; Docker will need another engine
     languages: tuple[str, ...] = ("ru", "en-US")  # each reads the picture; the most letters in plausible words wins
-    video_every_seconds: float = 0    # videos: the first frame, then one every N seconds (0: the first only)
+    video_every_seconds: float = 0.0  # videos: the first frame, then one every N seconds (0: the first only)
     video_frames: int = 1             # videos: at most this many frames read (0: videos not read)
 
 
@@ -133,6 +144,7 @@ class Settings:
     duplicates: DuplicateSettings = field(default_factory=DuplicateSettings)
     ocr: OcrSettings = field(default_factory=OcrSettings)
     transcripts: TranscriptSettings = field(default_factory=TranscriptSettings)
+    proxy: ProxySettings = field(default_factory=ProxySettings)
 
 
 def file_values() -> dict[str, Any]:
@@ -243,4 +255,16 @@ def parse(data: dict[str, Any]) -> Settings:
             name: type(getattr(DuplicateSettings(), name))(data.get("duplicates", {}).get(
                 name, getattr(DuplicateSettings(), name)))
             for name in DuplicateSettings.__dataclass_fields__}),
+        proxy=_proxy(data.get("proxy", {})),
     )
+
+
+def _proxy(values: dict[str, Any]) -> ProxySettings:
+    defaults = ProxySettings()
+    found = ProxySettings(**{name: type(getattr(defaults, name))(values.get(name, getattr(defaults, name)))
+                             for name in ProxySettings.__dataclass_fields__})
+    if found.telegram not in ("none", "socks5", "http", "mtproto"):
+        raise ValueError(f"unknown Telegram proxy kind {found.telegram!r}")
+    if found.web not in ("system", "none", "http"):
+        raise ValueError(f"unknown web proxy kind {found.web!r}")
+    return found

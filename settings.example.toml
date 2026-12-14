@@ -57,8 +57,25 @@ max_minutes = 30         # longer videos are skipped
 # recognition" feature is installed (Settings → Time & language → Language → the language → Language options).
 # "none" turns it off. Docker will need another engine (a local model server or OpenRouter: see the TODO).
 engine = "windows"
-# Each language reads the picture and the one finding the most letters wins (Windows reads one script per language).
+# Each language reads the picture and the reading with the most letters in plausible words wins (Windows reads one
+# script per language; given another, it makes lookalike garbage).
 languages = ["ru", "en-US"]
+# Videos and animations: the first frame is read, then one every `video_every_seconds` (0: the first only), at most
+# `video_frames` frames (0: videos are not read); only texts that differ are kept. A change reads the videos again.
+video_every_seconds = 0.0
+video_frames = 1
+
+[proxy]
+# Telegram: "none" (direct), "socks5", "http" (CONNECT) or "mtproto"; TDLib's own proxy, set before login. A password
+# or an MTProto secret is never written here: `python -m tg_sync proxy-secret` keeps it in the vault.
+telegram = "none"
+telegram_host = ""
+telegram_port = 0
+telegram_user = ""
+# Other sites the sync asks (FxEmbed, X's video server): "system" (Windows' proxy setting and HTTPS_PROXY / NO_PROXY),
+# "none", or "http" with `web_url` (e.g. "http://127.0.0.1:8118").
+web = "system"
+web_url = ""
 
 [links]
 # Mirrors ("preview generators"): for a link matching `match` (a regular expression with named groups, checked from

@@ -8,6 +8,8 @@
                      the archive is not touched
     keys             replace the stored API keys (window; one fingerprint)
     whoami           open the session (fingerprint) and print the account's name
+    proxy-secret     store the proxy's password or MTProto secret in the vault (one fingerprint; empty removes it);
+                     the proxy itself is set on the settings page (Proxy)
     chats [TEXT]     list your chats (id, kind, title, lists and folders); TEXT filters by title or folder.
                      Reads the local cache (output/archive.sqlite, no fingerprint); --refresh asks Telegram again
     sync --chat <saved|id|@name|title> [--chat ...] | --loaded  [--from YYYY-MM-DD] [--to YYYY-MM-DD]
@@ -70,6 +72,21 @@ def _keys() -> int:
         return 1
     keystore.replace_api_keys(current, *keys)
     print("API keys replaced.")
+    return 0
+
+
+def _proxy_secret() -> int:
+    import getpass
+    from . import proxy, settings
+    if not keystore.exists():
+        print("No vault yet: run `python -m tg_sync login` first.")
+        return 1
+    current = keystore.unlock()
+    rules = settings.load().proxy
+    print(f"Proxy for Telegram: {proxy.describe(rules)}")
+    value = getpass.getpass("Proxy password or MTProto secret (hidden; empty removes the stored one): ").strip()
+    keystore.replace_proxy_secret(current, value)
+    print("Stored in the vault." if value else "Removed from the vault.")
     return 0
 
 
@@ -338,6 +355,8 @@ def _dispatch(command: str, argv: list[str]) -> int:
             return _keys()
         if command == "whoami":
             return _whoami()
+        if command == "proxy-secret":
+            return _proxy_secret()
         if command == "chats":
             return _chats(argv[2:])
         if command == "media":

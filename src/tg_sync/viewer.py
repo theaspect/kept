@@ -381,7 +381,11 @@ main { max-width:760px; margin:0 auto; padding:16px; }
 h1 { font-size:20px; margin:4px 0 14px; } h2 { font-size:16px; margin:20px 0 8px; color:var(--muted); }
 a { color:var(--accent); }
 .chats a { display:flex; align-items:center; gap:12px; padding:10px 14px; margin-bottom:6px;
-           background:var(--card); border-radius:10px; text-decoration:none; color:var(--text); }
+           background:var(--card); border-radius:10px; text-decoration:none; color:var(--text);
+           box-shadow:0 0 0 1px transparent; transition:background .12s, box-shadow .12s; }
+/* the row under the pointer (or keyboard focus) lights up: the whole card is the link */
+.chats a:hover, .chats a:focus-visible { background:color-mix(in srgb, var(--card), var(--accent) 8%);
+                                         box-shadow:0 0 0 1px var(--accent); outline:none; }
 .chats .chat-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
 .chats .meta { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; }
 .chats .meta .span { white-space:nowrap; }

@@ -25,6 +25,8 @@ SECTIONS = {  # key: (icon, title, what it is about, advanced: folded by default
               "stories.", False),
     "duplicates": ("🧩", "Copies and similar pictures", "When two messages count as the same thing.", False),
     "media": ("🗄", "Media storage", "Where downloaded files are kept: inside the archive or as files beside it.", False),
+    "proxy": ("🛡", "Proxy", "How the sync reaches Telegram and other sites: directly, or through a proxy. A password "
+              "or an MTProto secret is kept in the vault: python -m tg_sync proxy-secret.", False),
     "throttle": ("🐢", "Pace and limits", "How fast the sync talks to Telegram and other sites. Telegram limits, and "
                  "may flag, accounts that read too fast: raise these with care.", True),
     "logging": ("📜", "Logging", "What goes into logs/tg-sync.log and the terminal.", True),
@@ -91,6 +93,24 @@ SETTINGS: dict[str, dict[str, Any]] = {
     "ocr.video_every_seconds": dict(
         label="A frame every", kind="int", min=0, max=600, unit="seconds",
         help="0: only the first frame. A change reads the videos again.", applies="sync"),
+    # proxy
+    "proxy.telegram": dict(
+        label="Telegram through", kind="choice",
+        choices={"none": "No proxy (direct)", "socks5": "SOCKS5", "http": "HTTP (CONNECT)", "mtproto": "MTProto proxy"},
+        help="TDLib's own proxy, set before login: every connection to Telegram goes through it.", applies="sync"),
+    "proxy.telegram_host": dict(label="Proxy host", kind="text", placeholder="127.0.0.1",
+                                help="Name or address of the proxy.", applies="sync"),
+    "proxy.telegram_port": dict(label="Proxy port", kind="int", min=0, max=65535, unit="",
+                                help="e.g. 1080 for SOCKS5.", applies="sync"),
+    "proxy.telegram_user": dict(label="Proxy user", kind="text", advanced=True,
+                                help="Only if the proxy wants a login; its password goes to the vault "
+                                     "(python -m tg_sync proxy-secret).", applies="sync"),
+    "proxy.web": dict(
+        label="Other sites through", kind="choice",
+        choices={"system": "Windows / HTTPS_PROXY setting", "none": "No proxy (direct)", "http": "This HTTP proxy"},
+        help="FxEmbed, X's video server and other sites the sync asks; not Telegram.", applies="sync"),
+    "proxy.web_url": dict(label="HTTP proxy for other sites", kind="text", placeholder="http://127.0.0.1:8118",
+                          help="Used when \"Other sites through\" is \"This HTTP proxy\".", applies="sync"),
     # links
     "links.hidden_previews": dict(
         label="Previews Telegram does not show", kind="bool",
@@ -354,11 +374,29 @@ def health() -> list[dict[str, Any]]:
                       "commands": list(e.commands)})
     except OSError as e:
         found.append({"what": "Windows OCR", "state": "warn", "detail": f"cannot load the helper: {e}"})
+    found.append(_proxy_health(current.proxy))
     file = settings_file.SETTINGS_FILE
     found.append({"what": "settings.toml", "state": "ok" if file.exists() else "off",
                   "detail": "present, read under the page's changes" if file.exists() else
                   "not present (optional): defaults and the page's changes"})
     return found
+
+
+def _proxy_health(rules) -> dict[str, Any]:
+    """Whether Telegram is reachable the way the settings say (a TCP connection to a Telegram data centre, through
+    the proxy if one is set; no data sent). A proxy with a login is only checked for an answer: its password is in
+    the vault, opened by the sync."""
+    from . import proxy
+    what = "Telegram connection"
+    try:
+        if rules.telegram != "none" and rules.telegram_user:
+            import socket
+            with socket.create_connection((rules.telegram_host, rules.telegram_port), 5):
+                return {"what": what, "state": "ok", "detail": f"{proxy.describe(rules)} answers (its login is "
+                                                               f"checked by the sync)"}
+        return {"what": what, "state": "ok", "detail": proxy.check_telegram(rules)}
+    except (OSError, ValueError) as e:
+        return {"what": what, "state": "warn", "detail": f"{proxy.describe(rules)}: {e}"}
 
 
 def mirror_test(url: str) -> list[dict[str, str]]:

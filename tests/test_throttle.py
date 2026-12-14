@@ -75,7 +75,7 @@ class ThrottleTest(unittest.TestCase):
         saved = settings.SETTINGS_FILE
         settings.SETTINGS_FILE = Path(__file__).resolve().parents[1] / "settings.example.toml"
         try:
-            self.assertEqual(settings.load(), settings.Settings())
+            self.assertEqual(settings.load(with_page=False), settings.Settings())  # the file alone, not this PC's archive
         finally:
             settings.SETTINGS_FILE = saved
 

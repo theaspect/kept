@@ -9,6 +9,27 @@ import urllib.request
 from . import units
 
 log = logging.getLogger(__name__)
+_opener: urllib.request.OpenerDirector | None = None
+_configured = False
+
+
+def configure(rules) -> None:
+    """Use the proxy settings (proxy.py, D058) for every later request; `system` keeps urllib's own lookup."""
+    global _opener, _configured
+    from . import proxy
+    _opener = None if rules.web == "system" else urllib.request.build_opener(proxy.web_handler(rules))
+    _configured = True
+
+
+def _open(request: urllib.request.Request, timeout: float):
+    if not _configured:
+        from . import settings
+        try:
+            configure(settings.load().proxy)
+        except (ValueError, OSError) as e:
+            log.warning("web proxy settings unusable, using Windows' / the environment's: %s", e)
+            configure(settings.ProxySettings())
+    return _opener.open(request, timeout=timeout) if _opener else urllib.request.urlopen(request, timeout=timeout)
 
 
 def get(url: str, headers: dict[str, str], site: str, timeout: float = 20) -> bytes:
@@ -16,7 +37,7 @@ def get(url: str, headers: dict[str, str], site: str, timeout: float = 20) -> by
     request = urllib.request.Request(url, headers=headers)
     started = time.monotonic()
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with _open(request, timeout) as response:
             body, status = response.read(), response.status
     except urllib.error.HTTPError as e:
         log.debug("%s: GET %s answered %d %s in %.0f ms", site, url, e.code, e.reason, _ms(started))
