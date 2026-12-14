@@ -56,6 +56,50 @@ straight to TDLib, never stored or logged), unlock, sync jobs (next section), ch
 - Every write keeps today's guards (X-Token, Host check), and a page that can start syncs or change settings needs
   a logged-in session as soon as the viewer listens beyond localhost (below).
 
+## Import a Telegram Desktop chat export, JSON or HTML (2026-12-14)
+
+The user: "allow to import a chat history export in either format, HTML or JSON, which Telegram allows". Telegram
+Desktop's "Export chat history" writes `result.json` (machine-readable) or `messages.html`, `messages2.html`, …,
+with media in folders beside them. Uses: chats that can no longer be read through the API (left, deleted, banned),
+history from before an account change, and a first load without paging the API (account safety).
+- **JSON first:** each message has `id`, `date_unixtime`, `edited_unixtime`, `from`/`from_id` (`user123`,
+  `channel123`), `text_entities`, `forwarded_from`, `reply_to_message_id`, and relative paths to `photo`/`file`.
+  **HTML** through `html.parser` (stdlib), for exports that only exist in HTML: the same fields read from the markup.
+- **Merging with synced messages:** an export's `id` is the server message id, and TDLib's id is that shifted left by
+  20 (*unverified for every chat type*), so imported and synced copies of a message meet on one row. An imported
+  message is a version whose source is "export" (with the file name and date), never overwriting a synced one; the
+  coverage spans (`sync_coverage`) get an "imported" kind so the gaps stay correct.
+- **Media** copied into the content-addressed store (the same sha256 deduplication); a file the export skipped
+  ("File not included" / size limits) stays a placeholder, downloadable later through the API when the chat is still
+  readable.
+- **Not in an export** (*unverified*): link previews, Instant View, reactions' details. The sync can fill those for
+  chats still readable.
+- An export holds private conversations: read in place, never uploaded; the fixtures are made-up exports.
+
+## Import an Obsidian Telegram-plugin vault folder (2026-12-14)
+
+The user: "I have an Obsidian plugin export, we should allow importing this folder too, probably drag a folder or a
+zip file; import whatever is possible". The plugin wrote Telegram messages as Markdown notes with attachments
+beside them; its layout depends on the plugin and the note template, so the first step is to look at the user's
+folder locally (read in place, never committed or uploaded) and write down its format here.
+- **Whatever is possible:** text with its links and hashtags, dates (frontmatter, the template's date line or the
+  file name), the sender or forward source if the template kept them, attachments (pictures, videos, files) into the
+  content-addressed store.
+- **Matching synced messages:** by a message link in the note (`t.me/c/<chat>/<id>`) when the template kept one;
+  otherwise the duplicate keys already in place (own text, links, file bytes, picture fingerprints) find the synced
+  copy and join it (D028). A note matching nothing stays an imported message, shown with its source ("Obsidian ·
+  note name").
+- **Where unmatched notes go** (Saved Messages, or a chat of their own per vault): to decide with the folder in hand.
+
+## One import page: drop a folder or a zip (2026-12-14)
+
+Both imports above, and later ones, start the same way: drop a folder or a `.zip` onto the import page (or pick one;
+the command line takes a path). The format is recognised from the contents (`result.json`, `messages*.html`, a
+vault of `.md` notes). The page shows a dry run first (N messages, M new, K matching synced ones, files found and
+missing) and imports on confirmation, with live progress like a sync job, as one undoable batch (like the block log: every
+imported row tagged with the batch). Zip through `zipfile` (stdlib), with a size cap and paths checked against
+traversal (`../`, absolute paths); a dropped folder goes up file by file from the browser (`webkitGetAsEntry`).
+
 ## Secure auth in the web UI and in Docker (2026-12-14, Q36)
 
 The user: "think how to securely store auth, if you will run in Docker". What there is to protect: TDLib's database

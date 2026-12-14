@@ -367,7 +367,8 @@ a.copy-of:hover, a.similar-to:hover { text-decoration:underline; }
 .badge-part { white-space:nowrap; color:var(--muted); }
 .badge-part.syncing, .badge-part.complete { color:var(--ok); font-weight:600; }
 .badge-part.pending, .badge-part.gaps, .badge-part.partial { color:var(--warn); }
-.badge-part.failed { color:var(--danger); }
+.badge-part.failed { color:var(--danger); text-decoration:underline; cursor:pointer; }
+.failed-link { color:var(--danger); white-space:nowrap; }
 .chat-filters { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin:10px 0 14px; }
 .chat-filters input { padding:6px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card);
                       color:var(--text); font:inherit; min-width:220px; }
@@ -711,6 +712,21 @@ document.addEventListener('loadedmetadata', e => {
   v.style.height = 'auto';
 }, true);
 
+// A span acting as a link inside a link (the failed count on a home row): go to its own page, not the row's.
+document.addEventListener('click', e => {
+  const link = e.target.closest('[data-href]');
+  if (!link) return;
+  e.preventDefault();
+  e.stopPropagation();
+  location.href = link.dataset.href;
+});
+document.addEventListener('keydown', e => {
+  const link = e.target.closest && e.target.closest('[data-href]');
+  if (!link || e.key !== 'Enter') return;
+  e.preventDefault();
+  location.href = link.dataset.href;
+});
+
 // Status (home and /status): while a sync runs, refresh the numbers every 2 s; reload the table on /status.
 const statusBar = document.querySelector('.status-bar');
 if (statusBar) {
@@ -721,6 +737,11 @@ if (statusBar) {
       const own = chatId ? data.chats.find(c => String(c.chat_id) === chatId) : data.totals;
       if (own) {
         document.getElementById('status-line').textContent = own.line;
+        const failedLink = statusBar.querySelector('.failed-link');
+        if (failedLink) {
+          failedLink.hidden = !own.failed;
+          failedLink.textContent = `⚠\u00a0${own.failed.toLocaleString('en')}\u00a0failed`;
+        }
         const flag = statusBar.querySelector('.syncing');
         if (flag) flag.textContent = own.syncing ? '● syncing now' : (location.pathname === '/status' ? 'idle' : '');
       }
@@ -751,7 +772,10 @@ if (statusBar) {
         if (!c || !c.badge) return;
         el.replaceChildren(...c.badge.flatMap(([cls, text], i) => [
           ...(i ? [document.createTextNode(' ')] : []),
-          Object.assign(document.createElement('span'), {className: `badge-part ${cls}`, textContent: text})]));
+          Object.assign(document.createElement('span'), {className: `badge-part ${cls}`, textContent: text},
+                        cls === 'failed' ? {role: 'link', tabIndex: 0, title: 'show the messages whose files failed to download'} : {}),
+        ]));
+        el.querySelectorAll('.badge-part.failed').forEach(s => { s.dataset.href = `/chat/${el.dataset.chat}?tags=failed`; });
       });
       const shownCards = document.getElementById('messages');
       if (chatId && shownCards) {  // card tints follow downloads as they finish or fail
@@ -1805,12 +1829,13 @@ def status_data(a: Archive) -> dict[str, Any]:
     return {"totals": totals, "chats": sorted(per_chat.values(), key=lambda c: c["last_change"], reverse=True)}
 
 
-def status_line(t: dict[str, Any]) -> str:
+def status_line(t: dict[str, Any], failed: bool = True) -> str:
+    """`failed=False` for a chat's own line: there the failed count is a link of its own (failed_link)."""
     parts = [_counted(t["messages"], "message"), _counted(t["images"], "image"), _counted(t["videos"], "video"),
              _counted(t["files"], "file"), f'{t["stored_mb"]:.1f} MB stored']
     if t["pending"]:
         parts.append(f'{t["pending"]} pending ({t["pending_mb"]:.1f} MB)')
-    if t["failed"]:
+    if t["failed"] and failed:
         parts.append(f'{t["failed"]} failed')
     if t["captures_error"]:
         parts.append(f'{t["captures_error"]} link errors')
@@ -1835,7 +1860,14 @@ def chat_status(a: Archive, chat_id: int) -> str:
         return '<div class="muted">0 messages</div>'
     live = '<span class="syncing">● syncing now</span>' if c["syncing"] else '<span class="syncing"></span>'
     return (f'<div class="muted status-bar chat-status" data-chat="{chat_id}" data-live="{int(c["syncing"])}">'
-            f'<span id="status-line">{esc(status_line(c))}</span> {live}</div>')
+            f'<span id="status-line">{esc(status_line(c, failed=False))}</span> {failed_link(chat_id, c["failed"])}'
+            f' {live}</div>')
+
+
+def failed_link(chat_id: int, failed: int) -> str:
+    """'⚠ 4 failed', opening the chat filtered to the messages whose files failed (hidden at 0, kept for live use)."""
+    return (f'<a class="failed-link" href="/chat/{chat_id}?tags=failed" title="show the messages whose files failed '
+            f'to download"{"" if failed else " hidden"}>⚠\u00a0{failed:,}\u00a0failed</a>')
 
 
 def coverage_line(a: Archive, chat_id: int) -> str:
@@ -2025,8 +2057,13 @@ def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, str]]:
     return parts
 
 
-def badge_html(parts: list[tuple[str, str]]) -> str:
-    return " ".join(f'<span class="badge-part {cls}">{esc(text)}</span>' for cls, text in parts)
+def badge_html(chat_id: int, parts: list[tuple[str, str]]) -> str:
+    """The failed part opens the chat's failed messages: a span acting as a link, the row itself being one."""
+    def part(cls: str, text: str) -> str:
+        link = (f' role="link" tabindex="0" data-href="/chat/{chat_id}?tags=failed" title="show the messages whose '
+                f'files failed to download"' if cls == "failed" else "")
+        return f'<span class="badge-part {cls}"{link}>{esc(text)}</span>'
+    return " ".join(part(cls, text) for cls, text in parts)
 
 
 def home(a: Archive) -> bytes:
@@ -2048,7 +2085,7 @@ def home(a: Archive) -> bytes:
         items.append(f'<a href="/chat/{r["chat_id"]}">{a.avatar(r["chat_id"])}<span class="chat-info">'
                      f'<span class="chat-name">{a.kind_icon(r["chat_id"])}{esc(a.chat_title(r["chat_id"]) or r["chat_id"])}'
                      f'</span><span class="meta"><span>{esc(" · ".join(parts))}</span><span class="span">{esc(span)}</span></span>'
-                     f'<span class="chat-badge" data-chat="{r["chat_id"]}">{badge_html(chat_badge(a, states.get(r["chat_id"])))}'
+                     f'<span class="chat-badge" data-chat="{r["chat_id"]}">{badge_html(r["chat_id"], chat_badge(a, states.get(r["chat_id"])))}'
                      f'</span></span></a>')
     known = a.db.execute("SELECT count(*) FROM chats").fetchone()[0]
     body = (f'{status_bar(a)}<h1>Archived chats <a class="all-chats-link" href="/chats">All your chats ({known:,}) →'
@@ -2603,7 +2640,7 @@ class Handler(BaseHTTPRequestHandler):
                 data = status_data(a)
                 data["totals"]["line"] = status_line(data["totals"])
                 for c in data["chats"]:
-                    c["line"] = status_line(c)
+                    c["line"] = status_line(c, failed=False)  # a chat page shows its failed count as a link
                     c["badge"] = chat_badge(a, c)
                 return self.send_json(json.dumps(data, ensure_ascii=False).encode("utf-8"))
             if url.path == "/downloads.json":  # live card tints while a sync runs

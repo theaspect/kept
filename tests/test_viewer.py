@@ -231,6 +231,28 @@ class ViewerTest(unittest.TestCase):
         data = json.loads(self.get("/status.json")[2])
         self.assertIn(["unknown", "coverage unknown"], next(c for c in data["chats"] if c["chat_id"] == 7)["badge"])
 
+    def test_failed_count_opens_the_failed_messages(self):
+        import sqlite3
+        from tg_sync import archive as _archive
+        db = sqlite3.connect(_archive.path())
+        db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
+                   "error, updated_at) VALUES (7, 3, 'FAILEDLINK', 'video.video', 10, 'video/mp4', 1, 'failed', "
+                   "'TDLib error 400: boom', 'now')")
+        db.commit()
+        db.close()
+        try:
+            home = self.get("/")[2].decode()
+            self.assertIn('data-href="/chat/7?tags=failed"', home)
+            page = self.get("/chat/7")[2].decode()
+            self.assertIn('<a class="failed-link" href="/chat/7?tags=failed"', page)
+            line = page.split('id="status-line">')[1].split("<")[0]
+            self.assertNotIn("failed", line)               # the count is the link, not in the plain line too
+        finally:
+            db = sqlite3.connect(_archive.path())
+            db.execute("DELETE FROM message_files WHERE unique_id = 'FAILEDLINK'")
+            db.commit()
+            db.close()
+
     def test_chat_tag_shows_as_a_search_term(self):
         body = self.get("/chat/7?tags=video")[2].decode()
         self.assertIn('value="in:&quot;Saved Messages&quot; has:video"', body)
