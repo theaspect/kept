@@ -501,8 +501,14 @@ def page_html(db: sqlite3.Connection) -> str:
 
 
 CSS = """
+/* The viewer's main column is 760px with room for a chat's timeline rail; this page has no rail and needs more. */
+body:has(.settings-page) main { max-width:1140px; padding-right:16px; }
 .settings-page { display:grid; grid-template-columns:200px minmax(0, 1fr); gap:28px; max-width:1100px; margin:0 auto;
                  padding:8px 0 80px; }
+.settings-main { container-type:inline-size; min-width:0; }  /* rows adapt to the cards' own width, not the window's */
+@container (max-width: 640px) {
+  .setting { grid-template-columns:1fr; gap:10px; } .control { align-items:stretch; }
+  .control .error { text-align:left; } }
 .settings-nav { position:sticky; top:calc(var(--header-height, 56px) + 16px); align-self:start; display:flex;
                 flex-direction:column; gap:2px; }
 .settings-nav a { display:flex; align-items:center; gap:10px; padding:7px 10px; border-radius:8px; color:var(--text);
@@ -586,15 +592,14 @@ CSS = """
 .health-item { display:flex; gap:10px; padding:10px 12px; border-radius:12px; background:var(--bg); align-items:flex-start; }
 .health-item .dot { width:10px; height:10px; border-radius:50%; margin-top:5px; flex:none; }
 .health-item.ok .dot { background:var(--ok); } .health-item.warn .dot { background:#e0a400; } .health-item.off .dot { background:var(--line); }
-.health-text { min-width:0; } .health-item .what { display:block; font-size:13.5px; }
+.health-text { flex:1; min-width:0; } .health-item .what { display:block; font-size:13.5px; }
 .health-item .detail { display:block; font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
 .more { border-top:1px solid var(--line); } .more > summary { cursor:pointer; padding:12px 0; color:var(--muted); font-size:13px; }
 .toast { position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%);
          background:var(--text); color:var(--bg); padding:9px 16px; border-radius:10px; font-size:13.5px;
          box-shadow:0 8px 24px rgba(0,0,0,.2); z-index:20; }
 .toast.error { background:var(--danger); color:#fff; }
-@media (max-width: 860px) { .settings-page { grid-template-columns:1fr; } .settings-nav { display:none; }
-  .setting { grid-template-columns:1fr; gap:10px; } .control { align-items:stretch; } }
+@media (max-width: 900px) { .settings-page { grid-template-columns:1fr; } .settings-nav { display:none; } }
 """
 
 SCRIPT = r"""
