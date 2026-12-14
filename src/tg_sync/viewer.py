@@ -1601,6 +1601,8 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
         elif c["kind"] == "mirror_preview" and gone:
             notes.append(f'<div class="capture none">No mirror preview: Telegram has none for {esc(c["url"])} '
                          f'(checked on {day})</div>')
+        elif c["kind"] == "translation" and ok and _says_nothing_new(render.raw_json(c["raw"]), own, caps):
+            continue  # FxEmbed added no translation (the post is in that language already)
         elif c["kind"] == "translation" and ok:
             preview = render.raw_json(c["raw"])
             card = render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))
@@ -1660,6 +1662,14 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
     best = (max(range(len(scores)), key=lambda i: (scores[i], i not in translated, i))  # ties: the later capture,
             if scores else 0)                                                            # never a translation
     return iv_by_url.get(own.get("url", "")), variants, "".join(notes), best
+
+
+def _says_nothing_new(translated: dict[str, Any], own: dict[str, Any], caps: list[sqlite3.Row]) -> bool:
+    """A translation preview whose description is the original's: FxEmbed had nothing to translate."""
+    said = ((translated.get("description") or {}).get("text") or "").strip()
+    originals = [own] + [render.raw_json(c["raw"]) for c in caps
+                         if c["kind"] == "mirror_preview" and c["status"] == "ok" and c["raw"]]
+    return bool(said) and any(said == ((p.get("description") or {}).get("text") or "").strip() for p in originals)
 
 
 def _preview_key(preview: dict[str, Any]) -> tuple:

@@ -77,6 +77,7 @@ def _slim(post: dict[str, Any]) -> dict[str, Any]:
     author = post.get("author") or {}
     media = post.get("media") or {}
     return {"id": str(post.get("id", "")), "url": post.get("url", ""), "text": post.get("text", ""),
+            "lang": post.get("lang"),  # X's detection: "ru", "en"; "zxx" no text, "und" undetermined
             "created_timestamp": post.get("created_timestamp", 0),
             "author": {"name": author.get("name", ""), "screen_name": author.get("screen_name", "")},
             "replying_to": (post.get("replying_to") or {}).get("status"),
@@ -92,6 +93,15 @@ def chain(answer: Any, focal_id: str) -> list[dict[str, Any]]:
     posts = {str(p.get("id")): p for p in [*(answer.get("thread") or []), focal]
              if isinstance(p, dict) and ((p.get("author") or {}).get("screen_name") or "").lower() == author}
     return [_slim(p) for p in sorted(posts.values(), key=lambda p: p.get("created_timestamp") or 0)]
+
+
+def language_of(db: sqlite3.Connection, url: str) -> str | None:
+    """X's language of the linked post, from FxEmbed's answer kept by the thread question, else None."""
+    found = post_id(url)
+    row = db.execute("SELECT raw FROM link_captures WHERE url = ? AND kind = 'thread' AND status = 'ok' ORDER BY id "
+                     "DESC LIMIT 1", (API.format(id=found),)).fetchone() if found else None
+    posts = json.loads(row[0]).get("posts") or [] if row and row[0] else []
+    return next((p.get("lang") for p in posts if p.get("id") == found and p.get("lang")), None)
 
 
 def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], url: str, throttle: Throttle,

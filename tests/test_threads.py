@@ -130,6 +130,16 @@ class ThreadsTest(unittest.TestCase):
         self.assertEqual(self.thread_rows(), [(api, "ok")])            # a single post: no thread, settled
         self.assertEqual(len(self.calls), 2)
 
+    def test_xs_language_decides_the_translation(self):
+        api = threads.API.format(id="8888")
+        answer = post("8888", "someone", "an English post", 100)
+        answer["lang"] = "ru"                                           # X says Russian: no translation asked
+        self.answers[api] = {"code": 200, "status": answer}
+        self.capture(1 << 20, "https://x.com/someone/status/8888")
+        self.assertEqual(threads.language_of(self.db, "https://x.com/someone/status/8888"), "ru")
+        self.assertFalse(links.needs_translation(self.db, {}, "https://x.com/someone/status/8888", "ru"))
+        self.assertTrue(links.needs_translation(self.db, {}, "https://x.com/someone/status/8888", "en"))
+
     def test_the_switch(self):
         self.capture(1 << 20, "https://x.com/someone/status/6666", x_threads=False)
         self.assertEqual(self.calls, [])

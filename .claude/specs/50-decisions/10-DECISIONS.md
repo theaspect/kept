@@ -52,6 +52,10 @@ timeline (a drop target in another chat would need cross-chat blocks).
   🚫 *story gone*, not asked again.
 - Transcripts: `recognizeSpeech` once per voice or round-video message without one, the message re-read for up to
   30 s and archived as a version ("transcript"); refused (no Premium) is not retried; searchable.
+- A translation is asked only when needed: X's language for the post (FxEmbed's `lang`, kept by the thread
+  question) differs from the target and is a language (not `zxx`, `und`); without it, Russian is skipped for
+  text that is mostly Cyrillic without Ukrainian or Belarusian letters. The viewer hides a translation tab whose
+  text is the original's (the user: "can you detect if the post requires translation at all?").
 - Hidden previews (Q39): links in captions and turned-off previews are asked once; the answer shows under a media
   message, as "Built later" on a text one. All four are switches in `[links]`.
 *Why:* the user: "add translation to Russian as a separate tab with the flag, configurable"; "I have Premium, get

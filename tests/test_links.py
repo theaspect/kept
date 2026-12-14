@@ -176,6 +176,18 @@ class LinksTest(unittest.TestCase):
         self.capture(disabled)
         self.assertEqual(self.td.calls, [])                       # once: neither the answer nor the none is asked again
 
+    def test_a_post_already_in_russian_is_not_translated(self):
+        self.assertTrue(links.reads_as_russian("примерно так выглядит обычный день в саду, когда идёт дождь"))
+        self.assertFalse(links.reads_as_russian("це українською мовою, і все зрозуміло тепер"))
+        self.assertFalse(links.reads_as_russian("plain English text with one слово"))
+        tweet = "https://fxtwitter.com/someone/status/1212"
+        own = {"url": tweet, "title": "Someone", "description": {"text": "примерно так выглядит обычный день"}}
+        self.capture(text_message(18, tweet, own))
+        self.assertNotIn("translation", [c[0] for c in self.captures()])  # Russian already: not asked
+        english = "https://fxtwitter.com/someone/status/1313"
+        self.capture(text_message(19, english, {"url": english, "description": {"text": "this is English"}}))
+        self.assertIn(("translation", english + "/ru", "unavailable"), self.captures())
+
     def test_fxembed_translation_is_one_more_capture(self):
         tweet = "https://fxtwitter.com/someone/status/1111"
         self.td.previews[tweet + "/ru"] = {"@type": "linkPreview", "url": tweet + "/ru", "title": "перевод"}
