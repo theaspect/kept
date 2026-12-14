@@ -248,6 +248,31 @@ class ViewerTest(unittest.TestCase):
         data = json.loads(self.get("/status.json")[2])
         self.assertIn(["unknown", "coverage unknown"], next(c for c in data["chats"] if c["chat_id"] == 7)["badge"])
 
+    def test_a_running_sync_shows_its_progress_bar(self):
+        import time
+        live = config.OUTPUT_DIR / "live"
+        live.mkdir(exist_ok=True)
+        state = {"pid": 1111, "updated": time.time(), "chat_id": 7, "phase": "downloading files", "done": 312,
+                 "total": 1568, "unit": "files", "bytes": 1_800_000_000, "total_bytes": 9_000_000_000,
+                 "left_seconds": 4800, "current": {"what": "video, 230 MB", "got": 100_000_000, "of": 230_000_000}}
+        (live / "1111.json").write_text(json.dumps(state), encoding="utf-8")
+        (live / "2222.json").write_text(json.dumps({**state, "chat_id": 8, "updated": time.time() - 600}),
+                                        encoding="utf-8")  # a process that died: ignored
+        try:
+            home = self.get("/")[2].decode()
+            self.assertIn('class="sync-progress" data-progress="7"', home)
+            self.assertIn("Downloading files: 312 of 1,568 files · 1.9 GB of 9.0 GB (21%) · about 1:20:00 left · "
+                          "now video, 230 MB: 100 MB of 230 MB", home)
+            data = json.loads(self.get("/status.json")[2])
+            seven = next(c for c in data["chats"] if c["chat_id"] == 7)
+            self.assertTrue(seven["syncing"])                   # running counts as syncing, writes or not
+            self.assertAlmostEqual(seven["progress"]["percent"], 100 * 1.9e9 / 9e9)
+            self.assertNotIn(8, [c["chat_id"] for c in data["chats"] if c.get("progress")])
+        finally:
+            for f in live.iterdir():
+                f.unlink()
+        self.assertIn('data-progress="7" hidden', self.get("/")[2].decode())  # kept, hidden, for live updates
+
     def test_failed_count_opens_the_failed_messages(self):
         import sqlite3
         from tg_sync import archive as _archive

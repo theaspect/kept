@@ -431,6 +431,14 @@ a.hashtag { color:var(--accent); text-decoration:none; } a.hashtag:hover { text-
 .gap code { font-size:12px; background:var(--card); border-radius:4px; padding:0 4px; user-select:all; }
 .coverage { font-size:12px; } .coverage.ok { color:var(--ok); } .coverage.warn { color:var(--warn); }
 .syncing, .errors-link { white-space:nowrap; }  /* '● syncing now' and '↻ 2 to retry' never break */
+.sync-progress { display:flex; flex-direction:column; gap:3px; margin-top:6px; width:100%; }
+.sync-progress .bar { display:block; height:6px; border-radius:3px; overflow:hidden;
+  background:color-mix(in srgb, var(--accent) 15%, transparent); }
+.sync-progress .bar > span { display:block; height:100%; border-radius:3px; background:var(--accent); transition:width .6s ease; }
+.sync-progress.indeterminate .bar > span { width:35% !important; animation:progress-slide 1.4s ease-in-out infinite; }
+@keyframes progress-slide { from { transform:translateX(-100%); } to { transform:translateX(290%); } }
+.sync-progress .progress-text { font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
+.status-bar .sync-progress { flex-basis:100%; }
 /* An album inside a block: its pictures span the block's width like any part, so every tab sits on the block's
    edge (album items are inset 12px elsewhere, which left their tabs floating inside, 2026-12-14). */
 .block > .album { padding:0; background:none; }
@@ -990,6 +998,16 @@ if (statusBar) {
           });
         }
       }
+      document.querySelectorAll('.sync-progress[data-progress]').forEach(el => {  // the bars of running work
+        const key = el.dataset.progress;
+        const view = key === 'all' ? data.totals.progress
+                                   : (data.chats.find(x => String(x.chat_id) === key) || {}).progress;
+        el.hidden = !view;
+        if (!view) return;
+        el.classList.toggle('indeterminate', view.percent === null);
+        el.querySelector('.bar > span').style.width = view.percent === null ? '100%' : view.percent.toFixed(1) + '%';
+        el.querySelector('.progress-text').textContent = view.text;
+      });
       if (location.pathname === '/status' && data.totals.syncing) {
         const fresh = new DOMParser().parseFromString(await (await fetch('/status')).text(), 'text/html');
         document.getElementById('status-table').replaceWith(fresh.getElementById('status-table'));
@@ -2228,6 +2246,74 @@ def whole_groups(a: Archive, chat_id: int, rows: list[sqlite3.Row], select: str,
 
 
 SYNCING_WINDOW = 30  # seconds: the archive changed this recently -> "syncing now"
+LIVE_STALE = 60      # seconds: a live progress file not rewritten for this long belongs to a process that stopped
+
+
+def live_progress() -> dict[int | None, dict[str, Any]]:
+    """What running syncs and commands are doing right now (output/live/<pid>.json, written by progress.Progress):
+    chat id (None: a run over all chats) -> the newest state."""
+    import time
+    from .progress import live_dir
+    found: dict[int | None, dict[str, Any]] = {}
+    folder = live_dir()
+    if not folder.is_dir():
+        return found
+    now = time.time()
+    for path in folder.glob("*.json"):
+        try:
+            state = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue  # being replaced right now: the next poll reads it
+        if now - state.get("updated", 0) > LIVE_STALE:
+            continue
+        key = state.get("chat_id")
+        if key not in found or state["updated"] > found[key]["updated"]:
+            found[key] = state
+    return found
+
+
+def _clock(seconds: float) -> str:
+    seconds = int(seconds)
+    hours, rest = divmod(seconds, 3600)
+    return f"{hours}:{rest // 60:02d}:{rest % 60:02d}" if hours else f"{rest // 60}:{rest % 60:02d}"
+
+
+def progress_view(state: dict[str, Any] | None) -> dict[str, Any] | None:
+    """A live state as the page shows it: percent (None when the end is unknown) and one plain sentence."""
+    if not state:
+        return None
+    current = state.get("current") or {}
+    got = (state.get("bytes") or 0) + (current.get("got") or 0)
+    done, total, total_bytes = state.get("done") or 0, state.get("total"), state.get("total_bytes") or 0
+    phase = (state.get("phase") or "working").capitalize()
+    parts = []
+    if total:
+        parts.append(f"{phase}: {done:,} of {total:,} {state.get('unit', '')}".strip())
+    else:
+        parts.append(f"{phase}: {done:,} {state.get('unit', '')} so far".strip())
+    percent = None
+    if total_bytes:
+        percent = min(100.0, 100 * got / total_bytes)
+        parts.append(f"{units.size(got)} of {units.size(total_bytes)} ({percent:.0f}%)")
+    elif total:
+        percent = min(100.0, 100 * done / total)
+        parts[0] += f" ({percent:.0f}%)"
+    if state.get("left_seconds") is not None and done:
+        parts.append(f"about {_clock(state['left_seconds'])} left")
+    if current.get("of"):
+        parts.append(f"now {current.get('what', 'a file')}: {units.size(current.get('got') or 0)} of "
+                     f"{units.size(current['of'])}")
+    return {"percent": percent, "text": " · ".join(parts)}
+
+
+def progress_html(key: str, view: dict[str, Any] | None) -> str:
+    """The bar and its sentence; hidden (kept for live updates) when nothing runs. `key`: a chat id, or "all"."""
+    percent = view["percent"] if view else None
+    indeterminate = " indeterminate" if view and percent is None else ""
+    width = f"{percent:.1f}%" if percent is not None else "100%"
+    return (f'<span class="sync-progress{indeterminate}" data-progress="{key}"{"" if view else " hidden"}>'
+            f'<span class="bar"><span style="width:{width}"></span></span>'
+            f'<span class="progress-text">{esc(view["text"]) if view else ""}</span></span>')
 
 
 def status_data(a: Archive) -> dict[str, Any]:
@@ -2275,10 +2361,13 @@ def status_data(a: Archive) -> dict[str, Any]:
         except ValueError:
             return False
 
+    live = live_progress()  # a long Whisper batch writes nothing for minutes: the running process still counts
     for c in per_chat.values():
-        c["syncing"] = recent(c["last_change"])
+        c["progress"] = progress_view(live.get(c["chat_id"]))
+        c["syncing"] = recent(c["last_change"]) or c["progress"] is not None
     totals["last_change"] = max((c["last_change"] for c in per_chat.values()), default="")
-    totals["syncing"] = any(c["syncing"] for c in per_chat.values())
+    totals["progress"] = progress_view(live.get(None))
+    totals["syncing"] = any(c["syncing"] for c in per_chat.values()) or bool(live)
     return {"totals": totals, "chats": sorted(per_chat.values(), key=lambda c: c["last_change"], reverse=True)}
 
 
@@ -2303,7 +2392,8 @@ def status_bar(a: Archive) -> str:
     errors = (f' <a class="errors-link" href="/errors" title="downloads and links the next sync tries again">'
               f'↻ {units.count(problems)} to retry</a>' if problems else "")
     return (f'<div class="status-bar" data-live="{int(t["syncing"])}"><a href="/status" class="status-link">'
-            f'<span id="status-line">{esc(status_line(t))}</span></a> {live}{errors}</div>')
+            f'<span id="status-line">{esc(status_line(t))}</span></a> {live}{errors}'
+            f'{progress_html("all", t["progress"])}</div>')
 
 
 def chat_status(a: Archive, chat_id: int) -> str:
@@ -2314,7 +2404,7 @@ def chat_status(a: Archive, chat_id: int) -> str:
     live = '<span class="syncing">● syncing now</span>' if c["syncing"] else '<span class="syncing"></span>'
     return (f'<div class="muted status-bar chat-status" data-chat="{chat_id}" data-live="{int(c["syncing"])}">'
             f'<span id="status-line">{esc(status_line(c, failed=False))}</span> {failed_link(chat_id, c["failed"])}'
-            f' {live}</div>')
+            f' {live}{progress_html(str(chat_id), c["progress"])}</div>')
 
 
 def failed_link(chat_id: int, failed: int) -> str:
@@ -2553,7 +2643,8 @@ def home(a: Archive) -> bytes:
                      f'<span class="chat-name">{a.kind_icon(r["chat_id"])}{esc(a.chat_title(r["chat_id"]) or r["chat_id"])}'
                      f'</span><span class="meta"><span>{esc(" · ".join(parts))}</span><span class="span">{esc(span)}</span></span>'
                      f'<span class="chat-badge" data-chat="{r["chat_id"]}">{badge_html(r["chat_id"], chat_badge(a, states.get(r["chat_id"])))}'
-                     f'</span></span></a>')
+                     f'</span>{progress_html(str(r["chat_id"]), (states.get(r["chat_id"]) or {}).get("progress"))}'
+                     f'</span></a>')
     if len(rows) > 1:  # the Timeline: every chat in one, as the first row (a chat of chats)
         total = sum(r["n"] for r in rows)
         media = [sum(c[k] or 0 for c in media_counts.values()) for k in ("images", "videos", "files")]

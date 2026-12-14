@@ -2,6 +2,11 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D052 Live progress bars from a file per running process (2026-12-14)
+
+progress.Progress, given a phase (reading messages, checking links, downloading files, reading text in pictures, transcribing videos or voice messages), writes `output/live/<pid>.json` at once and then at most every 2 s (done, total, bytes of total for downloads, the part of the file being downloaded, time left), and removes it at the end; the viewer reads the fresh ones (under 60 s old) into /status.json and draws a bar on the chat's home row, its page, and under the status line for runs over all chats. A running process counts as "syncing" (the page polls every 2 s), even when it writes nothing to the archive for minutes (a Whisper batch).
+*Why:* the user, on the home page's "● syncing now · 1,568 pending (9.0 GB)": "i want some kind of progress here". Rejected: a table in the archive (a write every 2 s from every phase, and the write lock the downloads already avoid holding); inferring progress from the archive alone (it cannot see a file half downloaded, or a Whisper batch running); a percent of files instead of bytes for downloads (one 2 GB video among photos would freeze the bar).
+
 ## D051 Fixes shown as commands; Windows OCR installed with DISM (2026-12-14)
 
 The settings page's "This PC" lists, for each problem with a known fix, where to run it and the commands, with a Copy button; the log warning carries the same lines. Windows OCR languages: `dism /Online /Add-Capability /CapabilityName:Language.OCR~~~<tag>~0.0.1.0` in a terminal opened as administrator, one per configured language (`ru` → `ru-RU`, `en` → `en-US`).

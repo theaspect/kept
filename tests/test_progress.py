@@ -55,5 +55,37 @@ class ProgressTest(unittest.TestCase):
                          "media: 3 of 10 files (30%) · 18/min · about 0:23 left · 2 stored, 1 failed, 4.2 GB")
 
 
+    def test_a_phase_is_published_for_the_viewer_and_removed_at_the_end(self):
+        import json
+        import os
+        import tempfile
+        from tg_sync import config
+        saved = config.OUTPUT_DIR
+        with tempfile.TemporaryDirectory() as tmp:
+            config.OUTPUT_DIR = Path(tmp)
+            try:
+                live = Path(tmp) / "live" / f"{os.getpid()}.json"
+                p = Progress("media", total=4, unit="files", clock=lambda: self.now, logger=self.logger,
+                             phase="downloading files", chat_id=7, total_bytes=4000)
+                self.assertTrue(live.exists())                    # at once: the bar shows before the first file
+                self.now += 10
+                p.update(1, stored=1, bytes=1000)
+                self.now += 1
+                p.current_file("a video, 3 KB", 1500, 3000)       # within 2 s of the last write: not yet
+                self.assertIsNone(json.loads(live.read_text(encoding="utf-8"))["current"])
+                self.now += 2
+                p.current_file("a video, 3 KB", 1500, 3000)
+                state = json.loads(live.read_text(encoding="utf-8"))
+                self.assertEqual((state["chat_id"], state["phase"], state["done"], state["total"]),
+                                 (7, "downloading files", 1, 4))
+                self.assertEqual((state["bytes"], state["total_bytes"], state["current"]["got"]), (1000, 4000, 1500))
+                self.assertAlmostEqual(state["left_seconds"], 13 * 1500 / 2500)  # by bytes, the file part included
+                p.finish()
+                self.assertFalse(live.exists())
+                Progress("plain", logger=self.logger).update(1)   # no phase: nothing written
+                self.assertFalse((Path(tmp) / "live").exists() and any((Path(tmp) / "live").iterdir()))
+            finally:
+                config.OUTPUT_DIR = saved
+
 if __name__ == "__main__":
     unittest.main()

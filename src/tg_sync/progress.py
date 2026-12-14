@@ -3,12 +3,19 @@
 A line every `every_seconds` (not per item), plus a final line. Clock injectable for tests. Every figure reads
 number first, as in a sentence: "Made-up chat media: 850 of 3,404 files (25%) · 18/min · about 2:10:00 left ·
 847 stored, 3 failed, 4.2 GB". The counter `bytes` is shown as a size.
+
+With a `phase` ("downloading files"), the state is also published for the viewer's progress bars: a small JSON file
+per process, output/live/<pid>.json, rewritten at most every LIVE_EVERY seconds and removed at the end. A file not
+rewritten for a minute (a process that died) is ignored by the viewer.
 """
 
+import json
 import logging
+import os
 import time
 from collections import Counter
 from collections.abc import Callable
+from pathlib import Path
 
 log = logging.getLogger("tg_sync.progress")
 
@@ -34,22 +41,79 @@ def _counter(name: str, count: int) -> str:
     return _size(count) if name == "bytes" else f"{count:,} {name.replace('_', ' ')}"
 
 
+LIVE_EVERY = 2.0  # seconds between rewrites of the live file
+
+
+def live_dir() -> Path:
+    from . import config
+    return config.OUTPUT_DIR / "live"
+
+
 class Progress:
     def __init__(self, label: str, total: int | None = None, unit: str = "messages", every_seconds: float = 1.0,
-                 clock: Callable[[], float] = time.monotonic, logger: logging.Logger = log):
+                 clock: Callable[[], float] = time.monotonic, logger: logging.Logger = log,
+                 phase: str = "", chat_id: int | None = None, total_bytes: int = 0):
         self.label, self.total, self.unit = label, total, unit
         self.every_seconds, self.clock, self.logger = every_seconds, clock, logger
+        self.phase, self.chat_id, self.total_bytes = phase, chat_id, total_bytes
         self.done = 0
         self.counters: Counter[str] = Counter()
         self.started = self.last_report = clock()
+        self.last_published = float("-inf")
+        self.current: dict | None = None  # the file being downloaded: what, got, of (bytes)
+        self.publish()
+
+    def current_file(self, what: str, got: int, of: int) -> None:
+        """Part of one file arrived: the live state shows it (published at most every LIVE_EVERY seconds)."""
+        self.current = {"what": what, "got": got, "of": of}
+        if self.clock() - self.last_published >= LIVE_EVERY:
+            self.publish()
 
     def update(self, done: int = 1, **counters: int) -> None:
         self.done += done
         self.counters.update(counters)
+        self.current = None
+        if self.clock() - self.last_published >= LIVE_EVERY:
+            self.publish()
         if self.total and self.done >= self.total:
             return  # finish() prints the final line; no "100% ... 0:00 left" right before it
         if self.clock() - self.last_report >= self.every_seconds:
             self.report()
+
+    def left_seconds(self) -> float | None:
+        elapsed = self.clock() - self.started
+        got = self.counters["bytes"] + (self.current["got"] if self.current else 0)
+        if self.total_bytes and got and elapsed > 0:  # by bytes: files differ hugely in size
+            return max(0.0, (self.total_bytes - got) / (got / elapsed))
+        if self.total and self.done and elapsed > 0:
+            return max(0.0, (self.total - self.done) / (self.done / elapsed))
+        return None
+
+    def publish(self) -> None:
+        """The state for the viewer (only with a phase); never stops the run if the file cannot be written."""
+        if not self.phase:
+            return
+        self.last_published = self.clock()
+        state = {"pid": os.getpid(), "updated": time.time(), "chat_id": self.chat_id, "phase": self.phase,
+                 "done": self.done, "total": self.total, "unit": self.unit, "bytes": self.counters["bytes"],
+                 "total_bytes": self.total_bytes, "left_seconds": self.left_seconds(), "current": self.current,
+                 "counters": {k: v for k, v in self.counters.items() if k != "bytes"}}
+        path = live_dir() / f"{os.getpid()}.json"
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            temp = path.with_suffix(".tmp")
+            temp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+            os.replace(temp, path)
+        except OSError as e:
+            log.debug("live progress not written: %s", e)
+
+    def unpublish(self) -> None:
+        if not self.phase:
+            return
+        try:
+            (live_dir() / f"{os.getpid()}.json").unlink(missing_ok=True)
+        except OSError as e:
+            log.debug("live progress not removed: %s", e)
 
     def line(self, final: bool = False) -> str:
         elapsed = max(self.clock() - self.started, 1e-9)
@@ -75,3 +139,4 @@ class Progress:
 
     def finish(self) -> None:
         self.logger.info(self.line(final=True))
+        self.unpublish()

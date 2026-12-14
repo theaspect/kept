@@ -182,11 +182,15 @@ archive's overlay tables: Telegram is never touched.
 | **Instant View** (`/iv/<id>`) | an article saved from Telegram's Instant View, readable offline |
 | **Timeline** (`/all`) | every archived message from every chat by date, each card naming its chat (a link to the message there); each chat keeps its own groups (blocks, copies, replies), never mixed across chats; a message forwarded from a post archived in another chat starts collapsed, with *↪ original in …*; so does a group (album, batch, block) made only of such forwards when their originals are one group there too, not one put together from separate posts; read-only (join and cut in the chat itself) |
 | **All your chats** (`/chats`) | every chat of the account; one Telegram deletes messages in after a while (an auto-delete timer) is marked ⏱ and never synced (Telegram's API terms) |
-| **Settings** (`/settings`, ⚙ in the header) | every setting, by section, each with its default, when it takes effect, and where its value comes from; changes save as you make them and are kept in the archive (`settings.toml` is optional and never written); Reset puts the file's value or the default back; a panel shows what is installed (Whisper builds, the GPU, the model, Windows' OCR languages) |
+| **Settings** (`/settings`, ⚙ in the header) | every setting, by section, each with its default, when it takes effect, and where its value comes from; changes save as you make them and are kept in the archive (`settings.toml` is optional and never written); Reset puts the file's value or the default back; a panel shows what is installed (Whisper builds, the GPU, the model, Windows' OCR languages) and, for anything missing, the commands that fix it, with a Copy button |
 | **Status** (`/status`) | totals and per-chat numbers: messages, media, pending and failed downloads, links |
 | **Errors** (`/errors`) | failed downloads and link captures, with the error; *show all* also lists those that recovered |
 
-While a sync runs, the status line, the status page, the rail's colours and the cards' tints refresh by themselves.
+While a sync runs, the status line, the status page, the rail's colours and the cards' tints refresh by themselves. The
+chat's row on the home page and its page show a progress bar of what is running: reading messages, checking links,
+downloading files (by size, with the file being downloaded), reading text in pictures, transcribing; the `ocr` and
+`transcribe` commands over all chats show theirs under the status line. Each run writes its state to
+`output/live/<process id>.json` every 2 seconds and removes it when done; one not updated for a minute is ignored.
 
 ### Reading a chat
 

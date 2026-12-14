@@ -11,6 +11,7 @@ Messages that cannot be saved (content protection) are skipped and counted (Q13,
 import json
 import logging
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -72,10 +73,10 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
                 log.info("%s: no messages before the end of the range", label)
                 return
             raise
-    progress = Progress(label, total=limit)
+    progress = Progress(label, total=limit, phase="reading messages", chat_id=chat_id)
     # Link capture, names and originals: their own line, so the reading line does not repeat unchanged while
     # these (1 request per second) run.
-    links_progress = Progress(f"{label} links", unit="messages checked")
+    links_progress = Progress(f"{label} links", unit="messages checked")  # no phase: it runs beside the reading
     seen: set[int] = set()
     in_range = 0  # messages within the dates met so far, newest first (what skip and limit count)
     present: set[int] = set()  # ids Telegram still returns within the dates (deletion detection)
@@ -193,11 +194,11 @@ def _transient(e: TdError) -> bool:
 
 
 def download_file(td: TdClient, file_id: int, throttle: Throttle, settings: Settings, size: int = 0,
-                  what: str = "", unique_id: str = "") -> dict:
+                  what: str = "", unique_id: str = "", on_part: Callable[[int, int], None] | None = None) -> dict:
     """download_file_once, retried TRANSIENT_RETRIES times on a transient local failure."""
     for attempt in range(1, TRANSIENT_RETRIES + 1):
         try:
-            return download_file_once(td, file_id, throttle, settings, size, what, unique_id)
+            return download_file_once(td, file_id, throttle, settings, size, what, unique_id, on_part)
         except TdError as e:
             if not _transient(e) or attempt == TRANSIENT_RETRIES:
                 raise
@@ -208,7 +209,8 @@ def download_file(td: TdClient, file_id: int, throttle: Throttle, settings: Sett
 
 
 def download_file_once(td: TdClient, file_id: int, throttle: Throttle, settings: Settings, size: int = 0,
-                       what: str = "", unique_id: str = "") -> dict:
+                       what: str = "", unique_id: str = "",
+                       on_part: Callable[[int, int], None] | None = None) -> dict:
     """Download one file in parts (download_chunk_bytes under the speed cap, UNCAPPED_CHUNK without it), pausing
     between parts to hold the cap. TDLib keeps the parts; the last call reports the file complete. A file of
     BIG_FILE or more reports its progress every PROGRESS_EVERY seconds."""
@@ -243,6 +245,8 @@ def download_file_once(td: TdClient, file_id: int, throttle: Throttle, settings:
         throttle.after_download(ready)
         offset += ready
         total = max(file.get("size") or file.get("expected_size") or total, offset)  # never less than we have
+        if on_part:
+            on_part(offset, total)  # the viewer's bar moves within a big file too
         now = throttle.clock()
         if (big or total >= BIG_FILE) and now - last_report >= PROGRESS_EVERY:
             last_report = now
@@ -385,7 +389,8 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
     if settings.throttle.parallel_downloads > 1:
         log.warning("parallel_downloads = %d is not implemented yet; downloading one file at a time",
                     settings.throttle.parallel_downloads)
-    progress = Progress(f"{label} media", total=len(rows), unit="files")
+    progress = Progress(f"{label} media", total=len(rows), unit="files", phase="downloading files", chat_id=chat_id,
+                        total_bytes=sum(r["size"] or 0 for r in rows))
     for index, row in enumerate(rows):
         if _reuse_stored(db, chat_id, row):  # the same file came with another message or chat: no download
             result.files_reused += 1
@@ -398,14 +403,17 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
         if index:
             throttle.between_files()
         key = (chat_id, row["message_id"], row["unique_id"])
-        what = (f"{label}: file {index + 1}/{len(rows)} · "
-                f"{describe_file(db, chat_id, row['message_id'], row['role'])}")
+        described = describe_file(db, chat_id, row['message_id'], row['role'])
+        what = f"{label}: file {index + 1}/{len(rows)} · {described}"
+
+        def on_part(got: int, of: int, described: str = described) -> None:
+            progress.current_file(described, got, of)
         file_id = row["tdlib_file_id"]
         try:
             # TDLib's file ids last one session and get reused: an old id can fail ("File not found") or, worse,
             # name a different file. Either way, renew it from the permanent remote id and try again.
             try:
-                file = download_file(td, file_id, throttle, settings, row["size"], what, row["unique_id"])
+                file = download_file(td, file_id, throttle, settings, row["size"], what, row["unique_id"], on_part)
                 if _unique_id(file) not in ("", row["unique_id"]):
                     raise WrongFile(f"file id {file_id} is now {_unique_id(file)}, not {row['unique_id']}")
             except (TdError, WrongFile) as e:
@@ -415,7 +423,7 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
                 file_id = renew_file_id(td, db, row, chat_id, throttle)
                 if file_id is None:
                     raise
-                file = download_file(td, file_id, throttle, settings, row["size"], what, row["unique_id"])
+                file = download_file(td, file_id, throttle, settings, row["size"], what, row["unique_id"], on_part)
                 if _unique_id(file) not in ("", row["unique_id"]):
                     raise WrongFile(f"renewed file id {file_id} is {_unique_id(file)}, not {row['unique_id']}")
             local = file.get("local") or {}
@@ -510,7 +518,8 @@ def capture_links(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str
     captured (or failed) reach Telegram. Then the files found are downloaded, unless with_media is False."""
     result = SyncResult()
     rows = db.execute("SELECT raw FROM latest_versions WHERE chat_id = ? ORDER BY message_id DESC", (chat_id,))
-    progress = Progress(f"{label} links", total=None, unit="messages checked")
+    progress = Progress(f"{label} links", total=None, unit="messages checked", phase="checking links",
+                        chat_id=chat_id)
     for (raw,) in rows.fetchall():
         message = json.loads(raw)
         counts = links.capture(td, db, message, throttle, settings.links.mirrors, settings.links,

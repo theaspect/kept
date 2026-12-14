@@ -147,7 +147,8 @@ def read_pending(db: sqlite3.Connection, engine: Engine, chat_id: int | None = N
         return 0
     log.debug("OCR: %s to read with %s %s", units.count(len(rows), "picture"), engine.name,
               ", ".join(getattr(engine, "languages", ())))
-    progress = Progress(f"{label} text in pictures".strip(), total=len(rows), unit="pictures")
+    progress = Progress(f"{label} text in pictures".strip(), total=len(rows), unit="pictures",
+                        phase="reading text in pictures", chat_id=chat_id)
     done = 0
     for (sha256,) in rows:
         data = _bytes_of(db, sha256)

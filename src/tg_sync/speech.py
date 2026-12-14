@@ -242,7 +242,8 @@ def read_pending(db: sqlite3.Connection, engine: WhisperEngine, chat_id: int | N
              units.count(len(rows), "voice message" if voice else "video"), getattr(engine, "runs_on", "the CPU"), engine.version,
              engine.batch, units.count(engine.workers, "worker"), getattr(engine, "priority_name", "normal").replace("_", " "))
     progress = Progress(f"{label} {'voice' if voice else 'speech'}".strip(), total=len(rows),
-                        unit="voice messages" if voice else "videos")
+                        unit="voice messages" if voice else "videos", chat_id=chat_id,
+                        phase="transcribing voice messages" if voice else "transcribing videos")
     done = 0
     with tempfile.TemporaryDirectory(dir=config.OUTPUT_DIR, prefix=".speech-in-") as inline:
         paths = {r[0]: _path_of(db, r[0], r[1], r[2], Path(inline)) for r in rows}  # this thread: one connection
