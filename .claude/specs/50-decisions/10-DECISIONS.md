@@ -8,7 +8,10 @@ Newest on top. Each says what was decided and why, naming the rejected alternati
 of one chat render with that chat's own groups and cache (blocks, copies, replies: Q26, nothing joins across chats),
 under a label linking to the chat at that place. No handles, ✂ or block handles there; the page keeps every loaded
 card (one chat's ids do not order across chats) and does not write the reading position into the address. First
-version without the tag sidebar and the rail.
+version without the tag sidebar and the rail. A lone forward of a post archived in another chat starts collapsed
+there (the original is on the timeline too), with *↪ original in …*; not inside a group or album (the user: "hide the
+message if it was clearly forwarded from another chat in the super journal; render it collapsed so you can still expand;
+don't do this if there's a group").
 *Why:* Q38 "(a) agree": "a virtual chat that merges all messages historically; I don't think you need to join cross
 chat". Rejected: plain messages without groups (copies and replies would come apart again); editing from the
 timeline (a drop target in another chat would need cross-chat blocks).

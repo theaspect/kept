@@ -392,6 +392,34 @@ class ViewerTest(unittest.TestCase):
         self.assertIsNone(viewer._timeline_cursor("1_2"))
         self.assertEqual(viewer._timeline_cursor("1767225600_-1001_5"), (1767225600, -1001, 5))
 
+    def test_timeline_collapses_a_lone_forward_of_a_post_archived_elsewhere(self):
+        db = archive.connect()
+        made = lambda chat, mid, text, origin=None, album="0": {
+            "@type": "message", "id": mid, "chat_id": chat, "date": 1767225600 + mid, "is_outgoing": False,
+            "sender_id": {"@type": "messageSenderChat", "chat_id": chat}, "media_album_id": album,
+            "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": text, "entities": []}},
+            **({"forward_info": {"date": 1, "origin": {"@type": "messageOriginChannel", "chat_id": origin[0],
+                                                       "message_id": origin[1]}}} if origin else {})}
+        posts = [made(-1009990001, 41 << 20, "the made-up original post"),
+                 made(-1009990002, 42 << 20, "forwarded copy", origin=(-1009990001, 41 << 20)),
+                 made(-1009990002, 43 << 20, "forwarded from a chat not archived", origin=(-1009990003, 1 << 20))]
+        try:
+            for m in posts:
+                versions.record(db, m, "history")
+            db.commit()
+            body = self.get("/all")[2].decode()
+            self.assertIn(f'class="msg collapsed" id="m{42 << 20}"', body)        # the copy: collapsed
+            self.assertIn("↪ original in", body)
+            self.assertNotIn(f'class="msg collapsed" id="m{43 << 20}"', body)     # its original is not archived
+            self.assertNotIn(f'class="msg collapsed" id="m{41 << 20}"', body)     # the original stays open
+        finally:
+            db.execute("DELETE FROM message_search WHERE chat_id IN (-1009990001, -1009990002)")
+            db.execute("DELETE FROM message_states WHERE chat_id IN (-1009990001, -1009990002)")
+            db.execute("DELETE FROM message_versions WHERE chat_id IN (-1009990001, -1009990002)")
+            db.execute("DELETE FROM messages WHERE chat_id IN (-1009990001, -1009990002)")
+            db.commit()
+            db.close()
+
     def test_translation_tab_has_its_label_and_never_opens_first_on_a_tie(self):
         from tg_sync import render
         own = {"url": "https://x.com/a/status/1", "title": "own"}

@@ -1724,7 +1724,7 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
                  in_group: bool = False, hidden: bool = False, separated: bool = False,
                  copy_of: int | None = None, reply_to: int | None = None, similar_to: int | None = None,
                  chat_id: int | None = None,
-                 copy_why: str = "", why_here: str = "") -> str:
+                 copy_why: str = "", why_here: str = "", original: tuple[int, int] | None = None) -> str:
     """One message. With `history` (all its versions), the body becomes version tabs, the newest selected.
     `download` ('pending' or 'failed') tints the card. `collapsed`: one line until opened; `hidden`: hidden inside
     its group; `separated`: the user split it off a group (a flag with ways back)."""
@@ -1756,6 +1756,10 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
                     'has it, and it is not asked about again">🚫 story gone</span>')
     if row["version_no"] > 1:
         head.append(f'<a class="badge" href="/message/{row["chat_id"]}/{message_id}">{row["version_no"]} versions</a>')
+    if original is not None:  # forwarded from a post archived in another chat (the timeline)
+        where = a.chat_title(original[0]) or str(original[0])
+        head.append(f'<a class="reply-to" href="/chat/{original[0]}?before={original[1] + 1}#m{original[1]}" '
+                    f'title="the original post is archived in {esc(where)} too">↪ original in {esc(where)}</a>')
     if reply_to is not None:  # a reply within this chat: it stands with the message it answers
         head.append(f'<a class="reply-to" href="#m{reply_to}" title="a reply to #{reply_to >> 20}, joined with it">'
                     f'↩ reply to #{reply_to >> 20}</a>')
@@ -1915,7 +1919,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
           groups: list[list[int]] | None = None, spans: list[coverage.Span] | None = None,
           dups: list[list[int]] | None = None, copies: list[list[int]] | None = None,
           similar: dict[int, int] | None = None, replies: dict[int, int] | None = None,
-          editable: bool = True) -> str:
+          editable: bool = True, elsewhere: dict[int, tuple[int, int]] | None = None) -> str:
     """Messages in order: consecutive album members grouped; manual blocks at their anchors, with placeholders at
     their members' own places; automatic groups (`groups`) joined."""
     state = state or blocks.empty()
@@ -1965,16 +1969,20 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
 
     def card(row: sqlite3.Row, day: str | None, pos: int | None, kind: str | None = None) -> str:
         mid = row["message_id"]
-        # later copies start collapsed, and so do links to deleted posts with nothing of them left
+        # later copies start collapsed, and so do links to deleted posts with nothing of them left, and (the
+        # timeline) a lone forward of a post archived in another chat: the original is on the timeline too
+        message = render.raw_json(row["raw"])
+        alone = kind is None and not int(message.get("media_album_id") or 0)
         default = ((kind == "dup" and mid != pos) or mid in copy_of
-                   or nothing_left(render.raw_json(row["raw"]), caps.get(mid) or []))
+                   or nothing_left(message, caps.get(mid) or [])
+                   or (alone and mid in (elsewhere or {})))
         collapsed = choices.get(str(mid), default)
         return message_card(a, row, urls, deleted, caps.get(mid), histories.get(mid), states.get(mid),
                             downloads.get(mid), handle=editable, day=day, pos=pos, collapsed=collapsed,
                             in_group=kind is not None, hidden=kind is not None and mid in hidden_ids,
                             separated=mid in separated_ids, copy_of=copy_of.get(mid), reply_to=replies.get(mid),
                             similar_to=(similar or {}).get(mid), chat_id=chat_id, copy_why=copy_why.get(mid, ""),
-                            why_here=part_why.get(mid, ""))
+                            why_here=part_why.get(mid, ""), original=(elsewhere or {}).get(mid))
 
     def plain(seq: list[sqlite3.Row], day: str | None = None, pos: int | None = None, kind: str | None = None) -> str:
         out, album, album_id = [], [], 0
@@ -2674,6 +2682,26 @@ def chat_grouping(a: Archive, chat_id: int, state: blocks.State) -> tuple:
     return tuple(remembered(a.db, chat_id, "grouping", grouping))
 
 
+def archived_originals(a: Archive, rows: list[sqlite3.Row]) -> dict[int, tuple[int, int]]:
+    """message id -> (chat, message) of the post it was forwarded from, for posts archived in another chat."""
+    wanted: dict[int, tuple[int, int]] = {}
+    for r in rows:
+        origin = (render.raw_json(r["raw"]).get("forward_info") or {}).get("origin") or {}
+        chat, message = origin.get("chat_id"), origin.get("message_id")
+        if origin.get("@type") == "messageOriginChannel" and chat and message and int(chat) != r["chat_id"]:
+            wanted[r["message_id"]] = (int(chat), int(message))
+    if not wanted:
+        return {}
+    keys = sorted(set(wanted.values()))
+    found = set()
+    for i in range(0, len(keys), 400):  # SQLite's parameter limit
+        part = keys[i:i + 400]
+        marks = " OR ".join("(chat_id = ? AND message_id = ?)" for _ in part)
+        found |= {(r[0], r[1]) for r in a.db.execute(f"SELECT chat_id, message_id FROM messages WHERE {marks}",
+                                                     [x for k in part for x in k])}
+    return {m: origin for m, origin in wanted.items() if origin in found}
+
+
 def _timeline_cursor(value: str | None) -> tuple[int, int, int] | None:
     """'date_chat_message' -> the three numbers of a place in the timeline, else None."""
     parts = (value or "").split("_")
@@ -2718,7 +2746,8 @@ def timeline(a: Archive, params: dict[str, str]) -> bytes:
         out.append(f'<div class="chat-run" data-chat="{chat_id}"><a href="/chat/{chat_id}?before='
                    f'{run[-1]["message_id"] + 1}#m{run[0]["message_id"]}" title="open this chat here">'
                    f'{a.avatar(chat_id, 18)}{esc(title)}</a></div>')
-        out.append(cards(a, chat_id, run, state, groups, None, dups, copies, similar, replies, editable=False))
+        out.append(cards(a, chat_id, run, state, groups, None, dups, copies, similar, replies, editable=False,
+                         elsewhere=archived_originals(a, run)))
         start = i
     top = (f'<div id="older-sentinel" class="sentinel" data-href="{esc(older)}">'
            f'{"scroll up for older messages" if older else "beginning of the archive"}</div>')
