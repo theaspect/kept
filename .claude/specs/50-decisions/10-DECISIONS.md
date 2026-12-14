@@ -2,6 +2,11 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D049 `verify`: stored files checked against Telegram's declared sizes (2026-12-14)
+
+`python -m tg_sync verify [--deep] [--repair]` (verify.py): size different from the declared one, type contradicting the role, a file missing from output/media, and with --deep contents no longer matching their SHA-256; --repair queues them for a fresh download (the id renewed, checked by permanent id on the first answer). On the real archive (deep, 27 s): 3,927 of 3,928 sizes exact, the one exception an Instant View photo (declared 23.5 KB, stored 92.1 KB, stored before the first-answer check); no type, missing or corrupt file.
+*Why:* the user: "what if we had the same problem before? can we validate?" after a reused file id downloaded 237 MB for a 6 MB preview video. Rejected: repairing size mismatches in every sync (a legitimate mismatch would be downloaded again forever); asking Telegram per file (3,928 requests for what the archive already knows).
+
 ## D048 Red only for what can still be fixed (2026-12-14)
 
 Danger red stays for failed downloads and link errors the next sync retries; the summary reads "↻ N to retry" and counts each link by its newest attempt (an error since fixed or settled is not one: the archive showed 10 link errors, 3 open). What is gone for good is neutral: a message deleted in Telegram, a deleted forwarded original, an Instant View no longer available. Download progress takes the file's real size from each answer (a preview video declared at 6 MB was 180 MB: "3013%", a negative time left).

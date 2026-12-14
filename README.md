@@ -150,6 +150,7 @@ then uses it); then your phone number, the login code Telegram sends, and your t
 | `links --chat <chat> [...]` / `links --loaded` | Capture the links of messages already archived (previews, Instant View, mirrors, linked posts) without reading the history again; only links not captured yet reach Telegram. `--no-media` skips the downloads |
 | `ocr [--chat <id> ...]` | Read the text in archived pictures not read yet (`[ocr]` engine); a sync does it after its downloads |
 | `transcribe [--chat <id> ...]` | Hear archived videos without captions with Whisper (`[transcripts]`); a sync does it after its downloads |
+| `verify [--deep] [--repair]` | Check stored files against the sizes Telegram declared and their roles (`--deep` also re-hashes every file); `--repair` queues the suspicious ones for a fresh, checked download |
 | `view` | Open the archive in your browser at http://127.0.0.1:8765/ |
 | `media stats` / `rebalance` / `move-out` / `move-in` | Where media is kept: inside SQLite or as files |
 

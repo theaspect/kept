@@ -25,6 +25,9 @@
                      read the text in archived pictures not read yet ([ocr] engine; no Telegram needed)
     transcribe [--chat <id> ...]
                      hear archived videos without captions with Whisper ([transcripts]; no Telegram needed)
+    verify [--deep] [--repair]
+                     check stored files against Telegram's declared sizes and their roles (--deep: re-hash every
+                     file); --repair queues the ones that look wrong for a fresh, checked download
     view [--port 8765] [--no-browser]
                      open the archive in your browser: search, chats, message versions (this PC only;
                      no fingerprint needed, no network)
@@ -140,6 +143,26 @@ def _ocr(argv: list[str]) -> int:
         for chat_id in chats:
             done = ocr.read_pending(db, engine, chat_id, str(chat_id) if chat_id else "all chats")
             print(f"{chat_id or 'All chats'}: {done} pictures read ({engine.name}, {', '.join(engine.languages)}).")
+    finally:
+        db.close()
+    return 0
+
+
+def _verify(argv: list[str]) -> int:
+    from . import archive, verify
+    deep, fix = "--deep" in argv, "--repair" in argv
+    db = archive.connect()
+    try:
+        total = db.execute("SELECT count(*) FROM message_files WHERE status = 'stored'").fetchone()[0]
+        found = verify.check(db, deep)
+        print(verify.report(found, total, deep))
+        problems = sum(len(rows) for rows in found.values())
+        if fix and problems:
+            queued = verify.repair(db, found)
+            db.commit()
+            print(f"Queued {queued} file{'s' if queued != 1 else ''} for a fresh download: the next sync gets them.")
+        elif problems:
+            print("Run with --repair to download them again.")
     finally:
         db.close()
     return 0
@@ -325,6 +348,8 @@ def _dispatch(command: str, argv: list[str]) -> int:
             return _ocr(argv[2:])
         if command == "transcribe":
             return _transcribe(argv[2:])
+        if command == "verify":
+            return _verify(argv[2:])
         if command == "view":
             from . import viewer
             port = _option(argv[2:], "--port")
