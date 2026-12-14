@@ -136,14 +136,32 @@ def record(db: sqlite3.Connection, message: dict[str, Any], source: str) -> tupl
         return latest[0], False
     version_no = latest[0] + 1 if latest else 1
     text = plain_text(message)
+    searched = "\n".join([text, *picture_texts(db, chat_id, message_id)])
     db.execute("INSERT INTO message_versions (chat_id, message_id, version_no, captured_at, edit_date, content_type, "
                "content_hash, text, source, raw) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                (chat_id, message_id, version_no, now, message.get("edit_date", 0),
                 (message.get("content") or {}).get("@type", ""), digest, text, source,
                 json.dumps(message, ensure_ascii=False)))
-    _index_for_search(db, chat_id, message_id, text)
+    _index_for_search(db, chat_id, message_id, searched)
     facts.store(db, message, version_no)  # derived columns for tags and duplicates, kept with the version
     return version_no, True
+
+
+def picture_texts(db: sqlite3.Connection, chat_id: int, message_id: int) -> list[str]:
+    """The text read in the message's stored pictures (ocr.py), each picture once."""
+    return [r[0] for r in db.execute(
+        "SELECT DISTINCT t.text FROM message_files f JOIN media_text t USING (sha256) WHERE f.chat_id = ? AND "
+        "f.message_id = ? AND f.status = 'stored' AND trim(t.text) != ''", (chat_id, message_id))]
+
+
+def reindex(db: sqlite3.Connection, chat_id: int, message_id: int) -> None:
+    """The message's search text again: its newest version's text plus the text in its pictures."""
+    row = db.execute("SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ?",
+                     (chat_id, message_id)).fetchone()
+    if row is None:
+        return
+    text = plain_text(json.loads(row[0]))
+    _index_for_search(db, chat_id, message_id, "\n".join([text, *picture_texts(db, chat_id, message_id)]))
 
 
 def _index_for_search(db: sqlite3.Connection, chat_id: int, message_id: int, text: str) -> None:

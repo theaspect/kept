@@ -362,6 +362,18 @@ MIGRATIONS: list[str] = [
         PRIMARY KEY (chat_id, message_id)
     );
     """,
+    # 23: derived (ocr.py): the text read in each stored picture, per OCR engine (a better one can read again)
+    """
+    CREATE TABLE media_text (
+        sha256      TEXT NOT NULL REFERENCES media (sha256),
+        engine      TEXT NOT NULL,          -- "windows", ...
+        version     TEXT NOT NULL,          -- of the engine's reading: a newer one reads the picture again
+        language    TEXT NOT NULL,          -- what it was read as ("ru", "en-US")
+        text        TEXT NOT NULL,          -- lines joined by newlines; empty: no text found
+        read_at     TEXT NOT NULL,
+        PRIMARY KEY (sha256, engine)
+    );
+    """,
 ]
 
 

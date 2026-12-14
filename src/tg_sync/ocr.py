@@ -1,0 +1,155 @@
+"""Text in pictures (Q41): read once per stored picture, kept in `media_text`, searchable, shown under the picture.
+
+Engines are a setting (`[ocr] engine`): "windows" (Windows' own OCR through build/bin/win_ocr.dll: offline, no third
+party; reads the languages whose "Optical character recognition" feature is installed) or "none". Docker, later,
+needs an engine that runs there (a local model server, OpenRouter): one more class with `name`, `version` and
+`read`. A picture is read by each engine once (by sha256: a picture saved twice is read once); the engine's name and
+version are kept, so a better one can read them again.
+"""
+
+import ctypes
+import logging
+import sqlite3
+from pathlib import Path
+from typing import Protocol
+
+from . import config, media, versions
+
+log = logging.getLogger(__name__)
+
+
+class Engine(Protocol):
+    name: str
+    version: str
+
+    def read(self, data: bytes) -> tuple[str, str]:
+        """(the text, the language it was read as) of one picture."""
+
+
+class Unavailable(Exception):
+    """The engine cannot read at all here (its DLL, or no OCR language installed)."""
+
+
+WO_OK, WO_NO_LANGUAGE, WO_BUFFER_TOO_SMALL = 0, -1, -4
+
+
+class WindowsEngine:
+    """Windows.Media.Ocr. With several languages, each reads the picture and the one finding the most letters wins
+    (one Windows recognizer reads one script well)."""
+    name, version = "windows", "1"
+    DLL_PATH = config.BIN_DIR / "win_ocr.dll"
+
+    def __init__(self, languages: tuple[str, ...] = ()):
+        if not self.DLL_PATH.exists():
+            raise Unavailable(f"{self.DLL_PATH} missing: run scripts\\build-win-ocr.cmd")
+        self.dll = ctypes.CDLL(str(self.DLL_PATH))
+        self.dll.wo_languages.restype = self.dll.wo_read.restype = self.dll.wo_last_hresult.restype = ctypes.c_int32
+        self.dll.wo_languages.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_int32)]
+        self.dll.wo_read.argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.c_wchar_p, ctypes.c_wchar_p,
+                                     ctypes.POINTER(ctypes.c_int32)]
+        installed = self.installed()
+        if not installed:
+            raise Unavailable("Windows has no OCR language installed: add the \"Optical character recognition\" "
+                              "feature of Russian and English (Settings → Time & language → Language → the language "
+                              "→ Language options)")
+        wanted = [l for l in languages if l.lower() in {i.lower() for i in installed}
+                  or l.split("-")[0].lower() in {i.split("-")[0].lower() for i in installed}]
+        self.languages = tuple(wanted) or tuple(installed)
+
+    def _call(self, fn, *args) -> str:
+        size = ctypes.c_int32(4096)
+        while True:
+            out = ctypes.create_unicode_buffer(size.value)
+            code = fn(*args, out, ctypes.byref(size))
+            if code == WO_BUFFER_TOO_SMALL:
+                continue
+            if code == WO_NO_LANGUAGE:
+                raise Unavailable("the OCR language asked for is not installed")
+            if code != WO_OK:
+                raise RuntimeError(f"Windows OCR failed: code {code}, HRESULT {self.dll.wo_last_hresult() & 0xffffffff:#x}")
+            return out.value
+
+    def installed(self) -> list[str]:
+        return [t for t in self._call(self.dll.wo_languages).split(",") if t]
+
+    def read(self, data: bytes) -> tuple[str, str]:
+        found = [(self._call(self.dll.wo_read, data, len(data), language), language) for language in self.languages]
+        return max(found, key=lambda f: sum(ch.isalpha() for ch in f[0]))
+
+
+def engine_from(settings) -> Engine | None:
+    """The configured engine, or None ("none", or it cannot run here: logged once)."""
+    name = settings.ocr.engine
+    if name == "none":
+        return None
+    try:
+        if name == "windows":
+            return WindowsEngine(settings.ocr.languages)
+        raise Unavailable(f"unknown OCR engine {name!r} (known: windows, none)")
+    except (Unavailable, OSError) as e:
+        log.warning("OCR off: %s", e)
+        return None
+
+
+def _bytes_of(db: sqlite3.Connection, sha256: str) -> bytes | None:
+    row = db.execute("SELECT storage, data, extension FROM media WHERE sha256 = ?", (sha256,)).fetchone()
+    if row is None:
+        return None
+    if row[0] == "inline":
+        return bytes(row[1])
+    path: Path = media.external_path(sha256, row[2])
+    return path.read_bytes() if path.exists() else None
+
+
+# Pictures worth reading: photos and preview pictures, not stickers, avatars or thumbnails
+PICTURES = ("SELECT DISTINCT f.sha256 FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' "
+            "AND m.mime LIKE 'image/%' AND f.role NOT LIKE '%sticker%' AND f.role NOT LIKE '%thumbnail%' "
+            "AND NOT EXISTS (SELECT 1 FROM media_text t WHERE t.sha256 = f.sha256 AND t.engine = ? AND t.version = ?)")
+
+
+def read_pending(db: sqlite3.Connection, engine: Engine, chat_id: int | None = None, label: str = "") -> int:
+    """Read every stored picture (of one chat, or all) this engine has not read yet; returns how many. Commits as
+    it goes, and refreshes the search text of the messages holding each picture."""
+    from .progress import Progress
+    rows = db.execute(PICTURES + (" AND f.chat_id = ?" if chat_id is not None else ""),
+                      (engine.name, engine.version, *([chat_id] if chat_id is not None else []))).fetchall()
+    if not rows:
+        return 0
+    progress = Progress(f"{label} text in pictures".strip(), total=len(rows), unit="pictures")
+    done = 0
+    for (sha256,) in rows:
+        data = _bytes_of(db, sha256)
+        if data is None:
+            progress.update(1, missing=1)
+            continue
+        try:
+            text, language = engine.read(data)
+        except (RuntimeError, OSError) as e:  # not a picture Windows can decode, say: skipped, tried next run
+            log.debug("OCR of %s: %s", sha256[:12], e)
+            progress.update(1, failed=1)
+            continue
+        db.execute("INSERT OR REPLACE INTO media_text (sha256, engine, version, language, text, read_at) "
+                   "VALUES (?, ?, ?, ?, ?, datetime('now'))", (sha256, engine.name, engine.version, language, text))
+        if text.strip():
+            for chat, message in db.execute("SELECT DISTINCT chat_id, message_id FROM message_files WHERE sha256 = ?",
+                                            (sha256,)).fetchall():
+                versions.reindex(db, chat, message)
+        db.commit()
+        done += 1
+        progress.update(1, with_text=int(bool(text.strip())))
+    progress.finish()
+    return done
+
+
+def texts_of(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) -> dict[int, list[str]]:
+    """message id -> the texts read in its pictures (non-empty, each picture once)."""
+    if not message_ids:
+        return {}
+    marks = ",".join("?" * len(message_ids))
+    found: dict[int, list[str]] = {}
+    for message_id, text in db.execute(
+            f"SELECT DISTINCT f.message_id, t.text FROM message_files f JOIN media_text t USING (sha256) WHERE "
+            f"f.chat_id = ? AND f.message_id IN ({marks}) AND f.status = 'stored' AND trim(t.text) != ''",
+            (chat_id, *message_ids)):
+        found.setdefault(message_id, []).append(text)
+    return found

@@ -1,0 +1,94 @@
+"""Text in pictures: read once per picture, searchable, shown under the picture; the engine is a setting."""
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from tg_sync import archive, config, ocr, versions, viewer  # noqa: E402
+from tg_sync.settings import OcrSettings, Settings  # noqa: E402
+
+
+class FakeEngine:
+    name, version, languages = "fake", "1", ("ru",)
+
+    def __init__(self, texts):
+        self.texts, self.read_count = texts, 0
+
+    def read(self, data):
+        self.read_count += 1
+        return self.texts.get(data, ""), "ru"
+
+
+def photo_message(message_id, unique_id):
+    return {"@type": "message", "id": message_id, "chat_id": 7, "date": 1767225600 + message_id, "is_outgoing": True,
+            "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+            "content": {"@type": "messagePhoto", "caption": {"@type": "formattedText", "text": "", "entities": []},
+                        "photo": {"@type": "photo", "sizes": [{"@type": "photoSize", "width": 2, "height": 2, "photo": {
+                            "@type": "file", "id": 1, "size": 3, "remote": {"id": "R", "unique_id": unique_id}}}]}}}
+
+
+class OcrTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = config.OUTPUT_DIR
+        config.OUTPUT_DIR = Path(self.tmp.name)
+        self.db = archive.connect()
+
+    def tearDown(self):
+        self.db.close()
+        config.OUTPUT_DIR = self.saved
+        self.tmp.cleanup()
+
+    def stored(self, message_id, data, role="photo"):
+        versions.record(self.db, photo_message(message_id, f"U{message_id}"), "history")
+        sha = data.hex().ljust(64, "0")[:64]
+        self.db.execute("INSERT OR IGNORE INTO media (sha256, size, mime, extension, storage, data, created_at) "
+                        "VALUES (?, ?, 'image/jpeg', '.jpg', 'inline', ?, 'now')", (sha, len(data), data))
+        self.db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+                        "status, sha256, updated_at) VALUES (7, ?, ?, ?, 3, 'image/jpeg', 1, 'stored', ?, 'now')",
+                        (message_id, f"U{message_id}", role, sha))
+        self.db.commit()
+
+    def test_a_picture_is_read_once_and_its_text_searchable(self):
+        self.stored(1 << 20, b"\x01\x02\x03")
+        self.stored(2 << 20, b"\x01\x02\x03")                     # the same picture saved again
+        self.stored(3 << 20, b"\x04\x05\x06", role="sticker")     # stickers are not read
+        engine = FakeEngine({b"\x01\x02\x03": "Made-up sign on a wall"})
+        self.assertEqual(ocr.read_pending(self.db, engine, 7), 1)
+        self.assertEqual(engine.read_count, 1)
+        self.assertEqual(ocr.read_pending(self.db, engine, 7), 0)  # read already: not again
+        found = self.db.execute("SELECT message_id FROM message_search WHERE message_search MATCH 'wall' "
+                                "ORDER BY message_id").fetchall()
+        self.assertEqual([r[0] for r in found], [1 << 20, 2 << 20])  # both messages holding it
+        self.assertEqual(ocr.texts_of(self.db, 7, [1 << 20, 3 << 20]), {1 << 20: ["Made-up sign on a wall"]})
+        newer = FakeEngine({})
+        newer.version = "2"
+        self.assertEqual(ocr.read_pending(self.db, newer, 7), 1)   # a new engine version reads it again
+
+    def test_the_text_shows_under_the_picture(self):
+        self.stored(1 << 20, b"\x07\x08\x09")
+        ocr.read_pending(self.db, FakeEngine({b"\x07\x08\x09": "a made-up caption in the picture"}), 7)
+        a = viewer.Archive(archive.path())
+        try:
+            body = viewer.chat(a, 7, {}).decode()
+        finally:
+            a.close()
+        self.assertIn("📝 Text in the picture", body)
+        self.assertIn("a made-up caption in the picture", body)
+
+    def test_engine_choice(self):
+        self.assertIsNone(ocr.engine_from(Settings(ocr=OcrSettings(engine="none"))))
+        self.assertIsNone(ocr.engine_from(Settings(ocr=OcrSettings(engine="no-such-engine"))))
+        try:  # this PC: the DLL is built, but Windows may have no OCR language installed
+            engine = ocr.WindowsEngine(("ru",))
+        except ocr.Unavailable as e:
+            self.assertTrue("missing" in str(e) or "no OCR language" in str(e))
+        else:
+            self.assertTrue(engine.languages)
+
+
+if __name__ == "__main__":
+    unittest.main()

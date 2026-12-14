@@ -21,6 +21,8 @@
     links --chat <saved|id|@name|title> [--chat ...] | --loaded  [--no-media]
                      capture the links of messages already archived (previews, Instant View, mirrors, linked
                      Telegram posts) without reading the history again; only links not captured yet are asked
+    ocr [--chat <saved|id|@name|title> ...]
+                     read the text in archived pictures not read yet ([ocr] engine; no Telegram needed)
     view [--port 8765] [--no-browser]
                      open the archive in your browser: search, chats, message versions (this PC only;
                      no fingerprint needed, no network)
@@ -121,6 +123,24 @@ def _int_option(argv: list[str], name: str) -> int | None:
     if not value.isdigit():
         raise ValueError(f"{name} needs a whole number, got {value!r}")
     return int(value)
+
+
+def _ocr(argv: list[str]) -> int:
+    from . import archive, ocr, settings
+    rules = settings.load()
+    engine = ocr.engine_from(rules)
+    if engine is None:
+        print(f"OCR is off: engine {rules.ocr.engine!r} cannot run here (see logs/tg-sync.log).")
+        return 1
+    db = archive.connect()
+    try:
+        chats = [int(c) for c in _options(argv, "--chat") if c.lstrip("-").isdigit()] or [None]
+        for chat_id in chats:
+            done = ocr.read_pending(db, engine, chat_id, str(chat_id) if chat_id else "all chats")
+            print(f"{chat_id or 'All chats'}: {done} pictures read ({engine.name}, {', '.join(engine.languages)}).")
+    finally:
+        db.close()
+    return 0
 
 
 def _links(argv: list[str]) -> int:
@@ -277,6 +297,8 @@ def _dispatch(command: str, argv: list[str]) -> int:
             return _sync(argv[2:])
         if command == "links":
             return _links(argv[2:])
+        if command == "ocr":
+            return _ocr(argv[2:])
         if command == "view":
             from . import viewer
             port = _option(argv[2:], "--port")

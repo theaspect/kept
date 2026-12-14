@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import archive, blocks, coverage, dates, duplicates, facts, files, links, media, origins, people, picture, probe, render, settings as settings_file, smart, tags
+from . import archive, blocks, coverage, dates, duplicates, facts, files, links, ocr, media, origins, people, picture, probe, render, settings as settings_file, smart, tags
 from .log import TRACE
 from .render import esc
 
@@ -725,6 +725,8 @@ mark { background:var(--mark); color:inherit; }
 .transcript { font-size:14px; margin-top:6px; padding:4px 8px; border-left:3px solid var(--line); }
 .transcript.pending { color:var(--muted); }
 .story-ref { color:var(--muted); font-size:13px; }
+.picture-text { margin-top:6px; font-size:14px; } .picture-text summary { cursor:pointer; color:var(--muted);
+  font-size:13px; } .picture-text .text { white-space:pre-wrap; border-left:3px solid var(--line); padding-left:8px; }
 .thread { margin-top:8px; border-left:3px solid var(--accent); padding:2px 0 2px 10px; }
 .thread summary { cursor:pointer; font-size:13px; font-weight:600; color:var(--text); }
 .thread-post { margin:6px 0; } .thread-post.this { color:var(--muted); font-size:12px; }
@@ -1821,7 +1823,7 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
                  copy_of: int | None = None, reply_to: int | None = None, similar_to: int | None = None,
                  chat_id: int | None = None,
                  copy_why: str = "", why_here: str = "", original: tuple[int, int] | None = None,
-                 in_chat: bool = False) -> str:
+                 in_chat: bool = False, picture_texts: list[str] | None = None) -> str:
     """One message. With `history` (all its versions), the body becomes version tabs, the newest selected.
     `download` ('pending' or 'failed') tints the card. `collapsed`: one line until opened; `hidden`: hidden inside
     its group; `separated`: the user split it off a group (a flag with ways back)."""
@@ -1903,7 +1905,9 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
             f'✂</button>') if handle else ""
     top = (f'<div class="msg-head">{"".join(head)}</div>{deletion_note(*gone) if gone else ""}{reply_quote(message)}'
            f'{render.forward_header(message, a.chat_title, a.user_name, a.origin_avatar, a.original)}')
-    rest = f'{body}{notes}{render.stats_line(*state) if state else ""}'
+    read = "".join(f'<details class="picture-text"><summary>📝 Text in the picture</summary>'
+                   f'<div class="text">{esc(t)}</div></details>' for t in picture_texts or [])
+    rest = f'{body}{read}{notes}{render.stats_line(*state) if state else ""}'
     if collapsed:  # one line; a click opens it for a look (the full body is already here)
         rest = (f'<div class="collapsed-line" title="click to look; ▸ in the header opens it for good">'
                 f'{esc(collapsed_summary(message))}</div><div class="msg-body">{rest}</div>')
@@ -2067,6 +2071,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
     for key, error in a.failures(chat_id, ids).items():  # failed or gone files: why, where the media would be
         urls.setdefault(key, error)
     histories, states, downloads = a.histories(chat_id, ids), a.states(chat_id, ids), a.downloads(chat_id, ids)
+    read_texts = ocr.texts_of(a.db, chat_id, ids)  # text found in the pictures
     # The timeline: forwards of posts archived in another chat (the originals are on the timeline too), and the groups
     # made only of such forwards whose originals are one group there as well (the same, or a part of it)
     elsewhere = archived_originals(a, list(by_id.values())) if timeline else {}
@@ -2097,7 +2102,8 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
                             in_group=kind is not None, hidden=kind is not None and mid in hidden_ids,
                             separated=mid in separated_ids, copy_of=copy_of.get(mid), reply_to=replies.get(mid),
                             similar_to=(similar or {}).get(mid), chat_id=chat_id, copy_why=copy_why.get(mid, ""),
-                            why_here=part_why.get(mid, ""), original=elsewhere.get(mid), in_chat=timeline)
+                            why_here=part_why.get(mid, ""), original=elsewhere.get(mid), in_chat=timeline,
+                            picture_texts=read_texts.get(mid))
 
     def plain(seq: list[sqlite3.Row], day: str | None = None, pos: int | None = None, kind: str | None = None) -> str:
         out, album, album_id = [], [], 0

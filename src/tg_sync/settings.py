@@ -86,6 +86,13 @@ class LinkSettings:
 
 
 @dataclass(frozen=True)
+class OcrSettings:
+    """Text in pictures (ocr.py)."""
+    engine: str = "windows"           # "windows" (Windows' own OCR) or "none"; Docker will need another engine
+    languages: tuple[str, ...] = ("ru", "en-US")  # each reads the picture; the one finding most letters wins
+
+
+@dataclass(frozen=True)
 class DuplicateSettings:
     picture_join_distance: int = 2        # bits of 64: pictures this close join as copies (0: identical previews)
     picture_similar_distance: int = 6     # up to this: marked "similar picture?" for a look, not joined
@@ -99,6 +106,7 @@ class Settings:
     throttle: ThrottleSettings = field(default_factory=ThrottleSettings)
     links: LinkSettings = field(default_factory=LinkSettings)
     duplicates: DuplicateSettings = field(default_factory=DuplicateSettings)
+    ocr: OcrSettings = field(default_factory=OcrSettings)
 
 
 def load() -> Settings:
@@ -136,6 +144,8 @@ def load() -> Settings:
         throttle=ThrottleSettings(**{
             name: type(getattr(throttle_defaults, name))(throttle.get(name, getattr(throttle_defaults, name)))
             for name in ThrottleSettings.__dataclass_fields__}),
+        ocr=OcrSettings(engine=str(data.get("ocr", {}).get("engine", OcrSettings.engine)).lower(),
+                        languages=tuple(str(l) for l in data.get("ocr", {}).get("languages", OcrSettings.languages))),
         duplicates=DuplicateSettings(**{
             name: type(getattr(DuplicateSettings(), name))(data.get("duplicates", {}).get(
                 name, getattr(DuplicateSettings(), name)))

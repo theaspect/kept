@@ -29,6 +29,15 @@ max_download_bytes_per_run = 0
 # Seconds between two requests to the same outside site (FxTwitter, page snapshots).
 web_min_delay_seconds = 3.0
 
+[ocr]
+# Text in pictures, read once per picture after downloads (and by `python -m tg_sync ocr`), searchable and shown
+# under the picture. "windows": Windows' own OCR, offline; it reads only the languages whose "Optical character
+# recognition" feature is installed (Settings → Time & language → Language → the language → Language options).
+# "none" turns it off. Docker will need another engine (a local model server or OpenRouter: see the TODO).
+engine = "windows"
+# Each language reads the picture and the one finding the most letters wins (Windows reads one script per language).
+languages = ["ru", "en-US"]
+
 [links]
 # Mirrors ("preview generators"): for a link matching `match` (a regular expression with named groups, checked from
 # the start of the URL), sync also asks Telegram for the preview of `mirror` (the groups filled in), and its Instant
