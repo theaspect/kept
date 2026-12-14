@@ -312,6 +312,34 @@ MIGRATIONS: list[str] = [
         PRIMARY KEY (chat_id, message_id)
     );
     """,
+    # 21: a file Telegram no longer has in its message is 'gone' (for good, never retried), not 'failed'
+    """
+    CREATE TABLE message_files_new (
+        chat_id         INTEGER NOT NULL,
+        message_id      INTEGER NOT NULL,
+        unique_id       TEXT NOT NULL,
+        role            TEXT NOT NULL,
+        size            INTEGER NOT NULL,
+        mime            TEXT NOT NULL,
+        tdlib_file_id   INTEGER NOT NULL,
+        status          TEXT NOT NULL CHECK (status IN ('pending', 'stored', 'failed', 'gone')),
+        sha256          TEXT REFERENCES media (sha256),
+        error           TEXT,
+        updated_at      TEXT NOT NULL,
+        remote_id       TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (chat_id, message_id, unique_id)
+    );
+    INSERT INTO message_files_new (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, sha256,
+                                   error, updated_at, remote_id)
+        SELECT chat_id, message_id, unique_id, role, size, mime, tdlib_file_id,
+               CASE WHEN status = 'failed' AND error LIKE 'Telegram no longer has this file%' THEN 'gone'
+                    ELSE status END,
+               sha256, error, updated_at, remote_id FROM message_files;
+    DROP TABLE message_files;
+    ALTER TABLE message_files_new RENAME TO message_files;
+    CREATE INDEX message_files_pending ON message_files (status, chat_id);
+    CREATE INDEX message_files_by_unique_id ON message_files (unique_id, status);
+    """,
 ]
 
 

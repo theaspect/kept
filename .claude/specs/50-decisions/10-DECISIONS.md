@@ -2,6 +2,30 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D037 Docker auth: a passkey, locked after restart; only secrets sealed (2026-12-14, planned)
+
+In the web UI and Docker, a passkey with WebAuthn PRF gives the secret Windows Hello gives today; the key lives only
+in memory, and the server stays locked after every restart until unlocked in the page. Sealed: TDLib's database key,
+the API keys, proxy and API passwords (vault file: stdlib encrypt-then-MAC). Not sealed: the archive, messages and
+media. Models may be local servers or OpenRouter, chosen per task; proxies for TDLib and for our HTTP calls.
+*Why:* Q36 "yes, sounds good, but keep the messages unencrypted"; "allow any types: local and OpenRouter API"; "allow
+proxy configuration". Rejected: a key in a Docker secret (at rest on the host); encrypting the archive (D007 stands);
+the `cryptography` package (the project stays on the standard library).
+
+## D036 Deleted is not failed (2026-12-14)
+
+A post that a previewer showing any existing post (a mirror, FixupX/FxTwitter) had nothing for is deleted: 🚫 *post
+deleted* in the header instead of a "no mirror preview" note, none of its links are asked about again, and a message
+that is only such links (no text of its own, no preview of its own, nothing captured) starts collapsed. A file the
+message no longer holds is `gone` (migration 21), not `failed`: never retried, not counted in *N failed*, not red.
+Telegram's own preview is asked for the clean link and for the link as shared; both are kept, an identical one shown
+once.
+*Why:* the user: "failed has a different meaning from deleted", "it's unrecoverable", "render it collapsed", "if
+there's something like a historical preview keep it uncollapsed", "don't retry if it was deleted", "for the Telegram
+preview try both". Rejected: keeping gone files as `failed` (retried forever, the count never reaches 0); marking
+from x.com's own 404 (X refuses previews of live posts too); dropping the shared link (its old cached preview may be
+the only trace of a deleted post).
+
 ## D035 Links are asked about clean; linked Telegram posts are loaded as posts (2026-12-14)
 
 Share trackers (`?s=…&t=…` on x.com hosts: the whole query; `igsh`, `si`, `utm_…`, `fbclid`… anywhere) are dropped before Telegram is asked. A `t.me/<channel>/<id>` link is captured with `getMessageLinkInfo` whatever the preview settings, shown inside the card, its media queued as `linked_message.*`. `links` captures archived messages' links without reading history.

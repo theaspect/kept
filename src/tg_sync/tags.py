@@ -89,6 +89,8 @@ FIXED: dict[str, tuple[str, str, str]] = {
     "photo": ("Content", "🖼 photo",
               "SELECT {cols} FROM latest_versions WHERE {chat} AND content_type = 'messagePhoto' "
               "UNION SELECT {cols} FROM message_files WHERE {chat} AND role LIKE '%photo%'"),
+    "voice": ("Content", "🎤 voice message",
+              "SELECT {cols} FROM latest_versions WHERE {chat} AND content_type = 'messageVoiceNote'"),
     "link": ("Links", "🔗 has link", _site_sql("any")),
     "preview": ("Links", "🪧 link preview",
                 "SELECT {cols} FROM latest_versions WHERE {chat} AND "
@@ -109,6 +111,8 @@ FIXED: dict[str, tuple[str, str, str]] = {
                 "SELECT {cols} FROM message_events WHERE {chat} AND event IN ('deleted', 'deleted_by_cleanup')"),
     "failed": ("State", "⚠ download failed",
                "SELECT {cols} FROM message_files WHERE {chat} AND status = 'failed'"),
+    "gone": ("State", "🚫 file gone from Telegram",
+             "SELECT {cols} FROM message_files WHERE {chat} AND status = 'gone'"),
     "pending": ("State", "⏳ pending download",
                 "SELECT {cols} FROM message_files WHERE {chat} AND status = 'pending'"),
     "direct": ("Source", "✍️ written directly",

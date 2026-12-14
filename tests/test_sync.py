@@ -346,11 +346,16 @@ class SyncTest(unittest.TestCase):
         self.assertEqual((result.files_stored, result.files_failed), (1, 0))
         self.assertEqual(self.db.execute("SELECT tdlib_file_id FROM message_files").fetchone()[0], 8)
 
-    def test_file_the_message_no_longer_holds_fails_saying_so(self):
+    def test_file_the_message_no_longer_holds_is_gone_not_failed(self):
         self.td.stale = {7}
         self.td.refetched[(CHAT, 3)] = message(3, 10, "cat")  # the photo is gone from the message
-        self.assertEqual(self.run_sync().files_failed, 1)
-        self.assertIn("no longer has this file", self.db.execute("SELECT error FROM message_files").fetchone()[0])
+        result = self.run_sync()
+        self.assertEqual((result.files_failed, result.files_gone), (0, 1))
+        status, error = self.db.execute("SELECT status, error FROM message_files").fetchone()
+        self.assertEqual(status, "gone")
+        self.assertIn("no longer has this file", error)
+        self.td.stale = set()
+        self.assertEqual(self.run_sync().files_stored, 0)        # never retried
 
     def test_links_of_archived_messages_are_captured_without_reading_history(self):
         self.run_sync(with_media=False)

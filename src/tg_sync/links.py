@@ -10,7 +10,9 @@ Per message, during sync:
    `getMessageLinkInfo`, whatever the message's preview settings (such previews are often off, or 404). Kind
    `message_link`; its media is queued as `linked_message.*`. A post the account cannot see is "unavailable".
 Links are asked about clean (clean_url): share trackers such as `?s=52&t=…` on x.com or `?igsh=…` on Instagram
-make Telegram answer 404 or an old cached preview, where the clean link gets a fresh one with the video.
+make Telegram answer 404 or an old cached preview, where the clean link gets a fresh one with the video. Telegram's
+own preview is asked for the link as shared too: that old cached preview may be all that is left of a deleted post.
+A post a previewer (FixupX) has nothing for is deleted: none of its links are asked about again (_gone).
 Every attempt is a row in `link_captures` (ok, unavailable = Telegram has nothing, error = retried next run).
 Files found in what was captured are queued in `message_files` (roles `instant_view.*`, `mirror_preview.*`, ...)
 and downloaded with the message's own media. A link already captured ok, or found unavailable, is not asked again.
@@ -108,6 +110,28 @@ MESSAGE_LINK = re.compile(r"^https?://(?:www\.)?(?:t\.me|telegram\.me|telegram\.
 def is_message_link(url: str) -> bool:
     """A link to one Telegram post: t.me/<username>/<id>, t.me/c/<chat>/<id>, with a topic id or not."""
     return bool(MESSAGE_LINK.match(url))
+
+
+# FxEmbed's hosts build a preview for any post that exists: none there means the post was deleted (or its account
+# went private or was suspended). Mirrors are such previewers by definition.
+PREVIEWERS = ("fixupx.com", "fxtwitter.com")
+
+
+def on_previewer(url: str) -> bool:
+    return (urlsplit(url).hostname or "").lower().removeprefix("www.") in PREVIEWERS
+
+
+def _gone(db: sqlite3.Connection, url: str, rules: tuple[MirrorRule, ...]) -> bool:
+    """A previewer had nothing for this post when last asked: it is gone for good, nothing more is asked about it."""
+    asked = [(mirror, "mirror_preview") for _, mirror in mirrors_of(url, rules)]
+    if on_previewer(url):
+        asked.append((url, "link_preview"))
+    for target, kind in asked:
+        last = db.execute("SELECT status FROM link_captures WHERE url = ? AND kind = ? ORDER BY id DESC LIMIT 1",
+                          (target, kind)).fetchone()
+        if last is not None and last[0] == "unavailable":
+            return True
+    return False
 
 
 def _settled(db: sqlite3.Connection, url: str, kind: str) -> bool:
@@ -214,12 +238,18 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throt
         if is_message_link(url):  # a Telegram post: the post itself says more than any preview
             add(_message_link(td, throttle, db, message, url))
             continue
+        if _gone(db, url, rules):  # deleted: retrying cannot bring it back
+            continue
+        # Telegram's preview: of the clean link, and of the link as shared, which may still get Telegram's older
+        # cached preview (all that is left of a deleted post)
+        both = list(dict.fromkeys((url, written)))
         if not preview and can_have_preview:  # a link without a preview: ask Telegram to build one
-            more, built = _preview(td, throttle, db, message, url, "link_preview", url)
-            add(more)
-            if built and built.get("instant_view_version"):
-                add(_instant_view(td, throttle, db, message, built.get("url") or url, url, "instant_view"))
-            preview = preview or built
+            for asked in both:
+                more, built = _preview(td, throttle, db, message, asked, "link_preview", url)
+                add(more)
+                if built and built.get("instant_view_version"):
+                    add(_instant_view(td, throttle, db, message, built.get("url") or asked, url, "instant_view"))
+                preview = preview or built
         for rule, mirror in mirrors_of(url, rules):
             more, built = _preview(td, throttle, db, message, mirror, "mirror_preview", url, note=rule.name)
             add(more)
@@ -228,6 +258,7 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throt
                                   "mirror_preview.instant_view"))
             if rule.refresh_original and can_have_preview and preview is not None and preview is not built:
                 # Telegram's preview as it is now: it may have gained a video since the message was sent
-                more, _ = _preview(td, throttle, db, message, url, "link_preview", url, note="refreshed")
-                add(more)
+                for asked in both:
+                    more, _ = _preview(td, throttle, db, message, asked, "link_preview", url, note="refreshed")
+                    add(more)
     return counts

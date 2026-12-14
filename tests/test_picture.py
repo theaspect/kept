@@ -22,6 +22,17 @@ def photo(message_id, caption="", mini="AAAA", width=1000, height=1000):
 
 
 class CompareTest(unittest.TestCase):
+    def test_close_pairs_finds_what_comparing_every_pair_finds(self):
+        import random
+        rng = random.Random(5)
+        base = [rng.getrandbits(64) for _ in range(40)]
+        prints = {i: (b ^ sum(1 << rng.randrange(64) for _ in range(rng.randrange(8))), 1.0)
+                  for i, b in enumerate(base * 5)}                      # copies of 40 pictures, 0-7 bits changed
+        for within in (0, 2, 6):
+            every = [(a, b, (prints[a][0] ^ prints[b][0]).bit_count()) for a in sorted(prints) for b in sorted(prints)
+                     if a < b and (prints[a][0] ^ prints[b][0]).bit_count() <= within]
+            self.assertEqual(picture.close_pairs(prints, within, 0.05), every)
+
     def test_distance_and_close_pairs_need_the_same_shape(self):
         prints = {1: (0b1111, 1.0), 2: (0b1110, 1.0), 3: (0b1110, 1.6), 4: (0xFFFF << 40, 1.0)}
         self.assertEqual(picture.distance(0b1111, 0b0110), 2)

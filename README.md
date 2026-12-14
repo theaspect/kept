@@ -18,8 +18,10 @@ Your Telegram session is locked under **Windows Hello**: each run asks for your 
 - **Links, through Telegram only** (the sites see nothing): the Instant View page, a preview built later for links
   that had none, Telegram's current preview when it changed (a photo that became a video), and mirror previews
   defined in settings (FixupX for x.com by default). A link to a Telegram post (`t.me/<channel>/<id>`) loads the
-  post itself, with its media. Links are asked about without share trackers (`?s=…&t=…`, `?igsh=…`, `utm_…`).
-  Links Telegram has nothing for are marked unavailable.
+  post itself, with its media. Links are asked about without share trackers (`?s=…&t=…`, `?igsh=…`, `utm_…`);
+  Telegram's own preview is asked for the link as shared too, since its old cached preview may be all that is left
+  of a deleted post. Links Telegram has nothing for are marked unavailable. A post FixupX has nothing for is
+  deleted (or its account went private): it is marked, and never asked about again.
 - **Views, forwards, replies, reactions and pins**, as snapshots at each sync; for forwards, the original's numbers.
 - **Names** of the people and channels messages are forwarded from (without contacts' phone numbers).
 - **Deletions:** a message Telegram no longer has stays in the archive, marked "Deleted in Telegram, not by this
@@ -163,9 +165,12 @@ While a sync runs, the status line, the status page, the rail's colours and the 
 - **The header of each message** (date, `#number`, ↗ Telegram, edits, source) stays pinned under the chat title while
   the message scrolls by. Click the header band to go back to the message's top.
 - **Card colours:** amber, a file is still waiting to download; red, a download failed (hover for which). The
-  chat's status line under its title shows *⚠ N failed*: click it to list only those messages.
+  chat's status line under its title shows *⚠ N failed*: click it to list only those messages. A failed file is
+  retried on every sync; a file Telegram no longer has in its message is *gone* (🚫, for good), not failed.
 - **Marks:** 🗑 deleted in Telegram, 📦 removed by the archive's cleanup, ⏱ a self-destructing message (only a
-  placeholder is kept), "edited", "N versions" (opens the versions page).
+  placeholder is kept), "edited", "N versions" (opens the versions page), 🚫 *post deleted*: the linked post is
+  gone (hover for which and when it was checked). A message that is only such links, with no preview of its own
+  and nothing captured, starts collapsed; ▸ opens it.
 - **Pictures** open enlarged on the page: Esc, the ✕ (visible on hover) or a click outside closes them;
   Ctrl+click or middle-click opens the file in a new tab. Under each picture or video: format, size and length.
 - **Tabs on a card** switch between the preview as sent, Telegram's preview now, each mirror (FixupX…), and the
@@ -192,8 +197,8 @@ scrollbar on chat pages.
 
 ### Filters (left sidebar)
 
-Wide windows show a sidebar of tags with counts for the chat: **Content** (video, photo), **Links** (has link, link
-preview, Instant View, Twitter/X, YouTube, broken link), **State** (edited, deleted, download failed or pending),
+Wide windows show a sidebar of tags with counts for the chat: **Content** (video, photo, voice message), **Links** (has link, link
+preview, Instant View, Twitter/X, YouTube, broken link), **State** (edited, deleted, download failed or pending, file gone),
 **Source** (written directly, and every chat or person messages were forwarded from) and **Hashtags**.
 
 - Click a tag to show only its messages (the rail and scrolling follow); click it again, or *clear*, to show all.
@@ -207,9 +212,9 @@ Type words, filters, or both, in the box at the top. Everything must match.
 | Type | Finds |
 | --- | --- |
 | `cats dog` | messages with both words in text, caption or link preview; the last word may be a prefix |
-| `has:video` `has:photo` `has:link` `has:preview` `has:iv` | what a message holds (`iv`: an archived Instant View) |
+| `has:video` `has:photo` `has:voice` `has:link` `has:preview` `has:iv` | what a message holds (`iv`: an archived Instant View) |
 | `site:twitter` `site:youtube` | links to the site, on any of its hosts and mirrors |
-| `is:edited` `is:deleted` `is:failed` `is:pending` `is:broken` `is:direct` `is:forwarded` | state |
+| `is:edited` `is:deleted` `is:failed` `is:gone` `is:pending` `is:broken` `is:direct` `is:forwarded` | state |
 | `from:"News"` `from:-1001234` | forwarded from a chat or person, by name or id |
 | `in:"Saved Messages"` | only this chat |
 | `#hashtag` | messages Telegram marked with it |

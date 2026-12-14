@@ -36,6 +36,11 @@ Checked facts carry their source and date. Anything from memory is marked *unver
 - **Expired file references:** a file id from `getRemoteFile` has no source, so a download whose file reference
   expired fails with "File source is not found" (tdlib.log, `DownloadWaitFileReference`) and the request gets
   "400 File download has failed or was canceled". A file id from `getMessage` has the message as its source.
+- **FxEmbed (FixupX, FxTwitter) as the deleted-post test:** it builds an embed for any post that exists, so
+  Telegram having no preview of the fixupx.com link means the post was deleted, or its account went private or was
+  suspended (*unverified*: inferred from FxEmbed's purpose, not from its docs). Translation: FxEmbed's docs say
+  appending a language code to the URL translates the post (docs.fxembed.com, read 2026-12-14); the exact form
+  (`…/status/<id>/en`) and whether Telegram's preview carries the translation are *unverified*.
 - **`FILE_DOWNLOAD_LIMIT`** appears thousands of times in tdlib.log during big runs; TDLib retries those itself and
   the downloads complete (*meaning unverified*: probably the per-account download rate limit).
 

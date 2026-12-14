@@ -187,6 +187,17 @@ class LinksTest(unittest.TestCase):
         self.capture(text_message(13, url))
         self.assertEqual(self.captures(), [("message_link", url, "unavailable")])
 
+    def test_deleted_post_is_not_asked_about_again(self):
+        tweet = "https://x.com/someone/status/1111?s=52&t=AbCd"
+        self.capture(text_message(15, tweet))                # nothing anywhere: FixupX has nothing, so it is deleted
+        self.assertIn(("mirror_preview", "https://fixupx.com/someone/status/1111", "unavailable"), self.captures())
+        asked = [c[1] for c in self.td.calls if c[0] == "getLinkPreview"]
+        self.assertEqual(asked, ["https://x.com/someone/status/1111", tweet, "https://fixupx.com/someone/status/1111"])
+        self.td.calls.clear()
+        self.db.execute("UPDATE link_captures SET status = 'error' WHERE kind = 'link_preview'")
+        self.capture(text_message(15, tweet))                # even the errors are not retried: it is gone
+        self.assertEqual(self.td.calls, [])
+
     def test_links_are_asked_about_without_share_trackers(self):
         self.assertEqual(links.clean_url("https://fixupx.com/someone/status/1111?s=52&t=AbCd"),
                          "https://fixupx.com/someone/status/1111")
@@ -196,8 +207,9 @@ class LinksTest(unittest.TestCase):
         self.assertEqual(links.clean_url("https://example.com/a?id=5&utm_source=tg#top"), "https://example.com/a?id=5")
         url = "https://example.com/page?utm_source=share"
         self.td.previews["https://example.com/page"] = {"@type": "linkPreview", "url": "https://example.com/page"}
-        self.capture(text_message(14, url))
-        self.assertEqual(self.captures(), [("link_preview", "https://example.com/page", "ok")])
+        self.capture(text_message(14, url))                  # the clean link, then the link as shared
+        self.assertEqual(self.captures(), [("link_preview", "https://example.com/page", "ok"),
+                                           ("link_preview", url, "unavailable")])
 
     def test_errors_are_retried(self):
         url = "https://example.com/flaky"

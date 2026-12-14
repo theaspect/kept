@@ -100,7 +100,13 @@ missing) and imports on confirmation, with live progress like a sync job, as one
 imported row tagged with the batch). Zip through `zipfile` (stdlib), with a size cap and paths checked against
 traversal (`../`, absolute paths); a dropped folder goes up file by file from the browser (`webkitGetAsEntry`).
 
-## Secure auth in the web UI and in Docker (2026-12-14, Q36)
+## Secure auth in the web UI and in Docker (2026-12-14, Q36: decided, D037)
+
+**Decided (Q36, the user: "yes, sounds good, but keep the messages unencrypted"):** the passkey below, the server
+locked after every restart until unlocked in the page (scheduled syncs wait for that; no key in a Docker secret).
+Only secrets are sealed (TDLib's database key, `api_id`/`api_hash`, a proxy password); the archive, messages and
+media stay unencrypted as today (D007). The vault file uses the stdlib-only encrypt-then-MAC (the project stays on the
+standard library) unless the user asks for the `cryptography` package.
 
 The user: "think how to securely store auth, if you will run in Docker". What there is to protect: TDLib's database
 key (the account's auth key, D007), the vault (`api_id`, `api_hash`), and access to the viewer itself. Windows
@@ -122,9 +128,9 @@ the source of the secret changes.
 - **Fallback:** a passphrase through `hashlib.scrypt` (stdlib), for a browser without PRF.
 - **Vault outside Windows:** no Credential Manager, so a sealed file on the volume. Either an encrypt-then-MAC built
   from the stdlib only (an HMAC-SHA256 keystream and an HMAC tag: a known-sound construction, but our own code), or
-  the `cryptography` package (a dependency: needs a trust analysis and a yes). To decide.
-- **Trade-off:** scheduled syncs (cron section) can't run while the server is locked after a restart. Keeping the key
-  in a Docker secret would allow them but leaves the key at rest on the host: weaker than today. Needs a choice (Q36).
+  the `cryptography` package (a dependency: needs a trust analysis and a yes). Decided: the stdlib one.
+- **Trade-off, accepted:** scheduled syncs (cron section) can't run while the server is locked after a restart.
+  Keeping the key in a Docker secret would allow them but leaves the key at rest on the host: weaker than today.
 
 ## The viewer runs sync jobs (2026-12-14)
 
@@ -225,9 +231,16 @@ The user: "the best model to generate a summary for an image and probably the vi
 transcribe the video; all of this will be used for vector search". Everything is turned into **text** stored per
 file (caption, OCR text, transcript, with the model and its version), and that text is embedded: one vector space
 for messages, pictures and videos, and the text stays searchable with FTS too.
-- **Local by default.** Messages are private: an API model (Claude, Gemini) only per provider with the user's yes.
-  The models run as separate local servers (llama.cpp / Ollama, whisper.cpp) that our stdlib code calls over HTTP on
-  localhost, which also fits Docker (sibling containers). Each server and model is a dependency: trust analysis first.
+- **Any provider, chosen per task** (the user, 2026-12-14: "allow any types: local and OpenRouter API"). Each task
+  (describe a picture, read its text, transcribe, embed) names a provider and a model in settings. Two kinds, both
+  plain HTTP from stdlib code (`urllib`), so no SDK is needed:
+  - **local servers** (llama.cpp / Ollama, whisper.cpp) on localhost or a sibling container; each server and model is
+    a dependency: trust analysis first;
+  - **OpenRouter** (`https://openrouter.ai/api/v1`, OpenAI-compatible: `/chat/completions` with images,
+    `/audio/transcriptions`, `/embeddings`); the API key lives in the vault, never in the settings file.
+  An API provider sends the pictures, audio and text of private messages out of the machine: off until the user sets
+  it for a task, the settings page says so next to the switch, and the first run shows what will be sent and the
+  estimated cost. Through the proxy below when one is set.
 - **This machine:** RTX 3050 Ti with **4 GB VRAM**, 64 GB RAM, i7-11800H. 2-4B vision models at 4-bit fit the GPU;
   8B ones run split with the CPU, slowly. A first pass over the archive is a background job of hours to days,
   resumable and throttled like downloads.
@@ -245,6 +258,58 @@ for messages, pictures and videos, and the text stays searchable with FTS too.
   getaight.ai/blog/best-embedding-models, voice.smolevich.com/blog/stt-models-comparison-2026,
   onresonant.com/resources/which-transcription-model (all read 2026-12-14; benchmarks from the sites, not ours).
 
+**On OpenRouter (researched 2026-12-14; prices change, re-check at build time):**
+- **Reading text in pictures (OCR):** OpenRouter's own test of 17 routes on scanned documents (264 values): Mistral
+  OCR (through the file-parser plugin, engine `mistral-ocr`) 258 right for about $2 per 1,000 pages, the best value;
+  Ling 3.0 Flash VL 254 for $0.04 per 1,000 pages (reasoning off), the cheapest; Claude Opus 5.5 262 for $16, the
+  most accurate. Screenshots and memes are not scanned documents: test on a sample of the archive first.
+- **Describing pictures:** the cheapest image-input models (2026-11): Qwen3.6 35B A3B ($0.01 / $0.09 per million
+  tokens in / out) and Qwen3.7 Flash ($0.03 / $0.13, 1M context). Their description quality is untested; compare
+  against the local Qwen3-VL-4B on the same 50 pictures. Free tiers (`:free`, e.g. nvidia/nemotron-nano-12b-v2-vl)
+  are rate-limited and may train on inputs: not for private pictures.
+- **Speech to text:** the `/audio/transcriptions` endpoint with Whisper (openai/whisper-large-v3-turbo), Cohere
+  Transcribe 2 ($0.000025 per second, about $0.09 per hour; Transcribe 2 Nano $0.000008), ElevenLabs Scribe v2,
+  Deepgram Nova-3, Mistral, Groq. Russian quality differs by model: compare on a few of the archive's voice
+  messages. STT models are listed at `/api/v1/audio/transcriptions/models`, not in `/models`.
+- **Embeddings:** `/embeddings` with openai/text-embedding-3-small or -large, Cohere Embed Multilingual v3 ($0.08 per
+  million tokens) or Embed 5 Pro ($0.12, 256-2048 dimensions). Vectors from different models don't mix: the model is
+  stored with each vector, and changing it re-embeds everything.
+- **Video:** the transcript plus keyframes, as locally; a model taking video directly (Gemini class) is possible but
+  sends the whole file.
+- Sources: openrouter.ai/blog/insights/best-ocr-model, teamday.ai/blog/cheapest-openrouter-models-2026,
+  openrouter.ai/blog/announcements/announcing-audio-apis, openrouter.ai/docs/guides/overview/multimodal/stt,
+  openrouter.ai/cohere/transcribe-2, github.com/bcastelino/ocr-text-vision-pro (free model list, may be dated).
+
+## Proxy configuration (2026-12-14)
+
+The user: "you should allow proxy configuration". Two separate routes:
+- **Telegram:** TDLib has proxies built in: `addProxy` with `proxyTypeSocks5` (user, password), `proxyTypeHttp`
+  (`http_only`), or `proxyTypeMtproto` (secret), then `enableProxy`; `testProxy` checks one before saving. Set
+  before the first request, so login works through it too. No code of ours touches the traffic.
+- **HTTP from our code** (model APIs, later anything else): `urllib`'s `ProxyHandler` covers HTTP and HTTPS proxies
+  (`CONNECT`); the stdlib has **no SOCKS** for urllib, so a SOCKS-only proxy would need our own small SOCKS5 client
+  or a dependency. Respect `HTTPS_PROXY`/`NO_PROXY` from the environment unless the settings say otherwise.
+- **Settings:** `[proxy.telegram]` and `[proxy.http]` (type, host, port, user); a password goes to the vault. On the
+  settings page with a *Test* button. Localhost model servers bypass the proxy.
+
+## Translate posts (FxEmbed, 2026-12-14)
+
+The user: "does fxtwitter allow translation?" FxEmbed's docs (docs.fxembed.com, read 2026-12-14) say a post is
+translated by "appending a language code to the URL"; the exact form is *unverified* (from memory:
+`https://fixupx.com/<user>/status/<id>/en`). This already works with settings alone: a second `[[links.mirrors]]`
+rule named, say, "FixupX en" with that template becomes one more tab of the preview. To check on a real link: does
+Telegram's preview of the `/en` URL carry the translated text, and is it worth a request per tweet?
+
+## Deleted linked posts (done, D036)
+
+Investigated 2026-12-14 on #1479, #452 and #481 (x.com and fxtwitter links): FixupX had no preview for them, so the
+post is deleted (or its account went private or was suspended); FxEmbed builds an embed for any post that exists.
+Done: 🚫 *post deleted* in the header, never asked about again, collapsed when nothing of it is left (no preview of
+its own, nothing captured, no text of its own). Files Telegram no longer has are *gone*, not *failed*. Telegram's
+preview is asked for both the clean link and the link as shared, whose old cached preview may be the only trace of a
+deleted post. Open: x.com's own preview 404 alone is not taken as deleted (X refuses previews of live posts too); a
+deleted post with only a picture kept by Telegram's preview shows that preview, open.
+
 ## Instagram pictures and videos (2026-12-14)
 
 The user: "there's an Instagram download bot; think how we can use it for Instagram images". Instagram links get no
@@ -259,10 +324,43 @@ useful preview from Telegram. Two ways, the first preferred:
    link to a third party; bots also rate-limit, change and vanish, and replies must be matched to their links. Only
    with the user's explicit yes, opt-in per run, throttled hard, in a chat kept apart from the archive.
 
+## Telegram's own transcripts of voice messages (2026-12-14)
+
+The user: "can you save Telegram audio transcripts?" Yes, for voice notes and round videos (td_api.tl v1.8.71):
+- `voiceNote` and `videoNote` carry `speech_recognition_result`: `speechRecognitionResultPending partial_text`,
+  `…Text text` or `…Error error`. A transcript someone already asked for in a Telegram app is in the message, so the
+  archive's raw JSON already keeps it; nothing is lost today.
+- `recognizeSpeech chat_id message_id` asks Telegram to transcribe; the result arrives as `updateMessageContent`
+  (re-read with `getMessage`, stored as a new version "filled in by Telegram"). Only with Telegram Premium, or the
+  weekly free trial (`getOption("can_recognize_speech")`, the trial options); check
+  `messageProperties.can_recognize_speech` first. `recognizeSpeechInFile` does the same for an OGG/Opus file up to
+  1 MB.
+- Plan: a sync step after downloads, for voice and round-video messages without a text result, throttled like link
+  captures, and skipped when the account can't recognize. The viewer shows the transcript under the player, it goes
+  into full-text search, and the local Whisper path (Models above) covers what Telegram doesn't.
+- The archive has no voice notes yet (1 audio file, 8 stories as of 2026-12-14). The 🎤 *voice message* tag and
+  `has:voice` are in.
+
+## Stories shared into a chat (2026-12-14)
+
+The user asked what "[Story]" means (#3065): a story someone shared into the chat, `messageStory
+story_poster_chat_id story_id via_mention`. The message holds only the reference, so the viewer shows a placeholder.
+`getStory(story_poster_chat_id, story_id, only_local = false)` returns the story (`content` photo or video,
+`caption`, `date`, the poster), if it is still visible: stories expire after 24 hours unless posted to the profile
+(`is_posted_to_chat_page`) or kept in an album. Plan: capture it like a linked post (kind `story`, media queued as
+`story.*`, "unavailable" when gone, not asked again) and show it inside the card under the poster's name. 8 such
+messages in the archive now.
+
 ## Indexes for the queries that scan
 
 The user (2026-12-14): "add indices". The archive grows with every sync, and some queries scan whole tables: tags and
 smart search over `json_extract(raw, …)` and `link_site(…)`, hashtags, the duplicate keys, `latest_versions`.
-Measure first: `EXPLAIN QUERY PLAN` and timings on the real archive for the home page, a chat page, search and
-each tag; then add indexes (expression indexes on the json fields used, or columns filled at sync time) in a
+Measured 2026-12-14 (3,073-message chat; served warm in 75 ms): a cold chat page took 1.4 s. Fixed then:
+fingerprint pairs through slice buckets (314 ms to 5 ms at distance 2, 79 ms at 6), and a sync's downloads and
+captures recalculate at most every 30 s; cold is now 0.83 s, of which **tag counts 0.4 s** (`tags.members`: the
+`json_extract` scans, one query per tag) and **the duplicate scan 0.45 s** (parsing every message's JSON). Next:
+columns filled at sync time (content type, urls, own text) or expression indexes, and the duplicate keys stored per
+version instead of parsed per page. Requests and recalculations over 100 ms are logged with their time (INFO), so
+the log shows what is slow. Measure first: `EXPLAIN QUERY PLAN` and timings on the real archive for the home page,
+a chat page, search and each tag; then add indexes (expression indexes on the json fields used, or columns filled at sync time) in a
 migration, and keep the slowest queries in a test so they stay indexed.

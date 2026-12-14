@@ -372,7 +372,7 @@ class ViewerTest(unittest.TestCase):
     def test_best_preview_tab_is_opened(self):
         own = {"url": "https://x.com/a/status/1", "title": "own"}
         caps = [{"id": 1, "kind": "mirror_preview", "status": "ok", "url": "https://fixupx.com/a/status/1",
-                 "detail": "FixupX", "captured_at": "2026-12-14T00:00:00", "raw": '{"title": "mirror"}'}]
+                 "source_url": "https://x.com/a/status/1", "detail": "FixupX", "captured_at": "2026-12-14T00:00:00", "raw": '{"title": "mirror"}'}]
         message = {"content": {"@type": "messageText", "link_preview": own}}
         video_wins = lambda preview, url: (1, 720 * 1280) if preview.get("title") == "own" else (1, 480 * 852)
         self.assertEqual(viewer.capture_parts(message, caps, lambda u: None, video_wins)[3], 0)   # Telegram's 720p
@@ -380,6 +380,37 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(viewer.capture_parts(message, caps, lambda u: None, mirror_wins)[3], 1)  # video beats photo
         tie = lambda preview, url: (0, 0)
         self.assertEqual(viewer.capture_parts(message, caps, lambda u: None, tie)[3], 1)          # tie: the newest
+
+    def test_sync_noise_recalculates_at_most_every_half_minute(self):
+        from unittest import mock
+        calls = []
+        compute = lambda: calls.append(1) or len(calls)
+        stamps = iter([(("m1",), ("f1",)), (("m1",), ("f2",)), (("m2",), ("f2",))])
+        with mock.patch.object(viewer, "chat_stamp", lambda db, chat: next(stamps)):
+            viewer._memo.pop(("test", str(archive.path()), 99), None)
+            self.assertEqual(viewer.remembered(None, 99, "test", compute), 1)
+            self.assertEqual(viewer.remembered(None, 99, "test", compute), 1)   # a download finished: held
+            self.assertEqual(viewer.remembered(None, 99, "test", compute), 2)   # a new message: at once
+
+    def test_deleted_post_is_marked_and_collapsed_when_nothing_is_left(self):
+        tweet = "https://x.com/someone/status/1111?s=52&t=AbCd"
+        gone = {"id": 1, "kind": "mirror_preview", "status": "unavailable", "url": "https://fixupx.com/someone/status/1111",
+                "source_url": tweet, "detail": "404 Not Found", "captured_at": "2026-12-13T00:00:00", "raw": None}
+        text = {"@type": "formattedText", "text": tweet, "entities": [
+            {"@type": "textEntity", "offset": 0, "length": len(tweet), "type": {"@type": "textEntityTypeUrl"}}]}
+        bare = {"chat_id": 7, "id": 1 << 20, "content": {"@type": "messageText", "text": text}}
+        self.assertEqual(list(viewer.dead_posts([gone])), ["https://x.com/someone/status/1111"])
+        self.assertIn("🚫 post deleted", viewer.dead_mark(viewer.dead_posts([gone])))
+        self.assertEqual(viewer.capture_parts(bare, [gone], lambda u: None)[2], "")  # the header says it: no note
+        self.assertTrue(viewer.nothing_left(bare, [gone]))
+        historical = {**bare, "content": {**bare["content"], "link_preview": {"url": tweet, "title": "kept"}}}
+        self.assertFalse(viewer.nothing_left(historical, [gone]))          # a historical preview keeps it open
+        commented = {**bare, "content": {"@type": "messageText", "text": {**text, "text": tweet + " look"}}}
+        self.assertFalse(viewer.nothing_left(commented, [gone]))           # so does text of its own
+        cached = {**gone, "id": 2, "kind": "link_preview", "status": "ok", "url": tweet, "raw": '{"title": "old"}'}
+        self.assertFalse(viewer.nothing_left(bare, [gone, cached]))        # and Telegram's old cached preview
+        alive = {**gone, "id": 3, "status": "ok", "raw": '{"title": "back"}'}
+        self.assertEqual(viewer.dead_posts([gone, alive]), {})            # FixupX has it again: not deleted
 
     def test_status_bar_page_and_json(self):
         import json as _json

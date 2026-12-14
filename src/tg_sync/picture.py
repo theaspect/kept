@@ -255,12 +255,24 @@ def distance(a: int, b: int) -> int:
 
 
 def close_pairs(found: dict[int, tuple[int, float]], within: int, aspect_tolerance: float) -> list[tuple[int, int, int]]:
-    """(older id, newer id, distance) of pictures at most `within` bits apart and of the same shape."""
-    items = sorted(found.items())
+    """(older id, newer id, distance) of pictures at most `within` bits apart and of the same shape, in id order.
+    Pigeonhole: two 64-bit prints at most `within` bits apart are equal on at least one of `within + 1` slices, so
+    only prints sharing a slice are compared (every pair compared took 0.3 s for 1,800 pictures)."""
+    if within < 0:
+        return []
+    slices = min(within + 1, 64)
+    bounds = [64 * k // slices for k in range(slices + 1)]
+    buckets: dict[tuple[int, int], list[int]] = {}
+    for m, (f, _) in found.items():
+        for k in range(slices):
+            part = (f >> bounds[k]) & ((1 << (bounds[k + 1] - bounds[k])) - 1)
+            buckets.setdefault((k, part), []).append(m)
+    candidates = {(a, b) if a < b else (b, a) for ids in buckets.values() if len(ids) > 1
+                  for i, a in enumerate(ids) for b in ids[i + 1:]}
     pairs = []
-    for i, (a, (fa, ra)) in enumerate(items):
-        for b, (fb, rb) in items[i + 1:]:
-            d = (fa ^ fb).bit_count()
-            if d <= within and abs(ra - rb) <= aspect_tolerance * max(ra, rb):
-                pairs.append((a, b, d))
+    for a, b in sorted(candidates):
+        (fa, ra), (fb, rb) = found[a], found[b]
+        d = (fa ^ fb).bit_count()
+        if d <= within and abs(ra - rb) <= aspect_tolerance * max(ra, rb):
+            pairs.append((a, b, d))
     return pairs

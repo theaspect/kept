@@ -46,33 +46,47 @@ def fts_query(text: str) -> str:
 _memo: dict[tuple, Any] = {}
 
 
-def chat_stamp(db: sqlite3.Connection, chat_id: int) -> tuple:
-    """Everything a chat's derived results depend on, in a few small queries: when any of it changes, they are
-    recalculated (new or edited messages, downloads finishing, link captures, deletions, fingerprints, block changes,
-    settings)."""
+def chat_stamp(db: sqlite3.Connection, chat_id: int) -> tuple[tuple, tuple]:
+    """Everything a chat's derived results depend on, in a few small queries, as (firm, sync noise). Firm: new or
+    edited messages, deletions, fingerprints, block changes (the user's own), settings. Sync noise: downloads
+    finishing and link captures, which change every second or so while a sync runs."""
     found = db.execute(
         "SELECT (SELECT max(rowid) FROM message_versions WHERE chat_id = ?1), "
-        "(SELECT count(*) || ':' || total(status = 'stored') || ':' || total(status = 'failed') FROM message_files "
-        "WHERE chat_id = ?1), (SELECT max(id) FROM link_captures WHERE chat_id = ?1), "
         "(SELECT count(*) FROM message_events WHERE chat_id = ?1), "
         "(SELECT count(*) FROM picture_fingerprints WHERE chat_id = ?1 AND fingerprint IS NOT NULL), "
-        "(SELECT max(id) FROM overlay_block_log WHERE chat_id = ?1)", (chat_id,)).fetchone()
+        "(SELECT max(id) FROM overlay_block_log WHERE chat_id = ?1), "
+        "(SELECT count(*) || ':' || total(status = 'stored') || ':' || total(status = 'failed') FROM message_files "
+        "WHERE chat_id = ?1), (SELECT max(id) FROM link_captures WHERE chat_id = ?1)", (chat_id,)).fetchone()
     try:
         settings_changed = settings_file.SETTINGS_FILE.stat().st_mtime_ns
     except OSError:
         settings_changed = None
-    return (*found, settings_changed)
+    return (*found[:4], settings_changed), tuple(found[4:])
+
+
+NOISE_HOLD_SECONDS = 30.0  # a sync's downloads and captures recalculate a chat's derived results at most this often
+SLOW_MS = 100              # anything slower is logged with its time
 
 
 def remembered(db: sqlite3.Connection, chat_id: int, name: str, compute):
-    """compute() once per state of the chat: unchanged data returns the earlier result."""
+    """compute() once per state of the chat. A firm change recalculates at once; sync noise only when the result is
+    older than NOISE_HOLD_SECONDS (a running sync would otherwise make every page and scroll recalculate)."""
     where = str(archive.path())  # tests (and --test) use other archives with the same chat ids
-    key = (name, where, chat_id, chat_stamp(db, chat_id))
-    if key not in _memo:
-        for old in [k for k in _memo if k[:3] == (name, where, chat_id)]:  # an older state of this chat: drop it
-            del _memo[old]
-        _memo[key] = compute()
-    return _memo[key]
+    key = (name, where, chat_id)
+    firm, noise = chat_stamp(db, chat_id)
+    held = _memo.get(key)
+    if held is not None and held[0] == firm and (held[1] == noise or
+                                                 time.monotonic() - held[2] < NOISE_HOLD_SECONDS):
+        return held[3]
+    started = time.perf_counter()
+    value = compute()
+    took = (time.perf_counter() - started) * 1000
+    if took >= SLOW_MS:
+        why = ("first time" if held is None else "messages, blocks or settings changed" if held[0] != firm
+               else "downloads or link captures changed")
+        log.info("viewer: %s of chat %s recalculated in %.0f ms (%s)", name, chat_id, took, why)
+    _memo[key] = (firm, noise, time.monotonic(), value)
+    return value
 
 
 class Archive:
@@ -169,13 +183,15 @@ class Archive:
         return {(r["message_id"], r["unique_id"]): f"/media/{r['sha256']}" for r in rows}
 
     def failures(self, chat_id: int, message_ids: list[int]) -> dict[tuple[int, str], str]:
-        """(message id, unique id) -> the error, for files whose download failed."""
+        """(message id, unique id) -> render.FAILED or render.GONE and the error, for files that failed or are
+        gone."""
         if not message_ids:
             return {}
         marks = ",".join("?" * len(message_ids))
-        rows = self.db.execute(f"SELECT message_id, unique_id, error FROM message_files WHERE chat_id = ? AND "
-                               f"message_id IN ({marks}) AND status = 'failed'", (chat_id, *message_ids))
-        return {(r[0], r[1]): (r[2] or "unknown error").removeprefix("TDLib error ") for r in rows}
+        rows = self.db.execute(f"SELECT message_id, unique_id, status, error FROM message_files WHERE chat_id = ? AND "
+                               f"message_id IN ({marks}) AND status IN ('failed', 'gone')", (chat_id, *message_ids))
+        return {(r[0], r[1]): (render.GONE if r[2] == "gone" else render.FAILED)
+                + (r[3] or "unknown error").removeprefix("TDLib error ") for r in rows}
 
     def downloads(self, chat_id: int, message_ids: list[int]) -> dict[int, str]:
         """message id -> 'failed' or 'pending' for messages with such a file; a failure outweighs a pending one."""
@@ -601,6 +617,8 @@ mark { background:var(--mark); color:inherit; }
 .version-tabs > .tab-bar { margin-top:0; }
 .capture.gone { font-size:12px; color:var(--danger); margin-top:6px; }
 .capture.none { font-size:12px; color:var(--muted); margin-top:6px; }
+.dead-post { white-space:nowrap; cursor:help; }
+.missing.gone { color:var(--muted); font-style:normal; font-size:13px; }
 a.lp-iv { display:inline-block; margin-top:4px; font-size:13px; }
 article.iv { background:var(--card); border-radius:12px; padding:8px 20px 20px; margin-top:12px; line-height:1.6; }
 article.iv figure { margin:12px 0; } article.iv figcaption { font-size:13px; color:var(--muted); }
@@ -1422,9 +1440,12 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
     content = message.get("content") or {}
     own = content.get("link_preview") or {}
     text_message = content.get("@type") == "messageText"  # media captions never show previews
-    # Captures asked before links were cleaned (…?s=52&t=…) give way to the newer one of the clean link
-    newest = {(c["kind"], links.clean_url(c["url"])): c for c in caps}
-    caps = [c for c in caps if newest[(c["kind"], links.clean_url(c["url"]))] is c]
+    dead = dead_posts(caps)  # marked in the header instead of a note
+    # Telegram's preview is asked for the clean link and the link as shared: one "no preview" note per link, none
+    # when either had a preview; an identical second preview is not shown twice
+    previewed = {links.clean_url(c["url"]) for c in caps if c["kind"] == "link_preview" and c["status"] == "ok"}
+    noted: set[str] = set()
+    seen = {_preview_key(own)} if own else set()
     iv_by_url = {c["url"]: f"/iv/{c['id']}" for c in caps if c["kind"] == "instant_view" and c["status"] == "ok"}
     posts = {c["url"] for c in caps if c["kind"] == "message_link"}  # loaded as posts: no "no preview" note
     variants: list[render.Variant] = []
@@ -1439,37 +1460,95 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
             name = c["detail"] or urlsplit(c["url"]).hostname or "mirror"  # rule name; older captures: the host
             variants.append((name, card, f"{c['url']} · captured {c['captured_at'][:10]}"))
             scores.append(score(preview, media_url) if score else (0, 0))
+        elif c["kind"] == "mirror_preview" and gone and links.clean_url(c["source_url"]) in dead:
+            continue
         elif c["kind"] == "mirror_preview" and gone:
             notes.append(f'<div class="capture none">No mirror preview: Telegram has none for {esc(c["url"])} '
                          f'(checked on {day})</div>')
         elif c["kind"] == "link_preview" and not text_message:
             continue  # captured before captions were excluded: not meaningful for a media message
-        elif c["kind"] == "link_preview" and own and ok:
+        elif c["kind"] == "link_preview" and ok:
             preview = render.raw_json(c["raw"])
             own_files = {f.unique_id for f in files.files_in(own)}
-            if any(f.unique_id not in own_files for f in files.files_in(preview)):  # only when it brings new media
-                card = render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))
-                variants.append(("Telegram now", card, f"Telegram's preview as of {c['captured_at'][:10]}"))
-                scores.append(score(preview, media_url) if score else (0, 0))
-        elif c["kind"] == "link_preview" and not own and ok:
-            preview = render.raw_json(c["raw"])
+            if own and not any(f.unique_id not in own_files for f in files.files_in(preview)):
+                continue  # Telegram now: only when it brings new media
+            if _preview_key(preview) in seen:
+                continue  # the same preview from the clean link and the link as shared
+            seen.add(_preview_key(preview))
+            shared = " · as shared" if c["url"] != links.clean_url(c["url"]) else ""
+            name, tip = (("Telegram now", "Telegram's preview as of") if own else ("Built later", "preview built on"))
             card = render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))
-            variants.append(("Built later", card, f"preview built on {c['captured_at'][:10]}"))
+            variants.append((name + shared, card, f"{tip} {c['captured_at'][:10]} for {c['url']}"))
             scores.append(score(preview, media_url) if score else (0, 0))
         elif c["kind"] == "message_link" and ok:
             notes.append(linked_post(render.raw_json(c["raw"]), c["url"], media_url, c["captured_at"]))
         elif c["kind"] == "message_link" and gone:
             why = esc(c["detail"] or "Telegram has nothing")
             notes.append(f'<div class="capture none">Linked post not available: {why} (checked on {day})</div>')
-        elif c["kind"] == "link_preview" and not own and gone and c["url"] in posts:
+        elif c["kind"] == "link_preview" and not own and gone and (
+                c["url"] in posts or links.clean_url(c["url"]) in dead.keys() | previewed | noted):
             continue
         elif c["kind"] == "link_preview" and not own and gone:
+            noted.add(links.clean_url(c["url"]))
             notes.append(f'<div class="capture none">No preview: Telegram has none for this link (checked on '
                           f'{day})</div>')
         elif c["kind"] == "instant_view" and gone and own.get("url") == c["url"]:
             notes.append(f'<div class="capture gone">⚠ Instant View unavailable when checked on {day}</div>')
     best = max(range(len(scores)), key=lambda i: (scores[i], i)) if scores else 0  # ties: the later capture
     return iv_by_url.get(own.get("url", "")), variants, "".join(notes), best
+
+
+def _preview_key(preview: dict[str, Any]) -> tuple:
+    """What makes two previews the same to look at: the title and the files."""
+    return preview.get("title") or "", frozenset(f.unique_id for f in files.files_in(preview))
+
+
+def dead_posts(caps: list[sqlite3.Row]) -> dict[str, tuple[str, str]]:
+    """clean link -> (previewer asked, day) for posts gone for good: a previewer that shows any post that exists
+    (a mirror, FixupX) had nothing for it, and none has had anything since. A link as shared (with a tracker) does
+    not count: Telegram may answer it from an old cache."""
+    dead: dict[str, tuple[str, str]] = {}
+    alive: set[str] = set()
+    for c in caps:
+        if c["kind"] == "mirror_preview":
+            post = links.clean_url(c["source_url"])
+        elif c["kind"] == "link_preview" and links.on_previewer(c["url"]) and c["url"] == links.clean_url(c["url"]):
+            post = links.clean_url(c["url"])
+        else:
+            continue
+        if c["status"] == "ok":
+            alive.add(post)
+        elif c["status"] == "unavailable":
+            dead[post] = (urlsplit(c["url"]).hostname or "a previewer", c["captured_at"][:10])
+    return {post: why for post, why in dead.items() if post not in alive}
+
+
+def dead_mark(dead: dict[str, tuple[str, str]]) -> str:
+    """The header's mark on a message linking to deleted posts, with the why in its tooltip."""
+    lines = [f"{post}: {host} had nothing for it on {day}" for post, (host, day) in dead.items()]
+    tip = ("Deleted (or its account went private or was suspended): these sites show any post that exists. "
+           "It cannot be recovered; what is archived here is all there is, and it is not asked about again.\n\n"
+           + "\n".join(lines))
+    word = "post deleted" if len(dead) == 1 else f"{len(dead)} posts deleted"
+    return f'<span class="dead-post" title="{esc(tip)}">🚫 {word}</span>'
+
+
+def nothing_left(message: dict[str, Any], caps: list[sqlite3.Row]) -> bool:
+    """Every link of the message is to a deleted post, and nothing else is there: no text besides the links, no
+    preview of its own (a historical preview keeps it open), nothing captured. Such a card starts collapsed."""
+    content = message.get("content") or {}
+    if content.get("@type") != "messageText" or content.get("link_preview"):
+        return False
+    urls = links.urls_of(message)
+    dead = dead_posts(caps)
+    if not urls or any(links.clean_url(u) not in dead for u in urls):
+        return False
+    if any(c["status"] == "ok" for c in caps):  # an old cached preview of the link as shared, say
+        return False
+    text = (content.get("text") or {}).get("text") or ""
+    for url in urls:
+        text = text.replace(url, "")
+    return not text.strip()
 
 
 def linked_post(info: dict[str, Any], url: str, media_url, captured_at: str) -> str:
@@ -1523,6 +1602,8 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         head.append(render.telegram_link(post))
     if message.get("edit_date"):
         head.append(f'<span>edited {esc(render.when(message["edit_date"]))}</span>')
+    if dead := dead_posts(caps or []):
+        head.append(dead_mark(dead))
     if row["version_no"] > 1:
         head.append(f'<a class="badge" href="/message/{row["chat_id"]}/{message_id}">{row["version_no"]} versions</a>')
     if copy_of is not None:  # the same thing earlier in this block or group
@@ -1701,13 +1782,15 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
             by_id[r["message_id"]] = r
     ids = list(by_id)
     urls, deleted, caps = a.media_urls(chat_id, ids), a.deleted(chat_id, ids), a.captures(chat_id, ids)
-    for key, error in a.failures(chat_id, ids).items():  # failed files: their error where the media would be
-        urls.setdefault(key, render.FAILED + error)
+    for key, error in a.failures(chat_id, ids).items():  # failed or gone files: why, where the media would be
+        urls.setdefault(key, error)
     histories, states, downloads = a.histories(chat_id, ids), a.states(chat_id, ids), a.downloads(chat_id, ids)
 
     def card(row: sqlite3.Row, day: str | None, pos: int | None, kind: str | None = None) -> str:
         mid = row["message_id"]
-        default = (kind == "dup" and mid != pos) or mid in copy_of  # later copies start collapsed
+        # later copies start collapsed, and so do links to deleted posts with nothing of them left
+        default = ((kind == "dup" and mid != pos) or mid in copy_of
+                   or nothing_left(render.raw_json(row["raw"]), caps.get(mid) or []))
         collapsed = choices.get(str(mid), default)
         return message_card(a, row, urls, deleted, caps.get(mid), histories.get(mid), states.get(mid),
                             downloads.get(mid), handle=True, day=day, pos=pos, collapsed=collapsed,
@@ -2579,8 +2662,11 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def log_request_done(self, started: float, status: int, size: int) -> None:
-        log.log(TRACE, "viewer: %s %s -> %d, %s, %.0f ms", self.command, self.path[:300], status,
-                  f"{size / 1024:.0f} KB" if size >= 1024 else f"{size} B", (time.perf_counter() - started) * 1000)
+        """Every request at TRACE; one that took SLOW_MS or more to build at INFO, so slowness shows in the log."""
+        took = (time.perf_counter() - started) * 1000
+        log.log(logging.INFO if took >= SLOW_MS else TRACE, "viewer: %s %s -> %d, %s, %.0f ms%s", self.command,
+                self.path[:300], status, f"{size / 1024:.0f} KB" if size >= 1024 else f"{size} B", took,
+                " (slow)" if took >= SLOW_MS else "")
 
     def send_page(self, body: bytes, status: int = 200) -> None:
         self.log_request_done(getattr(self, "started", time.perf_counter()), status, len(body))

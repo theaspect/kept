@@ -36,6 +36,7 @@ class SyncResult:
     files_stored: int = 0
     files_reused: int = 0       # already in the archive from another message or chat: not downloaded again
     files_failed: int = 0
+    files_gone: int = 0         # Telegram no longer has them: for good, never retried
 
 
 def _now() -> str:
@@ -423,7 +424,14 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
                 td.request({"@type": "deleteFile", "file_id": file_id})
             except TdError as e:
                 log.debug("deleteFile %s: %s", file_id, e.message)
-        except (TdError, RuntimeError, OSError, WrongFile, FileGone) as e:
+        except FileGone as e:  # not a failure: nothing left to retry
+            db.execute("UPDATE message_files SET status = 'gone', error = ?, updated_at = ? "
+                       "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (str(e), _now(), *key))
+            db.commit()
+            result.files_gone += 1
+            log.info("%s: file %s of message %s is gone: %s", label, row["role"], row["message_id"], e)
+            progress.update(1, gone=1)
+        except (TdError, RuntimeError, OSError, WrongFile) as e:
             db.execute("UPDATE message_files SET status = 'failed', error = ?, updated_at = ? "
                        "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (str(e), _now(), *key))
             db.commit()
@@ -518,9 +526,9 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
         download_pending(td, db, chat_id, label, throttle, settings, result)
     refresh_chat(td, db, chat_id, throttle, settings)  # last: a small file, outside the run's byte budget
     log.info("%s: done: %d messages (%d unchanged), %d new versions, %d files stored (%.1f MB), %d reused from the "
-             "archive, %d failed, %d protected skipped, %d self-destructing kept as placeholders, %.0f s spent waiting "
+             "archive, %d failed, %d gone, %d protected skipped, %d self-destructing kept as placeholders, %.0f s spent waiting "
              "on the throttle", label, result.messages, result.unchanged, result.new_versions, result.files_stored,
-             throttle.downloaded_bytes / 1e6, result.files_reused, result.files_failed, result.protected_skipped,
+             throttle.downloaded_bytes / 1e6, result.files_reused, result.files_failed, result.files_gone, result.protected_skipped,
              result.self_destructing, throttle.total_waited)
     return result
 

@@ -18,9 +18,9 @@ from typing import Any
 from . import dates, tags
 
 TAG_TERMS: dict[tuple[str, str], str] = {
-    ("has", "video"): "video", ("has", "photo"): "photo", ("has", "link"): "link", ("has", "preview"): "preview",
+    ("has", "video"): "video", ("has", "photo"): "photo", ("has", "voice"): "voice", ("has", "link"): "link", ("has", "preview"): "preview",
     ("has", "iv"): "iv", ("site", "twitter"): "twitter", ("site", "x"): "twitter", ("site", "youtube"): "youtube",
-    ("site", "yt"): "youtube", ("is", "edited"): "edited", ("is", "deleted"): "deleted", ("is", "failed"): "failed",
+    ("site", "yt"): "youtube", ("is", "edited"): "edited", ("is", "deleted"): "deleted", ("is", "failed"): "failed", ("is", "gone"): "gone",
     ("is", "pending"): "pending", ("is", "broken"): "broken", ("is", "direct"): "direct",
 }
 # The term the sidebar's tag stands for, shown in the search box.
