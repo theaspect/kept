@@ -181,6 +181,11 @@ def _instant_view(td, throttle, db, message, url: str, source_url: str, role: st
     return {f"instant_view_{status}": 1, "files_found": queued}
 
 
+def _timed_out_before(db: sqlite3.Connection, url: str, kind: str) -> bool:
+    return db.execute("SELECT 1 FROM link_captures WHERE url = ? AND kind = ? AND status = 'error' AND "
+                      "detail LIKE '%timeout%' LIMIT 1", (url, kind)).fetchone() is not None
+
+
 def _preview(td, throttle, db, message, url: str, kind: str, source_url: str,
              note: str = "") -> tuple[dict[str, int], dict | None]:
     if _settled(db, url, kind):
@@ -190,6 +195,9 @@ def _preview(td, throttle, db, message, url: str, kind: str, source_url: str,
         {"@type": "textEntity", "offset": 0, "length": length, "type": {"@type": "textEntityTypeUrl"}}]}
     status, detail, preview = _ask(td, throttle, {"@type": "getLinkPreview", "text": text,
                                                  "link_preview_options": None})
+    if status == "error" and "timeout" in detail.lower() and _timed_out_before(db, url, kind):
+        # Telegram's server waited 120 s for the site twice (Instagram does not answer it): settled, not retried
+        status, detail = "unavailable", "the site does not answer Telegram (timed out twice)"
     _record(db, message, url, kind, source_url, status, detail or note, preview)
     queued = _queue_files(db, message, preview, kind) if preview else 0
     db.commit()  # before the next request: the viewer may want to write

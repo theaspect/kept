@@ -41,6 +41,9 @@ Checked facts carry their source and date. Anything from memory is marked *unver
   suspended (*unverified*: inferred from FxEmbed's purpose, not from its docs). Translation: FxEmbed's docs say
   appending a language code to the URL translates the post (docs.fxembed.com, read 2026-12-14); the exact form
   (`…/status/<id>/en`) and whether Telegram's preview carries the translation are *unverified*.
+- **`getLinkPreview` error 500 "Request timeout exceeded"** after about 120 s (checked 2026-12-14, six Instagram
+  links): Telegram's server waited for the site and gave up; the site does not answer Telegram's fetcher. The
+  sync now settles a link that times out twice ("unavailable"), so it costs no more two-minute waits.
 - **`FILE_DOWNLOAD_LIMIT`** appears thousands of times in tdlib.log during big runs; TDLib retries those itself and
   the downloads complete (*meaning unverified*: probably the per-account download rate limit).
 

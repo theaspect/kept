@@ -53,6 +53,8 @@ class FakeTelegram:
             self.calls.append((kind, url))
             if url in self.previews:
                 return self.previews[url]
+            if url in getattr(self, "timeouts", ()):
+                raise TdError(500, "Request timeout exceeded")
             raise TdError(404, "Not Found")
         if kind == "getMessageLinkInfo":
             self.calls.append((kind, request["url"]))
@@ -175,6 +177,17 @@ class LinksTest(unittest.TestCase):
         self.capture(video)
         self.capture(disabled)
         self.assertEqual(self.td.calls, [])                       # once: neither the answer nor the none is asked again
+
+    def test_a_site_that_times_out_twice_is_not_asked_again(self):
+        url = "https://www.example.com/p/slow"
+        self.td.timeouts = {url}
+        self.capture(text_message(20, url))
+        self.assertEqual(self.captures()[-1], ("link_preview", url, "error"))        # once may be a bad moment
+        self.capture(text_message(20, url))
+        self.assertEqual(self.captures()[-1], ("link_preview", url, "unavailable"))  # twice: settled
+        self.td.calls.clear()
+        self.capture(text_message(20, url))
+        self.assertEqual(self.td.calls, [])
 
     def test_a_post_already_in_russian_is_not_translated(self):
         self.assertTrue(links.reads_as_russian("примерно так выглядит обычный день в саду, когда идёт дождь"))
