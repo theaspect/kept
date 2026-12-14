@@ -14,9 +14,10 @@ HTTP proxy. A **password or an MTProto secret** is kept in the vault record, sea
 a TCP connection to a Telegram data centre through the proxy (SOCKS5 or CONNECT), no data sent; a proxy with a login
 is only checked for an answer (its password opens with the vault, at sync time).
 **This PC (2026-12-15):** `chisel.exe` serves SOCKS5 on port 1080 (no login) and `privoxy.exe` HTTP on 127.0.0.1:8118,
-with `HTTPS_PROXY=http://localhost:8118` in the environment: Telegram set to SOCKS5 127.0.0.1:1080 (the check passed);
-other sites stay on `system` (privoxy). Chisel answers slowly (1.2-1.7 s for the SOCKS greeting, about 2.4 s to reach
-Telegram), so the check waits up to 15 s.
+with `HTTPS_PROXY=http://localhost:8118` in the environment. SOCKS5 127.0.0.1:1080 passed the check, but **no proxy is
+set by default, nor on this PC** (the user: "for proxy don't set it up by default"): Telegram connects directly
+until the user picks one on the settings page; other sites stay on `system` (privoxy, through HTTPS_PROXY). Chisel
+answers slowly (1.2-1.7 s for the SOCKS greeting, about 2.4 s to reach Telegram), so the check waits up to 15 s.
 *Why:* the user: "let's setup proxy" (and earlier, "you should allow proxy configuration"). Rejected: Telegram
 through privoxy's HTTP CONNECT (one more hop, and privoxy may limit CONNECT ports); our own SOCKS client for urllib
 (privoxy already gives an HTTP proxy); the password in the settings (they are not secret storage).
