@@ -246,6 +246,10 @@ class WrongFile(Exception):
     """TDLib returned a different file than the one asked for (a reused file id)."""
 
 
+class FileGone(Exception):
+    """The message no longer holds this file: Telegram replaced its link preview, or the message was edited."""
+
+
 def _unique_id(file: dict) -> str:
     return (file.get("remote") or {}).get("unique_id", "")
 
@@ -265,10 +269,43 @@ def repair_mismatched(db: sqlite3.Connection, chat_id: int) -> int:
     return len(rows)
 
 
+def _save_file_id(db: sqlite3.Connection, chat_id: int, row: sqlite3.Row, file_id: int, remote_id: str) -> None:
+    db.execute("UPDATE message_files SET tdlib_file_id = ?, remote_id = ? WHERE chat_id = ? AND message_id = ? "
+               "AND unique_id = ?", (file_id, remote_id, chat_id, row["message_id"], row["unique_id"]))
+    db.commit()  # before the download: an open write would lock the viewer out for the whole file (2026-12-14)
+    log.debug("renewed file id for %s: %s -> %s", row["unique_id"], row["tdlib_file_id"], file_id)
+
+
+def renew_from_message(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, chat_id: int,
+                       throttle: Throttle) -> int | None:
+    """The file's id in the message as Telegram has it now. Unlike getRemoteFile's, this id knows its source, so
+    TDLib can refresh an expired file reference (getRemoteFile's ids fail with "File source is not found" in
+    tdlib.log). None if the message cannot be had; FileGone if it no longer holds the file. Files of link captures
+    (roles mirror_…) are not in the message: None."""
+    if row["role"].startswith("mirror_"):
+        return None
+    try:
+        fresh = throttle.request(td, {"@type": "getMessage", "chat_id": chat_id, "message_id": row["message_id"]},
+                                 expected_errors=frozenset({400, 404}))
+    except TdError as e:
+        log.debug("getMessage %s for its file %s: %s", row["message_id"], row["unique_id"], e.message)
+        return None
+    file = files.find_file(fresh, row["unique_id"])
+    if file is None:
+        raise FileGone("Telegram no longer has this file in the message (its link preview was replaced, or the "
+                       "message was edited)")
+    _save_file_id(db, chat_id, row, file["id"], (file.get("remote") or {}).get("id") or row["remote_id"])
+    return file["id"]
+
+
 def renew_file_id(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, chat_id: int,
                   throttle: Throttle) -> int | None:
-    """A fresh TDLib file id for a queued file whose id is from an earlier session ("File not found"), via its
-    permanent remote id: from the row, or found again in the stored message or link capture. None if impossible."""
+    """A fresh TDLib file id for a queued file whose id is from an earlier session ("File not found") or whose
+    file reference expired: from the message itself first (renew_from_message), else via its permanent remote id:
+    from the row, or found again in the stored message or link capture. None if impossible."""
+    file_id = renew_from_message(td, db, row, chat_id, throttle)
+    if file_id is not None:
+        return file_id
     remote_id = row["remote_id"]
     if not remote_id:
         sources = [r[0] for r in db.execute(
@@ -283,10 +320,7 @@ def renew_file_id(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, chat_i
     except TdError as e:
         log.debug("getRemoteFile for %s: %s", row["unique_id"], e.message)
         return None
-    db.execute("UPDATE message_files SET tdlib_file_id = ?, remote_id = ? WHERE chat_id = ? AND message_id = ? "
-               "AND unique_id = ?", (file["id"], remote_id, chat_id, row["message_id"], row["unique_id"]))
-    db.commit()  # before the download: an open write would lock the viewer out for the whole file (2026-12-14)
-    log.debug("renewed file id for %s: %s -> %s", row["unique_id"], row["tdlib_file_id"], file["id"])
+    _save_file_id(db, chat_id, row, file["id"], remote_id)
     return file["id"]
 
 
@@ -382,12 +416,12 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
                        "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (stored.sha256, _now(), *key))
             db.commit()
             result.files_stored += 1
-            progress.update(1, stored=1, MB=round(stored.size / 1e6))
+            progress.update(1, stored=1, bytes=stored.size)
             try:  # the archive holds it now; free TDLib's copy
                 td.request({"@type": "deleteFile", "file_id": file_id})
             except TdError as e:
                 log.debug("deleteFile %s: %s", file_id, e.message)
-        except (TdError, RuntimeError, OSError, WrongFile) as e:
+        except (TdError, RuntimeError, OSError, WrongFile, FileGone) as e:
             db.execute("UPDATE message_files SET status = 'failed', error = ?, updated_at = ? "
                        "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (str(e), _now(), *key))
             db.commit()

@@ -93,19 +93,25 @@ def describe_role(role: str, mirror_name: str = "") -> str:
     return kind
 
 
-def find_remote_id(value: Any, unique_id: str) -> str:
-    """The remote id of the file with this unique id anywhere inside a TDLib object, or ''."""
+def find_file(value: Any, unique_id: str) -> dict[str, Any] | None:
+    """The TDLib file object with this unique id anywhere inside a TDLib object, or None."""
     if isinstance(value, dict):
         remote = value.get("remote") if value.get("@type") == "file" else None
-        if remote and remote.get("unique_id") == unique_id and remote.get("id"):
-            return remote["id"]
+        if remote and remote.get("unique_id") == unique_id:
+            return value
         children = value.values()
     elif isinstance(value, list):
         children = value
     else:
-        return ""
+        return None
     for child in children:
-        found = find_remote_id(child, unique_id)
+        found = find_file(child, unique_id)
         if found:
             return found
-    return ""
+    return None
+
+
+def find_remote_id(value: Any, unique_id: str) -> str:
+    """The remote id of the file with this unique id anywhere inside a TDLib object, or ''."""
+    found = find_file(value, unique_id)
+    return (found or {}).get("remote", {}).get("id") or ""

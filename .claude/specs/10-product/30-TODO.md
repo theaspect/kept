@@ -131,3 +131,16 @@ archive ("what did I save about X last spring?"), tag suggestions, all answered 
 Embedding model: local (a new dependency) or an API (sends archive text out of the machine). Vector store:
 sqlite-vec (a new dependency) or brute force over SQLite rows. An API model sends private messages to an outside
 service: needs the user's explicit yes per provider, and a clear switch.
+
+The user (2026-12-14): "SQLite has a vector extension": the preferred store is that extension, sqlite-vec, loaded
+into the archive itself, so vectors sit beside the messages and one query can mix them with the filters. It is a
+native loadable extension (`enable_load_extension`): a new dependency, so a trust analysis and a yes first; keep a
+brute-force fallback for a Python built without extension loading.
+
+## Indexes for the queries that scan
+
+The user (2026-12-14): "add indices". The archive grows with every sync, and some queries scan whole tables: tags and
+smart search over `json_extract(raw, …)` and `link_site(…)`, hashtags, the duplicate keys, `latest_versions`.
+Measure first: `EXPLAIN QUERY PLAN` and timings on the real archive for the home page, a chat page, search and
+each tag; then add indexes (expression indexes on the json fields used, or columns filled at sync time) in a
+migration, and keep the slowest queries in a test so they stay indexed.

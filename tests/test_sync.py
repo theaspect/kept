@@ -49,6 +49,7 @@ class FakeTelegram:
         self.aliases: dict[int, str] = {}   # file id -> the other file it names now (a reused id)
         self.flaky: dict[int, int] = {}     # file id -> how many more times its download "fails or is canceled"
         self.originals: set[tuple[int, int]] = set()  # (chat id, message id) of originals that still exist
+        self.refetched: dict[tuple[int, int], dict] = {}  # (chat id, message id) -> the message as getMessage has it
         self.message_checks = 0
         self.users = {CHAT: {"@type": "user", "id": CHAT, "first_name": "Me", "last_name": ""},
                       777: {"@type": "user", "id": 777, "first_name": "Ann", "last_name": "Lee",
@@ -108,6 +109,8 @@ class FakeTelegram:
         if kind == "getMessage":
             self.message_checks += 1
             key = (request["chat_id"], request["message_id"])
+            if key in self.refetched:
+                return self.refetched[key]
             if key in self.originals:
                 return {"@type": "message", "chat_id": key[0], "id": key[1]}
             raise TdError(404, "Not Found")
@@ -333,6 +336,21 @@ class SyncTest(unittest.TestCase):
         self.assertEqual((result.files_stored, result.files_failed), (1, 0))
         row = self.db.execute("SELECT tdlib_file_id, remote_id, status FROM message_files").fetchone()
         self.assertEqual((row[0], row[1], row[2]), (7000, "r", "stored"))
+
+    def test_stale_file_is_renewed_from_its_message_first(self):
+        # getMessage's file id knows its source, so TDLib can refresh an expired file reference; getRemoteFile's can't
+        self.td.stale = {7}
+        self.td.refetched[(CHAT, 3)] = message(3, 10, "cat", photo_file=8)
+        self.td.refetched[(CHAT, 3)]["content"]["photo"]["sizes"][1]["photo"]["remote"]["unique_id"] = "U7"
+        result = self.run_sync()
+        self.assertEqual((result.files_stored, result.files_failed), (1, 0))
+        self.assertEqual(self.db.execute("SELECT tdlib_file_id FROM message_files").fetchone()[0], 8)
+
+    def test_file_the_message_no_longer_holds_fails_saying_so(self):
+        self.td.stale = {7}
+        self.td.refetched[(CHAT, 3)] = message(3, 10, "cat")  # the photo is gone from the message
+        self.assertEqual(self.run_sync().files_failed, 1)
+        self.assertIn("no longer has this file", self.db.execute("SELECT error FROM message_files").fetchone()[0])
 
     def test_reused_file_id_naming_another_file_is_caught(self):
         self.td.aliases = {7: "SOMEONE_ELSES"}           # id 7 now names a different file
