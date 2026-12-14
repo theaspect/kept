@@ -20,6 +20,7 @@ developer machine during the build).
 | [vcpkg-fetched build tools](#vcpkg-fetched-build-tools) (Strawberry Perl, NASM, jom, MSYS2 packages) | as the vcpkg commit pins them, by SHA-512 | tool | approved 2026-12-14 | various, see entry |
 | [whisper.cpp](#whispercpp) (`whisper-cli` only) | `[1.9.6, 1.10)`, pick: tag `v1.9.6` | tool | approved 2026-12-14 (Q43) | MIT |
 | [Whisper model](#whisper-model) (`ggml-large-v3-turbo-q5_0.bin`) | as pinned by SHA-256 | tool | approved 2026-12-14 (Q43) | MIT |
+| [Vulkan build pieces](#vulkan-build-pieces) (vcpkg ports: vulkan-headers, vulkan-loader, shaderc, glslang, spirv-tools, spirv-headers) | as the vcpkg commit pins them (1.4.363.0 set, shaderc 2026.2) | tool | approved 2026-12-14 (Q44) | Apache-2.0 / BSD / MIT |
 
 **Licenses read from the license file at the picked version (2026-12-14):** TDLib `LICENSE_1_0.txt` (Boost 1.0),
 vcpkg `LICENSE.txt` (MIT), OpenSSL `LICENSE.txt` (Apache-2.0), zlib `LICENSE` (zlib), NASM `LICENSE` (BSD-2-Clause),
@@ -163,3 +164,26 @@ converted to ggml. Repository since 2023-03-22, 1,724 likes; files unchanged sin
   `394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2` (published in the repository; checked after the
   download). Data, not code: read by whisper.cpp.
 - OSV: not applicable (no package); none for the repository.
+
+## Vulkan build pieces
+
+**Trust analysis (2026-12-14):** the build-time pieces of whisper.cpp's Vulkan backend (`GGML_VULKAN`), so
+`whisper-cli` runs on the RTX 3050 Ti through its own Vulkan driver, without NVIDIA's CUDA toolkit. Built from source
+by the pinned vcpkg (commit `d7174ea7`, already approved), each source checked by the SHA-512 in its port; installed
+only under `third_party/vcpkg/installed/`. At run time `whisper-cli` uses the drivers' own `vulkan-1.dll`.
+
+| Port | Version at d7174ea7 | Upstream | License |
+| --- | --- | --- | --- |
+| vulkan-headers | 1.4.363.0 (tag dated 2026-09-18) | KhronosGroup/Vulkan-Headers, since 2018, 1.1k stars | Apache-2.0 / MIT |
+| vulkan-loader | 1.4.363.0 | KhronosGroup/Vulkan-Loader | Apache-2.0 |
+| shaderc (`glslc`) | 2026.2 | google/shaderc, since 2015, 2.2k stars | Apache-2.0 |
+| glslang | 16.6.0 | KhronosGroup/glslang, 3.6k stars | BSD-3-Clause and others |
+| spirv-tools | 1.4.363.0 | KhronosGroup/SPIRV-Tools | Apache-2.0 |
+| spirv-headers | 1.4.363.0 | KhronosGroup/SPIRV-Headers | MIT-like (Khronos) |
+
+- **Age:** the 1.4.363.0 set dates from 2026-09 (about three months).
+- **OSV (OSS-Fuzz):** glslang 2 entries (2024), spirv-tools 10 (newest 2025-06), shaderc 8 (newest OSV-2026-1137,
+  an invalid free in glslang's preprocessor, fixed upstream 2026-11-27, probably still in this version),
+  vulkan-loader 1 (2023). All are crashes on malformed shader input found by fuzzing. **Verdict: accepted:** `glslc`
+  only compiles whisper.cpp's own shader sources, once, at build time; no outside input reaches it.
+- Pulls in: nothing beyond the six ports (and vcpkg's own CMake helper ports).

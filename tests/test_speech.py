@@ -12,14 +12,15 @@ from tg_sync import archive, config, media, speech, versions, viewer  # noqa: E4
 
 
 class FakeEngine:
-    name, version, max_minutes, threads, workers = "whisper", "test-model", 30, 1, 2  # two at once
+    name, version, max_minutes, threads, workers, batch = "whisper", "test-model", 30, 1, 2, 16  # two at once
 
     def __init__(self, said):
-        self.said, self.heard = said, []
+        self.said, self.heard, self.runs = said, [], 0
 
-    def transcribe(self, path):
-        self.heard.append(path.name)
-        return self.said.get(path.stem, ""), "en"
+    def transcribe_many(self, paths):
+        self.runs += 1  # one whisper-cli run, one model load, for the whole batch
+        self.heard += [p.name for p in paths]
+        return [(self.said.get(p.stem, ""), "en") for p in paths]
 
 
 def video_message(message_id):
@@ -66,6 +67,7 @@ class SpeechTest(unittest.TestCase):
         engine = FakeEngine({talk: "a made-up sentence about the weather"})
         self.assertEqual(speech.read_pending(self.db, engine, 7), 1)
         self.assertEqual(engine.heard, [f"{talk}.mp4"])
+        self.assertEqual(engine.runs, 1)
         self.assertEqual(speech.read_pending(self.db, engine, 7), 0)      # heard already
         found = self.db.execute("SELECT count(*) FROM message_search WHERE message_search MATCH 'weather'").fetchone()
         self.assertEqual(found[0], 1)
@@ -76,6 +78,33 @@ class SpeechTest(unittest.TestCase):
             a.close()
         self.assertIn("🗣 What is said · en (Whisper)", body)
         self.assertIn("a made-up sentence about the weather", body)
+
+    def test_many_videos_share_one_run_and_voice_waits_for_telegram(self):
+        for i in range(5):
+            self.stored((10 + i) << 20, f"{i}" * 64)
+        engine = FakeEngine({})
+        engine.batch = 2
+        self.assertEqual(speech.read_pending(self.db, engine, 7), 5)
+        self.assertEqual(engine.runs, 3)                                   # batches of 2, 2 and 1: three loads
+        voice = {"@type": "message", "id": 30 << 20, "chat_id": 7, "date": 1767225600, "is_outgoing": True,
+                 "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+                 "content": {"@type": "messageVoiceNote", "caption": {"@type": "formattedText", "text": ""},
+                             "voice_note": {"@type": "voiceNote", "voice": {"@type": "file", "id": 2, "size": 3,
+                                                                            "remote": {"id": "R", "unique_id": "V30"}}}}}
+        versions.record(self.db, voice, "history")
+        self.db.execute("INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) VALUES "
+                        "(?, 3, 'audio/ogg', '.ogg', 'inline', x'000102', 'now')", ("v" * 64,))
+        self.db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+                        "status, sha256, updated_at) VALUES (7, ?, 'V30', 'voice_note.voice', 3, 'audio/ogg', 2, "
+                        "'stored', ?, 'now')", (30 << 20, "v" * 64))
+        self.db.commit()
+        voices = FakeEngine({})
+        self.assertEqual(speech.read_pending(self.db, voices, 7, voice=True), 0)   # Telegram not refused yet
+        self.db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status) "
+                        "VALUES (7, ?, 'k', 'transcript', 'k', 'now', 'unavailable')", (30 << 20,))
+        self.db.commit()
+        self.assertEqual(speech.read_pending(self.db, voices, 7, voice=True), 1)   # no Premium: Whisper hears it
+        self.assertEqual(voices.heard, [f"{'v' * 64}.ogg"])
 
     def test_whisper_is_a_source_to_choose(self):
         from tg_sync.settings import Settings, TranscriptSettings

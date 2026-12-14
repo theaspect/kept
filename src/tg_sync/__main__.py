@@ -148,7 +148,7 @@ def _ocr(argv: list[str]) -> int:
 def _transcribe(argv: list[str]) -> int:
     from . import archive, settings, speech
     rules = settings.load()
-    engine = speech.engine_from(rules)
+    engine = speech.engine_from(rules) or speech.engine_from(rules, for_voice=True)
     if engine is None:
         print("Whisper is off: not among [transcripts] sources, or it cannot run here (see logs/tg-sync.log).")
         return 1
@@ -156,8 +156,9 @@ def _transcribe(argv: list[str]) -> int:
     try:
         chats = [int(c) for c in _options(argv, "--chat") if c.lstrip("-").isdigit()] or [None]
         for chat_id in chats:
-            done = speech.read_pending(db, engine, chat_id, str(chat_id) if chat_id else "all chats")
-            print(f"{chat_id or 'All chats'}: {done} videos heard ({engine.version}, {engine.threads} threads).")
+            done = speech.read_all(db, rules, chat_id, str(chat_id) if chat_id else "all chats")
+            print(f"{chat_id or 'All chats'}: {done} files heard ({engine.version}, {engine.backend}, "
+                  f"{engine.threads} threads, batches of {engine.batch}).")
     finally:
         db.close()
     return 0

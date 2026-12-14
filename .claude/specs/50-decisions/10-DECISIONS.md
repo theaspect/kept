@@ -17,7 +17,13 @@ Measured on the real archive: 15 s of video in 28.7 s (the model load dominates)
 1,932 videos, 27.1 hours: about 22 hours for a first pass, resumable. `whisper_workers` (videos at once, the threads
 split between them: helps short clips, where the model load dominates) and `whisper_priority` ("below_normal" by
 default, "idle", "normal": the process class of whisper-cli) are settings (the user: "does it parallel? should be
-configurable, or a lower-priority task, also configurable"). "fxembed" replaces "x" once FxEmbed#2858 is
+configurable, or a lower-priority task, also configurable").
+Batches (`whisper_batch`, 16 files and at most two hours of sound per run): whisper-cli takes many `-f` and loads the
+model once per run instead of per video (10-15 s each). Voice messages: `voice_sources = ["telegram", "whisper"]`, Whisper
+hearing those Telegram refused (no Premium), an Opus file Windows cannot decode left for later. Backend `whisper_backend`
+("vulkan", the GPU through its driver, Q44; "cpu"), a missing Vulkan build falling back to the CPU one; `whisper_gpu_device`
+picks the Vulkan device (the user: "the model reloads for every video: why? fix it"; "fall back to Whisper if no Premium,
+configurable"). "fxembed" replaces "x" once FxEmbed#2858 is
 live.
 *Why:* Q42 "implement for now direct getting of the transcript; if not available run Whisper; later take the third
 option to get the transcript from FxEmbed when merged"; "it should be configurable". Rejected: asking every x.com

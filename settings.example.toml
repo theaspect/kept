@@ -37,7 +37,14 @@ web_min_delay_seconds = 3.0
 #      (scripts\build-whisper.cmd) with the model in third_party/models (ALLOWLIST.md), CPU only.
 # "fxembed": once FxEmbed serves captions (FxEmbed#2858): the same as "x" without any request to X.
 sources = ["x", "whisper"]
-whisper_cli = "build/bin/whisper-cli.exe"
+# Voice messages: "telegram" (Telegram's own transcript, Premium or the weekly trial), then "whisper" for those
+# Telegram refused. Without "telegram", Whisper hears every voice message.
+voice_sources = ["telegram", "whisper"]
+# "vulkan": the GPU through its driver (scripts\build-whisper.cmd vulkan); "cpu". A missing Vulkan build falls back.
+whisper_backend = "vulkan"
+whisper_cli = ""          # an explicit whisper-cli path; "" picks by backend
+whisper_gpu_device = -1   # the Vulkan device (vulkaninfo's order: here 0 Intel, 1 NVIDIA); -1: ggml's own choice
+whisper_batch = 16        # files per whisper-cli run: the model loads once per run
 whisper_model = "third_party/models/ggml-large-v3-turbo-q5_0.bin"
 whisper_threads = 0      # 0: the CPU's cores minus two, split between the workers
 whisper_workers = 1      # videos heard at once: more helps with many short clips (the model loads per video)
