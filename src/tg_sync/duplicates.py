@@ -14,6 +14,9 @@ Two messages are copies when they share any of these:
   with the same own text (Q34, D030).
 Not on a link or a picture alone with different comments: that is two thoughts about one thing.
 
+A reply (or a quote) to a message of the same chat joins it too: a forwarded message cannot be edited, so a comment
+on it is a reply to it (the user, 2026-12-14). Those groups are not copies: the replies stay open.
+
 A duplicate group stands at its oldest copy (like automatic groups); newer copies leave placeholders there and are
 shown collapsed in the group. A message in a manual block, or one the user took out of its group, is never grouped.
 """
@@ -132,11 +135,22 @@ def scan(db: sqlite3.Connection, chat_id: int) -> list[tuple[int, str, list[tupl
     return found
 
 
+def reply_links(db: sqlite3.Connection, chat_id: int) -> dict[int, int]:
+    """reply -> the message it answers, for replies (and quotes) within this chat."""
+    rows = db.execute("SELECT message_id, json_extract(raw, '$.reply_to.message_id'), "
+                      "json_extract(raw, '$.reply_to.chat_id') FROM latest_versions WHERE chat_id = ? AND "
+                      "json_extract(raw, '$.reply_to.@type') = 'messageReplyToMessage'", (chat_id,))
+    return {m: int(answered) for m, answered, where in rows
+            if answered and int(where or chat_id) == chat_id and int(answered) != m}
+
+
 def groups(db: sqlite3.Connection, chat_id: int, state: blocks.State, include_manual: bool = False,
            rules: DuplicateSettings | None = None, scanned: list[tuple[int, str, list[tuple]]] | None = None,
-           prints: dict[int, tuple[int, float]] | None = None) -> list[list[int]]:
-    """The chat's duplicate groups (oldest first within each), for messages not taken out by the user, and not in a
-    manual block unless `include_manual` (to spot copies inside a block, which keeps its own members and order)."""
+           prints: dict[int, tuple[int, float]] | None = None, replies: dict[int, int] | None = None,
+           with_replies: bool = True) -> list[list[int]]:
+    """The chat's duplicate groups (oldest first within each), with replies joined to what they answer unless
+    `with_replies` is False (copies only), for messages not taken out by the user, and not in a manual block unless
+    `include_manual` (to spot copies inside a block, which keeps its own members and order)."""
     excluded = (set() if include_manual else set(blocks.member_of(state))) | set(state.get("unduplicated", []))
     parent: dict[int, int] = {}
 
@@ -166,6 +180,12 @@ def groups(db: sqlite3.Connection, chat_id: int, state: blocks.State, include_ma
         for a, b, _ in picture.close_pairs(prints, rules.picture_join_distance, rules.picture_aspect_tolerance):
             if texts.get(a, "") == texts.get(b, ""):
                 ra, rb = root(a), root(b)
+                if ra != rb:
+                    parent[max(ra, rb)] = min(ra, rb)
+    if with_replies:
+        for reply, answered in (replies if replies is not None else reply_links(db, chat_id)).items():
+            if reply in parent and answered in parent:
+                ra, rb = root(reply), root(answered)
                 if ra != rb:
                     parent[max(ra, rb)] = min(ra, rb)
     found: dict[int, list[int]] = {}

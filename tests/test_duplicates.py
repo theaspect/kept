@@ -142,6 +142,29 @@ class GroupsTest(unittest.TestCase):
         self.assertNotIn('class="msg collapsed" id="m1"', body)
         self.assertIn("a copy, shown with the first one at", body)  # where the later copy of 6 stood: 7
 
+    def test_a_reply_joins_the_message_it_answers_and_stays_open(self):
+        reply = text_message(30, "my comment on it")
+        reply["reply_to"] = {"@type": "messageReplyToMessage", "chat_id": 7, "message_id": 4,
+                             "quote": {"@type": "textQuote", "text": {"text": "repost", "entities": []}}}
+        elsewhere = text_message(31, "about another chat's post")
+        elsewhere["reply_to"] = {"@type": "messageReplyToMessage", "chat_id": -100555, "message_id": 4}
+        for m in (reply, elsewhere):
+            versions.record(self.db, m, "history")
+        self.db.commit()
+        self.assertEqual(duplicates.reply_links(self.db, 7), {30: 4})        # another chat's message: not joined
+        self.assertIn([4, 5, 30], duplicates.groups(self.db, 7, blocks.empty()))
+        self.assertIn([4, 5], duplicates.groups(self.db, 7, blocks.empty(), with_replies=False))  # not a copy
+        a = viewer.Archive(archive.path())
+        try:
+            body = viewer.chat(a, 7, {}).decode()
+        finally:
+            a.close()
+        self.assertIn('class="block reply" data-members="4,5,30"', body)
+        self.assertIn("↩ reply to #0", body)                                   # 4 >> 20: made-up small ids
+        self.assertNotIn('class="msg collapsed" id="m30"', body)               # a reply stays open
+        self.assertIn('class="reply-quote"', body)
+        self.assertIn("↩ reply to another chat", body)
+
 
 if __name__ == "__main__":
     unittest.main()

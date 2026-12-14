@@ -430,6 +430,9 @@ a.hashtag { color:var(--accent); text-decoration:none; } a.hashtag:hover { text-
 .block.dup .handle { border-style:dashed; border-left:0; }
 .msg-tools { display:inline-flex; gap:4px; align-items:center; }
 a.copy-of, a.similar-to { color:var(--warn); text-decoration:none; }
+a.reply-to, span.reply-to { color:var(--accent); text-decoration:none; } a.reply-to:hover { text-decoration:underline; }
+.reply-quote { font-size:13px; color:var(--muted); margin:2px 0 6px; }
+.block.reply { outline:2px dashed var(--accent); } .block.reply .handle { border-style:dashed; border-left:0; }
 a.copy-of:hover, a.similar-to:hover { text-decoration:underline; }
 .msg-tools button { border:0; background:none; padding:0 3px; font:inherit; font-size:12px; color:var(--muted);
                     cursor:pointer; border-radius:4px; }
@@ -1442,7 +1445,7 @@ if (list) {
       if (scissors) {
         const block = scissors.closest('.block');
         const members = block.dataset.members.split(',').map(Number);
-        const automatic = block.classList.contains('auto') || block.classList.contains('dup');
+        const automatic = ['auto', 'dup', 'reply'].some(k => block.classList.contains(k));
         return post({action: automatic ? 'break' : 'detach', messages: members});
       }
       const jump = e.target.closest('a.jump');  // a placeholder: go to its block, right here when it is loaded
@@ -1666,7 +1669,8 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
                  state: tuple[dict[str, Any], str] | None = None, download: str | None = None,
                  handle: bool = False, day: str | None = None, pos: int | None = None, collapsed: bool = False,
                  in_group: bool = False, hidden: bool = False, separated: bool = False,
-                 copy_of: int | None = None, similar_to: int | None = None, chat_id: int | None = None,
+                 copy_of: int | None = None, reply_to: int | None = None, similar_to: int | None = None,
+                 chat_id: int | None = None,
                  copy_why: str = "", why_here: str = "") -> str:
     """One message. With `history` (all its versions), the body becomes version tabs, the newest selected.
     `download` ('pending' or 'failed') tints the card. `collapsed`: one line until opened; `hidden`: hidden inside
@@ -1696,6 +1700,11 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         head.append(dead_mark(dead))
     if row["version_no"] > 1:
         head.append(f'<a class="badge" href="/message/{row["chat_id"]}/{message_id}">{row["version_no"]} versions</a>')
+    if reply_to is not None:  # a reply within this chat: it stands with the message it answers
+        head.append(f'<a class="reply-to" href="#m{reply_to}" title="a reply to #{reply_to >> 20}, joined with it">'
+                    f'↩ reply to #{reply_to >> 20}</a>')
+    elif (answered := reply_elsewhere(a, message)) is not None:
+        head.append(answered)
     if copy_of is not None:  # the same thing earlier in this block or group
         head.append(f'<a class="copy-of" href="#m{copy_of}" title="why it was joined: {esc(copy_why) or "a copy"}">'
                     f'copy of #{copy_of >> 20}{": " + esc(copy_why) if copy_why else ""}</a>')
@@ -1731,7 +1740,7 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
             f'{esc(why_here) + chr(10) + chr(10) if why_here else ""}{hint}"></span>'
             f'<button type="button" class="part-cut" data-id="{message_id}" title="cut this message out of the block">'
             f'✂</button>') if handle else ""
-    top = (f'<div class="msg-head">{"".join(head)}</div>{deletion_note(*gone) if gone else ""}'
+    top = (f'<div class="msg-head">{"".join(head)}</div>{deletion_note(*gone) if gone else ""}{reply_quote(message)}'
            f'{render.forward_header(message, a.chat_title, a.user_name, a.origin_avatar, a.original)}')
     rest = f'{body}{notes}{render.stats_line(*state) if state else ""}'
     if collapsed:  # one line; a click opens it for a look (the full body is already here)
@@ -1739,6 +1748,24 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
                 f'{esc(collapsed_summary(message))}</div><div class="msg-body">{rest}</div>')
     return (f'<div class="{classes}" id="m{message_id}" data-day="{day}"{tip}{at}>{grip}<div class="msg-top">{top}</div>'
             f'{rest}</div>')
+
+
+def reply_elsewhere(a: Archive, message: dict[str, Any]) -> str | None:
+    """'↩ reply to a message in <chat>' for a reply to another chat's message (it cannot join it), else None."""
+    reply = message.get("reply_to") or {}
+    if reply.get("@type") != "messageReplyToMessage" or int(reply.get("chat_id") or 0) in (0, message.get("chat_id")):
+        return None
+    where = a.chat_title(int(reply["chat_id"])) or "another chat"
+    return f'<span class="reply-to" title="a reply to a message of another chat">↩ reply to {esc(where)}</span>'
+
+
+def reply_quote(message: dict[str, Any]) -> str:
+    """The part of the answered message a reply quotes, above the reply's own text."""
+    quote = ((message.get("reply_to") or {}).get("quote") or {}).get("text") or {}
+    text = quote.get("text") if isinstance(quote, dict) else ""
+    if not text:
+        return ""
+    return f'<blockquote class="reply-quote" title="quoted from the message it answers">{render.formatted(quote)}</blockquote>'
 
 
 def collapsed_summary(message: dict[str, Any]) -> str:
@@ -1759,7 +1786,8 @@ def block_box(kind: str, inner: str, member_ids: list[int], first: int, last: in
     """A block: its parts stacked, a bar with its parts' hashtags together, the whole-block handle and the break
     button. data-first/last: the timeline positions it occupies (for paging)."""
     tip = {"auto": "joined automatically: sent in the same second by the same sender (a batch forwarded at once)",
-           "dup": "copies of the same thing, joined automatically; the first one open, later ones collapsed"}.get(
+           "dup": "copies of the same thing, joined automatically; the first one open, later ones collapsed",
+           "reply": "a message and the replies to it (comments, quotes), joined automatically; break it with ✂"}.get(
         kind, "a block you made")
     link = render.HASHTAG_LINK.get()
     shown = (f'<button type="button" class="block-hidden" title="show or hide the parts hidden in this group">'
@@ -1788,7 +1816,7 @@ def placeholder(a: Archive, chat_id: int, row: sqlite3.Row, anchor: int, kind: s
     return (f'<div class="moved" id="p{message_id}" data-first="{message_id}" data-last="{message_id}" '
             f'data-day="{when[:10]}"><a class="jump" data-target="m{anchor}" href="{esc(href)}" title="jump to the '
             f'block">↪ #{message_id >> 20} · {esc(when)} · '
-            f'{"a copy, shown with the first one at" if kind == "dup" else "moved into the block at"} {esc(there)}'
+            f'{ {"dup": "a copy, shown with the first one at", "reply": "a reply, shown with the message it answers at"}.get(kind, "moved into the block at")} {esc(there)}'
             f'</a></div>')
 
 
@@ -1830,13 +1858,15 @@ def gap_note(a: Archive, chat_id: int, older: int | None, newer: int, oldest: bo
 def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State | None = None,
           groups: list[list[int]] | None = None, spans: list[coverage.Span] | None = None,
           dups: list[list[int]] | None = None, copies: list[list[int]] | None = None,
-          similar: dict[int, int] | None = None) -> str:
+          similar: dict[int, int] | None = None, replies: dict[int, int] | None = None) -> str:
     """Messages in order: consecutive album members grouped; manual blocks at their anchors, with placeholders at
     their members' own places; automatic groups (`groups`) joined."""
     state = state or blocks.empty()
     members = blocks.member_of(state)
+    replies = replies or {}
     for group in dups or []:  # duplicate groups stand at their oldest copy, like manual blocks at their anchor
-        members.update((m, {"anchor": group[0], "members": group, "kind": "dup"}) for m in group if m not in members)
+        kind = "reply" if any(replies.get(m) in group for m in group) else "dup"  # a reply keeps a group open
+        members.update((m, {"anchor": group[0], "members": group, "kind": kind}) for m in group if m not in members)
     choices, hidden_ids = state.get("collapsed", {}), set(state.get("hidden", []))
     separated_ids = blocks.separated_by_user(state)
     copy_of: dict[int, int] = {}  # a later copy inside a block or group -> its first copy there
@@ -1885,7 +1915,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
         return message_card(a, row, urls, deleted, caps.get(mid), histories.get(mid), states.get(mid),
                             downloads.get(mid), handle=True, day=day, pos=pos, collapsed=collapsed,
                             in_group=kind is not None, hidden=kind is not None and mid in hidden_ids,
-                            separated=mid in separated_ids, copy_of=copy_of.get(mid),
+                            separated=mid in separated_ids, copy_of=copy_of.get(mid), reply_to=replies.get(mid),
                             similar_to=(similar or {}).get(mid), chat_id=chat_id, copy_why=copy_why.get(mid, ""),
                             why_here=part_why.get(mid, ""))
 
@@ -1927,9 +1957,16 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
             seq = [by_id[m] for m in block["members"] if m in by_id]
             ids_in = [r["message_id"] for r in seq]
             reasons = note_copies(ids_in)
-            why = ("copies: " + ", ".join(reasons)) if kind == "dup" else "joined by you"
+            answers = [m for m in ids_in if replies.get(m) in ids_in]
+            why = ("copies: " + ", ".join(reasons) if kind == "dup" else
+                   "replies: " + ", ".join(f"#{m >> 20} answers #{replies[m] >> 20}" for m in answers)
+                   + ("; copies: " + ", ".join(reasons) if reasons else "") if kind == "reply" else "joined by you")
             for m in ids_in:
-                if kind == "dup":
+                if kind == "reply":
+                    part_why[m] = (f"Why here: it answers #{replies[m] >> 20}" if m in answers else
+                                   f"Why here: a copy of #{copy_of[m] >> 20}: {copy_why.get(m)}" if m in copy_of
+                                   else "Why here: the message the replies answer")
+                elif kind == "dup":
                     part_why[m] = ("Why here: the first copy" if m == mid else
                                    f"Why here: a copy of #{mid >> 20}: {copy_why.get(m) or 'the same content'}")
                 else:
@@ -2596,11 +2633,12 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
 
     def grouping() -> tuple:
         scanned, prints = duplicates.scan(a.db, chat_id), picture.load(a.db, chat_id)  # read once, used twice
-        dups = duplicates.groups(a.db, chat_id, state, rules=rules, scanned=scanned, prints=prints)
+        replies = duplicates.reply_links(a.db, chat_id)
+        dups = duplicates.groups(a.db, chat_id, state, rules=rules, scanned=scanned, prints=prints, replies=replies)
         copies = duplicates.groups(a.db, chat_id, state, include_manual=True, rules=rules, scanned=scanned,
-                                   prints=prints)  # also inside blocks, for "copy of #N"
-        return dups, copies, similar_pictures(a, chat_id, rules, copies)
-    dups, copies, similar = remembered(a.db, chat_id, "grouping", grouping)
+                                   prints=prints, with_replies=False)  # also inside blocks, for "copy of #N"
+        return dups, copies, similar_pictures(a, chat_id, rules, copies), replies
+    dups, copies, similar, replies = remembered(a.db, chat_id, "grouping", grouping)
     rows, groups = whole_groups(a, chat_id, rows, select, args, state, {m for g in dups for m in g})
     spans = coverage.spans(a.db, chat_id)
     lead = ""
@@ -2627,7 +2665,7 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     bottom = (f'<div id="newer-sentinel" class="sentinel" data-href="{esc(newer_href)}">'
               f'{"scroll down for newer messages" if newer_href else "newest message"}</div>')
     mode = "after" if after is not None else ("jump" if before is not None or skip else "newest")
-    messages = (f'{top}<div id="messages" data-mode="{mode}">{lead}{cards(a, chat_id, rows, state, groups, spans, dups, copies, similar)}'
+    messages = (f'{top}<div id="messages" data-mode="{mode}">{lead}{cards(a, chat_id, rows, state, groups, spans, dups, copies, similar, replies)}'
                 f'</div>{bottom}')
     if params.get("fragment"):  # pages loaded by the script (scrolling, dragging the rail): no sidebar, rail, status
         render.HASHTAG_LINK.reset(hashtag_link)

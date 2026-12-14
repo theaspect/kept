@@ -2,6 +2,17 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D039 A reply joins the message it answers (2026-12-14)
+
+A reply or quote to a message of the same chat is grouped with it, like copies (D028): the group stands at the
+message answered, the reply leaves a placeholder at its own place ("a reply, shown with the message it answers
+at"), but replies stay open (only later copies collapse). Its bar says "replies: #M answers #N". ✂ breaks it and
+rejoin brings it back (the same `unduplicated` overlay). Every reply's header reads *↩ reply to #N*; a quote shows
+above its text; a reply to another chat's message reads *↩ reply to <chat>* and joins nothing.
+*Why:* the user: "I can't edit forwarded messages, but I can reply to the message with a comment or quote; those
+messages could be joined". Rejected: showing the answered message again at the reply's place (two copies of one
+message on the page); collapsing replies like copies (a reply is new content).
+
 ## D038 Derived results persist; sync noise held 30 s; a file decides a copy (2026-12-14)
 
 Duplicate groups, similar pictures and tag counts are kept in `output/viewer-cache.sqlite` (JSON, keyed by the

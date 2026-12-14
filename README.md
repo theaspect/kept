@@ -169,7 +169,7 @@ While a sync runs, the status line, the status page, the rail's colours and the 
   retried on every sync; a file Telegram no longer has in its message is *gone* (🚫, for good), not failed.
 - **Marks:** 🗑 deleted in Telegram, 📦 removed by the archive's cleanup, ⏱ a self-destructing message (only a
   placeholder is kept), "edited", "N versions" (opens the versions page), 🚫 *post deleted*: the linked post is
-  gone (hover for which and when it was checked). A message that is only such links, with no preview of its own
+  gone (hover for which and when it was checked), *↩ reply to #N* (with the quoted part above the text). A message that is only such links, with no preview of its own
   and nothing captured, starts collapsed; ▸ opens it.
 - **Pictures** open enlarged on the page: Esc, the ✕ (visible on hover) or a click outside closes them;
   Ctrl+click or middle-click opens the file in a new tab. Under each picture or video: format, size and length.
