@@ -377,6 +377,22 @@ preview is asked for both the clean link and the link as shared, whose old cache
 deleted post. Open: x.com's own preview 404 alone is not taken as deleted (X refuses previews of live posts too); a
 deleted post with only a picture kept by Telegram's preview shows that preview, open.
 
+## X threads (Q40, 2026-12-14, waiting for the user's yes)
+
+The user: "looks like it's a thread, is it possible to check?" (an X post whose author continues it in replies to
+themselves). Telegram's preview and FxEmbed's embed show the one post only.
+- **FxEmbed's API** (docs.fxembed.com/api/twitter): `GET https://api.fxtwitter.com/2/thread/{id}` returns the post
+  and its unrolled self-thread (the author's chain); `/2/conversation/{id}` adds other people's replies, paged by
+  `cursor.bottom` (a paging bug was fixed in FxEmbed PR #2552, 2026-10). JSON over plain HTTPS: `urllib`, no
+  dependency.
+- **The catch:** every other link goes through Telegram (the sites see nothing). This would be the first direct
+  request from this machine to an outside site: FxEmbed, run by volunteers, learns which posts the archive holds,
+  can rate-limit or vanish. FxEmbed can be self-hosted (Docker), which removes the third party.
+- **Plan if yes:** a switch in `[links]` (off by default), x.com and FxEmbed links only, once per post (the
+  `throttle.web_min_delay_seconds` pacing per host is in place), stored as kind `thread` in `link_captures`; the
+  viewer shows "🧵 Thread (N posts)" under the preview with the author's other posts, their media archived like
+  a preview's. Through the proxy (proxy TODO) when one is set.
+
 ## Instagram pictures and videos (2026-12-14)
 
 The user: "there's an Instagram download bot; think how we can use it for Instagram images". Instagram links get no
