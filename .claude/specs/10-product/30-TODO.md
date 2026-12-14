@@ -440,6 +440,18 @@ outside site (X learns which videos are archived), so only with the user's yes; 
 video, paced per host, stdlib only, the text kept with the video (shown under it, searchable, like picture text).
 The other way: local transcription (Whisper, Models above), no request to X, also for videos without captions.
 
+**Checked on one public post (2026-12-14, at the user's request; 1 request to FxEmbed, 3 to video.twimg.com):**
+- FxEmbed's `GET /2/status/{id}` has no caption field, but `media.videos[].formats` holds the HLS master playlist
+  (`container: "m3u8"`, `https://video.twimg.com/amplify_video/<media>/pl/<key>.m3u8?tag=…`).
+- That playlist lists the captions: `#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="en (auto-generated)",
+  LANGUAGE="en",URI="/amplify_video/<media>/pl/s0/<key>.m3u8",CHARACTERISTICS="twitter.show-text-when-muted,
+  twitter.auto-generated"` (a manual track would lack `twitter.auto-generated`).
+- The subtitle playlist points to WebVTT segments (`/subtitles/amplify_video/<media>/0/<key>.vtt`; one for a 1:48
+  video); each cue's text sits in X's own `<X-word-ms ms=… character_ranges=…>` tags with per-word timings: strip
+  them for the text, keep them if word-level highlighting is ever wanted.
+- So, with the user's yes (Q42): per captioned video 2 + segments requests to video.twimg.com, after the FxEmbed
+  call the thread question already makes.
+
 ## Text in pictures, OCR (Q41, 2026-12-14; the Windows engine done: D044)
 
 Next: an engine that runs in Docker (a local model server, or OpenRouter) behind the same `read(bytes)`; the
