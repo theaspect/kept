@@ -586,7 +586,8 @@ CSS = """
 .health-item { display:flex; gap:10px; padding:10px 12px; border-radius:12px; background:var(--bg); align-items:flex-start; }
 .health-item .dot { width:10px; height:10px; border-radius:50%; margin-top:5px; flex:none; }
 .health-item.ok .dot { background:var(--ok); } .health-item.warn .dot { background:#e0a400; } .health-item.off .dot { background:var(--line); }
-.health-item b { display:block; font-size:13.5px; } .health-item span { font-size:12.5px; color:var(--muted); }
+.health-text { min-width:0; } .health-item .what { display:block; font-size:13.5px; }
+.health-item .detail { display:block; font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
 .more { border-top:1px solid var(--line); } .more > summary { cursor:pointer; padding:12px 0; color:var(--muted); font-size:13px; }
 .toast { position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%);
          background:var(--text); color:var(--bg); padding:9px 16px; border-radius:10px; font-size:13.5px;
@@ -707,9 +708,11 @@ SCRIPT = r"""
     list.replaceChildren(...items.map(item => {
       const box = document.createElement('div');
       box.className = 'health-item ' + item.state;
-      box.innerHTML = '<span class="dot"></span><div><b></b><span></span></div>';
-      box.querySelector('b').textContent = item.what;
-      box.querySelector('div span').textContent = item.detail;
+      // classes, not 'div span': the box is a div itself, so that matched the dot (the detail spilled out of it)
+      box.innerHTML = '<span class="dot"></span><div class="health-text"><b class="what"></b>' +
+                      '<span class="detail"></span></div>';
+      box.querySelector('.what').textContent = item.what;
+      box.querySelector('.detail').textContent = item.detail;
       return box;
     }));
   });
