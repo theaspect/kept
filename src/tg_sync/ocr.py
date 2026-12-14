@@ -1,7 +1,8 @@
 """Text in pictures (Q41): read once per stored picture, kept in `media_text`, searchable, shown under the picture.
 
 Engines are a setting (`[ocr] engine`): "windows" (Windows' own OCR through build/bin/win_ocr.dll: offline, no third
-party; reads the languages whose "Optical character recognition" feature is installed) or "none". Docker, later,
+party; reads the languages whose OCR component is installed: `install_commands` gives the PowerShell lines, the
+same in every Windows display language) or "none". Docker, later,
 needs an engine that runs there (a local model server, OpenRouter): one more class with `name`, `version` and
 `read`. A picture is read by each engine once (by sha256: a picture saved twice is read once); the engine's name and
 version are kept, so a better one can read them again.
@@ -27,7 +28,32 @@ class Engine(Protocol):
 
 
 class Unavailable(Exception):
-    """The engine cannot read at all here (its DLL, or no OCR language installed)."""
+    """The engine cannot read at all here (its DLL, or no OCR language installed). `problem` is the short reason;
+    `where` and `commands` say how to fix it; str() gives all of it, for the log."""
+
+    def __init__(self, problem: str, where: str = "", commands: tuple[str, ...] = ()):
+        self.problem, self.where, self.commands = problem, where, tuple(commands)
+        fix = f". To fix it, run in {where}:\n  " + "\n  ".join(commands) if commands else ""
+        super().__init__(problem + fix)
+
+
+ADMIN_POWERSHELL = "PowerShell as administrator (right-click Start, then Terminal (Admin))"
+PROJECT_CMD = "a Command Prompt in the project folder"
+# Windows names its OCR components by a full language tag; a bare language gets its usual region
+REGIONS = {"en": "en-US", "uk": "uk-UA", "ja": "ja-JP", "zh": "zh-CN", "ko": "ko-KR", "cs": "cs-CZ", "da": "da-DK",
+           "el": "el-GR", "sv": "sv-SE", "nb": "nb-NO", "sr": "sr-Latn-RS", "pt": "pt-PT", "ar": "ar-SA"}
+
+
+def full_tag(language: str) -> str:
+    if "-" in language:
+        return language
+    return REGIONS.get(language.lower(), f"{language.lower()}-{language.upper()}")
+
+
+def install_commands(languages) -> tuple[str, ...]:
+    """PowerShell lines installing Windows' OCR for these languages (run as administrator). The names don't depend
+    on the display language, unlike the Settings app's menus."""
+    return tuple(f'Add-WindowsCapability -Online -Name "Language.OCR~~~{full_tag(l)}~0.0.1.0"' for l in languages)
 
 
 WO_OK, WO_NO_LANGUAGE, WO_BUFFER_TOO_SMALL = 0, -1, -4
@@ -41,7 +67,8 @@ class WindowsEngine:
 
     def __init__(self, languages: tuple[str, ...] = ()):
         if not self.DLL_PATH.exists():
-            raise Unavailable(f"{self.DLL_PATH} missing: run scripts\\build-win-ocr.cmd")
+            raise Unavailable(f"the OCR helper {self.DLL_PATH.name} is not built", PROJECT_CMD,
+                              ("scripts\\build-win-ocr.cmd",))
         self.dll = ctypes.CDLL(str(self.DLL_PATH))
         self.dll.wo_languages.restype = self.dll.wo_read.restype = self.dll.wo_last_hresult.restype = ctypes.c_int32
         self.dll.wo_languages.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_int32)]
@@ -49,12 +76,12 @@ class WindowsEngine:
                                      ctypes.POINTER(ctypes.c_int32)]
         installed = self.installed()
         if not installed:
-            raise Unavailable("Windows has no OCR language installed: add the \"Optical character recognition\" "
-                              "feature of Russian and English (Settings → Time & language → Language → the language "
-                              "→ Language options)")
+            raise Unavailable("Windows has no OCR language installed", ADMIN_POWERSHELL,
+                              install_commands(languages or ("ru", "en-US")))
         wanted = [l for l in languages if l.lower() in {i.lower() for i in installed}
                   or l.split("-")[0].lower() in {i.split("-")[0].lower() for i in installed}]
         self.languages = tuple(wanted) or tuple(installed)
+        self.missing = tuple(l for l in languages if l not in wanted)
 
     def _call(self, fn, *args) -> str:
         size = ctypes.c_int32(4096)

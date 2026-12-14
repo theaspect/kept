@@ -78,7 +78,8 @@ SETTINGS: dict[str, dict[str, Any]] = {
     # ocr
     "ocr.engine": dict(
         label="Engine", kind="choice", choices={"windows": "Windows' own OCR", "none": "Off"},
-        help="Windows reads only the languages whose \"Optical character recognition\" feature is installed.",
+        help="Windows reads only the languages whose OCR component is installed; \"This PC\" below gives the "
+             "commands that install a missing one.",
         applies="sync"),
     "ocr.languages": dict(
         label="Languages", kind="list", placeholder="ru, en-US",
@@ -306,16 +307,21 @@ def state(db: sqlite3.Connection, name: str) -> dict[str, Any]:
 
 # ---- the machine: what the settings depend on ----
 
-def health() -> list[dict[str, str]]:
-    """What is installed and found, for the page's health panel: (what, state ok|warn|off, detail)."""
+def _built(what: str, path, script: str) -> dict[str, Any]:
+    from .ocr import PROJECT_CMD
+    if path.exists():
+        return {"what": what, "state": "ok", "detail": "built"}
+    return {"what": what, "state": "warn", "detail": "not built yet", "where": PROJECT_CMD, "commands": [script]}
+
+
+def health() -> list[dict[str, Any]]:
+    """What is installed and found, for the page's health panel: what, state (ok|warn|off), detail, and for a
+    problem with a known fix, `where` to run its `commands`."""
     from . import ocr, speech
     found = []
     bin_dir = config.BIN_DIR
-    vulkan, cpu = bin_dir / "whisper-cli-vulkan.exe", bin_dir / "whisper-cli.exe"
-    found.append({"what": "Whisper on the GPU", "state": "ok" if vulkan.exists() else "warn",
-                  "detail": "built" if vulkan.exists() else "not built: scripts\\build-whisper.cmd vulkan"})
-    found.append({"what": "Whisper on the CPU", "state": "ok" if cpu.exists() else "warn",
-                  "detail": "built" if cpu.exists() else "not built: scripts\\build-whisper.cmd"})
+    found.append(_built("Whisper on the GPU", bin_dir / "whisper-cli-vulkan.exe", "scripts\\build-whisper.cmd vulkan"))
+    found.append(_built("Whisper on the CPU", bin_dir / "whisper-cli.exe", "scripts\\build-whisper.cmd"))
     current = settings_file.load()
     model = config.ROOT / current.transcripts.whisper_model
     found.append({"what": "Whisper model", "state": "ok" if model.exists() else "warn",
@@ -328,15 +334,17 @@ def health() -> list[dict[str, str]]:
     found.append({"what": "GPU", "state": "ok" if devices else "warn",
                   "detail": (devices[chosen]["name"] + " (used)") if 0 <= chosen < len(devices) else
                   ("none found by vulkaninfo" if not devices else "automatic: no dedicated card found")})
-    helper = bin_dir / "win_audio.dll"
-    found.append({"what": "Sound from videos", "state": "ok" if helper.exists() else "warn",
-                  "detail": "Media Foundation helper built" if helper.exists() else
-                  "not built: scripts\\build-win-audio.cmd"})
+    found.append(_built("Sound from videos", bin_dir / "win_audio.dll", "scripts\\build-win-audio.cmd"))
     try:
-        languages = ocr.WindowsEngine(current.ocr.languages).languages
-        found.append({"what": "Windows OCR", "state": "ok", "detail": "reads " + ", ".join(languages)})
+        engine = ocr.WindowsEngine(current.ocr.languages)
+        item = {"what": "Windows OCR", "state": "ok", "detail": "reads " + ", ".join(engine.languages)}
+        if engine.missing:
+            item.update(state="warn", detail=item["detail"] + "; not installed: " + ", ".join(engine.missing),
+                        where=ocr.ADMIN_POWERSHELL, commands=list(ocr.install_commands(engine.missing)))
+        found.append(item)
     except ocr.Unavailable as e:
-        found.append({"what": "Windows OCR", "state": "warn", "detail": str(e)})
+        found.append({"what": "Windows OCR", "state": "warn", "detail": e.problem, "where": e.where,
+                      "commands": list(e.commands)})
     except OSError as e:
         found.append({"what": "Windows OCR", "state": "warn", "detail": f"cannot load the helper: {e}"})
     file = settings_file.SETTINGS_FILE
@@ -580,9 +588,12 @@ body:has(.settings-page) main { max-width:1140px; padding-right:16px; }
 .order-text b { color:var(--text); font-size:13.5px; }
 .list-editor { width:100%; display:flex; flex-direction:column; gap:8px; }
 .list-editor .rows { display:flex; flex-direction:column; gap:8px; }
-.row-item { display:flex; gap:8px; } .row-item .lang { width:56px; text-align:center; } .row-item .label { flex:1; }
-.rule { display:flex; flex-direction:column; gap:6px; padding:10px; border:1px solid var(--line); border-radius:12px; }
-.rule-top { display:flex; gap:8px; align-items:center; } .rule-top .rule-name { flex:1; font-weight:600; }
+.row-item { display:flex; gap:8px; } .row-item .lang { width:56px; text-align:center; } .row-item .label { flex:1; min-width:0; }
+.rule { display:flex; flex-direction:column; gap:6px; padding:10px; border:1px solid var(--line); border-radius:12px; min-width:0; }
+/* an input keeps its built-in width (about 20 letters) unless min-width:0: it pushed the checkbox and ✕ out */
+.rule-top { display:flex; gap:8px; align-items:center; min-width:0; } .rule-top .rule-name { flex:1; min-width:0; font-weight:600; }
+.rule-top .check, .rule-top .remove, .row-item .remove { flex:none; }
+.rule .rule-match, .rule .rule-mirror { width:100%; box-sizing:border-box; min-width:0; }
 .check { font-size:12.5px; color:var(--muted); display:flex; gap:5px; align-items:center; white-space:nowrap; }
 .remove { border:0; background:none; color:var(--muted); cursor:pointer; font-size:14px; padding:4px 6px; border-radius:6px; }
 .remove:hover { color:var(--danger); background:var(--bg); }
@@ -597,6 +608,12 @@ body:has(.settings-page) main { max-width:1140px; padding-right:16px; }
 .health-item.ok .dot { background:var(--ok); } .health-item.warn .dot { background:#e0a400; } .health-item.off .dot { background:var(--line); }
 .health-text { flex:1; min-width:0; } .health-item .what { display:block; font-size:13.5px; }
 .health-item .detail { display:block; font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
+.health-item .fix { margin-top:8px; font-size:12.5px; color:var(--muted); }
+.health-item .fix pre { margin:4px 0 0; padding:8px 10px; border-radius:8px; background:var(--card); border:1px solid var(--line);
+  color:var(--text); font-size:12px; white-space:pre-wrap; overflow-wrap:anywhere; user-select:all; }
+.health-item .fix button { margin-top:6px; font:inherit; font-size:12px; padding:3px 10px; border-radius:8px;
+  border:1px solid var(--line); background:var(--card); color:var(--text); cursor:pointer; }
+.health-item:has(.fix) { grid-column:1 / -1; }
 .more { border-top:1px solid var(--line); } .more > summary { cursor:pointer; padding:12px 0; color:var(--muted); font-size:13px; }
 .toast { position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%);
          background:var(--text); color:var(--bg); padding:9px 16px; border-radius:10px; font-size:13.5px;
@@ -721,6 +738,22 @@ SCRIPT = r"""
                       '<span class="detail"></span></div>';
       box.querySelector('.what').textContent = item.what;
       box.querySelector('.detail').textContent = item.detail;
+      if (item.commands && item.commands.length) {
+        // the fix: which program, then the lines to paste into it
+        const fix = document.createElement('div');
+        fix.className = 'fix';
+        fix.append('To fix it, run in ' + item.where + ':');
+        const pre = document.createElement('pre');
+        pre.textContent = item.commands.join('\n');
+        const copy = document.createElement('button');
+        copy.type = 'button';
+        copy.textContent = 'Copy';
+        copy.addEventListener('click', () => navigator.clipboard.writeText(pre.textContent).then(
+          () => { copy.textContent = 'Copied'; setTimeout(() => copy.textContent = 'Copy', 1500); },
+          () => { copy.textContent = 'Select the text and copy it'; }));
+        fix.append(pre, copy);
+        box.querySelector('.health-text').append(fix);
+      }
       return box;
     }));
   });

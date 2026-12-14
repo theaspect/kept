@@ -96,6 +96,23 @@ class SettingsPageTest(unittest.TestCase):
         self.assertIn("Made-up GPU · dedicated", body)
         self.assertIn('<details class="card advanced" id="throttle">', body)            # folded by default
 
+    def test_this_pc_gives_the_commands_that_fix_a_problem(self):
+        from tg_sync import ocr
+        missing = ocr.Unavailable("Windows has no OCR language installed", ocr.ADMIN_POWERSHELL,
+                                  ocr.install_commands(("ru", "en-US")))
+        with mock.patch.object(config, "BIN_DIR", Path(self.tmp.name) / "bin"), \
+                mock.patch("tg_sync.speech.gpu_devices", return_value=[]), \
+                mock.patch("tg_sync.ocr.WindowsEngine", side_effect=missing):
+            items = {item["what"]: item for item in settings_page.health()}
+        self.assertEqual(items["Whisper on the GPU"]["commands"], ["scripts\\build-whisper.cmd vulkan"])
+        self.assertEqual(items["Whisper on the GPU"]["where"], ocr.PROJECT_CMD)
+        self.assertEqual(items["Windows OCR"]["detail"], "Windows has no OCR language installed")
+        self.assertEqual(items["Windows OCR"]["where"], ocr.ADMIN_POWERSHELL)
+        self.assertEqual(items["Windows OCR"]["commands"],
+                         ['Add-WindowsCapability -Online -Name "Language.OCR~~~ru-RU~0.0.1.0"',
+                          'Add-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0"'])
+        self.assertNotIn("commands", items["settings.toml"])                            # nothing to fix there
+
 
 if __name__ == "__main__":
     unittest.main()

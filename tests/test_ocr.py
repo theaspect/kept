@@ -85,9 +85,25 @@ class OcrTest(unittest.TestCase):
         try:  # this PC: the DLL is built, but Windows may have no OCR language installed
             engine = ocr.WindowsEngine(("ru",))
         except ocr.Unavailable as e:
-            self.assertTrue("missing" in str(e) or "no OCR language" in str(e))
+            self.assertTrue("not built" in e.problem or "no OCR language" in e.problem)
+            self.assertTrue(e.commands)
         else:
             self.assertTrue(engine.languages)
+
+    def test_install_commands(self):
+        # the component names are the same in every Windows display language
+        self.assertEqual(ocr.install_commands(("ru", "en-US", "en", "de")), (
+            'Add-WindowsCapability -Online -Name "Language.OCR~~~ru-RU~0.0.1.0"',
+            'Add-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0"',
+            'Add-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0"',
+            'Add-WindowsCapability -Online -Name "Language.OCR~~~de-DE~0.0.1.0"'))
+
+    def test_unavailable_carries_its_fix(self):
+        e = ocr.Unavailable("Windows has no OCR language installed", ocr.ADMIN_POWERSHELL, ocr.install_commands(("ru",)))
+        self.assertEqual(e.problem, "Windows has no OCR language installed")
+        self.assertIn("PowerShell as administrator", str(e))  # the log line says where and what to run
+        self.assertIn("Language.OCR~~~ru-RU~0.0.1.0", str(e))
+        self.assertEqual(str(ocr.Unavailable("plain")), "plain")
 
 
 if __name__ == "__main__":
