@@ -652,13 +652,19 @@ a.zoom { cursor:zoom-in; }
 #tags { position:fixed; left:0; top:64px; bottom:10px; width:210px; overflow-y:auto; padding:8px 10px;
         font-size:13px; z-index:4; scrollbar-width:thin; scrollbar-color:var(--line) transparent; }
 #tags::-webkit-scrollbar { width:6px; } #tags::-webkit-scrollbar-thumb { background:var(--line); border-radius:3px; }
-.tags-toggle { display:block; margin:0 0 6px auto; border:0; background:none; color:var(--muted); cursor:pointer;
+.tags-top { display:flex; gap:6px; align-items:center; margin:0 0 8px; }
+.tags-filter { flex:1; min-width:0; font:inherit; font-size:12px; padding:3px 7px; border:1px solid var(--line);
+               border-radius:6px; background:var(--card); color:var(--text); }
+.tags-filter:focus { outline:2px solid var(--accent); outline-offset:-1px; }
+html.tags-narrow #tags .tags-filter { display:none; }
+#tags [hidden] { display:none !important; }  /* a.tag is display:flex, which beats the hidden attribute */
+.tags-toggle { display:block; margin:0 0 0 auto; border:0; background:none; color:var(--muted); cursor:pointer;
                font-size:14px; padding:2px 6px; border-radius:6px; } .tags-toggle:hover { background:var(--line); }
 html.tags-narrow #tags { width:36px; padding:8px 4px; }
 html.tags-narrow #tags .tag-text, html.tags-narrow #tags .tag-count, html.tags-narrow #tags .tag-clear-text { display:none; }
 html.tags-narrow #tags .tag-title { font-size:0; border-top:1px solid var(--line); margin:4px 2px; }
 html.tags-narrow #tags a.tag { justify-content:center; padding:4px 0; }
-html.tags-narrow #tags .tags-toggle { margin:0 auto 6px; }
+html.tags-narrow #tags .tags-toggle { margin:0 auto; }
 html.tags-narrow .tag-clear { text-align:center; margin:0 0 8px; }
 .tag-section { margin-bottom:12px; } .tag-title { font-size:11px; text-transform:uppercase; letter-spacing:.04em;
   color:var(--muted); margin:4px 4px 2px; }
@@ -854,6 +860,26 @@ document.addEventListener('play', e => {
 document.addEventListener('pause', e => {
   if (e.target instanceof HTMLVideoElement) offscreen.unobserve(e.target);
 }, true);
+
+// The tag sidebar's filter: tags whose name holds the typed text, sections with none hidden; Enter opens the first
+// match, Esc clears.
+document.addEventListener('input', e => {
+  if (!e.target.matches('.tags-filter')) return;
+  const wanted = e.target.value.trim().toLowerCase();
+  const nav = e.target.closest('#tags');
+  nav.querySelectorAll('a.tag').forEach(t => { t.hidden = Boolean(wanted) && !t.dataset.name.includes(wanted); });
+  nav.querySelectorAll('.tag-section').forEach(s => { s.hidden = !s.querySelector('a.tag:not([hidden])'); });
+});
+document.addEventListener('keydown', e => {
+  if (!e.target.matches || !e.target.matches('.tags-filter')) return;
+  if (e.key === 'Escape') {
+    e.target.value = '';
+    e.target.dispatchEvent(new Event('input', {bubbles: true}));
+  } else if (e.key === 'Enter') {
+    const first = e.target.closest('#tags').querySelector('a.tag:not([hidden])');
+    if (first) location.href = first.href;
+  }
+});
 
 // The tag sidebar: only its icons, or the names too (remembered in this browser).
 document.addEventListener('click', e => {
@@ -2739,7 +2765,8 @@ def tag_sidebar(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any
         href = _link(path, {**keep, "tags": ",".join(chosen) or None})
         tip = f'{_tag_text(a, tag)} · {tag["count"]:,} · {"remove" if on else "add"} this filter'
         sections.setdefault(tag["section"], []).append(
-            f'<a class="tag{" on" if on else ""}" href="{esc(href)}" title="{esc(tip)}">'
+            f'<a class="tag{" on" if on else ""}" href="{esc(href)}" title="{esc(tip)}" '
+            f'data-name="{esc(_tag_text(a, tag).lower())}">'
             f'<span class="tag-name">{_tag_label(a, tag)}</span><span class="tag-count">{tag["count"]:,}</span></a>')
     body = "".join(f'<div class="tag-section"><div class="tag-title">{esc(name)}</div>{"".join(items)}</div>'
                    for name, items in sections.items())
@@ -2750,7 +2777,9 @@ def tag_sidebar(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any
              "document.documentElement.classList.add('tags-narrow')}catch(e){}</script>")
     toggle = ('<button type="button" class="tags-toggle" title="show only the icons, or the names too">'
               '«</button>')
-    return f'{early}<nav id="tags" aria-label="Filters">{toggle}{clear}{body}</nav>'
+    finder = ('<input type="search" class="tags-filter" placeholder="Filter tags" aria-label="filter the tags by name" '
+              'title="type part of a name; Enter opens the first match, Esc clears">')
+    return f'{early}<nav id="tags" aria-label="Filters"><div class="tags-top">{finder}{toggle}</div>{clear}{body}</nav>'
 
 
 def active_filter(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any]) -> str:

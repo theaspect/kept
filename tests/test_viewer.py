@@ -394,6 +394,11 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("part 1112 of a made-up thread", notes)      # the other post, by its text
         self.assertIn("this post", notes)                           # the linked one is only marked
 
+    def test_tag_sidebar_has_a_filter_and_names_to_match(self):
+        body = self.get("/chat/7")[2].decode()
+        self.assertIn('class="tags-filter"', body)
+        self.assertRegex(body, r'class="tag[^"]*" href="[^"]*" title="[^"]*" data-name="[^"]+"')
+
     def test_live_refresh_asks_for_the_rail_only(self):
         body = self.get("/chat/7?part=rail")[2].decode()
         self.assertIn('id="rail"', body)

@@ -211,7 +211,8 @@ scrollbar on chat pages.
 Wide windows show a sidebar of tags with counts for the chat: **Content** (video, photo, voice message), **Links** (has link, link
 preview, Instant View, Twitter/X, YouTube, broken link), **State** (edited, deleted, download failed or pending, file gone),
 **Source** (written directly, and every chat or person messages were forwarded from) and **Hashtags**. *«*
-at its top collapses it to icons (names and counts in their tooltips); *»* opens it again; the browser remembers.
+at its top collapses it to icons (names and counts in their tooltips); *»* opens it again; the browser remembers. The
+filter box beside it narrows the tags to those whose name holds the typed text (Enter opens the first, Esc clears).
 
 - Click a tag to show only its messages (the rail and scrolling follow); click it again, or *clear*, to show all.
   One tag at a time.
