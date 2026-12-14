@@ -27,6 +27,8 @@ class LoggingSettings:
     viewer_console_level: str = "DEBUG"  # the viewer's terminal: your actions, problems; "TRACE": every request
     payloads: bool = False         # also log full TDLib requests/answers/updates (secrets masked, content included)
     tdlib_verbosity: int = 2       # logs/tdlib.log: 1 errors, 2 warnings, 3 info, 4+ debug (very large)
+    max_file_mb: int = 20          # logs/tg-sync.log starts a new file at this size; 0: never (one growing file)
+    keep_files: int = 5            # older files kept: tg-sync.log.1 … .N
 
 
 @dataclass(frozen=True)
@@ -101,6 +103,8 @@ def load() -> Settings:
             viewer_console_level=str(logs.get("viewer_console_level", log_defaults.viewer_console_level)),
             payloads=bool(logs.get("payloads", log_defaults.payloads)),
             tdlib_verbosity=int(logs.get("tdlib_verbosity", log_defaults.tdlib_verbosity)),
+            max_file_mb=max(0, int(logs.get("max_file_mb", log_defaults.max_file_mb))),
+            keep_files=max(0, int(logs.get("keep_files", log_defaults.keep_files))),
         ),
         links=LinkSettings(mirrors=tuple(
             MirrorRule(str(r["name"]), str(r["match"]), str(r["mirror"]), bool(r.get("refresh_original", False)))

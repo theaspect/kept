@@ -7,6 +7,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from tg_sync.log import redact  # noqa: E402
+import logging  # noqa: E402
+import tempfile  # noqa: E402
+from tg_sync import log  # noqa: E402
 
 
 class RedactTest(unittest.TestCase):
@@ -120,7 +123,7 @@ class SetupTest(unittest.TestCase):
                 log.setup("DEBUG", "CRITICAL")
                 log.logger.info("hello")
                 kinds = {type(h).__name__ for h in log.logger.handlers}
-                self.assertIn("RotatingFileHandler", kinds)
+                self.assertIn("_SharedRotatingFileHandler", kinds)
                 for h in log.logger.handlers:
                     h.flush()
                 self.assertIn("hello", log.LOG_FILE.read_text(encoding="utf-8"))
@@ -129,6 +132,24 @@ class SetupTest(unittest.TestCase):
                     h.close()
                 log.LOG_DIR, log.LOG_FILE = saved[0], saved[1]
                 log.logger.handlers = saved[2]
+
+
+
+class SharedRotationTest(unittest.TestCase):
+    def test_rotation_refused_by_another_process_keeps_writing(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            handler = log._SharedRotatingFileHandler(Path(tmp) / "t.log", maxBytes=10, backupCount=2, encoding="utf-8")
+            handler.setFormatter(logging.Formatter("%(message)s"))
+            refused = PermissionError(32, "the file is used by another process")
+            with mock.patch.object(handler, "rotate", side_effect=refused), \
+                    mock.patch.object(handler, "handleError") as error:
+                for n in range(3):
+                    handler.emit(logging.LogRecord("t", logging.INFO, __file__, 1, f"line {n} long enough", None, None))
+            handler.close()
+            error.assert_not_called()
+            self.assertEqual((Path(tmp) / "t.log").read_text(encoding="utf-8").count("long enough"), 3)
+            self.assertGreater(handler.retry_at, 0)
 
 
 if __name__ == "__main__":

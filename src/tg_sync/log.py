@@ -6,6 +6,7 @@ Message content is logged only with `payloads = true` in settings.toml ([logging
 
 import logging
 import logging.handlers
+import time
 from typing import Any
 
 from . import config
@@ -25,20 +26,43 @@ TRACE = 5
 logging.addLevelName(TRACE, "TRACE")
 
 
+class _SharedRotatingFileHandler(logging.handlers.RotatingFileHandler):
+    """A sync and the viewer write the same file. Windows refuses to rename a file another process has open
+    (WinError 32), so then the rotation is skipped, the file keeps growing, and it is tried again a minute later:
+    not a logging error on every record (2026-12-14)."""
+    RETRY_SECONDS = 60.0
+    retry_at = 0.0
+
+    def shouldRollover(self, record: logging.LogRecord) -> bool:
+        if time.monotonic() < self.retry_at:
+            return False
+        return bool(super().shouldRollover(record))
+
+    def doRollover(self) -> None:
+        try:
+            super().doRollover()
+        except PermissionError:
+            self.retry_at = time.monotonic() + self.RETRY_SECONDS
+            if self.stream is None:
+                self.stream = self._open()
+
+
 def _level(name: str) -> int:
     if name.upper() == "TRACE":
         return TRACE
     return getattr(logging, name.upper(), logging.INFO)
 
 
-def setup(level: str = "DEBUG", console_level: str = "INFO") -> None:
-    """File log with everything at `level`; terminal (stderr) with progress and events at `console_level`."""
+def setup(level: str = "DEBUG", console_level: str = "INFO", max_file_mb: int = 20, keep_files: int = 5) -> None:
+    """File log with everything at `level`, a new file every `max_file_mb` (0: never) keeping `keep_files` older
+    ones; terminal (stderr) with progress and events at `console_level`."""
     # The package keeps a NullHandler (see __init__) so tests stay quiet; only a real handler means "already set up".
     # Checking `logger.handlers` alone made every command silent, with no log file (2026-12-14).
     if any(not isinstance(h, logging.NullHandler) for h in logger.handlers):
         return
     LOG_DIR.mkdir(parents=True, exist_ok=True)
-    file_handler = logging.handlers.RotatingFileHandler(LOG_FILE, maxBytes=20 << 20, backupCount=5, encoding="utf-8")
+    file_handler = _SharedRotatingFileHandler(LOG_FILE, maxBytes=max_file_mb << 20, backupCount=keep_files,
+                                              encoding="utf-8")
     file_handler.setFormatter(logging.Formatter("%(asctime)s.%(msecs)03d %(levelname)-7s %(name)s: %(message)s",
                                                 "%Y-%m-%d %H:%M:%S"))
     file_handler.setLevel(_level(level))

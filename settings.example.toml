@@ -94,3 +94,7 @@ viewer_console_level = "DEBUG"
 payloads = false
 # logs/tdlib.log, TDLib's own log: 1 errors, 2 warnings, 3 info, 4+ debug (very large).
 tdlib_verbosity = 2
+# logs/tg-sync.log starts a new file at this size (MB; 0: never), keeping this many older ones (tg-sync.log.1 …).
+# A sync and the viewer share the file: when one holds it open, the switch waits a minute and tries again.
+max_file_mb = 20
+keep_files = 5

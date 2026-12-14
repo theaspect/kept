@@ -247,7 +247,7 @@ def main(argv: list[str]) -> int:
     log_settings = settings.load().logging
     command = argv[1] if len(argv) > 1 else ""
     console = log_settings.viewer_console_level if command == "view" else log_settings.console_level
-    logfile.setup(log_settings.level, console)
+    logfile.setup(log_settings.level, console, log_settings.max_file_mb, log_settings.keep_files)
     tdjson.LOG_PAYLOADS = log_settings.payloads
     logfile.logger.info("%s [%s]", " ".join(argv[1:]) or "(no command)", config.environment_name())
     try:
