@@ -467,9 +467,9 @@ deleted post with only a picture kept by Telegram's preview shows that preview, 
 
 ## Subtitles of X videos (Q42, 2026-12-14; sources "x" and "whisper" done: D046; "fxembed" when FxEmbed#2858 is live)
 
-Whisper on the CPU runs at about 1.25x real time (27 hours of archived video: about 22 hours). A CUDA build would
-be several times faster on the RTX 3050 Ti but needs NVIDIA's CUDA toolkit: a new install, a trust analysis
-and the user's yes first. Also later: one model load for many videos (whisper-cli reloads it per file, 10-15 s).
+Done since (D046): batches (one model load per 16 files) and the Vulkan build on the RTX 3050 Ti, 13.3x real time
+(about 2 hours for the archive). Left: a CUDA build might be faster still but needs NVIDIA's CUDA toolkit (a new
+install, a trust analysis and the user's yes); Opus voice messages are untested (the archive has none).
 
 The user: "do X videos have subtitles available?", "on the site it definitely does" (a screenshot with CC on). X
 keeps captions per video (an SRT the author uploaded, or automatic ones); download tools take them, *unverified*,

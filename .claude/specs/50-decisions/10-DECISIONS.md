@@ -23,7 +23,11 @@ model once per run instead of per video (10-15 s each). Voice messages: `voice_s
 hearing those Telegram refused (no Premium), an Opus file Windows cannot decode left for later. Backend `whisper_backend`
 ("vulkan", the GPU through its driver, Q44; "cpu"), a missing Vulkan build falling back to the CPU one; `whisper_gpu_device`
 picks the Vulkan device (the user: "the model reloads for every video: why? fix it"; "fall back to Whisper if no Premium,
-configurable"). "fxembed" replaces "x" once FxEmbed#2858 is
+configurable"). Measured with the Vulkan build on the RTX 3050 Ti (2026-12-14, the real archive): 15 s of video in 6.2 s (CPU 28.7 s),
+81 s in 18.6 s (CPU 64.4 s), a batch of 16 videos (432 s) in 32.6 s: 13.3x real time, about 2 hours for the
+archive's 27 hours instead of about 22. ggml's default Vulkan device is 0, the integrated Intel UHD on this laptop:
+`whisper_gpu_device = -1` now means the first discrete GPU by `vulkaninfo --summary` (the drivers' own tool).
+"fxembed" replaces "x" once FxEmbed#2858 is
 live.
 *Why:* Q42 "implement for now direct getting of the transcript; if not available run Whisper; later take the third
 option to get the transcript from FxEmbed when merged"; "it should be configurable". Rejected: asking every x.com

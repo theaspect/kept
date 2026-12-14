@@ -30,7 +30,9 @@ Your Telegram session is locked under **Windows Hello**: each run asks for your 
 - **What is said in videos** (`[transcripts] sources`, tried in order): `"x"` reads X's own captions of a
   linked post's video from X's video server, once per post and only for posts with a video (X learns which
   videos are archived); `"whisper"` hears every other stored video on this PC (whisper.cpp's command-line
-  tool and a 574 MB model, CPU only: about 1.25x real time). Shown under the message (💬, 🗣), searchable.
+  tool and a 574 MB model; on the GPU through Vulkan, about 13x real time in batches, else on the CPU at about
+  1.25x). Voice messages Telegram will not transcribe (no Premium) go to Whisper too. Shown under the message
+  (💬, 🗣), searchable.
 - **Text in pictures:** each stored picture is read once by the engine in `[ocr]` (Windows' own OCR to start:
   offline; add the "Optical character recognition" feature of Russian and English in Windows Settings →
   Time & language → Language). The text is searchable and shows under the picture, folded (📝).
@@ -76,6 +78,7 @@ scripts\build-hello-key.cmd    # -> build\bin\hello_key.dll (Windows Hello, C++/
 scripts\build-win-ocr.cmd      # -> build\bin\win_ocr.dll (Windows' own OCR, C++/WinRT; optional)
 scripts\build-win-audio.cmd    # -> build\bin\win_audio.dll (a video's sound as WAV, Media Foundation; optional)
 scripts\build-whisper.cmd      # -> build\bin\whisper-cli.exe (third_party\whisper.cpp v1.9.6; optional)
+scripts\build-whisper.cmd vulkan  # -> build\bin\whisper-cli-vulkan.exe (the GPU; Vulkan pieces from vcpkg)
 ```
 
 Check Windows Hello works with the build: `cd src` then `python -m tg_sync.hello_key selftest` (two

@@ -8,7 +8,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from tg_sync import archive, config, coverage, sync  # noqa: E402
-from tg_sync.settings import LinkSettings, MediaSettings, Settings, ThrottleSettings, TranscriptSettings  # noqa: E402
+from tg_sync.settings import (LinkSettings, MediaSettings, OcrSettings, Settings, ThrottleSettings,  # noqa: E402
+                              TranscriptSettings)
 from tg_sync.tdjson import TdError  # noqa: E402
 from tg_sync.throttle import Throttle  # noqa: E402
 from unittest import mock as _mock  # noqa: E402
@@ -147,7 +148,8 @@ class SyncTest(unittest.TestCase):
         self.settings = Settings(media=MediaSettings(inline_max_bytes=1000),
                                  throttle=ThrottleSettings(pause_between_batches_seconds=0),
                                  links=LinkSettings(x_threads=False),
-                                 transcripts=TranscriptSettings(sources=()))
+                                 transcripts=TranscriptSettings(sources=(), voice_sources=()),
+                                 ocr=OcrSettings(engine="none"))
         self.throttle = Throttle(self.settings.throttle, clock=lambda: 0.0, sleep=lambda s: None)
         self.td = FakeTelegram([
             message(1, 0), message(2, 3), message(3, 10, "cat", photo_file=7), message(4, 12),
@@ -431,7 +433,8 @@ class SyncTest(unittest.TestCase):
         self.settings = Settings(media=MediaSettings(inline_max_bytes=1000),
                                  throttle=ThrottleSettings(pause_between_batches_seconds=0, **rules),
                                  links=LinkSettings(x_threads=False),
-                                 transcripts=TranscriptSettings(sources=()))
+                                 transcripts=TranscriptSettings(sources=(), voice_sources=()),
+                                 ocr=OcrSettings(engine="none"))
         self.throttle = Throttle(self.settings.throttle, clock=lambda: clock["now"],
                                  sleep=lambda s: clock.__setitem__("now", clock["now"] + s))
         return clock

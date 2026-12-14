@@ -106,6 +106,16 @@ class SpeechTest(unittest.TestCase):
         self.assertEqual(speech.read_pending(self.db, voices, 7, voice=True), 1)   # no Premium: Whisper hears it
         self.assertEqual(voices.heard, [f"{'v' * 64}.ogg"])
 
+    def test_the_discrete_gpu_is_picked_not_the_integrated_one(self):
+        from unittest import mock
+        listing = ("GPU0:\n\tdeviceType = PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU\n\tdeviceName = Made-up iGPU\n"
+                   "GPU1:\n\tdeviceType = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU\n\tdeviceName = Made-up dGPU\n")
+        done = mock.Mock(stdout=listing.encode())
+        with mock.patch.object(speech.subprocess, "run", return_value=done):
+            self.assertEqual(speech.discrete_gpu(), 1)
+        with mock.patch.object(speech.subprocess, "run", side_effect=OSError("no vulkaninfo")):
+            self.assertEqual(speech.discrete_gpu(), -1)
+
     def test_whisper_is_a_source_to_choose(self):
         from tg_sync.settings import Settings, TranscriptSettings
         self.assertIsNone(speech.engine_from(Settings(transcripts=TranscriptSettings(sources=("x",)))))

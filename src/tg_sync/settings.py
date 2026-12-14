@@ -94,7 +94,7 @@ class TranscriptSettings:
     voice_sources: tuple[str, ...] = ("telegram", "whisper")
     whisper_backend: str = "vulkan"  # "vulkan" (the GPU) or "cpu"; a missing Vulkan build falls back to the CPU one
     whisper_cli: str = ""            # an explicit whisper-cli path (from the project folder); "" picks by backend
-    whisper_gpu_device: int = -1     # Vulkan device index (vulkaninfo's order); -1: ggml's choice
+    whisper_gpu_device: int = -1     # Vulkan device index (vulkaninfo's order); -1: the first discrete GPU
     whisper_batch: int = 16          # files per whisper-cli run: the model loads once per run
     whisper_model: str = "third_party/models/ggml-large-v3-turbo-q5_0.bin"
     whisper_threads: int = 0      # 0: the CPU's cores minus two; split between the workers

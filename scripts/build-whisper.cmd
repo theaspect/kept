@@ -36,7 +36,7 @@ echo === vcpkg: vulkan-headers, vulkan-loader, shaderc
 "%VCPKG%" install vulkan-headers:x64-windows vulkan-loader:x64-windows shaderc:x64-windows --classic --disable-metrics || exit /b 1
 set "VK=%ROOT%\third_party\vcpkg\installed\x64-windows"
 echo === whisper-cli with Vulkan
-cmake -S third_party\whisper.cpp -B build\whisper-vulkan %COMMON% -DGGML_VULKAN=ON ^
+cmake -S third_party\whisper.cpp -B build\whisper-vulkan %COMMON% -DGGML_VULKAN=ON -DCMAKE_PREFIX_PATH="%VK%" ^
   -DVulkan_INCLUDE_DIR="%VK%\include" -DVulkan_LIBRARY="%VK%\lib\vulkan-1.lib" ^
   -DVulkan_GLSLC_EXECUTABLE="%VK%\tools\shaderc\glslc.exe" || exit /b 1
 cmake --build build\whisper-vulkan --target whisper-cli || exit /b 1

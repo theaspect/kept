@@ -110,6 +110,18 @@ class WhisperEngine:
         return [r if r is not None else RuntimeError("not heard") for r in results]
 
 
+def discrete_gpu() -> int:
+    """The first discrete GPU in Vulkan's device order (vulkaninfo, part of the graphics drivers), else -1. ggml's own
+    choice is device 0, which on a laptop is the integrated GPU (checked 2026-12-14: Intel UHD before the RTX)."""
+    try:
+        listing = subprocess.run(["vulkaninfo", "--summary"], capture_output=True, timeout=30,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.decode("utf-8", "replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return -1
+    kinds = [line.split("=", 1)[1].strip() for line in listing.splitlines() if line.strip().startswith("deviceType")]
+    return next((i for i, kind in enumerate(kinds) if kind.endswith("DISCRETE_GPU")), -1)
+
+
 def engine_from(settings, for_voice: bool = False) -> WhisperEngine | None:
     """Whisper as configured, or None (not among the sources, or it cannot run here: logged once). A missing Vulkan
     build falls back to the CPU one."""
@@ -121,9 +133,12 @@ def engine_from(settings, for_voice: bool = False) -> WhisperEngine | None:
     if not t.whisper_cli and backend == "vulkan" and not cli.exists():
         log.warning("Whisper: %s missing (scripts\\build-whisper.cmd vulkan): using the CPU build", cli)
         backend, cli = "cpu", config.ROOT / CLI["cpu"]
+    device = t.whisper_gpu_device
+    if backend == "vulkan" and device < 0 and cli.exists():
+        device = discrete_gpu()  # the dedicated card, not the integrated one ggml takes by default
     try:
         return WhisperEngine(cli, config.ROOT / t.whisper_model, t.whisper_threads, t.max_minutes,
-                             t.whisper_workers, t.whisper_priority, t.whisper_batch, t.whisper_gpu_device, backend)
+                             t.whisper_workers, t.whisper_priority, t.whisper_batch, device, backend)
     except (Unavailable, OSError) as e:
         log.warning("Whisper off: %s", e)
         return None
