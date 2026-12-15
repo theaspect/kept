@@ -210,6 +210,12 @@ forks, hundreds of contributors (top: ggerganov 2,143 commits, ngxson 740, Johan
 362), not archived, last push 2026-12-14. MIT.
 - **Pick: tag `b12870`**, commit `c2d2fc6a1066f773b57ff63d4aaec32132240186`, released 2026-11-30 (15 days old). The
   newest is `b13267` (2026-12-14).
+- **Its build fetched an unapproved web UI (found 2026-12-15, fixed):** with `LLAMA_BUILD_UI=OFF`, a second switch,
+  `LLAMA_USE_PREBUILT_UI` (on by default), still made CMake download a prebuilt chat UI (`dist.tar.gz`, 2.7 MB) from
+  Hugging Face (`ggml-org/llama-ui`) and compile it into `llama-server`. Never served (Kept starts it with
+  `--no-webui`), but not approved and not checked. `build-llama.cmd` now passes `-DLLAMA_USE_PREBUILT_UI=OFF`; the
+  fetched files were deleted and llama-server rebuilt with an empty UI (checked: no UI assets in the binary). A new
+  llama.cpp pin: check its CMake for other build-time downloads (`file(DOWNLOAD`, `FetchContent`) before building.
 - **OSV (by commit):** none. **GitHub advisories** of the repository, 13 in all; the four from 2026 are fixed before
   `b12870`: GHSA-3p4r-fq3f-q74v (GGUF `mem_size` overflow, high, fixed in b8146), GHSA-96jg-mvhq-q7q7 (GGUF tensor
   parsing, high, fixed in b7824), GHSA-8947-pfff-2f3c (llama-server out-of-bounds write, low, fixed in c78fb90);

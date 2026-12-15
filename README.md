@@ -60,7 +60,7 @@ pinned and analysed in [.claude/ALLOWLIST.md](.claude/ALLOWLIST.md).
 ## Build
 
 ```
-scripts\build-all.cmd --install   # every native part, then the app (dist\Kept-<version>-win64.zip), installed
+scripts\build.cmd --install   # from a fresh clone: fetches, builds what is not built, the app, installs it
 ```
 
 [BUILD.md](BUILD.md) has the rest: the native C and C++ dependencies and their pinned versions, how to fetch the

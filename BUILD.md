@@ -8,12 +8,22 @@ trust analysis in [.claude/ALLOWLIST.md](.claude/ALLOWLIST.md): fetch nothing th
 ## In short
 
 ```
-scripts\build-all.cmd             # every native part, then the app, tested on the app's own Python
-scripts\build-all.cmd --install   # ... and installed (stop Kept from its tray icon first)
+scripts\build.cmd                  # fetch what is missing, build what is not built, then the app (tested)
+scripts\build.cmd --install        # ... and install it (stop Kept from its tray icon first)
+scripts\build.cmd --list           # each part, and whether it is built and up to date
+scripts\build.cmd --force llama    # build a part again (parts: tdlib, hello-key, win-ocr, win-audio, vec1,
+                                   #   whisper, whisper-vulkan, llama);  --no-app: the parts only
 ```
 
-The first build takes a while (OpenSSL, TDLib, llama.cpp); later ones rebuild only what changed. The app carries no
-models: Kept downloads them itself.
+No manual step, from a fresh clone: `scripts\build.py` fetches every source that is missing, at its pin, and checks
+it before use (git sources by commit, files by SHA-256, `vcpkg.exe` also by Microsoft's signature); anything else
+stops the build. A source already there is checked the same way and never fetched again; a checkout at another commit
+stops the build rather than being touched. A part is **skipped** when its outputs exist and its stamp
+(`build\stamps\<part>.json`) says they were built from the same inputs: the source's commit or files, its build
+script, the patches, our own native sources. Change any of those and that part alone builds again.
+
+The first build takes a while (OpenSSL, TDLib, llama.cpp); later ones skip what is built. The app carries no models:
+Kept downloads them itself.
 
 ## What you need
 
@@ -44,9 +54,9 @@ models: Kept downloads them itself.
 Our own native code is in `native\`: `hello_key` (Windows Hello), `win_ocr` (Windows' OCR and picture conversion),
 `win_audio` (sound and frames of videos, Media Foundation), `launcher` (`kept.com`, `Kept.exe`).
 
-## Getting the sources (once)
+## The sources, by hand (what the script does)
 
-From the repository root, in Git Bash. Each is pinned; check what you fetched before building:
+`build.py` does this itself; by hand, from the repository root in Git Bash, checking each against its pin:
 
 ```
 # TDLib, and vcpkg at its commit
@@ -81,7 +91,7 @@ A rebuild downloads nothing that it already has:
 
 | What | Where it is kept | When it is fetched again |
 | --- | --- | --- |
-| The sources (`third_party\td`, `whisper.cpp`, `llama.cpp`, `vec1`, `vcpkg`) | `third_party\` | never by a script: only by hand, at a new pinned version |
+| The sources (`third_party\td`, `whisper.cpp`, `llama.cpp`, `vec1`, `vcpkg`) | `third_party\` | only when missing (`build.py` fetches the pin), or at a new pinned version |
 | What vcpkg builds (OpenSSL, zlib, gperf, Vulkan pieces) | `third_party\vcpkg\installed` | never: `vcpkg install` sees them installed and does nothing |
 | vcpkg's source archives and build tools (Perl, NASM...) | `third_party\vcpkg\downloads` | only for a port it has not fetched (a new vcpkg commit) |
 | vcpkg's built packages, zipped | `%LOCALAPPDATA%\vcpkg\archives` (its binary cache) | restored from here if `installed` is deleted, instead of compiling |
@@ -132,5 +142,11 @@ once per new machine `python -m kept.hello_key selftest` from `src\` (two finger
 - **"VsDevCmd.bat not found":** Visual Studio 2022 Community is expected at its default place; adjust `VSDEV` in the
   script for another edition.
 - **"Kept (serve) is running":** `--install` replaces the program; stop Kept from its tray icon first.
-- **A required part fails:** `build-all.cmd` stops there; each script's own output says why.
+- **A part fails:** `build.cmd` stops there; the part's own script says why. Fix it, run again: what was built is
+  skipped.
+- **"is at ..., not the pinned ...":** a checkout in `third_party\` is at another commit; move it away (or check
+  out the pin) and run again. Nothing in `third_party\` is ever overwritten.
+- **Build-time downloads:** a C++ project's CMake may download on its own. llama.cpp did (a prebuilt chat UI from
+  Hugging Face, stopped with `-DLLAMA_USE_PREBUILT_UI=OFF`, ALLOWLIST); check a new pin's CMake for `file(DOWNLOAD`
+  and `FetchContent` before building it.
 - **A `.dirty` build:** commit or stash first; a release is built from a clean tree.

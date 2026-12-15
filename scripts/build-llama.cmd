@@ -5,7 +5,8 @@ rem   llama-embedding.exe          (mode "cli")
 rem   llama-server.exe             (mode "server": started by us on 127.0.0.1 only)
 rem   llama-mtmd-cli.exe           (pictures: text and a description through a vision model, Q72)
 rem with Vulkan (the RTX 3050 Ti) and the CPU backend. The RPC backend stays off (GGML_RPC, GHSA-j8rj-fmpv-wcxw), no
-rem HTTPS (LLAMA_OPENSSL off: the tools download nothing), no web UI. Output: build\llama\bin\ (DLLs beside the tools).
+rem HTTPS (LLAMA_OPENSSL off: the tools download nothing), no web UI (LLAMA_USE_PREBUILT_UI off too: by default the build
+rem fetches a prebuilt UI from Hugging Face, an unapproved download). Output: build\llama\bin\ (DLLs beside the tools).
 setlocal
 set "ROOT=%~dp0.."
 pushd "%ROOT%" || exit /b 1
@@ -22,7 +23,7 @@ if not exist "%VK%\lib\vulkan-1.lib" (echo Vulkan build pieces missing: run scri
 
 cmake -S third_party\llama.cpp -B build\llama -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON ^
   -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON ^
-  -DLLAMA_BUILD_UI=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_OPENSSL=OFF -DGGML_RPC=OFF -DGGML_CUDA=OFF -DGGML_NATIVE=ON ^
+  -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_OPENSSL=OFF -DGGML_RPC=OFF -DGGML_CUDA=OFF -DGGML_NATIVE=ON ^
   -DGGML_VULKAN=ON -DCMAKE_PREFIX_PATH="%VK%" -DVulkan_INCLUDE_DIR="%VK%\include" ^
   -DVulkan_LIBRARY="%VK%\lib\vulkan-1.lib" -DVulkan_GLSLC_EXECUTABLE="%VK%\tools\shaderc\glslc.exe" || exit /b 1
 cmake --build build\llama --target llama llama-embedding llama-server llama-mtmd-cli || exit /b 1
