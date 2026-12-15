@@ -205,6 +205,10 @@ stopped is ignored.
   retried on every sync; a file Telegram no longer has in its message is *gone* (🚫, for good), not failed.
   When Telegram rebuilt the link preview with a new copy of the file, the sync keeps the message's new version
   (the version tabs show both; "link preview rebuilt by Telegram") and downloads the new copy.
+- **Secrets:** the 🔐 Secrets page keeps the passwords, keys and cookies of the accounts tg-sync uses (a proxy, Google
+  cookies for yt-dlp, mailboxes, API keys), sealed in `secrets/vault.json` under a key that unlocks with Windows Hello
+  or a passphrase and is never stored. Values are never shown again once saved; the store locks itself after 15 idle
+  minutes.
 - **Jobs:** the ▶ Jobs page starts any job the command line has (sync, capture links, offline steps, OCR,
   transcribe, verify, rebalance media, refresh the chat list) with a form, shows its live progress, and stops it like
   Ctrl+C. Every run, from the page or the command line, is listed with how it ended and its log.

@@ -1,0 +1,107 @@
+"""The secret store (D063), with a passphrase: sealed values, wrong keys refused, damage and tampering caught, long
+values in chunks, the idle lock, and the temporary file for tools. Made-up secrets only."""
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from tg_sync import config, vault  # noqa: E402
+
+PASS = "correct horse battery staple"
+
+
+class VaultTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = config.ROOT
+        config.ROOT = Path(self.tmp.name)
+        self.patch = mock.patch.dict(vault.SCRYPT, {"n": 2 ** 10})  # fast in tests; the real one is 2^15
+        self.patch.start()
+        self.v = vault.Vault()
+        self.v.create("passphrase", PASS)
+
+    def tearDown(self):
+        self.patch.stop()
+        config.ROOT = self.saved
+        self.tmp.cleanup()
+
+    def test_values_are_sealed_and_read_back(self):
+        self.v.put("proxy/home", "made-up-password", kind="proxy")
+        self.assertEqual(self.v.get("proxy/home"), b"made-up-password")
+        self.assertNotIn("made-up-password", vault.path().read_text(encoding="utf-8"))  # never in plain text
+        status = self.v.status()
+        self.assertEqual([s["name"] for s in status["secrets"]], ["proxy/home"])
+        self.assertNotIn("boxes", json.dumps(status))                                    # the page gets no values
+
+    def test_a_wrong_passphrase_is_refused_and_a_locked_store_gives_nothing(self):
+        self.v.put("api/one", "x" * 10, kind="api-key")
+        self.v.lock()
+        with self.assertRaises(vault.Locked):
+            self.v.get("api/one")
+        with self.assertRaises(vault.VaultError):
+            self.v.unlock("not the passphrase")
+        self.v.unlock(PASS)
+        self.assertEqual(self.v.get("api/one"), b"x" * 10)
+
+    def test_long_values_are_chunked_and_parts_cannot_be_swapped(self):
+        cookies = ("# Netscape HTTP Cookie File\n" + ".example.com\tTRUE\t/\tTRUE\t0\tname\tvalue\n" * 900).encode()
+        self.v.put("google/someone/cookies", cookies, kind="google-cookies")
+        self.assertEqual(self.v.get("google/someone/cookies"), cookies)
+        data = json.loads(vault.path().read_text(encoding="utf-8"))
+        boxes = data["secrets"]["google/someone/cookies"]["boxes"]
+        self.assertGreater(len(boxes), 1)
+        boxes[0], boxes[1] = boxes[1], boxes[0]                      # reordered on disk
+        vault.path().write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaises(vault.VaultError):
+            self.v.get("google/someone/cookies")
+
+    def test_a_secret_moved_under_another_name_is_refused(self):
+        self.v.put("api/a", "first", kind="api-key")
+        data = json.loads(vault.path().read_text(encoding="utf-8"))
+        data["secrets"]["api/b"] = data["secrets"]["api/a"]
+        vault.path().write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaises(vault.VaultError):
+            self.v.get("api/b")
+
+    def test_the_store_forgets_its_key_when_idle(self):
+        with mock.patch("time.time", return_value=10 ** 10):        # far later than IDLE_SECONDS
+            self.assertFalse(self.v.is_open())
+
+    def test_names_and_kinds_are_checked(self):
+        with self.assertRaises(vault.VaultError):
+            self.v.put("../etc/passwd", "x")
+        with self.assertRaises(vault.VaultError):
+            self.v.put("api/x", "x", kind="nonsense")
+        with self.assertRaises(vault.VaultError):
+            vault.Vault().create("passphrase", "short")              # exists already, and too short anyway
+
+    def test_a_temporary_file_disappears_after_use(self):
+        self.v.put("google/someone/cookies", "cookie text", kind="google-cookies")
+        with self.v.temp_file("google/someone/cookies") as file:
+            self.assertEqual(file.read_bytes(), b"cookie text")
+        self.assertFalse(file.exists())
+
+    def test_the_page_shows_names_never_values(self):
+        from tg_sync import vault_page
+        with mock.patch.object(vault, "VAULT", self.v):
+            vault_page.handle("put", {"name": "mail/someone/password", "value": "made-up-secret", "kind": "mail-password",
+                                      "account": "someone@example.com"})
+            html = vault_page.page_html()
+            self.assertIn("mail/someone/password", html)
+            self.assertNotIn("made-up-secret", html)
+            vault_page.handle("lock", {})
+            self.assertIn("locked", vault_page.page_html())
+            with self.assertRaises(vault.VaultError):
+                vault_page.handle("remove", {"name": "mail/someone/password"})   # locked: nothing changes
+            vault_page.handle("unlock", {"passphrase": PASS})
+            vault_page.handle("remove", {"name": "mail/someone/password"})
+            self.assertEqual(self.v.status()["secrets"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

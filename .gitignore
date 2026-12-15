@@ -13,6 +13,9 @@ td.binlog
 # Logs (may hold chat names; secrets are masked)
 logs/
 
+# The secret store: sealed, but never in git (D063)
+secrets/
+
 # Personal settings (may name chats)
 settings.toml
 

@@ -65,7 +65,14 @@ signatures (RSA-2048), `deterministic: True`.
 | Another program running as the user, tool stopped | **Decrypts silently** | Needs the fingerprint: a visible prompt |
 | Another program running as the user, tool running | Can read process memory | Same |
 
-## Next: one secret store for every account, on Windows and Linux (D063, Q67, planned)
+## One secret store for every account, on Windows and Linux (D063, Q67)
+
+**Built (2026-12-15):** `vault.py` and the "Accounts and secrets" page (🔐 in the header). The store is
+`secrets/vault.json` (git-ignored): names, kinds, accounts and sealed values. It unlocks with Windows Hello (signing
+the store's own salt) or a passphrase (scrypt, n = 2^15); a check value tells a wrong key from damage; a long value is
+sealed in numbered chunks bound to its name; the viewer forgets the key after 15 idle minutes; a tool that needs a
+file gets a temporary one, removed after use. Telegram's API keys and the proxy secret stay in the login vault for
+now; they move in when accounts become several.
 
 The user (2026-12-15): Q67 "should be generic enough to work on Linux and Windows, and manageable through the web
 page"; "note that we could have many accounts"; "we will add yt-dlp with Google auth, so it should be stored securely

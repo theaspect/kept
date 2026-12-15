@@ -1777,7 +1777,7 @@ def page(title: str, body: str, query: str = "") -> bytes:
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="tg-token" content="{WRITE_TOKEN}">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · tg-sync</title>
 <style>{CSS}</style></head><body>
-<header><a class="home" href="/">tg-sync</a><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a><a class="settings-link" href="/jobs" title="start, follow and stop jobs: sync, links, offline steps, verify">▶ Jobs</a>
+<header><a class="home" href="/">tg-sync</a><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a><a class="settings-link" href="/jobs" title="start, follow and stop jobs: sync, links, offline steps, verify">▶ Jobs</a><a class="settings-link" href="/secrets" title="passwords, keys and cookies of the accounts tg-sync uses, sealed">🔐 Secrets</a>
 <form action="/search"><input name="q" value="{esc(query)}" placeholder="Search messages, captions, link previews"
  autofocus><button>Search</button></form></header>
 <main>{body}</main><script>const BADGE_TIPS = {json.dumps(BADGE_TIPS)};
@@ -3609,6 +3609,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_tag()
         if urlsplit(self.path).path == "/api/chat-share":
             return self._post_share()
+        if urlsplit(self.path).path.startswith("/api/vault/"):
+            return self._post_vault(urlsplit(self.path).path.rsplit("/", 1)[1])
         if urlsplit(self.path).path in ("/api/jobs/start", "/api/jobs/stop"):
             return self._post_job(urlsplit(self.path).path.rsplit("/", 1)[1])
         if urlsplit(self.path).path != "/api/blocks":
@@ -3640,6 +3642,26 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             db.close()
         log.info("viewer: %s -> %s", _describe_change(request), result.get("message"))
+        self.send_json(json.dumps(result).encode("utf-8"))
+
+    def _post_vault(self, action: str) -> None:
+        """The secret store's changes (D063). The value is never logged, and the answer never carries one."""
+        from . import vault, vault_page
+        length = int(self.headers.get("Content-Length") or 0)
+        if not 0 < length <= 1 << 20:
+            return self.send_json(b'{"error": "bad request"}', 400)
+        try:
+            request = json.loads(self.rfile.read(length))
+            result = vault_page.handle(action, request if isinstance(request, dict) else {})
+        except vault.VaultError as e:
+            log.info("viewer: secret store %s refused: %s", action, e)
+            return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+        except ValueError:
+            return self.send_json(b'{"error": "not JSON"}', 400)
+        except Exception as e:  # Windows Hello cancelled, and the like: a short reason, no secret in it
+            log.warning("viewer: secret store %s failed: %s", action, type(e).__name__)
+            return self.send_json(json.dumps({"error": f"{type(e).__name__}: {e}"}).encode("utf-8"), 400)
+        log.info("viewer: secret store %s%s", action, f" {request.get('name')}" if request.get("name") else "")
         self.send_json(json.dumps(result).encode("utf-8"))
 
     def _post_job(self, action: str) -> None:
@@ -3794,6 +3816,9 @@ class Handler(BaseHTTPRequestHandler):
                 body = (f"<style>{settings_page.CSS}</style>{settings_page.page_html(a.db)}"
                         f"<script>{settings_page.SCRIPT}</script>")
                 return self.send_page(page("Settings", body))
+            if url.path == "/secrets":
+                from . import vault_page
+                return self.send_page(page("Accounts and secrets", vault_page.page_html()))
             if url.path == "/jobs":
                 from . import jobs_page
                 if params.get("part") == "runs":  # the runs alone, polled while one runs
