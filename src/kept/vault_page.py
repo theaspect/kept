@@ -6,7 +6,7 @@ import base64
 import sys
 from typing import Any
 
-from kept import vault
+from kept.keys import vault
 
 
 def status_json() -> dict[str, Any]:

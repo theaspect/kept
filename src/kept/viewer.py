@@ -3713,7 +3713,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post_vault(self, action: str) -> None:
         """The secret store's changes (D063). The value is never logged, and the answer never carries one."""
-        from kept import vault, vault_page
+        from kept.keys import vault
+        from kept import vault_page
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= 1 << 20:
             return self.send_json(b'{"error": "bad request"}', 400)
@@ -3733,7 +3734,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post_telegram(self, action: str) -> None:
         """Telegram's API keys into the store, and the web login's steps (D078). Nothing typed is logged."""
-        from kept import vault, vault_page, weblogin
+        from kept.keys import vault
+        from kept import vault_page, weblogin
         length = int(self.headers.get("Content-Length") or 0)
         try:
             request = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 16 else {}
@@ -4122,7 +4124,7 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
         raise
     url = f"http://{address.name}:{server.server_address[1]}/"  # a name, as passkeys need (D070)
     print(f"Viewer: {url}  (this PC only; Ctrl+C to stop)")
-    from kept import agent, vault
+    from kept.keys import agent, vault
     keeper, held = agent.start()
     if held is None:
         print("Key agent: did not start; the viewer keeps the secret store itself (commands unlock on their own)")

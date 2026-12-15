@@ -208,7 +208,7 @@ def run_tests() -> None:
 
 def install() -> Path:
     """The program into %LOCALAPPDATA%\\Programs\\Kept (replaced whole); a Start-menu shortcut to Kept.exe."""
-    from kept import agent
+    from kept.keys import agent
     if agent.client("install") is not None:
         raise SystemExit("Kept (serve) is running: stop it from its tray icon first")
     target = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Kept"

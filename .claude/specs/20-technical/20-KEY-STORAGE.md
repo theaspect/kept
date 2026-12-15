@@ -57,7 +57,7 @@ keychain".
 **A C++/WinRT DLL**, `native/hello_key/hello_key.cpp` → `build/bin/hello_key.dll` (`scripts/build-hello-key.cmd`),
 over the documented WinRT `KeyCredentialManager`, with headers and `WindowsApp.lib` from the Windows SDK. Three C
 exports (`hk_is_supported`, `hk_sign`, `hk_delete`) each run on their own MTA thread; Python calls them through
-`ctypes` (`src/kept/hello_key.py`).
+`ctypes` (`src/kept/keys/hello_key.py`).
 
 Rejected: `ncrypt.dll` with the Passport key storage provider from `ctypes` (whether a console app gets the prompt
 was unverified); WinRT COM vtables by hand from `ctypes` (fragile); the `winrt`/`winsdk` Python packages (a new

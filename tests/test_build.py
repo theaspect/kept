@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.store import archive
-from kept import vault
+from kept.keys import vault
 from kept.core import build  # noqa: E402
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "kept"

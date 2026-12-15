@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from kept.core import config
-from kept import secretbox
+from kept.keys import secretbox
 
 FORMAT = 2  # 2: a random master key wrapped per unlocker (1 derived it from a single unlocker)
 CHUNK = 8000                      # bytes per sealed box (secretbox's limit is 8160)
@@ -83,7 +83,7 @@ def _derive(unlock: dict[str, Any], passphrase: str | None, prf: bytes | None = 
         return hashlib.scrypt(passphrase.encode("utf-8"), salt=salt, n=p["n"], r=p["r"], p=p["p"], maxmem=128 << 20,
                               dklen=32)
     if unlock["kind"] == "hello":
-        from kept import hello_key
+        from kept.keys import hello_key
         signature = hello_key.sign_salted(b"secret-store/" + salt, create=True)
         return secretbox.hkdf_sha256(signature, salt, b"tg-sync secret store key")
     raise VaultError(f"unknown unlock {unlock['kind']!r}")
@@ -413,7 +413,7 @@ VAULT = Vault()  # this process's own store; `serve` puts the agent's here (D072
 def store(who: str = ""):
     """The store a command uses: the agent's while `serve` runs one and it is open (no prompt), else this process's
     own, which the command unlocks itself (Windows Hello or the passphrase, as before)."""
-    from kept import agent
+    from kept.keys import agent
     found = agent.client(who)
     if found is not None and found.is_open():
         return found

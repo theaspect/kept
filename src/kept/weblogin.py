@@ -17,7 +17,8 @@ import time
 from typing import Any
 
 from kept.core import config, proxy, settings
-from kept import jobs, session, tdjson, vault
+from kept import jobs, session, tdjson
+from kept.keys import vault
 from kept.core import log as logfile
 
 log = logging.getLogger("kept.weblogin")

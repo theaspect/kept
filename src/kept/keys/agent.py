@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from kept.core import config
-from kept import vault
+from kept.keys import vault
 
 log = logging.getLogger("kept.agent")
 WATCH = 2.0

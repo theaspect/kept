@@ -20,7 +20,8 @@ from pathlib import Path
 from typing import Any
 
 from kept.store import archive
-from kept import transitional, vault
+from kept import transitional
+from kept.keys import vault
 from kept.core import build, config
 
 log = logging.getLogger("kept.upgrade")

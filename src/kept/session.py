@@ -8,7 +8,8 @@ import sys
 from typing import Any
 
 from kept.core import build, config, proxy, settings
-from kept import tdjson, vault
+from kept import tdjson
+from kept.keys import vault
 from kept.core import log as logfile
 from kept.tdjson import TdClient, TdError
 

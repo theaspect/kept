@@ -64,7 +64,8 @@ import os
 import sys
 
 from kept.core import build, config
-from kept import session, upgrade, vault
+from kept import session, upgrade
+from kept.keys import vault
 
 
 def _login(argv: list[str]) -> int:
@@ -446,7 +447,7 @@ def main(argv: list[str]) -> int:
     argv = [a for a in argv if a != "--test"]
     command = argv[1] if len(argv) > 1 else ""
     if config.pending_move() and command != "agent" and not os.environ.get("KEPT_JOB_RUN"):
-        from kept import agent
+        from kept.keys import agent
         from kept.store import datafolder
         if agent.client("move") is None:  # no Kept running: nothing has the data open
             datafolder.move_pending()
@@ -546,7 +547,7 @@ def _dispatch(command: str, argv: list[str]) -> int:
             from kept import mcp
             return mcp.serve()
         if command == "agent":  # started by serve only (D072)
-            from kept import agent
+            from kept.keys import agent
             parent = _option(argv[2:], "--parent")
             return agent.run(int(parent) if parent else None)
         if command == "chats":
