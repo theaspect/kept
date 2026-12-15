@@ -25,15 +25,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from tg_sync import archive, config, ocr  # noqa: E402
+from tg_sync import archive, config, ocr, vision  # noqa: E402
 
 MODELS = [
     ("Qwen3.5-0.8B", "Qwen3.5-0.8B-Q8_0.gguf", "Qwen3.5-0.8B-mmproj-F16.gguf"),
     ("Qwen3.5-4B", "Qwen3.5-4B-Q4_K_M.gguf", "Qwen3.5-4B-mmproj-F16.gguf"),
 ]
-PROMPT = ("Transcribe all text visible in this image exactly as written, in its original language and script, keeping "
-          "line breaks. Do not translate. Then write one line starting with 'Description:' that says in English what "
-          "the image shows. If there is no text, write only the description line.")
+PROMPT = vision.PROMPT  # a strict format; loops cut by vision.clean_reading
 SERVER = ROOT / "build" / "llama" / "bin" / "llama-server.exe"
 
 
@@ -103,14 +101,20 @@ def read_with(model: tuple[str, str, str], pictures: list[Path | None]) -> list[
             data = base64.b64encode(picture.read_bytes()).decode()
             body = {"messages": [{"role": "user", "content": [
                 {"type": "image_url", "image_url": {"url": f"data:image/bmp;base64,{data}"}},
-                {"type": "text", "text": PROMPT}]}], "temperature": 0, "max_tokens": 700}
+                {"type": "text", "text": PROMPT}]}], **vision.SAMPLING}
             started = time.monotonic()
             request = urllib.request.Request(base + "/v1/chat/completions", data=json.dumps(body).encode(),
                                              headers={"Content-Type": "application/json",
                                                       "Authorization": f"Bearer {key}"})
             try:
                 answer = json.loads(opener.open(request, timeout=600).read())
-                text = answer["choices"][0]["message"]["content"] or ""
+                raw = answer["choices"][0]["message"]["content"] or ""
+                text, description, cut = vision.clean_reading(raw)
+                text = (text or "(no text)") + (f"
+
+Description: {description}" if description else "") +                     ("
+
+[loop cut]" if cut else "")
             except (OSError, KeyError, ValueError) as e:
                 text = f"(failed: {e})"
             took = time.monotonic() - started
@@ -142,7 +146,7 @@ font:13px/1.35 system-ui;margin:0 0 6px}} #totals{{position:sticky;top:0;backgro
 not). The totals count as you tick; ticks stay in this browser only.</p><div id="totals"></div>
 <table><tr>{head}</tr>{''.join(body)}</table>
 <script>
-const key = 'ocr-compare-ticks';
+const key = 'ocr-compare-ticks-' + document.title + {len(rows)} + '-v2';
 const saved = JSON.parse(localStorage.getItem(key) || '{{}}');
 const boxes = [...document.querySelectorAll('input[type=checkbox]')];
 const total = () => {{
@@ -161,6 +165,8 @@ def main() -> int:
     args = sys.argv[1:]
     count = int(args[args.index("--count") + 1]) if "--count" in args else 40
     seed = int(args[args.index("--seed") + 1]) if "--seed" in args else 7
+    only = args[args.index("--only") + 1].split(",") if "--only" in args else None  # e.g. --only Qwen3.5-0.8B
+    models = [m for m in MODELS if only is None or m[0] in only]
     config.use_environment(production=True)
     out = ROOT / "output" / "ocr-compare"
     out.mkdir(parents=True, exist_ok=True)
@@ -176,7 +182,7 @@ def main() -> int:
                 path.write_bytes(data or b"")
                 sources.append(path)
             pictures = to_bmp(sources, folder)
-            readings = {name: read_with(model, pictures) for model in MODELS for name in [model[0]]}
+            readings = {model[0]: read_with(model, pictures) for model in models}
             rows = []
             for i, (sha, mime, windows) in enumerate(chosen):
                 rows.append({"mime": mime, "picture": base64.b64encode(sources[i].read_bytes()).decode(),
