@@ -2,6 +2,19 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D082 The program in subpackages (2026-12-15)
+
+`src/kept` was 60 modules side by side; it is now grouped by what each part works on: `cli`, `core`, `store`,
+`keys`, `sources/telegram`, `sources/x`, `steps`, `runs`, `viewer` (with the frontend's `web/`), `assistants`;
+`__main__.py`, `upgrade.py` and `transitional/` stay at the top, where the project's rules name them (10-ARCHITECTURE).
+Every import is absolute; loggers keep their short names (`kept.sync`), so log lines and the log settings read as
+before. `kept/keys`, not `kept/secrets`: `.gitignore` keeps every `secrets/` folder out of git, a guard worth more
+than the name. `-m kept <command>` is unchanged (the MCP setups on other machines keep working). `viewer/viewer.py`
+(4,168 lines) is split with frontend step 4: the message cards and the timeline become components, and most of
+what the file builds moves to them. Q89.
+*Why:* subpackages by subject, rather than a flat package with name prefixes (`tg_sync.py`): the sources are
+several now (D060), and a folder says which part a file belongs to.
+
 ## D081 A job queue: one run per resource, the rest wait (2026-12-15)
 
 A job that needs a resource another run holds (Telegram's session: sync, links, chats) is queued instead of refused:

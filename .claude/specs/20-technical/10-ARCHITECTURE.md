@@ -17,6 +17,25 @@ src/kept/            the program
 dev-data/            the source tree's own data folder (git-ignored, private)
 ```
 
+The program, by what each part works on (D082, Q89); every import is absolute (`from kept.store import archive`),
+and loggers keep short names (`kept.sync`):
+
+```
+kept/__main__.py     the command line: the help, reading the command, calling cli/
+kept/cli/            the commands: telegram (login, sync, links...), steps (ocr, work...), data (media, models...)
+kept/core/           config, build, settings, log, progress, throttle, proxy, web (outside requests), units, dates
+kept/store/          the archive (schema), media, versions, coverage, facts, blocks, duplicates, tags, pictures,
+                     each chat's settings, the data folder
+kept/keys/           the secret store (vault), the key agent, secretbox, Windows Hello ("keys", not "secrets":
+                     .gitignore keeps every secrets/ folder out of git)
+kept/sources/        one subpackage per source: telegram/ (tdjson, session, sync, chats, links...), x/
+kept/steps/          the offline steps' runner and steps: OCR, vision, speech, the search index; models, modules
+kept/runs/           jobs, their queue, the scheduler
+kept/viewer/         the web server and its pages, render, smart search, the tray icon; web/ (the frontend)
+kept/assistants/     the MCP server
+kept/upgrade.py      the upgrade plan; kept/transitional/: the code that upgrades older data (70-RELEASES)
+```
+
 The data, apart from the program (`%LOCALAPPDATA%\Kept` for the app; D074, [50-DEPLOYMENT](50-DEPLOYMENT.md)):
 `backup/` (the archive, the media, **the login folder**, the secret store), `rebuildable/`, `downloadable/`.
 
