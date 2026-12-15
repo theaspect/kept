@@ -30,6 +30,14 @@ class VisionTest(unittest.TestCase):
         self.assertTrue(text.startswith("4 made-up ways\nBARCODE\nSEND A\nSOLENOID"))
         self.assertLess(len(text.splitlines()), 10)
 
+    def test_the_forced_json_answer_is_read_the_same_way(self):
+        import json
+        answer = json.dumps({"text": "Второе правило\n" + "0101\n" * 9, "description": "  a  screenshot. "})
+        text, description, cut = vision.clean_reading(answer)
+        self.assertEqual((text, description, cut), ("Второе правило\n0101", "a screenshot.", True))
+        self.assertEqual(vision.clean_reading(json.dumps({"text": "", "description": "a monument."})),
+                         ("", "a monument.", False))
+
     def test_none_and_plain_readings(self):
         self.assertEqual(vision.clean_reading("TEXT:\nNONE\nDESCRIPTION: a monument."), ("", "a monument.", False))
         text, _, cut = vision.clean_reading("TEXT:\nВторое правило\nполивать утром\nDESCRIPTION: a screenshot.")
