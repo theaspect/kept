@@ -4,6 +4,8 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q67 | 2026-12-15 | Security: EFS on output/, AES-GCM through Windows CNG instead of secretbox, a read token for the viewer? | "We should make sure it's runnable inside Docker with Linux, alike locally on Windows"; "generic enough to work on Linux and Windows and manageable through the web page": a portable secret store with platform unlockers (secretbox stays), a login for the viewer beyond localhost | D062, D063 |
+| Q65 | 2026-12-15 | FxEmbed captions are live: switch our X captions to FxEmbed's API? | "Yes, switch for the future; it is one of the reorderable extractors": FxEmbed's captions join the transcript sources' ordered list | D046, D061 |
 | Q64 | 2026-12-15 | Write the generalized model up as the architecture spec before any code? | "Definitely yes, if I want to make it public and extendable": the specs are written for outside readers and plug-in authors (30-DATA-MODEL, 40-RUNNER), and kept ahead of the code | D060, D061 |
 | Q63 | 2026-12-15 | The second source: WhatsApp, mail, the X archive or Toggl? | "I will add later": no second source now; the neutral layer is built from Telegram first | D060 |
 | Q66 | 2026-12-15 | Write the runner design into the specs (40-RUNNER.md)? | Implied by Q61 ("yes, let's start with it"): written with the framework | D061 |

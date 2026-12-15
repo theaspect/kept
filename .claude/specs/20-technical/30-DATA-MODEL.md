@@ -27,7 +27,7 @@ maps them).
 
 | Table | Holds | Key fields |
 | --- | --- | --- |
-| `sources` | one account or import | `source_id` (`telegram:<user id>`, `whatsapp:<export name>`, `x:<handle>`, `toggl:<workspace>`, `mail:<address>`), `kind` (the adapter), `title`, `added_at` |
+| `sources` | one account or import; **any number per kind** (two Telegram accounts, several mailboxes) | `source_id` (`telegram:<user id>`, `whatsapp:<export name>`, `x:<handle>`, `toggl:<workspace>`, `mail:<address>`), `kind` (the adapter), `title`, `added_at` |
 | `containers` | a chat, channel, mailbox folder, X timeline / likes / bookmarks, Toggl project | `container_id` (stable), `source_id`, `external_id`, `kind`, `title`, `picture` (sha256) |
 | `items` | a message, post, email, time entry, note, picture or video (a file source) | `item_id` (stable), `container_id`, `external_id`, `kind`, `time` (**may be empty**), `time_source` (sent, exif, file, guessed, none), `end_time` (Toggl), `author` (identity, may be empty), `is_own`, `reply_to`, `quotes`, `forwarded_from`, `thread_key`, `group_key` (an album, a batch, a folder's group) |
 | `item_versions` | each distinct content | `item_id`, `version_no`, `captured_at`, `edited_at`, `content_hash`, `text`, `spans` (neutral rich text, below), `raw_ref` (the raw row it came from) |

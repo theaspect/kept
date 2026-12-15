@@ -35,6 +35,20 @@ Steps never pace themselves: they name the resources a batch needs, and the runn
 
 What does not share a resource runs at the same time: while Telegram is paced, OCR, Whisper and the embeddings go on.
 
+## Modules set their own limits, the settings page orders them
+
+The user (2026-12-15): "each module configures its own pacing and throttling"; "in the configuration UI you add
+different modules, test them and, if available, reorder their priority".
+- A module (a source, capturer, enricher, engine) **declares the limits of the resources it uses**: FxEmbed one
+  request at a time with a pause between and backoff on 429, Telegram its request budget and FLOOD_WAIT, Whisper the
+  GPU slot, a cloud model its money per run. The runner builds its limiters from these declarations; the settings
+  page shows them per module and lets the user change them.
+- **Each extension point is a list of modules** on the settings page: transcript sources (X's own captions, FxEmbed's
+  captions (Q65), Telegram's, Whisper), OCR engines, embedding engines, capturers, later sources. Each line: enabled or
+  not, a **Test** button (the module's health check, with the commands that fix it), and drag to **reorder its
+  priority**; a module that is not available is shown greyed with why. The first available one that succeeds wins;
+  the rest are fallbacks.
+
 ## Running
 
 - One thread per step, in one process: DLL calls through ctypes and subprocesses release Python's lock. Only the
@@ -45,3 +59,5 @@ What does not share a resource runs at the same time: while Telegram is paced, O
 - A producer outside the runner (the downloads of a sync) is registered as a step that ends when the sync says so.
 - Progress: one live line per step (D052), its total growing as new work appears.
 - `python -m tg_sync work` runs the offline steps over every chat: no Telegram, no fingerprint.
+- Later, a step's batch can run on another machine (a worker leasing it from the hub): see
+  [50-DEPLOYMENT](50-DEPLOYMENT.md).

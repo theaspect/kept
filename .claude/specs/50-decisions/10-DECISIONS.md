@@ -2,6 +2,31 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D063 One secret store for every account, on Windows and Linux, managed in the web page (2026-12-15)
+
+Secrets are named per account and module (Telegram accounts, proxies, Google cookies for yt-dlp, mailboxes, cloud
+APIs, worker tokens), sealed with the portable `secretbox` under one master key; a platform unlocker unwraps that key:
+Windows Hello on Windows, a passphrase (scrypt) anywhere, or a key file / Docker secret when opted into. The web page
+lists every account and what is stored (never the values), adds, replaces and removes them, and locks and unlocks.
+Planned in [20-KEY-STORAGE](../20-technical/20-KEY-STORAGE.md); today's single vault record is migrated into it.
+*Why:* Q67 ("generic enough to work on Linux and Windows and manageable through the web page"), "we could have many
+accounts", and yt-dlp's Google sign-in. Rejected: AES-GCM through Windows CNG (Windows only: the standard library
+has no AES, and secretbox runs anywhere); Windows Hello as the only unlock (a NAS has none); secrets in the settings.
+
+## D062 Deployment: a hub, workers that come and go, a built-in scheduler (2026-12-15)
+
+One program in three shapes ([50-DEPLOYMENT](../20-technical/50-DEPLOYMENT.md)): a single PC; a **hub** (a NAS in
+Docker: the archive, the viewer, the scheduler, the sources, the light steps, always on); **workers** (the laptop's
+GPU) that pair once, lease batches of heavy steps from the hub's queues, and give them back when they leave (leases
+expire). `serve` runs the scheduler: jobs and their schedules on the settings page, missed runs caught up; it holds
+the unlocked keys in memory, so it runs unattended after one fingerprint or passphrase. The viewer outside localhost
+gets a login and HTTPS. Native pieces sit behind a platform layer (TDLib, Whisper, llama.cpp, vec1 built per OS;
+OCR and video decoding need Linux counterparts, each a dependency to approve).
+*Why:* the user: "how will it work on a small NAS, offloading heavy jobs to my laptop, which isn't available all the
+time; how will it work with cron if I don't want to run it manually". Rejected: OS cron alone (Windows Hello cannot
+unlock unattended); workers with a copy of the archive (a laptop needs only its batch's inputs); the NAS running the
+GPU steps (most have no GPU).
+
 ## D061 The runner: steps in parallel, limited by the resources they name (2026-12-15)
 
 Every derived step (OCR, speech, embeddings now; Telegram's reading, downloads and link captures later) is a `Step`:

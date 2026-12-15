@@ -64,3 +64,26 @@ signatures (RSA-2048), `deterministic: True`.
 | `tdlib-data/` or a backup copied off the machine | Protected, but crackable offline if the Windows password is weak | Protected by the TPM, with anti-hammering |
 | Another program running as the user, tool stopped | **Decrypts silently** | Needs the fingerprint: a visible prompt |
 | Another program running as the user, tool running | Can read process memory | Same |
+
+## Next: one secret store for every account, on Windows and Linux (D063, Q67, planned)
+
+The user (2026-12-15): Q67 "should be generic enough to work on Linux and Windows, and manageable through the web
+page"; "note that we could have many accounts"; "we will add yt-dlp with Google auth, so it should be stored securely
+too". What changes:
+
+- **Secrets are named, per account and module:** `telegram/<account>/api`, `telegram/<account>/database_key`,
+  `proxy/<name>`, `google/<account>/cookies` (yt-dlp), `mail/<account>/password`, `openrouter/api_key`,
+  `worker/<name>/token`. Any number of accounts of each kind (two Telegram accounts, a work and a home mailbox); each
+  Telegram account has its own TDLib database folder and key.
+- **Sealed the same way everywhere:** each secret sealed with `secretbox` (standard library, portable) under one
+  **master key**. Only how the master key is unwrapped differs, by a platform **unlocker**: Windows Hello (as today,
+  the TPM), a **passphrase** (`hashlib.scrypt`, on both platforms, typed in the web page or the terminal), or a key file
+  / Docker secret (opt-in, for unattended starts). The sealed secrets live in Windows Credential Manager on Windows
+  and in a vault file beside the archive on Linux. Today's record (`telegram-sync/vault/v1`) is migrated into it.
+- **Managed in the web page** ("Accounts and secrets"): every account of every kind, with what is stored (never the
+  values), its module's test, and add, replace, rename, remove; unlock (the fingerprint on Windows, the passphrase
+  elsewhere) and lock now. A value is posted once to the local server with the write token, sealed at once, and never
+  shown again, logged or written in plain text.
+- **yt-dlp's Google sign-in:** its cookies are a secret; for each yt-dlp run they are written to a temporary file
+  readable only by the user and deleted after the run. yt-dlp itself is a dependency: trust analysis when it is added.
+- The archive stays unencrypted (D007): on a NAS, the volume's own encryption is the place for it.
