@@ -156,5 +156,5 @@ parser risk too, but is a new toolchain (a dependency to approve).
   user's ssh-agent; the signature, hashed, wraps the master key, the same way the Windows Hello unlock does. It needs
   a key whose signatures are deterministic: Ed25519 or RSA (PKCS#1 v1.5), not ECDSA, and not the `sk-` hardware keys
   (their signatures carry a counter). The agent is reached with the standard library: `SSH_AUTH_SOCK` (a Unix socket)
-  on Linux and macOS, the `\.\pipe\openssh-ssh-agent` pipe of Windows' OpenSSH. It would suit a headless Linux hub
+  on Linux and macOS, the `\\.\pipe\openssh-ssh-agent` pipe of Windows' OpenSSH. It would suit a headless Linux hub
   where the user already unlocks an ssh key at login. Not built: the user, "postpone ssh agent, just note as option".
