@@ -25,8 +25,9 @@ developer machine during the build).
 | [Larger embedding model](#larger-embedding-model) (`Qwen3-Embedding-4B-Q4_K_M.gguf`) | as pinned by SHA-256 | tool | approved 2026-12-15 (Q56), the default; the 0.6B selectable | Apache-2.0 |
 | [vec1](#vec1) (SQLite's own vector extension, `ext/vec1/vec1.c`) | as released with SQLite, pick: SQLite 3.54.1's (vec1 0.8) | build | approved 2026-12-15 (Q55) | public domain |
 | [sqlite-vec](#sqlite-vec) (loadable extension, built from the amalgamation) | `[0.1.9, 0.2)`, pick: `v0.1.9` | build | alternative, not proposed (vec1 chosen, Q55) | Apache-2.0 / MIT |
-| [Tesseract OCR](#tesseract-ocr) (Linux image: OCR) | Debian trixie `tesseract-ocr` 5.5.0-1+b1, `tesseract-ocr-rus`/`-eng` 1:4.1.0-2 | build (Docker) | proposed 2026-12-15 (Q69) | Apache-2.0 |
-| [FFmpeg](#ffmpeg) (Linux image: decoding) | Debian trixie-security `ffmpeg` 7:7.1.6-0+deb13u1 | build (Docker) | proposed 2026-12-15 (Q69) | GPL-2+ (Debian's build) |
+| [Tesseract OCR](#tesseract-ocr) (Linux image: OCR) | Debian trixie `tesseract-ocr` 5.5.0-1+b1, `tesseract-ocr-rus`/`-eng` 1:4.1.0-2 | build (Docker) | approved 2026-12-15 (Q71) | Apache-2.0 |
+| [FFmpeg](#ffmpeg) (Linux image: decoding) | Debian trixie-security `ffmpeg` 7:7.1.6-0+deb13u1 | build (Docker) | approved 2026-12-15 (Q71) | GPL-2+ (Debian's build) |
+| [Vision models](#vision-models) (`Qwen3.5-4B-Q4_K_M` + `mmproj-F16`, `Qwen3.5-0.8B-Q8_0` + `mmproj-F16`) | as pinned by SHA-256 | tool | approved 2026-12-15 (Q72), for the comparison with Windows OCR | Apache-2.0 |
 | [Vulkan build pieces](#vulkan-build-pieces) (vcpkg ports: vulkan-headers, vulkan-loader, shaderc, glslang, spirv-tools, spirv-headers) | as the vcpkg commit pins them (1.4.363.0 set, shaderc 2026.2) | tool | approved 2026-12-14 (Q44) | Apache-2.0 / BSD / MIT |
 
 **Licenses read from the license file at the picked version (2026-12-14):** TDLib `LICENSE_1_0.txt` (Boost 1.0),
@@ -278,7 +279,7 @@ Apache-2.0 or MIT, at our choice.
 ## Tesseract OCR
 
 OCR for the Linux image (Q69), in place of Windows' own OCR; called as a command (`tesseract <image> - -l rus+eng tsv`).
-**Proposed, not approved.** Research only (2026-12-15): nothing downloaded or run.
+**Approved 2026-12-15 (Q71).** Research only so far: nothing downloaded or run.
 
 **Trust analysis (2026-12-15):** tesseract-ocr organisation (begun at HP, then Google; community-maintained),
 https://github.com/tesseract-ocr/tesseract; Debian https://tracker.debian.org/pkg/tesseract. Repository since 2014,
@@ -296,7 +297,7 @@ https://github.com/tesseract-ocr/tesseract; Debian https://tracker.debian.org/pk
 ## FFmpeg
 
 Video and audio decoding for the Linux image (Q69), in place of Media Foundation: a video's sound as 16 kHz WAV for
-Whisper, frames at given seconds for OCR. Called as a command. **Proposed, not approved.** Research only.
+Whisper, frames at given seconds for OCR. Called as a command. **Approved 2026-12-15 (Q71).** Research only so far.
 
 **Trust analysis (2026-12-15):** the FFmpeg project, https://git.ffmpeg.org/ffmpeg.git (mirror github.com/FFmpeg/FFmpeg);
 Debian https://tracker.debian.org/pkg/ffmpeg. Since 2000; 69.5k stars; dozens of active developers (michaelni 31,225
@@ -315,3 +316,23 @@ the image distributes GPL binaries, whose source Debian publishes).
   network, `--cap-drop=ALL`; the image rebuilt on every Debian security advisory.
 - **Pulls in:** libavcodec61 (about 35 codec libraries), libavfilter10, libavdevice61 (SDL2, PulseAudio, ALSA, X11,
   Mesa); about 350-500 MB installed (*unverified*); `--no-install-recommends` keeps it to the minimum.
+
+## Vision models
+
+OCR and a short description of pictures through llama.cpp's multimodal tool (`llama-mtmd-cli`, from the approved
+llama.cpp source), compared with Windows OCR on a sample of the archive (Q72). Research: TODO "Vision models".
+
+**Trust analysis (2026-12-15):** Qwen (Alibaba) made the models, https://huggingface.co/Qwen/Qwen3.5-4B (Apache-2.0,
+created 2026-02-27, 3.5 M downloads a month). Qwen publishes no GGUF files for Qwen3.5, so the files are **unsloth's
+conversions** (https://huggingface.co/unsloth; https://github.com/unslothai/unsloth, since 2023-11, 84k stars,
+Apache-2.0), unchanged since 2026-03-02 (nine months). llama.cpp b12870 knows the architecture (`qwen35`).
+- `unsloth/Qwen3.5-4B-GGUF` (1.77 M downloads a month): `Qwen3.5-4B-Q4_K_M.gguf` 2.74 GB, SHA-256
+  `00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4`; `mmproj-F16.gguf` 0.67 GB, SHA-256
+  `cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864`.
+- `unsloth/Qwen3.5-0.8B-GGUF` (0.70 M): `Qwen3.5-0.8B-Q8_0.gguf` 0.81 GB, SHA-256
+  `0ad885ffd4bb022fc4f0d33a3308fa108ef8613159d3b3a67e23abca056b7a6c`; `mmproj-F16.gguf` 0.20 GB, SHA-256
+  `56e4c6cfe73b0c82e3e82bc518d7591997e61d81f723fc41a586f4fa69ea2453`.
+- Data, not code; read only by the pinned llama.cpp, checked against these hashes. **Untrusted pictures:** llama.cpp
+  decodes pictures with its bundled stb_image; pictures are re-encoded to plain BMP by Windows first, so stb only reads
+  a trivial format.
+- OSV: no advisory on llama.cpp's image path at b12870.

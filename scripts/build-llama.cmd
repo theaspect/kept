@@ -3,6 +3,7 @@ rem Builds llama.cpp from third_party\llama.cpp (tag b12870, ALLOWLIST.md, D053)
 rem   llama.dll and the ggml DLLs  (mode "load": loaded into the viewer through ctypes)
 rem   llama-embedding.exe          (mode "cli")
 rem   llama-server.exe             (mode "server": started by us on 127.0.0.1 only)
+rem   llama-mtmd-cli.exe           (pictures: text and a description through a vision model, Q72)
 rem with Vulkan (the RTX 3050 Ti) and the CPU backend. The RPC backend stays off (GGML_RPC, GHSA-j8rj-fmpv-wcxw), no
 rem HTTPS (LLAMA_OPENSSL off: the tools download nothing), no web UI. Output: build\llama\bin\ (DLLs beside the tools).
 setlocal
@@ -24,6 +25,6 @@ cmake -S third_party\llama.cpp -B build\llama -G Ninja -DCMAKE_BUILD_TYPE=Releas
   -DLLAMA_BUILD_UI=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_OPENSSL=OFF -DGGML_RPC=OFF -DGGML_CUDA=OFF -DGGML_NATIVE=ON ^
   -DGGML_VULKAN=ON -DCMAKE_PREFIX_PATH="%VK%" -DVulkan_INCLUDE_DIR="%VK%\include" ^
   -DVulkan_LIBRARY="%VK%\lib\vulkan-1.lib" -DVulkan_GLSLC_EXECUTABLE="%VK%\tools\shaderc\glslc.exe" || exit /b 1
-cmake --build build\llama --target llama llama-embedding llama-server || exit /b 1
-echo built build\llama\bin\ (llama.dll, llama-embedding.exe, llama-server.exe; runs on the drivers' own vulkan-1.dll)
+cmake --build build\llama --target llama llama-embedding llama-server llama-mtmd-cli || exit /b 1
+echo built build\llama\bin\ (llama.dll, llama-embedding.exe, llama-server.exe, llama-mtmd-cli.exe; runs on the drivers' own vulkan-1.dll)
 popd
