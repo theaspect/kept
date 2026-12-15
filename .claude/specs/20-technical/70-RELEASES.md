@@ -1,7 +1,7 @@
 # Releases: versions, builds, upgrades and transitional code
 
 **Status: built (2026-12-15), D076**: `kept.build`, `kept.upgrade`, `kept.transitional` (empty), `kept version`,
-`kept upgrade [--check]`, build.json in the app; open: Q84 (the support window), Q85 (TDLib's own upgrade). The user: "write a spec that all transitional code should live separately;
+`kept upgrade [--check]`, build.json in the app; open: Q85 (TDLib's own upgrade). The user: "write a spec that all transitional code should live separately;
 also we need some kind of build concept so we could know do we need to run migration or not"; "build should conform
 to semantic versioning".
 
@@ -77,7 +77,7 @@ migrations, format upgrades, renamed settings still read, files moved. Rules:
    condition for removing it ("remove at 2.0.0", "remove when no supported version writes schema < 40").
 3. **Only the upgrade plan calls it** (`kept/upgrade.py`, through the registry in `transitional/__init__.py`). No
    other module imports `kept.transitional`; a test enforces it. The rest of the code only knows the current shapes.
-4. **The support window (proposed, Q84):** a version upgrades data written by any earlier version of its own
+4. **The support window (Q84, agreed "for now"):** a version upgrades data written by any earlier version of its own
    MAJOR, and by the last MINOR of the MAJOR before it. At a MAJOR release the modules outside that window are
    deleted, with their tests.
 5. **Before the first release there is none**: development data was upgraded once and its code removed
