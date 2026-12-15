@@ -104,7 +104,7 @@ class Tray:
         data.hWnd, data.uID = self.hwnd, 1
         data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
         data.uCallbackMessage, data.hIcon = CALLBACK, self._icon
-        data.szTip = f"tg-sync: {self.url}"[:127]
+        data.szTip = f"Kept: {self.url}"[:127]
         done = bool(self.shell32.Shell_NotifyIconW(action, ctypes.byref(data)))
         if not done and action == NIM_ADD:
             log.warning("tray: Windows did not add the icon")
@@ -173,7 +173,7 @@ class Tray:
         window_class = WNDCLASSW(lpfnWndProc=self._callback, hInstance=instance, lpszClassName="tg-sync-tray")
         self.user32.RegisterClassW(ctypes.byref(window_class))
         self.taskbar_created = self.user32.RegisterWindowMessageW("TaskbarCreated")
-        self.hwnd = self.user32.CreateWindowExW(0, "tg-sync-tray", "tg-sync", 0, 0, 0, 0, 0, None, None, instance, None)
+        self.hwnd = self.user32.CreateWindowExW(0, "tg-sync-tray", "Kept", 0, 0, 0, 0, 0, None, None, instance, None)
         mask = bytes(SIZE * SIZE // 8)  # the alpha of the colour bits decides what shows
         self._icon = self.user32.CreateIcon(instance, SIZE, SIZE, 1, 32, mask, pixels())
         self._notify(NIM_ADD)

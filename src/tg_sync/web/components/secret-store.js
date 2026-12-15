@@ -240,8 +240,8 @@ class TgSecretStore extends LitElement {
     try {
       const salt = crypto.getRandomValues(new Uint8Array(32));
       const made = await navigator.credentials.create({ publicKey: {
-        rp: { name: 'tg-sync', id: location.hostname }, challenge: crypto.getRandomValues(new Uint8Array(32)),
-        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'tg-sync secret store', displayName: 'tg-sync' },
+        rp: { name: 'Kept', id: location.hostname }, challenge: crypto.getRandomValues(new Uint8Array(32)),
+        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'Kept secret store', displayName: 'Kept' },
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
         authenticatorSelection: { userVerification: 'required', residentKey: 'preferred' },
         extensions: { prf: { eval: { first: salt } } } } });
@@ -261,7 +261,7 @@ class TgSecretStore extends LitElement {
     return html`
       <section class="box">
         <h3>Add a passkey (fingerprint, face or PIN in the browser)</h3>
-        <p class="muted">The browser makes a passkey for tg-sync on this device (Windows Hello, or a phone) and asks it
+        <p class="muted">The browser makes a passkey for Kept on this device (Windows Hello, or a phone) and asks it
           for a secret that opens the store. Needs a browser with the PRF extension, at
           <code>${this.status.viewer}</code>.</p>
         <wa-input id="passkey-label" label="Label" placeholder="e.g. laptop fingerprint"></wa-input>
@@ -328,7 +328,7 @@ class TgSecretStore extends LitElement {
     const s = this.status;
     if (!s) return html`<p class="muted">Reading the secret store…</p>`;
     if (s.error) return html`<wa-callout variant="danger">${s.error}</wa-callout>`;
-    const intro = html`<p class="muted">Passwords, keys and cookies of the accounts tg-sync uses, sealed under one key
+    const intro = html`<p class="muted">Passwords, keys and cookies of the accounts Kept uses, sealed under one key
       that is never stored. Values are never shown again once saved.</p>`;
     if (!s.exists) return html`${intro}${this.renderCreate()}`;
     return html`
