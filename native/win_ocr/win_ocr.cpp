@@ -179,21 +179,34 @@ __declspec(dllexport) int32_t wo_to_bmp(const uint8_t* data, uint32_t size, uint
         uint32_t w = transform.ScaledWidth() ? transform.ScaledWidth() : width;
         uint32_t h = transform.ScaledHeight() ? transform.ScaledHeight() : height;
         if (static_cast<uint64_t>(w) * h * 4 != bytes.size()) return WO_FAILED;
+        // The plainest BMP: 24-bit, rows bottom to top, each padded to 4 bytes. llama.cpp's decoder misreads a
+        // 32-bit top-down one (the model then sees an empty picture and gives one same answer for every picture).
+        uint32_t stride = (w * 3 + 3) & ~3u;
+        std::string rows(static_cast<size_t>(stride) * h, '\0');
+        for (uint32_t y = 0; y < h; ++y) {
+            const uint8_t* from = bytes.data() + static_cast<size_t>(h - 1 - y) * w * 4;
+            char* to = rows.data() + static_cast<size_t>(y) * stride;
+            for (uint32_t x = 0; x < w; ++x) {
+                to[x * 3] = static_cast<char>(from[x * 4]);
+                to[x * 3 + 1] = static_cast<char>(from[x * 4 + 1]);
+                to[x * 3 + 2] = static_cast<char>(from[x * 4 + 2]);
+            }
+        }
         auto put = [](std::string& out, uint32_t value, int count) {
             for (int i = 0; i < count; ++i) out.push_back(static_cast<char>((value >> (8 * i)) & 0xFF));
         };
         std::string header;
         header += "BM";
-        put(header, 54 + static_cast<uint32_t>(bytes.size()), 4);
+        put(header, 54 + static_cast<uint32_t>(rows.size()), 4);
         put(header, 0, 4);
         put(header, 54, 4);
         put(header, 40, 4);
         put(header, w, 4);
-        put(header, static_cast<uint32_t>(-static_cast<int32_t>(h)), 4); // negative height: rows top to bottom
+        put(header, h, 4); // positive height: rows bottom to top
         put(header, 1, 2);
-        put(header, 32, 2);
+        put(header, 24, 2);
         put(header, 0, 4);
-        put(header, static_cast<uint32_t>(bytes.size()), 4);
+        put(header, static_cast<uint32_t>(rows.size()), 4);
         put(header, 2835, 4);
         put(header, 2835, 4);
         put(header, 0, 4);
@@ -201,7 +214,7 @@ __declspec(dllexport) int32_t wo_to_bmp(const uint8_t* data, uint32_t size, uint
         FILE* file = nullptr;
         if (_wfopen_s(&file, out_path, L"wb") != 0 || !file) return WO_FAILED;
         bool ok = fwrite(header.data(), 1, header.size(), file) == header.size() &&
-                  fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
+                  fwrite(rows.data(), 1, rows.size(), file) == rows.size();
         fclose(file);
         return ok ? WO_OK : WO_FAILED;
     });

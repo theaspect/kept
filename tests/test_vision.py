@@ -63,5 +63,27 @@ class VisionTest(unittest.TestCase):
         self.assertEqual((text, cut), ("1\n2\n3", False))
 
 
+def _bmp_24(rows: list[list[tuple[int, int, int]]]) -> bytes:
+    """A small 24-bit BMP, rows given top to bottom as (blue, green, red)."""
+    import struct
+    width = len(rows[0])
+    stride = (width * 3 + 3) & ~3
+    body = b"".join(bytes(c for pixel in row for c in pixel).ljust(stride, b"\0") for row in reversed(rows))
+    return (b"BM" + struct.pack("<IHHI", 54 + len(body), 0, 0, 54)
+            + struct.pack("<IiiHHIIiiII", 40, width, len(rows), 1, 24, 0, len(body), 2835, 2835, 0, 0) + body)
+
+
+@unittest.skipUnless((vision.config.BIN_DIR / "win_ocr.dll").exists(), "win_ocr.dll not built")
+class PictureForTheModelTest(unittest.TestCase):
+    def test_it_is_a_24_bit_bmp_with_rows_bottom_up(self):
+        """llama.cpp misread the 32-bit top-down BMP: every picture became the same empty one."""
+        red, blue = (0, 0, 255), (255, 0, 0)
+        picture = vision.to_bmp(_bmp_24([[red, red, red], [blue, blue, blue]]))
+        self.assertEqual(picture[28:30], (24).to_bytes(2, "little"))
+        self.assertEqual(int.from_bytes(picture[22:26], "little", signed=True), 2)  # positive: bottom row first
+        self.assertEqual(tuple(picture[54:57]), blue)                                # the bottom row's first pixel
+        self.assertEqual(tuple(picture[54 + 12:54 + 15]), red)                       # the top row (stride 12)
+
+
 if __name__ == "__main__":
     unittest.main()
