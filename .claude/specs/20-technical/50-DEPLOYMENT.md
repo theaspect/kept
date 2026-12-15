@@ -183,8 +183,9 @@ statement by statement against the user's archive (identical). A new archive is 
   archive in `tests/fixtures/`, and every later version must upgrade all of them, checked item by item.
 - **Versions recorded:** the program version and the schema in `meta`; `tg-sync migrate --check` (planned) reports
   what an upgrade would do and the space it needs, without changing anything.
-- **TDLib, the vault and other formats:** TDLib upgrades its own database forward (no way back): its folder is
-  copied before a TDLib version change. The vault has a format version; a new vault format keeps the old record until
+- **TDLib, the vault and other formats:** TDLib upgrades its own database forward (no way back) when a newer
+  TDLib opens it. **It is not copied first** (Q85): that folder is the login, and it exists once; if a conversion ever
+  fails, or a release is rolled back, the user logs in again, and the archive is untouched. The vault has a format version; a new vault format keeps the old record until
   the new one opens.
 - **Docker:** the archive, TDLib's data, the vault and the models are volumes; a new image migrates at start (backup
   first); going back = the previous image plus the backup.

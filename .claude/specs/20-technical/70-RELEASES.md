@@ -1,7 +1,7 @@
 # Releases: versions, builds, upgrades and transitional code
 
 **Status: built (2026-12-15), D076**: `kept.build`, `kept.upgrade`, `kept.transitional` (empty), `kept version`,
-`kept upgrade [--check]`, build.json in the app; open: Q85 (TDLib's own upgrade). The user: "write a spec that all transitional code should live separately;
+`kept upgrade [--check]`, build.json in the app; no question open. The user: "write a spec that all transitional code should live separately;
 also we need some kind of build concept so we could know do we need to run migration or not"; "build should conform
 to semantic versioning".
 
@@ -34,7 +34,7 @@ to semantic versioning".
 | --- | --- | --- | --- |
 | `archive` (archive.sqlite, media.sqlite, derived.sqlite) | the schema number | `PRAGMA user_version` | migrations, after a backup |
 | `vault` (the secret store) | `vault.FORMAT` | `version` in vault.json | the store's own code |
-| `tdlib` (TDLib's database) | TDLib's version (`getOption("version")`, asked without a session) | `kept.json` | TDLib upgrades it itself, one way, when it opens it; the plan notes the change (Q85: whether to keep a copy first) |
+| `tdlib` (TDLib's database) | TDLib's version (`getOption("version")`, asked without a session) | `kept.json` | TDLib upgrades it itself, one way, when it opens it; the plan notes the change; no copy is kept (Q85: the folder is the login, it exists once; a failure means logging in again) |
 
 `kept version` prints the build and the formats.
 
