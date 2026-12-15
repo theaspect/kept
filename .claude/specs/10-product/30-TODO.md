@@ -439,6 +439,30 @@ for messages, pictures and videos, and the text stays searchable with FTS too.
   getaight.ai/blog/best-embedding-models, voice.smolevich.com/blog/stt-models-comparison-2026,
   onresonant.com/resources/which-transcription-model (all read 2026-12-14; benchmarks from the sites, not ours).
 
+**Vision models through our llama.cpp, instead of or beside Windows OCR (researched 2026-12-15, Q69; nothing
+downloaded).** The user: "investigate a vision model, could be better than old-style OCR". llama.cpp b12870 (built)
+runs these through its multimodal library (a GGUF plus an `mmproj` projector); the figures come from the models' cards
+and Hugging Face, checked by a research agent, not by us:
+- **Qwen3.5-4B** (Apache-2.0; Q4_K_M 2.74 GB + mmproj 0.67 GB; files of 2026-03-02): OCRBench 85.0, CC-OCR 76.7,
+  OmniDocBench 1.5 86.2 (Qwen3-VL-4B: 80.8 / 73.8 / 80.0); one model for the text and a short description; thinking
+  off for OCR. Fits the 4 GB GPU at Q4, tightly. **Qwen3.5-2B** (1.28 / 2.01 GB): 84.5-85.4 / 72.9-75.8; **0.8B**
+  (0.53 GB): 74.5-79.1, the CPU-only choice. **Qwen3.5-35B-A3B** (mixture of experts, 3B active, 37 GB at Q8) for a
+  large GPU (DGX Spark): 91.0 / 80.7 / 89.3.
+- **PaddleOCR-VL-1.6** (Apache-2.0, 0.94 + 0.88 GB, 2026-06-10): OCR only, names Russian among 109 languages,
+  needs the prompt `OCR:`; 1.8 fails the two-week rule (2026-12-02). **GLM-OCR** (MIT, 0.95 + 0.48 GB): lists `ru`.
+- Left out: HunyuanOCR (its licence does not apply in the EU, UK or South Korea), Gemma 3 (restrictive terms, weaker
+  OCR), and models without Russian (MiniCPM-OCR, LightOnOCR-2, Granite Vision, LFM2.5-VL).
+- **No benchmark covers Russian screenshots or memes**: only a sample of the archive can decide. Method: 150-200 local
+  pictures by kind (chat screenshots, posts, memes, documents, video frames) and language, transcribed by hand; each
+  engine at temperature 0; character and word error rates, a bag-of-words F1, the share of words mixing Latin into
+  Cyrillic (Windows OCR's failure), invented words, seconds per picture and peak memory.
+- **Safety:** llama.cpp decodes pictures with its bundled stb_image (its own header advises another decoder when
+  security matters): decode with Windows' WIC (or the Linux decoder) ourselves and hand llama.cpp raw pixels, in a
+  low-privilege process without access to tdlib-data or the vault. OSV: no advisory on llama.cpp's image path at
+  b12870.
+- Speed (estimated): 5-15 s per picture for a 4B model on the 3050 Ti, about a minute on the laptop's CPU; 1B-class
+  models 10-20 s on that CPU.
+
 **On OpenRouter (researched 2026-12-14; prices change, re-check at build time):**
 - **Reading text in pictures (OCR):** OpenRouter's own test of 17 routes on scanned documents (264 values): Mistral
   OCR (through the file-parser plugin, engine `mistral-ocr`) 258 right for about $2 per 1,000 pages, the best value;
