@@ -1,0 +1,89 @@
+# Data model: sources are adapters, the archive is neutral
+
+**Status: draft (D060, Q62, 2026-12-15).** The user: "we should generalize the data model so TDLib will be just an
+implementation, not the base". Nothing here is built yet; today's tables are Telegram-shaped (the end of this file
+maps them).
+
+## Principles
+
+1. **Three layers, as today, now for every source.**
+   - **Raw:** what a source gave, verbatim and append-only (TDLib's JSON, a WhatsApp export line, an email's bytes,
+     a tweet's JSON). Owned by the source's adapter; the only layer a re-import or a new model cannot recreate.
+   - **Neutral:** the same content in one shape for every source (containers, items, versions, attachments, links,
+     people). **Derived from the raw layer by the adapter's normalizer**, so it can be rebuilt when the model or a
+     normalizer changes.
+   - **Overlay:** the user's own decisions (blocks, tags, view choices, shares, identity merges, settings),
+     append-only and undoable; it refers to neutral ids, which never change (below).
+2. **Everything downstream reads only the neutral layer:** search, tags and filters, the timeline, enrichers (OCR,
+   speech, embeddings, captions), MCP, and the common parts of the viewer's cards. Only the adapter, and its card
+   renderer for what is unique to the source, knows its raw format.
+3. **Stable ids.** Each container and item gets an integer id once, recorded in a registry that rebuilds never touch:
+   `(source, container external id)` and `(container, item external id)` map to the same ids forever. The overlay,
+   viewer links and MCP answers use these ids.
+4. **Text is extracted into documents, and documents are what gets indexed** (full text, vectors) and annotated.
+
+## The neutral layer
+
+| Table | Holds | Key fields |
+| --- | --- | --- |
+| `sources` | one account or import | `source_id` (`telegram:<user id>`, `whatsapp:<export name>`, `x:<handle>`, `toggl:<workspace>`, `mail:<address>`), `kind` (the adapter), `title`, `added_at` |
+| `containers` | a chat, channel, mailbox folder, X timeline / likes / bookmarks, Toggl project | `container_id` (stable), `source_id`, `external_id`, `kind`, `title`, `picture` (sha256) |
+| `items` | a message, post, email, time entry, note | `item_id` (stable), `container_id`, `external_id`, `kind`, `time`, `end_time` (Toggl), `author` (identity), `is_own`, `reply_to`, `quotes`, `forwarded_from`, `thread_key`, `group_key` (an album, a batch) |
+| `item_versions` | each distinct content | `item_id`, `version_no`, `captured_at`, `edited_at`, `content_hash`, `text`, `spans` (neutral rich text, below), `raw_ref` (the raw row it came from) |
+| `item_states` | changing numbers: views, reactions, pinned, unread | `item_id`, `captured_at`, `state` (JSON) |
+| `item_events` | deleted, deleted by cleanup, restored | `item_id`, `event`, `at`, `details` |
+| `attachments` | files of an item version | `item_id`, `key` (the adapter's stable file id), `role` (photo, video, voice, document, preview.photo...), `mime`, `size`, `status` (pending, stored, failed, gone), `sha256` → media, `adapter_ref` (JSON: TDLib file ids, a mail part, a zip path) |
+| `links`, `item_links` | each URL once, and where it appears | `url_id`, canonical `url`; `item_id`, `url_id`, `as_written` |
+| `captures` | what was learned about a URL (a page, a preview, a post behind it), **per URL, not per message** | `url_id`, `kind`, `capturer@version`, `status`, `detail`, `raw`; `item_id` only for captures tied to one item |
+| `identities`, `people` | an account in a source (user id, phone, email, handle), and the person behind several | `identity_id`, `source_id`, `external_id`, `name`; `person_id` (merges proposed by matching, confirmed in the overlay) |
+| `media`, `media_info` | the content-addressed file store (unchanged) | `sha256` |
+
+**Neutral rich text:** `text` plus `spans` `[{start, end, type, url?}]` in Python string positions (code points),
+types `bold italic code pre link mention hashtag quote spoiler...`. Adapters convert their own: TDLib's entities count
+UTF-16 units; WhatsApp's `*bold*` and mail's HTML are parsed.
+
+## Documents, the index and annotations
+
+| Table | Holds |
+| --- | --- |
+| `documents` | one text worth indexing: `kind` (item_text, link_page, preview, picture_text, video_text, transcript, picture_description, summary, attachment_text), `subject` (an item, a file by sha256, a URL), `engine@version`, `language`, `text`, `made_at`. Today's `media_text` and `media_speech` become documents |
+| `passages` + vectors | a long document cut in ~400-word passages, each with its vector (vec1, D053); every passage leads back to its document and from there to the items that hold it |
+| full-text index | FTS5 over documents (and trigram, stemming later) |
+| `annotations` | something said about an item, document, file, URL or person: `kind` (tag, summary, caption, entity, topic, language, relation), `value`, `origin` (`user`, `rule`, `source`, `model:<name>@<version>`), `confidence`, `status` (suggested, accepted, rejected), `at`. The user's own tags are annotations with origin `user` (the overlay's log); hashtags, X hashtags, Toggl tags and mail labels have origin `source`; a model's suggestions stay `suggested` until accepted |
+
+## The adapter (one per source kind)
+
+```python
+class Source(Protocol):
+    kind: str                                              # "telegram", "whatsapp", "x", "toggl", "mail"
+    def containers(self) -> Iterable[ContainerRecord]: ...  # what can be archived
+    def read(self, container, cursor) -> Iterable[RawRecord]: ...  # resumable, paced (FLOOD_WAIT for Telegram)
+    def normalize(self, raw: RawRecord) -> ItemRecord: ...  # raw -> neutral version, attachments, links, refs
+    def fetch(self, attachment) -> Path | None: ...         # the file, for the media store
+    card: CardRenderer                                      # the viewer's parts unique to this source
+```
+
+Live sources (Telegram, IMAP, Toggl's API) read from a saved position; file sources (WhatsApp and X exports, mbox)
+are imported again safely: items without ids get a stable one (a hash of time, author and text), so a second import
+merges. Capturers (links), enrichers (pictures, videos, audio, documents) and indexers are the other plug-in kinds,
+each a step of the runner with its settings, health check and progress.
+
+## Moving there from today's tables
+
+| Today (Telegram-shaped) | Becomes |
+| --- | --- |
+| `chats`, `chat_photos` | Telegram's raw; `containers` |
+| `messages`, `message_versions` (raw JSON), `message_states`, `message_events` | Telegram's raw; `items`, `item_versions`, `item_states`, `item_events` by the normalizer |
+| `message_files` (TDLib file ids) | `attachments` (TDLib ids in `adapter_ref`) |
+| `link_captures` (per message) | `links`, `item_links`, `captures` (per URL) |
+| `users`, `user_photos`, `forward_origins` | `identities`; Telegram's raw for origin checks |
+| `media_text`, `media_speech`, `message_search` | `documents` and their full-text index |
+| `message_facts`, `picture_fingerprints` | derived from the neutral layer |
+| `overlay_*` keyed by `(chat_id, message_id)` | the same overlay keyed by `container_id` / `item_id`; `overlay_message_tags` into `annotations` |
+| `sync_coverage` | the Telegram adapter's cursor |
+
+**Order, without a big bang:** (1) the id registry and the neutral tables, filled from Telegram's raw by its
+normalizer, rebuildable; (2) consumers moved one at a time: search and documents first, then tags and filters,
+enrichers, MCP, the viewer; (3) the overlay re-keyed to neutral ids (one migration, the old keys kept as a mapping);
+(4) viewer links by container id, old `/chat/<telegram id>` links redirected; (5) the second source. Each step keeps
+the tests green and the archive working.

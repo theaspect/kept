@@ -1,6 +1,8 @@
 # Architecture
 
-**Status: draft.** Dependencies approved 2026-12-14 ([ALLOWLIST](../../ALLOWLIST.md), Q4). The build is
+**Status: draft.** The archive is moving to a neutral data model with Telegram as one source adapter among
+several (WhatsApp, X, Toggl, mail): [30-DATA-MODEL](30-DATA-MODEL.md) (D060). This file covers the Telegram
+adapter's build and flow. Dependencies approved 2026-12-14 ([ALLOWLIST](../../ALLOWLIST.md), Q4). The build is
 `scripts\build-tdlib.cmd`; its log goes to `build\build-tdlib.log`.
 
 ## Layout

@@ -515,6 +515,12 @@ deleted post with only a picture kept by Telegram's preview shows that preview, 
 
 ## Subtitles of X videos (Q42, 2026-12-14; sources "x" and "whisper" done: D046; "fxembed" when FxEmbed#2858 is live)
 
+**FxEmbed#2858 is merged and live (checked 2026-12-15):** merged by dangeredwolf on 2026-12-14 20:51 UTC;
+`api.fxtwitter.com/2/status/<id>?captions=1` returns `media.videos[].captions` (language, label, auto_generated,
+format vtt, url, segments); the v1 path `/status/<id>` does not. The "fxembed" source can now be built (D046 says
+it replaces "x"): the thread request threads.py already makes can carry `?captions=1`, so the captions come with it
+and only the WebVTT segments are fetched from X's video server.
+
 Done since (D046): batches (one model load per 16 files) and the Vulkan build on the RTX 3050 Ti, 13.3x real time
 (about 2 hours for the archive). Left: a CUDA build might be faster still but needs NVIDIA's CUDA toolkit (a new
 install, a trust analysis and the user's yes); Opus voice messages are untested (the archive has none).

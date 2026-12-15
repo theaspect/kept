@@ -2,6 +2,23 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D060 A neutral data model: TDLib becomes one source adapter (2026-12-15)
+
+The archive gets a source-neutral layer ([30-DATA-MODEL](../20-technical/30-DATA-MODEL.md)): sources, containers,
+items, versions, attachments, links, identities; documents (every text worth indexing: item text, link pages, text
+in pictures and videos, transcripts, descriptions, summaries) with their full-text index and vectors; annotations
+(tags, summaries, captions, entities, topics) with their origin (user, rule, source, model@version) and status
+(suggested, accepted, rejected). Each source (Telegram, WhatsApp, X, Toggl, mail) is an adapter: it keeps its raw
+data verbatim and normalizes it into the neutral layer, which is **derived and rebuildable**; containers and items
+get stable integer ids from a registry that rebuilds never touch, and the overlay refers to those. Everything
+downstream (search, tags, enrichers, MCP, the viewer's common card parts) reads only the neutral layer. Moved in
+steps, the archive working after each.
+*Why:* the user: "we should generalize the data model so TDLib will be just an implementation, not the base", with
+WhatsApp, Twitter, Toggl and mail to come. Rejected: forcing other sources into Telegram's tables (TDLib's JSON would
+stay the model, and every consumer would grow source cases); writing the neutral layer as the only copy (a better
+normalizer could not redo old imports); per-message link captures (the same link shared in three places would be
+captured three times).
+
 ## D059 An MCP server for AI assistants: off until wanted, shared chat by chat (2026-12-15)
 
 `python -m tg_sync mcp` (mcp.py) speaks MCP over stdio (newline-delimited JSON-RPC 2.0; protocol versions
