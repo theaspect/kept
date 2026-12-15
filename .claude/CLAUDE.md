@@ -33,12 +33,14 @@ in, when to remove), imported by `kept/upgrade.py` alone ([70-RELEASES](specs/20
 ## Secrets
 
 - **The TDLib database directory holds the account's auth keys.** Anyone with a copy is logged in as the user. It
-  lives under `tdlib-data/`, git-ignored, encrypted with a key that only Windows Hello unwraps
+  lives in the data folder's `backup/telegram/` (outside the repo: `%LOCALAPPDATA%\Kept`; `dev-data/` from the source
+  tree, git-ignored), encrypted with a key kept in the secret store
   ([key storage](specs/20-technical/20-KEY-STORAGE.md)). Never commit, upload, print or copy it elsewhere, and never
-  log or persist the unwrapped key.
-- **`api_id` and `api_hash`** (from my.telegram.org) live only in the vault: a Windows Credential Manager record
-  sealed under the Windows Hello key (D011). Never write them to a file, a log or the console.
-- **Extracted messages are the user's private conversations.** `output/` is git-ignored. Test fixtures and code
+  log or persist the unsealed key.
+- **`api_id` and `api_hash`** (from my.telegram.org) live only in the secret store (`backup/secrets/vault.json`,
+  sealed; D063). Never write them to a file, a log or the console.
+- **Extracted messages are the user's private conversations.** The data folder is outside the repo (`dev-data/` is
+  git-ignored). Test fixtures and code
   examples use made-up content: never real messages, nor real links, accounts, channel names or ids (not even ones
   seen in a screenshot); `example.com`, `someone`, `1111…` instead.
 - Never send any of the above to an outside service.
@@ -64,7 +66,7 @@ the standard library.
 - **Commit identity:** `Constantine <theaspect@users.noreply.github.com>`, set in this repository's own git config
   (the user's choice, 2026-12-14; the global identity is a work address). Commits before `d376bb6` carry the
   global one; rewriting them changes history and needs the user's yes.
-- **Before every commit**, check the staged list: no `tdlib-data/`, `output/`, `build/`, `third_party/`, `.env`,
+- **Before every commit**, check the staged list: no `dev-data/`, `dist/`, `build/`, `third_party/`, `.env`,
   logs, or anything holding keys or message content.
 - No other state-changing git commands (`push`, `rebase`, `merge`, `commit --amend`, branches) without asking.
   Read-only inspection is fine.
