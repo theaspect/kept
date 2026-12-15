@@ -45,6 +45,16 @@ class VisionTest(unittest.TestCase):
         self.assertEqual(description, "a face \ufffd")
         text.encode("utf-8")  # nothing left that UTF-8 refuses
 
+    def test_an_answer_cut_off_by_the_token_limit_keeps_its_text(self):
+        for answer in ('{"text": "LIST\\n1\\n2\\n3', '{"text": "LIST\\n1\\n2\\n3\\', '{"text": "LIST\\n1\\n2\\n3\\u00'):
+            text, description, cut = vision.clean_reading(answer)
+            self.assertEqual(text, "LIST\n1\n2\n3")
+            self.assertEqual(description, "")
+            self.assertTrue(cut)
+        text, description, cut = vision.clean_reading('{"text": "Hello", "description": "A sign on a wa')
+        self.assertEqual((text, description, cut), ("Hello", "A sign on a wa", True))
+        self.assertEqual(vision.clean_reading("{not json at all")[0], "{not json at all")
+
     def test_none_and_plain_readings(self):
         self.assertEqual(vision.clean_reading("TEXT:\nNONE\nDESCRIPTION: a monument."), ("", "a monument.", False))
         text, _, cut = vision.clean_reading("TEXT:\nВторое правило\nполивать утром\nDESCRIPTION: a screenshot.")

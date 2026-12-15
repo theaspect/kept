@@ -60,22 +60,48 @@ def _whole(text: str) -> str:
     return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
 
 
+def _json_string_at(answer: str, key: str) -> str | None:
+    """The value of `"key": "..."` in an answer, even one cut off inside that string; None when the key is absent."""
+    found = re.search(r'"' + key + r'"\s*:\s*"', answer)
+    if not found:
+        return None
+    rest = answer[found.end():]
+    for trim in range(7):  # a cut can fall inside an escape (\, \u12): drop up to that much
+        try:
+            return json.decoder.scanstring('"' + rest[:len(rest) - trim] + '"', 1)[0]
+        except ValueError:
+            continue
+    return None
+
+
+def _cut_short_json(answer: str) -> dict[str, str] | None:
+    """The forced JSON cut off by the token limit (a long list read to the end): what it holds so far."""
+    if not answer.startswith("{"):
+        return None
+    text = _json_string_at(answer, "text")
+    if text is None:
+        return None
+    return {"text": text, "description": _json_string_at(answer, "description") or ""}
+
+
 def clean_reading(answer: str) -> tuple[str, str, bool]:
     """(text, description, cut) from a model's answer: the text without lead-ins and loops ("" when there is none),
     the description, and whether a loop was cut (the text is then not to be trusted whole). The answer is the forced
     JSON (`SCHEMA`); a plain `TEXT:` / `DESCRIPTION:` answer is still understood (a server without the schema)."""
     answer = _whole(answer.strip())
+    short = False
     try:
         found = json.loads(answer)
     except ValueError:
-        found = None
+        found = _cut_short_json(answer)
+        short = found is not None
     if isinstance(found, dict) and "text" in found:
         text = _whole(str(found.get("text") or ""))
         lines = [line for line in text.splitlines() if not _LEAD_IN.match(line)]
         if len(lines) == 1 and lines[0].strip().upper() in ("NONE", "NONE.", "(NONE)", "NO TEXT"):
             lines = []
         kept, cut = _cut_loops(lines)
-        return "\n".join(kept).strip(), " ".join(_whole(str(found.get("description") or "")).split()), cut
+        return "\n".join(kept).strip(), " ".join(_whole(str(found.get("description") or "")).split()), cut or short
     description = ""
     found = re.search(r"^\s*DESCRIPTION:\s*(.*)$", answer, re.IGNORECASE | re.MULTILINE)
     if found:
