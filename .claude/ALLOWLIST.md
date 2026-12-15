@@ -364,7 +364,7 @@ contributor justinfagnani); about 12 M downloads a week each. BSD-3-Clause (LICE
 ## Web Awesome
 
 Ready-made components (buttons, dialogs, inputs, menus, tabs) for the frontend; the successor of Shoelace (archived).
-**Proposed, not approved.** Research only.
+**Approved 2026-12-15 (Q74); vendored (3.15.0, dist-cdn) and in use.**
 
 **Trust analysis (2026-12-15):** Fonticons (the Font Awesome company), https://github.com/shoelace-style/webawesome
 (since 2023-08, 1,431 stars; Shoelace 13.8k); npm `@awesome.me/webawesome` (first published 2025-06-30, 4 maintainers,
