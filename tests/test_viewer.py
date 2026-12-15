@@ -238,7 +238,7 @@ class ViewerTest(unittest.TestCase):
             self.assertIn('href="/chats">All your chats (', self.get("/")[2].decode())
             body = self.get("/chats")[2].decode()
             self.assertIn("Made-up channel", body)
-            self.assertIn("not archived · <code class=\"command\">sync --chat -1005550001</code>", body)
+            self.assertIn('not archived · <kept-archive-button chat="-1005550001">', body)  # starts the Sync job
             self.assertIn('data-list="News">News (1)</button>', body)
             self.assertLess(body.index("Saved Messages"), body.index("Made-up channel"))  # archived chats first
             self.assertIn('data-sort="date">recent</button>', body)
@@ -259,7 +259,7 @@ class ViewerTest(unittest.TestCase):
         try:
             body = self.get("/chats")[2].decode()
             self.assertIn("⏱ messages disappear after 7 days · not archived", body)
-            self.assertNotIn("sync --chat -1005550002", body)          # no command offered for it
+            self.assertNotIn('<kept-archive-button chat="-1005550002">', body)  # no Archive offered for it
         finally:
             db.execute("DELETE FROM chats WHERE chat_id = -1005550002")
             db.commit()

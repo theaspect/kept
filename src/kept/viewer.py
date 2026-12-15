@@ -2954,8 +2954,8 @@ def all_chats(a: Archive) -> bytes:
                      f'{esc(render.duration(r["timer"]))} · not archived</span>')
             href = ""
         else:
-            state = (f'<span class="not-archived">not archived · <code class="command">sync --chat {chat_id}'
-                     f'</code></span>')
+            state = (f'<span class="not-archived">not archived · <kept-archive-button chat="{chat_id}">'
+                     f'</kept-archive-button></span>')
             href = ""
         title = f'{a.kind_icon(chat_id)}{esc(r["title"] or str(chat_id))}'
         name = f'<a href="{href}">{title}</a>' if href else title
@@ -2983,10 +2983,12 @@ def all_chats(a: Archive) -> bytes:
                  '<button type="button" class="sort" data-sort="name">name</button></span>'
                  '<span id="chat-count" class="muted"></span></div>')
     note = ('<p class="muted">From your chat list (refresh it with <code>kept chats --refresh</code>) and '
-            'the chats messages were forwarded from. Archive one with the command shown, or several with repeated '
-            '<code>--chat</code>.</p>')
+            'the chats messages were forwarded from. Archive starts the Sync job for a chat; one sync runs at a '
+            'time, so archive the next when it ends, or several at once with the Sync job (Jobs) or '
+            '<code>kept sync --chat ID --chat ID</code>.</p>')
     body = (f'<a class="back" href="/">← Archived chats</a><h1>All your chats ({len(rows):,})</h1>{note}{toggles}'
-            f'<div id="all-chats">{"".join(items)}</div>')
+            f'<div id="all-chats">{"".join(items)}</div>'
+            f'<script type="module" src="/static/components/archive-button.js"></script>')
     return page("All chats", body)
 
 
