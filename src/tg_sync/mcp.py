@@ -215,6 +215,26 @@ def tool_search(r: Reader, args: dict[str, Any]) -> Any:
     else:
         rows = r.db.execute(f"SELECT m.chat_id, m.message_id, NULL FROM messages m WHERE m.chat_id IN ({marks}){cond} "
                             "ORDER BY m.date DESC LIMIT ?", (*chats, *cond_args, limit)).fetchall()
+    how: dict[tuple[int, int], str] = {}
+    meaning_note = ""
+    if q.words:  # merged with matches by meaning (D053), within the same chats and filters
+        from . import vectors
+        chat_filter = f" AND m.chat_id IN ({marks})"
+        try:
+            hits = vectors.by_meaning(r.db, settings.load(), " ".join(q.words), chat_filter + cond,
+                                      [*chats, *cond_args], limit=limit * 2)
+            words = [(c, m) for c, m, _ in rows]
+            meaning = [(c, m) for c, m, _ in hits]
+            snippets = {(c, m): s for c, m, s in rows}
+            fused = vectors.fuse(words, meaning)[:limit]
+            how = {k: "both" if k in snippets and k in meaning else "words" if k in snippets else "meaning"
+                   for k in fused}
+            rows = [(c, m, snippets.get((c, m))) for c, m in fused]
+        except vectors.Unavailable as e:
+            meaning_note = str(e)
+        except (RuntimeError, OSError, ValueError, sqlite3.Error) as e:
+            log.warning("mcp: search by meaning failed: %s", e)
+            meaning_note = "search by meaning failed"
     tag_cache: dict[int, dict[int, list[str]]] = {}
     results = []
     for chat_id, message_id, snip in rows:
@@ -224,10 +244,14 @@ def tool_search(r: Reader, args: dict[str, Any]) -> Any:
             continue
         if snip:
             found["match"] = snip
+        if (chat_id, message_id) in how:
+            found["matched_by"] = how[(chat_id, message_id)]
         results.append(found)
     answer: dict[str, Any] = {"query": text, "results": results}
     if q.problems:
         answer["problems"] = q.problems
+    if meaning_note:
+        answer["meaning"] = f"words only: {meaning_note}"
     if len(results) == limit:
         answer["note"] = f"the first {limit}; narrow the query or raise limit (at most {r.rules.max_results})"
     return answer

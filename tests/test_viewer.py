@@ -139,6 +139,15 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(viewer.version_kind(m(5, "A", "new text"), m(0, "A")), "edited by the sender")
         self.assertEqual(viewer.version_kind(m(0, "A", "more"), m(0, "A")), "filled in by Telegram")
 
+    def test_search_merges_meaning_with_words(self):
+        from tg_sync import vectors
+        with _mock.patch.object(vectors, "by_meaning", return_value=[(7, 2, 0.1), (7, 1, 0.2)]):
+            body = self.get("/search?q=cats")[2].decode()
+        self.assertIn('title="matched by its words and by meaning">words + meaning<', body)  # "first cats"
+        self.assertIn('title="matched by meaning">meaning<', body)                        # dogs, by meaning
+        plain = self.get("/search?q=cats")[2].decode()            # no model here: words alone, and why
+        self.assertIn("Words only:", plain)
+
     def test_history_shows_every_version(self):
         body = self.get("/message/7/2")[2].decode()
         self.assertIn("draft about dogs", body)

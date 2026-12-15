@@ -569,6 +569,7 @@ a.tg-link { font-size:12px; color:var(--muted); text-decoration:none; } a.tg-lin
 .mtag-input { font-size:12px; padding:1px 6px; border:1px solid var(--accent); border-radius:10px; width:12em;
               background:var(--bg); color:var(--text); }
 #messages.readonly .mtag-add, #messages.readonly .mtag-remove { display:none; }
+.match-how { font-size:11px; border:1px solid var(--line); border-radius:8px; padding:0 6px; margin-left:6px; }
 /* the chat's switch for AI assistants (D059): quiet when off, the accent when shared */
 .share-switch { margin-left:auto; font-size:12px; font-weight:400; border:1px solid var(--line); border-radius:12px;
                 background:var(--card); color:var(--muted); padding:2px 10px; cursor:pointer; white-space:nowrap; }
@@ -3409,6 +3410,7 @@ def search(a: Archive, params: dict[str, str]) -> bytes:
     except sqlite3.OperationalError as e:
         log.info("viewer: search %r failed: %s", text, e)
         return page("Search", f"<p class=muted>Cannot search for that: {esc(e)}</p>{SEARCH_HELP}", text)
+    rows, how, meaning_note = _with_meaning(a, q, rows, date_sql + cond, [*date_args, *cond_args])
     log.info("viewer: search %r: %s result%s", text, f"{len(rows)}+" if len(rows) == 200 else len(rows),
              "" if len(rows) == 1 else "s")
 
@@ -3418,17 +3420,56 @@ def search(a: Archive, params: dict[str, str]) -> bytes:
             return f'<span class="muted">[{esc(raw[8:-1].lower())}]</span>'
         return esc(raw).replace(chr(1), "<mark>").replace(chr(2), "</mark>")
 
+    labels = {"words": ("words", "matched by its words"), "meaning": ("meaning", "matched by meaning"),
+              "both": ("words + meaning", "matched by its words and by meaning")}
     results = "".join(
         f'<div class="result"><div class="muted">{esc(a.chat_title(r["chat_id"]) or r["chat_id"])} · '
         f'<a href="/chat/{r["chat_id"]}?before={r["message_id"] + 1}#m{r["message_id"]}">'
-        f'{esc(render.when(r["date"]))}</a></div><div class="snippet">{snippet(r["snip"])}</div></div>' for r in rows)
+        f'{esc(render.when(r["date"]))}</a>'
+        + (f' <span class="match-how" title="{labels[h][1]}">{labels[h][0]}</span>'
+           if (h := how.get((r["chat_id"], r["message_id"]))) else "")
+        + f'</div><div class="snippet">{snippet(r["snip"])}</div></div>' for r in rows)
     count = f"{len(rows)}+" if len(rows) == 200 else str(len(rows))
     heading = f'{count} result{"s" if len(rows) != 1 else ""} for “{esc(text)}”'
     problems = "".join(f'<p class="search-problem">⚠ {esc(p)}</p>' for p in q.problems)
+    if meaning_note:
+        problems += f'<p class="muted">Words only: {esc(meaning_note)}.</p>'
     body = (f'<h1>{heading}{" · " + esc(date_words) if date_words else ""}</h1>{problems}{SEARCH_HELP}'
             f'{"<p class=muted>The first 200, newest first.</p>" if len(rows) == 200 and not q.words else ""}'
             f'{results}')
     return page(f"Search: {text}", body, text)
+
+
+def _with_meaning(a: Archive, q, rows: list, where_sql: str, args: list) -> tuple[list, dict, str]:
+    """Merge matches by meaning into a word search (D053, Q52): the two ranked lists fused by rank, each hit labelled
+    words, meaning or both. Returns (rows, {(chat, message): how}, why meaning was left out or "")."""
+    if not q.words:
+        return rows, {}, ""
+    from . import vectors
+    try:
+        hits = vectors.by_meaning(a.db, settings_file.load(), " ".join(q.words), where_sql, args, limit=100)
+    except vectors.Unavailable as e:
+        return rows, {}, str(e)
+    except (RuntimeError, OSError, ValueError, sqlite3.Error) as e:
+        log.warning("viewer: search by meaning failed: %s", e)
+        return rows, {}, "it failed (see the log)"
+    words = [(r["chat_id"], r["message_id"]) for r in rows]
+    meaning = [(c, m) for c, m, _ in hits]
+    by_key = {(r["chat_id"], r["message_id"]): r for r in rows}
+    missing = [k for k in meaning if k not in by_key]
+    for start in range(0, len(missing), 400):  # meaning-only hits: their date and the start of their text
+        chunk = missing[start:start + 400]
+        pairs = ",".join("(?, ?)" for _ in chunk)
+        for r in a.db.execute(
+                "SELECT m.chat_id, m.message_id, m.date, (SELECT CASE WHEN v.text != '' THEN substr(v.text, 1, 240) "
+                "ELSE '[' || v.content_type || ']' END FROM message_versions v WHERE v.chat_id = m.chat_id AND "
+                "v.message_id = m.message_id ORDER BY v.version_no DESC LIMIT 1) AS snip FROM messages m "
+                f"WHERE (m.chat_id, m.message_id) IN (VALUES {pairs})", [x for k in chunk for x in k]):
+            by_key[(r["chat_id"], r["message_id"])] = r
+    fused = [k for k in vectors.fuse(words, meaning) if k in by_key][:200]
+    in_words, in_meaning = set(words), set(meaning)
+    how = {k: "both" if k in in_words and k in in_meaning else "words" if k in in_words else "meaning" for k in fused}
+    return [by_key[k] for k in fused], how, ""
 
 
 def _without_preview(message: dict[str, Any]) -> dict[str, Any]:

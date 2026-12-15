@@ -12,6 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from tg_sync import archive, config, mcp, settings, versions  # noqa: E402
 from tg_sync.settings import McpSettings  # noqa: E402
+from tg_sync import vectors as _vectors  # noqa: E402
+mock.patch.object(_vectors, "engine_from", return_value=None).start()  # tests never run the real model
 
 ON = McpSettings(enabled=True)
 SHARED, PRIVATE = 7, 8
@@ -78,6 +80,15 @@ class McpTest(unittest.TestCase):
         self.assertIn("not shared", text)
         failed, chats = self.result("list_chats", {})
         self.assertEqual([c["title"] for c in chats["chats"]], ["Made-up channel"])
+
+    def test_search_merges_matches_by_meaning(self):
+        meaning = [(SHARED, 2 << 20, 0.2), (SHARED, 1 << 20, 0.3)]
+        with mock.patch.object(_vectors, "by_meaning", return_value=meaning):
+            failed, found = self.result("search", {"query": "cats"})
+        how = {m["number"]: m["matched_by"] for m in found["results"]}
+        self.assertEqual(how, {1: "both", 2: "meaning"})          # "dogs" came by meaning only
+        failed, found = self.result("search", {"query": "cats"})  # no index here: words only, said so
+        self.assertIn("words only", found["meaning"])
 
     def test_context_and_timeline(self):
         failed, around = self.result("context", {"chat_id": SHARED, "message_id": 1 << 20, "after": 1})

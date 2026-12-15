@@ -269,11 +269,51 @@ def fuse(*rankings: list[tuple[int, int]], k: int = 60) -> list[tuple[int, int]]
     return [key for key, _ in sorted(scores.items(), key=lambda item: -item[1])]
 
 
+_QUERY_CACHE: dict[tuple[str, str], bytes] = {}   # (model, query) -> packed vector: a repeated search is instant
+_QUERY_CACHE_SIZE = 200
+
+
+def query_vector(engine, query: str) -> bytes:
+    key = (engine.version, " ".join(query.lower().split()))
+    if key not in _QUERY_CACHE:
+        if len(_QUERY_CACHE) >= _QUERY_CACHE_SIZE:
+            _QUERY_CACHE.pop(next(iter(_QUERY_CACHE)))
+        _QUERY_CACHE[key] = pack(engine.embed([query], query=True)[0])
+    return _QUERY_CACHE[key]
+
+
 def search(db: sqlite3.Connection, engine, query: str, limit: int = 50) -> list[tuple[int, int, float]]:
     """Messages by meaning for a query: (chat_id, message_id, distance), closest first. Loads vec1 here."""
     load_vec1(db, create=False)
-    vector = pack(engine.embed([query], query=True)[0])
-    return messages_of(db, nearest(db, vector, engine.version, limit))[:limit]
+    return messages_of(db, nearest(db, query_vector(engine, query), engine.version, limit))[:limit]
+
+
+def filtered(db: sqlite3.Connection, hits: list[tuple[int, int, float]], where_sql: str,
+             args: list[Any]) -> list[tuple[int, int, float]]:
+    """The hits that also pass a search's filters: `where_sql` is " AND ..." on `m` (messages), as smart.py makes."""
+    if not hits:
+        return []
+    kept: set[tuple[int, int]] = set()
+    for start in range(0, len(hits), 400):
+        chunk = hits[start:start + 400]
+        pairs = ",".join("(?, ?)" for _ in chunk)
+        flat = [x for c, m, _ in chunk for x in (c, m)]
+        kept |= {(r[0], r[1]) for r in db.execute(
+            f"SELECT m.chat_id, m.message_id FROM messages m WHERE (m.chat_id, m.message_id) IN (VALUES {pairs})"
+            f"{where_sql}", (*flat, *args))}
+    return [h for h in hits if (h[0], h[1]) in kept]
+
+
+def by_meaning(db: sqlite3.Connection, settings, query: str, where_sql: str = "", args: list[Any] | None = None,
+               limit: int = 100) -> list[tuple[int, int, float]]:
+    """Search by meaning for a search box: the configured model on the CPU, the search's filters applied. Raises
+    Unavailable (with why) when it cannot run: the caller searches by words alone."""
+    if not settings.search.meaning:
+        raise Unavailable("search by meaning is off (Settings)")
+    engine = engine_from(settings, for_query=True)
+    if engine is None:
+        raise Unavailable("its model or llama.cpp is missing (Settings, This PC)")
+    return filtered(db, search(db, engine, query, limit), where_sql, args or [])
 
 
 def stats(db: sqlite3.Connection) -> dict[str, Any]:

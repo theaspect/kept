@@ -208,6 +208,10 @@ stopped is ignored.
 - **Jobs:** the ▶ Jobs page starts any job the command line has (sync, capture links, offline steps, OCR,
   transcribe, verify, rebalance media, refresh the chat list) with a form, shows its live progress, and stops it like
   Ctrl+C. Every run, from the page or the command line, is listed with how it ended and its log.
+- **Search by meaning:** a search with words also asks the search index for matches by meaning (made after each sync
+  and by `work`: messages, text in pictures and videos, transcripts), and merges the two lists; each hit says whether
+  it matched by its words, by meaning, or both. Filters (`in:`, `after:`, `#tag`...) apply to both. Without the index
+  or the model, the search says so and uses words alone. MCP's search merges the same way.
 - **Upgrades:** a new version backs up the archive to `output/backups/` (the last three copies) before changing its
   schema, and an older version refuses an archive a newer one upgraded, without touching it.
 - **Files:** `output/archive.sqlite` holds what cannot be made again (messages as sent, your changes, settings) and is
