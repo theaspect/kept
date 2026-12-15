@@ -757,6 +757,10 @@ class ViewerTest(unittest.TestCase):
             self.assertIn('class="handle" draggable="true" data-id="3"', body)
             self.assertIn('data-pos="10"', body)                    # the member's card knows where its block stands
             self.assertEqual(body.count('id="m3"'), 1)              # shown once, inside the block
+            self.assertIn('class="open-here" data-chat="7" data-message="3"', body)  # or opened right here:
+            card = self.get("/message/7/3/card")[2].decode()      # its card, fetched by the toggle
+            self.assertIn('class="msg', card)
+            self.assertIn('id="m3"', card)
         finally:
             self.post({"action": "undo", "chat_id": 7})
         body = self.get("/chat/7")[2].decode()

@@ -524,8 +524,11 @@ code.command { font-size:12px; background:var(--bg); border-radius:4px; padding:
                transition:opacity .12s; }
 .block:hover .block-break, .block-break:focus-visible { opacity:1; }
 .moved { margin:4px 0 4px 14px; font-size:12px; }
-.moved a { color:var(--muted); text-decoration:none; border-bottom:1px dashed; }
-.moved a:hover { color:var(--accent); }
+.moved a, .moved .open-here { color:var(--muted); text-decoration:none; border-bottom:1px dashed; }
+.moved a:hover, .moved .open-here:hover { color:var(--accent); }
+.moved .open-here { font:inherit; background:none; border-width:0 0 1px; padding:0; cursor:pointer; text-align:left; }
+.moved .arrow { display:inline-block; width:1em; }
+.moved .opened { margin:6px 0 10px -14px; font-size:14px; }
 .msg.drop-before { box-shadow:0 -3px 0 var(--accent); } .msg.drop-after { box-shadow:0 3px 0 var(--accent); }
 .msg.selected { outline:2px solid var(--accent); outline-offset:-2px; }
 .msg.selected > .handle, .block .msg.selected > .handle { background:var(--accent); color:var(--on-accent); opacity:1; }
@@ -1672,6 +1675,26 @@ if (list) {
         const automatic = ['auto', 'dup', 'reply'].some(k => block.classList.contains(k));
         return post({action: automatic ? 'break' : 'detach', messages: members});
       }
+      const opener = e.target.closest('.moved .open-here');  // a placeholder: its message opened right here
+      if (opener) {
+        e.preventDefault();
+        const box = opener.closest('.moved');
+        const shown = box.querySelector('.opened');
+        const open = !(shown && !shown.hidden);
+        opener.setAttribute('aria-expanded', String(open));
+        opener.querySelector('.arrow').textContent = open ? '▾' : '▸';
+        if (shown) { shown.hidden = !open; return; }
+        const holder = Object.assign(document.createElement('div'), {className: 'opened', textContent: 'loading…'});
+        box.append(holder);
+        fetch(`/message/${opener.dataset.chat}/${opener.dataset.message}/card`).then(r => r.text()).then(text => {
+          const card = new DOMParser().parseFromString(text, 'text/html').querySelector('.msg');
+          if (!card) { holder.textContent = 'not in the archive'; return; }
+          card.removeAttribute('id');  // the same message may be on the page in its block: one id, one place
+          card.classList.add('opened-copy');
+          holder.replaceChildren(card);
+        }).catch(() => { holder.textContent = 'the viewer cannot be reached'; });
+        return;
+      }
       const jump = e.target.closest('a.jump');  // a placeholder: go to its block, right here when it is loaded
       const there = jump && document.getElementById(jump.dataset.target);
       if (there) {
@@ -2316,17 +2339,21 @@ def joined_hashtags(seq: list[sqlite3.Row]) -> list[str]:
 
 
 def placeholder(a: Archive, chat_id: int, row: sqlite3.Row, anchor: int, kind: str = "manual") -> str:
-    """Where a message moved into a block used to stand: a line that jumps to the block."""
+    """Where a message moved into a block used to stand: the line opens the message right here (and closes it);
+    the link beside it goes to the block."""
     message_id = row["message_id"]
     when = render.when(render.raw_json(row["raw"]).get("date", 0))
     found = a.db.execute("SELECT date FROM messages WHERE chat_id = ? AND message_id = ?", (chat_id, anchor)).fetchone()
     there = render.when(found[0]) if found else "?"
     href = f"/chat/{chat_id}?before={anchor + 1}#m{anchor}"
+    where = {"dup": "a copy, shown with the first one at", "reply": "a reply, shown with the message it answers at"
+             }.get(kind, "moved into the block at")
     return (f'<div class="moved" id="p{message_id}" data-first="{message_id}" data-last="{message_id}" '
-            f'data-day="{when[:10]}"><a class="jump" data-target="m{anchor}" href="{esc(href)}" title="jump to the '
-            f'block">↪ #{message_id >> 20} · {esc(when)} · '
-            f'{ {"dup": "a copy, shown with the first one at", "reply": "a reply, shown with the message it answers at"}.get(kind, "moved into the block at")} {esc(there)}'
-            f'</a></div>')
+            f'data-day="{when[:10]}"><button type="button" class="open-here" data-chat="{chat_id}" '
+            f'data-message="{message_id}" aria-expanded="false" title="open it right here; again to close">'
+            f'<span class="arrow">▸</span> #{message_id >> 20} · {esc(when)} · {where} {esc(there)}</button> '
+            f'<a class="jump" data-target="m{anchor}" href="{esc(href)}" title="go to it where it is shown">go there ↪</a>'
+            f'</div>')
 
 
 def similar_pictures(a: Archive, chat_id: int, rules, copies: list[list[int]]) -> dict[int, int]:
@@ -3608,6 +3635,17 @@ def version_kind(this: dict[str, Any], before: dict[str, Any] | None) -> str:
     return "filled in by Telegram"
 
 
+def one_card(a: Archive, chat_id: int, message_id: int) -> bytes:
+    """The newest version of one message as its card: a placeholder opened in place."""
+    row = a.db.execute("SELECT * FROM latest_versions WHERE chat_id = ? AND message_id = ?",
+                       (chat_id, message_id)).fetchone()
+    if row is None:
+        return page("Not found", "<p class=muted>No such message in the archive.</p>")
+    urls, deleted = a.media_urls(chat_id, [message_id]), a.deleted(chat_id, [message_id])
+    caps = a.captures(chat_id, [message_id]).get(message_id)
+    return page("Message", message_card(a, row, urls, deleted, caps, chat_id=chat_id))
+
+
 def message_history(a: Archive, chat_id: int, message_id: int) -> bytes:
     rows = a.db.execute("SELECT * FROM message_versions WHERE chat_id = ? AND message_id = ? ORDER BY version_no",
                         (chat_id, message_id)).fetchall()
@@ -4119,6 +4157,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8"))
             if m := re.fullmatch(r"/chat/(-?\d+)", url.path):
                 return self.send_page(chat(a, int(m.group(1)), params))
+            if m := re.fullmatch(r"/message/(-?\d+)/(\d+)/card", url.path):
+                return self.send_page(one_card(a, int(m.group(1)), int(m.group(2))))
             if m := re.fullmatch(r"/message/(-?\d+)/(\d+)", url.path):
                 return self.send_page(message_history(a, int(m.group(1)), int(m.group(2))))
             if m := re.fullmatch(r"/iv/(\d+)", url.path):
