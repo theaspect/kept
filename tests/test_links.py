@@ -8,18 +8,18 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import archive, config, links, versions  # noqa: E402
-from tg_sync.settings import ThrottleSettings  # noqa: E402
-from tg_sync.tdjson import TdError  # noqa: E402
-from tg_sync.throttle import Throttle  # noqa: E402
+from kept import archive, config, links, versions  # noqa: E402
+from kept.settings import ThrottleSettings  # noqa: E402
+from kept.tdjson import TdError  # noqa: E402
+from kept.throttle import Throttle  # noqa: E402
 from unittest import mock as _mock  # noqa: E402
-from tg_sync import threads as _threads  # noqa: E402
+from kept import threads as _threads  # noqa: E402
 
 # Tests never call an outside site: any attempt fails the test that made it
 _mock.patch.object(_threads, "_get_json", side_effect=AssertionError("tests never call outside sites")).start()
-from tg_sync import xcaptions as _xcaptions  # noqa: E402
+from kept import xcaptions as _xcaptions  # noqa: E402
 _mock.patch.object(_xcaptions, "_get_text", side_effect=AssertionError("tests never call outside sites")).start()
-from tg_sync import vectors as _vectors  # noqa: E402
+from kept import vectors as _vectors  # noqa: E402
 _mock.patch.object(_vectors, "engine_from", return_value=None).start()  # tests never run the real model
 
 
@@ -85,7 +85,7 @@ class LinksTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def capture(self, message, **options):
-        from tg_sync.settings import LinkSettings
+        from kept.settings import LinkSettings
         versions.record(self.db, message, "history")
         options.setdefault("x_threads", False)  # threads have their own tests (test_threads)
         return links.capture(self.td, self.db, message, self.throttle, options=LinkSettings(**options))
@@ -140,7 +140,7 @@ class LinksTest(unittest.TestCase):
         self.assertEqual(raw["url"], mirror)
 
     def test_configured_rules_replace_the_default(self):
-        from tg_sync.settings import MirrorRule
+        from kept.settings import MirrorRule
         rules = (MirrorRule("rx", r"https?://(?:www\.)?reddit\.com/(?P<path>r/[^?#]+)", "https://rxddit.com/{path}"),)
         self.assertEqual(links.mirror_of("https://www.reddit.com/r/example/comments/1/x/?a=b", rules),
                          "https://rxddit.com/r/example/comments/1/x/")

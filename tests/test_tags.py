@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import archive, blocks, config, tags, versions  # noqa: E402
+from kept import archive, blocks, config, tags, versions  # noqa: E402
 
 
 class ParseTest(unittest.TestCase):
@@ -33,7 +33,7 @@ def links_message(message_id: int, text: str, preview_url: str | None = None) ->
 
 def add_facts(db: sqlite3.Connection) -> None:
     """The facts the tag queries read (facts.py), made from the test's latest_versions rows."""
-    from tg_sync import facts
+    from kept import facts
     db.execute(f"CREATE TABLE message_facts (chat_id, message_id, version_no, derived, {', '.join(facts.COLUMNS)})")
     for chat_id, message_id, raw in db.execute("SELECT chat_id, message_id, raw FROM latest_versions").fetchall():
         found = facts.of({"id": message_id, "chat_id": chat_id, **json.loads(raw)})

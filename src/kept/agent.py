@@ -1,10 +1,9 @@
-"""The key agent (Q73, D072): a child process of `tg-sync serve` that keeps the open secret store, so one unlock serves
+"""The key agent (Q73, D072): a child process of `kept serve` that keeps the open secret store, so one unlock serves
 the viewer, scheduled jobs and terminal commands, on Windows, Linux and in Docker alike.
 
 `serve` starts it with a fresh random token; it listens on 127.0.0.1 (a port the system picks) and writes its address
-and token to a file only the user can read, in the user's own profile, never in the project folder:
-%LOCALAPPDATA%/tg-sync/agent.json on Windows, $XDG_STATE_HOME (or ~/.local/state)/tg-sync/agent.json elsewhere,
-mode 600. It ends when `serve` ends (it checks its parent every WATCH seconds) and removes the file.
+and token to a file only the user can read, in Kept's own folder in the user's profile (config.home()), never with
+the program: %LOCALAPPDATA%/Kept/run/agent.json on Windows, ~/.local/share/Kept/run/agent.json elsewhere, mode 600. It ends when `serve` ends (it checks its parent every WATCH seconds) and removes the file.
 
 Protocol: one JSON line per connection, `{"token", "op", ...}`, answered by one JSON line. It never hands out the
 master key: only a named secret (`get`), each one logged with who asked. Everything else the store does (create,
@@ -26,18 +25,14 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import vault
+from . import config, vault
 
 log = logging.getLogger(__name__)
 WATCH = 2.0
 
 
 def info_path() -> Path:
-    if sys.platform == "win32":
-        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
-    else:
-        base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
-    return base / "tg-sync" / "agent.json"
+    return config.home() / "run" / "agent.json"
 
 
 def _write_private(path: Path, data: dict[str, Any]) -> None:
@@ -249,7 +244,7 @@ def start(ready_within: float = 15.0):
     import subprocess
     from . import config
     environment = {**os.environ, "PYTHONPATH": str(config.PACKAGE_PARENT)}
-    child = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "tg_sync", "agent", "--parent", str(os.getpid())],
+    child = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "kept", "agent", "--parent", str(os.getpid())],
                              cwd=str(config.ROOT), env=environment)  # serve's console: Windows Hello's prompt shows
     began = time.monotonic()
     while time.monotonic() - began < ready_within and child.poll() is None:

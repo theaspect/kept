@@ -31,13 +31,13 @@ class MediaSettings:
 
 @dataclass(frozen=True)
 class LoggingSettings:
-    level: str = "DEBUG"           # logs/tg-sync.log
+    level: str = "DEBUG"           # logs/kept.log
     console_level: str = "INFO"    # the terminal: progress and events (DEBUG shows every request)
     viewer_console_level: str = "DEBUG"  # the viewer's terminal: your actions, problems; "TRACE": every request
     payloads: bool = False         # also log full TDLib requests/answers/updates (secrets masked, content included)
     tdlib_verbosity: int = 2       # logs/tdlib.log: 1 errors, 2 warnings, 3 info, 4+ debug (very large)
-    max_file_mb: int = 20          # logs/tg-sync.log starts a new file at this size; 0: never (one growing file)
-    keep_files: int = 5            # older files kept: tg-sync.log.1 … .N
+    max_file_mb: int = 20          # logs/kept.log starts a new file at this size; 0: never (one growing file)
+    keep_files: int = 5            # older files kept: kept.log.1 … .N
 
 
 @dataclass(frozen=True)

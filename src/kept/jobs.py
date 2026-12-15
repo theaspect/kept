@@ -3,7 +3,7 @@
 The registry declares each job once: its command, its parameters, and the exclusive resources it holds, named like
 the runner's (D061): a source's session (`source:telegram`, later `source:mail:<account>`...), so two runs of one
 source never share its session, while runs on different sources or offline steps go together. The command line runs
-it in place; the web page starts the very same command as a child process (`python -m tg_sync <job> ...`), so both
+it in place; the web page starts the very same command as a child process (`python -m kept <job> ...`), so both
 behave alike and the viewer stays responsive. Every run, from either side, is recorded in `job_runs` with how it was
 started, when it ended and its exit code; a run started from the page keeps its output in logs/jobs/<id>.log. Stop is
 Ctrl+C for the run (CTRL_BREAK on Windows, SIGINT elsewhere): it ends after its current step, safe to run again.
@@ -181,7 +181,7 @@ def start(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str = 
         if shared:
             raise ValueError(f"run {row['id']} ({row['job']}) holds {describe(sorted(shared)[0])}: wait for it, or "
                              f"stop it")
-    run = record_start(db, job, ["tg_sync", *argv], how)
+    run = record_start(db, job, ["kept", *argv], how)
     folder = logs_dir()
     folder.mkdir(parents=True, exist_ok=True)
     out = folder / f"{run}.log"
@@ -189,7 +189,7 @@ def start(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str = 
                    "PYTHONIOENCODING": "utf-8"}
     flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)  # its own group: Stop reaches it alone
     with open(out, "wb") as sink:
-        child = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "tg_sync", *argv], cwd=str(config.ROOT), env=environment,
+        child = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "kept", *argv], cwd=str(config.ROOT), env=environment,
                                  stdout=sink, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                  creationflags=flags, start_new_session=sys.platform != "win32")
     db.execute("UPDATE job_runs SET pid = ?, log = ? WHERE id = ?", (child.pid, str(out), run))

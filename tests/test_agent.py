@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import agent, config, vault  # noqa: E402
+from kept import agent, config, vault  # noqa: E402
 
 PASS = "correct horse battery staple"
 

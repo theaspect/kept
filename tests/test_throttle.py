@@ -6,9 +6,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import throttle  # noqa: E402
-from tg_sync.settings import ThrottleSettings  # noqa: E402
-from tg_sync.tdjson import TdError  # noqa: E402
+from kept import throttle  # noqa: E402
+from kept.settings import ThrottleSettings  # noqa: E402
+from kept.tdjson import TdError  # noqa: E402
 
 
 class FakeClock:
@@ -71,7 +71,7 @@ class ThrottleTest(unittest.TestCase):
         self.assertLess(self.fake.now, 60)
 
     def test_example_settings_match_the_defaults(self):
-        from tg_sync import settings
+        from kept import settings
         saved = settings.SETTINGS_FILE
         settings.SETTINGS_FILE = Path(__file__).resolve().parents[1] / "settings.example.toml"
         try:

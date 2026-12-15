@@ -18,7 +18,7 @@ from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 
-log = logging.getLogger("tg_sync.progress")
+log = logging.getLogger("kept.progress")
 
 
 def _duration(seconds: float) -> str:

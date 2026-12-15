@@ -6,10 +6,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync.log import redact  # noqa: E402
+from kept.log import redact  # noqa: E402
 import logging  # noqa: E402
 import tempfile  # noqa: E402
-from tg_sync import log  # noqa: E402
+from kept import log  # noqa: E402
 
 
 class RedactTest(unittest.TestCase):
@@ -29,14 +29,14 @@ class RedactTest(unittest.TestCase):
 class LiveLineTest(unittest.TestCase):
     def emit(self, handler, message, live=False):
         import logging
-        record = logging.LogRecord("tg_sync.progress", logging.INFO, __file__, 1, message, None, None)
+        record = logging.LogRecord("kept.progress", logging.INFO, __file__, 1, message, None, None)
         if live:
             record.live = True
         handler.emit(record)
 
     def make(self, tty: bool):
         import io
-        from tg_sync import log
+        from kept import log
 
         class Stream(io.StringIO):
             def isatty(self):
@@ -96,11 +96,11 @@ class LiveLineTest(unittest.TestCase):
 class ThinLiveRecordsTest(unittest.TestCase):
     def test_file_keeps_one_live_update_per_ten_seconds_and_every_other_record(self):
         import logging
-        from tg_sync import log
+        from kept import log
         thin = log._ThinLiveRecords()
 
         def record(t, live):
-            r = logging.LogRecord("tg_sync.progress", logging.INFO, __file__, 1, "x", None, None)
+            r = logging.LogRecord("kept.progress", logging.INFO, __file__, 1, "x", None, None)
             r.created = t
             if live:
                 r.live = True
@@ -114,7 +114,7 @@ class SetupTest(unittest.TestCase):
     def test_setup_adds_real_handlers_despite_the_package_null_handler(self):
         import logging
         import tempfile
-        from tg_sync import log
+        from kept import log
         saved = (log.LOG_DIR, log.LOG_FILE, list(log.logger.handlers))
         with tempfile.TemporaryDirectory() as tmp:
             log.LOG_DIR, log.LOG_FILE = Path(tmp), Path(tmp) / "t.log"

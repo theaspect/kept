@@ -14,11 +14,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import archive, config, media, versions, viewer  # noqa: E402
+from kept import archive, config, media, versions, viewer  # noqa: E402
 from unittest import mock as _mock  # noqa: E402
-from tg_sync import vectors as _vectors  # noqa: E402
+from kept import vectors as _vectors  # noqa: E402
 _mock.patch.object(_vectors, "engine_from", return_value=None).start()  # tests never run the real model
-from tg_sync.settings import MediaSettings  # noqa: E402
+from kept.settings import MediaSettings  # noqa: E402
 
 
 def message(message_id, text, date, edit_date=0, unique_id=None):
@@ -140,7 +140,7 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(viewer.version_kind(m(0, "A", "more"), m(0, "A")), "filled in by Telegram")
 
     def test_search_merges_meaning_with_words(self):
-        from tg_sync import vectors
+        from kept import vectors
         with _mock.patch.object(vectors, "by_meaning", return_value=[(7, 2, 0.1), (7, 1, 0.2)]):
             body = self.get("/search?q=cats")[2].decode()
         self.assertIn('title="matched by its words and by meaning">words + meaning<', body)  # "first cats"
@@ -249,7 +249,7 @@ class ViewerTest(unittest.TestCase):
             db.close()
 
     def test_chats_with_an_auto_delete_timer_are_marked_not_offered(self):
-        from tg_sync import render
+        from kept import render
         self.assertEqual([render.duration(s) for s in (604800, 2678400, 86400, 43200, 1800)],
                          ["7 days", "31 days", "1 day", "12 hours", "30 minutes"])
         db = archive.connect()
@@ -324,7 +324,7 @@ class ViewerTest(unittest.TestCase):
 
     def test_failed_count_opens_the_failed_messages(self):
         import sqlite3
-        from tg_sync import archive as _archive
+        from kept import archive as _archive
         db = sqlite3.connect(_archive.path())
         db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
                    "error, updated_at) VALUES (7, 3, 'FAILEDLINK', 'video.video', 10, 'video/mp4', 1, 'failed', "
@@ -429,7 +429,7 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("🗑 deleted in the source chat", body)  # names the chat when known
 
     def test_archived_original_gets_both_links(self):
-        from tg_sync import render
+        from kept import render
         html = render.forward_header({"forward_info": {"date": 1, "origin": {"@type": "messageOriginChannel",
                                                                              "chat_id": -1009, "message_id": 5}}},
                                      lambda _: "Chan", original=lambda m: ("/chat/-1009?before=6#m5", "https://t.me/c/9/0", ""))
@@ -437,14 +437,14 @@ class ViewerTest(unittest.TestCase):
         self.assertIn('class="tg-link" href="https://t.me/c/9/0"', html)
 
     def test_channel_post_links(self):
-        from tg_sync import render
+        from kept import render
         self.assertEqual(render.channel_post_link(-1001234567890, 5 << 20), "https://t.me/c/1234567890/5")
         self.assertIsNone(render.channel_post_link(42, 5 << 20))  # private chats and Saved Messages: no web link
 
     def test_deletion_marks_differ_for_cleanup_and_elsewhere(self):
         body = self.get("/chat/7")[2].decode()
         self.assertIn("🗑 Deleted in Telegram, not by this archive.", body)          # message 1: seen deleted
-        from tg_sync import viewer as v
+        from kept import viewer as v
         self.assertIn("📦 Removed from Telegram by archive cleanup on 2026-12-14", v.deletion_note(
             "deleted_by_cleanup", "2026-12-14T10:00:00+00:00"))
 
@@ -556,7 +556,7 @@ class ViewerTest(unittest.TestCase):
             db.close()
 
     def test_translation_tab_has_its_label_and_never_opens_first_on_a_tie(self):
-        from tg_sync import render
+        from kept import render
         own = {"url": "https://x.com/a/status/1", "title": "own"}
         caps = [{"id": 1, "kind": "translation", "status": "ok", "url": "https://fixupx.com/a/status/1/ru",
                  "source_url": "https://x.com/a/status/1", "detail": "🇷🇺 Russian",
@@ -625,7 +625,7 @@ class ViewerTest(unittest.TestCase):
 
     def test_rail_marks_days_with_pending_or_failed_files(self):
         import sqlite3
-        from tg_sync import archive as _archive
+        from kept import archive as _archive
         db = sqlite3.connect(_archive.path())
         db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
                    "updated_at) VALUES (7, 9, 'WAITING', 'photo', 10, 'image/jpeg', 1, 'pending', 'now')")
@@ -643,7 +643,7 @@ class ViewerTest(unittest.TestCase):
 
     def test_failed_file_is_named_on_the_rail_and_shown_in_place(self):
         import sqlite3
-        from tg_sync import archive as _archive
+        from kept import archive as _archive
         db = sqlite3.connect(_archive.path())
         db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
                    "error, updated_at) VALUES (7, 3, 'VIDBAD', 'video.video', 10, 'video/mp4', 1, 'failed', "
@@ -718,12 +718,12 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(self.post({"action": "join", "chat_id": 7, "messages": [3], "target": 999})[0], 400)
 
     def test_every_request_is_logged_at_trace(self):
-        with self.assertLogs("tg_sync.viewer", "TRACE") as logged:
+        with self.assertLogs("kept.viewer", "TRACE") as logged:
             self.get("/status.json")
         self.assertRegex(logged.output[0], r"viewer: GET /status.json -> 200, \d+ (B|KB), \d+ ms")
 
     def test_block_changes_and_searches_are_logged(self):
-        with self.assertLogs("tg_sync.viewer", "INFO") as logged:
+        with self.assertLogs("kept.viewer", "INFO") as logged:
             self.post({"action": "join", "chat_id": 7, "messages": [3], "target": 10})
             self.post({"action": "undo", "chat_id": 7})
             self.get("/search?q=cats")
@@ -804,7 +804,7 @@ class ViewerTest(unittest.TestCase):
 
     def test_errors_page_lists_failed_downloads_and_capture_errors(self):
         import sqlite3
-        from tg_sync import archive as _archive
+        from kept import archive as _archive
         db = sqlite3.connect(_archive.path())
         db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
                    "error, updated_at) VALUES (7, 2, 'BROKEN', 'photo', 2000000, 'image/jpeg', 1, 'failed', "
@@ -847,14 +847,14 @@ class ViewerTest(unittest.TestCase):
 
     def test_log_problems_join_tracebacks(self):
         import tempfile
-        from tg_sync import log as logfile, viewer as v
+        from kept import log as logfile, viewer as v
         saved = logfile.LOG_FILE
         with tempfile.TemporaryDirectory() as tmp:
             logfile.LOG_FILE = Path(tmp) / "t.log"
             logfile.LOG_FILE.write_text("\n".join([
-                "2026-12-14 01:00:00.000 INFO    tg_sync: fine",
-                "2026-12-14 01:00:01.000 WARNING tg_sync.sync: file photo failed",
-                "2026-12-14 01:00:02.000 ERROR   tg_sync: command failed",
+                "2026-12-14 01:00:00.000 INFO    kept: fine",
+                "2026-12-14 01:00:01.000 WARNING kept.sync: file photo failed",
+                "2026-12-14 01:00:02.000 ERROR   kept: command failed",
                 "Traceback (most recent call last):",
                 "  boom"]) + "\n", encoding="utf-8")
             try:

@@ -8,19 +8,19 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import archive, config, coverage, sync  # noqa: E402
-from tg_sync.settings import (LinkSettings, MediaSettings, OcrSettings, Settings, ThrottleSettings,  # noqa: E402
+from kept import archive, config, coverage, sync  # noqa: E402
+from kept.settings import (LinkSettings, MediaSettings, OcrSettings, Settings, ThrottleSettings,  # noqa: E402
                               TranscriptSettings)
-from tg_sync.tdjson import TdError  # noqa: E402
-from tg_sync.throttle import Throttle  # noqa: E402
+from kept.tdjson import TdError  # noqa: E402
+from kept.throttle import Throttle  # noqa: E402
 from unittest import mock as _mock  # noqa: E402
-from tg_sync import threads as _threads  # noqa: E402
+from kept import threads as _threads  # noqa: E402
 
 # Tests never call an outside site: any attempt fails the test that made it
 _mock.patch.object(_threads, "_get_json", side_effect=AssertionError("tests never call outside sites")).start()
-from tg_sync import xcaptions as _xcaptions  # noqa: E402
+from kept import xcaptions as _xcaptions  # noqa: E402
 _mock.patch.object(_xcaptions, "_get_text", side_effect=AssertionError("tests never call outside sites")).start()
-from tg_sync import vectors as _vectors  # noqa: E402
+from kept import vectors as _vectors  # noqa: E402
 _mock.patch.object(_vectors, "engine_from", return_value=None).start()  # tests never run the real model
 
 CHAT = 42
@@ -526,7 +526,7 @@ class SyncTest(unittest.TestCase):
         saved = sync.BIG_FILE
         sync.BIG_FILE = 2000
         try:
-            with self.assertLogs("tg_sync.sync", level="INFO") as logs:
+            with self.assertLogs("kept.sync", level="INFO") as logs:
                 self.run_sync()
         finally:
             sync.BIG_FILE = saved
@@ -542,7 +542,7 @@ class SyncTest(unittest.TestCase):
         saved = sync.BIG_FILE
         sync.BIG_FILE = 5000
         try:
-            with self.assertLogs("tg_sync.sync", level="INFO") as logs:
+            with self.assertLogs("kept.sync", level="INFO") as logs:
                 self.run_sync()
         finally:
             sync.BIG_FILE = saved
@@ -564,7 +564,7 @@ class SyncTest(unittest.TestCase):
         self.assertEqual([c[1:] for c in self.td.download_calls if c[0] == 7], [(0, 2000), (2000, 2000), (4000, 2000)])
 
     def test_link_phase_has_its_own_progress_line(self):
-        with self.assertLogs("tg_sync.progress", level="INFO") as logs:
+        with self.assertLogs("kept.progress", level="INFO") as logs:
             self.run_sync()
         self.assertTrue(any(line.endswith("took 0:00") is False and "test links: 5 messages checked" in line
                             for line in logs.output), logs.output)

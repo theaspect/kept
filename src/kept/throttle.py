@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 from .settings import ThrottleSettings
 from .tdjson import TdClient, TdError
 
-log = logging.getLogger("tg_sync.throttle")
+log = logging.getLogger("kept.throttle")
 _RETRY_AFTER = re.compile(r"retry after (\d+)", re.IGNORECASE)
 
 

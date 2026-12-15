@@ -8,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import tray  # noqa: E402
+from kept import tray  # noqa: E402
 
 
 class TrayTest(unittest.TestCase):
@@ -31,7 +31,7 @@ class TrayTest(unittest.TestCase):
             raise OSError("made-up failure")
         icon = tray.Tray("http://localhost:8765/", on_open=broken, on_lock=lambda: None, on_stop=lambda: None,
                          is_open=lambda: False)
-        with self.assertLogs("tg_sync.tray", "WARNING") as logged:
+        with self.assertLogs("kept.tray", "WARNING") as logged:
             icon._do(tray.OPEN)
         self.assertIn("open failed", logged.output[0])
         icon._do(99)  # an unknown command: nothing

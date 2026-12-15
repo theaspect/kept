@@ -21,7 +21,7 @@ and attaches the DLLs to a release with their SHA-256. To settle then: the runne
 dependency: trust analysis, pinned by commit), signing the DLLs, and whether a release bundles Python code too.
 
 **One binary for the server and the CLI (analysed 2026-12-14, not started).** The code already has one entry point
-(`python -m tg_sync <command>`, `view` is the server), so this is packaging, not a split:
+(`kept <command>`, `view` is the server), so this is packaging, not a split:
 - **What goes in:** our stdlib-only Python, the Python runtime, and the native files from `build/bin`: `tdjson.dll`,
   `hello_key.dll`, `libcrypto-3-x64.dll`, `libssl-3-x64.dll`, `libz.dll`.
 - **Code changes, small:** `config.ROOT` is the repository (`Path(__file__).parents[2]`), so `BIN_DIR`, `logs/`,
@@ -52,7 +52,7 @@ What a rename touches:
   relogin"; "later").** The Windows Hello key `telegram-sync.vault.v1`, the challenge prefix it signs
   (`telegram-sync/vault/v1/` + salt) and the Credential Manager record `telegram-sync/vault/v1` derive the vault key
   and TDLib's database key: renamed, they open nothing, so the rename goes with a new login. Steps, in this order:
-  1. `python -m tg_sync login --reset` with the old code (drops the session, the vault record and TDLib's
+  1. `kept login --reset` with the old code (drops the session, the vault record and TDLib's
      database; the archive in `output/` is untouched); stop the viewer and any sync first.
   2. Delete the old Hello key `telegram-sync.vault.v1` (and `telegram-sync.selftest`) so nothing stale stays in
      the Windows key store; a small command for it, or a step in `login --reset`.
@@ -62,7 +62,7 @@ What a rename touches:
      Settings → Devices then shows the new session, and the old one can be ended there.
   5. A sync re-reads nothing it has: the archive keys on chat and message ids, not on the session; downloads that
      were pending get new file ids from the new session.
-- **Safe to change:** the package (`src/tg_sync` to `tg_keep`, `python -m tg_keep`, every import and test),
+- **Safe to change:** the package (`src/kept` to `tg_keep`, `python -m tg_keep`, every import and test),
   `pyproject.toml` `name`, the viewer's title and header, `logs/tg-sync.log`, the Credential Manager comment and
   user name, the setup window's title, the localStorage key (one browser setting resets), the README and specs.
 - **Seen by Telegram:** `APP_VERSION = "tg-sync 0.1"` is the application version in Settings → Devices; changing it

@@ -7,8 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import archive, blocks, config, duplicates, picture, versions  # noqa: E402
-from tg_sync.settings import DuplicateSettings  # noqa: E402
+from kept import archive, blocks, config, duplicates, picture, versions  # noqa: E402
+from kept.settings import DuplicateSettings  # noqa: E402
 
 
 def photo(message_id, caption="", mini="AAAA", width=1000, height=1000):

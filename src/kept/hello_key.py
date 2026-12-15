@@ -5,10 +5,10 @@ keep the project's first name: they decide the signature, so changing them would
 See .claude/specs/20-technical/20-KEY-STORAGE.md. The DLL is native/hello_key/hello_key.cpp, built by
 scripts/build-hello-key.cmd into build/bin/hello_key.dll.
 
-    python -m tg_sync.hello_key check      # is Windows Hello available? (no prompt)
-    python -m tg_sync.hello_key status     # does the self-test key exist? (no prompt)
-    python -m tg_sync.hello_key selftest   # sign twice (two prompts), check the signature is deterministic
-    python -m tg_sync.hello_key delete     # remove the test key from the Windows Hello container
+    python -m kept.hello_key check      # is Windows Hello available? (no prompt)
+    python -m kept.hello_key status     # does the self-test key exist? (no prompt)
+    python -m kept.hello_key selftest   # sign twice (two prompts), check the signature is deterministic
+    python -m kept.hello_key delete     # remove the test key from the Windows Hello container
 """
 
 import ctypes

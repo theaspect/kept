@@ -1,4 +1,4 @@
-"""Command line: python -m tg_sync <command> [--test] (run from src/).
+"""Command line: kept <command> [--test] (run from src/).
 
     Runs against your real account; --test uses Telegram's test servers instead (D012).
 
@@ -46,7 +46,7 @@
                                         move items by hand; recorded, and never undone by rebalance
     media rebalance                     apply the current settings to everything not placed by hand
 
-    Detailed log: logs/tg-sync.log (secrets masked); TDLib's own log: logs/tdlib.log
+    Detailed log: logs/kept.log (secrets masked); TDLib's own log: logs/tdlib.log
 """
 
 import os
@@ -162,7 +162,7 @@ def _ocr(argv: list[str]) -> int:
     rules = settings.load()
     engine = ocr.engine_from(rules)
     if engine is None:
-        print(f"OCR is off: none of {', '.join(rules.ocr.engines) or 'no engine'} can run here (see logs/tg-sync.log).")
+        print(f"OCR is off: none of {', '.join(rules.ocr.engines) or 'no engine'} can run here (see logs/kept.log).")
         return 1
     db = archive.connect()
     try:
@@ -183,7 +183,7 @@ def _work(argv: list[str]) -> int:
     for chat_id in chats:
         steps = sync.offline_steps(rules, chat_id, str(chat_id) if chat_id else "all chats")
         if not steps:
-            print("Nothing to run: OCR and Whisper are both off or cannot run here (see logs/tg-sync.log).")
+            print("Nothing to run: OCR and Whisper are both off or cannot run here (see logs/kept.log).")
             return 1
         runner = pipeline.Runner(archive.connect, label=str(chat_id) if chat_id else "all chats", chat_id=chat_id)
         try:
@@ -222,7 +222,7 @@ def _transcribe(argv: list[str]) -> int:
     rules = settings.load()
     engine = speech.engine_from(rules) or speech.engine_from(rules, for_voice=True)
     if engine is None:
-        print("Whisper is off: not among [transcripts] sources, or it cannot run here (see logs/tg-sync.log).")
+        print("Whisper is off: not among [transcripts] sources, or it cannot run here (see logs/kept.log).")
         return 1
     db = archive.connect()
     try:
@@ -412,7 +412,7 @@ def _record_start(argv: list[str]) -> int | None:
             db.close()
     except Exception as e:  # the history must never stop the job itself
         import logging
-        logging.getLogger("tg_sync.jobs").warning("run not recorded: %s", e)
+        logging.getLogger("kept.jobs").warning("run not recorded: %s", e)
         return None
 
 
@@ -428,7 +428,7 @@ def _record_finish(run: int | None, code: int) -> None:
             db.close()
     except Exception as e:
         import logging
-        logging.getLogger("tg_sync.jobs").warning("run end not recorded: %s", e)
+        logging.getLogger("kept.jobs").warning("run end not recorded: %s", e)
 
 
 def _dispatch(command: str, argv: list[str]) -> int:

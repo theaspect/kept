@@ -10,9 +10,9 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import archive, config, mcp, settings, versions  # noqa: E402
-from tg_sync.settings import McpSettings  # noqa: E402
-from tg_sync import vectors as _vectors  # noqa: E402
+from kept import archive, config, mcp, settings, versions  # noqa: E402
+from kept.settings import McpSettings  # noqa: E402
+from kept import vectors as _vectors  # noqa: E402
 mock.patch.object(_vectors, "engine_from", return_value=None).start()  # tests never run the real model
 
 ON = McpSettings(enabled=True)
@@ -115,15 +115,15 @@ class McpTest(unittest.TestCase):
         self.assertIn("pictures are not shared", text)
 
     def test_every_call_is_logged_with_what_went_out(self):
-        with self.assertLogs("tg_sync.mcp", "INFO") as logged:
+        with self.assertLogs("kept.mcp", "INFO") as logged:
             self.result("search", {"query": "cats"})
         self.assertIn("1 message(s) from chat(s) 7", logged.output[-1])
 
     def test_setup_lines_name_this_python_and_the_source_folder(self):
         lines = mcp.setup_lines()
-        self.assertIn("claude mcp add tg-sync", lines["claude_code"])
-        desktop = json.loads(lines["claude_desktop"])["mcpServers"]["tg-sync"]
-        self.assertEqual(desktop["args"], ["-m", "tg_sync", "mcp"])
+        self.assertIn("claude mcp add kept", lines["claude_code"])
+        desktop = json.loads(lines["claude_desktop"])["mcpServers"]["kept"]
+        self.assertEqual(desktop["args"], ["-m", "kept", "mcp"])
         self.assertEqual(desktop["command"], sys.executable)
         self.assertTrue(desktop["env"]["PYTHONPATH"].endswith("src"))
 

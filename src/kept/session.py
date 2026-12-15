@@ -11,7 +11,7 @@ from . import config, proxy, settings, tdjson, vault
 from . import log as logfile
 from .tdjson import TdClient, TdError
 
-log = logging.getLogger("tg_sync.session")
+log = logging.getLogger("kept.session")
 
 
 class LoginRequired(Exception):
@@ -64,7 +64,7 @@ def _handle_state(td: TdClient, state: dict[str, Any], secrets: vault.TelegramSe
     if kind in ("authorizationStateClosed", "authorizationStateClosing", "authorizationStateLoggingOut"):
         raise RuntimeError(f"TDLib session ended: {kind}")
     if not interactive:
-        raise LoginRequired("not logged in: run `python -m tg_sync login`")
+        raise LoginRequired("not logged in: run `kept login`")
 
     if kind == "authorizationStateWaitPhoneNumber":
         if config.USE_TEST_DC:

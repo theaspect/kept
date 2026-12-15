@@ -1,4 +1,4 @@
-"""The notification-area icon of `tg-sync serve` on Windows (D073): left click opens the viewer; right click gives
+"""The notification-area icon of `kept serve` on Windows (D073): left click opens the viewer; right click gives
 the viewer, locking the secret store and stopping serve. Windows' own Shell_NotifyIcon through ctypes, on a thread of
 its own with a hidden window; no dependency. The icon is drawn here (no image file) and comes back when Explorer
 restarts. Elsewhere (Linux, Docker) there is no tray: `start` returns None.
@@ -170,10 +170,10 @@ class Tray:
                         ("hCursor", wintypes.HANDLE), ("hbrBackground", wintypes.HBRUSH),
                         ("lpszMenuName", wintypes.LPCWSTR), ("lpszClassName", wintypes.LPCWSTR)]
         self._callback = self.WNDPROC(self._proc)  # kept: Windows calls it as long as the window lives
-        window_class = WNDCLASSW(lpfnWndProc=self._callback, hInstance=instance, lpszClassName="tg-sync-tray")
+        window_class = WNDCLASSW(lpfnWndProc=self._callback, hInstance=instance, lpszClassName="kept-tray")
         self.user32.RegisterClassW(ctypes.byref(window_class))
         self.taskbar_created = self.user32.RegisterWindowMessageW("TaskbarCreated")
-        self.hwnd = self.user32.CreateWindowExW(0, "tg-sync-tray", "Kept", 0, 0, 0, 0, 0, None, None, instance, None)
+        self.hwnd = self.user32.CreateWindowExW(0, "kept-tray", "Kept", 0, 0, 0, 0, 0, None, None, instance, None)
         mask = bytes(SIZE * SIZE // 8)  # the alpha of the colour bits decides what shows
         self._icon = self.user32.CreateIcon(instance, SIZE, SIZE, 1, 32, mask, pixels())
         self._notify(NIM_ADD)

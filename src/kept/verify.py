@@ -1,4 +1,4 @@
-"""Checking the stored files against what Telegram declared: `python -m tg_sync verify [--deep] [--repair]`.
+"""Checking the stored files against what Telegram declared: `kept verify [--deep] [--repair]`.
 
 A reused TDLib file id could once store a different file under a message (the id named another file; the permanent
 id is now compared on the first answer, sync.py). What gives such a file away, without asking Telegram:

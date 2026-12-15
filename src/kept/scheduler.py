@@ -1,4 +1,4 @@
-"""The scheduler (D069): jobs that run by themselves, every so often, while `tg-sync serve` runs.
+"""The scheduler (D069): jobs that run by themselves, every so often, while `kept serve` runs.
 
 A schedule names a job of the registry (jobs.py), its parameters and how often (every N minutes); it is kept in the
 archive (`job_schedules`) and managed on the Jobs page. Every TICK seconds the scheduler starts each enabled schedule

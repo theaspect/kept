@@ -7,8 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import proxy, settings  # noqa: E402
-from tg_sync.settings import ProxySettings  # noqa: E402
+from kept import proxy, settings  # noqa: E402
+from kept.settings import ProxySettings  # noqa: E402
 
 
 class FakeTd:

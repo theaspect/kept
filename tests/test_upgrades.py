@@ -11,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import archive, config  # noqa: E402
+from kept import archive, config  # noqa: E402
 
 
 class UpgradeTest(unittest.TestCase):
@@ -102,7 +102,7 @@ class UpgradeTest(unittest.TestCase):
         self.assertEqual(self.version(), 5)
 
     def test_the_derived_file_deleted_comes_back_and_search_is_made_again(self):
-        from tg_sync import versions
+        from kept import versions
         db = archive.connect()
         message = {"chat_id": 7, "id": 1 << 20, "date": 1, "sender_id": {"@type": "messageSenderUser", "user_id": 1},
                    "content": {"@type": "messageText", "text": {"text": "a made-up word: zebrafinch"}}}

@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync.progress import Progress  # noqa: E402
+from kept.progress import Progress  # noqa: E402
 
 
 class Capture(logging.Handler):
@@ -59,7 +59,7 @@ class ProgressTest(unittest.TestCase):
         import json
         import os
         import tempfile
-        from tg_sync import config
+        from kept import config
         saved = config.OUTPUT_DIR
         with tempfile.TemporaryDirectory() as tmp:
             config.OUTPUT_DIR = Path(tmp)

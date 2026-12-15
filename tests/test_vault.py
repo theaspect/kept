@@ -10,7 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import config, vault  # noqa: E402
+from kept import config, vault  # noqa: E402
 
 PASS = "correct horse battery staple"
 
@@ -103,7 +103,7 @@ class VaultTest(unittest.TestCase):
             self.v.remove_unlocker(second)                         # never the last one
 
     def test_the_first_login_seals_telegrams_keys_and_the_session_reads_them(self):
-        from tg_sync import session
+        from kept import session
         self.assertFalse(vault.has_telegram_keys(self.v))
         with mock.patch.object(vault, "store", return_value=self.v), \
                 mock.patch.object(session, "ask_api_keys", return_value=(1111, "made-up-hash")) as asked:
@@ -155,7 +155,7 @@ class VaultTest(unittest.TestCase):
         self.assertEqual(store.get("api/one"), b"made-up")
 
     def test_creating_from_the_page_needs_the_key_saved(self):
-        from tg_sync import vault_page
+        from kept import vault_page
         vault.path().unlink()
         with mock.patch.object(vault, "VAULT", vault.Vault()):
             with self.assertRaises(vault.VaultError):
@@ -164,7 +164,7 @@ class VaultTest(unittest.TestCase):
             self.assertTrue(vault.VAULT.is_open())
 
     def test_the_page_shows_names_never_values(self):
-        from tg_sync import vault_page
+        from kept import vault_page
         with mock.patch.object(vault, "VAULT", self.v):
             vault_page.handle("put", {"name": "mail/someone/password", "value": "made-up-secret", "kind": "mail-password",
                                       "account": "someone@example.com"})

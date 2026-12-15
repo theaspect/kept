@@ -6,8 +6,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import render  # noqa: E402
-from tg_sync.viewer import fts_query  # noqa: E402
+from kept import render  # noqa: E402
+from kept.viewer import fts_query  # noqa: E402
 
 
 def ft(text, *entities):
@@ -35,7 +35,7 @@ class BareUrlTest(unittest.TestCase):
         self.assertEqual(render.bare_url_entities(text, marked), [])
 
     def test_the_link_rules_see_them(self):
-        from tg_sync import links
+        from kept import links
         message = {"content": {"@type": "messageText", "text": {"text": "https://x.com/someone/status/1", "entities": []}}}
         self.assertEqual(links.urls_of(message), ["https://x.com/someone/status/1"])
 

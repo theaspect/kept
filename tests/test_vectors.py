@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import archive, config, pipeline, vectors, versions  # noqa: E402
+from kept import archive, config, pipeline, vectors, versions  # noqa: E402
 
 
 def message(message_id, text):

@@ -1,7 +1,7 @@
 """Where the program and its data are, and the Telegram environment. Secrets are never here: they live in the vault.
 
-**The program** (D074): run from the source tree (`<repo>/src/tg_sync`, binaries in `<repo>/build`) or installed as
-the Kept app (`<app>/app/tg_sync`, binaries in `<app>/bin`, Python in `<app>/python`).
+**The program** (D074): run from the source tree (`<repo>/src/kept`, binaries in `<repo>/build`) or installed as
+the Kept app (`<app>/app/kept`, binaries in `<app>/bin`, Python in `<app>/python`).
 
 **The data**, apart from the program, laid out by what it takes to get each part back (the user: "make sure the
 layout clearly signals what is copyable, regeneratable and downloadable"):
@@ -167,10 +167,11 @@ The program lives elsewhere; its settings.toml names this folder ([data] folder)
 
 
 def write_readme() -> None:
-    """README.txt at the top of the data folder: what each part is, and what to back up (written when missing)."""
-    path = DATA_DIR / "README.txt"
+    """README.txt beside backup/ and rebuildable/ (the data folder; test/ for the test servers): what each part is,
+    and what to back up (written when missing)."""
+    path = OUTPUT_DIR / "README.txt"
     if not path.exists():
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
         path.write_text(README, encoding="utf-8")
 
 

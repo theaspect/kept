@@ -180,7 +180,7 @@ def runs_html(db: sqlite3.Connection) -> str:
                      '<span class="run-failed">ended without saying</span>' if code in (None, -1) else
                      f'<span class="run-failed">failed ({code})</span>')
             action = ""
-        log_link = f'<a href="/jobs/{row["id"]}/log">log</a>' if row["log"] else '<span class="muted">tg-sync.log</span>'
+        log_link = f'<a href="/jobs/{row["id"]}/log">log</a>' if row["log"] else '<span class="muted">kept.log</span>'
         lines.append(f'<tr{" data-running" if live else ""}><td>{esc(job.title if job else row["job"])}'
                      f'<div class="muted">{esc(argv)}</div></td><td>{esc(row["how"])}</td>'
                      f'<td>{esc(_when(row["started_at"]))}</td><td>{esc(_took(row))}</td><td>{state}</td>'
@@ -199,11 +199,11 @@ def page_html(db: sqlite3.Connection) -> str:
                         for r in job.holds)
         cards.append(f'<form class="job-card" data-job="{esc(job.name)}"><h3>{esc(job.title)}{badge}</h3>'
                      f'<div class="help">{esc(job.help)}</div>{fields}'
-                     f'<div class="muted">same as <code>python -m tg_sync {esc(" ".join(job.command))} …</code></div>'
+                     f'<div class="muted">same as <code>kept {esc(" ".join(job.command))} …</code></div>'
                      f'<button type="submit">Run</button>'
                      f'<div class="schedule-row">or every <input type="number" name="every_hours" min="0.1" step="0.5" '
                      f'value="6"> hours <button type="button" class="schedule-add" title="run it by itself while '
-                     f'tg-sync serve runs (missed runs catch up at the next start)">Schedule</button></div>'
+                     f'kept serve runs (missed runs catch up at the next start)">Schedule</button></div>'
                      f'<div class="job-error"></div></form>')
     return (f'<style>{CSS}</style><h1>Jobs</h1><p class="muted">Every job here runs the same command as the command '
             f'line, and every run from either shows below.</p><div class="jobs-grid">{"".join(cards)}</div>'
@@ -212,7 +212,7 @@ def page_html(db: sqlite3.Connection) -> str:
 
 
 def schedules_html(db: sqlite3.Connection) -> str:
-    """The schedules: what, how often, last and next run, on or off. They run only while `tg-sync serve` runs."""
+    """The schedules: what, how often, last and next run, on or off. They run only while `kept serve` runs."""
     from . import scheduler
     try:
         rows = scheduler.listed(db)
@@ -220,7 +220,7 @@ def schedules_html(db: sqlite3.Connection) -> str:
         return "<p class=muted>No schedules yet.</p>"
     if not rows:
         return ("<p class=muted>No schedules yet: give a job an interval above and press Schedule. Scheduled jobs run "
-                "while <code>python -m tg_sync serve</code> runs.</p>")
+                "while <code>kept serve</code> runs.</p>")
     lines = []
     for row in rows:
         job = jobs.JOBS.get(row["job"])
@@ -237,7 +237,7 @@ def schedules_html(db: sqlite3.Connection) -> str:
                      f'<td><button type="button" class="schedule-toggle" data-id="{row["id"]}">'
                      f'{"Turn off" if row["enabled"] else "Turn on"}</button> <button type="button" '
                      f'class="schedule-remove" data-id="{row["id"]}">Remove</button></td></tr>')
-    return ('<p class=muted>They run while <code>python -m tg_sync serve</code> runs; a run missed while it was off '
+    return ('<p class=muted>They run while <code>kept serve</code> runs; a run missed while it was off '
             'runs at the next start.</p><table class="runs"><tr><th>job</th><th>how often</th><th>last run</th>'
             f'<th>next run</th><th></th></tr>{"".join(lines)}</table>')
 

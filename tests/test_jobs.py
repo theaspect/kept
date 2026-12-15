@@ -10,7 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import archive, config, jobs, jobs_page  # noqa: E402
+from kept import archive, config, jobs, jobs_page  # noqa: E402
 
 
 class FakeChild:
@@ -45,16 +45,16 @@ class JobsTest(unittest.TestCase):
             sync.argv({"chats": "loaded", "from": "yesterday"})
 
     def test_the_command_line_is_recognised_as_its_job(self):
-        self.assertEqual(jobs.job_of(["tg_sync", "media", "rebalance"]).name, "rebalance")
-        self.assertEqual(jobs.job_of(["tg_sync", "sync", "--loaded"]).name, "sync")
-        self.assertIsNone(jobs.job_of(["tg_sync", "view"]))
-        self.assertIsNone(jobs.job_of(["tg_sync", "media", "stats"]))
+        self.assertEqual(jobs.job_of(["kept", "media", "rebalance"]).name, "rebalance")
+        self.assertEqual(jobs.job_of(["kept", "sync", "--loaded"]).name, "sync")
+        self.assertIsNone(jobs.job_of(["kept", "view"]))
+        self.assertIsNone(jobs.job_of(["kept", "media", "stats"]))
 
     def test_a_start_runs_the_same_command_and_is_recorded(self):
         with mock.patch("subprocess.Popen", return_value=FakeChild()) as popen:
             run = jobs.start(self.db, "work", {})
         command = popen.call_args.args[0]
-        self.assertEqual(command[1:], ["-X", "utf8", "-m", "tg_sync", "work"])
+        self.assertEqual(command[1:], ["-X", "utf8", "-m", "kept", "work"])
         self.assertEqual(popen.call_args.kwargs["env"][jobs.JOB_RUN_ENV], str(run))
         row = self.db.execute("SELECT * FROM job_runs WHERE id = ?", (run,)).fetchone()
         self.assertEqual((row["job"], row["how"], row["pid"]), ("work", "web page", 4242))
@@ -70,7 +70,7 @@ class JobsTest(unittest.TestCase):
             jobs.start(self.db, "work", {})                       # offline: no session, runs alongside
 
     def test_a_dead_run_is_closed_and_the_page_shows_runs(self):
-        run = jobs.record_start(self.db, jobs.JOBS["verify"], ["tg_sync", "verify"], "command line", pid=999999)
+        run = jobs.record_start(self.db, jobs.JOBS["verify"], ["kept", "verify"], "command line", pid=999999)
         with mock.patch.object(jobs, "alive", return_value=False):
             self.assertEqual(jobs.running(self.db), [])
             html = jobs_page.page_html(self.db)
@@ -80,7 +80,7 @@ class JobsTest(unittest.TestCase):
         jobs.record_finish(self.db, run, 0)
 
     def test_stop_asks_politely_and_only_a_running_run(self):
-        run = jobs.record_start(self.db, jobs.JOBS["work"], ["tg_sync", "work"], "web page", pid=4242)
+        run = jobs.record_start(self.db, jobs.JOBS["work"], ["kept", "work"], "web page", pid=4242)
         with mock.patch.object(jobs, "alive", return_value=True), mock.patch("os.kill") as kill:
             self.assertIn("asked to stop", jobs.stop(self.db, run))
         self.assertTrue(kill.called)

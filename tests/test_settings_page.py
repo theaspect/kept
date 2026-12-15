@@ -8,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import archive, config, settings, settings_page  # noqa: E402
+from kept import archive, config, settings, settings_page  # noqa: E402
 
 
 class SettingsPageTest(unittest.TestCase):
@@ -84,10 +84,10 @@ class SettingsPageTest(unittest.TestCase):
 
     def test_the_page_draws_every_setting(self):
         with mock.patch.object(settings_page, "_control", wraps=settings_page._control) as control, \
-                mock.patch("tg_sync.speech.gpu_devices", return_value=[{"name": "Made-up GPU", "type": "dedicated"}]):
+                mock.patch("kept.speech.gpu_devices", return_value=[{"name": "Made-up GPU", "type": "dedicated"}]):
             body = settings_page.page_html(self.db)
         self.assertEqual(control.call_count, len(settings_page.SETTINGS))
-        from tg_sync.render import esc
+        from kept.render import esc
         for spec in settings_page.SETTINGS.values():
             self.assertIn(esc(spec["label"]), body)
         self.assertIn("default: 1 run<", body)                                          # not "1 runs"
@@ -121,7 +121,7 @@ class SettingsPageTest(unittest.TestCase):
         self.assertEqual(settings.load().viewer.host, "127.0.0.2")
 
     def test_the_vision_questions_are_shown_and_edited_here(self):
-        from tg_sync import ocr, vision
+        from kept import ocr, vision
         body = settings_page.page_html(self.db)
         self.assertIn('<textarea class="wide prompt" data-name="ocr.vision_text_prompt"', body)
         self.assertIn("join lines that only wrap", body)                                # the wording, in full
@@ -138,12 +138,12 @@ class SettingsPageTest(unittest.TestCase):
         self.assertEqual(engine.prompts["text"], "Read every made-up word into \"text\".")  # what the engine asks
 
     def test_this_pc_gives_the_commands_that_fix_a_problem(self):
-        from tg_sync import ocr
+        from kept import ocr
         missing = ocr.Unavailable("Windows has no OCR language installed", ocr.ADMIN_POWERSHELL,
                                   ocr.install_commands(("ru", "en-US")))
         with mock.patch.object(config, "BIN_DIR", Path(self.tmp.name) / "bin"), \
-                mock.patch("tg_sync.speech.gpu_devices", return_value=[]), \
-                mock.patch("tg_sync.ocr.WindowsEngine", side_effect=missing):
+                mock.patch("kept.speech.gpu_devices", return_value=[]), \
+                mock.patch("kept.ocr.WindowsEngine", side_effect=missing):
             items = {item["what"]: item for item in settings_page.health()}
         self.assertEqual(items["Whisper on the GPU"]["commands"], ["scripts\\build-whisper.cmd vulkan"])
         self.assertEqual(items["Whisper on the GPU"]["where"], ocr.PROJECT_CMD)

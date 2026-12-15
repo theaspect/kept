@@ -12,10 +12,10 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import archive, config, links, threads, versions  # noqa: E402
-from tg_sync.settings import LinkSettings, ThrottleSettings  # noqa: E402
-from tg_sync.tdjson import TdError  # noqa: E402
-from tg_sync.throttle import Throttle  # noqa: E402
+from kept import archive, config, links, threads, versions  # noqa: E402
+from kept.settings import LinkSettings, ThrottleSettings  # noqa: E402
+from kept.tdjson import TdError  # noqa: E402
+from kept.throttle import Throttle  # noqa: E402
 
 
 def post(post_id, screen_name, text, at):

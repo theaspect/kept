@@ -64,7 +64,7 @@ how it ended. The scheduler (above) will start jobs the same way, recorded as "s
 
 ```
 python\        python.org's embeddable Python 3.14.11 (ALLOWLIST), its ._pth pointing at ..\app
-app\tg_sync\   the program (the package keeps its old name for now)
+app\kept\   the program (the package keeps its old name for now)
 bin\           tdjson.dll and its DLLs, hello_key, win_ocr, win_audio, vec1, whisper-cli, llama.cpp's tools
 kept.exe       the command: `kept sync`, `kept serve`... in a terminal
 Kept.exe       double-click: serve with its tray icon, the viewer in the browser, no console window

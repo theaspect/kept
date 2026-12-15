@@ -1,4 +1,4 @@
-"""Vendor the frontend's libraries (Q74, ALLOWLIST.md: Lit, Web Awesome) into src/tg_sync/web/vendor/.
+"""Vendor the frontend's libraries (Q74, ALLOWLIST.md: Lit, Web Awesome) into src/kept/web/vendor/.
 
     python scripts\\vendor_web.py
 
@@ -19,7 +19,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-VENDOR = ROOT / "src" / "tg_sync" / "web" / "vendor"
+VENDOR = ROOT / "src" / "kept" / "web" / "vendor"
 
 # (npm name, version, integrity, folder under vendor/, keep: a path inside the package -> kept?)
 PACKAGES = [
@@ -61,7 +61,7 @@ def keep(npm_name: str, inside: str) -> str | None:
 
 def fetch(npm_name: str, version: str, integrity: str) -> bytes:
     url = f"https://registry.npmjs.org/{npm_name}/-/{npm_name.split('/')[-1]}-{version}.tgz"
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "tg-sync vendoring"}),
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Kept vendoring"}),
                                 timeout=120) as response:
         data = response.read()
     algorithm, _, expected = integrity.partition("-")

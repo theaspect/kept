@@ -32,7 +32,7 @@ from .settings import DEFAULT_MIRRORS, LinkSettings, MirrorRule
 from .tdjson import TdClient, TdError
 from .throttle import Throttle
 
-log = logging.getLogger("tg_sync.links")
+log = logging.getLogger("kept.links")
 
 
 

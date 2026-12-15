@@ -61,6 +61,8 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+# The derivation contexts below ("tg-sync secret store ...") keep the project's first name: they are inputs to the
+# keys, so another name would lock every existing store out.
 def _check(key: bytes) -> str:
     return _b64(hmac.new(key, b"tg-sync secret store check", hashlib.sha256).digest()[:16])
 
@@ -335,7 +337,7 @@ def temp_file(store, name: str, suffix: str = ".txt"):
     """A secret as a file for a tool that only reads files (yt-dlp's cookies): readable by this user only, removed
     when the block ends, whatever happens. `store`: this process's Vault or the agent's."""
     value = store.get(name)
-    handle, file_name = tempfile.mkstemp(prefix="tg-sync-", suffix=suffix)
+    handle, file_name = tempfile.mkstemp(prefix="kept-", suffix=suffix)
     try:
         os.chmod(file_name, 0o600)
         with os.fdopen(handle, "wb") as out:

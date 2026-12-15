@@ -48,7 +48,7 @@ keychain".
 **A C++/WinRT DLL**, `native/hello_key/hello_key.cpp` → `build/bin/hello_key.dll` (`scripts/build-hello-key.cmd`),
 over the documented WinRT `KeyCredentialManager`, with headers and `WindowsApp.lib` from the Windows SDK. Three C
 exports (`hk_is_supported`, `hk_sign`, `hk_delete`) each run on their own MTA thread; Python calls them through
-`ctypes` (`src/tg_sync/hello_key.py`).
+`ctypes` (`src/kept/hello_key.py`).
 
 Rejected: `ncrypt.dll` with the Passport key storage provider from `ctypes` (whether a console app gets the prompt
 was unverified); WinRT COM vtables by hand from `ctypes` (fragile); the `winrt`/`winsdk` Python packages (a new
@@ -79,7 +79,7 @@ file gets a temporary one, removed after use. Telegram's API keys and the proxy 
 now; they move in when accounts become several.
 
 **On this PC (2026-12-15):** the login vault was moved in ("Move them in"), a session opened from the store
-(`python -m tg_sync whoami`), and then the old Credential Manager record `telegram-sync/vault/v1` was deleted at the
+(`kept whoami`), and then the old Credential Manager record `telegram-sync/vault/v1` was deleted at the
 user's request. The Windows Hello key stays: the store's Hello unlock signs with it. The store opens with Windows
 Hello or the recovery key.
 

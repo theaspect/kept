@@ -940,7 +940,7 @@ document.addEventListener('click', e => {
   if (!toggle) return;
   const narrow = document.documentElement.classList.toggle('tags-narrow');
   toggle.textContent = narrow ? '»' : '«';
-  try { localStorage.setItem('tg-sync-tags-narrow', narrow ? '1' : '0'); } catch (err) { /* private window */ }
+  try { localStorage.setItem('kept-tags-narrow', narrow ? '1' : '0'); } catch (err) { /* private window */ }
 });
 document.querySelectorAll('.tags-toggle').forEach(t => {
   t.textContent = document.documentElement.classList.contains('tags-narrow') ? '»' : '«';
@@ -1805,7 +1805,7 @@ def page(title: str, body: str, query: str = "", components: bool = False) -> by
     return f"""<!doctype html><html lang="en"{root}><head><meta charset="utf-8"><meta name="tg-token" content="{WRITE_TOKEN}">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · Kept</title>
 {_components_head() if components else ""}<style>{CSS}</style></head><body>
-<header><a class="home" href="/">Kept</a><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a><a class="settings-link" href="/jobs" title="start, follow and stop jobs: sync, links, offline steps, verify">▶ Jobs</a><a class="settings-link" href="/secrets" title="passwords, keys and cookies of the accounts tg-sync uses, sealed">🔐 Secrets</a>
+<header><a class="home" href="/">Kept</a><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a><a class="settings-link" href="/jobs" title="start, follow and stop jobs: sync, links, offline steps, verify">▶ Jobs</a><a class="settings-link" href="/secrets" title="passwords, keys and cookies of the accounts Kept uses, sealed">🔐 Secrets</a>
 <form action="/search"><input name="q" value="{esc(query)}" placeholder="Search messages, captions, link previews"
  autofocus><button>Search</button></form></header>
 <main>{body}</main><script>const BADGE_TIPS = {json.dumps(BADGE_TIPS)};
@@ -2998,7 +2998,7 @@ def all_chats(a: Archive) -> bytes:
                  '<button type="button" class="sort" data-sort="date">recent</button>'
                  '<button type="button" class="sort" data-sort="name">name</button></span>'
                  '<span id="chat-count" class="muted"></span></div>')
-    note = ('<p class="muted">From your chat list (refresh it with <code>python -m tg_sync chats --refresh</code>) and '
+    note = ('<p class="muted">From your chat list (refresh it with <code>kept chats --refresh</code>) and '
             'the chats messages were forwarded from. Archive one with the command shown, or several with repeated '
             '<code>--chat</code>.</p>')
     body = (f'<a class="back" href="/">← Archived chats</a><h1>All your chats ({len(rows):,})</h1>{note}{toggles}'
@@ -3185,7 +3185,7 @@ def tag_sidebar(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any
     clear = (f'<a class="tag-clear" href="{esc(_link(path, {**keep, "tags": None}))}" title="clear filters">✕'
              f'<span class="tag-clear-text"> clear filters</span></a>' if active else "")
     # Collapsed to icons or not, remembered in this browser; set before the sidebar is drawn, so it never jumps
-    early = ("<script>try{if(localStorage.getItem('tg-sync-tags-narrow')==='1')"
+    early = ("<script>try{if(localStorage.getItem('kept-tags-narrow')==='1')"
              "document.documentElement.classList.add('tags-narrow')}catch(e){}</script>")
     toggle = ('<button type="button" class="tags-toggle" title="show only the icons, or the names too">'
               '«</button>')
@@ -4003,7 +4003,7 @@ def _answers(url: str) -> bool:
 
 def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bool = False,
           with_tray: bool = False) -> None:
-    """The viewer; with the scheduler (`tg-sync serve`, D069), scheduled jobs start by themselves while it runs; with
+    """The viewer; with the scheduler (`kept serve`, D069), scheduled jobs start by themselves while it runs; with
     the tray (D073), an icon in Windows' notification area opens it, locks the secrets and stops it."""
     db = archive.connect()  # create and migrate before serving read-only
     # what rebuildable/derived.sqlite holds is made again here when it is missing (deleted, or a new derivation)

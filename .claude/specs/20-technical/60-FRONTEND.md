@@ -12,9 +12,9 @@ Today the viewer's pages are HTML built in Python with inline CSS and JavaScript
   through one `<script type="importmap">` in every page, so any component imports `lit` or a Web Awesome element by
   name, once, and every page reuses them.
 - **Nothing from the internet** (the viewer's rule): the libraries' browser files are vendored under
-  `src/tg_sync/web/vendor/` at pinned versions (checked by SHA-256 against the npm package's integrity), and served
+  `src/kept/web/vendor/` at pinned versions (checked by SHA-256 against the npm package's integrity), and served
   by the viewer at `/static/...` with long cache headers. Web Awesome's icons, if used, are local too.
-- **Our components** live in `src/tg_sync/web/components/*.js`, one custom element per file (`tg-message-card`,
+- **Our components** live in `src/kept/web/components/*.js`, one custom element per file (`tg-message-card`,
   `tg-tag-chips`, `tg-job-card`, `tg-secret-store`, `tg-progress-bar`...), styled by Web Awesome's theme with our
   colour tokens, light and dark. Python sends data (JSON, or the element's attributes) and the components render;
   the server stops writing HTML strings for anything interactive.
@@ -31,7 +31,7 @@ later.
 
 ## Step 1, as built (2026-12-15)
 
-- **`/static/`** serves `src/tg_sync/web/` only: `.js`, `.css`, `.svg`, `.woff2`, `.json`, resolved inside that
+- **`/static/`** serves `src/kept/web/` only: `.js`, `.css`, `.svg`, `.woff2`, `.json`, resolved inside that
   folder (no way out of it), `nosniff`; the vendored files are cached a week, our components are checked each time.
   It is answered before the archive is opened.
 - **`page(..., components=True)`** adds the import map (`lit`, `lit/`, `lit-html`, `lit-element/`,

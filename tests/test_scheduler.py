@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import archive, config, jobs_page, scheduler  # noqa: E402
+from kept import archive, config, jobs_page, scheduler  # noqa: E402
 
 NOW = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
 

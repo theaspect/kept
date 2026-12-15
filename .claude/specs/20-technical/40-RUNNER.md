@@ -58,6 +58,6 @@ different modules, test them and, if available, reorder their priority".
   `after` is still running (woken when that step keeps a batch), and ends when they have all ended.
 - A producer outside the runner (the downloads of a sync) is registered as a step that ends when the sync says so.
 - Progress: one live line per step (D052), its total growing as new work appears.
-- `python -m tg_sync work` runs the offline steps over every chat: no Telegram, no fingerprint.
+- `kept work` runs the offline steps over every chat: no Telegram, no fingerprint.
 - Later, a step's batch can run on another machine (a worker leasing it from the hub): see
   [50-DEPLOYMENT](50-DEPLOYMENT.md).

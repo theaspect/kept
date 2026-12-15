@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import vision  # noqa: E402
+from kept import vision  # noqa: E402
 
 
 class VisionTest(unittest.TestCase):

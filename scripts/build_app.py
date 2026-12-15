@@ -6,7 +6,7 @@
                                              shortcut (the program only: the data folder is never touched)
 
 The app: python/ (python.org's embeddable Python, ALLOWLIST: checked by SHA-256 and its Authenticode signature),
-app/tg_sync/ (the program), bin/ (tdjson.dll and the other native pieces, llama.cpp's tools in bin/llama/), Kept.exe
+app/kept/ (the program), bin/ (tdjson.dll and the other native pieces, llama.cpp's tools in bin/llama/), Kept.exe
 (double-click: serve and its tray icon) and kept.com (`kept <command>` in a terminal). No models (D074: the app
 downloads them).
 """
@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from tg_sync import config, tray  # noqa: E402
+from kept import config, tray  # noqa: E402
 
 PYTHON_VERSION = "3.14.11"
 PYTHON_URL = f"https://www.python.org/ftp/python/{PYTHON_VERSION}/python-{PYTHON_VERSION}-embed-amd64.zip"
@@ -152,7 +152,7 @@ def assemble(python_zip: Path) -> None:
     pth = python / PYTHON_PTH
     pth.write_text("python314.zip\n.\n..\\app\n# no site: nothing but Kept is imported\n", encoding="utf-8")
     check_signatures(python)
-    files = copy_tree(ROOT / "src" / "tg_sync", APP / "app" / "tg_sync")
+    files = copy_tree(ROOT / "src" / "kept", APP / "app" / "kept")
     say(f"Program: {files} files")
     copied = copy_tree(config.ROOT / "build" / "bin", APP / "bin", SKIP_BIN)
     copied += copy_tree(ROOT / "build" / "llama" / "bin", APP / "bin" / "llama", SKIP_BIN)
@@ -192,7 +192,7 @@ def run_tests() -> None:
 
 def install() -> Path:
     """The program into %LOCALAPPDATA%\\Programs\\Kept (replaced whole); a Start-menu shortcut to Kept.exe."""
-    from tg_sync import agent
+    from kept import agent
     if agent.client("install") is not None:
         raise SystemExit("Kept (serve) is running: stop it from its tray icon first")
     target = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Kept"

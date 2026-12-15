@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import archive, config, media, speech, versions, viewer  # noqa: E402
+from kept import archive, config, media, speech, versions, viewer  # noqa: E402
 
 
 class FakeEngine:
@@ -117,7 +117,7 @@ class SpeechTest(unittest.TestCase):
             self.assertEqual(speech.discrete_gpu(), -1)
 
     def test_whisper_is_a_source_to_choose(self):
-        from tg_sync.settings import Settings, TranscriptSettings
+        from kept.settings import Settings, TranscriptSettings
         self.assertIsNone(speech.engine_from(Settings(transcripts=TranscriptSettings(sources=("x",)))))
         missing = Settings(transcripts=TranscriptSettings(whisper_cli="no/such/whisper-cli.exe"))
         self.assertIsNone(speech.engine_from(missing))                    # cannot run: off, with a warning

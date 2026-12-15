@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import config  # noqa: E402
+from kept import config  # noqa: E402
 
 
 class LayoutTest(unittest.TestCase):
@@ -22,7 +22,7 @@ class LayoutTest(unittest.TestCase):
             self.assertEqual(config.model_path("C:/models/y.gguf"), Path("C:/models/y.gguf"))
 
     def test_the_readme_says_what_to_back_up_once(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(config, "DATA_DIR", Path(tmp) / "data"):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(config, "OUTPUT_DIR", Path(tmp) / "data"):
             config.write_readme()
             readme = Path(tmp) / "data" / "README.txt"
             self.assertIn("COPY THIS FOLDER", readme.read_text(encoding="utf-8"))

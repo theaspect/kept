@@ -7,12 +7,12 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import modules, pipeline, web  # noqa: E402
+from kept import modules, pipeline, web  # noqa: E402
 
 
 class ModulesTest(unittest.TestCase):
     def test_every_ordered_setting_option_is_a_module(self):
-        from tg_sync import settings_page
+        from kept import settings_page
         for name, spec in settings_page.SETTINGS.items():
             if spec.get("kind") == "order":
                 for key in spec["options"]:

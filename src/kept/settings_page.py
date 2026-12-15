@@ -28,10 +28,10 @@ SECTIONS = {  # key: (icon, title, what it is about, advanced: folded by default
     "search": ("🔎", "Search by meaning", "Vectors of every text (messages, text in pictures and videos, transcripts), "
                "made on this PC, merged with the search by words.", False),
     "mcp": ("🤖", "AI assistants (MCP)", "Lets an AI assistant (Claude Code, Claude Desktop) search and read the archive "
-            "through tg-sync's MCP server. What it reads goes to the assistant's provider: only the chats you share "
+            "through Kept's MCP server. What it reads goes to the assistant's provider: only the chats you share "
             "(each chat's own switch, in its header) are visible.", False),
     "proxy": ("🛡", "Proxy", "How the sync reaches Telegram and other sites: directly, or through a proxy. A password "
-              "or an MTProto secret is kept in the vault: python -m tg_sync proxy-secret.", False),
+              "or an MTProto secret is kept in the vault: kept proxy-secret.", False),
     "throttle": ("🐢", "Pace and limits", "How fast the sync talks to Telegram and other sites. Telegram limits, and "
                  "may flag, accounts that read too fast: raise these with care.", True),
     "logging": ("📜", "Logging", "What goes into logs/kept.log and the terminal.", True),
@@ -162,7 +162,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
                                 help="e.g. 1080 for SOCKS5.", applies="sync"),
     "proxy.telegram_user": dict(label="Proxy user", kind="text", advanced=True,
                                 help="Only if the proxy wants a login; its password goes to the vault "
-                                     "(python -m tg_sync proxy-secret).", applies="sync"),
+                                     "(kept proxy-secret).", applies="sync"),
     "proxy.web": dict(
         label="Other sites through", kind="choice",
         choices={"system": "Windows / HTTPS_PROXY setting", "none": "No proxy (direct)", "http": "This HTTP proxy"},
@@ -241,7 +241,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
         help="FxEmbed, X's video server.", applies="sync"),
     # logging
     "logging.level": dict(label="Log file", kind="choice", choices={l: l for l in LOG_LEVELS},
-                          help="logs/tg-sync.log.", applies="restart"),
+                          help="logs/kept.log.", applies="restart"),
     "logging.console_level": dict(label="Terminal", kind="choice", choices={l: l for l in LOG_LEVELS},
                                   help="Progress and events of sync and other commands.", applies="restart"),
     "logging.viewer_console_level": dict(label="Viewer's terminal", kind="choice",

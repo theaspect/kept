@@ -83,8 +83,8 @@ scripts\build-whisper.cmd      # -> build\bin\whisper-cli.exe (third_party\whisp
 scripts\build-whisper.cmd vulkan  # -> build\bin\whisper-cli-vulkan.exe (the GPU; Vulkan pieces from vcpkg)
 ```
 
-Check Windows Hello works with the build: `cd src` then `python -m tg_sync.hello_key selftest` (two
-fingerprint prompts; it must print `deterministic: True`), and `python -m tg_sync.hello_key delete` afterwards.
+Check Windows Hello works with the build: `cd src` then `python -m kept.hello_key selftest` (two
+fingerprint prompts; it must print `deterministic: True`), and `python -m kept.hello_key delete` afterwards.
 
 ## Telegram API keys
 
@@ -103,7 +103,7 @@ pair: it is not shipped with one.
 2. Choose **API development tools**.
 3. Fill in the form once: an app title (say "My archive"), a short name (5-32 letters or digits), any URL or none,
    platform **Desktop**, a sentence of description. Submit.
-4. The page shows **App api_id** and **App api_hash**. Copy them into the window `python -m tg_sync login` opens.
+4. The page shows **App api_id** and **App api_hash**. Copy them into the window `kept login` opens.
 
 The form can be filled once per account; afterwards the same page shows the same pair again.
 
@@ -133,7 +133,7 @@ All commands run from `src/`:
 
 ```
 cd src
-python -m tg_sync login
+kept login
 ```
 
 A window asks for your API keys; Windows Hello asks for your fingerprint (twice the first time: it creates its key,
@@ -166,7 +166,7 @@ A sync is safe to interrupt (Ctrl+C) and re-run: it continues where it stopped a
 
 ## The viewer
 
-`python -m tg_sync view [--port 8765] [--no-browser]` opens the archive in your browser. It needs no fingerprint and
+`kept view [--port 8765] [--no-browser]` opens the archive in your browser. It needs no fingerprint and
 no network, and only this PC can reach it. Changes you make in it (blocks, collapsing, hiding) are stored in the
 archive's overlay tables: Telegram is never touched.
 
@@ -210,7 +210,7 @@ stopped is ignored.
   or a passphrase and is never stored. Values are never shown again once saved; the store locks itself after 15 idle
   minutes. While `serve` runs, a small key agent (its child; it stops with it) holds the open store, so one unlock
   serves the viewer, scheduled jobs and commands in other terminals; when it is locked, a command unlocks on its own.
-- **Scheduling:** `python -m tg_sync serve` is the viewer plus a scheduler: give a job an interval on the Jobs page and
+- **Scheduling:** `kept serve` is the viewer plus a scheduler: give a job an interval on the Jobs page and
   press Schedule, and it runs by itself while `serve` runs (a run missed while the PC was off runs at the next start).
   On Windows, `serve` shows an icon in the notification area: click it to open the viewer; right-click it to lock the
   secret store or stop `serve` (`--no-tray` leaves it out).
@@ -226,7 +226,7 @@ stopped is ignored.
 - **Files:** `output/archive.sqlite` holds what cannot be made again (messages as sent, your changes, settings) and is
   the one to back up; `output/media.sqlite` and `output/media/` hold the downloaded files; `output/derived.sqlite`
   holds what is computed (search indexes, text read in pictures, transcripts, vectors) and can be made again.
-- **AI assistants (MCP):** `python -m tg_sync mcp` is an MCP server for Claude Code and Claude Desktop (the settings
+- **AI assistants (MCP):** `kept mcp` is an MCP server for Claude Code and Claude Desktop (the settings
   page, "This PC", shows the line to add it to each). It is **off until you turn it on** (settings page, *AI
   assistants*), and sees only the chats you share with the 🤖 switch in a chat's header: what the assistant reads
   goes to its provider. It searches and reads (text in pictures and transcripts included), and, if allowed, adds your
@@ -394,7 +394,7 @@ Add `--test` and the archive and session go to `test\backup\` instead.
 python -m unittest discover -s tests     # from the repository root; no Telegram needed
 ```
 
-- Code: [src/tg_sync/](src/tg_sync/), with [native/hello_key/](native/hello_key/) for Windows Hello.
+- Code: [src/kept/](src/kept/), with [native/hello_key/](native/hello_key/) for Windows Hello.
 - Specs, decisions and plan: [.claude/specs/](.claude/specs/CONTENTS.md).
 - Postponed decisions: [.claude/specs/10-product/30-TODO.md](.claude/specs/10-product/30-TODO.md).
 

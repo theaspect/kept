@@ -31,7 +31,7 @@ log = logging.getLogger(__name__)
 DIMENSIONS = 1024
 PASSAGE_CHARS = 1500       # a passage at most: about 400 words, well inside the model's batch of 2048 tokens
 OVERLAP_CHARS = 200
-SEPARATOR = "\n<#tg-sync#>\n"
+SEPARATOR = "\n<#tg-sync#>\n"  # stored inside the vectors' documents: the first name stays
 QUERY_INSTRUCTION = "Instruct: Given a search query, retrieve relevant messages, pictures and videos\nQuery: "
 VEC1_DLL = config.BIN_DIR / "vec1.dll"
 LLAMA_BIN = config.LLAMA_DIR
@@ -61,7 +61,7 @@ def load_vec1(db: sqlite3.Connection, create: bool = True) -> None:
     if create:  # derived data lives in derived.sqlite (D066)
         db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS derived.vector_index USING vec1(vector)")
     elif not db.execute("SELECT 1 FROM derived.sqlite_master WHERE name = 'vector_index'").fetchone():
-        raise Unavailable("no search index yet: the sync (or `python -m tg_sync work`) makes it")
+        raise Unavailable("no search index yet: the sync (or `kept work`) makes it")
 
 
 def pack(vector: list[float]) -> bytes:

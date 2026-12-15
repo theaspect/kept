@@ -9,8 +9,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tg_sync import pipeline  # noqa: E402
-from tg_sync.pipeline import Done, Work  # noqa: E402
+from kept import pipeline  # noqa: E402
+from kept.pipeline import Done, Work  # noqa: E402
 
 
 def memory() -> sqlite3.Connection:
@@ -63,7 +63,7 @@ class RunnerTest(unittest.TestCase):
     def setUp(self):  # the steps' live progress files go to a temporary data folder, never the real one
         import tempfile
         from unittest import mock
-        from tg_sync import config
+        from kept import config
         self.tmp = tempfile.TemporaryDirectory()
         self.data = mock.patch.object(config, "OUTPUT_DIR", Path(self.tmp.name))
         self.data.start()

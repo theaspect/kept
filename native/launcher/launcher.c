@@ -1,12 +1,12 @@
 /* The Kept app's launchers (D074), one source built twice:
  *
- *   kept.com  (console):  `kept <command> ...` in a terminal runs python\python.exe -X utf8 -m tg_sync <command> ...
+ *   kept.com  (console):  `kept <command> ...` in a terminal runs python\python.exe -X utf8 -m kept <command> ...
  *                         in this console and returns its exit code; Ctrl+C reaches Python, which stops cleanly.
  *   Kept.exe  (no console, KEPT_GUI): a double-click starts `serve` (the viewer, the scheduler, the tray icon) in a
  *                         console of its own that stays hidden: jobs started from the viewer share it, so Stop can
  *                         send them Ctrl+Break, and no window shows. It returns at once.
  *
- * Python and the program are found beside the launcher: <here>\python\python.exe, <here>\app\tg_sync. Nothing else
+ * Python and the program are found beside the launcher: <here>\python\python.exe, <here>\app\kept. Nothing else
  * is read: no registry, no PATH, no environment (the embeddable Python's ._pth file isolates it).
  */
 #define WIN32_LEAN_AND_MEAN
@@ -58,7 +58,7 @@ static int run(const wchar_t *args) {
         fail(L"python\\python.exe is missing beside the launcher: reinstall Kept");
         return 1;
     }
-    if (swprintf(command, MAX_COMMAND, L"\"%ls\" -X utf8 -m tg_sync %ls", python, args) < 0) {
+    if (swprintf(command, MAX_COMMAND, L"\"%ls\" -X utf8 -m kept %ls", python, args) < 0) {
         fail(L"command line too long");
         return 1;
     }

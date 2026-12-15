@@ -29,7 +29,7 @@ log = logging.getLogger(__name__)
 
 API = "https://api.fxtwitter.com/2/thread/{id}"
 HOST = "api.fxtwitter.com"
-USER_AGENT = "tg-sync archiver"  # generic: no name, address or account of the user
+USER_AGENT = "Kept archiver"  # generic: no name, address or account of the user
 STATUS = re.compile(r"/status(?:es)?/(\d{2,20})")
 MAX_RETRY_AFTER = 60  # seconds: a longer wait asked by the server ends this run's calls instead
 

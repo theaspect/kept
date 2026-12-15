@@ -1,6 +1,6 @@
 """MCP server (D059): the archive for AI assistants (Claude Code, Claude Desktop), over stdio, standard library only.
 
-`python -m tg_sync mcp` speaks MCP's JSON-RPC 2.0, one message per line on stdin and stdout (logs go to the log file
+`kept mcp` speaks MCP's JSON-RPC 2.0, one message per line on stdin and stdout (logs go to the log file
 and stderr). It reads the archive only, never Telegram: no TDLib, no fingerprint.
 
 Whatever a tool returns goes to the assistant's model, so to its provider: it is off until the user turns it on
@@ -23,7 +23,7 @@ from . import archive, blocks, config, ocr, people, settings, smart, speech, tag
 log = logging.getLogger(__name__)
 
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")  # newest first
-SERVER = {"name": "tg-sync", "version": config.APP_VERSION}
+SERVER = {"name": "kept", "version": config.APP_VERSION}
 def viewer_url() -> str:
     """The viewer's address as the settings give it ([viewer] name and port, Q83)."""
     from . import settings
@@ -31,7 +31,7 @@ def viewer_url() -> str:
 MAX_TEXT = 4000           # characters of one message's text handed out at most (an Instant View can be long)
 MAX_PICTURE = 5 << 20     # bytes: a bigger picture is described, not sent
 INSTRUCTIONS = (
-    "tg-sync is the user's local archive of their Telegram chats: messages, link previews, text read in pictures and "
+    "Kept is the user's local archive of their Telegram chats: messages, link previews, text read in pictures and "
     "videos, transcripts, and the user's own tags. Only the chats the user shared are visible. Search with `search` "
     "(words plus filters such as #hashtag, tag:name, has:video, site:twitter, from:\"name\", in:\"chat\", "
     "after:YYYY-MM-DD), then read hits with `get_message` and `context`. Ids: chat_id and message_id as returned. "
@@ -561,10 +561,10 @@ def _reader_db() -> sqlite3.Connection:
 def setup_lines() -> dict[str, str]:
     """How to add the server to Claude Code and to Claude Desktop, for the settings page."""
     python, src = sys.executable, str(config.PACKAGE_PARENT)
-    desktop = {"mcpServers": {"tg-sync": {"command": python, "args": ["-m", "tg_sync", "mcp"],
+    desktop = {"mcpServers": {"kept": {"command": python, "args": ["-m", "kept", "mcp"],
                                           "env": {"PYTHONPATH": src}}}}
     return {
-        "claude_code": f'claude mcp add tg-sync --scope user -e PYTHONPATH="{src}" -- "{python}" -m tg_sync mcp',
+        "claude_code": f'claude mcp add kept --scope user -e PYTHONPATH="{src}" -- "{python}" -m kept mcp',
         "claude_desktop": json.dumps(desktop, indent=2),
         "desktop_file": r"%APPDATA%\Claude\claude_desktop_config.json",
     }
