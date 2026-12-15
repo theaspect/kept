@@ -44,7 +44,7 @@ class FakeStep:
         with self.lock:
             return [Work(k) for k in self.items if k not in self.kept]
 
-    def process(self, batch):
+    def process(self, db, batch):
         for name in self.uses:
             if self.recorder:
                 self.recorder.enter(name)
@@ -95,7 +95,7 @@ class RunnerTest(unittest.TestCase):
 
     def test_a_crashing_step_stops_alone(self):
         class Crash(FakeStep):
-            def process(self, batch):
+            def process(self, db, batch):
                 raise RuntimeError("boom")
         steps = [Crash("bad", "ab"), FakeStep("good", "cd")]
         report = pipeline.Runner(memory).run(steps)

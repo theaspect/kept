@@ -246,77 +246,85 @@ def video_version(engine: Engine, every_seconds: float, count: int) -> str:
     return f"{engine.version}:{every_seconds:g}s:{count}"
 
 
+class OcrStep:
+    """Text in pictures and in the frames of videos (D044, D057), as a runner step (D061): CPU, after downloads."""
+    name, unit, uses, after, batch = "ocr", "pictures", ("cpu",), ("downloads",), 4
+    phase = "reading text in pictures"
+
+    def __init__(self, engine: Engine, chat_id: int | None = None, frames: FrameGrabber | None = None,
+                 every_seconds: float = 0, frame_count: int = 1):
+        self.engine, self.chat_id, self.frames = engine, chat_id, frames
+        self.every_seconds, self.frame_count = every_seconds, frame_count
+        self.video_version = video_version(engine, every_seconds, frame_count)
+        self._looked_for_frames = frames is not None
+
+    def pending(self, db: sqlite3.Connection) -> list:
+        from .pipeline import Work
+        where = " AND f.chat_id = ?" if self.chat_id is not None else ""
+        chat = [self.chat_id] if self.chat_id is not None else []
+        work = [Work(sha) for (sha,) in db.execute(PICTURES + where, (self.engine.name, self.engine.version, *chat))]
+        if self.frame_count > 0:
+            videos = db.execute(VIDEOS + where, (self.engine.name, self.video_version, *chat)).fetchall()
+            if videos and not self._looked_for_frames:
+                self.frames, self._looked_for_frames = _frames(), True
+            if self.frames is not None:
+                work += [Work(sha, (extension, storage)) for sha, extension, storage in videos]
+        return work
+
+    def process(self, db: sqlite3.Connection, batch: list) -> list:
+        import tempfile
+        from .pipeline import Done
+        from .speech import _path_of
+        found = []
+        with tempfile.TemporaryDirectory(dir=config.OUTPUT_DIR, prefix=".ocr-") as work:
+            for item in batch:
+                started = time.monotonic()
+                try:
+                    if item.payload is None:
+                        data = _bytes_of(db, item.key)
+                        if data is None:
+                            found.append(Done(item.key, error="missing from the media store"))
+                            continue
+                        text, language = self.engine.read(data)
+                        log.debug("OCR of picture %s (%s): %s letters, read as %s, in %.0f ms", item.key[:12],
+                                  units.size(len(data)), f"{sum(ch.isalpha() for ch in text):,}", language or "-",
+                                  (time.monotonic() - started) * 1000)
+                        found.append(Done(item.key, (text, language, self.engine.version)))
+                        continue
+                    extension, storage = item.payload
+                    path = _path_of(db, item.key, extension, storage, Path(work))
+                    if path is None:
+                        found.append(Done(item.key, error="missing from the media store"))
+                        continue
+                    # a video Windows cannot decode gives no frames: kept as read, with no text, not retried
+                    shots = self.frames.frames(path, Path(work), self.every_seconds, self.frame_count)
+                    readings = [self.engine.read(shot) for shot in shots]
+                    kept = distinct_texts([text for text, _ in readings])
+                    language = next((lang for text, lang in readings if text.strip()), "")
+                    log.debug("OCR of %s of video %s: %s distinct, read as %s, in %.0f ms",
+                              units.count(len(shots), "frame"), item.key[:12], units.count(len(kept), "text"),
+                              language or "-", (time.monotonic() - started) * 1000)
+                    found.append(Done(item.key, ("\n\n".join(kept), language, self.video_version)))
+                    if storage != "file" and path.exists():
+                        path.unlink()  # an inline video written out for its frames
+                except (RuntimeError, OSError) as e:  # not a picture Windows can decode, say: tried next run
+                    found.append(Done(item.key, error=str(e)))
+        return found
+
+    def keep(self, db: sqlite3.Connection, done: list) -> None:
+        for item in done:
+            text, language, version = item.result
+            _keep(db, self.engine, item.key, text, language, version)
+
+
 def read_pending(db: sqlite3.Connection, engine: Engine, chat_id: int | None = None, label: str = "",
                  frames: FrameGrabber | None = None, every_seconds: float = 0, frame_count: int = 1) -> int:
     """Read every stored picture, and the frames of every stored video (the first, then one every `every_seconds`,
     at most `frame_count`; 0 frames: no videos), of one chat or all, this engine has not read yet; returns how many.
-    A video keeps its distinct texts only. Commits as it goes, and refreshes the search text of the messages."""
-    import tempfile
-    from .progress import Progress
-    from .speech import _path_of
-    where = (" AND f.chat_id = ?" if chat_id is not None else "")
-    args = (engine.name, engine.version, *([chat_id] if chat_id is not None else []))
-    pictures = [r[0] for r in db.execute(PICTURES + where, args).fetchall()]
-    version = video_version(engine, every_seconds, frame_count)
-    videos = (db.execute(VIDEOS + where, (engine.name, version, *args[2:])).fetchall() if frame_count > 0 else [])
-    if videos and frames is None:
-        frames = _frames()
-        if frames is None:
-            videos = []
-    if not pictures and not videos:
-        return 0
-    log.debug("OCR: %s and the frames of %s to read with %s %s", units.count(len(pictures), "picture"),
-              units.count(len(videos), "video"), engine.name, ", ".join(getattr(engine, "languages", ())))
-    progress = Progress(f"{label} text in pictures".strip(), total=len(pictures) + len(videos), unit="pictures",
-                        phase="reading text in pictures", chat_id=chat_id)
-    done = 0
-    for sha256 in pictures:
-        data = _bytes_of(db, sha256)
-        if data is None:
-            progress.update(1, missing=1)
-            continue
-        started = time.monotonic()
-        try:
-            text, language = engine.read(data)
-        except (RuntimeError, OSError) as e:  # not a picture Windows can decode, say: skipped, tried next run
-            log.debug("OCR of picture %s (%s) failed after %.0f ms: %s", sha256[:12], units.size(len(data)),
-                      (time.monotonic() - started) * 1000, e)
-            progress.update(1, failed=1)
-            continue
-        log.debug("OCR of picture %s (%s): %s letters, read as %s, in %.0f ms", sha256[:12], units.size(len(data)),
-                  f"{sum(ch.isalpha() for ch in text):,}", language or "-", (time.monotonic() - started) * 1000)
-        _keep(db, engine, sha256, text, language)
-        done += 1
-        progress.update(1, with_text=int(bool(text.strip())))
-    if videos:
-        progress.doing("reading the text in the frames of each video")
-        with tempfile.TemporaryDirectory(dir=config.OUTPUT_DIR, prefix=".frames-") as work:
-            for sha256, extension, storage in videos:
-                path = _path_of(db, sha256, extension, storage, Path(work))
-                if path is None:
-                    progress.update(1, missing=1)
-                    continue
-                started = time.monotonic()
-                shots = frames.frames(path, Path(work), every_seconds, frame_count)
-                readings: list[tuple[str, str]] = []
-                try:  # a video Windows cannot decode is kept as read, with no text: not retried
-                    readings = [engine.read(shot) for shot in shots]
-                except (RuntimeError, OSError) as e:
-                    log.debug("OCR of the frames of %s failed: %s", sha256[:12], e)
-                    progress.update(1, failed=1)
-                    continue
-                kept = distinct_texts([text for text, _ in readings])
-                language = next((lang for text, lang in readings if text.strip()), "")
-                log.debug("OCR of %s of video %s: %s distinct, read as %s, in %.0f ms", units.count(len(shots), "frame"),
-                          sha256[:12], units.count(len(kept), "text"), language or "-",
-                          (time.monotonic() - started) * 1000)
-                _keep(db, engine, sha256, "\n\n".join(kept), language, version)
-                if storage != "file" and path.exists():
-                    path.unlink()  # an inline video written out for its frames
-                done += 1
-                progress.update(1, with_text=int(bool(kept)))
-    progress.finish()
-    return done
+    The OCR step alone on the runner; `db` names the archive (each step opens its own connection)."""
+    from . import archive, pipeline
+    step = OcrStep(engine, chat_id, frames, every_seconds, frame_count)
+    return pipeline.Runner(archive.connect, label=label, chat_id=chat_id).run([step]).kept.get(step.name, 0)
 
 
 def texts_of(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) -> dict[int, list[tuple[str, str]]]:

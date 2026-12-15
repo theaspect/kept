@@ -1,7 +1,7 @@
 """The runner (D061, specs/20-technical/40-RUNNER.md): steps in parallel, limited by the resources they name.
 
-A step is idempotent: `pending` is a query for what lacks its output, `process` does the heavy work without touching
-the database, `keep` writes the results briefly. The runner gives each step a thread; a batch holds the step's
+A step is idempotent: `pending` is a query for what lacks its output, `process` does the heavy work (reading the
+database at most), `keep` writes the results briefly. The runner gives each step a thread; a batch holds the step's
 resources (`gpu`: one at a time, `cpu`: a few, `net:<host>`: one per host), and every `keep` holds `db.write`. So
 what shares no resource runs at once, and no step paces itself.
 """
@@ -41,7 +41,7 @@ class Step(Protocol):
     batch: int
 
     def pending(self, db: sqlite3.Connection) -> list[Work]: ...
-    def process(self, batch: list[Work]) -> list[Done]: ...
+    def process(self, db: sqlite3.Connection, batch: list[Work]) -> list[Done]: ...  # reads only
     def keep(self, db: sqlite3.Connection, done: list[Done]) -> None: ...
 
 
@@ -136,6 +136,7 @@ class Runner:
     def _loop(self, step: Step) -> None:
         from .progress import Progress
         db = self.connect()
+        db.execute("PRAGMA busy_timeout = 30000")  # a sync, or another step's keep, may be writing
         tried: set[str] = set()
         progress = None
         state = self._states[step.name]
@@ -158,7 +159,7 @@ class Runner:
                     tried.update(w.key for w in batch)
                     started = time.monotonic()
                     with self.resources.hold(step.uses):
-                        done = step.process(batch)
+                        done = step.process(db, batch)
                     ok = [d for d in done if not d.error]
                     for failed in (d for d in done if d.error):
                         log.debug("%s: %s failed: %s", step.name, failed.key[:16], failed.error)

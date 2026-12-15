@@ -219,66 +219,92 @@ def _path_of(db: sqlite3.Connection, sha256: str, extension: str, storage: str, 
     return path
 
 
+class SpeechStep:
+    """What is said in videos (or voice messages), heard by Whisper (D046), as a runner step (D061): the GPU when
+    Whisper runs there, else the CPU; after downloads. A batch is one whisper-cli run per worker."""
+    unit, after = "videos", ("downloads",)
+
+    def __init__(self, engine: WhisperEngine, chat_id: int | None = None, voice: bool = False,
+                 telegram_first: bool = True, label: str = ""):
+        self.engine, self.chat_id, self.voice, self.telegram_first, self.label = engine, chat_id, voice, telegram_first, label
+        self.name = "voice" if voice else "speech"
+        self.phase = "transcribing voice messages" if voice else "transcribing videos"
+        self.unit = "voice messages" if voice else "videos"
+        self.uses = ("gpu",) if "GPU" in getattr(engine, "runs_on", "") else ("cpu",)
+        self.batch = engine.batch * max(1, engine.workers)
+        self._announced = False
+
+    def pending(self, db: sqlite3.Connection) -> list:
+        from .pipeline import Work
+        query = VOICES.format(telegram=TELEGRAM_REFUSED if self.telegram_first else "") if self.voice else VIDEOS
+        rows = db.execute(query + (" AND f.chat_id = ?" if self.chat_id is not None else ""),
+                          (self.engine.name, self.engine.version,
+                           *([self.chat_id] if self.chat_id is not None else []))).fetchall()
+        rows = [r for r in rows if not r[3] or r[3] <= self.engine.max_minutes * 60]  # longer ones wait for a setting
+        if rows and not self._announced:
+            self._announced = True
+            log.info("%s: Whisper will hear %s on %s (model %s, batches of %d, %s, %s priority)",
+                     self.label or "all chats", units.count(len(rows), "voice message" if self.voice else "video"),
+                     getattr(self.engine, "runs_on", "the CPU"), self.engine.version, self.engine.batch,
+                     units.count(self.engine.workers, "worker"),
+                     getattr(self.engine, "priority_name", "normal").replace("_", " "))
+        return [Work(r[0], (r[1], r[2], r[3])) for r in rows]
+
+    def process(self, db: sqlite3.Connection, batch: list) -> list:
+        from .pipeline import Done
+        runs, run, seconds = [], [], 0.0
+        for item in batch:  # by count and by total sound: the WAVs of one run are on disk together
+            length = item.payload[2] or 60
+            if run and (len(run) >= self.engine.batch or seconds + length > MAX_BATCH_SECONDS):
+                runs.append(run)
+                run, seconds = [], 0.0
+            run.append(item)
+            seconds += length
+        runs.append(run)
+        found = []
+        with tempfile.TemporaryDirectory(dir=config.OUTPUT_DIR, prefix=".speech-in-") as inline:
+            paths = {i.key: _path_of(db, i.key, i.payload[0], i.payload[1], Path(inline)) for i in batch}
+
+            def hear(items: list) -> list:
+                """Runs in a worker: only the engine, never the database."""
+                present = [i.key for i in items if paths[i.key] is not None]
+                heard = self.engine.transcribe_many([paths[k] for k in present]) if present else []
+                return list(zip(present, heard)) + [(i.key, None) for i in items if paths[i.key] is None]
+
+            with ThreadPoolExecutor(max_workers=self.engine.workers) as pool:  # whisper-cli is a process
+                futures = {pool.submit(hear, r): r for r in runs}
+                for future in as_completed(futures):
+                    try:
+                        results = future.result()
+                    except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError) as e:
+                        log.warning("%s: a Whisper batch of %s failed: %s", self.label or "all chats",
+                                    units.count(len(futures[future]), "file"), e)
+                        found += [Done(i.key, error=str(e)) for i in futures[future]]
+                        continue
+                    for key, result in results:
+                        if result is None:
+                            found.append(Done(key, error="missing from the media store"))
+                        elif isinstance(result, Undecodable):  # not kept: tried again when a decoder appears
+                            found.append(Done(key, error=str(result)))
+                        elif isinstance(result, Exception):
+                            log.info("speech of %s: %s", key[:12], result)
+                            found.append(Done(key, error=str(result)))
+                        else:
+                            found.append(Done(key, result))
+        return found
+
+    def keep(self, db: sqlite3.Connection, done: list) -> None:
+        for item in done:
+            _keep(db, self.engine, item.key, *item.result)
+
+
 def read_pending(db: sqlite3.Connection, engine: WhisperEngine, chat_id: int | None = None, label: str = "",
                  voice: bool = False, telegram_first: bool = True) -> int:
-    """Hear every stored video (or voice message) of one chat, or all, not heard yet, in batches; returns how many.
-    Commits as each batch is kept."""
-    from .progress import Progress
-    query = VOICES.format(telegram=TELEGRAM_REFUSED if telegram_first else "") if voice else VIDEOS
-    rows = db.execute(query + (" AND f.chat_id = ?" if chat_id is not None else ""),
-                      (engine.name, engine.version, *([chat_id] if chat_id is not None else []))).fetchall()
-    rows = [r for r in rows if not r[3] or r[3] <= engine.max_minutes * 60]  # longer ones wait for a setting
-    if not rows:
-        return 0
-    batches, batch, seconds = [], [], 0.0
-    for row in rows:  # by count and by total sound: the WAVs of one batch are on disk together
-        if batch and (len(batch) >= engine.batch or seconds + (row[3] or 60) > MAX_BATCH_SECONDS):
-            batches.append(batch)
-            batch, seconds = [], 0.0
-        batch.append(row)
-        seconds += row[3] or 60
-    batches.append(batch)
-    log.info("%s: Whisper will hear %s on %s (model %s, batches of %d, %s, %s priority)", label or "all chats",
-             units.count(len(rows), "voice message" if voice else "video"), getattr(engine, "runs_on", "the CPU"), engine.version,
-             engine.batch, units.count(engine.workers, "worker"), getattr(engine, "priority_name", "normal").replace("_", " "))
-    progress = Progress(f"{label} {'voice' if voice else 'speech'}".strip(), total=len(rows),
-                        unit="voice messages" if voice else "videos", chat_id=chat_id,
-                        phase="transcribing voice messages" if voice else "transcribing videos")
-    done = 0
-    with tempfile.TemporaryDirectory(dir=config.OUTPUT_DIR, prefix=".speech-in-") as inline:
-        paths = {r[0]: _path_of(db, r[0], r[1], r[2], Path(inline)) for r in rows}  # this thread: one connection
-
-        def hear(rows_in: list) -> list[tuple[str, Heard | Exception | None]]:
-            """Runs in a worker: only the engine, never the database."""
-            present = [r[0] for r in rows_in if paths[r[0]] is not None]
-            heard = engine.transcribe_many([paths[s] for s in present]) if present else []
-            found = dict(zip(present, heard))
-            return [(r[0], found.get(r[0])) for r in rows_in]
-
-        with ThreadPoolExecutor(max_workers=engine.workers) as pool:  # whisper-cli is a process: threads wait
-            futures = [pool.submit(hear, b) for b in batches]
-            for future in as_completed(futures):
-                try:
-                    results = future.result()
-                except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError) as e:
-                    log.warning("%s: a Whisper batch of %s failed: %s", label or "all chats",
-                                units.count(len(batches[futures.index(future)]), "file"), e)
-                    progress.update(len(batches[futures.index(future)]), failed=len(batches[futures.index(future)]))
-                    continue
-                for sha256, result in results:
-                    if result is None:
-                        progress.update(1, missing=1)
-                    elif isinstance(result, Undecodable):
-                        progress.update(1, undecodable=1)  # not kept: tried again when a decoder appears
-                    elif isinstance(result, Exception):
-                        log.info("speech of %s: %s", sha256[:12], result)
-                        progress.update(1, failed=1)
-                    else:
-                        _keep(db, engine, sha256, *result)
-                        done += 1
-                        progress.update(1, with_speech=int(bool(result[0])))
-    progress.finish()
-    return done
+    """Hear every stored video (or voice message) of one chat, or all, not heard yet; returns how many. The speech
+    step alone on the runner; `db` names the archive (each step opens its own connection)."""
+    from . import archive, pipeline
+    step = SpeechStep(engine, chat_id, voice, telegram_first, label)
+    return pipeline.Runner(archive.connect, label=label, chat_id=chat_id).run([step]).kept.get(step.name, 0)
 
 
 def _keep(db: sqlite3.Connection, engine, sha256: str, text: str, language: str) -> None:

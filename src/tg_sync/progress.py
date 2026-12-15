@@ -5,10 +5,11 @@ number first, as in a sentence: "Made-up chat media: 850 of 3,404 files (25%) ·
 847 stored, 3 failed, 4.2 GB". The counter `bytes` is shown as a size.
 
 With a `phase` ("downloading files"), the state is also published for the viewer's progress bars: a small JSON file
-per process, output/live/<pid>.json, rewritten at most every LIVE_EVERY seconds and removed at the end. A file not
+per Progress, output/live/<pid>-<n>.json, rewritten at most every LIVE_EVERY seconds and removed at the end. A file not
 rewritten for a minute (a process that died) is ignored by the viewer.
 """
 
+import itertools
 import json
 import logging
 import os
@@ -50,6 +51,9 @@ def step_of(phase: str) -> int:
     return next((i + 1 for i, step in enumerate(STEPS) if phase.startswith(step)), 0)
 
 
+_LIVE_NUMBERS = itertools.count(1)
+
+
 def live_dir() -> Path:
     from . import config
     return config.OUTPUT_DIR / "live"
@@ -63,6 +67,7 @@ class Progress:
         self.every_seconds, self.clock, self.logger = every_seconds, clock, logger
         self.phase, self.chat_id, self.total_bytes = phase, chat_id, total_bytes
         self.done = 0
+        self.live_name = f"{os.getpid()}-{next(_LIVE_NUMBERS)}"  # one file per Progress: steps run at once
         self.counters: Counter[str] = Counter()
         self.started = self.last_report = clock()
         self.last_published = float("-inf")
@@ -122,7 +127,7 @@ class Progress:
                  "activity": self.activity,
                  "steps": len(STEPS),
                  "counters": {k: v for k, v in self.counters.items() if k != "bytes"}}
-        path = live_dir() / f"{os.getpid()}.json"
+        path = live_dir() / f"{self.live_name}.json"
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             temp = path.with_suffix(".tmp")
@@ -135,7 +140,7 @@ class Progress:
         if not self.phase:
             return
         try:
-            (live_dir() / f"{os.getpid()}.json").unlink(missing_ok=True)
+            (live_dir() / f"{self.live_name}.json").unlink(missing_ok=True)
         except OSError as e:
             log.debug("live progress not removed: %s", e)
 

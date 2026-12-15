@@ -2470,8 +2470,9 @@ def _running(pid: int) -> bool:
 
 
 def live_progress() -> dict[int | None, dict[str, Any]]:
-    """What running syncs and commands are doing right now (output/live/<pid>.json, written by progress.Progress):
-    chat id (None: a run over all chats) -> the newest state."""
+    """What running syncs and commands are doing right now (output/live/<pid>-<n>.json, one per running step, written
+    by progress.Progress): chat id (None: a run over all chats) -> its main state (the earliest step of the run,
+    else the newest), with the chat's other steps running at the same time under "others" (D061)."""
     import time
     from .progress import live_dir
     found: dict[int | None, dict[str, Any]] = {}
@@ -2489,10 +2490,12 @@ def live_progress() -> dict[int | None, dict[str, Any]]:
         # while the process runs; a process that stopped without removing its file is left out
         if age > LIVE_OLDEST or (age > LIVE_STALE and not _running(int(state.get("pid") or 0))):
             continue
-        key = state.get("chat_id")
-        if key not in found or state["updated"] > found[key]["updated"]:
-            found[key] = state
-    return found
+        found.setdefault(state.get("chat_id"), []).append(state)
+    main: dict[int | None, dict[str, Any]] = {}
+    for key, states in found.items():
+        states.sort(key=lambda s: (s.get("step") or 99, -s.get("updated", 0)))
+        main[key] = {**states[0], "others": states[1:]}
+    return main
 
 
 def _clock(seconds: float) -> str:
@@ -2538,6 +2541,9 @@ def progress_view(state: dict[str, Any] | None, archived: int = 0) -> dict[str, 
                      f"{units.size(current['of'])}")
     if state.get("activity"):
         parts.append(f"now {state['activity']}")
+    for other in state.get("others") or []:  # steps running at the same time (D061): one short clause each
+        count = f"{other.get('done') or 0:,}" + (f" of {other['total']:,}" if other.get("total") else "")
+        parts.append(f"also {(other.get('phase') or 'working')}: {count} {other.get('unit', '')}".strip())
     return {"percent": percent, "text": " · ".join(parts)}
 
 

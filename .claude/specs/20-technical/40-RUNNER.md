@@ -17,7 +17,7 @@ class Step(Protocol):
     after: tuple[str, ...]         # steps whose output can give it more work ("downloads" for anything on files)
     batch: int                     # items per batch
     def pending(self, db) -> list[Work]:  ...     # Work(key, payload): what is left, at most a page
-    def process(self, batch) -> list[Done]: ...   # the heavy part: no database writes
+    def process(self, db, batch) -> list[Done]: ...  # the heavy part: reads at most, no writes
     def keep(self, db, done) -> None: ...         # a short write of the results
 ```
 
