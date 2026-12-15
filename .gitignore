@@ -23,13 +23,10 @@ settings.toml
 output/
 output-*/
 
-# TDLib source checkout, build tree and binaries
-third_party/td/
-third_party/vcpkg/
-third_party/whisper.cpp/
-third_party/llama.cpp/
+# third_party: td, vcpkg, whisper.cpp and llama.cpp are git submodules (Q86); vec1 is fetched by scripts/build.py
 third_party/vec1/
 third_party/models/
+# build trees and binaries
 build/
 vcpkg_installed/
 *.dll

@@ -5,10 +5,11 @@
     python scripts/build.py --force tdlib llama    build those parts again even if built
     python scripts/build.py --list       what each part is, and whether it is built
 
-**Fetching:** every source is approved and pinned in .claude/ALLOWLIST.md; what is fetched is checked before use (git
-sources by commit, files by SHA-256, vcpkg.exe also by its Microsoft signature) and anything else stops the build.
-A source already there is checked the same way and never fetched again; a checkout at another commit stops the
-build (nothing of the user's is moved or overwritten).
+**Fetching:** every source is approved and pinned in .claude/ALLOWLIST.md. TDLib, vcpkg, whisper.cpp and llama.cpp are
+git submodules (Q86): the repository records their commits, and a missing one is fetched with
+`git submodule update --init --depth 1`; a checkout at another commit stops the build. The rest are files, each
+checked by SHA-256 (vcpkg.exe also by its Microsoft signature); anything else stops the build. A source already there
+is checked the same way and never fetched again; nothing of the user's is moved or overwritten.
 
 **Skipping:** a part is skipped when its outputs exist and its stamp (build/stamps/<part>.json) says they were built
 from the same inputs: the pinned source's commit or files, the build script, the patches, our own native sources.
@@ -55,39 +56,38 @@ class Stop(Exception):
 
 @dataclass(frozen=True)
 class GitSource:
+    """A git submodule under third_party/: the repository records its commit (the pin)."""
     folder: str
-    url: str
-    tag: str
-    commit: str
 
     @property
     def path(self) -> Path:
         return THIRD / self.folder
 
+    @property
+    def relative(self) -> str:
+        return f"third_party/{self.folder}"
+
+    def pinned(self) -> str:
+        """The commit the repository records for this submodule (its gitlink in the index)."""
+        line = git("ls-files", "--stage", "--", self.relative, cwd=ROOT)
+        if not line.startswith("160000 "):
+            raise Stop(f"{self.relative} is not a submodule of this repository (see .gitmodules)")
+        return line.split()[1]
+
     def key(self) -> str:
-        return self.commit
+        return self.pinned()
 
     def ensure(self) -> None:
-        if (self.path / ".git").exists():
-            found = git("rev-parse", "HEAD", cwd=self.path)
-            if found != self.commit:
-                raise Stop(f"{self.path} is at {found[:8]}, not the pinned {self.tag} ({self.commit[:8]}): move it "
-                           f"away (or check out the pin) and run again")
-            return
-        if self.path.exists() and any(self.path.iterdir()):
-            raise Stop(f"{self.path} exists but is not a git checkout: move it away and run again")
-        say(f"Fetching {self.folder} {self.tag}")
-        if self.tag:
-            git("clone", "--quiet", "--depth", "1", "--branch", self.tag, self.url, str(self.path))
-        else:  # a bare commit (vcpkg's registry): fetch exactly it
-            git("init", "--quiet", str(self.path))
-            git("fetch", "--quiet", "--depth", "1", self.url, self.commit, cwd=self.path)
-            git("checkout", "--quiet", "FETCH_HEAD", cwd=self.path)
+        pinned = self.pinned()
+        if not (self.path / ".git").exists():
+            if self.path.exists() and any(self.path.iterdir()):
+                raise Stop(f"{self.path} exists but is not its submodule's checkout: move it away and run again")
+            say(f"Fetching {self.relative} at {pinned[:8]}")
+            git("submodule", "update", "--init", "--depth", "1", "--", self.relative, cwd=ROOT)
         found = git("rev-parse", "HEAD", cwd=self.path)
-        if found != self.commit:
-            shutil.rmtree(self.path)
-            raise Stop(f"{self.folder}: {self.tag} resolved to {found[:8]}, not the pinned {self.commit[:8]}: "
-                       f"removed, not used")
+        if found != pinned:
+            raise Stop(f"{self.relative} is at {found[:8]}, the repository pins {pinned[:8]}: run `git submodule update "
+                       f"{self.relative}` (or commit the new pin) and run again")
 
 
 @dataclass(frozen=True)
@@ -144,15 +144,13 @@ def check_signature(path: Path, signer: str) -> None:
         raise Stop(f"{path.name}: signature {status!r} by {subject!r}, not a valid {signer} one: removed, not used")
 
 
-TD = GitSource("td", "https://github.com/tdlib/td.git", "v1.8.71", "b04fce43724cbbe58646f8a1966bb8fc9c3c2a6d")
-VCPKG = GitSource("vcpkg", "https://github.com/microsoft/vcpkg.git", "", "d7174ea7ca8398c3aa270ce7d8e48470913fd71b")
+TD = GitSource("td")                # tag v1.8.71
+VCPKG = GitSource("vcpkg")          # the registry at d7174ea7
 VCPKG_TOOL = FileSource("vcpkg", {"vcpkg.exe": (
     "https://github.com/microsoft/vcpkg-tool/releases/download/2026-11-30/vcpkg.exe", "",
     "7c4019759e715731e068fe689b91e3c95c0dd2d3e64da80300c0e90cc3ca565b")}, signer="Microsoft Corporation")
-WHISPER = GitSource("whisper.cpp", "https://github.com/ggml-org/whisper.cpp.git", "v1.9.6",
-                    "96ec4d9823e9d0211944172da35f9f29134af990")
-LLAMA = GitSource("llama.cpp", "https://github.com/ggml-org/llama.cpp.git", "b12870",
-                  "c2d2fc6a1066f773b57ff63d4aaec32132240186")
+WHISPER = GitSource("whisper.cpp")  # tag v1.9.6
+LLAMA = GitSource("llama.cpp")      # tag b12870
 AMALGAMATION = "https://sqlite.org/2026/sqlite-amalgamation-3540100.zip"
 VEC1 = FileSource("vec1", {
     "vec1.c": ("https://raw.githubusercontent.com/sqlite/sqlite/version-3.54.1/ext/vec1/vec1.c", "",

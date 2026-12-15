@@ -16,8 +16,10 @@ scripts\build.cmd --force llama    # build a part again (parts: tdlib, hello-key
 ```
 
 No manual step, from a fresh clone: `scripts\build.py` fetches every source that is missing, at its pin, and checks
-it before use (git sources by commit, files by SHA-256, `vcpkg.exe` also by Microsoft's signature); anything else
-stops the build. A source already there is checked the same way and never fetched again; a checkout at another commit
+it before use; anything else stops the build. TDLib, vcpkg, whisper.cpp and llama.cpp are **git submodules**
+(`.gitmodules`, shallow): the repository records their commits, so `git clone --recurse-submodules` already brings
+them, and the script runs `git submodule update --init --depth 1` for a missing one. The other sources are files,
+checked by SHA-256 (`vcpkg.exe` also by Microsoft's signature). A source already there is checked the same way and never fetched again; a checkout at another commit
 stops the build rather than being touched. A part is **skipped** when its outputs exist and its stamp
 (`build\stamps\<part>.json`) says they were built from the same inputs: the source's commit or files, its build
 script, the patches, our own native sources. Change any of those and that part alone builds again.
@@ -59,21 +61,15 @@ Our own native code is in `native\`: `hello_key` (Windows Hello), `win_ocr` (Win
 `build.py` does this itself; by hand, from the repository root in Git Bash, checking each against its pin:
 
 ```
-# TDLib, and vcpkg at its commit
-git clone --depth 1 --branch v1.8.71 https://github.com/tdlib/td.git third_party/td
-git init third_party/vcpkg
-git -C third_party/vcpkg fetch --depth 1 https://github.com/microsoft/vcpkg.git d7174ea7ca8398c3aa270ce7d8e48470913fd71b
-git -C third_party/vcpkg checkout FETCH_HEAD
+# TDLib, vcpkg, whisper.cpp, llama.cpp: git submodules at the commits the repository records
+git submodule update --init --depth 1
+git submodule status        # b04fce43 td (v1.8.71), d7174ea7 vcpkg, 96ec4d98 whisper.cpp (v1.9.6), c2d2fc6a llama.cpp (b12870)
+
+# the vcpkg tool
 curl -L -o third_party/vcpkg/vcpkg.exe https://github.com/microsoft/vcpkg-tool/releases/download/2026-11-30/vcpkg.exe
 #   SHA-256 7c4019759e715731e068fe689b91e3c95c0dd2d3e64da80300c0e90cc3ca565b, signed by Microsoft Corporation
 #   (PowerShell: Get-AuthenticodeSignature third_party\vcpkg\vcpkg.exe)
 touch third_party/vcpkg/vcpkg.disable-metrics
-
-# whisper.cpp and llama.cpp (optional: without them, no transcripts, no search by meaning, no vision models)
-git clone --depth 1 --branch v1.9.6 https://github.com/ggml-org/whisper.cpp.git third_party/whisper.cpp
-git clone --depth 1 --branch b12870 https://github.com/ggml-org/llama.cpp.git third_party/llama.cpp
-#   check: git -C third_party/whisper.cpp rev-parse HEAD  ->  96ec4d9823e9d0211944172da35f9f29134af990
-#          git -C third_party/llama.cpp rev-parse HEAD    ->  c2d2fc6a1066f773b57ff63d4aaec32132240186
 
 # vec1 (optional: without it, no search by meaning): from SQLite 3.54.1 (tag version-3.54.1), ext/vec1/vec1.c, and
 # sqlite3.h and sqlite3ext.h of the same release, into third_party/vec1/. Check:
@@ -91,7 +87,7 @@ A rebuild downloads nothing that it already has:
 
 | What | Where it is kept | When it is fetched again |
 | --- | --- | --- |
-| The sources (`third_party\td`, `whisper.cpp`, `llama.cpp`, `vec1`, `vcpkg`) | `third_party\` | only when missing (`build.py` fetches the pin), or at a new pinned version |
+| The submodules (`third_party\td`, `vcpkg`, `whisper.cpp`, `llama.cpp`) and `vec1` | `third_party\` | only when missing (`build.py` fetches the pin), or at a new pinned version |
 | What vcpkg builds (OpenSSL, zlib, gperf, Vulkan pieces) | `third_party\vcpkg\installed` | never: `vcpkg install` sees them installed and does nothing |
 | vcpkg's source archives and build tools (Perl, NASM...) | `third_party\vcpkg\downloads` | only for a port it has not fetched (a new vcpkg commit) |
 | vcpkg's built packages, zipped | `%LOCALAPPDATA%\vcpkg\archives` (its binary cache) | restored from here if `installed` is deleted, instead of compiling |
@@ -126,6 +122,13 @@ program, `bin\`, the launchers, licenses), writes `app\kept\build.json` (the ver
 
 Check a build: `kept version` (the build and its formats), `kept upgrade --check` (what it would do to the data), and
 once per new machine `python -m kept.hello_key selftest` from `src\` (two fingerprint prompts; `deterministic: True`).
+
+## Moving a pin
+
+A new version of a submodule is a new approval first (ALLOWLIST.md: trust analysis, age, OSV). Then
+`git -C third_party/<name> fetch --depth 1 origin tag <tag>` and `git -C third_party/<name> checkout <tag>`, record
+the commit in ALLOWLIST.md, and commit the new pointer: the diff shows the old and new commit. A test fails while the
+repository pins a commit that ALLOWLIST.md does not name. Check the new version's CMake for build-time downloads.
 
 ## Versions and releases
 

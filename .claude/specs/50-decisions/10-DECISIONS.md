@@ -2,6 +2,17 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D077 The git sources are submodules; one script builds everything (2026-12-15)
+
+TDLib, vcpkg, whisper.cpp and llama.cpp are git submodules (`.gitmodules`: shallow, build leftovers inside them
+ignored); the repository records their commits, a test checks each is the one ALLOWLIST approved. `scripts\build.cmd`
+builds everything from a fresh clone: missing submodules by `git submodule update --init --depth 1`, the files
+(vcpkg.exe, vec1) by SHA-256 and signature, each part skipped while its stamp shows the same inputs, then the app.
+*Why:* the user: "I want a single script that could rebuild everything without any manual work, but skip existing
+parts"; "can we use subrepos for that?"; Q86 "yes, do". Rejected: commits kept in the build script (a second
+record); full clones (llama.cpp's history); submodules for vcpkg.exe and vec1 (a release binary, and headers from a
+release archive: files with SHA-256 instead).
+
 ## D076 Versions, builds and upgrades: Semantic Versioning, a plan at start, transitional code apart (2026-12-15)
 
 The version is Semantic Versioning 2.0.0, from `pyproject.toml` alone; a build adds its date and commit as build

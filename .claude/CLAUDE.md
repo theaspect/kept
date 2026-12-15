@@ -66,7 +66,8 @@ the standard library.
 - **Commit identity:** `Constantine <theaspect@users.noreply.github.com>`, set in this repository's own git config
   (the user's choice, 2026-12-14; the global identity is a work address). Commits before `d376bb6` carry the
   global one; rewriting them changes history and needs the user's yes.
-- **Before every commit**, check the staged list: no `dev-data/`, `dist/`, `build/`, `third_party/`, `.env`,
+- **Before every commit**, check the staged list: no `dev-data/`, `dist/`, `build/`, nothing under `third_party/` but the four submodule
+  pointers (their commits as ALLOWLIST approved), no `.env`,
   logs, or anything holding keys or message content.
 - No other state-changing git commands (`push`, `rebase`, `merge`, `commit --amend`, branches) without asking.
   Read-only inspection is fine.

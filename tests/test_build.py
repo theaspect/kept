@@ -46,6 +46,24 @@ class SemverTest(unittest.TestCase):
             build.for_release("0.2", "a4f9da8", dirty=False, when=date(2026, 12, 15))
 
 
+class SubmoduleTest(unittest.TestCase):
+    def test_each_submodule_is_pinned_where_allowlist_approved_it(self):
+        """A submodule's commit moves only with its approval (Q86): the repository's pin is the one ALLOWLIST names."""
+        import subprocess
+        root = Path(__file__).resolve().parents[1]
+        try:
+            listed = subprocess.run(["git", "ls-files", "--stage", "--", "third_party"], cwd=root,
+                                    capture_output=True, text=True, check=True).stdout
+        except (OSError, subprocess.CalledProcessError):
+            self.skipTest("not a git checkout")
+        pins = {line.split("\t")[1]: line.split()[1] for line in listed.splitlines() if line.startswith("160000 ")}
+        self.assertEqual(sorted(pins), ["third_party/llama.cpp", "third_party/td", "third_party/vcpkg",
+                                        "third_party/whisper.cpp"])
+        approved = (root / ".claude" / "ALLOWLIST.md").read_text(encoding="utf-8")
+        for path, commit in pins.items():
+            self.assertIn(commit[:8], approved, f"{path} at {commit[:8]}: not the commit ALLOWLIST.md approved")
+
+
 class TransitionalTest(unittest.TestCase):
     def test_only_the_upgrade_plan_imports_transitional_code(self):
         pattern = re.compile(r"^\s*(from\s+(\.|kept\.?)\s*transitional|from\s+\.?\s*import\s+[^#\n]*\btransitional\b|"
