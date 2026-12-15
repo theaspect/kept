@@ -20,6 +20,8 @@ CSS = """
 .vault-list td, .vault-list th { text-align:left; padding:5px 8px; border-bottom:1px solid var(--line); }
 .vault-state { font-weight:600; } .vault-state.open { color:var(--ok); } .vault-state.locked { color:var(--warn); }
 .vault-error { color:var(--danger); font-size:13px; }
+.passphrase { font-family:ui-monospace, monospace; font-size:15px; letter-spacing:.02em; }
+.passphrase-tools { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:4px 0 8px; }
 """
 
 SCRIPT = r"""
@@ -43,9 +45,48 @@ SCRIPT = r"""
     if (!form) return;
     e.preventDefault();
     const body = Object.fromEntries(new FormData(form).entries());
+    const row = form.querySelector('.passphrase-row');
+    if (row && row.hidden) delete body.passphrase;
     run(form, '/api/vault/' + form.dataset.action, body);
-    form.querySelectorAll('input[type=password], textarea').forEach(f => { f.value = ''; });  // gone from the page
+    form.querySelectorAll('input[type=password], textarea, .passphrase').forEach(f => { f.value = ''; });  // gone from the page
   });
+  // A passphrase like a password manager's (the user: "Abcd xyz bnbnb!"): three pronounceable words, one of them
+  // capitalised, spaces between, and one symbol every phone keyboard has, made here with crypto.getRandomValues
+  // (the server never picks it). Each word: consonant-vowel twice, then a closing consonant (16*5*16*5*8 choices).
+  const CONSONANTS = 'bdfghjklmnprstvz', VOWELS = 'aeiou', CLOSING = 'nrstlmkd', SYMBOLS = '!?.,-@#$%&*+=';
+  const pick = (chars, n) => { const out = new Uint32Array(n); crypto.getRandomValues(out);
+    return [...out].map(v => chars[v % chars.length]); };  // 32-bit draws: the modulo bias is under 1 in 300 million
+  const word = () => { const [c1, c2] = pick(CONSONANTS, 2), [v1, v2] = pick(VOWELS, 2), [end] = pick(CLOSING, 1);
+    return c1 + v1 + c2 + v2 + end; };
+  const passphrase = () => {
+    const words = [word(), word(), word()];
+    const [which] = pick('012', 1);
+    words[+which] = words[+which][0].toUpperCase() + words[+which].slice(1);
+    return words.join(' ') + pick(SYMBOLS, 1)[0];
+  };
+  const BITS = Math.round(3 * Math.log2(16 * 5 * 16 * 5 * 8) + Math.log2(3) + Math.log2(SYMBOLS.length));
+  const fill = row => { const field = row.querySelector('.passphrase'); field.value = passphrase();
+    row.querySelector('.pass-strength').textContent = `about ${BITS} bits, made in this browser`; };
+  const sync = form => {  // the passphrase only when the chosen unlock is a passphrase
+    const kind = form.querySelector('select[name=unlock]');
+    const row = form.querySelector('.passphrase-row');
+    if (!row) return;
+    row.hidden = !!kind && kind.value !== 'passphrase';
+    if (!row.hidden && !row.querySelector('.passphrase').value) fill(row);
+  };
+  document.querySelectorAll('form[data-action]').forEach(sync);
+  document.addEventListener('change', e => { const form = e.target.closest('form[data-action]'); if (form) sync(form); });
+  document.addEventListener('click', async e => {
+    const again = e.target.closest('.pass-regenerate'), copy = e.target.closest('.pass-copy');
+    if (!again && !copy) return;
+    e.preventDefault();
+    const row = (again || copy).closest('.passphrase-row');
+    if (again) return fill(row);
+    try { await navigator.clipboard.writeText(row.querySelector('.passphrase').value); copy.textContent = 'Copied'; }
+    catch (err) { row.querySelector('.passphrase').select(); copy.textContent = 'Press Ctrl+C'; }
+    setTimeout(() => { copy.textContent = 'Copy'; }, 2000);
+  });
+
   // Passkeys (WebAuthn PRF): the authenticator computes a secret for a salt; that secret opens the store.
   const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
   const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -115,6 +156,12 @@ SCRIPT = r"""
 """
 
 
+PASSPHRASE_FIELD = """<div class="passphrase-row"><label>Passphrase (write it down: it cannot be recovered)
+<input type="text" name="passphrase" class="passphrase" autocomplete="new-password" spellcheck="false"></label>
+<div class="passphrase-tools"><button type="button" class="pass-regenerate">Regenerate</button>
+<button type="button" class="pass-copy">Copy</button><span class="muted pass-strength"></span></div></div>"""
+
+
 def _kinds() -> str:
     return "".join(f'<option value="{esc(k)}">{esc(v)}</option>' for k, v in vault.KINDS.items())
 
@@ -133,8 +180,7 @@ def page_html() -> str:
                   f'<label>Unlock with<select name="unlock">'
                   f'{"<option value=hello>Windows Hello (fingerprint or PIN)</option>" if hello else ""}'
                   f'<option value="passphrase">a passphrase (any system)</option></select></label>'
-                  f'<label>Passphrase (only for a passphrase; 10 characters or more)'
-                  f'<input type="password" name="passphrase" autocomplete="new-password"></label>'
+                  f'{PASSPHRASE_FIELD}'
                   f'<button>Create</button><div class="vault-error"></div></form>')
         return f'<style>{CSS}</style><h1>Accounts and secrets</h1>{intro}{create}<script>{SCRIPT}</script>'
     state = ('<span class="vault-state open">open</span> (locks itself after 15 idle minutes) '
@@ -165,8 +211,7 @@ def page_html() -> str:
         '<form class="vault-box" data-action="add-unlock"><h3>Add a way to open it</h3>'
         f'<label>Kind<select name="unlock">{"<option value=hello>Windows Hello on this PC</option>" if sys.platform == "win32" else ""}'
         '<option value="passphrase">a passphrase</option></select></label>'
-        '<label>Passphrase (only for a passphrase)<input type="password" name="passphrase" autocomplete="new-password">'
-        '</label><label>Label<input name="label" placeholder="e.g. laptop fingerprint"></label>'
+        f'{PASSPHRASE_FIELD}<label>Label<input name="label" placeholder="e.g. laptop fingerprint"></label>'
         '<button>Add</button><div class="vault-error"></div></form>')
     unlock += f'<div class="vault-box"><h3>Ways to open it</h3><ul>{ways}</ul></div>{add_way}'
     if status["open"]:
