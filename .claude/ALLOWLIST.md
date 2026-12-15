@@ -25,6 +25,8 @@ developer machine during the build).
 | [Larger embedding model](#larger-embedding-model) (`Qwen3-Embedding-4B-Q4_K_M.gguf`) | as pinned by SHA-256 | tool | approved 2026-12-15 (Q56), the default; the 0.6B selectable | Apache-2.0 |
 | [vec1](#vec1) (SQLite's own vector extension, `ext/vec1/vec1.c`) | as released with SQLite, pick: SQLite 3.54.1's (vec1 0.8) | build | approved 2026-12-15 (Q55) | public domain |
 | [sqlite-vec](#sqlite-vec) (loadable extension, built from the amalgamation) | `[0.1.9, 0.2)`, pick: `v0.1.9` | build | alternative, not proposed (vec1 chosen, Q55) | Apache-2.0 / MIT |
+| [Tesseract OCR](#tesseract-ocr) (Linux image: OCR) | Debian trixie `tesseract-ocr` 5.5.0-1+b1, `tesseract-ocr-rus`/`-eng` 1:4.1.0-2 | build (Docker) | proposed 2026-12-15 (Q69) | Apache-2.0 |
+| [FFmpeg](#ffmpeg) (Linux image: decoding) | Debian trixie-security `ffmpeg` 7:7.1.6-0+deb13u1 | build (Docker) | proposed 2026-12-15 (Q69) | GPL-2+ (Debian's build) |
 | [Vulkan build pieces](#vulkan-build-pieces) (vcpkg ports: vulkan-headers, vulkan-loader, shaderc, glslang, spirv-tools, spirv-headers) | as the vcpkg commit pins them (1.4.363.0 set, shaderc 2026.2) | tool | approved 2026-12-14 (Q44) | Apache-2.0 / BSD / MIT |
 
 **Licenses read from the license file at the picked version (2026-12-14):** TDLib `LICENSE_1_0.txt` (Boost 1.0),
@@ -272,3 +274,44 @@ Apache-2.0 or MIT, at our choice.
   `51581189…5983`).
 - **OSV:** none (PyPI and npm `sqlite-vec` 0.1.9); no GitHub advisories.
 - Pulls in: nothing (it uses the host SQLite through the extension API).
+
+## Tesseract OCR
+
+OCR for the Linux image (Q69), in place of Windows' own OCR; called as a command (`tesseract <image> - -l rus+eng tsv`).
+**Proposed, not approved.** Research only (2026-12-15): nothing downloaded or run.
+
+**Trust analysis (2026-12-15):** tesseract-ocr organisation (begun at HP, then Google; community-maintained),
+https://github.com/tesseract-ocr/tesseract; Debian https://tracker.debian.org/pkg/tesseract. Repository since 2014,
+77.9k stars; 2-3 active maintainers (stweil 2,696 commits, zdenop 1,467, egorpugin 982). Apache-2.0 (LICENSE at 5.5.5).
+- **Pick: Debian trixie's 5.5.0-1+b1** (upstream 5.5.0, 2024-11-10), with `tesseract-ocr-rus` and `-eng` 1:4.1.0-2
+  (tessdata_fast models, about 4 MB each; models 4.1.0 of 2021-02-16, Apache-2.0), from the signed archive. Upstream
+  5.5.5 (2026-11-26) would need a source build for no reachable fix.
+- **OSV (Debian:13, 5.5.0-1): 14 hits**, fixed in 5.5.4-1, not yet rated by Debian: 13 are crafted `.traineddata`
+  model files (out-of-bounds write, crash), and CVE-2026-119338 is in the PAGE XML renderer. **Verdict: accepted:**
+  models come only from the signed package (or a file pinned by SHA-256), and only txt/tsv output is asked for.
+- **Pulls in:** libtesseract5, libleptonica6 with the image decoders (libpng, libjpeg, libtiff, libwebp, libopenjp2,
+  libgif: these parse the untrusted pictures, updated by Debian security), libarchive, libcurl, ICU, cairo, pango,
+  harfbuzz, fontconfig, glib; about 80-120 MB installed (*unverified*).
+
+## FFmpeg
+
+Video and audio decoding for the Linux image (Q69), in place of Media Foundation: a video's sound as 16 kHz WAV for
+Whisper, frames at given seconds for OCR. Called as a command. **Proposed, not approved.** Research only.
+
+**Trust analysis (2026-12-15):** the FFmpeg project, https://git.ffmpeg.org/ffmpeg.git (mirror github.com/FFmpeg/FFmpeg);
+Debian https://tracker.debian.org/pkg/ffmpeg. Since 2000; 69.5k stars; dozens of active developers (michaelni 31,225
+commits). LGPL-2.1+; Debian's build links x264, x265 and xvid, so it is GPL-2+ (a subprocess: our code is unaffected;
+the image distributes GPL binaries, whose source Debian publishes).
+- **Pick: Debian trixie-security 7:7.1.6-0+deb13u1** (upstream 7.1.6, 2026-12-01, 14 days old: passes the rule exactly).
+  Rejected: BtbN static builds (one maintainer, no signatures, daily rebuilds always under two weeks old, bundled
+  libraries OSV cannot see); johnvansickle (stale, MD5 only).
+- **OSV (Debian:13, 7.1.6): 52 open hits, unrated.** Grouped: about 30 in filters we never use (accept, and allow only
+  `aresample`, `scale`, `fps`); network protocols, IMF, DASH (exclude: `-protocol_whitelist file`); hardware back-ends,
+  muxers, encoders (not used); reachable by our files: CVE-2025-52290 (h264 NULL dereference, a crash),
+  CVE-2026-125224 (Vorbis CPU exhaustion), CVE-2026-125243 (JPEG-LS uninitialised memory in our own frame),
+  CVE-2026-150003 (swscale, 8.0+ only). **Verdict: accepted with limits:** `-nostdin -protocol_whitelist file
+  -format_whitelist mov,mp4,matroska,webm,ogg,mp3,wav,flac,aac,gif,image2 -codec_whitelist h264,hevc,vp8,vp9,av1,
+  mpeg4,aac,opus,vorbis,mp3,flac,pcm_s16le,mjpeg,png,gif`, a timeout and a memory cap per call, a non-root user, no
+  network, `--cap-drop=ALL`; the image rebuilt on every Debian security advisory.
+- **Pulls in:** libavcodec61 (about 35 codec libraries), libavfilter10, libavdevice61 (SDL2, PulseAudio, ALSA, X11,
+  Mesa); about 350-500 MB installed (*unverified*); `--no-install-recommends` keeps it to the minimum.
