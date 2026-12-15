@@ -132,6 +132,32 @@ class VaultTest(unittest.TestCase):
         self.assertEqual((listed["credential_id"], listed["salt"]), ("Y3JlZA", salt))  # what the browser needs
         self.assertNotIn("prf", listed)                                     # never the secret itself
 
+    def test_windows_hello_comes_with_a_recovery_key(self):
+        real_derive = vault._derive
+
+        def derive(record, passphrase, prf=None):  # Windows Hello stood in by a fixed signature
+            return b"\x05" * 32 if record["kind"] == "hello" else real_derive(record, passphrase, prf)
+        vault.path().unlink()
+        store = vault.Vault()
+        with mock.patch.object(vault, "_derive", side_effect=derive):
+            with self.assertRaises(vault.VaultError):
+                store.create("hello")                                  # Hello alone could be lost with the PC
+            store.create("hello", recovery="Kasun tibom dekol!")
+            store.put("api/one", "made-up", kind="api-key")
+            self.assertEqual(sorted(u["label"] for u in store.status()["unlockers"]), ["hello", "recovery key"])
+        store.lock()
+        store.unlock("Kasun tibom dekol!")                             # the recovery key alone opens it
+        self.assertEqual(store.get("api/one"), b"made-up")
+
+    def test_creating_from_the_page_needs_the_key_saved(self):
+        from tg_sync import vault_page
+        vault.path().unlink()
+        with mock.patch.object(vault, "VAULT", vault.Vault()):
+            with self.assertRaises(vault.VaultError):
+                vault_page.handle("create", {"unlock": "passphrase", "passphrase": PASS})
+            vault_page.handle("create", {"unlock": "passphrase", "passphrase": PASS, "saved": "on"})
+            self.assertTrue(vault.VAULT.is_open())
+
     def test_the_page_shows_names_never_values(self):
         from tg_sync import vault_page
         with mock.patch.object(vault, "VAULT", self.v):

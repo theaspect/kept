@@ -67,11 +67,16 @@ SCRIPT = r"""
   const BITS = Math.round(3 * Math.log2(16 * 5 * 16 * 5 * 8) + Math.log2(3) + Math.log2(SYMBOLS.length));
   const fill = row => { const field = row.querySelector('.passphrase'); field.value = passphrase();
     row.querySelector('.pass-strength').textContent = `about ${BITS} bits, made in this browser`; };
-  const sync = form => {  // the passphrase only when the chosen unlock is a passphrase
+  const sync = form => {  // creating: always a key to save (the passphrase, or Hello's recovery key)
     const kind = form.querySelector('select[name=unlock]');
     const row = form.querySelector('.passphrase-row');
     if (!row) return;
-    row.hidden = !!kind && kind.value !== 'passphrase';
+    const creating = form.dataset.action === 'create', hello = !!kind && kind.value !== 'passphrase';
+    row.hidden = hello && !creating;
+    row.querySelector('.pass-title').textContent = hello && creating
+      ? 'Recovery key: it opens the store if Windows Hello is ever lost (a new PC, a Hello reset)' : 'Passphrase';
+    const saved = row.querySelector('.pass-saved');
+    if (saved) { saved.hidden = !creating; saved.querySelector('input').required = creating; }
     if (!row.hidden && !row.querySelector('.passphrase').value) fill(row);
   };
   document.querySelectorAll('form[data-action]').forEach(sync);
@@ -156,10 +161,12 @@ SCRIPT = r"""
 """
 
 
-PASSPHRASE_FIELD = """<div class="passphrase-row"><label>Passphrase (write it down: it cannot be recovered)
+PASSPHRASE_FIELD = """<div class="passphrase-row"><label><span class="pass-title">Passphrase</span>
 <input type="text" name="passphrase" class="passphrase" autocomplete="new-password" spellcheck="false"></label>
 <div class="passphrase-tools"><button type="button" class="pass-regenerate">Regenerate</button>
-<button type="button" class="pass-copy">Copy</button><span class="muted pass-strength"></span></div></div>"""
+<button type="button" class="pass-copy">Copy</button><span class="muted pass-strength"></span></div>
+<label class="pass-saved" style="flex-direction:row;align-items:center"><input type="checkbox" name="saved" required>
+I saved it somewhere safe (a password manager, or on paper): it cannot be shown again</label></div>"""
 
 
 def _kinds() -> str:
@@ -251,7 +258,14 @@ def handle(action: str, request: dict[str, Any]) -> dict[str, Any]:
     """One change from the page; raises vault.VaultError with a plain reason."""
     store = vault.VAULT
     if action == "create":
-        store.create(str(request.get("unlock") or "passphrase"), request.get("passphrase") or None)
+        if not request.get("saved"):
+            raise vault.VaultError("save the key somewhere safe first, and tick the box")
+        unlock = str(request.get("unlock") or "passphrase")
+        key = request.get("passphrase") or None
+        if unlock == "hello":  # Windows Hello first, the saved key as the recovery key
+            store.create("hello", recovery=key)
+        else:
+            store.create("passphrase", key)
     elif action == "unlock":
         prf = request.get("prf")
         store.unlock(request.get("passphrase") or None, prf=base64.b64decode(prf) if prf else None,

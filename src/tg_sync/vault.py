@@ -177,13 +177,22 @@ class Vault:
                             for n, s in sorted(data["secrets"].items())]}
 
     # ---- open and close
-    def create(self, unlock: str, passphrase: str | None = None, label: str = "") -> None:
+    def create(self, unlock: str, passphrase: str | None = None, label: str = "", recovery: str | None = None) -> None:
+        """A new store. `recovery`: a recovery key (a passphrase the user saved elsewhere), a second way in when the
+        first unlock is Windows Hello, which a new PC or a Hello reset would lose for good."""
         if self.exists():
             raise VaultError("a secret store exists already")
+        if unlock == "hello" and not recovery:
+            raise VaultError("Windows Hello alone could be lost with this PC: save a recovery key too")
         record, wrapping = _unlocker(unlock, passphrase, label)
         master = secrets.token_bytes(32)
         record["wrapped"] = secretbox.seal(wrapping, master)
-        _save({"version": FORMAT, "check": _check(master), "unlockers": [record], "secrets": {}})
+        records = [record]
+        if recovery:
+            spare, spare_key = _unlocker("passphrase", recovery, "recovery key")
+            spare["wrapped"] = secretbox.seal(spare_key, master)
+            records.append(spare)
+        _save({"version": FORMAT, "check": _check(master), "unlockers": records, "secrets": {}})
         self._remember(master)
 
     def unlock(self, passphrase: str | None = None, kind: str | None = None, prf: bytes | None = None,
