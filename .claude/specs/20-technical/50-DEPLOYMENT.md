@@ -167,6 +167,11 @@ version".
 (static small media, keyed by hash) and `derived.sqlite` (computed, rebuildable), attached as one database. A backup
 before a migration is now about a quarter of the old size.
 
+**Folded before the first release (2026-12-15):** the 32 development migrations and the one-time split into three
+files became one schema (`archive.SCHEMA_VERSION` = 32, `MAIN_SCHEMA`, `MEDIA_SCHEMA`, `DERIVED_SCHEMA`), checked
+statement by statement against the user's archive (identical). A new archive is made at 32; `MIGRATIONS` starts at
+33 with the first release that changes the schema; an archive below 32 (a development version) is refused.
+
 **Rules for every release:**
 - **The raw layer is never dropped or rewritten by a migration**; migrations add tables and columns, or copy into new
   shapes and keep the old until the new is checked. Derived data (facts, documents, vectors, the neutral layer) is

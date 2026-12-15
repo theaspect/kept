@@ -428,19 +428,6 @@ class SyncTest(unittest.TestCase):
         self.assertEqual((result.files_replaced, result.files_gone), (0, 1))
         self.assertEqual(self.files()["V70"][0], "gone")
 
-    def test_gone_preview_files_are_checked_again_once(self):
-        db = self.db
-        db.execute("INSERT INTO messages (chat_id, message_id, date, sender_id, is_outgoing, media_album_id, "
-                   "first_seen_at) VALUES (1, 1, 0, '', 0, 0, '')")
-        for unique_id, role in (("P1", "link_preview.type.video.video"), ("P2", "photo")):
-            db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
-                       "status, error, updated_at) VALUES (1, 1, ?, ?, 3, '', 0, 'gone', "
-                       "'Telegram no longer has this file in the message', '')", (unique_id, role))
-        from tg_sync import archive as archive_module
-        db.execute(archive_module.MIGRATIONS[25])            # migration 26 (D054)
-        found = self.files()
-        self.assertEqual((found["P1"][0], found["P2"][0]), ("pending", "gone"))
-
     def test_file_the_message_no_longer_holds_is_gone_not_failed(self):
         self.td.stale = {7}
         self.td.refetched[(CHAT, 3)] = message(3, 10, "cat")  # the photo is gone from the message
