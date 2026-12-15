@@ -9,7 +9,7 @@ import logging.handlers
 import time
 from typing import Any
 
-from . import config
+from kept import config
 
 LOG_DIR = config.logs_dir()
 LOG_FILE = LOG_DIR / "kept.log"

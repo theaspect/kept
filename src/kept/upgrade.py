@@ -19,9 +19,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import archive, build, config, transitional, vault
+from kept import archive, build, config, transitional, vault
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("kept.upgrade")
 RECORD_NAME = "kept.json"
 
 

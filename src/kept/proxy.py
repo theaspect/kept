@@ -12,9 +12,9 @@ import struct
 import urllib.request
 from typing import Any
 
-from .tdjson import TdClient, TdError
+from kept.tdjson import TdClient, TdError
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("kept.proxy")
 
 KINDS = ("none", "socks5", "http", "mtproto")
 # A Telegram data centre (DC 2) for the reachability check: a TCP connection through the proxy, no data sent

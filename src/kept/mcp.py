@@ -18,15 +18,15 @@ import sys
 from datetime import datetime
 from typing import Any, BinaryIO, Callable
 
-from . import archive, blocks, build, config, ocr, people, settings, smart, speech, tags, versions
+from kept import archive, blocks, build, config, ocr, people, settings, smart, speech, tags, versions
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("kept.mcp")
 
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")  # newest first
 SERVER = {"name": "kept", "version": build.version()}
 def viewer_url() -> str:
     """The viewer's address as the settings give it ([viewer] name and port, Q83)."""
-    from . import settings
+    from kept import settings
     return settings.load().viewer.url()
 MAX_TEXT = 4000           # characters of one message's text handed out at most (an Instant View can be long)
 MAX_PICTURE = 5 << 20     # bytes: a bigger picture is described, not sent
@@ -222,7 +222,7 @@ def tool_search(r: Reader, args: dict[str, Any]) -> Any:
     how: dict[tuple[int, int], str] = {}
     meaning_note = ""
     if q.words:  # merged with matches by meaning (D053), within the same chats and filters
-        from . import vectors
+        from kept import vectors
         chat_filter = f" AND m.chat_id IN ({marks})"
         try:
             hits = vectors.by_meaning(r.db, settings.load(), " ".join(q.words), chat_filter + cond,
@@ -291,7 +291,7 @@ def tool_timeline(r: Reader, args: dict[str, Any]) -> Any:
     sql, params = "SELECT message_id FROM messages WHERE chat_id = ?", [chat_id]
     for key, op in (("from", ">="), ("to", "<")):
         if args.get(key):
-            from . import dates
+            from kept import dates
             if not dates.valid(str(args[key])):
                 raise ToolError(f"{key} must be a date, YYYY-MM-DD")
             start = dates.day_start(str(args[key]))

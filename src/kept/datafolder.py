@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from . import config, models, settings
+from kept import config, models, settings
 
 PARTS = (("backup", "copy it to back up: it cannot be made again"),
          ("rebuildable", "Kept makes it again on its own"),

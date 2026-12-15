@@ -11,7 +11,7 @@ import threading
 from ctypes import wintypes
 from typing import Callable
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("kept.tray")
 
 OPEN, LOCK, STOP = 1, 2, 3
 CALLBACK = 0x8000 + 1  # WM_APP + 1: what the icon sends its window

@@ -24,9 +24,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import config, units
+from kept import config, units
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("kept.vectors")
 
 DIMENSIONS = 1024
 PASSAGE_CHARS = 1500       # a passage at most: about 400 words, well inside the model's batch of 2048 tokens
@@ -195,7 +195,7 @@ class EmbeddingStep:
         self._loaded = False
 
     def pending(self, db: sqlite3.Connection) -> list:
-        from .pipeline import Work
+        from kept.pipeline import Work
         done = {(kind, ref, chunk): text_hash for kind, ref, chunk, text_hash in db.execute(
             "SELECT kind, ref, chunk, text_hash FROM vector_docs WHERE model = ?", (self.engine.version,))}
         work = []
@@ -207,7 +207,7 @@ class EmbeddingStep:
         return work
 
     def process(self, db: sqlite3.Connection, batch: list) -> list:
-        from .pipeline import Done
+        from kept.pipeline import Done
         try:
             vectors = self.engine.embed([w.payload.text for w in batch])
         except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as e:

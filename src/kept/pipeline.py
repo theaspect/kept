@@ -16,7 +16,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("kept.pipeline")
 
 
 @dataclass(frozen=True)
@@ -113,7 +113,7 @@ class Runner:
     def __init__(self, connect: Callable[[], sqlite3.Connection], resources: Resources | None = None,
                  label: str = "", chat_id: int | None = None):
         if resources is None:
-            from . import modules
+            from kept import modules
             resources = Resources(limits=modules.limits())  # the limits the modules declare (D068)
         self.connect, self.resources = connect, resources
         self.label, self.chat_id = label, chat_id
@@ -163,7 +163,7 @@ class Runner:
         return any(self._states[name].running for name in step.after if name in self._states)
 
     def _loop(self, step: Step) -> None:
-        from .progress import Progress
+        from kept.progress import Progress
         db = self.connect()
         db.execute("PRAGMA busy_timeout = 30000")  # a sync, or another step's keep, may be writing
         tried: set[str] = set()
@@ -213,7 +213,7 @@ class Runner:
                     log.exception("%s: closing failed", step.name)
             if progress is not None:
                 progress.finish()
-            from .progress import mark_done
+            from kept.progress import mark_done
             mark_done(step.phase)  # its stage shows done, with or without work
             with self._changed:
                 state.running = False

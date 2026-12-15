@@ -12,7 +12,7 @@ from dataclasses import asdict, fields
 from datetime import datetime, timezone
 from typing import Any
 
-from . import config, links, settings as settings_file, units
+from kept import config, links, settings as settings_file, units
 
 # ---- the declarations ----
 
@@ -407,7 +407,7 @@ def state(db: sqlite3.Connection, name: str) -> dict[str, Any]:
 # ---- the machine: what the settings depend on ----
 
 def _built(what: str, path, script: str) -> dict[str, Any]:
-    from .ocr import PROJECT_CMD
+    from kept.ocr import PROJECT_CMD
     if path.exists():
         return {"what": what, "state": "ok", "detail": "built"}
     return {"what": what, "state": "warn", "detail": "not built yet", "where": PROJECT_CMD, "commands": [script]}
@@ -416,7 +416,7 @@ def _built(what: str, path, script: str) -> dict[str, Any]:
 def health() -> list[dict[str, Any]]:
     """What is installed and found, for the page's health panel: what, state (ok|warn|off), detail, and for a
     problem with a known fix, `where` to run its `commands`."""
-    from . import ocr, speech
+    from kept import ocr, speech
     found = []
     bin_dir = config.BIN_DIR
     found.append(_built("Whisper on the GPU", bin_dir / "whisper-cli-vulkan.exe", "scripts\\build-whisper.cmd vulkan"))
@@ -458,7 +458,7 @@ def health() -> list[dict[str, Any]]:
 
 def _search_health(current) -> dict[str, Any]:
     """Search by meaning: whether its pieces are here, and how much is indexed."""
-    from . import vectors
+    from kept import vectors
     what = "Search by meaning"
     if not current.search.meaning:
         return {"what": what, "state": "off", "detail": "off"}
@@ -474,7 +474,7 @@ def _search_health(current) -> dict[str, Any]:
     if not model.exists():
         return {"what": what, "state": "warn", "detail": f"the model {model.name} is missing: Download it under Data and models (Settings)"}
     try:
-        from . import archive
+        from kept import archive
         db = archive.connect_readonly()
         try:
             count = sum(vectors.stats(db).values())
@@ -487,9 +487,9 @@ def _search_health(current) -> dict[str, Any]:
 
 def _mcp_health(rules) -> dict[str, Any]:
     """The MCP server: on or off, how many chats are shared, and how to add it to Claude Code and Claude Desktop."""
-    from . import mcp
+    from kept import mcp
     try:
-        from . import archive
+        from kept import archive
         db = archive.connect_readonly()
         try:
             shared = len(mcp.shared_chats(db))
@@ -510,7 +510,7 @@ def _proxy_health(rules) -> dict[str, Any]:
     """Whether Telegram is reachable the way the settings say (a TCP connection to a Telegram data centre, through
     the proxy if one is set; no data sent). A proxy with a login is only checked for an answer: its password is in
     the vault, opened by the sync."""
-    from . import proxy
+    from kept import proxy
     what = "Telegram connection"
     try:
         if rules.telegram != "none" and rules.telegram_user:
@@ -561,7 +561,7 @@ def _described(db: sqlite3.Connection, name: str, spec: dict[str, Any], devices:
 def catalog_json(db: sqlite3.Connection) -> dict[str, Any]:
     """GET /api/settings: the sections and their settings (declaration, default, state), the files under the page's
     changes (Q83), and the words for when a change applies."""
-    from . import speech
+    from kept import speech
     devices = speech.gpu_devices()
     sections = []
     for key, (icon, title, about, advanced) in SECTIONS.items():

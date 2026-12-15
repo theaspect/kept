@@ -17,9 +17,9 @@ import shutil
 import sqlite3
 from datetime import datetime
 
-from . import config
+from kept import config
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 3
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
 SCHEMA_VERSION = 33  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
@@ -463,7 +463,7 @@ def backup(db: sqlite3.Connection, reason: str):
     """A consistent copy of the archive (SQLite's online backup: others may keep reading) in output/backups/; the
     oldest copies beyond BACKUPS_KEPT are removed. Refuses when the disk cannot hold it. Media files beside the
     archive are content-addressed and never changed by a migration: they are not copied."""
-    from . import units
+    from kept import units
     size = path().stat().st_size + (path().with_name(path().name + "-wal").stat().st_size
                                     if path().with_name(path().name + "-wal").exists() else 0)
     free = shutil.disk_usage(path().parent).free
@@ -588,7 +588,7 @@ def connect() -> sqlite3.Connection:
 def rebuild_search(db: sqlite3.Connection) -> int:
     """The full-text index made again from the newest versions and the text in their pictures (derived.sqlite is
     rebuildable: deleted, it comes back empty); returns how many messages were indexed. The caller commits."""
-    from . import versions
+    from kept import versions
     db.execute("DELETE FROM message_search")
     rows = db.execute("SELECT chat_id, message_id FROM latest_versions").fetchall()
     for chat_id, message_id in rows:

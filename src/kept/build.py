@@ -14,7 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from . import config
+from kept import config
 
 BUILD_FILE = Path(__file__).resolve().parent / "build.json"
 # SemVer 2.0.0's own pattern (semver.org): MAJOR.MINOR.PATCH, an optional -pre-release, an optional +build.
@@ -65,7 +65,7 @@ def _source_version() -> str:
 
 def formats() -> dict[str, Any]:
     """The version of each data format this build writes (and reads; older ones it upgrades)."""
-    from . import archive, vault
+    from kept import archive, vault
     return {"archive": archive.SCHEMA_VERSION, "vault": vault.FORMAT, "tdlib": tdlib_version()}
 
 
@@ -73,7 +73,7 @@ def formats() -> dict[str, Any]:
 def tdlib_version() -> str:
     """TDLib's version (asked synchronously, no session), or "" when tdjson.dll cannot load here."""
     try:
-        from . import tdjson
+        from kept import tdjson
         found = tdjson.execute({"@type": "getOption", "name": "version"}) or {}
         return str(found.get("value", ""))
     except (OSError, AttributeError, ValueError):

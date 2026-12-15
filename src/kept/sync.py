@@ -18,13 +18,13 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import (archive, chat_settings, coverage, extras, facts, files, links, media, ocr, origins, people, picture,
-               pipeline, speech, units, versions)
-from . import progress as program
-from .progress import Progress
-from .settings import Settings
-from .tdjson import TdClient, TdError
-from .throttle import Throttle
+from kept import (archive, chat_settings, coverage, extras, facts, files, links, media, ocr, origins, people, picture,
+                  pipeline, speech, units, versions)
+from kept import progress as program
+from kept.progress import Progress
+from kept.settings import Settings
+from kept.tdjson import TdClient, TdError
+from kept.throttle import Throttle
 
 log = logging.getLogger("kept.sync")
 DOWNLOAD_TIMEOUT = 6 * 3600  # one file; big videos on a slow line
@@ -620,7 +620,7 @@ def store_small_photo(td: TdClient, db: sqlite3.Connection, file_obj: dict, thro
 
 def refresh_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, throttle: Throttle, settings: Settings) -> None:
     """Update the chat's row in the chat list (title, kind) and its avatar, fetched only when Telegram's changed."""
-    from . import chats
+    from kept import chats
     chat = throttle.request(td, {"@type": "getChat", "chat_id": chat_id})
     my_id = throttle.request(td, {"@type": "getMe"})["id"]
     kind = chats._kind(chat, my_id)
@@ -693,7 +693,7 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
     ranged = since is not None or until is not None or skip or limit is not None
     stop = None if full or chosen["sync_mode"] == "full" or ranged else incremental(db, chat_id, settings)
     if timer := auto_delete_time(td, chat_id, throttle):  # its messages could only be kept as placeholders
-        from .render import duration
+        from kept.render import duration
         raise TimedChat(f"its messages disappear after {duration(timer)} (Telegram's auto-delete timer); "
                         f"Telegram's API terms forbid keeping them, so it is not synced")
     result = SyncResult()
@@ -784,7 +784,7 @@ def offline_steps(settings: Settings, chat_id: int | None = None, label: str = "
     if engine := speech.engine_from(settings, for_voice=True):
         steps.append(speech.SpeechStep(engine, chat_id, voice=True, label=label,
                                        telegram_first="telegram" in settings.transcripts.voice_sources))
-    from . import vectors
+    from kept import vectors
     if engine := vectors.engine_from(settings):  # the search index: after the steps that make text (D053)
         steps.append(vectors.EmbeddingStep(engine))
     return steps

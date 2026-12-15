@@ -16,7 +16,7 @@ import hmac
 import sys
 from pathlib import Path
 
-from . import config
+from kept import config
 
 DLL_PATH = config.BIN_DIR / "hello_key.dll"
 # Stored names keep the project's first name (telegram-sync): renaming them would lose the vault (D022).

@@ -16,7 +16,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import dates, tags
+from kept import dates, tags
 
 TAG_TERMS: dict[tuple[str, str], str] = {
     ("has", "video"): "video", ("has", "photo"): "photo", ("has", "voice"): "voice", ("has", "link"): "link", ("has", "preview"): "preview",

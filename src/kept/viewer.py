@@ -20,11 +20,13 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import archive, blocks, config, coverage, dates, duplicates, facts, files, links, ocr, settings_page, speech, units, media, origins, people, picture, probe, render, settings as settings_file, smart, tags, versions
-from .log import TRACE
-from .render import esc
+from kept import (archive, blocks, config, coverage, dates, duplicates, facts, files, links, ocr, settings_page, speech,
+                  units, media, origins, people, picture, probe, render, settings as settings_file, smart, tags,
+                  versions)
+from kept.log import TRACE
+from kept.render import esc
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("kept.viewer")
 
 PAGE_SIZE = 50
 # Telegram's seven name colours (accent_color_id 0-6), for avatars without a photo
@@ -1973,7 +1975,7 @@ def captions_box(captured: dict[str, Any]) -> str:
 def thread_box(posts: list[dict[str, Any]], url: str, previews: dict[str, Any], media_url, iv_by_url) -> str:
     """An X thread under the post: the author's other posts in order, each as Telegram's preview of it (with its
     media) when one was captured, else its text from FxEmbed."""
-    from . import threads
+    from kept import threads
     focal = threads.post_id(url)
     who = posts[0]["author"]["screen_name"]
     items = []
@@ -2490,7 +2492,7 @@ def live_progress() -> dict[int | None, dict[str, Any]]:
     by progress.Progress): chat id (None: a run over all chats) -> its main state (the earliest step of the run,
     else the newest), with the chat's other steps running at the same time under "others" (D061)."""
     import time
-    from .progress import live_dir
+    from kept.progress import live_dir
     found: dict[int | None, dict[str, Any]] = {}
     folder = live_dir()
     if not folder.is_dir():
@@ -2696,7 +2698,7 @@ LOG_TAIL = 200  # warnings and errors from the end of the log file shown on /err
 def log_problems(limit: int = LOG_TAIL) -> list[tuple[str, str, str]]:
     """(time, level, message) of the last `limit` WARNING/ERROR records in the log file (secrets are already masked
     there); a traceback's lines join the record they belong to."""
-    from . import log as logfile
+    from kept import log as logfile
     from collections import deque
     import re as _re
     path = logfile.LOG_FILE
@@ -3464,7 +3466,7 @@ def _with_meaning(a: Archive, q, rows: list, where_sql: str, args: list) -> tupl
     words, meaning or both. Returns (rows, {(chat, message): how}, why meaning was left out or "")."""
     if not q.words:
         return rows, {}, ""
-    from . import vectors
+    from kept import vectors
     try:
         hits = vectors.by_meaning(a.db, settings_file.load(), " ".join(q.words), where_sql, args, limit=100)
     except vectors.Unavailable as e:
@@ -3654,7 +3656,7 @@ class Handler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path.startswith("/api/telegram/"):
             return self._post_telegram(urlsplit(self.path).path.rsplit("/", 1)[1])
         if urlsplit(self.path).path in ("/api/data/move", "/api/data/move-cancel"):
-            from . import datafolder
+            from kept import datafolder
             try:
                 length = int(self.headers.get("Content-Length") or 0)
                 request = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 16 else {}
@@ -3666,7 +3668,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
             return self.send_json(b'{"ok": true}')
         if urlsplit(self.path).path in ("/api/data/open", "/api/data/terminal"):
-            from . import datafolder
+            from kept import datafolder
             try:
                 (datafolder.open_folder if self.path.endswith("/open") else datafolder.open_terminal)()
             except OSError as e:
@@ -3711,7 +3713,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post_vault(self, action: str) -> None:
         """The secret store's changes (D063). The value is never logged, and the answer never carries one."""
-        from . import vault, vault_page
+        from kept import vault, vault_page
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= 1 << 20:
             return self.send_json(b'{"error": "bad request"}', 400)
@@ -3731,7 +3733,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post_telegram(self, action: str) -> None:
         """Telegram's API keys into the store, and the web login's steps (D078). Nothing typed is logged."""
-        from . import vault, vault_page, weblogin
+        from kept import vault, vault_page, weblogin
         length = int(self.headers.get("Content-Length") or 0)
         try:
             request = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 16 else {}
@@ -3752,7 +3754,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post_schedule(self, action: str) -> None:
         """Add a schedule, turn one on or off, or remove one (D069)."""
-        from . import scheduler
+        from kept import scheduler
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= 1 << 16:
             return self.send_json(b'{"error": "bad request"}', 400)
@@ -3779,7 +3781,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post_job(self, action: str) -> None:
         """Start a job (the same command as the command line, D065), or ask a run to stop."""
-        from . import jobs, jobs_page
+        from kept import jobs, jobs_page
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= 1 << 16:
             return self.send_json(b'{"error": "bad request"}', 400)
@@ -3805,7 +3807,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post_share(self) -> None:
         """Share a chat with AI assistants, or stop (D059)."""
-        from . import mcp
+        from kept import mcp
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= 1 << 12:
             return self.send_json(b'{"error": "bad request"}', 400)
@@ -3833,7 +3835,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post_chat_setting(self) -> None:
         """One of a chat's own settings (D080): {chat_id, name, value}; answers with the chat's settings."""
-        from . import chat_settings
+        from kept import chat_settings
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= 1 << 12:
             return self.send_json(b'{"error": "bad request"}', 400)
@@ -3967,39 +3969,39 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/settings":  # every setting: its declaration, default and state (the page draws it)
                 return self.send_json(json.dumps(settings_page.catalog_json(a.db), ensure_ascii=False).encode("utf-8"))
             if url.path == "/secrets":
-                from . import vault_page
+                from kept import vault_page
                 return self.send_page(page("Accounts and secrets", vault_page.page_html(), components=True))
             if url.path == "/api/data":  # the data folder: its parts' sizes and the models (D074)
-                from . import datafolder
+                from kept import datafolder
                 return self.send_json(json.dumps(datafolder.summary(), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/telegram":  # the API keys (set or not), the login (D078)
-                from . import vault_page
+                from kept import vault_page
                 return self.send_json(json.dumps(vault_page.telegram_json(), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/vault/status":  # names, kinds and ways in; never a value
-                from . import vault_page
+                from kept import vault_page
                 return self.send_json(json.dumps(vault_page.status_json(), ensure_ascii=False).encode("utf-8"))
             if url.path == "/jobs":
-                from . import jobs_page
+                from kept import jobs_page
                 return self.send_page(page("Jobs", jobs_page.page_html(a.db), components=True))
             if url.path == "/api/jobs":  # the jobs, their parameters, the chats to pick from
-                from . import jobs_page
+                from kept import jobs_page
                 return self.send_json(json.dumps(jobs_page.catalog_json(a.db), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/jobs/state":  # the runs and the schedules, polled while a run is under way
-                from . import jobs_page
+                from kept import jobs_page
                 return self.send_json(json.dumps(jobs_page.state_json(a.db), ensure_ascii=False).encode("utf-8"))
             if m := re.fullmatch(r"/jobs/(\d+)/log", url.path):
-                from . import jobs_page
+                from kept import jobs_page
                 found = jobs_page.log_html(a.db, int(m.group(1)))
                 return self.send_page(page("Run log", found) if found else
                                       page("Not found", "<p class=muted>No such run.</p>"), 200 if found else 404)
             if url.path == "/api/tag-names":
                 return self.send_json(json.dumps({"names": tags.names(a.db)}, ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/modules/test":  # a module's check (D068); live: it may ask its site now
-                from . import modules
+                from kept import modules
                 return self.send_json(modules.as_json(params.get("point", ""), params.get("key", ""),
                                                       params.get("live") == "1"))
             if url.path == "/api/chat-settings":  # each chat's own settings (D080); ?chat= for one
-                from . import chat_settings
+                from kept import chat_settings
                 asked = params.get("chat", "")  # not "chat": that is the chat page's function
                 found = chat_settings.catalog_json(a.db, int(asked) if asked.lstrip("-").isdigit() else None)
                 return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8"))
@@ -4120,7 +4122,7 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
         raise
     url = f"http://{address.name}:{server.server_address[1]}/"  # a name, as passkeys need (D070)
     print(f"Viewer: {url}  (this PC only; Ctrl+C to stop)")
-    from . import agent, vault
+    from kept import agent, vault
     keeper, held = agent.start()
     if held is None:
         print("Key agent: did not start; the viewer keeps the secret store itself (commands unlock on their own)")
@@ -4129,13 +4131,13 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
         print("Key agent: on (unlock the secret store once; jobs and commands use it while serve runs)")
     ticker = None
     if with_scheduler:
-        from . import scheduler
+        from kept import scheduler
         ticker = scheduler.Scheduler()
         ticker.start()
         print("Scheduler: on (the Jobs page lists the schedules)")
     icon = None
     if with_tray:
-        from . import tray
+        from kept import tray
 
         def stop_serve() -> None:
             print("Stopping (from the tray icon)...")

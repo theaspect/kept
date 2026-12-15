@@ -13,7 +13,7 @@ that mark.
 import json
 import re
 
-from . import settings as _settings
+from kept import settings as _settings
 
 # Two questions about each picture, each with its own forced shape and answer limit. The picture comes first in both,
 # so llama-server reuses the first question's work on it for the second.
@@ -225,9 +225,9 @@ import time  # noqa: E402
 import urllib.request  # noqa: E402
 from pathlib import Path  # noqa: E402
 
-from . import config  # noqa: E402
+from kept import config  # noqa: E402
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("kept.vision")
 
 # key -> (title, model file, projector file), in third_party/models (ALLOWLIST.md, Q72)
 MODELS = {

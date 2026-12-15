@@ -16,10 +16,10 @@ import threading
 import time
 from typing import Any
 
-from . import config, jobs, proxy, session, settings, tdjson, vault
-from . import log as logfile
+from kept import config, jobs, proxy, session, settings, tdjson, vault
+from kept import log as logfile
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("kept.weblogin")
 IDLE_SECONDS = 600
 RESOURCE = "source:telegram"
 
@@ -67,7 +67,7 @@ class Login:
                 raise LoginError("a login is already under way")
         if RESOURCE in jobs.HELD_HERE:
             raise LoginError(f"{jobs.HELD_HERE[RESOURCE]} holds Telegram's session")
-        from . import archive
+        from kept import archive
         db = archive.connect()
         try:
             for row in jobs.running(db):

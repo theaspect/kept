@@ -12,9 +12,9 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import versions
-from .tdjson import TdClient, TdError
-from .throttle import Throttle
+from kept import versions
+from kept.tdjson import TdClient, TdError
+from kept.throttle import Throttle
 
 log = logging.getLogger("kept.origins")
 RECHECK_DAYS = 7

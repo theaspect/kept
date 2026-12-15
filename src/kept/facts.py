@@ -16,7 +16,7 @@ DERIVED = 1
 
 def of(message: dict[str, Any]) -> dict[str, Any]:
     """The facts of one TDLib message."""
-    from . import duplicates, tags  # lazily: duplicates and tags import modules that import versions
+    from kept import duplicates, tags  # lazily: duplicates and tags import modules that import versions
     content = message.get("content") or {}
     blob = (json.dumps(content.get("text") or "", ensure_ascii=False) + json.dumps(content.get("caption") or "",
             ensure_ascii=False) + ((content.get("link_preview") or {}).get("url") or ""))

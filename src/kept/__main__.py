@@ -63,7 +63,7 @@
 import os
 import sys
 
-from . import build, config, session, upgrade, vault
+from kept import build, config, session, upgrade, vault
 
 
 def _login(argv: list[str]) -> int:
@@ -98,7 +98,7 @@ def _keys() -> int:
 def _proxy_secret() -> int:
     """The Telegram proxy's password or MTProto secret, into the secret store (proxy/telegram)."""
     import getpass
-    from . import proxy, settings
+    from kept import proxy, settings
     store = vault.store("proxy-secret")
     vault.open_store(store, session.ask_passphrase())
     print(f"Proxy for Telegram: {proxy.describe(settings.load().proxy)}")
@@ -120,7 +120,7 @@ def _whoami() -> int:
 
 
 def _chats(argv: list[str]) -> int:
-    from . import chats
+    from kept import chats
     refresh = "--refresh" in argv
     text = " ".join(a for a in argv if a != "--refresh").lower()
     cached = None if refresh else chats.load_cache()
@@ -157,7 +157,7 @@ def _options(argv: list[str], name: str) -> list[str]:
 def _loaded_chats(db) -> list[int]:
     """Chats that already have messages in the archive, most messages first; not those switched out of "all chats"
     in their own settings (D080)."""
-    from . import chat_settings
+    from kept import chat_settings
     left_out = chat_settings.left_out_of_all(db)
     return [r[0] for r in db.execute("SELECT chat_id FROM messages GROUP BY chat_id ORDER BY count(*) DESC")
             if r[0] not in left_out]
@@ -173,7 +173,7 @@ def _int_option(argv: list[str], name: str) -> int | None:
 
 
 def _ocr(argv: list[str]) -> int:
-    from . import archive, ocr, settings
+    from kept import archive, ocr, settings
     rules = settings.load()
     engine = ocr.engine_from(rules)
     if engine is None:
@@ -192,7 +192,7 @@ def _ocr(argv: list[str]) -> int:
 
 
 def _work(argv: list[str]) -> int:
-    from . import archive, pipeline, settings, sync, units
+    from kept import archive, pipeline, settings, sync, units
     rules = settings.load()
     chats = [int(c) for c in _options(argv, "--chat") if c.lstrip("-").isdigit()] or [None]
     for chat_id in chats:
@@ -201,7 +201,7 @@ def _work(argv: list[str]) -> int:
             print("Nothing to run: OCR and Whisper are both off or cannot run here (see logs/kept.log).")
             return 1
         runner = pipeline.Runner(archive.connect, label=str(chat_id) if chat_id else "all chats", chat_id=chat_id)
-        from . import progress
+        from kept import progress
         progress.plan([stage for stage in progress.STAGES if any(s.phase.startswith(stage) for s in steps)])
         try:
             report = runner.run(steps)
@@ -217,7 +217,7 @@ def _work(argv: list[str]) -> int:
 
 
 def _verify(argv: list[str]) -> int:
-    from . import archive, verify
+    from kept import archive, verify
     deep, fix = "--deep" in argv, "--repair" in argv
     db = archive.connect()
     try:
@@ -237,7 +237,7 @@ def _verify(argv: list[str]) -> int:
 
 
 def _transcribe(argv: list[str]) -> int:
-    from . import archive, settings, speech
+    from kept import archive, settings, speech
     rules = settings.load()
     engine = speech.engine_from(rules) or speech.engine_from(rules, for_voice=True)
     if engine is None:
@@ -256,8 +256,8 @@ def _transcribe(argv: list[str]) -> int:
 
 
 def _links(argv: list[str]) -> int:
-    from . import archive, settings, sync
-    from .throttle import Throttle
+    from kept import archive, settings, sync
+    from kept.throttle import Throttle
     specs, loaded = _options(argv, "--chat"), "--loaded" in argv
     if not specs and not loaded:
         print("usage: links --chat <saved | id | @username | part of a title> [--chat ...] | --loaded [--no-media]")
@@ -282,7 +282,7 @@ def _links(argv: list[str]) -> int:
 def _targets(td, db, specs: list[str], loaded: bool) -> dict[int, str]:
     """chat id -> title for --chat specs and --loaded, every one resolved before any work starts (a typo fails
     fast)."""
-    from . import chats
+    from kept import chats
     targets: dict[int, str] = {}
     cached = (chats.load_cache() or ([], ""))[0]
     for spec in specs:
@@ -297,9 +297,9 @@ def _targets(td, db, specs: list[str], loaded: bool) -> dict[int, str]:
 
 
 def _sync(argv: list[str]) -> int:
-    from . import archive, chats, dates, settings, sync
-    from .tdjson import TdError
-    from .throttle import Throttle
+    from kept import archive, chats, dates, settings, sync
+    from kept.tdjson import TdError
+    from kept.throttle import Throttle
     specs = _options(argv, "--chat")
     loaded = "--loaded" in argv
     if not specs and not loaded:
@@ -343,7 +343,7 @@ def _sync(argv: list[str]) -> int:
 
 
 def _media(argv: list[str]) -> int:
-    from . import archive, media, settings
+    from kept import archive, media, settings
     action = argv[0] if argv else "stats"
     db = archive.connect()
     try:
@@ -377,7 +377,7 @@ def _media(argv: list[str]) -> int:
 
 def _models(argv: list[str]) -> int:
     """`models`: each model, present or not, and what needs it; `models download <name>`; `models check`."""
-    from . import models, settings, units
+    from kept import models, settings, units
     if argv[:1] == ["download"] and len(argv) > 1:
         try:
             models.download(argv[1])
@@ -423,7 +423,7 @@ def _upgrade_check() -> int:
 
 
 def main(argv: list[str]) -> int:
-    from . import log as logfile, settings, tdjson
+    from kept import log as logfile, settings, tdjson
     for stream in (sys.stdout, sys.stderr):  # into a file (a job's log): UTF-8, whatever the console's code page
         if stream is not None and not stream.isatty() and hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
@@ -431,7 +431,7 @@ def main(argv: list[str]) -> int:
     argv = [a for a in argv if a != "--test"]
     command = argv[1] if len(argv) > 1 else ""
     if config.pending_move() and command != "agent" and not os.environ.get("KEPT_JOB_RUN"):
-        from . import agent, datafolder
+        from kept import agent, datafolder
         if agent.client("move") is None:  # no Kept running: nothing has the data open
             datafolder.move_pending()
     config.use_environment(production=not test)
@@ -477,7 +477,7 @@ def main(argv: list[str]) -> int:
 def _record_start(argv: list[str]) -> int | None:
     """A job's run in the history (D065): the row the web page made for it, or a new one for the command line."""
     import os
-    from . import archive, jobs
+    from kept import archive, jobs
     job = jobs.job_of(argv)
     if job is None:
         return None
@@ -502,7 +502,7 @@ def _record_start(argv: list[str]) -> int | None:
 def _record_finish(run: int | None, code: int) -> None:
     if run is None:
         return
-    from . import archive, jobs
+    from kept import archive, jobs
     try:
         db = archive.connect()
         try:
@@ -525,10 +525,10 @@ def _dispatch(command: str, argv: list[str]) -> int:
         if command == "proxy-secret":
             return _proxy_secret()
         if command == "mcp":
-            from . import mcp
+            from kept import mcp
             return mcp.serve()
         if command == "agent":  # started by serve only (D072)
-            from . import agent
+            from kept import agent
             parent = _option(argv[2:], "--parent")
             return agent.run(int(parent) if parent else None)
         if command == "chats":
@@ -550,7 +550,7 @@ def _dispatch(command: str, argv: list[str]) -> int:
         if command == "models":
             return _models(argv[2:])
         if command in ("view", "serve"):
-            from . import viewer
+            from kept import viewer
             port = _option(argv[2:], "--port")
             viewer.serve(int(port) if port else None, open_browser="--no-browser" not in argv,
                          with_scheduler=command == "serve",

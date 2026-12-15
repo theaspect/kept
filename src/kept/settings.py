@@ -14,7 +14,7 @@ import tomllib
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import config
+from kept import config
 
 PROGRAM_FILE = config.program_settings_file()  # first: beside the program (Q83)
 SETTINGS_FILE = config.shared_backup_dir() / "settings.toml"  # then the data's; the page's changes on top (archive)

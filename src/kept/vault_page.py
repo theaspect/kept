@@ -6,7 +6,7 @@ import base64
 import sys
 from typing import Any
 
-from . import vault
+from kept import vault
 
 
 def status_json() -> dict[str, Any]:
@@ -18,7 +18,7 @@ def status_json() -> dict[str, Any]:
         return {"error": str(e)}
     status["hello"] = sys.platform == "win32"
     status["kinds"] = vault.KINDS
-    from . import settings
+    from kept import settings
     status["viewer"] = settings.load().viewer.url()  # the address passkeys work at (Q83, D070)
     return status
 
@@ -26,7 +26,7 @@ def status_json() -> dict[str, Any]:
 def telegram_json() -> dict[str, Any]:
     """Telegram on the Secrets page: whether its API keys are in the store (the id only, never the hash), whether a
     login is stored, and the web login's state (D078)."""
-    from . import config, weblogin
+    from kept import config, weblogin
     store = vault.VAULT
     found: dict[str, Any] = {"open": False, "keys": False, "api_id": None,
                              "login_stored": (config.TDLIB_DIR / "td.binlog").exists(),

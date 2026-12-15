@@ -21,9 +21,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import config, models, units
+from kept import config, models, units
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("kept.jobs")
 JOB_RUN_ENV = "KEPT_JOB_RUN"  # set by the page for its child: the run's row id, so the child records into it
 
 
@@ -63,7 +63,7 @@ class Job:
                         raise ValueError(f"{param.label}: {chat!r} is not a chat id")
                     words += ["--chat", str(int(chat))]
             elif param.kind == "date":
-                from . import dates
+                from kept import dates
                 if not dates.valid(str(value)):
                     raise ValueError(f"{param.label}: {value!r} is not a date (YYYY-MM-DD)")
                 words += [f"--{param.name}", str(value)]
@@ -157,7 +157,7 @@ def alive(pid: int | None) -> bool:
     if not pid:
         return False
     if sys.platform == "win32":
-        from .viewer import _running
+        from kept.viewer import _running
         return _running(pid)
     try:
         os.kill(pid, 0)

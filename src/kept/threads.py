@@ -20,12 +20,12 @@ import urllib.error
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import links, tags, web
-from .settings import LinkSettings
-from .tdjson import TdClient
-from .throttle import Throttle
+from kept import links, tags, web
+from kept.settings import LinkSettings
+from kept.tdjson import TdClient
+from kept.throttle import Throttle
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("kept.threads")
 
 API = "https://api.fxtwitter.com/2/thread/{id}"
 HOST = "api.fxtwitter.com"

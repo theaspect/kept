@@ -257,7 +257,7 @@ def apply(db: sqlite3.Connection, request: dict[str, Any], how: str = "viewer") 
                                       (chat_id, *wanted))}
     if missing := [m for m in wanted if m not in known]:
         raise ValueError(f"not in this chat's archive: {missing}")
-    from . import duplicates  # duplicates builds on this module
+    from kept import duplicates  # duplicates builds on this module
     state = load(db, chat_id)
     members = member_of(state)
     duplicate_of = {m: g for g in duplicates.groups(db, chat_id, state) for m in g}

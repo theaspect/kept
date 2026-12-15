@@ -12,8 +12,8 @@ from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlsplit
 
-from .settings import ThrottleSettings
-from .tdjson import TdClient, TdError
+from kept.settings import ThrottleSettings
+from kept.tdjson import TdClient, TdError
 
 log = logging.getLogger("kept.throttle")
 _RETRY_AFTER = re.compile(r"retry after (\d+)", re.IGNORECASE)

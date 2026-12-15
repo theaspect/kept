@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("kept.modules")
 
 
 @dataclass(frozen=True)
@@ -34,7 +34,7 @@ class Module:
 def _web_check(url: str, site: str, live: bool) -> dict[str, Any]:
     if not live:
         return {"state": "off", "detail": f"asks {site}: press Test to check it answers"}
-    from . import web
+    from kept import web
     try:
         body = web.get(url, {"User-Agent": "Kept archiver"}, site, timeout=15)
         if url.endswith("captions=1") and "captions" not in body.decode("utf-8", "replace"):
@@ -49,7 +49,7 @@ def _web_check(url: str, site: str, live: bool) -> dict[str, Any]:
 
 
 def _whisper(settings, live: bool, voice: bool = False) -> dict[str, Any]:
-    from . import speech
+    from kept import speech
     engine = speech.engine_from(settings, for_voice=voice)
     if engine is None:
         return {"state": "warn", "detail": "whisper-cli or its model is missing", "where": "a Command Prompt in the "
@@ -66,7 +66,7 @@ def _ocr_engine(key: str):
     def check(settings, live: bool) -> dict[str, Any]:
         import random
         import time
-        from . import archive, ocr
+        from kept import archive, ocr
         try:
             engine = ocr.make_engine(key, settings)
         except (ocr.Unavailable, OSError) as e:
@@ -137,7 +137,7 @@ def find(point: str, key: str) -> Module | None:
 
 def check(point: str, key: str, live: bool = False) -> dict[str, Any]:
     """A module's check, never raising: what the settings page shows beside it."""
-    from . import settings
+    from kept import settings
     module = find(point, key)
     if module is None:
         return {"state": "warn", "detail": f"no module {key!r} for {point}"}

@@ -13,12 +13,12 @@ import sqlite3
 import time
 from typing import Any
 
-from . import links, versions
-from .settings import LinkSettings
-from .tdjson import TdClient, TdError
-from .throttle import Throttle
+from kept import links, versions
+from kept.settings import LinkSettings
+from kept.tdjson import TdClient, TdError
+from kept.throttle import Throttle
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("kept.extras")
 
 TRANSCRIPT_WAIT_SECONDS = 30   # Telegram usually answers within a few seconds
 TRANSCRIPT_POLL_SECONDS = 2

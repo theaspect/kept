@@ -19,9 +19,9 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import archive, jobs
+from kept import archive, jobs
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("kept.scheduler")
 TICK = 30.0        # schedules: seconds between looks
 QUEUE_TICK = 2.0   # the queue: a finished run's successor starts within this
 

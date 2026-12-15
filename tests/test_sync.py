@@ -9,8 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept import archive, config, coverage, sync  # noqa: E402
-from kept.settings import (LinkSettings, MediaSettings, OcrSettings, Settings, ThrottleSettings,  # noqa: E402
-                              TranscriptSettings)
+from kept.settings import LinkSettings, MediaSettings, OcrSettings, Settings, ThrottleSettings, TranscriptSettings
 from kept.tdjson import TdError  # noqa: E402
 from kept.throttle import Throttle  # noqa: E402
 from unittest import mock as _mock  # noqa: E402

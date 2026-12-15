@@ -6,9 +6,9 @@ import time
 import urllib.error
 import urllib.request
 
-from . import units
+from kept import units
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("kept.web")
 _opener: urllib.request.OpenerDirector | None = None
 _configured = False
 
@@ -16,14 +16,14 @@ _configured = False
 def configure(rules) -> None:
     """Use the proxy settings (proxy.py, D058) for every later request; `system` keeps urllib's own lookup."""
     global _opener, _configured
-    from . import proxy
+    from kept import proxy
     _opener = None if rules.web == "system" else urllib.request.build_opener(proxy.web_handler(rules))
     _configured = True
 
 
 def _open(request: urllib.request.Request, timeout: float):
     if not _configured:
-        from . import settings
+        from kept import settings
         try:
             configure(settings.load().proxy)
         except (ValueError, OSError) as e:

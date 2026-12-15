@@ -11,8 +11,8 @@ import time
 from datetime import datetime
 from typing import Any
 
-from . import jobs, units
-from .render import esc
+from kept import jobs, units
+from kept.render import esc
 
 CSS = """
 pre.job-log { background:var(--card); padding:12px; border-radius:8px; overflow-x:auto; font-size:12px;
@@ -48,8 +48,8 @@ def _took(row: sqlite3.Row) -> str:
 def _live_view(pid: int | None) -> dict[str, Any] | None:
     """What a run is doing now, as a bar's view ({percent, text}, viewer.progress_view): its earliest step, with the
     steps running beside it in the sentence (D052, D061); None when it has published nothing."""
-    from .progress import live_dir
-    from .viewer import progress_view
+    from kept.progress import live_dir
+    from kept.viewer import progress_view
     if not pid or not live_dir().is_dir():
         return None
     states = []
@@ -87,7 +87,7 @@ def catalog_json(db: sqlite3.Connection) -> dict[str, Any]:
 
 def state_json(db: sqlite3.Connection) -> dict[str, Any]:
     """The runs (running first in the list's own order: newest first, the last 30) and the schedules."""
-    from . import scheduler
+    from kept import scheduler
     runs = []
     for row in db.execute("SELECT * FROM job_runs ORDER BY id DESC LIMIT 30").fetchall():
         live = row["finished_at"] is None and jobs.alive(row["pid"])

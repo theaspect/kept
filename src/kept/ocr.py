@@ -17,9 +17,9 @@ import time
 from pathlib import Path
 from typing import Protocol
 
-from . import config, media, units, versions
+from kept import config, media, units, versions
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("kept.ocr")
 
 
 class Engine(Protocol):
@@ -143,7 +143,7 @@ def make_engine(name: str, settings) -> Engine:
     if name == "windows":
         return WindowsEngine(settings.ocr.languages)
     if name.startswith("vision-"):
-        from . import vision
+        from kept import vision
         try:
             return vision.VisionEngine(name, vision.prompts_of(settings.ocr))
         except vision.Unavailable as e:
@@ -270,8 +270,8 @@ class OcrStep:
         self._looked_for_frames = frames is not None
 
     def pending(self, db: sqlite3.Connection) -> list:
-        from .pipeline import Work
-        from .chat_settings import off_sql
+        from kept.pipeline import Work
+        from kept.chat_settings import off_sql
         where = off_sql("ocr") + (" AND f.chat_id = ?" if self.chat_id is not None else "")  # D080
         chat = [self.chat_id] if self.chat_id is not None else []
         work = [Work(sha) for (sha,) in db.execute(PICTURES + where, (self.engine.name, self.engine.version, *chat))]
@@ -285,8 +285,8 @@ class OcrStep:
 
     def process(self, db: sqlite3.Connection, batch: list) -> list:
         import tempfile
-        from .pipeline import Done
-        from .speech import _path_of
+        from kept.pipeline import Done
+        from kept.speech import _path_of
         found = []
         with tempfile.TemporaryDirectory(dir=config.temp_dir(), prefix=".ocr-") as work:
             for item in batch:
@@ -348,7 +348,7 @@ def read_pending(db: sqlite3.Connection, engine: Engine, chat_id: int | None = N
     """Read every stored picture, and the frames of every stored video (the first, then one every `every_seconds`,
     at most `frame_count`; 0 frames: no videos), of one chat or all, this engine has not read yet; returns how many.
     The OCR step alone on the runner; `db` names the archive (each step opens its own connection)."""
-    from . import archive, pipeline
+    from kept import archive, pipeline
     step = OcrStep(engine, chat_id, frames, every_seconds, frame_count)
     return pipeline.Runner(archive.connect, label=label, chat_id=chat_id).run([step]).kept.get(step.name, 0)
 

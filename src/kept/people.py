@@ -13,8 +13,8 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 
-from .tdjson import TdClient, TdError
-from .throttle import Throttle
+from kept.tdjson import TdClient, TdError
+from kept.throttle import Throttle
 
 log = logging.getLogger("kept.people")
 DROPPED_USER_FIELDS = ("phone_number", "status")

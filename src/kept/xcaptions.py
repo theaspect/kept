@@ -25,10 +25,10 @@ import urllib.error
 from typing import Any
 from urllib.parse import urljoin
 
-from . import links, threads, versions, web
-from .throttle import Throttle
+from kept import links, threads, versions, web
+from kept.throttle import Throttle
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("kept.xcaptions")
 
 HOST = "video.twimg.com"
 MAX_SEGMENTS = 60          # WebVTT segments read per track at most (one for most videos)

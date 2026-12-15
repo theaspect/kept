@@ -8,8 +8,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from . import archive
-from .tdjson import TdClient, TdError
+from kept import archive
+from kept.tdjson import TdClient, TdError
 
 MAIN = {"@type": "chatListMain"}
 ARCHIVE = {"@type": "chatListArchive"}

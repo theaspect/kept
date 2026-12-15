@@ -5,7 +5,7 @@
 - Remove: at the first MAJOR release after the next MINOR (70-RELEASES, the support window).
 """
 
-from . import ARCHIVE
+from kept.transitional import ARCHIVE
 
 ARCHIVE[33] = """CREATE TABLE job_queue (                -- jobs waiting for a resource another run holds (D081), oldest first
         id          INTEGER PRIMARY KEY,
