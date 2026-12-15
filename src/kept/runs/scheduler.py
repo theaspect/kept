@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from kept.store import archive
-from kept import jobs
+from kept.runs import jobs
 
 log = logging.getLogger("kept.scheduler")
 TICK = 30.0        # schedules: seconds between looks

@@ -17,7 +17,7 @@ import time
 from typing import Any
 
 from kept.core import config, proxy, settings
-from kept import jobs
+from kept.runs import jobs
 from kept.sources.telegram import session, tdjson
 from kept.keys import vault
 from kept.core import log as logfile

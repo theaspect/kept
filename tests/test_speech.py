@@ -9,7 +9,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.store import archive, media, versions
-from kept import speech, viewer
+from kept.steps import speech
+from kept import viewer
 from kept.core import config  # noqa: E402
 
 

@@ -11,7 +11,8 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.store import archive
-from kept import jobs, jobs_page
+from kept.runs import jobs
+from kept import jobs_page
 from kept.core import config  # noqa: E402
 
 

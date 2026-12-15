@@ -144,7 +144,7 @@ def make_engine(name: str, settings) -> Engine:
     if name == "windows":
         return WindowsEngine(settings.ocr.languages)
     if name.startswith("vision-"):
-        from kept import vision
+        from kept.steps import vision
         try:
             return vision.VisionEngine(name, vision.prompts_of(settings.ocr))
         except vision.Unavailable as e:
@@ -271,7 +271,7 @@ class OcrStep:
         self._looked_for_frames = frames is not None
 
     def pending(self, db: sqlite3.Connection) -> list:
-        from kept.pipeline import Work
+        from kept.steps.pipeline import Work
         from kept.store.chat_settings import off_sql
         where = off_sql("ocr") + (" AND f.chat_id = ?" if self.chat_id is not None else "")  # D080
         chat = [self.chat_id] if self.chat_id is not None else []
@@ -286,8 +286,8 @@ class OcrStep:
 
     def process(self, db: sqlite3.Connection, batch: list) -> list:
         import tempfile
-        from kept.pipeline import Done
-        from kept.speech import _path_of
+        from kept.steps.pipeline import Done
+        from kept.steps.speech import _path_of
         found = []
         with tempfile.TemporaryDirectory(dir=config.temp_dir(), prefix=".ocr-") as work:
             for item in batch:
@@ -350,7 +350,7 @@ def read_pending(db: sqlite3.Connection, engine: Engine, chat_id: int | None = N
     at most `frame_count`; 0 frames: no videos), of one chat or all, this engine has not read yet; returns how many.
     The OCR step alone on the runner; `db` names the archive (each step opens its own connection)."""
     from kept.store import archive
-    from kept import pipeline
+    from kept.steps import pipeline
     step = OcrStep(engine, chat_id, frames, every_seconds, frame_count)
     return pipeline.Runner(archive.connect, label=label, chat_id=chat_id).run([step]).kept.get(step.name, 0)
 

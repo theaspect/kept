@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from kept.core import config, settings
-from kept import models
+from kept.steps import models
 
 PARTS = (("backup", "copy it to back up: it cannot be made again"),
          ("rebuildable", "Kept makes it again on its own"),

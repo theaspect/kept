@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.core import config, settings, web
-from kept import models  # noqa: E402
+from kept.steps import models  # noqa: E402
 
 BODY = bytes(range(256)) * 4096  # 1 MB of made-up weights
 

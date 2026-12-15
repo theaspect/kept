@@ -86,7 +86,7 @@ class SettingsPageTest(unittest.TestCase):
 
     def test_the_catalog_describes_every_setting(self):
         """GET /api/settings: what <kept-settings> draws (every setting, its default in words, its state)."""
-        with mock.patch("kept.speech.gpu_devices", return_value=[{"name": "Made-up GPU", "type": "dedicated"}]),                 mock.patch.object(settings, "PROGRAM_FILE", Path(self.tmp.name) / "no-program-settings.toml"):
+        with mock.patch("kept.steps.speech.gpu_devices", return_value=[{"name": "Made-up GPU", "type": "dedicated"}]),                 mock.patch.object(settings, "PROGRAM_FILE", Path(self.tmp.name) / "no-program-settings.toml"):
             found = settings_page.catalog_json(self.db)
         described = {s["name"]: s for section in found["sections"] for s in section["settings"]}
         self.assertEqual(sorted(described), sorted(settings_page.SETTINGS))             # each once
@@ -125,8 +125,8 @@ class SettingsPageTest(unittest.TestCase):
         self.assertEqual(settings.load().viewer.host, "127.0.0.2")
 
     def test_the_vision_questions_are_shown_and_edited_here(self):
-        from kept import ocr, vision
-        with mock.patch("kept.speech.gpu_devices", return_value=[]):
+        from kept.steps import ocr, vision
+        with mock.patch("kept.steps.speech.gpu_devices", return_value=[]):
             found = settings_page.catalog_json(self.db)
         prompt = next(s for section in found["sections"] for s in section["settings"]
                       if s["name"] == "ocr.vision_text_prompt")
@@ -145,12 +145,12 @@ class SettingsPageTest(unittest.TestCase):
         self.assertEqual(engine.prompts["text"], "Read every made-up word into \"text\".")  # what the engine asks
 
     def test_this_pc_gives_the_commands_that_fix_a_problem(self):
-        from kept import ocr
+        from kept.steps import ocr
         missing = ocr.Unavailable("Windows has no OCR language installed", ocr.ADMIN_POWERSHELL,
                                   ocr.install_commands(("ru", "en-US")))
         with mock.patch.object(config, "BIN_DIR", Path(self.tmp.name) / "bin"), \
-                mock.patch("kept.speech.gpu_devices", return_value=[]), \
-                mock.patch("kept.ocr.WindowsEngine", side_effect=missing):
+                mock.patch("kept.steps.speech.gpu_devices", return_value=[]), \
+                mock.patch("kept.steps.ocr.WindowsEngine", side_effect=missing):
             items = {item["what"]: item for item in settings_page.health()}
         self.assertEqual(items["Whisper on the GPU"]["commands"], ["scripts\\build-whisper.cmd vulkan"])
         self.assertEqual(items["Whisper on the GPU"]["where"], ocr.PROJECT_CMD)

@@ -236,7 +236,7 @@ class SpeechStep:
         self._announced = False
 
     def pending(self, db: sqlite3.Connection) -> list:
-        from kept.pipeline import Work
+        from kept.steps.pipeline import Work
         query = VOICES.format(telegram=TELEGRAM_REFUSED if self.telegram_first else "") if self.voice else VIDEOS
         from kept.store.chat_settings import off_sql
         rows = db.execute(query + off_sql("transcripts") + (" AND f.chat_id = ?" if self.chat_id is not None else ""),
@@ -253,7 +253,7 @@ class SpeechStep:
         return [Work(r[0], (r[1], r[2], r[3])) for r in rows]
 
     def process(self, db: sqlite3.Connection, batch: list) -> list:
-        from kept.pipeline import Done
+        from kept.steps.pipeline import Done
         runs, run, seconds = [], [], 0.0
         for item in batch:  # by count and by total sound: the WAVs of one run are on disk together
             length = item.payload[2] or 60
@@ -305,7 +305,7 @@ def read_pending(db: sqlite3.Connection, engine: WhisperEngine, chat_id: int | N
     """Hear every stored video (or voice message) of one chat, or all, not heard yet; returns how many. The speech
     step alone on the runner; `db` names the archive (each step opens its own connection)."""
     from kept.store import archive
-    from kept import pipeline
+    from kept.steps import pipeline
     step = SpeechStep(engine, chat_id, voice, telegram_first, label)
     return pipeline.Runner(archive.connect, label=label, chat_id=chat_id).run([step]).kept.get(step.name, 0)
 

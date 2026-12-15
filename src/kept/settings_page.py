@@ -408,7 +408,7 @@ def state(db: sqlite3.Connection, name: str) -> dict[str, Any]:
 # ---- the machine: what the settings depend on ----
 
 def _built(what: str, path, script: str) -> dict[str, Any]:
-    from kept.ocr import PROJECT_CMD
+    from kept.steps.ocr import PROJECT_CMD
     if path.exists():
         return {"what": what, "state": "ok", "detail": "built"}
     return {"what": what, "state": "warn", "detail": "not built yet", "where": PROJECT_CMD, "commands": [script]}
@@ -417,7 +417,7 @@ def _built(what: str, path, script: str) -> dict[str, Any]:
 def health() -> list[dict[str, Any]]:
     """What is installed and found, for the page's health panel: what, state (ok|warn|off), detail, and for a
     problem with a known fix, `where` to run its `commands`."""
-    from kept import ocr, speech
+    from kept.steps import ocr, speech
     found = []
     bin_dir = config.BIN_DIR
     found.append(_built("Whisper on the GPU", bin_dir / "whisper-cli-vulkan.exe", "scripts\\build-whisper.cmd vulkan"))
@@ -459,7 +459,7 @@ def health() -> list[dict[str, Any]]:
 
 def _search_health(current) -> dict[str, Any]:
     """Search by meaning: whether its pieces are here, and how much is indexed."""
-    from kept import vectors
+    from kept.steps import vectors
     what = "Search by meaning"
     if not current.search.meaning:
         return {"what": what, "state": "off", "detail": "off"}
@@ -488,7 +488,7 @@ def _search_health(current) -> dict[str, Any]:
 
 def _mcp_health(rules) -> dict[str, Any]:
     """The MCP server: on or off, how many chats are shared, and how to add it to Claude Code and Claude Desktop."""
-    from kept import mcp
+    from kept.assistants import mcp
     try:
         from kept.store import archive
         db = archive.connect_readonly()
@@ -562,7 +562,7 @@ def _described(db: sqlite3.Connection, name: str, spec: dict[str, Any], devices:
 def catalog_json(db: sqlite3.Connection) -> dict[str, Any]:
     """GET /api/settings: the sections and their settings (declaration, default, state), the files under the page's
     changes (Q83), and the words for when a change applies."""
-    from kept import speech
+    from kept.steps import speech
     devices = speech.gpu_devices()
     sections = []
     for key, (icon, title, about, advanced) in SECTIONS.items():

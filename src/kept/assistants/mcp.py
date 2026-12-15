@@ -19,7 +19,8 @@ from datetime import datetime
 from typing import Any, BinaryIO, Callable
 
 from kept.store import archive, blocks, tags, versions
-from kept import ocr, smart, speech
+from kept.steps import ocr, speech
+from kept import smart
 from kept.sources.telegram import people
 from kept.core import build, config, settings
 
@@ -225,7 +226,7 @@ def tool_search(r: Reader, args: dict[str, Any]) -> Any:
     how: dict[tuple[int, int], str] = {}
     meaning_note = ""
     if q.words:  # merged with matches by meaning (D053), within the same chats and filters
-        from kept import vectors
+        from kept.steps import vectors
         chat_filter = f" AND m.chat_id IN ({marks})"
         try:
             hits = vectors.by_meaning(r.db, settings.load(), " ".join(q.words), chat_filter + cond,

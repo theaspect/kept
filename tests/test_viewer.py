@@ -18,7 +18,7 @@ from kept.store import archive, media, versions
 from kept import viewer
 from kept.core import config  # noqa: E402
 from unittest import mock as _mock  # noqa: E402
-from kept import vectors as _vectors  # noqa: E402
+from kept.steps import vectors as _vectors  # noqa: E402
 _mock.patch.object(_vectors, "engine_from", return_value=None).start()  # tests never run the real model
 from kept.core.settings import MediaSettings  # noqa: E402
 
@@ -142,7 +142,7 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(viewer.version_kind(m(0, "A", "more"), m(0, "A")), "filled in by Telegram")
 
     def test_search_merges_meaning_with_words(self):
-        from kept import vectors
+        from kept.steps import vectors
         with _mock.patch.object(vectors, "by_meaning", return_value=[(7, 2, 0.1), (7, 1, 0.2)]):
             body = self.get("/search?q=cats")[2].decode()
         self.assertIn('title="matched by its words and by meaning">words + meaning<', body)  # "first cats"

@@ -195,7 +195,7 @@ class EmbeddingStep:
         self._loaded = False
 
     def pending(self, db: sqlite3.Connection) -> list:
-        from kept.pipeline import Work
+        from kept.steps.pipeline import Work
         done = {(kind, ref, chunk): text_hash for kind, ref, chunk, text_hash in db.execute(
             "SELECT kind, ref, chunk, text_hash FROM vector_docs WHERE model = ?", (self.engine.version,))}
         work = []
@@ -207,7 +207,7 @@ class EmbeddingStep:
         return work
 
     def process(self, db: sqlite3.Connection, batch: list) -> list:
-        from kept.pipeline import Done
+        from kept.steps.pipeline import Done
         try:
             vectors = self.engine.embed([w.payload.text for w in batch])
         except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as e:

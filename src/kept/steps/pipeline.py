@@ -113,7 +113,7 @@ class Runner:
     def __init__(self, connect: Callable[[], sqlite3.Connection], resources: Resources | None = None,
                  label: str = "", chat_id: int | None = None):
         if resources is None:
-            from kept import modules
+            from kept.steps import modules
             resources = Resources(limits=modules.limits())  # the limits the modules declare (D068)
         self.connect, self.resources = connect, resources
         self.label, self.chat_id = label, chat_id

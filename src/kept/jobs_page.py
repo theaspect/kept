@@ -11,7 +11,7 @@ import time
 from datetime import datetime
 from typing import Any
 
-from kept import jobs
+from kept.runs import jobs
 from kept.core import units
 from kept.render import esc
 
@@ -88,7 +88,7 @@ def catalog_json(db: sqlite3.Connection) -> dict[str, Any]:
 
 def state_json(db: sqlite3.Connection) -> dict[str, Any]:
     """The runs (running first in the list's own order: newest first, the last 30) and the schedules."""
-    from kept import scheduler
+    from kept.runs import scheduler
     runs = []
     for row in db.execute("SELECT * FROM job_runs ORDER BY id DESC LIMIT 30").fetchall():
         live = row["finished_at"] is None and jobs.alive(row["pid"])

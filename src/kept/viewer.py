@@ -22,7 +22,8 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from kept.store import archive, blocks, coverage, duplicates, facts, media, picture, probe, tags, versions
 from kept.sources.telegram import files, links, origins, people
-from kept import ocr, settings_page, speech, render, smart
+from kept.steps import ocr, speech
+from kept import settings_page, render, smart
 from kept.core import config, dates, units, settings as settings_file
 from kept.core.log import TRACE
 from kept.render import esc
@@ -3467,7 +3468,7 @@ def _with_meaning(a: Archive, q, rows: list, where_sql: str, args: list) -> tupl
     words, meaning or both. Returns (rows, {(chat, message): how}, why meaning was left out or "")."""
     if not q.words:
         return rows, {}, ""
-    from kept import vectors
+    from kept.steps import vectors
     try:
         hits = vectors.by_meaning(a.db, settings_file.load(), " ".join(q.words), where_sql, args, limit=100)
     except vectors.Unavailable as e:
@@ -3758,7 +3759,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post_schedule(self, action: str) -> None:
         """Add a schedule, turn one on or off, or remove one (D069)."""
-        from kept import scheduler
+        from kept.runs import scheduler
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= 1 << 16:
             return self.send_json(b'{"error": "bad request"}', 400)
@@ -3785,7 +3786,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post_job(self, action: str) -> None:
         """Start a job (the same command as the command line, D065), or ask a run to stop."""
-        from kept import jobs, jobs_page
+        from kept.runs import jobs
+        from kept import jobs_page
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= 1 << 16:
             return self.send_json(b'{"error": "bad request"}', 400)
@@ -3811,7 +3813,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post_share(self) -> None:
         """Share a chat with AI assistants, or stop (D059)."""
-        from kept import mcp
+        from kept.assistants import mcp
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= 1 << 12:
             return self.send_json(b'{"error": "bad request"}', 400)
@@ -4001,7 +4003,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/tag-names":
                 return self.send_json(json.dumps({"names": tags.names(a.db)}, ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/modules/test":  # a module's check (D068); live: it may ask its site now
-                from kept import modules
+                from kept.steps import modules
                 return self.send_json(modules.as_json(params.get("point", ""), params.get("key", ""),
                                                       params.get("live") == "1"))
             if url.path == "/api/chat-settings":  # each chat's own settings (D080); ?chat= for one
@@ -4135,7 +4137,7 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
         print("Key agent: on (unlock the secret store once; jobs and commands use it while serve runs)")
     ticker = None
     if with_scheduler:
-        from kept import scheduler
+        from kept.runs import scheduler
         ticker = scheduler.Scheduler()
         ticker.start()
         print("Scheduler: on (the Jobs page lists the schedules)")

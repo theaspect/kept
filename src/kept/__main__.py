@@ -177,7 +177,7 @@ def _int_option(argv: list[str], name: str) -> int | None:
 
 def _ocr(argv: list[str]) -> int:
     from kept.store import archive
-    from kept import ocr
+    from kept.steps import ocr
     from kept.core import settings
     rules = settings.load()
     engine = ocr.engine_from(rules)
@@ -198,7 +198,7 @@ def _ocr(argv: list[str]) -> int:
 
 def _work(argv: list[str]) -> int:
     from kept.store import archive
-    from kept import pipeline
+    from kept.steps import pipeline
     from kept.sources.telegram import sync
     from kept.core import settings, units
     rules = settings.load()
@@ -247,7 +247,7 @@ def _verify(argv: list[str]) -> int:
 
 def _transcribe(argv: list[str]) -> int:
     from kept.store import archive
-    from kept import speech
+    from kept.steps import speech
     from kept.core import settings
     rules = settings.load()
     engine = speech.engine_from(rules) or speech.engine_from(rules, for_voice=True)
@@ -393,7 +393,7 @@ def _media(argv: list[str]) -> int:
 
 def _models(argv: list[str]) -> int:
     """`models`: each model, present or not, and what needs it; `models download <name>`; `models check`."""
-    from kept import models
+    from kept.steps import models
     from kept.core import settings, units
     if argv[:1] == ["download"] and len(argv) > 1:
         try:
@@ -497,7 +497,7 @@ def _record_start(argv: list[str]) -> int | None:
     """A job's run in the history (D065): the row the web page made for it, or a new one for the command line."""
     import os
     from kept.store import archive
-    from kept import jobs
+    from kept.runs import jobs
     job = jobs.job_of(argv)
     if job is None:
         return None
@@ -523,7 +523,7 @@ def _record_finish(run: int | None, code: int) -> None:
     if run is None:
         return
     from kept.store import archive
-    from kept import jobs
+    from kept.runs import jobs
     try:
         db = archive.connect()
         try:
@@ -546,7 +546,7 @@ def _dispatch(command: str, argv: list[str]) -> int:
         if command == "proxy-secret":
             return _proxy_secret()
         if command == "mcp":
-            from kept import mcp
+            from kept.assistants import mcp
             return mcp.serve()
         if command == "agent":  # started by serve only (D072)
             from kept.keys import agent

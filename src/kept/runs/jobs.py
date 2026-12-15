@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from kept.core import config, units
-from kept import models
+from kept.steps import models
 
 log = logging.getLogger("kept.jobs")
 JOB_RUN_ENV = "KEPT_JOB_RUN"  # set by the page for its child: the run's row id, so the child records into it

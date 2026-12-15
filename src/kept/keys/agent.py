@@ -110,7 +110,7 @@ class _Server(socketserver.ThreadingTCPServer):
 
 
 def _alive(pid: int) -> bool:
-    from kept import jobs
+    from kept.runs import jobs
     return jobs.alive(pid)
 
 

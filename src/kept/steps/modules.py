@@ -49,7 +49,7 @@ def _web_check(url: str, site: str, live: bool) -> dict[str, Any]:
 
 
 def _whisper(settings, live: bool, voice: bool = False) -> dict[str, Any]:
-    from kept import speech
+    from kept.steps import speech
     engine = speech.engine_from(settings, for_voice=voice)
     if engine is None:
         return {"state": "warn", "detail": "whisper-cli or its model is missing", "where": "a Command Prompt in the "
@@ -67,7 +67,7 @@ def _ocr_engine(key: str):
         import random
         import time
         from kept.store import archive
-        from kept import ocr
+        from kept.steps import ocr
         try:
             engine = ocr.make_engine(key, settings)
         except (ocr.Unavailable, OSError) as e:
