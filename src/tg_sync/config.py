@@ -123,10 +123,7 @@ def logs_dir() -> Path:
 
 
 def models_dir() -> Path:
-    """Downloaded models (D074: never in the app; fetched by SHA-256). From the source tree, the repo's own
-    third_party/models while it has them, so a developer does not download 7 GB again."""
-    if not INSTALLED and not chosen_data_folder() and (ROOT / "third_party" / "models").is_dir():
-        return ROOT / "third_party" / "models"
+    """Downloaded models (D074: never in the app; fetched by SHA-256)."""
     return DATA_DIR / "downloadable" / "models"
 
 
@@ -138,14 +135,9 @@ def temp_dir() -> Path:
 
 
 def model_path(value: str) -> Path:
-    """A model setting as a file: an absolute path as it is, else a file in models_dir() (an older setting that
-    still says third_party/models/... means the same file)."""
+    """A model setting as a file: an absolute path as it is, else a file in models_dir()."""
     path = Path(value)
-    if path.is_absolute():
-        return path
-    if path.parts[:2] == ("third_party", "models"):
-        path = Path(*path.parts[2:])
-    return models_dir() / path
+    return path if path.is_absolute() else models_dir() / path
 
 
 def use_environment(production: bool) -> None:
@@ -156,16 +148,30 @@ def use_environment(production: bool) -> None:
     TDLIB_FILES_DIR = OUTPUT_DIR / "rebuildable" / "telegram-files"
 
 
-def use_data_dir(folder: Path) -> None:
-    """Point everything at another data folder (tests, and `move-data` once it moved the data)."""
-    global DATA_DIR
-    DATA_DIR = Path(folder)
-    use_environment(production=not USE_TEST_DC)
+README = """Kept's data
+
+backup\\        COPY THIS FOLDER to back up. It cannot be made again:
+                 archive.sqlite      messages, their versions, your tags, notes and decisions
+                 media.sqlite, media\\  pictures, videos and files (Telegram may have deleted them since)
+                 telegram\\           TDLib's database: the account's login. A copy logs in as you; keep it private.
+                 secrets\\vault.json  the secret store (sealed)
+                 settings.toml       optional settings, over the program's own settings.toml
+rebuildable\\   Kept makes these again on its own. Safe to delete (Kept must not be running):
+                 the search index, OCR and descriptions, caches, TDLib's download cache, logs,
+                 and copies of the archive made before upgrades.
+downloadable\\  Fetched again when needed: the models (Whisper, embeddings, vision).
+test\\          The same, for Telegram's test servers (--test), when used.
+
+The program lives elsewhere; its settings.toml names this folder ([data] folder) when it is not the default.
+"""
 
 
-def legacy_layout(folder: Path) -> bool:
-    """The repo's layout before D074 (output/, tdlib-data/ beside the code): `move-data` moves it."""
-    return (folder / "output" / "archive.sqlite").exists() or (folder / "tdlib-data" / "td.binlog").exists()
+def write_readme() -> None:
+    """README.txt at the top of the data folder: what each part is, and what to back up (written when missing)."""
+    path = DATA_DIR / "README.txt"
+    if not path.exists():
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        path.write_text(README, encoding="utf-8")
 
 
 def environment_name() -> str:

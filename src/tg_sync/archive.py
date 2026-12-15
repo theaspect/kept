@@ -666,6 +666,7 @@ def connect() -> sqlite3.Connection:
     """Open (creating if needed) and migrate the archive; backed up first when there is something to migrate."""
     config.backup_dir().mkdir(parents=True, exist_ok=True)
     config.rebuild_dir().mkdir(parents=True, exist_ok=True)
+    config.write_readme()
     existed = path().exists()
     db = sqlite3.connect(f"file:{path().as_posix()}", uri=True)
     db.row_factory = sqlite3.Row

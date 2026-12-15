@@ -2,7 +2,7 @@
 
     python scripts\\compare_ocr.py [--count 40] [--seed 7]
 
-Writes output/ocr-compare/index.html (git-ignored: it shows the archive's pictures): each picture beside what Windows
+Writes rebuildable/ocr-compare/index.html in the data folder (it shows the archive's pictures): each picture beside what Windows
 OCR read and what each vision model read, with a "right" box per reading and the totals at the top (kept in the
 browser only). Pictures are re-encoded to plain BMP by Windows first (llama.cpp's own decoder then reads only a
 trivial format). Each model runs once in llama-server on 127.0.0.1 with a random port and key, thinking off.
@@ -31,7 +31,7 @@ MODELS = [
     ("Qwen3.5-0.8B", "Qwen3.5-0.8B-Q8_0.gguf", "Qwen3.5-0.8B-mmproj-F16.gguf"),
     ("Qwen3.5-4B", "Qwen3.5-4B-Q4_K_M.gguf", "Qwen3.5-4B-mmproj-F16.gguf"),
 ]
-SERVER = ROOT / "build" / "llama" / "bin" / "llama-server.exe"
+SERVER = config.LLAMA_DIR / "llama-server.exe"
 
 
 def sample(db: sqlite3.Connection, count: int, seed: int) -> list[tuple[str, str, str]]:
@@ -71,13 +71,13 @@ def free_port() -> int:
 def read_with(model: tuple[str, str, str], pictures: list[Path | None]) -> list[tuple[str, float]]:
     """(reading, seconds) per picture from one model in llama-server, started and stopped here."""
     name, weights, projector = model
-    models = ROOT / "third_party" / "models"
+    models = config.models_dir()
     port, key = free_port(), secrets.token_urlsafe(16)
     command = [str(SERVER), "-m", str(models / weights), "--mmproj", str(models / projector), "--host", "127.0.0.1",
                "--port", str(port), "--api-key", key, "--no-webui", "--offline", "--jinja", "-c", "4096",
                "--image-max-tokens", "3072",  # layers placed by llama.cpp to fit the GPU (4 GB)  # a phone screenshot is ~2,550: never shrunk (llama.cpp#33969)
                "--chat-template-kwargs", json.dumps({"enable_thinking": False})]
-    log = open(ROOT / "output" / "ocr-compare" / f"{name}.server.log", "wb")
+    log = open(config.rebuild_dir() / "ocr-compare" / f"{name}.server.log", "wb")
     server = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     found = []
@@ -156,7 +156,7 @@ def main() -> int:
     only = args[args.index("--only") + 1].split(",") if "--only" in args else None  # e.g. --only Qwen3.5-0.8B
     models = [m for m in MODELS if only is None or m[0] in only]
     config.use_environment(production=True)
-    out = ROOT / "output" / "ocr-compare"
+    out = config.rebuild_dir() / "ocr-compare"
     out.mkdir(parents=True, exist_ok=True)
     db = archive.connect_readonly()
     try:

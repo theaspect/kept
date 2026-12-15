@@ -1,0 +1,52 @@
+"""Where the program and its data are (D074, Q83): the layout names what it takes to get each part back; the data
+folder comes from the program's settings.toml, else the default (never the app's data from the source tree)."""
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from tg_sync import config  # noqa: E402
+
+
+class LayoutTest(unittest.TestCase):
+    def test_the_layout_names_what_it_takes_to_get_it_back(self):
+        with mock.patch.object(config, "OUTPUT_DIR", Path("D:/k")), mock.patch.object(config, "DATA_DIR", Path("D:/k")):
+            self.assertEqual(config.backup_dir(), Path("D:/k/backup"))
+            self.assertEqual(config.rebuild_dir(), Path("D:/k/rebuildable"))
+            self.assertEqual(config.models_dir(), Path("D:/k/downloadable/models"))
+            self.assertEqual(config.model_path("x.gguf"), Path("D:/k/downloadable/models/x.gguf"))
+            self.assertEqual(config.model_path("C:/models/y.gguf"), Path("C:/models/y.gguf"))
+
+    def test_the_readme_says_what_to_back_up_once(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(config, "DATA_DIR", Path(tmp) / "data"):
+            config.write_readme()
+            readme = Path(tmp) / "data" / "README.txt"
+            self.assertIn("COPY THIS FOLDER", readme.read_text(encoding="utf-8"))
+            readme.write_text("the user's own note", encoding="utf-8")
+            config.write_readme()
+            self.assertEqual(readme.read_text(encoding="utf-8"), "the user's own note")  # never overwritten
+
+    def test_the_data_folder_comes_from_the_programs_settings_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            program = Path(tmp) / "settings.toml"
+            with mock.patch.object(config, "program_settings_file", return_value=program):
+                with mock.patch.object(config, "INSTALLED", False):
+                    self.assertEqual(config.default_data_dir(), config.ROOT / "dev-data")  # never the app's data
+                with mock.patch.object(config, "INSTALLED", True):
+                    self.assertEqual(config.default_data_dir(), config.home())
+                program.write_text("[ocr]\nvideo_frames = 2\n", encoding="utf-8")
+                config.write_data_folder(Path("E:/Kept data"))
+                self.assertEqual(config.default_data_dir(), Path("E:/Kept data"))
+                self.assertIn("video_frames = 2", program.read_text(encoding="utf-8"))    # the rest kept
+                config.write_data_folder(Path("F:/k"))
+                self.assertEqual(program.read_text(encoding="utf-8").count("folder ="), 1)  # replaced, not added
+                config.write_data_folder(None)
+                self.assertEqual(config.chosen_data_folder(), "")
+
+
+if __name__ == "__main__":
+    unittest.main()

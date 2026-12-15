@@ -110,8 +110,10 @@ never share an archive by accident (each reads its own program folder's file).
 them"): Settings lists each model a module needs, with its size and Download; the download is a job (resumable,
 through the web proxy when set, checked by SHA-256, then moved into place).
 
-**Moving the repo's data in (Q80):** `kept move-data --from <repo>` (once, with serve and syncs stopped): renames on
-the same disk, so 21 GB moves at once; the TDLib database moves, never copies (one copy of the login, ever).
+**The repo's data moved in (Q80, done 2026-12-15):** a one-time `move-data` renamed 30.5 GB into
+`%LOCALAPPDATA%\Kept` (the login moved, never copied); the command was then removed with the rest of the code that
+only served the time before the first release (the user: "the app isn't published yet, clean up all transitional
+code").
 
 ## Scheduling instead of manual runs
 
