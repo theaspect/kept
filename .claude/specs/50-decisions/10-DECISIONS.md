@@ -2,6 +2,25 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D083 The doctor: what is missing, and a fix that queues the rest (2026-12-15)
+
+`kept doctor` (the Doctor job, the 🩺 Doctor page) walks through the archive and counts what Kept's own rules would
+make or fetch and have not, by kind and by chat: the text search's entries, facts, picture fingerprints and file
+headers (made here, in seconds, by `--fix`); text in pictures, transcripts and the search by meaning (`--fix` queues
+the Offline steps); stored files missing or wrong, files not downloaded, stretches of history never read and links
+never asked about (`--fix --telegram` queues one sync of those chats and one link capture). It changes nothing
+unless asked to fix; its last report is `rebuildable/doctor.json`. Each chat's settings count (D080); chats out of
+"all chats" are not checked against Telegram. Fix queues through the queue (D081, `jobs.enqueue`), so the Telegram
+work stays one run at a time and honours FLOOD_WAIT; serve starts the queued jobs. Manual only for now (Q92).
+*Why:* the fills were scattered (the viewer's start made some only when the whole index was gone, the offline steps
+only ran at the end of a sync with files) and nothing said what was missing: 4,000 messages had no vectors and the
+search silently used words alone. A single job doing everything without a check first was rejected (Q90): the
+check shows the cost before reading time on the account is spent.
+
+Found with it: a sync without downloads now still makes the search by meaning (message texts need no files); and
+Stop sets the run's `stop_requested` flag, which each run watches every 2 s (`jobs.watch_stop`), since Windows
+delivers Ctrl+Break only within one console: a viewer started again could not stop a run it found.
+
 ## D082 The program in subpackages (2026-12-15)
 
 `src/kept` was 60 modules side by side; it is now grouped by what each part works on: `cli`, `core`, `store`,

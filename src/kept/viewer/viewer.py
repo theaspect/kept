@@ -1795,7 +1795,7 @@ def page(title: str, body: str, query: str = "", components: bool = True) -> byt
     return f"""<!doctype html><html lang="en"{root}><head><meta charset="utf-8"><meta name="kept-token" content="{WRITE_TOKEN}">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · Kept</title>
 {_components_head() if components else ""}<style>{CSS}</style></head><body>
-<header><a class="home" href="/">Kept</a><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a><a class="settings-link" href="/jobs" title="start, follow and stop jobs: sync, links, offline steps, verify">▶ Jobs</a><a class="settings-link" href="/secrets" title="passwords, keys and cookies of the accounts Kept uses, sealed">🔐 Secrets</a>
+<header><a class="home" href="/">Kept</a><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a><a class="settings-link" href="/jobs" title="start, follow and stop jobs: sync, links, offline steps, verify">▶ Jobs</a><a class="settings-link" href="/doctor" title="what is missing in the archive, and fix it">🩺 Doctor</a><a class="settings-link" href="/secrets" title="passwords, keys and cookies of the accounts Kept uses, sealed">🔐 Secrets</a>
 <form action="/search"><input name="q" value="{esc(query)}" placeholder="Search messages, captions, link previews"
  autofocus><button>Search</button></form></header>
 <main>{body}</main><script>const BADGE_TIPS = {json.dumps(BADGE_TIPS)};
@@ -3995,6 +3995,12 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/jobs/state":  # the runs and the schedules, polled while a run is under way
                 from kept.viewer import jobs_page
                 return self.send_json(json.dumps(jobs_page.state_json(a.db), ensure_ascii=False).encode("utf-8"))
+            if url.path == "/doctor":
+                from kept.viewer import doctor_page
+                return self.send_page(page("Doctor", doctor_page.page_html(), components=True))
+            if url.path == "/api/doctor":
+                from kept.viewer import doctor_page
+                return self.send_json(json.dumps(doctor_page.state_json(a.db), ensure_ascii=False).encode("utf-8"))
             if m := re.fullmatch(r"/jobs/(\d+)/log", url.path):
                 from kept.viewer import jobs_page
                 found = jobs_page.log_html(a.db, int(m.group(1)))

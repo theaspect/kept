@@ -1,4 +1,5 @@
-"""The data's commands: media (where files are kept), models (D074), version and the upgrade check (70-RELEASES)."""
+"""The data's commands: media (where files are kept), models (D074), version and the upgrade check (70-RELEASES),
+the doctor (D083)."""
 
 from kept.core import build
 from kept.core import config
@@ -85,3 +86,34 @@ def upgrade_check() -> int:
     print("Refused: see above. Nothing was changed." if refused else
           "`kept upgrade` (or any command) would do the above." if pending else "Nothing to do.")
     return 5 if refused else 0
+
+
+def doctor(argv: list[str]) -> int:
+    """What is missing in the archive, by kind and by chat; --fix makes the quick things and queues the jobs for the
+    rest, --telegram also the syncs and link captures (D083)."""
+    import time
+    from kept.core import settings
+    from kept.runs import doctor
+    from kept.store import archive
+    rules = settings.load()
+    started = time.monotonic()
+    db = archive.connect()
+    try:
+        print("Checking what is missing...")
+        found = doctor.check(db, rules)
+        fixed = None
+        if "--fix" in argv:
+            print("Fixing...")
+            fixed = doctor.fix(db, found, with_telegram="--telegram" in argv)
+            found = [doctor.QUICK[f.key](db) if f.key in fixed["made"] and f.key in doctor.QUICK else f
+                     for f in found]  # what was made here, counted again
+            if fixed["queued"]:
+                print("The queued jobs start by themselves while Kept runs (the Jobs page shows them).")
+        doctor.save(db, found, fixed, time.monotonic() - started)
+    finally:
+        db.close()
+    missing = sum(f.total for f in found)
+    print("Nothing missing." if not missing else
+          "Run `kept doctor --fix` (and --telegram) to make and fetch what is missing." if "--fix" not in argv else
+          "Done.")
+    return 0

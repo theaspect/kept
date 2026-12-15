@@ -44,6 +44,11 @@
     verify [--deep] [--repair]
                      check stored files against Telegram's declared sizes and their roles (--deep: re-hash every
                      file); --repair queues the ones that look wrong for a fresh, checked download
+    doctor [--fix [--telegram]]
+                     count what is missing, by kind and by chat: the search indexes, facts, fingerprints, text in
+                     pictures, transcripts, files not downloaded or stored wrong, history not read, links never
+                     asked about; changes nothing. --fix makes the quick ones at once and queues the Offline steps;
+                     --telegram also queues a sync of the chats missing files or history and a link capture
     mcp              the MCP server for AI assistants (Claude Code, Claude Desktop) on stdin/stdout; started by
                      the assistant, not by hand. Off until turned on in the settings page; only shared chats
     serve [--port N] [--no-browser] [--no-tray]
@@ -204,6 +209,8 @@ def _dispatch(command: str, argv: list[str]) -> int:
             return telegram.verify(argv[2:])
         if command == "models":
             return data.models(argv[2:])
+        if command == "doctor":
+            return data.doctor(argv[2:])
         if command in ("view", "serve"):
             from kept.viewer import viewer
             port = options.option(argv[2:], "--port")

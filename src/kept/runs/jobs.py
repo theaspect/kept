@@ -102,6 +102,12 @@ JOBS: dict[str, Job] = {job.name: job for job in (
     Job("transcribe", "Transcribe", "Only Whisper. No Telegram.", ("transcribe",), (CHATS,)),
     Job("verify", "Verify files", "Check stored files against Telegram's sizes and their roles.", ("verify",),
         (Param("deep", "Hash every file again", "flag"), Param("repair", "Queue suspicious files again", "flag"))),
+    Job("doctor", "Doctor", "Count what is missing in the archive, by kind and by chat: text not read in pictures, "
+        "transcripts, the search indexes, files not downloaded, history not read, links never asked about. Fix makes "
+        "the quick things at once and queues the jobs for the rest.", ("doctor",),
+        (Param("fix", "Fix: make what is quick, queue the Offline steps", "flag"),
+         Param("telegram", "With Telegram: also queue syncs and link captures (needs Fix)", "flag")),
+        holds=("doctor",)),
     Job("rebalance", "Rebalance media", "Move media between the database and files as the settings say.",
         ("media", "rebalance")),
     Job("chats", "Refresh the chat list", "Ask Telegram for the list of chats and folders again.", ("chats",),
@@ -119,6 +125,8 @@ def describe(resource: str) -> str:
     kind, _, rest = resource.partition(":")
     if kind == "source":
         return f"{rest.split(':')[0].capitalize()}'s session" + (f" ({rest.split(':', 1)[1]})" if ":" in rest else "")
+    if resource == "doctor":
+        return "the doctor's check"
     return resource
 
 
@@ -239,19 +247,40 @@ def submit(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str =
     if job is None:
         raise ValueError(f"no job {name!r}")
     job.argv(values)  # malformed values are refused now, not when their turn comes
-    params = json.dumps(values, sort_keys=True)
-    ahead = [row for row in queued(db) if set(job.holds) & set(getattr(JOBS.get(row["job"]), "holds", ()))]
-    same = next((row for row in ahead if row["job"] == name and row["params"] == params), None)
-    if same is not None:
-        return {"queued": same["id"], "position": ahead.index(same) + 1, "why": "already queued"}
-    why = _busy(db, job)
-    if not why and not ahead:
+    if not _busy(db, job) and not _ahead(db, job):
         return {"run": start(db, name, values, how)}
+    return enqueue(db, name, values, how)
+
+
+def _ahead(db: sqlite3.Connection, job: Job) -> list[sqlite3.Row]:
+    """The queued jobs that need a resource this one holds (it waits behind them)."""
+    return [row for row in queued(db) if set(job.holds) & set(getattr(JOBS.get(row["job"]), "holds", ()))]
+
+
+def _same(rows: list[sqlite3.Row], name: str, values: dict[str, Any]) -> sqlite3.Row | None:
+    params = json.dumps(values, sort_keys=True)
+    return next((row for row in rows if row["job"] == name and row["params"] == params), None)
+
+
+def enqueue(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str) -> dict[str, Any]:
+    """Queue a job without starting it (a job asking for others, as the doctor does: serve's dispatch starts it
+    within seconds when its resources are free). {"queued": id, "position": n, "why": ...}; the same job with the
+    same values already queued is not queued twice."""
+    job = JOBS.get(name)
+    if job is None:
+        raise ValueError(f"no job {name!r}")
+    job.argv(values)
+    ahead = _ahead(db, job)  # a job holding nothing waits for no one
+    same = _same(queued(db), name, values)
+    if same is not None:
+        position = next((i + 1 for i, row in enumerate(ahead) if row["id"] == same["id"]), 1)
+        return {"queued": same["id"], "position": position, "why": "already queued"}
+    why = _busy(db, job) or ("jobs queued before it" if ahead else "starts within seconds while Kept runs")
     entry = db.execute("INSERT INTO job_queue (job, params, how, queued_at) VALUES (?, ?, ?, ?)",
-                       (name, params, how, _now())).lastrowid
+                       (name, json.dumps(values, sort_keys=True), how, _now())).lastrowid
     db.commit()
-    log.info("jobs: %s queued (%s): %s", name, how, why or "jobs queued before it")
-    return {"queued": entry, "position": len(ahead) + 1, "why": why or "jobs queued before it"}
+    log.info("jobs: %s queued (%s): %s", name, how, why)
+    return {"queued": entry, "position": len(ahead) + 1, "why": why}
 
 
 def cancel(db: sqlite3.Connection, entry: int) -> bool:

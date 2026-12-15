@@ -91,6 +91,12 @@ protocol: a switch, a typed number, one out of range (refused, said beside it), 
 refused by the server, the prompt, a list, Reset, a drag in an order and a module switched off, a mirror added and
 tried, a translation removed; each read back from the archive. No console error or warning.
 
+**The Doctor (D083, 2026-12-15):** `doctor.js` (`<kept-doctor>`): the last report from `GET /api/doctor` (a table:
+what, how many, the chats with the most, what fixes it; a note where an engine cannot run here) and Check, Fix, Fix
+with Telegram, each starting the doctor job through `/api/jobs/start`; read again every 2 s while it runs. Checked in
+headless Edge with made-up chats (the fix run here with the engines stubbed, the job's start stubbed): the table, the
+fix's callout, Check, at 1200 and 420 px; no console error or warning.
+
 **Chat settings (D080, 2026-12-15):** `chat-settings.js` (`<kept-chat-settings chat="id">`: ⚙ in the chat's header,
 a `wa-dialog` with each of the chat's settings) and `chat-list.js` (`<kept-chat-list>`: the settings page's Chats
 card, every archived chat in a table with the same controls and a filter by title). Both read

@@ -132,6 +132,7 @@ In a terminal, `kept login` does step 3 the same way (it asks for the API keys a
 | `links --chat <chat> [...]` / `links --loaded` | Capture the links of messages already archived (previews, Instant View, mirrors, linked posts) without reading the history again; only links not captured yet reach Telegram. `--no-media` skips the downloads |
 | `ocr [--chat <id> ...]` | Read the text in archived pictures not read yet (`[ocr]` engine); a sync does it after its downloads |
 | `transcribe [--chat <id> ...]` | Hear archived videos without captions with Whisper (`[transcripts]`); a sync does it after its downloads |
+| `doctor [--fix [--telegram]]` | Count what is missing, by kind and by chat: the search indexes, text in pictures, transcripts, files not downloaded, history not read, links never asked about; changes nothing. `--fix` makes the quick things and queues the Offline steps; `--telegram` also queues a sync and a link capture of the chats concerned |
 | `verify [--deep] [--repair]` | Check stored files against the sizes Telegram declared and their roles (`--deep` also re-hashes every file); `--repair` queues the suspicious ones for a fresh, checked download |
 | `view` | Open the archive in your browser at http://127.0.0.1:8765/ |
 | `media stats` / `rebalance` / `move-out` / `move-in` | Where media is kept: inside SQLite or as files |
@@ -202,8 +203,11 @@ stopped is ignored.
 - **Jobs:** the ▶ Jobs page starts any job the command line has (sync, capture links, offline steps, OCR,
   transcribe, verify, rebalance media, refresh the chat list) with a form, shows its live progress, and stops it like
   Ctrl+C. Every run, from the page or the command line, is listed with how it ended and its log.
-- **Search by meaning:** a search with words also asks the search index for matches by meaning (made after each sync
-  and by `work`: messages, text in pictures and videos, transcripts), and merges the two lists; each hit says whether
+- **Doctor:** the 🩺 Doctor page shows what is missing in the archive, by kind and by chat, and what fixes it:
+  Check (changes nothing), Fix (makes the quick things, queues the Offline steps) and Fix with Telegram (also queues a
+  sync of the chats missing files or history, and a link capture).
+- **Search by meaning:** a search with words also asks the search index for matches by meaning (made after each sync,
+  with or without downloads, and by `work`: messages, text in pictures and videos, transcripts), and merges the two lists; each hit says whether
   it matched by its words, by meaning, or both. Filters (`in:`, `after:`, `#tag`...) apply to both. Without the index
   or the model, the search says so and uses words alone. MCP's search merges the same way.
 - **Upgrades:** a new version backs up the archive to `output/backups/` (the last three copies) before changing its
