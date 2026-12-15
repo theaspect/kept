@@ -23,8 +23,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-APP_NAME = "Kept"
-APP_VERSION = "Kept 0.1"
+APP_NAME = "Kept"  # the version is the build's (build.py: pyproject.toml, Semantic Versioning)
 
 ROOT = Path(__file__).resolve().parents[2]  # the repo, or the app's folder
 PACKAGE_PARENT = Path(__file__).resolve().parents[1]  # src/, or the app's app/: what a child process imports from

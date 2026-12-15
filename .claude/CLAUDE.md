@@ -24,6 +24,12 @@ by number. Log each question, its answer and the decision it led to in
 rejected alternative; a question and its answer go to `20-QUESTIONS.md`; a fact learned about Telegram's API goes to
 [60-research/10-TELEGRAM-API](specs/60-research/10-TELEGRAM-API.md), checked facts apart from unverified ones.
 
+## Versions and Transitional Code
+
+Versions follow Semantic Versioning, from `pyproject.toml` alone. Code that only upgrades data, settings or files from
+an older version lives in `src/kept/transitional/`, one module per transition with its card (from, to, introduced
+in, when to remove), imported by `kept/upgrade.py` alone ([70-RELEASES](specs/20-technical/70-RELEASES.md)).
+
 ## Secrets
 
 - **The TDLib database directory holds the account's auth keys.** Anyone with a copy is logged in as the user. It

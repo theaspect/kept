@@ -1,0 +1,26 @@
+"""Transitional code (70-RELEASES, D076): everything that exists only to bring data, settings or files from an older
+version of Kept to the current one. It lives here alone: only `kept.upgrade` imports this package (a test checks),
+so the rest of the code knows the current shapes only.
+
+Each transition is a module here, named for what it upgrades and to which version (`archive_0033_add_notes.py`,
+`vault_format_3.py`), starting with its card: from what, to what, the version that introduced it, and when it may be
+removed (the support window, 70-RELEASES). It registers itself below. Before the first release there are none: the
+development data was upgraded once and that code removed (2026-12-15).
+"""
+
+from typing import Callable
+
+# archive schema number -> the SQL that makes it from the number before (applied after a backup, in order)
+ARCHIVE: dict[int, str] = {}
+
+# secret store format number -> a function(data: dict) -> dict that makes it from the number before
+VAULT: dict[int, Callable[[dict], dict]] = {}
+
+MODULES: list[str] = []  # the transitions' module names, imported by load() so each registers itself
+
+
+def load() -> None:
+    """Import every transition (each fills ARCHIVE or VAULT)."""
+    import importlib
+    for name in MODULES:
+        importlib.import_module(f"{__name__}.{name}")

@@ -53,3 +53,6 @@ Thumbs.db
 # Kept (D074): the source tree's own data folder, and the built app
 dev-data/
 dist/
+
+# python.org embeddable Python, downloaded by scripts/build_app.py (D074)
+third_party/python/

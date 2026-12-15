@@ -7,7 +7,7 @@ import shutil
 import sys
 from typing import Any
 
-from . import config, proxy, settings, tdjson, vault
+from . import build, config, proxy, settings, tdjson, vault
 from . import log as logfile
 from .tdjson import TdClient, TdError
 
@@ -34,7 +34,7 @@ def _tdlib_parameters(secrets: vault.TelegramSecrets) -> dict[str, Any]:
         "system_language_code": "en",
         "device_model": "Windows PC",
         "system_version": "",
-        "application_version": config.APP_VERSION,
+        "application_version": build.label(),
     }
 
 

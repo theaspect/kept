@@ -30,6 +30,10 @@
                      limited by what it uses (GPU, CPU); no Telegram, no fingerprint
     transcribe [--chat <id> ...]
                      hear archived videos without captions with Whisper ([transcripts]; no Telegram needed)
+    version          this build (Semantic Versioning, with its commit) and the data formats it writes
+    upgrade [--check]
+                     bring the data to this build's formats (every command does it first, after a backup);
+                     --check: say what would be done, and change nothing
     verify [--deep] [--repair]
                      check stored files against Telegram's declared sizes and their roles (--deep: re-hash every
                      file); --repair queues the ones that look wrong for a fresh, checked download
@@ -52,7 +56,7 @@
 import os
 import sys
 
-from . import config, session, vault
+from . import build, config, session, upgrade, vault
 
 
 def _login(argv: list[str]) -> int:
@@ -356,6 +360,28 @@ def _media(argv: list[str]) -> int:
     return 2
 
 
+def _version() -> int:
+    found = build.identity()
+    print(f"Kept {found['build']}")
+    for name, value in build.formats().items():
+        print(f"  {name:<8} {value or 'not loaded here'}")
+    return 0
+
+
+def _upgrade_check() -> int:
+    record = upgrade.read_record()
+    print(f"This Kept: {build.identity()['build']}; the data was last opened by "
+          f"{record.get('written_by') or 'no recorded build'} ({config.OUTPUT_DIR})")
+    steps = upgrade.plan()
+    for step in steps:
+        print(f"  {step.line()}")
+    refused = any(s.action == "refuse" for s in steps)
+    pending = any(s.action == "migrate" for s in steps)
+    print("Refused: see above. Nothing was changed." if refused else
+          "`kept upgrade` (or any command) would do the above." if pending else "Nothing to do.")
+    return 5 if refused else 0
+
+
 def main(argv: list[str]) -> int:
     from . import log as logfile, settings, tdjson
     for stream in (sys.stdout, sys.stderr):  # into a file (a job's log): UTF-8, whatever the console's code page
@@ -366,13 +392,26 @@ def main(argv: list[str]) -> int:
     command = argv[1] if len(argv) > 1 else ""
     config.use_environment(production=not test)
     log_settings = settings.load().logging
-    command = argv[1] if len(argv) > 1 else ""
     console = log_settings.viewer_console_level if command in ("view", "serve", "agent") else log_settings.console_level
     if command == "mcp":  # started by an assistant: stdout is the protocol, stderr only for trouble
         console = "WARNING"
     logfile.setup(log_settings.level, console, log_settings.max_file_mb, log_settings.keep_files)
     tdjson.LOG_PAYLOADS = log_settings.payloads
-    logfile.logger.info("%s [%s]", " ".join(argv[1:]) or "(no command)", config.environment_name())
+    logfile.logger.info("%s [%s] %s", " ".join(argv[1:]) or "(no command)", config.environment_name(),
+                        build.identity()["build"])
+    if command == "version":
+        return _version()
+    if command == "upgrade" and "--check" in argv:
+        return _upgrade_check()
+    if command not in ("", "help", "agent"):  # the data in this build's formats before anything opens it (D076)
+        try:
+            upgrade.prepare(say=print if command != "mcp" else logfile.logger.info)
+        except upgrade.UpgradeRefused as e:
+            print(f"Not opened: {e}. Nothing was changed.")
+            return 5
+    if command == "upgrade":
+        print("The data is in this build's formats.")
+        return 0
     run = _record_start(argv)
     code = 1
     try:

@@ -12,6 +12,7 @@ downloads them).
 """
 
 import hashlib
+import json
 import os
 import shutil
 import struct
@@ -19,12 +20,13 @@ import subprocess
 import sys
 import urllib.request
 import zipfile
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from kept import config, tray  # noqa: E402
+from kept import build, config, tray  # noqa: E402
 
 PYTHON_VERSION = "3.14.11"
 PYTHON_URL = f"https://www.python.org/ftp/python/{PYTHON_VERSION}/python-{PYTHON_VERSION}-embed-amd64.zip"
@@ -45,7 +47,7 @@ LICENSES = {
     "OpenSSL.txt": ROOT / "third_party" / "vcpkg" / "installed" / "x64-windows" / "share" / "openssl" / "copyright",
     "zlib.txt": ROOT / "third_party" / "vcpkg" / "installed" / "x64-windows" / "share" / "zlib" / "copyright",
 }
-README = f"""{config.APP_VERSION}
+README = """{label}
 
 Kept.exe     double-click: starts Kept (the viewer opens in your browser; the icon in the notification area opens it
              again, locks the secrets, stops Kept)
@@ -56,7 +58,8 @@ bin\\         Kept's native parts (TDLib, Windows Hello, OCR, audio, search, lla
 LICENSES\\    the licenses of what Kept carries
 
 Your data is not here: it is in %LOCALAPPDATA%\\Kept unless you chose another folder (Settings, Data folder).
-Upgrading Kept replaces this folder only.
+Upgrading Kept replaces this folder only; the data is brought to the new version's formats when it starts (after a
+backup), and `kept upgrade --check` says beforehand what that would do.
 """
 
 
@@ -153,13 +156,15 @@ def assemble(python_zip: Path) -> None:
     pth.write_text("python314.zip\n.\n..\\app\n# no site: nothing but Kept is imported\n", encoding="utf-8")
     check_signatures(python)
     files = copy_tree(ROOT / "src" / "kept", APP / "app" / "kept")
-    say(f"Program: {files} files")
+    made = release_build()
+    (APP / "app" / "kept" / "build.json").write_text(json.dumps(made, indent=1), encoding="utf-8")
+    say(f"Program: {files} files, build {made['build']}")
     copied = copy_tree(config.ROOT / "build" / "bin", APP / "bin", SKIP_BIN)
     copied += copy_tree(ROOT / "build" / "llama" / "bin", APP / "bin" / "llama", SKIP_BIN)
     say(f"Native parts: {copied} files")
     for name in ("kept.com", "Kept.exe"):
         shutil.copy2(LAUNCHER / name, APP / name)
-    (APP / "README.txt").write_text(README, encoding="utf-8")
+    (APP / "README.txt").write_text(README.replace("{label}", f"Kept {made['build']}"), encoding="utf-8")
     shutil.copy2(ROOT / "settings.example.toml", APP / "settings.example.toml")
     licenses = APP / "LICENSES"
     licenses.mkdir()
@@ -169,8 +174,18 @@ def assemble(python_zip: Path) -> None:
             shutil.copy2(source, licenses / name)
 
 
+def release_build() -> dict:
+    """build.json for the app: pyproject.toml's version (Semantic Versioning), today, the commit, and ".dirty" when the
+    tree has uncommitted changes (70-RELEASES)."""
+    commit = subprocess.run(["git", "rev-parse", "--short=7", "HEAD"], cwd=ROOT, capture_output=True, text=True,
+                            check=True).stdout.strip()
+    dirty = bool(subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT,
+                                capture_output=True, text=True, check=True).stdout.strip())
+    return build.for_release(build.identity()["version"], commit, dirty, date.today())
+
+
 def make_zip() -> Path:
-    target = DIST / f"Kept-{config.APP_VERSION.split()[-1]}-win64.zip"
+    target = DIST / f"Kept-{build.identity()['version']}-win64.zip"
     target.unlink(missing_ok=True)
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for item in sorted(APP.rglob("*")):

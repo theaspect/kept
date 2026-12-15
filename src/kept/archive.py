@@ -6,10 +6,10 @@ static and keyed by hash; `rebuildable/derived.sqlite` (attached as `derived`) w
 full-text index, fingerprints, probes, text read in pictures, descriptions, transcripts, vectors). Every connection
 attaches both, so queries name tables without their file.
 
-A new archive is made from SCHEMA at SCHEMA_VERSION. A release that changes the schema adds a migration to
-MIGRATIONS under the next number (never editing one that shipped): before any migration the archive is copied to
-rebuildable/before-upgrade/ (the last BACKUPS_KEPT copies), each runs in its own transaction, two processes
-starting at once do not apply one twice, and an archive from a newer Kept is refused untouched (D064).
+The schema constants are the *current* schema, at SCHEMA_VERSION: a new archive is made at once from them. An older
+archive is brought to it by `kept.upgrade` (the transitions in `kept.transitional`, after a backup to
+rebuildable/before-upgrade/, D064, 70-RELEASES) before anything opens it; `connect()` refuses an archive at another
+version, untouched. A schema change edits the constants, bumps SCHEMA_VERSION and adds the transition to it.
 """
 
 import logging
@@ -22,7 +22,7 @@ from . import config
 log = logging.getLogger(__name__)
 BACKUPS_KEPT = 3
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
-SCHEMA_VERSION = 32  # the schema a new archive is made at; MIGRATIONS go on from here
+SCHEMA_VERSION = 32  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
 
 
 class ArchiveError(Exception):
@@ -436,9 +436,6 @@ CREATE TABLE derived.vector_docs (
 CREATE VIRTUAL TABLE derived.message_search USING fts5(text, chat_id UNINDEXED, message_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2');
 """
 
-# number -> SQL, from SCHEMA_VERSION + 1 on: a release's change to archive.sqlite or media.sqlite, applied once,
-# after a backup. derived.sqlite is never migrated: its change edits DERIVED_SCHEMA (see _ensure_derived).
-MIGRATIONS: dict[int, str] = {}
 
 
 def path():
@@ -533,8 +530,8 @@ def _create(db: sqlite3.Connection) -> None:
 
 def _ensure_derived(db: sqlite3.Connection) -> None:
     """derived.sqlite is rebuildable (D066, D074): deleted, it is attached empty, so its tables are made here from
-    DERIVED_SCHEMA, and what fills them (the search index, facts, probes, fingerprints, the offline steps) does the
-    rest. So derived tables are never migrated: a change to them edits DERIVED_SCHEMA, and the file is made again."""
+    DERIVED_SCHEMA (the current one), and what fills them (the search index, facts, probes, fingerprints, the
+    offline steps) does the rest."""
     if db.execute("SELECT 1 FROM derived.sqlite_master LIMIT 1").fetchone() is not None:
         return
     db.execute("BEGIN IMMEDIATE")
@@ -549,26 +546,9 @@ def _ensure_derived(db: sqlite3.Connection) -> None:
         raise
 
 
-def _migrate(db: sqlite3.Connection, version: int, latest: int) -> None:
-    """The migrations after `version`, each once and in its own transaction, after a backup."""
-    backup(db, f"upgrading it from schema {version} to {latest}")
-    for number in range(version + 1, latest + 1):
-        if _schema(db) >= number:  # another process applied it while we were starting
-            continue
-        try:
-            db.executescript(f"BEGIN IMMEDIATE; {MIGRATIONS[number]}; PRAGMA user_version = {number}; COMMIT;")
-        except sqlite3.Error:
-            if db.in_transaction:
-                db.rollback()
-            if _schema(db) >= number:  # it raced us and won: the migration is there
-                continue
-            raise
-        log.info("archive upgraded to schema %d", number)
-
-
 def connect() -> sqlite3.Connection:
-    """Open the archive, making it when there is none and upgrading it (backed up first) when a release changed the
-    schema; an archive from a newer Kept, or from before the first release, is refused untouched."""
+    """Open the archive, making it when there is none; an archive at another schema is refused untouched (an older
+    one is upgraded by `kept upgrade`, which every command runs first)."""
     config.backup_dir().mkdir(parents=True, exist_ok=True)
     config.rebuild_dir().mkdir(parents=True, exist_ok=True)
     config.write_readme()
@@ -580,18 +560,15 @@ def connect() -> sqlite3.Connection:
     _attach(db, readonly=False)
     db.isolation_level = None  # transactions are explicit here
     try:
-        latest = SCHEMA_VERSION + len(MIGRATIONS)
         version = _schema(db)
-        if version > latest:
+        if version > SCHEMA_VERSION:
             raise ArchiveError(f"the archive was upgraded by a newer Kept (schema {version}; this version knows "
-                               f"{latest}): update Kept to open it. Nothing was changed.")
+                               f"{SCHEMA_VERSION}): update Kept to open it. Nothing was changed.")
         if 0 < version < SCHEMA_VERSION:
-            raise ArchiveError(f"the archive is at schema {version}, from a development version before the first "
-                               f"release: this version opens schema {SCHEMA_VERSION} and later. Nothing was changed.")
+            raise ArchiveError(f"the archive is at schema {version}, this Kept's is {SCHEMA_VERSION}: run `kept "
+                               f"upgrade` (it backs it up first). Nothing was changed.")
         if version == 0:
             _create(db)
-        elif version < latest:
-            _migrate(db, version, latest)
         _ensure_derived(db)
     except BaseException:
         db.close()  # never leave the files locked behind a refused or failed upgrade

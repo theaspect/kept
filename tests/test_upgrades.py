@@ -11,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import archive, config  # noqa: E402
+from kept import archive, build, config, transitional, upgrade  # noqa: E402
 
 
 class UpgradeTest(unittest.TestCase):
@@ -55,32 +55,43 @@ class UpgradeTest(unittest.TestCase):
         self.assertTrue((config.backup_dir() / archive.MEDIA_FILE).exists())
         self.assertTrue((config.rebuild_dir() / archive.DERIVED_FILE).exists())
 
-    def test_a_release_migration_backs_up_first_and_keeps_the_data(self):
+    def a_release(self, transition: str):
+        """This build as a made-up next release: schema SCHEMA_VERSION + 1, reached by `transition`."""
         nxt = archive.SCHEMA_VERSION + 1
-        with mock.patch.object(archive, "MIGRATIONS", {nxt: "CREATE TABLE made_up_feature (x INTEGER)"}):
+        return (mock.patch.object(archive, "SCHEMA_VERSION", nxt),
+                mock.patch.dict(transitional.ARCHIVE, {nxt: transition}))
+
+    def test_a_release_upgrade_backs_up_first_keeps_the_data_and_records_the_build(self):
+        old = archive.SCHEMA_VERSION
+        schema, steps = self.a_release("CREATE TABLE made_up_feature (x INTEGER)")
+        with schema, steps:
+            with self.assertRaises(archive.ArchiveError) as caught:  # nothing opens an archive not upgraded
+                archive.connect()
+            self.assertIn("kept upgrade", str(caught.exception))
+            plan = {s.format: s for s in upgrade.plan()}
+            self.assertEqual((plan["archive"].action, plan["archive"].have), ("migrate", old))
+            upgrade.prepare(say=lambda *_: None)
+            self.assertEqual(self.version(), old + 1)
             db = archive.connect()
             try:
-                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], nxt)
                 self.assertEqual(db.execute("SELECT value FROM meta WHERE key = 'kept'").fetchone()[0], "yes")
                 db.execute("SELECT x FROM made_up_feature")
             finally:
                 db.close()
-            archive.connect().close()                            # already there: neither run nor copied again
+            self.assertEqual({s.format: s.action for s in upgrade.plan()}["archive"], "none")  # done once
+            record = upgrade.read_record()
+            self.assertEqual(record["formats"]["archive"], old + 1)
+            self.assertEqual(record["written_by"], build.identity()["build"])
         copies = list(archive.backup_dir().glob("archive-schema*.sqlite"))
         self.assertEqual(len(copies), 1)
-        self.assertIn(f"schema{archive.SCHEMA_VERSION}-", copies[0].name)
-        old = sqlite3.connect(copies[0])
-        try:
-            self.assertEqual(old.execute("SELECT value FROM meta WHERE key = 'kept'").fetchone()[0], "yes")
-        finally:
-            old.close()
+        self.assertIn(f"schema{old}-", copies[0].name)
 
-    def test_a_failed_migration_leaves_the_archive_as_it_was(self):
-        nxt = archive.SCHEMA_VERSION + 1
-        with mock.patch.object(archive, "MIGRATIONS", {nxt: "CREATE TABLE half (x); NOT SQL AT ALL"}), \
-                self.assertRaises(sqlite3.Error):
-            archive.connect()
-        self.assertEqual(self.version(), archive.SCHEMA_VERSION)
+    def test_a_failed_upgrade_leaves_the_archive_as_it_was(self):
+        old = archive.SCHEMA_VERSION
+        schema, steps = self.a_release("CREATE TABLE half (x); NOT SQL AT ALL")
+        with schema, steps, self.assertRaises(sqlite3.Error):
+            upgrade.prepare(say=lambda *_: None)
+        self.assertEqual(self.version(), old)
         db = archive.connect()
         try:
             self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name = 'half'").fetchone())
@@ -89,17 +100,20 @@ class UpgradeTest(unittest.TestCase):
 
     def test_an_archive_from_a_newer_version_is_refused_untouched(self):
         self.set_version(archive.SCHEMA_VERSION + 5)
-        with self.assertRaises(archive.ArchiveError) as caught:
+        with self.assertRaises(upgrade.UpgradeRefused) as caught:
+            upgrade.prepare(say=lambda *_: None)
+        self.assertIn("update Kept", str(caught.exception))
+        with self.assertRaises(archive.ArchiveError):
             archive.connect()
-        self.assertIn("newer Kept", str(caught.exception))
         self.assertEqual(self.version(), archive.SCHEMA_VERSION + 5)
 
-    def test_an_archive_from_before_the_first_release_is_refused_untouched(self):
-        self.set_version(5)
-        with self.assertRaises(archive.ArchiveError) as caught:
-            archive.connect()
-        self.assertIn("before the first release", str(caught.exception))
+    def test_an_archive_with_no_way_up_is_refused_untouched(self):
+        self.set_version(5)  # a development archive from before the first release: no transitions lead from it
+        with self.assertRaises(upgrade.UpgradeRefused) as caught:
+            upgrade.prepare(say=lambda *_: None)
+        self.assertIn("cannot be upgraded", str(caught.exception))
         self.assertEqual(self.version(), 5)
+        self.assertFalse(archive.backup_dir().exists())
 
     def test_the_derived_file_deleted_comes_back_and_search_is_made_again(self):
         from kept import versions

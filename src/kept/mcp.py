@@ -18,12 +18,12 @@ import sys
 from datetime import datetime
 from typing import Any, BinaryIO, Callable
 
-from . import archive, blocks, config, ocr, people, settings, smart, speech, tags, versions
+from . import archive, blocks, build, config, ocr, people, settings, smart, speech, tags, versions
 
 log = logging.getLogger(__name__)
 
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")  # newest first
-SERVER = {"name": "kept", "version": config.APP_VERSION}
+SERVER = {"name": "kept", "version": build.version()}
 def viewer_url() -> str:
     """The viewer's address as the settings give it ([viewer] name and port, Q83)."""
     from . import settings

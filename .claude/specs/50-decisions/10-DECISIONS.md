@@ -2,6 +2,21 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D076 Versions, builds and upgrades: Semantic Versioning, a plan at start, transitional code apart (2026-12-15)
+
+The version is Semantic Versioning 2.0.0, from `pyproject.toml` alone; a build adds its date and commit as build
+metadata (`0.1.0+20261215.a4f9da8`; `+dev.<commit>` from the source tree). The build knows the version of each data
+format it writes (the archive's schema, the secret store's format, TDLib's version); the data records which build
+wrote it last (`backup/kept.json`). Every command first compares the two and makes a plan: nothing, a migration
+after a backup, or a refusal (newer data, or no way up), untouched; `kept upgrade --check` prints it. The archive's
+schema constants are the current schema; a new archive is made at once from them, an older one is migrated. Code
+that only upgrades from older versions lives in `kept/transitional/`, each module with a card saying when it may go,
+imported by `kept/upgrade.py` alone (a test checks).
+*Why:* the user: "write a spec that all transitional code should live separately; also we need some kind of build
+concept so we could know do we need to run migration or not"; "build should conform to semantic versioning".
+Rejected: migrations inside archive.py (transitional code mixed with the current); a build number apart from the
+version (two sources); deciding from `kept.json` alone (each format keeps its own marker, the authority).
+
 ## D075 The app is called Kept (2026-12-15)
 
 The product, its command (`kept`), its data folder (`%LOCALAPPDATA%\Kept`), its window and tray titles are **Kept**.

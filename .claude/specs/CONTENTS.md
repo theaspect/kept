@@ -9,6 +9,7 @@
 | [20-technical/30-DATA-MODEL](20-technical/30-DATA-MODEL.md) | The neutral data model: sources as adapters, items, documents, annotations (draft) |
 | [20-technical/40-RUNNER](20-technical/40-RUNNER.md) | The runner: steps in parallel, limited by the resources they name |
 | [20-technical/50-DEPLOYMENT](20-technical/50-DEPLOYMENT.md) | One PC, a NAS hub in Docker, workers that come and go; the scheduler (draft) |
+| [20-technical/70-RELEASES](20-technical/70-RELEASES.md) | Semantic Versioning, the build, the data's formats and the upgrade plan; transitional code apart |
 | [20-technical/60-FRONTEND](20-technical/60-FRONTEND.md) | Web Components, an import map, Lit and Web Awesome, vendored, no build step (proposed) |
 | [20-technical/20-KEY-STORAGE](20-technical/20-KEY-STORAGE.md) | Protecting the auth key and the archive: Windows Hello, recovery, encryption |
 | [50-decisions/10-DECISIONS](50-decisions/10-DECISIONS.md) | Decisions, newest on top, each with its *Why* |
