@@ -33,7 +33,7 @@ maps them).
 | `item_states` | changing numbers: views, reactions, pinned, unread | `item_id`, `captured_at`, `state` (JSON) |
 | `item_events` | deleted, deleted by cleanup, restored | `item_id`, `event`, `at`, `details` |
 | `attachments` | files of an item version: **any number, of any kinds** (below) | `item_id`, `key` (the adapter's stable file id), `position`, `role` (photo, video, voice, audio, document, sticker, preview.photo...), `parent` (the attachment it sits in, if any), `mime`, `size`, `status` (pending, stored, failed, gone), `sha256` → media, `adapter_ref` (JSON: TDLib file ids, a mail part, a zip path) |
-| `links`, `item_links` | each URL once, and where it appears | `url_id`, canonical `url`; `item_id`, `url_id`, `as_written` |
+| `links`, `item_links` | each URL once, and where it appears: **any number of links per item** | `url_id`, canonical `url`; `item_id`, `url_id`, `position`, `as_written`, `shown_preview` (the link the source previewed, if any) |
 | `captures` | what was learned about a URL (a page, a preview, a post behind it), **per URL, not per message** | `url_id`, `kind`, `capturer@version`, `status`, `detail`, `raw`; `item_id` only for captures tied to one item |
 | `identities`, `people` | an account in a source (user id, phone, email, handle), and the person behind several | `identity_id`, `source_id`, `external_id`, `name`; `person_id` (merges proposed by matching, confirmed in the overlay) |
 | `media`, `media_info` | the content-addressed file store (unchanged) | `sha256` |
@@ -55,6 +55,12 @@ one (a message's date), else from the file (EXIF, the video's creation time), el
 `time_source` says which, so the timeline can place guessed dates apart and show undated items in their own place
 (by folder, or by name) instead of at 1970. Everything downstream copes with an item without time, author or text:
 its documents come from its files (text read, a description, a transcript).
+
+**Links, any number per item** (the user, 2026-12-15: "one message could have more than one link"). Every link
+of an item is a row of `item_links` in the order it appears, and is captured on its own (its page, its preview, the
+post behind it), once per URL for the whole archive. The source's own preview belongs to one of them
+(`shown_preview`: Telegram previews one link of a message, X shows one card); the others get theirs from capturers.
+The viewer shows every link's capture, the shown one first.
 
 **Neutral rich text:** `text` plus `spans` `[{start, end, type, url?}]` in Python string positions (code points),
 types `bold italic code pre link mention hashtag quote spoiler...`. Adapters convert their own: TDLib's entities count
