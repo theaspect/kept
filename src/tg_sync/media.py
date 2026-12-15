@@ -208,7 +208,7 @@ def probe_stored(db: sqlite3.Connection, sha256: str) -> probe.Info | None:
 
 
 def probe_missing(db: sqlite3.Connection) -> int:
-    """Probe every stored item without facts yet (files stored before probing existed). Returns how many."""
+    """Probe every stored item without facts (derived.sqlite new or deleted: it is rebuildable). Returns how many."""
     missing = [r[0] for r in db.execute("SELECT sha256 FROM media WHERE sha256 NOT IN (SELECT sha256 FROM media_info)")]
     for sha256 in missing:
         probe_stored(db, sha256)

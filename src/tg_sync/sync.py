@@ -632,7 +632,7 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
     # a plain sentence: "Made-up chat: syncing messages from the chat's first message to its newest" (no --from/--to)
     log.info("%s: syncing messages from %s to %s%s", label, _fmt(since, "the chat's first message"),
              _fmt(until, "its newest" if since is None else "the newest"), window)
-    facts.fill_missing(db, chat_id)  # messages archived before facts existed, or by an older derivation
+    facts.fill_missing(db, chat_id)  # facts missing (derived.sqlite remade), or from an older derivation
     t = settings.transcripts
     STEPS[:] = ["reading messages", *(["downloading files"] if with_media else []),
                 *(["reading text in pictures"] if with_media and settings.ocr.engines else []),

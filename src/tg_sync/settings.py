@@ -344,11 +344,8 @@ def _search(values: dict[str, Any]) -> SearchSettings:
 
 
 def _ocr_engines(values: dict[str, Any]) -> tuple[str, ...]:
-    """The OCR engines in order; an older `engine = "windows" | "none"` setting still counts."""
-    if "engines" in values:
-        return tuple(str(e).lower() for e in values["engines"])
-    old = str(values.get("engine", "windows")).lower()
-    return () if old == "none" else (old,)
+    """The OCR engines in order (the first that can run here reads)."""
+    return tuple(str(e).lower() for e in values.get("engines", OcrSettings.engines))
 
 
 def _mcp(values: dict[str, Any]) -> McpSettings:

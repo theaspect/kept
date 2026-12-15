@@ -4006,10 +4006,14 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
     """The viewer; with the scheduler (`tg-sync serve`, D069), scheduled jobs start by themselves while it runs; with
     the tray (D073), an icon in Windows' notification area opens it, locks the secrets and stops it."""
     db = archive.connect()  # create and migrate before serving read-only
-    probed = media.probe_missing(db)  # facts for files stored before probing existed (headers only)
-    printed = picture.fill_missing(db)  # fingerprints from the tiny previews of photos and videos archived earlier
+    # what rebuildable/derived.sqlite holds is made again here when it is missing (deleted, or a new derivation)
+    indexed = archive.rebuild_search(db) if archive.search_missing(db) else 0
+    if indexed:
+        print(f"Search index made again: {indexed} messages.")
+    probed = media.probe_missing(db)  # the headers of stored files (format, size, length)
+    printed = picture.fill_missing(db)  # fingerprints from the tiny previews of photos and videos
     db.commit()
-    derived = facts.fill_missing(db)  # facts for tags and duplicates, for messages archived before they existed
+    derived = facts.fill_missing(db)  # facts for tags and duplicates
     if derived:
         print(f"Indexed {derived} messages for tags and duplicates.")
     if printed:

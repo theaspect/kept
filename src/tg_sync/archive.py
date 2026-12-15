@@ -436,7 +436,8 @@ CREATE TABLE derived.vector_docs (
 CREATE VIRTUAL TABLE derived.message_search USING fts5(text, chat_id UNINDEXED, message_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2');
 """
 
-# number -> SQL, from SCHEMA_VERSION + 1 on: a release's schema change, applied once, after a backup.
+# number -> SQL, from SCHEMA_VERSION + 1 on: a release's change to archive.sqlite or media.sqlite, applied once,
+# after a backup. derived.sqlite is never migrated: its change edits DERIVED_SCHEMA (see _ensure_derived).
 MIGRATIONS: dict[int, str] = {}
 
 
@@ -530,6 +531,24 @@ def _create(db: sqlite3.Connection) -> None:
         raise
 
 
+def _ensure_derived(db: sqlite3.Connection) -> None:
+    """derived.sqlite is rebuildable (D066, D074): deleted, it is attached empty, so its tables are made here from
+    DERIVED_SCHEMA, and what fills them (the search index, facts, probes, fingerprints, the offline steps) does the
+    rest. So derived tables are never migrated: a change to them edits DERIVED_SCHEMA, and the file is made again."""
+    if db.execute("SELECT 1 FROM derived.sqlite_master LIMIT 1").fetchone() is not None:
+        return
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        if db.execute("SELECT 1 FROM derived.sqlite_master LIMIT 1").fetchone() is None:  # not made meanwhile
+            for statement in _statements(DERIVED_SCHEMA):
+                db.execute(statement)
+            log.info("archive: derived.sqlite made again (empty); it fills as Kept runs")
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+
+
 def _migrate(db: sqlite3.Connection, version: int, latest: int) -> None:
     """The migrations after `version`, each once and in its own transaction, after a backup."""
     backup(db, f"upgrading it from schema {version} to {latest}")
@@ -573,11 +592,29 @@ def connect() -> sqlite3.Connection:
             _create(db)
         elif version < latest:
             _migrate(db, version, latest)
+        _ensure_derived(db)
     except BaseException:
         db.close()  # never leave the files locked behind a refused or failed upgrade
         raise
     db.isolation_level = ""
     return db
+
+
+def rebuild_search(db: sqlite3.Connection) -> int:
+    """The full-text index made again from the newest versions and the text in their pictures (derived.sqlite is
+    rebuildable: deleted, it comes back empty); returns how many messages were indexed. The caller commits."""
+    from . import versions
+    db.execute("DELETE FROM message_search")
+    rows = db.execute("SELECT chat_id, message_id FROM latest_versions").fetchall()
+    for chat_id, message_id in rows:
+        versions.reindex(db, chat_id, message_id)
+    return len(rows)
+
+
+def search_missing(db: sqlite3.Connection) -> bool:
+    """Whether the full-text index is empty while there are messages: derived.sqlite was deleted or is new."""
+    return (db.execute("SELECT 1 FROM message_search LIMIT 1").fetchone() is None
+            and db.execute("SELECT 1 FROM messages LIMIT 1").fetchone() is not None)
 
 
 def exists() -> bool:

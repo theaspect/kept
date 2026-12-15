@@ -101,6 +101,27 @@ class UpgradeTest(unittest.TestCase):
         self.assertIn("before the first release", str(caught.exception))
         self.assertEqual(self.version(), 5)
 
+    def test_the_derived_file_deleted_comes_back_and_search_is_made_again(self):
+        from tg_sync import versions
+        db = archive.connect()
+        message = {"chat_id": 7, "id": 1 << 20, "date": 1, "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+                   "content": {"@type": "messageText", "text": {"text": "a made-up word: zebrafinch"}}}
+        versions.record(db, message, "history")
+        db.commit()
+        db.close()
+        for name in ("derived.sqlite", "derived.sqlite-wal", "derived.sqlite-shm"):  # "safe to delete" (README)
+            (config.rebuild_dir() / name).unlink(missing_ok=True)
+        db = archive.connect()
+        try:
+            self.assertTrue(archive.search_missing(db))
+            self.assertEqual(archive.rebuild_search(db), 1)
+            db.commit()
+            self.assertFalse(archive.search_missing(db))
+            found = db.execute("SELECT message_id FROM message_search WHERE message_search MATCH 'zebrafinch'")
+            self.assertEqual([r[0] for r in found], [1 << 20])
+        finally:
+            db.close()
+
     def test_only_the_last_copies_are_kept(self):
         for _ in range(archive.BACKUPS_KEPT + 2):
             db = archive.connect()
