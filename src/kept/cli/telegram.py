@@ -91,7 +91,7 @@ def loaded_chats(db) -> list[int]:
             if r[0] not in left_out]
 
 
-def targets(td, db, specs: list[str], loaded: bool) -> dict[int, str]:
+def pick_targets(td, db, specs: list[str], loaded: bool) -> dict[int, str]:
     """chat id -> title for --chat specs and --loaded, every one resolved before any work starts (a typo fails
     fast)."""
     from kept.sources.telegram import chats
@@ -130,7 +130,7 @@ def sync(argv: list[str]) -> int:
     db = archive.connect()
     failed = False
     try:
-        targets = targets(td, db, specs, loaded)
+        targets = pick_targets(td, db, specs, loaded)
         throttle = Throttle(rules.throttle)  # one budget and pace for the whole run
         for chat_id, title in targets.items():
             try:
@@ -169,7 +169,7 @@ def links(argv: list[str]) -> int:
     td = session.open_session(interactive=False)
     db = archive.connect()
     try:
-        targets = targets(td, db, specs, loaded)
+        targets = pick_targets(td, db, specs, loaded)
         throttle = Throttle(rules.throttle)
         for chat_id, title in targets.items():
             result = sync.capture_links(td, db, chat_id, title, rules, throttle, with_media="--no-media" not in argv)
