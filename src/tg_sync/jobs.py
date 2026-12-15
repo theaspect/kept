@@ -1,0 +1,233 @@
+"""Jobs (D065): every long-running command, the same from the command line and from the web page.
+
+The registry declares each job once: its command, its parameters, and the exclusive resources it holds, named like
+the runner's (D061): a source's session (`source:telegram`, later `source:mail:<account>`...), so two runs of one
+source never share its session, while runs on different sources or offline steps go together. The command line runs
+it in place; the web page starts the very same command as a child process (`python -m tg_sync <job> ...`), so both
+behave alike and the viewer stays responsive. Every run, from either side, is recorded in `job_runs` with how it was
+started, when it ended and its exit code; a run started from the page keeps its output in logs/jobs/<id>.log. Stop is
+Ctrl+C for the run (CTRL_BREAK on Windows, SIGINT elsewhere): it ends after its current step, safe to run again.
+"""
+
+import json
+import logging
+import os
+import signal
+import sqlite3
+import subprocess
+import sys
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from . import config
+
+log = logging.getLogger(__name__)
+JOB_RUN_ENV = "TG_SYNC_JOB_RUN"  # set by the page for its child: the run's row id, so the child records into it
+
+
+@dataclass(frozen=True)
+class Param:
+    name: str
+    label: str
+    kind: str               # chats, date, flag, int
+    help: str = ""
+
+
+@dataclass(frozen=True)
+class Job:
+    name: str
+    title: str
+    help: str
+    command: tuple[str, ...]            # the command line's words before the parameters
+    params: tuple[Param, ...] = ()
+    holds: tuple[str, ...] = ()         # exclusive resources: one run at a time per resource (a source's session)
+    chats_required: bool = False        # sync and links need chats, or "all archived chats"
+    extra: dict[str, str] = field(default_factory=dict)  # flag parameter -> its command-line option
+
+    def argv(self, values: dict[str, Any]) -> list[str]:
+        """The command line for these parameter values (checked: unknown or malformed values are refused)."""
+        words = list(self.command)
+        for param in self.params:
+            value = values.get(param.name)
+            if value in (None, "", False, []):
+                continue
+            if param.kind == "chats":
+                if value == "loaded":
+                    words.append("--loaded")
+                    continue
+                for chat in value if isinstance(value, list) else [value]:
+                    if not str(chat).lstrip("-").isdigit():
+                        raise ValueError(f"{param.label}: {chat!r} is not a chat id")
+                    words += ["--chat", str(int(chat))]
+            elif param.kind == "date":
+                from . import dates
+                if not dates.valid(str(value)):
+                    raise ValueError(f"{param.label}: {value!r} is not a date (YYYY-MM-DD)")
+                words += [f"--{param.name}", str(value)]
+            elif param.kind == "int":
+                words += [f"--{param.name}", str(int(value))]
+            elif param.kind == "flag":
+                words.append(self.extra.get(param.name, f"--{param.name}"))
+        if self.chats_required and "--loaded" not in words and "--chat" not in words:
+            raise ValueError("choose chats, or all archived chats")
+        return words
+
+
+CHATS = Param("chats", "Chats", "chats", "the chats to work on; empty: all")
+JOBS: dict[str, Job] = {job.name: job for job in (
+    Job("sync", "Sync", "Read new and changed messages from Telegram, download their files, capture their links, "
+        "then read and transcribe what arrived.", ("sync",),
+        (Param("chats", "Chats", "chats", "the chats to sync, or all archived chats"),
+         Param("from", "From", "date", "the first day (empty: the chat's start)"),
+         Param("to", "To", "date", "the last day (empty: now)"),
+         Param("no-media", "No downloads", "flag"), Param("no-links", "No link captures", "flag")),
+        holds=("source:telegram",), chats_required=True),
+    Job("links", "Capture links", "Ask Telegram about the links of archived messages not captured yet, without "
+        "reading the history again.", ("links",),
+        (Param("chats", "Chats", "chats", "the chats, or all archived chats"), Param("no-media", "No downloads", "flag")),
+        holds=("source:telegram",), chats_required=True),
+    Job("work", "Offline steps", "Text in pictures and videos, speech, the search index: every offline step at once, "
+        "each within its limits. No Telegram.", ("work",), (CHATS,)),
+    Job("ocr", "Read text in pictures", "Only the OCR step. No Telegram.", ("ocr",), (CHATS,)),
+    Job("transcribe", "Transcribe", "Only Whisper. No Telegram.", ("transcribe",), (CHATS,)),
+    Job("verify", "Verify files", "Check stored files against Telegram's sizes and their roles.", ("verify",),
+        (Param("deep", "Hash every file again", "flag"), Param("repair", "Queue suspicious files again", "flag"))),
+    Job("rebalance", "Rebalance media", "Move media between the database and files as the settings say.",
+        ("media", "rebalance")),
+    Job("chats", "Refresh the chat list", "Ask Telegram for the list of chats and folders again.", ("chats",),
+        (Param("refresh", "Refresh", "flag"),), holds=("source:telegram",), extra={"refresh": "--refresh"}),
+)}
+
+
+def describe(resource: str) -> str:
+    """'source:telegram' -> "Telegram's session", for messages and the page."""
+    kind, _, rest = resource.partition(":")
+    if kind == "source":
+        return f"{rest.split(':')[0].capitalize()}'s session" + (f" ({rest.split(':', 1)[1]})" if ":" in rest else "")
+    return resource
+
+
+def job_of(argv: list[str]) -> Job | None:
+    """The registered job a command line runs, or None (login, view, mcp... are not jobs)."""
+    words = [a for a in argv[1:] if not a.startswith("--")]
+    for job in JOBS.values():
+        if words[:len(job.command)] == list(job.command):
+            return job
+    return None
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def logs_dir() -> Path:
+    return config.ROOT / "logs" / "jobs"
+
+
+# ---------------------------------------------------------------- the run history
+
+def record_start(db: sqlite3.Connection, job: Job, argv: list[str], how: str, pid: int | None = None) -> int:
+    run = db.execute("INSERT INTO job_runs (job, argv, how, pid, started_at) VALUES (?, ?, ?, ?, ?)",
+                     (job.name, json.dumps(argv), how, pid, _now())).lastrowid
+    db.commit()
+    return run
+
+
+def record_finish(db: sqlite3.Connection, run: int, exit_code: int) -> None:
+    db.execute("UPDATE job_runs SET finished_at = ?, exit_code = ? WHERE id = ? AND finished_at IS NULL",
+               (_now(), exit_code, run))
+    db.commit()
+
+
+def alive(pid: int | None) -> bool:
+    if not pid:
+        return False
+    if sys.platform == "win32":
+        from .viewer import _running
+        return _running(pid)
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def running(db: sqlite3.Connection) -> list[sqlite3.Row]:
+    """Runs not finished whose process is alive; a run whose process died without recording its end is closed."""
+    found = []
+    for row in db.execute("SELECT * FROM job_runs WHERE finished_at IS NULL ORDER BY id").fetchall():
+        if alive(row["pid"]):
+            found.append(row)
+        else:
+            db.execute("UPDATE job_runs SET finished_at = ?, exit_code = coalesce(exit_code, -1) WHERE id = ?",
+                       (_now(), row["id"]))
+            db.commit()
+    return found
+
+
+# ---------------------------------------------------------------- starting and stopping from the page
+
+def start(db: sqlite3.Connection, name: str, values: dict[str, Any]) -> int:
+    """Start a job as a child process (the same command as the command line); returns its run id."""
+    job = JOBS.get(name)
+    if job is None:
+        raise ValueError(f"no job {name!r}")
+    argv = job.argv(values)
+    for row in running(db):
+        other = JOBS.get(row["job"])
+        shared = set(job.holds) & set(other.holds if other else ())
+        if shared:
+            raise ValueError(f"run {row['id']} ({row['job']}) holds {describe(sorted(shared)[0])}: wait for it, or "
+                             f"stop it")
+    run = record_start(db, job, ["tg_sync", *argv], "web page")
+    folder = logs_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    out = folder / f"{run}.log"
+    environment = {**os.environ, JOB_RUN_ENV: str(run), "PYTHONPATH": str(config.ROOT / "src"),
+                   "PYTHONIOENCODING": "utf-8"}
+    flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)  # its own group: Stop reaches it alone
+    with open(out, "wb") as sink:
+        child = subprocess.Popen([sys.executable, "-m", "tg_sync", *argv], cwd=str(config.ROOT), env=environment,
+                                 stdout=sink, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                 creationflags=flags, start_new_session=sys.platform != "win32")
+    db.execute("UPDATE job_runs SET pid = ?, log = ? WHERE id = ?", (child.pid, str(out), run))
+    db.commit()
+    log.info("jobs: %s started from the web page (run %d, process %d): %s", job.name, run, child.pid, " ".join(argv))
+    return run
+
+
+def stop(db: sqlite3.Connection, run: int) -> str:
+    """Ask a run to stop as Ctrl+C would: it ends after its current step."""
+    row = db.execute("SELECT * FROM job_runs WHERE id = ?", (run,)).fetchone()
+    if row is None or row["finished_at"] or not alive(row["pid"]):
+        return "not running"
+    try:
+        if sys.platform == "win32":
+            os.kill(row["pid"], signal.CTRL_BREAK_EVENT)
+        else:
+            os.killpg(row["pid"], signal.SIGINT)
+    except OSError as e:
+        return f"could not ask it to stop: {e}"
+    db.execute("UPDATE job_runs SET stop_requested = 1 WHERE id = ?", (run,))
+    db.commit()
+    log.info("jobs: run %d (%s) asked to stop", run, row["job"])
+    return "asked to stop: it ends after its current step"
+
+
+def tail(path: str, lines: int = 200) -> str:
+    """The end of a run's log."""
+    try:
+        text = Path(path).read_bytes()[-200_000:].decode("utf-8", "replace")
+    except OSError:
+        return ""
+    return "\n".join(text.splitlines()[-lines:])
+
+
+def ctrl_break_as_interrupt() -> None:
+    """In a job's process: CTRL_BREAK (Stop on the page, Windows) acts as Ctrl+C."""
+    if hasattr(signal, "SIGBREAK"):
+        def interrupt(signum, frame):
+            raise KeyboardInterrupt
+        signal.signal(signal.SIGBREAK, interrupt)

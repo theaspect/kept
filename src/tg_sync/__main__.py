@@ -364,15 +364,62 @@ def main(argv: list[str]) -> int:
     logfile.setup(log_settings.level, console, log_settings.max_file_mb, log_settings.keep_files)
     tdjson.LOG_PAYLOADS = log_settings.payloads
     logfile.logger.info("%s [%s]", " ".join(argv[1:]) or "(no command)", config.environment_name())
+    run = _record_start(argv)
+    code = 1
     try:
-        return _dispatch(command, argv)
+        code = _dispatch(command, argv)
+        return code
     except KeyboardInterrupt:
         logfile.logger.warning("stopped (Ctrl+C). Safe to re-run: it continues where it stopped.")
-        return 130
+        code = 130
+        return code
     except Exception as e:  # anything unexpected: full details to the log, a short line to the terminal
         logfile.logger.exception("command failed")
         print(f"Error: {e}\nDetails: {logfile.LOG_FILE}")
-        return 1
+        code = 1
+        return code
+    finally:
+        _record_finish(run, code)
+
+
+def _record_start(argv: list[str]) -> int | None:
+    """A job's run in the history (D065): the row the web page made for it, or a new one for the command line."""
+    import os
+    from . import archive, jobs
+    job = jobs.job_of(argv)
+    if job is None:
+        return None
+    jobs.ctrl_break_as_interrupt()  # Stop on the page acts as Ctrl+C
+    try:
+        db = archive.connect()
+        try:
+            given = os.environ.get(jobs.JOB_RUN_ENV, "")
+            if given.isdigit():
+                db.execute("UPDATE job_runs SET pid = ? WHERE id = ?", (os.getpid(), int(given)))
+                db.commit()
+                return int(given)
+            return jobs.record_start(db, job, argv, "command line", os.getpid())
+        finally:
+            db.close()
+    except Exception as e:  # the history must never stop the job itself
+        import logging
+        logging.getLogger("tg_sync.jobs").warning("run not recorded: %s", e)
+        return None
+
+
+def _record_finish(run: int | None, code: int) -> None:
+    if run is None:
+        return
+    from . import archive, jobs
+    try:
+        db = archive.connect()
+        try:
+            jobs.record_finish(db, run, code)
+        finally:
+            db.close()
+    except Exception as e:
+        import logging
+        logging.getLogger("tg_sync.jobs").warning("run end not recorded: %s", e)
 
 
 def _dispatch(command: str, argv: list[str]) -> int:

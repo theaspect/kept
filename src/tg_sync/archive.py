@@ -464,6 +464,22 @@ MIGRATIONS: list[str] = [
         UNIQUE (kind, ref, chunk, model)
     );
     """,
+    # 30: jobs (jobs.py, D065): every run of a job, from the command line or the web page
+    """
+    CREATE TABLE job_runs (
+        id              INTEGER PRIMARY KEY,
+        job             TEXT NOT NULL,          -- sync, links, work, ocr, transcribe, verify, rebalance, chats
+        argv            TEXT NOT NULL,          -- JSON: the command line
+        how             TEXT NOT NULL,          -- "command line", "web page", later "schedule"
+        pid             INTEGER,
+        started_at      TEXT NOT NULL,
+        finished_at     TEXT,
+        exit_code       INTEGER,                -- 0 done, 130 stopped, 1 failed, -1 ended without saying
+        log             TEXT NOT NULL DEFAULT '',  -- logs/jobs/<id>.log for a run started from the page
+        stop_requested  INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX job_runs_open ON job_runs (finished_at, id);
+    """,
 ]
 
 

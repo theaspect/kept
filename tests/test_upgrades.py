@@ -27,10 +27,12 @@ class UpgradeTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def as_older_version(self):
-        """The archive as the previous release left it: the newest migration not applied yet."""
+        """The archive as the previous release left it: every migration but the newest, with data in it."""
+        archive.path().unlink()
         db = sqlite3.connect(archive.path())
-        db.execute("DROP TABLE vector_docs")
-        db.execute(f"PRAGMA user_version = {len(archive.MIGRATIONS) - 1}")
+        for number, script in enumerate(archive.MIGRATIONS[:-1], start=1):
+            db.executescript(f"BEGIN; {script}; PRAGMA user_version = {number}; COMMIT;")
+        db.execute("INSERT INTO meta (key, value) VALUES ('kept', 'yes')")
         db.commit()
         db.close()
 

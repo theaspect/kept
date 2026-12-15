@@ -1775,7 +1775,7 @@ def page(title: str, body: str, query: str = "") -> bytes:
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="tg-token" content="{WRITE_TOKEN}">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · tg-sync</title>
 <style>{CSS}</style></head><body>
-<header><a class="home" href="/">tg-sync</a><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a>
+<header><a class="home" href="/">tg-sync</a><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a><a class="settings-link" href="/jobs" title="start, follow and stop jobs: sync, links, offline steps, verify">▶ Jobs</a>
 <form action="/search"><input name="q" value="{esc(query)}" placeholder="Search messages, captions, link previews"
  autofocus><button>Search</button></form></header>
 <main>{body}</main><script>const BADGE_TIPS = {json.dumps(BADGE_TIPS)};
@@ -3567,6 +3567,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_tag()
         if urlsplit(self.path).path == "/api/chat-share":
             return self._post_share()
+        if urlsplit(self.path).path in ("/api/jobs/start", "/api/jobs/stop"):
+            return self._post_job(urlsplit(self.path).path.rsplit("/", 1)[1])
         if urlsplit(self.path).path != "/api/blocks":
             return self.send_json(b'{"error": "not found"}', 404)
         length = int(self.headers.get("Content-Length") or 0)
@@ -3597,6 +3599,29 @@ class Handler(BaseHTTPRequestHandler):
             db.close()
         log.info("viewer: %s -> %s", _describe_change(request), result.get("message"))
         self.send_json(json.dumps(result).encode("utf-8"))
+
+    def _post_job(self, action: str) -> None:
+        """Start a job (the same command as the command line, D065), or ask a run to stop."""
+        from . import jobs, jobs_page
+        length = int(self.headers.get("Content-Length") or 0)
+        if not 0 < length <= 1 << 16:
+            return self.send_json(b'{"error": "bad request"}', 400)
+        try:
+            request = json.loads(self.rfile.read(length))
+        except ValueError:
+            return self.send_json(b'{"error": "not JSON"}', 400)
+        db = archive.connect()
+        try:
+            if action == "start":
+                name, values = jobs_page.start_request(request)
+                run = jobs.start(db, name, values)
+                return self.send_json(json.dumps({"run": run}).encode("utf-8"))
+            message = jobs.stop(db, int(request.get("run") or 0))
+            return self.send_json(json.dumps({"message": message}).encode("utf-8"))
+        except (ValueError, TypeError, OSError) as e:
+            return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+        finally:
+            db.close()
 
     def _post_share(self) -> None:
         """Share a chat with AI assistants, or stop (D059)."""
@@ -3727,6 +3752,16 @@ class Handler(BaseHTTPRequestHandler):
                 body = (f"<style>{settings_page.CSS}</style>{settings_page.page_html(a.db)}"
                         f"<script>{settings_page.SCRIPT}</script>")
                 return self.send_page(page("Settings", body))
+            if url.path == "/jobs":
+                from . import jobs_page
+                if params.get("part") == "runs":  # the runs alone, polled while one runs
+                    return self.send_page(jobs_page.runs_html(a.db).encode("utf-8"))
+                return self.send_page(page("Jobs", jobs_page.page_html(a.db)))
+            if m := re.fullmatch(r"/jobs/(\d+)/log", url.path):
+                from . import jobs_page
+                found = jobs_page.log_html(a.db, int(m.group(1)))
+                return self.send_page(page("Run log", found) if found else
+                                      page("Not found", "<p class=muted>No such run.</p>"), 200 if found else 404)
             if url.path == "/api/tag-names":
                 return self.send_json(json.dumps({"names": tags.names(a.db)}, ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/settings/health":

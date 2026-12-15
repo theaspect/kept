@@ -2,6 +2,18 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D065 Jobs: one registry, the same from the web page and the command line (2026-12-15)
+
+`jobs.py` declares each job once (command, parameters, exclusive resources such as a source's session); the command
+line runs it in place, the Jobs page starts the same command as a child process with its own log, follows its live
+progress and stops it as Ctrl+C would. Every run from either side is recorded (`job_runs`, migration 30); a run whose
+process died without saying is closed as such. Two runs holding the same resource are refused, whatever the source;
+offline jobs run alongside.
+*Why:* the user: "all jobs should be manageable from the web UI alike with the CLI", and "why mention Telegram
+specifically? It's one of the sources". Rejected: running jobs inside the viewer's process (a long sync would block
+it, and a crash would take the viewer down); a separate job list for the page (the two would drift apart); a
+`telegram` flag on jobs (the next source would need its own).
+
 ## D064 Upgrades keep everything: a backup before migrating, newer archives refused (2026-12-15)
 
 Before applying migrations, `archive.connect` copies the archive (SQLite's online backup) to `output/backups/`,

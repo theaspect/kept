@@ -16,6 +16,27 @@ on Linux and Windows, and manageable through the web page". Nothing here is buil
 The same program in every shape: `tg-sync serve` (hub or single PC: viewer, scheduler and runner in one long-running
 process) and `tg-sync worker --hub <address>` (a worker). The command-line commands stay for one-off runs.
 
+## Every machine, from tiny to large (Q68)
+
+The user: "it could run on a tiny machine without a GPU and with little RAM, on an NVIDIA DGX Spark, or on a laptop
+with a small GPU: we should support all modes". So every heavy module has a CPU path and picks its size from what the
+machine has: the embedding model (0.6B on a small machine, 4B or larger with memory to spare), Whisper's model and
+threads, the GPU backend (none, Vulkan, CUDA). The Docker image is built for **x86-64 and ARM64** (the Spark and most
+small NAS boxes are ARM). A machine announces its capabilities (as a worker does), and the settings page offers only
+what fits it.
+
+## Jobs: the same from the web page as from the command line (D065)
+
+The user: "all jobs should be manageable from the web UI alike with the CLI". Built: a registry (`jobs.py`)
+declares each job once (sync, links, offline steps, OCR, transcribe, verify, rebalance media, refresh the chat list):
+its command, its parameters, and the exclusive resources it holds, named like the runner's (a source's session,
+`source:telegram`; later `source:mail:<account>`), so two runs of one source never share its session while other runs
+go together. The **Jobs page** shows a form per job, starts the very same command as a child process (the viewer
+stays responsive; its output goes to `logs/jobs/<run>.log`), shows each run's live progress, and **Stop** acts as
+Ctrl+C (CTRL_BREAK on Windows, SIGINT elsewhere): the run ends after its current step, safe to start again. Every run,
+from the page or the command line, is recorded in `job_runs` (migration 30) with how it started, how long it took and
+how it ended. The scheduler (above) will start jobs the same way, recorded as "schedule".
+
 ## Packaging
 
 - **The Python side is the standard library only**, so the program itself is a folder of `.py` files on any OS.
