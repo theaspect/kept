@@ -6,12 +6,14 @@ import { library_system_default as system } from 'webawesome/chunks/chunk.L5A4HN
 
 registerIconLibrary('default', { resolver: system.resolver, mutator: system.mutator });
 
+import '@kept/progress.js';  // the older pages' live bars (<kept-progress>) are components too
+
 const dark = matchMedia('(prefers-color-scheme: dark)');
 const followTheme = () => document.documentElement.classList.toggle('wa-dark', dark.matches);
 followTheme();
 dark.addEventListener('change', followTheme);
 
-export const token = document.querySelector('meta[name="tg-token"]')?.content || '';
+export const token = document.querySelector('meta[name="kept-token"]')?.content || '';
 
 /** GET a JSON answer; {error} when the viewer refused or could not be reached. */
 export async function getJSON(path) {

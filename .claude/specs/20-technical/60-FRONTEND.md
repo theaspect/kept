@@ -15,7 +15,7 @@ Today the viewer's pages are HTML built in Python with inline CSS and JavaScript
   `src/kept/web/vendor/` at pinned versions (checked by SHA-256 against the npm package's integrity), and served
   by the viewer at `/static/...` with long cache headers. Web Awesome's icons, if used, are local too.
 - **Our components** live in `src/kept/web/components/*.js`, one custom element per file (`tg-message-card`,
-  `tg-tag-chips`, `tg-job-card`, `tg-secret-store`, `tg-progress-bar`...), styled by Web Awesome's theme with our
+  `tg-tag-chips`, `tg-job-card`, `kept-secret-store`, `tg-progress-bar`...), styled by Web Awesome's theme with our
   colour tokens, light and dark. Python sends data (JSON, or the element's attributes) and the components render;
   the server stops writing HTML strings for anything interactive.
 - **Server rendering stays where it is cheap and fast** (the long chat timeline): a component can upgrade
@@ -35,7 +35,7 @@ later.
   folder (no way out of it), `nosniff`; the vendored files are cached a week, our components are checked each time.
   It is answered before the archive is opened.
 - **`page(..., components=True)`** adds the import map (`lit`, `lit/`, `lit-html`, `lit-element/`,
-  `@lit/reactive-element`, `webawesome/`, and `@tg/` for ours), Web Awesome's default theme, `components/base.js`,
+  `@lit/reactive-element`, `webawesome/`, and `@kept/` for ours), Web Awesome's default theme, `components/base.js`,
   and `data-webawesome` on `<html>` (where Web Awesome finds its own files). Older pages are unchanged.
 - **A content policy on every page:** scripts, styles, pictures, media, fonts and requests from this viewer only
   (`data:` for pictures, fonts and requests, because Web Awesome draws its icons inline); no frames, no plugins.
@@ -44,10 +44,10 @@ later.
   built-in *system* set (inline SVG) under that name, so no icon is ever asked for elsewhere.
 - **Dark theme:** `base.js` puts `wa-dark` on `<html>` while the system is dark, as the rest of the viewer follows it.
 - **Components:** `base.js` (the setup, `getJSON`, `post` with the write token), `passphrase.js`
-  (`<tg-passphrase>`: the generated passphrase, Regenerate, Copy, the strength note), `secret-store.js`
-  (`<tg-secret-store>`: the whole Secrets page from `GET /api/vault/status`, each change posted to
-  `/api/vault/<action>`, the status read again after it; no page reloads); `telegram.js` (`<tg-telegram>`, inside
-  it: the API keys and the web login, D078); `data-folder.js` (`<tg-data-folder>` on the settings page, which now
+  (`<kept-passphrase>`: the generated passphrase, Regenerate, Copy, the strength note), `secret-store.js`
+  (`<kept-secret-store>`: the whole Secrets page from `GET /api/vault/status`, each change posted to
+  `/api/vault/<action>`, the status read again after it; no page reloads); `telegram.js` (`<kept-telegram>`, inside
+  it: the API keys and the web login, D078); `data-folder.js` (`<kept-data-folder>` on the settings page, which now
   loads the components too: the data folder, its parts, Move to..., the models and their downloads).
 - **Checked:** `tests/test_frontend.py` (the route serves nothing outside its folder, the policy is on every page, the
   import map points at files that exist and resolves every import of our components and of the vendored modules they
@@ -57,12 +57,21 @@ later.
 
 ## Step 2: the Jobs page (2026-12-15)
 
-`jobs.js` (`<tg-jobs>`): a card per job (its fields as Web Awesome controls, Run, or every N hours and Schedule),
+`jobs.js` (`<kept-jobs>`): a card per job (its fields as Web Awesome controls, Run, or every N hours and Schedule),
 the schedules (Turn on or off, Remove), the runs (state badge, what a run is doing, Stop, its log). The server sends
 `/api/jobs` (the jobs, their parameters, the chats to pick from) and `/api/jobs/state` (runs and schedules, read again
 every 2 s while a run is under way); starting, stopping and scheduling use the endpoints the old page used. The run
 log stays a plain page. Checked in headless Edge: the page drawn with no console error; a refused Run shows its
 reason on its card; Schedule, Turn off and Remove work.
 
-**Next in step 2:** the shared pieces of the older pages (the live progress bar, tag chips, the settings page's
-module Test buttons).
+**The live progress bar (2026-12-15):** `progress.js` (`<kept-progress>`): the server writes the element with its
+first view (`data-view`, {percent, text}); the older pages' status poll sends each reading as the `kept-status` event
+and each bar takes its own key's view ("all", or a chat id); inside a component it takes `.view` (the Jobs page's
+runs now show a bar too). Every page loads the components now (the import map, the theme, `base.js`): computed
+styles of the older pages checked against the same pages without them, on the real archive: no difference but
+`color-scheme` (light, or dark with the system: native controls and scrollbars follow the theme).
+
+**Names:** our components are `kept-*` (`<kept-jobs>`, `<kept-secret-store>`...) and import each other as `@kept/...`;
+the page's write token is the `kept-token` meta tag (D075). `a.tg-link` stays: it is the link to Telegram.
+
+**Next:** tag chips (with the message cards, step 4); the settings page (step 3).

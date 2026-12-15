@@ -289,7 +289,7 @@ class ViewerTest(unittest.TestCase):
                                         encoding="utf-8")  # still running, its count standing still: shown
         try:
             home = self.get("/")[2].decode()
-            self.assertIn('class="sync-progress" data-progress="7"', home)
+            self.assertIn('<kept-progress class="sync-progress" key="7"', home)
             self.assertIn("Downloading files: 312 of 1,568 files · 1.9 GB of 9.0 GB (21%) · about 1:20:00 left · "
                           "now video, 230 MB: 100 MB of 230 MB", home)
             data = json.loads(self.get("/status.json")[2])
@@ -304,7 +304,7 @@ class ViewerTest(unittest.TestCase):
         finally:
             for f in live.iterdir():
                 f.unlink()
-        self.assertIn('data-progress="7" hidden', self.get("/")[2].decode())  # kept, hidden, for live updates
+        self.assertIn('key="7" data-view="null" hidden', self.get("/")[2].decode())  # kept, hidden, for live updates
 
     def test_progress_reads_as_a_sentence_with_its_step(self):
         base = {"done": 1102, "unit": "messages", "phase": "reading messages", "step": 1, "steps": 4}
@@ -320,7 +320,7 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(view["text"], "Reading messages: 1,102 of about 3,073 messages (36%)")
         view = viewer.progress_view({**base, "steps": 1})                    # no measure, a lone step
         self.assertEqual((view["percent"], view["text"]), (None, "Reading messages: 1,102 messages so far"))
-        self.assertIn('class="bar" hidden', viewer.progress_html("7", view))  # the sentence alone: nothing slides
+        self.assertIn('&quot;percent&quot;: null', viewer.progress_html("7", view))  # no bar: the sentence alone
 
     def test_failed_count_opens_the_failed_messages(self):
         import sqlite3
@@ -709,7 +709,7 @@ class ViewerTest(unittest.TestCase):
         self.assertNotIn('data-key="tag:read_later"', self.get("/chat/7")[2].decode())
 
     def test_block_changes_need_the_token_and_this_host(self):
-        self.assertIn(f'<meta name="tg-token" content="{viewer.WRITE_TOKEN}">', self.get("/chat/7")[2].decode())
+        self.assertIn(f'<meta name="kept-token" content="{viewer.WRITE_TOKEN}">', self.get("/chat/7")[2].decode())
         self.assertEqual(self.post({"action": "undo", "chat_id": 7}, token="guess")[0], 403)
         self.assertEqual(self.post({"action": "undo", "chat_id": 7}, host="evil.example:80")[0], 403)
         with self.assertRaises(urllib.error.HTTPError) as caught:  # pages too: a DNS-rebinding page names its host

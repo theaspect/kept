@@ -81,7 +81,7 @@ class JobsTest(unittest.TestCase):
         models = next(j for j in catalog["jobs"] if j["name"] == "models")
         self.assertIn("whisper", [value for value, _ in models["params"][0]["options"]])  # a choice's options
         self.assertEqual((state["runs"][0]["state"], state["running"]), ("ended", False))
-        self.assertIn("<tg-jobs>", jobs_page.page_html(self.db))
+        self.assertIn("<kept-jobs>", jobs_page.page_html(self.db))
         jobs.record_finish(self.db, run, 0)
 
     def test_stop_asks_politely_and_only_a_running_run(self):

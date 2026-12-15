@@ -1,10 +1,10 @@
-// <tg-secret-store>: the Secrets page (D063, 60-FRONTEND). It draws /api/vault/status (names, kinds and ways in, never a
+// <kept-secret-store>: the Secrets page (D063, 60-FRONTEND). It draws /api/vault/status (names, kinds and ways in, never a
 // value) and posts each change to /api/vault/<action>; after a change it reads the status again, no page reload. A
 // value or passphrase typed here is sent once and then cleared from the page.
 import { LitElement, html, css, nothing } from 'lit';
-import { getJSON, post } from '@tg/base.js';
-import '@tg/passphrase.js';
-import '@tg/telegram.js';
+import { getJSON, post } from '@kept/base.js';
+import '@kept/passphrase.js';
+import '@kept/telegram.js';
 import 'webawesome/components/button/button.js';
 import 'webawesome/components/input/input.js';
 import 'webawesome/components/select/select.js';
@@ -36,7 +36,7 @@ function passkeyProblem(viewer) {
   return '';
 }
 
-class TgSecretStore extends LitElement {
+class KeptSecretStore extends LitElement {
   static properties = {
     status: { state: true },
     busy: { state: true },      // the action under way
@@ -127,9 +127,9 @@ class TgSecretStore extends LitElement {
           ${this.status.hello ? html`<wa-option value="hello">Windows Hello (fingerprint, face or PIN)</wa-option>` : nothing}
           <wa-option value="passphrase">a passphrase (any system)</wa-option>
         </wa-select>
-        <tg-passphrase id="create-pass" heading=${hello
+        <kept-passphrase id="create-pass" heading=${hello
           ? 'Recovery key: it opens the store if Windows Hello is ever lost (a new PC, a Hello reset)'
-          : 'Passphrase'}></tg-passphrase>
+          : 'Passphrase'}></kept-passphrase>
         <wa-checkbox id="create-saved">I saved it somewhere safe (a password manager, or on paper): it cannot be shown
           again</wa-checkbox>
         <div class="row"><wa-button variant="brand" ?loading=${this.busy === 'create'} @click=${create}>Create</wa-button></div>
@@ -218,7 +218,7 @@ class TgSecretStore extends LitElement {
           ${this.status.hello ? html`<wa-option value="hello">Windows Hello on this PC</wa-option>` : nothing}
           <wa-option value="passphrase">a passphrase</wa-option>
         </wa-select>
-        ${this.addKind === 'passphrase' ? html`<tg-passphrase id="add-pass"></tg-passphrase>` : nothing}
+        ${this.addKind === 'passphrase' ? html`<kept-passphrase id="add-pass"></kept-passphrase>` : nothing}
         <wa-input id="add-label" label="Label" placeholder="e.g. laptop fingerprint"></wa-input>
         <div class="row"><wa-button variant="brand" ?loading=${this.busy === 'add-unlock'} @click=${add}>Add</wa-button></div>
         ${this.error('add-way')}
@@ -322,7 +322,7 @@ class TgSecretStore extends LitElement {
     return html`
       ${intro}
       ${this.renderState()}
-      ${s.open ? html`<tg-telegram></tg-telegram>` : nothing}
+      ${s.open ? html`<kept-telegram></kept-telegram>` : nothing}
       ${s.open ? nothing : this.renderUnlock()}
       ${this.renderWays()}
       ${s.open ? this.renderAddWay() : nothing}
@@ -333,4 +333,4 @@ class TgSecretStore extends LitElement {
   }
 }
 
-customElements.define('tg-secret-store', TgSecretStore);
+customElements.define('kept-secret-store', KeptSecretStore);

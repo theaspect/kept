@@ -1,10 +1,10 @@
-// <tg-data-folder>: the data folder and the models, on the settings page (D074, Q78). It shows where the data is and
+// <kept-data-folder>: the data folder and the models, on the settings page (D074, Q78). It shows where the data is and
 // how much each part holds (backup, rebuildable, downloadable), opens the folder in Explorer or a terminal there, and
 // lists each model with a Download button (the `models` job: resumed, checked by SHA-256). While a download runs, the
 // card reads /api/data again every few seconds to show how far it got. Move to... notes another folder; the data
 // moves there when Kept starts next (now the archive is open), and Cancel takes the request back.
 import { LitElement, html, css, nothing } from 'lit';
-import { getJSON, post } from '@tg/base.js';
+import { getJSON, post } from '@kept/base.js';
 import 'webawesome/components/button/button.js';
 import 'webawesome/components/badge/badge.js';
 import 'webawesome/components/callout/callout.js';
@@ -18,7 +18,7 @@ const size = bytes => {
   return `${unit ? value.toFixed(value < 10 ? 1 : 0) : value} ${units[unit]}`;
 };
 
-class TgDataFolder extends LitElement {
+class KeptDataFolder extends LitElement {
   static properties = {
     data: { state: true },
     error: { state: true },
@@ -144,4 +144,4 @@ class TgDataFolder extends LitElement {
   }
 }
 
-customElements.define('tg-data-folder', TgDataFolder);
+customElements.define('kept-data-folder', KeptDataFolder);

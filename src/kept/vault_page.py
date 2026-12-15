@@ -53,7 +53,7 @@ def put_telegram_keys(request: dict[str, Any]) -> None:
 def page_html() -> str:
     """The page: one component (web/components/secret-store.js, 60-FRONTEND) that reads /api/vault/status and posts
     to /api/vault/<action>."""
-    return ('<h1>Accounts and secrets</h1><tg-secret-store></tg-secret-store>'
+    return ('<h1>Accounts and secrets</h1><kept-secret-store></kept-secret-store>'
             '<script type="module" src="/static/components/secret-store.js"></script>')
 
 

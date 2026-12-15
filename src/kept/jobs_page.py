@@ -45,21 +45,25 @@ def _took(row: sqlite3.Row) -> str:
         f"{seconds // 60}:{seconds % 60:02d}"
 
 
-def _live_text(pid: int | None) -> str:
-    """What a run is doing now: its live progress lines (one per step, D052/D061)."""
+def _live_view(pid: int | None) -> dict[str, Any] | None:
+    """What a run is doing now, as a bar's view ({percent, text}, viewer.progress_view): its earliest step, with the
+    steps running beside it in the sentence (D052, D061); None when it has published nothing."""
     from .progress import live_dir
     from .viewer import progress_view
     if not pid or not live_dir().is_dir():
-        return ""
-    found = []
-    for path in sorted(live_dir().glob(f"{pid}-*.json")):
+        return None
+    states = []
+    for path in live_dir().glob(f"{pid}-*.json"):
         try:
             state = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if time.time() - state.get("updated", 0) < 6 * 3600 and (view := progress_view(state)):
-            found.append(view["text"])
-    return " · ".join(found)
+        if time.time() - state.get("updated", 0) < 6 * 3600:
+            states.append(state)
+    if not states:
+        return None
+    states.sort(key=lambda s: (s.get("step") or 99, -s.get("updated", 0)))
+    return progress_view({**states[0], "others": states[1:]})
 
 
 def _state(row: sqlite3.Row, live: bool) -> str:
@@ -91,7 +95,7 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
         runs.append({"id": row["id"], "job": row["job"], "title": job.title if job else row["job"],
                      "argv": " ".join(json.loads(row["argv"])[1:]) if row["argv"] else "", "how": row["how"],
                      "started": _when(row["started_at"]), "took": _took(row), "state": _state(row, live),
-                     "code": row["exit_code"], "live": _live_text(row["pid"]) if live else "",
+                     "code": row["exit_code"], "progress": _live_view(row["pid"]) if live else None,
                      "log": bool(row["log"])})
     schedules = []
     try:
@@ -116,9 +120,9 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
 
 def page_html(db: sqlite3.Connection) -> str:
     """The page: the component; it reads /api/jobs and /api/jobs/state."""
-    return ('<style>body:has(tg-jobs) main { max-width:1140px; }</style>'
+    return ('<style>body:has(kept-jobs) main { max-width:1140px; }</style>'
             '<h1>Jobs</h1><p class="muted">Every job here runs the same command as the command line, and every run '
-            'from either shows below.</p><tg-jobs></tg-jobs>'
+            'from either shows below.</p><kept-jobs></kept-jobs>'
             '<script type="module" src="/static/components/jobs.js"></script>')
 
 

@@ -1,8 +1,8 @@
-// <tg-telegram>: Telegram on the Secrets page (D078): its API keys into the secret store, and the login, one step at a
+// <kept-telegram>: Telegram on the Secrets page (D078): its API keys into the secret store, and the login, one step at a
 // time (phone number, code, email, two-step password), answered here instead of in a terminal. It reads
 // /api/telegram, and again every 1.5 s while a login is under way. What is typed goes to this PC's viewer only.
 import { LitElement, html, css, nothing } from 'lit';
-import { getJSON, post } from '@tg/base.js';
+import { getJSON, post } from '@kept/base.js';
 import 'webawesome/components/button/button.js';
 import 'webawesome/components/input/input.js';
 import 'webawesome/components/callout/callout.js';
@@ -11,7 +11,7 @@ import 'webawesome/components/spinner/spinner.js';
 
 const ASKING = new Set(['phone', 'code', 'email', 'email_code', 'password']);
 
-class TgTelegram extends LitElement {
+class KeptTelegram extends LitElement {
   static properties = { data: { state: true }, error: { state: true }, editKeys: { state: true } };
 
   static styles = css`
@@ -137,4 +137,4 @@ class TgTelegram extends LitElement {
   }
 }
 
-customElements.define('tg-telegram', TgTelegram);
+customElements.define('kept-telegram', KeptTelegram);

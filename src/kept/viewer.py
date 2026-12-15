@@ -438,13 +438,8 @@ a.hashtag { color:var(--accent); text-decoration:none; } a.hashtag:hover { text-
 .gap code { font-size:12px; background:var(--card); border-radius:4px; padding:0 4px; user-select:all; }
 .coverage { font-size:12px; } .coverage.ok { color:var(--ok); } .coverage.warn { color:var(--warn); }
 .syncing, .errors-link { white-space:nowrap; }  /* '● syncing now' and '↻ 2 to retry' never break */
-.sync-progress { display:flex; flex-direction:column; gap:3px; margin-top:6px; width:100%; }
-.sync-progress .bar { display:block; height:6px; border-radius:3px; overflow:hidden;
-  background:color-mix(in srgb, var(--accent) 15%, transparent); }
-.sync-progress .bar > span { display:block; height:100%; border-radius:3px; background:var(--accent); transition:width .6s ease; }
-/* display:flex and block above outrank the browser's own [hidden] rule: a finished run's bar showed full and blue */
-.sync-progress[hidden], .sync-progress .bar[hidden] { display:none; }
-.sync-progress .progress-text { font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
+kept-progress.sync-progress { display:block; width:100%; }
+kept-progress[hidden] { display:none; }
 .status-bar .sync-progress { flex-basis:100%; }
 /* An album inside a block: its pictures span the block's width like any part, so every tab sits on the block's
    edge (album items are inset 12px elsewhere, which left their tabs floating inside, 2026-12-14). */
@@ -1034,16 +1029,7 @@ if (statusBar) {
           });
         }
       }
-      document.querySelectorAll('.sync-progress[data-progress]').forEach(el => {  // the bars of running work
-        const key = el.dataset.progress;
-        const view = key === 'all' ? data.totals.progress
-                                   : (data.chats.find(x => String(x.chat_id) === key) || {}).progress;
-        el.hidden = !view;
-        if (!view) return;
-        el.querySelector('.bar').hidden = view.percent === null;  // nothing to measure: the sentence alone
-        if (view.percent !== null) el.querySelector('.bar > span').style.width = view.percent.toFixed(1) + '%';
-        el.querySelector('.progress-text').textContent = view.text;
-      });
+      document.dispatchEvent(new CustomEvent('kept-status', {detail: data}));  // the bars of running work
       if (location.pathname === '/status' && data.totals.syncing) {
         const fresh = new DOMParser().parseFromString(await (await fetch('/status')).text(), 'text/html');
         document.getElementById('status-table').replaceWith(fresh.getElementById('status-table'));
@@ -1459,7 +1445,7 @@ if (list) {
   // Blocks (D023): drag a message's handle onto another message to join them, out of a block to detach;
   // Shift+click selects a range of handles, Ctrl+click one more; the bar drags a whole block, its scissors break
   // it up. Every change can be undone from the notice or with Ctrl+Z.
-  const token = document.querySelector('meta[name="tg-token"]')?.content;
+  const token = document.querySelector('meta[name="kept-token"]')?.content;
   const chatMatch = location.pathname.match(/^[/]chat[/](-?[0-9]+)$/);
   if (token && chatMatch) {
     const chat = +chatMatch[1];
@@ -1656,7 +1642,7 @@ if (list) {
 // Tags of your own on a card (D056): "+ tag" opens a field suggesting the tags already used (yours first, then
 // hashtags), Enter adds, Esc cancels; × removes one. The sidebar's "My tags" follows without a reload.
 (() => {
-  const token = (document.querySelector('meta[name="tg-token"]') || {}).content || '';
+  const token = (document.querySelector('meta[name="kept-token"]') || {}).content || '';
   let names = null;
   const datalist = () => document.getElementById('tag-options') ||
     document.body.appendChild(Object.assign(document.createElement('datalist'), {id: 'tag-options'}));
@@ -1753,7 +1739,7 @@ if (list) {
 document.addEventListener('click', async e => {
   const button = e.target.closest && e.target.closest('.share-switch');
   if (!button) return;
-  const token = (document.querySelector('meta[name="tg-token"]') || {}).content || '';
+  const token = (document.querySelector('meta[name="kept-token"]') || {}).content || '';
   const shared = button.dataset.on !== '1';
   try {
     const response = await fetch('/api/chat-share', {method: 'POST',
@@ -1775,7 +1761,7 @@ WRITE_TOKEN = secrets.token_urlsafe(24)
 
 
 # The frontend's modules (60-FRONTEND, Q74): vendored Lit and Web Awesome and our components, served from the package
-# at /static/; one import map names them, so a component imports "lit" or "@tg/..." and every page reuses them.
+# at /static/; one import map names them, so a component imports "lit" or "@kept/..." and every page reuses them.
 STATIC_DIR = Path(__file__).resolve().parent / "web"
 STATIC_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml",
                 ".woff2": "font/woff2", ".json": "application/json; charset=utf-8"}
@@ -1785,7 +1771,7 @@ IMPORT_MAP = {"imports": {
     "lit-element/": "/static/vendor/lit-element/",
     "@lit/reactive-element": "/static/vendor/@lit/reactive-element/reactive-element.js",
     "@lit/reactive-element/": "/static/vendor/@lit/reactive-element/",
-    "webawesome/": "/static/vendor/webawesome/", "@tg/": "/static/components/"}}
+    "webawesome/": "/static/vendor/webawesome/", "@kept/": "/static/components/"}}
 # Pages load nothing from elsewhere: scripts, styles, pictures, fonts and requests stay on this viewer (data: for the
 # icons Web Awesome draws inline; inline scripts and styles because the older pages are built that way).
 CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
@@ -1800,9 +1786,9 @@ def _components_head() -> str:
             '<script type="module" src="/static/components/base.js"></script>')
 
 
-def page(title: str, body: str, query: str = "", components: bool = False) -> bytes:
+def page(title: str, body: str, query: str = "", components: bool = True) -> bytes:
     root = ' data-webawesome="/static/vendor/webawesome"' if components else ""
-    return f"""<!doctype html><html lang="en"{root}><head><meta charset="utf-8"><meta name="tg-token" content="{WRITE_TOKEN}">
+    return f"""<!doctype html><html lang="en"{root}><head><meta charset="utf-8"><meta name="kept-token" content="{WRITE_TOKEN}">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · Kept</title>
 {_components_head() if components else ""}<style>{CSS}</style></head><body>
 <header><a class="home" href="/">Kept</a><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a><a class="settings-link" href="/jobs" title="start, follow and stop jobs: sync, links, offline steps, verify">▶ Jobs</a><a class="settings-link" href="/secrets" title="passwords, keys and cookies of the accounts Kept uses, sealed">🔐 Secrets</a>
@@ -2578,13 +2564,11 @@ def progress_view(state: dict[str, Any] | None, archived: int = 0) -> dict[str, 
 
 
 def progress_html(key: str, view: dict[str, Any] | None) -> str:
-    """The bar and its sentence; hidden (kept for live updates) when nothing runs. `key`: a chat id, or "all".
-    Without a measure (percent None) the sentence shows alone: no bar sliding back and forth."""
-    percent = view["percent"] if view else None
-    width = f"{percent:.1f}%" if percent is not None else "0%"
-    return (f'<span class="sync-progress" data-progress="{key}"{"" if view else " hidden"}>'
-            f'<span class="bar"{"" if percent is not None else " hidden"}><span style="width:{width}"></span></span>'
-            f'<span class="progress-text">{esc(view["text"]) if view else ""}</span></span>')
+    """The bar and its sentence (<kept-progress>, web/components/progress.js): the server's view for the first paint,
+    then each status poll's; hidden while nothing runs. `key`: a chat id, or "all". Without a measure (percent None)
+    the sentence shows alone: no bar sliding back and forth."""
+    return (f'<kept-progress class="sync-progress" key="{key}" data-view="{esc(json.dumps(view, ensure_ascii=False))}"'
+            f'{"" if view else " hidden"}></kept-progress>')
 
 
 def status_data(a: Archive) -> dict[str, Any]:

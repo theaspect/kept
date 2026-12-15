@@ -116,18 +116,18 @@ class FrontendTest(unittest.TestCase):
 
     def test_the_secrets_page_is_its_component_with_the_map(self):
         body = self.get("/secrets")[2].decode()
-        self.assertIn("<tg-secret-store></tg-secret-store>", body)
+        self.assertIn("<kept-secret-store></kept-secret-store>", body)
         self.assertIn('<script type="importmap">', body)
         self.assertLess(body.index('type="importmap"'), body.index('type="module"'))  # the map before any module
         self.assertIn('data-webawesome="/static/vendor/webawesome"', body)
-        self.assertNotIn('type="importmap"', self.get("/")[2].decode())  # older pages: unchanged
+        self.assertIn('type="importmap"', self.get("/")[2].decode())  # every page: its live bars are components
 
     def test_the_data_card_reads_the_folder_and_the_models(self):
         found = json.loads(self.get("/api/data")[2])
         self.assertEqual([p["name"] for p in found["parts"]], ["backup", "rebuildable", "downloadable"])
         self.assertIn("whisper", [m["key"] for m in found["models"]])
         self.assertTrue(all(m["state"] in ("present", "missing", "partial") for m in found["models"]))
-        self.assertIn("<tg-data-folder", self.get("/settings")[2].decode())
+        self.assertIn("<kept-data-folder", self.get("/settings")[2].decode())
 
     def test_opening_the_folder_needs_the_pages_token(self):
         for path in ("/api/data/open", "/api/data/terminal"):

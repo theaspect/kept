@@ -678,7 +678,7 @@ def page_html(db: sqlite3.Connection) -> str:
             f'<section class="card health" id="health"><div class="card-head"><span class="icon">🩺</span><div><h2>This PC</h2>'
             f'<p>What the settings depend on.</p></div></div><div class="health-list" id="health-list">'
             f'<div class="muted">checking…</div></div></section>'
-            f'<tg-data-folder id="data"></tg-data-folder>'
+            f'<kept-data-folder id="data"></kept-data-folder>'
             f'<script type="module" src="/static/components/data-folder.js"></script>'
             f'{"".join(cards)}</div></div><div id="toast" class="toast" hidden></div>')
 
@@ -810,7 +810,7 @@ SCRIPT = r"""
 (() => {
   const page = document.querySelector('.settings-page');
   if (!page) return;
-  const token = document.querySelector('meta[name="tg-token"]').content;
+  const token = document.querySelector('meta[name="kept-token"]').content;
   const toast = document.getElementById('toast');
   let toastTimer = 0;
   const say = (text, error) => {

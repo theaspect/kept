@@ -1,9 +1,9 @@
-// <tg-jobs>: the Jobs page (D065, 60-FRONTEND step 2). A card per job (its fields, Run, Schedule every N hours), the
+// <kept-jobs>: the Jobs page (D065, 60-FRONTEND step 2). A card per job (its fields, Run, Schedule every N hours), the
 // schedules (turn on or off, remove) and the runs (what each is doing, Stop, its log). It reads the jobs once from
 // /api/jobs, and the runs and schedules from /api/jobs/state, again every 2 s while a run is under way. Every job
 // runs the same command as the command line (the card says which).
 import { LitElement, html, css, nothing } from 'lit';
-import { getJSON, post } from '@tg/base.js';
+import { getJSON, post } from '@kept/base.js';
 import 'webawesome/components/button/button.js';
 import 'webawesome/components/input/input.js';
 import 'webawesome/components/select/select.js';
@@ -11,13 +11,14 @@ import 'webawesome/components/option/option.js';
 import 'webawesome/components/checkbox/checkbox.js';
 import 'webawesome/components/badge/badge.js';
 import 'webawesome/components/callout/callout.js';
+import '@kept/progress.js';
 
 const STATES = {
   running: ['brand', 'running'], stopping: ['warning', 'stopping'], done: ['success', 'done'],
   stopped: ['warning', 'stopped'], failed: ['danger', 'failed'], ended: ['neutral', 'ended without saying'],
 };
 
-class TgJobs extends LitElement {
+class KeptJobs extends LitElement {
   static properties = {
     catalog: { state: true }, state: { state: true }, errors: { state: true }, busy: { state: true },
   };
@@ -189,7 +190,7 @@ class TgJobs extends LitElement {
         const label = r.state === 'failed' ? `${word} (${r.code})` : word;
         return html`<tr><td>${r.title}<div class="live">${r.argv}</div></td><td>${r.how}</td><td>${r.started}</td>
           <td>${r.took}</td><td><wa-badge variant=${variant}>${label}</wa-badge>
-            ${r.live ? html`<div class="live">${r.live}</div>` : nothing}</td>
+            ${r.progress ? html`<kept-progress .view=${r.progress}></kept-progress>` : nothing}</td>
           <td>${r.log ? html`<a href="/jobs/${r.id}/log">log</a>` : html`<span class="muted">kept.log</span>`}
             ${r.state === 'running' ? html`<wa-button size="s" appearance="plain" variant="danger"
               title="stop after the current step, as Ctrl+C: safe to run again" ?loading=${this.busy === `stop:${r.id}`}
@@ -207,4 +208,4 @@ class TgJobs extends LitElement {
   }
 }
 
-customElements.define('tg-jobs', TgJobs);
+customElements.define('kept-jobs', KeptJobs);

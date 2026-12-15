@@ -1,4 +1,4 @@
-// <tg-passphrase>: a passphrase like a password manager's (the user: "Abcd xyz bnbnb!"): three pronounceable words, one
+// <kept-passphrase>: a passphrase like a password manager's (the user: "Abcd xyz bnbnb!"): three pronounceable words, one
 // capitalised, spaces between, one symbol every phone keyboard has; made in this browser with crypto.getRandomValues
 // (the server never picks it), editable by hand, with Regenerate and Copy. The parent reads `.value` and calls
 // `.clear()` once it was sent, so it is gone from the page.
@@ -32,7 +32,7 @@ export function passphrase() {
   return words.join(' ') + pick(SYMBOLS, 1)[0];
 }
 
-class TgPassphrase extends LitElement {
+class KeptPassphrase extends LitElement {
   static properties = {
     heading: { type: String },
     value: { type: String },
@@ -100,4 +100,4 @@ class TgPassphrase extends LitElement {
   }
 }
 
-customElements.define('tg-passphrase', TgPassphrase);
+customElements.define('kept-passphrase', KeptPassphrase);
