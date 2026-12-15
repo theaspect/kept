@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import archive, blocks, coverage, dates, duplicates, facts, files, links, ocr, settings_page, speech, units, media, origins, people, picture, probe, render, settings as settings_file, smart, tags, versions
+from . import archive, blocks, config, coverage, dates, duplicates, facts, files, links, ocr, settings_page, speech, units, media, origins, people, picture, probe, render, settings as settings_file, smart, tags, versions
 from .log import TRACE
 from .render import esc
 
@@ -77,8 +77,8 @@ CODE_STAMP = max(p.stat().st_mtime_ns for p in Path(__file__).parent.glob("*.py"
 
 
 def _cache_db() -> sqlite3.Connection:
-    """output/viewer-cache.sqlite, next to the archive: derived results only (rebuilt if deleted)."""
-    db = sqlite3.connect(archive.path().with_name("viewer-cache.sqlite"), timeout=5)
+    """rebuildable/viewer-cache.sqlite: derived results only (rebuilt if deleted)."""
+    db = sqlite3.connect(config.rebuild_dir() / "viewer-cache.sqlite", timeout=5)
     db.execute("CREATE TABLE IF NOT EXISTS memo (name TEXT NOT NULL, chat_id INTEGER NOT NULL, code INTEGER NOT NULL, "
                "firm TEXT NOT NULL, noise TEXT NOT NULL, value TEXT NOT NULL, computed_at REAL NOT NULL, "
                "PRIMARY KEY (name, chat_id))")

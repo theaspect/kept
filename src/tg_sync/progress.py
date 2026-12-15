@@ -56,7 +56,7 @@ _LIVE_NUMBERS = itertools.count(1)
 
 def live_dir() -> Path:
     from . import config
-    return config.OUTPUT_DIR / "live"
+    return config.rebuild_dir() / "live"
 
 
 class Progress:

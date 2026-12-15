@@ -34,7 +34,7 @@ OVERLAP_CHARS = 200
 SEPARATOR = "\n<#tg-sync#>\n"
 QUERY_INSTRUCTION = "Instruct: Given a search query, retrieve relevant messages, pictures and videos\nQuery: "
 VEC1_DLL = config.BIN_DIR / "vec1.dll"
-LLAMA_BIN = config.ROOT / "build" / "llama" / "bin"
+LLAMA_BIN = config.LLAMA_DIR
 
 
 class Unavailable(Exception):
@@ -140,7 +140,7 @@ class LlamaCli:
 
     def embed(self, texts: list[str], query: bool = False) -> list[list[float]]:
         prompts = [(QUERY_INSTRUCTION if query else "") + t.replace(SEPARATOR.strip(), " ") for t in texts]
-        with tempfile.TemporaryDirectory(dir=config.OUTPUT_DIR, prefix=".embed-") as work:
+        with tempfile.TemporaryDirectory(dir=config.temp_dir(), prefix=".embed-") as work:
             source = Path(work) / "in.txt"
             source.write_text(SEPARATOR.join(prompts), encoding="utf-8")
             command = [str(self.exe), "-m", str(self.model), "-f", str(source), "--embd-separator", SEPARATOR,
@@ -160,8 +160,8 @@ class LlamaCli:
         return [d["embedding"] for d in sorted(data, key=lambda d: d.get("index", 0))]
 
 
-MODELS = {"4b": "third_party/models/Qwen3-Embedding-4B-Q4_K_M.gguf",
-          "0.6b": "third_party/models/Qwen3-Embedding-0.6B-Q8_0.gguf"}
+MODELS = {"4b": "Qwen3-Embedding-4B-Q4_K_M.gguf",  # in the models folder (config.model_path)
+          "0.6b": "Qwen3-Embedding-0.6B-Q8_0.gguf"}
 
 
 def engine_from(settings, for_query: bool = False):
@@ -174,7 +174,7 @@ def engine_from(settings, for_query: bool = False):
     try:
         if rules.embedding_mode != "cli":
             log.debug("embeddings: mode %r is not built yet; using cli", rules.embedding_mode)
-        model = config.ROOT / MODELS.get(rules.embedding_model, rules.embedding_model)
+        model = config.model_path(MODELS.get(rules.embedding_model, rules.embedding_model))
         return LlamaCli(model, "cpu" if for_query else rules.embedding_device)
     except Unavailable as e:
         log.warning("search by meaning off: %s", e)

@@ -30,7 +30,7 @@ class Stored:
 
 
 def media_dir() -> Path:
-    return config.OUTPUT_DIR / "media"
+    return config.backup_dir() / "media"
 
 
 def _hash_file(path: Path) -> tuple[str, int]:

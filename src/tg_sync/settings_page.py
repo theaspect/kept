@@ -401,7 +401,7 @@ def health() -> list[dict[str, Any]]:
     found.append(_built("Whisper on the GPU", bin_dir / "whisper-cli-vulkan.exe", "scripts\\build-whisper.cmd vulkan"))
     found.append(_built("Whisper on the CPU", bin_dir / "whisper-cli.exe", "scripts\\build-whisper.cmd"))
     current = settings_file.load()
-    model = config.ROOT / current.transcripts.whisper_model
+    model = config.model_path(current.transcripts.whisper_model)
     found.append({"what": "Whisper model", "state": "ok" if model.exists() else "warn",
                   "detail": f"{model.name}, {units.size(model.stat().st_size)}" if model.exists() else
                   f"{model.name} missing (ALLOWLIST.md)"})
@@ -446,7 +446,7 @@ def _search_health(current) -> dict[str, Any]:
         missing.append(("vec1", "scripts\\build-vec1.cmd"))
     if not (vectors.LLAMA_BIN / "llama-embedding.exe").exists():
         missing.append(("llama.cpp", "scripts\\build-llama.cmd"))
-    model = config.ROOT / vectors.MODELS.get(current.search.embedding_model, current.search.embedding_model)
+    model = config.model_path(vectors.MODELS.get(current.search.embedding_model, current.search.embedding_model))
     if missing:
         return {"what": what, "state": "warn", "detail": "not built: " + ", ".join(m for m, _ in missing),
                 "where": "a Command Prompt in the project folder", "commands": [c for _, c in missing]}

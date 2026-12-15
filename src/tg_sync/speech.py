@@ -41,7 +41,7 @@ class Undecodable(Exception):
 WA_OK, WA_NO_AUDIO = 0, -1
 # Windows process priority classes for whisper-cli (subprocess.*_PRIORITY_CLASS)
 PRIORITIES = {"normal": 0x00000020, "below_normal": 0x00004000, "idle": 0x00000040}
-CLI = {"vulkan": "build/bin/whisper-cli-vulkan.exe", "cpu": "build/bin/whisper-cli.exe"}
+CLI = {"vulkan": "whisper-cli-vulkan.exe", "cpu": "whisper-cli.exe"}  # in config.BIN_DIR
 WAV_BYTES_PER_SECOND = 16000 * 2  # what win_audio writes: 16 kHz mono, 16-bit
 MAX_BATCH_SECONDS = 2 * 3600  # sound per whisper-cli run at most (the WAVs take 115 MB an hour)
 
@@ -83,7 +83,7 @@ class WhisperEngine:
         """Several files in one whisper-cli run (the model loads once): a result, or the error, per file."""
         results: list[Heard | Exception | None] = [None] * len(paths)
         started = time.monotonic()
-        with tempfile.TemporaryDirectory(dir=config.OUTPUT_DIR, prefix=".speech-") as work:
+        with tempfile.TemporaryDirectory(dir=config.temp_dir(), prefix=".speech-") as work:
             wavs: dict[int, Path] = {}
             for i, path in enumerate(paths):
                 wav = Path(work) / f"{i}.wav"
@@ -167,17 +167,17 @@ def engine_from(settings, for_voice: bool = False) -> WhisperEngine | None:
     if "whisper" not in (t.voice_sources if for_voice else t.sources):
         return None
     backend = t.whisper_backend if t.whisper_backend in CLI else "cpu"
-    cli = config.ROOT / (t.whisper_cli or CLI[backend])
+    cli = config.ROOT / t.whisper_cli if t.whisper_cli else config.BIN_DIR / CLI[backend]
     if not t.whisper_cli and backend == "vulkan" and not cli.exists():
         log.warning("Whisper: %s missing (scripts\\build-whisper.cmd vulkan): using the CPU build", cli)
-        backend, cli = "cpu", config.ROOT / CLI["cpu"]
+        backend, cli = "cpu", config.BIN_DIR / CLI["cpu"]
     device, devices = t.whisper_gpu_device, []
     if backend == "vulkan" and cli.exists():
         devices = gpu_devices()
         if device < 0:
             device = discrete_gpu(devices)  # the dedicated card, not the integrated one ggml takes by default
     try:
-        engine = WhisperEngine(cli, config.ROOT / t.whisper_model, t.whisper_threads, t.max_minutes,
+        engine = WhisperEngine(cli, config.model_path(t.whisper_model), t.whisper_threads, t.max_minutes,
                                t.whisper_workers, t.whisper_priority, t.whisper_batch, device, backend)
     except (Unavailable, OSError) as e:
         log.warning("Whisper off: %s", e)
@@ -262,7 +262,7 @@ class SpeechStep:
             seconds += length
         runs.append(run)
         found = []
-        with tempfile.TemporaryDirectory(dir=config.OUTPUT_DIR, prefix=".speech-in-") as inline:
+        with tempfile.TemporaryDirectory(dir=config.temp_dir(), prefix=".speech-in-") as inline:
             paths = {i.key: _path_of(db, i.key, i.payload[0], i.payload[1], Path(inline)) for i in batch}
 
             def hear(items: list) -> list:

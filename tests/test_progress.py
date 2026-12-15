@@ -66,7 +66,7 @@ class ProgressTest(unittest.TestCase):
             try:
                 p = Progress("media", total=4, unit="files", clock=lambda: self.now, logger=self.logger,
                              phase="downloading files", chat_id=7, total_bytes=4000)
-                live = Path(tmp) / "live" / f"{p.live_name}.json"   # one file per step (D061)
+                live = Path(tmp) / "rebuildable" / "live" / f"{p.live_name}.json"   # one file per step (D061)
                 self.assertTrue(p.live_name.startswith(f"{os.getpid()}-"))
                 self.assertTrue(live.exists())                    # at once: the bar shows before the first file
                 self.now += 10

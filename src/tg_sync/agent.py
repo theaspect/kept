@@ -253,7 +253,7 @@ def start(ready_within: float = 15.0):
     then keeps the store in its own process, as before)."""
     import subprocess
     from . import config
-    environment = {**os.environ, "PYTHONPATH": str(config.ROOT / "src")}
+    environment = {**os.environ, "PYTHONPATH": str(config.PACKAGE_PARENT)}
     child = subprocess.Popen([sys.executable, "-m", "tg_sync", "agent", "--parent", str(os.getpid())],
                              cwd=str(config.ROOT), env=environment)  # serve's console: Windows Hello's prompt shows
     began = time.monotonic()

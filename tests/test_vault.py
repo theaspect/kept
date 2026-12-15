@@ -18,8 +18,8 @@ PASS = "correct horse battery staple"
 class VaultTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.saved = config.ROOT
-        config.ROOT = Path(self.tmp.name)
+        self.saved = config.DATA_DIR
+        config.DATA_DIR = Path(self.tmp.name)
         self.patch = mock.patch.dict(vault.SCRYPT, {"n": 2 ** 10})  # fast in tests; the real one is 2^15
         self.patch.start()
         self.v = vault.Vault()
@@ -27,7 +27,7 @@ class VaultTest(unittest.TestCase):
 
     def tearDown(self):
         self.patch.stop()
-        config.ROOT = self.saved
+        config.DATA_DIR = self.saved
         self.tmp.cleanup()
 
     def test_values_are_sealed_and_read_back(self):

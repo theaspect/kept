@@ -523,11 +523,12 @@ MIGRATIONS: list[str] = [
 
 
 def path():
-    return config.OUTPUT_DIR / "archive.sqlite"
+    return config.backup_dir() / "archive.sqlite"
 
 
 def backup_dir():
-    return config.OUTPUT_DIR / "backups"
+    """The archive copied before each migration (the last BACKUPS_KEPT): rebuildable/before-upgrade (D064, D074)."""
+    return config.rebuild_dir() / "before-upgrade"
 
 
 def _schema(db: sqlite3.Connection) -> int:
@@ -541,7 +542,7 @@ def backup(db: sqlite3.Connection, reason: str):
     from . import units
     size = path().stat().st_size + (path().with_name(path().name + "-wal").stat().st_size
                                     if path().with_name(path().name + "-wal").exists() else 0)
-    free = shutil.disk_usage(config.OUTPUT_DIR).free
+    free = shutil.disk_usage(path().parent).free
     if free < size * 1.2 + (100 << 20):
         raise ArchiveError(f"the archive ({units.size(size)}) is not backed up before {reason}: only "
                            f"{units.size(free)} free on its disk; free some space and start again")
@@ -560,7 +561,8 @@ def backup(db: sqlite3.Connection, reason: str):
 
 
 def _file(name: str):
-    return config.OUTPUT_DIR / name
+    """media.sqlite sits with the archive (backup: it cannot be made again); derived.sqlite is rebuildable (D066)."""
+    return (config.rebuild_dir() if name == DERIVED_FILE else config.backup_dir()) / name
 
 
 def _attach(db: sqlite3.Connection, readonly: bool) -> None:
@@ -662,7 +664,8 @@ def rebuild_search(db: sqlite3.Connection) -> int:
 
 def connect() -> sqlite3.Connection:
     """Open (creating if needed) and migrate the archive; backed up first when there is something to migrate."""
-    config.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    config.backup_dir().mkdir(parents=True, exist_ok=True)
+    config.rebuild_dir().mkdir(parents=True, exist_ok=True)
     existed = path().exists()
     db = sqlite3.connect(f"file:{path().as_posix()}", uri=True)
     db.row_factory = sqlite3.Row

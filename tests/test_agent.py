@@ -21,8 +21,8 @@ PASS = "correct horse battery staple"
 class AgentTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.saved = config.ROOT
-        config.ROOT = Path(self.tmp.name)
+        self.saved = config.DATA_DIR
+        config.DATA_DIR = Path(self.tmp.name)
         self.info = Path(self.tmp.name) / "state" / "agent.json"
         self.patches = [mock.patch.dict(vault.SCRYPT, {"n": 2 ** 10}),
                         mock.patch.object(agent, "info_path", return_value=self.info)]
@@ -40,7 +40,7 @@ class AgentTest(unittest.TestCase):
         self.server.server_close()
         for patch in self.patches:
             patch.stop()
-        config.ROOT = self.saved
+        config.DATA_DIR = self.saved
         self.tmp.cleanup()
 
     def test_the_store_is_used_through_the_agent(self):
@@ -104,7 +104,7 @@ class RunTest(unittest.TestCase):
 
 class KeyCellTest(unittest.TestCase):
     def test_lock_wipes_the_key(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(config, "ROOT", Path(tmp)), \
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(config, "DATA_DIR", Path(tmp)), \
                 mock.patch.dict(vault.SCRYPT, {"n": 2 ** 10}):
             store = vault.Vault()
             store.create("passphrase", PASS)

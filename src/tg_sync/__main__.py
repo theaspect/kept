@@ -30,6 +30,9 @@
                      limited by what it uses (GPU, CPU); no Telegram, no fingerprint
     transcribe [--chat <id> ...]
                      hear archived videos without captions with Whisper ([transcripts]; no Telegram needed)
+    move-data [--from <old folder>] [--to <data folder>]
+                     once: move the data from the old layout beside the code (output, tdlib-data, secrets,
+                     settings.toml, logs, third_party/models) into Kept's data folder (default: %LOCALAPPDATA%/Kept)
     verify [--deep] [--repair]
                      check stored files against Telegram's declared sizes and their roles (--deep: re-hash every
                      file); --repair queues the ones that look wrong for a fresh, checked download
@@ -49,7 +52,9 @@
     Detailed log: logs/tg-sync.log (secrets masked); TDLib's own log: logs/tdlib.log
 """
 
+import os
 import sys
+from pathlib import Path
 
 from . import config, keystore, session
 
@@ -76,9 +81,8 @@ def _keys() -> int:
         return 1
     if not keystore.exists():
         return _login([])
-    from . import setup_ui
     current = keystore.unlock()
-    keys = setup_ui.ask_api_keys(current_id=current.api_id)
+    keys = session.ask_api_keys(current_id=current.api_id)
     if keys is None:
         print("cancelled")
         return 1
@@ -363,10 +367,32 @@ def _media(argv: list[str]) -> int:
     return 2
 
 
+def _move_data(argv: list[str]) -> int:
+    """`move-data [--from <old folder>] [--to <data folder>]` (D074, Q80): the old layout into the new one."""
+    from . import datamove
+    source = Path(_option(argv, "--from") or config.ROOT)
+    target = Path(_option(argv, "--to") or config.home())
+    try:
+        datamove.run(source, target)
+    except datamove.MoveError as e:
+        print(f"Not moved: {e}")
+        return 2
+    print(f"Done. Kept's data is now in {target} (README.txt there says what each folder is).")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     from . import log as logfile, settings, tdjson
     test = "--test" in argv
     argv = [a for a in argv if a != "--test"]
+    command = argv[1] if len(argv) > 1 else ""
+    if command == "move-data":  # before anything opens the data or its log
+        return _move_data(argv[2:])
+    if not config.INSTALLED and not os.environ.get("KEPT_DATA") and config.legacy_layout(config.ROOT):
+        print(f"The data is still in the old layout beside the code ({config.ROOT}\\output, tdlib-data). Move it "
+              f"into Kept's data folder once: `python -m tg_sync move-data` (or `kept move-data --from "
+              f"{config.ROOT}` from the app), or set KEPT_DATA to use another data folder.")
+        return 2
     config.use_environment(production=not test)
     log_settings = settings.load().logging
     command = argv[1] if len(argv) > 1 else ""

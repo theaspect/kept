@@ -556,7 +556,7 @@ def _reader_db() -> sqlite3.Connection:
 
 def setup_lines() -> dict[str, str]:
     """How to add the server to Claude Code and to Claude Desktop, for the settings page."""
-    python, src = sys.executable, str(config.ROOT / "src")
+    python, src = sys.executable, str(config.PACKAGE_PARENT)
     desktop = {"mcpServers": {"tg-sync": {"command": python, "args": ["-m", "tg_sync", "mcp"],
                                           "env": {"PYTHONPATH": src}}}}
     return {

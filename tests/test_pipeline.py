@@ -60,6 +60,18 @@ class FakeStep:
 
 
 class RunnerTest(unittest.TestCase):
+    def setUp(self):  # the steps' live progress files go to a temporary data folder, never the real one
+        import tempfile
+        from unittest import mock
+        from tg_sync import config
+        self.tmp = tempfile.TemporaryDirectory()
+        self.data = mock.patch.object(config, "OUTPUT_DIR", Path(self.tmp.name))
+        self.data.start()
+
+    def tearDown(self):
+        self.data.stop()
+        self.tmp.cleanup()
+
     def test_steps_run_at_once_but_the_gpu_takes_one(self):
         seen = Recorder()
         steps = [FakeStep("whisper", "abcd", uses=("gpu",), recorder=seen),

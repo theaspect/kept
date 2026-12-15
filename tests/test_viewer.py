@@ -274,8 +274,8 @@ class ViewerTest(unittest.TestCase):
 
     def test_a_running_sync_shows_its_progress_bar(self):
         import time
-        live = config.OUTPUT_DIR / "live"
-        live.mkdir(exist_ok=True)
+        live = config.rebuild_dir() / "live"
+        live.mkdir(parents=True, exist_ok=True)
         state = {"pid": 1111, "updated": time.time(), "chat_id": 7, "phase": "downloading files", "done": 312,
                  "total": 1568, "unit": "files", "bytes": 1_800_000_000, "total_bytes": 9_000_000_000,
                  "left_seconds": 4800, "current": {"what": "video, 230 MB", "got": 100_000_000, "of": 230_000_000}}

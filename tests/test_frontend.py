@@ -44,9 +44,9 @@ class FrontendTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
-        cls.saved = config.OUTPUT_DIR, config.ROOT
+        cls.saved = config.OUTPUT_DIR, config.DATA_DIR
         config.OUTPUT_DIR = Path(cls.tmp.name) / "output"
-        config.ROOT = Path(cls.tmp.name)
+        config.DATA_DIR = Path(cls.tmp.name)
         archive.connect().close()
         handler = type("H", (viewer.Handler,), {"archive_path": archive.path()})
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -58,7 +58,7 @@ class FrontendTest(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
         vault.VAULT.lock()
-        config.OUTPUT_DIR, config.ROOT = cls.saved
+        config.OUTPUT_DIR, config.DATA_DIR = cls.saved
         cls.tmp.cleanup()
 
     def get(self, path):

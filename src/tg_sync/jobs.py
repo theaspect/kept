@@ -123,7 +123,7 @@ def _now() -> str:
 
 
 def logs_dir() -> Path:
-    return config.ROOT / "logs" / "jobs"
+    return config.logs_dir() / "jobs"
 
 
 # ---------------------------------------------------------------- the run history
@@ -185,7 +185,7 @@ def start(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str = 
     folder = logs_dir()
     folder.mkdir(parents=True, exist_ok=True)
     out = folder / f"{run}.log"
-    environment = {**os.environ, JOB_RUN_ENV: str(run), "PYTHONPATH": str(config.ROOT / "src"),
+    environment = {**os.environ, JOB_RUN_ENV: str(run), "PYTHONPATH": str(config.PACKAGE_PARENT),
                    "PYTHONIOENCODING": "utf-8"}
     flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)  # its own group: Stop reaches it alone
     with open(out, "wb") as sink:

@@ -110,13 +110,35 @@ def unlock_or_setup(interactive: bool) -> keystore.Secrets:
     log.info("no vault yet: asking for API keys")
     if not interactive:
         raise LoginRequired("no API keys yet: run `python -m tg_sync login`")
-    from . import setup_ui  # tkinter only when needed
-    print("Opening the API keys window...")
-    keys = setup_ui.ask_api_keys()
+    keys = ask_api_keys()
     if keys is None:
         raise LoginRequired("cancelled: no API keys entered")
     print("Windows Hello will ask for your fingerprint (twice the very first time: create the key, then use it).")
     return keystore.create(*keys)
+
+
+def ask_api_keys(current_id: int | None = None) -> tuple[int, str] | None:
+    """Telegram's API keys from the user: the small window where tkinter exists (Python from python.org's installer),
+    else in the terminal (the Kept app's embeddable Python has no tkinter, D074); None when cancelled."""
+    try:
+        from . import setup_ui
+    except ImportError:
+        setup_ui = None
+    if setup_ui is not None:
+        print("Opening the API keys window...")
+        return setup_ui.ask_api_keys(current_id=current_id)
+    print("Telegram's API keys, from https://my.telegram.org (API development tools). Empty cancels.")
+    raw_id = input(f"api_id{f' (now {current_id})' if current_id else ''}: ").strip()
+    if not raw_id:
+        return None
+    if not raw_id.isdigit():
+        print("api_id is a number.")
+        return None
+    api_hash = getpass.getpass("api_hash (hidden): ").strip()
+    if len(api_hash) != 32:
+        print("api_hash is 32 characters.")
+        return None
+    return int(raw_id), api_hash
 
 
 def open_session(interactive: bool = False, secrets: keystore.Secrets | None = None) -> TdClient:

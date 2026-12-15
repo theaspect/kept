@@ -13,7 +13,7 @@ from typing import Any
 
 from . import config
 
-SETTINGS_FILE = config.ROOT / "settings.toml"
+SETTINGS_FILE = config.shared_backup_dir() / "settings.toml"  # optional; the page's changes live in the archive
 
 
 @dataclass(frozen=True)
@@ -131,7 +131,7 @@ class TranscriptSettings:
     whisper_cli: str = ""            # an explicit whisper-cli path (from the project folder); "" picks by backend
     whisper_gpu_device: int = -1     # Vulkan device index (vulkaninfo's order); -1: the first discrete GPU
     whisper_batch: int = 16          # files per whisper-cli run: the model loads once per run
-    whisper_model: str = "third_party/models/ggml-large-v3-turbo-q5_0.bin"
+    whisper_model: str = "ggml-large-v3-turbo-q5_0.bin"  # in the models folder (config.model_path)
     whisper_threads: int = 0      # 0: the CPU's cores minus two; split between the workers
     whisper_workers: int = 1      # videos heard at once (helps with many short clips: the model loads per video)
     whisper_priority: str = "below_normal"  # "normal", "below_normal" or "idle": Whisper yields to other work
@@ -190,7 +190,7 @@ def page_changes(db: sqlite3.Connection | None = None) -> dict[str, tuple[Any, s
     it put the lower layers back). Read from the archive; {} without one (or before the migration)."""
     own = db is None
     if own:
-        path = config.OUTPUT_DIR / "archive.sqlite"
+        path = config.backup_dir() / "archive.sqlite"
         if not path.exists():
             return {}
         try:

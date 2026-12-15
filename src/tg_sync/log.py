@@ -11,8 +11,8 @@ from typing import Any
 
 from . import config
 
-LOG_DIR = config.ROOT / "logs"
-LOG_FILE = LOG_DIR / "tg-sync.log"
+LOG_DIR = config.logs_dir()
+LOG_FILE = LOG_DIR / "kept.log"
 TDLIB_LOG_FILE = LOG_DIR / "tdlib.log"
 
 SECRET_FIELDS = {"api_hash", "database_encryption_key", "new_encryption_key", "phone_number", "code", "password",

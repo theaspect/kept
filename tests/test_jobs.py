@@ -20,14 +20,14 @@ class FakeChild:
 class JobsTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.saved_output, self.saved_root = config.OUTPUT_DIR, config.ROOT
+        self.saved_output, self.saved_root = config.OUTPUT_DIR, config.DATA_DIR
         config.OUTPUT_DIR = Path(self.tmp.name)
-        config.ROOT = Path(self.tmp.name)  # logs/jobs/ goes here too
+        config.DATA_DIR = Path(self.tmp.name)  # logs/jobs/ goes here too
         self.db = archive.connect()
 
     def tearDown(self):
         self.db.close()
-        config.OUTPUT_DIR, config.ROOT = self.saved_output, self.saved_root
+        config.OUTPUT_DIR, config.DATA_DIR = self.saved_output, self.saved_root
         self.tmp.cleanup()
 
     def test_parameters_become_the_command_line(self):

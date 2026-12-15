@@ -170,6 +170,16 @@ def _bmp_24(rows: list[list[tuple[int, int, int]]]) -> bytes:
 
 @unittest.skipUnless((vision.config.BIN_DIR / "win_ocr.dll").exists(), "win_ocr.dll not built")
 class PictureForTheModelTest(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.data = mock.patch.object(vision.config, "OUTPUT_DIR", Path(self.tmp.name))  # its work folder
+        self.data.start()
+
+    def tearDown(self):
+        self.data.stop()
+        self.tmp.cleanup()
+
     def test_it_is_a_24_bit_bmp_with_rows_bottom_up(self):
         """llama.cpp misread the 32-bit top-down BMP: every picture became the same empty one."""
         red, blue = (0, 0, 255), (255, 0, 0)

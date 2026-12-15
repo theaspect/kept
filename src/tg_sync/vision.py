@@ -235,7 +235,7 @@ MODELS = {
     "vision-0.8b": ("Qwen3.5-0.8B", "Qwen3.5-0.8B-Q8_0.gguf", "Qwen3.5-0.8B-mmproj-F16.gguf"),
 }
 MAX_SIDE = 1792          # pixels of the longer side: about the 3,072 picture tokens allowed (never shrunk further)
-SERVER = config.ROOT / "build" / "llama" / "bin" / "llama-server.exe"
+SERVER = config.LLAMA_DIR / "llama-server.exe"
 CYRILLIC = re.compile(r"[\u0400-\u04ff]")
 
 
@@ -252,7 +252,7 @@ def to_bmp(data: bytes, max_side: int = MAX_SIDE) -> bytes:
         raise Unavailable("win_ocr.dll is older than the picture converter: scripts\\build-win-ocr.cmd")
     dll.wo_to_bmp.argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_wchar_p]
     dll.wo_to_bmp.restype = ctypes.c_int32
-    with tempfile.TemporaryDirectory(dir=config.OUTPUT_DIR, prefix=".vision-") as work:
+    with tempfile.TemporaryDirectory(dir=config.temp_dir(), prefix=".vision-") as work:
         out = Path(work) / "picture.bmp"
         code = dll.wo_to_bmp(data, len(data), max_side, str(out))
         if code != 0 or not out.exists():
@@ -272,7 +272,7 @@ class VisionEngine:
             raise Unavailable(f"unknown vision model {key!r}")
         self.name = key
         self.title, weights, projector = MODELS[key]
-        models = config.ROOT / "third_party" / "models"
+        models = config.models_dir()
         self.weights, self.projector = models / weights, models / projector
         for needed in (SERVER, self.weights, self.projector):
             if not needed.exists():

@@ -287,7 +287,7 @@ class OcrStep:
         from .pipeline import Done
         from .speech import _path_of
         found = []
-        with tempfile.TemporaryDirectory(dir=config.OUTPUT_DIR, prefix=".ocr-") as work:
+        with tempfile.TemporaryDirectory(dir=config.temp_dir(), prefix=".ocr-") as work:
             for item in batch:
                 started = time.monotonic()
                 try:
