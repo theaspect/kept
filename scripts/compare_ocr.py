@@ -110,11 +110,8 @@ def read_with(model: tuple[str, str, str], pictures: list[Path | None]) -> list[
                 answer = json.loads(opener.open(request, timeout=600).read())
                 raw = answer["choices"][0]["message"]["content"] or ""
                 text, description, cut = vision.clean_reading(raw)
-                text = (text or "(no text)") + (f"
-
-Description: {description}" if description else "") +                     ("
-
-[loop cut]" if cut else "")
+                text = (text or "(no text)") + (f"\n\nDescription: {description}" if description else "") + \
+                    ("\n\n[loop cut]" if cut else "")
             except (OSError, KeyError, ValueError) as e:
                 text = f"(failed: {e})"
             took = time.monotonic() - started
