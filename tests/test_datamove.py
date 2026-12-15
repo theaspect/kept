@@ -74,6 +74,19 @@ class MoveDataTest(unittest.TestCase):
             datamove.run(self.old, self.data, say=lambda *_: None)
         self.assertTrue((self.old / "output" / "archive.sqlite").exists())        # nothing moved
 
+    def test_the_empty_archive_of_a_first_start_is_set_aside_not_in_the_way(self):
+        import sqlite3
+        (self.data / "backup").mkdir(parents=True)
+        db = sqlite3.connect(self.data / "backup" / "archive.sqlite")  # Kept started once before the move
+        db.execute("CREATE TABLE messages (id INTEGER)")
+        db.commit()
+        db.close()
+        datamove.run(self.old, self.data, say=lambda *_: None)
+        self.assertEqual((self.data / "backup" / "archive.sqlite").read_text(encoding="utf-8"), "archive")
+        aside = [p for p in self.data.parent.iterdir() if p.name.startswith("data.first-start-")]
+        self.assertEqual(len(aside), 1)                                           # kept, not deleted
+        self.assertTrue((aside[0] / "backup" / "archive.sqlite").exists())
+
     def test_a_failure_half_way_moves_everything_back(self):
         real, calls = datamove._move, []
 

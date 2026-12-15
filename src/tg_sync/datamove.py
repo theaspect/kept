@@ -10,6 +10,7 @@ or when the target already holds an archive.
 import logging
 import os
 import shutil
+from datetime import datetime
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -98,6 +99,19 @@ def _move(source: Path, target: Path) -> None:
     shutil.rmtree(source) if source.is_dir() else source.unlink()
 
 
+def _messages(archive: Path) -> int:
+    """How many messages an archive holds (0 for one Kept just made, or one that cannot be read as an archive)."""
+    import sqlite3
+    try:
+        db = sqlite3.connect(f"file:{archive.as_posix()}?mode=ro", uri=True)
+        try:
+            return db.execute("SELECT count(*) FROM messages").fetchone()[0]
+        finally:
+            db.close()
+    except sqlite3.Error:
+        return 1  # unreadable: treated as holding something, never set aside
+
+
 def _serve_running() -> bool:
     from . import agent
     return agent.client("move-data") is not None
@@ -109,10 +123,14 @@ def run(old: Path, data: Path, say=print) -> list[Move]:
     old, data = old.resolve(), data.resolve()
     if not config.legacy_layout(old):
         raise MoveError(f"{old} holds no data in the old layout (output\\archive.sqlite or tdlib-data\\td.binlog)")
-    if (data / "backup" / "archive.sqlite").exists():
-        raise MoveError(f"{data} already holds an archive: nothing was moved")
     if _serve_running():
         raise MoveError("serve is running (its key agent answers): stop it, and any sync, first")
+    if (data / "backup" / "archive.sqlite").exists():
+        if _messages(data / "backup" / "archive.sqlite") or (data / "backup" / "telegram").exists():
+            raise MoveError(f"{data} already holds an archive with messages, or a login: nothing was moved")
+        aside = data.with_name(f"{data.name}.first-start-{datetime.now():%Y%m%d-%H%M%S}")
+        os.rename(data, aside)  # Kept started once before the move: its empty folder kept aside, not deleted
+        say(f"{data} held only the empty archive of a first start: set aside as {aside.name}")
     moves = plan(old, data)
     total = sum(_size(m.source) for m in moves)
     say(f"Moving {len(moves)} items ({units.size(total)}) from {old} to {data}")
