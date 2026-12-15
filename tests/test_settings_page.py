@@ -82,19 +82,21 @@ class SettingsPageTest(unittest.TestCase):
         self.assertEqual(settings_page.mirror_test("https://example.com/42"),
                          [{"rule": "Example", "mirror": "https://mirror.example/42"}])
 
-    def test_the_page_draws_every_setting(self):
-        with mock.patch.object(settings_page, "_control", wraps=settings_page._control) as control, \
-                mock.patch("kept.speech.gpu_devices", return_value=[{"name": "Made-up GPU", "type": "dedicated"}]):
-            body = settings_page.page_html(self.db)
-        self.assertEqual(control.call_count, len(settings_page.SETTINGS))
-        from kept.render import esc
-        for spec in settings_page.SETTINGS.values():
-            self.assertIn(esc(spec["label"]), body)
-        self.assertIn("default: 1 run<", body)                                          # not "1 runs"
-        self.assertNotIn("e+0", body)                                                   # no 1.04858e+06 limits
-        self.assertIn("settings.toml (none: optional)", body)
-        self.assertIn("Made-up GPU · dedicated", body)
-        self.assertIn('<details class="card advanced" id="throttle">', body)            # folded by default
+    def test_the_catalog_describes_every_setting(self):
+        """GET /api/settings: what <kept-settings> draws (every setting, its default in words, its state)."""
+        with mock.patch("kept.speech.gpu_devices", return_value=[{"name": "Made-up GPU", "type": "dedicated"}]),                 mock.patch.object(settings, "PROGRAM_FILE", Path(self.tmp.name) / "no-program-settings.toml"):
+            found = settings_page.catalog_json(self.db)
+        described = {s["name"]: s for section in found["sections"] for s in section["settings"]}
+        self.assertEqual(sorted(described), sorted(settings_page.SETTINGS))             # each once
+        self.assertEqual([s["key"] for s in found["sections"]], list(settings_page.SECTIONS))
+        self.assertEqual(described["transcripts.whisper_workers"]["default_text"], "1 run")  # not "1 runs"
+        self.assertEqual(described["throttle.download_bytes_per_second"]["scale"], 1 << 20)
+        self.assertIn([0, "Made-up GPU · dedicated"], described["transcripts.whisper_gpu_device"]["choices"])
+        self.assertEqual(described["transcripts.sources"]["options"][0][0], "x")
+        self.assertEqual(described["links.x_threads"]["state"]["source"], "default")
+        self.assertTrue(next(s for s in found["sections"] if s["key"] == "throttle")["advanced"])  # folded
+        self.assertEqual([(f["key"], f["exists"]) for f in found["files"]], [("program", False), ("data", False)])
+        self.assertIn("<kept-settings>", settings_page.page_html())
 
     def test_the_program_file_then_the_data_file_then_the_page(self):
         program = Path(self.tmp.name) / "program-settings.toml"
@@ -122,9 +124,12 @@ class SettingsPageTest(unittest.TestCase):
 
     def test_the_vision_questions_are_shown_and_edited_here(self):
         from kept import ocr, vision
-        body = settings_page.page_html(self.db)
-        self.assertIn('<textarea class="wide prompt" data-name="ocr.vision_text_prompt"', body)
-        self.assertIn("join lines that only wrap", body)                                # the wording, in full
+        with mock.patch("kept.speech.gpu_devices", return_value=[]):
+            found = settings_page.catalog_json(self.db)
+        prompt = next(s for section in found["sections"] for s in section["settings"]
+                      if s["name"] == "ocr.vision_text_prompt")
+        self.assertEqual(prompt["kind"], "prompt")                                      # a text box
+        self.assertIn("join lines that only wrap", prompt["state"]["value"])           # the wording, in full
         with self.assertRaises(settings_page.Invalid):
             settings_page.change(self.db, "ocr.vision_text_prompt", "   ")              # never an empty question
         settings_page.change(self.db, "ocr.vision_text_prompt", "Read every made-up word into \"text\".")

@@ -13,7 +13,6 @@ from datetime import datetime, timezone
 from typing import Any
 
 from . import config, links, settings as settings_file, units
-from .render import esc
 
 # ---- the declarations ----
 
@@ -523,75 +522,54 @@ def mirror_test(url: str) -> list[dict[str, str]]:
     return [{"rule": rule.name, "mirror": mirror} for rule, mirror in links.mirrors_of(links.clean_url(url), rules)]
 
 
-# ---- the page ----
+# ---- the page: <kept-settings> (60-FRONTEND step 3) draws it from catalog_json ----
 
-def _control(name: str, spec: dict[str, Any], st: dict[str, Any], devices: list[dict[str, Any]]) -> str:
-    kind, value, attr = spec["kind"], st["value"], f'data-name="{esc(name)}"'
-    if kind == "bool":
-        return (f'<label class="switch"><input type="checkbox" {attr} {"checked" if value else ""}>'
-                f'<span class="knob"></span></label>')
-    if kind == "choice":
-        options = spec["choices"]
-        if len(options) <= 3:
-            return ('<div class="segmented" role="radiogroup" ' + attr + '>' + "".join(
-                f'<button type="button" role="radio" data-value="{esc(k)}" aria-checked="{str(k == value).lower()}"'
-                f'{" class=on" if k == value else ""}>{esc(label)}</button>' for k, label in options.items()) + '</div>')
-        return (f'<select {attr}>' + "".join(f'<option value="{esc(k)}"{" selected" if k == value else ""}>'
-                                             f'{esc(label)}</option>' for k, label in options.items()) + '</select>')
-    if kind == "gpu":
-        items = [(-1, "Automatic: the first dedicated card")] + [
-            (i, f'{d["name"]} · {d["type"]}') for i, d in enumerate(devices)]
-        if value not in [i for i, _ in items]:
-            items.append((value, f"device {value} (not found now)"))
-        return (f'<select {attr} data-type="int">' + "".join(
-            f'<option value="{i}"{" selected" if i == value else ""}>{esc(label)}</option>' for i, label in items)
-            + '</select>')
-    if kind in ("int", "float", "bytes"):
-        scale = spec.get("scale", 1)
-        shown = value / scale if scale != 1 else value
-        step = spec.get("step", "any" if kind == "bytes" else 1)
-        return (f'<span class="number"><input type="number" {attr} data-scale="{scale}" data-type="{kind}" '
-                f'value="{shown:.12g}" min="{spec.get("min", 0) / scale:.12g}" '
-                f'max="{spec.get("max", 1e12) / scale:.12g}" step="{step}">'
-                f'<span class="unit">{esc(spec.get("unit", ""))}</span></span>')
-    if kind == "text":
-        return f'<input type="text" class="wide" {attr} value="{esc(value)}" spellcheck="false">'
-    if kind == "prompt":
-        return f'<textarea class="wide prompt" {attr} rows="{spec.get("rows", 3)}" spellcheck="false">{esc(value)}</textarea>'
-    if kind == "list":
-        return (f'<input type="text" class="wide" {attr} data-type="list" value="{esc(", ".join(value))}" '
-                f'placeholder="{esc(spec.get("placeholder", ""))}" spellcheck="false">')
-    if kind == "order":  # modules in priority order: drag to reorder, switch off, Test (D068)
-        chosen = list(value) + [k for k in spec["options"] if k not in value]
-        return (f'<ol class="order" {attr}>' + "".join(
-            f'<li draggable="true" data-value="{esc(k)}"><span class="grip">⠿</span>'
-            f'<label class="switch small"><input type="checkbox" {"checked" if k in value else ""}>'
-            f'<span class="knob"></span></label><span class="order-text"><b>{esc(spec["options"][k][0])}</b>'
-            f'<span>{esc(spec["options"][k][1])}</span><span class="module-state" data-key="{esc(k)}"></span></span>'
-            f'<button type="button" class="module-test" data-point="{esc(name)}" data-key="{esc(k)}" title="check that '
-            f'it can run here (a module that asks a site asks it now)">Test</button></li>' for k in chosen) + '</ol>')
-    if kind == "translations":
-        rows = "".join(f'<div class="row-item"><input class="lang" value="{esc(t["language"])}" maxlength="2" '
-                       f'placeholder="ru"><input class="label" value="{esc(t["label"])}" placeholder="🇷🇺 Russian">'
-                       f'<button type="button" class="remove" title="remove">✕</button></div>' for t in value)
-        return (f'<div class="list-editor" {attr} data-kind="translations"><div class="rows">{rows}</div>'
-                f'<div class="list-actions"><button type="button" class="add">+ Add a language</button>'
-                f'<button type="button" class="save primary">Save</button></div></div>')
-    if kind == "mirrors":
-        rows = "".join(
-            f'<div class="rule"><div class="rule-top"><input class="rule-name" value="{esc(r["name"])}" '
-            f'placeholder="Name"><label class="check"><input type="checkbox" class="refresh"'
-            f'{" checked" if r.get("refresh_original") else ""}> also refresh the original</label>'
-            f'<button type="button" class="remove" title="remove">✕</button></div>'
-            f'<input class="rule-match mono" value="{esc(r["match"])}" placeholder="pattern with named groups" '
-            f'spellcheck="false"><input class="rule-mirror mono" value="{esc(r["mirror"])}" '
-            f'placeholder="https://mirror.example/{{user}}/status/{{id}}" spellcheck="false"></div>' for r in value)
-        return (f'<div class="list-editor" {attr} data-kind="mirrors"><div class="rows">{rows}</div>'
-                f'<div class="list-actions"><button type="button" class="add">+ Add a mirror</button>'
-                f'<button type="button" class="save primary">Save</button></div>'
-                f'<div class="tester"><input class="test-url" placeholder="Try a link: https://x.com/someone/status/1111" '
-                f'spellcheck="false"><div class="test-result muted"></div></div></div>')
-    return esc(value)
+def _choices(name: str, spec: dict[str, Any], value: Any, devices: list[dict[str, Any]]) -> list[list[Any]]:
+    """A choice's or a GPU's options as [value, label] pairs; a GPU no longer found stays listed."""
+    if spec["kind"] == "choice":
+        return [[k, label] for k, label in spec["choices"].items()]
+    items = [[-1, "Automatic: the first dedicated card"]] + [[i, f'{d["name"]} · {d["type"]}']
+                                                              for i, d in enumerate(devices)]
+    if value not in [i for i, _ in items]:
+        items.append([value, f"device {value} (not found now)"])
+    return items
+
+
+def _described(db: sqlite3.Connection, name: str, spec: dict[str, Any], devices: list[dict[str, Any]]) -> dict[str, Any]:
+    """One setting as the page draws it: its declaration, the text of its default, and its state now."""
+    st = state(db, name)
+    found = {"name": name, "label": spec["label"], "help": spec.get("help", ""), "kind": spec["kind"],
+             "applies": spec["applies"], "advanced": bool(spec.get("advanced")),
+             "default_text": _default_text(spec, st["default"]), "state": st}
+    for key in ("placeholder", "rows", "unit", "scale", "min", "max", "step"):
+        if key in spec:
+            found[key] = spec[key]
+    if spec["kind"] in ("choice", "gpu"):
+        found["choices"] = _choices(name, spec, st["value"], devices)
+    if spec["kind"] == "order":
+        found["options"] = [[k, title, about] for k, (title, about) in spec["options"].items()]
+    return found
+
+
+def catalog_json(db: sqlite3.Connection) -> dict[str, Any]:
+    """GET /api/settings: the sections and their settings (declaration, default, state), the files under the page's
+    changes (Q83), and the words for when a change applies."""
+    from . import speech
+    devices = speech.gpu_devices()
+    sections = []
+    for key, (icon, title, about, advanced) in SECTIONS.items():
+        sections.append({"key": key, "icon": icon, "title": title, "about": about, "advanced": advanced,
+                         "settings": [_described(db, name, spec, devices) for name, spec in SETTINGS.items()
+                                      if name.startswith(key + ".")]})
+    files = [{"label": FILE_NAMES[label], "key": label, "path": str(file), "exists": file.exists()}
+             for label, file in (("program", settings_file.PROGRAM_FILE), ("data", settings_file.SETTINGS_FILE))]
+    return {"sections": sections, "files": files, "applies": APPLIES}
+
+
+def page_html() -> str:
+    """The body of /settings: the component; it reads /api/settings and the PC's health."""
+    return ('<style>body:has(kept-settings) main { max-width:1140px; padding-right:16px; }</style>'
+            '<kept-settings></kept-settings><script type="module" src="/static/components/settings.js"></script>')
 
 
 def _with_unit(number: float, unit: str) -> str:
@@ -600,17 +578,6 @@ def _with_unit(number: float, unit: str) -> str:
                 "messages": "message"}
     word = singular.get(unit, unit) if number == 1 else unit
     return f"{number:.12g} {word}".strip()
-
-
-def _source_badge(st: dict[str, Any]) -> str:
-    if st["source"] == "page":
-        return (f'<span class="source page" title="changed in this page on {esc(st["set_at"][:16].replace("T", " "))}'
-                f' UTC">changed</span><button type="button" class="reset" title="drop this change: back to '
-                f'{FILE_NAMES.get(st.get("file"), "settings.toml") if st["in_file"] else "the default"}">Reset</button>')
-    if st["source"] == "file":
-        where = FILE_NAMES.get(st.get("file"), "settings.toml")
-        return f'<span class="source file" title="set in {esc(where)}">from {esc(where)}</span>'
-    return ""
 
 
 def _default_text(spec: dict[str, Any], default: Any) -> str:
@@ -632,356 +599,3 @@ def _default_text(spec: dict[str, Any], default: Any) -> str:
     if kind == "prompt":
         return "the built-in question"
     return str(default) or "empty"
-
-
-def page_html(db: sqlite3.Connection) -> str:
-    """The body of /settings."""
-    from . import speech
-    devices = speech.gpu_devices()
-    changed = settings_file.page_changes(db)
-    cards, nav = [], []
-    for section, (icon, title, about, advanced) in SECTIONS.items():
-        rows, folded = [], []
-        for name, spec in SETTINGS.items():
-            if not name.startswith(section + "."):
-                continue
-            st = state(db, name)
-            row = (f'<div class="setting{" changed" if st["source"] == "page" else ""}" id="s-{esc(name)}">'
-                   f'<div class="about"><div class="label">{esc(spec["label"])}{_source_badge(st)}</div>'
-                   f'<div class="help">{esc(spec.get("help", ""))}</div>'
-                   f'<div class="meta"><span>default: {esc(_default_text(spec, st["default"]))}</span>'
-                   f'<span class="applies {spec["applies"]}">{APPLIES[spec["applies"]]}</span></div></div>'
-                   f'<div class="control">{_control(name, spec, st, devices)}<div class="error" hidden></div></div></div>')
-            (folded if spec.get("advanced") else rows).append(row)
-        if folded:
-            rows.append(f'<details class="more"><summary>More: {len(folded)} rarely changed</summary>'
-                        f'{"".join(folded)}</details>')
-        count = sum(1 for n in changed if n.startswith(section + "."))
-        badge = f'<span class="count" title="changed in this page">{count}</span>' if count else ""
-        header = (f'<div class="card-head"><span class="icon">{icon}</span><div><h2>{esc(title)}{badge}</h2>'
-                  f'<p>{esc(about)}</p></div></div>')
-        if advanced:  # folded until opened (opened when it holds a change)
-            cards.append(f'<details class="card advanced" id="{section}"{" open" if count else ""}><summary>{header}'
-                         f'<span class="open-hint">Advanced · show</span></summary>{"".join(rows)}</details>')
-        else:
-            cards.append(f'<section class="card" id="{section}">{header}{"".join(rows)}</section>')
-        nav.append(f'<a href="#{section}"><span>{icon}</span>{esc(title)}{badge}</a>')
-    files = "".join(
-        f'<span class="layer{" off" if not file.exists() else ""}" title="{esc(file)}">{esc(FILE_NAMES[label])}'
-        f'{"" if file.exists() else " (none: optional)"}</span><span class="arrow">›</span>'
-        for label, file in (("program", settings_file.PROGRAM_FILE), ("data", settings_file.SETTINGS_FILE)))
-    layers = (f'<div class="layers"><span class="layer">Built-in defaults</span><span class="arrow">›</span>{files}'
-              f'<span class="layer top">this page · {len(changed)} change{"s" if len(changed) != 1 else ""}</span></div>')
-    return (f'<div class="settings-page"><nav class="settings-nav"><a href="#data"><span>🗂</span>Data and models</a>{"".join(nav)}</nav><div class="settings-main">'
-            f'<div class="settings-head"><h1>Settings</h1><p class="muted">Changes save as you make them and are kept '
-            f'in the archive; the settings files are never written. Each value says when it takes effect.</p>{layers}</div>'
-            f'<section class="card health" id="health"><div class="card-head"><span class="icon">🩺</span><div><h2>This PC</h2>'
-            f'<p>What the settings depend on.</p></div></div><div class="health-list" id="health-list">'
-            f'<div class="muted">checking…</div></div></section>'
-            f'<kept-data-folder id="data"></kept-data-folder>'
-            f'<script type="module" src="/static/components/data-folder.js"></script>'
-            f'{"".join(cards)}</div></div><div id="toast" class="toast" hidden></div>')
-
-
-CSS = """
-/* The viewer's main column is 760px with room for a chat's timeline rail; this page has no rail and needs more. */
-body:has(.settings-page) main { max-width:1140px; padding-right:16px; }
-.settings-page { display:grid; grid-template-columns:200px minmax(0, 1fr); gap:28px; max-width:1100px; margin:0 auto;
-                 padding:8px 0 80px; }
-.settings-main { container-type:inline-size; min-width:0; }  /* rows adapt to the cards' own width, not the window's */
-@container (max-width: 640px) {
-  .setting { grid-template-columns:1fr; gap:10px; } .control { align-items:stretch; }
-  .control .error { text-align:left; } }
-.settings-nav { position:sticky; top:calc(var(--header-height, 56px) + 16px); align-self:start; display:flex;
-                flex-direction:column; gap:2px; }
-.settings-nav a { display:flex; align-items:center; gap:10px; padding:7px 10px; border-radius:8px; color:var(--text);
-                  text-decoration:none; font-size:14px; }
-.settings-nav a:hover { background:var(--card); } .settings-nav a span:first-child { width:20px; text-align:center; }
-.settings-head h1 { margin:4px 0 4px; font-size:28px; letter-spacing:-.01em; }
-.layers { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:12px 0 18px; font-size:13px; }
-.layer { padding:4px 10px; border-radius:999px; background:var(--card); border:1px solid var(--line); }
-.layer.off { color:var(--muted); border-style:dashed; } .layer.top { border-color:var(--accent); color:var(--accent);
-  font-weight:600; } .layers .arrow { color:var(--muted); }
-.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:6px 22px 10px;
-        margin-bottom:18px; box-shadow:0 1px 2px rgba(0,0,0,.04), 0 6px 18px rgba(0,0,0,.04);
-        scroll-margin-top:calc(var(--header-height, 56px) + 16px); }
-.card-head { display:flex; gap:14px; align-items:flex-start; padding:14px 0 10px; }
-.card-head .icon { font-size:24px; line-height:1; width:42px; height:42px; display:grid; place-items:center;
-                     border-radius:12px; background:color-mix(in srgb, var(--accent) 12%, var(--card)); flex:none; }
-.card h2 { margin:2px 0 2px; font-size:18px; display:flex; align-items:center; gap:8px; }
-.card-head p { margin:0; color:var(--muted); font-size:13.5px; }
-.count { font-size:11px; font-weight:700; background:var(--accent); color:var(--on-accent); border-radius:999px;
-         padding:1px 7px; }
-.card.advanced > summary { list-style:none; cursor:pointer; display:flex; align-items:center; justify-content:space-between; }
-.card.advanced > summary::-webkit-details-marker { display:none; }
-.open-hint { font-size:12px; color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:3px 10px;
-             white-space:nowrap; } .card.advanced[open] .open-hint { display:none; }
-.setting { display:grid; grid-template-columns:minmax(0, 1fr) minmax(220px, 360px); gap:24px; padding:16px 0;
-           border-top:1px solid var(--line); align-items:start; }
-.setting.changed { box-shadow:inset 3px 0 0 var(--accent); padding-left:12px; margin-left:-12px; }
-.setting .label { font-weight:600; font-size:14.5px; display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
-.setting .help { color:var(--muted); font-size:13px; margin-top:3px; line-height:1.45; }
-.setting .meta { display:flex; flex-wrap:wrap; gap:10px; margin-top:6px; font-size:12px; color:var(--muted); }
-.applies { border-radius:6px; padding:0 6px; background:var(--bg); } .applies.restart { color:var(--warn); }
-.source { font-size:11px; font-weight:600; border-radius:999px; padding:1px 8px; }
-.source.page { background:color-mix(in srgb, var(--accent) 14%, var(--card)); color:var(--accent); }
-.source.file { background:var(--bg); color:var(--muted); }
-.reset { font:inherit; font-size:12px; border:0; background:none; color:var(--muted); text-decoration:underline;
-         cursor:pointer; padding:0; } .reset:hover { color:var(--danger); }
-.control { display:flex; flex-direction:column; align-items:flex-end; gap:6px; min-width:0; }
-.control .error { color:var(--danger); font-size:12.5px; text-align:right; }
-.control input[type=text], .control input[type=number], .control select, .list-editor input {
-  font:inherit; font-size:14px; color:var(--text); background:var(--bg); border:1px solid var(--line);
-  border-radius:9px; padding:7px 10px; outline:none; transition:border-color .12s, box-shadow .12s; }
-.control input:focus, .control select:focus, .list-editor input:focus {
-  border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
-.control input.wide { width:100%; }
-.control textarea.prompt { width:100%; box-sizing:border-box; resize:vertical; font:13px/1.45 inherit; padding:6px 8px;
-  border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--text); } .mono { font-family:Consolas, ui-monospace, monospace !important; font-size:12.5px !important; }
-.number { display:inline-flex; align-items:center; gap:8px; } .number input { width:110px; text-align:right; }
-.unit { color:var(--muted); font-size:13px; min-width:56px; }
-.switch { position:relative; display:inline-block; width:44px; height:26px; flex:none; }
-.switch input { opacity:0; width:0; height:0; position:absolute; }
-.switch .knob { position:absolute; inset:0; border-radius:999px; background:var(--line); cursor:pointer;
-                transition:background .15s; }
-.switch .knob::after { content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%;
-                       background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.25); transition:transform .15s; }
-.switch input:checked + .knob { background:var(--accent); }
-.switch input:checked + .knob::after { transform:translateX(18px); }
-.switch input:focus-visible + .knob { box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
-.switch.small { width:36px; height:22px; } .switch.small .knob::after { width:16px; height:16px; }
-.switch.small input:checked + .knob::after { transform:translateX(14px); }
-.segmented { display:inline-flex; background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:3px; gap:2px; }
-.segmented button { font:inherit; font-size:13px; border:0; background:none; color:var(--muted); padding:5px 12px;
-                    border-radius:7px; cursor:pointer; white-space:nowrap; }
-.segmented button.on { background:var(--card); color:var(--text); font-weight:600; box-shadow:0 1px 3px rgba(0,0,0,.12); }
-.order { list-style:none; margin:0; padding:0; width:100%; display:flex; flex-direction:column; gap:6px; }
-.order li { display:flex; align-items:center; gap:10px; padding:8px 10px; border:1px solid var(--line);
-            border-radius:10px; background:var(--bg); font-size:13px; cursor:grab; }
-.order li.dragging { opacity:.5; } .order li.over { border-color:var(--accent); }
-.order .grip { color:var(--muted); } .order-text { color:var(--muted); display:flex; flex-direction:column; }
-.order .module-test { margin-left:auto; flex:none; font:inherit; font-size:12px; border:1px solid var(--line);
-  background:var(--card); color:var(--text); border-radius:8px; padding:3px 10px; cursor:pointer; }
-.order .module-test:hover { border-color:var(--accent); }
-.module-state { font-size:12px; } .module-state.ok { color:var(--ok); } .module-state.warn { color:var(--warn); }
-.module-state code { display:block; white-space:pre-wrap; margin-top:2px; color:var(--text); }
-.module-samples { display:grid; grid-template-columns:repeat(auto-fill, minmax(180px, 1fr)); gap:8px; margin-top:6px; }
-.module-sample { border:1px solid var(--line); border-radius:8px; padding:6px; background:var(--bg); color:var(--text); }
-.module-sample img { width:100%; max-height:160px; object-fit:contain; display:block; margin-bottom:4px; }
-.module-sample pre { white-space:pre-wrap; font:12px/1.35 inherit; margin:0 0 4px; max-height:10em; overflow:auto; }
-.order-text b { color:var(--text); font-size:13.5px; }
-.list-editor { width:100%; display:flex; flex-direction:column; gap:8px; }
-.list-editor .rows { display:flex; flex-direction:column; gap:8px; }
-.row-item { display:flex; gap:8px; } .row-item .lang { width:56px; text-align:center; } .row-item .label { flex:1; min-width:0; }
-.rule { display:flex; flex-direction:column; gap:6px; padding:10px; border:1px solid var(--line); border-radius:12px; min-width:0; }
-/* an input keeps its built-in width (about 20 letters) unless min-width:0: it pushed the checkbox and ✕ out */
-.rule-top { display:flex; gap:8px; align-items:center; min-width:0; } .rule-top .rule-name { flex:1; min-width:0; font-weight:600; }
-.rule-top .check, .rule-top .remove, .row-item .remove { flex:none; }
-.rule .rule-match, .rule .rule-mirror { width:100%; box-sizing:border-box; min-width:0; }
-.check { font-size:12.5px; color:var(--muted); display:flex; gap:5px; align-items:center; white-space:nowrap; }
-.remove { border:0; background:none; color:var(--muted); cursor:pointer; font-size:14px; padding:4px 6px; border-radius:6px; }
-.remove:hover { color:var(--danger); background:var(--bg); }
-.list-actions { display:flex; justify-content:space-between; gap:8px; }
-.list-actions button, .settings-page button.primary { font:inherit; font-size:13px; border:1px solid var(--line);
-  background:var(--card); color:var(--text); padding:6px 12px; border-radius:9px; cursor:pointer; }
-.list-actions button.primary { background:var(--accent); color:var(--on-accent); border-color:var(--accent); font-weight:600; }
-.tester { margin-top:4px; } .tester input { width:100%; } .test-result { font-size:12.5px; margin-top:6px; word-break:break-all; }
-.health-list { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px; padding:4px 0 12px; align-items:start; }
-.health-item { display:flex; gap:10px; padding:10px 12px; border-radius:12px; background:var(--bg); align-items:flex-start; }
-.health-item .dot { width:10px; height:10px; border-radius:50%; margin-top:5px; flex:none; }
-.health-item.ok .dot { background:var(--ok); } .health-item.warn .dot { background:#e0a400; } .health-item.off .dot { background:var(--line); }
-.health-text { flex:1; min-width:0; } .health-item .what { display:block; font-size:13.5px; }
-.health-item .detail { display:block; font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
-.health-item .fix { margin-top:8px; font-size:12.5px; color:var(--muted); }
-.health-item .fix pre { margin:4px 0 0; padding:8px 10px; border-radius:8px; background:var(--card); border:1px solid var(--line);
-  color:var(--text); font-size:12px; white-space:pre-wrap; overflow-wrap:anywhere; user-select:all; }
-.health-item .fix button { margin-top:6px; font:inherit; font-size:12px; padding:3px 10px; border-radius:8px;
-  border:1px solid var(--line); background:var(--card); color:var(--text); cursor:pointer; }
-.health-item:has(.fix) { grid-column:1 / -1; }
-.more { border-top:1px solid var(--line); } .more > summary { cursor:pointer; padding:12px 0; color:var(--muted); font-size:13px; }
-.toast { position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%);
-         background:var(--text); color:var(--bg); padding:9px 16px; border-radius:10px; font-size:13.5px;
-         box-shadow:0 8px 24px rgba(0,0,0,.2); z-index:20; }
-.toast.error { background:var(--danger); color:#fff; }
-@media (max-width: 900px) { .settings-page { grid-template-columns:1fr; } .settings-nav { display:none; } }
-"""
-
-SCRIPT = r"""
-(() => {
-  const page = document.querySelector('.settings-page');
-  if (!page) return;
-  const token = document.querySelector('meta[name="kept-token"]').content;
-  const toast = document.getElementById('toast');
-  let toastTimer = 0;
-  const say = (text, error) => {
-    toast.textContent = text; toast.className = 'toast' + (error ? ' error' : ''); toast.hidden = false;
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => { toast.hidden = true; }, error ? 5000 : 2200);
-  };
-  const applies = {sync: 'applies to the next sync', now: 'applies now', restart: 'applies after a restart'};
-  const send = async (name, body) => {
-    const row = document.getElementById('s-' + name);
-    const error = row && row.querySelector('.error');
-    const response = await fetch('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json',
-      'X-Token': token}, body: JSON.stringify({name, ...body})});
-    const answer = await response.json();
-    if (!response.ok) {
-      if (error) { error.textContent = answer.error; error.hidden = false; }
-      say(answer.error, true);
-      return null;
-    }
-    if (error) error.hidden = true;
-    say((body.reset ? 'Reset · ' : 'Saved · ') + applies[answer.applies]);
-    return answer;
-  };
-  const reload = () => setTimeout(() => location.reload(), 600);  // badges, defaults, counts: drawn by the server
-  const valueOf = el => {
-    const type = el.dataset.type;
-    if (el.type === 'checkbox') return el.checked;
-    if (type === 'list') return el.value.split(',').map(s => s.trim()).filter(Boolean);
-    if (type === 'int' && el.tagName === 'SELECT') return parseInt(el.value, 10);
-    if (type === 'int' || type === 'bytes' || type === 'float') {
-      const n = parseFloat(el.value) * parseFloat(el.dataset.scale || '1');
-      return type === 'float' ? n : Math.round(n);
-    }
-    return el.value;
-  };
-  page.addEventListener('change', async e => {
-    const el = e.target;
-    if (el.closest('.order') || el.closest('.list-editor')) {
-      if (el.closest('.order')) saveOrder(el.closest('.order'));
-      return;
-    }
-    if (!el.dataset.name) return;
-    if (await send(el.dataset.name, {value: valueOf(el)})) reload();
-  });
-  page.addEventListener('click', async e => {
-    const seg = e.target.closest('.segmented button');
-    if (seg) {
-      const group = seg.parentElement;
-      if (await send(group.dataset.name, {value: seg.dataset.value})) reload();
-      return;
-    }
-    const reset = e.target.closest('.reset');
-    if (reset) {
-      const name = reset.closest('.setting').id.slice(2);
-      if (await send(name, {reset: true})) reload();
-      return;
-    }
-    const editor = e.target.closest('.list-editor');
-    if (!editor) return;
-    if (e.target.closest('.remove')) { e.target.closest('.row-item, .rule').remove(); return; }
-    if (e.target.closest('.add')) {
-      const rows = editor.querySelector('.rows');
-      const template = rows.firstElementChild;
-      const fresh = template ? template.cloneNode(true) : null;
-      if (fresh) { fresh.querySelectorAll('input').forEach(i => { if (i.type === 'checkbox') i.checked = false; else i.value = ''; }); rows.append(fresh); fresh.querySelector('input').focus(); }
-      return;
-    }
-    if (e.target.closest('.save')) {
-      const value = editor.dataset.kind === 'translations'
-        ? [...editor.querySelectorAll('.row-item')].map(r => ({language: r.querySelector('.lang').value.trim(), label: r.querySelector('.label').value.trim()}))
-            .filter(t => t.language)
-        : [...editor.querySelectorAll('.rule')].map(r => ({name: r.querySelector('.rule-name').value.trim(),
-            match: r.querySelector('.rule-match').value.trim(), mirror: r.querySelector('.rule-mirror').value.trim(),
-            refresh_original: r.querySelector('.refresh').checked})).filter(r => r.name || r.match || r.mirror);
-      if (await send(editor.dataset.name, {value})) reload();
-    }
-  });
-  // ordered sources: drag to reorder, switch to include
-  const saveOrder = list => send(list.dataset.name, {value: [...list.querySelectorAll('li')]
-    .filter(li => li.querySelector('input').checked).map(li => li.dataset.value)}).then(ok => ok && reload());
-  let dragged = null;
-  page.addEventListener('dragstart', e => { const li = e.target.closest('.order li'); if (!li) return;
-    dragged = li; li.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
-  page.addEventListener('dragover', e => { const li = e.target.closest('.order li');
-    if (!li || !dragged || li.parentElement !== dragged.parentElement) return; e.preventDefault();
-    const box = li.getBoundingClientRect(); li.parentElement.insertBefore(dragged, e.clientY < box.top + box.height / 2 ? li : li.nextSibling); });
-  page.addEventListener('dragend', () => { if (!dragged) return; dragged.classList.remove('dragging');
-    const list = dragged.parentElement; dragged = null; saveOrder(list); });
-  // the mirror tester
-  let testTimer = 0;
-  page.addEventListener('input', e => {
-    const input = e.target.closest('.test-url');
-    if (!input) return;
-    clearTimeout(testTimer);
-    testTimer = setTimeout(async () => {
-      const out = input.parentElement.querySelector('.test-result');
-      if (!input.value.trim()) { out.textContent = ''; return; }
-      const found = await (await fetch('/api/mirror-test?url=' + encodeURIComponent(input.value.trim()))).json();
-      out.textContent = found.length ? found.map(f => f.rule + ': ' + f.mirror).join('\n') : 'No rule matches this link.';
-    }, 250);
-  });
-  // the PC's health, asked after the page is drawn (vulkaninfo and the OCR check take a moment)
-  fetch('/api/settings/health').then(r => r.json()).then(items => {
-    const list = document.getElementById('health-list');
-    list.replaceChildren(...items.map(item => {
-      const box = document.createElement('div');
-      box.className = 'health-item ' + item.state;
-      // classes, not 'div span': the box is a div itself, so that matched the dot (the detail spilled out of it)
-      box.innerHTML = '<span class="dot"></span><div class="health-text"><b class="what"></b>' +
-                      '<span class="detail"></span></div>';
-      box.querySelector('.what').textContent = item.what;
-      box.querySelector('.detail').textContent = item.detail;
-      if (item.commands && item.commands.length) {
-        // the fix: which program, then the lines to paste into it
-        const fix = document.createElement('div');
-        fix.className = 'fix';
-        fix.append('To fix it, run in ' + item.where + ':');
-        const pre = document.createElement('pre');
-        pre.textContent = item.commands.join('\n');
-        const copy = document.createElement('button');
-        copy.type = 'button';
-        copy.textContent = 'Copy';
-        copy.addEventListener('click', () => navigator.clipboard.writeText(pre.textContent).then(
-          () => { copy.textContent = 'Copied'; setTimeout(() => copy.textContent = 'Copy', 1500); },
-          () => { copy.textContent = 'Select the text and copy it'; }));
-        fix.append(pre, copy);
-        box.querySelector('.health-text').append(fix);
-      }
-      return box;
-    }));
-  });
-})();
-
-// Modules (D068): each one's check beside it; Test runs it now (one that asks a site asks it now).
-(() => {
-  const show = (li, data) => {
-    const box = li.querySelector('.module-state');
-    if (!box) return;
-    box.className = 'module-state ' + (data.state || '');
-    box.textContent = (data.state === 'ok' ? '\u2713 ' : data.state === 'warn' ? '\u26a0 ' : '') + (data.detail || '');
-    for (const command of data.commands || []) {
-      box.append(Object.assign(document.createElement('code'), {textContent: command}));
-    }
-    if (data.samples && data.samples.length) {  // an OCR engine's test: what it read in your pictures
-      const grid = Object.assign(document.createElement('div'), {className: 'module-samples'});
-      for (const sample of data.samples) {
-        const card = Object.assign(document.createElement('div'), {className: 'module-sample'});
-        card.append(Object.assign(document.createElement('img'), {src: sample.url, loading: 'lazy', alt: ''}),
-          Object.assign(document.createElement('pre'), {textContent: sample.text || '(no text)'}),
-          Object.assign(document.createElement('div'), {className: 'muted',
-            textContent: (sample.description ? sample.description + ' · ' : '') + sample.seconds + ' s'
-                         + (sample.cut ? ' · a loop was cut' : '')}));
-        grid.append(card);
-      }
-      box.append(grid);
-    }
-  };
-  const check = async (button, live) => {
-    const li = button.closest('li');
-    try {
-      const url = `/api/modules/test?point=${encodeURIComponent(button.dataset.point)}&key=${encodeURIComponent(button.dataset.key)}${live ? '&live=1' : ''}`;
-      show(li, await (await fetch(url)).json());
-    } catch (err) { show(li, {state: 'warn', detail: 'the viewer did not answer'}); }
-  };
-  document.addEventListener('click', e => {
-    const button = e.target.closest && e.target.closest('.module-test');
-    if (!button) return;
-    e.preventDefault();
-    e.stopPropagation();
-    button.textContent = 'Testing\u2026';
-    check(button, true).finally(() => { button.textContent = 'Test'; });
-  }, true);
-  document.querySelectorAll('.module-test').forEach(b => check(b, false));  // local checks at once, no sites asked
-})();
-"""

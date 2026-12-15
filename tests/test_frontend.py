@@ -127,7 +127,8 @@ class FrontendTest(unittest.TestCase):
         self.assertEqual([p["name"] for p in found["parts"]], ["backup", "rebuildable", "downloadable"])
         self.assertIn("whisper", [m["key"] for m in found["models"]])
         self.assertTrue(all(m["state"] in ("present", "missing", "partial") for m in found["models"]))
-        self.assertIn("<kept-data-folder", self.get("/settings")[2].decode())
+        self.assertIn("<kept-data-folder", (COMPONENTS / "settings.js").read_text(encoding="utf-8"))
+        self.assertIn("<kept-settings>", self.get("/settings")[2].decode())
 
     def test_opening_the_folder_needs_the_pages_token(self):
         for path in ("/api/data/open", "/api/data/terminal"):

@@ -74,4 +74,21 @@ styles of the older pages checked against the same pages without them, on the re
 **Names:** our components are `kept-*` (`<kept-jobs>`, `<kept-secret-store>`...) and import each other as `@kept/...`;
 the page's write token is the `kept-token` meta tag (D075). `a.tg-link` stays: it is the link to Telegram.
 
-**Next:** tag chips (with the message cards, step 4); the settings page (step 3).
+## Step 3: the settings page (2026-12-15)
+
+`settings.js` (`<kept-settings>`): the whole page from `GET /api/settings` (`settings_page.catalog_json`: per section,
+each setting's declaration, its default in words and its state: value, source, the file that sets it). Every kind
+has its control: a switch (`wa-switch`), up to three choices as a segmented `wa-radio-group`, more as a `wa-select`
+(the GPUs too), numbers with their unit and scale, text, a list (commas), the vision questions (`wa-textarea`), the
+ordered modules (drag to reorder, a switch to skip one, each module's check and Test with its samples), and the
+translation and mirror editors (Add, remove, Save; the mirror tester). A change is posted to `/api/settings` at once
+and its answer (the new state) is drawn in place: the badge (changed, or from which file) and Reset, the section's
+and the page's change counts; no reload. The health card (`/api/settings/health`, a Copy button for each fix), the
+layers (defaults, program file, data file, this page), `<kept-data-folder>`, folded Advanced cards and "More" rows,
+and `#section` links (the nav, or a link from elsewhere: a folded card opens) are kept. The server's HTML builder,
+CSS and script for the page are gone. Checked in headless Edge on a throwaway archive, typing through the DevTools
+protocol: a switch, a typed number, one out of range (refused, said beside it), a segmented choice, a select, a host
+refused by the server, the prompt, a list, Reset, a drag in an order and a module switched off, a mirror added and
+tried, a translation removed; each read back from the archive. No console error or warning.
+
+**Next:** tag chips (with the message cards, step 4).

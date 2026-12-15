@@ -3920,9 +3920,9 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/all":
                 return self.send_page(timeline(a, params))
             if url.path == "/settings":
-                body = (f"<style>{settings_page.CSS}</style>{settings_page.page_html(a.db)}"
-                        f"<script>{settings_page.SCRIPT}</script>")
-                return self.send_page(page("Settings", body, components=True))
+                return self.send_page(page("Settings", settings_page.page_html()))
+            if url.path == "/api/settings":  # every setting: its declaration, default and state (the page draws it)
+                return self.send_json(json.dumps(settings_page.catalog_json(a.db), ensure_ascii=False).encode("utf-8"))
             if url.path == "/secrets":
                 from . import vault_page
                 return self.send_page(page("Accounts and secrets", vault_page.page_html(), components=True))
