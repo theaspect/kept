@@ -98,18 +98,9 @@ def read_with(model: tuple[str, str, str], pictures: list[Path | None]) -> list[
             if picture is None:
                 found.append(("(Windows could not decode it)", 0.0))
                 continue
-            data = base64.b64encode(picture.read_bytes()).decode()
-            body = {"messages": [{"role": "user", "content": [
-                {"type": "image_url", "image_url": {"url": f"data:image/bmp;base64,{data}"}},
-                {"type": "text", "text": PROMPT}]}], **vision.SAMPLING}
             started = time.monotonic()
-            request = urllib.request.Request(base + "/v1/chat/completions", data=json.dumps(body).encode(),
-                                             headers={"Content-Type": "application/json",
-                                                      "Authorization": f"Bearer {key}"})
             try:
-                answer = json.loads(opener.open(request, timeout=600).read())
-                raw = answer["choices"][0]["message"]["content"] or ""
-                text, description, cut = vision.clean_reading(raw)
+                text, description, cut = vision.clean_reading(vision.ask(opener, base, key, picture.read_bytes()))
                 text = (text or "(no text)") + (f"\n\nDescription: {description}" if description else "") + \
                     ("\n\n[loop cut]" if cut else "")
             except (OSError, KeyError, ValueError) as e:

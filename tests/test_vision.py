@@ -63,6 +63,51 @@ class VisionTest(unittest.TestCase):
         self.assertEqual((text, cut), ("1\n2\n3", False))
 
 
+class _Stream:
+    """llama-server's streamed answer, piece by piece; counts what was read."""
+
+    def __init__(self, pieces: list[str]):
+        import json
+        self.lines = [b"data: " + json.dumps({"choices": [{"delta": {"content": p}}]}).encode() + b"\n"
+                      for p in pieces] + [b"data: [DONE]\n"]
+        self.read = 0
+
+    def open(self, request, timeout):
+        self.request = request
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def __iter__(self):
+        for line in self.lines:
+            self.read += 1
+            yield line
+
+
+class AskTest(unittest.TestCase):
+    def test_a_plain_answer_is_read_to_the_end(self):
+        stream = _Stream(['{"text": "Hel', 'lo\\nworld", ', '"description": "a sign"}'])
+        self.assertEqual(vision.ask(stream, "http://127.0.0.1:1", "k", b"BM"),
+                         '{"text": "Hello\\nworld", "description": "a sign"}')
+        self.assertEqual(stream.read, 4)
+
+    def test_a_counting_loop_is_dropped_as_soon_as_it_shows(self):
+        stream = _Stream(['{"text": "LIST\\n1205'] + [f"\\n{n}" for n in range(126, 400)])
+        answer = vision.ask(stream, "http://127.0.0.1:1", "k", b"BM")
+        self.assertLess(stream.read, 15)  # not 275 pieces
+        self.assertEqual(vision.clean_reading(answer), ("LIST\n1205", "", True))
+
+    def test_the_request_streams(self):
+        import json
+        stream = _Stream(['{"text": "", "description": ""}'])
+        vision.ask(stream, "http://127.0.0.1:1", "k", b"BM")
+        self.assertTrue(json.loads(stream.request.data)["stream"])
+
+
 def _bmp_24(rows: list[list[tuple[int, int, int]]]) -> bytes:
     """A small 24-bit BMP, rows given top to bottom as (blue, green, red)."""
     import struct

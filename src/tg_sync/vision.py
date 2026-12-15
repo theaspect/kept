@@ -84,6 +84,38 @@ def _cut_short_json(answer: str) -> dict[str, str] | None:
     return {"text": text, "description": _json_string_at(answer, "description") or ""}
 
 
+def looping(answer: str) -> bool:
+    """Whether the text of an answer still being written has fallen into a loop (then the rest is not worth waiting
+    for: a model counting to the token limit took 29 s on one picture)."""
+    found = _cut_short_json(answer) if answer.startswith("{") else {"text": answer}
+    return bool(found) and _cut_loops(found["text"].splitlines())[1]
+
+
+def ask(opener, base: str, key: str, picture_bmp: bytes, timeout: float = 600) -> str:
+    """The model's raw answer about one picture, streamed; the request is dropped (llama-server then stops) as soon as
+    the text loops. The answer may then be cut short: `clean_reading` takes it as it is."""
+    picture = base64.b64encode(picture_bmp).decode()
+    body = {"messages": [{"role": "user", "content": [
+        {"type": "image_url", "image_url": {"url": f"data:image/bmp;base64,{picture}"}},
+        {"type": "text", "text": PROMPT}]}], **SAMPLING, "stream": True}
+    request = urllib.request.Request(base + "/v1/chat/completions", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
+    answer = ""
+    with opener.open(request, timeout=timeout) as response:
+        for line in response:
+            if not line.startswith(b"data: "):
+                continue
+            data = line[6:].strip()
+            if data == b"[DONE]":
+                break
+            delta = (json.loads(data)["choices"][0].get("delta") or {}).get("content") or ""
+            answer += delta
+            if "\\n" in delta and looping(answer):  # checked at line ends only
+                log.info("vision: the answer fell into a loop; stopped it")
+                break
+    return answer
+
+
 def clean_reading(answer: str) -> tuple[str, str, bool]:
     """(text, description, cut) from a model's answer: the text without lead-ins and loops ("" when there is none),
     the description, and whether a loop was cut (the text is then not to be trusted whole). The answer is the forced
@@ -215,15 +247,7 @@ class VisionEngine:
         """(text, language, description, loop cut) of one picture."""
         if self._server is None or self._server.poll() is not None:
             self._start()
-        picture = base64.b64encode(to_bmp(data)).decode()
-        body = {"messages": [{"role": "user", "content": [
-            {"type": "image_url", "image_url": {"url": f"data:image/bmp;base64,{picture}"}},
-            {"type": "text", "text": PROMPT}]}], **SAMPLING}
-        request = urllib.request.Request(self._base + "/v1/chat/completions", data=json.dumps(body).encode(),
-                                         headers={"Content-Type": "application/json",
-                                                  "Authorization": f"Bearer {self._key}"})
-        answer = json.loads(self._opener.open(request, timeout=600).read())
-        text, description, cut = clean_reading(answer["choices"][0]["message"]["content"] or "")
+        text, description, cut = clean_reading(ask(self._opener, self._base, self._key, to_bmp(data)))
         language = "ru" if CYRILLIC.search(text) else ("en" if text else "")
         return text, language, description, cut
 
