@@ -2,6 +2,20 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D070 Passkeys open the secret store from the browser (WebAuthn PRF) (2026-12-15)
+
+The store's master key can also be wrapped by a passkey: on the Secrets page the browser makes a passkey for tg-sync
+(Windows Hello's PIN, face or fingerprint, or a phone) and asks it, through WebAuthn's PRF extension, for a secret
+computed from a salt; that secret (through HKDF) wraps the master key. Unlocking asks the passkey for the same secret.
+The server keeps the credential id, the site and the salt, never the secret; no signature is checked (nothing to
+verify: only the right authenticator yields a secret that opens the store). Passkeys need a site name, so the viewer
+is opened as http://localhost:8765 (127.0.0.1 is refused by browsers); a hub needs HTTPS. "Check this browser" says
+whether the platform authenticator and PRF are there.
+*Why:* the user: "I thought it's a PIN-lock API that modern browsers support: PIN, face or fingertip scanner, and it
+doesn't need server support"; then "let's do a". Rejected: WebAuthn sign-in with signature checks (the standard
+library has no ECDSA, and it would only prove presence, not open the store); Windows Hello from the viewer's process
+alone (it prompts on the viewer's PC, never on the browser's).
+
 ## D069 The scheduler: `serve` starts scheduled jobs like the Run button (2026-12-15)
 
 `python -m tg_sync serve` is the viewer plus a scheduler thread. A schedule (the Jobs page: a job, its parameters,

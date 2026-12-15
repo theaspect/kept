@@ -2,6 +2,8 @@
 lock, add or replace, remove. A value is posted once to this PC's viewer with the write token, sealed at once, and
 never sent back."""
 
+import base64
+import json
 import sys
 from typing import Any
 
@@ -43,6 +45,59 @@ SCRIPT = r"""
     const body = Object.fromEntries(new FormData(form).entries());
     run(form, '/api/vault/' + form.dataset.action, body);
     form.querySelectorAll('input[type=password], textarea').forEach(f => { f.value = ''; });  // gone from the page
+  });
+  // Passkeys (WebAuthn PRF): the authenticator computes a secret for a salt; that secret opens the store.
+  const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const say = (el, text) => { const out = el.closest('.vault-box').querySelector('.vault-error'); if (out) out.textContent = text; };
+  const prfOf = async (credential, salt) => {
+    const got = await navigator.credentials.get({publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)), rpId: location.hostname, userVerification: 'required',
+      allowCredentials: [{type: 'public-key', id: unb64(credential)}],
+      extensions: {prf: {eval: {first: unb64(salt)}}}}});
+    const result = got.getClientExtensionResults().prf;
+    if (!result || !result.results || !result.results.first) throw new Error('this browser or authenticator gave no PRF secret');
+    return b64(result.results.first);
+  };
+  document.addEventListener('click', async e => {
+    const check = e.target.closest('.passkey-check');
+    const add = e.target.closest('.passkey-add');
+    const open = e.target.closest('.passkey-unlock');
+    if (!check && !add && !open) return;
+    e.preventDefault();
+    const button = check || add || open;
+    if (location.hostname === '127.0.0.1') return say(button, '\u26a0 open the viewer as http://localhost:' + location.port + ' (passkeys need a site name, not an address)');
+    if (!window.PublicKeyCredential) return say(button, '\u26a0 this browser has no passkeys (WebAuthn)');
+    try {
+      if (check) {
+        const platform = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+        const caps = PublicKeyCredential.getClientCapabilities ? await PublicKeyCredential.getClientCapabilities() : {};
+        return say(button, `Windows Hello / built-in authenticator: ${platform ? 'yes' : 'no'} · PRF: ${caps['extension:prf'] === true ? 'yes' : caps['extension:prf'] === false ? 'no' : 'unknown (try adding one)'}`);
+      }
+      if (open) {
+        say(button, 'Waiting for the passkey…');
+        const prf = await prfOf(open.dataset.credential, open.dataset.salt);
+        const data = await post('/api/vault/unlock', {prf, unlocker: open.dataset.unlocker});
+        return data.error ? say(button, '\u26a0 ' + data.error) : location.reload();
+      }
+      say(button, 'Making a passkey: follow the browser…');
+      const salt = crypto.getRandomValues(new Uint8Array(32));
+      const made = await navigator.credentials.create({publicKey: {
+        rp: {name: 'tg-sync', id: location.hostname}, challenge: crypto.getRandomValues(new Uint8Array(32)),
+        user: {id: crypto.getRandomValues(new Uint8Array(16)), name: 'tg-sync secret store', displayName: 'tg-sync'},
+        pubKeyCredParams: [{type: 'public-key', alg: -7}, {type: 'public-key', alg: -257}],
+        authenticatorSelection: {userVerification: 'required', residentKey: 'preferred'},
+        extensions: {prf: {eval: {first: salt}}}}});
+      const created = made.getClientExtensionResults().prf || {};
+      if (created.enabled === false) return say(button, '\u26a0 this authenticator does not support PRF: it cannot open the store');
+      const id = b64(made.rawId);
+      const prf = created.results && created.results.first ? b64(created.results.first) : await prfOf(id, b64(salt));
+      const label = (document.querySelector('.passkey-label') || {}).value || 'passkey';
+      const data = await post('/api/vault/add-passkey', {credential_id: id, rp_id: location.hostname, salt: b64(salt), prf, label});
+      return data.error ? say(button, '\u26a0 ' + data.error) : location.reload();
+    } catch (err) {
+      say(button, '\u26a0 ' + (err.name === 'NotAllowedError' ? 'cancelled, or not allowed here' : err.message || err));
+    }
   });
   document.addEventListener('click', e => {
     const way = e.target.closest('button[data-remove-unlock]');
@@ -94,6 +149,14 @@ def page_html() -> str:
            if "hello" in kinds and "passphrase" in kinds else
            '<p class="muted">Windows Hello asks for your fingerprint, face or PIN.</p>' if "hello" in kinds else "")
         + '<button>Unlock</button><div class="vault-error"></div></form>')
+    passkeys = [u for u in status["unlockers"] if u["kind"] == "webauthn"]
+    if not status["open"] and passkeys:
+        unlock += ('<div class="vault-box"><h3>Unlock with a passkey</h3><p class="muted">The browser asks Windows Hello '
+                   '(fingerprint, face or PIN) or your phone. Works at <code>http://localhost:8765</code>.</p>'
+                   + "".join(f'<button type="button" class="passkey-unlock" data-unlocker="{esc(u["id"])}" '
+                             f'data-credential="{esc(u["credential_id"])}" data-salt="{esc(u["salt"])}">'
+                             f'{esc(u["label"])}</button> ' for u in passkeys)
+                   + '<div class="vault-error"></div></div>')
     ways = "".join(f'<li>{esc(u["label"])} <span class="muted">({esc(u["kind"])}, added {esc(u["added"][:10])})</span>'
                    + (f' <button type="button" data-remove-unlock="{esc(u["id"])}">Remove</button>'
                       if status["open"] and len(status["unlockers"]) > 1 else "") + '</li>'
@@ -106,6 +169,14 @@ def page_html() -> str:
         '</label><label>Label<input name="label" placeholder="e.g. laptop fingerprint"></label>'
         '<button>Add</button><div class="vault-error"></div></form>')
     unlock += f'<div class="vault-box"><h3>Ways to open it</h3><ul>{ways}</ul></div>{add_way}'
+    if status["open"]:
+        unlock += ('<div class="vault-box"><h3>Add a passkey (fingerprint, face or PIN in the browser)</h3>'
+                   '<p class="muted">The browser makes a passkey for tg-sync on this device (Windows Hello, or a phone) '
+                   'and asks it for a secret that opens the store. Needs a browser with the PRF extension, at '
+                   '<code>http://localhost:8765</code>.</p><button type="button" class="passkey-check">Check this '
+                   'browser</button> <label style="display:inline">Label <input class="passkey-label" '
+                   'placeholder="e.g. laptop fingerprint"></label> <button type="button" class="passkey-add">Add a '
+                   'passkey</button><div class="vault-error passkey-out"></div></div>')
     if status["open"] and not vault.holds_telegram():
         unlock += ('<form class="vault-box" data-action="import-login"><h3>Move the login vault in</h3>'
                    '<p class="muted">Telegram\'s API keys, the database key and the proxy secret, sealed into this '
@@ -137,7 +208,12 @@ def handle(action: str, request: dict[str, Any]) -> dict[str, Any]:
     if action == "create":
         store.create(str(request.get("unlock") or "passphrase"), request.get("passphrase") or None)
     elif action == "unlock":
-        store.unlock(request.get("passphrase") or None)
+        prf = request.get("prf")
+        store.unlock(request.get("passphrase") or None, prf=base64.b64decode(prf) if prf else None,
+                     unlocker=request.get("unlocker") or None)
+    elif action == "add-passkey":
+        store.add_unlocker("webauthn", label=str(request.get("label") or "passkey"),
+                           passkey={k: request.get(k) for k in ("credential_id", "rp_id", "salt", "prf")})
     elif action == "import-login":
         names = vault.import_login_vault(store)
         return {"ok": True, "moved": names}

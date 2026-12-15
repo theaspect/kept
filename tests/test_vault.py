@@ -115,6 +115,23 @@ class VaultTest(unittest.TestCase):
         self.assertEqual((found.database_key, found.api_id, found.api_hash, found.proxy_secret),
                          (b"" * 32, 1111, "made-up-hash", "made-up-proxy"))
 
+    def test_a_passkey_opens_the_store_with_its_prf_secret(self):
+        import base64
+        prf, salt = bytes(range(32)), base64.b64encode(b"s" * 32).decode()
+        passkey = {"credential_id": "Y3JlZA", "rp_id": "localhost", "salt": salt, "prf": base64.b64encode(prf).decode()}
+        self.v.put("api/one", "made-up", kind="api-key")
+        unlocker = self.v.add_unlocker("webauthn", label="laptop", passkey=passkey)
+        self.v.lock()
+        with self.assertRaises(vault.VaultError):
+            self.v.unlock(prf=bytes(32), unlocker=unlocker)                 # another authenticator's secret
+        with self.assertRaises(vault.VaultError):
+            self.v.unlock(prf=b"short", unlocker=unlocker)                  # no PRF from the browser
+        self.v.unlock(prf=prf, unlocker=unlocker)
+        self.assertEqual(self.v.get("api/one"), b"made-up")
+        listed = [u for u in self.v.status()["unlockers"] if u["kind"] == "webauthn"][0]
+        self.assertEqual((listed["credential_id"], listed["salt"]), ("Y3JlZA", salt))  # what the browser needs
+        self.assertNotIn("prf", listed)                                     # never the secret itself
+
     def test_the_page_shows_names_never_values(self):
         from tg_sync import vault_page
         with mock.patch.object(vault, "VAULT", self.v):

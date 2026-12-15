@@ -63,8 +63,13 @@ def _check(key: bytes) -> str:
     return _b64(hmac.new(key, b"tg-sync secret store check", hashlib.sha256).digest()[:16])
 
 
-def _derive(unlock: dict[str, Any], passphrase: str | None) -> bytes:
-    """The key an unlocker makes (it unwraps the master key; it never seals a secret itself)."""
+def _derive(unlock: dict[str, Any], passphrase: str | None, prf: bytes | None = None) -> bytes:
+    """The key an unlocker makes (it unwraps the master key; it never seals a secret itself). A passkey's (WebAuthn)
+    is made from the PRF secret its authenticator computed in the browser for the unlocker's salt."""
+    if unlock["kind"] == "webauthn":
+        if not prf or len(prf) < 32:
+            raise VaultError("the passkey gave no PRF secret: this browser or authenticator lacks the PRF extension")
+        return secretbox.hkdf_sha256(prf, base64.b64decode(unlock["salt"]), b"tg-sync secret store passkey")
     salt = base64.b64decode(unlock["salt"])
     if unlock["kind"] == "passphrase":
         if not passphrase:
@@ -114,8 +119,17 @@ def _open(key: bytes, name: str, boxes: list[dict[str, str]]) -> bytes:
     return found
 
 
-def _unlocker(kind: str, passphrase: str | None, label: str) -> tuple[dict[str, Any], bytes]:
-    """A new unlocker record (without its wrapped key yet) and the key it makes."""
+def _unlocker(kind: str, passphrase: str | None, label: str,
+              passkey: dict[str, Any] | None = None) -> tuple[dict[str, Any], bytes]:
+    """A new unlocker record (without its wrapped key yet) and the key it makes. `passkey` (kind webauthn): the
+    credential id, the site it belongs to, the salt the browser evaluated and the PRF secret it got back."""
+    if kind == "webauthn":
+        if not passkey or not passkey.get("credential_id") or not passkey.get("salt"):
+            raise VaultError("a passkey needs its credential id and salt")
+        record = {"id": secrets.token_hex(4), "kind": "webauthn", "label": label or "passkey",
+                  "credential_id": str(passkey["credential_id"]), "rp_id": str(passkey.get("rp_id") or "localhost"),
+                  "salt": str(passkey["salt"]), "added": _now()}
+        return record, _derive(record, None, base64.b64decode(passkey.get("prf") or ""))
     if kind not in ("passphrase", "hello"):
         raise VaultError(f"unknown unlock {kind!r}")
     if kind == "passphrase" and len(passphrase or "") < 10:
@@ -155,7 +169,9 @@ class Vault:
         return {"exists": True, "open": self.is_open(), "unlock": "passphrase" if kinds == ["passphrase"] else
                 kinds[0] if len(kinds) == 1 else "either",
                 "unlockers": [{"id": u["id"], "kind": u["kind"], "label": u.get("label", u["kind"]),
-                               "added": u.get("added", "")} for u in data["unlockers"]],
+                               "added": u.get("added", ""), "credential_id": u.get("credential_id", ""),
+                               "rp_id": u.get("rp_id", ""), "salt": u.get("salt", "") if u["kind"] == "webauthn" else ""}
+                              for u in data["unlockers"]],
                 "secrets": [{"name": n, "kind": s.get("kind", "other"), "account": s.get("account", ""),
                              "updated": s.get("updated", ""), "size": s.get("size", 0)}
                             for n, s in sorted(data["secrets"].items())]}
@@ -170,28 +186,32 @@ class Vault:
         _save({"version": FORMAT, "check": _check(master), "unlockers": [record], "secrets": {}})
         self._remember(master)
 
-    def unlock(self, passphrase: str | None = None, kind: str | None = None) -> None:
-        """Open the store with one of its unlockers: the passphrase if one is given, else Windows Hello."""
+    def unlock(self, passphrase: str | None = None, kind: str | None = None, prf: bytes | None = None,
+               unlocker: str | None = None) -> None:
+        """Open the store with one of its unlockers: the passphrase if one is given, a passkey's PRF secret (with its
+        unlocker id), else Windows Hello."""
         data = _load()
-        wanted = kind or ("passphrase" if passphrase else "hello")
-        candidates = [u for u in data["unlockers"] if u["kind"] == wanted]
+        wanted = kind or ("webauthn" if prf else "passphrase" if passphrase else "hello")
+        candidates = [u for u in data["unlockers"] if u["kind"] == wanted and (unlocker is None or u["id"] == unlocker)]
         if not candidates:
             raise VaultError(f"this store has no {wanted} unlock")
         for record in candidates:
             try:
-                master = secretbox.open_box(_derive(record, passphrase), record["wrapped"])
+                master = secretbox.open_box(_derive(record, passphrase, prf), record["wrapped"])
             except secretbox.BoxError:
                 continue
             if hmac.compare_digest(_check(master), data["check"]):
                 self._remember(master)
                 return
         raise VaultError("wrong passphrase" if wanted == "passphrase" else
+                         "this passkey's secret does not open the store" if wanted == "webauthn" else
                          "the Windows Hello key changed: this unlock can no longer open the store")
 
-    def add_unlocker(self, kind: str, passphrase: str | None = None, label: str = "") -> str:
-        """One more way to open the store (it must be open): a passphrase, or this PC's Windows Hello."""
+    def add_unlocker(self, kind: str, passphrase: str | None = None, label: str = "",
+                     passkey: dict[str, Any] | None = None) -> str:
+        """One more way to open the store (it must be open): a passphrase, this PC's Windows Hello, or a passkey."""
         master = self._open_key()
-        record, wrapping = _unlocker(kind, passphrase, label)
+        record, wrapping = _unlocker(kind, passphrase, label, passkey)
         record["wrapped"] = secretbox.seal(wrapping, master)
         data = _load()
         data["unlockers"].append(record)
