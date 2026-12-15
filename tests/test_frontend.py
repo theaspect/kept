@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.store import archive
 from kept.keys import vault
-from kept import viewer
+from kept.viewer import viewer
 from kept.core import config  # noqa: E402
 
 COMPONENTS = viewer.STATIC_DIR / "components"

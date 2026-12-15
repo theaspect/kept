@@ -156,7 +156,7 @@ class VaultTest(unittest.TestCase):
         self.assertEqual(store.get("api/one"), b"made-up")
 
     def test_creating_from_the_page_needs_the_key_saved(self):
-        from kept import vault_page
+        from kept.viewer import vault_page
         vault.path().unlink()
         with mock.patch.object(vault, "VAULT", vault.Vault()):
             with self.assertRaises(vault.VaultError):
@@ -165,7 +165,7 @@ class VaultTest(unittest.TestCase):
             self.assertTrue(vault.VAULT.is_open())
 
     def test_the_page_shows_names_never_values(self):
-        from kept import vault_page
+        from kept.viewer import vault_page
         with mock.patch.object(vault, "VAULT", self.v):
             vault_page.handle("put", {"name": "mail/someone/password", "value": "made-up-secret", "kind": "mail-password",
                                       "account": "someone@example.com"})

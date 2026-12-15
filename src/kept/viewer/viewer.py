@@ -23,10 +23,10 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from kept.store import archive, blocks, coverage, duplicates, facts, media, picture, probe, tags, versions
 from kept.sources.telegram import files, links, origins, people
 from kept.steps import ocr, speech
-from kept import settings_page, render, smart
+from kept.viewer import settings_page, render, smart
 from kept.core import config, dates, units, settings as settings_file
 from kept.core.log import TRACE
-from kept.render import esc
+from kept.viewer.render import esc
 
 log = logging.getLogger("kept.viewer")
 
@@ -77,7 +77,7 @@ def chat_stamp(db: sqlite3.Connection, chat_id: int) -> tuple[tuple, tuple]:
 NOISE_HOLD_SECONDS = 30.0  # a sync's downloads and captures recalculate a chat's derived results at most this often
 SLOW_MS = 100              # anything slower is logged with its time
 # The code that computes derived results: a new version recalculates what a persisted cache holds
-CODE_STAMP = max(p.stat().st_mtime_ns for p in Path(__file__).parent.glob("*.py"))
+CODE_STAMP = max(p.stat().st_mtime_ns for p in Path(__file__).resolve().parents[1].rglob("*.py"))  # all of kept
 
 
 def _cache_db() -> sqlite3.Connection:
@@ -3716,7 +3716,7 @@ class Handler(BaseHTTPRequestHandler):
     def _post_vault(self, action: str) -> None:
         """The secret store's changes (D063). The value is never logged, and the answer never carries one."""
         from kept.keys import vault
-        from kept import vault_page
+        from kept.viewer import vault_page
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= 1 << 20:
             return self.send_json(b'{"error": "bad request"}', 400)
@@ -3737,7 +3737,7 @@ class Handler(BaseHTTPRequestHandler):
     def _post_telegram(self, action: str) -> None:
         """Telegram's API keys into the store, and the web login's steps (D078). Nothing typed is logged."""
         from kept.keys import vault
-        from kept import vault_page
+        from kept.viewer import vault_page
         from kept.sources.telegram import weblogin
         length = int(self.headers.get("Content-Length") or 0)
         try:
@@ -3787,7 +3787,7 @@ class Handler(BaseHTTPRequestHandler):
     def _post_job(self, action: str) -> None:
         """Start a job (the same command as the command line, D065), or ask a run to stop."""
         from kept.runs import jobs
-        from kept import jobs_page
+        from kept.viewer import jobs_page
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= 1 << 16:
             return self.send_json(b'{"error": "bad request"}', 400)
@@ -3975,28 +3975,28 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/settings":  # every setting: its declaration, default and state (the page draws it)
                 return self.send_json(json.dumps(settings_page.catalog_json(a.db), ensure_ascii=False).encode("utf-8"))
             if url.path == "/secrets":
-                from kept import vault_page
+                from kept.viewer import vault_page
                 return self.send_page(page("Accounts and secrets", vault_page.page_html(), components=True))
             if url.path == "/api/data":  # the data folder: its parts' sizes and the models (D074)
                 from kept.store import datafolder
                 return self.send_json(json.dumps(datafolder.summary(), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/telegram":  # the API keys (set or not), the login (D078)
-                from kept import vault_page
+                from kept.viewer import vault_page
                 return self.send_json(json.dumps(vault_page.telegram_json(), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/vault/status":  # names, kinds and ways in; never a value
-                from kept import vault_page
+                from kept.viewer import vault_page
                 return self.send_json(json.dumps(vault_page.status_json(), ensure_ascii=False).encode("utf-8"))
             if url.path == "/jobs":
-                from kept import jobs_page
+                from kept.viewer import jobs_page
                 return self.send_page(page("Jobs", jobs_page.page_html(a.db), components=True))
             if url.path == "/api/jobs":  # the jobs, their parameters, the chats to pick from
-                from kept import jobs_page
+                from kept.viewer import jobs_page
                 return self.send_json(json.dumps(jobs_page.catalog_json(a.db), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/jobs/state":  # the runs and the schedules, polled while a run is under way
-                from kept import jobs_page
+                from kept.viewer import jobs_page
                 return self.send_json(json.dumps(jobs_page.state_json(a.db), ensure_ascii=False).encode("utf-8"))
             if m := re.fullmatch(r"/jobs/(\d+)/log", url.path):
-                from kept import jobs_page
+                from kept.viewer import jobs_page
                 found = jobs_page.log_html(a.db, int(m.group(1)))
                 return self.send_page(page("Run log", found) if found else
                                       page("Not found", "<p class=muted>No such run.</p>"), 200 if found else 404)
@@ -4143,7 +4143,7 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
         print("Scheduler: on (the Jobs page lists the schedules)")
     icon = None
     if with_tray:
-        from kept import tray
+        from kept.viewer import tray
 
         def stop_serve() -> None:
             print("Stopping (from the tray icon)...")

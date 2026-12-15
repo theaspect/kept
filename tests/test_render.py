@@ -6,8 +6,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import render  # noqa: E402
-from kept.viewer import fts_query  # noqa: E402
+from kept.viewer import render  # noqa: E402
+from kept.viewer.viewer import fts_query  # noqa: E402
 
 
 def ft(text, *entities):

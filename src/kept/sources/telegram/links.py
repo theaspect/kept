@@ -28,7 +28,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from kept.sources.telegram import files
 from kept.store import tags
-from kept.render import bare_url_entities
+from kept.viewer.render import bare_url_entities
 from kept.core.settings import DEFAULT_MIRRORS, LinkSettings, MirrorRule
 from kept.sources.telegram.tdjson import TdClient, TdError
 from kept.core.throttle import Throttle

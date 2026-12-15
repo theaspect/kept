@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.store import archive, media, versions
-from kept import viewer
+from kept.viewer import viewer
 from kept.core import config  # noqa: E402
 from unittest import mock as _mock  # noqa: E402
 from kept.steps import vectors as _vectors  # noqa: E402
@@ -251,7 +251,7 @@ class ViewerTest(unittest.TestCase):
             db.close()
 
     def test_chats_with_an_auto_delete_timer_are_marked_not_offered(self):
-        from kept import render
+        from kept.viewer import render
         self.assertEqual([render.duration(s) for s in (604800, 2678400, 86400, 43200, 1800)],
                          ["7 days", "31 days", "1 day", "12 hours", "30 minutes"])
         db = archive.connect()
@@ -431,7 +431,7 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("🗑 deleted in the source chat", body)  # names the chat when known
 
     def test_archived_original_gets_both_links(self):
-        from kept import render
+        from kept.viewer import render
         html = render.forward_header({"forward_info": {"date": 1, "origin": {"@type": "messageOriginChannel",
                                                                              "chat_id": -1009, "message_id": 5}}},
                                      lambda _: "Chan", original=lambda m: ("/chat/-1009?before=6#m5", "https://t.me/c/9/0", ""))
@@ -439,14 +439,14 @@ class ViewerTest(unittest.TestCase):
         self.assertIn('class="tg-link" href="https://t.me/c/9/0"', html)
 
     def test_channel_post_links(self):
-        from kept import render
+        from kept.viewer import render
         self.assertEqual(render.channel_post_link(-1001234567890, 5 << 20), "https://t.me/c/1234567890/5")
         self.assertIsNone(render.channel_post_link(42, 5 << 20))  # private chats and Saved Messages: no web link
 
     def test_deletion_marks_differ_for_cleanup_and_elsewhere(self):
         body = self.get("/chat/7")[2].decode()
         self.assertIn("🗑 Deleted in Telegram, not by this archive.", body)          # message 1: seen deleted
-        from kept import viewer as v
+        from kept.viewer import viewer as v
         self.assertIn("📦 Removed from Telegram by archive cleanup on 2026-12-14", v.deletion_note(
             "deleted_by_cleanup", "2026-12-14T10:00:00+00:00"))
 
@@ -558,7 +558,7 @@ class ViewerTest(unittest.TestCase):
             db.close()
 
     def test_translation_tab_has_its_label_and_never_opens_first_on_a_tie(self):
-        from kept import render
+        from kept.viewer import render
         own = {"url": "https://x.com/a/status/1", "title": "own"}
         caps = [{"id": 1, "kind": "translation", "status": "ok", "url": "https://fixupx.com/a/status/1/ru",
                  "source_url": "https://x.com/a/status/1", "detail": "🇷🇺 Russian",
@@ -850,7 +850,7 @@ class ViewerTest(unittest.TestCase):
     def test_log_problems_join_tracebacks(self):
         import tempfile
         from kept.core import log as logfile
-        from kept import viewer as v
+        from kept.viewer import viewer as v
         saved = logfile.LOG_FILE
         with tempfile.TemporaryDirectory() as tmp:
             logfile.LOG_FILE = Path(tmp) / "t.log"

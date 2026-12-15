@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from kept.core import build, config
-from kept import tray  # noqa: E402
+from kept.viewer import tray  # noqa: E402
 
 PYTHON_VERSION = "3.14.11"
 PYTHON_URL = f"https://www.python.org/ftp/python/{PYTHON_VERSION}/python-{PYTHON_VERSION}-embed-amd64.zip"

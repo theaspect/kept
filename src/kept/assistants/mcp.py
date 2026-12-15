@@ -20,7 +20,7 @@ from typing import Any, BinaryIO, Callable
 
 from kept.store import archive, blocks, tags, versions
 from kept.steps import ocr, speech
-from kept import smart
+from kept.viewer import smart
 from kept.sources.telegram import people
 from kept.core import build, config, settings
 

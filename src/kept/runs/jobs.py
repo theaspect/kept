@@ -158,7 +158,7 @@ def alive(pid: int | None) -> bool:
     if not pid:
         return False
     if sys.platform == "win32":
-        from kept.viewer import _running
+        from kept.viewer.viewer import _running
         return _running(pid)
     try:
         os.kill(pid, 0)

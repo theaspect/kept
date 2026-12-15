@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.store import archive
 from kept.runs import jobs
-from kept import jobs_page
+from kept.viewer import jobs_page
 from kept.core import config  # noqa: E402
 
 

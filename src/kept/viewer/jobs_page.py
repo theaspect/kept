@@ -13,7 +13,7 @@ from typing import Any
 
 from kept.runs import jobs
 from kept.core import units
-from kept.render import esc
+from kept.viewer.render import esc
 
 CSS = """
 pre.job-log { background:var(--card); padding:12px; border-radius:8px; overflow-x:auto; font-size:12px;
@@ -50,7 +50,7 @@ def _live_view(pid: int | None) -> dict[str, Any] | None:
     """What a run is doing now, as a bar's view ({percent, text}, viewer.progress_view): its earliest step, with the
     steps running beside it in the sentence (D052, D061); None when it has published nothing."""
     from kept.core.progress import live_dir
-    from kept.viewer import progress_view
+    from kept.viewer.viewer import progress_view
     if not pid or not live_dir().is_dir():
         return None
     states = []

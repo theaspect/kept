@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.store import archive, versions
 from kept.steps import ocr
-from kept import viewer
+from kept.viewer import viewer
 from kept.core import config  # noqa: E402
 from kept.core.settings import OcrSettings, Settings  # noqa: E402
 

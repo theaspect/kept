@@ -13,7 +13,7 @@ from kept.core import web  # noqa: E402
 
 class ModulesTest(unittest.TestCase):
     def test_every_ordered_setting_option_is_a_module(self):
-        from kept import settings_page
+        from kept.viewer import settings_page
         for name, spec in settings_page.SETTINGS.items():
             if spec.get("kind") == "order":
                 for key in spec["options"]:

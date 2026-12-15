@@ -571,7 +571,7 @@ def _dispatch(command: str, argv: list[str]) -> int:
         if command == "models":
             return _models(argv[2:])
         if command in ("view", "serve"):
-            from kept import viewer
+            from kept.viewer import viewer
             port = _option(argv[2:], "--port")
             viewer.serve(int(port) if port else None, open_browser="--no-browser" not in argv,
                          with_scheduler=command == "serve",

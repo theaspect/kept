@@ -6,7 +6,7 @@ import sys
 import unittest
 from pathlib import Path
 
-VENDOR = Path(__file__).resolve().parents[1] / "src" / "kept" / "web" / "vendor"
+VENDOR = Path(__file__).resolve().parents[1] / "src" / "kept" / "viewer" / "web" / "vendor"
 
 
 class VendorTest(unittest.TestCase):

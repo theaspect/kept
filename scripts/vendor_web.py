@@ -1,4 +1,4 @@
-"""Vendor the frontend's libraries (Q74, ALLOWLIST.md: Lit, Web Awesome) into src/kept/web/vendor/.
+"""Vendor the frontend's libraries (Q74, ALLOWLIST.md: Lit, Web Awesome) into src/kept/viewer/web/vendor/.
 
     python scripts\\vendor_web.py
 
@@ -19,7 +19,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-VENDOR = ROOT / "src" / "kept" / "web" / "vendor"
+VENDOR = ROOT / "src" / "kept" / "viewer" / "web" / "vendor"
 
 # (npm name, version, integrity, folder under vendor/, keep: a path inside the package -> kept?)
 PACKAGES = [

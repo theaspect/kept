@@ -3,4 +3,4 @@
 *.dll binary
 *.exe binary
 # Vendored libraries (Q74): kept byte for byte, their SHA-256 manifest is checked by a test
-src/kept/web/vendor/** -text
+src/kept/viewer/web/vendor/** -text
