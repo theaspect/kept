@@ -2,6 +2,24 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D071 Vision models read pictures: OCR engines in the user's order, tested in place (2026-12-15)
+
+The OCR step's engine is the first of the user's ordered list (`ocr.engines`: `vision-4b`, `vision-0.8b`, `windows`)
+that can run here. A vision engine (Qwen3.5 through llama-server, 127.0.0.1, a random port and key, thinking off,
+started on first use and stopped with the step, the GPU slot held) returns the text and a one-sentence description,
+forced into a JSON shape by a schema; loops are cut and marked; split emoji are made whole. Pictures reach the model
+only as a BMP that Windows decoded (WIC, `wo_to_bmp`), so llama.cpp's image decoder never parses a chat's file.
+Descriptions are kept per engine (`derived.media_description`) and join search by meaning. On the settings page each
+engine has Test: it reads three of the archive's pictures with it and shows them with the reading, the description
+and the time.
+**Measured on 40 of the archive's pictures (the user's ticks, 2026-12-15):** Windows OCR 17 right, Qwen3.5-0.8B 38;
+the 4B "visibly better" (the user). On the RTX 3050 Ti: 0.8B about 1 s a picture, 4B about 5 s (llama.cpp places the
+layers that fit; forcing all on the GPU ran out of its 4 GB).
+*Why:* the user: "investigate a vision model, could be better than old-style OCR"; "the third column is visibly
+better, but we should allow the user to choose and somehow test all modes in place". Rejected: one fixed engine;
+parsing free-form answers (small models echoed the template or dropped the description); llama-mtmd-cli (no switch
+to turn thinking off in this version; `llama-cli --reasoning off` has one).
+
 ## D070 Passkeys open the secret store from the browser (WebAuthn PRF) (2026-12-15)
 
 The store's master key can also be wrapped by a passkey: on the Secrets page the browser makes a passkey for tg-sync

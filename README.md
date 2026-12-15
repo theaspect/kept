@@ -232,6 +232,10 @@ stopped is ignored.
   before login), and other sites through Windows' proxy setting (default), none, or a given HTTP proxy. A proxy
   password or MTProto secret goes to the vault: `python -m tg_sync proxy-secret`. "This PC" checks that Telegram
   answers through it.
+- **Reading pictures with a vision model:** Settings → *Text in pictures* → *Engines, in order*: Qwen3.5-4B
+  (better, about 5 s a picture on a 4 GB GPU), Qwen3.5-0.8B (about 1 s) or Windows OCR (instant, weaker). The first one
+  switched on that can run reads the pictures; a vision model also writes a one-sentence description, which search by
+  meaning finds. **Test** beside an engine reads three of your pictures with it, right there.
 - **Text in videos:** the OCR step also reads videos: by default their first frame, or one every N seconds up to X
   frames (settings page, *Text in pictures*); only texts that differ are kept, shown under the video and searchable.
 - **Tags:** each card's last line shows its tags on the right: your own (🏷), its #hashtags and the sidebar
