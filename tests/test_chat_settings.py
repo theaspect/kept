@@ -123,7 +123,9 @@ class ChatSettingsTest(unittest.TestCase):
 
     def test_the_chat_page_has_the_button(self):
         with urllib.request.urlopen(self.base + f"/chat/{CHANNEL}") as response:
-            self.assertIn(f'<kept-chat-settings chat="{CHANNEL}">', response.read().decode())
+            body = response.read().decode()
+        self.assertIn(f'<kept-chat-settings chat="{CHANNEL}">', body)
+        self.assertIn(f'<kept-sync-button chat="{CHANNEL}" label="⟳ Sync" full>', body)  # Sync, and Full
 
 
 if __name__ == "__main__":

@@ -2954,8 +2954,8 @@ def all_chats(a: Archive) -> bytes:
                      f'{esc(render.duration(r["timer"]))} · not archived</span>')
             href = ""
         else:
-            state = (f'<span class="not-archived">not archived · <kept-archive-button chat="{chat_id}">'
-                     f'</kept-archive-button></span>')
+            state = (f'<span class="not-archived">not archived · <kept-sync-button chat="{chat_id}">'
+                     f'</kept-sync-button></span>')
             href = ""
         title = f'{a.kind_icon(chat_id)}{esc(r["title"] or str(chat_id))}'
         name = f'<a href="{href}">{title}</a>' if href else title
@@ -2988,7 +2988,7 @@ def all_chats(a: Archive) -> bytes:
             '<code>kept sync --chat ID --chat ID</code>.</p>')
     body = (f'<a class="back" href="/">← Archived chats</a><h1>All your chats ({len(rows):,})</h1>{note}{toggles}'
             f'<div id="all-chats">{"".join(items)}</div>'
-            f'<script type="module" src="/static/components/archive-button.js"></script>')
+            f'<script type="module" src="/static/components/sync-button.js"></script>')
     return page("All chats", body)
 
 
@@ -3373,7 +3373,9 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     summary = f"{total} messages{' · ' + esc(date_words) if date_words else ''}"
     # No filter form: the date rail navigates; ?from=, ?to= and ?limit= still work in the URL.
     body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a><h1 class="chat-title">{a.avatar(chat_id, 36)}{a.kind_icon(chat_id)}{esc(title)}'
-            f'{share_switch(a, chat_id)}<kept-chat-settings chat="{chat_id}"></kept-chat-settings>'
+            f'{share_switch(a, chat_id)}<kept-sync-button chat="{chat_id}" label="⟳ Sync" full></kept-sync-button>'
+            f'<kept-chat-settings chat="{chat_id}"></kept-chat-settings>'
+            f'<script type="module" src="/static/components/sync-button.js"></script>'
             f'<script type="module" src="/static/components/chat-settings.js"></script></h1>'
             f'{chat_status(a, chat_id)}{coverage_line(a, chat_id)}{active_filter(a, chat_id, active, keep)}</div>'
             f'{tag_sidebar(a, chat_id, active, keep)}'
