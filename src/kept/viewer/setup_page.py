@@ -1,0 +1,146 @@
+"""The setup guide (D085): the first start's questions in order, each saying what it is for, for someone who has
+never heard of an API key. The page is one component (web/components/setup.js) that reads `state_json`
+(/api/setup) and reuses the pieces the other pages have: the secret store's essentials, the Telegram login, the
+checks of the settings page. Choosing what Kept does with files (`LEVELS`) changes the settings as the settings page
+would and queues the model downloads. Finished (or skipped) is kept in the archive's meta table; until then the home
+page offers the guide and the first start opens it."""
+
+import shutil
+import sqlite3
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from kept.core import config, settings as settings_file
+
+# What Kept does with files, in three sizes: the settings each sets, the models each needs (steps/models.py)
+LEVELS: dict[str, dict[str, Any]] = {
+    "light": {
+        "settings": {"transcripts.sources": ["fxembed", "x"], "transcripts.voice_sources": ["telegram"],
+                     "search.meaning": False, "ocr.engines": ["windows"]},
+        "models": [],
+    },
+    "recommended": {
+        "settings": {"transcripts.sources": ["fxembed", "x", "whisper"],
+                     "transcripts.voice_sources": ["telegram", "whisper"], "search.meaning": True,
+                     "search.embedding_model": "0.6b", "ocr.engines": ["windows"]},
+        "models": ["whisper", "embedding-0.6b"],
+    },
+    "best": {
+        "settings": {"transcripts.sources": ["fxembed", "x", "whisper"],
+                     "transcripts.voice_sources": ["telegram", "whisper"], "search.meaning": True,
+                     "search.embedding_model": "4b", "ocr.engines": ["vision-4b", "windows"]},
+        "models": ["whisper", "embedding-4b", "vision-4b"],
+    },
+}
+CHECKS_LEFT_OUT = ("AI assistants (MCP)",)  # optional extras: not part of getting started
+
+
+def _meta(db: sqlite3.Connection, key: str) -> str | None:
+    try:
+        row = db.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+    except sqlite3.Error:
+        return None
+    return row[0] if row else None
+
+
+def _free(folder: Path) -> int:
+    """Free bytes on the data folder's disk (the folder or the nearest parent that exists)."""
+    for place in (folder, *folder.parents):
+        if place.exists():
+            return shutil.disk_usage(place).free
+    return 0
+
+
+def _level_now() -> str:
+    """Which of LEVELS the settings match now ("" for none: chosen by hand on the settings page)."""
+    current = settings_file.load()
+    now = {"transcripts.sources": list(current.transcripts.sources),
+           "transcripts.voice_sources": list(current.transcripts.voice_sources),
+           "search.meaning": current.search.meaning, "search.embedding_model": current.search.embedding_model,
+           "ocr.engines": list(current.ocr.engines)}
+    return next((key for key, level in LEVELS.items()
+                 if all(now.get(name) == value for name, value in level["settings"].items())), "")
+
+
+def state_json(db: sqlite3.Connection) -> dict[str, Any]:
+    """Each step's state, for the guide: the folder and its free space, the secret store, Telegram, the level and its
+    models, whether a chat is archived yet; and whether the guide was finished."""
+    from kept.keys import vault
+    from kept.store import datafolder
+    from kept.viewer import vault_page
+    folder = datafolder.summary()
+    try:
+        store = vault.VAULT.status()
+        lock = {"exists": store["exists"], "open": store["open"]}
+    except vault.VaultError as e:
+        lock = {"exists": False, "open": False, "error": str(e)}
+    telegram = vault_page.telegram_json()
+    saved = db.execute("SELECT chat_id FROM chats WHERE kind = 'saved' LIMIT 1").fetchone()
+    messages = db.execute("SELECT count(*) FROM messages").fetchone()[0]
+    level = _meta(db, "setup_level") or _level_now()
+    states = {m["key"]: m for m in folder["models"]}
+    wanted = LEVELS.get(level, {}).get("models", [])
+    return {
+        "folder": {"path": folder["folder"], "free": _free(Path(folder["folder"])), "pending": folder["pending"]},
+        "lock": {**lock, "hello": sys.platform == "win32"},
+        "telegram": {"keys": telegram["keys"], "login_stored": telegram["login_stored"],
+                     "signed_in": telegram["login"].get("step") == "ready" or telegram["login_stored"]},
+        "level": level,
+        "levels": {key: {"models": [{"key": k, "title": states[k]["title"], "what": states[k]["what"],
+                                     "bytes": states[k]["bytes_total"], "state": states[k]["state"],
+                                     "have": states[k].get("bytes", 0)}
+                                    for k in value["models"] if k in states],
+                         "bytes": sum(states[k]["bytes_total"] for k in value["models"]
+                                      if k in states and states[k]["state"] != "present")}
+                   for key, value in LEVELS.items()},
+        "models_ready": all(states.get(k, {}).get("state") == "present" for k in wanted),
+        "saved_chat": saved[0] if saved else None,
+        "messages": messages,
+        "done": bool(_meta(db, "setup_done")),
+        "checks_left_out": list(CHECKS_LEFT_OUT),
+    }
+
+
+def choose_level(db: sqlite3.Connection, level: str) -> list[str]:
+    """Set what Kept does with files as the level says (as the settings page would); returns the models it needs
+    that are not here yet, for the page to queue their downloads. The caller commits."""
+    from kept.store import datafolder
+    from kept.viewer import settings_page
+    if level not in LEVELS:
+        raise ValueError(f"no level {level!r}")
+    for name, value in LEVELS[level]["settings"].items():
+        settings_page.change(db, name, value)
+    db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('setup_level', ?)", (level,))
+    states = {m["key"]: m["state"] for m in datafolder.summary()["models"]}
+    return [k for k in LEVELS[level]["models"] if states.get(k) != "present"]
+
+
+def finish(db: sqlite3.Connection) -> None:
+    """The guide was finished or skipped: the home page stops offering it. The caller commits."""
+    db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('setup_done', ?)",
+               (datetime.now(timezone.utc).isoformat(timespec="seconds"),))
+
+
+def needed() -> bool:
+    """Whether to offer the guide: not finished, and Kept cannot archive yet (no secret store, or no Telegram
+    login), or nothing is archived."""
+    from kept.keys import vault
+    from kept.store import archive
+    try:
+        db = archive.connect_readonly()
+        try:
+            if _meta(db, "setup_done"):
+                return False
+            messages = db.execute("SELECT 1 FROM messages LIMIT 1").fetchone() is not None
+        finally:
+            db.close()
+    except sqlite3.Error:
+        return True
+    return not (vault.Vault.exists() and (config.TDLIB_DIR / "td.binlog").exists() and messages)
+
+
+def page_html() -> str:
+    return ('<style>body:has(kept-setup) main { max-width:1040px; padding-right:16px; }</style>'
+            '<kept-setup></kept-setup><script type="module" src="/static/components/setup.js"></script>')

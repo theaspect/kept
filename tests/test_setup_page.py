@@ -1,0 +1,66 @@
+"""The setup guide (D085): its state on a fresh archive, a level setting what Kept does with files, finishing."""
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from kept.core import config, settings as settings_file  # noqa: E402
+from kept.store import archive  # noqa: E402
+from kept.viewer import setup_page  # noqa: E402
+
+
+class SetupPageTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = config.OUTPUT_DIR, config.DATA_DIR, config.TDLIB_DIR
+        # the archive, the secret store, the settings and the login: all in the temporary folder
+        config.OUTPUT_DIR = config.DATA_DIR = Path(self.tmp.name)
+        config.TDLIB_DIR = Path(self.tmp.name) / "telegram"
+        self.db = archive.connect()
+
+    def tearDown(self):
+        self.db.close()
+        config.OUTPUT_DIR, config.DATA_DIR, config.TDLIB_DIR = self.saved
+        self.tmp.cleanup()
+
+    def test_a_fresh_archive_has_everything_ahead(self):
+        state = setup_page.state_json(self.db)
+        self.assertFalse(state["lock"]["exists"])
+        self.assertFalse(state["telegram"]["login_stored"])
+        self.assertEqual(state["messages"], 0)
+        self.assertFalse(state["done"])
+        self.assertGreater(state["folder"]["free"], 0)
+        self.assertEqual(set(state["levels"]), {"light", "recommended", "best"})
+        self.assertEqual(state["levels"]["light"]["models"], [])          # nothing to download
+        self.assertEqual([m["key"] for m in state["levels"]["best"]["models"]], ["whisper", "embedding-4b", "vision-4b"])
+        self.assertTrue(setup_page.needed())
+
+    def test_a_level_sets_what_kept_does_and_names_its_downloads(self):
+        missing = setup_page.choose_level(self.db, "light")
+        self.db.commit()
+        self.assertEqual(missing, [])
+        now = settings_file.load()
+        self.assertFalse(now.search.meaning)
+        self.assertNotIn("whisper", now.transcripts.sources)
+        self.assertEqual(setup_page.state_json(self.db)["level"], "light")
+        setup_page.choose_level(self.db, "best")
+        self.db.commit()
+        now = settings_file.load()
+        self.assertTrue(now.search.meaning)
+        self.assertEqual(now.search.embedding_model, "4b")
+        self.assertEqual(list(now.ocr.engines), ["vision-4b", "windows"])
+        with self.assertRaises(ValueError):
+            setup_page.choose_level(self.db, "everything")
+
+    def test_finished_stops_offering_the_guide(self):
+        setup_page.finish(self.db)
+        self.db.commit()
+        self.assertTrue(setup_page.state_json(self.db)["done"])
+        self.assertFalse(setup_page.needed())
+
+
+if __name__ == "__main__":
+    unittest.main()

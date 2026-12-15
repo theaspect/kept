@@ -509,7 +509,8 @@ class KeptSettings extends LitElement {
       <div class="main">
         <h1>Settings</h1>
         <p class="muted">Changes save as you make them and are kept in the archive; the settings files are never
-          written. Each value says when it takes effect.</p>
+          written. Each value says when it takes effect. New to Kept? The <a href="/setup">setup guide</a> walks
+          through the essentials.</p>
         <div class="layers"><span class="layer">Built-in defaults</span><span class="arrow">›</span>
           ${this.data.files.map(f => html`<span class="layer ${f.exists ? '' : 'off'}" title=${f.path}>${f.label}${
             f.exists ? '' : ' (none: optional)'}</span><span class="arrow">›</span>`)}

@@ -1,0 +1,389 @@
+// <kept-setup>: the setup guide (D085). Seven steps in order, each saying what it is for in plain words: welcome, where
+// the archive lives, a lock for the Telegram login (the secret store's essentials), connecting Telegram (its API keys
+// and the login), what to do with photos and videos (three levels: the settings and the models), the checks, and a
+// first chat. It reads /api/setup (again every 3 s while a model downloads), reuses <kept-secret-store essentials>
+// and <kept-telegram> (whose kept-vault and kept-telegram events tick the steps), and finishes with /api/setup/done.
+import { LitElement, html, css, nothing } from 'lit';
+import { getJSON, post } from '@kept/base.js';
+import '@kept/secret-store.js';
+import '@kept/telegram.js';
+import 'webawesome/components/button/button.js';
+import 'webawesome/components/callout/callout.js';
+import 'webawesome/components/badge/badge.js';
+import 'webawesome/components/spinner/spinner.js';
+
+const STEPS = [
+  ['welcome', 'Welcome'],
+  ['folder', 'Where your archive lives'],
+  ['lock', 'A lock for your login'],
+  ['telegram', 'Connect Telegram'],
+  ['features', 'Photos, videos and search'],
+  ['check', 'Check everything'],
+  ['start', 'Start archiving'],
+];
+
+const LEVELS = [
+  ['light', 'Light', 'Just the archive. Text in pictures is read by Windows itself. Nothing to download.'],
+  ['recommended', 'Recommended', 'Adds transcripts of videos and voice messages, and search by meaning, with the '
+    + 'smaller models. Fine on any recent PC.'],
+  ['best', 'Best', 'The bigger models: better search by meaning, and a model that reads the text in pictures and '
+    + 'describes what they show. Much faster with a graphics card.'],
+];
+
+const WHISPER = new Set(['Whisper on the GPU', 'Whisper on the CPU', 'Whisper model']);
+
+// The checks of the settings page, in plain words
+const CHECKS = {
+  'Whisper on the GPU': 'Transcribing on the graphics card',
+  'Whisper on the CPU': 'Transcribing on the processor',
+  'Whisper model': 'The transcription model',
+  'GPU': 'Graphics card',
+  'Sound from videos': 'Reading the sound of videos',
+  'Windows OCR': 'Reading text in pictures (Windows)',
+  'Telegram connection': 'Reaching Telegram',
+  'Search by meaning': 'Search by meaning',
+};
+
+const size = bytes => {
+  for (const [unit, n] of [['GB', 1e9], ['MB', 1e6], ['KB', 1e3]]) {
+    if (bytes >= n) return `${(bytes / n).toFixed(bytes >= 10 * n ? 0 : 1)} ${unit}`;
+  }
+  return `${bytes} bytes`;
+};
+
+class KeptSetup extends LitElement {
+  static properties = {
+    state: { state: true }, health: { state: true }, step: { state: true }, seen: { state: true },
+    busy: { state: true }, error: { state: true }, started: { state: true },
+  };
+
+  static styles = css`
+    :host { display: block; }
+    .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 28px; align-items: start; }
+    ol.steps { list-style: none; margin: 0; padding: 0; position: sticky; top: calc(var(--header-height, 56px) + 16px); }
+    ol.steps button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit;
+      font-size: 14px; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--text);
+      cursor: pointer; }
+    ol.steps button:hover { background: var(--card); }
+    ol.steps button.current { background: var(--card); color: var(--accent); font-weight: 600;
+      box-shadow: inset 3px 0 0 var(--accent); }
+    .mark { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px;
+      flex: none; border: 1.5px solid var(--line); color: var(--muted); }
+    .done .mark { background: var(--ok, #246c44); border-color: var(--ok, #246c44); color: #fff; }
+    .card { background: var(--card); border-radius: 14px; padding: 22px 26px; }
+    h1 { font-size: 26px; margin: 0 0 6px; } h2 { font-size: 21px; margin: 0 0 10px; }
+    p, li { line-height: 1.55; font-size: 15px; } .muted { color: var(--muted); }
+    ol.how { padding-left: 22px; } ol.how li { margin: 4px 0; }
+    .foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 22px; }
+    .foot .skip { margin-left: auto; font-size: 13px; color: var(--muted); background: none; border: 0;
+      cursor: pointer; text-decoration: underline; }
+    .levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 14px 0; }
+    .level { border: 1.5px solid var(--line); border-radius: 12px; padding: 14px; background: var(--bg);
+      text-align: left; font: inherit; color: var(--text); cursor: pointer; display: flex; flex-direction: column;
+      gap: 6px; }
+    .level:hover { border-color: var(--accent); }
+    .level.chosen { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+    .level b { font-size: 16px; } .level .size { font-size: 13px; color: var(--muted); margin-top: auto; }
+    .tag { font-size: 11px; padding: 1px 7px; border-radius: 10px; background: var(--accent); color: var(--on-accent, #fff);
+      align-self: flex-start; }
+    ul.plain { list-style: none; padding: 0; margin: 10px 0; }
+    ul.plain li { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); }
+    ul.plain li:last-child { border-bottom: 0; }
+    .ok { color: var(--ok, #246c44); } .warn { color: var(--warn, #80590c); }
+    .detail { color: var(--muted); font-size: 13px; }
+    details.tech { font-size: 13px; color: var(--muted); } details.tech code { font-size: 12px; }
+    code.path { font-size: 13px; background: var(--bg); padding: 2px 6px; border-radius: 6px; overflow-wrap: anywhere; }
+    wa-callout { margin: 12px 0; }
+    @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } ol.steps { position: static; display: flex;
+      flex-wrap: wrap; gap: 4px; } ol.steps button { width: auto; } ol.steps .name { display: none; }
+      ol.steps button.current .name { display: inline; } .card { padding: 18px; } }
+  `;
+
+  constructor() {
+    super();
+    this.state = null;
+    this.health = null;
+    this.step = '';
+    this.seen = new Set();
+    this.busy = '';
+    this.error = '';
+    this.started = null;
+    this.timer = 0;
+    this.addEventListener('kept-vault', () => this.load());
+    this.addEventListener('kept-telegram', e => {
+      const was = this.state && this.state.telegram;
+      if (!was || was.keys !== e.detail.keys || was.login_stored !== e.detail.login_stored) this.load();
+    });
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.load().then(() => { this.step = this.firstOpen(); });
+    this.runChecks();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    clearTimeout(this.timer);
+  }
+
+  async load() {
+    clearTimeout(this.timer);
+    const state = await getJSON('/api/setup');
+    if (state.error) { this.error = state.error; return; }
+    this.state = state;
+    const level = state.levels[state.level];
+    if (level && level.models.some(m => m.state !== 'present')) this.timer = setTimeout(() => this.load(), 3000);
+  }
+
+  async runChecks() {
+    this.health = null;
+    const found = await getJSON('/api/settings/health');
+    this.health = Array.isArray(found) ? found.filter(item => CHECKS[item.what]) : [];
+  }
+
+  /** The checks that matter for what was chosen: Light transcribes nothing, so Whisper's parts are not asked for. */
+  relevant() {
+    const light = this.state && this.state.level === 'light';
+    return (this.health || []).filter(h => !(light && WHISPER.has(h.what)));
+  }
+
+  /** Whether a step is done, from the state (welcome and the folder: once seen). */
+  done(key) {
+    const s = this.state;
+    if (!s) return false;
+    return {
+      welcome: this.seen.has('welcome') || s.lock.exists,
+      folder: this.seen.has('folder') || s.lock.exists,
+      lock: s.lock.exists,
+      telegram: s.telegram.keys && s.telegram.login_stored,
+      features: Boolean(s.level),
+      check: this.health !== null && this.health.length > 0 && !this.relevant().some(h => h.state === 'warn'),
+      start: s.messages > 0,
+    }[key];
+  }
+
+  firstOpen() {
+    const open = STEPS.find(([key]) => !this.done(key));
+    return open ? open[0] : 'start';
+  }
+
+  go(key) {
+    this.seen = new Set([...this.seen, this.step]);
+    this.step = key;
+    this.error = '';
+    if (key === 'check') this.runChecks();
+    this.renderRoot.querySelector('.card')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+
+  next() {
+    const i = STEPS.findIndex(([key]) => key === this.step);
+    if (i < STEPS.length - 1) this.go(STEPS[i + 1][0]);
+  }
+
+  back() {
+    const i = STEPS.findIndex(([key]) => key === this.step);
+    if (i > 0) this.go(STEPS[i - 1][0]);
+  }
+
+  async choose(level) {
+    this.busy = level;
+    const answer = await post('/api/setup/level', { level });
+    this.busy = '';
+    if (answer.error) { this.error = answer.error; return; }
+    this.error = '';
+    for (const model of answer.download) {  // queued one after another: the models job holds the downloads
+      const started = await post('/api/jobs/start', { job: 'models', values: { model } });
+      if (started.error) { this.error = started.error; break; }
+    }
+    await this.load();
+  }
+
+  async archiveSaved() {
+    this.busy = 'saved';
+    const answer = await post('/api/jobs/start', { job: 'sync', values: { chats: [String(this.state.saved_chat)] } });
+    this.busy = '';
+    if (answer.error) { this.error = answer.error; return; }
+    this.started = answer;
+  }
+
+  async finish() {
+    this.busy = 'done';
+    const answer = await post('/api/setup/done', {});
+    this.busy = '';
+    if (answer.error) { this.error = answer.error; return; }
+    location.href = '/';
+  }
+
+  // ---- the steps
+
+  welcome() {
+    const s = this.state;
+    return html`
+      <h1>Welcome to Kept</h1>
+      <p>Kept keeps a copy of your Telegram on this computer: your chats and channels, every edit, messages deleted
+        later, photos, videos and files, and what the links in them pointed to. You read and search it here, in your
+        browser, even offline.</p>
+      <p><b>It stays yours.</b> Everything is kept on this PC. Kept only reads from Telegram: it never sends, changes or
+        deletes anything there, and it reads slowly on purpose so Telegram doesn't mistake it for a robot.</p>
+      <p>You'll need:</p>
+      <ul>
+        <li>your phone: Telegram sends a login code to the app;</li>
+        <li>about ten minutes;</li>
+        <li>some disk space: chats are small, photos and videos are not. ${size(s.folder.free)} is free where your
+          archive will be.</li>
+      </ul>`;
+  }
+
+  folder() {
+    const s = this.state;
+    return html`
+      <h2>Where your archive lives</h2>
+      <p>Everything Kept keeps is in one folder:</p>
+      <p><code class="path">${s.folder.path}</code> · ${size(s.folder.free)} free</p>
+      <p>Inside it, <b>backup</b> is the part to copy when you back up your computer: it can't be made again.
+        <b>rebuildable</b> and <b>downloadable</b> Kept makes or fetches again by itself.</p>
+      ${s.folder.pending ? html`<wa-callout variant="warning">A move to ${s.folder.pending} is waiting: it happens when
+        Kept starts next.</wa-callout>` : nothing}
+      <p class="muted">Another disk has more room? Change the folder on the <a href="/settings#data">settings page</a>
+        (Data and models): the archive moves there when Kept starts next.</p>`;
+  }
+
+  lock() {
+    const s = this.state;
+    return html`
+      <h2>A lock for your Telegram login</h2>
+      <p>Logging in to Telegram leaves a login on this PC that works like a key to your account: anyone who copies
+        it could read your chats. So Kept keeps it, with the keys it needs, in a locked box, and only you can open
+        it${s.lock.hello ? ': with Windows Hello (your fingerprint, face or PIN), or with a passphrase' :
+        ' with a passphrase'}.</p>
+      <p><b>Save the ${s.lock.hello ? 'recovery key' : 'passphrase'} somewhere safe</b> (a password manager, or on
+        paper)${s.lock.hello ? ': if Windows Hello is reset, or you move to a new computer, it is the only way back in'
+        : ': without it the box stays shut'}. Kept never shows it again.</p>
+      <kept-secret-store essentials></kept-secret-store>
+      ${s.lock.exists && !s.lock.open ? html`<p class="muted">The box is locked: open it to go on. It locks itself again
+        after 15 minutes without use.</p>` : nothing}`;
+  }
+
+  telegram() {
+    const s = this.state;
+    if (!s.lock.open) {
+      return html`<h2>Connect Telegram</h2>
+        <wa-callout variant="warning">First open the lock (the step before): your Telegram login goes inside it.
+        </wa-callout>
+        <wa-button @click=${() => this.go('lock')}>Go to the lock</wa-button>`;
+    }
+    return html`
+      <h2>Connect Telegram</h2>
+      ${s.telegram.keys ? nothing : html`
+        <p>Telegram asks every program that reads chats to be registered by its user. It's free and takes two
+          minutes:</p>
+        <ol class="how">
+          <li>Open <a href="https://my.telegram.org" target="_blank" rel="noopener noreferrer">my.telegram.org</a> and
+            sign in with your phone number. The code comes in the Telegram app, not by SMS.</li>
+          <li>Choose <b>API development tools</b>.</li>
+          <li>Fill in any app title and short name, for example "My archive" and "myarchive". The other fields can
+            stay empty.</li>
+          <li>Copy <b>api_id</b> (a number) and <b>api_hash</b> (letters and digits) into the fields below.</li>
+        </ol>
+        <p class="muted">They tell Telegram which program is asking. They are not your password, but keep them to
+          yourself.</p>`}
+      ${s.telegram.keys && !s.telegram.login_stored ? html`<p>Now log in, as on a new phone: your number, the code
+        Telegram sends to your app, and your two-step password if you set one.</p>` : nothing}
+      ${s.telegram.login_stored ? html`<p class="ok">✓ Connected. Kept can read your chats.</p>` : nothing}
+      <kept-telegram></kept-telegram>`;
+  }
+
+  features() {
+    const s = this.state;
+    const gpu = (this.health || []).find(h => h.what === 'GPU');
+    const suggested = gpu && gpu.state === 'ok' ? 'best' : 'recommended';
+    const chosen = s.levels[s.level];
+    return html`
+      <h2>Photos, videos and search</h2>
+      <p>Kept can do more with what it keeps, here on this computer, with models it downloads once:</p>
+      <ul>
+        <li><b>Transcripts:</b> what is said in videos and voice messages, as text you can search.</li>
+        <li><b>Search by meaning:</b> find "a video about a dog" even when nobody wrote those words.</li>
+        <li><b>Text in pictures:</b> screenshots and memes become searchable.</li>
+      </ul>
+      ${gpu ? html`<p class="muted">${gpu.state === 'ok' ? `Graphics card: ${gpu.detail}.` :
+        'No graphics card found: the models run on the processor, slower.'}</p>` : nothing}
+      <div class="levels">${LEVELS.map(([key, title, what]) => html`
+        <button class="level ${s.level === key ? 'chosen' : ''}" @click=${() => this.choose(key)}
+          ?disabled=${Boolean(this.busy)} aria-pressed=${s.level === key ? 'true' : 'false'}>
+          ${key === suggested ? html`<span class="tag">suggested for this PC</span>` : nothing}
+          <b>${title}</b><span>${what}</span>
+          <span class="size">${s.levels[key].bytes ? `${size(s.levels[key].bytes)} to download` :
+            s.levels[key].models.length ? 'downloaded already' : 'nothing to download'}</span>
+          ${this.busy === key ? html`<wa-spinner></wa-spinner>` : nothing}
+        </button>`)}</div>
+      ${chosen && chosen.models.length ? html`<ul class="plain">${chosen.models.map(m => html`<li>
+        <span class=${m.state === 'present' ? 'ok' : 'warn'}>${m.state === 'present' ? '✓' : '⬇'}</span>
+        <span>${m.what}<br><span class="detail">${m.title} · ${m.state === 'present' ? size(m.bytes) :
+          m.have ? `${size(m.have)} of ${size(m.bytes)}` : `${size(m.bytes)}, queued`}</span></span></li>`)}</ul>
+        ${chosen.models.some(m => m.state !== 'present') ? html`<p class="muted">The downloads go on in the
+          background; you can carry on meanwhile.</p>` : nothing}` : nothing}
+      <p class="muted">Every part can be changed later on the settings page.</p>`;
+  }
+
+  check() {
+    return html`
+      <h2>Check everything</h2>
+      <p>Kept checks that each part works on this PC.</p>
+      ${this.health === null ? html`<p><wa-spinner></wa-spinner> Checking…</p>` : html`
+        <ul class="plain">${this.relevant().map(h => html`<li>
+          <span class=${h.state === 'ok' ? 'ok' : h.state === 'warn' ? 'warn' : 'muted'}>${h.state === 'ok' ? '✓' :
+            h.state === 'warn' ? '⚠' : '–'}</span>
+          <span>${CHECKS[h.what]}<br><span class="detail">${h.detail}</span>
+            ${h.commands ? html`<details class="tech"><summary>For whoever helps you set it up</summary>
+              ${h.where ? html`In ${h.where}: ` : nothing}${h.commands.map(c => html`<br><code>${c}</code>`)}
+              </details>` : nothing}</span></li>`)}</ul>
+        ${this.relevant().some(h => h.state === 'warn') ? html`<p class="muted">⚠ marks a part that cannot run yet. The
+          rest works without it; what it would add is simply left out.</p>` : html`<p class="ok">✓ All good.</p>`}`}
+      <wa-button appearance="outlined" @click=${() => this.runChecks()}>Check again</wa-button>`;
+  }
+
+  start() {
+    const s = this.state;
+    return html`
+      <h2>Start archiving</h2>
+      ${!s.telegram.login_stored ? html`<wa-callout variant="warning">Connect Telegram first (step 4).</wa-callout>`
+        : html`
+        <p>Choose which chats to keep. A good first try is <b>Saved Messages</b>: it's usually small, and you'll see
+          how an archived chat looks.</p>
+        ${this.started ? html`<p class="ok">✓ Started: <a href="/jobs">follow it on the Jobs page ›</a></p>`
+          : s.saved_chat ? html`<wa-button variant="brand" ?loading=${this.busy === 'saved'}
+            @click=${() => this.archiveSaved()}>Archive Saved Messages now</wa-button>` : nothing}
+        <p>Then pick more on <a href="/chats">All your chats</a>: press <b>Archive</b> next to each one. A big chat
+          can take hours the first time; later syncs only fetch what's new.</p>`}
+      <p class="muted">You can come back to this guide from the settings page.</p>`;
+  }
+
+  render() {
+    const s = this.state;
+    if (!s) return this.error ? html`<wa-callout variant="danger">${this.error}</wa-callout>` : html`<p class="muted">Loading…</p>`;
+    const i = STEPS.findIndex(([key]) => key === this.step);
+    const last = i === STEPS.length - 1;
+    return html`<div class="layout">
+      <ol class="steps" aria-label="setup steps">${STEPS.map(([key, name], n) => html`<li>
+        <button class="${key === this.step ? 'current' : ''} ${this.done(key) ? 'done' : ''}"
+          aria-current=${key === this.step ? 'step' : 'false'} @click=${() => this.go(key)}>
+          <span class="mark">${this.done(key) ? '✓' : n + 1}</span><span class="name">${name}</span></button></li>`)}
+      </ol>
+      <div class="card">
+        ${this[this.step || 'welcome']()}
+        ${this.error ? html`<wa-callout variant="danger">${this.error}</wa-callout>` : nothing}
+        <div class="foot">
+          ${i > 0 ? html`<wa-button appearance="plain" @click=${() => this.back()}>‹ Back</wa-button>` : nothing}
+          ${last ? html`<wa-button variant="brand" ?loading=${this.busy === 'done'} @click=${() => this.finish()}>
+            Finish</wa-button>` : html`<wa-button variant="brand" @click=${() => this.next()}>Next ›</wa-button>`}
+          ${last || s.done ? nothing : html`<button class="skip" @click=${() => this.finish()}
+            title="hide this guide; it stays on the settings page">Skip the guide</button>`}
+        </div>
+      </div>
+    </div>`;
+  }
+}
+
+customElements.define('kept-setup', KeptSetup);

@@ -203,6 +203,9 @@ stopped is ignored.
 - **Jobs:** the ▶ Jobs page starts any job the command line has (sync, capture links, offline steps, OCR,
   transcribe, verify, rebalance media, refresh the chat list) with a form, shows its live progress, and stops it like
   Ctrl+C. Every run, from the page or the command line, is listed with how it ended and its log.
+- **Setup guide:** the first start opens `/setup`: seven steps in plain words (what Kept is, where the archive
+  lives, a lock for the Telegram login, connecting Telegram, what to do with photos and videos, the checks, a first
+  chat). The home page offers it until it is finished; the settings page links to it.
 - **Doctor:** the 🩺 Doctor page shows what is missing in the archive, by kind and by chat, and what fixes it:
   Check (changes nothing), Fix (makes the quick things, queues the Offline steps) and Fix with Telegram (also queues a
   sync of the chats missing files or history, and a link capture).

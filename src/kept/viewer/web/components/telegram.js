@@ -46,6 +46,7 @@ class KeptTelegram extends LitElement {
     const found = await getJSON('/api/telegram');
     if (found.error) { this.error = found.error; return; }
     this.data = found;
+    this.dispatchEvent(new CustomEvent('kept-telegram', { detail: found, bubbles: true, composed: true }));
     const step = found.login.step;
     clearTimeout(this.timer);
     if (step === 'starting' || found.login.working || ASKING.has(step)) {

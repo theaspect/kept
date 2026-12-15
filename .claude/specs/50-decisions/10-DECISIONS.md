@@ -2,6 +2,24 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D085 A setup guide for the first start (2026-12-16)
+
+The user: "some kind of initial setup where you will answer the most important questions explaining what this is
+for, like master key, login into Telegram, choosing models, testing; think about non-technical users", then "build
+yourself, I'm stepping aside". `/setup` (`viewer/setup_page.py`, `web/components/setup.js`): seven steps, each
+saying what it is for in plain words: welcome (what Kept keeps, that it stays on this PC and only reads, what is
+needed, the free space), where the archive lives, a lock for the Telegram login (the secret store's essentials:
+create or unlock, `<kept-secret-store essentials>`), connecting Telegram (my.telegram.org step by step, then
+`<kept-telegram>`), photos, videos and search as three levels (Light: nothing to download; Recommended: Whisper
+and the 0.6B embedding, 1.2 GB; Best: the 4B embedding and the 4B vision model too, 6.5 GB, suggested when a
+graphics card is found), the checks of the settings page in plain words (only those the chosen level uses), and a
+first chat (Saved Messages). A level changes the settings as the settings page would and queues the model downloads
+(one after another, the `models` job). Steps tick from the real state (the components announce changes); finished
+or skipped is the meta key `setup_done`. Until then the home page offers the guide and serve's first browser tab
+opens it; the settings page links to it. *Why:* every piece existed, but on four pages in the order of their
+code, with words like api_hash and secret store; a wizard that walks the order of need, built from those pieces,
+keeps one implementation of each. Rejected: a separate desktop installer (a second UI to keep).
+
 ## D084 Every link of a post gets Telegram's preview and Instant View (2026-12-16)
 
 `links.capture` asked Telegram for a preview only when the message had none, and stopped at the first link it could

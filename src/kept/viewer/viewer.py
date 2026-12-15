@@ -813,6 +813,12 @@ header a.settings-link:hover { color:var(--accent); }
 .thread summary { cursor:pointer; font-size:13px; font-weight:600; color:var(--text); }
 .thread-post { margin:6px 0; } .thread-post.this { color:var(--muted); font-size:12px; }
 .caption-preview { margin-top:6px; }
+.setup-invite { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; margin:12px 0 4px; padding:14px 16px;
+                border-radius:12px; background:var(--card); border:1px solid var(--accent); color:var(--text);
+                text-decoration:none; }
+.setup-invite span { color:var(--muted); font-size:14px; flex:1 1 320px; }
+.setup-invite .go { color:var(--accent); flex:none; font-weight:600; }
+.setup-invite:hover { box-shadow:0 2px 10px rgba(0,0,0,.08); }
 .lp-same { font-size:12px; color:var(--muted); margin:4px 0; }
 .link-more { margin-top:10px; }
 .link-more-head { display:block; font-size:12px; color:var(--muted); text-decoration:none; margin-bottom:4px;
@@ -3140,8 +3146,14 @@ def home(a: Archive) -> bytes:
                         f'<span class="span">{esc(span)}</span></span>'
                         f'<span class="chat-badge muted">every chat in one, by date</span></span></a>')
     known = a.db.execute("SELECT count(*) FROM chats").fetchone()[0]
-    body = (f'{status_bar(a)}<h1>Archived chats <a class="all-chats-link" href="/chats">All your chats ({known:,}) →'
-            f'</a></h1><div class="chats">{"".join(items) or "<p class=muted>Nothing archived yet.</p>"}</div>')
+    from kept.viewer import setup_page
+    invite = ('<a class="setup-invite" href="/setup"><b>👋 Finish setting up Kept</b><span>A few questions, each '
+              'explained: a lock for your Telegram login, connecting Telegram, what to do with photos and videos. '
+              'About ten minutes.</span><span class="go">Open the setup guide ›</span></a>'
+              if setup_page.needed() else "")
+    body = (f'{status_bar(a)}{invite}<h1>Archived chats <a class="all-chats-link" href="/chats">All your chats '
+            f'({known:,}) →</a></h1><div class="chats">{"".join(items) or "<p class=muted>Nothing archived yet.</p>"}'
+            f'</div>')
     return page("Archive", body)
 
 
@@ -3891,6 +3903,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_share()
         if urlsplit(self.path).path == "/api/chat-settings":
             return self._post_chat_setting()
+        if urlsplit(self.path).path in ("/api/setup/level", "/api/setup/done"):
+            return self._post_setup(urlsplit(self.path).path.rsplit("/", 1)[1])
         if urlsplit(self.path).path.startswith("/api/telegram/"):
             return self._post_telegram(urlsplit(self.path).path.rsplit("/", 1)[1])
         if urlsplit(self.path).path in ("/api/data/move", "/api/data/move-cancel"):
@@ -4017,6 +4031,31 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(b'{"ok": true}')
         except (ValueError, TypeError, KeyError) as e:
             return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+        finally:
+            db.close()
+
+    def _post_setup(self, action: str) -> None:
+        """The setup guide (D085): what Kept does with files (a level: the settings, then the models to fetch), or
+        finished. Answers the guide's state, and for a level the models whose downloads the page queues."""
+        from kept.viewer import setup_page
+        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            request = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 12 else {}
+        except ValueError:
+            return self.send_json(b'{"error": "not JSON"}', 400)
+        db = archive.connect()
+        db.execute(f"PRAGMA busy_timeout = {self.write_wait_ms}")
+        try:
+            download = setup_page.choose_level(db, str(request.get("level", ""))) if action == "level" else []
+            if action == "done":
+                setup_page.finish(db)
+            db.commit()
+            return self.send_json(json.dumps({"download": download, "state": setup_page.state_json(db)},
+                                             ensure_ascii=False).encode("utf-8"))
+        except ValueError as e:
+            return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+        except sqlite3.OperationalError:
+            return self.send_json(b'{"error": "the archive is busy (a sync is writing): try again in a moment"}', 503)
         finally:
             db.close()
 
@@ -4231,6 +4270,12 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/jobs/state":  # the runs and the schedules, polled while a run is under way
                 from kept.viewer import jobs_page
                 return self.send_json(json.dumps(jobs_page.state_json(a.db), ensure_ascii=False).encode("utf-8"))
+            if url.path == "/setup":
+                from kept.viewer import setup_page
+                return self.send_page(page("Set up Kept", setup_page.page_html(), components=True))
+            if url.path == "/api/setup":
+                from kept.viewer import setup_page
+                return self.send_json(json.dumps(setup_page.state_json(a.db), ensure_ascii=False).encode("utf-8"))
             if url.path == "/doctor":
                 from kept.viewer import doctor_page
                 return self.send_page(page("Doctor", doctor_page.page_html(), components=True))
@@ -4397,7 +4442,8 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
         if icon is not None:
             print("Tray: the icon opens the viewer; right-click it to lock the secrets or stop")
     if open_browser:
-        webbrowser.open(url)
+        from kept.viewer import setup_page
+        webbrowser.open(url + ("setup" if setup_page.needed() else ""))  # the first start: the setup guide (D085)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

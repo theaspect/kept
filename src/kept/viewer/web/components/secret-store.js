@@ -44,6 +44,7 @@ class KeptSecretStore extends LitElement {
     notes: { state: true },     // section -> message (not an error)
     createKind: { state: true },
     addKind: { state: true },
+    essentials: { type: Boolean },  // the setup guide (D085): only create, unlock, or that it is open
   };
 
   static styles = css`
@@ -80,6 +81,8 @@ class KeptSecretStore extends LitElement {
   async refresh() {
     this.status = await getJSON('/api/vault/status');
     if (!this.createKind && this.status && !this.status.error) this.createKind = this.status.hello ? 'hello' : 'passphrase';
+    // whoever shows this (the setup guide) learns of each change: created, unlocked, locked
+    this.dispatchEvent(new CustomEvent('kept-vault', { detail: this.status, bubbles: true, composed: true }));
   }
 
   field(id) {
@@ -122,7 +125,7 @@ class KeptSecretStore extends LitElement {
     };
     return html`
       <section class="box">
-        <h3>Create the secret store</h3>
+        <h3>${this.essentials ? 'Set up the lock' : 'Create the secret store'}</h3>
         <wa-select label="Unlock with" .value=${this.createKind} @change=${e => { this.createKind = e.target.value; }}>
           ${this.status.hello ? html`<wa-option value="hello">Windows Hello (fingerprint, face or PIN)</wa-option>` : nothing}
           <wa-option value="passphrase">a passphrase (any system)</wa-option>
@@ -318,7 +321,8 @@ class KeptSecretStore extends LitElement {
     if (s.error) return html`<wa-callout variant="danger">${s.error}</wa-callout>`;
     const intro = html`<p class="muted">Passwords, keys and cookies of the accounts Kept uses, sealed under one key
       that is never stored. Values are never shown again once saved.</p>`;
-    if (!s.exists) return html`${intro}${this.renderCreate()}`;
+    if (!s.exists) return this.essentials ? this.renderCreate() : html`${intro}${this.renderCreate()}`;
+    if (this.essentials) return html`${this.renderState()}${s.open ? nothing : this.renderUnlock()}`;
     return html`
       ${intro}
       ${this.renderState()}

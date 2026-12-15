@@ -91,6 +91,14 @@ protocol: a switch, a typed number, one out of range (refused, said beside it), 
 refused by the server, the prompt, a list, Reset, a drag in an order and a module switched off, a mirror added and
 tried, a translation removed; each read back from the archive. No console error or warning.
 
+**The setup guide (D085, 2026-12-16):** `setup.js` (`<kept-setup>`): the steps on the left (ticked from
+`GET /api/setup`), one at a time on the right with Back, Next and "Skip the guide"; it embeds
+`<kept-secret-store essentials>` and `<kept-telegram>`, whose `kept-vault` and `kept-telegram` events make it read
+the state again; a level posts `/api/setup/level` and then starts each missing model's download through
+`/api/jobs/start`; Finish posts `/api/setup/done`. Checked in headless Edge on a throwaway folder: every step,
+Light chosen (no downloads), the checks, Finish (the home page's invitation gone), at 1100 and 420 px; no console
+error or warning. Not clicked: creating the store (Windows Hello would ask), the login, a download.
+
 **The Doctor (D083, 2026-12-15):** `doctor.js` (`<kept-doctor>`): the last report from `GET /api/doctor` (a table:
 what, how many, the chats with the most, what fixes it; a note where an engine cannot run here) and Check, Fix, Fix
 with Telegram, each starting the doctor job through `/api/jobs/start`; read again every 2 s while it runs. Checked in
