@@ -29,7 +29,7 @@ class KeptSettings extends LitElement {
   static properties = {
     data: { state: true }, health: { state: true }, errors: { state: true }, toast: { state: true },
     modules: { state: true }, testing: { state: true }, drafts: { state: true }, mirrors: { state: true },
-    dragging: { state: true },
+    dragging: { state: true }, current: { state: true },
   };
 
   static styles = css`
@@ -45,6 +45,8 @@ class KeptSettings extends LitElement {
     nav a { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; color: var(--text);
       text-decoration: none; font-size: 14px; }
     nav a:hover { background: var(--card); } nav a span:first-child { width: 20px; text-align: center; }
+    nav a.current { background: var(--card); color: var(--accent); font-weight: 600;
+      box-shadow: inset 3px 0 0 var(--accent); }
     h1 { margin: 4px 0 4px; font-size: 28px; letter-spacing: -.01em; }
     .muted { color: var(--muted); }
     .layers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 18px; font-size: 13px; }
@@ -154,12 +156,38 @@ class KeptSettings extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this.load();
+    this.spyFrame = 0;
+    this.onScroll = () => { if (!this.spyFrame) this.spyFrame = requestAnimationFrame(() => this.spy()); };
+    window.addEventListener('scroll', this.onScroll, { passive: true });
+    window.addEventListener('resize', this.onScroll, { passive: true });
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     clearTimeout(this.toastTimer);
     clearTimeout(this.testTimer);
+    window.removeEventListener('scroll', this.onScroll);
+    window.removeEventListener('resize', this.onScroll);
+  }
+
+  updated() {
+    if (this.current === undefined && this.data) this.spy();  // the first paint: which section shows
+  }
+
+  /** The section being read: the last one whose top has passed under the bar (the last one at the page's end). */
+  spy() {
+    this.spyFrame = 0;
+    if (this.spyHold && Date.now() < this.spyHold) return;
+    const ids = [...this.renderRoot.querySelectorAll('nav a')].map(a => a.getAttribute('href').slice(1));
+    const bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-height')) || 56;
+    const line = Math.max(bar + 40, window.innerHeight / 3);  // a heading in the top third is the one being read
+    let current = ids[0] || '';
+    for (const id of ids) {
+      const el = this.renderRoot.getElementById(id);
+      if (el && el.getBoundingClientRect().top <= line) current = id;
+    }
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) current = ids.at(-1) || current;
+    this.current = current;
   }
 
   async load() {
@@ -462,13 +490,20 @@ class KeptSettings extends LitElement {
       return this.toast ? html`<p class="toast error">${this.toast.text}</p>` : html`<p class="muted">Loading the settings…</p>`;
     }
     const changes = this.all().filter(s => s.state.source === 'page').length;
-    const jump = (e, id) => { e.preventDefault(); history.replaceState(null, '', `#${id}`); this.goTo(id); };
+    const jump = (e, id) => {  // the clicked one stays lit while the page glides there (the last ones end the page)
+      e.preventDefault(); history.replaceState(null, '', `#${id}`); this.current = id; this.spyHold = Date.now() + 1200;
+      this.goTo(id);
+    };
     return html`<div class="layout">
-      <nav><a href="#data" @click=${e => jump(e, 'data')}><span>🗂</span>Data and models</a>
-        <a href="#chats" @click=${e => jump(e, 'chats')}><span>💬</span>Chats</a>
+      <nav><a href="#data" class=${this.current === 'data' ? 'current' : ''} @click=${e => jump(e, 'data')}
+          aria-current=${this.current === 'data' ? 'true' : 'false'}><span>🗂</span>Data and models</a>
+        <a href="#chats" class=${this.current === 'chats' ? 'current' : ''} @click=${e => jump(e, 'chats')}
+          aria-current=${this.current === 'chats' ? 'true' : 'false'}><span>💬</span>Chats</a>
         ${this.data.sections.map(section => {
           const count = this.changedIn(section);
-          return html`<a href="#${section.key}" @click=${e => jump(e, section.key)}><span>${section.icon}</span>${section.title}${
+          return html`<a href="#${section.key}" class=${this.current === section.key ? 'current' : ''}
+            aria-current=${this.current === section.key ? 'true' : 'false'}
+            @click=${e => jump(e, section.key)}><span>${section.icon}</span>${section.title}${
             count ? html`<span class="count" title="changed in this page">${count}</span>` : nothing}</a>`;
         })}</nav>
       <div class="main">

@@ -45,6 +45,7 @@ class KeptDataFolder extends LitElement {
     .why { color: var(--muted); font-size: 12px; }
     wa-progress-bar { --height: 6px; min-width: 120px; }
     .move { align-items: end; } .move wa-input { flex: 1 1 320px; }
+    .move-hint { margin: -4px 0 8px; font-size: 13px; color: var(--muted, var(--wa-color-text-quiet)); }
   `;
 
   constructor() {
@@ -134,8 +135,8 @@ class KeptDataFolder extends LitElement {
             next: stop Kept from its tray icon, then start it again.
             <wa-button size="s" appearance="outlined" @click=${this.cancelMove}>Cancel</wa-button></wa-callout>`
           : html`<div class="row move"><wa-input id="move-to" placeholder="D:\\Kept" label="Move to another folder"
-              hint="a new or empty folder; the data moves when Kept starts next"></wa-input>
-              <wa-button size="s" appearance="outlined" @click=${this.moveTo}>Move</wa-button></div>`}
+              ></wa-input><wa-button appearance="outlined" @click=${this.moveTo}>Move</wa-button></div>
+              <p class="move-hint">a new or empty folder; the data moves when Kept starts next</p>`}
         <table><tr><th>Model</th><th>Size</th><th></th><th></th></tr>
           ${d.models.map(m => this.renderModel(m))}</table>
         <p>Downloaded from Hugging Face at the versions ALLOWLIST approved, checked by SHA-256; a partial download
