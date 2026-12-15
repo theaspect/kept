@@ -12,6 +12,8 @@ from datetime import datetime
 from typing import Any, Callable
 from urllib.parse import quote
 
+from kept.core import units
+
 MediaUrl = Callable[[str], str | None]  # file unique_id -> URL of the stored media, or None if not stored
 
 SAFE_SCHEMES = ("http://", "https://", "tg://", "mailto:", "tel:")
@@ -246,6 +248,13 @@ def link_preview(preview: dict[str, Any] | None, media_url: MediaUrl, iv_href: s
         src = media_url(_unique_id(file_obj))
         media = same.format("video") if src and src in shown else _video(
             src, loop="animation" in kind, width=video.get("width"), height=video.get("height"))
+    elif (document := kind.get("document")) and document.get("document"):  # a link to a file: Telegram kept the file
+        src = media_url(_unique_id(document.get("document")))
+        name = document.get("file_name") or "document"
+        size = int((document.get("document") or {}).get("size") or 0)
+        said = f"📄 {name}" + (f" · {units.size(size)}" if size else "")
+        media = (f'<a class="document" href="{esc(src)}" target="_blank" rel="noopener" title="open the file as '
+                 f'archived">{esc(said)}</a>' if src else f'<div class="missing">{esc(said)} · not downloaded</div>')
     elif photo:
         src = media_url(_unique_id(photo))
         media = same.format("picture") if src and src in shown else _image(

@@ -112,6 +112,16 @@ class ContentTest(unittest.TestCase):
         self.assertIn('class="lp-media large"', out)
         self.assertLess(out.index("look"), out.index("link-preview"))  # card under the text by default
 
+    def test_a_link_to_a_file_shows_the_file_telegram_kept(self):
+        document = {"@type": "document", "file_name": "made-up-paper.pdf", "mime_type": "application/pdf",
+                    "document": {"@type": "file", "id": 1, "size": 448916, "remote": {"unique_id": "pdf"}}}
+        preview = {"url": "https://example.com/made-up-paper.pdf", "title": "made-up-paper.pdf",
+                   "type": {"@type": "linkPreviewTypeDocument", "document": document}}
+        out = render.link_preview(preview, lambda unique_id: "/media/pdf" if unique_id == "pdf" else None)
+        self.assertIn('class="document" href="/media/pdf" target="_blank"', out)
+        self.assertIn("📄 made-up-paper.pdf · ", out)
+        self.assertIn("not downloaded", render.link_preview(preview, lambda unique_id: None))
+
     def test_a_channels_preview_is_one_line_that_opens(self):
         photo = {"@type": "chatPhoto", "sizes": [
             {"@type": "photoSize", "width": 640, "height": 640, "photo": {"remote": {"unique_id": "face"}}}]}
