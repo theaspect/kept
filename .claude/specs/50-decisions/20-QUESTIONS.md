@@ -4,6 +4,11 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q82 | 2026-12-15 | Python for the Windows app from python.org's embeddable zip: 3.14.10 now and 3.14.11 when two weeks old, 3.14.11 now (one week old), or wait? | "3.14.11 now": the two-week rule waived for this official PSF release; range `[3.14.11, 3.15)` in both ALLOWLIST files | D074 |
+| Q81 | 2026-12-15 | A name that is not Telegram-bound: Kept, Trove, Cairn or Hoard? | "Kept" | D075 |
+| Q80 | 2026-12-15 | The repo's data (output 21 GB, tdlib-data with the login, the vault, settings): move it into the app's data folder, point the app at the repo, or start fresh? | "Move it into the app's data folder": a one-time move on the same disk; the repo then holds no real data | D074 |
+| Q79 | 2026-12-15 | The app's own Python: copy this PC's 3.12.10, or python.org's embeddable zip? | "python.org embeddable zip" (trust analysis: Q82) | D074 |
+| Q78 | 2026-12-15 | Where the Windows app keeps its data: %LOCALAPPDATA% beside the program in Programs, or one portable folder? | "Allow to choose the folder, have a button to open the folder in CLI, make sure the layout clearly signals what is copyable, regeneratable and downloadable, prioritize LOCALAPPDATA by default"; and "tg-sync is outdated, we changed to tg-keep and it's not tg anymore" (Q81) | D074 |
 | Q77 | 2026-12-15 | The 4B keeps a chat bubble's wrapped lines apart even when asked to join them: join them in the clean-up (a line not ending a sentence, the next starting in lower case)? | "Very brittle and requires post-processing; accept it": the model's line breaks are kept as they come; the questions stay editable in the settings | - |
 | Q76 | 2026-12-15 | The key agent: (a) Python, the key's memory locked and wiped, (b) plain C, (c) Python now, C later? | "Explain pros and cons" (the analysis in 20-KEY-STORAGE), then "a" | D072 |
 | Q75 | 2026-12-15 | Also open the store from ssh-agent (a key the user already unlocks), as one more unlock? | "Postpone ssh agent, just note as option in the docs": 20-KEY-STORAGE, Options for later | - |

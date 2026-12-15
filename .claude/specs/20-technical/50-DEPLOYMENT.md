@@ -54,7 +54,57 @@ how it ended. The scheduler (above) will start jobs the same way, recorded as "s
 - **Docker image:** a multi-stage build (build TDLib, whisper.cpp, llama.cpp and vec1 from the pinned sources of
   ALLOWLIST.md; copy them and the Python program into a slim image). Volumes: the archive (`output/`), TDLib's data,
   the vault, the models. One port: the viewer.
-- **Windows:** the folder with its build scripts (today); later a zip with the built DLLs.
+- **Windows: the Kept app (D074), the first distribution.** See below.
+- **To do, in this order:** the Docker image (above); a Python package (`pip install`, the native pieces fetched or
+  built per platform) as the third shape.
+
+## The Windows app (D074, D075)
+
+**The program** (replaced whole on upgrade), `%LOCALAPPDATA%\Programs\Kept\`:
+
+```
+python\        python.org's embeddable Python 3.14.11 (ALLOWLIST), its ._pth pointing at ..\app
+app\tg_sync\   the program (the package keeps its old name for now)
+bin\           tdjson.dll and its DLLs, hello_key, win_ocr, win_audio, vec1, whisper-cli, llama.cpp's tools
+kept.exe       the command: `kept sync`, `kept serve`... in a terminal
+Kept.exe       double-click: serve with its tray icon, the viewer in the browser, no console window
+README.txt, LICENSES\
+```
+
+**The data** (never touched by an upgrade except migrations, which back up first), `%LOCALAPPDATA%\Kept\` by
+default or a folder the user picks (kept in `%LOCALAPPDATA%\Kept\location.txt`; `KEPT_DATA` overrides it), laid out
+by what it takes to get each part back (the user: "make sure the layout clearly signals what is copyable,
+regeneratable and downloadable"):
+
+```
+README.txt
+backup\          COPY THIS to back up: it cannot be made again
+  archive.sqlite           messages, their versions, your tags, notes and decisions
+  media.sqlite, media\     pictures, videos and files (Telegram may have deleted them since)
+  telegram\                TDLib's database: the account's login (sealed; a copy logs in as you)
+  secrets\vault.json       the secret store (sealed)
+  settings.toml
+rebuildable\     Kept makes these again on its own: safe to delete
+  derived.sqlite           search index, vectors, OCR and descriptions, facts
+  viewer-cache.sqlite, live\, temp\
+  telegram-files\          TDLib's own download cache
+  logs\
+  before-upgrade\          the archive copied before each migration (the last three)
+downloadable\    fetched again when needed
+  models\                  Whisper, the embedding and vision models (by SHA-256, from ALLOWLIST)
+test\            the same layout for Telegram's test servers (--test)
+```
+
+The settings page shows the data folder with the size of each part, **Open** (Explorer) and **Terminal here**, and
+**Move to...** (a job: moves the data, then points `location.txt` at it). Running from the source tree uses
+`<repo>\dev-data\` unless `KEPT_DATA` says otherwise, so the source and the app never share an archive by accident.
+
+**Models are not in the app** (the user: "make sure you don't pack huge models, the app should allow to download
+them"): Settings lists each model a module needs, with its size and Download; the download is a job (resumable,
+through the web proxy when set, checked by SHA-256, then moved into place).
+
+**Moving the repo's data in (Q80):** `kept move-data --from <repo>` (once, with serve and syncs stopped): renames on
+the same disk, so 21 GB moves at once; the TDLib database moves, never copies (one copy of the login, ever).
 
 ## Scheduling instead of manual runs
 

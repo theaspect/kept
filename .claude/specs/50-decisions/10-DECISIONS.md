@@ -2,6 +2,27 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D075 The app is called Kept (2026-12-15)
+
+The product, its command (`kept`), its data folder (`%LOCALAPPDATA%\Kept`), its window and tray titles are **Kept**.
+The Python package keeps its name (`tg_sync`) for now; renaming it is a separate change, as is the repository.
+*Why:* the user: "tg-sync is outdated, we changed to tg-keep and it's not tg anymore"; Q81 "Kept". Rejected: Trove
+(the National Library of Australia's service), Cairn, Hoard.
+
+## D074 The first distribution: a self-contained Windows app (2026-12-15)
+
+A folder (zipped) with python.org's embeddable Python 3.14.11, the program, its native binaries and a launcher,
+installed to `%LOCALAPPDATA%\Programs\Kept`; nothing else needed on the PC. **No models in it**: the app downloads
+them, each checked by its SHA-256 from ALLOWLIST. **Data apart from the program**, in a folder the user chooses
+(`%LOCALAPPDATA%\Kept` by default), laid out by what it takes to get it back: `backup\` (copy it: it cannot be made
+again), `rebuildable\` (Kept makes it again; safe to delete), `downloadable\` (fetched again when needed). The
+repo's data moves there once (Q80). Docker and a Python package are later shapes (50-DEPLOYMENT, To do).
+*Why:* the user: "create a distributive so I will test on the real production app, not from inside the src"; "the
+distributive should be self-contained"; "the first distributive is a Windows app, Docker as todo"; "Python package is
+the third option, todo"; "make sure you don't pack huge models, the app should allow to download them"; Q78-Q80,
+Q82. Rejected: the repo as the install (code and data mixed); copying this PC's Python 3.12.10 (no security fixes
+after it); models in the zip (7.6 GB).
+
 ## D073 serve's icon in Windows' notification area (2026-12-15)
 
 On Windows, `tg-sync serve` puts an icon in the notification area: a left click opens the viewer; the right-click

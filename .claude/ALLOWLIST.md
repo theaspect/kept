@@ -30,6 +30,7 @@ developer machine during the build).
 | [Vision models](#vision-models) (`Qwen3.5-4B-Q4_K_M` + `mmproj-F16`, `Qwen3.5-0.8B-Q8_0` + `mmproj-F16`) | as pinned by SHA-256 | tool | approved 2026-12-15 (Q72), for the comparison with Windows OCR | Apache-2.0 |
 | [Lit](#lit) (`lit` 3.3.3, `lit-html` 3.3.3, `lit-element` 4.2.2, `@lit/reactive-element` 2.1.2) | exact versions, by npm integrity | build (vendored) | approved 2026-12-15 (Q74) | BSD-3-Clause |
 | [Web Awesome](#web-awesome) (`@awesome.me/webawesome` 3.15.0, `dist-cdn/` only) | exact version, by npm integrity | build (vendored) | approved 2026-12-15 (Q74) | MIT |
+| [Python, embeddable](#python-embeddable) (python.org `embed-amd64` zip) | `[3.14.11, 3.15)`, pick 3.14.11 | build (shipped in the Windows app) | approved 2026-12-15, the two-week rule waived (Q82) | PSF-2.0 |
 | [Vulkan build pieces](#vulkan-build-pieces) (vcpkg ports: vulkan-headers, vulkan-loader, shaderc, glslang, spirv-tools, spirv-headers) | as the vcpkg commit pins them (1.4.363.0 set, shaderc 2026.2) | tool | approved 2026-12-14 (Q44) | Apache-2.0 / BSD / MIT |
 
 **Licenses read from the license file at the picked version (2026-12-14):** TDLib `LICENSE_1_0.txt` (Boost 1.0),
@@ -378,3 +379,27 @@ components; combobox, date and file inputs, rich-text editor, video and the Pro 
   `Content-Security-Policy: default-src 'self'` (the inline import map allowed by its hash), so any missed outside URL
   is refused by the browser.
 - A SHA-256 manifest of every vendored file, checked by a test.
+
+## Python, embeddable
+
+Python for the self-contained Windows app (D074): python.org's **embeddable package**, unzipped beside the
+program; the app's own code still uses the standard library only.
+
+**Trust analysis (2026-12-15):** the Python Software Foundation; https://github.com/python/cpython (on GitHub since
+2017-02, Python since 1991; 76,760 stars, a release team and about 356 pages of contributors); downloads at
+https://www.python.org/downloads/windows/. PSF-2.0 (bundled: OpenSSL Apache-2.0, SQLite public domain, libffi MIT,
+expat MIT, zlib, zstd BSD, bzip2, liblzma, Microsoft's `vcruntime140.dll` under its redistribution terms).
+- **Pick: 3.14.11** (2026-12-08, one week old): **the two-week rule waived by the user for this official PSF release
+  (Q82, "3.14.11 now")**. `python-3.14.11-embed-amd64.zip`, 12.1 MB, SHA-256
+  `52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964` (read from the raw release page). Checked at
+  download by that SHA-256, and the `.exe`/`.dll` inside by their Authenticode signature (Python Software Foundation;
+  Windows' own check). Sigstore bundles exist; not verified (a Sigstore client would be another dependency).
+- **Why not older:** 3.12 has no Windows binaries after 3.12.10 (2025-04; its later security fixes are source only).
+  3.14.10 (2026-10-25) was old enough, but 3.14.11 fixes 15 security issues; the one tg-sync reaches is
+  `socket.getaddrinfo` truncating hosts at a null byte (CVE 2026-116566; link hosts come from chats). The others touch
+  modules it does not use (cookies, expat, imaplib, tar and zip CLIs, zoneinfo, proxy authentication, hashlib FIPS).
+- **OSV:** OSV indexes CPython by git commit only; the 3.14.10 tag's commit (b703b2c5) returned no advisories.
+- **What it lacks:** tkinter (the API-keys window moves to the web page); pip, venv, ensurepip, tests.
+- **Code checked against 3.14:** no module removed in 3.13 or 3.14 is imported; the test suite runs on it before any
+  build ships.
+- **Range:** `[3.14.11, 3.15)`; a later 3.14 patch gets the age and advisory checks; 3.15 is a new analysis.
