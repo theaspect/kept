@@ -2,6 +2,20 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D064 Upgrades keep everything: a backup before migrating, newer archives refused (2026-12-15)
+
+Before applying migrations, `archive.connect` copies the archive (SQLite's online backup) to `output/backups/`,
+keeping the last three, and refuses to migrate when the disk cannot hold the copy; an archive whose schema is newer
+than the program is refused untouched; each migration runs in its own `BEGIN IMMEDIATE` transaction, and one applied
+meanwhile by another process is skipped. Release rules ([50-DEPLOYMENT](../20-technical/50-DEPLOYMENT.md)): the raw
+layer is never dropped or rewritten, derived data is rebuilt by steps rather than migrated, the overlay keeps a key
+mapping, golden archives of each release are upgraded in the tests, and a neutral export keeps the data readable
+without tg-sync.
+*Why:* the user: "we should think about data migration so everything downloaded is kept when we release a new
+version". Rejected: migrating without a copy (a faulty migration would have no way back); letting an old version open
+a newer archive (it would write rows the newer schema does not expect); one transaction for all migrations (a long
+lock on a large archive, and a partial upgrade could not resume).
+
 ## D063 One secret store for every account, on Windows and Linux, managed in the web page (2026-12-15)
 
 Secrets are named per account and module (Telegram accounts, proxies, Google cookies for yt-dlp, mailboxes, cloud

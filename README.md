@@ -205,6 +205,8 @@ stopped is ignored.
   retried on every sync; a file Telegram no longer has in its message is *gone* (🚫, for good), not failed.
   When Telegram rebuilt the link preview with a new copy of the file, the sync keeps the message's new version
   (the version tabs show both; "link preview rebuilt by Telegram") and downloads the new copy.
+- **Upgrades:** a new version backs up the archive to `output/backups/` (the last three copies) before changing its
+  schema, and an older version refuses an archive a newer one upgraded, without touching it.
 - **AI assistants (MCP):** `python -m tg_sync mcp` is an MCP server for Claude Code and Claude Desktop (the settings
   page, "This PC", shows the line to add it to each). It is **off until you turn it on** (settings page, *AI
   assistants*), and sees only the chats you share with the 🤖 switch in a chat's header: what the assistant reads

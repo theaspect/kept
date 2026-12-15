@@ -68,3 +68,36 @@ process) and `tg-sync worker --hub <address>` (a worker). The command-line comma
 Today the viewer answers only on 127.0.0.1. On a hub it is reached from other machines, so it needs a **login** (a
 password stored as an scrypt hash, a session cookie; later a passkey) and **HTTPS** (a reverse proxy, or a
 certificate of its own). The write token stays for changes.
+
+## Upgrades keep everything (D064)
+
+The user (2026-12-15): "we should think about data migration, so everything downloaded is kept when we release a new
+version".
+
+**Built (2026-12-15):**
+- **A backup before every migration:** when a new version finds migrations to apply, it first copies the archive
+  with SQLite's online backup (consistent while the viewer reads) to `output/backups/archive-schema<N>-<time>.sqlite`,
+  keeping the last three; it refuses to migrate when the disk cannot hold the copy. The copy is as private as the
+  archive (git-ignored, never uploaded).
+- **An archive from a newer version is refused, untouched:** an older tg-sync started on it says to update itself.
+- **Each migration in its own transaction** (`BEGIN IMMEDIATE`); a second process starting at the same time skips a
+  migration the first one applied, and a failed migration rolls back whole.
+
+**Rules for every release:**
+- **The raw layer is never dropped or rewritten by a migration**; migrations add tables and columns, or copy into new
+  shapes and keep the old until the new is checked. Derived data (facts, documents, vectors, the neutral layer) is
+  rebuilt by steps in the background, never inside a migration: a big reshape is a rebuild, not a blocking upgrade.
+- **The overlay is migrated with a mapping kept** (old keys to new ids), so no decision of the user is lost.
+- **The media store never moves in a migration:** files are named by their hash; moving between the database and
+  files is the `media` command's job, recorded.
+- **Golden archives in the tests:** from the first public release, each release's schema gets a small made-up
+  archive in `tests/fixtures/`, and every later version must upgrade all of them, checked item by item.
+- **Versions recorded:** the program version and the schema in `meta`; `tg-sync migrate --check` (planned) reports
+  what an upgrade would do and the space it needs, without changing anything.
+- **TDLib, the vault and other formats:** TDLib upgrades its own database forward (no way back): its folder is
+  copied before a TDLib version change. The vault has a format version; a new vault format keeps the old record until
+  the new one opens.
+- **Docker:** the archive, TDLib's data, the vault and the models are volumes; a new image migrates at start (backup
+  first); going back = the previous image plus the backup.
+- **An escape hatch:** an export of the neutral layer (JSON lines plus the media files, planned) readable without
+  tg-sync, so the data never depends on one version of the program.

@@ -1,12 +1,24 @@
 """The archive database, output/archive.sqlite: schema versions and connections (D005, D009).
 
 Schema changes are appended to MIGRATIONS and applied in order; PRAGMA user_version records how many ran. Never edit
-a migration that has shipped: add a new one.
+a migration that has shipped: add a new one. Upgrades keep everything (D064): before any migration the archive is
+copied to output/backups/ (the last BACKUPS_KEPT copies are kept); an archive from a newer tg-sync is refused, never
+opened; two processes starting at once do not apply a migration twice.
 """
 
+import logging
+import shutil
 import sqlite3
+from datetime import datetime
 
 from . import config
+
+log = logging.getLogger(__name__)
+BACKUPS_KEPT = 3
+
+
+class ArchiveError(Exception):
+    """The archive cannot be opened safely by this version: the reason, and what to do."""
 
 MIGRATIONS: list[str] = [
     # 1: the chat list, a cache of Telegram's current state (overwritten by `chats --refresh`; not the raw layer)
@@ -459,18 +471,68 @@ def path():
     return config.OUTPUT_DIR / "archive.sqlite"
 
 
+def backup_dir():
+    return config.OUTPUT_DIR / "backups"
+
+
+def _schema(db: sqlite3.Connection) -> int:
+    return db.execute("PRAGMA user_version").fetchone()[0]
+
+
+def backup(db: sqlite3.Connection, reason: str):
+    """A consistent copy of the archive (SQLite's online backup: others may keep reading) in output/backups/; the
+    oldest copies beyond BACKUPS_KEPT are removed. Refuses when the disk cannot hold it. Media files beside the
+    archive are content-addressed and never changed by a migration: they are not copied."""
+    from . import units
+    size = path().stat().st_size + (path().with_name(path().name + "-wal").stat().st_size
+                                    if path().with_name(path().name + "-wal").exists() else 0)
+    free = shutil.disk_usage(config.OUTPUT_DIR).free
+    if free < size * 1.2 + (100 << 20):
+        raise ArchiveError(f"the archive ({units.size(size)}) is not backed up before {reason}: only "
+                           f"{units.size(free)} free on its disk; free some space and start again")
+    folder = backup_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"archive-schema{_schema(db)}-{datetime.now():%Y%m%d-%H%M%S-%f}.sqlite"
+    copy = sqlite3.connect(target)
+    try:
+        db.backup(copy)
+    finally:
+        copy.close()
+    for old in sorted(folder.glob("archive-schema*.sqlite"), key=lambda p: p.stat().st_mtime)[:-BACKUPS_KEPT]:
+        old.unlink(missing_ok=True)
+    log.info("archive backed up before %s: %s (%s)", reason, target.name, units.size(target.stat().st_size))
+    return target
+
+
 def connect() -> sqlite3.Connection:
-    """Open (creating if needed) and migrate the archive."""
+    """Open (creating if needed) and migrate the archive; backed up first when there is something to migrate."""
     config.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    existed = path().exists()
     db = sqlite3.connect(path())
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA journal_mode = WAL")
     db.execute("PRAGMA foreign_keys = ON")
     db.execute("PRAGMA busy_timeout = 30000")  # the runner's steps and a sync write at once (D061): wait, not fail
-    version = db.execute("PRAGMA user_version").fetchone()[0]
+    version = _schema(db)
+    if version > len(MIGRATIONS):
+        db.close()
+        raise ArchiveError(f"the archive was upgraded by a newer tg-sync (schema {version}; this version knows "
+                           f"{len(MIGRATIONS)}): update tg-sync to open it. Nothing was changed.")
+    if version < len(MIGRATIONS) and existed and version > 0:
+        backup(db, f"upgrading it from schema {version} to {len(MIGRATIONS)}")
     for number, script in enumerate(MIGRATIONS[version:], start=version + 1):
-        with db:
-            db.executescript(f"BEGIN; {script}; PRAGMA user_version = {number}; COMMIT;")
+        if _schema(db) >= number:  # another process applied it while we were starting
+            continue
+        try:
+            with db:
+                db.executescript(f"BEGIN IMMEDIATE; {script}; PRAGMA user_version = {number}; COMMIT;")
+        except sqlite3.Error:
+            if db.in_transaction:
+                db.rollback()
+            if _schema(db) >= number:  # it raced us and won: the migration is there
+                continue
+            raise
+        log.info("archive upgraded to schema %d", number)
     return db
 
 
