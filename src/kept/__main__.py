@@ -63,7 +63,8 @@
 import os
 import sys
 
-from kept import build, config, session, upgrade, vault
+from kept.core import build, config
+from kept import session, upgrade, vault
 
 
 def _login(argv: list[str]) -> int:
@@ -98,7 +99,7 @@ def _keys() -> int:
 def _proxy_secret() -> int:
     """The Telegram proxy's password or MTProto secret, into the secret store (proxy/telegram)."""
     import getpass
-    from kept import proxy, settings
+    from kept.core import proxy, settings
     store = vault.store("proxy-secret")
     vault.open_store(store, session.ask_passphrase())
     print(f"Proxy for Telegram: {proxy.describe(settings.load().proxy)}")
@@ -173,7 +174,8 @@ def _int_option(argv: list[str], name: str) -> int | None:
 
 
 def _ocr(argv: list[str]) -> int:
-    from kept import archive, ocr, settings
+    from kept import archive, ocr
+    from kept.core import settings
     rules = settings.load()
     engine = ocr.engine_from(rules)
     if engine is None:
@@ -192,7 +194,8 @@ def _ocr(argv: list[str]) -> int:
 
 
 def _work(argv: list[str]) -> int:
-    from kept import archive, pipeline, settings, sync, units
+    from kept import archive, pipeline, sync
+    from kept.core import settings, units
     rules = settings.load()
     chats = [int(c) for c in _options(argv, "--chat") if c.lstrip("-").isdigit()] or [None]
     for chat_id in chats:
@@ -201,7 +204,7 @@ def _work(argv: list[str]) -> int:
             print("Nothing to run: OCR and Whisper are both off or cannot run here (see logs/kept.log).")
             return 1
         runner = pipeline.Runner(archive.connect, label=str(chat_id) if chat_id else "all chats", chat_id=chat_id)
-        from kept import progress
+        from kept.core import progress
         progress.plan([stage for stage in progress.STAGES if any(s.phase.startswith(stage) for s in steps)])
         try:
             report = runner.run(steps)
@@ -237,7 +240,8 @@ def _verify(argv: list[str]) -> int:
 
 
 def _transcribe(argv: list[str]) -> int:
-    from kept import archive, settings, speech
+    from kept import archive, speech
+    from kept.core import settings
     rules = settings.load()
     engine = speech.engine_from(rules) or speech.engine_from(rules, for_voice=True)
     if engine is None:
@@ -256,8 +260,9 @@ def _transcribe(argv: list[str]) -> int:
 
 
 def _links(argv: list[str]) -> int:
-    from kept import archive, settings, sync
-    from kept.throttle import Throttle
+    from kept import archive, sync
+    from kept.core import settings
+    from kept.core.throttle import Throttle
     specs, loaded = _options(argv, "--chat"), "--loaded" in argv
     if not specs and not loaded:
         print("usage: links --chat <saved | id | @username | part of a title> [--chat ...] | --loaded [--no-media]")
@@ -297,9 +302,10 @@ def _targets(td, db, specs: list[str], loaded: bool) -> dict[int, str]:
 
 
 def _sync(argv: list[str]) -> int:
-    from kept import archive, chats, dates, settings, sync
+    from kept import archive, chats, sync
+    from kept.core import dates, settings
     from kept.tdjson import TdError
-    from kept.throttle import Throttle
+    from kept.core.throttle import Throttle
     specs = _options(argv, "--chat")
     loaded = "--loaded" in argv
     if not specs and not loaded:
@@ -343,7 +349,8 @@ def _sync(argv: list[str]) -> int:
 
 
 def _media(argv: list[str]) -> int:
-    from kept import archive, media, settings
+    from kept import archive, media
+    from kept.core import settings
     action = argv[0] if argv else "stats"
     db = archive.connect()
     try:
@@ -377,7 +384,8 @@ def _media(argv: list[str]) -> int:
 
 def _models(argv: list[str]) -> int:
     """`models`: each model, present or not, and what needs it; `models download <name>`; `models check`."""
-    from kept import models, settings, units
+    from kept import models
+    from kept.core import settings, units
     if argv[:1] == ["download"] and len(argv) > 1:
         try:
             models.download(argv[1])
@@ -423,7 +431,8 @@ def _upgrade_check() -> int:
 
 
 def main(argv: list[str]) -> int:
-    from kept import log as logfile, settings, tdjson
+    from kept.core import log as logfile, settings
+    from kept import tdjson
     for stream in (sys.stdout, sys.stderr):  # into a file (a job's log): UTF-8, whatever the console's code page
         if stream is not None and not stream.isatty() and hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")

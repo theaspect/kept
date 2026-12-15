@@ -7,7 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import archive, config, coverage  # noqa: E402
+from kept import archive, coverage
+from kept.core import config  # noqa: E402
 
 
 class CoverageTest(unittest.TestCase):

@@ -63,7 +63,7 @@ class RunnerTest(unittest.TestCase):
     def setUp(self):  # the steps' live progress files go to a temporary data folder, never the real one
         import tempfile
         from unittest import mock
-        from kept import config
+        from kept.core import config
         self.tmp = tempfile.TemporaryDirectory()
         self.data = mock.patch.object(config, "OUTPUT_DIR", Path(self.tmp.name))
         self.data.start()

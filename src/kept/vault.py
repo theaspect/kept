@@ -29,7 +29,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from kept import config, secretbox
+from kept.core import config
+from kept import secretbox
 
 FORMAT = 2  # 2: a random master key wrapped per unlocker (1 derived it from a single unlocker)
 CHUNK = 8000                      # bytes per sealed box (secretbox's limit is 8160)

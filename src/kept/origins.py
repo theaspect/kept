@@ -14,7 +14,7 @@ from typing import Any
 
 from kept import versions
 from kept.tdjson import TdClient, TdError
-from kept.throttle import Throttle
+from kept.core.throttle import Throttle
 
 log = logging.getLogger("kept.origins")
 RECHECK_DAYS = 7

@@ -14,9 +14,9 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from kept import config
+from kept.core import config
 
-BUILD_FILE = Path(__file__).resolve().parent / "build.json"
+BUILD_FILE = Path(__file__).resolve().parents[1] / "build.json"  # kept/build.json, written by scripts/build_app.py
 # SemVer 2.0.0's own pattern (semver.org): MAJOR.MINOR.PATCH, an optional -pre-release, an optional +build.
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
                     r"(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?"

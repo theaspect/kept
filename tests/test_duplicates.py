@@ -7,7 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import archive, blocks, config, duplicates, versions, viewer  # noqa: E402
+from kept import archive, blocks, duplicates, versions, viewer
+from kept.core import config  # noqa: E402
 
 
 def text_message(message_id, text, *, origin=None, url_at=None, sender=1, date=None):

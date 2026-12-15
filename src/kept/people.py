@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from kept.tdjson import TdClient, TdError
-from kept.throttle import Throttle
+from kept.core.throttle import Throttle
 
 log = logging.getLogger("kept.people")
 DROPPED_USER_FIELDS = ("phone_number", "status")

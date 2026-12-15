@@ -9,7 +9,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import archive, blocks, config, tags, versions  # noqa: E402
+from kept import archive, blocks, tags, versions
+from kept.core import config  # noqa: E402
 
 
 class ParseTest(unittest.TestCase):

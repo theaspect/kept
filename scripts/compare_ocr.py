@@ -25,7 +25,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from kept import archive, config, ocr, settings, vision  # noqa: E402
+from kept import archive, ocr, vision
+from kept.core import config, settings  # noqa: E402
 
 MODELS = [
     ("Qwen3.5-0.8B", "Qwen3.5-0.8B-Q8_0.gguf", "Qwen3.5-0.8B-mmproj-F16.gguf"),

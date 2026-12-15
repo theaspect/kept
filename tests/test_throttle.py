@@ -6,8 +6,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import throttle  # noqa: E402
-from kept.settings import ThrottleSettings  # noqa: E402
+from kept.core import throttle  # noqa: E402
+from kept.core.settings import ThrottleSettings  # noqa: E402
 from kept.tdjson import TdError  # noqa: E402
 
 
@@ -71,7 +71,7 @@ class ThrottleTest(unittest.TestCase):
         self.assertLess(self.fake.now, 60)
 
     def test_example_settings_match_the_defaults(self):
-        from kept import settings
+        from kept.core import settings
         saved = settings.SETTINGS_FILE
         settings.SETTINGS_FILE = Path(__file__).resolve().parents[1] / "settings.example.toml"
         try:

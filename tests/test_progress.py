@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.progress import Progress  # noqa: E402
+from kept.core.progress import Progress  # noqa: E402
 
 
 class Capture(logging.Handler):
@@ -57,8 +57,8 @@ class ProgressTest(unittest.TestCase):
 
     def test_the_runs_program_shows_each_stage_like_a_washing_machine(self):
         import tempfile
-        from kept import config, progress
-        from kept.settings import Settings
+        from kept.core import config, progress
+        from kept.core.settings import Settings
         from kept.sync import _program
         from kept.chat_settings import defaults
         steps, off = _program(Settings(), {**defaults(), "ocr": False}, "")
@@ -94,7 +94,7 @@ class ProgressTest(unittest.TestCase):
         import json
         import os
         import tempfile
-        from kept import config
+        from kept.core import config
         saved = config.OUTPUT_DIR
         with tempfile.TemporaryDirectory() as tmp:
             config.OUTPUT_DIR = Path(tmp)

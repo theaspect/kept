@@ -34,7 +34,7 @@ class Module:
 def _web_check(url: str, site: str, live: bool) -> dict[str, Any]:
     if not live:
         return {"state": "off", "detail": f"asks {site}: press Test to check it answers"}
-    from kept import web
+    from kept.core import web
     try:
         body = web.get(url, {"User-Agent": "Kept archiver"}, site, timeout=15)
         if url.endswith("captions=1") and "captions" not in body.decode("utf-8", "replace"):
@@ -137,7 +137,7 @@ def find(point: str, key: str) -> Module | None:
 
 def check(point: str, key: str, live: bool = False) -> dict[str, Any]:
     """A module's check, never raising: what the settings page shows beside it."""
-    from kept import settings
+    from kept.core import settings
     module = find(point, key)
     if module is None:
         return {"state": "warn", "detail": f"no module {key!r} for {point}"}

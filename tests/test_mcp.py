@@ -10,8 +10,9 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import archive, config, mcp, settings, versions  # noqa: E402
-from kept.settings import McpSettings  # noqa: E402
+from kept import archive, mcp, versions
+from kept.core import config, settings  # noqa: E402
+from kept.core.settings import McpSettings  # noqa: E402
 from kept import vectors as _vectors  # noqa: E402
 mock.patch.object(_vectors, "engine_from", return_value=None).start()  # tests never run the real model
 

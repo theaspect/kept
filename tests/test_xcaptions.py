@@ -10,9 +10,10 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import archive, config, versions, viewer, xcaptions  # noqa: E402
-from kept.settings import ThrottleSettings  # noqa: E402
-from kept.throttle import Throttle  # noqa: E402
+from kept import archive, versions, viewer, xcaptions
+from kept.core import config  # noqa: E402
+from kept.core.settings import ThrottleSettings  # noqa: E402
+from kept.core.throttle import Throttle  # noqa: E402
 
 MASTER = "https://video.twimg.com/amplify_video/1111/pl/MasterKey.m3u8?tag=29"
 TRACK = "https://video.twimg.com/amplify_video/1111/pl/s0/SubsKey.m3u8"

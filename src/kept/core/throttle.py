@@ -12,7 +12,7 @@ from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlsplit
 
-from kept.settings import ThrottleSettings
+from kept.core.settings import ThrottleSettings
 from kept.tdjson import TdClient, TdError
 
 log = logging.getLogger("kept.throttle")

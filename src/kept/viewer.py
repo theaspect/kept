@@ -20,10 +20,10 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from kept import (archive, blocks, config, coverage, dates, duplicates, facts, files, links, ocr, settings_page, speech,
-                  units, media, origins, people, picture, probe, render, settings as settings_file, smart, tags,
-                  versions)
-from kept.log import TRACE
+from kept import (archive, blocks, coverage, duplicates, facts, files, links, ocr, settings_page, speech, media,
+                  origins, people, picture, probe, render, smart, tags, versions)
+from kept.core import config, dates, units, settings as settings_file
+from kept.core.log import TRACE
 from kept.render import esc
 
 log = logging.getLogger("kept.viewer")
@@ -2492,7 +2492,7 @@ def live_progress() -> dict[int | None, dict[str, Any]]:
     by progress.Progress): chat id (None: a run over all chats) -> its main state (the earliest step of the run,
     else the newest), with the chat's other steps running at the same time under "others" (D061)."""
     import time
-    from kept.progress import live_dir
+    from kept.core.progress import live_dir
     found: dict[int | None, dict[str, Any]] = {}
     folder = live_dir()
     if not folder.is_dir():
@@ -2698,7 +2698,7 @@ LOG_TAIL = 200  # warnings and errors from the end of the log file shown on /err
 def log_problems(limit: int = LOG_TAIL) -> list[tuple[str, str, str]]:
     """(time, level, message) of the last `limit` WARNING/ERROR records in the log file (secrets are already masked
     there); a traceback's lines join the record they belong to."""
-    from kept import log as logfile
+    from kept.core import log as logfile
     from collections import deque
     import re as _re
     path = logfile.LOG_FILE

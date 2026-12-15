@@ -11,7 +11,8 @@ import time
 from datetime import datetime
 from typing import Any
 
-from kept import jobs, units
+from kept import jobs
+from kept.core import units
 from kept.render import esc
 
 CSS = """
@@ -48,7 +49,7 @@ def _took(row: sqlite3.Row) -> str:
 def _live_view(pid: int | None) -> dict[str, Any] | None:
     """What a run is doing now, as a bar's view ({percent, text}, viewer.progress_view): its earliest step, with the
     steps running beside it in the sentence (D052, D061); None when it has published nothing."""
-    from kept.progress import live_dir
+    from kept.core.progress import live_dir
     from kept.viewer import progress_view
     if not pid or not live_dir().is_dir():
         return None

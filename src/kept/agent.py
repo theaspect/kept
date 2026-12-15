@@ -25,7 +25,8 @@ import time
 from pathlib import Path
 from typing import Any
 
-from kept import config, vault
+from kept.core import config
+from kept import vault
 
 log = logging.getLogger("kept.agent")
 WATCH = 2.0
@@ -242,7 +243,7 @@ def start(ready_within: float = 15.0):
     """Start the agent as `serve`'s child: (the process, a client), or (None, None) when it did not come up (serve
     then keeps the store in its own process, as before)."""
     import subprocess
-    from kept import config
+    from kept.core import config
     environment = {**os.environ, "PYTHONPATH": str(config.PACKAGE_PARENT)}
     child = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "kept", "agent", "--parent", str(os.getpid())],
                              cwd=str(config.ROOT), env=environment)  # serve's console: Windows Hello's prompt shows

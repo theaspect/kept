@@ -25,9 +25,10 @@ from pathlib import Path
 
 APP_NAME = "Kept"  # the version is the build's (build.py: pyproject.toml, Semantic Versioning)
 
-ROOT = Path(__file__).resolve().parents[2]  # the repo, or the app's folder
-PACKAGE_PARENT = Path(__file__).resolve().parents[1]  # src/, or the app's app/: what a child process imports from
-INSTALLED = Path(__file__).resolve().parent.parent.name == "app"
+PACKAGE = Path(__file__).resolve().parents[1]  # kept/ (this file is kept/core/config.py)
+ROOT = PACKAGE.parents[1]  # the repo, or the app's folder
+PACKAGE_PARENT = PACKAGE.parent  # src/, or the app's app/: what a child process imports from
+INSTALLED = PACKAGE_PARENT.name == "app"
 BIN_DIR = ROOT / "bin" if INSTALLED else ROOT / "build" / "bin"          # tdjson.dll, hello_key.dll and the rest
 LLAMA_DIR = BIN_DIR / "llama" if INSTALLED else ROOT / "build" / "llama" / "bin"
 

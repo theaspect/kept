@@ -8,10 +8,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import archive, config, links, versions  # noqa: E402
-from kept.settings import ThrottleSettings  # noqa: E402
+from kept import archive, links, versions
+from kept.core import config  # noqa: E402
+from kept.core.settings import ThrottleSettings  # noqa: E402
 from kept.tdjson import TdError  # noqa: E402
-from kept.throttle import Throttle  # noqa: E402
+from kept.core.throttle import Throttle  # noqa: E402
 from unittest import mock as _mock  # noqa: E402
 from kept import threads as _threads  # noqa: E402
 
@@ -85,7 +86,7 @@ class LinksTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def capture(self, message, **options):
-        from kept.settings import LinkSettings
+        from kept.core.settings import LinkSettings
         versions.record(self.db, message, "history")
         options.setdefault("x_threads", False)  # threads have their own tests (test_threads)
         return links.capture(self.td, self.db, message, self.throttle, options=LinkSettings(**options))
@@ -140,7 +141,7 @@ class LinksTest(unittest.TestCase):
         self.assertEqual(raw["url"], mirror)
 
     def test_configured_rules_replace_the_default(self):
-        from kept.settings import MirrorRule
+        from kept.core.settings import MirrorRule
         rules = (MirrorRule("rx", r"https?://(?:www\.)?reddit\.com/(?P<path>r/[^?#]+)", "https://rxddit.com/{path}"),)
         self.assertEqual(links.mirror_of("https://www.reddit.com/r/example/comments/1/x/?a=b", rules),
                          "https://rxddit.com/r/example/comments/1/x/")

@@ -24,8 +24,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-from kept import config, media, units, versions
-from kept.progress import _duration
+from kept.core import config, units
+from kept import media, versions
+from kept.core.progress import _duration
 
 log = logging.getLogger("kept.speech")
 

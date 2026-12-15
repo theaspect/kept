@@ -9,7 +9,7 @@ import dataclasses
 import sqlite3
 from typing import Any
 
-from kept.settings import Settings
+from kept.core.settings import Settings
 
 MB = 1 << 20
 

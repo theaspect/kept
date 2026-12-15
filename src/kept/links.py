@@ -28,9 +28,9 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from kept import files, tags
 from kept.render import bare_url_entities
-from kept.settings import DEFAULT_MIRRORS, LinkSettings, MirrorRule
+from kept.core.settings import DEFAULT_MIRRORS, LinkSettings, MirrorRule
 from kept.tdjson import TdClient, TdError
-from kept.throttle import Throttle
+from kept.core.throttle import Throttle
 
 log = logging.getLogger("kept.links")
 

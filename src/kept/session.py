@@ -7,8 +7,9 @@ import shutil
 import sys
 from typing import Any
 
-from kept import build, config, proxy, settings, tdjson, vault
-from kept import log as logfile
+from kept.core import build, config, proxy, settings
+from kept import tdjson, vault
+from kept.core import log as logfile
 from kept.tdjson import TdClient, TdError
 
 log = logging.getLogger("kept.session")

@@ -7,7 +7,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import modules, pipeline, web  # noqa: E402
+from kept import modules, pipeline
+from kept.core import web  # noqa: E402
 
 
 class ModulesTest(unittest.TestCase):

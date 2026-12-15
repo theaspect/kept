@@ -16,7 +16,7 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
-from kept import config, units
+from kept.core import config, units
 
 log = logging.getLogger("kept.models")
 HF = "https://huggingface.co"
@@ -118,7 +118,7 @@ def _sha256(path: Path) -> str:
 
 def _fetch(f: File, progress) -> None:
     """One file: resumed from its .part, checked by SHA-256, then moved into place."""
-    from kept import web
+    from kept.core import web
     part = _part(f)
     part.parent.mkdir(parents=True, exist_ok=True)
     have = part.stat().st_size if part.exists() else 0
@@ -151,7 +151,7 @@ def _fetch(f: File, progress) -> None:
 
 def download(key: str, say=print) -> None:
     """Fetch every missing file of a model."""
-    from kept.progress import Progress
+    from kept.core.progress import Progress
     model = MODELS.get(key)
     if model is None:
         raise ModelError(f"no model {key!r} (known: {', '.join(MODELS)})")

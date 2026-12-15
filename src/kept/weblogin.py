@@ -16,8 +16,9 @@ import threading
 import time
 from typing import Any
 
-from kept import config, jobs, proxy, session, settings, tdjson, vault
-from kept import log as logfile
+from kept.core import config, proxy, settings
+from kept import jobs, session, tdjson, vault
+from kept.core import log as logfile
 
 log = logging.getLogger("kept.weblogin")
 IDLE_SECONDS = 600

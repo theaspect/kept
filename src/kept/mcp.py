@@ -18,7 +18,8 @@ import sys
 from datetime import datetime
 from typing import Any, BinaryIO, Callable
 
-from kept import archive, blocks, build, config, ocr, people, settings, smart, speech, tags, versions
+from kept import archive, blocks, ocr, people, smart, speech, tags, versions
+from kept.core import build, config, settings
 
 log = logging.getLogger("kept.mcp")
 
@@ -26,7 +27,7 @@ PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")  # newest first
 SERVER = {"name": "kept", "version": build.version()}
 def viewer_url() -> str:
     """The viewer's address as the settings give it ([viewer] name and port, Q83)."""
-    from kept import settings
+    from kept.core import settings
     return settings.load().viewer.url()
 MAX_TEXT = 4000           # characters of one message's text handed out at most (an Instant View can be long)
 MAX_PICTURE = 5 << 20     # bytes: a bigger picture is described, not sent
@@ -291,7 +292,7 @@ def tool_timeline(r: Reader, args: dict[str, Any]) -> Any:
     sql, params = "SELECT message_id FROM messages WHERE chat_id = ?", [chat_id]
     for key, op in (("from", ">="), ("to", "<")):
         if args.get(key):
-            from kept import dates
+            from kept.core import dates
             if not dates.valid(str(args[key])):
                 raise ToolError(f"{key} must be a date, YYYY-MM-DD")
             start = dates.day_start(str(args[key]))

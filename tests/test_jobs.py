@@ -10,7 +10,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import archive, config, jobs, jobs_page  # noqa: E402
+from kept import archive, jobs, jobs_page
+from kept.core import config  # noqa: E402
 
 
 class FakeChild:

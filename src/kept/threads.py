@@ -20,10 +20,11 @@ import urllib.error
 from typing import Any
 from urllib.parse import urlsplit
 
-from kept import links, tags, web
-from kept.settings import LinkSettings
+from kept import links, tags
+from kept.core import web
+from kept.core.settings import LinkSettings
 from kept.tdjson import TdClient
-from kept.throttle import Throttle
+from kept.core.throttle import Throttle
 
 log = logging.getLogger("kept.threads")
 

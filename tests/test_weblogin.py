@@ -12,7 +12,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import archive, config, jobs, session, vault, weblogin  # noqa: E402
+from kept import archive, jobs, session, vault, weblogin
+from kept.core import config  # noqa: E402
 from kept.tdjson import TdError  # noqa: E402
 
 PASS = "correct horse battery staple"

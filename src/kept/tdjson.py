@@ -13,8 +13,8 @@ import time
 from collections import deque
 from typing import Any
 
-from kept import config
-from kept.log import redact
+from kept.core import config
+from kept.core.log import redact
 
 _dll = None
 log = logging.getLogger("kept.tdjson")

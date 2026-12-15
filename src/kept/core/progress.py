@@ -30,7 +30,7 @@ def _duration(seconds: float) -> str:
 
 
 def _size(n: float) -> str:
-    from kept.units import size
+    from kept.core.units import size
     return size(n)
 
 
@@ -105,7 +105,7 @@ _LIVE_NUMBERS = itertools.count(1)
 
 
 def live_dir() -> Path:
-    from kept import config
+    from kept.core import config
     return config.rebuild_dir() / "live"
 
 

@@ -19,12 +19,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from kept import (archive, chat_settings, coverage, extras, facts, files, links, media, ocr, origins, people, picture,
-                  pipeline, speech, units, versions)
-from kept import progress as program
-from kept.progress import Progress
-from kept.settings import Settings
+                  pipeline, speech, versions)
+from kept.core import units
+from kept.core import progress as program
+from kept.core.progress import Progress
+from kept.core.settings import Settings
 from kept.tdjson import TdClient, TdError
-from kept.throttle import Throttle
+from kept.core.throttle import Throttle
 
 log = logging.getLogger("kept.sync")
 DOWNLOAD_TIMEOUT = 6 * 3600  # one file; big videos on a slow line

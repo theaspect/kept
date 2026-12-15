@@ -25,8 +25,9 @@ import urllib.error
 from typing import Any
 from urllib.parse import urljoin
 
-from kept import links, threads, versions, web
-from kept.throttle import Throttle
+from kept import links, threads, versions
+from kept.core import web
+from kept.core.throttle import Throttle
 
 log = logging.getLogger("kept.xcaptions")
 

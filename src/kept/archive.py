@@ -17,7 +17,7 @@ import shutil
 import sqlite3
 from datetime import datetime
 
-from kept import config
+from kept.core import config
 
 log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 3
@@ -463,7 +463,7 @@ def backup(db: sqlite3.Connection, reason: str):
     """A consistent copy of the archive (SQLite's online backup: others may keep reading) in output/backups/; the
     oldest copies beyond BACKUPS_KEPT are removed. Refuses when the disk cannot hold it. Media files beside the
     archive are content-addressed and never changed by a migration: they are not copied."""
-    from kept import units
+    from kept.core import units
     size = path().stat().st_size + (path().with_name(path().name + "-wal").stat().st_size
                                     if path().with_name(path().name + "-wal").exists() else 0)
     free = shutil.disk_usage(path().parent).free

@@ -16,8 +16,9 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from kept import config, probe
-from kept.settings import MediaSettings
+from kept.core import config
+from kept import probe
+from kept.core.settings import MediaSettings
 
 CHUNK = 1 << 20
 

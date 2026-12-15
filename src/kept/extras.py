@@ -14,9 +14,9 @@ import time
 from typing import Any
 
 from kept import links, versions
-from kept.settings import LinkSettings
+from kept.core.settings import LinkSettings
 from kept.tdjson import TdClient, TdError
-from kept.throttle import Throttle
+from kept.core.throttle import Throttle
 
 log = logging.getLogger("kept.extras")
 

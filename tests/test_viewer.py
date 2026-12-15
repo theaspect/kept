@@ -14,11 +14,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import archive, config, media, versions, viewer  # noqa: E402
+from kept import archive, media, versions, viewer
+from kept.core import config  # noqa: E402
 from unittest import mock as _mock  # noqa: E402
 from kept import vectors as _vectors  # noqa: E402
 _mock.patch.object(_vectors, "engine_from", return_value=None).start()  # tests never run the real model
-from kept.settings import MediaSettings  # noqa: E402
+from kept.core.settings import MediaSettings  # noqa: E402
 
 
 def message(message_id, text, date, edit_date=0, unique_id=None):
@@ -847,7 +848,8 @@ class ViewerTest(unittest.TestCase):
 
     def test_log_problems_join_tracebacks(self):
         import tempfile
-        from kept import log as logfile, viewer as v
+        from kept.core import log as logfile
+        from kept import viewer as v
         saved = logfile.LOG_FILE
         with tempfile.TemporaryDirectory() as tmp:
             logfile.LOG_FILE = Path(tmp) / "t.log"

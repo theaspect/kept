@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from kept import config, units
+from kept.core import config, units
 
 log = logging.getLogger("kept.vectors")
 

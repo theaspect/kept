@@ -17,7 +17,8 @@ import time
 from pathlib import Path
 from typing import Protocol
 
-from kept import config, media, units, versions
+from kept.core import config, units
+from kept import media, versions
 
 log = logging.getLogger("kept.ocr")
 

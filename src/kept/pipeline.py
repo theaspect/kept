@@ -163,7 +163,7 @@ class Runner:
         return any(self._states[name].running for name in step.after if name in self._states)
 
     def _loop(self, step: Step) -> None:
-        from kept.progress import Progress
+        from kept.core.progress import Progress
         db = self.connect()
         db.execute("PRAGMA busy_timeout = 30000")  # a sync, or another step's keep, may be writing
         tried: set[str] = set()
@@ -213,7 +213,7 @@ class Runner:
                     log.exception("%s: closing failed", step.name)
             if progress is not None:
                 progress.finish()
-            from kept.progress import mark_done
+            from kept.core.progress import mark_done
             mark_done(step.phase)  # its stage shows done, with or without work
             with self._changed:
                 state.running = False
