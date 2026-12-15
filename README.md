@@ -382,9 +382,15 @@ Add `--test` and the archive and session go to `test\backup\` instead.
 - **The Telegram session is the secret.** TDLib encrypts its database with a random key sealed in the secret
   store, with the API keys. The store opens with Windows Hello, a passkey or a passphrase (and its recovery key);
   its master key is never written down. No secret is in a file in plain text or in a log.
+
+> **Warning: the login folder is your Telegram account.** `backup\telegram\` in the data folder (TDLib's database)
+> holds the key that keeps Kept signed in. With a copy of it and of the secret store, plus any way into the store,
+> anyone is signed in as you, with no login code. Kept never copies it. A backup of `backup\` therefore contains
+> your account: keep backups as private as the PC, and if one is ever lost, end Kept's session in Telegram >
+> Settings > Devices. Losing the folder itself costs nothing archived: log in again with `kept login`.
 - **Losing every way into the store** means logging in again with `login --reset`; the archive is untouched.
-- **The archive is not encrypted** by design: keep `output/` where only you can read it (Windows' folder encryption
-  or BitLocker work, see the TODO list).
+- **The archive is not encrypted** by design: keep the data folder where only you can read it (Windows' folder
+  encryption or BitLocker work, see the TODO list).
 - **Nothing leaves the machine** except requests to Telegram. The viewer listens on 127.0.0.1 only and loads nothing
   from the internet.
 

@@ -26,6 +26,10 @@ class LayoutTest(unittest.TestCase):
             config.write_readme()
             readme = Path(tmp) / "data" / "README.txt"
             self.assertIn("COPY THIS FOLDER", readme.read_text(encoding="utf-8"))
+            self.assertIn("is your Telegram account", readme.read_text(encoding="utf-8"))  # the login's warning
+            readme.write_text("Kept's data\n(an older text)", encoding="utf-8")
+            config.write_readme()
+            self.assertEqual(readme.read_text(encoding="utf-8"), config.README)            # Kept's own: updated
             readme.write_text("the user's own note", encoding="utf-8")
             config.write_readme()
             self.assertEqual(readme.read_text(encoding="utf-8"), "the user's own note")  # never overwritten

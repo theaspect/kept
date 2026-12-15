@@ -149,10 +149,10 @@ def use_environment(production: bool) -> None:
 
 README = """Kept's data
 
-backup\\        COPY THIS FOLDER to back up. It cannot be made again:
+backup\\        COPY THIS FOLDER to back up. It cannot be made again.
                  archive.sqlite      messages, their versions, your tags, notes and decisions
                  media.sqlite, media\\  pictures, videos and files (Telegram may have deleted them since)
-                 telegram\\           TDLib's database: the account's login. A copy logs in as you; keep it private.
+                 telegram\\           TDLib's database: YOUR TELEGRAM LOGIN (see the warning below)
                  secrets\\vault.json  the secret store (sealed)
                  settings.toml       optional settings, over the program's own settings.toml
 rebuildable\\   Kept makes these again on its own. Safe to delete (Kept must not be running):
@@ -162,16 +162,27 @@ downloadable\\  Fetched again when needed: the models (Whisper, embeddings, visi
 test\\          The same, for Telegram's test servers (--test), when used.
 
 The program lives elsewhere; its settings.toml names this folder ([data] folder) when it is not the default.
+
+WARNING: backup\\telegram\\ is your Telegram account. With a copy of it and of the secret store (and any way to
+open the store), anyone is signed in as you, with no login code. Kept never copies it. Keep every backup of backup\\
+as private as this PC; if one is ever lost, end Kept's session in Telegram > Settings > Devices. Losing the folder
+itself loses nothing archived: log in again with `kept login`.
 """
 
 
 def write_readme() -> None:
     """README.txt beside backup/ and rebuildable/ (the data folder; test/ for the test servers): what each part is,
-    and what to back up (written when missing)."""
+    what to back up, the login folder's warning. Written when missing, and brought up to date while it is still
+    Kept's own (it starts with Kept's heading); a file the user made their own is left alone."""
     path = OUTPUT_DIR / "README.txt"
-    if not path.exists():
-        OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-        path.write_text(README, encoding="utf-8")
+    try:
+        current = path.read_text(encoding="utf-8")
+    except OSError:
+        current = None
+    if current == README or (current is not None and not current.startswith("Kept's data")):
+        return
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    path.write_text(README, encoding="utf-8")
 
 
 def environment_name() -> str:

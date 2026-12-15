@@ -7,14 +7,41 @@ adapter's build and flow. Dependencies approved 2026-12-14 ([ALLOWLIST](../../AL
 
 ## Layout
 
+The repository (the program, and what builds it):
+
 ```
 third_party/vcpkg/   git clone of microsoft/vcpkg at d7174ea7 (git-ignored)
 third_party/td/      git clone of tdlib/td at tag v1.8.71 (git-ignored)
 build/               TDLib build tree; tdjson.dll and its DLLs installed here (git-ignored)
-tdlib-data/          TDLib's database: auth keys, cache (git-ignored, secret)
-output/              extracted messages (git-ignored, private)
-src/                 the Python extractor
+src/kept/            the program
+dev-data/            the source tree's own data folder (git-ignored, private)
 ```
+
+The data, apart from the program (`%LOCALAPPDATA%\Kept` for the app; D074, [50-DEPLOYMENT](50-DEPLOYMENT.md)):
+`backup/` (the archive, the media, **the login folder**, the secret store), `rebuildable/`, `downloadable/`.
+
+## The login folder (TDLib's database)
+
+`backup/telegram/` (`config.TDLIB_DIR`, TDLib's `database_directory`) is what keeps Kept signed in to Telegram:
+
+| File | What |
+| --- | --- |
+| `td.binlog` | the **authorization key** Telegram gave this program at the login (phone number, code, two-step password): the session listed under Telegram > Settings > Devices |
+| `db.sqlite` | TDLib's own cache: chats, users, messages it has seen |
+| `profile_photos/`, `thumbnails/`, `stickers/`, `temp/` | small caches |
+
+- **It is the account.** Whoever has a copy of the folder and its key is signed in as the user, with no login code,
+  until the session is ended in Telegram's settings. TDLib encrypts it with `database_encryption_key`, a random key
+  sealed in the secret store (`telegram/main/database_key`); the folder alone is unreadable, the folder with the
+  store and a way into it is the account.
+- **It exists once** (Q80, Q85): never copied, uploaded, printed or committed; moved, never copied, when the data
+  moves; not copied even before TDLib converts it.
+- **It is not the archive.** The messages Kept keeps are in `archive.sqlite` and `media/`; losing the login folder
+  means logging in again (`kept login`), nothing archived is lost.
+- **TDLib converts it one way.** A Kept release with a newer TDLib may convert the folder to TDLib's newer format the
+  first time it opens it; an older Kept cannot read it afterwards. The upgrade plan notes the change (70-RELEASES);
+  if the conversion ever fails, or a release is rolled back, the user logs in again (Q85).
+- **TDLib's downloads** (`files_directory`) are elsewhere, in `rebuildable/telegram-files/`: a cache, not the login.
 
 ## Building TDLib (Windows, MSVC)
 
@@ -37,8 +64,8 @@ pattern.
 ## Flow
 
 1. **Authorization:** answer `updateAuthorizationState` (`setTdlibParameters` with `api_id`, `api_hash` and
-   `database_directory=tdlib-data/`, then phone number, login code, 2FA password if set). TDLib remembers the
-   session afterwards.
+   `database_directory` = the login folder above, `database_encryption_key` from the secret store, then phone number,
+   login code, 2FA password if set). TDLib remembers the session afterwards.
 2. **Chats:** `loadChats` / `getChats`, filtered by the configured sources.
 3. **History:** `getChatHistory(chat_id, from_message_id, offset, limit)` pages backwards; keep the oldest id seen per
    chat. The first call often returns few messages: call again until the page is empty.
