@@ -46,7 +46,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
     "transcripts.sources": dict(
         label="Video transcripts, in order", kind="order", options={
             "x": ("X captions", "the captions X shows on a linked post's video (asks X's video server, once per post)"),
-            "fxembed": ("FxEmbed captions", "the same captions through FxEmbed, once FxEmbed#2858 is live"),
+            "fxembed": ("FxEmbed captions", "X's captions as FxEmbed lists them: two fewer requests to X per video"),
             "whisper": ("Whisper", "speech-to-text on this PC, for every other video")},
         help="Tried from the top; drag to reorder, switch a source off to skip it.", applies="sync"),
     "transcripts.voice_sources": dict(

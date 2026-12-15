@@ -317,10 +317,12 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throt
                     more, _ = _preview(td, throttle, db, message, asked, "link_preview", url, note="refreshed")
                     add(more)
         from . import threads, xcaptions  # lazily: they use this module's helpers
-        more, answer = threads.capture(td, db, message, url, throttle, options)  # an X post: its thread
+        caption_order = tuple(s for s in transcript_sources if s in ("fxembed", "x"))  # the user's order (Q65)
+        more, answer = threads.capture(td, db, message, url, throttle, options,  # an X post: its thread
+                                       with_captions="fxembed" in caption_order)
         add(more)
-        if "x" in transcript_sources and threads.post_id(url):  # X's own captions of its video
-            add(xcaptions.capture(db, message, url, throttle, answer))
+        if caption_order and threads.post_id(url):  # X's own captions of its video
+            add(xcaptions.capture(db, message, url, throttle, answer, order=caption_order))
         for post in fx_urls(url, rules):  # FxEmbed translates: one tab per language (kind translation)
             for language in options.translations:
                 if not needs_translation(db, message, url, language.language):

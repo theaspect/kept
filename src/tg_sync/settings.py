@@ -121,9 +121,10 @@ class LinkSettings:
 
 @dataclass(frozen=True)
 class TranscriptSettings:
-    """Where a video's transcript comes from, tried in order: "x" (X's own captions of a linked post's video, from
-    X's video server), "whisper" (local, once installed); "fxembed" once FxEmbed serves captions (FxEmbed#2858)."""
-    sources: tuple[str, ...] = ("x", "whisper")
+    """Where a video's transcript comes from, tried in order: "fxembed" (X's captions as FxEmbed lists them,
+    FxEmbed#2858: two fewer requests to X per video), "x" (X's own captions, from X's video server), "whisper"
+    (local)."""
+    sources: tuple[str, ...] = ("fxembed", "x", "whisper")
     # Voice messages: Telegram's own transcript (Premium), then Whisper when Telegram refused (no Premium)
     voice_sources: tuple[str, ...] = ("telegram", "whisper")
     whisper_backend: str = "vulkan"  # "vulkan" (the GPU) or "cpu"; a missing Vulkan build falls back to the CPU one

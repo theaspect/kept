@@ -102,9 +102,10 @@ def language_of(db: sqlite3.Connection, url: str) -> str | None:
 
 
 def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], url: str, throttle: Throttle,
-            options: LinkSettings) -> tuple[dict[str, int], Any]:
+            options: LinkSettings, with_captions: bool = False) -> tuple[dict[str, int], Any]:
     """The thread of an X post linked in the message, once; then each other post's preview through Telegram.
-    Returns the counts and FxEmbed's answer (None when nothing was asked), which the captions reuse."""
+    Returns the counts and FxEmbed's answer (None when nothing was asked), which the captions reuse.
+    `with_captions`: ask with `?captions=1`, so the answer also lists the videos' caption tracks (FxEmbed#2858)."""
     found = post_id(url)
     if not options.x_threads or found is None:
         return {}, None
@@ -113,7 +114,7 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], url: 
         return {}, None
     if HOST in throttle.web_blocked:  # it asked us to back off: not again this run
         return {}, None
-    status, detail, answer = fetch(key, throttle)
+    status, detail, answer = fetch(key + ("?captions=1" if with_captions else ""), throttle)
     posts = chain(answer, found) if status == "ok" else []
     links._record(db, message, key, "thread", url, status, detail or f"{len(posts)} posts by the author",
                   {"posts": posts} if status == "ok" else None)

@@ -9,8 +9,12 @@ playlist lists X's caption tracks (an SRT the author uploaded, or automatic ones
 and each track's playlist points to WebVTT segments. Checked on a real post, 2026-12-14. These requests go to
 video.twimg.com (X learns which videos are archived: the user's yes, Q42): once per post, ever (kind `captions`:
 found, or none, are settled), spaced by `throttle.before_web`, a busy answer ends them for the run. Only for posts
-that have a video by Telegram's preview of them, so most posts cost nothing. Once FxEmbed serves captions itself
-(FxEmbed#2858), source "fxembed" will take the same place without any request to X.
+that have a video by Telegram's preview of them, so most posts cost nothing.
+
+Source "fxembed" (Q65, FxEmbed#2858, live since 2026-12-14): FxEmbed's answer asked with `?captions=1` lists each
+video's caption tracks and their WebVTT segment URLs, so X's two playlists per video are not asked; only the
+segments' text comes from X's video server. When FxEmbed could not read a video's captions it leaves the field out,
+and the next source in the user's order ("x") is tried. Both are one ordered list with Whisper (Settings).
 """
 
 import html
@@ -125,6 +129,42 @@ def read_tracks(master_url: str, throttle: Throttle) -> list[dict[str, Any]] | N
     return tracks
 
 
+def _videos_of(answer: Any) -> list[dict[str, Any]]:
+    status = (answer or {}).get("status") if isinstance(answer, dict) else None
+    media = (status or {}).get("media") or {}
+    found, seen = [], set()
+    for video in [*(media.get("videos") or []), *(media.get("all") or [])]:
+        if isinstance(video, dict) and video.get("type") == "video" and (video.get("id") or video.get("url")) not in seen:
+            seen.add(video.get("id") or video.get("url"))
+            found.append(video)
+    return found[:MAX_VIDEOS]
+
+
+def read_fxembed(answer: Any, throttle: Throttle) -> list[dict[str, Any]] | None:
+    """The caption tracks FxEmbed listed (`?captions=1`), with their text from the WebVTT segments; None when FxEmbed
+    did not read them (no `captions` field on any video: the next source is tried) or a request failed."""
+    videos = [v for v in _videos_of(answer) if "captions" in v]
+    if not videos:
+        return None
+    found = []
+    for video in videos:
+        tracks = []
+        for caption in (video.get("captions") or [])[:8]:
+            texts = []
+            for segment in (caption.get("segments") or [caption.get("url")])[:MAX_SEGMENTS]:
+                if not segment:
+                    continue
+                vtt = _fetch(segment, throttle)
+                if vtt is None:
+                    return None
+                texts.append(vtt_text(vtt))
+            tracks.append({"language": caption.get("language", ""), "label": caption.get("label", ""),
+                           "auto_generated": bool(caption.get("auto_generated")),
+                           "text": "\n".join(t for t in texts if t)})
+        found.append({"playlist": "", "via": "FxEmbed", "tracks": tracks})
+    return found
+
+
 def has_video(db: sqlite3.Connection, message: dict[str, Any], url: str) -> bool:
     """Whether Telegram's preview of the post (its own, or a capture of it) shows a video."""
     previews = [(message.get("content") or {}).get("link_preview") or {}]
@@ -135,9 +175,10 @@ def has_video(db: sqlite3.Connection, message: dict[str, Any], url: str) -> bool
 
 
 def capture(db: sqlite3.Connection, message: dict[str, Any], url: str, throttle: Throttle,
-            answer: Any = None) -> dict[str, int]:
-    """X's captions of the linked post's videos, once. `answer`: FxEmbed's status answer when the thread question
-    just fetched it; otherwise it is asked here, only for a post Telegram shows a video for."""
+            answer: Any = None, order: tuple[str, ...] = ("x",)) -> dict[str, int]:
+    """X's captions of the linked post's videos, once, by the sources in the user's `order` ("fxembed", "x").
+    `answer`: FxEmbed's status answer when the thread question just fetched it; otherwise it is asked here, only for
+    a post Telegram shows a video for."""
     found = threads.post_id(url)
     key = f"https://x.com/i/status/{found}#captions"
     if found is None or links._settled(db, key, "captions") or HOST in throttle.web_blocked:
@@ -145,25 +186,36 @@ def capture(db: sqlite3.Connection, message: dict[str, Any], url: str, throttle:
     if answer is None:
         if not has_video(db, message, url) or threads.HOST in throttle.web_blocked:
             return {}
-        status, _, answer = threads.fetch(threads.API.format(id=found), throttle)
+        query = "?captions=1" if "fxembed" in order else ""
+        status, _, answer = threads.fetch(threads.API.format(id=found) + query, throttle)
         if status != "ok":
             return {}
     masters = playlists_of(answer)
-    if not masters:
+    if not masters and not _videos_of(answer):
         links._record(db, message, key, "captions", url, "unavailable", "the post has no video")
         db.commit()
         return {"captions_none": 1}
-    videos = []
-    for master in masters:
-        tracks = read_tracks(master, throttle)
-        if tracks is None:  # a failed request: asked again on a later run
-            links._record(db, message, key, "captions", url, "error", "X's video server did not answer")
-            db.commit()
-            return {"captions_error": 1}
-        videos.append({"playlist": master, "tracks": tracks})
+    videos, via = None, ""
+    for source in order:
+        if source == "fxembed":
+            videos, via = read_fxembed(answer, throttle), "FxEmbed"
+        elif source == "x":
+            videos, via = [], "X"
+            for master in masters:
+                tracks = read_tracks(master, throttle)
+                if tracks is None:
+                    videos = None
+                    break
+                videos.append({"playlist": master, "tracks": tracks})
+        if videos is not None:
+            break
+    if videos is None:  # FxEmbed had none to give and X did not answer: asked again on a later run
+        links._record(db, message, key, "captions", url, "error", "no source could read the captions this time")
+        db.commit()
+        return {"captions_error": 1}
     spoken = any(t["text"].strip() for v in videos for t in v["tracks"])
     links._record(db, message, key, "captions", url, "ok" if spoken else "unavailable",
-                  "captions" if spoken else "no captions on X", {"videos": videos} if spoken else None)
+                  f"captions (via {via})" if spoken else "no captions on X", {"videos": videos} if spoken else None)
     if spoken:
         versions.reindex(db, message["chat_id"], message["id"])  # the captions join the message's search
     db.commit()

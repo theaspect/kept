@@ -89,6 +89,41 @@ class XCaptionsTest(unittest.TestCase):
         self.assertIn("💬 Captions · en (auto-generated)", notes)
         self.assertIn("A made-up first line", notes)
 
+    def with_fxembed_captions(self, captions):
+        found = answer()
+        if captions is not None:
+            found["status"]["media"]["videos"][0]["captions"] = captions
+        return found
+
+    def test_fxembed_captions_skip_the_playlists(self):
+        m = message(1 << 20)
+        versions.record(self.db, m, "history")
+        tracks = [{"language": "en", "label": "en (auto-generated)", "auto_generated": True, "format": "vtt",
+                   "url": SEGMENT, "segments": [SEGMENT]}]
+        xcaptions.capture(self.db, m, "https://x.com/someone/status/1111", self.throttle,
+                          self.with_fxembed_captions(tracks), order=("fxembed", "x"))
+        self.assertEqual(self.asked, [SEGMENT])                      # only the text: no master, no track playlist
+        detail, raw = self.db.execute("SELECT detail, raw FROM link_captures WHERE kind = 'captions'").fetchone()
+        self.assertEqual(detail, "captions (via FxEmbed)")
+        self.assertIn("A made-up first line", raw)
+
+    def test_without_fxembed_captions_the_next_source_reads_them(self):
+        m = message(1 << 20)
+        versions.record(self.db, m, "history")
+        xcaptions.capture(self.db, m, "https://x.com/someone/status/1111", self.throttle,
+                          self.with_fxembed_captions(None), order=("fxembed", "x"))  # FxEmbed left the field out
+        self.assertEqual(self.asked, [MASTER, TRACK, SEGMENT])
+        self.assertEqual(self.db.execute("SELECT detail FROM link_captures WHERE kind = 'captions'").fetchone()[0],
+                         "captions (via X)")
+
+    def test_fxembed_saying_none_is_a_known_none(self):
+        m = message(1 << 20)
+        versions.record(self.db, m, "history")
+        xcaptions.capture(self.db, m, "https://x.com/someone/status/1111", self.throttle,
+                          self.with_fxembed_captions([]), order=("fxembed", "x"))
+        self.assertEqual(self.asked, [])                             # nothing asked of X at all
+        self.assertEqual(self.captured(), [("captions", "unavailable")])
+
     def test_a_post_without_video_costs_nothing(self):
         m = message(2 << 20)
         versions.record(self.db, m, "history")

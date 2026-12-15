@@ -2,6 +2,17 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D067 FxEmbed's captions first, X's own playlists as the fallback (2026-12-15)
+
+Transcript source "fxembed" (Q65): the thread request to FxEmbed's API carries `?captions=1`, and its answer lists each
+video's caption tracks with their WebVTT segment URLs (FxEmbed#2858, merged 2026-12-14); only the segments' text is
+read from X's video server, two requests fewer per video. Where FxEmbed leaves the field out (it could not read them),
+the next source of the user's order is tried ("x", X's playlists); an empty list is a known "no captions". The default
+order becomes fxembed, x, whisper; the order stays the user's on the settings page.
+*Why:* Q65 "yes, switch for the future; you see it as one of the reorderable extractors". Rejected: replacing "x"
+(FxEmbed may lag behind X, or be down); asking FxEmbed's status endpoint separately (the thread request already
+fetches the same post).
+
 ## D066 Three files: what cannot be made again, static media, and what is computed (2026-12-15)
 
 `archive.sqlite` keeps what cannot be made again (the sources' raw data, the overlay, settings, job runs) and is the
