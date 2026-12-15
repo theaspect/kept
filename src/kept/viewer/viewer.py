@@ -656,6 +656,14 @@ img.media, video.media { height:auto; }
 .chat-head { position:sticky; top:var(--header-height, 57px); z-index:3; background:var(--bg);
              margin:0 -32px 0 -16px; padding:8px 32px 6px 16px; border-bottom:1px solid var(--line); }
 .chat-head h1 { margin:0 0 2px; }
+.head-fold { margin-left:auto; border:1px solid var(--line); background:var(--card); color:var(--muted);
+             border-radius:6px; width:26px; height:26px; font-size:13px; cursor:pointer; flex:none; }
+.head-fold:hover { color:var(--accent); }
+.chat-head.folded .head-fold { transform:rotate(180deg); }
+.chat-head.folded { padding-top:4px; padding-bottom:4px; }
+.chat-head.folded h1 { font-size:17px; }
+.chat-head.folded .back, .chat-head.folded .coverage, .chat-head.folded #status-line,
+.chat-head.folded .failed-link, .chat-head.folded .syncing { display:none; }
 #messages, .msg, .album { scroll-margin-top: calc(var(--header-height, 57px) + var(--chat-head-height, 0px) + 8px); }
 a.back { display:inline-block; font-size:13px; color:var(--muted); text-decoration:none; margin-bottom:4px; }
 a.back:hover { color:var(--accent); }
@@ -1078,6 +1086,17 @@ if (statusBar) {
   };
   setTimeout(refresh, statusBar.dataset.live === '1' ? 2000 : 15000);
 }
+
+// The chat header folds to one line (its button; remembered in this browser, restored before the first paint).
+document.addEventListener('click', e => {
+  const button = e.target.closest('.head-fold');
+  if (!button) return;
+  const head = button.closest('.chat-head');
+  const folded = head.classList.toggle('folded');
+  button.setAttribute('aria-expanded', String(!folded));
+  head.querySelectorAll('kept-progress').forEach(p => { p.compact = folded; });
+  try { localStorage.setItem('kept.headFolded', folded ? '1' : '0'); } catch (err) { /* private window */ }
+});
 
 // The chat title bar sticks right under the top bar, whatever height the top bar has.
 const topBar = document.querySelector('header');
@@ -1912,6 +1931,12 @@ IMPORT_MAP = {"imports": {
     "webawesome/": "/static/vendor/webawesome/", "@kept/": "/static/components/"}}
 # Pages load nothing from elsewhere: scripts, styles, pictures, fonts and requests stay on this viewer (data: for the
 # icons Web Awesome draws inline; inline scripts and styles because the older pages are built that way).
+# The chat header folded (its button, remembered in this browser): set before the first paint, so it never jumps
+HEAD_FOLD = ("<script>try{if(localStorage.getItem('kept.headFolded')==='1'){const h=document.currentScript"
+             ".previousElementSibling;h.classList.add('folded');h.querySelector('.head-fold').setAttribute("
+             "'aria-expanded','false');h.querySelectorAll('kept-progress').forEach(p=>p.setAttribute('compact',''))}}"
+             "catch(e){}</script>")
+
 CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
        "img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' data:; "
        "frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
@@ -3578,8 +3603,11 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
             f'{share_switch(a, chat_id)}<kept-sync-button chat="{chat_id}" label="⟳ Sync" full></kept-sync-button>'
             f'<kept-chat-settings chat="{chat_id}"></kept-chat-settings>'
             f'<script type="module" src="/static/components/sync-button.js"></script>'
-            f'<script type="module" src="/static/components/chat-settings.js"></script></h1>'
+            f'<script type="module" src="/static/components/chat-settings.js"></script>'
+            f'<button type="button" class="head-fold" aria-expanded="true" title="fold the header to one line (the '
+            f'numbers and the run\'s stages in its tip); again to unfold">▴</button></h1>'
             f'{chat_status(a, chat_id)}{coverage_line(a, chat_id)}{active_filter(a, chat_id, active, keep)}</div>'
+            f'{HEAD_FOLD}'
             f'{tag_sidebar(a, chat_id, active, keep)}'
             f'{date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, "m.message_id")[0], tag_args)}'
             f'{messages}')

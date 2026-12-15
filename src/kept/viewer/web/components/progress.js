@@ -19,7 +19,7 @@ const STAGES = {  // progress.STAGES: the pictogram and the short name of each
 const SAID = { done: 'done', running: 'running now', waiting: 'waiting for its turn', off: 'off' };
 
 class KeptProgress extends LitElement {
-  static properties = { key: { type: String }, view: { attribute: false } };
+  static properties = { key: { type: String }, view: { attribute: false }, compact: { type: Boolean, reflect: true } };
 
   static styles = css`
     :host { display: block; width: 100%; }
@@ -52,6 +52,15 @@ class KeptProgress extends LitElement {
       0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent, #2563eb) 45%, transparent); }
       50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent, #2563eb) 0%, transparent); } }
     @media (prefers-reduced-motion: reduce) { .running .dot { animation: none; } }
+    .mini { display: flex; align-items: center; gap: 8px; font-size: 12px;
+      color: var(--muted, var(--wa-color-text-quiet)); }
+    .mini .program { margin: 0; gap: 3px; }
+    .mini .stage { width: auto; }
+    .mini .stage + .stage::before, .mini .name { display: none; }
+    .mini .dot { width: 20px; height: 20px; font-size: 10px; border-width: 1.5px; }
+    .mini .done .dot::after { width: 10px; height: 10px; font-size: 7px; right: -4px; bottom: -3px; }
+    .mini .bar { flex: 1; margin: 0; min-width: 60px; }
+    .mini .short { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
   `;
 
   constructor() {
@@ -87,6 +96,7 @@ class KeptProgress extends LitElement {
   render() {
     const view = this.view;
     if (!view) return nothing;
+    if (this.compact) return this.mini(view);
     return html`
       ${view.pipeline ? html`<div class="program" role="list" aria-label="the run's stages">${view.pipeline.map(stage => {
         const [icon, name] = STAGES[stage.stage] || ['•', stage.stage];
@@ -99,5 +109,21 @@ class KeptProgress extends LitElement {
       <div class="text">${view.text}</div>`;
   }
 }
+
+// The folded chat header's one line: the stages as small dots, the bar, the step in short; the whole in the tip.
+KeptProgress.prototype.mini = function mini(view) {
+  const short = view.text.split(' · ').slice(0, 2).join(' · ');
+  return html`<div class="mini" title=${view.text}>
+    ${view.pipeline ? html`<div class="program" role="list" aria-label="the run's stages">${view.pipeline.map(stage => {
+      const [icon, name] = STAGES[stage.stage] || ['•', stage.stage];
+      const tip = `${name}: ${SAID[stage.state] || stage.state}${stage.why ? ` (${stage.why})` : ''}`;
+      return html`<div class="stage ${stage.state}" role="listitem" title=${tip} aria-label=${tip}>
+        <span class="dot">${icon}</span></div>`;
+    })}</div>` : nothing}
+    ${view.percent === null || view.percent === undefined ? nothing
+      : html`<div class="bar"><span style="width: ${view.percent.toFixed(1)}%"></span></div>`}
+    <span class="short">${short}</span>
+  </div>`;
+};
 
 customElements.define('kept-progress', KeptProgress);
