@@ -2983,9 +2983,9 @@ def all_chats(a: Archive) -> bytes:
                  '<button type="button" class="sort" data-sort="name">name</button></span>'
                  '<span id="chat-count" class="muted"></span></div>')
     note = ('<p class="muted">From your chat list (refresh it with <code>kept chats --refresh</code>) and '
-            'the chats messages were forwarded from. Archive starts the Sync job for a chat; one sync runs at a '
-            'time, so archive the next when it ends, or several at once with the Sync job (Jobs) or '
-            '<code>kept sync --chat ID --chat ID</code>.</p>')
+            'the chats messages were forwarded from. Archive starts the Sync job for a chat; press it on several: '
+            'one sync runs at a time, the others wait in the queue (Jobs) and start by themselves. On the '
+            'command line: <code>kept sync --chat ID --chat ID</code>.</p>')
     body = (f'<a class="back" href="/">← Archived chats</a><h1>All your chats ({len(rows):,})</h1>{note}{toggles}'
             f'<div id="all-chats">{"".join(items)}</div>'
             f'<script type="module" src="/static/components/sync-button.js"></script>')
@@ -3672,7 +3672,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(b'{"ok": true}')
         if urlsplit(self.path).path.startswith("/api/vault/"):
             return self._post_vault(urlsplit(self.path).path.rsplit("/", 1)[1])
-        if urlsplit(self.path).path in ("/api/jobs/start", "/api/jobs/stop"):
+        if urlsplit(self.path).path in ("/api/jobs/start", "/api/jobs/stop", "/api/jobs/cancel"):
             return self._post_job(urlsplit(self.path).path.rsplit("/", 1)[1])
         if urlsplit(self.path).path in ("/api/schedules/add", "/api/schedules/toggle", "/api/schedules/remove"):
             return self._post_schedule(urlsplit(self.path).path.rsplit("/", 1)[1])
@@ -3787,10 +3787,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(b'{"error": "not JSON"}', 400)
         db = archive.connect()
         try:
-            if action == "start":
+            if action == "start":  # now, or queued behind the run holding what it needs (D081)
                 name, values = jobs_page.start_request(request)
-                run = jobs.start(db, name, values)
-                return self.send_json(json.dumps({"run": run}).encode("utf-8"))
+                return self.send_json(json.dumps(jobs.submit(db, name, values)).encode("utf-8"))
+            if action == "cancel":
+                if not jobs.cancel(db, int(request.get("queued") or 0)):
+                    return self.send_json(b'{"error": "no longer queued: it started or was cancelled"}', 400)
+                return self.send_json(b'{"ok": true}')
             message = jobs.stop(db, int(request.get("run") or 0))
             return self.send_json(json.dumps({"message": message}).encode("utf-8"))
         except (ValueError, TypeError, OSError) as e:

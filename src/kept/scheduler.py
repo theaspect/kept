@@ -4,7 +4,8 @@ A schedule names a job of the registry (jobs.py), its parameters and how often (
 archive (`job_schedules`) and managed on the Jobs page. Every TICK seconds the scheduler starts each enabled schedule
 whose time has come, exactly as the page's Run button does (a child process, recorded as "schedule"). A run missed
 while the machine was off runs once at the next start, then the schedule counts on from then. A job that cannot start
-now (its source's session is held by another run) is tried again at the next tick, not skipped.
+now (its source's session is held by another run) joins the queue (D081); the same loop starts queued jobs, every
+QUEUE_TICK seconds, as their resources free up.
 
 A Telegram job opens the session, so on Windows each scheduled run asks for the fingerprint (Windows Hello) until
 `serve` can hand the unlocked keys to its children (planned: D063, 50-DEPLOYMENT).
@@ -14,13 +15,15 @@ import json
 import logging
 import sqlite3
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from . import archive, jobs
 
 log = logging.getLogger(__name__)
-TICK = 30.0
+TICK = 30.0        # schedules: seconds between looks
+QUEUE_TICK = 2.0   # the queue: a finished run's successor starts within this
 
 
 def _now() -> datetime:
@@ -66,28 +69,31 @@ def due(db: sqlite3.Connection, now: datetime | None = None) -> list[sqlite3.Row
                       (moment,)).fetchall()
 
 
-def tick(db: sqlite3.Connection, now: datetime | None = None, start=None) -> list[int]:
-    """Start every schedule whose time has come; returns the run ids started. `start` is jobs.start (tests replace
-    it)."""
-    start = start or jobs.start
+def tick(db: sqlite3.Connection, now: datetime | None = None, submit=None) -> list[dict[str, Any]]:
+    """Start (or queue, D081) every schedule whose time has come; returns jobs.submit's answers. `submit` is
+    jobs.submit (tests replace it)."""
+    submit = submit or jobs.submit
     moment = now or _now()
-    started = []
+    done = []
     for row in due(db, moment):
         try:
-            run = start(db, row["job"], json.loads(row["params"]), how="schedule")
-        except ValueError as e:  # its source's session is held, say: the next tick tries again
-            log.info("scheduler: %s not started now: %s", row["job"], e)
+            answer = submit(db, row["job"], json.loads(row["params"]), how="schedule")
+        except ValueError as e:  # a job or parameters this Kept no longer takes: the next tick says it again
+            log.warning("scheduler: %s cannot run: %s", row["job"], e)
             continue
         db.execute("UPDATE job_schedules SET last_run_at = ?, next_run_at = ? WHERE id = ?",
                    (_iso(moment), _iso(moment + timedelta(minutes=row["every_minutes"])), row["id"]))
         db.commit()
-        log.info("scheduler: started %s (run %d); next in %d min", row["job"], run, row["every_minutes"])
-        started.append(run)
-    return started
+        log.info("scheduler: %s %s; next in %d min", row["job"],
+                 f"started (run {answer['run']})" if "run" in answer else f"queued ({answer['why']})",
+                 row["every_minutes"])
+        done.append(answer)
+    return done
 
 
 class Scheduler(threading.Thread):
-    """The background loop of `serve`: one tick every TICK seconds until stopped."""
+    """The background loop of `serve`: the queue every QUEUE_TICK seconds, the schedules every TICK, until
+    stopped."""
 
     def __init__(self):
         super().__init__(name="scheduler", daemon=True)
@@ -97,14 +103,18 @@ class Scheduler(threading.Thread):
         self._stop_event.set()
 
     def run(self) -> None:
-        log.info("scheduler: started (every %.0f s)", TICK)
+        log.info("scheduler: started (schedules every %.0f s, the queue every %.0f s)", TICK, QUEUE_TICK)
+        last_tick = float("-inf")
         while not self._stop_event.is_set():
             try:
                 db = archive.connect()
                 try:
-                    tick(db)
+                    if time.monotonic() - last_tick >= TICK:
+                        last_tick = time.monotonic()
+                        tick(db)
+                    jobs.dispatch(db)
                 finally:
                     db.close()
             except Exception:  # a bad tick must not end the scheduler
                 log.exception("scheduler: tick failed")
-            self._stop_event.wait(TICK)
+            self._stop_event.wait(QUEUE_TICK)

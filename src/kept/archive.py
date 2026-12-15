@@ -22,7 +22,7 @@ from . import config
 log = logging.getLogger(__name__)
 BACKUPS_KEPT = 3
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
-SCHEMA_VERSION = 32  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
+SCHEMA_VERSION = 33  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
 
 
 class ArchiveError(Exception):
@@ -239,6 +239,14 @@ CREATE TABLE job_runs (
         exit_code       INTEGER,                -- 0 done, 130 stopped, 1 failed, -1 ended without saying
         log             TEXT NOT NULL DEFAULT '',  -- logs/jobs/<id>.log for a run started from the page
         stop_requested  INTEGER NOT NULL DEFAULT 0
+    );
+
+CREATE TABLE job_queue (                -- jobs waiting for a resource another run holds (D081), oldest first
+        id          INTEGER PRIMARY KEY,
+        job         TEXT NOT NULL,          -- a job of jobs.JOBS
+        params      TEXT NOT NULL,          -- JSON: the job's parameters, as the Jobs page sends them
+        how         TEXT NOT NULL,          -- "web page", "schedule"
+        queued_at   TEXT NOT NULL           -- UTC
     );
 
 CREATE TABLE job_schedules (

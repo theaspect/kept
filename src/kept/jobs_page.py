@@ -115,7 +115,18 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
                           "last": _when(row["last_run_at"]) or "never",
                           "next": _when(row["next_run_at"]) if row["enabled"] else "off",
                           "enabled": bool(row["enabled"])})
-    return {"runs": runs, "schedules": schedules, "running": any(r["state"] in ("running", "stopping") for r in runs)}
+    queue = []
+    for position, row in enumerate(jobs.queued(db), 1):  # waiting for a resource another run holds (D081)
+        job = jobs.JOBS.get(row["job"])
+        try:
+            argv = " ".join(job.argv(json.loads(row["params"]))) if job else row["job"]
+        except ValueError:
+            argv = row["job"]
+        queue.append({"id": row["id"], "position": position, "title": job.title if job else row["job"],
+                      "argv": argv, "how": row["how"], "queued": _when(row["queued_at"]),
+                      "waits_for": ", ".join(jobs.describe(h) for h in job.holds) if job else ""})
+    return {"runs": runs, "schedules": schedules, "queue": queue,
+            "running": bool(queue) or any(r["state"] in ("running", "stopping") for r in runs)}
 
 
 def page_html(db: sqlite3.Connection) -> str:

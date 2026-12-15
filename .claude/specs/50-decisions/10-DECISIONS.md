@@ -2,6 +2,21 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D081 A job queue: one run per resource, the rest wait (2026-12-15)
+
+A job that needs a resource another run holds (Telegram's session: sync, links, chats) is queued instead of refused:
+`job_queue` in the archive (schema 33, `transitional/archive_0033_job_queue.py`), oldest first per resource; a job
+queued behind others for its resource waits behind them even when the resource is free a moment. The same job with
+the same values is not queued twice. Serve's background loop (the scheduler's thread) starts queued jobs every 2 s
+as their resources free up; a due schedule whose resource is held is queued too (it used to be retried every 30 s).
+**Cancel** takes a job out of the queue; **Stop** interrupts the running one as Ctrl+C does (it ends after its
+current step), and the next queued job then starts by itself. Values are checked when queued, not when started. A
+sync started on the command line holds the session too (it records its run), so queued jobs wait for it; the queue
+itself runs only while serve runs. The user: "we need some kind of jobs queue, one sync at a time, with ability to
+cancel and interrupt".
+*Why:* a queue in the archive survives a restart of serve; refusing and asking the user to come back later was the
+alternative, and a queue in memory would lose waiting jobs on restart.
+
 ## D080 Per-chat settings (2026-12-15)
 
 Each chat has its own settings beside the MCP share (D059), kept in `overlay_chat_settings` (the latest row per

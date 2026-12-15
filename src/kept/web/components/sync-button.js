@@ -1,8 +1,8 @@
 // <kept-sync-button chat="id" [label="Archive"] [full]>: starts the Sync job for one chat (the same as
 // `kept sync --chat id`), then links to the run on the Jobs page. On the all-chats page it reads "Archive" (a first
 // sync reads the whole history); in a chat's header "⟳ Sync" (incremental unless the chat is set to full, D079) with
-// `full`: a second button reads every message again (`--full`). A refusal (another run holds Telegram's session) is
-// said beside the buttons.
+// `full`: a second button reads every message again (`--full`). While another run holds Telegram's session the
+// job is queued (D081) and the button says its place; a refusal is said beside the buttons.
 import { LitElement, html, css, nothing } from 'lit';
 import { post } from '@kept/base.js';
 import 'webawesome/components/button/button.js';
@@ -10,7 +10,7 @@ import 'webawesome/components/button/button.js';
 class KeptSyncButton extends LitElement {
   static properties = {
     chat: {}, label: {}, full: { type: Boolean },
-    run: { state: true }, error: { state: true }, busy: { state: true },
+    run: { state: true }, queued: { state: true }, error: { state: true }, busy: { state: true },
   };
 
   static styles = css`
@@ -24,6 +24,7 @@ class KeptSyncButton extends LitElement {
     this.label = 'Archive';
     this.full = false;
     this.run = 0;
+    this.queued = null;
     this.error = '';
     this.busy = '';
   }
@@ -34,12 +35,17 @@ class KeptSyncButton extends LitElement {
     const answer = await post('/api/jobs/start', { job: 'sync', values });
     this.busy = '';
     this.error = answer.error || '';
-    if (!answer.error) this.run = answer.run;
+    if (answer.run) this.run = answer.run;
+    if (answer.queued) this.queued = answer;
   }
 
   render() {
     if (this.run) {
       return html`<a href="/jobs" title="follow it, or stop it, on the Jobs page">syncing · run ${this.run} ›</a>`;
+    }
+    if (this.queued) {
+      return html`<a href="/jobs" title="${this.queued.why}; it starts by itself when that ends (cancel it on the Jobs page)"
+        >queued · number ${this.queued.position} ›</a>`;
     }
     return html`<wa-button size="s" appearance="outlined" ?loading=${this.busy === 'sync'}
         title="start the Sync job for this chat (kept sync --chat ${this.chat}): ${this.full

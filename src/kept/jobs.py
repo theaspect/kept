@@ -192,15 +192,8 @@ def start(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str = 
     if job is None:
         raise ValueError(f"no job {name!r}")
     argv = job.argv(values)
-    for resource in job.holds:
-        if resource in HELD_HERE:
-            raise ValueError(f"{HELD_HERE[resource]} holds {describe(resource)}: wait for it to end")
-    for row in running(db):
-        other = JOBS.get(row["job"])
-        shared = set(job.holds) & set(other.holds if other else ())
-        if shared:
-            raise ValueError(f"run {row['id']} ({row['job']}) holds {describe(sorted(shared)[0])}: wait for it, or "
-                             f"stop it")
+    if why := _busy(db, job):
+        raise ValueError(f"{why}: wait for it, or stop it")
     run = record_start(db, job, ["kept", *argv], how)
     folder = logs_dir()
     folder.mkdir(parents=True, exist_ok=True)
@@ -216,6 +209,77 @@ def start(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str = 
     db.commit()
     log.info("jobs: %s started from the %s (run %d, process %d): %s", job.name, how, run, child.pid, " ".join(argv))
     return run
+
+
+# ---------------------------------------------------------------- the queue (D081)
+
+def _busy(db: sqlite3.Connection, job: Job) -> str:
+    """Why the job cannot start now (a resource it needs is held), or ""."""
+    for resource in job.holds:
+        if resource in HELD_HERE:
+            return f"{HELD_HERE[resource]} holds {describe(resource)}"
+    for row in running(db):
+        other = JOBS.get(row["job"])
+        shared = set(job.holds) & set(other.holds if other else ())
+        if shared:
+            return f"run {row['id']} ({row['job']}) holds {describe(sorted(shared)[0])}"
+    return ""
+
+
+def queued(db: sqlite3.Connection) -> list[sqlite3.Row]:
+    return db.execute("SELECT * FROM job_queue ORDER BY id").fetchall()
+
+
+def submit(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str = "web page") -> dict[str, Any]:
+    """Start a job now, or queue it behind the runs holding what it needs: {"run": id} or {"queued": id,
+    "position": n, "why": ...}. The same job with the same values already queued is not queued twice. A job with
+    jobs queued before it for the same resource waits behind them, even if the resource is free this moment."""
+    job = JOBS.get(name)
+    if job is None:
+        raise ValueError(f"no job {name!r}")
+    job.argv(values)  # malformed values are refused now, not when their turn comes
+    params = json.dumps(values, sort_keys=True)
+    ahead = [row for row in queued(db) if set(job.holds) & set(getattr(JOBS.get(row["job"]), "holds", ()))]
+    same = next((row for row in ahead if row["job"] == name and row["params"] == params), None)
+    if same is not None:
+        return {"queued": same["id"], "position": ahead.index(same) + 1, "why": "already queued"}
+    why = _busy(db, job)
+    if not why and not ahead:
+        return {"run": start(db, name, values, how)}
+    entry = db.execute("INSERT INTO job_queue (job, params, how, queued_at) VALUES (?, ?, ?, ?)",
+                       (name, params, how, _now())).lastrowid
+    db.commit()
+    log.info("jobs: %s queued (%s): %s", name, how, why or "jobs queued before it")
+    return {"queued": entry, "position": len(ahead) + 1, "why": why or "jobs queued before it"}
+
+
+def cancel(db: sqlite3.Connection, entry: int) -> bool:
+    """Take a job out of the queue (one already started is stopped with Stop)."""
+    gone = db.execute("DELETE FROM job_queue WHERE id = ?", (entry,)).rowcount
+    db.commit()
+    return bool(gone)
+
+
+def dispatch(db: sqlite3.Connection, start_job=None) -> list[int]:
+    """Start the queued jobs whose resources are free, oldest first; one waiting for a resource keeps the ones
+    behind it (for that resource) waiting. Returns the run ids started. Called by serve every few seconds."""
+    start_job = start_job or start
+    started, waiting = [], set()
+    for row in queued(db):
+        job = JOBS.get(row["job"])
+        if job is None:  # a job this Kept no longer has
+            cancel(db, row["id"])
+            continue
+        if set(job.holds) & waiting or _busy(db, job):
+            waiting |= set(job.holds)
+            continue
+        db.execute("DELETE FROM job_queue WHERE id = ?", (row["id"],))
+        db.commit()
+        try:
+            started.append(start_job(db, row["job"], json.loads(row["params"]), f"{row['how']}, queued"))
+        except (ValueError, OSError) as e:
+            log.warning("jobs: queued %s could not start: %s", row["job"], e)
+    return started
 
 
 def stop(db: sqlite3.Connection, run: int) -> str:

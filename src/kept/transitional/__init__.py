@@ -4,8 +4,8 @@ so the rest of the code knows the current shapes only.
 
 Each transition is a module here, named for what it upgrades and to which version (`archive_0033_add_notes.py`,
 `vault_format_3.py`), starting with its card: from what, to what, the version that introduced it, and when it may be
-removed (the support window, 70-RELEASES). It registers itself below. Before the first release there are none: the
-development data was upgraded once and that code removed (2026-12-15).
+removed (the support window, 70-RELEASES). It registers itself below. The development data was upgraded once
+before the first release and that code removed (2026-12-15); what came after is here.
 """
 
 from typing import Callable
@@ -16,7 +16,9 @@ ARCHIVE: dict[int, str] = {}
 # secret store format number -> a function(data: dict) -> dict that makes it from the number before
 VAULT: dict[int, Callable[[dict], dict]] = {}
 
-MODULES: list[str] = []  # the transitions' module names, imported by load() so each registers itself
+MODULES: list[str] = [  # the transitions' module names, imported by load() so each registers itself
+    "archive_0033_job_queue",
+]
 
 
 def load() -> None:

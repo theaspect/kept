@@ -21,6 +21,7 @@ const STATES = {
 class KeptJobs extends LitElement {
   static properties = {
     catalog: { state: true }, state: { state: true }, errors: { state: true }, busy: { state: true },
+    notes: { state: true },
   };
 
   static styles = css`
@@ -51,6 +52,7 @@ class KeptJobs extends LitElement {
     this.catalog = null;
     this.state = null;
     this.errors = {};
+    this.notes = {};
     this.busy = '';
   }
 
@@ -101,6 +103,8 @@ class KeptJobs extends LitElement {
     const answer = await post('/api/jobs/start', { job: job.name, values: this.valuesOf(job) });
     this.busy = '';
     this.say(job.name, answer.error || '');
+    this.notes = { ...this.notes, [job.name]: answer.queued
+      ? `Queued, number ${answer.position}: ${answer.why}. It starts by itself when that ends.` : '' };
     if (!answer.error) this.refresh();
   }
 
@@ -114,6 +118,13 @@ class KeptJobs extends LitElement {
 
   async scheduleAction(action, id) {
     await post(`/api/schedules/${action}`, { id });
+    this.refresh();
+  }
+
+  async cancel(entry) {
+    this.busy = `cancel:${entry.id}`;
+    await post('/api/jobs/cancel', { queued: entry.id });
+    this.busy = '';
     this.refresh();
   }
 
@@ -162,6 +173,7 @@ class KeptJobs extends LitElement {
           @click=${() => this.schedule(job)}>Schedule</wa-button>
       </div></div>
       ${error ? html`<wa-callout variant="danger">${error}</wa-callout>` : nothing}
+      ${this.notes[job.name] ? html`<wa-callout variant="neutral">${this.notes[job.name]}</wa-callout>` : nothing}
     </section>`;
   }
 
@@ -179,6 +191,17 @@ class KeptJobs extends LitElement {
             ${s.enabled ? 'Turn off' : 'Turn on'}</wa-button>
           <wa-button size="s" appearance="plain" variant="danger" @click=${() => this.scheduleAction('remove', s.id)}>
             Remove</wa-button></td></tr>`)}</table>`;
+  }
+
+  renderQueue() {
+    const rows = this.state.queue || [];
+    if (!rows.length) return html`<p class="muted">Nothing waiting: a job that needs a session another run holds
+      waits here, and starts by itself when that run ends.</p>`;
+    return html`<table><tr><th>#</th><th>job</th><th>waits for</th><th>queued from</th><th>queued</th><th></th></tr>
+      ${rows.map(q => html`<tr data-queued=${q.id}><td>${q.position}</td><td>${q.title}<div class="live">${q.argv}</div></td>
+        <td>${q.waits_for}</td><td>${q.how}</td><td>${q.queued}</td>
+        <td><wa-button size="s" appearance="plain" variant="danger" title="take it out of the queue"
+          ?loading=${this.busy === `cancel:${q.id}`} @click=${() => this.cancel(q)}>Cancel</wa-button></td></tr>`)}</table>`;
   }
 
   renderRuns() {
@@ -203,8 +226,9 @@ class KeptJobs extends LitElement {
     if (this.catalog.error) return html`<wa-callout variant="danger">${this.catalog.error}</wa-callout>`;
     return html`
       <div class="grid">${this.catalog.jobs.map(job => this.renderCard(job))}</div>
-      <h2>Schedules</h2>${this.renderSchedules()}
-      <h2>Runs</h2>${this.renderRuns()}`;
+      <h2>Queue</h2>${this.renderQueue()}
+      <h2>Runs</h2>${this.renderRuns()}
+      <h2>Schedules</h2>${this.renderSchedules()}`;
   }
 }
 
