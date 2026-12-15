@@ -4,8 +4,10 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q64 | 2026-12-15 | Write the generalized model up as the architecture spec before any code? | "Definitely yes, if I want to make it public and extendable": the specs are written for outside readers and plug-in authors (30-DATA-MODEL, 40-RUNNER), and kept ahead of the code | D060, D061 |
+| Q63 | 2026-12-15 | The second source: WhatsApp, mail, the X archive or Toggl? | "I will add later": no second source now; the neutral layer is built from Telegram first | D060 |
 | Q66 | 2026-12-15 | Write the runner design into the specs (40-RUNNER.md)? | Implied by Q61 ("yes, let's start with it"): written with the framework | D061 |
-| Q62 | 2026-12-15 | Data model for other sources (WhatsApp, X, Toggl, mail): per-source raw tables plus shared neutral tables, or every source in today's Telegram-shaped tables? | "We should generalize the data model so TDLib will be just an implementation, not the base" | D060 |
+| Q62 | 2026-12-15 | Data model for other sources (WhatsApp, X, Toggl, mail): per-source raw tables plus shared neutral tables, or every source in today's Telegram-shaped tables? | "We should generalize the data model so TDLib will be just an implementation, not the base"; then "per source, because the shape is very much different": raw tables per source, the neutral layer shared | D060 |
 | Q61 | 2026-12-15 | Start the architecture work with the Enricher + Runner (embeddings first), the viewer split, or settings from one declaration? | First widened (sources, extraction points, indexing and annotation: Q62, D060), then "Q61 yes, let's start with it" | D061 |
 | Q60 | 2026-12-15 | May the MCP server change things (the user's own tags, joining blocks), or stay read-only? Pictures too, or text only? | "Probably should be allowed to change, like tag, join etc.; for text or picture configurable": `mcp.changes` (on) and `mcp.pictures` (off) | D059 |
 | Q59 | 2026-12-15 | Which chats does the MCP server see: none until picked, the channels, or everything? | "Allowed by the user in the chat's setting": a switch in each chat's header | D059 |

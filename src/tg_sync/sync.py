@@ -11,12 +11,14 @@ Messages that cannot be saved (content protection) are skipped and counted (Q13,
 import json
 import logging
 import sqlite3
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import coverage, extras, facts, files, links, media, ocr, origins, people, picture, speech, units, versions
+from . import (archive, coverage, extras, facts, files, links, media, ocr, origins, people, picture, pipeline, speech,
+               units, versions)
 from .progress import STEPS, Progress
 from .settings import Settings
 from .tdjson import TdClient, TdError
@@ -430,9 +432,11 @@ def _reuse_stored(db: sqlite3.Connection, chat_id: int, row: sqlite3.Row) -> boo
 
 
 def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, throttle: Throttle,
-                     settings: Settings, result: SyncResult, only: set[int] | None = None) -> None:
+                     settings: Settings, result: SyncResult, only: set[int] | None = None,
+                     on_stored: Callable[[], None] | None = None) -> None:
     """Download the chat's pending and failed files. `only`: the new copies queued for these messages in this run
-    (files Telegram replaced), downloaded in a second pass."""
+    (files Telegram replaced), downloaded in a second pass. `on_stored`: called after each file is kept (the runner's
+    steps wake up for it)."""
     columns = ("SELECT message_id, unique_id, role, size, mime, tdlib_file_id, remote_id, status, error, updated_at "
                "FROM message_files WHERE chat_id = ? ")
     if only is None:
@@ -454,6 +458,8 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
         if _reuse_stored(db, chat_id, row):  # the same file came with another message or chat: no download
             result.files_reused += 1
             progress.update(1, reused=1)
+            if on_stored:
+                on_stored()
             continue
         if not throttle.download_budget_left():
             log.info("%s: max_download_bytes_per_run reached; %d files left for the next run", label,
@@ -498,6 +504,8 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
             db.commit()
             result.files_stored += 1
             progress.update(1, stored=1, bytes=stored.size)
+            if on_stored:
+                on_stored()
             try:  # the archive holds it now; free TDLib's copy
                 td.request({"@type": "deleteFile", "file_id": file_id})
             except TdError as e:
@@ -526,7 +534,7 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
             progress.update(1, failed=1)
     progress.finish()
     if replaced and only is None:
-        download_pending(td, db, chat_id, label, throttle, settings, result, only=replaced)
+        download_pending(td, db, chat_id, label, throttle, settings, result, only=replaced, on_stored=on_stored)
 
 
 def store_small_photo(td: TdClient, db: sqlite3.Connection, file_obj: dict, throttle: Throttle,
@@ -651,12 +659,40 @@ def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, 
         repaired = repair_mismatched(db, chat_id)
         if repaired:
             log.info("%s: %d stored files did not match their role; downloading them again", label, repaired)
-        download_pending(td, db, chat_id, label, throttle, settings, result)
-        if engine := ocr.engine_from(settings):  # text in the pictures just stored (and any not read yet)
-            ocr.read_pending(db, engine, chat_id, label, every_seconds=settings.ocr.video_every_seconds,
-                             frame_count=settings.ocr.video_frames)
-        speech.read_all(db, settings, chat_id, label)  # what is said in videos and voice messages
+        # the offline steps (text in pictures, speech) run while the files download, each woken by a stored file;
+        # they share no resource with Telegram, so nothing waits for the download phase to end (D061)
+        runner = pipeline.Runner(archive.connect, label=label, chat_id=chat_id)
+        runner.producer("downloads")
+        worker = threading.Thread(target=runner.run, args=(offline_steps(settings, chat_id, label),),
+                                  name="offline-steps", daemon=True)
+        worker.start()
+        try:
+            download_pending(td, db, chat_id, label, throttle, settings, result,
+                             on_stored=lambda: runner.produced("downloads"))
+        except BaseException:
+            runner.stop()  # Ctrl+C or an error: the steps stop after their current batch
+            raise
+        finally:
+            runner.finished("downloads")
+            worker.join()
+        for name, why in runner.report.errors.items():
+            log.warning("%s: the %s step stopped: %s", label, name, why)
     refresh_chat(td, db, chat_id, throttle, settings)  # last: a small file, outside the run's byte budget
+
+
+def offline_steps(settings: Settings, chat_id: int | None = None, label: str = "") -> list:
+    """The steps that need no Telegram, as the settings enable them: text in pictures and video frames, speech in
+    videos, speech in voice messages (D061). Both speech steps hold the GPU when Whisper runs there: one at a time."""
+    steps: list = []
+    if engine := ocr.engine_from(settings):
+        steps.append(ocr.OcrStep(engine, chat_id, every_seconds=settings.ocr.video_every_seconds,
+                                 frame_count=settings.ocr.video_frames))
+    if engine := speech.engine_from(settings):
+        steps.append(speech.SpeechStep(engine, chat_id, label=label))
+    if engine := speech.engine_from(settings, for_voice=True):
+        steps.append(speech.SpeechStep(engine, chat_id, voice=True, label=label,
+                                       telegram_first="telegram" in settings.transcripts.voice_sources))
+    return steps
 
 
 def _fmt(moment: int | None, missing: str) -> str:

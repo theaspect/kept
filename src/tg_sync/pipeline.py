@@ -97,7 +97,14 @@ class Runner:
         self.label, self.chat_id = label, chat_id
         self._states: dict[str, _State] = {}
         self._changed = threading.Condition()
+        self._stop = threading.Event()
         self.report = Report()
+
+    def stop(self) -> None:
+        """Stop every step after its current batch (Ctrl+C): what was kept stays, the rest waits for the next run."""
+        self._stop.set()
+        with self._changed:
+            self._changed.notify_all()
 
     # ---- producers outside the runner (a sync's downloads)
     def producer(self, name: str) -> None:
@@ -141,7 +148,7 @@ class Runner:
         progress = None
         state = self._states[step.name]
         try:
-            while True:
+            while not self._stop.is_set():
                 work = [w for w in step.pending(db) if w.key not in tried]
                 if not work:
                     with self._changed:
@@ -155,6 +162,8 @@ class Runner:
                 elif progress.done + len(work) > (progress.total or 0):
                     progress.total = progress.done + len(work)
                 for start in range(0, len(work), step.batch):
+                    if self._stop.is_set():
+                        break
                     batch = work[start:start + step.batch]
                     tried.update(w.key for w in batch)
                     started = time.monotonic()

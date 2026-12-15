@@ -1,6 +1,7 @@
 # Data model: sources are adapters, the archive is neutral
 
-**Status: draft (D060, Q62, 2026-12-15).** The user: "we should generalize the data model so TDLib will be just an
+**Status: draft (D060, Q62-Q64, 2026-12-15).** Written for readers outside the project too: it is meant to be
+public and extendable (Q64), so a new source, capturer or enricher can be added from these pages. The user: "we should generalize the data model so TDLib will be just an
 implementation, not the base". Nothing here is built yet; today's tables are Telegram-shaped (the end of this file
 maps them).
 

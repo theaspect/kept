@@ -25,6 +25,9 @@
                      Telegram posts) without reading the history again; only links not captured yet are asked
     ocr [--chat <saved|id|@name|title> ...]
                      read the text in archived pictures not read yet ([ocr] engine; no Telegram needed)
+    work [--chat <id> ...]
+                     run every offline step at once over the archive (text in pictures and videos, speech), each
+                     limited by what it uses (GPU, CPU); no Telegram, no fingerprint
     transcribe [--chat <id> ...]
                      hear archived videos without captions with Whisper ([transcripts]; no Telegram needed)
     verify [--deep] [--repair]
@@ -165,6 +168,27 @@ def _ocr(argv: list[str]) -> int:
             print(f"{chat_id or 'All chats'}: {done} pictures read ({engine.name}, {', '.join(engine.languages)}).")
     finally:
         db.close()
+    return 0
+
+
+def _work(argv: list[str]) -> int:
+    from . import archive, pipeline, settings, sync, units
+    rules = settings.load()
+    chats = [int(c) for c in _options(argv, "--chat") if c.lstrip("-").isdigit()] or [None]
+    for chat_id in chats:
+        steps = sync.offline_steps(rules, chat_id, str(chat_id) if chat_id else "all chats")
+        if not steps:
+            print("Nothing to run: OCR and Whisper are both off or cannot run here (see logs/tg-sync.log).")
+            return 1
+        runner = pipeline.Runner(archive.connect, label=str(chat_id) if chat_id else "all chats", chat_id=chat_id)
+        try:
+            report = runner.run(steps)
+        except KeyboardInterrupt:
+            runner.stop()
+            raise
+        done = ", ".join(f"{name} {units.count(n, 'item')}" for name, n in report.kept.items())
+        print(f"{chat_id or 'All chats'}: {done}." + "".join(f" {name} stopped: {why}."
+                                                             for name, why in report.errors.items()))
     return 0
 
 
@@ -372,6 +396,8 @@ def _dispatch(command: str, argv: list[str]) -> int:
             return _sync(argv[2:])
         if command == "links":
             return _links(argv[2:])
+        if command == "work":
+            return _work(argv)
         if command == "ocr":
             return _ocr(argv[2:])
         if command == "transcribe":
