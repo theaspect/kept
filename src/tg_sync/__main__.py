@@ -69,6 +69,10 @@ def _login(argv: list[str]) -> int:
 
 
 def _keys() -> int:
+    from . import vault
+    if vault.holds_telegram():
+        print("Telegram's keys are in the secret store: replace them on the 🔐 Secrets page (telegram/main/api).")
+        return 1
     if not keystore.exists():
         return _login([])
     from . import setup_ui
@@ -85,6 +89,11 @@ def _keys() -> int:
 def _proxy_secret() -> int:
     import getpass
     from . import proxy, settings
+    from . import vault
+    if vault.holds_telegram():
+        print("Telegram's secrets are in the secret store: set the proxy secret on the 🔐 Secrets page "
+              "(proxy/telegram).")
+        return 1
     if not keystore.exists():
         print("No vault yet: run `python -m tg_sync login` first.")
         return 1

@@ -106,6 +106,12 @@ def page_html() -> str:
         '</label><label>Label<input name="label" placeholder="e.g. laptop fingerprint"></label>'
         '<button>Add</button><div class="vault-error"></div></form>')
     unlock += f'<div class="vault-box"><h3>Ways to open it</h3><ul>{ways}</ul></div>{add_way}'
+    if status["open"] and not vault.holds_telegram():
+        unlock += ('<form class="vault-box" data-action="import-login"><h3>Move the login vault in</h3>'
+                   '<p class="muted">Telegram\'s API keys, the database key and the proxy secret, sealed into this '
+                   'store (Windows Hello opens the login vault once). From then on a sync opens Telegram with this '
+                   'store; the login vault stays as it was until you remove it.</p><button>Move them in</button>'
+                   '<div class="vault-error"></div></form>')
     rows = "".join(f'<tr><td><code>{esc(s["name"])}</code></td><td>{esc(vault.KINDS.get(s["kind"], s["kind"]))}</td>'
                    f'<td>{esc(s["account"])}</td><td>{esc(s["updated"][:16].replace("T", " "))}</td>'
                    f'<td>{s["size"]:,} bytes</td><td><button type="button" data-remove="{esc(s["name"])}" '
@@ -132,6 +138,9 @@ def handle(action: str, request: dict[str, Any]) -> dict[str, Any]:
         store.create(str(request.get("unlock") or "passphrase"), request.get("passphrase") or None)
     elif action == "unlock":
         store.unlock(request.get("passphrase") or None)
+    elif action == "import-login":
+        names = vault.import_login_vault(store)
+        return {"ok": True, "moved": names}
     elif action == "add-unlock":
         store.add_unlocker(str(request.get("unlock") or "passphrase"), request.get("passphrase") or None,
                            str(request.get("label") or ""))

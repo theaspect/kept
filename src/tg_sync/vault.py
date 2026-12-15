@@ -272,4 +272,49 @@ class Vault:
                 pass
 
 
+TELEGRAM_API, TELEGRAM_DB_KEY, TELEGRAM_PROXY = "telegram/main/api", "telegram/main/database_key", "proxy/telegram"
+
+
+def import_login_vault(store: Vault) -> list[str]:
+    """Seal the login vault's secrets (Telegram's API keys, TDLib's database key, the proxy secret) into the store
+    (it must be open); one Windows Hello prompt opens the login vault. The login vault itself is left as it was.
+    Returns the names written."""
+    from . import keystore
+    if not keystore.exists():
+        raise VaultError("there is no login vault on this PC")
+    old = keystore.unlock()
+    store.put(TELEGRAM_API, json.dumps({"api_id": old.api_id, "api_hash": old.api_hash}), "telegram-api", "main")
+    store.put(TELEGRAM_DB_KEY, old.database_key, "telegram-api", "main")
+    written = [TELEGRAM_API, TELEGRAM_DB_KEY]
+    if old.proxy_secret:
+        store.put(TELEGRAM_PROXY, old.proxy_secret, "proxy", "telegram")
+        written.append(TELEGRAM_PROXY)
+    return written
+
+
+def holds_telegram() -> bool:
+    """Whether the store holds Telegram's secrets (a session then opens from it, not from the login vault)."""
+    try:
+        return path().exists() and TELEGRAM_DB_KEY in _load()["secrets"]
+    except (VaultError, ValueError, KeyError):
+        return False
+
+
+def telegram_secrets(store: Vault, ask_passphrase=None):
+    """The session's secrets from the store, unlocking it here: Windows Hello if it has that unlock, else the
+    passphrase `ask_passphrase()` gives (the terminal)."""
+    from . import keystore
+    if not store.is_open():
+        kinds = {u["kind"] for u in _load()["unlockers"]}
+        if "hello" in kinds:
+            store.unlock(kind="hello")
+        elif ask_passphrase is not None:
+            store.unlock(ask_passphrase())
+        else:
+            raise Locked("the secret store is locked: unlock it first")
+    api = json.loads(store.get(TELEGRAM_API))
+    proxy = store.get(TELEGRAM_PROXY).decode("utf-8") if TELEGRAM_PROXY in _load()["secrets"] else ""
+    return keystore.Secrets(store.get(TELEGRAM_DB_KEY), int(api["api_id"]), api["api_hash"], b"", proxy)
+
+
 VAULT = Vault()  # the viewer's one store

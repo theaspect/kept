@@ -102,6 +102,19 @@ class VaultTest(unittest.TestCase):
         with self.assertRaises(vault.VaultError):
             self.v.remove_unlocker(second)                         # never the last one
 
+    def test_the_login_vault_moves_in_and_the_session_reads_it(self):
+        from tg_sync import keystore
+        old = keystore.Secrets(b"" * 32, 1111, "made-up-hash", b"", "made-up-proxy")
+        self.assertFalse(vault.holds_telegram())
+        with mock.patch.object(keystore, "exists", return_value=True),                 mock.patch.object(keystore, "unlock", return_value=old):
+            moved = vault.import_login_vault(self.v)
+        self.assertEqual(moved, [vault.TELEGRAM_API, vault.TELEGRAM_DB_KEY, vault.TELEGRAM_PROXY])
+        self.assertTrue(vault.holds_telegram())
+        self.v.lock()
+        found = vault.telegram_secrets(self.v, ask_passphrase=lambda: PASS)   # unlocked here, by the passphrase
+        self.assertEqual((found.database_key, found.api_id, found.api_hash, found.proxy_secret),
+                         (b"" * 32, 1111, "made-up-hash", "made-up-proxy"))
+
     def test_the_page_shows_names_never_values(self):
         from tg_sync import vault_page
         with mock.patch.object(vault, "VAULT", self.v):

@@ -97,7 +97,12 @@ def _handle_state(td: TdClient, state: dict[str, Any], secrets: keystore.Secrets
 
 
 def unlock_or_setup(interactive: bool) -> keystore.Secrets:
-    """Open the vault (one fingerprint), or, on first use, show the API keys window and create it."""
+    """Open the vault (one fingerprint), or, on first use, show the API keys window and create it. When the secret
+    store holds Telegram's secrets (moved in from the Secrets page, D063), it is the one opened."""
+    from . import vault
+    if vault.holds_telegram():
+        log.info("secret store: Windows Hello or the passphrase opens Telegram's secrets")
+        return vault.telegram_secrets(vault.VAULT, ask_passphrase=lambda: getpass.getpass("Secret store passphrase: "))
     if keystore.exists():
         log.info("Windows Hello: confirm with your fingerprint")
         return keystore.unlock()
