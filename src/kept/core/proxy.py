@@ -12,7 +12,7 @@ import struct
 import urllib.request
 from typing import Any
 
-from kept.tdjson import TdClient, TdError
+from kept.sources.telegram.tdjson import TdClient, TdError
 
 log = logging.getLogger("kept.proxy")
 

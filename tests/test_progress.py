@@ -59,7 +59,7 @@ class ProgressTest(unittest.TestCase):
         import tempfile
         from kept.core import config, progress
         from kept.core.settings import Settings
-        from kept.sync import _program
+        from kept.sources.telegram.sync import _program
         from kept.store.chat_settings import defaults
         steps, off = _program(Settings(), {**defaults(), "ocr": False}, "")
         self.assertEqual(steps, ["reading messages", "downloading files", "transcribing", "making the search index"])

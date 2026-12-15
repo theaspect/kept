@@ -74,7 +74,7 @@ def formats() -> dict[str, Any]:
 def tdlib_version() -> str:
     """TDLib's version (asked synchronously, no session), or "" when tdjson.dll cannot load here."""
     try:
-        from kept import tdjson
+        from kept.sources.telegram import tdjson
         found = tdjson.execute({"@type": "getOption", "name": "version"}) or {}
         return str(found.get("value", ""))
     except (OSError, AttributeError, ValueError):

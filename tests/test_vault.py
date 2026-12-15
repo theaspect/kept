@@ -104,7 +104,7 @@ class VaultTest(unittest.TestCase):
             self.v.remove_unlocker(second)                         # never the last one
 
     def test_the_first_login_seals_telegrams_keys_and_the_session_reads_them(self):
-        from kept import session
+        from kept.sources.telegram import session
         self.assertFalse(vault.has_telegram_keys(self.v))
         with mock.patch.object(vault, "store", return_value=self.v), \
                 mock.patch.object(session, "ask_api_keys", return_value=(1111, "made-up-hash")) as asked:

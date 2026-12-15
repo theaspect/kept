@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from kept.core import config, settings as settings_file, units
-from kept import links
+from kept.sources.telegram import links
 
 # ---- the declarations ----
 

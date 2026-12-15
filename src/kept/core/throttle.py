@@ -13,7 +13,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from kept.core.settings import ThrottleSettings
-from kept.tdjson import TdClient, TdError
+from kept.sources.telegram.tdjson import TdClient, TdError
 
 log = logging.getLogger("kept.throttle")
 _RETRY_AFTER = re.compile(r"retry after (\d+)", re.IGNORECASE)

@@ -11,7 +11,8 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.store import archive, versions
-from kept import viewer, xcaptions
+from kept import viewer
+from kept.sources.x import xcaptions
 from kept.core import config  # noqa: E402
 from kept.core.settings import ThrottleSettings  # noqa: E402
 from kept.core.throttle import Throttle  # noqa: E402

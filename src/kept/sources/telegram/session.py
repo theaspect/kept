@@ -8,10 +8,10 @@ import sys
 from typing import Any
 
 from kept.core import build, config, proxy, settings
-from kept import tdjson
+from kept.sources.telegram import tdjson
 from kept.keys import vault
 from kept.core import log as logfile
-from kept.tdjson import TdClient, TdError
+from kept.sources.telegram.tdjson import TdClient, TdError
 
 log = logging.getLogger("kept.session")
 
@@ -125,7 +125,7 @@ def ask_api_keys(current_id: int | None = None) -> tuple[int, str] | None:
     """Telegram's API keys from the user: the small window where tkinter exists (Python from python.org's installer),
     else in the terminal (the Kept app's embeddable Python has no tkinter, D074); None when cancelled."""
     try:
-        from kept import setup_ui
+        from kept.sources.telegram import setup_ui
     except ImportError:
         setup_ui = None
     if setup_ui is not None:

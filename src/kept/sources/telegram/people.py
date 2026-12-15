@@ -13,7 +13,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 
-from kept.tdjson import TdClient, TdError
+from kept.sources.telegram.tdjson import TdClient, TdError
 from kept.core.throttle import Throttle
 
 log = logging.getLogger("kept.people")

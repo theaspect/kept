@@ -64,7 +64,8 @@ import os
 import sys
 
 from kept.core import build, config
-from kept import session, upgrade
+from kept.sources.telegram import session
+from kept import upgrade
 from kept.keys import vault
 
 
@@ -122,7 +123,7 @@ def _whoami() -> int:
 
 
 def _chats(argv: list[str]) -> int:
-    from kept import chats
+    from kept.sources.telegram import chats
     refresh = "--refresh" in argv
     text = " ".join(a for a in argv if a != "--refresh").lower()
     cached = None if refresh else chats.load_cache()
@@ -197,7 +198,8 @@ def _ocr(argv: list[str]) -> int:
 
 def _work(argv: list[str]) -> int:
     from kept.store import archive
-    from kept import pipeline, sync
+    from kept import pipeline
+    from kept.sources.telegram import sync
     from kept.core import settings, units
     rules = settings.load()
     chats = [int(c) for c in _options(argv, "--chat") if c.lstrip("-").isdigit()] or [None]
@@ -224,7 +226,7 @@ def _work(argv: list[str]) -> int:
 
 def _verify(argv: list[str]) -> int:
     from kept.store import archive
-    from kept import verify
+    from kept.sources.telegram import verify
     deep, fix = "--deep" in argv, "--repair" in argv
     db = archive.connect()
     try:
@@ -266,7 +268,7 @@ def _transcribe(argv: list[str]) -> int:
 
 def _links(argv: list[str]) -> int:
     from kept.store import archive
-    from kept import sync
+    from kept.sources.telegram import sync
     from kept.core import settings
     from kept.core.throttle import Throttle
     specs, loaded = _options(argv, "--chat"), "--loaded" in argv
@@ -293,7 +295,7 @@ def _links(argv: list[str]) -> int:
 def _targets(td, db, specs: list[str], loaded: bool) -> dict[int, str]:
     """chat id -> title for --chat specs and --loaded, every one resolved before any work starts (a typo fails
     fast)."""
-    from kept import chats
+    from kept.sources.telegram import chats
     targets: dict[int, str] = {}
     cached = (chats.load_cache() or ([], ""))[0]
     for spec in specs:
@@ -309,9 +311,9 @@ def _targets(td, db, specs: list[str], loaded: bool) -> dict[int, str]:
 
 def _sync(argv: list[str]) -> int:
     from kept.store import archive
-    from kept import chats, sync
+    from kept.sources.telegram import chats, sync
     from kept.core import dates, settings
-    from kept.tdjson import TdError
+    from kept.sources.telegram.tdjson import TdError
     from kept.core.throttle import Throttle
     specs = _options(argv, "--chat")
     loaded = "--loaded" in argv
@@ -439,7 +441,7 @@ def _upgrade_check() -> int:
 
 def main(argv: list[str]) -> int:
     from kept.core import log as logfile, settings
-    from kept import tdjson
+    from kept.sources.telegram import tdjson
     for stream in (sys.stdout, sys.stderr):  # into a file (a job's log): UTF-8, whatever the console's code page
         if stream is not None and not stream.isatty() and hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")

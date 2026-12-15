@@ -26,11 +26,11 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from kept import files
+from kept.sources.telegram import files
 from kept.store import tags
 from kept.render import bare_url_entities
 from kept.core.settings import DEFAULT_MIRRORS, LinkSettings, MirrorRule
-from kept.tdjson import TdClient, TdError
+from kept.sources.telegram.tdjson import TdClient, TdError
 from kept.core.throttle import Throttle
 
 log = logging.getLogger("kept.links")
@@ -248,7 +248,7 @@ def reads_as_russian(text: str) -> bool:
 def needs_translation(db: sqlite3.Connection, message: dict[str, Any], url: str, language: str) -> bool:
     """Whether the linked post is worth translating into `language`: X's own language for it when FxEmbed told us
     (threads.language_of), else, for Russian, its text as Telegram previewed it does not already read as Russian."""
-    from kept import threads
+    from kept.sources.x import threads
     said = threads.language_of(db, url)
     if said:
         return said.lower().split("-")[0] != language and said.lower() not in NO_LANGUAGE
@@ -317,7 +317,7 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throt
                 for asked in both:
                     more, _ = _preview(td, throttle, db, message, asked, "link_preview", url, note="refreshed")
                     add(more)
-        from kept import threads, xcaptions  # lazily: they use this module's helpers
+        from kept.sources.x import threads, xcaptions  # lazily: they use this module's helpers
         caption_order = tuple(s for s in transcript_sources if s in ("fxembed", "x"))  # the user's order (Q65)
         more, answer = threads.capture(td, db, message, url, throttle, options,  # an X post: its thread
                                        with_captions="fxembed" in caption_order)

@@ -28,7 +28,7 @@ from typing import Any
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit
 
 from kept.store import blocks, picture, tags
-from kept import files, links
+from kept.sources.telegram import files, links
 from kept.core.settings import DuplicateSettings
 
 MIN_TEXT = 16  # characters of own text (hashtags and links removed) that make a text alone a duplicate key

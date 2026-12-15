@@ -9,17 +9,17 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.store import archive, versions
-from kept import links
+from kept.sources.telegram import links
 from kept.core import config  # noqa: E402
 from kept.core.settings import ThrottleSettings  # noqa: E402
-from kept.tdjson import TdError  # noqa: E402
+from kept.sources.telegram.tdjson import TdError  # noqa: E402
 from kept.core.throttle import Throttle  # noqa: E402
 from unittest import mock as _mock  # noqa: E402
-from kept import threads as _threads  # noqa: E402
+from kept.sources.x import threads as _threads  # noqa: E402
 
 # Tests never call an outside site: any attempt fails the test that made it
 _mock.patch.object(_threads, "_get_json", side_effect=AssertionError("tests never call outside sites")).start()
-from kept import xcaptions as _xcaptions  # noqa: E402
+from kept.sources.x import xcaptions as _xcaptions  # noqa: E402
 _mock.patch.object(_xcaptions, "_get_text", side_effect=AssertionError("tests never call outside sites")).start()
 from kept import vectors as _vectors  # noqa: E402
 _mock.patch.object(_vectors, "engine_from", return_value=None).start()  # tests never run the real model

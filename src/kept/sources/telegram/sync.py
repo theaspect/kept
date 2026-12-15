@@ -19,12 +19,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from kept.store import archive, chat_settings, coverage, facts, media, picture, versions
-from kept import extras, files, links, ocr, origins, people, pipeline, speech
+from kept.sources.telegram import extras, files, links, origins, people
+from kept import ocr, pipeline, speech
 from kept.core import units
 from kept.core import progress as program
 from kept.core.progress import Progress
 from kept.core.settings import Settings
-from kept.tdjson import TdClient, TdError
+from kept.sources.telegram.tdjson import TdClient, TdError
 from kept.core.throttle import Throttle
 
 log = logging.getLogger("kept.sync")
@@ -621,7 +622,7 @@ def store_small_photo(td: TdClient, db: sqlite3.Connection, file_obj: dict, thro
 
 def refresh_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, throttle: Throttle, settings: Settings) -> None:
     """Update the chat's row in the chat list (title, kind) and its avatar, fetched only when Telegram's changed."""
-    from kept import chats
+    from kept.sources.telegram import chats
     chat = throttle.request(td, {"@type": "getChat", "chat_id": chat_id})
     my_id = throttle.request(td, {"@type": "getMe"})["id"]
     kind = chats._kind(chat, my_id)

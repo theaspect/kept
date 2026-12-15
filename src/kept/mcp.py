@@ -19,7 +19,8 @@ from datetime import datetime
 from typing import Any, BinaryIO, Callable
 
 from kept.store import archive, blocks, tags, versions
-from kept import ocr, people, smart, speech
+from kept import ocr, smart, speech
+from kept.sources.telegram import people
 from kept.core import build, config, settings
 
 log = logging.getLogger("kept.mcp")

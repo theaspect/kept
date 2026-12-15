@@ -27,7 +27,7 @@ def telegram_json() -> dict[str, Any]:
     """Telegram on the Secrets page: whether its API keys are in the store (the id only, never the hash), whether a
     login is stored, and the web login's state (D078)."""
     from kept.core import config
-    from kept import weblogin
+    from kept.sources.telegram import weblogin
     store = vault.VAULT
     found: dict[str, Any] = {"open": False, "keys": False, "api_id": None,
                              "login_stored": (config.TDLIB_DIR / "td.binlog").exists(),

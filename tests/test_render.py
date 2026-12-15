@@ -35,7 +35,7 @@ class BareUrlTest(unittest.TestCase):
         self.assertEqual(render.bare_url_entities(text, marked), [])
 
     def test_the_link_rules_see_them(self):
-        from kept import links
+        from kept.sources.telegram import links
         message = {"content": {"@type": "messageText", "text": {"text": "https://x.com/someone/status/1", "entities": []}}}
         self.assertEqual(links.urls_of(message), ["https://x.com/someone/status/1"])
 

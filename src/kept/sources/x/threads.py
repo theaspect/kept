@@ -20,11 +20,11 @@ import urllib.error
 from typing import Any
 from urllib.parse import urlsplit
 
-from kept import links
+from kept.sources.telegram import links
 from kept.store import tags
 from kept.core import web
 from kept.core.settings import LinkSettings
-from kept.tdjson import TdClient
+from kept.sources.telegram.tdjson import TdClient
 from kept.core.throttle import Throttle
 
 log = logging.getLogger("kept.threads")

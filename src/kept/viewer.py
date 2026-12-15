@@ -21,7 +21,8 @@ from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from kept.store import archive, blocks, coverage, duplicates, facts, media, picture, probe, tags, versions
-from kept import files, links, ocr, settings_page, speech, origins, people, render, smart
+from kept.sources.telegram import files, links, origins, people
+from kept import ocr, settings_page, speech, render, smart
 from kept.core import config, dates, units, settings as settings_file
 from kept.core.log import TRACE
 from kept.render import esc
@@ -1975,7 +1976,7 @@ def captions_box(captured: dict[str, Any]) -> str:
 def thread_box(posts: list[dict[str, Any]], url: str, previews: dict[str, Any], media_url, iv_by_url) -> str:
     """An X thread under the post: the author's other posts in order, each as Telegram's preview of it (with its
     media) when one was captured, else its text from FxEmbed."""
-    from kept import threads
+    from kept.sources.x import threads
     focal = threads.post_id(url)
     who = posts[0]["author"]["screen_name"]
     items = []
@@ -3735,7 +3736,8 @@ class Handler(BaseHTTPRequestHandler):
     def _post_telegram(self, action: str) -> None:
         """Telegram's API keys into the store, and the web login's steps (D078). Nothing typed is logged."""
         from kept.keys import vault
-        from kept import vault_page, weblogin
+        from kept import vault_page
+        from kept.sources.telegram import weblogin
         length = int(self.headers.get("Content-Length") or 0)
         try:
             request = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 16 else {}
