@@ -64,8 +64,9 @@ class ProgressTest(unittest.TestCase):
         steps, off = _program(Settings(), {**defaults(), "ocr": False}, "")
         self.assertEqual(steps, ["reading messages", "downloading files", "transcribing", "making the search index"])
         self.assertEqual(off, {"reading text in pictures": "off in this chat's settings"})
-        self.assertEqual(_program(Settings(), defaults(), "no downloads asked for this run")[1]["transcribing"],
-                         "no files this run")
+        no_files = _program(Settings(), defaults(), "no downloads asked for this run")
+        self.assertEqual(no_files[1]["transcribing"], "no files this run")
+        self.assertIn("making the search index", no_files[0])  # the messages' texts need no files
         saved = config.OUTPUT_DIR
         with tempfile.TemporaryDirectory() as tmp:
             config.OUTPUT_DIR = Path(tmp)

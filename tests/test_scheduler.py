@@ -42,6 +42,18 @@ class SchedulerTest(unittest.TestCase):
     def submit(self, db, job, values, how):
         return {"run": self.start(db, job, values, how)}
 
+    def test_stop_reaches_a_run_through_its_flag(self):
+        """A run started before serve was restarted gets no Ctrl+Break on Windows: it watches its own row."""
+        import time
+        run = jobs.record_start(self.db, jobs.JOBS["work"], ["kept", "work"], "command line", 1)
+        with mock.patch.object(jobs, "STOP_POLL", 0.05):
+            jobs.watch_stop(run)
+            self.db.execute("UPDATE job_runs SET stop_requested = 1 WHERE id = ?", (run,))
+            self.db.commit()
+            with self.assertRaises(KeyboardInterrupt):
+                for _ in range(100):
+                    time.sleep(0.02)
+
     def test_a_due_schedule_starts_and_counts_on(self):
         found = scheduler.add(self.db, "work", {}, 60)
         self.db.execute("UPDATE job_schedules SET next_run_at = ? WHERE id = ?", (NOW.isoformat(), found))

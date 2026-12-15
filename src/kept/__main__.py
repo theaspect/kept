@@ -140,8 +140,11 @@ def _record_start(argv: list[str]) -> int | None:
             if given.isdigit():
                 db.execute("UPDATE job_runs SET pid = ? WHERE id = ?", (os.getpid(), int(given)))
                 db.commit()
-                return int(given)
-            return jobs.record_start(db, job, argv, "command line", os.getpid())
+                run = int(given)
+            else:
+                run = jobs.record_start(db, job, argv, "command line", os.getpid())
+            jobs.watch_stop(run)  # Stop on the page reaches it even from a viewer started after it
+            return run
         finally:
             db.close()
     except Exception as e:  # the history must never stop the job itself

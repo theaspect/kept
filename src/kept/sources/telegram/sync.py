@@ -733,8 +733,7 @@ def _program(asked: Settings, chosen: dict, no_files: str) -> tuple[list[str], d
         "transcribing": "no files this run" if no_files else
         "off in this chat's settings" if not chosen["transcripts"] else
         "Whisper is off in Settings" if "whisper" not in (*t.sources, *t.voice_sources) else "",
-        "making the search index": "no files this run" if no_files else
-        "off in Settings" if not asked.search.meaning else "",
+        "making the search index": "off in Settings" if not asked.search.meaning else "",  # texts need no files
     }
     steps = ["reading messages"] + [stage for stage, why in wanted.items() if not why]
     return steps, {stage: why for stage, why in wanted.items() if why}
@@ -771,7 +770,21 @@ def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, 
             worker.join()
         for name, why in runner.report.errors.items():
             log.warning("%s: the %s step stopped: %s", label, name, why)
+    elif "making the search index" in program.STEPS:
+        _index_only(label, settings)
     refresh_chat(td, db, chat_id, throttle, settings)  # last: a small file, outside the run's byte budget
+
+
+def _index_only(label: str, settings: Settings) -> None:
+    """No files this run: the messages' texts still go into the search by meaning (D053)."""
+    from kept.steps import vectors
+    engine = vectors.engine_from(settings)
+    if engine is None:
+        program.drop("making the search index", "cannot run on this PC (Settings, This PC)")
+        return
+    report = pipeline.Runner(archive.connect, label=label).run([vectors.EmbeddingStep(engine)])
+    for name, why in report.errors.items():
+        log.warning("%s: the %s step stopped: %s", label, name, why)
 
 
 def offline_steps(settings: Settings, chat_id: int | None = None, label: str = "") -> list:

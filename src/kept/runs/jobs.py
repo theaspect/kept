@@ -288,17 +288,49 @@ def stop(db: sqlite3.Connection, run: int) -> str:
     row = db.execute("SELECT * FROM job_runs WHERE id = ?", (run,)).fetchone()
     if row is None or row["finished_at"] or not alive(row["pid"]):
         return "not running"
+    # the flag reaches it always (the run watches it: watch_stop); the signal is quicker, but on Windows only a
+    # process of the same console gets it: not a run started before serve was restarted
+    db.execute("UPDATE job_runs SET stop_requested = 1 WHERE id = ?", (run,))
+    db.commit()
     try:
         if sys.platform == "win32":
             os.kill(row["pid"], signal.CTRL_BREAK_EVENT)
         else:
             os.killpg(row["pid"], signal.SIGINT)
     except OSError as e:
-        return f"could not ask it to stop: {e}"
-    db.execute("UPDATE job_runs SET stop_requested = 1 WHERE id = ?", (run,))
-    db.commit()
+        log.info("jobs: run %d: no signal (%s); it sees the stop flag within %g s", run, e, STOP_POLL)
     log.info("jobs: run %d (%s) asked to stop", run, row["job"])
     return "asked to stop: it ends after its current step"
+
+
+STOP_POLL = 2.0  # seconds between a run's looks at its stop flag
+
+
+def watch_stop(run: int) -> None:
+    """In a job's process: Stop on the page, seen in the run's row, acts as Ctrl+C (the main thread gets
+    KeyboardInterrupt), however the viewer that asked was started."""
+    import _thread
+    import threading
+    import time
+    from kept.store import archive
+
+    def watch() -> None:
+        while True:
+            time.sleep(STOP_POLL)
+            try:
+                db = sqlite3.connect(f"file:{archive.path().as_posix()}?mode=ro", uri=True, timeout=1)
+                try:
+                    row = db.execute("SELECT stop_requested FROM job_runs WHERE id = ?", (run,)).fetchone()
+                finally:
+                    db.close()
+            except sqlite3.Error:
+                continue  # busy or moved: look again
+            if row and row[0]:
+                log.info("jobs: run %d: stop requested on the page", run)
+                _thread.interrupt_main()
+                return
+
+    threading.Thread(target=watch, name="stop-watch", daemon=True).start()
 
 
 def tail(path: str, lines: int = 200) -> str:
