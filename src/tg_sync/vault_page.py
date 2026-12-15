@@ -52,19 +52,25 @@ SCRIPT = r"""
   });
   // A passphrase like a password manager's (the user: "Abcd xyz bnbnb!"): three pronounceable words, one of them
   // capitalised, spaces between, and one symbol every phone keyboard has, made here with crypto.getRandomValues
-  // (the server never picks it). Each word: consonant-vowel twice, then a closing consonant (16*5*16*5*8 choices).
-  const CONSONANTS = 'bdfghjklmnprstvz', VOWELS = 'aeiou', CLOSING = 'nrstlmkd', SYMBOLS = '!?.,-@#$%&*+=';
+  // (the server never picks it). Each word: two or three consonant-vowel syllables, then a closing consonant or none
+  // (4 to 7 letters: "nuta", "Felotis", "bodevak").
+  const CONSONANTS = 'bdfghjklmnprstvz', VOWELS = 'aeiou', CLOSING = ['', ...'nrstlmkd'], SYMBOLS = '!?.,-@#$%&*+=';
   const pick = (chars, n) => { const out = new Uint32Array(n); crypto.getRandomValues(out);
     return [...out].map(v => chars[v % chars.length]); };  // 32-bit draws: the modulo bias is under 1 in 300 million
-  const word = () => { const [c1, c2] = pick(CONSONANTS, 2), [v1, v2] = pick(VOWELS, 2), [end] = pick(CLOSING, 1);
-    return c1 + v1 + c2 + v2 + end; };
+  const word = () => {
+    const syllables = 2 + +pick('01', 1)[0];
+    const cs = pick(CONSONANTS, syllables), vs = pick(VOWELS, syllables);
+    return cs.map((c, i) => c + vs[i]).join('') + pick(CLOSING, 1)[0];
+  };
+  // per word: which length (1 bit), the syllables (on average 2.5 of 80 choices each), the closing (9 choices)
+  const WORD_BITS = 1 + 2.5 * Math.log2(16 * 5) + Math.log2(CLOSING.length);
   const passphrase = () => {
     const words = [word(), word(), word()];
     const [which] = pick('012', 1);
     words[+which] = words[+which][0].toUpperCase() + words[+which].slice(1);
     return words.join(' ') + pick(SYMBOLS, 1)[0];
   };
-  const BITS = Math.round(3 * Math.log2(16 * 5 * 16 * 5 * 8) + Math.log2(3) + Math.log2(SYMBOLS.length));
+  const BITS = Math.round(3 * WORD_BITS + Math.log2(3) + Math.log2(SYMBOLS.length));
   const fill = row => { const field = row.querySelector('.passphrase'); field.value = passphrase();
     row.querySelector('.pass-strength').textContent = `about ${BITS} bits, made in this browser`; };
   const sync = form => {  // creating: always a key to save (the passphrase, or Hello's recovery key)
