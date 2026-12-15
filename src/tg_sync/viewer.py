@@ -3806,6 +3806,10 @@ class Handler(BaseHTTPRequestHandler):
                                       page("Not found", "<p class=muted>No such run.</p>"), 200 if found else 404)
             if url.path == "/api/tag-names":
                 return self.send_json(json.dumps({"names": tags.names(a.db)}, ensure_ascii=False).encode("utf-8"))
+            if url.path == "/api/modules/test":  # a module's check (D068); live: it may ask its site now
+                from . import modules
+                return self.send_json(modules.as_json(params.get("point", ""), params.get("key", ""),
+                                                      params.get("live") == "1"))
             if url.path == "/api/settings/health":
                 return self.send_json(json.dumps(settings_page.health(), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/mirror-test":

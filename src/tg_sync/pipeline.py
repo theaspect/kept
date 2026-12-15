@@ -46,28 +46,47 @@ class Step(Protocol):
 
 
 class Resources:
-    """The limiters: a semaphore per resource name, created on first use. `gpu` and every `net:` host and
-    `db.write` allow one holder; `cpu` allows `cpu_slots`; any other name allows one."""
+    """The limiters: a semaphore per resource name, created on first use, sized by the limits the modules declare
+    (modules.py, D068): slots at once, and seconds between two starts. Without a declaration: `cpu` allows
+    `cpu_slots`, any other name one."""
 
-    def __init__(self, cpu_slots: int | None = None):
+    def __init__(self, cpu_slots: int | None = None, limits: dict[str, Any] | None = None,
+                 clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep):
         self.cpu_slots = cpu_slots or max(1, (os.cpu_count() or 2) // 2)
+        self.limits = dict(limits or {})
+        self.clock, self.sleep = clock, sleep
         self._locks: dict[str, threading.Semaphore] = {}
+        self._last: dict[str, float] = {}
         self._guard = threading.Lock()
 
     def _lock(self, name: str) -> threading.Semaphore:
         with self._guard:
             if name not in self._locks:
-                self._locks[name] = threading.Semaphore(self.cpu_slots if name == "cpu" else 1)
+                limit = self.limits.get(name)
+                slots = limit.slots if limit else (self.cpu_slots if name == "cpu" else 1)
+                self._locks[name] = threading.Semaphore(max(1, slots))
             return self._locks[name]
+
+    def _pace(self, name: str) -> None:
+        limit = self.limits.get(name)
+        if not limit or not limit.every:
+            return
+        with self._guard:
+            wait = self._last.get(name, -1e9) + limit.every - self.clock()
+            self._last[name] = self.clock() + max(0.0, wait)
+        if wait > 0:
+            self.sleep(wait)
 
     @contextmanager
     def hold(self, names: Iterable[str]):
-        """Hold every named resource, always in the same order (no two steps can wait on each other)."""
+        """Hold every named resource, always in the same order (no two steps can wait on each other), each after
+        its pause since the last start."""
         with ExitStack() as stack:
             for name in sorted(set(names)):
                 lock = self._lock(name)
                 lock.acquire()
                 stack.callback(lock.release)
+                self._pace(name)
             yield
 
 
@@ -93,7 +112,10 @@ class Runner:
 
     def __init__(self, connect: Callable[[], sqlite3.Connection], resources: Resources | None = None,
                  label: str = "", chat_id: int | None = None):
-        self.connect, self.resources = connect, resources or Resources()
+        if resources is None:
+            from . import modules
+            resources = Resources(limits=modules.limits())  # the limits the modules declare (D068)
+        self.connect, self.resources = connect, resources
         self.label, self.chat_id = label, chat_id
         self._states: dict[str, _State] = {}
         self._changed = threading.Condition()

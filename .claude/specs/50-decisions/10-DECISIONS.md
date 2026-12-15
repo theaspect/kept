@@ -2,6 +2,18 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D068 Modules: each declares its check and its limits; the settings page tests and orders them (2026-12-15)
+
+`modules.py` registers the modules of each extension point (video and voice transcript sources today; OCR engines,
+embedding engines, capturers and sources next): a title, a check (can it run here, and what fixes it; a check that
+would ask an outside site runs only when the user presses Test) and the limits of the resources it uses (slots at
+once, seconds between starts: FxEmbed and X's video server one request at a time, a second apart; Whisper the GPU's
+one slot). The runner builds its limiters from these declarations (the strictest when two modules share a resource).
+On the settings page every ordered list shows each module's state, a Test button, the switch and the drag handle.
+*Why:* the user: "each module configures its own pacing and throttling"; "in the configuration UI you add different
+modules, test them and, if available, reorder their priority". Rejected: limits hard-coded in the runner (a new
+module would need a runner change); checks that ask sites on page load (every visit would tell FxEmbed and X).
+
 ## D067 FxEmbed's captions first, X's own playlists as the fallback (2026-12-15)
 
 Transcript source "fxembed" (Q65): the thread request to FxEmbed's API carries `?captions=1`, and its answer lists each

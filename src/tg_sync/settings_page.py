@@ -526,13 +526,15 @@ def _control(name: str, spec: dict[str, Any], st: dict[str, Any], devices: list[
     if kind == "list":
         return (f'<input type="text" class="wide" {attr} data-type="list" value="{esc(", ".join(value))}" '
                 f'placeholder="{esc(spec.get("placeholder", ""))}" spellcheck="false">')
-    if kind == "order":
+    if kind == "order":  # modules in priority order: drag to reorder, switch off, Test (D068)
         chosen = list(value) + [k for k in spec["options"] if k not in value]
         return (f'<ol class="order" {attr}>' + "".join(
             f'<li draggable="true" data-value="{esc(k)}"><span class="grip">⠿</span>'
             f'<label class="switch small"><input type="checkbox" {"checked" if k in value else ""}>'
             f'<span class="knob"></span></label><span class="order-text"><b>{esc(spec["options"][k][0])}</b>'
-            f'<span>{esc(spec["options"][k][1])}</span></span></li>' for k in chosen) + '</ol>')
+            f'<span>{esc(spec["options"][k][1])}</span><span class="module-state" data-key="{esc(k)}"></span></span>'
+            f'<button type="button" class="module-test" data-point="{esc(name)}" data-key="{esc(k)}" title="check that '
+            f'it can run here (a module that asks a site asks it now)">Test</button></li>' for k in chosen) + '</ol>')
     if kind == "translations":
         rows = "".join(f'<div class="row-item"><input class="lang" value="{esc(t["language"])}" maxlength="2" '
                        f'placeholder="ru"><input class="label" value="{esc(t["label"])}" placeholder="🇷🇺 Russian">'
@@ -715,6 +717,11 @@ body:has(.settings-page) main { max-width:1140px; padding-right:16px; }
             border-radius:10px; background:var(--bg); font-size:13px; cursor:grab; }
 .order li.dragging { opacity:.5; } .order li.over { border-color:var(--accent); }
 .order .grip { color:var(--muted); } .order-text { color:var(--muted); display:flex; flex-direction:column; }
+.order .module-test { margin-left:auto; flex:none; font:inherit; font-size:12px; border:1px solid var(--line);
+  background:var(--card); color:var(--text); border-radius:8px; padding:3px 10px; cursor:pointer; }
+.order .module-test:hover { border-color:var(--accent); }
+.module-state { font-size:12px; } .module-state.ok { color:var(--ok); } .module-state.warn { color:var(--warn); }
+.module-state code { display:block; white-space:pre-wrap; margin-top:2px; color:var(--text); }
 .order-text b { color:var(--text); font-size:13.5px; }
 .list-editor { width:100%; display:flex; flex-direction:column; gap:8px; }
 .list-editor .rows { display:flex; flex-direction:column; gap:8px; }
@@ -887,5 +894,34 @@ SCRIPT = r"""
       return box;
     }));
   });
+})();
+
+// Modules (D068): each one's check beside it; Test runs it now (one that asks a site asks it now).
+(() => {
+  const show = (li, data) => {
+    const box = li.querySelector('.module-state');
+    if (!box) return;
+    box.className = 'module-state ' + (data.state || '');
+    box.textContent = (data.state === 'ok' ? '\u2713 ' : data.state === 'warn' ? '\u26a0 ' : '') + (data.detail || '');
+    for (const command of data.commands || []) {
+      box.append(Object.assign(document.createElement('code'), {textContent: command}));
+    }
+  };
+  const check = async (button, live) => {
+    const li = button.closest('li');
+    try {
+      const url = `/api/modules/test?point=${encodeURIComponent(button.dataset.point)}&key=${encodeURIComponent(button.dataset.key)}${live ? '&live=1' : ''}`;
+      show(li, await (await fetch(url)).json());
+    } catch (err) { show(li, {state: 'warn', detail: 'the viewer did not answer'}); }
+  };
+  document.addEventListener('click', e => {
+    const button = e.target.closest && e.target.closest('.module-test');
+    if (!button) return;
+    e.preventDefault();
+    e.stopPropagation();
+    button.textContent = 'Testing\u2026';
+    check(button, true).finally(() => { button.textContent = 'Test'; });
+  }, true);
+  document.querySelectorAll('.module-test').forEach(b => check(b, false));  // local checks at once, no sites asked
 })();
 """
