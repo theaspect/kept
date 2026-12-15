@@ -179,12 +179,20 @@ def running(db: sqlite3.Connection) -> list[sqlite3.Row]:
 
 # ---------------------------------------------------------------- starting and stopping from the page
 
+# resources the viewer's own process holds now (resource -> who, for the refusal): the login on the Secrets page
+# holds Telegram's session while it runs (weblogin.py); no job may start a second one beside it
+HELD_HERE: dict[str, str] = {}
+
+
 def start(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str = "web page") -> int:
     """Start a job as a child process (the same command as the command line); returns its run id."""
     job = JOBS.get(name)
     if job is None:
         raise ValueError(f"no job {name!r}")
     argv = job.argv(values)
+    for resource in job.holds:
+        if resource in HELD_HERE:
+            raise ValueError(f"{HELD_HERE[resource]} holds {describe(resource)}: wait for it to end")
     for row in running(db):
         other = JOBS.get(row["job"])
         shared = set(job.holds) & set(other.holds if other else ())

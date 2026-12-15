@@ -46,7 +46,9 @@ later.
 - **Components:** `base.js` (the setup, `getJSON`, `post` with the write token), `passphrase.js`
   (`<tg-passphrase>`: the generated passphrase, Regenerate, Copy, the strength note), `secret-store.js`
   (`<tg-secret-store>`: the whole Secrets page from `GET /api/vault/status`, each change posted to
-  `/api/vault/<action>`, the status read again after it; no page reloads).
+  `/api/vault/<action>`, the status read again after it; no page reloads); `telegram.js` (`<tg-telegram>`, inside
+  it: the API keys and the web login, D078); `data-folder.js` (`<tg-data-folder>` on the settings page, which now
+  loads the components too: the data folder, its parts, Move to..., the models and their downloads).
 - **Checked:** `tests/test_frontend.py` (the route serves nothing outside its folder, the policy is on every page, the
   import map points at files that exist and resolves every import of our components and of the vendored modules they
   pull in, the status never holds a value); and in headless Edge driven over its DevTools protocol (Node's own

@@ -3658,6 +3658,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_tag()
         if urlsplit(self.path).path == "/api/chat-share":
             return self._post_share()
+        if urlsplit(self.path).path.startswith("/api/telegram/"):
+            return self._post_telegram(urlsplit(self.path).path.rsplit("/", 1)[1])
         if urlsplit(self.path).path in ("/api/data/move", "/api/data/move-cancel"):
             from . import datafolder
             try:
@@ -3733,6 +3735,27 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(json.dumps({"error": f"{type(e).__name__}: {e}"}).encode("utf-8"), 400)
         log.info("viewer: secret store %s%s", action, f" {request.get('name')}" if request.get("name") else "")
         self.send_json(json.dumps(result).encode("utf-8"))
+
+    def _post_telegram(self, action: str) -> None:
+        """Telegram's API keys into the store, and the web login's steps (D078). Nothing typed is logged."""
+        from . import vault, vault_page, weblogin
+        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            request = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 16 else {}
+            if action == "keys":
+                vault_page.put_telegram_keys(request)
+            elif action == "start":
+                weblogin.LOGIN.start()
+            elif action == "answer":
+                weblogin.LOGIN.answer(str(request.get("value") or ""))
+            elif action == "cancel":
+                weblogin.LOGIN.cancel()
+            else:
+                return self.send_json(b'{"error": "not found"}', 404)
+        except (weblogin.LoginError, vault.VaultError, ValueError) as e:
+            return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+        log.info("viewer: telegram %s", action)
+        self.send_json(json.dumps(vault_page.telegram_json(), ensure_ascii=False).encode("utf-8"))
 
     def _post_schedule(self, action: str) -> None:
         """Add a schedule, turn one on or off, or remove one (D069)."""
@@ -3922,6 +3945,9 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/data":  # the data folder: its parts' sizes and the models (D074)
                 from . import datafolder
                 return self.send_json(json.dumps(datafolder.summary(), ensure_ascii=False).encode("utf-8"))
+            if url.path == "/api/telegram":  # the API keys (set or not), the login (D078)
+                from . import vault_page
+                return self.send_json(json.dumps(vault_page.telegram_json(), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/vault/status":  # names, kinds and ways in; never a value
                 from . import vault_page
                 return self.send_json(json.dumps(vault_page.status_json(), ensure_ascii=False).encode("utf-8"))

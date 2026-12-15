@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -20,8 +21,12 @@ class SchedulerTest(unittest.TestCase):
         config.OUTPUT_DIR = Path(self.tmp.name)
         self.db = archive.connect()
         self.started = []
+        # the schedules' own clock at the test's NOW (it failed every afternoon: added at the real time, ticked at 12:00)
+        self.clock = mock.patch.object(scheduler, "_now", return_value=NOW)
+        self.clock.start()
 
     def tearDown(self):
+        self.clock.stop()
         self.db.close()
         config.OUTPUT_DIR = self.saved
         self.tmp.cleanup()

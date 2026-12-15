@@ -1,0 +1,140 @@
+// <tg-telegram>: Telegram on the Secrets page (D078): its API keys into the secret store, and the login, one step at a
+// time (phone number, code, email, two-step password), answered here instead of in a terminal. It reads
+// /api/telegram, and again every 1.5 s while a login is under way. What is typed goes to this PC's viewer only.
+import { LitElement, html, css, nothing } from 'lit';
+import { getJSON, post } from '@tg/base.js';
+import 'webawesome/components/button/button.js';
+import 'webawesome/components/input/input.js';
+import 'webawesome/components/callout/callout.js';
+import 'webawesome/components/badge/badge.js';
+import 'webawesome/components/spinner/spinner.js';
+
+const ASKING = new Set(['phone', 'code', 'email', 'email_code', 'password']);
+
+class TgTelegram extends LitElement {
+  static properties = { data: { state: true }, error: { state: true }, editKeys: { state: true } };
+
+  static styles = css`
+    :host { display: block; }
+    .box { background: var(--card, var(--wa-color-surface-raised)); border-radius: 12px; padding: 14px 16px;
+      margin: 10px 0; display: flex; flex-direction: column; gap: 10px; }
+    h3 { margin: 0; font-size: 15px; }
+    .muted { color: var(--muted, var(--wa-color-text-quiet)); font-size: 13px; margin: 0; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .row.end { align-items: end; } .row wa-input { flex: 1 1 260px; }
+    code { font-family: ui-monospace, Consolas, monospace; }
+  `;
+
+  constructor() {
+    super();
+    this.data = null;
+    this.error = '';
+    this.editKeys = false;
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.refresh();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    clearTimeout(this.timer);
+  }
+
+  async refresh() {
+    const found = await getJSON('/api/telegram');
+    if (found.error) { this.error = found.error; return; }
+    this.data = found;
+    const step = found.login.step;
+    clearTimeout(this.timer);
+    if (step === 'starting' || found.login.working || ASKING.has(step)) {
+      this.timer = setTimeout(() => this.refresh(), 1500);
+    }
+  }
+
+  async act(action, body = {}) {
+    const answer = await post(`/api/telegram/${action}`, body);
+    if (answer.error) { this.error = answer.error; return false; }
+    this.error = '';
+    this.data = answer;
+    this.refresh();
+    return true;
+  }
+
+  async saveKeys() {
+    const id = this.renderRoot.querySelector('#api-id'), hash = this.renderRoot.querySelector('#api-hash');
+    if (await this.act('keys', { api_id: id.value, api_hash: hash.value })) {
+      hash.value = '';                       // gone from the page
+      this.editKeys = false;
+    }
+  }
+
+  async send() {
+    const field = this.renderRoot.querySelector('#answer');
+    const value = field.value;
+    field.value = '';                        // gone from the page
+    await this.act('answer', { value });
+  }
+
+  renderKeys(d) {
+    if (d.keys && !this.editKeys) {
+      return html`<div class="row"><span>API keys: <code>api_id ${d.api_id}</code>, the hash sealed in the store.</span>
+        <wa-button size="s" appearance="outlined" @click=${() => { this.editKeys = true; }}>Replace</wa-button></div>`;
+    }
+    return html`
+      <p class="muted">Telegram's API keys identify this program to Telegram (not a password). Get them once at
+        <a href="https://my.telegram.org" target="_blank" rel="noopener noreferrer">my.telegram.org</a> → API
+        development tools.</p>
+      <div class="row end">
+        <wa-input id="api-id" label="api_id" inputmode="numeric" autocomplete="off"></wa-input>
+        <wa-input id="api-hash" label="api_hash" type="password" password-toggle autocomplete="off"></wa-input>
+        <wa-button variant="brand" @click=${this.saveKeys}>Save</wa-button>
+        ${d.keys ? html`<wa-button appearance="plain" @click=${() => { this.editKeys = false; }}>Cancel</wa-button>`
+          : nothing}
+      </div>`;
+  }
+
+  renderLogin(d) {
+    const login = d.login, step = login.step;
+    if (step === 'starting') {
+      return html`<div class="row"><wa-spinner></wa-spinner> Opening Telegram…</div>`;
+    }
+    if (ASKING.has(step)) {
+      return html`
+        ${login.test ? html`<p class="muted">Telegram's test servers: a test number 99966XYYYY; the code is X five
+          times.</p>` : nothing}
+        <div class="row end">
+          <wa-input id="answer" label=${login.prompt} hint=${login.hint ? `hint: ${login.hint}` : ''}
+            type=${step === 'password' ? 'password' : 'text'} ?password-toggle=${step === 'password'}
+            autocomplete="off" @keydown=${e => { if (e.key === 'Enter') this.send(); }}></wa-input>
+          <wa-button variant="brand" ?loading=${login.working} @click=${this.send}>Send</wa-button>
+          <wa-button appearance="plain" @click=${() => this.act('cancel')}>Cancel</wa-button>
+        </div>
+        ${login.error ? html`<wa-callout variant="danger">${login.error}</wa-callout>` : nothing}`;
+    }
+    const outcome = step === 'ready' ? html`<wa-badge variant="success">signed in as ${login.name}</wa-badge>`
+      : step === 'failed' ? html`<wa-callout variant="danger">${login.error}</wa-callout>`
+      : step === 'cancelled' ? html`<span class="muted">cancelled</span>` : nothing;
+    return html`<div class="row">
+      <span>${d.login_stored ? 'A login is stored.' : 'Not logged in yet.'}</span>
+      <wa-button ?disabled=${!d.keys} variant=${d.login_stored ? 'neutral' : 'brand'}
+        appearance=${d.login_stored ? 'outlined' : 'accent'} @click=${() => this.act('start')}>
+        ${d.login_stored ? 'Check the login' : 'Log in'}</wa-button>
+      ${outcome}</div>`;
+  }
+
+  render() {
+    const d = this.data;
+    if (!d) return nothing;
+    if (!d.open) return nothing;  // the store's own section asks to unlock it first
+    return html`<section class="box">
+      <h3>Telegram</h3>
+      ${this.renderKeys(d)}
+      ${this.renderLogin(d)}
+      ${this.error ? html`<wa-callout variant="danger">${this.error}</wa-callout>` : nothing}
+    </section>`;
+  }
+}
+
+customElements.define('tg-telegram', TgTelegram);

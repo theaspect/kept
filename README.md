@@ -110,15 +110,14 @@ app on my.telegram.org and run `kept keys` to replace them.
 
 ## First run
 
-All commands run from `src/`:
+1. Start **Kept** (the Start menu, or `Kept.exe`): the viewer opens in your browser.
+2. **🔐 Secrets:** create the secret store (Windows Hello with a recovery key, or a passphrase; save the key shown).
+3. **Telegram**, on the same page: your API keys ([how to get them](#telegram-api-keys)), then **Log in**: your phone
+   number, the code Telegram sends, your two-step password if you have one, each typed on the page.
+4. **⚙ Settings → Data and models:** download the models the settings mark as needed.
+5. **▶ Jobs:** sync your chats, or schedule it.
 
-```
-cd src
-kept login
-```
-
-A window asks for your API keys; Windows Hello asks for your fingerprint (twice the first time: it creates its key,
-then uses it); then your phone number, the login code Telegram sends, and your two-step password if you have one.
+In a terminal, `kept login` does step 3 the same way (it asks for the API keys and each login step there).
 
 ## Commands
 

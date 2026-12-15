@@ -2,6 +2,17 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D078 Logging in to Telegram from the Secrets page (2026-12-15)
+
+The Secrets page's Telegram section takes the API keys into the secret store and runs the login one step at a time
+(phone number, code, email and its code, two-step password), each answered on the page: one login at a time, in the
+viewer's process, on its own thread, holding Telegram's session meanwhile (`jobs.HELD_HERE`: no sync starts beside
+it, and it does not start beside one), closed when ready (the account's name shown), cancelled, or idle ten
+minutes. What is typed goes to this PC's viewer with the write token and is never logged. `kept login` stays.
+*Why:* a double-clicked Kept has no terminal, and the first login was terminal-only (the user: group 1 of "what's
+next", "go on"). Rejected: a job for the login (a job has no way to ask the page), TDLib kept open in the viewer
+(it would hold the session against every sync).
+
 ## D077 The git sources are submodules; one script builds everything (2026-12-15)
 
 TDLib, vcpkg, whisper.cpp and llama.cpp are git submodules (`.gitmodules`: shallow, build leftovers inside them

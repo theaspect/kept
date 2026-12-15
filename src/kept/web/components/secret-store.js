@@ -4,6 +4,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { getJSON, post } from '@tg/base.js';
 import '@tg/passphrase.js';
+import '@tg/telegram.js';
 import 'webawesome/components/button/button.js';
 import 'webawesome/components/input/input.js';
 import 'webawesome/components/select/select.js';
@@ -321,6 +322,7 @@ class TgSecretStore extends LitElement {
     return html`
       ${intro}
       ${this.renderState()}
+      ${s.open ? html`<tg-telegram></tg-telegram>` : nothing}
       ${s.open ? nothing : this.renderUnlock()}
       ${this.renderWays()}
       ${s.open ? this.renderAddWay() : nothing}
