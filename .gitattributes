@@ -2,3 +2,5 @@
 *.cmd text eol=crlf
 *.dll binary
 *.exe binary
+# Vendored libraries (Q74): kept byte for byte, their SHA-256 manifest is checked by a test
+src/tg_sync/web/vendor/** -text
