@@ -2248,7 +2248,7 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
                  copy_of: int | None = None, reply_to: int | None = None, similar_to: int | None = None,
                  chat_id: int | None = None,
                  copy_why: str = "", why_here: str = "", original: tuple[int, int] | None = None,
-                 in_chat: bool = False, picture_texts: list[tuple[str, str]] | None = None,
+                 in_chat: bool = False, picture_texts: list[tuple] | None = None,
                  speech_texts: list[tuple[str, str]] | None = None, tag_keys: list[str] | None = None) -> str:
     """One message. With `history` (all its versions), the body becomes version tabs, the newest selected.
     `tag_keys`: its tags, shown as chips at the bottom right with a way to add one (None: no tag row).
@@ -2334,8 +2334,9 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     top = (f'<div class="msg-head">{"".join(head)}</div>{deletion_note(*gone) if gone else ""}{reply_quote(message)}'
            f'{render.forward_header(message, a.chat_title, a.user_name, a.origin_avatar, a.original)}')
     read = "".join(f'<details class="picture-text"><summary>📝 Text in the '
-                   f'{"video" if where == "video" else "picture"}</summary>'
-                   f'<div class="text">{esc(t)}</div></details>' for where, t in picture_texts or [])
+                   f'{"video" if where == "video" else "picture"}{" · " + esc(by) if by else ""}</summary>'
+                   f'<div class="text">{esc(t)}</div></details>' for where, t, *named in picture_texts or []
+                   for by in [named[0] if named else ""])
     read += "".join(f'<details class="picture-text"><summary>🗣 What is said{" · " + esc(lang) if lang else ""} '
                     f'(Whisper)</summary><div class="text">{esc(t)}</div></details>'
                     for lang, t in speech_texts or [])
@@ -2541,7 +2542,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
     for key, error in a.failures(chat_id, ids).items():  # failed or gone files: why, where the media would be
         urls.setdefault(key, error)
     histories, states, downloads = a.histories(chat_id, ids), a.states(chat_id, ids), a.downloads(chat_id, ids)
-    read_texts = ocr.texts_of(a.db, chat_id, ids)  # text found in the pictures
+    read_texts = ocr.texts_of(a.db, chat_id, ids, with_engine=True)  # text found in the pictures, and by what
     tagged = remembered(a.db, chat_id, "message_tags", lambda: tags.of_messages(a.db, chat_id))
     heard = speech.texts_of(a.db, chat_id, ids)  # what is said in the videos
     # The timeline: forwards of posts archived in another chat (the originals are on the timeline too), and the groups

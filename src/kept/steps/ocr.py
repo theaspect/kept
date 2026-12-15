@@ -355,16 +355,23 @@ def read_pending(db: sqlite3.Connection, engine: Engine, chat_id: int | None = N
     return pipeline.Runner(archive.connect, label=label, chat_id=chat_id).run([step]).kept.get(step.name, 0)
 
 
-def texts_of(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) -> dict[int, list[tuple[str, str]]]:
+# What the page calls each engine: "Text in the picture · Windows OCR"
+ENGINE_NAMES = {"windows": "Windows OCR", "vision-4b": "Qwen 4B", "vision-0.8b": "Qwen 0.8B"}
+
+
+def texts_of(db: sqlite3.Connection, chat_id: int, message_ids: list[int],
+             with_engine: bool = False) -> dict[int, list[tuple]]:
     """message id -> (where, text) for the texts read in its pictures ("picture") and the frames of its videos
-    ("video"): non-empty, each file once."""
+    ("video"): non-empty, each file once; with_engine: (where, text, the engine's short name)."""
     if not message_ids:
         return {}
     marks = ",".join("?" * len(message_ids))
-    found: dict[int, list[tuple[str, str]]] = {}
-    for message_id, mime, text in db.execute(
-            f"SELECT DISTINCT f.message_id, m.mime, t.text FROM message_files f JOIN media_text t USING (sha256) "
-            f"JOIN media m USING (sha256) WHERE f.chat_id = ? AND f.message_id IN ({marks}) AND f.status = 'stored' "
-            f"AND trim(t.text) != ''", (chat_id, *message_ids)):
-        found.setdefault(message_id, []).append(("video" if mime.startswith("video/") else "picture", text))
+    found: dict[int, list[tuple]] = {}
+    for message_id, mime, text, engine in db.execute(
+            f"SELECT DISTINCT f.message_id, m.mime, t.text, t.engine FROM message_files f JOIN media_text t "
+            f"USING (sha256) JOIN media m USING (sha256) WHERE f.chat_id = ? AND f.message_id IN ({marks}) "
+            f"AND f.status = 'stored' AND trim(t.text) != ''", (chat_id, *message_ids)):
+        where = "video" if mime.startswith("video/") else "picture"
+        found.setdefault(message_id, []).append(
+            (where, text, ENGINE_NAMES.get(engine, engine)) if with_engine else (where, text))
     return found

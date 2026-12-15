@@ -80,8 +80,9 @@ class OcrTest(unittest.TestCase):
             body = viewer.chat(a, 7, {}).decode()
         finally:
             a.close()
-        self.assertIn("📝 Text in the picture", body)
+        self.assertIn("📝 Text in the picture · fake</summary>", body)  # by which engine (an unknown one: its key)
         self.assertIn("a made-up caption in the picture", body)
+        self.assertEqual(ocr.ENGINE_NAMES["vision-4b"], "Qwen 4B")
 
     def test_engine_choice(self):
         self.assertIsNone(ocr.engine_from(Settings(ocr=OcrSettings(engines=()))))
