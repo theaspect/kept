@@ -126,6 +126,22 @@ class LinksTest(unittest.TestCase):
         self.assertEqual(self.captures(), [("link_preview", url, "ok")])
         self.assertEqual(self.roles(), ["link_preview.type.photo"])
 
+    def test_every_link_of_a_post_gets_its_preview_and_instant_view(self):
+        """Q93: not only the link Telegram shows a preview of: each link, short preview and full (Instant View)."""
+        first, second, third = "https://example.com/one", "https://example.org/two", "https://example.net/three"
+        text = f"{first} and {second} and {third}"
+        entities = [{"@type": "textEntity", "offset": text.index(u), "length": len(u),
+                     "type": {"@type": "textEntityTypeUrl"}} for u in (first, second, third)]
+        message = text_message(3, first, {"url": first, "title": "Shown by Telegram"})
+        message["content"]["text"] = {"@type": "formattedText", "text": text, "entities": entities}
+        self.td.previews[second] = {"@type": "linkPreview", "url": second, "title": "Two", "instant_view_version": 2,
+                                    "type": {"@type": "linkPreviewTypeArticle"}}
+        self.td.pages[second] = {"@type": "webPageInstantView", "blocks": []}
+        self.capture(message)
+        self.assertEqual(self.captures(), [("link_preview", second, "ok"), ("instant_view", second, "ok"),
+                                           ("link_preview", third, "unavailable")])
+        self.assertNotIn(("getLinkPreview", first), self.td.calls)  # the post shows that one already
+
     def test_tweet_gets_a_mirror_preview_and_its_instant_view(self):
         tweet = "https://x.com/someone/status/1111111111111111111"
         mirror = "https://fixupx.com/someone/status/1111111111111111111"

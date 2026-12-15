@@ -288,6 +288,7 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throt
     ask_preview = can_have_preview or options.hidden_previews
     if preview and preview.get("instant_view_version") and preview.get("url"):
         add(_instant_view(td, throttle, db, message, preview["url"], preview["url"], "instant_view"))
+    own_url = clean_url(preview["url"]) if preview and preview.get("url") else ""  # the link it shows already
 
     for written in urls_of(message):
         url = clean_url(written)
@@ -299,7 +300,7 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throt
         # Telegram's preview: of the clean link, and of the link as shared, which may still get Telegram's older
         # cached preview (all that is left of a deleted post)
         both = list(dict.fromkeys((url, written)))
-        if not preview and ask_preview:  # a link without a preview: ask Telegram to build one
+        if ask_preview and url != own_url:  # every link its own preview and Instant View (Q93), not only the first
             for asked in both:
                 more, built = _preview(td, throttle, db, message, asked, "link_preview", url)
                 add(more)

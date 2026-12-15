@@ -4,7 +4,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -92,6 +91,21 @@ class DoctorTest(unittest.TestCase):
                         "VALUES (?, 2, 'https://example.com/post', 'link_preview', 'https://example.com/post', 'x', "
                         "'unavailable')", (A,))
         self.assertEqual(self.check()["links"].chats, {})
+
+    def test_a_second_link_beside_the_shown_preview_is_missing_until_asked(self):
+        first, second = "https://example.com/one", "https://example.org/two"
+        text = f"{first} {second}"
+        m = message(B, 2, text)
+        m["content"]["text"]["entities"] = [
+            {"@type": "textEntity", "offset": text.index(u), "length": len(u), "type": {"@type": "textEntityTypeUrl"}}
+            for u in (first, second)]
+        m["content"]["link_preview"] = {"url": first, "title": "shown by Telegram"}
+        versions.record(self.db, m, "history")
+        self.db.commit()
+        self.assertEqual(self.check()["links"].chats, {A: 1, B: 1})
+        self.db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status) "
+                        "VALUES (?, 2, ?, 'link_preview', ?, 'x', 'ok')", (B, second, second))
+        self.assertEqual(self.check()["links"].chats, {A: 1})
 
     def test_fix_makes_the_quick_things_and_queues_the_rest(self):
         found = list(self.check().values())

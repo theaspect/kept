@@ -2,6 +2,18 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D084 Every link of a post gets Telegram's preview and Instant View (2026-12-16)
+
+`links.capture` asked Telegram for a preview only when the message had none, and stopped at the first link it could
+build one for: in a post with three links, two were never asked. Now every link is asked (`getLinkPreview`, then
+`getWebPageInstantView` when the preview has one: the short preview and the full one, Q94), except the link the
+message shows a preview of already; Telegram posts, X mirrors and threads were per link already. On the card the
+tabs under the text stay the main link's (the one Telegram shows, else the first captured); each further link gets
+its own row of tabs below, under its address. The doctor counts a message missing while any of its links is unasked.
+*Why:* a post often cites several sources; one preview each is cheap (one paced request per link, settled once per
+address). A headless browser in a private profile for what Telegram cannot preview (Q95, Q96) was postponed while
+Telegram's previews serve: 30-TODO.
+
 ## D083 The doctor: what is missing, and a fix that queues the rest (2026-12-15)
 
 `kept doctor` (the Doctor job, the 🩺 Doctor page) walks through the archive and counts what Kept's own rules would

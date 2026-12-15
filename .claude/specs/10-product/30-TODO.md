@@ -2,6 +2,22 @@
 
 Decisions deliberately postponed. Each has what is known so far; pick it up when it starts to matter.
 
+## Web pages through a headless browser (2026-12-16, Q93-Q96)
+
+The user: "probably we need some kind of headless chrome", "or any browser profile in anonymous mode"; postponed
+while Telegram's previews serve (D084), "but document". What was weighed:
+- **For:** pages Telegram has no preview for (sites that do not answer it, like Instagram, which times out twice),
+  and the page itself rather than its card: the whole text, what a paywall shows a stranger.
+- **The browser:** Edge on Windows, already installed (`msedge --headless=new` with a temporary `--user-data-dir`:
+  no cookies, history or sign-ins, deleted after; `--proxy-server` from the proxy settings); nothing to download.
+  The Docker image would need Chromium from Debian: a new dependency, trust analysis first.
+- **What to keep of a page (Q94 options):** its readable text (into word search and search by meaning), a full-page
+  screenshot, a single-file copy (MHTML) that opens offline, a PDF.
+- **Which links (Q95 options):** every link; only those Telegram could not preview; or a per-chat "Web pages"
+  setting, off by default, that means the latter.
+- **How it would run:** a stage of the pipeline (D061), one page at a time, seconds apart per site, through the
+  proxy; each visit shows the site this PC's address.
+
 ## Chat modes: mirror and archive (2026-12-14)
 
 The user: "several modes for chats: 1. mirror: just store, record updates etc., don't delete (e.g. my personal

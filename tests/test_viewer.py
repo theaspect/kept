@@ -474,6 +474,23 @@ class ViewerTest(unittest.TestCase):
         tie = lambda preview, url: (0, 0)
         self.assertEqual(viewer.capture_parts(message, caps, lambda u: None, tie)[3], 1)          # tie: the newest
 
+    def test_each_further_link_has_its_own_tabs_under_its_address(self):
+        """Q93: the post's own preview keeps the tabs under the text; another link's captures go below it."""
+        own = {"url": "https://example.com/one", "title": "own"}
+        cap = lambda i, kind, url, source, raw: {"id": i, "kind": kind, "status": "ok", "url": url, "source_url": source,
+                                                 "detail": "", "captured_at": "2026-12-14T00:00:00", "raw": raw}
+        caps = [cap(1, "link_preview", "https://example.org/two", "https://example.org/two", '{"title": "Second link"}'),
+                cap(2, "mirror_preview", "https://fixupx.com/a/status/1", "https://x.com/a/status/1",
+                    '{"title": "Third link mirrored"}')]
+        message = {"content": {"@type": "messageText", "link_preview": own}}
+        _, variants, notes, _ = viewer.capture_parts(message, caps, lambda u: None)
+        self.assertEqual(variants, [])                                 # nothing joins the own preview's tabs
+        self.assertIn('class="link-more"', notes)
+        self.assertIn("🔗 example.org/two", notes)
+        self.assertIn("Second link", notes)
+        self.assertIn("🔗 x.com/a/status/1", notes)
+        self.assertIn("Third link mirrored", notes)
+
     def test_an_x_thread_shows_under_its_post(self):
         posts = [{"id": str(i), "url": f"https://x.com/someone/status/{i}", "text": f"part {i} of a made-up thread",
                   "created_timestamp": 1767225600 + i, "author": {"name": "Someone", "screen_name": "someone"},

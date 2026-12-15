@@ -192,20 +192,43 @@ def history(db: sqlite3.Connection, left_out: set[int]) -> Finding:
 
 
 def links(db: sqlite3.Connection, settings, left_out: set[int]) -> Finding:
-    """Messages with links Telegram was never asked about: a link without a preview (one Telegram may build), or a
-    post on X without its mirror's preview; asked and settled (captured, or unavailable) is not missing."""
-    eligible = "1" if settings.links.hidden_previews else (
-        "f.content_type = 'messageText' AND coalesce(json_extract(v.raw, "
-        "'$.content.link_preview_options.is_disabled'), 0) = 0")
-    mirrors = "1" if settings.links.mirrors else "0"
-    rows = db.execute(
-        "SELECT f.chat_id, count(*) FROM message_facts f JOIN message_versions v ON v.chat_id = f.chat_id AND "
-        "v.message_id = f.message_id AND v.version_no = f.version_no WHERE f.sites LIKE '%,link,%' "
-        "AND NOT EXISTS (SELECT 1 FROM link_captures c WHERE c.chat_id = f.chat_id AND c.message_id = f.message_id "
-        "AND c.status IN ('ok', 'unavailable')) "
-        f"AND ((f.sites LIKE '%,twitter,%' AND {mirrors}) OR (f.has_preview = 0 AND {eligible})) GROUP BY f.chat_id")
-    chats = {chat: n for chat, n in _counted(rows).items() if chat not in left_out}
-    return Finding("links", "messages whose links were never asked about", "message", LINKS, chats,
+    """Messages with a link Telegram was never asked about, as the link capture asks (links.capture): each link its
+    preview (Q93) unless the message shows that one already, a Telegram post its post, a post on X its mirror;
+    asked and settled (captured, or unavailable) is not missing, nor a link to a post known to be deleted."""
+    from kept.sources.telegram import links as links_
+    settled, gone = set(), set()
+    for url, kind, status in db.execute("SELECT DISTINCT url, kind, status FROM link_captures "
+                                        "WHERE status IN ('ok', 'unavailable')"):
+        settled.add((url, kind))
+        if status == "unavailable":
+            gone.add((url, kind))
+    rules = settings.links.mirrors
+    chats: Counter[int] = Counter()
+    for chat, raw in db.execute(
+            "SELECT f.chat_id, v.raw FROM message_facts f JOIN message_versions v ON v.chat_id = f.chat_id AND "
+            "v.message_id = f.message_id AND v.version_no = f.version_no WHERE f.sites LIKE '%,link,%'"):
+        if chat in left_out:
+            continue
+        message = json.loads(raw)
+        content = message.get("content") or {}
+        own = (content.get("link_preview") or {}).get("url")
+        ask_preview = settings.links.hidden_previews or (
+            content.get("@type") == "messageText" and not (content.get("link_preview_options") or {}).get("is_disabled"))
+        wanted = []
+        for written in links_.urls_of(message):
+            url = links_.clean_url(written)
+            if links_.is_message_link(url):
+                wanted.append([(url, "message_link")])
+                continue
+            mirrors = [(mirror, "mirror_preview") for _, mirror in links_.mirrors_of(url, rules)]
+            if any(m in gone for m in mirrors) or (links_.on_previewer(url) and (url, "link_preview") in gone):
+                continue  # a deleted post: never asked again
+            if ask_preview and url != (links_.clean_url(own) if own else ""):
+                wanted.append([(url, "link_preview"), (written, "link_preview")])  # either spelling settles it
+            wanted += [[m] for m in mirrors]
+        if any(not any(asked in settled for asked in either) for either in wanted):
+            chats[chat] += 1
+    return Finding("links", "messages whose links were never asked about", "message", LINKS, dict(chats),
                    sum(chats.values()))
 
 

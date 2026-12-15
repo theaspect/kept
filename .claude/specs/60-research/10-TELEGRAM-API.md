@@ -19,6 +19,8 @@ Checked facts carry their source and date. Anything from memory is marked *unver
   instant_view_version`.
 - 41 `LinkPreviewType` constructors, for example `linkPreviewTypeArticle photo`, `linkPreviewTypeVideo video cover
   start_timestamp`, `linkPreviewTypeMessage`, `linkPreviewTypeStory`, `linkPreviewTypeUnsupported`.
+- A message's own `link_preview` is of one link only, whatever the text holds: the others need `getLinkPreview`
+  each (D084, seen in posts with several links, 2026-12-16).
 - `getLinkPreview(text, options)` builds a preview for a URL; `getWebPageInstantView(url, only_local)` returns the
   Instant View page.
 - MTProto equivalent: `webPagePending` means the server has not built the preview yet; TDLib presumably delivers it

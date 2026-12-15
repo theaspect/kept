@@ -788,6 +788,10 @@ header a.settings-link:hover { color:var(--accent); }
 .thread summary { cursor:pointer; font-size:13px; font-weight:600; color:var(--text); }
 .thread-post { margin:6px 0; } .thread-post.this { color:var(--muted); font-size:12px; }
 .caption-preview { margin-top:6px; }
+.link-more { margin-top:10px; }
+.link-more-head { display:block; font-size:12px; color:var(--muted); text-decoration:none; margin-bottom:4px;
+                  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.link-more-head:hover { color:var(--accent); }
 .missing.gone { color:var(--muted); font-style:normal; font-size:13px; }
 a.lp-iv { display:inline-block; margin-top:4px; font-size:13px; }
 article.iv { background:var(--card); border-radius:12px; padding:8px 20px 20px; margin-top:12px; line-height:1.6; }
@@ -1933,7 +1937,34 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
     variants: list[render.Variant] = []
     scores = [score(own, media_url) if score and own else (0, 0)] if own else []
     notes = []
+    # The tabs under the text are of the post's main link: the one Telegram shows a preview of, else the first one
+    # captured. Every other link (Q93) gets its own row of tabs below, under its address.
+    main = links.clean_url(own["url"]) if own.get("url") else next(
+        (links.clean_url(c["source_url"]) for c in caps
+         if c["kind"] in ("link_preview", "mirror_preview") and c["status"] == "ok"), "")
+    others: dict[str, list[render.Variant]] = {}
+    main_mirror = links.mirror_of(main) if main else None  # older captures name the mirror as their link
+
+    def other(c) -> bool:
+        source = links.clean_url(c["source_url"])
+        return (c["kind"] in ("link_preview", "mirror_preview", "translation") and bool(main) and source != main
+                and source != main_mirror)
+
     for c in caps:
+        if other(c) and c["status"] == "ok" and (text_message or c["kind"] != "link_preview"):
+            if c["kind"] == "translation" and _says_nothing_new(render.raw_json(c["raw"]), own, caps):
+                continue
+            preview = render.raw_json(c["raw"])
+            if c["kind"] == "link_preview":
+                if _preview_key(preview) in seen:
+                    continue  # the clean link and the link as shared: one preview
+                seen.add(_preview_key(preview))
+            name = {"link_preview": "Telegram", "translation": c["detail"] or "translation"}.get(
+                c["kind"], c["detail"] or urlsplit(c["url"]).hostname or "mirror")
+            card = render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))
+            others.setdefault(links.clean_url(c["source_url"]), []).append(
+                (name, card, f"{c['url']} · captured {c['captured_at'][:10]}"))
+            continue
         day = esc(c["captured_at"][:10])
         ok, gone = c["status"] == "ok", c["status"] == "unavailable"
         if c["kind"] == "mirror_preview" and ok:
@@ -2003,10 +2034,16 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
             continue
         elif c["kind"] == "link_preview" and not own and gone:
             noted.add(links.clean_url(c["url"]))
-            notes.append(f'<div class="capture none">No preview: Telegram has none for this link (checked on '
-                          f'{day})</div>')
+            notes.append(f'<div class="capture none">No preview: Telegram has none for '
+                         f'{esc(c["url"]) if main else "this link"} (checked on {day})</div>')
         elif c["kind"] == "instant_view" and gone and own.get("url") == c["url"]:
             notes.append(f'<div class="capture gone">Instant View no longer available (checked on {day})</div>')
+    for link, items in others.items():  # each further link of the post: its address, then its tabs
+        shown = urlsplit(link)
+        notes.append(f'<div class="link-more"><a class="link-more-head" href="{esc(render.safe_url(link) or "")}" '
+                     f'target="_blank" rel="noopener noreferrer" title="{esc(link)}">🔗 {esc(shown.hostname or "")}'
+                     f'{esc(shown.path if len(shown.path) <= 60 else shown.path[:59] + "…")}</a>'
+                     f'{render.tabs([(n, h) for n, h, _ in items], 0, "link-more-tabs", [t for *_, t in items])}</div>')
     best = (max(range(len(scores)), key=lambda i: (scores[i], i not in translated, i))  # ties: the later capture,
             if scores else 0)                                                            # never a translation
     return iv_by_url.get(own.get("url", "")), variants, "".join(notes), best

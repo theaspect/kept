@@ -4,6 +4,10 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q96 | 2026-12-16 | Which browser for page captures: Edge (on Windows already), and Chromium from Debian for the Docker image after a trust analysis? | "Postpone for now", "but document": 30-TODO | - |
+| Q95 | 2026-12-16 | Which links go to a headless browser: every link, only those Telegram could not preview, or a per-chat "Web pages" setting (off by default)? | "Skip browser for now if we have Telegram previews" | D084 |
+| Q94 | 2026-12-16 | What to keep of each page: its readable text, a screenshot, a single-file copy (MHTML), a PDF? | "Telegram's preview gives the short and full preview, keep both": every link's preview and its Instant View | D084 |
+| Q93 | 2026-12-16 | "How will it work if there are more than one link in the post? I want to grab all of them": ask Telegram for a preview of every link (today only one per post), each link with its own row of tabs? | "Yes, good idea" | D084 |
 | Q92 | 2026-12-15 | Run the doctor by itself: the check every night, the fix only on a click (or a full nightly fix, or manual only)? | "Not for now": manual only | D083 |
 | Q91 | 2026-12-15 | Include the parts that need Telegram (files not downloaded, history gaps, links), behind their own "Fix with Telegram" button, or only the local ones? | "Both": Fix (offline) and Fix with Telegram (also the syncs and link captures) | D083 |
 | Q90 | 2026-12-15 | "We need some kind of doctor or upkeep job that will walk through all data we have and recalculate what's missing": a Doctor job and page: Check counts what is missing by kind and chat without changing anything; Fix queues the jobs that make it (offline steps, then syncs and link captures), as each chat's settings allow? | "Ok" | D083 |
