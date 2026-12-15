@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q77 | 2026-12-15 | The 4B keeps a chat bubble's wrapped lines apart even when asked to join them: join them in the clean-up (a line not ending a sentence, the next starting in lower case)? | "Very brittle and requires post-processing; accept it": the model's line breaks are kept as they come; the questions stay editable in the settings | - |
 | Q76 | 2026-12-15 | The key agent: (a) Python, the key's memory locked and wiped, (b) plain C, (c) Python now, C later? | "Explain pros and cons" (the analysis in 20-KEY-STORAGE), then "a" | D072 |
 | Q75 | 2026-12-15 | Also open the store from ssh-agent (a key the user already unlocks), as one more unlock? | Not answered; open | - |
 | Q74 | 2026-12-15 | Approve Lit 3.3.3 (with lit-html, lit-element, @lit/reactive-element) and Web Awesome 3.15.0 (its dist-cdn only) for the frontend, vendored? | "Approve": vendored by scripts/vendor_web.py (integrity pinned, 815 files, 3.1 MB, the font-loading theme left out), recorded in both ALLOWLIST files | 60-FRONTEND |
