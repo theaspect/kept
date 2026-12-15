@@ -75,6 +75,28 @@ UTF-16 units; WhatsApp's `*bold*` and mail's HTML are parsed.
 | full-text index | FTS5 over documents (and trigram, stemming later) |
 | `annotations` | something said about an item, document, file, URL or person: `kind` (tag, summary, caption, entity, topic, language, relation), `value`, `origin` (`user`, `rule`, `source`, `model:<name>@<version>`), `confidence`, `status` (suggested, accepted, rejected), `at`. The user's own tags are annotations with origin `user` (the overlay's log); hashtags, X hashtags, Toggl tags and mail labels have origin `source`; a model's suggestions stay `suggested` until accepted |
 
+## Relations: items linked across sources (Zettelkasten)
+
+The user (2026-12-15): "relations are a good idea: we could link together items from different sources, like in a
+Zettelkasten". A **relation** joins any two things: items, notes, documents, links, people, containers, whatever
+their sources. `relations`: `from`, `to` (each a kind and an id), `kind` (see-also, reply, quote, same-link, same-file,
+duplicate, during (a Toggl entry), mentions, part-of, user-defined names), an optional note, `origin` (user, rule,
+source, `model@version`), `status` (suggested, accepted, rejected), `at`. Relations read both ways: every item shows
+its links and its backlinks. Some come from the sources (replies, quotes, forwards), some from rules (the same URL or
+the same file in two sources, a message sent during a Toggl entry), some from models (near in meaning: suggested),
+and the user's own are kept in the overlay with the rest of the user's decisions.
+
+## The user's own notes
+
+The user: "I could want to add my personal messages and attach them to any time and any group, with rich text".
+**Notes are a source of their own** (`notes:<user>`), written in the viewer: an item of kind `note` with rich text
+(the neutral spans: bold, italic, lists, quotes, links, code), its own attachments (any number, pasted or dropped),
+and versions on every edit. A note has a `time` the user chooses (any moment, past or future, not when it was
+written; that is kept too) and sits in any container: a note container of its own, or **attached to an existing
+group** (a chat, a block, a thread, a Toggl project), where it shows on the timeline among that group's items. Notes
+link to anything with relations (`[[...]]` in the text makes one), are indexed and annotated like every other item,
+and, unlike the derived layers, are original content: their versions are kept forever, never rebuilt.
+
 ## The adapter (one per source kind)
 
 ```python
