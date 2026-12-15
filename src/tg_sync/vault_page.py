@@ -72,7 +72,17 @@ SCRIPT = r"""
   };
   const BITS = Math.round(3 * WORD_BITS + Math.log2(3) + Math.log2(SYMBOLS.length));
   const fill = row => { const field = row.querySelector('.passphrase'); field.value = passphrase();
+    field.dataset.generated = field.value;
     row.querySelector('.pass-strength').textContent = `about ${BITS} bits, made in this browser`; };
+  document.addEventListener('input', e => {  // edited by hand: the note follows what is in the field now
+    const field = e.target.closest && e.target.closest('.passphrase');
+    if (!field) return;
+    const note = field.closest('.passphrase-row').querySelector('.pass-strength');
+    const length = [...field.value].length;
+    note.textContent = field.value === field.dataset.generated ? `about ${BITS} bits, made in this browser`
+      : length < 10 ? `your own: ${length} characters (10 at least)`
+      : `your own: ${length} characters` + (length < 16 ? ' (longer is safer: 16 or more, or Regenerate)' : '');
+  });
   const sync = form => {  // creating: always a key to save (the passphrase, or Hello's recovery key)
     const kind = form.querySelector('select[name=unlock]');
     const row = form.querySelector('.passphrase-row');
