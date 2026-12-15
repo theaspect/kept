@@ -25,6 +25,8 @@ SECTIONS = {  # key: (icon, title, what it is about, advanced: folded by default
               "stories.", False),
     "duplicates": ("🧩", "Copies and similar pictures", "When two messages count as the same thing.", False),
     "media": ("🗄", "Media storage", "Where downloaded files are kept: inside the archive or as files beside it.", False),
+    "search": ("🔎", "Search by meaning", "Vectors of every text (messages, text in pictures and videos, transcripts), "
+               "made on this PC, merged with the search by words.", False),
     "mcp": ("🤖", "AI assistants (MCP)", "Lets an AI assistant (Claude Code, Claude Desktop) search and read the archive "
             "through tg-sync's MCP server. What it reads goes to the assistant's provider: only the chats you share "
             "(each chat's own switch, in its header) are visible.", False),
@@ -96,6 +98,21 @@ SETTINGS: dict[str, dict[str, Any]] = {
     "ocr.video_every_seconds": dict(
         label="A frame every", kind="int", min=0, max=600, unit="seconds",
         help="0: only the first frame. A change reads the videos again.", applies="sync"),
+    # search
+    "search.meaning": dict(label="Search by meaning", kind="bool",
+                           help="Make the search index after each sync, and merge its matches into searches. Needs "
+                                "llama.cpp, the model and vec1 (\"This PC\" says what is missing).", applies="sync"),
+    "search.embedding_model": dict(
+        label="Model", kind="choice", choices={"4b": "Qwen3-Embedding 4B (better, 2.5 GB)",
+                                               "0.6b": "Qwen3-Embedding 0.6B (faster, 0.6 GB)"},
+        help="A different model makes the whole index again.", applies="sync"),
+    "search.embedding_device": dict(label="Index on", kind="choice", choices={"gpu": "the GPU", "cpu": "the CPU"},
+                                    help="Searches themselves use the CPU for their one short text.", applies="sync"),
+    "search.embedding_mode": dict(
+        label="Model runs", kind="choice", advanced=True,
+        choices={"load": "inside the viewer (fastest searches)", "cli": "a process per batch",
+                 "server": "llama-server on this PC"},
+        help="Only \"a process per batch\" is built so far; the others fall back to it.", applies="sync"),
     # mcp
     "mcp.enabled": dict(label="Share with AI assistants", kind="bool",
                         help="Off: the server answers every request with a refusal. On: the chats you share are "
@@ -391,12 +408,41 @@ def health() -> list[dict[str, Any]]:
     except OSError as e:
         found.append({"what": "Windows OCR", "state": "warn", "detail": f"cannot load the helper: {e}"})
     found.append(_proxy_health(current.proxy))
+    found.append(_search_health(current))
     found.append(_mcp_health(current.mcp))
     file = settings_file.SETTINGS_FILE
     found.append({"what": "settings.toml", "state": "ok" if file.exists() else "off",
                   "detail": "present, read under the page's changes" if file.exists() else
                   "not present (optional): defaults and the page's changes"})
     return found
+
+
+def _search_health(current) -> dict[str, Any]:
+    """Search by meaning: whether its pieces are here, and how much is indexed."""
+    from . import vectors
+    what = "Search by meaning"
+    if not current.search.meaning:
+        return {"what": what, "state": "off", "detail": "off"}
+    missing = []
+    if not vectors.VEC1_DLL.exists():
+        missing.append(("vec1", "scripts\\build-vec1.cmd"))
+    if not (vectors.LLAMA_BIN / "llama-embedding.exe").exists():
+        missing.append(("llama.cpp", "scripts\\build-llama.cmd"))
+    model = config.ROOT / vectors.MODELS.get(current.search.embedding_model, current.search.embedding_model)
+    if missing:
+        return {"what": what, "state": "warn", "detail": "not built: " + ", ".join(m for m, _ in missing),
+                "where": "a Command Prompt in the project folder", "commands": [c for _, c in missing]}
+    if not model.exists():
+        return {"what": what, "state": "warn", "detail": f"the model {model.name} is missing (ALLOWLIST.md)"}
+    try:
+        db = sqlite3.connect(f"file:{config.OUTPUT_DIR / 'archive.sqlite'}?mode=ro", uri=True)
+        try:
+            count = sum(vectors.stats(db).values())
+        finally:
+            db.close()
+    except sqlite3.Error:
+        count = 0
+    return {"what": what, "state": "ok", "detail": f"{model.name}; {units.count(count, 'passage')} indexed"}
 
 
 def _mcp_health(rules) -> dict[str, Any]:

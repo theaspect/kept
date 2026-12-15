@@ -438,6 +438,20 @@ MIGRATIONS: list[str] = [
         SELECT chat_id, name, value FROM overlay_chat_settings o
         WHERE id = (SELECT max(id) FROM overlay_chat_settings WHERE chat_id = o.chat_id AND name = o.name);
     """,
+    # 29: derived (vectors.py, D053): what each vector of the search index is; the vectors themselves are in the vec1
+    #     table vector_index (rowid = id), created with the extension loaded
+    """
+    CREATE TABLE vector_docs (
+        id          INTEGER PRIMARY KEY,
+        kind        TEXT NOT NULL,          -- message, picture_text, transcript
+        ref         TEXT NOT NULL,          -- "<chat_id>:<message_id>", or a file's sha256
+        chunk       INTEGER NOT NULL,       -- the passage's number within its text
+        text_hash   TEXT NOT NULL,          -- the passage as embedded: a changed text is embedded again
+        model       TEXT NOT NULL,          -- "<model file>:<dimensions>": a new model embeds everything again
+        made_at     TEXT NOT NULL,
+        UNIQUE (kind, ref, chunk, model)
+    );
+    """,
 ]
 
 

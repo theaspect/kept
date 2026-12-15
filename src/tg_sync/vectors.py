@@ -1,0 +1,284 @@
+"""Search by meaning (D053): texts of the archive turned into vectors, kept in SQLite's vec1, merged with full text.
+
+What gets a vector (Q51, "everything possible"): each message's text (with its link preview), the text read in each
+picture and video, and each transcript; a long text is cut into passages that overlap a little. The model runs
+through llama.cpp: mode `cli` (the `llama-embedding` tool, in batches) is built first; `load` (inside the viewer) and
+`server` follow (Q53). Vectors keep the model's first `DIMENSIONS` numbers (Qwen3-Embedding is trained so they stand
+alone), normalised, so one table serves either model; a different model re-embeds everything.
+
+Storage: `vector_docs` (migration 29) says what each vector is; the vec1 table `vector_index` (created with the
+extension loaded, never by a migration: a connection without vec1 cannot create it) holds the vectors, rowid =
+vector_docs.id, searched exactly (no trained index: new rows count at once).
+"""
+
+import array
+import hashlib
+import json
+import logging
+import math
+import sqlite3
+import subprocess
+import tempfile
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from . import config, units
+
+log = logging.getLogger(__name__)
+
+DIMENSIONS = 1024
+PASSAGE_CHARS = 1500       # a passage at most: about 400 words, well inside the model's batch of 2048 tokens
+OVERLAP_CHARS = 200
+SEPARATOR = "\n<#tg-sync#>\n"
+QUERY_INSTRUCTION = "Instruct: Given a search query, retrieve relevant messages, pictures and videos\nQuery: "
+VEC1_DLL = config.BIN_DIR / "vec1.dll"
+LLAMA_BIN = config.ROOT / "build" / "llama" / "bin"
+
+
+class Unavailable(Exception):
+    """Search by meaning cannot run here: the reason, for the log and the settings page."""
+
+
+# ---------------------------------------------------------------- the store
+
+def load_vec1(db: sqlite3.Connection, create: bool = True) -> None:
+    """Load SQLite's vec1 into this connection; `create`: make sure its table exists (a read-only connection only
+    checks that it does)."""
+    if not VEC1_DLL.exists():
+        raise Unavailable(f"{VEC1_DLL.name} is not built (scripts\\build-vec1.cmd)")
+    try:
+        db.enable_load_extension(True)
+        db.load_extension(str(VEC1_DLL))
+    except (AttributeError, sqlite3.Error) as e:
+        raise Unavailable(f"this Python's SQLite cannot load vec1: {e}") from e
+    finally:
+        try:
+            db.enable_load_extension(False)
+        except AttributeError:
+            pass
+    if create:
+        db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS vector_index USING vec1(vector)")
+    elif not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'vector_index'").fetchone():
+        raise Unavailable("no search index yet: the sync (or `python -m tg_sync work`) makes it")
+
+
+def pack(vector: list[float]) -> bytes:
+    """The model's vector as vec1 stores it: the first DIMENSIONS numbers, normalised, 32-bit floats."""
+    head = vector[:DIMENSIONS]
+    norm = math.sqrt(sum(x * x for x in head)) or 1.0
+    return array.array("f", (x / norm for x in head)).tobytes()
+
+
+# ---------------------------------------------------------------- what gets a vector
+
+@dataclass(frozen=True)
+class Passage:
+    kind: str        # message, picture_text, transcript
+    ref: str         # "<chat_id>:<message_id>" for a message, the file's sha256 otherwise
+    chunk: int
+    text: str
+    text_hash: str
+
+
+def passages(text: str) -> list[str]:
+    """A text cut into passages of at most PASSAGE_CHARS, overlapping by OVERLAP_CHARS, cut at a space if one is near."""
+    text = " ".join(text.split())
+    if len(text) <= PASSAGE_CHARS:
+        return [text] if text else []
+    found, start = [], 0
+    while start < len(text):
+        end = min(len(text), start + PASSAGE_CHARS)
+        if end < len(text):
+            space = text.rfind(" ", start + PASSAGE_CHARS // 2, end)
+            end = space if space > 0 else end
+        found.append(text[start:end].strip())
+        if end >= len(text):
+            break
+        start = max(end - OVERLAP_CHARS, start + 1)
+    return [p for p in found if p]
+
+
+def _hash(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
+
+
+def documents(db: sqlite3.Connection) -> list[tuple[str, str, str]]:
+    """(kind, ref, text) of everything with text: messages (their newest version's text and preview), the text read
+    in pictures and videos, transcripts. Picture texts and transcripts are per file: a file in several messages is
+    embedded once."""
+    found = [("message", f"{chat}:{message}", text) for chat, message, text in db.execute(
+        "SELECT chat_id, message_id, text FROM latest_versions WHERE trim(coalesce(text, '')) != ''")]
+    found += [("picture_text", sha, text) for sha, text in db.execute(
+        "SELECT sha256, group_concat(text, char(10)) FROM media_text WHERE trim(text) != '' GROUP BY sha256")]
+    found += [("transcript", sha, text) for sha, text in db.execute(
+        "SELECT sha256, group_concat(text, char(10)) FROM media_speech WHERE trim(text) != '' GROUP BY sha256")]
+    return found
+
+
+# ---------------------------------------------------------------- the engine
+
+class LlamaCli:
+    """Mode `cli`: llama.cpp's `llama-embedding`, one run per batch (the model loads each time; fine for indexing)."""
+    name = "llama.cpp"
+
+    def __init__(self, model: Path, device: str = "gpu"):
+        self.exe = LLAMA_BIN / "llama-embedding.exe"
+        if not self.exe.exists():
+            raise Unavailable("llama.cpp is not built (scripts\\build-llama.cmd)")
+        if not model.exists():
+            raise Unavailable(f"the embedding model {model.name} is missing (ALLOWLIST.md)")
+        self.model, self.device = model, device
+        self.version = f"{model.stem}:{DIMENSIONS}"     # stored with every vector: a new model re-embeds
+        self.uses_gpu = device == "gpu"
+
+    def embed(self, texts: list[str], query: bool = False) -> list[list[float]]:
+        prompts = [(QUERY_INSTRUCTION if query else "") + t.replace(SEPARATOR.strip(), " ") for t in texts]
+        with tempfile.TemporaryDirectory(dir=config.OUTPUT_DIR, prefix=".embed-") as work:
+            source = Path(work) / "in.txt"
+            source.write_text(SEPARATOR.join(prompts), encoding="utf-8")
+            command = [str(self.exe), "-m", str(self.model), "-f", str(source), "--embd-separator", SEPARATOR,
+                       "--embd-output-format", "json", "--pooling", "last", "--embd-normalize", "2",
+                       "-c", "2048", "-b", "2048", "-ub", "2048", "-ngl", "99" if self.uses_gpu else "0"]
+            started = time.monotonic()
+            done = subprocess.run(command, capture_output=True, timeout=600 + 30 * len(texts),
+                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if done.returncode:
+            raise RuntimeError(f"llama-embedding stopped with code {done.returncode}: "
+                               f"{' '.join(done.stderr.decode('utf-8', 'replace')[-400:].split())}")
+        data = json.loads(done.stdout.decode("utf-8", "replace"))["data"]
+        log.debug("llama-embedding: %s in %.1f s (%s)", units.count(len(texts), "text"), time.monotonic() - started,
+                  "query" if query else "documents")
+        if len(data) != len(texts):
+            raise RuntimeError(f"llama-embedding gave {len(data)} vectors for {len(texts)} texts")
+        return [d["embedding"] for d in sorted(data, key=lambda d: d.get("index", 0))]
+
+
+MODELS = {"4b": "third_party/models/Qwen3-Embedding-4B-Q4_K_M.gguf",
+          "0.6b": "third_party/models/Qwen3-Embedding-0.6B-Q8_0.gguf"}
+
+
+def engine_from(settings, for_query: bool = False):
+    """The configured embedding engine, or None (off, or it cannot run here: logged). `for_query`: a search's one
+    short text, on the CPU in mode cli (loading the model onto the GPU for one query costs more than it saves, and
+    Whisper may hold the GPU)."""
+    rules = settings.search
+    if not rules.meaning:
+        return None
+    try:
+        if rules.embedding_mode != "cli":
+            log.debug("embeddings: mode %r is not built yet; using cli", rules.embedding_mode)
+        model = config.ROOT / MODELS.get(rules.embedding_model, rules.embedding_model)
+        return LlamaCli(model, "cpu" if for_query else rules.embedding_device)
+    except Unavailable as e:
+        log.warning("search by meaning off: %s", e)
+        return None
+
+
+# ---------------------------------------------------------------- the step (D061)
+
+class EmbeddingStep:
+    """Vectors for every text not embedded yet by this model (or changed since): GPU, after the steps that make text."""
+    name, phase, unit = "embeddings", "making the search index", "passages"
+    after = ("downloads", "ocr", "speech", "voice")
+    batch = 32
+
+    def __init__(self, engine):
+        self.engine = engine
+        self.uses = ("gpu",) if getattr(engine, "uses_gpu", False) else ("cpu",)
+        self._loaded = False
+
+    def pending(self, db: sqlite3.Connection) -> list:
+        from .pipeline import Work
+        done = {(kind, ref, chunk): text_hash for kind, ref, chunk, text_hash in db.execute(
+            "SELECT kind, ref, chunk, text_hash FROM vector_docs WHERE model = ?", (self.engine.version,))}
+        work = []
+        for kind, ref, text in documents(db):
+            for chunk, part in enumerate(passages(text)):
+                digest = _hash(part)
+                if done.get((kind, ref, chunk)) != digest:
+                    work.append(Work(f"{kind}|{ref}|{chunk}", Passage(kind, ref, chunk, part, digest)))
+        return work
+
+    def process(self, db: sqlite3.Connection, batch: list) -> list:
+        from .pipeline import Done
+        try:
+            vectors = self.engine.embed([w.payload.text for w in batch])
+        except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as e:
+            return [Done(w.key, error=str(e)) for w in batch]
+        return [Done(w.key, (w.payload, pack(v))) for w, v in zip(batch, vectors)]
+
+    def keep(self, db: sqlite3.Connection, done: list) -> None:
+        if not self._loaded:
+            load_vec1(db)
+            self._loaded = True
+        for item in done:
+            passage, blob = item.result
+            old = db.execute("SELECT id FROM vector_docs WHERE kind = ? AND ref = ? AND chunk = ? AND model = ?",
+                             (passage.kind, passage.ref, passage.chunk, self.engine.version)).fetchone()
+            if old:
+                db.execute("DELETE FROM vector_index WHERE rowid = ?", (old[0],))
+                db.execute("DELETE FROM vector_docs WHERE id = ?", (old[0],))
+            row = db.execute("INSERT INTO vector_docs (kind, ref, chunk, text_hash, model, made_at) VALUES "
+                             "(?, ?, ?, ?, ?, datetime('now'))", (passage.kind, passage.ref, passage.chunk,
+                                                                  passage.text_hash, self.engine.version)).lastrowid
+            db.execute("INSERT INTO vector_index (rowid, vector) VALUES (?, ?)", (row, blob))
+        db.commit()
+
+
+# ---------------------------------------------------------------- searching
+
+def nearest(db: sqlite3.Connection, vector: bytes, model: str, limit: int = 50) -> list[tuple[str, str, float]]:
+    """(kind, ref, distance) of the passages nearest a packed query vector, closest first, one per document."""
+    rows = db.execute("SELECT d.kind, d.ref, vec1_cos_distance(?, i.vector) AS distance FROM "
+                      "vector_index(?, json_object('K', ?)) i JOIN vector_docs d ON d.id = i.rowid WHERE d.model = ? "
+                      "ORDER BY distance", (vector, vector, limit * 3, model)).fetchall()
+    found, seen = [], set()
+    for kind, ref, distance in rows:
+        if (kind, ref) not in seen:
+            seen.add((kind, ref))
+            found.append((kind, ref, distance))
+    return found[:limit]
+
+
+def messages_of(db: sqlite3.Connection, hits: list[tuple[str, str, float]]) -> list[tuple[int, int, float]]:
+    """(chat_id, message_id, distance) for passage hits: a message's own, and every message holding a file."""
+    found: list[tuple[int, int, float]] = []
+    seen: set[tuple[int, int]] = set()
+    for kind, ref, distance in hits:
+        if kind == "message":
+            chat, message = (int(x) for x in ref.split(":"))
+            pairs = [(chat, message)]
+        else:
+            pairs = db.execute("SELECT DISTINCT chat_id, message_id FROM message_files WHERE sha256 = ? AND "
+                               "status = 'stored'", (ref,)).fetchall()
+        for pair in pairs:
+            if tuple(pair) not in seen:
+                seen.add(tuple(pair))
+                found.append((pair[0], pair[1], distance))
+    return found
+
+
+def fuse(*rankings: list[tuple[int, int]], k: int = 60) -> list[tuple[int, int]]:
+    """Reciprocal rank fusion: lists of (chat_id, message_id), best first, merged into one."""
+    scores: dict[tuple[int, int], float] = {}
+    for ranking in rankings:
+        for rank, key in enumerate(ranking):
+            scores[key] = scores.get(key, 0.0) + 1.0 / (k + rank + 1)
+    return [key for key, _ in sorted(scores.items(), key=lambda item: -item[1])]
+
+
+def search(db: sqlite3.Connection, engine, query: str, limit: int = 50) -> list[tuple[int, int, float]]:
+    """Messages by meaning for a query: (chat_id, message_id, distance), closest first. Loads vec1 here."""
+    load_vec1(db, create=False)
+    vector = pack(engine.embed([query], query=True)[0])
+    return messages_of(db, nearest(db, vector, engine.version, limit))[:limit]
+
+
+def stats(db: sqlite3.Connection) -> dict[str, Any]:
+    try:
+        rows = db.execute("SELECT model, count(*) FROM vector_docs GROUP BY model").fetchall()
+    except sqlite3.Error:
+        return {}
+    return {model: n for model, n in rows}

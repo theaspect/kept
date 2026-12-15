@@ -78,6 +78,15 @@ DEFAULT_TRANSLATIONS = (Translation("ru", "🇷🇺 Russian"),)
 
 
 @dataclass(frozen=True)
+class SearchSettings:
+    """Search by meaning (vectors.py, D053)."""
+    meaning: bool = True              # make vectors and merge them into searches (needs llama.cpp, a model, vec1)
+    embedding_model: str = "4b"       # "4b" (Qwen3-Embedding-4B Q4_K_M, Q56), "0.6b", or a model file's path
+    embedding_mode: str = "load"      # load (in the viewer), cli, server (Q53); only cli is built so far
+    embedding_device: str = "gpu"     # gpu or cpu, for indexing
+
+
+@dataclass(frozen=True)
 class McpSettings:
     """The MCP server for AI assistants (mcp.py, D059): what it hands to the assistant's model, so to its provider."""
     enabled: bool = False             # off: every tool call is refused
@@ -155,6 +164,7 @@ class Settings:
     transcripts: TranscriptSettings = field(default_factory=TranscriptSettings)
     proxy: ProxySettings = field(default_factory=ProxySettings)
     mcp: McpSettings = field(default_factory=McpSettings)
+    search: SearchSettings = field(default_factory=SearchSettings)
 
 
 def file_values() -> dict[str, Any]:
@@ -267,7 +277,19 @@ def parse(data: dict[str, Any]) -> Settings:
             for name in DuplicateSettings.__dataclass_fields__}),
         proxy=_proxy(data.get("proxy", {})),
         mcp=_mcp(data.get("mcp", {})),
+        search=_search(data.get("search", {})),
     )
+
+
+def _search(values: dict[str, Any]) -> SearchSettings:
+    defaults = SearchSettings()
+    found = SearchSettings(**{name: type(getattr(defaults, name))(values.get(name, getattr(defaults, name)))
+                              for name in SearchSettings.__dataclass_fields__})
+    if found.embedding_mode not in ("load", "cli", "server"):
+        raise ValueError(f"unknown embedding mode {found.embedding_mode!r} (load, cli, server)")
+    if found.embedding_device not in ("gpu", "cpu"):
+        raise ValueError(f"unknown embedding device {found.embedding_device!r} (gpu, cpu)")
+    return found
 
 
 def _mcp(values: dict[str, Any]) -> McpSettings:

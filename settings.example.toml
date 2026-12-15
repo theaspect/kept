@@ -65,6 +65,14 @@ languages = ["ru", "en-US"]
 video_every_seconds = 0.0
 video_frames = 1
 
+[search]
+# Search by meaning: vectors of every text, made on this PC (llama.cpp), kept in SQLite's vec1, merged with the search
+# by words. Model "4b" (Qwen3-Embedding-4B, better) or "0.6b" (faster), or a model file's path; a change re-indexes.
+meaning = true
+embedding_model = "4b"
+embedding_mode = "load"    # load (inside the viewer), cli (a process per batch), server; only cli is built so far
+embedding_device = "gpu"   # where the index is made; a search's one short text runs on the CPU
+
 [mcp]
 # The MCP server for AI assistants (`python -m tg_sync mcp`, started by Claude Code or Claude Desktop). What it reads
 # goes to the assistant's provider: off until turned on, and only the chats shared one by one (each chat's header).

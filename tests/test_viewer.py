@@ -15,6 +15,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from tg_sync import archive, config, media, versions, viewer  # noqa: E402
+from unittest import mock as _mock  # noqa: E402
+from tg_sync import vectors as _vectors  # noqa: E402
+_mock.patch.object(_vectors, "engine_from", return_value=None).start()  # tests never run the real model
 from tg_sync.settings import MediaSettings  # noqa: E402
 
 

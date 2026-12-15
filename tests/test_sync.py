@@ -20,6 +20,8 @@ from tg_sync import threads as _threads  # noqa: E402
 _mock.patch.object(_threads, "_get_json", side_effect=AssertionError("tests never call outside sites")).start()
 from tg_sync import xcaptions as _xcaptions  # noqa: E402
 _mock.patch.object(_xcaptions, "_get_text", side_effect=AssertionError("tests never call outside sites")).start()
+from tg_sync import vectors as _vectors  # noqa: E402
+_mock.patch.object(_vectors, "engine_from", return_value=None).start()  # tests never run the real model
 
 CHAT = 42
 DAY = 86400

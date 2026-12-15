@@ -692,6 +692,9 @@ def offline_steps(settings: Settings, chat_id: int | None = None, label: str = "
     if engine := speech.engine_from(settings, for_voice=True):
         steps.append(speech.SpeechStep(engine, chat_id, voice=True, label=label,
                                        telegram_first="telegram" in settings.transcripts.voice_sources))
+    from . import vectors
+    if engine := vectors.engine_from(settings):  # the search index: after the steps that make text (D053)
+        steps.append(vectors.EmbeddingStep(engine))
     return steps
 
 
