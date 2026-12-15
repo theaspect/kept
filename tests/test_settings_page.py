@@ -96,6 +96,30 @@ class SettingsPageTest(unittest.TestCase):
         self.assertIn("Made-up GPU · dedicated", body)
         self.assertIn('<details class="card advanced" id="throttle">', body)            # folded by default
 
+    def test_the_program_file_then_the_data_file_then_the_page(self):
+        program = Path(self.tmp.name) / "program-settings.toml"
+        program.write_text("[viewer]\nport = 8800\nname = 'kept.localhost'\n[ocr]\nvideo_frames = 2\n"
+                           "[data]\nfolder = 'E:/k'\n", encoding="utf-8")
+        settings.SETTINGS_FILE.write_text("[viewer]\nport = 8900\n", encoding="utf-8")
+        with mock.patch.object(settings, "PROGRAM_FILE", program):
+            current = settings.load()
+            self.assertEqual((current.viewer.port, current.viewer.name, current.ocr.video_frames),
+                             (8900, "kept.localhost", 2))                                # data over program
+            self.assertEqual(settings_page.state(self.db, "viewer.port")["file"], "data")
+            self.assertEqual(settings_page.state(self.db, "viewer.name")["file"], "program")
+            self.assertNotIn("data", settings.file_values())                             # config's alone
+            settings_page.change(self.db, "viewer.port", 9000)
+            self.db.commit()
+            self.assertEqual(settings.load().viewer.url(), "http://kept.localhost:9000")  # the page over both
+
+    def test_the_viewer_stays_on_this_pc(self):
+        for host in ("0.0.0.0", "192.168.1.5", "example.com"):
+            with self.assertRaises(settings_page.Invalid, msg=host):
+                settings_page.change(self.db, "viewer.host", host)
+        settings_page.change(self.db, "viewer.host", "127.0.0.2")
+        self.db.commit()
+        self.assertEqual(settings.load().viewer.host, "127.0.0.2")
+
     def test_the_vision_questions_are_shown_and_edited_here(self):
         from tg_sync import ocr, vision
         body = settings_page.page_html(self.db)
@@ -128,7 +152,7 @@ class SettingsPageTest(unittest.TestCase):
         self.assertEqual(items["Windows OCR"]["commands"],
                          ["dism /Online /Add-Capability /CapabilityName:Language.OCR~~~ru-RU~0.0.1.0",
                           "dism /Online /Add-Capability /CapabilityName:Language.OCR~~~en-US~0.0.1.0"])
-        self.assertNotIn("commands", items["settings.toml"])                            # nothing to fix there
+        self.assertNotIn("commands", items["the data's settings.toml"])                            # nothing to fix there
 
 
 if __name__ == "__main__":

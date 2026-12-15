@@ -1,7 +1,21 @@
-# Copy to settings.toml (git-ignored) to change the defaults. No secrets here: they live in the Windows Hello vault.
+# Copy to settings.toml to change the defaults. No secrets here: they live in the secret store.
+# Settings are read in a chain, each layer over the one before (Q83): the built-in defaults, then settings.toml beside
+# the program (Kept's folder, or the repo), then settings.toml in the data folder's backup\, then the settings page.
+# Any file may hold any section; [data] counts only beside the program.
+
+# [data]
+# Where Kept's data is (default: %LOCALAPPDATA%\Kept for the app, dev-data in the repo). Literal quotes: no escapes.
+# folder = 'D:\Kept'
+
+[viewer]
+# On this PC only until the viewer has a login: a loopback address.
+host = "127.0.0.1"
+port = 8765
+# What the browser opens: a name, not a number (passkeys need one); anything pointing at this PC, e.g. kept.localhost.
+name = "localhost"
 
 [media]
-# Files up to this size are kept inside the SQLite archive; bigger ones go to output/media/ as files.
+# Files up to this size are kept inside the SQLite archive; bigger ones go to backup\media\ as files.
 inline_max_bytes = 262144
 
 # These always go to files, whatever their size (videos).

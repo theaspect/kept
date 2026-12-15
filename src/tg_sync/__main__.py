@@ -38,10 +38,10 @@
                      file); --repair queues the ones that look wrong for a fresh, checked download
     mcp              the MCP server for AI assistants (Claude Code, Claude Desktop) on stdin/stdout; started by
                      the assistant, not by hand. Off until turned on in the settings page; only shared chats
-    serve [--port 8765] [--no-browser] [--no-tray]
+    serve [--port N] [--no-browser] [--no-tray]
                      the viewer plus the scheduler: jobs scheduled on the Jobs page run by themselves while it runs;
                      on Windows an icon in the notification area opens the viewer, locks the secrets, stops serve
-    view [--port 8765] [--no-browser]
+    view [--port N] [--no-browser]
                      open the archive in your browser: search, chats, message versions (this PC only;
                      no fingerprint needed, no network)
     media stats                         how much is inside SQLite and how much in files
@@ -391,10 +391,10 @@ def main(argv: list[str]) -> int:
     command = argv[1] if len(argv) > 1 else ""
     if command == "move-data":  # before anything opens the data or its log
         return _move_data(argv[2:])
-    if not config.INSTALLED and not os.environ.get("KEPT_DATA") and config.legacy_layout(config.ROOT):
+    if not config.INSTALLED and not config.chosen_data_folder() and config.legacy_layout(config.ROOT):
         print(f"The data is still in the old layout beside the code ({config.ROOT}\\output, tdlib-data). Move it "
               f"into Kept's data folder once: `python -m tg_sync move-data` (or `kept move-data --from "
-              f"{config.ROOT}` from the app), or set KEPT_DATA to use another data folder.")
+              f"{config.ROOT}` from the app), or name another data folder in settings.toml ([data] folder).")
         return 2
     config.use_environment(production=not test)
     log_settings = settings.load().logging
@@ -499,7 +499,7 @@ def _dispatch(command: str, argv: list[str]) -> int:
         if command in ("view", "serve"):
             from . import viewer
             port = _option(argv[2:], "--port")
-            viewer.serve(int(port) if port else 8765, open_browser="--no-browser" not in argv,
+            viewer.serve(int(port) if port else None, open_browser="--no-browser" not in argv,
                          with_scheduler=command == "serve",
                          with_tray=command == "serve" and "--no-tray" not in argv)
             return 0

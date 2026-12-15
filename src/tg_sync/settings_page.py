@@ -34,8 +34,11 @@ SECTIONS = {  # key: (icon, title, what it is about, advanced: folded by default
               "or an MTProto secret is kept in the vault: python -m tg_sync proxy-secret.", False),
     "throttle": ("🐢", "Pace and limits", "How fast the sync talks to Telegram and other sites. Telegram limits, and "
                  "may flag, accounts that read too fast: raise these with care.", True),
-    "logging": ("📜", "Logging", "What goes into logs/tg-sync.log and the terminal.", True),
+    "logging": ("📜", "Logging", "What goes into logs/kept.log and the terminal.", True),
+    "viewer": ("🖥", "Viewer", "Where the viewer is reached. On this PC only, until it has a login.", True),
 }
+
+FILE_NAMES = {"program": "the program's settings.toml", "data": "the data's settings.toml"}
 
 LOG_LEVELS = ["TRACE", "DEBUG", "INFO", "WARNING", "ERROR"]
 MB = 1 << 20
@@ -112,6 +115,14 @@ SETTINGS: dict[str, dict[str, Any]] = {
     "ocr.video_every_seconds": dict(
         label="A frame every", kind="int", min=0, max=600, unit="seconds",
         help="0: only the first frame. A change reads the videos again.", applies="sync"),
+    # viewer (Q83)
+    "viewer.host": dict(label="Listens on", kind="text", placeholder="127.0.0.1", applies="restart",
+                        help="A loopback address only (127.0.0.1, ::1): the viewer has no login yet."),
+    "viewer.port": dict(label="Port", kind="int", min=1, max=65535, applies="restart",
+                        help="Another port when 8765 is taken; serve --port overrides it for one run."),
+    "viewer.name": dict(label="Opened as", kind="text", placeholder="localhost", applies="restart",
+                        help="The address the browser opens. A name, not a number: passkeys need one. Any name that "
+                             "points at this PC (e.g. kept.localhost) works."),
     # search
     "search.meaning": dict(label="Search by meaning", kind="bool",
                            help="Make the search index after each sync, and merge its matches into searches. Needs "
@@ -373,6 +384,10 @@ def state(db: sqlite3.Connection, name: str) -> dict[str, Any]:
     current = settings_file.parse(settings_file.merged(file_data, {n: v for n, (v, _) in changes.items()}))
     section, _, key = name.partition(".")
     in_file = isinstance(file_data.get(section), dict) and key in file_data[section]
+    which = ""  # the last file of the chain that sets it (Q83)
+    for label, layer in settings_file.file_layers():
+        if isinstance(layer.get(section), dict) and key in layer[section]:
+            which = label
     if name in changes:
         source, when = "page", changes[name][1]
     elif in_file:
@@ -380,7 +395,7 @@ def state(db: sqlite3.Connection, name: str) -> dict[str, Any]:
     else:
         source, when = "default", ""
     return {"name": name, "value": value_of(current, name), "default": value_of(settings_file.Settings(), name),
-            "source": source, "set_at": when, "in_file": in_file}
+            "source": source, "set_at": when, "in_file": in_file, "file": which}
 
 
 # ---- the machine: what the settings depend on ----
@@ -428,10 +443,10 @@ def health() -> list[dict[str, Any]]:
     found.append(_proxy_health(current.proxy))
     found.append(_search_health(current))
     found.append(_mcp_health(current.mcp))
-    file = settings_file.SETTINGS_FILE
-    found.append({"what": "settings.toml", "state": "ok" if file.exists() else "off",
-                  "detail": "present, read under the page's changes" if file.exists() else
-                  "not present (optional): defaults and the page's changes"})
+    for label, file in (("program", settings_file.PROGRAM_FILE), ("data", settings_file.SETTINGS_FILE)):
+        found.append({"what": FILE_NAMES[label], "state": "ok" if file.exists() else "off",
+                      "detail": f"{file}: read under the page's changes" if file.exists() else
+                      f"{file}: not present (optional)"})
     return found
 
 
@@ -591,9 +606,10 @@ def _source_badge(st: dict[str, Any]) -> str:
     if st["source"] == "page":
         return (f'<span class="source page" title="changed in this page on {esc(st["set_at"][:16].replace("T", " "))}'
                 f' UTC">changed</span><button type="button" class="reset" title="drop this change: back to '
-                f'{"settings.toml" if st["in_file"] else "the default"}">Reset</button>')
+                f'{FILE_NAMES.get(st.get("file"), "settings.toml") if st["in_file"] else "the default"}">Reset</button>')
     if st["source"] == "file":
-        return '<span class="source file" title="set in settings.toml">from settings.toml</span>'
+        where = FILE_NAMES.get(st.get("file"), "settings.toml")
+        return f'<span class="source file" title="set in {esc(where)}">from {esc(where)}</span>'
     return ""
 
 
@@ -650,14 +666,15 @@ def page_html(db: sqlite3.Connection) -> str:
         else:
             cards.append(f'<section class="card" id="{section}">{header}{"".join(rows)}</section>')
         nav.append(f'<a href="#{section}"><span>{icon}</span>{esc(title)}{badge}</a>')
-    file = settings_file.SETTINGS_FILE
-    layers = (f'<div class="layers"><span class="layer">Built-in defaults</span><span class="arrow">›</span>'
-              f'<span class="layer{" off" if not file.exists() else ""}">settings.toml'
-              f'{"" if file.exists() else " (none: optional)"}</span><span class="arrow">›</span>'
+    files = "".join(
+        f'<span class="layer{" off" if not file.exists() else ""}" title="{esc(file)}">{esc(FILE_NAMES[label])}'
+        f'{"" if file.exists() else " (none: optional)"}</span><span class="arrow">›</span>'
+        for label, file in (("program", settings_file.PROGRAM_FILE), ("data", settings_file.SETTINGS_FILE)))
+    layers = (f'<div class="layers"><span class="layer">Built-in defaults</span><span class="arrow">›</span>{files}'
               f'<span class="layer top">this page · {len(changed)} change{"s" if len(changed) != 1 else ""}</span></div>')
     return (f'<div class="settings-page"><nav class="settings-nav">{"".join(nav)}</nav><div class="settings-main">'
             f'<div class="settings-head"><h1>Settings</h1><p class="muted">Changes save as you make them and are kept '
-            f'in the archive; settings.toml is never written. Each value says when it takes effect.</p>{layers}</div>'
+            f'in the archive; the settings files are never written. Each value says when it takes effect.</p>{layers}</div>'
             f'<section class="card health" id="health"><div class="card-head"><span class="icon">🩺</span><div><h2>This PC</h2>'
             f'<p>What the settings depend on.</p></div></div><div class="health-list" id="health-list">'
             f'<div class="muted">checking…</div></div></section>'

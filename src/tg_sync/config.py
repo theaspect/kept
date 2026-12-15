@@ -6,8 +6,8 @@ the Kept app (`<app>/app/tg_sync`, binaries in `<app>/bin`, Python in `<app>/pyt
 **The data**, apart from the program, laid out by what it takes to get each part back (the user: "make sure the
 layout clearly signals what is copyable, regeneratable and downloadable"):
 
-    DATA_DIR/                 %LOCALAPPDATA%/Kept by default (the app), <repo>/dev-data from the source tree;
-                              KEPT_DATA overrides both; the app also reads a folder the user picked (location.txt)
+    DATA_DIR/                 [data] folder in the program folder's settings.toml (Q83); else
+                              %LOCALAPPDATA%/Kept for the app, <repo>/dev-data for the source tree
       backup/                 copy it to back up: it cannot be made again (the archive, media, the login, secrets,
                               settings)
       rebuildable/            Kept makes it again on its own: safe to delete (indexes, caches, logs)
@@ -20,6 +20,7 @@ temporary folder.
 
 import os
 import sys
+import tomllib
 from pathlib import Path
 
 APP_NAME = "Kept"
@@ -43,21 +44,55 @@ def home() -> Path:
     return _local() / APP_NAME
 
 
-def location_file() -> Path:
-    return home() / "location.txt"
+def program_settings_file() -> Path:
+    """The first settings file of the chain (Q83): beside the program (the repo, or the app's folder; an upgrade
+    keeps it). The data folder's settings.toml overrides it, the settings page overrides both."""
+    return ROOT / "settings.toml"
+
+
+def chosen_data_folder() -> str:
+    """[data] folder from the program's settings.toml, or "" (the default)."""
+    try:
+        values = tomllib.loads(program_settings_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    folder = values.get("data", {}).get("folder", "") if isinstance(values.get("data"), dict) else ""
+    return str(folder).strip()
 
 
 def default_data_dir() -> Path:
-    env = os.environ.get("KEPT_DATA", "").strip()
-    if env:
-        return Path(env)
-    if not INSTALLED:
-        return ROOT / "dev-data"  # the source tree never opens the app's data by accident
-    try:
-        chosen = location_file().read_text(encoding="utf-8").strip()
-    except OSError:
-        chosen = ""
-    return Path(chosen) if chosen else home()
+    chosen = chosen_data_folder()
+    if chosen:
+        return Path(chosen)
+    return home() if INSTALLED else ROOT / "dev-data"  # the source tree never opens the app's data by accident
+
+
+def write_data_folder(folder: Path | None) -> None:
+    """Note the data folder in the program's settings.toml ([data] folder; None removes it), keeping the rest of the
+    file as it is."""
+    path = program_settings_file()
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    out, in_data, written = [], False, False
+    entry = None if folder is None else f"folder = '{folder}'"  # a literal string: backslashes as they are
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("["):
+            if in_data and entry and not written:
+                out.append(entry)
+                written = True
+            in_data = stripped == "[data]"
+        elif in_data and stripped.split("=", 1)[0].strip() == "folder":
+            if entry and not written:
+                out.append(entry)
+                written = True
+            continue
+        out.append(line)
+    if in_data and entry and not written:
+        out.append(entry)
+        written = True
+    if entry and not written:
+        out += ([""] if out else []) + ["[data]", entry]
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
 DATA_DIR: Path = default_data_dir()
@@ -90,7 +125,7 @@ def logs_dir() -> Path:
 def models_dir() -> Path:
     """Downloaded models (D074: never in the app; fetched by SHA-256). From the source tree, the repo's own
     third_party/models while it has them, so a developer does not download 7 GB again."""
-    if not INSTALLED and not os.environ.get("KEPT_DATA") and (ROOT / "third_party" / "models").is_dir():
+    if not INSTALLED and not chosen_data_folder() and (ROOT / "third_party" / "models").is_dir():
         return ROOT / "third_party" / "models"
     return DATA_DIR / "downloadable" / "models"
 

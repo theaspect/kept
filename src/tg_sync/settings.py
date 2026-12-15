@@ -1,11 +1,14 @@
-"""User settings, in three layers (Q45): the defaults here < settings.toml in the project root (optional, git-ignored,
-only ever read) < the changes made in the settings page (`overlay_settings` in the archive: the newest row per name
-wins, a NULL value puts the lower layers back). settings_page.py describes each setting for the page.
+"""User settings, in layers (Q45, Q83): the defaults here < settings.toml beside the program (the repo, or the app's
+folder) < settings.toml in the data folder's backup/ < the changes made in the settings page (`overlay_settings` in
+the archive: the newest row per name wins, a NULL value puts the lower layers back). Every file may hold every
+setting; [data] folder (where the data is) counts only in the program's. The files are only ever read by Kept.
+settings_page.py describes each setting for the page.
 
 No secrets ever go here: those live in the vault (keystore.py).
 """
 
 import json
+import re
 import sqlite3
 import tomllib
 from dataclasses import dataclass, field
@@ -13,7 +16,8 @@ from typing import Any
 
 from . import config
 
-SETTINGS_FILE = config.shared_backup_dir() / "settings.toml"  # optional; the page's changes live in the archive
+PROGRAM_FILE = config.program_settings_file()  # first: beside the program (Q83)
+SETTINGS_FILE = config.shared_backup_dir() / "settings.toml"  # then the data's; the page's changes on top (archive)
 
 
 @dataclass(frozen=True)
@@ -164,6 +168,20 @@ class DuplicateSettings:
     picture_aspect_tolerance: float = 0.05  # copies must have the same shape, within this share
 
 
+LOOPBACK = re.compile(r"^(127\.\d{1,3}\.\d{1,3}\.\d{1,3}|::1|localhost)$")
+
+
+@dataclass(frozen=True)
+class ViewerSettings:
+    """How the viewer is reached (Q83). On this PC only until it has a login (50-DEPLOYMENT)."""
+    host: str = "127.0.0.1"   # the address it listens on: a loopback one
+    port: int = 8765
+    name: str = "localhost"   # the address the browser opens (passkeys need a name, not a number: D070)
+
+    def url(self) -> str:
+        return f"http://{self.name}:{self.port}"
+
+
 @dataclass(frozen=True)
 class Settings:
     media: MediaSettings = field(default_factory=MediaSettings)
@@ -176,13 +194,30 @@ class Settings:
     proxy: ProxySettings = field(default_factory=ProxySettings)
     mcp: McpSettings = field(default_factory=McpSettings)
     search: SearchSettings = field(default_factory=SearchSettings)
+    viewer: ViewerSettings = field(default_factory=ViewerSettings)
+
+
+def file_layers() -> list[tuple[str, dict[str, Any]]]:
+    """(which file, its values) of the chain, first to last: the program folder's settings.toml, then the data
+    folder's (Q83). A file that is absent is left out; both are optional."""
+    layers = []
+    for label, path in (("program", PROGRAM_FILE), ("data", SETTINGS_FILE)):
+        if path.exists():
+            layers.append((label, tomllib.loads(path.read_text(encoding="utf-8"))))
+    return layers
 
 
 def file_values() -> dict[str, Any]:
-    """settings.toml as it is, or {} when there is none (it is optional)."""
-    if not SETTINGS_FILE.exists():
-        return {}
-    return tomllib.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+    """The files' values, the data folder's over the program's ([data] is the program's alone: it names the other)."""
+    values: dict[str, Any] = {}
+    for _, layer in file_layers():
+        for section, entries in layer.items():  # a later file's value replaces an earlier one, key by key
+            if isinstance(entries, dict) and isinstance(values.get(section), dict):
+                values[section] = {**values[section], **entries}
+            else:
+                values[section] = dict(entries) if isinstance(entries, dict) else entries
+    values.pop("data", None)  # where the data is: read by config from the program's file alone, before anything else
+    return values
 
 
 def page_changes(db: sqlite3.Connection | None = None) -> dict[str, tuple[Any, str]]:
@@ -291,6 +326,7 @@ def parse(data: dict[str, Any]) -> Settings:
                 name, getattr(DuplicateSettings(), name)))
             for name in DuplicateSettings.__dataclass_fields__}),
         proxy=_proxy(data.get("proxy", {})),
+        viewer=_viewer(data.get("viewer", {})),
         mcp=_mcp(data.get("mcp", {})),
         search=_search(data.get("search", {})),
     )
@@ -336,4 +372,18 @@ def _proxy(values: dict[str, Any]) -> ProxySettings:
         raise ValueError(f"unknown Telegram proxy kind {found.telegram!r}")
     if found.web not in ("system", "none", "http"):
         raise ValueError(f"unknown web proxy kind {found.web!r}")
+    return found
+
+
+def _viewer(values: dict[str, Any]) -> ViewerSettings:
+    defaults = ViewerSettings()
+    found = ViewerSettings(**{name: type(getattr(defaults, name))(values.get(name, getattr(defaults, name)))
+                              for name in ViewerSettings.__dataclass_fields__})
+    if not LOOPBACK.match(found.host):
+        raise ValueError(f"the viewer listens on this PC only (127.0.0.1, ::1): {found.host!r} would show the archive "
+                         f"to the network, and the viewer has no login yet")
+    if not 1 <= found.port <= 65535:
+        raise ValueError(f"port {found.port} is not 1 to 65535")
+    if not re.fullmatch(r"[A-Za-z0-9.-]+", found.name):
+        raise ValueError(f"{found.name!r} is not a host name")
     return found

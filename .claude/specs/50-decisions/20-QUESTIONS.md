@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q83 | 2026-12-15 | "I see you hardcoding localhost, make it configurable; I feel there appears another set of config params; but we already inherit file config": one chain (defaults < a settings file in Kept's home < the data's settings.toml < the page) instead of location.txt and KEPT_DATA? | "Have an override chain; app folder then data folder, store everything in one file": the program folder's settings.toml, then the data folder's, then the page; one format, every section allowed in each; [data] folder read from the program's file only; [viewer] host, port, name; location.txt and KEPT_DATA dropped | D074 |
 | Q82 | 2026-12-15 | Python for the Windows app from python.org's embeddable zip: 3.14.10 now and 3.14.11 when two weeks old, 3.14.11 now (one week old), or wait? | "3.14.11 now": the two-week rule waived for this official PSF release; range `[3.14.11, 3.15)` in both ALLOWLIST files | D074 |
 | Q81 | 2026-12-15 | A name that is not Telegram-bound: Kept, Trove, Cairn or Hoard? | "Kept" | D075 |
 | Q80 | 2026-12-15 | The repo's data (output 21 GB, tdlib-data with the login, the vault, settings): move it into the app's data folder, point the app at the repo, or start fresh? | "Move it into the app's data folder": a one-time move on the same disk; the repo then holds no real data | D074 |

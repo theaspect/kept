@@ -27,9 +27,9 @@ async function prfOf(credential, salt) {
   return b64(result.results.first);
 }
 
-function passkeyProblem() {
-  if (location.hostname === '127.0.0.1') {
-    return `open the viewer as http://localhost:${location.port} (passkeys need a site name, not an address)`;
+function passkeyProblem(viewer) {
+  if (/^[0-9.]+$|^\[/.test(location.hostname)) {
+    return `open the viewer as ${viewer} (passkeys need a site name, not an address)`;
   }
   if (!window.PublicKeyCredential) return 'this browser has no passkeys (WebAuthn)';
   return '';
@@ -173,14 +173,14 @@ class TgSecretStore extends LitElement {
         <section class="box">
           <h3>Unlock with a passkey</h3>
           <p class="muted">The browser asks Windows Hello (fingerprint, face or PIN) or your phone. Works at
-            <code>http://localhost:${location.port || 8765}</code>.</p>
+            <code>${this.status.viewer}</code>.</p>
           <div class="row">${passkeys.map(u => html`<wa-button @click=${() => this.unlockWithPasskey(u)}>${u.label}</wa-button>`)}</div>
           ${this.error('passkey-unlock')}
         </section>` : nothing}`;
   }
 
   async unlockWithPasskey(unlocker) {
-    const problem = passkeyProblem();
+    const problem = passkeyProblem(this.status.viewer);
     if (problem) return this.say('passkey-unlock', problem);
     this.say('passkey-unlock', 'Waiting for the passkey…', false);
     try {
@@ -225,7 +225,7 @@ class TgSecretStore extends LitElement {
   }
 
   async checkBrowser() {
-    const problem = passkeyProblem();
+    const problem = passkeyProblem(this.status.viewer);
     if (problem) return this.say('passkey', problem);
     const platform = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
     const caps = PublicKeyCredential.getClientCapabilities ? await PublicKeyCredential.getClientCapabilities() : {};
@@ -234,7 +234,7 @@ class TgSecretStore extends LitElement {
   }
 
   async addPasskey() {
-    const problem = passkeyProblem();
+    const problem = passkeyProblem(this.status.viewer);
     if (problem) return this.say('passkey', problem);
     this.say('passkey', 'Making a passkey: follow the browser…', false);
     try {
@@ -263,7 +263,7 @@ class TgSecretStore extends LitElement {
         <h3>Add a passkey (fingerprint, face or PIN in the browser)</h3>
         <p class="muted">The browser makes a passkey for tg-sync on this device (Windows Hello, or a phone) and asks it
           for a secret that opens the store. Needs a browser with the PRF extension, at
-          <code>http://localhost:${location.port || 8765}</code>.</p>
+          <code>${this.status.viewer}</code>.</p>
         <wa-input id="passkey-label" label="Label" placeholder="e.g. laptop fingerprint"></wa-input>
         <div class="row">
           <wa-button appearance="outlined" @click=${this.checkBrowser}>Check this browser</wa-button>

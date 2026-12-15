@@ -3635,10 +3635,12 @@ class Handler(BaseHTTPRequestHandler):
         except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
             pass  # the browser hung up (a video paused or sought, a page left): normal, nothing to report
 
+    host_names: tuple[str, ...] = ("127.0.0.1", "localhost")  # serve() adds [viewer] host and name
+
     def host_ok(self) -> bool:
         """Only requests addressed to this PC's viewer: a DNS-rebinding page names its own host."""
         port = self.server.server_address[1]
-        return self.headers.get("Host", "") in (f"127.0.0.1:{port}", f"localhost:{port}")
+        return self.headers.get("Host", "") in {f"{name}:{port}" for name in self.host_names}
 
     def do_POST(self) -> None:
         self.started = time.perf_counter()
@@ -3856,7 +3858,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _get(self) -> None:
         if not self.host_ok():
-            return self.send_page(page("Forbidden", "<p class=muted>Open the viewer at localhost (or 127.0.0.1).</p>"), 403)
+            return self.send_page(page("Forbidden", "<p class=muted>Open the viewer at its own address: "
+                                       f"{esc(settings_file.load().viewer.url())}</p>"), 403)
         url = urlsplit(self.path)
         if url.path.startswith("/static/"):  # the frontend's files: no archive needed
             return self.send_static(url.path)
@@ -3998,7 +4001,8 @@ def _answers(url: str) -> bool:
         return False
 
 
-def serve(port: int = 8765, open_browser: bool = True, with_scheduler: bool = False, with_tray: bool = False) -> None:
+def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bool = False,
+          with_tray: bool = False) -> None:
     """The viewer; with the scheduler (`tg-sync serve`, D069), scheduled jobs start by themselves while it runs; with
     the tray (D073), an icon in Windows' notification area opens it, locks the secrets and stops it."""
     db = archive.connect()  # create and migrate before serving read-only
@@ -4013,17 +4017,20 @@ def serve(port: int = 8765, open_browser: bool = True, with_scheduler: bool = Fa
     db.close()
     if probed:
         print(f"Read the headers of {probed} media files.")
-    handler = type("ArchiveHandler", (Handler,), {"archive_path": archive.path()})
+    address = settings_file.load().viewer  # [viewer] host, port, name (Q83); --port over it
+    port = address.port if port is None else port
+    handler = type("ArchiveHandler", (Handler,), {"archive_path": archive.path(),
+                                                  "host_names": (address.host, address.name, "127.0.0.1", "localhost")})
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+        server = ThreadingHTTPServer((address.host, port), handler)
     except OSError:  # the port is taken: Kept started twice (a second double-click) opens the running one
-        url = f"http://localhost:{port}/"
+        url = f"http://{address.name}:{port}/"
         if open_browser and _answers(url):
             print(f"Kept is already running: opening {url}")
             webbrowser.open(url)
             return
         raise
-    url = f"http://localhost:{server.server_address[1]}/"  # listens on 127.0.0.1; a name, as passkeys need (D070)
+    url = f"http://{address.name}:{server.server_address[1]}/"  # a name, as passkeys need (D070)
     print(f"Viewer: {url}  (this PC only; Ctrl+C to stop)")
     from . import agent, vault
     keeper, held = agent.start()

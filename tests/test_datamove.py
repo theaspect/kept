@@ -41,7 +41,10 @@ class MoveDataTest(unittest.TestCase):
             (self.old / name).parent.mkdir(parents=True, exist_ok=True)
             (self.old / name).write_text(text, encoding="utf-8")
         self.patches = [mock.patch.object(datamove, "_serve_running", return_value=False),
-                        mock.patch.object(config, "home", return_value=Path(self.tmp.name) / "home")]
+                        mock.patch.object(config, "home", return_value=Path(self.tmp.name) / "home"),
+                        mock.patch.object(config, "program_settings_file",  # never the repo's own file
+                                          return_value=Path(self.tmp.name) / "program" / "settings.toml")]
+        (Path(self.tmp.name) / "program").mkdir()
         for patch in self.patches:
             patch.start()
 
@@ -57,8 +60,7 @@ class MoveDataTest(unittest.TestCase):
         self.assertFalse((self.old / "output" / "archive.sqlite").exists())       # moved, not copied
         self.assertFalse((self.old / "tdlib-data").exists())                      # one copy of the login
         self.assertIn("COPY THIS FOLDER", (self.data / "README.txt").read_text(encoding="utf-8"))
-        self.assertEqual((Path(self.tmp.name) / "home" / "location.txt").read_text(encoding="utf-8"),
-                         str(self.data.resolve()))                                # not the default: noted
+        self.assertEqual(config.chosen_data_folder(), str(self.data.resolve()))  # not the default: noted (Q83)
         self.assertFalse(config.legacy_layout(self.old))
 
     def test_refused_when_the_target_has_an_archive_or_serve_runs(self):
@@ -99,11 +101,22 @@ class LayoutTest(unittest.TestCase):
             self.assertEqual(config.model_path("third_party/models/x.gguf").name, "x.gguf")  # an older setting
             self.assertEqual(config.model_path("C:/models/y.gguf"), Path("C:/models/y.gguf"))
 
-    def test_the_source_tree_never_opens_the_apps_data_by_default(self):
-        with mock.patch.dict("os.environ", {"KEPT_DATA": ""}), mock.patch.object(config, "INSTALLED", False):
-            self.assertEqual(config.default_data_dir(), config.ROOT / "dev-data")
-        with mock.patch.dict("os.environ", {"KEPT_DATA": "E:/kept"}):
-            self.assertEqual(config.default_data_dir(), Path("E:/kept"))
+    def test_the_data_folder_comes_from_the_programs_settings_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            program = Path(tmp) / "settings.toml"
+            with mock.patch.object(config, "program_settings_file", return_value=program):
+                with mock.patch.object(config, "INSTALLED", False):
+                    self.assertEqual(config.default_data_dir(), config.ROOT / "dev-data")  # never the app's data
+                with mock.patch.object(config, "INSTALLED", True):
+                    self.assertEqual(config.default_data_dir(), config.home())
+                program.write_text("[ocr]\nvideo_frames = 2\n", encoding="utf-8")
+                config.write_data_folder(Path("E:/Kept data"))
+                self.assertEqual(config.default_data_dir(), Path("E:/Kept data"))
+                self.assertIn("video_frames = 2", program.read_text(encoding="utf-8"))    # the rest kept
+                config.write_data_folder(Path("F:/k"))
+                self.assertEqual(program.read_text(encoding="utf-8").count("folder ="), 1)  # replaced, not added
+                config.write_data_folder(None)
+                self.assertEqual(config.chosen_data_folder(), "")
 
 
 if __name__ == "__main__":

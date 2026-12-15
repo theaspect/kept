@@ -134,9 +134,9 @@ def run(old: Path, data: Path, say=print) -> list[Move]:
                    old / "logs"):
         _remove_if_empty(folder)
     write_readme(data)
-    if data != config.home().resolve():
-        config.home().mkdir(parents=True, exist_ok=True)
-        config.location_file().write_text(str(data), encoding="utf-8")
+    default = config.home().resolve() if config.INSTALLED else (config.ROOT / "dev-data").resolve()
+    if data != default:  # noted where the program looks first (Q83)
+        config.write_data_folder(data)
     groups: dict[str, int] = {}
     for m in done:
         groups[m.what] = groups.get(m.what, 0) + 1

@@ -19,6 +19,8 @@ def status_json() -> dict[str, Any]:
     status["hello"] = sys.platform == "win32"
     status["kinds"] = vault.KINDS
     status["holds_telegram"] = bool(status["exists"]) and vault.holds_telegram()
+    from . import settings
+    status["viewer"] = settings.load().viewer.url()  # the address passkeys work at (Q83, D070)
     return status
 
 

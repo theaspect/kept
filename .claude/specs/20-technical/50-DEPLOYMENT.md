@@ -71,10 +71,16 @@ Kept.exe       double-click: serve with its tray icon, the viewer in the browser
 README.txt, LICENSES\
 ```
 
+**Settings: one chain of files (Q83).** Built-in defaults < `settings.toml` beside the program (the app's folder, or
+the repo; an upgrade keeps it) < `settings.toml` in the data folder's `backup\` < the settings page's changes (kept in
+the archive). Every file may hold every section; the page says which file a value came from. `[data] folder` (where
+the data is) is read from the program's file alone, since the other file lives inside the data. `[viewer]` holds
+`host` (a loopback address only, until the viewer has a login), `port` and `name` (what the browser opens; passkeys
+need a name).
+
 **The data** (never touched by an upgrade except migrations, which back up first), `%LOCALAPPDATA%\Kept\` by
-default or a folder the user picks (kept in `%LOCALAPPDATA%\Kept\location.txt`; `KEPT_DATA` overrides it), laid out
-by what it takes to get each part back (the user: "make sure the layout clearly signals what is copyable,
-regeneratable and downloadable"):
+default or the program's `[data] folder`, laid out by what it takes to get each part back (the user: "make sure the
+layout clearly signals what is copyable, regeneratable and downloadable"):
 
 ```
 README.txt
@@ -96,8 +102,9 @@ test\            the same layout for Telegram's test servers (--test)
 ```
 
 The settings page shows the data folder with the size of each part, **Open** (Explorer) and **Terminal here**, and
-**Move to...** (a job: moves the data, then points `location.txt` at it). Running from the source tree uses
-`<repo>\dev-data\` unless `KEPT_DATA` says otherwise, so the source and the app never share an archive by accident.
+**Move to...** (a job: moves the data, then writes `[data] folder` into the program's settings.toml). Running from
+the source tree uses `<repo>\dev-data\` unless the repo's settings.toml names a folder, so the source and the app
+never share an archive by accident (each reads its own program folder's file).
 
 **Models are not in the app** (the user: "make sure you don't pack huge models, the app should allow to download
 them"): Settings lists each model a module needs, with its size and Download; the download is a job (resumable,

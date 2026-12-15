@@ -24,7 +24,10 @@ log = logging.getLogger(__name__)
 
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")  # newest first
 SERVER = {"name": "tg-sync", "version": config.APP_VERSION}
-VIEWER = "http://localhost:8765"
+def viewer_url() -> str:
+    """The viewer's address as the settings give it ([viewer] name and port, Q83)."""
+    from . import settings
+    return settings.load().viewer.url()
 MAX_TEXT = 4000           # characters of one message's text handed out at most (an Instant View can be long)
 MAX_PICTURE = 5 << 20     # bytes: a bigger picture is described, not sent
 INSTRUCTIONS = (
@@ -75,6 +78,7 @@ class Reader:
         self.db, self.rules = db, rules
         self.shared = shared_chats(db)
         self._users: dict[int, str] = {}
+        self.viewer = viewer_url()
 
     def check(self, chat_id: Any) -> int:
         try:
@@ -129,7 +133,7 @@ class Reader:
         found: dict[str, Any] = {
             "chat_id": chat_id, "chat": self.shared.get(chat_id) or self.chat_title(chat_id),
             "message_id": message_id, "number": message_id >> 20, "date": _when(row[0]),
-            "viewer_url": f"{VIEWER}/chat/{chat_id}?before={message_id + 1}#m{message_id}",
+            "viewer_url": f"{self.viewer}/chat/{chat_id}?before={message_id + 1}#m{message_id}",
         }
         if who := self.who(raw.get("sender_id") or {}):
             found["sender"] = who
