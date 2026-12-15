@@ -149,3 +149,12 @@ stops a program of the same user from reading the agent's memory on Windows. On 
 `prctl(PR_SET_DUMPABLE, 0)`, which the agent does. Chosen: Python, with the key's buffer locked (`VirtualLock`,
 `mlock`) and wiped on lock: the cheap half of C's gain without its parser and crypto risk. Rust would avoid the
 parser risk too, but is a new toolchain (a dependency to approve).
+
+## Options for later
+
+- **ssh-agent as one more unlock (Q75, postponed 2026-12-15).** The store's own salt signed by a key held in the
+  user's ssh-agent; the signature, hashed, wraps the master key, the same way the Windows Hello unlock does. It needs
+  a key whose signatures are deterministic: Ed25519 or RSA (PKCS#1 v1.5), not ECDSA, and not the `sk-` hardware keys
+  (their signatures carry a counter). The agent is reached with the standard library: `SSH_AUTH_SOCK` (a Unix socket)
+  on Linux and macOS, the `\.\pipe\openssh-ssh-agent` pipe of Windows' OpenSSH. It would suit a headless Linux hub
+  where the user already unlocks an ssh key at login. Not built: the user, "postpone ssh agent, just note as option".
