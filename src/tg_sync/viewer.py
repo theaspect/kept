@@ -10,6 +10,7 @@ import logging
 import mimetypes
 import re
 import secrets
+import threading
 import time
 import sqlite3
 import webbrowser
@@ -3935,8 +3936,9 @@ class Handler(BaseHTTPRequestHandler):
                 left -= len(chunk)
 
 
-def serve(port: int = 8765, open_browser: bool = True, with_scheduler: bool = False) -> None:
-    """The viewer; with the scheduler (`tg-sync serve`, D069), scheduled jobs start by themselves while it runs."""
+def serve(port: int = 8765, open_browser: bool = True, with_scheduler: bool = False, with_tray: bool = False) -> None:
+    """The viewer; with the scheduler (`tg-sync serve`, D069), scheduled jobs start by themselves while it runs; with
+    the tray (D073), an icon in Windows' notification area opens it, locks the secrets and stops it."""
     db = archive.connect()  # create and migrate before serving read-only
     probed = media.probe_missing(db)  # facts for files stored before probing existed (headers only)
     printed = picture.fill_missing(db)  # fingerprints from the tiny previews of photos and videos archived earlier
@@ -3966,6 +3968,17 @@ def serve(port: int = 8765, open_browser: bool = True, with_scheduler: bool = Fa
         ticker = scheduler.Scheduler()
         ticker.start()
         print("Scheduler: on (the Jobs page lists the schedules)")
+    icon = None
+    if with_tray:
+        from . import tray
+
+        def stop_serve() -> None:
+            print("Stopping (from the tray icon)...")
+            threading.Thread(target=server.shutdown, name="tray-stop", daemon=True).start()
+        icon = tray.start(url, on_open=lambda: webbrowser.open(url), on_lock=lambda: vault.VAULT.lock(),
+                          on_stop=stop_serve, is_open=lambda: vault.VAULT.is_open())
+        if icon is not None:
+            print("Tray: the icon opens the viewer; right-click it to lock the secrets or stop")
     if open_browser:
         webbrowser.open(url)
     try:
@@ -3973,6 +3986,8 @@ def serve(port: int = 8765, open_browser: bool = True, with_scheduler: bool = Fa
     except KeyboardInterrupt:
         pass
     finally:
+        if icon is not None:
+            icon.stop()
         if ticker is not None:
             ticker.stop()
         server.server_close()

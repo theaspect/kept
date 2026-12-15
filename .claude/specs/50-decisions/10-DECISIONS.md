@@ -2,6 +2,16 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D073 serve's icon in Windows' notification area (2026-12-15)
+
+On Windows, `tg-sync serve` puts an icon in the notification area: a left click opens the viewer; the right-click
+menu opens it, locks the secret store (shown only while it is open) and stops serve. Windows' own
+`Shell_NotifyIconW` through ctypes, a hidden window and its message loop on a thread of their own; the icon is drawn in
+code; it comes back when Explorer restarts (`TaskbarCreated`). `--no-tray` leaves it out; there is none on Linux or in
+Docker. A failing click is logged and never takes serve down.
+*Why:* the user: "on Windows I want a small icon in the tray". Rejected: pystray or another package (a dependency for
+about 200 lines of ctypes); a separate tray program (one more process to start and stop).
+
 ## D072 A key agent, in Python, as serve's child: one unlock for the viewer, jobs and commands (2026-12-15)
 
 `tg-sync serve` starts `tg-sync agent` as its child; it holds the open secret store and answers on 127.0.0.1 (a port

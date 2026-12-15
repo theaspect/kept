@@ -212,6 +212,8 @@ stopped is ignored.
   serves the viewer, scheduled jobs and commands in other terminals; when it is locked, a command unlocks on its own.
 - **Scheduling:** `python -m tg_sync serve` is the viewer plus a scheduler: give a job an interval on the Jobs page and
   press Schedule, and it runs by itself while `serve` runs (a run missed while the PC was off runs at the next start).
+  On Windows, `serve` shows an icon in the notification area: click it to open the viewer; right-click it to lock the
+  secret store or stop `serve` (`--no-tray` leaves it out).
 - **Jobs:** the ▶ Jobs page starts any job the command line has (sync, capture links, offline steps, OCR,
   transcribe, verify, rebalance media, refresh the chat list) with a form, shows its live progress, and stops it like
   Ctrl+C. Every run, from the page or the command line, is listed with how it ended and its log.

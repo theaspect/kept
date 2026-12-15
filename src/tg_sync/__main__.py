@@ -35,8 +35,9 @@
                      file); --repair queues the ones that look wrong for a fresh, checked download
     mcp              the MCP server for AI assistants (Claude Code, Claude Desktop) on stdin/stdout; started by
                      the assistant, not by hand. Off until turned on in the settings page; only shared chats
-    serve [--port 8765] [--no-browser]
-                     the viewer plus the scheduler: jobs scheduled on the Jobs page run by themselves while it runs
+    serve [--port 8765] [--no-browser] [--no-tray]
+                     the viewer plus the scheduler: jobs scheduled on the Jobs page run by themselves while it runs;
+                     on Windows an icon in the notification area opens the viewer, locks the secrets, stops serve
     view [--port 8765] [--no-browser]
                      open the archive in your browser: search, chats, message versions (this PC only;
                      no fingerprint needed, no network)
@@ -470,7 +471,8 @@ def _dispatch(command: str, argv: list[str]) -> int:
             from . import viewer
             port = _option(argv[2:], "--port")
             viewer.serve(int(port) if port else 8765, open_browser="--no-browser" not in argv,
-                         with_scheduler=command == "serve")
+                         with_scheduler=command == "serve",
+                         with_tray=command == "serve" and "--no-tray" not in argv)
             return 0
     except keystore.KeyLost as e:
         print(f"Cannot unlock: {e}.\n"

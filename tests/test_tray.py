@@ -1,0 +1,45 @@
+"""The tray icon of serve (D073): its menu, its drawing, a failing click that never takes serve down, no tray off
+Windows. The icon itself is not shown in tests."""
+
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from tg_sync import tray  # noqa: E402
+
+
+class TrayTest(unittest.TestCase):
+    def test_the_menu_offers_lock_only_while_the_store_is_open(self):
+        self.assertEqual([(c, enabled) for c, _, enabled in tray.menu_items(True)],
+                         [(tray.OPEN, True), (tray.LOCK, True), (0, False), (tray.STOP, True)])
+        locked = dict((c, (label, enabled)) for c, label, enabled in tray.menu_items(False))
+        self.assertEqual(locked[tray.LOCK], ("Secret store: locked", False))
+
+    def test_the_icon_is_a_disc_with_clear_corners(self):
+        size = 32
+        picture = tray.pixels(size)
+        self.assertEqual(len(picture), size * size * 4)
+        alpha = lambda x, y: picture[(y * size + x) * 4 + 3]
+        self.assertEqual(alpha(0, 0), 0)                   # a corner: clear
+        self.assertEqual(alpha(size // 2, size // 2), 255)  # the middle: drawn
+
+    def test_a_failing_action_is_logged_not_raised(self):
+        def broken():
+            raise OSError("made-up failure")
+        icon = tray.Tray("http://localhost:8765/", on_open=broken, on_lock=lambda: None, on_stop=lambda: None,
+                         is_open=lambda: False)
+        with self.assertLogs("tg_sync.tray", "WARNING") as logged:
+            icon._do(tray.OPEN)
+        self.assertIn("open failed", logged.output[0])
+        icon._do(99)  # an unknown command: nothing
+
+    def test_no_tray_off_windows(self):
+        with mock.patch.object(tray.sys, "platform", "linux"):
+            self.assertIsNone(tray.start("http://localhost:8765/", None, None, None, None))
+
+
+if __name__ == "__main__":
+    unittest.main()
