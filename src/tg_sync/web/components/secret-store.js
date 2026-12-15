@@ -273,19 +273,6 @@ class TgSecretStore extends LitElement {
       </section>`;
   }
 
-  renderImport() {
-    return html`
-      <section class="box">
-        <h3>Move the login vault in</h3>
-        <p class="muted">Telegram's API keys, the database key and the proxy secret, sealed into this store (Windows
-          Hello opens the login vault once). From then on a sync opens Telegram with this store; the login vault stays
-          as it was until you remove it.</p>
-        <div class="row"><wa-button ?loading=${this.busy === 'import-login'}
-          @click=${() => this.act('import', 'import-login', {})}>Move them in</wa-button></div>
-        ${this.error('import')}
-      </section>`;
-  }
-
   renderSecrets() {
     const s = this.status;
     if (!s.secrets.length) return html`<p class="muted">No secrets yet.</p>`;
@@ -338,7 +325,6 @@ class TgSecretStore extends LitElement {
       ${this.renderWays()}
       ${s.open ? this.renderAddWay() : nothing}
       ${s.open ? this.renderPasskey() : nothing}
-      ${s.open && !s.holds_telegram ? this.renderImport() : nothing}
       <h3 class="secrets">Secrets</h3>
       ${this.renderSecrets()}
       ${s.open ? this.renderAdd() : nothing}`;

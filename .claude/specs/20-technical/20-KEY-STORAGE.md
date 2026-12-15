@@ -1,7 +1,11 @@
 # Key storage
 
-**Status: decided (D007, D008; Q5 to Q7).** The Hello binding works (self-test passed 2026-12-14); not yet wired to
-TDLib.
+**Status:** Telegram's secrets (the API keys, TDLib's database key, the proxy secret) live in **the secret store**
+(D063, below), opened by Windows Hello, a passkey or a passphrase. **The first design below (a Credential Manager
+record and keys derived from a Hello signature) is history:** its data was moved into the store and the code removed
+on 2026-12-15 ("the app isn't published yet, clean up all transitional code"). Still in force from it: the Hello key
+credential `telegram-sync.vault.v1` and its signing context, which the store's Hello unlock uses (D022: renaming them
+would lock that unlock out).
 
 ## What is protected, and what is not
 
@@ -10,10 +14,10 @@ are inputs to the key derivation, so renaming them would make a new key and lose
 
 | Data | Where | Protection |
 | --- | --- | --- |
-| Telegram auth key, TDLib's message and chat databases | `tdlib-data/` | Encrypted by TDLib with `database_encryption_key`; that key is wrapped by **Windows Hello** |
+| Telegram auth key, TDLib's message and chat databases | `backup\telegram\` | Encrypted by TDLib with `database_encryption_key`: a random key in the secret store |
 | TDLib's downloaded files | `files_directory` | None (TDLib does not encrypt them, *unverified*); same level as the archive |
-| The archive (SQLite, versions, media) | `output/` | **None by design** (Q6): not sensitive enough to justify it. Git-ignored; never uploaded |
-| `api_id`, `api_hash` | Credential Manager record `telegram-sync/vault/v1` | Sealed under the Hello-derived vault key (D011); entered in a window, never in a file |
+| The archive (SQLite, versions, media) | `backup\` | **None by design** (Q6): not sensitive enough to justify it. Never uploaded |
+| `api_id`, `api_hash` | the secret store (`telegram/main/api`) | Sealed (secretbox) under the store's master key; entered in a window or the terminal at the first login |
 
 **Why only the key:** a stolen auth key gives full access to the account, without a login code, until the session
 is ended in Telegram's settings. The archive is a copy of conversations the user does not consider that secret.

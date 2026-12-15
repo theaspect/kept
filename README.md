@@ -114,7 +114,7 @@ The form can be filled once per account; afterwards the same page shows the same
 | What it is | the application's name tag | proof that *you* are signed in |
 | Where it comes from | my.telegram.org, once | phone number, login code, two-step password |
 | What it lets someone do alone | nothing with your account: they still need your phone and code | **everything**: read and send messages as you, without any code |
-| Where tg-sync keeps it | Windows Credential Manager, sealed under your Windows Hello key | `tdlib-data/`, encrypted with a key only Windows Hello can rebuild |
+| Where Kept keeps it | the secret store (`backup\secrets\vault.json`), sealed | `backup\telegram\`, TDLib's database, encrypted with a key kept in the secret store |
 | To revoke it | delete the app on my.telegram.org | Telegram > Settings > Devices > end this program's session (listed under your app's title) |
 
 So the session is the real secret; the API keys are not a password.
@@ -124,8 +124,8 @@ So the session is the real secret; the API keys are not a password.
 **Never publish your API keys**: not in a repository, an issue, a screenshot, a log or a chat. They are not a login,
 but they are yours: Telegram's terms make you responsible for what is done with them, someone misusing a leaked pair
 (floods, spam) can get it banned, and every program you use it in then stops working. tg-sync never writes them to a
-file or a log; they live only in the vault ([Security model](#security-model)). If they leak, create a new app on
-my.telegram.org and run `python -m tg_sync keys` to replace them.
+file or a log; they live only in the secret store ([Security model](#security-model)). If they leak, create a new
+app on my.telegram.org and run `kept keys` to replace them.
 
 ## First run
 
@@ -233,7 +233,7 @@ stopped is ignored.
   own tags and joins or splits blocks; pictures only with their own switch. Every call is logged.
 - **Proxy:** the settings page's *Proxy* section sends Telegram through a SOCKS5, HTTP or MTProto proxy (set
   before login), and other sites through Windows' proxy setting (default), none, or a given HTTP proxy. A proxy
-  password or MTProto secret goes to the vault: `python -m tg_sync proxy-secret`. "This PC" checks that Telegram
+  password or MTProto secret goes to the secret store: `kept proxy-secret`. "This PC" checks that Telegram
   answers through it.
 - **Reading pictures with a vision model:** Settings → *Text in pictures* → *Engines, in order*: Qwen3.5-4B
   (better, about 5 s a picture on a 4 GB GPU), Qwen3.5-0.8B (about 1 s) or Windows OCR (instant, weaker). The first one
@@ -364,21 +364,25 @@ Copy [settings.example.toml](settings.example.toml) to `settings.toml` (git-igno
 
 | Path | What | Git |
 | --- | --- | --- |
-| `output/archive.sqlite` | The archive: messages, versions, captures, people, your corrections | ignored |
-| `output/media/` | Large media and videos, by SHA-256 | ignored |
-| `tdlib-data/` | TDLib's database, encrypted: your Telegram session | ignored |
-| `logs/tg-sync.log` | Detailed log (secrets masked); `logs/tdlib.log` is TDLib's own | ignored |
-| Windows Credential Manager, `telegram-sync/vault/v1` | Salt, check value, sealed API keys | not a file |
+All in the data folder (`%LOCALAPPDATA%\Kept` for the app, `dev-data\` in the repo; `[data] folder` in the
+program's settings.toml names another), never in the repository:
 
-Add `--test` and the first three become `output-test/` and `tdlib-data-test/`.
+| Path | What |
+| --- | --- |
+| `backup\archive.sqlite`, `backup\media.sqlite`, `backup\media\` | The archive: messages, versions, captures, people, your corrections; media by SHA-256 |
+| `backup\telegram\` | TDLib's database, encrypted: your Telegram session |
+| `backup\secrets\vault.json` | The secret store: API keys, TDLib's database key, proxy and other secrets, sealed |
+| `rebuildable\` | Search index, caches, logs (`logs\kept.log`, `logs\tdlib.log`): made again on their own |
+| `downloadable\models\` | The models |
+
+Add `--test` and the archive and session go to `test\backup\` instead.
 
 ## Security model
 
-- **The Telegram session is the secret.** TDLib encrypts its database with a key derived from a Windows Hello
-  signature: the key is never stored, and only your fingerprint (through the TPM) can rebuild it. The API keys are
-  sealed with a second key from the same signature, in Windows Credential Manager. No secret is in a file or a log.
-- **Losing the Hello key** (new PC, Windows reinstall, cleared TPM) means logging in again with `login --reset`;
-  the archive is untouched.
+- **The Telegram session is the secret.** TDLib encrypts its database with a random key sealed in the secret
+  store, with the API keys. The store opens with Windows Hello, a passkey or a passphrase (and its recovery key);
+  its master key is never written down. No secret is in a file in plain text or in a log.
+- **Losing every way into the store** means logging in again with `login --reset`; the archive is untouched.
 - **The archive is not encrypted** by design: keep `output/` where only you can read it (Windows' folder encryption
   or BitLocker work, see the TODO list).
 - **Nothing leaves the machine** except requests to Telegram. The viewer listens on 127.0.0.1 only and loads nothing

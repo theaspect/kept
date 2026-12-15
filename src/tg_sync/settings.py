@@ -4,7 +4,7 @@ the archive: the newest row per name wins, a NULL value puts the lower layers ba
 setting; [data] folder (where the data is) counts only in the program's. The files are only ever read by Kept.
 settings_page.py describes each setting for the page.
 
-No secrets ever go here: those live in the vault (keystore.py).
+No secrets ever go here: those live in the secret store (vault.py).
 """
 
 import json

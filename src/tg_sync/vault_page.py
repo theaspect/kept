@@ -18,7 +18,6 @@ def status_json() -> dict[str, Any]:
         return {"error": str(e)}
     status["hello"] = sys.platform == "win32"
     status["kinds"] = vault.KINDS
-    status["holds_telegram"] = bool(status["exists"]) and vault.holds_telegram()
     from . import settings
     status["viewer"] = settings.load().viewer.url()  # the address passkeys work at (Q83, D070)
     return status
@@ -50,9 +49,6 @@ def handle(action: str, request: dict[str, Any]) -> dict[str, Any]:
     elif action == "add-passkey":
         store.add_unlocker("webauthn", label=str(request.get("label") or "passkey"),
                            passkey={k: request.get(k) for k in ("credential_id", "rp_id", "salt", "prf")})
-    elif action == "import-login":
-        names = vault.import_login_vault(store)
-        return {"ok": True, "moved": names}
     elif action == "add-unlock":
         store.add_unlocker(str(request.get("unlock") or "passphrase"), request.get("passphrase") or None,
                            str(request.get("label") or ""))

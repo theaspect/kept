@@ -1,4 +1,4 @@
-"""A small window to enter the Telegram API keys (tkinter, standard library). Returns them; storing is keystore's job."""
+"""A small window to enter the Telegram API keys (tkinter, standard library). Returns them; the secret store keeps them."""
 
 import ctypes
 import re

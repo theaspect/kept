@@ -87,8 +87,6 @@ def dispatch(store: vault.Vault, request: dict[str, Any]) -> Any:
     if op == "remove_unlocker":
         store.remove_unlocker(request["id"])
         return True
-    if op == "import_login":
-        return vault.import_login_vault(store)
     raise vault.VaultError(f"unknown operation {op!r}")
 
 
@@ -229,9 +227,6 @@ class AgentClient:
 
     def remove_unlocker(self, unlocker: str) -> None:
         self._ask("remove_unlocker", id=unlocker)
-
-    def import_login(self) -> list[str]:
-        return self._ask("import_login")
 
     def temp_file(self, name: str, suffix: str = ".txt"):
         return vault.temp_file(self, name, suffix)

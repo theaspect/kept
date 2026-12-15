@@ -4,9 +4,10 @@ import base64
 import getpass
 import logging
 import shutil
+import sys
 from typing import Any
 
-from . import config, keystore, proxy, settings, tdjson
+from . import config, proxy, settings, tdjson, vault
 from . import log as logfile
 from .tdjson import TdClient, TdError
 
@@ -17,7 +18,7 @@ class LoginRequired(Exception):
     pass
 
 
-def _tdlib_parameters(secrets: keystore.Secrets) -> dict[str, Any]:
+def _tdlib_parameters(secrets: vault.TelegramSecrets) -> dict[str, Any]:
     return {
         "@type": "setTdlibParameters",
         "use_test_dc": config.USE_TEST_DC,
@@ -51,7 +52,7 @@ def _ask_until_accepted(td: TdClient, prompt, build_request) -> None:
             print(f"  rejected: {e.message}")
 
 
-def _handle_state(td: TdClient, state: dict[str, Any], secrets: keystore.Secrets, interactive: bool) -> bool:
+def _handle_state(td: TdClient, state: dict[str, Any], secrets: vault.TelegramSecrets, interactive: bool) -> bool:
     """Act on one authorization state. Returns True once ready."""
     kind = state["@type"]
     if kind == "authorizationStateWaitTdlibParameters":
@@ -96,25 +97,26 @@ def _handle_state(td: TdClient, state: dict[str, Any], secrets: keystore.Secrets
     return False
 
 
-def unlock_or_setup(interactive: bool) -> keystore.Secrets:
-    """Open the vault (one fingerprint), or, on first use, show the API keys window and create it. When the secret
-    store holds Telegram's secrets (moved in from the Secrets page, D063), it is the one opened."""
-    from . import vault
-    if vault.holds_telegram():
-        log.info("secret store: Windows Hello or the passphrase opens Telegram's secrets")
-        return vault.telegram_secrets(vault.store("telegram session"),  # serve's agent when open: no prompt
-                                      ask_passphrase=lambda: getpass.getpass("Secret store passphrase: "))
-    if keystore.exists():
-        log.info("Windows Hello: confirm with your fingerprint")
-        return keystore.unlock()
-    log.info("no vault yet: asking for API keys")
-    if not interactive:
-        raise LoginRequired("no API keys yet: run `python -m tg_sync login`")
-    keys = ask_api_keys()
-    if keys is None:
-        raise LoginRequired("cancelled: no API keys entered")
-    print("Windows Hello will ask for your fingerprint (twice the very first time: create the key, then use it).")
-    return keystore.create(*keys)
+def ask_passphrase():
+    """A passphrase prompt when there is a terminal to type it in, else None (a job, the tray)."""
+    if sys.stdin is None or not sys.stdin.isatty():
+        return None
+    return lambda: getpass.getpass("Secret store passphrase: ")
+
+
+def unlock_or_setup(interactive: bool) -> vault.TelegramSecrets:
+    """Telegram's secrets from the secret store (serve's agent when it is open: no prompt; else unlocked here). On
+    the first login (`interactive`), the API keys are asked for and sealed into it, with a new database key."""
+    store = vault.store("telegram session")
+    vault.open_store(store, ask_passphrase())
+    if not vault.has_telegram_keys(store):
+        if not interactive:
+            raise LoginRequired("no Telegram API keys yet: run `kept login`")
+        keys = ask_api_keys()
+        if keys is None:
+            raise LoginRequired("cancelled: no API keys entered")
+        vault.put_telegram_keys(store, *keys)
+    return vault.telegram_secrets(store)
 
 
 def ask_api_keys(current_id: int | None = None) -> tuple[int, str] | None:
@@ -141,7 +143,7 @@ def ask_api_keys(current_id: int | None = None) -> tuple[int, str] | None:
     return int(raw_id), api_hash
 
 
-def open_session(interactive: bool = False, secrets: keystore.Secrets | None = None) -> TdClient:
+def open_session(interactive: bool = False, secrets: vault.TelegramSecrets | None = None) -> TdClient:
     """Return a ready client. Asks for the fingerprint; asks for phone and code only when `interactive`."""
     secrets = secrets or unlock_or_setup(interactive)
     log.debug("opening session: %s, database %s", config.environment_name(), config.TDLIB_DIR)
@@ -181,8 +183,11 @@ def close(td: TdClient) -> None:
 
 
 def reset() -> None:
-    """Forget the TDLib session and the vault: delete tdlib-data/ (auth key, cache) and the Credential Manager
-    record (API keys, salt). The archive is not touched."""
+    """Forget the login: delete TDLib's database (the account's auth key) and its key in the secret store. The API
+    keys stay in the store; the archive is not touched."""
     if config.TDLIB_DIR.exists():
         shutil.rmtree(config.TDLIB_DIR)
-    keystore.delete()
+    if vault.Vault.exists():
+        store = vault.store("login --reset")
+        vault.open_store(store, ask_passphrase())
+        store.remove(vault.TELEGRAM_DB_KEY)

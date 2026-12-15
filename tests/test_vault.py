@@ -102,18 +102,23 @@ class VaultTest(unittest.TestCase):
         with self.assertRaises(vault.VaultError):
             self.v.remove_unlocker(second)                         # never the last one
 
-    def test_the_login_vault_moves_in_and_the_session_reads_it(self):
-        from tg_sync import keystore
-        old = keystore.Secrets(b"" * 32, 1111, "made-up-hash", b"", "made-up-proxy")
-        self.assertFalse(vault.holds_telegram())
-        with mock.patch.object(keystore, "exists", return_value=True),                 mock.patch.object(keystore, "unlock", return_value=old):
-            moved = vault.import_login_vault(self.v)
-        self.assertEqual(moved, [vault.TELEGRAM_API, vault.TELEGRAM_DB_KEY, vault.TELEGRAM_PROXY])
-        self.assertTrue(vault.holds_telegram())
-        self.v.lock()
-        found = vault.telegram_secrets(self.v, ask_passphrase=lambda: PASS)   # unlocked here, by the passphrase
-        self.assertEqual((found.database_key, found.api_id, found.api_hash, found.proxy_secret),
-                         (b"" * 32, 1111, "made-up-hash", "made-up-proxy"))
+    def test_the_first_login_seals_telegrams_keys_and_the_session_reads_them(self):
+        from tg_sync import session
+        self.assertFalse(vault.has_telegram_keys(self.v))
+        with mock.patch.object(vault, "store", return_value=self.v), \
+                mock.patch.object(session, "ask_api_keys", return_value=(1111, "made-up-hash")) as asked:
+            with self.assertRaises(session.LoginRequired):
+                session.unlock_or_setup(interactive=False)                  # a job never asks
+            first = session.unlock_or_setup(interactive=True)              # the first login asks once
+            self.v.put(vault.TELEGRAM_PROXY, "made-up-proxy", "proxy", "telegram")
+            self.v.lock()
+            with mock.patch.object(session, "ask_passphrase", return_value=lambda: PASS):
+                again = session.unlock_or_setup(interactive=True)          # unlocked here; not asked again
+        self.assertEqual(asked.call_count, 1)
+        self.assertEqual((again.api_id, again.api_hash, again.proxy_secret), (1111, "made-up-hash", "made-up-proxy"))
+        self.assertEqual(again.database_key, first.database_key)            # made once, kept
+        self.assertEqual(len(first.database_key), 32)
+        self.assertNotIn("made-up-hash", repr(again))                       # never printed by accident
 
     def test_a_passkey_opens_the_store_with_its_prf_secret(self):
         import base64

@@ -52,13 +52,13 @@
 import os
 import sys
 
-from . import config, keystore, session
+from . import config, session, vault
 
 
 def _login(argv: list[str]) -> int:
     if "--reset" in argv:
-        print(f"This deletes {config.TDLIB_DIR} and the stored API keys "
-              f"(the archive in {config.OUTPUT_DIR} stays).")
+        print(f"This deletes the login ({config.TDLIB_DIR}) and its key in the secret store; the API keys and "
+              f"the archive stay.")
         if input("Type 'reset' to continue: ").strip() != "reset":
             print("cancelled")
             return 1
@@ -71,39 +71,32 @@ def _login(argv: list[str]) -> int:
 
 
 def _keys() -> int:
-    from . import vault
-    if vault.holds_telegram():
-        print("Telegram's keys are in the secret store: replace them on the 🔐 Secrets page (telegram/main/api).")
-        return 1
-    if not keystore.exists():
-        return _login([])
-    current = keystore.unlock()
-    keys = session.ask_api_keys(current_id=current.api_id)
+    """Telegram's API keys, entered again into the secret store."""
+    store = vault.store("keys")
+    vault.open_store(store, session.ask_passphrase())
+    current = vault.telegram_secrets(store).api_id if vault.has_telegram_keys(store) else None
+    keys = session.ask_api_keys(current_id=current)
     if keys is None:
         print("cancelled")
         return 1
-    keystore.replace_api_keys(current, *keys)
-    print("API keys replaced.")
+    vault.put_telegram_keys(store, *keys)
+    print("API keys stored in the secret store.")
     return 0
 
 
 def _proxy_secret() -> int:
+    """The Telegram proxy's password or MTProto secret, into the secret store (proxy/telegram)."""
     import getpass
     from . import proxy, settings
-    from . import vault
-    if vault.holds_telegram():
-        print("Telegram's secrets are in the secret store: set the proxy secret on the 🔐 Secrets page "
-              "(proxy/telegram).")
-        return 1
-    if not keystore.exists():
-        print("No vault yet: run `python -m tg_sync login` first.")
-        return 1
-    current = keystore.unlock()
-    rules = settings.load().proxy
-    print(f"Proxy for Telegram: {proxy.describe(rules)}")
+    store = vault.store("proxy-secret")
+    vault.open_store(store, session.ask_passphrase())
+    print(f"Proxy for Telegram: {proxy.describe(settings.load().proxy)}")
     value = getpass.getpass("Proxy password or MTProto secret (hidden; empty removes the stored one): ").strip()
-    keystore.replace_proxy_secret(current, value)
-    print("Stored in the vault." if value else "Removed from the vault.")
+    if value:
+        store.put(vault.TELEGRAM_PROXY, value, "proxy", "telegram")
+    else:
+        store.remove(vault.TELEGRAM_PROXY)
+    print("Stored in the secret store." if value else "Removed from the secret store.")
     return 0
 
 
@@ -478,9 +471,8 @@ def _dispatch(command: str, argv: list[str]) -> int:
                          with_scheduler=command == "serve",
                          with_tray=command == "serve" and "--no-tray" not in argv)
             return 0
-    except keystore.KeyLost as e:
-        print(f"Cannot unlock: {e}.\n"
-              f"Run `python -m tg_sync login --reset` to log in again; the archive is not touched.")
+    except vault.VaultError as e:
+        print(f"Secret store: {e}.")
         return 3
     except session.LoginRequired as e:
         print(e)

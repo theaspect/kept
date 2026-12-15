@@ -24,6 +24,7 @@ import tempfile
 import threading
 import time
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -350,46 +351,57 @@ def temp_file(store, name: str, suffix: str = ".txt"):
 TELEGRAM_API, TELEGRAM_DB_KEY, TELEGRAM_PROXY = "telegram/main/api", "telegram/main/database_key", "proxy/telegram"
 
 
-def import_login_vault(store: Vault) -> list[str]:
-    """Seal the login vault's secrets (Telegram's API keys, TDLib's database key, the proxy secret) into the store
-    (it must be open); one Windows Hello prompt opens the login vault. The login vault itself is left as it was.
-    Returns the names written."""
-    from . import keystore
-    if not keystore.exists():
-        raise VaultError("there is no login vault on this PC")
-    old = keystore.unlock()
-    store.put(TELEGRAM_API, json.dumps({"api_id": old.api_id, "api_hash": old.api_hash}), "telegram-api", "main")
-    store.put(TELEGRAM_DB_KEY, old.database_key, "telegram-api", "main")
-    written = [TELEGRAM_API, TELEGRAM_DB_KEY]
-    if old.proxy_secret:
-        store.put(TELEGRAM_PROXY, old.proxy_secret, "proxy", "telegram")
-        written.append(TELEGRAM_PROXY)
-    return written
+@dataclass(frozen=True)
+class TelegramSecrets:
+    """What a TDLib session needs from the store: the database key, the API keys, the proxy's secret if any."""
+    database_key: bytes
+    api_id: int
+    api_hash: str
+    proxy_secret: str = ""
+
+    def __repr__(self) -> str:  # never printed by accident
+        return f"TelegramSecrets(api_id={self.api_id}, api_hash=***, database_key=***, proxy_secret=***)"
 
 
-def holds_telegram() -> bool:
-    """Whether the store holds Telegram's secrets (a session then opens from it, not from the login vault)."""
-    try:
-        return path().exists() and TELEGRAM_DB_KEY in _load()["secrets"]
-    except (VaultError, ValueError, KeyError):
-        return False
+def _names(store) -> set[str]:
+    return {s["name"] for s in store.status()["secrets"]}
 
 
-def telegram_secrets(store: Vault, ask_passphrase=None):
-    """The session's secrets from the store, unlocking it here: Windows Hello if it has that unlock, else the
-    passphrase `ask_passphrase()` gives (the terminal)."""
-    from . import keystore
-    if not store.is_open():
-        kinds = {u["kind"] for u in _load()["unlockers"]}
-        if "hello" in kinds:
-            store.unlock(kind="hello")
-        elif ask_passphrase is not None:
-            store.unlock(ask_passphrase())
-        else:
-            raise Locked("the secret store is locked: unlock it first")
+def open_store(store, ask_passphrase=None) -> None:
+    """Unlock the store here when it is locked: Windows Hello if it has that unlock, else the passphrase that
+    `ask_passphrase()` gives (a terminal); raises VaultError when neither can."""
+    if store.is_open():
+        return
+    if not Vault.exists():
+        raise VaultError("there is no secret store yet: create it on the Secrets page (start Kept, then Secrets)")
+    kinds = {u["kind"] for u in store.status()["unlockers"]}
+    if "hello" in kinds:
+        store.unlock(kind="hello")
+    elif ask_passphrase is not None and "passphrase" in kinds:
+        store.unlock(ask_passphrase())
+    else:
+        raise Locked("the secret store is locked: unlock it on the Secrets page first")
+
+
+def has_telegram_keys(store) -> bool:
+    return TELEGRAM_API in _names(store)
+
+
+def put_telegram_keys(store, api_id: int, api_hash: str) -> None:
+    """Telegram's API keys into the (open) store; TDLib's database key is made here the first time."""
+    store.put(TELEGRAM_API, json.dumps({"api_id": api_id, "api_hash": api_hash}), "telegram-api", "main")
+    if TELEGRAM_DB_KEY not in _names(store):
+        store.put(TELEGRAM_DB_KEY, secrets.token_bytes(32), "telegram-api", "main")
+
+
+def telegram_secrets(store) -> TelegramSecrets:
+    """The session's secrets from the (open) store."""
+    names = _names(store)
+    if TELEGRAM_API not in names or TELEGRAM_DB_KEY not in names:
+        raise VaultError("Telegram's API keys are not in the secret store yet: run `kept login`")
     api = json.loads(store.get(TELEGRAM_API))
-    proxy = store.get(TELEGRAM_PROXY).decode("utf-8") if TELEGRAM_PROXY in _load()["secrets"] else ""
-    return keystore.Secrets(store.get(TELEGRAM_DB_KEY), int(api["api_id"]), api["api_hash"], b"", proxy)
+    proxy = store.get(TELEGRAM_PROXY).decode("utf-8") if TELEGRAM_PROXY in names else ""
+    return TelegramSecrets(store.get(TELEGRAM_DB_KEY), int(api["api_id"]), api["api_hash"], proxy)
 
 
 VAULT = Vault()  # this process's own store; `serve` puts the agent's here (D072)

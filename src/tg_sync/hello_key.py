@@ -1,5 +1,6 @@
-"""Windows Hello binding: signatures from a TPM-held key that only the user's fingerprint unlocks (keystore.py
-derives TDLib's database key and the vault key from them).
+"""Windows Hello binding: signatures from a TPM-held key that only the user's fingerprint unlocks (the secret
+store's Hello unlock derives the key that opens it from one, vault.py). The key's name and the challenge's prefix
+keep the project's first name: they decide the signature, so changing them would lock the store's Hello unlock out.
 
 See .claude/specs/20-technical/20-KEY-STORAGE.md. The DLL is native/hello_key/hello_key.cpp, built by
 scripts/build-hello-key.cmd into build/bin/hello_key.dll.
@@ -97,7 +98,7 @@ def delete(name: str = KEY_NAME) -> None:
 
 
 def sign_salted(salt: bytes, name: str = KEY_NAME, create: bool = False) -> bytes:
-    """Sign the vault challenge for `salt` (one prompt; two when the key is created). The keystore derives its keys
+    """Sign the store's challenge for `salt` (one prompt; two when the key is created). The store derives a key
     from this signature, so it must be deterministic: `selftest` checks that."""
     return sign(b"telegram-sync/vault/v1/" + salt, name=name, create=create)
 
