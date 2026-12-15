@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from tg_sync import archive, config, ocr, vision  # noqa: E402
+from tg_sync import archive, config, ocr, settings, vision  # noqa: E402
 
 MODELS = [
     ("Qwen3.5-0.8B", "Qwen3.5-0.8B-Q8_0.gguf", "Qwen3.5-0.8B-mmproj-F16.gguf"),
@@ -84,6 +84,7 @@ def read_with(model: tuple[str, str, str], pictures: list[Path | None]) -> list[
     try:
         base = f"http://127.0.0.1:{port}"
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # localhost: never through a proxy
+        prompts = vision.prompts_of(settings.load().ocr)  # the questions as the settings page words them
         for _ in range(240):  # the model loads
             try:
                 opener.open(urllib.request.Request(base + "/health", headers={"Authorization": f"Bearer {key}"}),
@@ -99,7 +100,7 @@ def read_with(model: tuple[str, str, str], pictures: list[Path | None]) -> list[
                 continue
             started = time.monotonic()
             try:
-                text, description, cut = vision.read_picture(opener, base, key, picture.read_bytes())
+                text, description, cut = vision.read_picture(opener, base, key, picture.read_bytes(), prompts)
                 text = (text or "(no text)") + (f"\n\nDescription: {description}" if description else "") + \
                     ("\n\n[loop cut]" if cut else "")
             except (OSError, KeyError, ValueError) as e:

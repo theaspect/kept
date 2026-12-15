@@ -96,6 +96,15 @@ SETTINGS: dict[str, dict[str, Any]] = {
     "ocr.languages": dict(
         label="Languages", kind="list", placeholder="ru, en-US",
         help="Each reads the picture; the reading with the most letters in plausible words wins.", applies="sync"),
+    "ocr.vision_text_prompt": dict(
+        label="Vision models: the question for the text", kind="prompt", rows=4,
+        help="What Qwen3.5 is asked about each picture's text; its answer is forced into {\"text\": ...}. A change "
+             "reads the pictures again with the new wording; save, then Test an engine above to see it.",
+        applies="sync"),
+    "ocr.vision_description_prompt": dict(
+        label="Vision models: the question for the description", kind="prompt", rows=2,
+        help="Asked separately, so a loop in one answer never costs the other; forced into {\"description\": ...}.",
+        applies="sync"),
     "ocr.video_frames": dict(
         label="Video frames read", kind="int", min=0, max=60, unit="frames",
         help="A caption often sits on a video: its first frame is read, then one every so often (below), up to this "
@@ -303,6 +312,10 @@ def _check(name: str, value: Any) -> Any:
     if kind == "text":
         if not isinstance(value, str):
             raise Invalid("text")
+        return value.strip()
+    if kind == "prompt":
+        if not isinstance(value, str) or not value.strip():
+            raise Invalid("a question (Reset brings back the built-in one)")
         return value.strip()
     if kind in ("list", "order"):
         if not isinstance(value, list) or not all(isinstance(v, str) and v.strip() for v in value):
@@ -528,6 +541,8 @@ def _control(name: str, spec: dict[str, Any], st: dict[str, Any], devices: list[
                 f'<span class="unit">{esc(spec.get("unit", ""))}</span></span>')
     if kind == "text":
         return f'<input type="text" class="wide" {attr} value="{esc(value)}" spellcheck="false">'
+    if kind == "prompt":
+        return f'<textarea class="wide prompt" {attr} rows="{spec.get("rows", 3)}" spellcheck="false">{esc(value)}</textarea>'
     if kind == "list":
         return (f'<input type="text" class="wide" {attr} data-type="list" value="{esc(", ".join(value))}" '
                 f'placeholder="{esc(spec.get("placeholder", ""))}" spellcheck="false">')
@@ -598,6 +613,8 @@ def _default_text(spec: dict[str, Any], default: Any) -> str:
         return ", ".join(default) or "none"
     if kind in ("mirrors", "translations"):
         return f"{len(default)} built in"
+    if kind == "prompt":
+        return "the built-in question"
     return str(default) or "empty"
 
 
@@ -699,7 +716,9 @@ body:has(.settings-page) main { max-width:1140px; padding-right:16px; }
   border-radius:9px; padding:7px 10px; outline:none; transition:border-color .12s, box-shadow .12s; }
 .control input:focus, .control select:focus, .list-editor input:focus {
   border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
-.control input.wide { width:100%; } .mono { font-family:Consolas, ui-monospace, monospace !important; font-size:12.5px !important; }
+.control input.wide { width:100%; }
+.control textarea.prompt { width:100%; box-sizing:border-box; resize:vertical; font:13px/1.45 inherit; padding:6px 8px;
+  border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--text); } .mono { font-family:Consolas, ui-monospace, monospace !important; font-size:12.5px !important; }
 .number { display:inline-flex; align-items:center; gap:8px; } .number input { width:110px; text-align:right; }
 .unit { color:var(--muted); font-size:13px; min-width:56px; }
 .switch { position:relative; display:inline-block; width:44px; height:26px; flex:none; }

@@ -13,14 +13,13 @@ that mark.
 import json
 import re
 
+from . import settings as _settings
+
 # Two questions about each picture, each with its own forced shape and answer limit. The picture comes first in both,
 # so llama-server reuses the first question's work on it for the second.
-ASKS = {
-    "text": ("Put every piece of text visible in this image into \"text\", exactly as written, in its own language and "
-             "script, one line per line, without translating (an empty string if there is no text).", 600),
-    "description": ("Say in one short sentence in English (at most 25 words) what this image shows. Put it into "
-                    "\"description\".", 80),
-}
+# The questions' wording is a setting (ocr.vision_text_prompt, ocr.vision_description_prompt): these are the
+# built-in ones; the answer limits stay here.
+ASKS = {"text": (_settings.VISION_TEXT_PROMPT, 600), "description": (_settings.VISION_DESCRIPTION_PROMPT, 80)}
 SAMPLING = {"temperature": 0, "repeat_penalty": 1.1, "repeat_last_n": 128,
             "dry_multiplier": 0.8, "dry_base": 1.75, "dry_allowed_length": 2}
 PHRASE = (4, 100)     # a phrase this many characters long (from, to) said REPEATS times in a row: a description loop
@@ -110,10 +109,13 @@ def looping(answer: str, part: str = "text") -> bool:
     return _cut_loops(found.splitlines())[1] if part == "text" else _cut_phrase_loop(found)[1]
 
 
-def ask(opener, base: str, key: str, picture_bmp: bytes, part: str = "text", timeout: float = 600) -> str:
-    """The model's raw answer to one question (`ASKS`: "text" or "description") about one picture, streamed; the
-    request is dropped (llama-server then stops) as soon as it loops, so the answer may be cut short."""
-    prompt, limit = ASKS[part]
+def ask(opener, base: str, key: str, picture_bmp: bytes, part: str = "text", timeout: float = 600,
+        prompt: str | None = None) -> str:
+    """The model's raw answer to one question (`ASKS`: "text" or "description"; `prompt`: its wording, else the
+    built-in one) about one picture, streamed; the request is dropped (llama-server then stops) as soon as it loops,
+    so the answer may be cut short."""
+    built_in, limit = ASKS[part]
+    prompt = prompt or built_in
     schema = {"type": "object", "properties": {part: {"type": "string"}}, "required": [part],
               "additionalProperties": False}
     picture = base64.b64encode(picture_bmp).decode()
@@ -160,10 +162,19 @@ def clean_description(answer: str) -> tuple[str, bool]:
     return sentence, cut
 
 
-def read_picture(opener, base: str, key: str, picture_bmp: bytes) -> tuple[str, str, bool]:
-    """(text, description, cut) of one picture: the two questions, each cleaned; `cut` if either was."""
-    description, description_cut = clean_description(ask(opener, base, key, picture_bmp, "description"))
-    text, _, text_cut = clean_reading(ask(opener, base, key, picture_bmp, "text"))
+def prompts_of(ocr_settings) -> dict[str, str]:
+    """The two questions as the settings word them."""
+    return {"text": ocr_settings.vision_text_prompt, "description": ocr_settings.vision_description_prompt}
+
+
+def read_picture(opener, base: str, key: str, picture_bmp: bytes,
+                 prompts: dict[str, str] | None = None) -> tuple[str, str, bool]:
+    """(text, description, cut) of one picture: the two questions (`prompts`, else the built-in ones), each cleaned;
+    `cut` if either was."""
+    prompts = prompts or {}
+    description, description_cut = clean_description(
+        ask(opener, base, key, picture_bmp, "description", prompt=prompts.get("description")))
+    text, _, text_cut = clean_reading(ask(opener, base, key, picture_bmp, "text", prompt=prompts.get("text")))
     return text, description, text_cut or description_cut
 
 
@@ -204,6 +215,7 @@ def clean_reading(answer: str) -> tuple[str, str, bool]:
 
 import base64  # noqa: E402
 import ctypes  # noqa: E402
+import hashlib  # noqa: E402
 import logging  # noqa: E402
 import secrets  # noqa: E402
 import socket  # noqa: E402
@@ -251,11 +263,11 @@ def to_bmp(data: bytes, max_side: int = MAX_SIDE) -> bytes:
 class VisionEngine:
     """Text and a description of each picture from a vision model in llama-server (one process for the whole run,
     127.0.0.1, a random port and key, thinking off, each answer forced into its shape). Started on first use."""
-    version = "2"  # 2: the text and the description asked for separately
+    version = "2"  # 2: the text and the description asked for separately; the prompts' fingerprint is added
     languages = ()
     uses_gpu = True
 
-    def __init__(self, key: str):
+    def __init__(self, key: str, prompts: dict[str, str] | None = None):
         if key not in MODELS:
             raise Unavailable(f"unknown vision model {key!r}")
         self.name = key
@@ -269,6 +281,9 @@ class VisionEngine:
         self._base = self._key = ""
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # localhost: never a proxy
         self.runs_on = "the GPU (llama.cpp places what fits)"
+        self.prompts = prompts or {part: wording for part, (wording, _) in ASKS.items()}
+        wording = "\n".join(self.prompts[part] for part in sorted(self.prompts))
+        self.version = f"2:{hashlib.sha256(wording.encode()).hexdigest()[:8]}"  # new wording: pictures read again
 
     def _start(self) -> None:
         with socket.socket() as probe:
@@ -298,7 +313,7 @@ class VisionEngine:
         """(text, language, description, loop cut) of one picture."""
         if self._server is None or self._server.poll() is not None:
             self._start()
-        text, description, cut = read_picture(self._opener, self._base, self._key, to_bmp(data))
+        text, description, cut = read_picture(self._opener, self._base, self._key, to_bmp(data), self.prompts)
         language = "ru" if CYRILLIC.search(text) else ("en" if text else "")
         return text, language, description, cut
 

@@ -2,6 +2,7 @@
 
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -136,6 +137,25 @@ class AskTest(unittest.TestCase):
         stream = _Stream(['{"text": "", "description": ""}'])
         vision.ask(stream, "http://127.0.0.1:1", "k", b"BM")
         self.assertTrue(json.loads(stream.request.data)["stream"])
+
+
+class PromptTest(unittest.TestCase):
+    def test_a_new_wording_is_a_new_version_so_pictures_are_read_again(self):
+        def version(prompts):
+            with mock.patch.object(vision.Path, "exists", return_value=True):
+                return vision.VisionEngine("vision-0.8b", prompts).version
+        built_in = version(None)
+        self.assertEqual(built_in, version({"text": vision.ASKS["text"][0],
+                                            "description": vision.ASKS["description"][0]}))
+        self.assertNotEqual(built_in, version({"text": "Read it.", "description": vision.ASKS["description"][0]}))
+        self.assertTrue(built_in.startswith("2:"))
+
+    def test_the_question_asked_is_the_one_given(self):
+        import json
+        stream = _Stream(['{"text": ""}'])
+        vision.ask(stream, "http://127.0.0.1:1", "k", b"BM", "text", prompt="Read the made-up sign.")
+        content = json.loads(stream.request.data)["messages"][0]["content"]
+        self.assertEqual(content[1]["text"], "Read the made-up sign.")
 
 
 def _bmp_24(rows: list[list[tuple[int, int, int]]]) -> bytes:

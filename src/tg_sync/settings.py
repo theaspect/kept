@@ -138,6 +138,14 @@ class TranscriptSettings:
     max_minutes: int = 30         # longer videos are not heard (they would take long on the CPU)
 
 
+VISION_TEXT_PROMPT = (
+    "Put every piece of text visible in this image into \"text\", exactly as written, in its own language and script, "
+    "without translating (an empty string if there is no text). Put each paragraph, message or caption on one line: "
+    "join lines that only wrap to fit, and start a new line only where the text itself does.")
+VISION_DESCRIPTION_PROMPT = (
+    "Say in one short sentence in English (at most 25 words) what this image shows. Put it into \"description\".")
+
+
 @dataclass(frozen=True)
 class OcrSettings:
     """Text in pictures (ocr.py)."""
@@ -145,6 +153,8 @@ class OcrSettings:
     languages: tuple[str, ...] = ("ru", "en-US")  # each reads the picture; the most letters in plausible words wins
     video_every_seconds: float = 0.0  # videos: the first frame, then one every N seconds (0: the first only)
     video_frames: int = 1             # videos: at most this many frames read (0: videos not read)
+    vision_text_prompt: str = VISION_TEXT_PROMPT                # what a vision model is asked, for the text
+    vision_description_prompt: str = VISION_DESCRIPTION_PROMPT  # and for the description (vision.py)
 
 
 @dataclass(frozen=True)
@@ -271,7 +281,11 @@ def parse(data: dict[str, Any]) -> Settings:
                         languages=tuple(str(l) for l in data.get("ocr", {}).get("languages", OcrSettings.languages)),
                         video_every_seconds=max(0.0, float(data.get("ocr", {}).get(
                             "video_every_seconds", OcrSettings.video_every_seconds))),
-                        video_frames=max(0, int(data.get("ocr", {}).get("video_frames", OcrSettings.video_frames)))),
+                        video_frames=max(0, int(data.get("ocr", {}).get("video_frames", OcrSettings.video_frames))),
+                        vision_text_prompt=str(data.get("ocr", {}).get("vision_text_prompt", "")).strip()
+                        or VISION_TEXT_PROMPT,
+                        vision_description_prompt=str(data.get("ocr", {}).get("vision_description_prompt", "")).strip()
+                        or VISION_DESCRIPTION_PROMPT),
         duplicates=DuplicateSettings(**{
             name: type(getattr(DuplicateSettings(), name))(data.get("duplicates", {}).get(
                 name, getattr(DuplicateSettings(), name)))

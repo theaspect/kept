@@ -96,6 +96,23 @@ class SettingsPageTest(unittest.TestCase):
         self.assertIn("Made-up GPU · dedicated", body)
         self.assertIn('<details class="card advanced" id="throttle">', body)            # folded by default
 
+    def test_the_vision_questions_are_shown_and_edited_here(self):
+        from tg_sync import ocr, vision
+        body = settings_page.page_html(self.db)
+        self.assertIn('<textarea class="wide prompt" data-name="ocr.vision_text_prompt"', body)
+        self.assertIn("join lines that only wrap", body)                                # the wording, in full
+        with self.assertRaises(settings_page.Invalid):
+            settings_page.change(self.db, "ocr.vision_text_prompt", "   ")              # never an empty question
+        settings_page.change(self.db, "ocr.vision_text_prompt", "Read every made-up word into \"text\".")
+        self.db.commit()
+        current = settings.load()
+        self.assertEqual(vision.prompts_of(current.ocr)["text"], "Read every made-up word into \"text\".")
+        self.assertEqual(vision.prompts_of(current.ocr)["description"], settings.VISION_DESCRIPTION_PROMPT)
+        with mock.patch.object(vision.VisionEngine, "__init__", lambda self, key, prompts=None: setattr(
+                self, "prompts", prompts)):
+            engine = ocr.make_engine("vision-4b", current)
+        self.assertEqual(engine.prompts["text"], "Read every made-up word into \"text\".")  # what the engine asks
+
     def test_this_pc_gives_the_commands_that_fix_a_problem(self):
         from tg_sync import ocr
         missing = ocr.Unavailable("Windows has no OCR language installed", ocr.ADMIN_POWERSHELL,

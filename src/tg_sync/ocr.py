@@ -145,7 +145,7 @@ def make_engine(name: str, settings) -> Engine:
     if name.startswith("vision-"):
         from . import vision
         try:
-            return vision.VisionEngine(name)
+            return vision.VisionEngine(name, vision.prompts_of(settings.ocr))
         except vision.Unavailable as e:
             raise Unavailable(str(e)) from None
     raise Unavailable(f"unknown OCR engine {name!r} (known: windows, vision-4b, vision-0.8b)")
