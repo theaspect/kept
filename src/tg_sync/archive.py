@@ -495,6 +495,19 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX job_runs_open ON job_runs (finished_at, id);
     """,
+    # 31: the scheduler (scheduler.py, D069): jobs that run by themselves while `serve` runs
+    """
+    CREATE TABLE job_schedules (
+        id              INTEGER PRIMARY KEY,
+        job             TEXT NOT NULL,          -- a job of jobs.JOBS
+        params          TEXT NOT NULL,          -- JSON: the job's parameters, as the Jobs page sends them
+        every_minutes   INTEGER NOT NULL,
+        enabled         INTEGER NOT NULL DEFAULT 1,
+        last_run_at     TEXT,
+        next_run_at     TEXT NOT NULL,          -- UTC; a past one runs at the next tick (missed while off)
+        created_at      TEXT NOT NULL
+    );
+    """,
 ]
 
 

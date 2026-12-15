@@ -209,6 +209,8 @@ stopped is ignored.
   cookies for yt-dlp, mailboxes, API keys), sealed in `secrets/vault.json` under a key that unlocks with Windows Hello
   or a passphrase and is never stored. Values are never shown again once saved; the store locks itself after 15 idle
   minutes.
+- **Scheduling:** `python -m tg_sync serve` is the viewer plus a scheduler: give a job an interval on the Jobs page and
+  press Schedule, and it runs by itself while `serve` runs (a run missed while the PC was off runs at the next start).
 - **Jobs:** the ▶ Jobs page starts any job the command line has (sync, capture links, offline steps, OCR,
   transcribe, verify, rebalance media, refresh the chat list) with a form, shows its live progress, and stops it like
   Ctrl+C. Every run, from the page or the command line, is listed with how it ended and its log.

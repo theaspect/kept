@@ -169,7 +169,7 @@ def running(db: sqlite3.Connection) -> list[sqlite3.Row]:
 
 # ---------------------------------------------------------------- starting and stopping from the page
 
-def start(db: sqlite3.Connection, name: str, values: dict[str, Any]) -> int:
+def start(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str = "web page") -> int:
     """Start a job as a child process (the same command as the command line); returns its run id."""
     job = JOBS.get(name)
     if job is None:
@@ -181,7 +181,7 @@ def start(db: sqlite3.Connection, name: str, values: dict[str, Any]) -> int:
         if shared:
             raise ValueError(f"run {row['id']} ({row['job']}) holds {describe(sorted(shared)[0])}: wait for it, or "
                              f"stop it")
-    run = record_start(db, job, ["tg_sync", *argv], "web page")
+    run = record_start(db, job, ["tg_sync", *argv], how)
     folder = logs_dir()
     folder.mkdir(parents=True, exist_ok=True)
     out = folder / f"{run}.log"
@@ -194,7 +194,7 @@ def start(db: sqlite3.Connection, name: str, values: dict[str, Any]) -> int:
                                  creationflags=flags, start_new_session=sys.platform != "win32")
     db.execute("UPDATE job_runs SET pid = ?, log = ? WHERE id = ?", (child.pid, str(out), run))
     db.commit()
-    log.info("jobs: %s started from the web page (run %d, process %d): %s", job.name, run, child.pid, " ".join(argv))
+    log.info("jobs: %s started from the %s (run %d, process %d): %s", job.name, how, run, child.pid, " ".join(argv))
     return run
 
 

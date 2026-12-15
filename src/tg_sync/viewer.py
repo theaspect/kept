@@ -3613,6 +3613,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_vault(urlsplit(self.path).path.rsplit("/", 1)[1])
         if urlsplit(self.path).path in ("/api/jobs/start", "/api/jobs/stop"):
             return self._post_job(urlsplit(self.path).path.rsplit("/", 1)[1])
+        if urlsplit(self.path).path in ("/api/schedules/add", "/api/schedules/toggle", "/api/schedules/remove"):
+            return self._post_schedule(urlsplit(self.path).path.rsplit("/", 1)[1])
         if urlsplit(self.path).path != "/api/blocks":
             return self.send_json(b'{"error": "not found"}', 404)
         length = int(self.headers.get("Content-Length") or 0)
@@ -3663,6 +3665,33 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(json.dumps({"error": f"{type(e).__name__}: {e}"}).encode("utf-8"), 400)
         log.info("viewer: secret store %s%s", action, f" {request.get('name')}" if request.get("name") else "")
         self.send_json(json.dumps(result).encode("utf-8"))
+
+    def _post_schedule(self, action: str) -> None:
+        """Add a schedule, turn one on or off, or remove one (D069)."""
+        from . import scheduler
+        length = int(self.headers.get("Content-Length") or 0)
+        if not 0 < length <= 1 << 16:
+            return self.send_json(b'{"error": "bad request"}', 400)
+        db = archive.connect()
+        try:
+            request = json.loads(self.rfile.read(length))
+            if action == "add":
+                found = scheduler.add(db, str(request.get("job") or ""), request.get("values") or {},
+                                      int(request.get("every_minutes") or 0))
+                log.info("viewer: schedule %d added: %s every %s min", found, request.get("job"),
+                         request.get("every_minutes"))
+            elif action == "toggle":
+                row = db.execute("SELECT enabled FROM job_schedules WHERE id = ?", (int(request["id"]),)).fetchone()
+                if row is None:
+                    raise ValueError("no such schedule")
+                scheduler.set_enabled(db, int(request["id"]), not row[0])
+            else:
+                scheduler.remove(db, int(request["id"]))
+            return self.send_json(b'{"ok": true}')
+        except (ValueError, TypeError, KeyError) as e:
+            return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+        finally:
+            db.close()
 
     def _post_job(self, action: str) -> None:
         """Start a job (the same command as the command line, D065), or ask a run to stop."""
@@ -3906,7 +3935,8 @@ class Handler(BaseHTTPRequestHandler):
                 left -= len(chunk)
 
 
-def serve(port: int = 8765, open_browser: bool = True) -> None:
+def serve(port: int = 8765, open_browser: bool = True, with_scheduler: bool = False) -> None:
+    """The viewer; with the scheduler (`tg-sync serve`, D069), scheduled jobs start by themselves while it runs."""
     db = archive.connect()  # create and migrate before serving read-only
     probed = media.probe_missing(db)  # facts for files stored before probing existed (headers only)
     printed = picture.fill_missing(db)  # fingerprints from the tiny previews of photos and videos archived earlier
@@ -3923,6 +3953,12 @@ def serve(port: int = 8765, open_browser: bool = True) -> None:
     server = ThreadingHTTPServer(("127.0.0.1", port), handler)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"Viewer: {url}  (this PC only; Ctrl+C to stop)")
+    ticker = None
+    if with_scheduler:
+        from . import scheduler
+        ticker = scheduler.Scheduler()
+        ticker.start()
+        print("Scheduler: on (the Jobs page lists the schedules)")
     if open_browser:
         webbrowser.open(url)
     try:
@@ -3930,5 +3966,7 @@ def serve(port: int = 8765, open_browser: bool = True) -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        if ticker is not None:
+            ticker.stop()
         server.server_close()
 

@@ -2,6 +2,18 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D069 The scheduler: `serve` starts scheduled jobs like the Run button (2026-12-15)
+
+`python -m tg_sync serve` is the viewer plus a scheduler thread. A schedule (the Jobs page: a job, its parameters,
+every N hours) lives in the archive (`job_schedules`, migration 31); every 30 s the scheduler starts each enabled
+schedule whose time has come through the same launcher as the page (a child process, recorded as "schedule"). A run
+missed while the machine was off runs once at the next start; a job whose source's session is held by another run is
+tried again at the next tick. On Windows a scheduled Telegram job still asks for the fingerprint each run, until `serve`
+can hand unlocked keys to its children (planned).
+*Why:* the user: "how will it work with cron if I don't want to run it manually all the time"; Q70 "go on"; "run
+yourself and serve". Rejected: OS cron or Task Scheduler as the only way (Windows Hello needs a person, and the page
+could not show or change them); catching up every missed run (three days off would start 72 syncs).
+
 ## D068 Modules: each declares its check and its limits; the settings page tests and orders them (2026-12-15)
 
 `modules.py` registers the modules of each extension point (video and voice transcript sources today; OCR engines,

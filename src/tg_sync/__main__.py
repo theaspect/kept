@@ -35,6 +35,8 @@
                      file); --repair queues the ones that look wrong for a fresh, checked download
     mcp              the MCP server for AI assistants (Claude Code, Claude Desktop) on stdin/stdout; started by
                      the assistant, not by hand. Off until turned on in the settings page; only shared chats
+    serve [--port 8765] [--no-browser]
+                     the viewer plus the scheduler: jobs scheduled on the Jobs page run by themselves while it runs
     view [--port 8765] [--no-browser]
                      open the archive in your browser: search, chats, message versions (this PC only;
                      no fingerprint needed, no network)
@@ -358,7 +360,7 @@ def main(argv: list[str]) -> int:
     config.use_environment(production=not test)
     log_settings = settings.load().logging
     command = argv[1] if len(argv) > 1 else ""
-    console = log_settings.viewer_console_level if command == "view" else log_settings.console_level
+    console = log_settings.viewer_console_level if command in ("view", "serve") else log_settings.console_level
     if command == "mcp":  # started by an assistant: stdout is the protocol, stderr only for trouble
         console = "WARNING"
     logfile.setup(log_settings.level, console, log_settings.max_file_mb, log_settings.keep_files)
@@ -451,10 +453,11 @@ def _dispatch(command: str, argv: list[str]) -> int:
             return _transcribe(argv[2:])
         if command == "verify":
             return _verify(argv[2:])
-        if command == "view":
+        if command in ("view", "serve"):
             from . import viewer
             port = _option(argv[2:], "--port")
-            viewer.serve(int(port) if port else 8765, open_browser="--no-browser" not in argv)
+            viewer.serve(int(port) if port else 8765, open_browser="--no-browser" not in argv,
+                         with_scheduler=command == "serve")
             return 0
     except keystore.KeyLost as e:
         print(f"Cannot unlock: {e}.\n"

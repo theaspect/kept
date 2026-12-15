@@ -24,6 +24,8 @@ CSS = """
 .runs td, .runs th { text-align:left; padding:4px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
 .runs .live { color:var(--text); }
 .run-ok { color:var(--ok); } .run-stopped { color:var(--warn); } .run-failed { color:var(--danger); }
+.schedule-row { display:flex; gap:6px; align-items:center; font-size:13px; flex-wrap:wrap; }
+.schedule-row input { width:5em; }
 pre.job-log { background:var(--card); padding:12px; border-radius:8px; overflow-x:auto; font-size:12px;
               white-space:pre-wrap; overflow-wrap:anywhere; }
 """
@@ -44,19 +46,42 @@ SCRIPT = """
     try { box.innerHTML = await (await fetch('/jobs?part=runs')).text(); } catch (e) { return; }
     if (box.querySelector('[data-running]')) setTimeout(refresh, 2000);
   };
-  document.addEventListener('submit', async e => {
-    const form = e.target.closest('form.job-card');
-    if (!form) return;
-    e.preventDefault();
+  const valuesOf = form => {
     const values = {};
     for (const field of form.elements) {
-      if (!field.name) continue;
+      if (!field.name || field.name === 'every_hours') continue;
       if (field.type === 'checkbox') values[field.name] = field.checked;
       else if (field.multiple) values[field.name] = [...field.selectedOptions].map(o => o.value);
       else values[field.name] = field.value;
     }
     if (values.all_chats) values.chats = 'loaded';
     delete values.all_chats;
+    return values;
+  };
+  document.addEventListener('click', async e => {
+    const add = e.target.closest('.schedule-add');
+    const toggle = e.target.closest('.schedule-toggle');
+    const remove = e.target.closest('.schedule-remove');
+    if (!add && !toggle && !remove) return;
+    e.preventDefault();
+    let data;
+    if (add) {
+      const form = add.closest('form.job-card');
+      const hours = parseFloat(form.querySelector('[name=every_hours]').value);
+      data = await post('/api/schedules/add', {job: form.dataset.job, values: valuesOf(form),
+                                               every_minutes: Math.round(hours * 60)});
+      form.querySelector('.job-error').textContent = data.error ? '\u26a0 ' + data.error : '';
+    } else {
+      const button = toggle || remove;
+      data = await post('/api/schedules/' + (toggle ? 'toggle' : 'remove'), {id: +button.dataset.id});
+    }
+    if (!data.error) location.reload();
+  });
+  document.addEventListener('submit', async e => {
+    const form = e.target.closest('form.job-card');
+    if (!form) return;
+    e.preventDefault();
+    const values = valuesOf(form);
     const error = form.querySelector('.job-error');
     const data = await post('/api/jobs/start', {job: form.dataset.job, values});
     error.textContent = data.error ? '\\u26a0 ' + data.error : '';
@@ -175,10 +200,46 @@ def page_html(db: sqlite3.Connection) -> str:
         cards.append(f'<form class="job-card" data-job="{esc(job.name)}"><h3>{esc(job.title)}{badge}</h3>'
                      f'<div class="help">{esc(job.help)}</div>{fields}'
                      f'<div class="muted">same as <code>python -m tg_sync {esc(" ".join(job.command))} …</code></div>'
-                     f'<button type="submit">Run</button><div class="job-error"></div></form>')
+                     f'<button type="submit">Run</button>'
+                     f'<div class="schedule-row">or every <input type="number" name="every_hours" min="0.1" step="0.5" '
+                     f'value="6"> hours <button type="button" class="schedule-add" title="run it by itself while '
+                     f'tg-sync serve runs (missed runs catch up at the next start)">Schedule</button></div>'
+                     f'<div class="job-error"></div></form>')
     return (f'<style>{CSS}</style><h1>Jobs</h1><p class="muted">Every job here runs the same command as the command '
             f'line, and every run from either shows below.</p><div class="jobs-grid">{"".join(cards)}</div>'
+            f'<h2>Schedules</h2>{schedules_html(db)}'
             f'<h2>Runs</h2><div id="job-runs">{runs_html(db)}</div><script>{SCRIPT}</script>')
+
+
+def schedules_html(db: sqlite3.Connection) -> str:
+    """The schedules: what, how often, last and next run, on or off. They run only while `tg-sync serve` runs."""
+    from . import scheduler
+    try:
+        rows = scheduler.listed(db)
+    except sqlite3.Error:  # an archive from before migration 31
+        return "<p class=muted>No schedules yet.</p>"
+    if not rows:
+        return ("<p class=muted>No schedules yet: give a job an interval above and press Schedule. Scheduled jobs run "
+                "while <code>python -m tg_sync serve</code> runs.</p>")
+    lines = []
+    for row in rows:
+        job = jobs.JOBS.get(row["job"])
+        every = row["every_minutes"]
+        how_often = f"every {every // 60} h" + (f" {every % 60} min" if every % 60 else "") if every >= 60 else f"every {every} min"
+        params = json.loads(row["params"] or "{}")
+        try:
+            argv = " ".join(job.argv(params)) if job else row["job"]
+        except ValueError:
+            argv = row["job"]
+        lines.append(f'<tr><td>{esc(job.title if job else row["job"])}<div class="muted">{esc(argv)}</div></td>'
+                     f'<td>{esc(how_often)}</td><td>{esc(_when(row["last_run_at"])) or "never"}</td>'
+                     f'<td>{esc(_when(row["next_run_at"])) if row["enabled"] else "off"}</td>'
+                     f'<td><button type="button" class="schedule-toggle" data-id="{row["id"]}">'
+                     f'{"Turn off" if row["enabled"] else "Turn on"}</button> <button type="button" '
+                     f'class="schedule-remove" data-id="{row["id"]}">Remove</button></td></tr>')
+    return ('<p class=muted>They run while <code>python -m tg_sync serve</code> runs; a run missed while it was off '
+            'runs at the next start.</p><table class="runs"><tr><th>job</th><th>how often</th><th>last run</th>'
+            f'<th>next run</th><th></th></tr>{"".join(lines)}</table>')
 
 
 def log_html(db: sqlite3.Connection, run: int) -> str | None:

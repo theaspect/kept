@@ -74,6 +74,17 @@ sealed in numbered chunks bound to its name; the viewer forgets the key after 15
 file gets a temporary one, removed after use. Telegram's API keys and the proxy secret stay in the login vault for
 now; they move in when accounts become several.
 
+**Next (the user, 2026-12-15): unlock from the browser with WebAuthn.** "I thought it's a PIN-lock API that modern
+browsers support: it could be PIN, face or fingertip scanner, and it doesn't need server support." It is WebAuthn
+(passkeys): the browser asks the platform authenticator (Windows Hello: PIN, face or fingerprint; a phone's own lock)
+from any device, the NAS hub included. Its **PRF extension** returns a secret the authenticator computes from a salt
+we choose; that secret wraps the store's key, so no signature needs checking on our side (the standard library has
+no ECDSA) and the server stores only the credential id and the salt. Plan: the store gets a random master key,
+wrapped once per unlocker (passphrase, this PC's Hello, each WebAuthn device), so one store opens several ways; a
+test page first checks that the browser and the authenticator support PRF (recent Chrome or Edge on Windows 11,
+Safari, Firefox 135+: *unverified* on this PC). Pages over plain HTTP qualify only on 127.0.0.1 (a secure context);
+the hub needs HTTPS.
+
 The user (2026-12-15): Q67 "should be generic enough to work on Linux and Windows, and manageable through the web
 page"; "note that we could have many accounts"; "we will add yt-dlp with Google auth, so it should be stored securely
 too". What changes:
