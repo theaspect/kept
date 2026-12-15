@@ -67,7 +67,8 @@ class SchedulerTest(unittest.TestCase):
         found = scheduler.add(self.db, "work", {}, 60)
         scheduler.set_enabled(self.db, found, False)
         self.assertEqual(scheduler.tick(self.db, NOW + timedelta(days=1), start=self.start), [])
-        self.assertIn("Turn on", jobs_page.schedules_html(self.db))
+        listed = jobs_page.state_json(self.db)["schedules"]
+        self.assertEqual([(s["enabled"], s["next"], s["every"]) for s in listed], [(False, "off", "every 1 h")])
 
 
 if __name__ == "__main__":

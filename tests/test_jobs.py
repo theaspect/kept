@@ -73,10 +73,15 @@ class JobsTest(unittest.TestCase):
         run = jobs.record_start(self.db, jobs.JOBS["verify"], ["kept", "verify"], "command line", pid=999999)
         with mock.patch.object(jobs, "alive", return_value=False):
             self.assertEqual(jobs.running(self.db), [])
-            html = jobs_page.page_html(self.db)
-        self.assertIn('data-job="sync"', html)
-        self.assertIn("ended without saying", html)
-        self.assertIn("Telegram&#x27;s session", html)
+            state = jobs_page.state_json(self.db)
+        catalog = jobs_page.catalog_json(self.db)
+        sync = next(j for j in catalog["jobs"] if j["name"] == "sync")
+        self.assertEqual(sync["holds"], ["Telegram's session"])
+        self.assertIn("chats", [p["name"] for p in sync["params"]])
+        models = next(j for j in catalog["jobs"] if j["name"] == "models")
+        self.assertIn("whisper", [value for value, _ in models["params"][0]["options"]])  # a choice's options
+        self.assertEqual((state["runs"][0]["state"], state["running"]), ("ended", False))
+        self.assertIn("<tg-jobs>", jobs_page.page_html(self.db))
         jobs.record_finish(self.db, run, 0)
 
     def test_stop_asks_politely_and_only_a_running_run(self):

@@ -54,3 +54,15 @@ later.
   pull in, the status never holds a value); and in headless Edge driven over its DevTools protocol (Node's own
   WebSocket, no package): the page drawn in each state with no console error, and create, lock, a wrong and the
   right passphrase, save and remove a secret, Regenerate, each working.
+
+## Step 2: the Jobs page (2026-12-15)
+
+`jobs.js` (`<tg-jobs>`): a card per job (its fields as Web Awesome controls, Run, or every N hours and Schedule),
+the schedules (Turn on or off, Remove), the runs (state badge, what a run is doing, Stop, its log). The server sends
+`/api/jobs` (the jobs, their parameters, the chats to pick from) and `/api/jobs/state` (runs and schedules, read again
+every 2 s while a run is under way); starting, stopping and scheduling use the endpoints the old page used. The run
+log stays a plain page. Checked in headless Edge: the page drawn with no console error; a refused Run shows its
+reason on its card; Schedule, Turn off and Remove work.
+
+**Next in step 2:** the shared pieces of the older pages (the live progress bar, tag chips, the settings page's
+module Test buttons).

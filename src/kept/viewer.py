@@ -3953,9 +3953,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(json.dumps(vault_page.status_json(), ensure_ascii=False).encode("utf-8"))
             if url.path == "/jobs":
                 from . import jobs_page
-                if params.get("part") == "runs":  # the runs alone, polled while one runs
-                    return self.send_page(jobs_page.runs_html(a.db).encode("utf-8"))
-                return self.send_page(page("Jobs", jobs_page.page_html(a.db)))
+                return self.send_page(page("Jobs", jobs_page.page_html(a.db), components=True))
+            if url.path == "/api/jobs":  # the jobs, their parameters, the chats to pick from
+                from . import jobs_page
+                return self.send_json(json.dumps(jobs_page.catalog_json(a.db), ensure_ascii=False).encode("utf-8"))
+            if url.path == "/api/jobs/state":  # the runs and the schedules, polled while a run is under way
+                from . import jobs_page
+                return self.send_json(json.dumps(jobs_page.state_json(a.db), ensure_ascii=False).encode("utf-8"))
             if m := re.fullmatch(r"/jobs/(\d+)/log", url.path):
                 from . import jobs_page
                 found = jobs_page.log_html(a.db, int(m.group(1)))
