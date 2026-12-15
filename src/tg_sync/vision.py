@@ -1,24 +1,29 @@
 """Reading pictures with a vision model (Q72): the prompt, the sampling, and the clean-up of what it answers.
 
-Small models at temperature 0 can fall into a loop: the same line again and again ("0101010"), or a counting list
-they invent ("1. 1945 / 2. 1946 / ..."). Three guards: sampling that penalises repeats (a repeat penalty and
-llama.cpp's DRY sampler) with a short answer limit; an answer **forced into a JSON shape** by a schema (llama.cpp turns
-it into a grammar: the model cannot answer in any other form, so small models stop echoing the template or dropping
-the description); and `clean_reading`, which cuts a loop and says so, so a cut reading is never kept as the picture's
-text without that mark.
+Small models at temperature 0 can fall into a loop: the same line again and again ("0101010"), a counting list they
+invent ("1. 1945 / 2. 1946 / ..."), or a phrase repeated inside a sentence. The guards: sampling that penalises repeats
+(a repeat penalty and llama.cpp's DRY sampler) with short answer limits; answers **forced into a JSON shape** by a
+schema (llama.cpp turns it into a grammar: small models stop echoing the template or dropping a field); the text and
+the description **asked for separately**, so a loop in one never costs the other (one answer holding both lost the
+description to a loop in the text, and would lose the text to a loop in the description); each answer streamed and
+dropped the moment it loops; and the clean-up, which cuts a loop and says so, so a cut reading is never kept without
+that mark.
 """
 
 import json
 import re
 
-PROMPT = ("Read this image. Put every piece of text visible in it into \"text\", exactly as written, in its own language "
-          "and script, one line per line, without translating (an empty string if there is no text). Put one sentence "
-          "in English saying what the image shows into \"description\".")
-SCHEMA = {"type": "object", "properties": {"text": {"type": "string"}, "description": {"type": "string"}},
-          "required": ["text", "description"], "additionalProperties": False}
-SAMPLING = {"temperature": 0, "max_tokens": 600, "repeat_penalty": 1.1, "repeat_last_n": 128,
-            "dry_multiplier": 0.8, "dry_base": 1.75, "dry_allowed_length": 2,
-            "response_format": {"type": "json_schema", "json_schema": {"name": "reading", "schema": SCHEMA}}}
+# Two questions about each picture, each with its own forced shape and answer limit. The picture comes first in both,
+# so llama-server reuses the first question's work on it for the second.
+ASKS = {
+    "text": ("Put every piece of text visible in this image into \"text\", exactly as written, in its own language and "
+             "script, one line per line, without translating (an empty string if there is no text).", 600),
+    "description": ("Say in one short sentence in English (at most 25 words) what this image shows. Put it into "
+                    "\"description\".", 80),
+}
+SAMPLING = {"temperature": 0, "repeat_penalty": 1.1, "repeat_last_n": 128,
+            "dry_multiplier": 0.8, "dry_base": 1.75, "dry_allowed_length": 2}
+PHRASE = (4, 100)     # a phrase this many characters long (from, to) said REPEATS times in a row: a description loop
 REPEATS = 3           # the same line, or the same short cycle of lines, this many times in a row: a loop
 CYCLE = 4             # cycles up to this many lines long ("D / A / N / D / A / N ...")
 SHORT_RUN = 8         # this many lines in a row of one or two characters: spelt out letter by letter
@@ -84,20 +89,38 @@ def _cut_short_json(answer: str) -> dict[str, str] | None:
     return {"text": text, "description": _json_string_at(answer, "description") or ""}
 
 
-def looping(answer: str) -> bool:
-    """Whether the text of an answer still being written has fallen into a loop (then the rest is not worth waiting
-    for: a model counting to the token limit took 29 s on one picture)."""
-    found = _cut_short_json(answer) if answer.startswith("{") else {"text": answer}
-    return bool(found) and _cut_loops(found["text"].splitlines())[1]
+def _cut_phrase_loop(sentence: str) -> tuple[str, bool]:
+    """A sentence whose end repeats one phrase REPEATS times ("a cat and a cat and a cat and"): one round kept."""
+    low, high = PHRASE
+    for period in range(low, min(high, len(sentence) // REPEATS) + 1):
+        tail = sentence[-period:]
+        if all(sentence[len(sentence) - period * (i + 1):len(sentence) - period * i] == tail for i in range(REPEATS)):
+            return sentence[:len(sentence) - period * (REPEATS - 1)], True
+    return sentence, False
 
 
-def ask(opener, base: str, key: str, picture_bmp: bytes, timeout: float = 600) -> str:
-    """The model's raw answer about one picture, streamed; the request is dropped (llama-server then stops) as soon as
-    the text loops. The answer may then be cut short: `clean_reading` takes it as it is."""
+def looping(answer: str, part: str = "text") -> bool:
+    """Whether an answer still being written has fallen into a loop (then the rest is not worth waiting for: a model
+    counting to the token limit took 29 s on one picture)."""
+    if not answer.startswith("{"):
+        return _cut_loops(answer.splitlines())[1] if part == "text" else _cut_phrase_loop(answer)[1]
+    found = _json_string_at(answer, part)
+    if found is None:
+        return False
+    return _cut_loops(found.splitlines())[1] if part == "text" else _cut_phrase_loop(found)[1]
+
+
+def ask(opener, base: str, key: str, picture_bmp: bytes, part: str = "text", timeout: float = 600) -> str:
+    """The model's raw answer to one question (`ASKS`: "text" or "description") about one picture, streamed; the
+    request is dropped (llama-server then stops) as soon as it loops, so the answer may be cut short."""
+    prompt, limit = ASKS[part]
+    schema = {"type": "object", "properties": {part: {"type": "string"}}, "required": [part],
+              "additionalProperties": False}
     picture = base64.b64encode(picture_bmp).decode()
     body = {"messages": [{"role": "user", "content": [
         {"type": "image_url", "image_url": {"url": f"data:image/bmp;base64,{picture}"}},
-        {"type": "text", "text": PROMPT}]}], **SAMPLING, "stream": True}
+        {"type": "text", "text": prompt}]}], **SAMPLING, "max_tokens": limit, "stream": True,
+        "response_format": {"type": "json_schema", "json_schema": {"name": part, "schema": schema}}}
     request = urllib.request.Request(base + "/v1/chat/completions", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
     answer = ""
@@ -110,10 +133,38 @@ def ask(opener, base: str, key: str, picture_bmp: bytes, timeout: float = 600) -
                 break
             delta = (json.loads(data)["choices"][0].get("delta") or {}).get("content") or ""
             answer += delta
-            if "\\n" in delta and looping(answer):  # checked at line ends only
-                log.info("vision: the answer fell into a loop; stopped it")
+            at_line_end = "\\n" in delta or part != "text"  # the text is checked at line ends only
+            if at_line_end and looping(answer, part):
+                log.info("vision: the %s fell into a loop; stopped it", part)
                 break
     return answer
+
+
+def clean_description(answer: str) -> tuple[str, bool]:
+    """(the description, whether a loop was cut from it) from the answer to the "description" question: one line, the
+    first sentence, a repeated phrase cut to one round; a sentence stopped by the answer limit ends with "…" (cut
+    short, not a loop)."""
+    answer = _whole(answer.strip())
+    try:
+        found = json.loads(answer)
+        sentence, short = str(found.get("description") or "") if isinstance(found, dict) else answer, False
+    except ValueError:
+        partial = _json_string_at(answer, "description")
+        sentence, short = (answer, False) if partial is None else (partial, True)
+    sentence, cut = _cut_phrase_loop(" ".join(_whole(sentence).split()))
+    first = re.match(r"(.+?[.!?])\s+[A-Z]", sentence)  # asked alone, models went on for a paragraph: the first one
+    if first:
+        return first.group(1), cut
+    if short and not cut and sentence:
+        return sentence.rstrip(" ,;:") + "…", False
+    return sentence, cut
+
+
+def read_picture(opener, base: str, key: str, picture_bmp: bytes) -> tuple[str, str, bool]:
+    """(text, description, cut) of one picture: the two questions, each cleaned; `cut` if either was."""
+    description, description_cut = clean_description(ask(opener, base, key, picture_bmp, "description"))
+    text, _, text_cut = clean_reading(ask(opener, base, key, picture_bmp, "text"))
+    return text, description, text_cut or description_cut
 
 
 def clean_reading(answer: str) -> tuple[str, str, bool]:
@@ -199,8 +250,8 @@ def to_bmp(data: bytes, max_side: int = MAX_SIDE) -> bytes:
 
 class VisionEngine:
     """Text and a description of each picture from a vision model in llama-server (one process for the whole run,
-    127.0.0.1, a random port and key, thinking off, the answer forced into `SCHEMA`). Started on first use."""
-    version = "1"
+    127.0.0.1, a random port and key, thinking off, each answer forced into its shape). Started on first use."""
+    version = "2"  # 2: the text and the description asked for separately
     languages = ()
     uses_gpu = True
 
@@ -247,7 +298,7 @@ class VisionEngine:
         """(text, language, description, loop cut) of one picture."""
         if self._server is None or self._server.poll() is not None:
             self._start()
-        text, description, cut = clean_reading(ask(self._opener, self._base, self._key, to_bmp(data)))
+        text, description, cut = read_picture(self._opener, self._base, self._key, to_bmp(data))
         language = "ru" if CYRILLIC.search(text) else ("en" if text else "")
         return text, language, description, cut
 

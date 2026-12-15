@@ -31,7 +31,6 @@ MODELS = [
     ("Qwen3.5-0.8B", "Qwen3.5-0.8B-Q8_0.gguf", "Qwen3.5-0.8B-mmproj-F16.gguf"),
     ("Qwen3.5-4B", "Qwen3.5-4B-Q4_K_M.gguf", "Qwen3.5-4B-mmproj-F16.gguf"),
 ]
-PROMPT = vision.PROMPT  # a strict format; loops cut by vision.clean_reading
 SERVER = ROOT / "build" / "llama" / "bin" / "llama-server.exe"
 
 
@@ -100,7 +99,7 @@ def read_with(model: tuple[str, str, str], pictures: list[Path | None]) -> list[
                 continue
             started = time.monotonic()
             try:
-                text, description, cut = vision.clean_reading(vision.ask(opener, base, key, picture.read_bytes()))
+                text, description, cut = vision.read_picture(opener, base, key, picture.read_bytes())
                 text = (text or "(no text)") + (f"\n\nDescription: {description}" if description else "") + \
                     ("\n\n[loop cut]" if cut else "")
             except (OSError, KeyError, ValueError) as e:

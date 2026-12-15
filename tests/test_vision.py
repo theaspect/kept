@@ -101,6 +101,36 @@ class AskTest(unittest.TestCase):
         self.assertLess(stream.read, 15)  # not 275 pieces
         self.assertEqual(vision.clean_reading(answer), ("LIST\n1205", "", True))
 
+    def test_a_looping_description_is_stopped_and_cut_to_one_round(self):
+        stream = _Stream(['{"description": "Two students', " and a desk"] + [" and a desk"] * 100)
+        answer = vision.ask(stream, "http://127.0.0.1:1", "k", b"BM", "description")
+        self.assertLess(stream.read, 10)
+        self.assertEqual(vision.clean_description(answer), ("Two students and a desk", True))
+        self.assertEqual(vision.clean_description('{"description": "A plain sentence."}'), ("A plain sentence.", False))
+        self.assertEqual(vision.clean_description('{"description": "A desk at 3.5 m. It is made-up. More."}'),
+                         ("A desk at 3.5 m.", False))
+        self.assertEqual(vision.clean_description('{"description": "A long run-on sentence about a desk,'),
+                         ("A long run-on sentence about a desk…", False))  # the answer limit: not a loop
+
+    def test_text_and_description_are_two_questions_so_a_loop_in_one_keeps_the_other(self):
+        import json
+
+        class TwoAnswers:
+            def __init__(self):
+                self.asked = []
+
+            def open(self, request, timeout):
+                part = next(iter(json.loads(request.data)["response_format"]["json_schema"]["schema"]["properties"]))
+                self.asked.append(part)
+                if part == "description":
+                    return _Stream(['{"description": "Two students at desks."}']).open(request, timeout)
+                return _Stream(['{"text": "LIST\\n1205'] + [f"\\n{n}" for n in range(126, 400)]).open(request, timeout)
+
+        opener = TwoAnswers()
+        self.assertEqual(vision.read_picture(opener, "http://127.0.0.1:1", "k", b"BM"),
+                         ("LIST\n1205", "Two students at desks.", True))
+        self.assertEqual(opener.asked, ["description", "text"])
+
     def test_the_request_streams(self):
         import json
         stream = _Stream(['{"text": "", "description": ""}'])

@@ -30,6 +30,12 @@ and the time.
 **Measured on 40 of the archive's pictures (the user's ticks, 2026-12-15):** Windows OCR 17 right, Qwen3.5-0.8B 38;
 the 4B "visibly better" (the user). On the RTX 3050 Ti: 0.8B about 1 s a picture, 4B about 5 s (llama.cpp places the
 layers that fit; forcing all on the GPU ran out of its 4 GB).
+**Refined (2026-12-15):** the text and the description are two questions (each forced into its own shape, streamed,
+and dropped the moment it loops: lines for the text, a repeated phrase for the description), not one answer holding
+both: the 4B's loop in the text cost the description (the user: "still"), and asking for the description first would
+lose the text to a loop in the description (the user: "it could loop description"). The second question reuses the
+first one's work on the picture (0.5 s more on the 0.8B). Asked alone, models wrote paragraphs: the description asks
+for at most 25 words and keeps the first sentence.
 *Why:* the user: "investigate a vision model, could be better than old-style OCR"; "the third column is visibly
 better, but we should allow the user to choose and somehow test all modes in place". Rejected: one fixed engine;
 parsing free-form answers (small models echoed the template or dropped the description); llama-mtmd-cli (no switch
