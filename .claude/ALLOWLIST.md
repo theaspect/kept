@@ -28,6 +28,8 @@ developer machine during the build).
 | [Tesseract OCR](#tesseract-ocr) (Linux image: OCR) | Debian trixie `tesseract-ocr` 5.5.0-1+b1, `tesseract-ocr-rus`/`-eng` 1:4.1.0-2 | build (Docker) | approved 2026-12-15 (Q71) | Apache-2.0 |
 | [FFmpeg](#ffmpeg) (Linux image: decoding) | Debian trixie-security `ffmpeg` 7:7.1.6-0+deb13u1 | build (Docker) | approved 2026-12-15 (Q71) | GPL-2+ (Debian's build) |
 | [Vision models](#vision-models) (`Qwen3.5-4B-Q4_K_M` + `mmproj-F16`, `Qwen3.5-0.8B-Q8_0` + `mmproj-F16`) | as pinned by SHA-256 | tool | approved 2026-12-15 (Q72), for the comparison with Windows OCR | Apache-2.0 |
+| [Lit](#lit) (`lit` 3.3.3, `lit-html` 3.3.3, `lit-element` 4.2.2, `@lit/reactive-element` 2.1.2) | exact versions, by npm integrity | build (vendored) | proposed 2026-12-15 (Q74) | BSD-3-Clause |
+| [Web Awesome](#web-awesome) (`@awesome.me/webawesome` 3.15.0, `dist-cdn/` only) | exact version, by npm integrity | build (vendored) | proposed 2026-12-15 (Q74) | MIT |
 | [Vulkan build pieces](#vulkan-build-pieces) (vcpkg ports: vulkan-headers, vulkan-loader, shaderc, glslang, spirv-tools, spirv-headers) | as the vcpkg commit pins them (1.4.363.0 set, shaderc 2026.2) | tool | approved 2026-12-14 (Q44) | Apache-2.0 / BSD / MIT |
 
 **Licenses read from the license file at the picked version (2026-12-14):** TDLib `LICENSE_1_0.txt` (Boost 1.0),
@@ -336,3 +338,43 @@ Apache-2.0), unchanged since 2026-03-02 (nine months). llama.cpp b12870 knows th
   decodes pictures with its bundled stb_image; pictures are re-encoded to plain BMP by Windows first, so stb only reads
   a trivial format.
 - OSV: no advisory on llama.cpp's image path at b12870.
+
+## Lit
+
+Web Components for the viewer's frontend ([60-FRONTEND](specs/20-technical/60-FRONTEND.md)), vendored, mapped by an import
+map, no build step. **Proposed, not approved.** Research only (2026-12-15): nothing downloaded.
+
+**Trust analysis (2026-12-15):** the Lit team at Google, https://github.com/lit/lit (monorepo, since 2017, 21.9k stars,
+last push 2026-12-08); npm `lit`, `lit-html`, `lit-element`, `@lit/reactive-element` (8 to 13 maintainers; top
+contributor justinfagnani); about 12 M downloads a week each. BSD-3-Clause (LICENSE at 3.3.3, Google LLC).
+- **Pick:** `lit` 3.3.3 and `lit-html` 3.3.3 (2026-05-14, 215 days), `lit-element` 4.2.2 and `@lit/reactive-element`
+  2.1.2 (2025-12-23, 357 days); each tarball checked against its npm integrity before extracting.
+- **OSV:** none for these versions; none ever for `lit` or `lit-html`.
+- **Vendored:** the minified production modules at each package's root with `decorators/` and `directives/` (about 91
+  files, 45 KB); not `development/`, `node/`, typings or maps. They import each other by name: four import-map entries
+  (name and `name/` prefix each). Not needed in the browser: `@lit-labs/ssr-dom-shim`, `@types/trusted-types`.
+
+## Web Awesome
+
+Ready-made components (buttons, dialogs, inputs, menus, tabs) for the frontend; the successor of Shoelace (archived).
+**Proposed, not approved.** Research only.
+
+**Trust analysis (2026-12-15):** Fonticons (the Font Awesome company), https://github.com/shoelace-style/webawesome
+(since 2023-08, 1,431 stars; Shoelace 13.8k); npm `@awesome.me/webawesome` (first published 2025-06-30, 4 maintainers,
+top contributor claviska), about 224k downloads a week. MIT (`LICENSE.md`, 2025 Fonticons). The free package has 78
+components; combobox, date and file inputs, rich-text editor, video and the Pro themes are not in it.
+- **Pick: 3.15.0** (2026-11-17, 28 days); 3.16.0 (2026-12-09) is too young, revisit after 2026-12-23. Checked against
+  its npm integrity (`sha512-r2RWOu/QAaTShbTy3QfpOw+j2Mc7z+iY/PA1rBbsmrWOm2DMv7K2wNYe4IXt6TgTswkrKuQM19RCGC5FJh7GFg==`).
+- **Only `dist-cdn/` is vendored** (about 714 files, 3.0 MB, without `translations/`, `react/`, `ssr/`, typings): it is
+  self-contained, its npm dependency tree (34 packages, Node-only SSR parts among them) is not needed. It bundles its
+  own Lit 3.3.0 (about 25 KB more), nanoid 5.1.5, marked 11.2.0, Floating UI 1.7.0, tinycolor 4.1.0, localize 3.2.3,
+  qr-creator 1.0.1.
+- **OSV:** the bundled nanoid 5.1.5 has three high advisories (GHSA-28wg-ghj8-5hjv, GHSA-2v37-7h3g-55p8,
+  GHSA-xwg4-73v4-xw9w), all needing a caller-chosen size or generator; Web Awesome calls `nanoid()` without arguments
+  for element ids. **Verdict: accepted** (unreachable; nothing depends on those ids being secret). marked 11.2.0: clean.
+- **Nothing from the internet:** link `styles/webawesome.css` (local); never `themes/awesome.css` (it imports fonts from
+  fonts.bunny.net). `<wa-icon name>` loads from ka-f.fontawesome.com by default: `setIconPath('/static/icons')` with
+  local SVGs only (Font Awesome Free icons, CC BY 4.0, would be a separate yes). The viewer sends
+  `Content-Security-Policy: default-src 'self'` (the inline import map allowed by its hash), so any missed outside URL
+  is refused by the browser.
+- A SHA-256 manifest of every vendored file, checked by a test.
