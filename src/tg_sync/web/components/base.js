@@ -1,0 +1,39 @@
+// Shared by every page built from components (60-FRONTEND): Web Awesome's icons come from its built-in set only
+// (never Font Awesome's servers; the page's policy would block them anyway), its dark theme follows the system like
+// the rest of the viewer, and the viewer's two request helpers carry the page's write token.
+import { registerIconLibrary } from 'webawesome/webawesome.js';
+import { library_system_default as system } from 'webawesome/chunks/chunk.L5A4HNJK.js';
+
+registerIconLibrary('default', { resolver: system.resolver, mutator: system.mutator });
+
+const dark = matchMedia('(prefers-color-scheme: dark)');
+const followTheme = () => document.documentElement.classList.toggle('wa-dark', dark.matches);
+followTheme();
+dark.addEventListener('change', followTheme);
+
+export const token = document.querySelector('meta[name="tg-token"]')?.content || '';
+
+/** GET a JSON answer; {error} when the viewer refused or could not be reached. */
+export async function getJSON(path) {
+  try {
+    const response = await fetch(path, { headers: { Accept: 'application/json' } });
+    const data = await response.json().catch(() => ({}));
+    return response.ok ? data : { error: data.error || `the viewer answered ${response.status}` };
+  } catch (err) {
+    return { error: 'the viewer cannot be reached: is serve still running?' };
+  }
+}
+
+/** POST JSON with the write token; {error} when refused. */
+export async function post(path, body) {
+  try {
+    const response = await fetch(path, {
+      method: 'POST', body: JSON.stringify(body || {}),
+      headers: { 'Content-Type': 'application/json', 'X-Token': token },
+    });
+    const data = await response.json().catch(() => ({}));
+    return response.ok ? data : { error: data.error || `the viewer answered ${response.status}` };
+  } catch (err) {
+    return { error: 'the viewer cannot be reached: is serve still running?' };
+  }
+}

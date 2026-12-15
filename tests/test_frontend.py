@@ -1,0 +1,141 @@
+"""The frontend's ground (60-FRONTEND): /static/ serves only the package's web files, every page carries the content
+policy, the import map points at files that exist and resolves every import our components make, and the Secrets
+page is its component, fed by a status that never holds a value. Made-up secrets only."""
+
+import json
+import re
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from tg_sync import archive, config, vault, viewer  # noqa: E402
+
+COMPONENTS = viewer.STATIC_DIR / "components"
+
+
+def resolve(specifier: str, importer: str) -> str | None:
+    """A module specifier as the browser resolves it with IMPORT_MAP (exact names, then the longest prefix), or a
+    relative one against the importing URL; None when the map has no entry for a bare name."""
+    if specifier.startswith(("./", "../", "/")):
+        return urllib.parse.urljoin(importer, specifier)
+    imports = viewer.IMPORT_MAP["imports"]
+    if specifier in imports:
+        return imports[specifier]
+    prefixes = [p for p in imports if p.endswith("/") and specifier.startswith(p)]
+    if not prefixes:
+        return None
+    best = max(prefixes, key=len)
+    return imports[best] + specifier[len(best):]
+
+
+def file_of(url: str) -> Path:
+    return viewer.STATIC_DIR / url[len("/static/"):]
+
+
+class FrontendTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.saved = config.OUTPUT_DIR, config.ROOT
+        config.OUTPUT_DIR = Path(cls.tmp.name) / "output"
+        config.ROOT = Path(cls.tmp.name)
+        archive.connect().close()
+        handler = type("H", (viewer.Handler,), {"archive_path": archive.path()})
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        cls.base = f"http://127.0.0.1:{cls.server.server_address[1]}"
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        vault.VAULT.lock()
+        config.OUTPUT_DIR, config.ROOT = cls.saved
+        cls.tmp.cleanup()
+
+    def get(self, path):
+        try:
+            with urllib.request.urlopen(self.base + path) as response:
+                return response.status, dict(response.headers), response.read()
+        except urllib.error.HTTPError as e:
+            return e.code, dict(e.headers), e.read()
+
+    def test_static_serves_the_vendored_libraries_and_our_components(self):
+        status, headers, body = self.get("/static/vendor/lit/index.js")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Type"], "text/javascript; charset=utf-8")
+        self.assertIn("max-age", headers["Cache-Control"])                    # pinned: cached
+        self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+        status, headers, _ = self.get("/static/components/secret-store.js")
+        self.assertEqual((status, headers["Cache-Control"]), (200, "no-cache"))  # ours: checked each time
+
+    def test_static_serves_nothing_else(self):
+        for path in ("/static/../viewer.py", "/static/%2e%2e/viewer.py", "/static/components/../../viewer.py",
+                     "/static/vendor/MANIFEST.json/../../../vault.py", "/static/vendor/lit/LICENSE",
+                     "/static/nothing-here.js"):
+            self.assertEqual(self.get(path)[0], 404, path)
+
+    def test_every_page_carries_the_policy(self):
+        for path in ("/", "/secrets", "/settings"):
+            policy = self.get(path)[1]["Content-Security-Policy"]
+            self.assertIn("default-src 'self'", policy, path)
+            self.assertIn("connect-src 'self' data:", policy, path)       # nothing from elsewhere, icons inline
+            self.assertNotIn("http", policy, path)
+
+    def test_the_import_map_points_at_files_that_exist(self):
+        for name, url in viewer.IMPORT_MAP["imports"].items():
+            target = file_of(url)
+            self.assertTrue(target.is_dir() if name.endswith("/") else target.is_file(), name)
+
+    def test_every_import_of_our_components_resolves_to_a_file(self):
+        seen, queue = set(), [f"/static/components/{p.name}" for p in COMPONENTS.glob("*.js")]
+        while queue:  # our modules, and every module of the vendored libraries they pull in
+            url = queue.pop()
+            if url in seen:
+                continue
+            seen.add(url)
+            source = file_of(url).read_text(encoding="utf-8")
+            for specifier in re.findall(r'(?:(?<![\'"\w.])import\s*|[}*\w]\s*from\s*)["\']([^"\']+)["\']', source):
+                found = resolve(specifier, url)
+                self.assertIsNotNone(found, f"{specifier} (in {url}) is not in the import map")
+                self.assertTrue(file_of(found).is_file(), f"{specifier} (in {url}) -> {found}: no such file")
+                queue.append(found)
+        self.assertGreater(len(seen), 20)
+
+    def test_icons_come_from_the_built_in_set(self):
+        chunk = (viewer.STATIC_DIR / "vendor/webawesome/chunks/chunk.L5A4HNJK.js").read_text(encoding="utf-8")
+        self.assertIn("library_system_default", chunk)  # base.js registers it as the default library
+
+    def test_the_secrets_page_is_its_component_with_the_map(self):
+        body = self.get("/secrets")[2].decode()
+        self.assertIn("<tg-secret-store></tg-secret-store>", body)
+        self.assertIn('<script type="importmap">', body)
+        self.assertLess(body.index('type="importmap"'), body.index('type="module"'))  # the map before any module
+        self.assertIn('data-webawesome="/static/vendor/webawesome"', body)
+        self.assertNotIn('type="importmap"', self.get("/")[2].decode())  # older pages: unchanged
+
+    def test_the_status_holds_names_never_values(self):
+        status = json.loads(self.get("/api/vault/status")[2])
+        self.assertFalse(status["exists"])
+        self.assertIn("other", status["kinds"])
+        with mock.patch.dict(vault.SCRYPT, {"n": 2 ** 10}):
+            vault.VAULT.create("passphrase", "correct horse battery staple")
+            vault.VAULT.put("proxy/home", "made-up-password", kind="proxy")
+        raw = self.get("/api/vault/status")[2].decode()
+        status = json.loads(raw)
+        self.assertTrue(status["open"])
+        self.assertEqual([s["name"] for s in status["secrets"]], ["proxy/home"])
+        self.assertNotIn("made-up-password", raw)
+        self.assertNotIn("correct horse", raw)
+
+
+if __name__ == "__main__":
+    unittest.main()

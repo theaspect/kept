@@ -163,11 +163,11 @@ class VaultTest(unittest.TestCase):
         with mock.patch.object(vault, "VAULT", self.v):
             vault_page.handle("put", {"name": "mail/someone/password", "value": "made-up-secret", "kind": "mail-password",
                                       "account": "someone@example.com"})
-            html = vault_page.page_html()
-            self.assertIn("mail/someone/password", html)
-            self.assertNotIn("made-up-secret", html)
+            shown = json.dumps(vault_page.status_json())  # what the page's component draws
+            self.assertIn("mail/someone/password", shown)
+            self.assertNotIn("made-up-secret", shown)
             vault_page.handle("lock", {})
-            self.assertIn("locked", vault_page.page_html())
+            self.assertFalse(vault_page.status_json()["open"])
             with self.assertRaises(vault.VaultError):
                 vault_page.handle("remove", {"name": "mail/someone/password"})   # locked: nothing changes
             vault_page.handle("unlock", {"passphrase": PASS})

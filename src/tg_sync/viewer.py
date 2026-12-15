@@ -1774,10 +1774,37 @@ document.addEventListener('click', async e => {
 WRITE_TOKEN = secrets.token_urlsafe(24)
 
 
-def page(title: str, body: str, query: str = "") -> bytes:
-    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="tg-token" content="{WRITE_TOKEN}">
+# The frontend's modules (60-FRONTEND, Q74): vendored Lit and Web Awesome and our components, served from the package
+# at /static/; one import map names them, so a component imports "lit" or "@tg/..." and every page reuses them.
+STATIC_DIR = Path(__file__).resolve().parent / "web"
+STATIC_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml",
+                ".woff2": "font/woff2", ".json": "application/json; charset=utf-8"}
+IMPORT_MAP = {"imports": {
+    "lit": "/static/vendor/lit/index.js", "lit/": "/static/vendor/lit/",
+    "lit-html": "/static/vendor/lit-html/lit-html.js", "lit-html/": "/static/vendor/lit-html/",
+    "lit-element/": "/static/vendor/lit-element/",
+    "@lit/reactive-element": "/static/vendor/@lit/reactive-element/reactive-element.js",
+    "@lit/reactive-element/": "/static/vendor/@lit/reactive-element/",
+    "webawesome/": "/static/vendor/webawesome/", "@tg/": "/static/components/"}}
+# Pages load nothing from elsewhere: scripts, styles, pictures, fonts and requests stay on this viewer (data: for the
+# icons Web Awesome draws inline; inline scripts and styles because the older pages are built that way).
+CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+       "img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' data:; "
+       "frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+
+
+def _components_head() -> str:
+    """What a page built from components needs in its head: the import map, Web Awesome's theme, the shared setup."""
+    return (f'<script type="importmap">{json.dumps(IMPORT_MAP)}</script>'
+            '<link rel="stylesheet" href="/static/vendor/webawesome/styles/themes/default.css">'
+            '<script type="module" src="/static/components/base.js"></script>')
+
+
+def page(title: str, body: str, query: str = "", components: bool = False) -> bytes:
+    root = ' data-webawesome="/static/vendor/webawesome"' if components else ""
+    return f"""<!doctype html><html lang="en"{root}><head><meta charset="utf-8"><meta name="tg-token" content="{WRITE_TOKEN}">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · tg-sync</title>
-<style>{CSS}</style></head><body>
+{_components_head() if components else ""}<style>{CSS}</style></head><body>
 <header><a class="home" href="/">tg-sync</a><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a><a class="settings-link" href="/jobs" title="start, follow and stop jobs: sync, links, offline steps, verify">▶ Jobs</a><a class="settings-link" href="/secrets" title="passwords, keys and cookies of the accounts tg-sync uses, sealed">🔐 Secrets</a>
 <form action="/search"><input name="q" value="{esc(query)}" placeholder="Search messages, captions, link previews"
  autofocus><button>Search</button></form></header>
@@ -3579,6 +3606,25 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy", CSP)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_static(self, path: str) -> None:
+        """A file of the frontend (/static/...): only inside the package's web folder, only the types it serves. The
+        vendored libraries are pinned (cached a week); our components change with the code (checked each time)."""
+        relative = path[len("/static/"):]
+        target = (STATIC_DIR / relative).resolve()
+        kind = STATIC_TYPES.get(target.suffix)
+        if kind is None or not target.is_relative_to(STATIC_DIR) or not target.is_file():
+            return self.send_json(b'{"error": "not found"}', 404)
+        body = target.read_bytes()
+        self.log_request_done(getattr(self, "started", time.perf_counter()), 200, len(body))
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "public, max-age=604800" if relative.startswith("vendor/") else "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)
 
@@ -3812,6 +3858,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.host_ok():
             return self.send_page(page("Forbidden", "<p class=muted>Open the viewer at localhost (or 127.0.0.1).</p>"), 403)
         url = urlsplit(self.path)
+        if url.path.startswith("/static/"):  # the frontend's files: no archive needed
+            return self.send_static(url.path)
         params = {k: v[-1] for k, v in parse_qs(url.query).items()}
         a = Archive(self.archive_path)
         token = render.MEDIA_CAPTION.set(a.media_caption)
@@ -3848,7 +3896,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_page(page("Settings", body))
             if url.path == "/secrets":
                 from . import vault_page
-                return self.send_page(page("Accounts and secrets", vault_page.page_html()))
+                return self.send_page(page("Accounts and secrets", vault_page.page_html(), components=True))
+            if url.path == "/api/vault/status":  # names, kinds and ways in; never a value
+                from . import vault_page
+                return self.send_json(json.dumps(vault_page.status_json(), ensure_ascii=False).encode("utf-8"))
             if url.path == "/jobs":
                 from . import jobs_page
                 if params.get("part") == "runs":  # the runs alone, polled while one runs

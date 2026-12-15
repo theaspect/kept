@@ -1,6 +1,7 @@
 # Frontend: Web Components, an import map, Lit and Web Awesome
 
-**Status: proposed (2026-12-15), waiting for the dependencies' yes (ALLOWLIST.md).** The user: "you should write the
+**Status: step 1 built (2026-12-15)**: Lit 3.3.3 and Web Awesome 3.15.0 approved (Q74) and vendored; the Secrets
+page is the first page made of components. The user: "you should write the
 frontend using web components", "and an import map for maximum reuse", "probably you can try Lit and Web Awesome".
 Today the viewer's pages are HTML built in Python with inline CSS and JavaScript strings (`viewer.py` alone is about
 3,900 lines); that is where escaping bugs came from (a `\u{...}` in a Python string, CSS overriding `hidden`).
@@ -27,3 +28,27 @@ component on a new page (the Secrets page, then Jobs); (2) shared pieces (progre
 buttons, notices); (3) the settings page; (4) the message card and the timeline, last, as they carry the most
 behaviour. The existing tests keep checking the HTML the server sends; components get small tests run in the browser
 later.
+
+## Step 1, as built (2026-12-15)
+
+- **`/static/`** serves `src/tg_sync/web/` only: `.js`, `.css`, `.svg`, `.woff2`, `.json`, resolved inside that
+  folder (no way out of it), `nosniff`; the vendored files are cached a week, our components are checked each time.
+  It is answered before the archive is opened.
+- **`page(..., components=True)`** adds the import map (`lit`, `lit/`, `lit-html`, `lit-element/`,
+  `@lit/reactive-element`, `webawesome/`, and `@tg/` for ours), Web Awesome's default theme, `components/base.js`,
+  and `data-webawesome` on `<html>` (where Web Awesome finds its own files). Older pages are unchanged.
+- **A content policy on every page:** scripts, styles, pictures, media, fonts and requests from this viewer only
+  (`data:` for pictures, fonts and requests, because Web Awesome draws its icons inline); no frames, no plugins.
+  Inline scripts and styles stay allowed while older pages are built from them.
+- **Icons:** Web Awesome's *default* icon library fetches from Font Awesome's servers; `base.js` registers its
+  built-in *system* set (inline SVG) under that name, so no icon is ever asked for elsewhere.
+- **Dark theme:** `base.js` puts `wa-dark` on `<html>` while the system is dark, as the rest of the viewer follows it.
+- **Components:** `base.js` (the setup, `getJSON`, `post` with the write token), `passphrase.js`
+  (`<tg-passphrase>`: the generated passphrase, Regenerate, Copy, the strength note), `secret-store.js`
+  (`<tg-secret-store>`: the whole Secrets page from `GET /api/vault/status`, each change posted to
+  `/api/vault/<action>`, the status read again after it; no page reloads).
+- **Checked:** `tests/test_frontend.py` (the route serves nothing outside its folder, the policy is on every page, the
+  import map points at files that exist and resolves every import of our components and of the vendored modules they
+  pull in, the status never holds a value); and in headless Edge driven over its DevTools protocol (Node's own
+  WebSocket, no package): the page drawn in each state with no console error, and create, lock, a wrong and the
+  right passphrase, save and remove a secret, Regenerate, each working.
