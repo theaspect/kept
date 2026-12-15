@@ -418,6 +418,10 @@ def main(argv: list[str]) -> int:
     test = "--test" in argv
     argv = [a for a in argv if a != "--test"]
     command = argv[1] if len(argv) > 1 else ""
+    if config.pending_move() and command != "agent" and not os.environ.get("KEPT_JOB_RUN"):
+        from . import agent, datafolder
+        if agent.client("move") is None:  # no Kept running: nothing has the data open
+            datafolder.move_pending()
     config.use_environment(production=not test)
     log_settings = settings.load().logging
     console = log_settings.viewer_console_level if command in ("view", "serve", "agent") else log_settings.console_level

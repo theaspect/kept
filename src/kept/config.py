@@ -49,14 +49,24 @@ def program_settings_file() -> Path:
     return ROOT / "settings.toml"
 
 
-def chosen_data_folder() -> str:
-    """[data] folder from the program's settings.toml, or "" (the default)."""
+def _data_setting(key: str) -> str:
+    """A value of [data] in the program's settings.toml, or ""."""
     try:
         values = tomllib.loads(program_settings_file().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return ""
-    folder = values.get("data", {}).get("folder", "") if isinstance(values.get("data"), dict) else ""
-    return str(folder).strip()
+    data = values.get("data")
+    return str(data.get(key, "")).strip() if isinstance(data, dict) else ""
+
+
+def chosen_data_folder() -> str:
+    """[data] folder from the program's settings.toml, or "" (the default)."""
+    return _data_setting("folder")
+
+
+def pending_move() -> str:
+    """[data] move_to: where the data moves when Kept starts next (the settings page's Move to...), or ""."""
+    return _data_setting("move_to")
 
 
 def default_data_dir() -> Path:
@@ -66,13 +76,13 @@ def default_data_dir() -> Path:
     return home() if INSTALLED else ROOT / "dev-data"  # the source tree never opens the app's data by accident
 
 
-def write_data_folder(folder: Path | None) -> None:
-    """Note the data folder in the program's settings.toml ([data] folder; None removes it), keeping the rest of the
-    file as it is."""
+def write_data_setting(key: str, value: Path | None) -> None:
+    """Set (or, with None, remove) one value of [data] in the program's settings.toml, keeping the rest of the file
+    as it is."""
     path = program_settings_file()
     lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
     out, in_data, written = [], False, False
-    entry = None if folder is None else f"folder = '{folder}'"  # a literal string: backslashes as they are
+    entry = None if value is None else f"{key} = '{value}'"  # a literal string: backslashes as they are
     for line in lines:
         stripped = line.strip()
         if stripped.startswith("["):
@@ -80,7 +90,7 @@ def write_data_folder(folder: Path | None) -> None:
                 out.append(entry)
                 written = True
             in_data = stripped == "[data]"
-        elif in_data and stripped.split("=", 1)[0].strip() == "folder":
+        elif in_data and stripped.split("=", 1)[0].strip() == key:
             if entry and not written:
                 out.append(entry)
                 written = True
@@ -92,6 +102,11 @@ def write_data_folder(folder: Path | None) -> None:
     if entry and not written:
         out += ([""] if out else []) + ["[data]", entry]
     path.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
+def write_data_folder(folder: Path | None) -> None:
+    """[data] folder: where the data is (None: the default)."""
+    write_data_setting("folder", folder)
 
 
 DATA_DIR: Path = default_data_dir()

@@ -1,13 +1,15 @@
 // <tg-data-folder>: the data folder and the models, on the settings page (D074, Q78). It shows where the data is and
 // how much each part holds (backup, rebuildable, downloadable), opens the folder in Explorer or a terminal there, and
 // lists each model with a Download button (the `models` job: resumed, checked by SHA-256). While a download runs, the
-// card reads /api/data again every few seconds to show how far it got.
+// card reads /api/data again every few seconds to show how far it got. Move to... notes another folder; the data
+// moves there when Kept starts next (now the archive is open), and Cancel takes the request back.
 import { LitElement, html, css, nothing } from 'lit';
 import { getJSON, post } from '@tg/base.js';
 import 'webawesome/components/button/button.js';
 import 'webawesome/components/badge/badge.js';
 import 'webawesome/components/callout/callout.js';
 import 'webawesome/components/progress-bar/progress-bar.js';
+import 'webawesome/components/input/input.js';
 
 const size = bytes => {
   const units = ['bytes', 'KB', 'MB', 'GB', 'TB'];
@@ -42,6 +44,7 @@ class TgDataFolder extends LitElement {
     th { color: var(--muted); font-weight: 600; }
     .why { color: var(--muted); font-size: 12px; }
     wa-progress-bar { --height: 6px; min-width: 120px; }
+    .move { align-items: end; } .move wa-input { flex: 1 1 320px; }
   `;
 
   constructor() {
@@ -75,6 +78,19 @@ class TgDataFolder extends LitElement {
   async open(what) {
     const answer = await post(`/api/data/${what}`, {});
     this.note = answer.error ? `⚠ ${answer.error}` : '';
+  }
+
+  async moveTo() {
+    const field = this.renderRoot.querySelector('#move-to');
+    const answer = await post('/api/data/move', { folder: field.value });
+    this.note = answer.error ? `⚠ ${answer.error}` : '';
+    if (!answer.error) this.refresh();
+  }
+
+  async cancelMove() {
+    const answer = await post('/api/data/move-cancel', {});
+    this.note = answer.error ? `⚠ ${answer.error}` : '';
+    this.refresh();
   }
 
   async download(model) {
@@ -114,7 +130,12 @@ class TgDataFolder extends LitElement {
         ${this.note ? html`<p>${this.note}</p>` : nothing}
         <div class="parts">${d.parts.map(p => html`<div class="part"><b>${p.name} · ${size(p.bytes)}</b>
           <span>${p.about}</span></div>`)}</div>
-        <p>Another folder: name it as <code>[data] folder</code> in the program's settings.toml.</p>
+        ${d.pending ? html`<wa-callout variant="warning">The data moves to <code>${d.pending}</code> when Kept starts
+            next: stop Kept from its tray icon, then start it again.
+            <wa-button size="s" appearance="outlined" @click=${this.cancelMove}>Cancel</wa-button></wa-callout>`
+          : html`<div class="row move"><wa-input id="move-to" placeholder="D:\\Kept" label="Move to another folder"
+              hint="a new or empty folder; the data moves when Kept starts next"></wa-input>
+              <wa-button size="s" appearance="outlined" @click=${this.moveTo}>Move</wa-button></div>`}
         <table><tr><th>Model</th><th>Size</th><th></th><th></th></tr>
           ${d.models.map(m => this.renderModel(m))}</table>
         <p>Downloaded from Hugging Face at the versions ALLOWLIST approved, checked by SHA-256; a partial download

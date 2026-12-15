@@ -101,8 +101,13 @@ downloadable\    fetched again when needed
 test\            the same layout for Telegram's test servers (--test)
 ```
 
-The settings page shows the data folder with the size of each part, **Open** (Explorer) and **Terminal here**, and
-**Move to...** (a job: moves the data, then writes `[data] folder` into the program's settings.toml). Running from
+**Built (2026-12-15):** the settings page's *Data and models* card (`<tg-data-folder>`, `datafolder.py`) shows the
+data folder with the size of each part, **Open** (Explorer), **Terminal here** (a console in the folder with `kept`
+on its PATH), **Move to...**, and the models with a **Download** button each (`models.py`, the `models` job; those the
+settings need are marked). A move is noted as `[data] move_to` in the program's settings.toml and done when Kept
+starts next, before anything opens the data (the archive is open while it runs): the data's parts move (renamed on
+the same disk, copied and checked across disks), Kept's `run/` stays, `[data] folder` is written; a failure moves
+everything back and says why; Cancel takes the request back. Running from
 the source tree uses `<repo>\dev-data\` unless the repo's settings.toml names a folder, so the source and the app
 never share an archive by accident (each reads its own program folder's file).
 

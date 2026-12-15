@@ -3658,6 +3658,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_tag()
         if urlsplit(self.path).path == "/api/chat-share":
             return self._post_share()
+        if urlsplit(self.path).path in ("/api/data/move", "/api/data/move-cancel"):
+            from . import datafolder
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                request = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 16 else {}
+                if self.path.endswith("/move"):
+                    datafolder.request_move(Path(str(request.get("folder") or "").strip().strip('"')))
+                else:
+                    datafolder.cancel_move()
+            except (datafolder.MoveError, ValueError, OSError) as e:
+                return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+            return self.send_json(b'{"ok": true}')
         if urlsplit(self.path).path in ("/api/data/open", "/api/data/terminal"):
             from . import datafolder
             try:
