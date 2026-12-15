@@ -28,7 +28,7 @@ maps them).
 | --- | --- | --- |
 | `sources` | one account or import | `source_id` (`telegram:<user id>`, `whatsapp:<export name>`, `x:<handle>`, `toggl:<workspace>`, `mail:<address>`), `kind` (the adapter), `title`, `added_at` |
 | `containers` | a chat, channel, mailbox folder, X timeline / likes / bookmarks, Toggl project | `container_id` (stable), `source_id`, `external_id`, `kind`, `title`, `picture` (sha256) |
-| `items` | a message, post, email, time entry, note | `item_id` (stable), `container_id`, `external_id`, `kind`, `time`, `end_time` (Toggl), `author` (identity), `is_own`, `reply_to`, `quotes`, `forwarded_from`, `thread_key`, `group_key` (an album, a batch) |
+| `items` | a message, post, email, time entry, note, picture or video (a file source) | `item_id` (stable), `container_id`, `external_id`, `kind`, `time` (**may be empty**), `time_source` (sent, exif, file, guessed, none), `end_time` (Toggl), `author` (identity, may be empty), `is_own`, `reply_to`, `quotes`, `forwarded_from`, `thread_key`, `group_key` (an album, a batch, a folder's group) |
 | `item_versions` | each distinct content | `item_id`, `version_no`, `captured_at`, `edited_at`, `content_hash`, `text`, `spans` (neutral rich text, below), `raw_ref` (the raw row it came from) |
 | `item_states` | changing numbers: views, reactions, pinned, unread | `item_id`, `captured_at`, `state` (JSON) |
 | `item_events` | deleted, deleted by cleanup, restored | `item_id`, `event`, `at`, `details` |
@@ -46,6 +46,15 @@ is open (a new source adds its own). An attachment can sit inside another (`pare
 preview's picture inside its link preview. Albums stay one item per Telegram message, joined by `group_key`. Every
 step on files (download, OCR, frames, transcripts, descriptions) works per attachment, so an item's documents and
 annotations come from each of its files.
+
+**Media without messages** (the user, 2026-12-15: "later just images that could be grouped, and videos; it could
+be that no date will be there"). A file source (a folder, a phone dump, a Takeout album) has items that are
+pictures and videos with no text: one item per file, or one item holding a group of files (an album, a burst, a
+folder chosen as a group), each file an attachment. **Time is optional:** `time` comes from the source when it has
+one (a message's date), else from the file (EXIF, the video's creation time), else the file's own date, else none;
+`time_source` says which, so the timeline can place guessed dates apart and show undated items in their own place
+(by folder, or by name) instead of at 1970. Everything downstream copes with an item without time, author or text:
+its documents come from its files (text read, a description, a transcript).
 
 **Neutral rich text:** `text` plus `spans` `[{start, end, type, url?}]` in Python string positions (code points),
 types `bold italic code pre link mention hashtag quote spoiler...`. Adapters convert their own: TDLib's entities count
