@@ -4,6 +4,8 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q74 | 2026-12-15 | Approve Lit 3.3.3 (with lit-html, lit-element, @lit/reactive-element) and Web Awesome 3.15.0 (its dist-cdn only) for the frontend, vendored? | "Approve": vendored by scripts/vendor_web.py (integrity pinned, 815 files, 3.1 MB, the font-loading theme left out), recorded in both ALLOWLIST files | 60-FRONTEND |
+| Q73 | 2026-12-15 | Build a key agent (the viewer hands named secrets to jobs and terminal commands while the store is open)? | "Are there existing cross-platform tools?": answered with the options; open | - |
 | Q72 | 2026-12-15 | Download Qwen3.5-4B (Q4_K_M + projector, 3.4 GB) and Qwen3.5-0.8B (0.7 GB), re-checked, to compare with Windows OCR on a sample of the archive, locally? | "Yes, go on": unsloth's conversions (Qwen has no GGUF), pinned by SHA-256, recorded in both ALLOWLIST files | D069 |
 | Q71 | 2026-12-15 | Approve Debian's Tesseract (5.5.0, rus+eng models) and FFmpeg (7.1.6, security-updated) for the Linux image? | "Approve": recorded in both ALLOWLIST files | D062 |
 | Q70 | 2026-12-15 | The order after the search merge: modules and limits, FxEmbed captions, the secret store, serve with the scheduler, the Docker image? | "Go on" | D067, D068 |

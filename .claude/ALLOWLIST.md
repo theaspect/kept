@@ -28,8 +28,8 @@ developer machine during the build).
 | [Tesseract OCR](#tesseract-ocr) (Linux image: OCR) | Debian trixie `tesseract-ocr` 5.5.0-1+b1, `tesseract-ocr-rus`/`-eng` 1:4.1.0-2 | build (Docker) | approved 2026-12-15 (Q71) | Apache-2.0 |
 | [FFmpeg](#ffmpeg) (Linux image: decoding) | Debian trixie-security `ffmpeg` 7:7.1.6-0+deb13u1 | build (Docker) | approved 2026-12-15 (Q71) | GPL-2+ (Debian's build) |
 | [Vision models](#vision-models) (`Qwen3.5-4B-Q4_K_M` + `mmproj-F16`, `Qwen3.5-0.8B-Q8_0` + `mmproj-F16`) | as pinned by SHA-256 | tool | approved 2026-12-15 (Q72), for the comparison with Windows OCR | Apache-2.0 |
-| [Lit](#lit) (`lit` 3.3.3, `lit-html` 3.3.3, `lit-element` 4.2.2, `@lit/reactive-element` 2.1.2) | exact versions, by npm integrity | build (vendored) | proposed 2026-12-15 (Q74) | BSD-3-Clause |
-| [Web Awesome](#web-awesome) (`@awesome.me/webawesome` 3.15.0, `dist-cdn/` only) | exact version, by npm integrity | build (vendored) | proposed 2026-12-15 (Q74) | MIT |
+| [Lit](#lit) (`lit` 3.3.3, `lit-html` 3.3.3, `lit-element` 4.2.2, `@lit/reactive-element` 2.1.2) | exact versions, by npm integrity | build (vendored) | approved 2026-12-15 (Q74) | BSD-3-Clause |
+| [Web Awesome](#web-awesome) (`@awesome.me/webawesome` 3.15.0, `dist-cdn/` only) | exact version, by npm integrity | build (vendored) | approved 2026-12-15 (Q74) | MIT |
 | [Vulkan build pieces](#vulkan-build-pieces) (vcpkg ports: vulkan-headers, vulkan-loader, shaderc, glslang, spirv-tools, spirv-headers) | as the vcpkg commit pins them (1.4.363.0 set, shaderc 2026.2) | tool | approved 2026-12-14 (Q44) | Apache-2.0 / BSD / MIT |
 
 **Licenses read from the license file at the picked version (2026-12-14):** TDLib `LICENSE_1_0.txt` (Boost 1.0),
@@ -342,7 +342,7 @@ Apache-2.0), unchanged since 2026-03-02 (nine months). llama.cpp b12870 knows th
 ## Lit
 
 Web Components for the viewer's frontend ([60-FRONTEND](specs/20-technical/60-FRONTEND.md)), vendored, mapped by an import
-map, no build step. **Proposed, not approved.** Research only (2026-12-15): nothing downloaded.
+map, no build step. **Approved 2026-12-15 (Q74)**; vendored by `scripts/vendor_web.py` (integrity pinned there).
 
 **Trust analysis (2026-12-15):** the Lit team at Google, https://github.com/lit/lit (monorepo, since 2017, 21.9k stars,
 last push 2026-12-08); npm `lit`, `lit-html`, `lit-element`, `@lit/reactive-element` (8 to 13 maintainers; top
