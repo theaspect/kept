@@ -190,11 +190,62 @@ class SyncTest(unittest.TestCase):
         config.OUTPUT_DIR = self.saved_output
         self.tmp.cleanup()
 
-    def run_sync(self, since_day=None, until_day=None, with_media=True, skip=0, limit=None):
+    def run_sync(self, since_day=None, until_day=None, with_media=True, skip=0, limit=None, full=True):
+        """A sync of the made-up chat; full by default (what most tests check), incremental with full=False."""
         since = START + since_day * DAY if since_day is not None else None
         until = START + until_day * DAY if until_day is not None else None
         return sync.sync_chat(self.td, self.db, CHAT, "test", since, until, self.settings, self.throttle, with_media,
-                              skip=skip, limit=limit)
+                              skip=skip, limit=limit, full=full)
+
+    def incremental(self, today=45):
+        """An incremental sync on day `today` of the made-up chat (7 days read again: from day today - 7)."""
+        with _mock.patch.object(sync, "_now", return_value=START + today * DAY):
+            return self.run_sync(full=False)
+
+    def test_incremental_reads_the_new_messages_and_the_last_days(self):
+        self.run_sync()
+        newer, old_edit, recent_edit = message(7, 44, "new"), message(4, 12, "m4 edited"), message(6, 40, "m6 edited")
+        old_edit["edit_date"], recent_edit["edit_date"] = START + 41 * DAY, START + 42 * DAY
+        self.td.messages = [newer] + [{4: old_edit, 6: recent_edit}.get(m["id"], m) for m in self.td.messages]
+        calls = self.td.history_calls
+        result = self.incremental()                  # 7 is new, 6 is within the last 7 days, 5 was read: stop
+        self.assertEqual(result.new_versions, 2)     # 7, and 6's edit; 4's edit is not seen
+        self.assertEqual(self.td.history_calls - calls, 1)
+        self.assertTrue(coverage.summary(self.db, CHAT)["complete"])  # the spans meet: still one, to the start
+        self.assertEqual(self.run_sync().new_versions, 1)             # a full read finds 4's edit
+
+    def test_incremental_notices_deletions_only_where_it_read(self):
+        self.run_sync()
+        self.td.messages = [m for m in self.td.messages if m["id"] not in (6, 2)]
+        result = self.incremental()
+        self.assertEqual(result.deleted_noticed, 1)  # 6, within the window; 2 was not read again
+        self.assertEqual([r[0] for r in self.db.execute("SELECT message_id FROM message_events")], [6])
+
+    def test_incremental_finishes_an_interrupted_first_sync(self):
+        self.td.interrupt_at_page = 2                # pages of 3: 6, 5, 4 read, then Ctrl+C
+        with self.assertRaises(KeyboardInterrupt):
+            self.run_sync()
+        self.td.interrupt_at_page = 0
+        self.incremental()                           # 6 again (recent), 5 and 4 passed over, then 3, 2, 1
+        self.assertEqual(self.ids(), [1, 2, 3, 4, 6])
+        self.assertTrue(coverage.summary(self.db, CHAT)["complete"])
+
+    def test_a_chat_set_to_full_is_read_in_full(self):
+        from kept import chat_settings
+        self.run_sync()
+        full_read = self.td.history_calls
+        chat_settings.change(self.db, CHAT, "sync_mode", "full")
+        self.incremental()
+        self.assertEqual(self.td.history_calls, 2 * full_read)  # every page again
+
+    def test_files_follow_the_chats_own_setting(self):
+        from kept import chat_settings
+        chat_settings.change(self.db, CHAT, "files", "none")
+        self.assertEqual(self.run_sync().files_stored, 0)
+        self.assertEqual(self.db.execute("SELECT status FROM message_files").fetchone()[0], "pending")  # for later
+        chat_settings.change(self.db, CHAT, "files", "small")
+        chat_settings.change(self.db, CHAT, "files_max_mb", 1)
+        self.assertEqual(self.run_sync().files_stored, 1)   # 3 bytes: under 1 MB
 
     def test_skip_and_limit_count_newest_first(self):
         # newest first: 6, 5 (protected), 4, 3, 2, 1; skip 1 -> start at 5; limit 2 -> 5 and 4

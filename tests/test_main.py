@@ -20,7 +20,9 @@ class OptionsTest(unittest.TestCase):
         import sqlite3
         db = sqlite3.connect(":memory:")
         db.execute("CREATE TABLE messages (chat_id, message_id)")
-        db.executemany("INSERT INTO messages VALUES (?, ?)", [(7, 1), (-100, 1), (-100, 2), (7, 3), (-100, 4)])
+        db.execute("CREATE TABLE chat_settings (chat_id, name, value)")
+        db.executemany("INSERT INTO messages VALUES (?, ?)", [(7, 1), (-100, 1), (-100, 2), (7, 3), (-100, 4), (9, 1)])
+        db.execute("INSERT INTO chat_settings VALUES (9, 'in_all', '0')")  # switched out of "all chats" (D080)
         self.assertEqual(cli._loaded_chats(db), [-100, 7])
 
     def test_sync_without_chat_prints_usage(self):

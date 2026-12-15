@@ -12,12 +12,16 @@
                      the proxy itself is set on the settings page (Proxy)
     chats [TEXT]     list your chats (id, kind, title, lists and folders); TEXT filters by title or folder.
                      Reads the local cache (output/archive.sqlite, no fingerprint); --refresh asks Telegram again
-    sync --chat <saved|id|@name|title> [--chat ...] | --loaded  [--from YYYY-MM-DD] [--to YYYY-MM-DD]
-         [--skip N] [--limit N] [--no-media] [--no-links]
+    sync --chat <saved|id|@name|title> [--chat ...] | --loaded  [--full] [--from YYYY-MM-DD]
+         [--to YYYY-MM-DD] [--skip N] [--limit N] [--no-media] [--no-links]
                      archive chats: every message version, link preview and media file; safe to interrupt and
                      re-run. --chat repeats for several chats, synced one after another under one throttle;
-                     --loaded refreshes every chat already in the archive (and only those). Dates are local days, both ends included, each optional (open = from the start /
-                     up to now). --skip/--limit count messages newest first within the dates, like OFFSET/LIMIT.
+                     --loaded refreshes every chat already in the archive (and only those, less the ones switched
+                     out of "all chats" in their own settings). Incremental by default: the new messages, the last
+                     days again (Settings, Sync), and any part an earlier run did not reach; --full reads every
+                     message again (a chat can also be set to full in its settings). Dates are local days, both
+                     ends included, each optional (open = from the start / up to now). --skip/--limit count
+                     messages newest first within the dates, like OFFSET/LIMIT.
                      Links: Instant View, missing previews and x.com mirrors (fixupx) are captured through
                      Telegram unless --no-links
     links --chat <saved|id|@name|title> [--chat ...] | --loaded  [--no-media]
@@ -151,8 +155,12 @@ def _options(argv: list[str], name: str) -> list[str]:
 
 
 def _loaded_chats(db) -> list[int]:
-    """Chats that already have messages in the archive, most messages first."""
-    return [r[0] for r in db.execute("SELECT chat_id FROM messages GROUP BY chat_id ORDER BY count(*) DESC")]
+    """Chats that already have messages in the archive, most messages first; not those switched out of "all chats"
+    in their own settings (D080)."""
+    from . import chat_settings
+    left_out = chat_settings.left_out_of_all(db)
+    return [r[0] for r in db.execute("SELECT chat_id FROM messages GROUP BY chat_id ORDER BY count(*) DESC")
+            if r[0] not in left_out]
 
 
 def _int_option(argv: list[str], name: str) -> int | None:
@@ -292,7 +300,7 @@ def _sync(argv: list[str]) -> int:
     loaded = "--loaded" in argv
     if not specs and not loaded:
         print("usage: sync --chat <saved | id | @username | part of a title> [--chat ...] | --loaded "
-              "[--from YYYY-MM-DD] [--to YYYY-MM-DD] [--skip N] [--limit N] [--no-media] [--no-links]")
+              "[--full] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--skip N] [--limit N] [--no-media] [--no-links]")
         return 2
     since, until = dates.day_start(_option(argv, "--from")), dates.day_end(_option(argv, "--to"))
     if since is not None and until is not None and since > until:
@@ -310,7 +318,7 @@ def _sync(argv: list[str]) -> int:
             try:
                 result = sync.sync_chat(td, db, chat_id, title, since, until, rules, throttle,
                                         with_media="--no-media" not in argv, skip=skip, limit=limit,
-                                        with_links="--no-links" not in argv)
+                                        with_links="--no-links" not in argv, full="--full" in argv)
             except sync.TimedChat as e:  # Telegram deletes its messages after a while: skipped, not a failure
                 print(f"{title}: skipped: {e}")
                 continue

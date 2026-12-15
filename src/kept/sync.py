@@ -12,13 +12,14 @@ import json
 import logging
 import sqlite3
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import (archive, coverage, extras, facts, files, links, media, ocr, origins, people, picture, pipeline, speech,
-               units, versions)
+from . import (archive, chat_settings, coverage, extras, facts, files, links, media, ocr, origins, people, picture,
+               pipeline, speech, units, versions)
 from .progress import STEPS, Progress
 from .settings import Settings
 from .tdjson import TdClient, TdError
@@ -61,11 +62,38 @@ def _register_files(db: sqlite3.Connection, message: dict) -> int:
     return added
 
 
+@dataclass
+class Incremental:
+    """What an incremental read passes over (D079): the stretches earlier runs read, below a date."""
+    spans: list[coverage.Span]
+    before: int   # messages older than this (Unix time) inside a read stretch are not read again
+
+    @property
+    def top(self) -> int:
+        return max(s.high for s in self.spans)
+
+
+def _now() -> int:
+    return int(time.time())
+
+
+def incremental(db: sqlite3.Connection, chat_id: int, settings: Settings) -> Incremental | None:
+    """The chat's incremental read, or None for a chat no run has read (read in full)."""
+    found = coverage.spans(db, chat_id)
+    if not found:
+        return None
+    return Incremental(found, _now() - settings.sync.reread_days * 86400)
+
+
 def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None,
                  until: int | None, throttle: Throttle, settings: Settings, result: SyncResult,
-                 skip: int = 0, limit: int | None = None, with_links: bool = True) -> None:
+                 skip: int = 0, limit: int | None = None, with_links: bool = True,
+                 stop: Incremental | None = None) -> None:
     """Record the messages of the chat dated within [since, until] (Unix times; None = open). Counting newest
-    first within those dates, the first `skip` are passed over and at most `limit` are recorded (OFFSET/LIMIT)."""
+    first within those dates, the first `skip` are passed over and at most `limit` are recorded (OFFSET/LIMIT).
+    `stop` (incremental, D079): a message older than its date inside a stretch an earlier run read ends the read
+    when that stretch reaches the chat's first message; otherwise the read jumps below the stretch and goes on
+    (an interrupted first sync is finished by the next run, holes are filled)."""
     from_id = 0
     if until is not None:
         try:
@@ -81,8 +109,11 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
     # in full, a few short when new ones came); none archived (a first sync): how far down the message ids the
     # reading has gone (ids count up within a chat), set page by page below
     progress.estimate = db.execute(
-        "SELECT count(*) FROM messages WHERE chat_id = ? AND (? IS NULL OR date >= ?) AND (? IS NULL OR date <= ?)",
-        (chat_id, since, since, until, until)).fetchone()[0]
+        "SELECT count(*) FROM messages WHERE chat_id = ? AND (? IS NULL OR date >= ?) AND (? IS NULL OR date <= ?)"
+        + (" AND (message_id > ? OR date >= ?)" if stop else ""),
+        (chat_id, since, since, until, until, *((stop.top, stop.before) if stop else ()))).fetchone()[0]
+    boundary = None  # incremental: the first message met that was read before (deletions are concluded above it)
+    jumped: set[int] = set()  # incremental: the stretches passed over (their low ids)
     newest_id = 0
     # Link capture, names and originals: their own line, so the reading line does not repeat unchanged while
     # these (1 request per second) run.
@@ -100,7 +131,7 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
         if not batch:
             history_ended = True  # past the chat's first message
             break
-        reached_start = False
+        reached_start, jump = False, 0
         recorded = []
         for message in batch:
             seen.add(message["id"])
@@ -108,6 +139,19 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
                 continue
             if since is not None and message["date"] < since:
                 reached_start = True
+                break
+            span = coverage.span_of(stop.spans, message["id"]) if stop and message["date"] < stop.before else None
+            if span is not None and span.low not in jumped:  # read before, outside the window: pass it over
+                boundary = boundary or message["id"]
+                if run_id is None:  # nothing new: the span still says the newest was checked now
+                    run_id = coverage.start(db, chat_id, message["id"], at_newest=True)
+                    run_high = message["id"]
+                run_low = span.low  # this run's span joins the one read before
+                if span.to_start:
+                    reached_start = history_ended = True
+                else:
+                    jump = span.low
+                    jumped.add(span.low)
                 break
             in_range += 1
             present.add(message["id"])
@@ -161,11 +205,13 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
         newest_id = newest_id or batch[0]["id"]
         if not progress.estimate or progress.done > progress.estimate:  # the archive's count no longer fits
             progress.estimate = 0
-            progress.fraction = min(0.99, 1 - batch[-1]["id"] / newest_id) if newest_id else None
+            floor = stop.top if stop and stop.top < newest_id else 0  # incremental: down to what was read before
+            progress.fraction = (min(0.99, max(0.0, 1 - (batch[-1]["id"] - floor) / (newest_id - floor)))
+                                 if newest_id else None)
         progress.doing("")
         if reached_start:
             break
-        from_id = batch[-1]["id"]
+        from_id = jump or batch[-1]["id"]
         throttle.after_history_page()
     if run_id is not None:
         coverage.extend(db, run_id, run_low, run_high, to_start=history_ended, finished=True)
@@ -174,18 +220,20 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
     if links_progress.done or links_progress.counters:
         links_progress.finish()
     if complete:
-        _detect_deletions(db, chat_id, label, since, until, present, result)
+        _detect_deletions(db, chat_id, label, since, until, present, result, above=boundary)
 
 
 def _detect_deletions(db: sqlite3.Connection, chat_id: int, label: str, since: int | None, until: int | None,
-                      present: set[int], result: "SyncResult") -> None:
-    """After a complete read of [since, until]: archived messages in it that Telegram no longer returns were
-    deleted. Recorded once as an event; the archived copy stays."""
+                      present: set[int], result: "SyncResult", above: int | None = None) -> None:
+    """After a complete read of [since, until] (down to the message `above`, for an incremental read): archived
+    messages in it that Telegram no longer returns were deleted. Recorded once as an event; the archived copy
+    stays."""
     query = ("SELECT message_id FROM messages m WHERE chat_id = ?" + (" AND date >= ?" if since is not None else "") +
-             (" AND date <= ?" if until is not None else "") +
+             (" AND date <= ?" if until is not None else "") + (" AND message_id > ?" if above is not None else "") +
              " AND NOT EXISTS (SELECT 1 FROM message_events e WHERE e.chat_id = m.chat_id AND "
              "e.message_id = m.message_id AND e.event IN ('deleted', 'deleted_by_cleanup'))")
-    args = [chat_id] + ([since] if since is not None else []) + ([until] if until is not None else [])
+    args = ([chat_id] + ([since] if since is not None else []) + ([until] if until is not None else [])
+            + ([above] if above is not None else []))
     gone = [r[0] for r in db.execute(query, args) if r[0] not in present]
     if gone:
         versions.record_deletion(db, chat_id, gone, details={"noticed_by": "sync: missing from history"})
@@ -436,7 +484,11 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
                      on_stored: Callable[[], None] | None = None) -> None:
     """Download the chat's pending and failed files. `only`: the new copies queued for these messages in this run
     (files Telegram replaced), downloaded in a second pass. `on_stored`: called after each file is kept (the runner's
-    steps wake up for it)."""
+    steps wake up for it). The chat's own files setting (D080) leaves bigger files, or all, pending."""
+    cap = chat_settings.file_cap(chat_settings.values(db, chat_id))
+    if cap == 0:
+        log.info("%s: files are off in this chat's settings: none downloaded", label)
+        return
     columns = ("SELECT message_id, unique_id, role, size, mime, tdlib_file_id, remote_id, status, error, updated_at "
                "FROM message_files WHERE chat_id = ? ")
     if only is None:
@@ -446,6 +498,12 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
         marks = ",".join("?" * len(only))
         rows = db.execute(columns + f"AND status = 'pending' AND message_id IN ({marks}) ORDER BY message_id DESC",
                           (chat_id, *sorted(only))).fetchall()
+    if cap is not None:
+        bigger = [r for r in rows if (r["size"] or 0) > cap]
+        if bigger:
+            log.info("%s: %s over %s left for later (this chat's settings)", label,
+                     units.count(len(bigger), "file"), units.size(cap))
+            rows = [r for r in rows if (r["size"] or 0) <= cap]
     if not rows:
         return
     replaced: set[int] = set()
@@ -621,8 +679,15 @@ def auto_delete_time(td: TdClient, chat_id: int, throttle: Throttle) -> int:
 
 def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None, until: int | None,
               settings: Settings, throttle: Throttle | None = None, with_media: bool = True,
-              skip: int = 0, limit: int | None = None, with_links: bool = True) -> SyncResult:
+              skip: int = 0, limit: int | None = None, with_links: bool = True, full: bool = False) -> SyncResult:
+    """Sync one chat: its history (incremental unless `full`, the chat is set to full, or a range is given: D079),
+    then its files and the offline steps, as the chat's own settings allow (D080)."""
     throttle = throttle or Throttle(settings.throttle)
+    chosen = chat_settings.values(db, chat_id)
+    settings = chat_settings.applied(settings, chosen)
+    with_media = with_media and chosen["files"] != "none"
+    ranged = since is not None or until is not None or skip or limit is not None
+    stop = None if full or chosen["sync_mode"] == "full" or ranged else incremental(db, chat_id, settings)
     if timer := auto_delete_time(td, chat_id, throttle):  # its messages could only be kept as placeholders
         from .render import duration
         raise TimedChat(f"its messages disappear after {duration(timer)} (Telegram's auto-delete timer); "
@@ -630,8 +695,12 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
     result = SyncResult()
     window = (f", skipping the newest {skip}" if skip else "") + (f", at most {limit}" if limit is not None else "")
     # a plain sentence: "Made-up chat: syncing messages from the chat's first message to its newest" (no --from/--to)
-    log.info("%s: syncing messages from %s to %s%s", label, _fmt(since, "the chat's first message"),
-             _fmt(until, "its newest" if since is None else "the newest"), window)
+    if stop:
+        log.info("%s: incremental sync: the new messages, then the last %s again (Settings, Sync)", label,
+                 units.count(settings.sync.reread_days, "day"))
+    else:
+        log.info("%s: syncing messages from %s to %s%s", label, _fmt(since, "the chat's first message"),
+                 _fmt(until, "its newest" if since is None else "the newest"), window)
     facts.fill_missing(db, chat_id)  # facts missing (derived.sqlite remade), or from an older derivation
     t = settings.transcripts
     STEPS[:] = ["reading messages", *(["downloading files"] if with_media else []),
@@ -639,7 +708,7 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
                 *(["transcribing"] if with_media and "whisper" in (*t.sources, *t.voice_sources) else [])]
     try:
         _sync_steps(td, db, chat_id, label, since, until, settings, throttle, with_media, skip, limit, with_links,
-                    result)
+                    result, stop)
     finally:
         STEPS.clear()
     log.info("%s: done: %d messages (%d unchanged), %d new versions, %d files stored (%.1f MB), %d reused from the "
@@ -653,8 +722,8 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
 
 def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None,
                 until: int | None, settings: Settings, throttle: Throttle, with_media: bool, skip: int,
-                limit: int | None, with_links: bool, result: SyncResult) -> None:
-    sync_history(td, db, chat_id, label, since, until, throttle, settings, result, skip, limit, with_links)
+                limit: int | None, with_links: bool, result: SyncResult, stop: Incremental | None = None) -> None:
+    sync_history(td, db, chat_id, label, since, until, throttle, settings, result, skip, limit, with_links, stop)
     if with_media:
         repaired = repair_mismatched(db, chat_id)
         if repaired:

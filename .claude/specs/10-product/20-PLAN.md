@@ -11,7 +11,7 @@ In order. Each phase ends with something the user can run.
 | 4 | Blocks | grouping rules, manual merge/split storage | — |
 | 5 | Viewer | local web viewer on 127.0.0.1, **search first** (FTS5), then timeline, blocks, link library, versions | first cut done 2026-12-14 (D017): chats, timeline with dates and skip/limit, search, versions, media; blocks and link library to come |
 | 6 | Pages | Instant View, raw HTML, headless-Edge snapshots, readable text | — |
-| 7 | All chats and live sync | every chat ("in the future I want to sync all chats", 2026-12-14); updates while running; re-read of recent windows for edits; an "upsync" mode (Q19: incremental update from each chat's last synced point, or uploading back to Telegram) | — |
+| 7 | All chats and live sync | every chat ("in the future I want to sync all chats", 2026-12-14); updates while running; re-read of recent windows for edits; an "upsync" mode (Q19: incremental update from each chat's last synced point, or uploading back to Telegram) | incremental sync with a re-read window and per-chat settings built (D079, D080) |
 | 8 | Cleanup | `clean` command for `clean`-policy chats: verify, dry run, delete, record | — |
 | 8b | Static export | the viewer's pages written to files | — |
 | 9 | Summaries and vectors | per-block summaries, embeddings, semantic search | needs decisions (model, store) |

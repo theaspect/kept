@@ -237,7 +237,8 @@ class SpeechStep:
     def pending(self, db: sqlite3.Connection) -> list:
         from .pipeline import Work
         query = VOICES.format(telegram=TELEGRAM_REFUSED if self.telegram_first else "") if self.voice else VIDEOS
-        rows = db.execute(query + (" AND f.chat_id = ?" if self.chat_id is not None else ""),
+        from .chat_settings import off_sql
+        rows = db.execute(query + off_sql("transcripts") + (" AND f.chat_id = ?" if self.chat_id is not None else ""),
                           (self.engine.name, self.engine.version,
                            *([self.chat_id] if self.chat_id is not None else []))).fetchall()
         rows = [r for r in rows if not r[3] or r[3] <= self.engine.max_minutes * 60]  # longer ones wait for a setting

@@ -3371,7 +3371,8 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     summary = f"{total} messages{' · ' + esc(date_words) if date_words else ''}"
     # No filter form: the date rail navigates; ?from=, ?to= and ?limit= still work in the URL.
     body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a><h1 class="chat-title">{a.avatar(chat_id, 36)}{a.kind_icon(chat_id)}{esc(title)}'
-            f'{share_switch(a, chat_id)}</h1>'
+            f'{share_switch(a, chat_id)}<kept-chat-settings chat="{chat_id}"></kept-chat-settings>'
+            f'<script type="module" src="/static/components/chat-settings.js"></script></h1>'
             f'{chat_status(a, chat_id)}{coverage_line(a, chat_id)}{active_filter(a, chat_id, active, keep)}</div>'
             f'{tag_sidebar(a, chat_id, active, keep)}'
             f'{date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, "m.message_id")[0], tag_args)}'
@@ -3642,6 +3643,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_tag()
         if urlsplit(self.path).path == "/api/chat-share":
             return self._post_share()
+        if urlsplit(self.path).path == "/api/chat-settings":
+            return self._post_chat_setting()
         if urlsplit(self.path).path.startswith("/api/telegram/"):
             return self._post_telegram(urlsplit(self.path).path.rsplit("/", 1)[1])
         if urlsplit(self.path).path in ("/api/data/move", "/api/data/move-cancel"):
@@ -3819,6 +3822,37 @@ class Handler(BaseHTTPRequestHandler):
         log.info("viewer: chat %s %s AI assistants", chat_id, "shared with" if shared else "no longer shared with")
         self.send_json(json.dumps({"chat_id": chat_id, "shared": shared}).encode("utf-8"))
 
+    def _post_chat_setting(self) -> None:
+        """One of a chat's own settings (D080): {chat_id, name, value}; answers with the chat's settings."""
+        from . import chat_settings
+        length = int(self.headers.get("Content-Length") or 0)
+        if not 0 < length <= 1 << 12:
+            return self.send_json(b'{"error": "bad request"}', 400)
+        try:
+            request = json.loads(self.rfile.read(length))
+            chat_id, name = int(request["chat_id"]), str(request["name"])
+        except (ValueError, KeyError, TypeError):
+            return self.send_json(b'{"error": "not a chat setting change"}', 400)
+        db = archive.connect()
+        db.execute(f"PRAGMA busy_timeout = {self.write_wait_ms}")
+        try:
+            if db.execute("SELECT 1 FROM chats WHERE chat_id = ?", (chat_id,)).fetchone() is None:
+                return self.send_json(b'{"error": "no such chat in the archive"}', 400)
+            found = chat_settings.change(db, chat_id, name, request.get("value"))
+            db.commit()
+        except chat_settings.Invalid as e:
+            db.rollback()
+            return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+        except sqlite3.OperationalError as e:
+            db.rollback()
+            if "locked" not in str(e) and "busy" not in str(e):
+                raise
+            return self.send_json(b'{"error": "the archive is busy (a sync is writing): try again in a moment"}', 503)
+        finally:
+            db.close()
+        log.info("viewer: chat %s: %s -> %r", chat_id, name, found[name])
+        self.send_json(json.dumps({"chat_id": chat_id, "values": found}).encode("utf-8"))
+
     def _post_tag(self) -> None:
         """Add or remove one of the user's own tags on a message (D056); answers with the tag and its count in the chat."""
         length = int(self.headers.get("Content-Length") or 0)
@@ -3955,6 +3989,11 @@ class Handler(BaseHTTPRequestHandler):
                 from . import modules
                 return self.send_json(modules.as_json(params.get("point", ""), params.get("key", ""),
                                                       params.get("live") == "1"))
+            if url.path == "/api/chat-settings":  # each chat's own settings (D080); ?chat= for one
+                from . import chat_settings
+                asked = params.get("chat", "")  # not "chat": that is the chat page's function
+                found = chat_settings.catalog_json(a.db, int(asked) if asked.lstrip("-").isdigit() else None)
+                return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/settings/health":
                 return self.send_json(json.dumps(settings_page.health(), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/mirror-test":

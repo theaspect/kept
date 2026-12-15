@@ -91,4 +91,12 @@ protocol: a switch, a typed number, one out of range (refused, said beside it), 
 refused by the server, the prompt, a list, Reset, a drag in an order and a module switched off, a mirror added and
 tried, a translation removed; each read back from the archive. No console error or warning.
 
+**Chat settings (D080, 2026-12-15):** `chat-settings.js` (`<kept-chat-settings chat="id">`: ⚙ in the chat's header,
+a `wa-dialog` with each of the chat's settings) and `chat-list.js` (`<kept-chat-list>`: the settings page's Chats
+card, every archived chat in a table with the same controls and a filter by title). Both read
+`GET /api/chat-settings` (`?chat=` for one) and post each change to `/api/chat-settings`; the controls are one
+function shared by both (`chatControl`). A change of "shared with AI" also turns the header's switch. Checked in
+headless Edge with made-up chats: the dialog's switches, select, size and AI switch, the table's switch, select and
+filter; each read back from the archive.
+
 **Next:** tag chips (with the message cards, step 4).

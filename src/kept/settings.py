@@ -183,6 +183,12 @@ class ViewerSettings:
 
 
 @dataclass(frozen=True)
+class SyncSettings:
+    """How much of a chat a sync reads (D079)."""
+    reread_days: int = 7   # incremental: the last days read again (edits, deletions) below what was read before
+
+
+@dataclass(frozen=True)
 class Settings:
     media: MediaSettings = field(default_factory=MediaSettings)
     logging: LoggingSettings = field(default_factory=LoggingSettings)
@@ -195,6 +201,7 @@ class Settings:
     mcp: McpSettings = field(default_factory=McpSettings)
     search: SearchSettings = field(default_factory=SearchSettings)
     viewer: ViewerSettings = field(default_factory=ViewerSettings)
+    sync: SyncSettings = field(default_factory=SyncSettings)
 
 
 def file_layers() -> list[tuple[str, dict[str, Any]]]:
@@ -329,6 +336,7 @@ def parse(data: dict[str, Any]) -> Settings:
         viewer=_viewer(data.get("viewer", {})),
         mcp=_mcp(data.get("mcp", {})),
         search=_search(data.get("search", {})),
+        sync=SyncSettings(reread_days=max(0, int(data.get("sync", {}).get("reread_days", SyncSettings.reread_days)))),
     )
 
 

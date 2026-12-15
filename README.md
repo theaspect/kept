@@ -140,6 +140,11 @@ In a terminal, `kept login` does step 3 the same way (it asks for the API keys a
 - `--from YYYY-MM-DD`, `--to YYYY-MM-DD`: local days, both ends included, each optional.
 - `--skip N`, `--limit N`: count messages newest first within the dates, like SQL `OFFSET`/`LIMIT`.
 - `--no-media`, `--no-links`: skip downloads, or link captures.
+- `--full`: read every message again. Without it a sync is incremental: the new messages, the last 7 days again (for
+  edits and deletions; `[sync] reread_days`), and any part of the history an earlier run did not reach.
+
+Each chat also has its own settings (⚙ in its header, or Settings, Chats): in "all chats" (`--loaded`) or not,
+incremental or full, which files (all, up to a size, none), text in pictures, transcripts, shared with AI assistants.
 
 A sync is safe to interrupt (Ctrl+C) and re-run: it continues where it stopped and saves nothing twice. Add
 `--test` to any command to use Telegram's test servers instead of your account.

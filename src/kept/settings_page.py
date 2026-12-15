@@ -23,6 +23,8 @@ SECTIONS = {  # key: (icon, title, what it is about, advanced: folded by default
     "links": ("🔗", "Links", "What is asked about the links in messages: previews, mirrors, translations, threads, "
               "stories.", False),
     "duplicates": ("🧩", "Copies and similar pictures", "When two messages count as the same thing.", False),
+    "sync": ("🔄", "Sync", "How much of each chat a sync reads: only what is new (incremental), or the whole history "
+             "(full: the Sync job's Full, sync --full, or a chat set to full in its own settings).", False),
     "media": ("🗄", "Media storage", "Where downloaded files are kept: inside the archive or as files beside it.", False),
     "search": ("🔎", "Search by meaning", "Vectors of every text (messages, text in pictures and videos, transcripts), "
                "made on this PC, merged with the search by words.", False),
@@ -189,6 +191,11 @@ SETTINGS: dict[str, dict[str, Any]] = {
         label="Mirrors", kind="mirrors",
         help="For a link matching the pattern, Telegram is also asked about the mirror URL (the named groups filled "
         "in): its preview becomes a tab.", applies="sync"),
+    # sync (D079)
+    "sync.reread_days": dict(
+        label="Read again", kind="int", min=0, max=3650, unit="days",
+        help="An incremental sync reads the new messages, then these last days again for edits and deletions, and "
+             "stops where an earlier run had read. 0: only the new messages.", applies="sync"),
     # duplicates
     "duplicates.picture_join_distance": dict(
         label="Same picture within", kind="int", min=-1, max=16, unit="bits of 64",
@@ -575,7 +582,7 @@ def page_html() -> str:
 def _with_unit(number: float, unit: str) -> str:
     """'1 file', '16 files', '0.05 share': a count's word in the singular for exactly one."""
     singular = {"files": "file", "runs": "run", "threads": "thread", "minutes": "minute", "seconds": "second",
-                "messages": "message"}
+                "messages": "message", "days": "day"}
     word = singular.get(unit, unit) if number == 1 else unit
     return f"{number:.12g} {word}".strip()
 

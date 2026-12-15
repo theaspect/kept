@@ -271,7 +271,8 @@ class OcrStep:
 
     def pending(self, db: sqlite3.Connection) -> list:
         from .pipeline import Work
-        where = " AND f.chat_id = ?" if self.chat_id is not None else ""
+        from .chat_settings import off_sql
+        where = off_sql("ocr") + (" AND f.chat_id = ?" if self.chat_id is not None else "")  # D080
         chat = [self.chat_id] if self.chat_id is not None else []
         work = [Work(sha) for (sha,) in db.execute(PICTURES + where, (self.engine.name, self.engine.version, *chat))]
         if self.frame_count > 0:

@@ -9,6 +9,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import { live } from 'lit/directives/live.js';
 import { getJSON, post } from '@kept/base.js';
 import '@kept/data-folder.js';
+import '@kept/chat-list.js';
 import 'webawesome/components/switch/switch.js';
 import 'webawesome/components/radio-group/radio-group.js';
 import 'webawesome/components/radio/radio.js';
@@ -54,7 +55,7 @@ class KeptSettings extends LitElement {
     .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 6px 22px 10px;
       margin-bottom: 18px; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 6px 18px rgba(0,0,0,.04);
       scroll-margin-top: calc(var(--header-height, 56px) + 16px); }
-    kept-data-folder { scroll-margin-top: calc(var(--header-height, 56px) + 16px); }
+    kept-data-folder, kept-chat-list { scroll-margin-top: calc(var(--header-height, 56px) + 16px); }
     .card-head { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0 10px; }
     .card-head .icon { font-size: 24px; line-height: 1; width: 42px; height: 42px; display: grid; place-items: center;
       border-radius: 12px; background: color-mix(in srgb, var(--accent) 12%, var(--card)); flex: none; }
@@ -464,6 +465,7 @@ class KeptSettings extends LitElement {
     const jump = (e, id) => { e.preventDefault(); history.replaceState(null, '', `#${id}`); this.goTo(id); };
     return html`<div class="layout">
       <nav><a href="#data" @click=${e => jump(e, 'data')}><span>🗂</span>Data and models</a>
+        <a href="#chats" @click=${e => jump(e, 'chats')}><span>💬</span>Chats</a>
         ${this.data.sections.map(section => {
           const count = this.changedIn(section);
           return html`<a href="#${section.key}" @click=${e => jump(e, section.key)}><span>${section.icon}</span>${section.title}${
@@ -481,6 +483,7 @@ class KeptSettings extends LitElement {
           <div><h2>This PC</h2><p>What the settings depend on.</p></div></div>
           <div class="health-list">${this.renderHealth()}</div></section>
         <kept-data-folder id="data"></kept-data-folder>
+        <kept-chat-list id="chats"></kept-chat-list>
         ${this.data.sections.map(section => this.renderSection(section))}
       </div></div>
       ${this.toast ? html`<div class="toast ${this.toast.error ? 'error' : ''}" role="status">${this.toast.text}</div>` : nothing}`;

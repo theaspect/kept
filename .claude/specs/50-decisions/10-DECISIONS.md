@@ -2,6 +2,31 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D080 Per-chat settings (2026-12-15)
+
+Each chat has its own settings beside the MCP share (D059), kept in `overlay_chat_settings` (the latest row per
+chat and name wins; no migration): **in all chats** (left out of `--loaded` and the jobs' "all archived chats"
+when off), **sync** (incremental or full, D079), **files** (all, up to a size in MB, or none: files over the size,
+or all of them, stay pending, so a later change downloads them), **text in pictures** and **transcripts** (off: the
+OCR and Whisper steps pass over the chat's files, in a sync and in the offline jobs; transcripts off also stops
+asking Telegram and X for them), and **shared with AI assistants**. Declared once (`chat_settings.py`), set in the
+chat's header (⚙) and in the Chats card of the settings page with the same controls. Q88.
+*Why:* per-chat rows in the overlay the MCP share already uses, rather than per-chat sections in settings.toml
+(chat ids in a file the user edits, and a second place to look).
+
+## D079 Incremental sync by default; full on request (2026-12-15)
+
+A sync reads a chat newest first. A message older than `[sync] reread_days` (7 by default) inside a stretch an earlier
+run read (a coverage span) is not read again: when that stretch reaches the chat's first message the read stops
+there; otherwise it jumps below the stretch and goes on, so an interrupted first sync is finished and holes are
+filled by the next run. So: new messages, the last days again for edits and deletions, and whatever was never
+reached. Deletions are concluded only above the first message passed over. A chat never read before is read in
+full; so is any run with `--full` (the Sync job's Full flag) or a chat set to full (D080); a run with dates, skip or
+limit reads its range as before. The run's span reaches down to the stretch passed over, so the spans join.
+Q87 (Q19 a).
+*Why:* re-reading whole histories on every run costs hours and Telegram's patience (account safety); stopping at the
+newest archived id alone would never see edits.
+
 ## D078 Logging in to Telegram from the Secrets page (2026-12-15)
 
 The Secrets page's Telegram section takes the API keys into the secret store and runs the login one step at a time

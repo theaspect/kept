@@ -87,6 +87,8 @@ JOBS: dict[str, Job] = {job.name: job for job in (
         (Param("chats", "Chats", "chats", "the chats to sync, or all archived chats"),
          Param("from", "From", "date", "the first day (empty: the chat's start)"),
          Param("to", "To", "date", "the last day (empty: now)"),
+         Param("full", "Full: the whole history", "flag", "read every message again, not only the new ones and "
+               "the last days (Settings, Sync); finds deletions anywhere"),
          Param("no-media", "No downloads", "flag"), Param("no-links", "No link captures", "flag")),
         holds=("source:telegram",), chats_required=True),
     Job("links", "Capture links", "Ask Telegram about the links of archived messages not captured yet, without "
