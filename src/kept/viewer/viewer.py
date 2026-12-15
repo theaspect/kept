@@ -510,7 +510,10 @@ code.command { font-size:12px; background:var(--bg); border-radius:4px; padding:
              z-index:2; display:flex; justify-content:flex-end; align-items:flex-start; gap:4px; padding-right:10px; }
 .block-bar > * { transform:translateY(-11px); }
 .block-why { font-size:11px; padding:1px 8px; border-radius:10px; background:var(--card); color:var(--muted);
-             box-shadow:0 0 0 1px var(--line); white-space:nowrap; }
+             box-shadow:0 0 0 1px var(--line); white-space:nowrap; min-width:0; overflow:hidden;
+             text-overflow:ellipsis; }
+.block-bar { padding-left:10px; }
+.block-bar > .block-why { flex:0 1 auto; }
 .block-tags { display:flex; gap:6px; font-size:11px; padding:1px 8px; border-radius:10px; background:var(--card);
               box-shadow:0 0 0 1px var(--line); }
 .block-handle { font-size:11px; padding:1px 8px; border-radius:10px; background:var(--accent); color:var(--on-accent);
@@ -963,7 +966,7 @@ document.addEventListener('keydown', e => {
 // Status (home and /status): while a sync runs, refresh the numbers every 2 s; reload the table on /status.
 const statusBar = document.querySelector('.status-bar');
 if (statusBar) {
-  let railFetched = 0;
+  let railFetched = 0, wasSyncing = statusBar.dataset.live === '1';
   const refresh = async () => {
     try {
       const data = await (await fetch('/status.json')).json();
@@ -982,12 +985,18 @@ if (statusBar) {
       const rail = document.getElementById('rail');
       // The rail's colours while a sync runs: only the rail (?part=rail), at most every 10 s; fetching the whole page
       // every 2 s cost 100-870 ms of the viewer's time each (2026-12-14)
-      if (chatId && rail && own && own.syncing && !rail.matches(':hover') && Date.now() - railFetched > 10000) {
+      const ended = wasSyncing && own && !own.syncing;  // one last refresh when the sync ends
+      wasSyncing = Boolean(own && own.syncing);
+      if (chatId && rail && own && (own.syncing || ended) && !rail.matches(':hover') &&
+          (ended || Date.now() - railFetched > 10000)) {
         railFetched = Date.now();
         const railUrl = new URL(location.href);
         railUrl.searchParams.set('part', 'rail');
-        const fresh = new DOMParser().parseFromString(await (await fetch(railUrl.pathname + railUrl.search)).text(),
-                                                      'text/html').getElementById('rail');
+        const railDoc = new DOMParser().parseFromString(await (await fetch(railUrl.pathname + railUrl.search)).text(),
+                                                        'text/html');
+        const fresh = railDoc.getElementById('rail');
+        const history = railDoc.querySelector('.coverage'), shownHistory = document.querySelector('.chat-head .coverage');
+        if (history && shownHistory) shownHistory.replaceWith(history);  // "older than ... not loaded" follows the sync
         if (fresh) {
           const old = [...rail.querySelectorAll('.rail-tick')], updated = [...fresh.querySelectorAll('.rail-tick')];
           const same = old.length === updated.length && old.every((t, i) => t.dataset.start === updated[i].dataset.start);
@@ -1025,6 +1034,7 @@ if (statusBar) {
           const states = await (await fetch(`/downloads.json?chat=${chatId}&ids=${ids}`)).json();
           cardsNow.forEach(c => {
             const s = states[c.id.slice(1)];
+            if (c.classList.contains('download-pending') && s !== 'pending') c.dataset.redraw = '1';  // its file came
             c.classList.toggle('download-pending', s === 'pending');
             c.classList.toggle('download-failed', s === 'failed');
             if (s) c.title = s === 'failed' ? 'a file of this message failed to download'
@@ -1166,6 +1176,85 @@ if (list) {
   };
   watch('older-sentinel', true);
   watch('newer-sentinel', false);
+
+  // While a sync runs (the status poll's kept-status event), every 10 s and once more when it ends: an end of the list
+  // that is shown (its sentinel says "beginning of the archive" or "newest message") takes what the sync has read
+  // beyond it, with the page's own note on what is still not loaded; cards whose file arrived are drawn again.
+  // Scrolling and dragging go first: nothing changes while a page loads or the rail is dragged.
+  const idsOf = el => [...(el.id && /^m[0-9]/.test(el.id) ? [el] : []), ...el.querySelectorAll('[id^="m"]')]
+    .map(x => +x.id.slice(1)).filter(n => n);
+  const fetchDoc = async link => new DOMParser().parseFromString(await (await fetch(link)).text(), 'text/html');
+  const growEnd = async older => {
+    const sentinel = document.getElementById(older ? 'older-sentinel' : 'newer-sentinel');
+    if (!sentinel || sentinel.dataset.href || loading.has(sentinel) || paused) return;  // not this end: scrolling loads
+    const shown = [...list.children].flatMap(idsOf);
+    if (!shown.length) return;
+    const edge = older ? Math.min(...shown) : Math.max(...shown);
+    loading.add(sentinel);
+    try {  // the page reaching past the edge, the edge included (its note on what is not loaded is about it)
+      const doc = await fetchDoc(cursorLink(sentinel, older ? 'before' : 'after', older ? edge + 1 : edge - 1));
+      const fresh = doc.getElementById('messages');
+      if (!fresh) return;
+      const have = new Set(shown);
+      const items = [...fresh.children].filter(el => {
+        const ids = idsOf(el);
+        return ids.length ? !ids.some(id => have.has(id)) : older && el.classList.contains('gap');
+      });
+      if (older) {
+        const before = document.documentElement.scrollHeight;
+        if (list.firstElementChild?.classList.contains('gap')) list.firstElementChild.remove();  // the page's own now
+        list.prepend(...items);
+        ours(() => window.scrollBy(0, document.documentElement.scrollHeight - before));  // the view stays still
+      } else {
+        list.append(...items);
+      }
+      const next = doc.getElementById(sentinel.id);
+      sentinel.dataset.href = next ? next.dataset.href : '';
+      sentinel.textContent = sentinel.dataset.href
+        ? (older ? 'scroll up for older messages' : 'scroll down for newer messages')
+        : (older ? 'beginning of the archive' : 'newest message');
+    } finally {
+      loading.delete(sentinel);
+    }
+  };
+  const redraw = async () => {  // cards whose file arrived: the stretch they are in, drawn again
+    const stale = [...list.querySelectorAll('.msg[data-redraw]')].slice(0, 60);
+    if (!stale.length || paused) return;
+    const ids = stale.map(c => +c.id.slice(1));
+    const link = new URL(location.href);
+    ['before', 'after', 'skip'].forEach(k => link.searchParams.delete(k));
+    link.searchParams.set('first', Math.min(...ids)); link.searchParams.set('last', Math.max(...ids));
+    link.searchParams.set('fragment', '1');
+    const doc = await fetchDoc(link.pathname + link.search);
+    stale.forEach(card => {
+      const fresh = doc.getElementById(card.id);
+      if (fresh && fresh.classList.contains('msg')) card.replaceWith(fresh);
+      else delete card.dataset.redraw;  // drawn elsewhere (a block's place): the next visit shows it
+    });
+  };
+  const chatPage = location.pathname.match(/^[/]chat[/](-?[0-9]+)$/);
+  let liveAt = 0, liveSyncing = false, liveBusy = false;
+  document.addEventListener('kept-status', async e => {
+    if (!chatPage || list.dataset.all || liveBusy) return;
+    const own = (e.detail.chats || []).find(c => String(c.chat_id) === chatPage[1]);
+    const syncing = Boolean(own && own.syncing), ended = liveSyncing && !syncing;
+    liveSyncing = syncing;
+    const due = ended || (syncing && Date.now() - liveAt > 10000);
+    if (!due && !list.querySelector('.msg[data-redraw]')) return;
+    liveBusy = true;
+    try {
+      if (due) {
+        liveAt = Date.now();
+        await growEnd(true);
+        await growEnd(false);
+      }
+      await redraw();
+    } catch (err) {
+      // the viewer busy or gone: the next reading tries again
+    } finally {
+      liveBusy = false;
+    }
+  });
 
   // The address bar follows the message being read: reloading or sharing it opens the chat right there.
   // replaceState: no reload, no extra history entries; skipped while the opening position is still settling.
@@ -2201,9 +2290,10 @@ def collapsed_summary(message: dict[str, Any]) -> str:
 
 
 def block_box(kind: str, inner: str, member_ids: list[int], first: int, last: int,
-              hashtags: list[str] | None = None, hidden: int = 0, why: str = "") -> str:
+              hashtags: list[str] | None = None, hidden: int = 0, why: str | tuple[str, str] = "") -> str:
     """A block: its parts stacked, a bar with its parts' hashtags together, the whole-block handle and the break
     button. data-first/last: the timeline positions it occupies (for paging)."""
+    label, full = why if isinstance(why, tuple) else (why, why)  # (the short label, the whole of it)
     tip = {"auto": "joined automatically: sent in the same second by the same sender (a batch forwarded at once)",
            "dup": "copies of the same thing, joined automatically; the first one open, later ones collapsed",
            "reply": "a message and the replies to it (comments, quotes), joined automatically; break it with ✂"}.get(
@@ -2214,7 +2304,7 @@ def block_box(kind: str, inner: str, member_ids: list[int], first: int, last: in
     labels = "".join(f'<a class="hashtag" href="{esc(link(t))}">#{esc(t)}</a>' for t in hashtags or [])
     return (f'<div class="block {kind}" data-members="{",".join(map(str, member_ids))}" data-first="{first}" '
             f'data-last="{last}"><div class="block-bar" title="{tip}">'
-            f'{f"<span class=block-why>{esc(why)}</span>" if why else ""}'
+            f'{f"<span class=block-why title={chr(34)}{esc(full)}{chr(34)}>{esc(label)}</span>" if why else ""}'
             f'{f"<span class=block-tags>{labels}</span>" if labels else ""}{shown}<span class="block-handle" draggable="true" '
             f'title="drag the whole block onto another message; click to go to its top">⠿ {len(member_ids)}</span><button type="button" '
             f'class="block-break" title="break into single messages (you can undo it)">✂</button></div>{inner}</div>')
@@ -2404,6 +2494,11 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
             why = ("copies: " + ", ".join(reasons) if kind == "dup" else
                    "replies: " + ", ".join(f"#{m >> 20} answers #{replies[m] >> 20}" for m in answers)
                    + ("; copies: " + ", ".join(reasons) if reasons else "") if kind == "reply" else "joined by you")
+            if kind == "reply":  # the label says how many answer what; the tip lists each (8 replies ran off the card)
+                answered = sorted({replies[m] for m in answers})
+                short = (f"{units.count(len(answers), 'reply', 'replies')} to "
+                         + ", ".join(f"#{m >> 20}" for m in answered[:3]) + (" …" if len(answered) > 3 else ""))
+                why = (short + (f" · {units.count(len(reasons), 'copy', 'copies')}" if reasons else ""), why)
             for m in ids_in:
                 if kind == "reply":
                     part_why[m] = (f"Why here: it answers #{replies[m] >> 20}" if m in answers else
@@ -3325,8 +3420,8 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     if params.get("part") == "rail":  # the live refresh while a sync runs: the rail only, not the whole page
         keep = {"from": params.get("from"), "to": params.get("to"),
                 "limit": limit if limit != PAGE_SIZE else None, "tags": ",".join(active) or None}
-        return date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, "m.message_id")[0],
-                         tag_args).encode("utf-8")  # a fragment: the script picks #rail out of it
+        return (date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, "m.message_id")[0],
+                          tag_args) + coverage_line(a, chat_id)).encode("utf-8")  # the script picks #rail and .coverage
     base = ("FROM latest_versions l JOIN messages m USING (chat_id, message_id) WHERE l.chat_id = ?" + date_sql +
             tag_filter)
     select = "SELECT l.chat_id, l.message_id, l.version_no, l.raw " + base
