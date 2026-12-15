@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")  # newest first
 SERVER = {"name": "tg-sync", "version": config.APP_VERSION}
-VIEWER = "http://127.0.0.1:8765"
+VIEWER = "http://localhost:8765"
 MAX_TEXT = 4000           # characters of one message's text handed out at most (an Instant View can be long)
 MAX_PICTURE = 5 << 20     # bytes: a bigger picture is described, not sent
 INSTRUCTIONS = (

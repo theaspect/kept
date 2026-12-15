@@ -3809,7 +3809,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _get(self) -> None:
         if not self.host_ok():
-            return self.send_page(page("Forbidden", "<p class=muted>Open the viewer at 127.0.0.1.</p>"), 403)
+            return self.send_page(page("Forbidden", "<p class=muted>Open the viewer at localhost (or 127.0.0.1).</p>"), 403)
         url = urlsplit(self.path)
         params = {k: v[-1] for k, v in parse_qs(url.query).items()}
         a = Archive(self.archive_path)
@@ -3951,7 +3951,7 @@ def serve(port: int = 8765, open_browser: bool = True, with_scheduler: bool = Fa
         print(f"Read the headers of {probed} media files.")
     handler = type("ArchiveHandler", (Handler,), {"archive_path": archive.path()})
     server = ThreadingHTTPServer(("127.0.0.1", port), handler)
-    url = f"http://127.0.0.1:{server.server_address[1]}/"
+    url = f"http://localhost:{server.server_address[1]}/"  # listens on 127.0.0.1; a name, as passkeys need (D070)
     print(f"Viewer: {url}  (this PC only; Ctrl+C to stop)")
     ticker = None
     if with_scheduler:
