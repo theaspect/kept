@@ -254,7 +254,7 @@ def start(ready_within: float = 15.0):
     import subprocess
     from . import config
     environment = {**os.environ, "PYTHONPATH": str(config.PACKAGE_PARENT)}
-    child = subprocess.Popen([sys.executable, "-m", "tg_sync", "agent", "--parent", str(os.getpid())],
+    child = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "tg_sync", "agent", "--parent", str(os.getpid())],
                              cwd=str(config.ROOT), env=environment)  # serve's console: Windows Hello's prompt shows
     began = time.monotonic()
     while time.monotonic() - began < ready_within and child.poll() is None:

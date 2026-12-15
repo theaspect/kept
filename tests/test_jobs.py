@@ -54,7 +54,7 @@ class JobsTest(unittest.TestCase):
         with mock.patch("subprocess.Popen", return_value=FakeChild()) as popen:
             run = jobs.start(self.db, "work", {})
         command = popen.call_args.args[0]
-        self.assertEqual(command[1:], ["-m", "tg_sync", "work"])
+        self.assertEqual(command[1:], ["-X", "utf8", "-m", "tg_sync", "work"])
         self.assertEqual(popen.call_args.kwargs["env"][jobs.JOB_RUN_ENV], str(run))
         row = self.db.execute("SELECT * FROM job_runs WHERE id = ?", (run,)).fetchone()
         self.assertEqual((row["job"], row["how"], row["pid"]), ("work", "web page", 4242))

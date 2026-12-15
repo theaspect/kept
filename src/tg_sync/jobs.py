@@ -189,7 +189,7 @@ def start(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str = 
                    "PYTHONIOENCODING": "utf-8"}
     flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)  # its own group: Stop reaches it alone
     with open(out, "wb") as sink:
-        child = subprocess.Popen([sys.executable, "-m", "tg_sync", *argv], cwd=str(config.ROOT), env=environment,
+        child = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "tg_sync", *argv], cwd=str(config.ROOT), env=environment,
                                  stdout=sink, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                  creationflags=flags, start_new_session=sys.platform != "win32")
     db.execute("UPDATE job_runs SET pid = ?, log = ? WHERE id = ?", (child.pid, str(out), run))

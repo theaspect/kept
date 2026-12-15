@@ -3987,6 +3987,17 @@ class Handler(BaseHTTPRequestHandler):
                 left -= len(chunk)
 
 
+def _answers(url: str) -> bool:
+    """Whether a viewer already answers at this address (this PC only, never through a proxy)."""
+    import urllib.request
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(url + "status.json", timeout=3) as response:
+            return response.status == 200
+    except OSError:
+        return False
+
+
 def serve(port: int = 8765, open_browser: bool = True, with_scheduler: bool = False, with_tray: bool = False) -> None:
     """The viewer; with the scheduler (`tg-sync serve`, D069), scheduled jobs start by themselves while it runs; with
     the tray (D073), an icon in Windows' notification area opens it, locks the secrets and stops it."""
@@ -4003,7 +4014,15 @@ def serve(port: int = 8765, open_browser: bool = True, with_scheduler: bool = Fa
     if probed:
         print(f"Read the headers of {probed} media files.")
     handler = type("ArchiveHandler", (Handler,), {"archive_path": archive.path()})
-    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    except OSError:  # the port is taken: Kept started twice (a second double-click) opens the running one
+        url = f"http://localhost:{port}/"
+        if open_browser and _answers(url):
+            print(f"Kept is already running: opening {url}")
+            webbrowser.open(url)
+            return
+        raise
     url = f"http://localhost:{server.server_address[1]}/"  # listens on 127.0.0.1; a name, as passkeys need (D070)
     print(f"Viewer: {url}  (this PC only; Ctrl+C to stop)")
     from . import agent, vault

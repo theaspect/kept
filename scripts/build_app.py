@@ -1,0 +1,227 @@
+"""Builds the Kept Windows app (D074): dist/Kept/ and dist/Kept-<version>-win64.zip.
+
+    python scripts/build_app.py              build (Python fetched once, checked; launchers built with MSVC)
+    python scripts/build_app.py --check      also run the test suite on the bundled Python
+    python scripts/build_app.py --install    also install it to %LOCALAPPDATA%\\Programs\\Kept, with a Start-menu
+                                             shortcut (the program only: the data folder is never touched)
+
+The app: python/ (python.org's embeddable Python, ALLOWLIST: checked by SHA-256 and its Authenticode signature),
+app/tg_sync/ (the program), bin/ (tdjson.dll and the other native pieces, llama.cpp's tools in bin/llama/), Kept.exe
+(double-click: serve and its tray icon) and kept.com (`kept <command>` in a terminal). No models (D074: the app
+downloads them).
+"""
+
+import hashlib
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import urllib.request
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from tg_sync import config, tray  # noqa: E402
+
+PYTHON_VERSION = "3.14.11"
+PYTHON_URL = f"https://www.python.org/ftp/python/{PYTHON_VERSION}/python-{PYTHON_VERSION}-embed-amd64.zip"
+PYTHON_SHA256 = "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"  # ALLOWLIST, Q82
+PYTHON_PTH = "python314._pth"
+SIGNER = "Python Software Foundation"
+
+DIST = ROOT / "dist"
+APP = DIST / "Kept"
+CACHE = ROOT / "third_party" / "python"
+LAUNCHER = ROOT / "build" / "launcher"
+SKIP_BIN = {".lib", ".exp", ".pdb", ".ilk"}
+LICENSES = {
+    "Python.txt": None,  # from the embeddable zip itself
+    "TDLib.txt": ROOT / "third_party" / "td" / "LICENSE_1_0.txt",
+    "llama.cpp.txt": ROOT / "third_party" / "llama.cpp" / "LICENSE",
+    "whisper.cpp.txt": ROOT / "third_party" / "whisper.cpp" / "LICENSE",
+    "OpenSSL.txt": ROOT / "third_party" / "vcpkg" / "installed" / "x64-windows" / "share" / "openssl" / "copyright",
+    "zlib.txt": ROOT / "third_party" / "vcpkg" / "installed" / "x64-windows" / "share" / "zlib" / "copyright",
+}
+README = f"""{config.APP_VERSION}
+
+Kept.exe     double-click: starts Kept (the viewer opens in your browser; the icon in the notification area opens it
+             again, locks the secrets, stops Kept)
+kept.com     in a terminal: `kept sync --chat ...`, `kept serve`, `kept help`
+python\\      Python {PYTHON_VERSION} from python.org (embeddable package), used by Kept only
+app\\         Kept itself
+bin\\         Kept's native parts (TDLib, Windows Hello, OCR, audio, search, llama.cpp, whisper.cpp)
+LICENSES\\    the licenses of what Kept carries
+
+Your data is not here: it is in %LOCALAPPDATA%\\Kept unless you chose another folder (Settings, Data folder).
+Upgrading Kept replaces this folder only.
+"""
+
+
+def say(text: str) -> None:
+    print(text, flush=True)
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def fetch_python() -> Path:
+    """The embeddable zip, downloaded once into third_party/python/ and checked by its SHA-256 every time."""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    target = CACHE / PYTHON_URL.rsplit("/", 1)[1]
+    if not target.exists():
+        say(f"Downloading {PYTHON_URL}")
+        partial = target.with_suffix(".part")
+        with urllib.request.urlopen(PYTHON_URL, timeout=120) as response, open(partial, "wb") as out:
+            shutil.copyfileobj(response, out)
+        partial.replace(target)
+    found = sha256(target)
+    if found != PYTHON_SHA256:
+        target.unlink()
+        raise SystemExit(f"{target.name}: SHA-256 {found} is not the approved {PYTHON_SHA256}: removed, not used")
+    say(f"Python {PYTHON_VERSION}: SHA-256 checked")
+    return target
+
+
+def check_signatures(folder: Path) -> None:
+    """Windows' own Authenticode check of python.exe and the Python DLL: valid, and signed by the PSF."""
+    files = [folder / "python.exe", folder / "pythonw.exe", folder / PYTHON_PTH.replace("._pth", ".dll")]
+    script = ("$ErrorActionPreference='Stop'; $s = Get-AuthenticodeSignature -LiteralPath $env:KEPT_FILE; "
+              "Write-Output ($s.Status.ToString() + '|' + $s.SignerCertificate.Subject)")
+    for file in files:
+        line = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                              env={**os.environ, "KEPT_FILE": str(file)}, capture_output=True, text=True,
+                              check=True).stdout.strip()
+        status, _, subject = line.partition("|")
+        if status != "Valid" or SIGNER not in subject:
+            raise SystemExit(f"{file.name}: signature {status!r} by {subject!r}, not a valid {SIGNER} one: stopped")
+    say(f"Python's binaries: signed by the {SIGNER} (Authenticode, valid)")
+
+
+def write_icon() -> None:
+    """build/launcher/kept.ico: the tray icon's drawing at 16, 32 and 48 pixels."""
+    images = []
+    for size in (16, 32, 48):
+        rows = tray.pixels(size)
+        bottom_up = b"".join(rows[(size - 1 - y) * size * 4:(size - y) * size * 4] for y in range(size))
+        mask_row = ((size + 31) // 32) * 4
+        header = struct.pack("<IiiHHIIiiII", 40, size, size * 2, 1, 32, 0, 0, 0, 0, 0, 0)
+        images.append((size, header + bottom_up + bytes(mask_row * size)))
+    offset = 6 + 16 * len(images)
+    entries, blobs = b"", b""
+    for size, blob in images:
+        entries += struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(blob), offset + len(blobs))
+        blobs += blob
+    LAUNCHER.mkdir(parents=True, exist_ok=True)
+    (LAUNCHER / "kept.ico").write_bytes(struct.pack("<HHH", 0, 1, len(images)) + entries + blobs)
+
+
+def build_launchers() -> None:
+    write_icon()
+    result = subprocess.run(["cmd", "/c", str(ROOT / "scripts" / "build-launcher.cmd")], capture_output=True, text=True)
+    if result.returncode:
+        raise SystemExit("the launchers did not build:\n" + result.stdout[-3000:] + result.stderr[-2000:])
+    say("Launchers: kept.com and Kept.exe built")
+
+
+def copy_tree(source: Path, target: Path, skip_suffixes=frozenset()) -> int:
+    count = 0
+    for item in source.rglob("*"):
+        if item.is_dir() or "__pycache__" in item.parts or item.suffix in skip_suffixes or item.suffix == ".pyc":
+            continue
+        out = target / item.relative_to(source)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(item, out)
+        count += 1
+    return count
+
+
+def assemble(python_zip: Path) -> None:
+    if APP.exists():
+        shutil.rmtree(APP)
+    python = APP / "python"
+    with zipfile.ZipFile(python_zip) as z:
+        z.extractall(python)
+    pth = python / PYTHON_PTH
+    pth.write_text("python314.zip\n.\n..\\app\n# no site: nothing but Kept is imported\n", encoding="utf-8")
+    check_signatures(python)
+    files = copy_tree(ROOT / "src" / "tg_sync", APP / "app" / "tg_sync")
+    say(f"Program: {files} files")
+    copied = copy_tree(config.ROOT / "build" / "bin", APP / "bin", SKIP_BIN)
+    copied += copy_tree(ROOT / "build" / "llama" / "bin", APP / "bin" / "llama", SKIP_BIN)
+    say(f"Native parts: {copied} files")
+    for name in ("kept.com", "Kept.exe"):
+        shutil.copy2(LAUNCHER / name, APP / name)
+    (APP / "README.txt").write_text(README, encoding="utf-8")
+    shutil.copy2(ROOT / "settings.example.toml", APP / "settings.example.toml")
+    licenses = APP / "LICENSES"
+    licenses.mkdir()
+    shutil.copy2(python / "LICENSE.txt", licenses / "Python.txt")
+    for name, source in LICENSES.items():
+        if source is not None and source.exists():
+            shutil.copy2(source, licenses / name)
+
+
+def make_zip() -> Path:
+    target = DIST / f"Kept-{config.APP_VERSION.split()[-1]}-win64.zip"
+    target.unlink(missing_ok=True)
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+        for item in sorted(APP.rglob("*")):
+            if item.is_file():
+                z.write(item, Path("Kept") / item.relative_to(APP))
+    say(f"Zip: {target} ({target.stat().st_size / 1e6:.0f} MB)")
+    return target
+
+
+def run_tests() -> None:
+    say(f"Testing on the bundled Python {PYTHON_VERSION}...")
+    result = subprocess.run([str(APP / "python" / "python.exe"), "-X", "utf8", "-m", "unittest", "discover", "-s",
+                             "tests"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    tail = (result.stdout + result.stderr).strip().splitlines()[-30:]
+    say("\n".join(tail))
+    if result.returncode:
+        raise SystemExit("tests failed on the bundled Python")
+
+
+def install() -> Path:
+    """The program into %LOCALAPPDATA%\\Programs\\Kept (replaced whole); a Start-menu shortcut to Kept.exe."""
+    from tg_sync import agent
+    if agent.client("install") is not None:
+        raise SystemExit("Kept (serve) is running: stop it from its tray icon first")
+    target = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Kept"
+    if target.exists():
+        for name in ("python", "app", "bin", "LICENSES"):
+            shutil.rmtree(target / name, ignore_errors=False) if (target / name).exists() else None
+    copy_tree(APP, target)
+    menu = Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Kept.lnk"
+    script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:KEPT_LINK); $s.TargetPath = $env:KEPT_EXE; "
+              "$s.WorkingDirectory = $env:KEPT_DIR; $s.IconLocation = $env:KEPT_EXE + ',0'; $s.Description = 'Kept'; "
+              "$s.Save()")
+    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], check=True, capture_output=True,
+                   env={**os.environ, "KEPT_LINK": str(menu), "KEPT_EXE": str(target / "Kept.exe"),
+                        "KEPT_DIR": str(target)})
+    say(f"Installed: {target} (Start menu: Kept)")
+    return target
+
+
+def main(argv: list[str]) -> int:
+    python_zip = fetch_python()
+    build_launchers()
+    assemble(python_zip)
+    if "--check" in argv:
+        run_tests()
+    make_zip()
+    if "--install" in argv:
+        install()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

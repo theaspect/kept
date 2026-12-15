@@ -383,6 +383,9 @@ def _move_data(argv: list[str]) -> int:
 
 def main(argv: list[str]) -> int:
     from . import log as logfile, settings, tdjson
+    for stream in (sys.stdout, sys.stderr):  # into a file (a job's log): UTF-8, whatever the console's code page
+        if stream is not None and not stream.isatty() and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     test = "--test" in argv
     argv = [a for a in argv if a != "--test"]
     command = argv[1] if len(argv) > 1 else ""
