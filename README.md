@@ -50,7 +50,7 @@ Your Telegram session is locked under **Windows Hello**: each run asks for your 
 ## Requirements
 
 - Windows 11 with **Windows Hello** set up (fingerprint, face or PIN) and a TPM.
-- **Python 3.12** (python.org build, with tkinter).
+- **Python 3.12** (python.org build) for the scripts and the tests; the app carries its own Python.
 - **Visual Studio 2022** with the C++ workload (MSVC, CMake, Ninja) and a **Windows SDK** (10.0.22621 or later).
 - Telegram API keys (`api_id`, `api_hash`): see [Telegram API keys](#telegram-api-keys) below.
 
@@ -59,32 +59,13 @@ pinned and analysed in [.claude/ALLOWLIST.md](.claude/ALLOWLIST.md).
 
 ## Build
 
-From the repository root, in Git Bash or PowerShell:
-
 ```
-# 1. TDLib at its pinned tag, and vcpkg at its pinned commit (OpenSSL 3.5 LTS, zlib 1.4, gperf 3.3)
-git clone --depth 1 --branch v1.8.71 https://github.com/tdlib/td.git third_party/td
-git init third_party/vcpkg
-git -C third_party/vcpkg fetch --depth 1 https://github.com/microsoft/vcpkg.git d7174ea7ca8398c3aa270ce7d8e48470913fd71b
-git -C third_party/vcpkg checkout FETCH_HEAD
-
-# 2. The vcpkg tool: download, then check it before running it
-curl -L -o third_party/vcpkg/vcpkg.exe https://github.com/microsoft/vcpkg-tool/releases/download/2026-11-30/vcpkg.exe
-#    SHA-256 7c4019759e715731e068fe689b91e3c95c0dd2d3e64da80300c0e90cc3ca565b, signed by Microsoft Corporation:
-#    PowerShell: Get-AuthenticodeSignature third_party\vcpkg\vcpkg.exe
-touch third_party/vcpkg/vcpkg.disable-metrics
-
-# 3. Build (takes a while the first time: OpenSSL, then TDLib)
-scripts\build-tdlib.cmd        # -> build\bin\tdjson.dll and its DLLs (applies patches\tdlib-*.patch first)
-scripts\build-hello-key.cmd    # -> build\bin\hello_key.dll (Windows Hello, C++/WinRT)
-scripts\build-win-ocr.cmd      # -> build\bin\win_ocr.dll (Windows' own OCR, C++/WinRT; optional)
-scripts\build-win-audio.cmd    # -> build\bin\win_audio.dll (a video's sound as WAV, Media Foundation; optional)
-scripts\build-whisper.cmd      # -> build\bin\whisper-cli.exe (third_party\whisper.cpp v1.9.6; optional)
-scripts\build-whisper.cmd vulkan  # -> build\bin\whisper-cli-vulkan.exe (the GPU; Vulkan pieces from vcpkg)
+scripts\build-all.cmd --install   # every native part, then the app (dist\Kept-<version>-win64.zip), installed
 ```
 
-Check Windows Hello works with the build: `cd src` then `python -m kept.hello_key selftest` (two
-fingerprint prompts; it must print `deterministic: True`), and `python -m kept.hello_key delete` afterwards.
+[BUILD.md](BUILD.md) has the rest: the native C and C++ dependencies and their pinned versions, how to fetch the
+sources once, what a rebuild caches and what it downloads (nothing it already has), the parts one by one, and
+versions and releases.
 
 ## Telegram API keys
 
