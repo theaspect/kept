@@ -102,7 +102,8 @@ def unlock_or_setup(interactive: bool) -> keystore.Secrets:
     from . import vault
     if vault.holds_telegram():
         log.info("secret store: Windows Hello or the passphrase opens Telegram's secrets")
-        return vault.telegram_secrets(vault.VAULT, ask_passphrase=lambda: getpass.getpass("Secret store passphrase: "))
+        return vault.telegram_secrets(vault.store("telegram session"),  # serve's agent when open: no prompt
+                                      ask_passphrase=lambda: getpass.getpass("Secret store passphrase: "))
     if keystore.exists():
         log.info("Windows Hello: confirm with your fingerprint")
         return keystore.unlock()

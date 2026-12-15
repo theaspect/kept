@@ -19,6 +19,7 @@ import json
 import os
 import re
 import secrets
+import sys
 import tempfile
 import threading
 import time
@@ -141,11 +142,51 @@ def _unlocker(kind: str, passphrase: str | None, label: str,
     return record, _derive(record, passphrase)
 
 
+class _KeyCell:
+    """The master key's one home while the store is open: memory locked out of the page file (VirtualLock, mlock)
+    and wiped when the store locks (D072). Python still makes short-lived copies while sealing and opening (hmac,
+    hashlib); this keeps the long-lived one off the disk and out of memory once locked."""
+
+    SIZE = 32
+
+    def __init__(self):
+        import ctypes
+        self._ctypes = ctypes
+        self._buffer = ctypes.create_string_buffer(self.SIZE)
+        self.pinned = _pin(ctypes, ctypes.addressof(self._buffer), self.SIZE)
+        self.full = False
+
+    def put(self, key: bytes) -> None:
+        if len(key) != self.SIZE:
+            raise VaultError("a master key is 32 bytes")
+        self._ctypes.memmove(self._buffer, key, self.SIZE)
+        self.full = True
+
+    def get(self) -> bytes:
+        return self._buffer.raw[:self.SIZE]
+
+    def wipe(self) -> None:
+        self._ctypes.memset(self._buffer, 0, self.SIZE)
+        self.full = False
+
+
+def _pin(ctypes, address: int, size: int) -> bool:
+    """Keep these bytes in memory, never in the page or swap file; False where the system refuses (a low mlock limit):
+    the key then works the same, without that guard."""
+    try:
+        if sys.platform == "win32":
+            return bool(ctypes.windll.kernel32.VirtualLock(ctypes.c_void_p(address), ctypes.c_size_t(size)))
+        libc = ctypes.CDLL(None, use_errno=True)
+        return libc.mlock(ctypes.c_void_p(address), ctypes.c_size_t(size)) == 0
+    except (OSError, AttributeError):
+        return False
+
+
 class Vault:
     """One open (or closed) secret store; thread-safe, so the viewer's requests can share it."""
 
     def __init__(self):
-        self._key: bytes | None = None
+        self._key = _KeyCell()
         self._until = 0.0
         self._guard = threading.Lock()
 
@@ -156,9 +197,9 @@ class Vault:
 
     def is_open(self) -> bool:
         with self._guard:
-            if self._key is not None and time.time() > self._until:
-                self._key = None  # idle too long: forgotten
-            return self._key is not None
+            if self._key.full and time.time() > self._until:
+                self._key.wipe()  # idle too long: forgotten
+            return self._key.full
 
     def status(self) -> dict[str, Any]:
         """What the page shows: whether it exists and is open, how it unlocks, and the secrets' names (never values)."""
@@ -240,18 +281,19 @@ class Vault:
 
     def lock(self) -> None:
         with self._guard:
-            self._key = None
+            self._key.wipe()
 
     def _remember(self, key: bytes) -> None:
         with self._guard:
-            self._key, self._until = key, time.time() + IDLE_SECONDS
+            self._key.put(key)
+            self._until = time.time() + IDLE_SECONDS
 
     def _open_key(self) -> bytes:
         if not self.is_open():
             raise Locked("the secret store is locked: unlock it first")
         with self._guard:
             self._until = time.time() + IDLE_SECONDS  # in use: the idle time starts again
-            return self._key  # type: ignore[return-value]
+            return self._key.get()
 
     # ---- secrets
     def put(self, name: str, value: str | bytes, kind: str = "other", account: str = "") -> None:
@@ -283,22 +325,26 @@ class Vault:
         _save(data)
         return True
 
-    @contextmanager
     def temp_file(self, name: str, suffix: str = ".txt"):
-        """A secret as a file for a tool that only reads files (yt-dlp's cookies): readable by this user only,
-        removed when the block ends, whatever happens."""
-        value = self.get(name)
-        handle, file_name = tempfile.mkstemp(prefix="tg-sync-", suffix=suffix)
+        return temp_file(self, name, suffix)
+
+
+@contextmanager
+def temp_file(store, name: str, suffix: str = ".txt"):
+    """A secret as a file for a tool that only reads files (yt-dlp's cookies): readable by this user only, removed
+    when the block ends, whatever happens. `store`: this process's Vault or the agent's."""
+    value = store.get(name)
+    handle, file_name = tempfile.mkstemp(prefix="tg-sync-", suffix=suffix)
+    try:
+        os.chmod(file_name, 0o600)
+        with os.fdopen(handle, "wb") as out:
+            out.write(value)
+        yield Path(file_name)
+    finally:
         try:
-            os.chmod(file_name, 0o600)
-            with os.fdopen(handle, "wb") as out:
-                out.write(value)
-            yield Path(file_name)
-        finally:
-            try:
-                os.unlink(file_name)
-            except OSError:
-                pass
+            os.unlink(file_name)
+        except OSError:
+            pass
 
 
 TELEGRAM_API, TELEGRAM_DB_KEY, TELEGRAM_PROXY = "telegram/main/api", "telegram/main/database_key", "proxy/telegram"
@@ -346,4 +392,14 @@ def telegram_secrets(store: Vault, ask_passphrase=None):
     return keystore.Secrets(store.get(TELEGRAM_DB_KEY), int(api["api_id"]), api["api_hash"], b"", proxy)
 
 
-VAULT = Vault()  # the viewer's one store
+VAULT = Vault()  # this process's own store; `serve` puts the agent's here (D072)
+
+
+def store(who: str = ""):
+    """The store a command uses: the agent's while `serve` runs one and it is open (no prompt), else this process's
+    own, which the command unlocks itself (Windows Hello or the passphrase, as before)."""
+    from . import agent
+    found = agent.client(who)
+    if found is not None and found.is_open():
+        return found
+    return VAULT

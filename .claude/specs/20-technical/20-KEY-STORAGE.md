@@ -110,3 +110,42 @@ too". What changes:
 - **yt-dlp's Google sign-in:** its cookies are a secret; for each yt-dlp run they are written to a temporary file
   readable only by the user and deleted after the run. yt-dlp itself is a dependency: trust analysis when it is added.
 - The archive stays unencrypted (D007): on a NAS, the volume's own encryption is the place for it.
+
+## The key agent (D072, Q73, Q76)
+
+**Built (2026-12-15):** `agent.py`. `tg-sync serve` starts `tg-sync agent --parent <serve's pid>`; the agent holds
+the open store and answers one JSON line per connection on 127.0.0.1, to a caller that shows its token. Address and
+token are in `agent.json` in the user's profile (`%LOCALAPPDATA%\tg-sync` on Windows, `$XDG_STATE_HOME/tg-sync` or
+`~/.local/state/tg-sync` elsewhere; mode 600), never in the project folder. It checks every 2 s that serve still runs,
+ignores Ctrl+C (serve's own Ctrl+C ends serve, and the agent follows), and on the way out wipes the key and removes
+the file. It never runs on its own (the user: "agent should be subprocess of serve, I don't want it run constantly").
+
+- **Who uses it:** the viewer's store is the agent (unlock on the Secrets page: Windows Hello, a passkey, the
+  passphrase). A command (`sync`, a scheduled job) uses it while its store is open, with no prompt; when it is locked
+  or serve is not running, the command opens its own store as before (Windows Hello or the passphrase in the
+  terminal).
+- **What it hands out:** named secrets (`get`), each logged with who asked; never the master key. Every other
+  operation of the store (create, unlock, lock, put, remove, add or remove an unlock, move the login vault in) runs
+  inside the agent.
+- **If it does not start,** serve says so and keeps the store in its own process, as before.
+
+### Why Python and not C (the analysis behind Q76, 2026-12-15)
+
+Both give the main gain equally: the master key leaves the viewer (a large process that parses web requests) for a
+small process that does one thing, lives only while serve runs, and answers only with the token.
+
+| | C | Python (chosen) |
+| --- | --- | --- |
+| The key in memory | One locked buffer, wiped, no stray copies | One locked buffer, wiped; `hmac` and `hashlib` still make short-lived copies, which may reach the page file or a crash dump until reused |
+| Request parsing (the main risk) | A hand-written JSON parser on a socket: one overflow corrupts the process that holds the key | Memory-safe: that class of bug does not exist |
+| Crypto | C has none; Windows CNG has SHA-256 and HMAC but no scrypt; Linux needs libcrypto (a dependency) or hand-written crypto | The standard library, already written and tested |
+| The store's format | A second copy, kept identical byte for byte, with cross-checking tests | One copy: the agent runs `vault.py` |
+| Building | MSVC; gcc in the Docker image; one build per CPU (a NAS may be ARM) | None |
+| New features (cookies, new unlocks) | Written twice | Written once |
+| Footprint | About 1-2 MB, starts at once | About 20-30 MB, about 0.2 s to start |
+
+Neither protects the secrets in use (Telegram's keys and yt-dlp's cookies reach Python processes either way), nor
+stops a program of the same user from reading the agent's memory on Windows. On Linux both can forbid it with
+`prctl(PR_SET_DUMPABLE, 0)`, which the agent does. Chosen: Python, with the key's buffer locked (`VirtualLock`,
+`mlock`) and wiped on lock: the cheap half of C's gain without its parser and crypto risk. Rust would avoid the
+parser risk too, but is a new toolchain (a dependency to approve).

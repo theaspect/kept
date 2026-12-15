@@ -369,7 +369,7 @@ def main(argv: list[str]) -> int:
     config.use_environment(production=not test)
     log_settings = settings.load().logging
     command = argv[1] if len(argv) > 1 else ""
-    console = log_settings.viewer_console_level if command in ("view", "serve") else log_settings.console_level
+    console = log_settings.viewer_console_level if command in ("view", "serve", "agent") else log_settings.console_level
     if command == "mcp":  # started by an assistant: stdout is the protocol, stderr only for trouble
         console = "WARNING"
     logfile.setup(log_settings.level, console, log_settings.max_file_mb, log_settings.keep_files)
@@ -446,6 +446,10 @@ def _dispatch(command: str, argv: list[str]) -> int:
         if command == "mcp":
             from . import mcp
             return mcp.serve()
+        if command == "agent":  # started by serve only (D072)
+            from . import agent
+            parent = _option(argv[2:], "--parent")
+            return agent.run(int(parent) if parent else None)
         if command == "chats":
             return _chats(argv[2:])
         if command == "media":

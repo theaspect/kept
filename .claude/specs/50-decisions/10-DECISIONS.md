@@ -2,6 +2,21 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D072 A key agent, in Python, as serve's child: one unlock for the viewer, jobs and commands (2026-12-15)
+
+`tg-sync serve` starts `tg-sync agent` as its child; it holds the open secret store and answers on 127.0.0.1 (a port
+the system picks) to whoever shows its token, written to a file in the user's profile (`%LOCALAPPDATA%` on Windows,
+`$XDG_STATE_HOME` or `~/.local/state` elsewhere, mode 600). It hands out named secrets, each one logged with who
+asked, never the master key; it ends with `serve` and removes the file. The viewer's store is the agent; a command
+uses it while it is open and otherwise unlocks its own store as before. The master key lives in memory locked out of
+the page file (`VirtualLock`, `mlock`) and wiped when the store locks; on Linux the agent cannot be attached to or
+dumped (`PR_SET_DUMPABLE` 0). The same code on Windows, Linux and in Docker.
+*Why:* the user: "agent should be subprocess of serve, I don't want it run constantly"; "compatible with Windows,
+Linux and Docker"; Q76 "a" after the analysis (20-KEY-STORAGE). Rejected: plain C (a hand-written JSON parser and
+crypto beside the key, a second copy of the store's format, libcrypto or hand-written scrypt on Linux, a build per
+CPU, for memory hygiene of one 32-byte key whose secrets reach Python processes anyway); an agent that runs on its
+own (a service); ssh-agent or the OS keyrings (no Windows Hello, no passkeys, nothing shared across the three).
+
 ## D071 Vision models read pictures: OCR engines in the user's order, tested in place (2026-12-15)
 
 The OCR step's engine is the first of the user's ordered list (`ocr.engines`: `vision-4b`, `vision-0.8b`, `windows`)

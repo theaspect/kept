@@ -208,7 +208,8 @@ stopped is ignored.
 - **Secrets:** the 🔐 Secrets page keeps the passwords, keys and cookies of the accounts tg-sync uses (a proxy, Google
   cookies for yt-dlp, mailboxes, API keys), sealed in `secrets/vault.json` under a key that unlocks with Windows Hello
   or a passphrase and is never stored. Values are never shown again once saved; the store locks itself after 15 idle
-  minutes.
+  minutes. While `serve` runs, a small key agent (its child; it stops with it) holds the open store, so one unlock
+  serves the viewer, scheduled jobs and commands in other terminals; when it is locked, a command unlocks on its own.
 - **Scheduling:** `python -m tg_sync serve` is the viewer plus a scheduler: give a job an interval on the Jobs page and
   press Schedule, and it runs by itself while `serve` runs (a run missed while the PC was off runs at the next start).
 - **Jobs:** the ▶ Jobs page starts any job the command line has (sync, capture links, offline steps, OCR,

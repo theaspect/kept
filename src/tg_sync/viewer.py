@@ -3953,6 +3953,13 @@ def serve(port: int = 8765, open_browser: bool = True, with_scheduler: bool = Fa
     server = ThreadingHTTPServer(("127.0.0.1", port), handler)
     url = f"http://localhost:{server.server_address[1]}/"  # listens on 127.0.0.1; a name, as passkeys need (D070)
     print(f"Viewer: {url}  (this PC only; Ctrl+C to stop)")
+    from . import agent, vault
+    keeper, held = agent.start()
+    if held is None:
+        print("Key agent: did not start; the viewer keeps the secret store itself (commands unlock on their own)")
+    else:
+        vault.VAULT = held  # unlocked once here, the store serves jobs and terminal commands too (D072)
+        print("Key agent: on (unlock the secret store once; jobs and commands use it while serve runs)")
     ticker = None
     if with_scheduler:
         from . import scheduler
@@ -3969,4 +3976,5 @@ def serve(port: int = 8765, open_browser: bool = True, with_scheduler: bool = Fa
         if ticker is not None:
             ticker.stop()
         server.server_close()
+        agent.stop(keeper)
 
