@@ -15,21 +15,33 @@ PROMPT = ("Read this image. Answer in exactly this format and nothing else:\n"
           "DESCRIPTION: <one sentence in English saying what the image shows>")
 SAMPLING = {"temperature": 0, "max_tokens": 600, "repeat_penalty": 1.1, "repeat_last_n": 128,
             "dry_multiplier": 0.8, "dry_base": 1.75, "dry_allowed_length": 2}
-REPEATS = 3           # the same line this many times in a row: a loop
+REPEATS = 3           # the same line, or the same short cycle of lines, this many times in a row: a loop
+CYCLE = 4             # cycles up to this many lines long ("D / A / N / D / A / N ...")
+SHORT_RUN = 8         # this many lines in a row of one or two characters: spelt out letter by letter
 COUNTING = 6          # this many lines whose numbers go up by one: an invented list
 _NUMBER = re.compile(r"^\s*(?:\d+[.)]\s*)?(-?\d+)\s*$")
 _LEAD_IN = re.compile(r"^\s*(the )?(text|visible text)[^:\n]{0,40}:\s*$", re.IGNORECASE)
 
 
+def _cycle_at_end(kept: list[str]) -> int:
+    """The length of a cycle repeated REPEATS times at the end of `kept`, or 0."""
+    tail = [k.strip() for k in kept]
+    for period in range(1, CYCLE + 1):
+        span = period * REPEATS
+        if len(tail) >= span and all(tail[-span + i] == tail[-span + i % period] for i in range(span)):
+            return period
+    return 0
+
+
 def _cut_loops(lines: list[str]) -> tuple[list[str], bool]:
     kept: list[str] = []
     for line in lines:
-        if len(kept) >= REPEATS - 1 and all(k.strip() == line.strip() for k in kept[-(REPEATS - 1):]):
-            # the same line a third time: drop the run's extra copies and stop
-            while len(kept) > 1 and kept[-1].strip() == kept[-2].strip():
-                kept.pop()
-            return kept, True
         kept.append(line)
+        period = _cycle_at_end(kept)
+        if period:  # a line or a short cycle a third time: keep one round of it and stop
+            return kept[:len(kept) - period * (REPEATS - 1)], True
+        if len(kept) >= SHORT_RUN and all(0 < len(k.strip()) <= 2 for k in kept[-SHORT_RUN:]):
+            return kept[:-SHORT_RUN], True  # letters one per line: none of the run is kept
         numbers = [_NUMBER.match(k) for k in kept[-COUNTING:]]
         if len(numbers) == COUNTING and all(numbers):
             values = [int(m.group(1)) for m in numbers]

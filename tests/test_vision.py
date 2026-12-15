@@ -23,6 +23,13 @@ class VisionTest(unittest.TestCase):
         self.assertEqual(text, "")
         self.assertTrue(cut)
 
+    def test_letters_spelt_out_in_a_cycle_are_cut(self):
+        spelt = ["SEND A", "SOLENOID", "MO", "T", "O", "R", "E", "D"] + ["A", "N", "D"] * 10
+        text, _, cut = vision.clean_reading("TEXT:\n" + "\n".join(["4 made-up ways", "BARCODE"] + spelt))
+        self.assertTrue(cut)
+        self.assertTrue(text.startswith("4 made-up ways\nBARCODE\nSEND A\nSOLENOID"))
+        self.assertLess(len(text.splitlines()), 10)
+
     def test_none_and_plain_readings(self):
         self.assertEqual(vision.clean_reading("TEXT:\nNONE\nDESCRIPTION: a monument."), ("", "a monument.", False))
         text, _, cut = vision.clean_reading("TEXT:\nВторое правило\nполивать утром\nDESCRIPTION: a screenshot.")

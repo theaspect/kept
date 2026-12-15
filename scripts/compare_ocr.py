@@ -75,8 +75,8 @@ def read_with(model: tuple[str, str, str], pictures: list[Path | None]) -> list[
     models = ROOT / "third_party" / "models"
     port, key = free_port(), secrets.token_urlsafe(16)
     command = [str(SERVER), "-m", str(models / weights), "--mmproj", str(models / projector), "--host", "127.0.0.1",
-               "--port", str(port), "--api-key", key, "--no-webui", "--offline", "--jinja", "-c", "8192",
-               "-ngl", "99", "--image-max-tokens", "3072",  # a phone screenshot is ~2,550: never shrunk (llama.cpp#33969)
+               "--port", str(port), "--api-key", key, "--no-webui", "--offline", "--jinja", "-c", "4096",
+               "--image-max-tokens", "3072",  # layers placed by llama.cpp to fit the GPU (4 GB)  # a phone screenshot is ~2,550: never shrunk (llama.cpp#33969)
                "--chat-template-kwargs", json.dumps({"enable_thinking": False})]
     log = open(ROOT / "output" / "ocr-compare" / f"{name}.server.log", "wb")
     server = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
