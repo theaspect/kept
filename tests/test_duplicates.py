@@ -166,6 +166,9 @@ class GroupsTest(unittest.TestCase):
         self.assertNotIn('class="msg collapsed" id="m30"', body)               # a reply stays open
         self.assertIn('class="reply-quote"', body)
         self.assertIn("↩ reply to another chat", body)
+        # the thread's label is short (a long one ran off the card); its tip lists each reply
+        self.assertIn('<span class=block-why title="replies: #0 answers #0; copies:', body)
+        self.assertIn(">1 reply to #0 · 1 copy</span>", body)
 
 
 if __name__ == "__main__":
