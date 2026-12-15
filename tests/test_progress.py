@@ -55,6 +55,41 @@ class ProgressTest(unittest.TestCase):
                          "media: 3 of 10 files (30%) · 18/min · about 0:23 left · 2 stored, 1 failed, 4.2 GB")
 
 
+    def test_the_runs_program_shows_each_stage_like_a_washing_machine(self):
+        import tempfile
+        from kept import config, progress
+        from kept.settings import Settings
+        from kept.sync import _program
+        from kept.chat_settings import defaults
+        steps, off = _program(Settings(), {**defaults(), "ocr": False}, "")
+        self.assertEqual(steps, ["reading messages", "downloading files", "transcribing", "making the search index"])
+        self.assertEqual(off, {"reading text in pictures": "off in this chat's settings"})
+        self.assertEqual(_program(Settings(), defaults(), "no downloads asked for this run")[1]["transcribing"],
+                         "no files this run")
+        saved = config.OUTPUT_DIR
+        with tempfile.TemporaryDirectory() as tmp:
+            config.OUTPUT_DIR = Path(tmp)
+            try:
+                progress.plan(steps, off)
+                reading = Progress("chat", phase="reading messages", clock=lambda: self.now, logger=self.logger)
+                states = {s["stage"]: s["state"] for s in progress.pipeline()}
+                self.assertEqual(states, {"reading messages": "running", "downloading files": "waiting",
+                                          "reading text in pictures": "off", "transcribing": "waiting",
+                                          "making the search index": "waiting"})
+                reading.finish()
+                files = Progress("chat media", phase="downloading files", clock=lambda: self.now, logger=self.logger)
+                progress.mark_done("transcribing videos")          # a step that found nothing to do
+                states = {s["stage"]: s["state"] for s in progress.pipeline()}
+                self.assertEqual([states[s] for s in steps], ["done", "running", "done", "waiting"])
+                files.finish()
+                progress.drop("transcribing", "cannot run on this PC (Settings, This PC)")
+                self.assertEqual(progress.pipeline()[3]["why"], "cannot run on this PC (Settings, This PC)")
+                progress.plan([])
+                self.assertIsNone(progress.pipeline())                # outside a run: no program
+            finally:
+                progress.plan([])
+                config.OUTPUT_DIR = saved
+
     def test_a_phase_is_published_for_the_viewer_and_removed_at_the_end(self):
         import json
         import os

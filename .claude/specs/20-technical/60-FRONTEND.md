@@ -99,4 +99,16 @@ function shared by both (`chatControl`). A change of "shared with AI" also turns
 headless Edge with made-up chats: the dialog's switches, select, size and AI switch, the table's switch, select and
 filter; each read back from the archive.
 
+**The run's program (2026-12-15):** "I want to see a full pipeline pictograms for every subjob like in washing
+machine". A run plans its stages (`progress.plan`: messages, files, text in pictures, transcripts, search index; the
+ones it will not run with why: "off in this chat's settings", "off in Settings", "no files this run", "cannot run on
+this PC"); each live state carries the program (`pipeline`: every stage done, running, waiting or off), and
+`<kept-progress>` draws it above the bar as a row of pictograms: running ones lit and pulsing, done ones ticked, off
+ones crossed out with why in the tip. Steps that run at once (D061) are lit together; a step that found nothing to
+do shows done. Everywhere a live bar shows (home, a chat, a run on the Jobs page); the `work` job draws its own
+shorter program.
+
+**The queue (D081):** the Jobs page lists the jobs waiting for a session another run holds, in order, each with
+Cancel; Run, Sync and Archive say "queued, number N" instead of a refusal.
+
 **Next:** tag chips (with the message cards, step 4).

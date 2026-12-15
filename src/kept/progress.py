@@ -13,6 +13,7 @@ import itertools
 import json
 import logging
 import os
+import threading
 import time
 from collections import Counter
 from collections.abc import Callable
@@ -45,10 +46,59 @@ def _counter(name: str, count: int) -> str:
 LIVE_EVERY = 2.0  # seconds between rewrites of the live file
 STEPS: list[str] = []  # the running sync's steps in order (set by sync_chat): the live state says "step 2 of 4"
 
+# The whole program of a run, as a washing machine shows it: every stage in order, each done, running, waiting, or
+# off (with why). A stage is named by the start of its steps' phases ("transcribing" for "transcribing videos").
+STAGES = ("reading messages", "downloading files", "reading text in pictures", "transcribing", "making the search index")
+OFF: dict[str, str] = {}      # the stages not run this time -> why
+_RUNNING: Counter[str] = Counter()  # phases published now (steps run at once, D061)
+_DONE: set[str] = set()       # phases finished, or ended with nothing to do
+_LOCK = threading.Lock()
+
 
 def step_of(phase: str) -> int:
     """1-based place of a phase among STEPS ("transcribing videos" is the step "transcribing"), 0 when not one."""
     return next((i + 1 for i, step in enumerate(STEPS) if phase.startswith(step)), 0)
+
+
+def plan(steps: list[str], off: dict[str, str] | None = None) -> None:
+    """A run's program: the stages it runs, in order, and the ones it does not, with why; [] ends it."""
+    with _LOCK:
+        STEPS[:] = steps
+        OFF.clear()
+        OFF.update(off or {})
+        _RUNNING.clear()
+        _DONE.clear()
+
+
+def drop(stage: str, why: str) -> None:
+    """A planned stage that turns out not to run (its engine cannot run here, say)."""
+    with _LOCK:
+        if stage in STEPS:
+            STEPS.remove(stage)
+            OFF[stage] = why
+
+
+def mark_done(phase: str) -> None:
+    """A step ended (with or without work): its stage shows done once no phase of it runs."""
+    with _LOCK:
+        _DONE.add(phase)
+
+
+def pipeline() -> list[dict[str, str]] | None:
+    """The program as the viewer draws it: [{stage, state: done | running | waiting | off, why}], or None outside
+    a planned run."""
+    with _LOCK:
+        if not STEPS:
+            return None
+        found = []
+        for stage in STAGES:
+            if stage in STEPS:
+                state = ("running" if any(p.startswith(stage) for p in +_RUNNING) else
+                         "done" if any(p.startswith(stage) for p in _DONE) else "waiting")
+                found.append({"stage": stage, "state": state, "why": ""})
+            elif stage in OFF:
+                found.append({"stage": stage, "state": "off", "why": OFF[stage]})
+        return found
 
 
 _LIVE_NUMBERS = itertools.count(1)
@@ -119,13 +169,16 @@ class Progress:
         """The state for the viewer (only with a phase); never stops the run if the file cannot be written."""
         if not self.phase:
             return
+        if self.last_published == float("-inf"):
+            with _LOCK:
+                _RUNNING[self.phase] += 1
         self.last_published = self.clock()
         state = {"pid": os.getpid(), "updated": time.time(), "chat_id": self.chat_id, "phase": self.phase,
                  "done": self.done, "total": self.total, "unit": self.unit, "bytes": self.counters["bytes"],
                  "total_bytes": self.total_bytes, "left_seconds": self.left_seconds(), "current": self.current,
                  "estimate": self.estimate, "fraction": self.fraction, "step": step_of(self.phase),
                  "activity": self.activity,
-                 "steps": len(STEPS),
+                 "steps": len(STEPS), "pipeline": pipeline(),
                  "counters": {k: v for k, v in self.counters.items() if k != "bytes"}}
         path = live_dir() / f"{self.live_name}.json"
         try:
@@ -139,6 +192,10 @@ class Progress:
     def unpublish(self) -> None:
         if not self.phase:
             return
+        with _LOCK:
+            if _RUNNING[self.phase] > 0:
+                _RUNNING[self.phase] -= 1
+            _DONE.add(self.phase)
         try:
             (live_dir() / f"{self.live_name}.json").unlink(missing_ok=True)
         except OSError as e:

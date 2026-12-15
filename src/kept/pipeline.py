@@ -213,6 +213,8 @@ class Runner:
                     log.exception("%s: closing failed", step.name)
             if progress is not None:
                 progress.finish()
+            from .progress import mark_done
+            mark_done(step.phase)  # its stage shows done, with or without work
             with self._changed:
                 state.running = False
                 self._changed.notify_all()

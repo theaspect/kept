@@ -4,7 +4,19 @@
 //       server; then the page's status poll sends each new reading (the `kept-status` event) and the bar takes the
 //       view of its key ("all", or a chat id)
 //   <kept-progress .view=${view}>   inside a component (the Jobs page's runs)
+// A run's whole program (view.pipeline: every stage, done, running, waiting or off) shows above the bar as a row of
+// pictograms, the way a washing machine shows its program: the running ones lit, the done ones ticked, the off ones
+// crossed out with why in their tip.
 import { LitElement, html, css, nothing } from 'lit';
+
+const STAGES = {  // progress.STAGES: the pictogram and the short name of each
+  'reading messages': ['💬', 'Messages'],
+  'downloading files': ['⬇', 'Files'],
+  'reading text in pictures': ['🔤', 'Text in pictures'],
+  'transcribing': ['🎙', 'Transcripts'],
+  'making the search index': ['🧭', 'Search index'],
+};
+const SAID = { done: 'done', running: 'running now', waiting: 'waiting for its turn', off: 'off' };
 
 class KeptProgress extends LitElement {
   static properties = { key: { type: String }, view: { attribute: false } };
@@ -17,6 +29,29 @@ class KeptProgress extends LitElement {
     .bar > span { display: block; height: 100%; border-radius: 3px; transition: width .6s ease;
       background: var(--accent, var(--wa-color-brand-fill-loud)); }
     .text { font-size: 12.5px; color: var(--muted, var(--wa-color-text-quiet)); overflow-wrap: anywhere; }
+    .program { display: flex; align-items: flex-start; margin: 6px 0 2px; }
+    .stage { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 72px; flex: none;
+      position: relative; font-size: 11px; color: var(--muted, var(--wa-color-text-quiet)); text-align: center;
+      line-height: 1.2; }
+    .stage + .stage::before { content: ""; position: absolute; top: 15px; right: calc(50% + 17px); width: calc(100% - 34px);
+      height: 2px; background: var(--line, #ccc); }
+    .stage.done + .stage::before, .stage.done + .stage.running::before { background: var(--accent, #2563eb); }
+    .dot { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 15px;
+      border: 2px solid var(--line, #ccc); background: var(--card, #fff); position: relative; box-sizing: border-box; }
+    .done .dot { border-color: var(--accent, #2563eb);
+      background: color-mix(in srgb, var(--accent, #2563eb) 14%, var(--card, #fff)); }
+    .done .dot::after { content: "✓"; position: absolute; right: -5px; bottom: -4px; width: 14px; height: 14px;
+      border-radius: 50%; background: var(--accent, #2563eb); color: var(--on-accent, #fff); font-size: 9px;
+      display: grid; place-items: center; font-weight: 700; }
+    .running .dot { border-color: var(--accent, #2563eb); animation: glow 1.6s ease-in-out infinite; }
+    .running { color: var(--text, inherit); font-weight: 600; }
+    .waiting .dot { opacity: .55; filter: grayscale(1); }
+    .off .dot { opacity: .35; filter: grayscale(1); border-style: dashed; }
+    .off .name { text-decoration: line-through; opacity: .6; }
+    @keyframes glow {
+      0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent, #2563eb) 45%, transparent); }
+      50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent, #2563eb) 0%, transparent); } }
+    @media (prefers-reduced-motion: reduce) { .running .dot { animation: none; } }
   `;
 
   constructor() {
@@ -53,6 +88,12 @@ class KeptProgress extends LitElement {
     const view = this.view;
     if (!view) return nothing;
     return html`
+      ${view.pipeline ? html`<div class="program" role="list" aria-label="the run's stages">${view.pipeline.map(stage => {
+        const [icon, name] = STAGES[stage.stage] || ['•', stage.stage];
+        const tip = `${name}: ${SAID[stage.state] || stage.state}${stage.why ? ` (${stage.why})` : ''}`;
+        return html`<div class="stage ${stage.state}" role="listitem" title=${tip} aria-label=${tip}>
+          <span class="dot">${icon}</span><span class="name">${name}</span></div>`;
+      })}</div>` : nothing}
       ${view.percent === null || view.percent === undefined ? nothing
         : html`<div class="bar"><span style="width: ${view.percent.toFixed(1)}%"></span></div>`}
       <div class="text">${view.text}</div>`;

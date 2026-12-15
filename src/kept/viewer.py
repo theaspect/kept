@@ -2557,10 +2557,12 @@ def progress_view(state: dict[str, Any] | None, archived: int = 0) -> dict[str, 
                      f"{units.size(current['of'])}")
     if state.get("activity"):
         parts.append(f"now {state['activity']}")
+    # the whole program, as a washing machine shows it: from the state written last (steps run at once)
+    latest = max([state, *(state.get("others") or [])], key=lambda s: s.get("updated") or 0)
     for other in state.get("others") or []:  # steps running at the same time (D061): one short clause each
         count = f"{other.get('done') or 0:,}" + (f" of {other['total']:,}" if other.get("total") else "")
         parts.append(f"also {(other.get('phase') or 'working')}: {count} {other.get('unit', '')}".strip())
-    return {"percent": percent, "text": " · ".join(parts)}
+    return {"percent": percent, "text": " · ".join(parts), "pipeline": latest.get("pipeline")}
 
 
 def progress_html(key: str, view: dict[str, Any] | None) -> str:

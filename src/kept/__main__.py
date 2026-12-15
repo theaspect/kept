@@ -201,11 +201,15 @@ def _work(argv: list[str]) -> int:
             print("Nothing to run: OCR and Whisper are both off or cannot run here (see logs/kept.log).")
             return 1
         runner = pipeline.Runner(archive.connect, label=str(chat_id) if chat_id else "all chats", chat_id=chat_id)
+        from . import progress
+        progress.plan([stage for stage in progress.STAGES if any(s.phase.startswith(stage) for s in steps)])
         try:
             report = runner.run(steps)
         except KeyboardInterrupt:
             runner.stop()
             raise
+        finally:
+            progress.plan([])
         done = ", ".join(f"{name} {units.count(n, 'item')}" for name, n in report.kept.items())
         print(f"{chat_id or 'All chats'}: {done}." + "".join(f" {name} stopped: {why}."
                                                              for name, why in report.errors.items()))

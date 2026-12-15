@@ -20,7 +20,8 @@ from pathlib import Path
 
 from . import (archive, chat_settings, coverage, extras, facts, files, links, media, ocr, origins, people, picture,
                pipeline, speech, units, versions)
-from .progress import STEPS, Progress
+from . import progress as program
+from .progress import Progress
 from .settings import Settings
 from .tdjson import TdClient, TdError
 from .throttle import Throttle
@@ -684,8 +685,11 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
     then its files and the offline steps, as the chat's own settings allow (D080)."""
     throttle = throttle or Throttle(settings.throttle)
     chosen = chat_settings.values(db, chat_id)
+    asked = settings
     settings = chat_settings.applied(settings, chosen)
-    with_media = with_media and chosen["files"] != "none"
+    no_files = ("no downloads asked for this run" if not with_media else
+                "files are off in this chat's settings" if chosen["files"] == "none" else "")
+    with_media = with_media and not no_files
     ranged = since is not None or until is not None or skip or limit is not None
     stop = None if full or chosen["sync_mode"] == "full" or ranged else incremental(db, chat_id, settings)
     if timer := auto_delete_time(td, chat_id, throttle):  # its messages could only be kept as placeholders
@@ -702,15 +706,12 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
         log.info("%s: syncing messages from %s to %s%s", label, _fmt(since, "the chat's first message"),
                  _fmt(until, "its newest" if since is None else "the newest"), window)
     facts.fill_missing(db, chat_id)  # facts missing (derived.sqlite remade), or from an older derivation
-    t = settings.transcripts
-    STEPS[:] = ["reading messages", *(["downloading files"] if with_media else []),
-                *(["reading text in pictures"] if with_media and settings.ocr.engines else []),
-                *(["transcribing"] if with_media and "whisper" in (*t.sources, *t.voice_sources) else [])]
+    program.plan(*_program(asked, chosen, no_files))
     try:
         _sync_steps(td, db, chat_id, label, since, until, settings, throttle, with_media, skip, limit, with_links,
                     result, stop)
     finally:
-        STEPS.clear()
+        program.plan([])
     log.info("%s: done: %d messages (%d unchanged), %d new versions, %d files stored (%.1f MB), %d reused from the "
              "archive, %d failed, %d gone, %d replaced by new copies, %d protected skipped, %d self-destructing kept as "
              "placeholders, %.0f s spent waiting on the throttle", label, result.messages, result.unchanged,
@@ -720,10 +721,28 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
     return result
 
 
+def _program(asked: Settings, chosen: dict, no_files: str) -> tuple[list[str], dict[str, str]]:
+    """A chat's sync as stages (progress.STAGES): the ones it runs, and the others with why they do not run."""
+    t = asked.transcripts
+    wanted = {
+        "downloading files": no_files,
+        "reading text in pictures": "no files this run" if no_files else
+        "off in this chat's settings" if not chosen["ocr"] else "off in Settings" if not asked.ocr.engines else "",
+        "transcribing": "no files this run" if no_files else
+        "off in this chat's settings" if not chosen["transcripts"] else
+        "Whisper is off in Settings" if "whisper" not in (*t.sources, *t.voice_sources) else "",
+        "making the search index": "no files this run" if no_files else
+        "off in Settings" if not asked.search.meaning else "",
+    }
+    steps = ["reading messages"] + [stage for stage, why in wanted.items() if not why]
+    return steps, {stage: why for stage, why in wanted.items() if why}
+
+
 def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None,
                 until: int | None, settings: Settings, throttle: Throttle, with_media: bool, skip: int,
                 limit: int | None, with_links: bool, result: SyncResult, stop: Incremental | None = None) -> None:
     sync_history(td, db, chat_id, label, since, until, throttle, settings, result, skip, limit, with_links, stop)
+    program.mark_done("reading messages")
     if with_media:
         repaired = repair_mismatched(db, chat_id)
         if repaired:
@@ -732,8 +751,11 @@ def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, 
         # they share no resource with Telegram, so nothing waits for the download phase to end (D061)
         runner = pipeline.Runner(archive.connect, label=label, chat_id=chat_id)
         runner.producer("downloads")
-        worker = threading.Thread(target=runner.run, args=(offline_steps(settings, chat_id, label),),
-                                  name="offline-steps", daemon=True)
+        steps = offline_steps(settings, chat_id, label)
+        for stage in program.STAGES[2:]:  # planned, but its engine cannot run here
+            if not any(step.phase.startswith(stage) for step in steps):
+                program.drop(stage, "cannot run on this PC (Settings, This PC)")
+        worker = threading.Thread(target=runner.run, args=(steps,), name="offline-steps", daemon=True)
         worker.start()
         try:
             download_pending(td, db, chat_id, label, throttle, settings, result,
@@ -742,6 +764,7 @@ def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, 
             runner.stop()  # Ctrl+C or an error: the steps stop after their current batch
             raise
         finally:
+            program.mark_done("downloading files")
             runner.finished("downloads")
             worker.join()
         for name, why in runner.report.errors.items():
