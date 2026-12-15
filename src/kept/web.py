@@ -49,5 +49,11 @@ def get(url: str, headers: dict[str, str], site: str, timeout: float = 20) -> by
     return body
 
 
+def stream(url: str, headers: dict[str, str], timeout: float = 60):
+    """An open response to read in pieces (a large download), through the same proxy settings as `get`."""
+    log.debug("GET %s (streamed)", url)
+    return _open(urllib.request.Request(url, headers=headers), timeout)
+
+
 def _ms(started: float) -> float:
     return (time.monotonic() - started) * 1000

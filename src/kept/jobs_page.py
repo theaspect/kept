@@ -117,6 +117,9 @@ def _field(job: jobs.Job, param: jobs.Param, chats: list[tuple[int, str]]) -> st
         return f'<label{tip}>{esc(param.label)} <input type="date" name="{esc(param.name)}"></label>'
     if param.kind == "int":
         return f'<label{tip}>{esc(param.label)} <input type="number" min="0" name="{esc(param.name)}"></label>'
+    if param.kind == "choice":
+        options = "".join(f'<option value="{esc(value)}">{esc(label)}</option>' for value, label in param.options)
+        return f'<label{tip}>{esc(param.label)} <select name="{esc(param.name)}">{options}</select></label>'
     return f'<label{tip}><input type="checkbox" name="{esc(param.name)}"> {esc(param.label)}</label>'
 
 

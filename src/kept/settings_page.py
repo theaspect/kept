@@ -419,7 +419,7 @@ def health() -> list[dict[str, Any]]:
     model = config.model_path(current.transcripts.whisper_model)
     found.append({"what": "Whisper model", "state": "ok" if model.exists() else "warn",
                   "detail": f"{model.name}, {units.size(model.stat().st_size)}" if model.exists() else
-                  f"{model.name} missing (ALLOWLIST.md)"})
+                  f"{model.name} missing: Download it under Data and models"})
     devices = speech.gpu_devices()
     chosen = current.transcripts.whisper_gpu_device
     if chosen < 0:
@@ -466,7 +466,7 @@ def _search_health(current) -> dict[str, Any]:
         return {"what": what, "state": "warn", "detail": "not built: " + ", ".join(m for m, _ in missing),
                 "where": "a Command Prompt in the project folder", "commands": [c for _, c in missing]}
     if not model.exists():
-        return {"what": what, "state": "warn", "detail": f"the model {model.name} is missing (ALLOWLIST.md)"}
+        return {"what": what, "state": "warn", "detail": f"the model {model.name} is missing: Download it under Data and models (Settings)"}
     try:
         from . import archive
         db = archive.connect_readonly()
@@ -672,12 +672,14 @@ def page_html(db: sqlite3.Connection) -> str:
         for label, file in (("program", settings_file.PROGRAM_FILE), ("data", settings_file.SETTINGS_FILE)))
     layers = (f'<div class="layers"><span class="layer">Built-in defaults</span><span class="arrow">›</span>{files}'
               f'<span class="layer top">this page · {len(changed)} change{"s" if len(changed) != 1 else ""}</span></div>')
-    return (f'<div class="settings-page"><nav class="settings-nav">{"".join(nav)}</nav><div class="settings-main">'
+    return (f'<div class="settings-page"><nav class="settings-nav"><a href="#data"><span>🗂</span>Data and models</a>{"".join(nav)}</nav><div class="settings-main">'
             f'<div class="settings-head"><h1>Settings</h1><p class="muted">Changes save as you make them and are kept '
             f'in the archive; the settings files are never written. Each value says when it takes effect.</p>{layers}</div>'
             f'<section class="card health" id="health"><div class="card-head"><span class="icon">🩺</span><div><h2>This PC</h2>'
             f'<p>What the settings depend on.</p></div></div><div class="health-list" id="health-list">'
             f'<div class="muted">checking…</div></div></section>'
+            f'<tg-data-folder id="data"></tg-data-folder>'
+            f'<script type="module" src="/static/components/data-folder.js"></script>'
             f'{"".join(cards)}</div></div><div id="toast" class="toast" hidden></div>')
 
 

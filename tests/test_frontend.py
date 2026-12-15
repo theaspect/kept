@@ -122,6 +122,21 @@ class FrontendTest(unittest.TestCase):
         self.assertIn('data-webawesome="/static/vendor/webawesome"', body)
         self.assertNotIn('type="importmap"', self.get("/")[2].decode())  # older pages: unchanged
 
+    def test_the_data_card_reads_the_folder_and_the_models(self):
+        found = json.loads(self.get("/api/data")[2])
+        self.assertEqual([p["name"] for p in found["parts"]], ["backup", "rebuildable", "downloadable"])
+        self.assertIn("whisper", [m["key"] for m in found["models"]])
+        self.assertTrue(all(m["state"] in ("present", "missing", "partial") for m in found["models"]))
+        self.assertIn("<tg-data-folder", self.get("/settings")[2].decode())
+
+    def test_opening_the_folder_needs_the_pages_token(self):
+        for path in ("/api/data/open", "/api/data/terminal"):
+            request = urllib.request.Request(self.base + path, data=b"{}", method="POST",
+                                             headers={"Content-Type": "application/json"})
+            with self.assertRaises(urllib.error.HTTPError) as caught:  # no X-Token: another site cannot do it
+                urllib.request.urlopen(request)
+            self.assertEqual(caught.exception.code, 403)
+
     def test_the_status_holds_names_never_values(self):
         status = json.loads(self.get("/api/vault/status")[2])
         self.assertFalse(status["exists"])

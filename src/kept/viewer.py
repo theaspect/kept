@@ -3658,6 +3658,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_tag()
         if urlsplit(self.path).path == "/api/chat-share":
             return self._post_share()
+        if urlsplit(self.path).path in ("/api/data/open", "/api/data/terminal"):
+            from . import datafolder
+            try:
+                (datafolder.open_folder if self.path.endswith("/open") else datafolder.open_terminal)()
+            except OSError as e:
+                return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+            return self.send_json(b'{"ok": true}')
         if urlsplit(self.path).path.startswith("/api/vault/"):
             return self._post_vault(urlsplit(self.path).path.rsplit("/", 1)[1])
         if urlsplit(self.path).path in ("/api/jobs/start", "/api/jobs/stop"):
@@ -3896,10 +3903,13 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/settings":
                 body = (f"<style>{settings_page.CSS}</style>{settings_page.page_html(a.db)}"
                         f"<script>{settings_page.SCRIPT}</script>")
-                return self.send_page(page("Settings", body))
+                return self.send_page(page("Settings", body, components=True))
             if url.path == "/secrets":
                 from . import vault_page
                 return self.send_page(page("Accounts and secrets", vault_page.page_html(), components=True))
+            if url.path == "/api/data":  # the data folder: its parts' sizes and the models (D074)
+                from . import datafolder
+                return self.send_json(json.dumps(datafolder.summary(), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/vault/status":  # names, kinds and ways in; never a value
                 from . import vault_page
                 return self.send_json(json.dumps(vault_page.status_json(), ensure_ascii=False).encode("utf-8"))

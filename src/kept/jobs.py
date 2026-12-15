@@ -21,18 +21,19 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import config
+from . import config, models, units
 
 log = logging.getLogger(__name__)
-JOB_RUN_ENV = "TG_SYNC_JOB_RUN"  # set by the page for its child: the run's row id, so the child records into it
+JOB_RUN_ENV = "KEPT_JOB_RUN"  # set by the page for its child: the run's row id, so the child records into it
 
 
 @dataclass(frozen=True)
 class Param:
     name: str
     label: str
-    kind: str               # chats, date, flag, int
+    kind: str               # chats, date, flag, int, choice
     help: str = ""
+    options: tuple[tuple[str, str], ...] = ()  # a choice's (value, label), the value given as a word
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,10 @@ class Job:
                 words += [f"--{param.name}", str(int(value))]
             elif param.kind == "flag":
                 words.append(self.extra.get(param.name, f"--{param.name}"))
+            elif param.kind == "choice":
+                if str(value) not in {v for v, _ in param.options}:
+                    raise ValueError(f"{param.label}: {value!r} is not one of {', '.join(v for v, _ in param.options)}")
+                words.append(str(value))
         if self.chats_required and "--loaded" not in words and "--chat" not in words:
             raise ValueError("choose chats, or all archived chats")
         return words
@@ -98,6 +103,11 @@ JOBS: dict[str, Job] = {job.name: job for job in (
         ("media", "rebalance")),
     Job("chats", "Refresh the chat list", "Ask Telegram for the list of chats and folders again.", ("chats",),
         (Param("refresh", "Refresh", "flag"),), holds=("source:telegram",), extra={"refresh": "--refresh"}),
+    Job("models", "Download a model", "Fetch a model into the data folder (downloadable/models), checked by its "
+        "SHA-256; a partial download resumes.", ("models", "download"),
+        (Param("model", "Model", "choice", "the model to fetch", options=tuple(
+            (key, f"{model.title} · {units.size(model.size())}") for key, model in models.MODELS.items())),),
+        holds=("models",)),
 )}
 
 

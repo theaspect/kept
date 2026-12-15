@@ -34,6 +34,9 @@
     upgrade [--check]
                      bring the data to this build's formats (every command does it first, after a backup);
                      --check: say what would be done, and change nothing
+    models [download <name> | check]
+                     the models (Whisper, embeddings, vision): here or missing, what needs each; download one
+                     (resumes, checked by SHA-256); check: hash every present file
     verify [--deep] [--repair]
                      check stored files against Telegram's declared sizes and their roles (--deep: re-hash every
                      file); --repair queues the ones that look wrong for a fresh, checked download
@@ -360,6 +363,31 @@ def _media(argv: list[str]) -> int:
     return 2
 
 
+def _models(argv: list[str]) -> int:
+    """`models`: each model, present or not, and what needs it; `models download <name>`; `models check`."""
+    from . import models, settings, units
+    if argv[:1] == ["download"] and len(argv) > 1:
+        try:
+            models.download(argv[1])
+        except models.ModelError as e:
+            print(f"Not downloaded: {e}")
+            return 1
+        return 0
+    if argv[:1] == ["check"]:
+        return 0 if models.check() else 1
+    need = models.needed(settings.load())
+    print(f"Models in {config.models_dir()}:")
+    for key, model in models.MODELS.items():
+        found = models.state(model)
+        mark = {"present": "here", "partial": f"partial ({units.size(found['bytes'])})", "missing": "missing"}
+        why = f"  <- needed: {need[key]}" if key in need else ""
+        print(f"  {key:<15} {mark[found['state']]:<20} {units.size(model.size()):>9}  {model.title}{why}")
+    missing = [k for k in need if models.state(models.MODELS[k])["state"] != "present"]
+    if missing:
+        print(f"Fetch what is needed: {'; '.join(f'kept models download {k}' for k in missing)}")
+    return 0
+
+
 def _version() -> int:
     found = build.identity()
     print(f"Kept {found['build']}")
@@ -503,6 +531,8 @@ def _dispatch(command: str, argv: list[str]) -> int:
             return _transcribe(argv[2:])
         if command == "verify":
             return _verify(argv[2:])
+        if command == "models":
+            return _models(argv[2:])
         if command in ("view", "serve"):
             from . import viewer
             port = _option(argv[2:], "--port")

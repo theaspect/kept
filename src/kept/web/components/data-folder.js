@@ -1,0 +1,126 @@
+// <tg-data-folder>: the data folder and the models, on the settings page (D074, Q78). It shows where the data is and
+// how much each part holds (backup, rebuildable, downloadable), opens the folder in Explorer or a terminal there, and
+// lists each model with a Download button (the `models` job: resumed, checked by SHA-256). While a download runs, the
+// card reads /api/data again every few seconds to show how far it got.
+import { LitElement, html, css, nothing } from 'lit';
+import { getJSON, post } from '@tg/base.js';
+import 'webawesome/components/button/button.js';
+import 'webawesome/components/badge/badge.js';
+import 'webawesome/components/callout/callout.js';
+import 'webawesome/components/progress-bar/progress-bar.js';
+
+const size = bytes => {
+  const units = ['bytes', 'KB', 'MB', 'GB', 'TB'];
+  let value = bytes, unit = 0;
+  while (value >= 1000 && unit < units.length - 1) { value /= 1000; unit += 1; }
+  return `${unit ? value.toFixed(value < 10 ? 1 : 0) : value} ${units[unit]}`;
+};
+
+class TgDataFolder extends LitElement {
+  static properties = {
+    data: { state: true },
+    error: { state: true },
+    note: { state: true },
+    started: { state: true },  // model key -> the run started from here
+  };
+
+  static styles = css`
+    :host { display: block; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 6px 22px 14px;
+      margin-bottom: 18px; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 6px 18px rgba(0,0,0,.04); }
+    .head { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0 10px; }
+    .icon { font-size: 24px; width: 42px; height: 42px; display: grid; place-items: center; }
+    h2 { margin: 0; font-size: 17px; }
+    p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+    code { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; word-break: break-all; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+    .parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 10px 0; }
+    .part { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+    .part b { display: block; } .part span { color: var(--muted); font-size: 12.5px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+    td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+    th { color: var(--muted); font-weight: 600; }
+    .why { color: var(--muted); font-size: 12px; }
+    wa-progress-bar { --height: 6px; min-width: 120px; }
+  `;
+
+  constructor() {
+    super();
+    this.data = null;
+    this.error = '';
+    this.note = '';
+    this.started = {};
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.refresh();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    clearTimeout(this.timer);
+  }
+
+  async refresh() {
+    const found = await getJSON('/api/data');
+    if (found.error) { this.error = found.error; return; }
+    this.data = found;
+    this.error = '';
+    const downloading = found.models.some(m => this.started[m.key] && m.state !== 'present');
+    clearTimeout(this.timer);
+    if (downloading) this.timer = setTimeout(() => this.refresh(), 3000);
+  }
+
+  async open(what) {
+    const answer = await post(`/api/data/${what}`, {});
+    this.note = answer.error ? `⚠ ${answer.error}` : '';
+  }
+
+  async download(model) {
+    const answer = await post('/api/jobs/start', { job: 'models', values: { model: model.key } });
+    if (answer.error) { this.note = `⚠ ${answer.error}`; return; }
+    this.started = { ...this.started, [model.key]: answer.run };
+    this.note = '';
+    this.refresh();
+  }
+
+  renderModel(m) {
+    const run = this.started[m.key];
+    let state;
+    if (m.state === 'present') state = html`<wa-badge variant="success">here</wa-badge>`;
+    else if (run) state = html`<wa-progress-bar value=${Math.round(100 * m.bytes / m.bytes_total)}></wa-progress-bar>
+      <a href="/jobs/${run}/log">log</a>`;
+    else if (m.state === 'partial') state = html`<wa-badge variant="warning">${size(m.bytes)} so far</wa-badge>`;
+    else state = html`<wa-badge variant="neutral">missing</wa-badge>`;
+    const action = m.state === 'present' || run ? nothing : html`<wa-button size="s"
+      variant=${m.needed ? 'brand' : 'neutral'} appearance=${m.needed ? 'accent' : 'outlined'}
+      @click=${() => this.download(m)}>${m.state === 'partial' ? 'Resume' : 'Download'}</wa-button>`;
+    return html`<tr>
+      <td>${m.title}<div class="why">${m.what}${m.needed ? html` · <b>needed: ${m.needed}</b>` : nothing}</div></td>
+      <td>${size(m.bytes_total)}</td><td>${state}</td><td>${action}</td></tr>`;
+  }
+
+  render() {
+    if (this.error) return html`<wa-callout variant="danger">${this.error}</wa-callout>`;
+    const d = this.data;
+    return html`<section class="card">
+      <div class="head"><span class="icon">🗂</span><div><h2>Data and models</h2>
+        <p>Where Kept keeps your data, apart from the program, by what it takes to get each part back.</p></div></div>
+      ${d ? html`
+        <div class="row"><code>${d.folder}</code>
+          <wa-button size="s" appearance="outlined" @click=${() => this.open('open')}>Open</wa-button>
+          <wa-button size="s" appearance="outlined" @click=${() => this.open('terminal')}>Terminal here</wa-button></div>
+        ${this.note ? html`<p>${this.note}</p>` : nothing}
+        <div class="parts">${d.parts.map(p => html`<div class="part"><b>${p.name} · ${size(p.bytes)}</b>
+          <span>${p.about}</span></div>`)}</div>
+        <p>Another folder: name it as <code>[data] folder</code> in the program's settings.toml.</p>
+        <table><tr><th>Model</th><th>Size</th><th></th><th></th></tr>
+          ${d.models.map(m => this.renderModel(m))}</table>
+        <p>Downloaded from Hugging Face at the versions ALLOWLIST approved, checked by SHA-256; a partial download
+          resumes.</p>` : html`<p>Reading the data folder…</p>`}
+    </section>`;
+  }
+}
+
+customElements.define('tg-data-folder', TgDataFolder);

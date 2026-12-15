@@ -274,9 +274,12 @@ class VisionEngine:
         self.title, weights, projector = MODELS[key]
         models = config.models_dir()
         self.weights, self.projector = models / weights, models / projector
-        for needed in (SERVER, self.weights, self.projector):
+        if not SERVER.exists():
+            raise Unavailable(f"{SERVER.name} is missing (scripts\\build.cmd builds it)")
+        for needed in (self.weights, self.projector):
             if not needed.exists():
-                raise Unavailable(f"{needed.name} is missing (scripts\\build-llama.cmd, ALLOWLIST.md)")
+                raise Unavailable(f"{needed.name} is missing: download {key} in Settings, Data and models (or "
+                                  f"`kept models download {key}`)")
         self._server: subprocess.Popen | None = None
         self._base = self._key = ""
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # localhost: never a proxy
