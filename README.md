@@ -210,6 +210,9 @@ stopped is ignored.
   Ctrl+C. Every run, from the page or the command line, is listed with how it ended and its log.
 - **Upgrades:** a new version backs up the archive to `output/backups/` (the last three copies) before changing its
   schema, and an older version refuses an archive a newer one upgraded, without touching it.
+- **Files:** `output/archive.sqlite` holds what cannot be made again (messages as sent, your changes, settings) and is
+  the one to back up; `output/media.sqlite` and `output/media/` hold the downloaded files; `output/derived.sqlite`
+  holds what is computed (search indexes, text read in pictures, transcripts, vectors) and can be made again.
 - **AI assistants (MCP):** `python -m tg_sync mcp` is an MCP server for Claude Code and Claude Desktop (the settings
   page, "This PC", shows the line to add it to each). It is **off until you turn it on** (settings page, *AI
   assistants*), and sees only the chats you share with the 🤖 switch in a chat's header: what the assistant reads

@@ -435,7 +435,8 @@ def _search_health(current) -> dict[str, Any]:
     if not model.exists():
         return {"what": what, "state": "warn", "detail": f"the model {model.name} is missing (ALLOWLIST.md)"}
     try:
-        db = sqlite3.connect(f"file:{config.OUTPUT_DIR / 'archive.sqlite'}?mode=ro", uri=True)
+        from . import archive
+        db = archive.connect_readonly()
         try:
             count = sum(vectors.stats(db).values())
         finally:
@@ -449,7 +450,8 @@ def _mcp_health(rules) -> dict[str, Any]:
     """The MCP server: on or off, how many chats are shared, and how to add it to Claude Code and Claude Desktop."""
     from . import mcp
     try:
-        db = sqlite3.connect(f"file:{config.OUTPUT_DIR / 'archive.sqlite'}?mode=ro", uri=True)
+        from . import archive
+        db = archive.connect_readonly()
         try:
             shared = len(mcp.shared_chats(db))
         finally:

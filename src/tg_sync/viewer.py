@@ -164,8 +164,9 @@ class Archive:
     """Read-only queries for one request."""
 
     def __init__(self, path: Path):
-        self.db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        self.db = sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
         self.db.row_factory = sqlite3.Row
+        archive._attach(self.db, readonly=True)  # media.sqlite and derived.sqlite beside it (D066)
         tags.install(self.db)
         self._titles: dict[int, str] | None = None
 

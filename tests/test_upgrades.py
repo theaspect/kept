@@ -53,6 +53,41 @@ class UpgradeTest(unittest.TestCase):
         finally:
             old.close()
 
+    def test_an_older_single_file_archive_is_split_without_losing_anything(self):
+        archive.path().unlink()
+        for name in (archive.MEDIA_FILE, archive.DERIVED_FILE):
+            (config.OUTPUT_DIR / name).unlink(missing_ok=True)
+        db = sqlite3.connect(archive.path())                    # the old layout: every table in one file
+        for number, script in enumerate(archive.MIGRATIONS, start=1):
+            db.executescript(f"BEGIN; {script}; PRAGMA user_version = {number}; COMMIT;")
+        db.execute("INSERT INTO media VALUES ('aa', 3, 'image/jpeg', '.jpg', 'inline', x'010203', 'now')")
+        db.execute("INSERT INTO media_text VALUES ('aa', 'windows', '1', 'en', 'made-up sign', 'now')")
+        db.execute("INSERT INTO messages VALUES (7, 1048576, 1767225600, 'user:1', 1, 0, 'now')")
+        db.execute("INSERT INTO message_versions (chat_id, message_id, version_no, captured_at, edit_date, content_type, "
+                   "content_hash, text, source, raw) VALUES (7, 1048576, 1, 'now', 0, 'messagePhoto', 'h', 'cats', "
+                   "'history', '{\"content\": {\"@type\": \"messagePhoto\", \"caption\": {\"text\": \"cats\"}}}')")
+        db.execute("INSERT INTO message_files VALUES (7, 1048576, 'U1', 'photo', 3, 'image/jpeg', 1, 'stored', 'aa', "
+                   "NULL, 'now', '')")
+        db.execute("INSERT INTO message_search (rowid, text, chat_id, message_id) VALUES (1, 'cats', 7, 1048576)")
+        db.commit()
+        db.close()
+        db = archive.connect()
+        try:
+            self.assertEqual(db.execute("SELECT data FROM media_db.media WHERE sha256 = 'aa'").fetchone()[0], b"")
+            self.assertEqual(db.execute("SELECT text FROM derived.media_text").fetchone()[0], "made-up sign")
+            self.assertEqual(db.execute("SELECT sha256 FROM main.message_files").fetchone()[0], "aa")
+            self.assertIsNone(db.execute("SELECT 1 FROM main.sqlite_master WHERE name = 'media'").fetchone())
+            found = db.execute("SELECT m.message_id FROM message_search s JOIN messages m ON m.rowid = s.rowid "
+                               "WHERE message_search MATCH 'sign'").fetchall()   # rebuilt with the picture's text
+            self.assertEqual([r[0] for r in found], [1048576])
+        finally:
+            db.close()
+        reader = archive.connect_readonly()                    # the viewer's way in sees all three files
+        try:
+            self.assertEqual(reader.execute("SELECT count(*) FROM media").fetchone()[0], 1)
+        finally:
+            reader.close()
+
     def test_an_archive_from_a_newer_version_is_refused_untouched(self):
         db = sqlite3.connect(archive.path())
         db.execute(f"PRAGMA user_version = {len(archive.MIGRATIONS) + 5}")

@@ -4,9 +4,17 @@ Schema changes are appended to MIGRATIONS and applied in order; PRAGMA user_vers
 a migration that has shipped: add a new one. Upgrades keep everything (D064): before any migration the archive is
 copied to output/backups/ (the last BACKUPS_KEPT copies are kept); an archive from a newer tg-sync is refused, never
 opened; two processes starting at once do not apply a migration twice.
+
+Three files, one database (D066): `archive.sqlite` holds what cannot be made again (the sources' raw data, the
+user's overlay, settings, job runs) and is the only one backed up; `media.sqlite` (attached as `media_db`) holds the
+small media files, static and keyed by hash; `derived.sqlite` (attached as `derived`) holds what is computed (facts,
+the full-text index, fingerprints, probes, text read in pictures, transcripts, vectors). Every connection attaches
+both, so queries name tables without their file. A migration that creates a derived table names it `derived.<table>`;
+an older archive is split once (`_split`) after its SQL migrations.
 """
 
 import logging
+import re
 import shutil
 import sqlite3
 from datetime import datetime
@@ -15,6 +23,13 @@ from . import config
 
 log = logging.getLogger(__name__)
 BACKUPS_KEPT = 3
+MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
+MEDIA_TABLES = ("media",)
+DERIVED_TABLES = ("media_info", "media_text", "media_speech", "message_facts", "picture_fingerprints", "vector_docs")
+# tables of archive.sqlite whose sha256 pointed at media: a reference across files cannot be checked, so it goes
+REFERRING = ("message_files", "chat_photos", "user_photos", "overlay_media_placement")
+SEARCH_TABLE = ("CREATE VIRTUAL TABLE derived.message_search USING fts5(text, chat_id UNINDEXED, message_id UNINDEXED, "
+                "tokenize = 'unicode61 remove_diacritics 2')")
 
 
 class ArchiveError(Exception):
@@ -520,15 +535,117 @@ def backup(db: sqlite3.Connection, reason: str):
     return target
 
 
+def _file(name: str):
+    return config.OUTPUT_DIR / name
+
+
+def _attach(db: sqlite3.Connection, readonly: bool) -> None:
+    """media.sqlite as media_db, derived.sqlite as derived (read-only: only those that exist)."""
+    for alias, name in (("media_db", MEDIA_FILE), ("derived", DERIVED_FILE)):
+        file = _file(name)
+        if readonly and not file.exists():
+            continue
+        db.execute(f"ATTACH DATABASE ? AS {alias}", (f"file:{file.as_posix()}" + ("?mode=ro" if readonly else ""),))
+        if not readonly:
+            db.execute(f"PRAGMA {alias}.journal_mode = WAL")
+
+
+def connect_readonly() -> sqlite3.Connection:
+    """The archive for reading only (the viewer, MCP, the settings page), with its media and derived files."""
+    db = sqlite3.connect(f"file:{path().as_posix()}?mode=ro", uri=True)
+    db.row_factory = sqlite3.Row
+    _attach(db, readonly=True)
+    return db
+
+
+def _without_references(sql: str, only: str | None = None) -> str:
+    """A CREATE TABLE without its column references (to `only`, if given): they cannot cross files."""
+    target = re.escape(only) if only else r"\w+"
+    return re.sub(rf"\s+REFERENCES\s+{target}\s*\([^)]*\)", "", sql)
+
+
+def _split(db: sqlite3.Connection) -> None:
+    """Move the media and derived tables of an older archive into their own files (D066), once. Copies first and
+    checks every count, then drops them from archive.sqlite in one transaction, compacts it and rebuilds the
+    full-text index (compacting may renumber the rows it points at)."""
+    if not db.execute("SELECT 1 FROM main.sqlite_master WHERE type = 'table' AND name = 'media'").fetchone():
+        return
+    from . import units
+    log.info("archive: moving media into %s and derived data into %s (once)", MEDIA_FILE, DERIVED_FILE)
+    db.execute("PRAGMA foreign_keys = OFF")  # the old references point across what is being moved; counts are checked
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        if not db.execute("SELECT 1 FROM main.sqlite_master WHERE type = 'table' AND name = 'media'").fetchone():
+            db.rollback()  # another process split it while we waited
+            return
+        moves = [(t, "media_db") for t in MEDIA_TABLES] + [(t, "derived") for t in DERIVED_TABLES]
+        for table, alias in moves:
+            row = db.execute("SELECT sql FROM main.sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()
+            if row is None:
+                continue
+            db.execute(f"DROP TABLE IF EXISTS {alias}.{table}")  # a split interrupted before: start it again
+            create = re.sub(rf'^CREATE TABLE\s+"?{table}"?', f"CREATE TABLE {alias}.{table}", _without_references(row[0]))
+            db.execute(create)
+            for (index,) in db.execute("SELECT sql FROM main.sqlite_master WHERE type = 'index' AND tbl_name = ? AND "
+                                       "sql IS NOT NULL", (table,)).fetchall():
+                db.execute(re.sub(r"^CREATE (UNIQUE )?INDEX\s+(\w+)", rf"CREATE \1INDEX {alias}.\2", index))
+            db.execute(f"INSERT INTO {alias}.{table} SELECT * FROM main.{table}")
+            copied = db.execute(f"SELECT count(*) FROM {alias}.{table}").fetchone()[0]
+            if copied != db.execute(f"SELECT count(*) FROM main.{table}").fetchone()[0]:
+                raise ArchiveError(f"moving {table} copied {copied} rows of a different count: nothing was removed")
+        db.execute("DROP TABLE IF EXISTS derived.message_search")
+        db.execute(SEARCH_TABLE)
+        for table in REFERRING:  # the same table without its reference to media
+            row = db.execute("SELECT sql FROM main.sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()
+            if row is None:
+                continue
+            indexes = [i for (i,) in db.execute("SELECT sql FROM main.sqlite_master WHERE type = 'index' AND "
+                                                "tbl_name = ? AND sql IS NOT NULL", (table,))]
+            create = re.sub(rf'^CREATE TABLE\s+"?{table}"?', f"CREATE TABLE {table}__new",
+                            _without_references(row[0], only="media"))
+            db.execute(create)
+            db.execute(f"INSERT INTO {table}__new SELECT * FROM main.{table}")
+            db.execute(f"DROP TABLE main.{table}")
+            db.execute(f"ALTER TABLE {table}__new RENAME TO {table}")
+            for index in indexes:
+                db.execute(index)
+        for table, _ in moves:
+            db.execute(f"DROP TABLE IF EXISTS main.{table}")
+        db.execute("DROP TABLE IF EXISTS main.message_search")
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+    finally:
+        db.execute("PRAGMA foreign_keys = ON")
+    before = path().stat().st_size
+    db.execute("VACUUM main")
+    rebuild_search(db)
+    log.info("archive: split done; archive.sqlite %s -> %s", units.size(before), units.size(path().stat().st_size))
+
+
+def rebuild_search(db: sqlite3.Connection) -> int:
+    """The full-text index made again from the newest versions and the text in their pictures; returns how many."""
+    from . import versions
+    db.execute("DELETE FROM message_search")
+    count = 0
+    for chat_id, message_id in db.execute("SELECT chat_id, message_id FROM latest_versions").fetchall():
+        versions.reindex(db, chat_id, message_id)
+        count += 1
+    db.commit()
+    return count
+
+
 def connect() -> sqlite3.Connection:
     """Open (creating if needed) and migrate the archive; backed up first when there is something to migrate."""
     config.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     existed = path().exists()
-    db = sqlite3.connect(path())
+    db = sqlite3.connect(f"file:{path().as_posix()}", uri=True)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA journal_mode = WAL")
     db.execute("PRAGMA foreign_keys = ON")
     db.execute("PRAGMA busy_timeout = 30000")  # the runner's steps and a sync write at once (D061): wait, not fail
+    _attach(db, readonly=False)
     version = _schema(db)
     if version > len(MIGRATIONS):
         db.close()
@@ -549,6 +666,13 @@ def connect() -> sqlite3.Connection:
                 continue
             raise
         log.info("archive upgraded to schema %d", number)
+    db.isolation_level = None  # the split manages its own transactions
+    try:
+        _split(db)
+    except BaseException:
+        db.close()  # never leave the files locked behind a failed upgrade
+        raise
+    db.isolation_level = ""
     return db
 
 

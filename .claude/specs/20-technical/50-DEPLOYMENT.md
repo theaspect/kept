@@ -104,6 +104,10 @@ version".
 - **Each migration in its own transaction** (`BEGIN IMMEDIATE`); a second process starting at the same time skips a
   migration the first one applied, and a failed migration rolls back whole.
 
+**Three files (D066, built):** `archive.sqlite` (what cannot be made again, the only one backed up), `media.sqlite`
+(static small media, keyed by hash) and `derived.sqlite` (computed, rebuildable), attached as one database. A backup
+before a migration is now about a quarter of the old size.
+
 **Rules for every release:**
 - **The raw layer is never dropped or rewritten by a migration**; migrations add tables and columns, or copy into new
   shapes and keep the old until the new is checked. Derived data (facts, documents, vectors, the neutral layer) is

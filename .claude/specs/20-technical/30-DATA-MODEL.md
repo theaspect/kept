@@ -23,6 +23,9 @@ maps them).
    viewer links and MCP answers use these ids.
 4. **Text is extracted into documents, and documents are what gets indexed** (full text, vectors) and annotated.
 
+**Where each layer lives (D066):** raw and overlay in `archive.sqlite` (backed up), static media in `media.sqlite`
+and files beside it, derived (the neutral layer included, as it is rebuildable) in `derived.sqlite`.
+
 ## The neutral layer
 
 | Table | Holds | Key fields |

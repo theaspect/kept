@@ -2,6 +2,26 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D066 Three files: what cannot be made again, static media, and what is computed (2026-12-15)
+
+`archive.sqlite` keeps what cannot be made again (the sources' raw data, the overlay, settings, job runs) and is the
+only file backed up before a migration; `media.sqlite` keeps the small media files (static, keyed by hash, never
+touched by a migration); `derived.sqlite` keeps what is computed (facts, the full-text index, fingerprints, probes,
+text read in pictures and videos, transcripts, vectors): it can be dropped and made again (the expensive parts, OCR
+and Whisper, are kept across upgrades but need no backup). Every connection attaches the two others
+(`archive.connect`, `archive.connect_readonly`), so queries name tables without their file; a migration creating a
+derived table names it `derived.<table>`. An older archive is split once after its migrations: copy, check every
+count, drop from the main file in one transaction (foreign keys off: the old references cross what moves), compact,
+rebuild the full-text index (compacting renumbers the rows it points at). The references to `media` are dropped:
+SQLite cannot check them across files.
+**Measured on a copy of the real archive (2026-12-15):** schema 28 to 30 plus the split in 10.7 s, every table's row
+count unchanged, search working; `archive.sqlite` 216 MB to 56 MB, `media.sqlite` 158 MB, `derived.sqlite` 12 MB.
+The copy was made and deleted in the scratch folder on this PC.
+*Why:* the user: "now splitting fixed and rebuildable parts became important: we don't need to back up static files
+and automatic overlay caches and indices, as they can be rebuilt locally". Rejected: a backup of chosen tables only
+(a restore would have to stitch tables back into a live file); one file per table kind beyond three (more files to
+attach for little gain).
+
 ## D065 Jobs: one registry, the same from the web page and the command line (2026-12-15)
 
 `jobs.py` declares each job once (command, parameters, exclusive resources such as a source's session); the command

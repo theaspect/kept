@@ -6,9 +6,9 @@ through llama.cpp: mode `cli` (the `llama-embedding` tool, in batches) is built 
 `server` follow (Q53). Vectors keep the model's first `DIMENSIONS` numbers (Qwen3-Embedding is trained so they stand
 alone), normalised, so one table serves either model; a different model re-embeds everything.
 
-Storage: `vector_docs` (migration 29) says what each vector is; the vec1 table `vector_index` (created with the
-extension loaded, never by a migration: a connection without vec1 cannot create it) holds the vectors, rowid =
-vector_docs.id, searched exactly (no trained index: new rows count at once).
+Storage, in derived.sqlite (D066): `vector_docs` (migration 29) says what each vector is; the vec1 table
+`vector_index` (created with the extension loaded, never by a migration: a connection without vec1 cannot create it)
+holds the vectors, rowid = vector_docs.id, searched exactly (no trained index: new rows count at once).
 """
 
 import array
@@ -58,9 +58,9 @@ def load_vec1(db: sqlite3.Connection, create: bool = True) -> None:
             db.enable_load_extension(False)
         except AttributeError:
             pass
-    if create:
-        db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS vector_index USING vec1(vector)")
-    elif not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'vector_index'").fetchone():
+    if create:  # derived data lives in derived.sqlite (D066)
+        db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS derived.vector_index USING vec1(vector)")
+    elif not db.execute("SELECT 1 FROM derived.sqlite_master WHERE name = 'vector_index'").fetchone():
         raise Unavailable("no search index yet: the sync (or `python -m tg_sync work`) makes it")
 
 

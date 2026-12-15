@@ -425,7 +425,7 @@ def call(name: str, args: dict[str, Any], rules=None) -> dict[str, Any]:
                              "settings page (AI assistants)")
     if spec["write"] and not rules.changes:
         return _error_result("changes are not allowed: the user can allow them on the settings page")
-    db = sqlite3.connect(f"file:{archive.path()}?mode=ro", uri=True)
+    db = archive.connect_readonly()
     tags.install(db)
     try:
         reader = Reader(db, rules)
@@ -527,7 +527,7 @@ def serve(stdin: BinaryIO | None = None, stdout: BinaryIO | None = None) -> int:
 
 
 def _reader_db() -> sqlite3.Connection:
-    return sqlite3.connect(f"file:{archive.path()}?mode=ro", uri=True)
+    return archive.connect_readonly()
 
 
 def setup_lines() -> dict[str, str]:
