@@ -112,6 +112,17 @@ class ContentTest(unittest.TestCase):
         self.assertIn('class="lp-media large"', out)
         self.assertLess(out.index("look"), out.index("link-preview"))  # card under the text by default
 
+    def test_a_channels_preview_is_one_line_that_opens(self):
+        photo = {"@type": "chatPhoto", "sizes": [
+            {"@type": "photoSize", "width": 640, "height": 640, "photo": {"remote": {"unique_id": "face"}}}]}
+        preview = {"url": "https://t.me/example_channel", "site_name": "Telegram", "title": "Example channel",
+                   "description": ft("a made-up channel"), "type": {"@type": "linkPreviewTypeChat", "photo": photo}}
+        out = render.link_preview(preview, lambda unique_id: "/media/face")
+        self.assertTrue(out.startswith('<details class="link-preview lp-compact"'))  # folded: no open attribute
+        self.assertIn('<img class="lp-face" src="/media/face"', out)
+        self.assertIn('<span class="lp-name">Example channel</span>', out)
+        self.assertIn("a made-up channel", out)                       # the full card inside, when opened
+
     def test_portrait_video_keeps_its_shape(self):
         message = {"content": {"@type": "messageVideo", "video": {
             "width": 480, "height": 852, "video": {"remote": {"unique_id": "v"}}}}}

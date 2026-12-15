@@ -738,6 +738,15 @@ a.tag:hover { background:var(--line); } a.tag.on { background:var(--accent); col
 @media (max-width: 1099px) { #tags { display:none; } }
 .link-preview { border-left:3px solid var(--accent); padding:4px 10px; margin-top:8px; border-radius:4px;
                 background:rgba(42,106,216,.06); }
+.lp-compact > summary { display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; padding:2px 0;
+                        list-style:none; }
+.lp-compact > summary::-webkit-details-marker { display:none; }
+.lp-compact > summary::before { content:"▸"; color:var(--muted); width:.8em; flex:none; }
+.lp-compact[open] > summary::before { content:"▾"; }
+.lp-compact[open] > summary { margin-bottom:6px; }
+.lp-face { width:24px; height:24px; border-radius:50%; object-fit:cover; flex:none; }
+.lp-name { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.lp-kind { color:var(--muted); font-size:12px; flex:none; }
 .lp-site { font-weight:600; color:var(--accent); font-size:13px; } .lp-title { font-weight:600; display:block; }
 .lp-author, .lp-iv { font-size:12px; color:var(--muted); } .lp-desc { font-size:14px; }
 .lp-media.small .media { max-width:160px; max-height:160px; }

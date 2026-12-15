@@ -266,7 +266,19 @@ def link_preview(preview: dict[str, Any] | None, media_url: MediaUrl, iv_href: s
                      'Instant View exists in Telegram · not archived yet</div>')
     body = "".join(parts)
     inner = (media_html + body) if preview.get("show_media_above_description") else (body + media_html)
+    if kind.get("@type") in COMPACT:  # a channel's or a person's card: one line, its picture small; opens in full
+        src = media_url(_unique_id(photo)) if photo else None
+        face = f'<img class="lp-face" src="{esc(src)}" alt="" loading="lazy">' if src else ""
+        name = esc(preview.get("title") or preview.get("site_name") or preview.get("url", ""))
+        what = {"linkPreviewTypeUser": "person", "linkPreviewTypeChat": "channel or group"}.get(kind["@type"], "boost")
+        return (f'<details class="link-preview lp-compact" data-type="{esc(kind["@type"])}"><summary '
+                f'title="a Telegram {what}: open for its card">{face}<span class="lp-name">{name}</span>'
+                f'<span class="lp-kind">{what}</span></summary>{inner}</details>')
     return f'<div class="link-preview" data-type="{esc(kind.get("@type", ""))}">{inner}</div>'
+
+
+# Previews of a Telegram channel, group, person or boost link: a big square avatar says little; folded to one line
+COMPACT = ("linkPreviewTypeChat", "linkPreviewTypeUser", "linkPreviewTypeChannelBoost", "linkPreviewTypeSupergroupBoost")
 
 
 def tabs(items: list[tuple[str, str]], active: int = 0, cls: str = "", titles: list[str] | None = None) -> str:
