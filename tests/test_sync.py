@@ -178,7 +178,7 @@ class SyncTest(unittest.TestCase):
                                  throttle=ThrottleSettings(pause_between_batches_seconds=0),
                                  links=LinkSettings(x_threads=False),
                                  transcripts=TranscriptSettings(sources=(), voice_sources=()),
-                                 ocr=OcrSettings(engine="none"))
+                                 ocr=OcrSettings(engines=()))
         self.throttle = Throttle(self.settings.throttle, clock=lambda: 0.0, sleep=lambda s: None)
         self.td = FakeTelegram([
             message(1, 0), message(2, 3), message(3, 10, "cat", photo_file=7), message(4, 12),
@@ -511,7 +511,7 @@ class SyncTest(unittest.TestCase):
                                  throttle=ThrottleSettings(pause_between_batches_seconds=0, **rules),
                                  links=LinkSettings(x_threads=False),
                                  transcripts=TranscriptSettings(sources=(), voice_sources=()),
-                                 ocr=OcrSettings(engine="none"))
+                                 ocr=OcrSettings(engines=()))
         self.throttle = Throttle(self.settings.throttle, clock=lambda: clock["now"],
                                  sleep=lambda s: clock.__setitem__("now", clock["now"] + s))
         return clock

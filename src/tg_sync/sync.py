@@ -635,7 +635,7 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
     facts.fill_missing(db, chat_id)  # messages archived before facts existed, or by an older derivation
     t = settings.transcripts
     STEPS[:] = ["reading messages", *(["downloading files"] if with_media else []),
-                *(["reading text in pictures"] if with_media and settings.ocr.engine != "none" else []),
+                *(["reading text in pictures"] if with_media and settings.ocr.engines else []),
                 *(["transcribing"] if with_media and "whisper" in (*t.sources, *t.voice_sources) else [])]
     try:
         _sync_steps(td, db, chat_id, label, since, until, settings, throttle, with_media, skip, limit, with_links,

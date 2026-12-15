@@ -54,21 +54,28 @@ def _cut_loops(lines: list[str]) -> tuple[list[str], bool]:
     return kept, False
 
 
+def _whole(text: str) -> str:
+    """Characters a model split into UTF-16 halves inside its JSON (an emoji as two escapes) joined again; a half left
+    alone becomes U+FFFD, so nothing written later fails on it."""
+    return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+
+
 def clean_reading(answer: str) -> tuple[str, str, bool]:
     """(text, description, cut) from a model's answer: the text without lead-ins and loops ("" when there is none),
     the description, and whether a loop was cut (the text is then not to be trusted whole). The answer is the forced
     JSON (`SCHEMA`); a plain `TEXT:` / `DESCRIPTION:` answer is still understood (a server without the schema)."""
-    answer = answer.strip()
+    answer = _whole(answer.strip())
     try:
         found = json.loads(answer)
     except ValueError:
         found = None
     if isinstance(found, dict) and "text" in found:
-        lines = [line for line in str(found.get("text") or "").splitlines() if not _LEAD_IN.match(line)]
+        text = _whole(str(found.get("text") or ""))
+        lines = [line for line in text.splitlines() if not _LEAD_IN.match(line)]
         if len(lines) == 1 and lines[0].strip().upper() in ("NONE", "NONE.", "(NONE)", "NO TEXT"):
             lines = []
         kept, cut = _cut_loops(lines)
-        return "\n".join(kept).strip(), " ".join(str(found.get("description") or "").split()), cut
+        return "\n".join(kept).strip(), " ".join(_whole(str(found.get("description") or "")).split()), cut
     description = ""
     found = re.search(r"^\s*DESCRIPTION:\s*(.*)$", answer, re.IGNORECASE | re.MULTILINE)
     if found:
@@ -82,3 +89,127 @@ def clean_reading(answer: str) -> tuple[str, str, bool]:
         return "", description, False
     kept, cut = _cut_loops(lines)
     return "\n".join(kept).strip(), description, cut
+
+
+# ---------------------------------------------------------------- the engine (an OCR engine of the settings' list)
+
+import base64  # noqa: E402
+import ctypes  # noqa: E402
+import logging  # noqa: E402
+import secrets  # noqa: E402
+import socket  # noqa: E402
+import subprocess  # noqa: E402
+import tempfile  # noqa: E402
+import time  # noqa: E402
+import urllib.request  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from . import config  # noqa: E402
+
+log = logging.getLogger(__name__)
+
+# key -> (title, model file, projector file), in third_party/models (ALLOWLIST.md, Q72)
+MODELS = {
+    "vision-4b": ("Qwen3.5-4B", "Qwen3.5-4B-Q4_K_M.gguf", "Qwen3.5-4B-mmproj-F16.gguf"),
+    "vision-0.8b": ("Qwen3.5-0.8B", "Qwen3.5-0.8B-Q8_0.gguf", "Qwen3.5-0.8B-mmproj-F16.gguf"),
+}
+MAX_SIDE = 1792          # pixels of the longer side: about the 3,072 picture tokens allowed (never shrunk further)
+SERVER = config.ROOT / "build" / "llama" / "bin" / "llama-server.exe"
+CYRILLIC = re.compile(r"[\u0400-\u04ff]")
+
+
+class Unavailable(Exception):
+    pass
+
+
+def to_bmp(data: bytes, max_side: int = MAX_SIDE) -> bytes:
+    """The picture decoded by Windows (WIC), turned upright, scaled to `max_side`, as a plain BMP: what the model
+    reads, so llama.cpp's own image decoder never parses a file from a chat."""
+    dll_path = config.BIN_DIR / "win_ocr.dll"
+    dll = ctypes.CDLL(str(dll_path))
+    if not hasattr(dll, "wo_to_bmp"):
+        raise Unavailable("win_ocr.dll is older than the picture converter: scripts\\build-win-ocr.cmd")
+    dll.wo_to_bmp.argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_wchar_p]
+    dll.wo_to_bmp.restype = ctypes.c_int32
+    with tempfile.TemporaryDirectory(dir=config.OUTPUT_DIR, prefix=".vision-") as work:
+        out = Path(work) / "picture.bmp"
+        code = dll.wo_to_bmp(data, len(data), max_side, str(out))
+        if code != 0 or not out.exists():
+            raise RuntimeError(f"Windows could not decode the picture (code {code})")
+        return out.read_bytes()
+
+
+class VisionEngine:
+    """Text and a description of each picture from a vision model in llama-server (one process for the whole run,
+    127.0.0.1, a random port and key, thinking off, the answer forced into `SCHEMA`). Started on first use."""
+    version = "1"
+    languages = ()
+    uses_gpu = True
+
+    def __init__(self, key: str):
+        if key not in MODELS:
+            raise Unavailable(f"unknown vision model {key!r}")
+        self.name = key
+        self.title, weights, projector = MODELS[key]
+        models = config.ROOT / "third_party" / "models"
+        self.weights, self.projector = models / weights, models / projector
+        for needed in (SERVER, self.weights, self.projector):
+            if not needed.exists():
+                raise Unavailable(f"{needed.name} is missing (scripts\\build-llama.cmd, ALLOWLIST.md)")
+        self._server: subprocess.Popen | None = None
+        self._base = self._key = ""
+        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # localhost: never a proxy
+        self.runs_on = "the GPU (llama.cpp places what fits)"
+
+    def _start(self) -> None:
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        self._key = secrets.token_urlsafe(16)
+        command = [str(SERVER), "-m", str(self.weights), "--mmproj", str(self.projector), "--host", "127.0.0.1",
+                   "--port", str(port), "--api-key", self._key, "--no-webui", "--offline", "--jinja", "-c", "4096",
+                   "--image-max-tokens", "3072", "--chat-template-kwargs", json.dumps({"enable_thinking": False})]
+        self._server = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self._base = f"http://127.0.0.1:{port}"
+        started = time.monotonic()
+        while time.monotonic() - started < 300:
+            if self._server.poll() is not None:
+                raise RuntimeError(f"{self.title}: llama-server stopped while loading the model")
+            try:
+                self._opener.open(urllib.request.Request(self._base + "/health",
+                                                         headers={"Authorization": f"Bearer {self._key}"}), timeout=2)
+                log.info("vision: %s loaded in %.0f s", self.title, time.monotonic() - started)
+                return
+            except OSError:
+                time.sleep(1)
+        raise RuntimeError(f"{self.title}: llama-server did not get ready in 5 minutes")
+
+    def read_full(self, data: bytes) -> tuple[str, str, str, bool]:
+        """(text, language, description, loop cut) of one picture."""
+        if self._server is None or self._server.poll() is not None:
+            self._start()
+        picture = base64.b64encode(to_bmp(data)).decode()
+        body = {"messages": [{"role": "user", "content": [
+            {"type": "image_url", "image_url": {"url": f"data:image/bmp;base64,{picture}"}},
+            {"type": "text", "text": PROMPT}]}], **SAMPLING}
+        request = urllib.request.Request(self._base + "/v1/chat/completions", data=json.dumps(body).encode(),
+                                         headers={"Content-Type": "application/json",
+                                                  "Authorization": f"Bearer {self._key}"})
+        answer = json.loads(self._opener.open(request, timeout=600).read())
+        text, description, cut = clean_reading(answer["choices"][0]["message"]["content"] or "")
+        language = "ru" if CYRILLIC.search(text) else ("en" if text else "")
+        return text, language, description, cut
+
+    def read(self, data: bytes) -> tuple[str, str]:
+        text, language, _, _ = self.read_full(data)
+        return text, language
+
+    def close(self) -> None:
+        if self._server is not None and self._server.poll() is None:
+            self._server.terminate()
+            try:
+                self._server.wait(30)
+            except subprocess.TimeoutExpired:
+                self._server.kill()
+        self._server = None

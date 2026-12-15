@@ -187,7 +187,9 @@ def main() -> int:
                                           **{name: readings[name][i] for name in readings}}})
     finally:
         db.close()
-    (out / "index.html").write_text(page(rows, list(readings)), encoding="utf-8")
+    temp = out / "index.html.tmp"  # a failed run never wipes the last page
+    temp.write_text(page(rows, list(readings)), encoding="utf-8", errors="replace")
+    temp.replace(out / "index.html")
     print(f"written {out / 'index.html'}")
     return 0
 

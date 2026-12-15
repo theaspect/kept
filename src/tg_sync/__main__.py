@@ -168,7 +168,7 @@ def _ocr(argv: list[str]) -> int:
     rules = settings.load()
     engine = ocr.engine_from(rules)
     if engine is None:
-        print(f"OCR is off: engine {rules.ocr.engine!r} cannot run here (see logs/tg-sync.log).")
+        print(f"OCR is off: none of {', '.join(rules.ocr.engines) or 'no engine'} can run here (see logs/tg-sync.log).")
         return 1
     db = archive.connect()
     try:

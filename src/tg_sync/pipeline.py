@@ -206,6 +206,11 @@ class Runner:
             log.exception("%s stopped", step.name)
             self.report.errors[step.name] = str(e)
         finally:
+            if hasattr(step, "close"):  # a step's own server (a vision model) stops with it
+                try:
+                    step.close()
+                except Exception:
+                    log.exception("%s: closing failed", step.name)
             if progress is not None:
                 progress.finish()
             with self._changed:

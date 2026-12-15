@@ -81,8 +81,8 @@ class OcrTest(unittest.TestCase):
         self.assertIn("a made-up caption in the picture", body)
 
     def test_engine_choice(self):
-        self.assertIsNone(ocr.engine_from(Settings(ocr=OcrSettings(engine="none"))))
-        self.assertIsNone(ocr.engine_from(Settings(ocr=OcrSettings(engine="no-such-engine"))))
+        self.assertIsNone(ocr.engine_from(Settings(ocr=OcrSettings(engines=()))))
+        self.assertIsNone(ocr.engine_from(Settings(ocr=OcrSettings(engines=("no-such-engine",)))))
         try:  # this PC: the DLL is built, but Windows may have no OCR language installed
             engine = ocr.WindowsEngine(("ru",))
         except ocr.Unavailable as e:

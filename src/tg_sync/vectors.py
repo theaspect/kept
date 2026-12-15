@@ -75,7 +75,7 @@ def pack(vector: list[float]) -> bytes:
 
 @dataclass(frozen=True)
 class Passage:
-    kind: str        # message, picture_text, transcript
+    kind: str        # message, picture_text, transcript, picture_description
     ref: str         # "<chat_id>:<message_id>" for a message, the file's sha256 otherwise
     chunk: int
     text: str
@@ -114,6 +114,11 @@ def documents(db: sqlite3.Connection) -> list[tuple[str, str, str]]:
         "SELECT sha256, group_concat(text, char(10)) FROM media_text WHERE trim(text) != '' GROUP BY sha256")]
     found += [("transcript", sha, text) for sha, text in db.execute(
         "SELECT sha256, group_concat(text, char(10)) FROM media_speech WHERE trim(text) != '' GROUP BY sha256")]
+    try:  # what a vision model says each picture shows (Q72): search by meaning finds pictures by their content
+        found += [("picture_description", sha, text) for sha, text in db.execute(
+            "SELECT sha256, group_concat(text, char(10)) FROM media_description WHERE trim(text) != '' GROUP BY sha256")]
+    except sqlite3.OperationalError:  # an archive from before migration 32
+        pass
     return found
 
 

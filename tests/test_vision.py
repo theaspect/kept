@@ -38,6 +38,13 @@ class VisionTest(unittest.TestCase):
         self.assertEqual(vision.clean_reading(json.dumps({"text": "", "description": "a monument."})),
                          ("", "a monument.", False))
 
+    def test_a_split_emoji_is_joined_and_a_lone_half_replaced(self):
+        answer = '{"text": "hi \\ud83d\\ude00 and \\ud83d alone", "description": "a face \\ude00"}'
+        text, description, _ = vision.clean_reading(answer)
+        self.assertEqual(text, "hi \U0001F600 and \ufffd alone")
+        self.assertEqual(description, "a face \ufffd")
+        text.encode("utf-8")  # nothing left that UTF-8 refuses
+
     def test_none_and_plain_readings(self):
         self.assertEqual(vision.clean_reading("TEXT:\nNONE\nDESCRIPTION: a monument."), ("", "a monument.", False))
         text, _, cut = vision.clean_reading("TEXT:\nВторое правило\nполивать утром\nDESCRIPTION: a screenshot.")

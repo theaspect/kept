@@ -54,10 +54,10 @@ max_minutes = 30         # longer videos are skipped
 
 [ocr]
 # Text in pictures, read once per picture after downloads (and by `python -m tg_sync ocr`), searchable and shown
-# under the picture. "windows": Windows' own OCR, offline; it reads only the languages whose "Optical character
-# recognition" feature is installed (Settings → Time & language → Language → the language → Language options).
-# "none" turns it off. Docker will need another engine (a local model server or OpenRouter: see the TODO).
-engine = "windows"
+# under the picture. Engines in order, the first that can run reads: "vision-4b" and "vision-0.8b" (Qwen3.5 vision
+# models through llama.cpp: the text and a one-sentence description), "windows" (Windows' own OCR, offline; it reads
+# only the languages whose "Optical character recognition" feature is installed). An empty list turns it off.
+engines = ["windows"]
 # Each language reads the picture and the reading with the most letters in plausible words wins (Windows reads one
 # script per language; given another, it makes lookalike garbage).
 languages = ["ru", "en-US"]

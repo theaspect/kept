@@ -58,7 +58,9 @@ class UpgradeTest(unittest.TestCase):
         for name in (archive.MEDIA_FILE, archive.DERIVED_FILE):
             (config.OUTPUT_DIR / name).unlink(missing_ok=True)
         db = sqlite3.connect(archive.path())                    # the old layout: every table in one file
-        for number, script in enumerate(archive.MIGRATIONS, start=1):
+        single = [m for m in archive.MIGRATIONS if "derived." in m][:1]  # the old layout ends before the split
+        last = archive.MIGRATIONS.index(single[0]) if single else len(archive.MIGRATIONS)
+        for number, script in enumerate(archive.MIGRATIONS[:last], start=1):
             db.executescript(f"BEGIN; {script}; PRAGMA user_version = {number}; COMMIT;")
         db.execute("INSERT INTO media VALUES ('aa', 3, 'image/jpeg', '.jpg', 'inline', x'010203', 'now')")
         db.execute("INSERT INTO media_text VALUES ('aa', 'windows', '1', 'en', 'made-up sign', 'now')")

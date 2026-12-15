@@ -83,10 +83,15 @@ SETTINGS: dict[str, dict[str, Any]] = {
         label="whisper-cli path", kind="text", advanced=True, help="Empty: picked by \"Whisper runs on\".",
         applies="sync"),
     # ocr
-    "ocr.engine": dict(
-        label="Engine", kind="choice", choices={"windows": "Windows' own OCR", "none": "Off"},
-        help="Windows reads only the languages whose OCR component is installed; \"This PC\" below gives the "
-             "commands that install a missing one.",
+    "ocr.engines": dict(
+        label="Engines, in order", kind="order", options={
+            "vision-4b": ("Qwen3.5-4B (vision model)", "reads text and describes the picture; better, about 5 s a "
+                          "picture on a 4 GB GPU"),
+            "vision-0.8b": ("Qwen3.5-0.8B (vision model)", "the same, faster (about 1 s), less careful"),
+            "windows": ("Windows OCR", "Windows' own, instant, weaker on screenshots and memes; reads only the "
+                        "installed languages")},
+        help="The first one switched on that can run here reads the pictures; Test reads three of your pictures "
+             "with it, here. A change reads the pictures again with the new engine (each engine's results are kept).",
         applies="sync"),
     "ocr.languages": dict(
         label="Languages", kind="list", placeholder="ru, en-US",
@@ -722,6 +727,10 @@ body:has(.settings-page) main { max-width:1140px; padding-right:16px; }
 .order .module-test:hover { border-color:var(--accent); }
 .module-state { font-size:12px; } .module-state.ok { color:var(--ok); } .module-state.warn { color:var(--warn); }
 .module-state code { display:block; white-space:pre-wrap; margin-top:2px; color:var(--text); }
+.module-samples { display:grid; grid-template-columns:repeat(auto-fill, minmax(180px, 1fr)); gap:8px; margin-top:6px; }
+.module-sample { border:1px solid var(--line); border-radius:8px; padding:6px; background:var(--bg); color:var(--text); }
+.module-sample img { width:100%; max-height:160px; object-fit:contain; display:block; margin-bottom:4px; }
+.module-sample pre { white-space:pre-wrap; font:12px/1.35 inherit; margin:0 0 4px; max-height:10em; overflow:auto; }
 .order-text b { color:var(--text); font-size:13.5px; }
 .list-editor { width:100%; display:flex; flex-direction:column; gap:8px; }
 .list-editor .rows { display:flex; flex-direction:column; gap:8px; }
@@ -905,6 +914,19 @@ SCRIPT = r"""
     box.textContent = (data.state === 'ok' ? '\u2713 ' : data.state === 'warn' ? '\u26a0 ' : '') + (data.detail || '');
     for (const command of data.commands || []) {
       box.append(Object.assign(document.createElement('code'), {textContent: command}));
+    }
+    if (data.samples && data.samples.length) {  // an OCR engine's test: what it read in your pictures
+      const grid = Object.assign(document.createElement('div'), {className: 'module-samples'});
+      for (const sample of data.samples) {
+        const card = Object.assign(document.createElement('div'), {className: 'module-sample'});
+        card.append(Object.assign(document.createElement('img'), {src: sample.url, loading: 'lazy', alt: ''}),
+          Object.assign(document.createElement('pre'), {textContent: sample.text || '(no text)'}),
+          Object.assign(document.createElement('div'), {className: 'muted',
+            textContent: (sample.description ? sample.description + ' · ' : '') + sample.seconds + ' s'
+                         + (sample.cut ? ' · a loop was cut' : '')}));
+        grid.append(card);
+      }
+      box.append(grid);
     }
   };
   const check = async (button, live) => {

@@ -508,6 +508,17 @@ MIGRATIONS: list[str] = [
         created_at      TEXT NOT NULL
     );
     """,
+    # 32: derived (vision.py, Q72): a vision model's one-sentence description of each picture it read, per engine
+    """
+    CREATE TABLE IF NOT EXISTS derived.media_description (  -- the rebuildable file may have it already
+        sha256      TEXT NOT NULL,
+        engine      TEXT NOT NULL,          -- vision-4b, vision-0.8b
+        version     TEXT NOT NULL,
+        text        TEXT NOT NULL,
+        made_at     TEXT NOT NULL,
+        PRIMARY KEY (sha256, engine)
+    );
+    """,
 ]
 
 

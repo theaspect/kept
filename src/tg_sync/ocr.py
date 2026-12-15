@@ -138,18 +138,28 @@ class WindowsEngine:
         return max(found, key=lambda f: score(*f))
 
 
+def make_engine(name: str, settings) -> Engine:
+    """One engine by its key: "windows" (Windows' own OCR) or a vision model ("vision-4b", "vision-0.8b")."""
+    if name == "windows":
+        return WindowsEngine(settings.ocr.languages)
+    if name.startswith("vision-"):
+        from . import vision
+        try:
+            return vision.VisionEngine(name)
+        except vision.Unavailable as e:
+            raise Unavailable(str(e)) from None
+    raise Unavailable(f"unknown OCR engine {name!r} (known: windows, vision-4b, vision-0.8b)")
+
+
 def engine_from(settings) -> Engine | None:
-    """The configured engine, or None ("none", or it cannot run here: logged once)."""
-    name = settings.ocr.engine
-    if name == "none":
-        return None
-    try:
-        if name == "windows":
-            return WindowsEngine(settings.ocr.languages)
-        raise Unavailable(f"unknown OCR engine {name!r} (known: windows, none)")
-    except (Unavailable, OSError) as e:
-        log.warning("OCR off: %s", e)
-        return None
+    """The first engine of the user's ordered list (`ocr.engines`) that can run here, or None (none chosen, or none
+    can: logged)."""
+    for name in settings.ocr.engines:
+        try:
+            return make_engine(name, settings)
+        except (Unavailable, OSError) as e:
+            log.warning("OCR engine %s cannot run here: %s", name, e)
+    return None
 
 
 def _bytes_of(db: sqlite3.Connection, sha256: str) -> bytes | None:
@@ -255,6 +265,7 @@ class OcrStep:
                  every_seconds: float = 0, frame_count: int = 1):
         self.engine, self.chat_id, self.frames = engine, chat_id, frames
         self.every_seconds, self.frame_count = every_seconds, frame_count
+        self.uses = ("gpu",) if getattr(engine, "uses_gpu", False) else ("cpu",)
         self.video_version = video_version(engine, every_seconds, frame_count)
         self._looked_for_frames = frames is not None
 
@@ -285,11 +296,17 @@ class OcrStep:
                         if data is None:
                             found.append(Done(item.key, error="missing from the media store"))
                             continue
-                        text, language = self.engine.read(data)
+                        description = ""
+                        if hasattr(self.engine, "read_full"):  # a vision model: a description too
+                            text, language, description, cut = self.engine.read_full(data)
+                            if cut:
+                                log.info("OCR of picture %s: the model looped; the repeat was cut", item.key[:12])
+                        else:
+                            text, language = self.engine.read(data)
                         log.debug("OCR of picture %s (%s): %s letters, read as %s, in %.0f ms", item.key[:12],
                                   units.size(len(data)), f"{sum(ch.isalpha() for ch in text):,}", language or "-",
                                   (time.monotonic() - started) * 1000)
-                        found.append(Done(item.key, (text, language, self.engine.version)))
+                        found.append(Done(item.key, (text, language, self.engine.version, description)))
                         continue
                     extension, storage = item.payload
                     path = _path_of(db, item.key, extension, storage, Path(work))
@@ -304,7 +321,7 @@ class OcrStep:
                     log.debug("OCR of %s of video %s: %s distinct, read as %s, in %.0f ms",
                               units.count(len(shots), "frame"), item.key[:12], units.count(len(kept), "text"),
                               language or "-", (time.monotonic() - started) * 1000)
-                    found.append(Done(item.key, ("\n\n".join(kept), language, self.video_version)))
+                    found.append(Done(item.key, ("\n\n".join(kept), language, self.video_version, "")))
                     if storage != "file" and path.exists():
                         path.unlink()  # an inline video written out for its frames
                 except (RuntimeError, OSError) as e:  # not a picture Windows can decode, say: tried next run
@@ -313,8 +330,16 @@ class OcrStep:
 
     def keep(self, db: sqlite3.Connection, done: list) -> None:
         for item in done:
-            text, language, version = item.result
+            text, language, version, description = item.result
+            if description:
+                db.execute("INSERT OR REPLACE INTO media_description (sha256, engine, version, text, made_at) VALUES "
+                           "(?, ?, ?, ?, datetime('now'))", (item.key, self.engine.name, version, description))
             _keep(db, self.engine, item.key, text, language, version)
+
+    def close(self) -> None:
+        """The engine's server (a vision model) stops with the step."""
+        if hasattr(self.engine, "close"):
+            self.engine.close()
 
 
 def read_pending(db: sqlite3.Connection, engine: Engine, chat_id: int | None = None, label: str = "",

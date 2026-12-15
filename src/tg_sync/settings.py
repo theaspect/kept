@@ -141,7 +141,7 @@ class TranscriptSettings:
 @dataclass(frozen=True)
 class OcrSettings:
     """Text in pictures (ocr.py)."""
-    engine: str = "windows"           # "windows" (Windows' own OCR) or "none"; Docker will need another engine
+    engines: tuple[str, ...] = ("windows",)  # in order, the first that can run reads: windows, vision-4b, vision-0.8b
     languages: tuple[str, ...] = ("ru", "en-US")  # each reads the picture; the most letters in plausible words wins
     video_every_seconds: float = 0.0  # videos: the first frame, then one every N seconds (0: the first only)
     video_frames: int = 1             # videos: at most this many frames read (0: videos not read)
@@ -267,7 +267,7 @@ def parse(data: dict[str, Any]) -> Settings:
             whisper_priority=str(data.get("transcripts", {}).get("whisper_priority",
                                                                  TranscriptSettings.whisper_priority)).lower(),
             max_minutes=int(data.get("transcripts", {}).get("max_minutes", TranscriptSettings.max_minutes))),
-        ocr=OcrSettings(engine=str(data.get("ocr", {}).get("engine", OcrSettings.engine)).lower(),
+        ocr=OcrSettings(engines=_ocr_engines(data.get("ocr", {})),
                         languages=tuple(str(l) for l in data.get("ocr", {}).get("languages", OcrSettings.languages)),
                         video_every_seconds=max(0.0, float(data.get("ocr", {}).get(
                             "video_every_seconds", OcrSettings.video_every_seconds))),
@@ -291,6 +291,14 @@ def _search(values: dict[str, Any]) -> SearchSettings:
     if found.embedding_device not in ("gpu", "cpu"):
         raise ValueError(f"unknown embedding device {found.embedding_device!r} (gpu, cpu)")
     return found
+
+
+def _ocr_engines(values: dict[str, Any]) -> tuple[str, ...]:
+    """The OCR engines in order; an older `engine = "windows" | "none"` setting still counts."""
+    if "engines" in values:
+        return tuple(str(e).lower() for e in values["engines"])
+    old = str(values.get("engine", "windows")).lower()
+    return () if old == "none" else (old,)
 
 
 def _mcp(values: dict[str, Any]) -> McpSettings:

@@ -151,4 +151,60 @@ __declspec(dllexport) int32_t wo_read(const uint8_t* data, uint32_t size, const 
     });
 }
 
+// Decodes the picture `data` with Windows' own decoders (WIC), turned by its EXIF orientation and scaled so its longer
+// side is at most `max_side` (0: as it is), and writes it to `out_path` as a plain top-down 32-bit BMP: what a vision
+// model reads, so its own image decoder never parses a file from a chat (Q72).
+__declspec(dllexport) int32_t wo_to_bmp(const uint8_t* data, uint32_t size, uint32_t max_side, const wchar_t* out_path) {
+    if (!data || !size || !out_path) return WO_FAILED;
+    return run_mta([&]() -> int32_t {
+        InMemoryRandomAccessStream stream;
+        DataWriter writer{stream};
+        writer.WriteBytes(array_view<uint8_t const>{data, data + size});
+        writer.StoreAsync().get();
+        writer.DetachStream();
+        stream.Seek(0);
+        BitmapDecoder decoder = BitmapDecoder::CreateAsync(stream).get();
+        BitmapTransform transform;
+        uint32_t width = decoder.OrientedPixelWidth(), height = decoder.OrientedPixelHeight();
+        if (max_side && (width > max_side || height > max_side)) {
+            double scale = static_cast<double>(max_side) / (width > height ? width : height);
+            transform.ScaledWidth(static_cast<uint32_t>(width * scale));
+            transform.ScaledHeight(static_cast<uint32_t>(height * scale));
+            transform.InterpolationMode(BitmapInterpolationMode::Fant);
+        }
+        auto pixels = decoder.GetPixelDataAsync(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Ignore, transform,
+                                                ExifOrientationMode::RespectExifOrientation,
+                                                ColorManagementMode::DoNotColorManage).get();
+        auto bytes = pixels.DetachPixelData();
+        uint32_t w = transform.ScaledWidth() ? transform.ScaledWidth() : width;
+        uint32_t h = transform.ScaledHeight() ? transform.ScaledHeight() : height;
+        if (static_cast<uint64_t>(w) * h * 4 != bytes.size()) return WO_FAILED;
+        auto put = [](std::string& out, uint32_t value, int count) {
+            for (int i = 0; i < count; ++i) out.push_back(static_cast<char>((value >> (8 * i)) & 0xFF));
+        };
+        std::string header;
+        header += "BM";
+        put(header, 54 + static_cast<uint32_t>(bytes.size()), 4);
+        put(header, 0, 4);
+        put(header, 54, 4);
+        put(header, 40, 4);
+        put(header, w, 4);
+        put(header, static_cast<uint32_t>(-static_cast<int32_t>(h)), 4); // negative height: rows top to bottom
+        put(header, 1, 2);
+        put(header, 32, 2);
+        put(header, 0, 4);
+        put(header, static_cast<uint32_t>(bytes.size()), 4);
+        put(header, 2835, 4);
+        put(header, 2835, 4);
+        put(header, 0, 4);
+        put(header, 0, 4);
+        FILE* file = nullptr;
+        if (_wfopen_s(&file, out_path, L"wb") != 0 || !file) return WO_FAILED;
+        bool ok = fwrite(header.data(), 1, header.size(), file) == header.size() &&
+                  fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
+        fclose(file);
+        return ok ? WO_OK : WO_FAILED;
+    });
+}
+
 } // extern "C"

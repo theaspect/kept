@@ -57,12 +57,66 @@ def _whisper(settings, live: bool, voice: bool = False) -> dict[str, Any]:
     return {"state": "ok", "detail": f"runs on {getattr(engine, 'runs_on', 'the CPU')}, model {engine.version}"}
 
 
+SAMPLE_PICTURES = 3
+
+
+def _ocr_engine(key: str):
+    """The check of an OCR engine: can it run here; live (Test), it reads SAMPLE_PICTURES of the archive's pictures
+    and returns them with what it read, so engines are compared on the user's own pictures, on the page."""
+    def check(settings, live: bool) -> dict[str, Any]:
+        import random
+        import time
+        from . import archive, ocr
+        try:
+            engine = ocr.make_engine(key, settings)
+        except (ocr.Unavailable, OSError) as e:
+            return {"state": "warn", "detail": str(e)}
+        if not live:
+            close = getattr(engine, "close", None)
+            if close:
+                close()
+            return {"state": "ok", "detail": "can run here; Test reads three of your pictures with it"}
+        db = archive.connect_readonly()
+        try:
+            shas = [r[0] for r in db.execute(
+                "SELECT DISTINCT m.sha256 FROM media m JOIN message_files f USING (sha256) WHERE m.mime LIKE 'image/%' "
+                "AND m.size > 20000 AND f.status = 'stored' AND f.role NOT LIKE '%sticker%' "
+                "AND f.role NOT LIKE '%thumbnail%'").fetchall()]
+            picked = random.sample(shas, min(SAMPLE_PICTURES, len(shas)))
+            samples, started = [], time.monotonic()
+            for sha in picked:
+                data = ocr._bytes_of(db, sha)
+                if data is None:
+                    continue
+                began = time.monotonic()
+                if hasattr(engine, "read_full"):
+                    text, _, description, cut = engine.read_full(data)
+                else:
+                    (text, _), description, cut = engine.read(data), "", False
+                samples.append({"url": f"/media/{sha}", "text": text, "description": description, "cut": cut,
+                                "seconds": round(time.monotonic() - began, 1)})
+        except (RuntimeError, OSError, ValueError) as e:
+            return {"state": "warn", "detail": f"the test failed: {e}"}
+        finally:
+            db.close()
+            close = getattr(engine, "close", None)
+            if close:
+                close()
+        took = time.monotonic() - started
+        return {"state": "ok", "detail": f"read {len(samples)} of your pictures in {took:.0f} s (the model's start "
+                                         f"included)", "samples": samples}
+    return check
+
+
 def _probe_post(live: bool) -> dict[str, Any]:
     # a long-public post (X's first): a neutral address, nothing of the archive in it
     return _web_check("https://api.fxtwitter.com/2/status/20?captions=1", "FxEmbed", live)
 
 
 MODULES: list[Module] = [
+    Module("ocr.engines", "vision-4b", "Qwen3.5-4B", _ocr_engine("vision-4b"), {"gpu": Limit(1)}),
+    Module("ocr.engines", "vision-0.8b", "Qwen3.5-0.8B", _ocr_engine("vision-0.8b"), {"gpu": Limit(1)}),
+    Module("ocr.engines", "windows", "Windows OCR", _ocr_engine("windows"), {"cpu": Limit(2)}),
     Module("transcripts.sources", "fxembed", "FxEmbed captions", lambda s, live: _probe_post(live),
            {"net:api.fxtwitter.com": Limit(1, 1.0), "net:video.twimg.com": Limit(1, 1.0)}),
     Module("transcripts.sources", "x", "X captions",
