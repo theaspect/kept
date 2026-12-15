@@ -74,9 +74,10 @@ sealed in numbered chunks bound to its name; the viewer forgets the key after 15
 file gets a temporary one, removed after use. Telegram's API keys and the proxy secret stay in the login vault for
 now; they move in when accounts become several.
 
-**On this PC (2026-12-15):** the login vault was moved in ("Move them in"), a session opened from the store (Constantine), and
-then the old Credential Manager record  was deleted at the user's request. The Windows Hello key
-stays: the store's Hello unlock signs with it. The store opens with Windows Hello or the recovery key.
+**On this PC (2026-12-15):** the login vault was moved in ("Move them in"), a session opened from the store
+(`python -m tg_sync whoami`), and then the old Credential Manager record `telegram-sync/vault/v1` was deleted at the
+user's request. The Windows Hello key stays: the store's Hello unlock signs with it. The store opens with Windows
+Hello or the recovery key.
 
 **Next (the user, 2026-12-15): unlock from the browser with WebAuthn.** "I thought it's a PIN-lock API that modern
 browsers support: it could be PIN, face or fingertip scanner, and it doesn't need server support." It is WebAuthn
