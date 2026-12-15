@@ -12,7 +12,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import archive, chat_settings, viewer
+from kept.store import archive, chat_settings
+from kept import viewer
 from kept.core import config  # noqa: E402
 from kept.core.settings import Settings  # noqa: E402
 

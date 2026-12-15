@@ -68,7 +68,7 @@ class Login:
                 raise LoginError("a login is already under way")
         if RESOURCE in jobs.HELD_HERE:
             raise LoginError(f"{jobs.HELD_HERE[RESOURCE]} holds Telegram's session")
-        from kept import archive
+        from kept.store import archive
         db = archive.connect()
         try:
             for row in jobs.running(db):

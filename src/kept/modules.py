@@ -66,7 +66,8 @@ def _ocr_engine(key: str):
     def check(settings, live: bool) -> dict[str, Any]:
         import random
         import time
-        from kept import archive, ocr
+        from kept.store import archive
+        from kept import ocr
         try:
             engine = ocr.make_engine(key, settings)
         except (ocr.Unavailable, OSError) as e:

@@ -14,7 +14,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import archive, media, versions, viewer
+from kept.store import archive, media, versions
+from kept import viewer
 from kept.core import config  # noqa: E402
 from unittest import mock as _mock  # noqa: E402
 from kept import vectors as _vectors  # noqa: E402
@@ -325,7 +326,7 @@ class ViewerTest(unittest.TestCase):
 
     def test_failed_count_opens_the_failed_messages(self):
         import sqlite3
-        from kept import archive as _archive
+        from kept.store import archive as _archive
         db = sqlite3.connect(_archive.path())
         db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
                    "error, updated_at) VALUES (7, 3, 'FAILEDLINK', 'video.video', 10, 'video/mp4', 1, 'failed', "
@@ -626,7 +627,7 @@ class ViewerTest(unittest.TestCase):
 
     def test_rail_marks_days_with_pending_or_failed_files(self):
         import sqlite3
-        from kept import archive as _archive
+        from kept.store import archive as _archive
         db = sqlite3.connect(_archive.path())
         db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
                    "updated_at) VALUES (7, 9, 'WAITING', 'photo', 10, 'image/jpeg', 1, 'pending', 'now')")
@@ -644,7 +645,7 @@ class ViewerTest(unittest.TestCase):
 
     def test_failed_file_is_named_on_the_rail_and_shown_in_place(self):
         import sqlite3
-        from kept import archive as _archive
+        from kept.store import archive as _archive
         db = sqlite3.connect(_archive.path())
         db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
                    "error, updated_at) VALUES (7, 3, 'VIDBAD', 'video.video', 10, 'video/mp4', 1, 'failed', "
@@ -805,7 +806,7 @@ class ViewerTest(unittest.TestCase):
 
     def test_errors_page_lists_failed_downloads_and_capture_errors(self):
         import sqlite3
-        from kept import archive as _archive
+        from kept.store import archive as _archive
         db = sqlite3.connect(_archive.path())
         db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
                    "error, updated_at) VALUES (7, 2, 'BROKEN', 'photo', 2000000, 'image/jpeg', 1, 'failed', "

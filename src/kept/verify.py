@@ -15,7 +15,7 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any
 
-from kept import media
+from kept.store import media
 from kept.core import units
 
 TYPE_MISMATCH = ("((f.role LIKE '%video%' AND i.format IN ('JPEG', 'PNG', 'WebP', 'GIF')) OR "

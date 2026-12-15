@@ -158,7 +158,7 @@ def _options(argv: list[str], name: str) -> list[str]:
 def _loaded_chats(db) -> list[int]:
     """Chats that already have messages in the archive, most messages first; not those switched out of "all chats"
     in their own settings (D080)."""
-    from kept import chat_settings
+    from kept.store import chat_settings
     left_out = chat_settings.left_out_of_all(db)
     return [r[0] for r in db.execute("SELECT chat_id FROM messages GROUP BY chat_id ORDER BY count(*) DESC")
             if r[0] not in left_out]
@@ -174,7 +174,8 @@ def _int_option(argv: list[str], name: str) -> int | None:
 
 
 def _ocr(argv: list[str]) -> int:
-    from kept import archive, ocr
+    from kept.store import archive
+    from kept import ocr
     from kept.core import settings
     rules = settings.load()
     engine = ocr.engine_from(rules)
@@ -194,7 +195,8 @@ def _ocr(argv: list[str]) -> int:
 
 
 def _work(argv: list[str]) -> int:
-    from kept import archive, pipeline, sync
+    from kept.store import archive
+    from kept import pipeline, sync
     from kept.core import settings, units
     rules = settings.load()
     chats = [int(c) for c in _options(argv, "--chat") if c.lstrip("-").isdigit()] or [None]
@@ -220,7 +222,8 @@ def _work(argv: list[str]) -> int:
 
 
 def _verify(argv: list[str]) -> int:
-    from kept import archive, verify
+    from kept.store import archive
+    from kept import verify
     deep, fix = "--deep" in argv, "--repair" in argv
     db = archive.connect()
     try:
@@ -240,7 +243,8 @@ def _verify(argv: list[str]) -> int:
 
 
 def _transcribe(argv: list[str]) -> int:
-    from kept import archive, speech
+    from kept.store import archive
+    from kept import speech
     from kept.core import settings
     rules = settings.load()
     engine = speech.engine_from(rules) or speech.engine_from(rules, for_voice=True)
@@ -260,7 +264,8 @@ def _transcribe(argv: list[str]) -> int:
 
 
 def _links(argv: list[str]) -> int:
-    from kept import archive, sync
+    from kept.store import archive
+    from kept import sync
     from kept.core import settings
     from kept.core.throttle import Throttle
     specs, loaded = _options(argv, "--chat"), "--loaded" in argv
@@ -302,7 +307,8 @@ def _targets(td, db, specs: list[str], loaded: bool) -> dict[int, str]:
 
 
 def _sync(argv: list[str]) -> int:
-    from kept import archive, chats, sync
+    from kept.store import archive
+    from kept import chats, sync
     from kept.core import dates, settings
     from kept.tdjson import TdError
     from kept.core.throttle import Throttle
@@ -349,7 +355,7 @@ def _sync(argv: list[str]) -> int:
 
 
 def _media(argv: list[str]) -> int:
-    from kept import archive, media
+    from kept.store import archive, media
     from kept.core import settings
     action = argv[0] if argv else "stats"
     db = archive.connect()
@@ -440,7 +446,8 @@ def main(argv: list[str]) -> int:
     argv = [a for a in argv if a != "--test"]
     command = argv[1] if len(argv) > 1 else ""
     if config.pending_move() and command != "agent" and not os.environ.get("KEPT_JOB_RUN"):
-        from kept import agent, datafolder
+        from kept import agent
+        from kept.store import datafolder
         if agent.client("move") is None:  # no Kept running: nothing has the data open
             datafolder.move_pending()
     config.use_environment(production=not test)
@@ -486,7 +493,8 @@ def main(argv: list[str]) -> int:
 def _record_start(argv: list[str]) -> int | None:
     """A job's run in the history (D065): the row the web page made for it, or a new one for the command line."""
     import os
-    from kept import archive, jobs
+    from kept.store import archive
+    from kept import jobs
     job = jobs.job_of(argv)
     if job is None:
         return None
@@ -511,7 +519,8 @@ def _record_start(argv: list[str]) -> int | None:
 def _record_finish(run: int | None, code: int) -> None:
     if run is None:
         return
-    from kept import archive, jobs
+    from kept.store import archive
+    from kept import jobs
     try:
         db = archive.connect()
         try:

@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Protocol
 
 from kept.core import config, units
-from kept import media, versions
+from kept.store import media, versions
 
 log = logging.getLogger("kept.ocr")
 
@@ -272,7 +272,7 @@ class OcrStep:
 
     def pending(self, db: sqlite3.Connection) -> list:
         from kept.pipeline import Work
-        from kept.chat_settings import off_sql
+        from kept.store.chat_settings import off_sql
         where = off_sql("ocr") + (" AND f.chat_id = ?" if self.chat_id is not None else "")  # D080
         chat = [self.chat_id] if self.chat_id is not None else []
         work = [Work(sha) for (sha,) in db.execute(PICTURES + where, (self.engine.name, self.engine.version, *chat))]
@@ -349,7 +349,8 @@ def read_pending(db: sqlite3.Connection, engine: Engine, chat_id: int | None = N
     """Read every stored picture, and the frames of every stored video (the first, then one every `every_seconds`,
     at most `frame_count`; 0 frames: no videos), of one chat or all, this engine has not read yet; returns how many.
     The OCR step alone on the runner; `db` names the archive (each step opens its own connection)."""
-    from kept import archive, pipeline
+    from kept.store import archive
+    from kept import pipeline
     step = OcrStep(engine, chat_id, frames, every_seconds, frame_count)
     return pipeline.Runner(archive.connect, label=label, chat_id=chat_id).run([step]).kept.get(step.name, 0)
 

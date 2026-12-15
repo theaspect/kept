@@ -65,7 +65,8 @@ def _source_version() -> str:
 
 def formats() -> dict[str, Any]:
     """The version of each data format this build writes (and reads; older ones it upgrades)."""
-    from kept import archive, vault
+    from kept.store import archive
+    from kept import vault
     return {"archive": archive.SCHEMA_VERSION, "vault": vault.FORMAT, "tdlib": tdlib_version()}
 
 

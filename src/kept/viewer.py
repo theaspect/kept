@@ -20,8 +20,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from kept import (archive, blocks, coverage, duplicates, facts, files, links, ocr, settings_page, speech, media,
-                  origins, people, picture, probe, render, smart, tags, versions)
+from kept.store import archive, blocks, coverage, duplicates, facts, media, picture, probe, tags, versions
+from kept import files, links, ocr, settings_page, speech, origins, people, render, smart
 from kept.core import config, dates, units, settings as settings_file
 from kept.core.log import TRACE
 from kept.render import esc
@@ -3656,7 +3656,7 @@ class Handler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path.startswith("/api/telegram/"):
             return self._post_telegram(urlsplit(self.path).path.rsplit("/", 1)[1])
         if urlsplit(self.path).path in ("/api/data/move", "/api/data/move-cancel"):
-            from kept import datafolder
+            from kept.store import datafolder
             try:
                 length = int(self.headers.get("Content-Length") or 0)
                 request = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 16 else {}
@@ -3668,7 +3668,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
             return self.send_json(b'{"ok": true}')
         if urlsplit(self.path).path in ("/api/data/open", "/api/data/terminal"):
-            from kept import datafolder
+            from kept.store import datafolder
             try:
                 (datafolder.open_folder if self.path.endswith("/open") else datafolder.open_terminal)()
             except OSError as e:
@@ -3835,7 +3835,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post_chat_setting(self) -> None:
         """One of a chat's own settings (D080): {chat_id, name, value}; answers with the chat's settings."""
-        from kept import chat_settings
+        from kept.store import chat_settings
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= 1 << 12:
             return self.send_json(b'{"error": "bad request"}', 400)
@@ -3972,7 +3972,7 @@ class Handler(BaseHTTPRequestHandler):
                 from kept import vault_page
                 return self.send_page(page("Accounts and secrets", vault_page.page_html(), components=True))
             if url.path == "/api/data":  # the data folder: its parts' sizes and the models (D074)
-                from kept import datafolder
+                from kept.store import datafolder
                 return self.send_json(json.dumps(datafolder.summary(), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/telegram":  # the API keys (set or not), the login (D078)
                 from kept import vault_page
@@ -4001,7 +4001,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(modules.as_json(params.get("point", ""), params.get("key", ""),
                                                       params.get("live") == "1"))
             if url.path == "/api/chat-settings":  # each chat's own settings (D080); ?chat= for one
-                from kept import chat_settings
+                from kept.store import chat_settings
                 asked = params.get("chat", "")  # not "chat": that is the chat page's function
                 found = chat_settings.catalog_json(a.db, int(asked) if asked.lstrip("-").isdigit() else None)
                 return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8"))

@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from kept.core import dates
-from kept import tags
+from kept.store import tags
 
 TAG_TERMS: dict[tuple[str, str], str] = {
     ("has", "video"): "video", ("has", "photo"): "photo", ("has", "voice"): "voice", ("has", "link"): "link", ("has", "preview"): "preview",

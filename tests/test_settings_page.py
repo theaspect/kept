@@ -8,7 +8,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import archive, settings_page
+from kept.store import archive
+from kept import settings_page
 from kept.core import config, settings  # noqa: E402
 
 

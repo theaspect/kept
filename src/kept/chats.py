@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from kept import archive
+from kept.store import archive
 from kept.tdjson import TdClient, TdError
 
 MAIN = {"@type": "chatListMain"}

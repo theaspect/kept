@@ -588,7 +588,7 @@ def connect() -> sqlite3.Connection:
 def rebuild_search(db: sqlite3.Connection) -> int:
     """The full-text index made again from the newest versions and the text in their pictures (derived.sqlite is
     rebuildable: deleted, it comes back empty); returns how many messages were indexed. The caller commits."""
-    from kept import versions
+    from kept.store import versions
     db.execute("DELETE FROM message_search")
     rows = db.execute("SELECT chat_id, message_id FROM latest_versions").fetchall()
     for chat_id, message_id in rows:

@@ -19,7 +19,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from kept import archive, transitional, vault
+from kept.store import archive
+from kept import transitional, vault
 from kept.core import build, config
 
 log = logging.getLogger("kept.upgrade")

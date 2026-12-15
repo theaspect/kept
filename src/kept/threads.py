@@ -20,7 +20,8 @@ import urllib.error
 from typing import Any
 from urllib.parse import urlsplit
 
-from kept import links, tags
+from kept import links
+from kept.store import tags
 from kept.core import web
 from kept.core.settings import LinkSettings
 from kept.tdjson import TdClient

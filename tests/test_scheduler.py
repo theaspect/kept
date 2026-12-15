@@ -10,7 +10,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import archive, jobs, jobs_page, scheduler
+from kept.store import archive
+from kept import jobs, jobs_page, scheduler
 from kept.core import config  # noqa: E402
 
 NOW = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)

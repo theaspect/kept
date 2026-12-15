@@ -475,7 +475,7 @@ def _search_health(current) -> dict[str, Any]:
     if not model.exists():
         return {"what": what, "state": "warn", "detail": f"the model {model.name} is missing: Download it under Data and models (Settings)"}
     try:
-        from kept import archive
+        from kept.store import archive
         db = archive.connect_readonly()
         try:
             count = sum(vectors.stats(db).values())
@@ -490,7 +490,7 @@ def _mcp_health(rules) -> dict[str, Any]:
     """The MCP server: on or off, how many chats are shared, and how to add it to Claude Code and Claude Desktop."""
     from kept import mcp
     try:
-        from kept import archive
+        from kept.store import archive
         db = archive.connect_readonly()
         try:
             shared = len(mcp.shared_chats(db))

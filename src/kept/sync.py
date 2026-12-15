@@ -18,8 +18,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from kept import (archive, chat_settings, coverage, extras, facts, files, links, media, ocr, origins, people, picture,
-                  pipeline, speech, versions)
+from kept.store import archive, chat_settings, coverage, facts, media, picture, versions
+from kept import extras, files, links, ocr, origins, people, pipeline, speech
 from kept.core import units
 from kept.core import progress as program
 from kept.core.progress import Progress

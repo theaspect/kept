@@ -25,7 +25,8 @@ import urllib.error
 from typing import Any
 from urllib.parse import urljoin
 
-from kept import links, threads, versions
+from kept import links, threads
+from kept.store import versions
 from kept.core import web
 from kept.core.throttle import Throttle
 

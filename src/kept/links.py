@@ -26,7 +26,8 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from kept import files, tags
+from kept import files
+from kept.store import tags
 from kept.render import bare_url_entities
 from kept.core.settings import DEFAULT_MIRRORS, LinkSettings, MirrorRule
 from kept.tdjson import TdClient, TdError

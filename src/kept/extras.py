@@ -13,7 +13,8 @@ import sqlite3
 import time
 from typing import Any
 
-from kept import links, versions
+from kept import links
+from kept.store import versions
 from kept.core.settings import LinkSettings
 from kept.tdjson import TdClient, TdError
 from kept.core.throttle import Throttle

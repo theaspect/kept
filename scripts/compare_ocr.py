@@ -25,7 +25,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from kept import archive, ocr, vision
+from kept.store import archive
+from kept import ocr, vision
 from kept.core import config, settings  # noqa: E402
 
 MODELS = [

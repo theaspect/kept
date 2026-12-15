@@ -60,7 +60,7 @@ class ProgressTest(unittest.TestCase):
         from kept.core import config, progress
         from kept.core.settings import Settings
         from kept.sync import _program
-        from kept.chat_settings import defaults
+        from kept.store.chat_settings import defaults
         steps, off = _program(Settings(), {**defaults(), "ocr": False}, "")
         self.assertEqual(steps, ["reading messages", "downloading files", "transcribing", "making the search index"])
         self.assertEqual(off, {"reading text in pictures": "off in this chat's settings"})

@@ -8,7 +8,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import archive, coverage, sync
+from kept.store import archive, coverage
+from kept import sync
 from kept.core import config  # noqa: E402
 from kept.core.settings import LinkSettings, MediaSettings, OcrSettings, Settings, ThrottleSettings, TranscriptSettings
 from kept.tdjson import TdError  # noqa: E402
@@ -231,7 +232,7 @@ class SyncTest(unittest.TestCase):
         self.assertTrue(coverage.summary(self.db, CHAT)["complete"])
 
     def test_a_chat_set_to_full_is_read_in_full(self):
-        from kept import chat_settings
+        from kept.store import chat_settings
         self.run_sync()
         full_read = self.td.history_calls
         chat_settings.change(self.db, CHAT, "sync_mode", "full")
@@ -239,7 +240,7 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(self.td.history_calls, 2 * full_read)  # every page again
 
     def test_files_follow_the_chats_own_setting(self):
-        from kept import chat_settings
+        from kept.store import chat_settings
         chat_settings.change(self.db, CHAT, "files", "none")
         self.assertEqual(self.run_sync().files_stored, 0)
         self.assertEqual(self.db.execute("SELECT status FROM message_files").fetchone()[0], "pending")  # for later

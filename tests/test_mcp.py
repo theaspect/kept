@@ -10,7 +10,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import archive, mcp, versions
+from kept.store import archive, versions
+from kept import mcp
 from kept.core import config, settings  # noqa: E402
 from kept.core.settings import McpSettings  # noqa: E402
 from kept import vectors as _vectors  # noqa: E402

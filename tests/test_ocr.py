@@ -7,7 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import archive, ocr, versions, viewer
+from kept.store import archive, versions
+from kept import ocr, viewer
 from kept.core import config  # noqa: E402
 from kept.core.settings import OcrSettings, Settings  # noqa: E402
 

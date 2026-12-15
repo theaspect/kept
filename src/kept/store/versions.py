@@ -15,7 +15,7 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any
 
-from kept import facts
+from kept.store import facts
 
 # Top-level message fields that are state or noise, not content.
 STATE_FIELDS = ("is_pinned", "interaction_info")

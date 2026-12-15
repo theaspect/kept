@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import archive, coverage
+from kept.store import archive, coverage
 from kept.core import config  # noqa: E402
 
 

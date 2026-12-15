@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from kept.core import config, units
-from kept import media, versions
+from kept.store import media, versions
 from kept.core.progress import _duration
 
 log = logging.getLogger("kept.speech")
@@ -238,7 +238,7 @@ class SpeechStep:
     def pending(self, db: sqlite3.Connection) -> list:
         from kept.pipeline import Work
         query = VOICES.format(telegram=TELEGRAM_REFUSED if self.telegram_first else "") if self.voice else VIDEOS
-        from kept.chat_settings import off_sql
+        from kept.store.chat_settings import off_sql
         rows = db.execute(query + off_sql("transcripts") + (" AND f.chat_id = ?" if self.chat_id is not None else ""),
                           (self.engine.name, self.engine.version,
                            *([self.chat_id] if self.chat_id is not None else []))).fetchall()
@@ -304,7 +304,8 @@ def read_pending(db: sqlite3.Connection, engine: WhisperEngine, chat_id: int | N
                  voice: bool = False, telegram_first: bool = True) -> int:
     """Hear every stored video (or voice message) of one chat, or all, not heard yet; returns how many. The speech
     step alone on the runner; `db` names the archive (each step opens its own connection)."""
-    from kept import archive, pipeline
+    from kept.store import archive
+    from kept import pipeline
     step = SpeechStep(engine, chat_id, voice, telegram_first, label)
     return pipeline.Runner(archive.connect, label=label, chat_id=chat_id).run([step]).kept.get(step.name, 0)
 

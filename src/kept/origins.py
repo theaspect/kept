@@ -12,7 +12,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from kept import versions
+from kept.store import versions
 from kept.tdjson import TdClient, TdError
 from kept.core.throttle import Throttle
 
