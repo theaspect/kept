@@ -351,9 +351,14 @@ class ViewerTest(unittest.TestCase):
                 "message": {"@type": "message", "id": 5 << 20, "date": 1767225600, "content": {
                     "@type": "messageText", "text": {"@type": "formattedText", "text": "post text", "entities": []}}}}
         html = viewer.linked_post(info, "https://t.me/example_channel/5", lambda _: None, "2026-12-14T00:00:00")
-        self.assertIn('class="linked-post"', html)
+        self.assertIn('<details class="linked-post"', html)               # folded: one line that opens
         self.assertIn(">Example channel</a>", html)
-        self.assertIn("post text", html)
+        self.assertIn('<span class="linked-words">post text</span>', html)  # its first words on the line
+        self.assertNotIn("linked-jump", html)                              # not in the archive: no way there
+        archived = lambda chat, number: (chat, number) == (-1001111111111, 5 << 20)
+        html = viewer.linked_post(info, "https://t.me/example_channel/5", lambda _: None, "2026-12-14T00:00:00",
+                                  archived)
+        self.assertIn(f'class="jump linked-jump" data-target="m{5 << 20}" href="/chat/-1001111111111?before={(5 << 20) + 1}#m{5 << 20}"', html)
 
     def test_chat_tag_shows_as_a_search_term(self):
         body = self.get("/chat/7?tags=video")[2].decode()
@@ -473,6 +478,24 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(viewer.capture_parts(message, caps, lambda u: None, mirror_wins)[3], 1)  # video beats photo
         tie = lambda preview, url: (0, 0)
         self.assertEqual(viewer.capture_parts(message, caps, lambda u: None, tie)[3], 1)          # tie: the newest
+
+    def test_a_captions_preview_shows_neither_the_posts_video_again_nor_twice(self):
+        """A video reposted with a link to its source: the preview carries the very file (same SHA-256, one URL);
+        the link asked as written and as cleaned brought the same preview twice."""
+        video = lambda uid: {"video": {"@type": "file", "id": 1, "size": 6694796, "remote": {"unique_id": uid, "id": uid}},
+                             "width": 480, "height": 852}
+        message = {"content": {"@type": "messageVideo", "video": video("OWN"),
+                               "caption": {"text": "https://fixupx.com/someone/status/1111?s=20"}}}
+        preview = {"url": "https://fixupx.com/someone/status/1111", "title": "Someone on X",
+                   "type": {"@type": "linkPreviewTypeVideo", "video": video("PREVIEW")}}
+        cap = lambda i, url: {"id": i, "kind": "link_preview", "status": "ok", "url": url, "source_url": url,
+                              "detail": "", "captured_at": "2026-12-14T00:00:00", "raw": json.dumps(preview)}
+        caps = [cap(1, "https://fixupx.com/someone/status/1111"), cap(2, "https://fixupx.com/someone/status/1111?s=20")]
+        same_file = lambda uid: "/media/" + "a" * 64  # both unique ids name one stored file
+        notes = viewer.capture_parts(message, caps, same_file)[2]
+        self.assertEqual(notes.count("Someone on X"), 1)                            # once, not per spelling
+        self.assertIn("the same video as the message's own, shown above", notes)
+        self.assertNotIn("<video", notes)
 
     def test_each_further_link_has_its_own_tabs_under_its_address(self):
         """Q93: the post's own preview keeps the tabs under the text; another link's captures go below it."""

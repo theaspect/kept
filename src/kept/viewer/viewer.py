@@ -631,7 +631,15 @@ td .snippet { font-size:12px; color:var(--text); max-width:260px; overflow-wrap:
 .text { white-space:pre-wrap; }
 .forward { font-size:13px; color:var(--accent); margin-bottom:4px; }
 .linked-post { border-left:3px solid var(--accent); padding:4px 0 2px 10px; margin:6px 0; }
-.linked-head { font-size:12px; color:var(--muted); margin-bottom:2px; } .linked-head a { color:var(--accent); }
+.linked-post > summary { cursor:pointer; list-style:none; font-size:12px; overflow:hidden; text-overflow:ellipsis;
+                         white-space:nowrap; }
+.linked-post > summary::-webkit-details-marker { display:none; }
+.linked-post > summary::before { content:"▸ "; color:var(--muted); }
+.linked-post[open] > summary::before { content:"▾ "; }
+.linked-post[open] > summary { margin-bottom:4px; }
+.linked-post[open] .linked-words { display:none; }
+.linked-head { color:var(--muted); } .linked-head a { color:var(--accent); }
+.linked-words { color:var(--text); }
 .forward .avatar { margin:0 4px 0 2px; }
 .media { display:block; max-width:100%; max-height:520px; border-radius:8px; margin:4px 0; }
 .media.round { width:240px; height:240px; object-fit:cover; border-radius:50%; }
@@ -797,6 +805,7 @@ header a.settings-link:hover { color:var(--accent); }
 .thread summary { cursor:pointer; font-size:13px; font-weight:600; color:var(--text); }
 .thread-post { margin:6px 0; } .thread-post.this { color:var(--muted); font-size:12px; }
 .caption-preview { margin-top:6px; }
+.lp-same { font-size:12px; color:var(--muted); margin:4px 0; }
 .link-more { margin-top:10px; }
 .link-more-head { display:block; font-size:12px; color:var(--muted); text-decoration:none; margin-bottom:4px;
                   overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -1928,7 +1937,7 @@ def page(title: str, body: str, query: str = "", components: bool = True) -> byt
 
 
 def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
-                  score=None) -> tuple[str | None, list[render.Variant], str, int]:
+                  score=None, archived=None) -> tuple[str | None, list[render.Variant], str, int]:
     """(link to the archived Instant View of the message's own preview, preview variants for tabs, notes, index of
     the best tab: a playable video beats a photo, more pixels beat fewer, the newest capture wins a tie)."""
     content = message.get("content") or {}
@@ -1943,6 +1952,10 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
     translated: set[int] = set()  # indexes of translation tabs: never opened first on a tie
     iv_by_url = {c["url"]: f"/iv/{c['id']}" for c in caps if c["kind"] == "instant_view" and c["status"] == "ok"}
     posts = {c["url"] for c in caps if c["kind"] == "message_link"}  # loaded as posts: no "no preview" note
+    # the message's own files (not its preview's): a capture carrying one of them says so instead of showing it again
+    itself = {k: v for k, v in content.items() if k != "link_preview"}
+    shown = {url for ref in files.files_in(itself) if (url := media_url(ref.unique_id))}
+    card_of = lambda preview, iv=None: render.link_preview(preview, media_url, iv, shown)
     variants: list[render.Variant] = []
     scores = [score(own, media_url) if score and own else (0, 0)] if own else []
     notes = []
@@ -1970,7 +1983,7 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
                 seen.add(_preview_key(preview))
             name = {"link_preview": "Telegram", "translation": c["detail"] or "translation"}.get(
                 c["kind"], c["detail"] or urlsplit(c["url"]).hostname or "mirror")
-            card = render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))
+            card = card_of(preview, iv_by_url.get(preview.get("url") or c["url"]))
             others.setdefault(links.clean_url(c["source_url"]), []).append(
                 (name, card, f"{c['url']} · captured {c['captured_at'][:10]}"))
             continue
@@ -1978,7 +1991,7 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
         ok, gone = c["status"] == "ok", c["status"] == "unavailable"
         if c["kind"] == "mirror_preview" and ok:
             preview = render.raw_json(c["raw"])
-            card = render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))
+            card = card_of(preview, iv_by_url.get(preview.get("url") or c["url"]))
             name = c["detail"] or urlsplit(c["url"]).hostname or "mirror"  # rule name; older captures: the host
             variants.append((name, card, f"{c['url']} · captured {c['captured_at'][:10]}"))
             scores.append(score(preview, media_url) if score else (0, 0))
@@ -1991,7 +2004,7 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
             continue  # FxEmbed added no translation (the post is in that language already)
         elif c["kind"] == "translation" and ok:
             preview = render.raw_json(c["raw"])
-            card = render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))
+            card = card_of(preview, iv_by_url.get(preview.get("url") or c["url"]))
             translated.add(len(scores))
             variants.append((c["detail"] or "translation", card, f"translated by FxEmbed: {c['url']} · captured "
                                                                   f"{c['captured_at'][:10]}"))
@@ -2014,9 +2027,12 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
                          f'{day})</div>')
         elif c["kind"] == "link_preview" and not text_message and ok:  # a caption's link: Telegram shows none
             preview = render.raw_json(c["raw"])
+            if _preview_key(preview) in seen:
+                continue  # the same preview from the clean link and the link as shared
+            seen.add(_preview_key(preview))
             notes.append(f'<div class="caption-preview" title="Telegram shows no preview for a link in a caption; '
                          f'this one was asked for on {day}">'
-                         f'{render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))}'
+                         f'{card_of(preview, iv_by_url.get(preview.get("url") or c["url"]))}'
                          f'</div>')
         elif c["kind"] == "link_preview" and not text_message:
             continue
@@ -2030,11 +2046,11 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
             seen.add(_preview_key(preview))
             shared = " · as shared" if c["url"] != links.clean_url(c["url"]) else ""
             name, tip = (("Telegram now", "Telegram's preview as of") if own else ("Built later", "preview built on"))
-            card = render.link_preview(preview, media_url, iv_by_url.get(preview.get("url") or c["url"]))
+            card = card_of(preview, iv_by_url.get(preview.get("url") or c["url"]))
             variants.append((name + shared, card, f"{tip} {c['captured_at'][:10]} for {c['url']}"))
             scores.append(score(preview, media_url) if score else (0, 0))
         elif c["kind"] == "message_link" and ok:
-            notes.append(linked_post(render.raw_json(c["raw"]), c["url"], media_url, c["captured_at"]))
+            notes.append(linked_post(render.raw_json(c["raw"]), c["url"], media_url, c["captured_at"], archived))
         elif c["kind"] == "message_link" and gone:
             why = esc(c["detail"] or "Telegram has nothing")
             notes.append(f'<div class="capture none">Linked post not available: {why} (checked on {day})</div>')
@@ -2169,14 +2185,24 @@ def story_card(story: dict[str, Any], media_url, captured_at: str) -> str:
             f'<div class="linked-head">{head}</div>{render.content({"content": shaped}, media_url)}</div>')
 
 
-def linked_post(info: dict[str, Any], url: str, media_url, captured_at: str) -> str:
-    """The Telegram post a message links to, inside the card: where it is from, when, and its content."""
+def linked_post(info: dict[str, Any], url: str, media_url, captured_at: str, archived=None) -> str:
+    """The Telegram post a message links to, inside the card, folded to one line (where it is from, when, its first
+    words) that opens to its content; when the archive has that post too, a link goes to it there."""
     post = info.get("message") or {}
     where = info.get("tgsync_chat_title") or "Telegram"
-    head = (f'↪ <a href="{esc(url)}" target="_blank" rel="noopener">{esc(where)}</a> · '
-            f'{esc(render.when(post.get("date", 0)))}')
-    return (f'<div class="linked-post" title="the linked post, loaded on {esc(captured_at[:10])}">'
-            f'<div class="linked-head">{head}</div>{render.content(post, media_url)}</div>')
+    chat, number = int(post.get("chat_id") or info.get("chat_id") or 0), int(post.get("id") or 0)
+    here = bool(archived and chat and number and archived(chat, number))
+    words = " ".join(versions.plain_text(post).split())
+    words = words if len(words) <= 90 else words[:89] + "…"
+    kind = {"messagePhoto": "🖼 ", "messageVideo": "🎬 ", "messageAnimation": "🎬 ", "messageDocument": "📄 ",
+            "messageVoiceNote": "🎙 ", "messageAudio": "🎵 "}.get((post.get("content") or {}).get("@type"), "")
+    there = (f' <a class="jump linked-jump" data-target="m{number}" href="/chat/{chat}?before={number + 1}#m{number}" '
+             f'title="go to it in the archive">go to it ↪</a>') if here else ""
+    head = (f'↪ <a href="{esc(url)}" target="_blank" rel="noopener" title="open it in Telegram">{esc(where)}</a> · '
+            f'{esc(render.when(post.get("date", 0)))}{there}')
+    return (f'<details class="linked-post" title="the linked post, loaded on {esc(captured_at[:10])}"><summary>'
+            f'<span class="linked-head">{head}</span> <span class="linked-words">{kind}{esc(words)}</span></summary>'
+            f'{render.content(post, media_url)}</details>')
 
 
 def deletion_note(event: str, at: str) -> str:
@@ -2206,7 +2232,9 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     message = render.raw_json(row["raw"])
     message_id = row["message_id"]
     media_url = lambda unique_id: urls.get((message_id, unique_id))
-    iv_href, variants, notes, best = capture_parts(message, caps or [], media_url, a.preview_score)
+    archived = lambda chat, number: a.db.execute("SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?",
+                                                 (chat, number)).fetchone() is not None
+    iv_href, variants, notes, best = capture_parts(message, caps or [], media_url, a.preview_score, archived)
     if history and len(history) > 1:
         items, tips = [], []
         for i, v in enumerate(history):

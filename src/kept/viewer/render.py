@@ -230,21 +230,27 @@ def _largest_photo(photo: dict[str, Any] | None) -> dict[str, Any] | None:
     return best.get("photo") if best else None
 
 
-def link_preview(preview: dict[str, Any] | None, media_url: MediaUrl, iv_href: str | None = None) -> str:
-    """The short preview card, with its layout flags."""
+def link_preview(preview: dict[str, Any] | None, media_url: MediaUrl, iv_href: str | None = None,
+                 shown: frozenset[str] | set[str] = frozenset()) -> str:
+    """The short preview card, with its layout flags. `shown`: the files the message shows itself (their URLs): a
+    preview carrying the same one says so instead of showing it twice (a video reposted with a link to its source)."""
     if not preview:
         return ""
     kind = preview.get("type") or {}
     media = ""
     photo = _largest_photo(kind.get("photo")) if kind.get("photo") else None
     video = kind.get("video") or kind.get("animation")
+    same = "<div class=\"lp-same\">▲ the same {} as the message's own, shown above</div>"
     if video:
         file_obj = video.get("video") or video.get("animation")
-        media = _video(media_url(_unique_id(file_obj)), loop="animation" in kind,
-                       width=video.get("width"), height=video.get("height"))
+        src = media_url(_unique_id(file_obj))
+        media = same.format("video") if src and src in shown else _video(
+            src, loop="animation" in kind, width=video.get("width"), height=video.get("height"))
     elif photo:
-        media = _image(media_url(_unique_id(photo)), preview.get("title", ""),
-                       width=_largest_size(kind.get("photo"))[0], height=_largest_size(kind.get("photo"))[1])
+        src = media_url(_unique_id(photo))
+        media = same.format("picture") if src and src in shown else _image(
+            src, preview.get("title", ""), width=_largest_size(kind.get("photo"))[0],
+            height=_largest_size(kind.get("photo"))[1])
     large = preview.get("show_large_media") or not preview.get("has_large_media")
     media_html = f'<div class="lp-media {"large" if large else "small"}">{media}</div>' if media else ""
     url = safe_url(preview.get("url", ""))
