@@ -86,6 +86,22 @@ class VaultTest(unittest.TestCase):
             self.assertEqual(file.read_bytes(), b"cookie text")
         self.assertFalse(file.exists())
 
+    def test_one_store_opens_several_ways(self):
+        self.v.put("api/one", "made-up", kind="api-key")
+        second = self.v.add_unlocker("passphrase", "another long passphrase", label="spare")
+        for phrase in (PASS, "another long passphrase"):
+            self.v.lock()
+            self.v.unlock(phrase)
+            self.assertEqual(self.v.get("api/one"), b"made-up")    # the same master key either way
+        first = [u["id"] for u in self.v.status()["unlockers"] if u["id"] != second][0]
+        self.v.remove_unlocker(first)
+        self.v.lock()
+        with self.assertRaises(vault.VaultError):
+            self.v.unlock(PASS)                                    # that way is gone
+        self.v.unlock("another long passphrase")
+        with self.assertRaises(vault.VaultError):
+            self.v.remove_unlocker(second)                         # never the last one
+
     def test_the_page_shows_names_never_values(self):
         from tg_sync import vault_page
         with mock.patch.object(vault, "VAULT", self.v):

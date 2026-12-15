@@ -1,10 +1,11 @@
 """The secret store (D063): named secrets for every account and module, on Windows and Linux.
 
 `secrets/vault.json` (git-ignored) holds, per secret, its name, kind, account and sealed value; never a value in plain
-text. Values are sealed with `secretbox` (standard library) under one master key, which is never stored. An
-**unlocker** makes it: Windows Hello signing the vault's own salt (the TPM; one fingerprint), or a passphrase through
-`hashlib.scrypt`. A check value tells a wrong passphrase or a changed Hello key from damage. A long value (a cookie
-file) is sealed in numbered chunks, checked for order and completeness when opened.
+text. Values are sealed with `secretbox` (standard library) under one random **master key**, which is stored only
+wrapped: once per **unlocker**, so one store opens several ways. An unlocker makes a key that unwraps it: Windows
+Hello signing the unlocker's own salt (the TPM; one fingerprint), a passphrase through `hashlib.scrypt`, or (planned)
+a browser passkey's PRF secret (WebAuthn). A check value tells a wrong passphrase or a changed Hello key from damage. A
+long value (a cookie file) is sealed in numbered chunks, checked for order and completeness when opened.
 
 The viewer keeps the vault open for IDLE_SECONDS after the last use, then forgets the key; nothing writes the key or a
 value to a file, a log or a page. Secrets: telegram/<account>/api, proxy/<name>, google/<account>/cookies (yt-dlp),
@@ -28,7 +29,7 @@ from typing import Any
 
 from . import config, secretbox
 
-FORMAT = 1
+FORMAT = 2  # 2: a random master key wrapped per unlocker (1 derived it from a single unlocker)
 CHUNK = 8000                      # bytes per sealed box (secretbox's limit is 8160)
 IDLE_SECONDS = 15 * 60
 SCRYPT = {"n": 2 ** 15, "r": 8, "p": 1}
@@ -63,6 +64,7 @@ def _check(key: bytes) -> str:
 
 
 def _derive(unlock: dict[str, Any], passphrase: str | None) -> bytes:
+    """The key an unlocker makes (it unwraps the master key; it never seals a secret itself)."""
     salt = base64.b64decode(unlock["salt"])
     if unlock["kind"] == "passphrase":
         if not passphrase:
@@ -112,6 +114,19 @@ def _open(key: bytes, name: str, boxes: list[dict[str, str]]) -> bytes:
     return found
 
 
+def _unlocker(kind: str, passphrase: str | None, label: str) -> tuple[dict[str, Any], bytes]:
+    """A new unlocker record (without its wrapped key yet) and the key it makes."""
+    if kind not in ("passphrase", "hello"):
+        raise VaultError(f"unknown unlock {kind!r}")
+    if kind == "passphrase" and len(passphrase or "") < 10:
+        raise VaultError("choose a passphrase of at least 10 characters")
+    record = {"id": secrets.token_hex(4), "kind": kind, "label": label or kind, "salt": _b64(secrets.token_bytes(32)),
+              "added": _now()}
+    if kind == "passphrase":
+        record["scrypt"] = dict(SCRYPT)
+    return record, _derive(record, passphrase)
+
+
 class Vault:
     """One open (or closed) secret store; thread-safe, so the viewer's requests can share it."""
 
@@ -136,32 +151,63 @@ class Vault:
         if not self.exists():
             return {"exists": False, "open": False, "secrets": []}
         data = _load()
-        return {"exists": True, "open": self.is_open(), "unlock": data["unlock"]["kind"],
+        kinds = sorted({u["kind"] for u in data["unlockers"]})
+        return {"exists": True, "open": self.is_open(), "unlock": "passphrase" if kinds == ["passphrase"] else
+                kinds[0] if len(kinds) == 1 else "either",
+                "unlockers": [{"id": u["id"], "kind": u["kind"], "label": u.get("label", u["kind"]),
+                               "added": u.get("added", "")} for u in data["unlockers"]],
                 "secrets": [{"name": n, "kind": s.get("kind", "other"), "account": s.get("account", ""),
                              "updated": s.get("updated", ""), "size": s.get("size", 0)}
                             for n, s in sorted(data["secrets"].items())]}
 
     # ---- open and close
-    def create(self, unlock: str, passphrase: str | None = None) -> None:
+    def create(self, unlock: str, passphrase: str | None = None, label: str = "") -> None:
         if self.exists():
             raise VaultError("a secret store exists already")
-        if unlock == "passphrase" and len(passphrase or "") < 10:
-            raise VaultError("choose a passphrase of at least 10 characters")
-        record = {"kind": unlock, "salt": _b64(secrets.token_bytes(32))}
-        if unlock == "passphrase":
-            record["scrypt"] = SCRYPT
-        key = _derive(record, passphrase)
-        record["check"] = _check(key)
-        _save({"version": FORMAT, "unlock": record, "secrets": {}})
-        self._remember(key)
+        record, wrapping = _unlocker(unlock, passphrase, label)
+        master = secrets.token_bytes(32)
+        record["wrapped"] = secretbox.seal(wrapping, master)
+        _save({"version": FORMAT, "check": _check(master), "unlockers": [record], "secrets": {}})
+        self._remember(master)
 
-    def unlock(self, passphrase: str | None = None) -> None:
+    def unlock(self, passphrase: str | None = None, kind: str | None = None) -> None:
+        """Open the store with one of its unlockers: the passphrase if one is given, else Windows Hello."""
         data = _load()
-        key = _derive(data["unlock"], passphrase)
-        if not hmac.compare_digest(_check(key), data["unlock"]["check"]):
-            raise VaultError("wrong passphrase" if data["unlock"]["kind"] == "passphrase" else
-                             "the Windows Hello key changed: this store can no longer be opened")
-        self._remember(key)
+        wanted = kind or ("passphrase" if passphrase else "hello")
+        candidates = [u for u in data["unlockers"] if u["kind"] == wanted]
+        if not candidates:
+            raise VaultError(f"this store has no {wanted} unlock")
+        for record in candidates:
+            try:
+                master = secretbox.open_box(_derive(record, passphrase), record["wrapped"])
+            except secretbox.BoxError:
+                continue
+            if hmac.compare_digest(_check(master), data["check"]):
+                self._remember(master)
+                return
+        raise VaultError("wrong passphrase" if wanted == "passphrase" else
+                         "the Windows Hello key changed: this unlock can no longer open the store")
+
+    def add_unlocker(self, kind: str, passphrase: str | None = None, label: str = "") -> str:
+        """One more way to open the store (it must be open): a passphrase, or this PC's Windows Hello."""
+        master = self._open_key()
+        record, wrapping = _unlocker(kind, passphrase, label)
+        record["wrapped"] = secretbox.seal(wrapping, master)
+        data = _load()
+        data["unlockers"].append(record)
+        _save(data)
+        return record["id"]
+
+    def remove_unlocker(self, unlocker: str) -> None:
+        self._open_key()
+        data = _load()
+        left = [u for u in data["unlockers"] if u["id"] != unlocker]
+        if len(left) == len(data["unlockers"]):
+            raise VaultError("no such unlock")
+        if not left:
+            raise VaultError("the last way to open the store cannot be removed")
+        data["unlockers"] = left
+        _save(data)
 
     def lock(self) -> None:
         with self._guard:

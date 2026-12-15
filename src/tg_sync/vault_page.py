@@ -45,6 +45,12 @@ SCRIPT = r"""
     form.querySelectorAll('input[type=password], textarea').forEach(f => { f.value = ''; });  // gone from the page
   });
   document.addEventListener('click', e => {
+    const way = e.target.closest('button[data-remove-unlock]');
+    if (way) {
+      way.disabled = true;
+      post('/api/vault/remove-unlock', {id: way.dataset.removeUnlock}).then(d => d.error ? (way.title = d.error) : location.reload());
+      return;
+    }
     const button = e.target.closest('button[data-remove]');
     if (!button) return;
     button.disabled = true;
@@ -79,11 +85,27 @@ def page_html() -> str:
     state = ('<span class="vault-state open">open</span> (locks itself after 15 idle minutes) '
              '<form data-action="lock" style="display:inline"><button>Lock now</button></form>' if status["open"] else
              '<span class="vault-state locked">locked</span>')
+    kinds = {u["kind"] for u in status["unlockers"]}
     unlock = "" if status["open"] else (
         f'<form class="vault-box" data-action="unlock"><h3>Unlock</h3>'
         + ('<label>Passphrase<input type="password" name="passphrase" autocomplete="current-password"></label>'
-           if status["unlock"] == "passphrase" else '<p class="muted">Windows Hello asks for your fingerprint.</p>')
+           if "passphrase" in kinds else "")
+        + ('<p class="muted">Leave it empty to use Windows Hello (fingerprint, face or PIN).</p>'
+           if "hello" in kinds and "passphrase" in kinds else
+           '<p class="muted">Windows Hello asks for your fingerprint, face or PIN.</p>' if "hello" in kinds else "")
         + '<button>Unlock</button><div class="vault-error"></div></form>')
+    ways = "".join(f'<li>{esc(u["label"])} <span class="muted">({esc(u["kind"])}, added {esc(u["added"][:10])})</span>'
+                   + (f' <button type="button" data-remove-unlock="{esc(u["id"])}">Remove</button>'
+                      if status["open"] and len(status["unlockers"]) > 1 else "") + '</li>'
+                   for u in status["unlockers"])
+    add_way = "" if not status["open"] else (
+        '<form class="vault-box" data-action="add-unlock"><h3>Add a way to open it</h3>'
+        f'<label>Kind<select name="unlock">{"<option value=hello>Windows Hello on this PC</option>" if sys.platform == "win32" else ""}'
+        '<option value="passphrase">a passphrase</option></select></label>'
+        '<label>Passphrase (only for a passphrase)<input type="password" name="passphrase" autocomplete="new-password">'
+        '</label><label>Label<input name="label" placeholder="e.g. laptop fingerprint"></label>'
+        '<button>Add</button><div class="vault-error"></div></form>')
+    unlock += f'<div class="vault-box"><h3>Ways to open it</h3><ul>{ways}</ul></div>{add_way}'
     rows = "".join(f'<tr><td><code>{esc(s["name"])}</code></td><td>{esc(vault.KINDS.get(s["kind"], s["kind"]))}</td>'
                    f'<td>{esc(s["account"])}</td><td>{esc(s["updated"][:16].replace("T", " "))}</td>'
                    f'<td>{s["size"]:,} bytes</td><td><button type="button" data-remove="{esc(s["name"])}" '
@@ -99,7 +121,7 @@ def page_html() -> str:
         f'<label>Value (sealed at once, never shown again)<textarea name="value" required></textarea></label>'
         f'<button>Save</button><div class="vault-error"></div></form>')
     return (f'<style>{CSS}</style><h1>Accounts and secrets</h1>{intro}<p>The store is {state}; it unlocks with '
-            f'{"Windows Hello" if status["unlock"] == "hello" else "a passphrase"}.</p>{unlock}{table}{add}'
+            f'{"Windows Hello" if status["unlock"] == "hello" else "a passphrase" if status["unlock"] == "passphrase" else "Windows Hello or a passphrase"}.</p>{unlock}{table}{add}'
             f'<script>{SCRIPT}</script>')
 
 
@@ -110,6 +132,11 @@ def handle(action: str, request: dict[str, Any]) -> dict[str, Any]:
         store.create(str(request.get("unlock") or "passphrase"), request.get("passphrase") or None)
     elif action == "unlock":
         store.unlock(request.get("passphrase") or None)
+    elif action == "add-unlock":
+        store.add_unlocker(str(request.get("unlock") or "passphrase"), request.get("passphrase") or None,
+                           str(request.get("label") or ""))
+    elif action == "remove-unlock":
+        store.remove_unlocker(str(request.get("id") or ""))
     elif action == "lock":
         store.lock()
     elif action == "put":
