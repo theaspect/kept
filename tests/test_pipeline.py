@@ -1,0 +1,114 @@
+"""The runner (D061): steps in parallel, resources limiting them, producers waking them, failures kept apart."""
+
+import sqlite3
+import sys
+import threading
+import time
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from tg_sync import pipeline  # noqa: E402
+from tg_sync.pipeline import Done, Work  # noqa: E402
+
+
+def memory() -> sqlite3.Connection:
+    return sqlite3.connect(":memory:")
+
+
+class Recorder:
+    """Who held a resource when: the most at once, per resource."""
+
+    def __init__(self):
+        self.lock, self.now, self.most = threading.Lock(), {}, {}
+
+    def enter(self, name):
+        with self.lock:
+            self.now[name] = self.now.get(name, 0) + 1
+            self.most[name] = max(self.most.get(name, 0), self.now[name])
+
+    def leave(self, name):
+        with self.lock:
+            self.now[name] -= 1
+
+
+class FakeStep:
+    def __init__(self, name, items, uses=("cpu",), after=(), batch=2, seconds=0.02, recorder=None, fail=()):
+        self.name, self.phase, self.unit = name, name, "items"
+        self.uses, self.after, self.batch = uses, after, batch
+        self.items, self.kept, self.seconds, self.recorder, self.fail = list(items), [], seconds, recorder, set(fail)
+        self.lock = threading.Lock()
+
+    def pending(self, db):
+        with self.lock:
+            return [Work(k) for k in self.items if k not in self.kept]
+
+    def process(self, batch):
+        for name in self.uses:
+            if self.recorder:
+                self.recorder.enter(name)
+        time.sleep(self.seconds)
+        for name in self.uses:
+            if self.recorder:
+                self.recorder.leave(name)
+        return [Done(w.key, error="broken" if w.key in self.fail else "") for w in batch]
+
+    def keep(self, db, done):
+        with self.lock:
+            self.kept += [d.key for d in done]
+
+
+class RunnerTest(unittest.TestCase):
+    def test_steps_run_at_once_but_the_gpu_takes_one(self):
+        seen = Recorder()
+        steps = [FakeStep("whisper", "abcd", uses=("gpu",), recorder=seen),
+                 FakeStep("embeddings", "efgh", uses=("gpu",), recorder=seen),
+                 FakeStep("ocr", "ijklmnop", uses=("cpu",), recorder=seen)]
+        report = pipeline.Runner(memory, pipeline.Resources(cpu_slots=2)).run(steps)
+        self.assertEqual(report.kept, {"whisper": 4, "embeddings": 4, "ocr": 8})
+        self.assertEqual(seen.most["gpu"], 1)                # never two GPU batches together
+        self.assertLessEqual(seen.most["cpu"], 2)
+
+    def test_a_step_after_a_producer_waits_for_its_work(self):
+        runner = pipeline.Runner(memory)
+        runner.IDLE_WAIT = 0.05
+        runner.producer("downloads")
+        step = FakeStep("ocr", [], after=("downloads",))
+
+        def produce():
+            for key in "xyz":
+                time.sleep(0.03)
+                with step.lock:
+                    step.items.append(key)
+                runner.produced("downloads")
+            runner.finished("downloads")
+        threading.Thread(target=produce).start()
+        report = runner.run([step])
+        self.assertEqual(sorted(step.kept), ["x", "y", "z"])  # it waited until the producer finished
+        self.assertEqual(report.kept["ocr"], 3)
+
+    def test_failures_are_not_kept_nor_retried_in_the_same_run(self):
+        step = FakeStep("ocr", "abc", fail="b")
+        report = pipeline.Runner(memory).run([step])
+        self.assertEqual((sorted(step.kept), report.kept["ocr"], report.failed["ocr"]), (["a", "c"], 2, 1))
+
+    def test_a_crashing_step_stops_alone(self):
+        class Crash(FakeStep):
+            def process(self, batch):
+                raise RuntimeError("boom")
+        steps = [Crash("bad", "ab"), FakeStep("good", "cd")]
+        report = pipeline.Runner(memory).run(steps)
+        self.assertEqual(report.errors, {"bad": "boom"})
+        self.assertEqual(report.kept["good"], 2)
+
+    def test_resources_are_taken_in_one_order(self):
+        resources = pipeline.Resources(cpu_slots=1)
+        with resources.hold(["gpu", "cpu"]):
+            pass  # sorted: cpu then gpu; a second holder of ["cpu", "gpu"] cannot deadlock with it
+        with resources.hold(["cpu", "gpu"]):
+            pass
+
+
+if __name__ == "__main__":
+    unittest.main()

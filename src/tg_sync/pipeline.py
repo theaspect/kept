@@ -1,0 +1,184 @@
+"""The runner (D061, specs/20-technical/40-RUNNER.md): steps in parallel, limited by the resources they name.
+
+A step is idempotent: `pending` is a query for what lacks its output, `process` does the heavy work without touching
+the database, `keep` writes the results briefly. The runner gives each step a thread; a batch holds the step's
+resources (`gpu`: one at a time, `cpu`: a few, `net:<host>`: one per host), and every `keep` holds `db.write`. So
+what shares no resource runs at once, and no step paces itself.
+"""
+
+import logging
+import os
+import sqlite3
+import threading
+import time
+from collections.abc import Callable, Iterable
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Work:
+    key: str          # unique within the step: a file's sha256, a document id
+    payload: Any = None
+
+
+@dataclass
+class Done:
+    key: str
+    result: Any = None
+    error: str = ""   # set: the item failed in this run (logged, not kept, tried again next run)
+
+
+class Step(Protocol):
+    name: str
+    phase: str
+    unit: str
+    uses: tuple[str, ...]
+    after: tuple[str, ...]
+    batch: int
+
+    def pending(self, db: sqlite3.Connection) -> list[Work]: ...
+    def process(self, batch: list[Work]) -> list[Done]: ...
+    def keep(self, db: sqlite3.Connection, done: list[Done]) -> None: ...
+
+
+class Resources:
+    """The limiters: a semaphore per resource name, created on first use. `gpu` and every `net:` host and
+    `db.write` allow one holder; `cpu` allows `cpu_slots`; any other name allows one."""
+
+    def __init__(self, cpu_slots: int | None = None):
+        self.cpu_slots = cpu_slots or max(1, (os.cpu_count() or 2) // 2)
+        self._locks: dict[str, threading.Semaphore] = {}
+        self._guard = threading.Lock()
+
+    def _lock(self, name: str) -> threading.Semaphore:
+        with self._guard:
+            if name not in self._locks:
+                self._locks[name] = threading.Semaphore(self.cpu_slots if name == "cpu" else 1)
+            return self._locks[name]
+
+    @contextmanager
+    def hold(self, names: Iterable[str]):
+        """Hold every named resource, always in the same order (no two steps can wait on each other)."""
+        with ExitStack() as stack:
+            for name in sorted(set(names)):
+                lock = self._lock(name)
+                lock.acquire()
+                stack.callback(lock.release)
+            yield
+
+
+@dataclass
+class _State:
+    running: bool = True
+    kept: int = 0
+    failed: int = 0
+
+
+@dataclass
+class Report:
+    kept: dict[str, int] = field(default_factory=dict)
+    failed: dict[str, int] = field(default_factory=dict)
+    errors: dict[str, str] = field(default_factory=dict)  # step -> what stopped it
+
+
+class Runner:
+    """Runs steps until none has work left. `connect` opens a database connection for one thread (each step gets
+    its own: SQLite connections stay in their thread)."""
+
+    IDLE_WAIT = 5.0   # seconds a step with nothing to do waits for a step it comes after, before looking again
+
+    def __init__(self, connect: Callable[[], sqlite3.Connection], resources: Resources | None = None,
+                 label: str = "", chat_id: int | None = None):
+        self.connect, self.resources = connect, resources or Resources()
+        self.label, self.chat_id = label, chat_id
+        self._states: dict[str, _State] = {}
+        self._changed = threading.Condition()
+        self.report = Report()
+
+    # ---- producers outside the runner (a sync's downloads)
+    def producer(self, name: str) -> None:
+        """Register a step that runs elsewhere: steps `after` it keep waiting for work until `finished(name)`."""
+        with self._changed:
+            self._states[name] = _State()
+
+    def produced(self, name: str) -> None:
+        """The outside producer made new input (a file stored): wake the steps waiting on it."""
+        with self._changed:
+            self._changed.notify_all()
+
+    def finished(self, name: str) -> None:
+        with self._changed:
+            if name in self._states:
+                self._states[name].running = False
+            self._changed.notify_all()
+
+    # ---- running
+    def run(self, steps: list[Step]) -> Report:
+        """Run the steps in parallel until done; returns how many items each kept and how many failed."""
+        with self._changed:
+            for step in steps:
+                self._states[step.name] = _State()
+        threads = [threading.Thread(target=self._loop, args=(step,), name=f"step-{step.name}", daemon=True)
+                   for step in steps]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        return self.report
+
+    def _upstream_running(self, step: Step) -> bool:
+        return any(self._states[name].running for name in step.after if name in self._states)
+
+    def _loop(self, step: Step) -> None:
+        from .progress import Progress
+        db = self.connect()
+        tried: set[str] = set()
+        progress = None
+        state = self._states[step.name]
+        try:
+            while True:
+                work = [w for w in step.pending(db) if w.key not in tried]
+                if not work:
+                    with self._changed:
+                        if not self._upstream_running(step):
+                            break
+                        self._changed.wait(self.IDLE_WAIT)
+                    continue
+                if progress is None:
+                    progress = Progress(f"{self.label} {step.phase}".strip(), total=len(work), unit=step.unit,
+                                        phase=step.phase, chat_id=self.chat_id)
+                elif progress.done + len(work) > (progress.total or 0):
+                    progress.total = progress.done + len(work)
+                for start in range(0, len(work), step.batch):
+                    batch = work[start:start + step.batch]
+                    tried.update(w.key for w in batch)
+                    started = time.monotonic()
+                    with self.resources.hold(step.uses):
+                        done = step.process(batch)
+                    ok = [d for d in done if not d.error]
+                    for failed in (d for d in done if d.error):
+                        log.debug("%s: %s failed: %s", step.name, failed.key[:16], failed.error)
+                    with self.resources.hold(["db.write"]):
+                        step.keep(db, ok)
+                    state.kept += len(ok)
+                    state.failed += len(done) - len(ok)
+                    progress.update(len(batch), kept=len(ok), failed=len(done) - len(ok))
+                    log.debug("%s: batch of %d in %.0f ms", step.name, len(batch), (time.monotonic() - started) * 1000)
+                    with self._changed:
+                        self._changed.notify_all()  # steps after this one may have work now
+        except Exception as e:  # one step failing must not stop the others: logged in full, reported
+            log.exception("%s stopped", step.name)
+            self.report.errors[step.name] = str(e)
+        finally:
+            if progress is not None:
+                progress.finish()
+            with self._changed:
+                state.running = False
+                self._changed.notify_all()
+            self.report.kept[step.name] = state.kept
+            self.report.failed[step.name] = state.failed
+            db.close()

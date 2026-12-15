@@ -2,6 +2,20 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D061 The runner: steps in parallel, limited by the resources they name (2026-12-15)
+
+Every derived step (OCR, speech, embeddings now; Telegram's reading, downloads and link captures later) is a `Step`:
+its queue is a query for what lacks its output at its engine@version, `process` does the heavy work without
+writing, `keep` writes briefly. The runner (`pipeline.py`, [40-RUNNER](../20-technical/40-RUNNER.md)) gives each step a
+thread; a batch holds the resources the step names (`gpu`: one at a time; `cpu`: a few; `net:<host>`: one per host;
+`telegram`: TDLib's budget and FLOOD_WAIT), and every `keep` holds `db.write`. What shares no resource runs at once;
+no step paces itself. A step waits for work while a step it comes after (the sync's downloads) is still running, and
+is woken when it produces. One failing item is logged and tried again next run; one failing step stops alone.
+*Why:* the user (Q61): "yes, let's start with it", and "for runner we should think what could be run in parallel
+without need to pace telegram sync; limitation should be built in". Rejected: a fixed sequence of phases (OCR waited
+for the whole chat's downloads, Whisper for OCR); each step pacing itself (two GPU steps would fill 4 GB together);
+worker processes (ctypes calls and subprocesses already release Python's lock, and only one process may open TDLib).
+
 ## D060 A neutral data model: TDLib becomes one source adapter (2026-12-15)
 
 The archive gets a source-neutral layer ([30-DATA-MODEL](../20-technical/30-DATA-MODEL.md)): sources, containers,

@@ -32,11 +32,20 @@ maps them).
 | `item_versions` | each distinct content | `item_id`, `version_no`, `captured_at`, `edited_at`, `content_hash`, `text`, `spans` (neutral rich text, below), `raw_ref` (the raw row it came from) |
 | `item_states` | changing numbers: views, reactions, pinned, unread | `item_id`, `captured_at`, `state` (JSON) |
 | `item_events` | deleted, deleted by cleanup, restored | `item_id`, `event`, `at`, `details` |
-| `attachments` | files of an item version | `item_id`, `key` (the adapter's stable file id), `role` (photo, video, voice, document, preview.photo...), `mime`, `size`, `status` (pending, stored, failed, gone), `sha256` → media, `adapter_ref` (JSON: TDLib file ids, a mail part, a zip path) |
+| `attachments` | files of an item version: **any number, of any kinds** (below) | `item_id`, `key` (the adapter's stable file id), `position`, `role` (photo, video, voice, audio, document, sticker, preview.photo...), `parent` (the attachment it sits in, if any), `mime`, `size`, `status` (pending, stored, failed, gone), `sha256` → media, `adapter_ref` (JSON: TDLib file ids, a mail part, a zip path) |
 | `links`, `item_links` | each URL once, and where it appears | `url_id`, canonical `url`; `item_id`, `url_id`, `as_written` |
 | `captures` | what was learned about a URL (a page, a preview, a post behind it), **per URL, not per message** | `url_id`, `kind`, `capturer@version`, `status`, `detail`, `raw`; `item_id` only for captures tied to one item |
 | `identities`, `people` | an account in a source (user id, phone, email, handle), and the person behind several | `identity_id`, `source_id`, `external_id`, `name`; `person_id` (merges proposed by matching, confirmed in the overlay) |
 | `media`, `media_info` | the content-addressed file store (unchanged) | `sha256` |
+
+**Attachments, any number of any kind** (the user, 2026-12-15: "all entries could have an arbitrary count of
+attachments of different types"). Nothing assumes one file per item: an email carries five documents and two
+pictures, a Telegram message a photo plus its link preview's photo and video, an X post four pictures, a WhatsApp
+message one file, a Toggl entry none. Each attachment has its `position` in the item and its `role`; the list of roles
+is open (a new source adds its own). An attachment can sit inside another (`parent`): a file in a zip sent by mail, a
+preview's picture inside its link preview. Albums stay one item per Telegram message, joined by `group_key`. Every
+step on files (download, OCR, frames, transcripts, descriptions) works per attachment, so an item's documents and
+annotations come from each of its files.
 
 **Neutral rich text:** `text` plus `spans` `[{start, end, type, url?}]` in Python string positions (code points),
 types `bold italic code pre link mention hashtag quote spoiler...`. Adapters convert their own: TDLib's entities count
