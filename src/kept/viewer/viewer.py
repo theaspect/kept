@@ -1534,27 +1534,9 @@ def errors_page(a: Archive, show_all: bool = False) -> bytes:
 
 
 def status_page(a: Archive) -> bytes:
-    data = status_data(a)
-    t = data["totals"]
-    head = ('<tr><th>chat</th><th>messages</th><th>versions</th><th>images</th><th>videos</th><th>files</th>'
-            '<th>stored</th><th>pending</th><th>failed</th><th>links ok / none / error</th><th>last change</th></tr>')
-    rows = "".join(
-        f'<tr><td><a href="/chat/{c["chat_id"]}">{esc(c["title"])}</a></td><td>{units.count(c["messages"])}</td>'
-        f'<td>{units.count(c["versions"])}</td><td>{units.count(c["images"])}</td><td>{units.count(c["videos"])}</td>'
-        f'<td>{units.count(c["files"])}</td><td>{units.size(c["stored_mb"] * 1e6)}</td>'
-        f'<td>{units.count(c["pending"])} ({units.size(c["pending_mb"] * 1e6)})</td><td>{units.count(c["failed"])}</td>'
-        f'<td>{units.count(c["captures_ok"])} / {units.count(c["captures_none"])} / '
-        f'{units.count(c["captures_error"])}</td>'
-        f'<td>{esc(c["last_change"][:19].replace("T", " "))}</td></tr>' for c in data["chats"])
-    live = "● syncing now" if t["syncing"] else "idle"
-    body = (f'<a class="back" href="/">← All chats</a><h1>Archive status</h1>'
-            f'<div class="status-bar" data-live="{int(t["syncing"])}"><span id="status-line">{esc(status_line(t))}'
-            f'</span> <span class="syncing">{live}</span></div>'
-            f'<div class="table-wrap"><table class="stats-table" id="status-table">{head}{rows}</table></div>'
-            f'<p><a href="/errors">All errors →</a></p>'
-            f'<p class="muted">Pending sizes are what Telegram declares; "none" are links Telegram has no preview for. '
-            f'Updates every 2 seconds while a sync is running.</p>')
-    return page("Status", body)
+    """/status: the archive's numbers by chat, a component drawing /status.json (D095; `kept status` prints them)."""
+    return page("Status", '<kept-status></kept-status><script type="module" src="/static/components/status.js">'
+                          '</script>', components=True)
 
 
 def _counted(n: int, word: str) -> str:

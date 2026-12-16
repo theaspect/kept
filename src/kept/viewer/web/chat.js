@@ -168,7 +168,7 @@ document.addEventListener('keydown', e => {
   location.href = link.dataset.href;
 });
 
-// Status (home and /status): while a sync runs, refresh the numbers every 2 s; reload the table on /status.
+// Status (home and a chat's header): while a sync runs, refresh the numbers every 2 s (/status is a component).
 const statusBar = document.querySelector('.status-bar');
 if (statusBar) {
   let railFetched = 0, wasSyncing = statusBar.dataset.live === '1';
@@ -185,7 +185,7 @@ if (statusBar) {
           failedLink.textContent = `⚠ ${own.failed.toLocaleString('en')} failed`;
         }
         const flag = statusBar.querySelector('.syncing');
-        if (flag) flag.textContent = own.syncing ? '● syncing now' : (location.pathname === '/status' ? 'idle' : '');
+        if (flag) flag.textContent = own.syncing ? '● syncing now' : '';
       }
       const rail = document.getElementById('rail');
       // The rail's colours while a sync runs: only the rail (?part=rail), at most every 10 s; fetching the whole page
@@ -249,10 +249,6 @@ if (statusBar) {
         }
       }
       document.dispatchEvent(new CustomEvent('kept-status', {detail: data}));  // the bars of running work
-      if (location.pathname === '/status' && data.totals.syncing) {
-        const fresh = new DOMParser().parseFromString(await (await fetch('/status')).text(), 'text/html');
-        document.getElementById('status-table').replaceWith(fresh.getElementById('status-table'));
-      }
       setTimeout(refresh, (own && own.syncing) || data.totals.syncing ? 2000 : 15000);
     } catch (e) { setTimeout(refresh, 15000); }
   };

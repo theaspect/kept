@@ -12,7 +12,7 @@ The commands that answer (answers.py) take `--output text|json|table|off` (or KE
 | Page or control | What it does | Command | State |
 | --- | --- | --- | --- |
 | Home: archived chats | the chats with their numbers and sizes | `kept chats list` | done |
-| Home and /status | what is pending, failed, syncing; per-chat numbers | `kept status` | **to do** |
+| Home and /status | what is pending, failed, syncing; per-chat numbers | `kept status` | done (the page: a component drawing the same JSON, D095) |
 | /errors | downloads and links to retry, the log's warnings | `kept errors list` | **to do** |
 | All chats (/chats) | every chat in Telegram, filterable | `kept telegram chats [TEXT] [--refresh]` | done |
 | Chat page | the messages, newest first, by dates | `kept messages list CHAT [--from] [--to]` | done |

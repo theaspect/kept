@@ -106,6 +106,13 @@ class ManageTest(unittest.TestCase):
             code, out, _ = self.kept("health")
         self.assertEqual((code, out.strip()), (0, "✓ GPU: a made-up card"))
 
+    def test_status_says_what_the_status_page_says(self):
+        found = json.loads(self.kept("status", "--output", "json")[1])
+        self.assertEqual(found["totals"]["messages"], 1)
+        self.assertEqual([(c["chat_id"], c["messages"]) for c in found["chats"]], [(7, 1)])
+        self.assertTrue(found["totals"]["line"].startswith("1"))
+        self.assertIn("Made-up channel", self.kept("status")[1])
+
     def test_help_lists_the_new_groups(self):
         out = self.kept("help")[1]
         for word in ("settings", "links", "health"):

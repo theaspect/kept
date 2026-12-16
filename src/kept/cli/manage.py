@@ -193,6 +193,39 @@ def _links_text(answer: dict[str, Any]) -> str:
                      for m in answer["mirrors"])
 
 
+# ---------------------------------------------------------------- the archive's status (the /status page)
+
+def status(r, a: dict[str, Any]) -> dict[str, Any]:
+    """What /status.json answers (the Status page draws it, D095): the totals and each chat's numbers."""
+    from kept.store import archive
+    from kept.viewer import viewer
+    store = viewer.Archive(archive.path())
+    try:
+        data = viewer.status_data(store)
+    finally:
+        store.close()
+    data["totals"]["line"] = viewer.status_line(data["totals"])
+    for c in data["chats"]:
+        c.pop("progress", None)
+    data["totals"].pop("progress", None)
+    return data
+
+
+def _status_text(answer: dict[str, Any]) -> str:
+    from kept.core import units
+    t = answer["totals"]
+    lines = [t["line"] + ("  · syncing now" if t["syncing"] else ""), ""]
+    for c in answer["chats"]:
+        extra = [f"{units.count(c['pending'])} pending" if c["pending"] else "",
+                 f"{units.count(c['failed'])} failed" if c["failed"] else "",
+                 f"{units.count(c['captures_error'])} links to retry" if c["captures_error"] else ""]
+        lines.append(f"{c['chat_id']:>16}  {units.count(c['messages'], 'message'):>16}  "
+                     f"{units.size(c['stored_mb'] * 1e6):>9}  {c['title']}"
+                     + (f"  ({', '.join(x for x in extra if x)})" if any(extra) else "")
+                     + ("  · syncing" if c["syncing"] else ""))
+    return "\n".join(lines)
+
+
 # ---------------------------------------------------------------- the declarations
 
 NAME = Opt("name", "text", "the setting, section.field (kept settings list)", required=True)
@@ -208,6 +241,9 @@ COMMANDS.update({
         _change(False), _settings_text, writes=True),
     ("settings", "reset"): Command("put a setting back to the files' value or the default", (NAME,),
                                    _change(True), _settings_text, writes=True),
+    ("status", ""): Command("the archive's numbers, all and by chat: messages, files, sizes, what is pending or failed, "
+                            "links to retry, what is syncing (the Status page)", (), status, _status_text,
+                            rows="chats"),
     ("health", ""): Command("this PC's checks, as the settings page shows them: the GPU, Whisper, Windows OCR, the "
                             "models, Telegram's connection, search by meaning", (), health, _health_text, rows="checks"),
     ("models", "test"): Command(

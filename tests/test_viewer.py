@@ -658,10 +658,9 @@ class ViewerTest(unittest.TestCase):
         home = self.get("/")[2].decode()
         bar = home.split('id="status-line">')[1].split("<")[0]
         self.assertNotIn("messages", bar)  # the counts are in the chat rows and the Timeline row, not here too
-        status = self.get("/status")[2].decode()
-        self.assertIn("9 messages · 0 images · 1 video", status)  # every number on /status; figures never break inside
-        self.assertIn("Archive status", status)
-        self.assertIn('id="status-table"', status)
+        status = self.get("/status")[2].decode()  # a component drawing /status.json (D095)
+        self.assertIn("<kept-status></kept-status>", status)
+        self.assertIn("/static/components/status.js", status)
         data = _json.loads(self.get("/status.json")[2])
         self.assertEqual(data["totals"]["messages"], 9)
         self.assertEqual(data["totals"]["videos"], 1)
