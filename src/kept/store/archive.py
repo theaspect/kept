@@ -17,7 +17,7 @@ import shutil
 import sqlite3
 from datetime import datetime
 
-from kept.core import config
+from kept.core import config, units
 
 log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 3
@@ -401,8 +401,6 @@ CREATE TABLE derived.picture_fingerprints (
         aspect      REAL,                   -- width / height
         PRIMARY KEY (chat_id, message_id)
     );
-
-CREATE VIRTUAL TABLE derived.message_search USING fts5(text, chat_id UNINDEXED, message_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2');
 """
 
 
@@ -483,9 +481,42 @@ def _statements(script: str) -> list[str]:
 
 
 def derived_scripts() -> list[str]:
-    """derived.sqlite's tables: the core's, then each registered module's own (D101, Q117: in the shared files)."""
+    """derived.sqlite's tables: the core's, the word index, then each registered module's own (D101, Q117: in the
+    shared files)."""
     from kept.core import registry
-    return [DERIVED_SCHEMA, *(m.schema for m in registry.modules() if m.schema)]
+    return [DERIVED_SCHEMA, search_schema(), *(m.schema for m in registry.modules() if m.schema)]
+
+
+def search_columns() -> list[str]:
+    """The word index's columns (D105): the message's own text (its text, caption, link preview), then each kind of
+    text a module adds to it (text read in pictures, transcripts, captions), so a search can ask where (`seen:`)."""
+    from kept.core import registry
+    return ["text", *(kind for kind, _ in registry.text_kinds())]
+
+
+def search_schema() -> str:
+    return (f"CREATE VIRTUAL TABLE derived.message_search USING fts5({', '.join(search_columns())}, "
+            "chat_id UNINDEXED, message_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2');\n")
+
+
+def _ensure_search_columns(db: sqlite3.Connection) -> None:
+    """The word index with this build's columns: one made with others (an older build: one column; a module added
+    or removed) is made again, at once (D105)."""
+    wanted = [*search_columns(), "chat_id", "message_id"]
+    if [r[1] for r in db.execute("PRAGMA derived.table_info(message_search)")] == wanted:
+        return
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        if [r[1] for r in db.execute("PRAGMA derived.table_info(message_search)")] != wanted:  # not made meanwhile
+            log.info("archive: the word index gets a column per kind of text (%s): made again, a minute or so",
+                     ", ".join(search_columns()))
+            db.execute("DROP TABLE IF EXISTS derived.message_search")
+            db.execute(search_schema())
+            log.info("archive: the word index holds %s again", units.count(rebuild_search(db), "message"))
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
 
 
 def _create(db: sqlite3.Connection) -> None:
@@ -545,6 +576,7 @@ def connect() -> sqlite3.Connection:
         if version == 0:
             _create(db)
         _ensure_derived(db)
+        _ensure_search_columns(db)
     except BaseException:
         db.close()  # never leave the files locked behind a refused or failed upgrade
         raise

@@ -76,8 +76,9 @@ class RegistryTest(unittest.TestCase):
         import sqlite3
         from kept.viewer import smart
         db = sqlite3.connect(":memory:")
+        from kept.store import archive
         db.executescript("CREATE TABLE messages (chat_id, message_id, date); "
-                         "CREATE VIRTUAL TABLE message_search USING fts5(text, chat_id UNINDEXED, message_id UNINDEXED);"
+                         + archive.search_schema().replace("derived.", "") +  # the word index's own columns
                          "INSERT INTO messages VALUES (7, 1, 1), (7, 2, 2), (7, 3, 3);"
                          "INSERT INTO message_search (rowid, text, chat_id, message_id) VALUES (1, 'made-up words', 7, 1)")
         smart_hits = registry.register(registry.Manifest("fake-search", "A made-up search", publishes=("search:sound",),

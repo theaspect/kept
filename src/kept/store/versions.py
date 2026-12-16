@@ -82,8 +82,9 @@ def state_of(message: dict[str, Any]) -> dict[str, Any]:
     return _normalize({k: message.get(k) for k in STATE_FIELDS})
 
 
-def plain_text(message: dict[str, Any]) -> str:
-    """Text and caption, plus the link preview's title and description, for search."""
+def plain_text(message: dict[str, Any], with_transcript: bool = True) -> str:
+    """Text and caption, plus the link preview's title and description (and Telegram's transcript of a voice
+    message), for search."""
     content = message.get("content") or {}
     parts = []
     for key in ("text", "caption"):
@@ -97,7 +98,7 @@ def plain_text(message: dict[str, Any]) -> str:
     description = preview.get("description") or {}
     if description.get("text"):
         parts.append(description["text"])
-    if spoken := transcript_of(message):
+    if with_transcript and (spoken := transcript_of(message)):
         parts.append(spoken)
     return "\n".join(parts)
 
@@ -136,29 +137,34 @@ def record(db: sqlite3.Connection, message: dict[str, Any], source: str) -> tupl
         return latest[0], False
     version_no = latest[0] + 1 if latest else 1
     text = plain_text(message)
-    searched = "\n".join([text, *picture_texts(db, chat_id, message_id)])
     db.execute("INSERT INTO message_versions (chat_id, message_id, version_no, captured_at, edit_date, content_type, "
                "content_hash, text, source, raw) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                (chat_id, message_id, version_no, now, message.get("edit_date", 0),
                 (message.get("content") or {}).get("@type", ""), digest, text, source,
                 json.dumps(message, ensure_ascii=False)))
-    _index_for_search(db, chat_id, message_id, searched)
+    _index_for_search(db, chat_id, message_id, texts_of(db, chat_id, message_id, message))
     facts.store(db, message, version_no)  # derived columns for tags and duplicates, kept with the version
     return version_no, True
 
 
-def picture_texts(db: sqlite3.Connection, chat_id: int, message_id: int) -> list[str]:
-    """Text found for the message beyond its own: read in its pictures (ocr.py), each picture once, and the captions
-    of a linked post's video (xcaptions.py), each track once. All of it is searchable."""
+def texts_of(db: sqlite3.Connection, chat_id: int, message_id: int, message: dict[str, Any]) -> dict[str, str]:
+    """The message's searchable texts by kind (the word index's columns, D105): its own text, caption and link preview;
+    then what each module found for it (D101: text read in its pictures, what is said in its videos, a linked post's
+    captions). Telegram's own transcript of a voice message counts as a transcript."""
     from kept.core import registry
-    found: list[str] = []
-    for published in registry.services("texts-of-message"):  # read in its files by the modules (D101): OCR, Whisper
-        found += published(db, chat_id, message_id)
-    for (raw,) in db.execute("SELECT raw FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
-                             "kind = 'captions' AND status = 'ok' AND raw IS NOT NULL", (chat_id, message_id)):
-        for video in json.loads(raw).get("videos") or []:
-            found += [t["text"] for t in video.get("tracks") or [] if (t.get("text") or "").strip()]
+    found = {"text": plain_text(message, with_transcript=False)}
+    for kind, published in registry.text_kinds():
+        found[kind] = "\n".join(published(db, chat_id, message_id))
+    if spoken := transcript_of(message):
+        kind = "transcript" if "transcript" in found else "text"
+        found[kind] = "\n".join(t for t in (found[kind], spoken) if t)
     return found
+
+
+def picture_texts(db: sqlite3.Connection, chat_id: int, message_id: int) -> list[str]:
+    """Every text the modules found for the message (texts_of without its own): for tests and the doctor."""
+    from kept.core import registry
+    return [t for _, published in registry.text_kinds() for t in published(db, chat_id, message_id)]
 
 
 def reindex(db: sqlite3.Connection, chat_id: int, message_id: int) -> None:
@@ -167,17 +173,20 @@ def reindex(db: sqlite3.Connection, chat_id: int, message_id: int) -> None:
                      (chat_id, message_id)).fetchone()
     if row is None:
         return
-    text = plain_text(json.loads(row[0]))
-    _index_for_search(db, chat_id, message_id, "\n".join([text, *picture_texts(db, chat_id, message_id)]))
+    _index_for_search(db, chat_id, message_id, texts_of(db, chat_id, message_id, json.loads(row[0])))
 
 
-def _index_for_search(db: sqlite3.Connection, chat_id: int, message_id: int, text: str) -> None:
-    """Keep the derived full-text index on the newest version (rowid = the message's row in `messages`)."""
+def _index_for_search(db: sqlite3.Connection, chat_id: int, message_id: int, texts: dict[str, str]) -> None:
+    """Keep the derived full-text index on the newest version (rowid = the message's row in `messages`), each kind
+    of text in its column."""
+    from kept.store import archive
     rowid = db.execute("SELECT rowid FROM messages WHERE chat_id = ? AND message_id = ?",
                        (chat_id, message_id)).fetchone()[0]
+    columns = archive.search_columns()
     db.execute("DELETE FROM message_search WHERE rowid = ?", (rowid,))
-    db.execute("INSERT INTO message_search (rowid, text, chat_id, message_id) VALUES (?, ?, ?, ?)",
-               (rowid, text, chat_id, message_id))
+    db.execute(f"INSERT INTO message_search (rowid, {', '.join(columns)}, chat_id, message_id) VALUES "
+               f"(?, {', '.join('?' * len(columns))}, ?, ?)", (rowid, *(texts.get(c, "") for c in columns),
+                                                               chat_id, message_id))
 
 
 def _record_state(db: sqlite3.Connection, message: dict[str, Any], now: str) -> None:

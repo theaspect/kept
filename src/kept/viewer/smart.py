@@ -9,6 +9,9 @@
   the message or its previews), `site:twitter|x|youtube|yt`,
   `is:edited|deleted|failed|pending|broken|direct|forwarded`, `from:<name or id>` (a forward's origin, or
   `from:direct`), `in:<chat name or id>`, `after:<date>`, `before:<date>`.
+- `seen:text|ocr|transcript|captions` (with words): where the words were found: the message's own text (caption, link
+  preview), text read in its pictures, what is said in its videos and voice messages (`seen:speech` too), a linked
+  post's captions; `-seen:ocr` leaves that kind out (D105).
 - `-` in front of a word or a filter excludes it; quotes keep spaces. Everything must match.
 - An unknown `key:value` is searched as a word (so a URL like https://x.com still works).
 """
@@ -54,6 +57,7 @@ class Query:
     chats: list[tuple[str, bool]] = field(default_factory=list)      # in: name or id
     hosts: list[tuple[str, bool]] = field(default_factory=list)      # site: any other site, part of its host name
     types: list[tuple[str, bool]] = field(default_factory=list)      # type: a file's extension ("pdf")
+    seen: list[tuple[str, bool]] = field(default_factory=list)       # seen: where the words are (an index column)
     after: str | None = None
     before: str | None = None
     problems: list[str] = field(default_factory=list)
@@ -105,11 +109,45 @@ def parse(text: str) -> Query:
             q.types.append((low.lstrip("."), excluded))
         elif kind == "type":
             q.problems.append(f"type:{value} is not a file extension (pdf, zip, mp3...)")
+        elif kind == "seen":
+            where = SEEN_ALIASES.get(low, low)
+            if where in _columns():
+                q.seen.append((where, excluded))
+            else:
+                q.problems.append(f"seen:{value}: one of {', '.join(_columns())}")
         elif kind in ("has", "site", "is"):
             q.problems.append(f"unknown filter {kind}:{value}")
         else:  # not a filter: a word that happens to contain a colon, like a URL
             (q.not_words if excluded else q.words).append(f"{key}:{value}")
+    if q.seen and not q.words:
+        q.problems.append("seen: says where to look for words: add the words")
+        q.seen = []
     return q
+
+
+SEEN_ALIASES = {"speech": "transcript", "said": "transcript", "transcripts": "transcript", "picture": "ocr",
+                "pictures": "ocr", "caption": "captions", "own": "text"}
+SEEN_LABELS = {"text": "its text", "ocr": "text in a picture", "transcript": "what is said",
+               "captions": "a post's captions"}
+
+
+def _columns() -> list[str]:
+    from kept.store import archive
+    return archive.search_columns()
+
+
+def matching(q: Query) -> str:
+    """The FTS query of the words, within the columns `seen:` asks for (all when it asks for none)."""
+    columns = _columns()
+    wanted = [c for c, excluded in q.seen if not excluded] or columns
+    left = [c for c in wanted if c not in {c for c, excluded in q.seen if excluded}]
+    words = fts(q.words)
+    if left == columns:
+        return words
+    if not left:  # every kind left out: nothing can match
+        q.problems.append("seen: leaves out every kind of text")
+        return f"{{text}} : ({words}) NOT ({words})"
+    return f"{{{' '.join(left)}}} : ({words})"
 
 
 def fts(words: list[str], prefix_last: bool = True, joiner: str = " ") -> str:
@@ -174,11 +212,13 @@ MARK_START, MARK_END = "\x01", "\x02"  # around the matched words in a snippet
 @dataclass
 class Found:
     """What a search found, best first: (chat, message) keys, the word matches' snippets (matched words between
-    MARK_START and MARK_END), how each matched when meaning took part, and why meaning did not."""
+    MARK_START and MARK_END), how each matched when meaning took part, why meaning did not, and where each one's words
+    were found (D105: its text, text in a picture, a transcript, captions)."""
     keys: list[tuple[int, int]]
     snippets: dict[tuple[int, int], str]
     how: dict[tuple[int, int], str]
     meaning_note: str = ""
+    seen: dict[tuple[int, int], list[str]] = field(default_factory=dict)  # where the words were found, by kind
 
 
 def find(db, q: Query, where_sql: str = "", args: list[Any] | tuple = (), limit: int = 200,
@@ -194,11 +234,12 @@ def find(db, q: Query, where_sql: str = "", args: list[Any] | tuple = (), limit:
                           "ORDER BY m.date DESC LIMIT ?", (*every, limit)).fetchall()
         return Found([(r[0], r[1]) for r in rows], {}, {})
     rows = db.execute(
-        "SELECT m.chat_id, m.message_id, snippet(message_search, 0, ?, ?, '…', 18) FROM message_search s JOIN "
-        f"messages m ON m.rowid = s.rowid WHERE message_search MATCH ?{where} ORDER BY rank LIMIT ?",
-        (MARK_START, MARK_END, fts(q.words), *every, limit)).fetchall()
+        "SELECT m.chat_id, m.message_id, snippet(message_search, -1, ?, ?, '…', 18), s.rowid FROM message_search s "
+        f"JOIN messages m ON m.rowid = s.rowid WHERE message_search MATCH ?{where} ORDER BY rank LIMIT ?",
+        (MARK_START, MARK_END, matching(q), *every, limit)).fetchall()
     snippets = {(r[0], r[1]): r[2] for r in rows}
     words = list(snippets)
+    seen = _seen_in(db, q, {r[3]: (r[0], r[1]) for r in rows})
     from kept.core import registry
     rankings, found_by, notes = [words], {}, []
     for module in registry.publishing("search"):  # every other way to search (D101): by meaning, today
@@ -216,10 +257,24 @@ def find(db, q: Query, where_sql: str = "", args: list[Any] | tuple = (), limit:
         for key in hits:
             found_by.setdefault(key, label)
     if len(rankings) == 1:
-        return Found(words, snippets, {}, "; ".join(notes))
+        return Found(words, snippets, {}, "; ".join(notes), seen)
     fused = fuse(*rankings)[:limit]
     how = {k: "both" if k in snippets and k in found_by else "words" if k in snippets else found_by[k] for k in fused}
-    return Found(fused, snippets, how, "; ".join(notes))
+    return Found(fused, snippets, how, "; ".join(notes), seen)
+
+
+def _seen_in(db, q: Query, keys: dict[int, tuple[int, int]]) -> dict[tuple[int, int], list[str]]:
+    """Where the words of each hit were found (index rowid -> key): the kinds of text whose column matches them."""
+    columns = _columns()
+    if not keys or len(columns) == 1:
+        return {}
+    found: dict[tuple[int, int], list[str]] = {}
+    marks = ",".join("?" * len(keys))
+    for column in columns:
+        for (rowid,) in db.execute(f"SELECT rowid FROM message_search WHERE message_search MATCH ? AND rowid IN "
+                                   f"({marks})", (f"{{{column}}} : ({fts(q.words)})", *keys)):
+            found.setdefault(keys[rowid], []).append(column)
+    return found
 
 
 def fuse(*rankings: list[tuple[int, int]], k: int = 60) -> list[tuple[int, int]]:

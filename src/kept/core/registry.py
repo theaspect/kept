@@ -85,6 +85,18 @@ def services(name: str) -> list[Callable]:
     return [m.services[name] for m in modules() if name in m.services]
 
 
+def text_kinds() -> list[tuple[str, Callable]]:
+    """(kind, its texts-of-message service) for every module adding text to messages, in the build's order: the kind
+    is the type it produces ("text:ocr" -> "ocr"), a column of the word index (`seen:ocr`, D105)."""
+    found = []
+    for m in modules():
+        if "texts-of-message" not in m.services:
+            continue
+        kind = next((p.partition(":")[2] for p in m.produces if p.startswith("text:") and p != "text:"), m.name)
+        found.append((kind, m.services["texts-of-message"]))
+    return found
+
+
 def publishing(service: str) -> list[Manifest]:
     """The modules that publish a service (its family matches: "search" finds "search:meaning")."""
     return [m for m in modules() if any(matches(s, service) for s in m.publishes)]

@@ -17,6 +17,9 @@ const FILTERS = html`<table>
   <tr><td><code>in:"Saved Messages"</code></td><td>only this chat</td></tr>
   <tr><td><code>#hashtag</code></td><td>messages Telegram marked with it (their own text, not previews)</td></tr>
   <tr><td><code>after:2026-01-01</code> <code>before:2026-02-01</code></td><td>sent on or after, before a day</td></tr>
+  <tr><td><code>seen:text</code> <code>seen:ocr</code> <code>seen:transcript</code> <code>seen:captions</code></td>
+    <td>where the words are: the message's own text, text in its pictures, what is said in it, a linked post's
+    captions (with words; <code>-seen:ocr</code> leaves one out)</td></tr>
   <tr><td><code>-is:deleted</code> <code>-cats</code></td><td>a minus excludes a filter or a word</td></tr>
   </table><p class="muted">Words search texts, captions and link previews; the last word may be a prefix. Everything must
   match.</p>`;

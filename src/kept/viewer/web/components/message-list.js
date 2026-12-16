@@ -77,9 +77,14 @@ class KeptMessageList extends HTMLElement {
   reason(item) {  // why a result came up: words, meaning or both, and the words where they matched
     const [label, tip] = HOW[item.how] || [];
     const parts = item.snippet || [];
-    if (!label && !parts.length) return null;
+    const seen = item.seen || [];
+    if (!label && !parts.length && !seen.length) return null;
     const head = element('div', 'result-head');
     if (label) head.append(Object.assign(element('span', 'match-how', label), {title: tip}));
+    if (seen.length) {  // where its words were found (seen: in the search narrows it)
+      head.append(Object.assign(element('span', 'match-how', `in ${seen.join(', ')}`),
+                                {title: 'where its words were found; seen:ocr, seen:transcript... narrow a search'}));
+    }
     if (parts.length) {
       const snippet = element('span', 'snippet');
       snippet.title = 'where its words matched: its text, a caption, a link preview, text in a picture or a transcript';

@@ -2093,6 +2093,7 @@ def search_data(a: Archive, params: dict[str, str]) -> dict[str, Any]:
         snip = hits.snippets.get((chat_id, message_id)) or ""
         found["items"].append({
             "chat_id": chat_id, "message_id": message_id, "how": hits.how.get((chat_id, message_id), ""),
+            "seen": [smart.SEEN_LABELS.get(k, k) for k in hits.seen.get((chat_id, message_id), [])],
             # the snippet as (text, matched) parts: the page marks the matched words
             "snippet": [[part, i % 2 == 1] for i, part in enumerate(re.split(f"[{smart.MARK_START}{smart.MARK_END}]",
                                                                              snip)) if part],

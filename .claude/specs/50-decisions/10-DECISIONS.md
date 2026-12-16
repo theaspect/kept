@@ -2,6 +2,19 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D105 The word index knows where each text came from: `seen:` (2026-12-16)
+
+"To search in OCR or in transcripts" (Q119: `seen:`). The word index (FTS5) has a column per kind of text: `text`
+(the message's own text, caption and link preview), then one per module adding text to messages, named by the type it
+produces (`ocr`, `transcript`, `captions`: registry.text_kinds(); X's captions moved out of the core into X's
+module); Telegram's own transcript of a voice message counts as a transcript. `cats seen:ocr` looks for the words only
+in text read in pictures; `seen:speech` is `seen:transcript`; several `seen:` widen, `-seen:ocr` leaves one out; a
+`seen:` without words is said to be a mistake. Every result says where its words were found ("in its text, what is
+said"), in the viewer and to the assistants (`words_found_in`). An index made with other columns (an older build's one
+column, a module added or removed) is made again on the next start (archive._ensure_search_columns). *Why:* a word read
+wrong in a picture or misheard can now be told from one written. Rejected: prefixes on the words (`ocr:cats`), one
+filter per kind of text, and none for leaving one out.
+
 ## D104 Files by kind and type in the search (2026-12-16)
 
 The user asked "do you have file type?" (Q120: "both"). `has:document`, `has:audio` and `has:file` (any file) join

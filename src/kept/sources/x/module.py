@@ -77,12 +77,23 @@ def captions_part(capture, card=None) -> dict[str, Any] | None:
     return {"type": "capture:captions", "tracks": tracks} if tracks else None
 
 
+def texts_of_message(db, chat_id: int, message_id: int) -> list[str]:
+    """The captions of the linked posts' videos (a service: the word index's `captions`), each track once."""
+    import json
+    found: list[str] = []
+    for (raw,) in db.execute("SELECT raw FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
+                             "kind = 'captions' AND status = 'ok' AND raw IS NOT NULL", (chat_id, message_id)):
+        for video in json.loads(raw).get("videos") or []:
+            found += [t["text"] for t in video.get("tracks") or [] if (t.get("text") or "").strip()]
+    return found
+
+
 registry.register(registry.Manifest(
     name="x", title="X (Twitter)",
     accepts=("link:",), produces=("capture:thread", "capture:captions", "text:captions"),
     consumes=("net:api.fxtwitter.com", "net:video.twimg.com"),
     engines=ENGINES,
-    services={"capture-link": capture_link,
+    services={"capture-link": capture_link, "texts-of-message": texts_of_message,
               # its captures, as card parts (the browser draws each type); a thread's posts show inside the thread
               "card-parts": {"thread": thread_part, "captions": captions_part, "thread_post": lambda c, card: None}},
 ))

@@ -232,6 +232,8 @@ def tool_search(r: Reader, args: dict[str, Any]) -> Any:
             found["match"] = snip.replace(smart.MARK_START, "[").replace(smart.MARK_END, "]")
         if (chat_id, message_id) in hits.how:
             found["matched_by"] = hits.how[(chat_id, message_id)]
+        if (chat_id, message_id) in hits.seen:  # where its words were found (D105)
+            found["words_found_in"] = [smart.SEEN_LABELS.get(k, k) for k in hits.seen[(chat_id, message_id)]]
         results.append(found)
     answer: dict[str, Any] = {"query": text, "results": results}
     if q.problems:
