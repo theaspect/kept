@@ -1,7 +1,6 @@
 """The archive's reading commands (D092, Q104, Q105): `kept chats list`, `kept messages search|get|list`, `kept files
-list|get`, `kept tags list|add|remove`. They read every archived chat (Q105: the sharing switches are the assistants',
-MCP's), with the assistants' own tools (assistants/mcp.py), so a message reads the same to both. Options, output and
-paging: answers.py."""
+list|get`, `kept tags list|add|remove`. They read every archived chat through archive_view.py (once the MCP server's
+tools, D114). Options, output and paging: answers.py."""
 
 import shutil
 from pathlib import Path
@@ -13,14 +12,12 @@ from kept.cli.answers import _chat, _reader  # noqa: F401
 # ---------------------------------------------------------------- the commands
 
 def chats_list(r, a: dict[str, Any]) -> dict[str, Any]:
-    from kept.assistants import mcp
+    from kept.cli import archive_view
     from kept.store import archive
     kinds = {c: k for c, k in r.db.execute("SELECT chat_id, kind FROM chats")}
-    shared = mcp.shared_chats(r.db)
-    rows = [{"chat_id": c["chat_id"], "title": r.shared[c["chat_id"]], "kind": kinds.get(c["chat_id"], ""),
-             "messages": c["messages"], "from": mcp._when(c["first"])[:10], "to": mcp._when(c["last"])[:10],
-             "images": c["images"], "videos": c["videos"], "files": c["files"], "bytes": c["bytes"],
-             "shared_with_ai": c["chat_id"] in shared}
+    rows = [{"chat_id": c["chat_id"], "title": r.chats[c["chat_id"]], "kind": kinds.get(c["chat_id"], ""),
+             "messages": c["messages"], "from": archive_view.when(c["first"])[:10], "to": archive_view.when(c["last"])[:10],
+             "images": c["images"], "videos": c["videos"], "files": c["files"], "bytes": c["bytes"]}
             for c in archive.archived_chats(r.db)]  # the home page's numbers (D095)
     start = _untoken(a.get("starting_token")).get("offset", 0)
     size = a.get("max_items") or len(rows) or 1
@@ -31,13 +28,13 @@ def chats_list(r, a: dict[str, Any]) -> dict[str, Any]:
 
 
 def messages_search(r, a: dict[str, Any]) -> dict[str, Any]:
-    from kept.assistants import mcp
+    from kept.cli import archive_view
     start = _untoken(a.get("starting_token")).get("offset", 0)
     limit = a.get("max_items") or 20
     args = {"query": a["query"], "limit": limit, "offset": start}
     if a.get("chat") is not None:
         args["chat_id"] = _chat(r, a["chat"])
-    answer = mcp.tool_search(r, args)
+    answer = archive_view.search(r, args)
     answer.pop("note", None)
     if len(answer["results"]) == limit:
         answer["next_token"] = _token(offset=start + limit)
@@ -45,26 +42,26 @@ def messages_search(r, a: dict[str, Any]) -> dict[str, Any]:
 
 
 def messages_get(r, a: dict[str, Any]) -> dict[str, Any]:
-    from kept.assistants import mcp
+    from kept.cli import archive_view
     chat = _chat(r, a["chat"])
-    found = mcp.tool_get_message(r, {"chat_id": chat, "message_id": a["message"]})
+    found = archive_view.get_message(r, {"chat_id": chat, "message_id": a["message"]})
     if not a.get("around"):
         return {"message": found}
-    near = mcp.tool_context(r, {"chat_id": chat, "message_id": a["message"], "before": a["around"],
+    near = archive_view.context(r, {"chat_id": chat, "message_id": a["message"], "before": a["around"],
                                 "after": a["around"]})
     return {"message": found, "around": [m for m in near["messages"] if m["message_id"] != a["message"]],
             "block": near["block"]}
 
 
 def messages_list(r, a: dict[str, Any]) -> dict[str, Any]:
-    from kept.assistants import mcp
+    from kept.cli import archive_view
     args = {"chat_id": _chat(r, a["chat"]), "limit": a.get("max_items") or 50}
     for key in ("from", "to"):
         if a.get(key):
             args[key] = a[key]
     if before := _untoken(a.get("starting_token")).get("before"):
         args["before_message_id"] = before
-    answer = mcp.tool_timeline(r, args)
+    answer = archive_view.timeline(r, args)
     if nxt := answer.pop("next", None):
         answer["next_token"] = _token(before=nxt["before_message_id"])
     return answer
@@ -102,19 +99,19 @@ def files_list(r, a: dict[str, Any]) -> dict[str, Any]:
 
 
 def files_get(r, a: dict[str, Any]) -> dict[str, Any]:
-    from kept.assistants import mcp
+    from kept.cli import archive_view
     from kept.store import media
     chat = _chat(r, a["chat"])
     found = r.files(chat, a["message"])
     index = a.get("index") or 0
     if not 0 <= index < len(found):
-        raise mcp.ToolError(f"this message has {len(found)} file(s) (kept files list {chat} {a['message']})")
+        raise archive_view.ReadError(f"this message has {len(found)} file(s) (kept files list {chat} {a['message']})")
     role, mime, size, status, sha = found[index]
     if status != "stored" or not sha:
-        raise mcp.ToolError(f"file {index} ({role}) is {status}, not stored")
+        raise archive_view.ReadError(f"file {index} ({role}) is {status}, not stored")
     row = r.db.execute("SELECT storage, data, extension FROM media WHERE sha256 = ?", (sha,)).fetchone()
     if row is None:
-        raise mcp.ToolError("the file is missing from the media store")
+        raise archive_view.ReadError("the file is missing from the media store")
     target = Path(a["save"])
     if target.is_dir():
         target = target / f"{chat}-{a['message']}-{index}{row[2] or ''}"
@@ -123,25 +120,25 @@ def files_get(r, a: dict[str, Any]) -> dict[str, Any]:
     else:
         source = media.external_path(sha, row[2])
         if not source.exists():
-            raise mcp.ToolError(f"the file is missing from disk ({source.name}): kept doctor check counts these")
+            raise archive_view.ReadError(f"the file is missing from disk ({source.name}): kept doctor check counts these")
         shutil.copyfile(source, target)
     return {"saved": str(target), "mime": mime, "bytes": target.stat().st_size, "role": role}
 
 
 def tags_list(r, a: dict[str, Any]) -> dict[str, Any]:
-    from kept.assistants import mcp
-    return mcp.tool_list_tags(r, {"chat_id": _chat(r, a["chat"])})
+    from kept.cli import archive_view
+    return archive_view.list_tags(r, {"chat_id": _chat(r, a["chat"])})
 
 
 def _tagging(add: bool):
     def change(r, a: dict[str, Any]) -> dict[str, Any]:
-        from kept.assistants import mcp
+        from kept.cli import archive_view
         from kept.store import tags
         chat = _chat(r, a["chat"])
         try:
-            tag = mcp._change(lambda db: tags.set_custom(db, chat, a["message"], a["tag"], add, how="command line"))
+            tag = archive_view.change(lambda db: tags.set_custom(db, chat, a["message"], a["tag"], add, how="command line"))
         except ValueError as e:
-            raise mcp.ToolError(str(e)) from None
+            raise archive_view.ReadError(str(e)) from None
         return {"tag": tag, "added" if add else "removed": True, "chat_id": chat, "message_id": a["message"]}
     return change
 
@@ -151,7 +148,7 @@ def _tagging(add: bool):
 def _chats_text(answer: dict[str, Any]) -> str:
     from kept.core import units
     lines = [f"{c['chat_id']:>16}  {c['messages']:>7,} messages  {units.size(c['bytes']):>9}  {c['from']} – {c['to']}"
-             f"  {c['title']}{'  (shared with AI)' if c['shared_with_ai'] else ''}" for c in answer["chats"]]
+             f"  {c['title']}" for c in answer["chats"]]
     return "\n".join(lines) or "no archived chats"
 
 

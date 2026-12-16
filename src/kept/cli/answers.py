@@ -63,21 +63,12 @@ def _untoken(token: str | None) -> dict[str, int]:
 # ---------------------------------------------------------------- the reader: every archived chat
 
 def _reader(db):
-    from kept.assistants import mcp
-    from kept.core import settings
-    rules = replace(settings.load().mcp, max_results=1000)
-    reader = mcp.Reader(db, rules)
-    titles = {r[0]: r[1] for r in db.execute("SELECT chat_id, title FROM chats")}
-    reader.shared = {c: titles.get(c) or str(c) for (c,) in db.execute("SELECT DISTINCT chat_id FROM messages")}
-    return reader
+    from kept.cli import archive_view
+    return archive_view.Reader(db)
 
 
 def _chat(r, value: Any) -> int:
-    from kept.assistants import mcp
-    try:
-        return r.check(value)
-    except mcp.ToolError:
-        raise mcp.ToolError(f"chat {value} is not in the archive (kept chats list)") from None
+    return r.check(value)
 
 
 COMMANDS: dict[tuple[str, str], Command] = {}  # (group, action) -> the command; action "" for one of its own
@@ -219,7 +210,7 @@ def _cell(value: Any) -> str:
 
 
 def run(group: str, action: str, rest: list[str]) -> int:
-    from kept.assistants import mcp
+    from kept.cli import archive_view
     from kept.store import archive, tags
     spec = commands()[(group, action)]
     if any(w in ("help", "--help", "-h") for w in rest[:1]):
@@ -243,7 +234,7 @@ def run(group: str, action: str, rest: list[str]) -> int:
         answer = spec.fn(_reader(db), values)
         if spec.writes:
             db.commit()
-    except (mcp.ToolError, Refused) as e:
+    except (archive_view.ReadError, Refused) as e:
         print(str(e), file=sys.stderr)
         return 1
     except Usage as e:

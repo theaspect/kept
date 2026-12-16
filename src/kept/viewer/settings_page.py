@@ -29,9 +29,6 @@ SECTIONS = {  # key: (icon, title, what it is about, advanced: folded by default
     "sync": ("🔄", "Sync", "How much of each chat a sync reads: only what is new (incremental), or the whole history "
              "(full: the Sync job's Full, sync --full, or a chat set to full in its own settings).", False),
     "media": ("🗄", "Media storage", "Where downloaded files are kept: inside the archive or as files beside it.", False),
-    "mcp": ("🤖", "AI assistants (MCP)", "Lets an AI assistant (Claude Code, Claude Desktop) search and read the archive "
-            "through Kept's MCP server. What it reads goes to the assistant's provider: only the chats you share "
-            "(each chat's own switch, in its header) are visible.", False),
     "proxy": ("🛡", "Proxy", "How the sync reaches Telegram and other sites: directly, or through a proxy. A password "
               "or an MTProto secret is kept in the vault: kept telegram proxy-secret.", False),
     "throttle": ("🐢", "Pace and limits", "How fast the sync talks to Telegram and other sites. Telegram limits, and "
@@ -68,19 +65,6 @@ SETTINGS: dict[str, dict[str, Any]] = {
     "viewer.name": dict(label="Opened as", kind="text", placeholder="localhost", applies="restart",
                         help="The address the browser opens. A name, not a number: passkeys need one. Any name that "
                              "points at this PC (e.g. kept.localhost) works."),
-    # mcp
-    "mcp.enabled": dict(label="Share with AI assistants", kind="bool",
-                        help="Off: the server answers every request with a refusal. On: the chats you share are "
-                             "searchable and readable by the assistant, and leave this PC for its provider.",
-                        applies="now"),
-    "mcp.pictures": dict(label="Pictures too", kind="bool",
-                         help="Let the assistant ask for a stored picture of a shared chat; otherwise text only "
-                              "(text read in pictures included).", applies="now"),
-    "mcp.changes": dict(label="Allow changes", kind="bool",
-                        help="Let the assistant add or remove your own tags and join or split blocks (kept apart from "
-                             "what Telegram sent, undoable).", applies="now"),
-    "mcp.max_results": dict(label="Messages per answer", kind="int", min=1, max=200, unit="messages", advanced=True,
-                            help="The most messages one search or page hands out.", applies="now"),
     # proxy
     "proxy.telegram": dict(
         label="Telegram through", kind="choice",
@@ -370,33 +354,11 @@ def health() -> list[dict[str, Any]]:
         if module.health is not None:
             found += module.health(current)
     found.append(_proxy_health(current.proxy))
-    found.append(_mcp_health(current.mcp))
     for label, file in (("program", settings_file.PROGRAM_FILE), ("data", settings_file.SETTINGS_FILE)):
         found.append({"what": FILE_NAMES[label], "state": "ok" if file.exists() else "off",
                       "detail": f"{file}: read under the page's changes" if file.exists() else
                       f"{file}: not present (optional)"})
     return found
-
-
-def _mcp_health(rules) -> dict[str, Any]:
-    """The MCP server: on or off, how many chats are shared, and how to add it to Claude Code and Claude Desktop."""
-    from kept.assistants import mcp
-    try:
-        from kept.store import archive
-        db = archive.connect_readonly()
-        try:
-            shared = len(mcp.shared_chats(db))
-        finally:
-            db.close()
-    except sqlite3.Error:
-        shared = 0
-    lines = mcp.setup_lines()
-    state = "ok" if rules.enabled and shared else ("warn" if rules.enabled else "off")
-    detail = (f"on, {shared} chat(s) shared" if rules.enabled else "off") + (
-        "; share a chat with the switch in its header" if not shared else "")
-    return {"what": "AI assistants (MCP)", "state": state, "detail": detail,
-            "where": f"a terminal, for Claude Code; for Claude Desktop, add the JSON below to {lines['desktop_file']}",
-            "commands": [lines["claude_code"], lines["claude_desktop"]]}
 
 
 def _proxy_health(rules) -> dict[str, Any]:

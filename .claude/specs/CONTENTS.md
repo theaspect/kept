@@ -17,5 +17,6 @@
 | [20-technical/20-KEY-STORAGE](20-technical/20-KEY-STORAGE.md) | Protecting the auth key and the archive: Windows Hello, recovery, encryption |
 | [50-decisions/10-DECISIONS](50-decisions/10-DECISIONS.md) | Decisions, newest on top, each with its *Why* |
 | [50-decisions/20-QUESTIONS](50-decisions/20-QUESTIONS.md) | Questions to the user and their answers, newest on top |
+| [50-decisions/30-REMOVED](50-decisions/30-REMOVED.md) | Features removed: what they did, how they were built, where the code is |
 | [60-research/10-TELEGRAM-API](60-research/10-TELEGRAM-API.md) | Facts about Telegram's APIs: previews, edits, export routes |
 | [60-research/20-INSPIRATION](60-research/20-INSPIRATION.md) | Projects to learn from (Karakeep, the AWS CLI): what was taken, what is worth a look |

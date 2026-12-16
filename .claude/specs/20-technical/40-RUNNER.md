@@ -60,7 +60,7 @@ different modules, test them and, if available, reorder their priority".
 ## Running
 
 - One thread per step, in one process: DLL calls through ctypes and subprocesses release Python's lock. Only the
-  process running Telegram steps opens TDLib; the viewer and MCP never do.
+  process running Telegram steps opens TDLib; the viewer and the command line's reading never do.
 - A step loops: take a page of `pending` (minus what failed in this run), process it in batches holding its
   resources, `keep` the results under `db.write`, and look again. With nothing left it waits while a step it comes
   `after` is still running (woken when that step keeps a batch), and ends when they have all ended.

@@ -225,7 +225,7 @@ def find(db, q: Query, where_sql: str = "", args: list[Any] | tuple = (), limit:
          meaning_limit: int | None = None) -> Found:
     """Messages matching the query within `where_sql` (more conditions on `m`, with `args`): by words ranked, merged
     with matches by meaning (D053) and each labelled words, meaning or both; newest first without words. One search
-    for the viewer, the assistants and the command line (D095). Raises sqlite3.OperationalError on a query FTS cannot
+    for the viewer and the command line (D095). Raises sqlite3.OperationalError on a query FTS cannot
     read."""
     cond, cond_args = conditions(q)
     where, every = where_sql + cond, [*args, *cond_args]

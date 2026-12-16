@@ -300,16 +300,6 @@ def chats_set(r, a: dict[str, Any]) -> dict[str, Any]:
     return chats_settings(r, {"chat": chat})
 
 
-def _sharing(shared: bool):
-    def share(r, a: dict[str, Any]) -> dict[str, Any]:
-        """Share a chat with AI assistants (MCP), or stop, as the chat header's switch does (D059)."""
-        from kept.assistants import mcp
-        chat = _archived(r, a["chat"])
-        mcp.set_shared(r.db, chat, shared, how="command line")
-        return {"chat_id": chat, "shared_with_ai": shared}
-    return share
-
-
 def _chat_settings_text(answer: dict[str, Any]) -> str:
     labels = {d["name"]: d for d in answer["declared"]}
     lines = []
@@ -321,10 +311,6 @@ def _chat_settings_text(answer: dict[str, Any]) -> str:
             mark = "" if value == labels[name]["default"] else "  (changed)"
             lines.append(f"    {name:<14} {shown}{unit}{mark}   {labels[name]['label']}")
     return "\n".join(lines) or "no archived chats"
-
-
-def _share_text(answer: dict[str, Any]) -> str:
-    return f"chat {answer['chat_id']}: {'shared with' if answer['shared_with_ai'] else 'not shared with'} AI assistants"
 
 
 # ---------------------------------------------------------------- blocks: messages kept together on the page
@@ -341,7 +327,7 @@ def _block_change(action: str, **extra: Any):
         """Join messages into a block, take them out, break a group or a set of copies apart, put it back, fold or
         hide a message, or undo the last change: what the chat page's drag, scissors and buttons do (D009); recorded
         as made from the command line."""
-        from kept.assistants import mcp
+        from kept.cli import archive_view
         from kept.store import blocks
         chat = _archived(r, a["chat"])
         wanted = "rejoin-group" if action == "rejoin" and a.get("group") else action
@@ -350,7 +336,7 @@ def _block_change(action: str, **extra: Any):
         if action == "join":
             request.update(target=a["to"], place=a.get("place") or "after")
         try:
-            done = mcp._change(lambda db: blocks.apply(db, request, how="command line"))
+            done = archive_view.change(lambda db: blocks.apply(db, request, how="command line"))
         except ValueError as e:
             raise Refused(str(e)) from None
         return {"chat_id": chat, **done}
@@ -453,20 +439,14 @@ COMMANDS.update({
     ("settings", "reset"): Command("put a setting back to the files' value or the default", (NAME,),
                                    _change(True), _settings_text, writes=True),
     ("chats", "settings"): Command(
-        "each archived chat's own settings (in all chats, sync mode, files, text in pictures, transcripts, shared with "
-        "AI), or one chat's (Settings → Chats, the ⚙ in a chat's header)",
+        "each archived chat's own settings (in all chats, sync mode, files, text in pictures, transcripts), or one "
+        "chat's (Settings → Chats, the ⚙ in a chat's header)",
         (Opt("chat", "int", "only this chat"),), chats_settings, _chat_settings_text, rows="chats"),
     ("chats", "set"): Command(
         "change one of a chat's own settings: in_all on|off, sync_mode incremental|full, files all|small|none, "
-        "files_max_mb N, ocr on|off, transcripts on|off, mcp on|off",
+        "files_max_mb N, ocr on|off, transcripts on|off",
         (Opt("chat", "int", "the chat's id", required=True), Opt("name", "text", "the setting", required=True),
          Opt("value", "text", "its new value", required=True)), chats_set, _chat_settings_text, writes=True),
-    ("chats", "share"): Command("share a chat with AI assistants (MCP): an assistant can then search and read it",
-                                (Opt("chat", "int", "the chat's id", required=True),), _sharing(True), _share_text,
-                                writes=True),
-    ("chats", "unshare"): Command("stop sharing a chat with AI assistants",
-                                  (Opt("chat", "int", "the chat's id", required=True),), _sharing(False), _share_text,
-                                  writes=True),
     ("messages", "join"): Command(
         "join messages into the block of another (they then show as one card), before or after it",
         (Opt("chat", "int", "the chat's id", required=True),

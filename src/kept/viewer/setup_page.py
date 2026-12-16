@@ -34,7 +34,7 @@ LEVELS: dict[str, dict[str, Any]] = {
         "models": ["whisper", "embedding-4b", "vision-4b"],
     },
 }
-CHECKS_LEFT_OUT = ("AI assistants (MCP)",)  # optional extras: not part of getting started
+CHECKS_LEFT_OUT: tuple[str, ...] = ()  # optional extras: not part of getting started
 
 
 def _meta(db: sqlite3.Connection, key: str) -> str | None:

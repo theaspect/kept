@@ -16,11 +16,11 @@ maps them).
    - **Overlay:** the user's own decisions (blocks, tags, view choices, shares, identity merges, settings),
      append-only and undoable; it refers to neutral ids, which never change (below).
 2. **Everything downstream reads only the neutral layer:** search, tags and filters, the timeline, enrichers (OCR,
-   speech, embeddings, captions), MCP, and the common parts of the viewer's cards. Only the adapter, and its card
+   speech, embeddings, captions), the command line, and the common parts of the viewer's cards. Only the adapter, and its card
    renderer for what is unique to the source, knows its raw format.
 3. **Stable ids.** Each container and item gets an integer id once, recorded in a registry that rebuilds never touch:
    `(source, container external id)` and `(container, item external id)` map to the same ids forever. The overlay,
-   viewer links and MCP answers use these ids.
+   viewer links and the command line's answers use these ids.
 4. **Text is extracted into documents, and documents are what gets indexed** (full text, vectors) and annotated.
 
 **Where each layer lives (D066):** raw and overlay in `archive.sqlite` (backed up), static media in `media.sqlite`
@@ -134,7 +134,7 @@ each a step of the runner with its settings, health check and progress.
 
 **Order, without a big bang:** (1) the id registry and the neutral tables, filled from Telegram's raw by its
 normalizer, rebuildable; (2) consumers moved one at a time: search and documents first, then tags and filters,
-enrichers, MCP, the viewer; (3) the overlay re-keyed to neutral ids (one migration, the old keys kept as a mapping);
+enrichers, the assistants (removed since, D114), the viewer; (3) the overlay re-keyed to neutral ids (one migration, the old keys kept as a mapping);
 (4) viewer links by container id, old `/chat/<telegram id>` links redirected; (5) the second source. Each step keeps
 the tests green and the archive working. *Changed (D108):* the consumers move first, onto `store/items.Item` read
 from the raw JSON by the source's normalizer; the tables come after, behind the same `items.item`. Moved so far: the

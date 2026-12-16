@@ -127,9 +127,10 @@ class ManageTest(unittest.TestCase):
         self.assertTrue(json.loads(self.kept("errors", "list", "--all", "--output", "json")[1])["all"])
         self.assertIn("Failed downloads (1)", self.kept("errors", "list")[1])
 
-    def test_a_chats_own_settings_and_sharing(self):
+    def test_a_chats_own_settings(self):
         found = json.loads(self.kept("chats", "settings", "--chat", "7", "--output", "json")[1])["chats"][0]
-        self.assertEqual((found["chat_id"], found["values"]["sync_mode"], found["values"]["mcp"]), (7, "incremental", False))
+        self.assertEqual((found["chat_id"], found["values"]["sync_mode"]), (7, "incremental"))
+        self.assertNotIn("mcp", found["values"])                                  # sharing with AI is gone (D114)
         self.assertEqual(self.kept("chats", "set", "7", "sync_mode", "full")[0], 0)
         self.assertEqual(self.kept("chats", "set", "7", "ocr", "off")[0], 0)
         found = json.loads(self.kept("chats", "settings", "--chat", "7", "--output", "json")[1])["chats"][0]
@@ -140,12 +141,6 @@ class ManageTest(unittest.TestCase):
         self.assertIn("one of incremental, full", err)
         self.assertEqual(self.kept("chats", "set", "7", "colour", "red")[0], 1)
         self.assertEqual(self.kept("chats", "set", "9", "ocr", "on")[0], 1)       # not in the archive
-        self.assertIn("shared with AI", self.kept("chats", "share", "7")[1])
-        found = json.loads(self.kept("chats", "list", "--output", "json")[1])["chats"]
-        self.assertTrue(next(c for c in found if c["chat_id"] == 7)["shared_with_ai"])
-        self.kept("chats", "unshare", "7")
-        found = json.loads(self.kept("chats", "list", "--output", "json")[1])["chats"]
-        self.assertFalse(next(c for c in found if c["chat_id"] == 7)["shared_with_ai"])
         db = archive.connect()
         try:
             self.assertEqual({r[0] for r in db.execute("SELECT how FROM overlay_chat_settings")}, {"command line"})

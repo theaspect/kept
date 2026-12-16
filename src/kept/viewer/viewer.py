@@ -628,21 +628,6 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     return {"t": "message", "attrs": attrs, "card": card}
 
 
-def share_switch(a: Archive, chat_id: int) -> str:
-    """The chat's switch for AI assistants (D059): shared or not with the MCP server."""
-    try:
-        row = a.db.execute("SELECT value FROM chat_settings WHERE chat_id = ? AND name = 'mcp'", (chat_id,)).fetchone()
-    except sqlite3.Error:  # an archive from before migration 28
-        return ""
-    on = bool(row and row[0] == "1")
-    tip = ("shared with AI assistants (MCP): an assistant can search and read this chat, and what it reads goes to "
-           "its provider; click to stop sharing" if on else
-           "not shared with AI assistants (MCP); click to let an assistant search and read this chat (the server "
-           "itself is turned on in Settings)")
-    return (f'<button type="button" class="share-switch{" on" if on else ""}" data-chat="{chat_id}" '
-            f'data-on="{int(on)}" title="{esc(tip)}">🤖 {"shared with AI" if on else "not shared with AI"}</button>')
-
-
 def tag_chips(chat_id: int, keys: list[str]) -> list[dict[str, str]]:
     """A card's tags (D056): each filters the chat by itself; the user's own (kind "custom") can be removed."""
     return [{"key": key, "label": tags.label_of(key), "href": _link(chat_path(chat_id), {"tags": key}),
@@ -1917,7 +1902,7 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     # No filter form: the date rail navigates; ?from=, ?to= and ?limit= still work in the URL.
     body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a><h1 class="chat-title">{a.avatar(chat_id, 36)}<span class="title-text" title="{esc(title)}">'
             f'{a.kind_icon(chat_id)}{esc(title)}</span><span class="head-actions">'
-            f'{share_switch(a, chat_id)}<kept-sync-button chat="{chat_id}" label="⟳ Sync" full></kept-sync-button>'
+            f'<kept-sync-button chat="{chat_id}" label="⟳ Sync" full></kept-sync-button>'
             f'<kept-chat-settings chat="{chat_id}"></kept-chat-settings>'
             f'<script type="module" src="/static/components/sync-button.js"></script>'
             f'<script type="module" src="/static/components/chat-settings.js"></script>'
@@ -1939,7 +1924,7 @@ def search_data(a: Archive, params: dict[str, str]) -> dict[str, Any]:
     """One page of search results, as the message list loads them (D099): the query's problems, how many matched,
     and the results in rank order, each its message's card (as in the chat) with how it matched and the snippet
     around the matched words; `newer` is the next page's address, `highlight` the words to mark in the cards. The same
-    search as the assistants' and `kept messages search` (smart.find)."""
+    search as `kept messages search` (smart.find)."""
     text = params.get("q", "")
     q = smart.parse(text)
     page_no = int(params["page"]) if params.get("page", "").isdigit() else 0
@@ -2152,8 +2137,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_setting()
         if urlsplit(self.path).path == "/api/tags":
             return self._post_tag()
-        if urlsplit(self.path).path == "/api/chat-share":
-            return self._post_share()
         if urlsplit(self.path).path == "/api/chat-settings":
             return self._post_chat_setting()
         if urlsplit(self.path).path in ("/api/setup/level", "/api/setup/done"):
@@ -2333,34 +2316,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
         finally:
             db.close()
-
-    def _post_share(self) -> None:
-        """Share a chat with AI assistants, or stop (D059)."""
-        from kept.assistants import mcp
-        length = int(self.headers.get("Content-Length") or 0)
-        if not 0 < length <= 1 << 12:
-            return self.send_json(b'{"error": "bad request"}', 400)
-        try:
-            request = json.loads(self.rfile.read(length))
-            chat_id, shared = int(request["chat_id"]), bool(request["shared"])
-        except (ValueError, KeyError, TypeError):
-            return self.send_json(b'{"error": "not a share change"}', 400)
-        db = archive.connect()
-        db.execute(f"PRAGMA busy_timeout = {self.write_wait_ms}")
-        try:
-            if db.execute("SELECT 1 FROM chats WHERE chat_id = ?", (chat_id,)).fetchone() is None:
-                return self.send_json(b'{"error": "no such chat in the archive"}', 400)
-            mcp.set_shared(db, chat_id, shared)
-            db.commit()
-        except sqlite3.OperationalError as e:
-            db.rollback()
-            if "locked" not in str(e) and "busy" not in str(e):
-                raise
-            return self.send_json(b'{"error": "the archive is busy (a sync is writing): try again in a moment"}', 503)
-        finally:
-            db.close()
-        log.info("viewer: chat %s %s AI assistants", chat_id, "shared with" if shared else "no longer shared with")
-        self.send_json(json.dumps({"chat_id": chat_id, "shared": shared}).encode("utf-8"))
 
     def _post_chat_setting(self) -> None:
         """One of a chat's own settings (D080): {chat_id, name, value}; answers with the chat's settings."""

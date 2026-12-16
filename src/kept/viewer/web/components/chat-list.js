@@ -6,8 +6,8 @@ import { chatControl, saveChatSetting, controlStyles } from '@kept/chat-settings
 import 'webawesome/components/input/input.js';
 
 // the table's columns, with short headers (each header's tip has the full label and its help)
-const COLUMNS = { in_all: 'In all', sync_mode: 'Sync', files: 'Files', ocr: 'Text in pictures', transcripts: 'Transcripts',
-                  mcp: 'AI' };
+const COLUMNS = { in_all: 'In all', sync_mode: 'Sync', files: 'Files', ocr: 'Text in pictures',
+                  transcripts: 'Transcripts' };
 
 class KeptChatList extends LitElement {
   static properties = { data: { state: true }, filter: { state: true }, errors: { state: true } };
@@ -61,7 +61,7 @@ class KeptChatList extends LitElement {
   render() {
     const head = html`<div class="head"><span class="icon">💬</span><div><h2>Chats</h2>
       <p>Each archived chat's own settings: in "all chats", incremental or full sync, which files, text in pictures,
-        transcripts, shared with AI assistants. The same as ⚙ in the chat's header.</p></div></div>`;
+        transcripts. The same as ⚙ in the chat's header.</p></div></div>`;
     if (!this.data) {
       return html`<div class="card">${head}<p>${this.errors[''] || 'Loading the chats…'}</p></div>`;
     }
@@ -83,7 +83,6 @@ class KeptChatList extends LitElement {
           <td class="switch">${cell(chat, 'in_all')}</td><td>${cell(chat, 'sync_mode')}</td>
           <td><div class="files">${cell(chat, 'files')}${cell(chat, 'files_max_mb')}</div></td>
           <td class="switch">${cell(chat, 'ocr')}</td><td class="switch">${cell(chat, 'transcripts')}</td>
-          <td class="switch">${cell(chat, 'mcp')}</td>
         </tr>`)}</tbody></table></div>
       ${chats.length ? nothing : html`<p>No chat ${words ? 'has that in its title' : 'is archived yet'}.</p>`}
     </div>`;

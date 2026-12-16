@@ -500,7 +500,7 @@ def _attach(db: sqlite3.Connection, readonly: bool) -> None:
 
 
 def connect_readonly() -> sqlite3.Connection:
-    """The archive for reading only (the viewer, MCP, the settings page), with its media and derived files."""
+    """The archive for reading only (the viewer, the command line, the settings page), with its media and derived files."""
     db = sqlite3.connect(f"file:{path().as_posix()}?mode=ro", uri=True)
     db.row_factory = sqlite3.Row
     _attach(db, readonly=True)

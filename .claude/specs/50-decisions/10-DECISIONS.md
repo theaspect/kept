@@ -2,6 +2,19 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D114 No MCP server: the command line is the assistants' way in (2026-12-17)
+
+The user: "you can drop MCP for now, CLI should be enough, record that there was MCP and how it was implemented".
+`kept mcp`, `src/kept/assistants/`, its settings (`[mcp]`, the settings page's *AI assistants*), the per-chat
+sharing (the header's 🤖 switch, the chat setting `mcp`, `kept chats share|unshare`, the AI column in Settings →
+Chats) and its tests are gone. Its reading moved to the command line's `cli/archive_view.py`, reading the neutral
+layer (the Item, the messages' sender column) instead of TDLib's JSON, with viewer links by container id (D111).
+How MCP was built, and how to bring it back: [30-REMOVED](30-REMOVED.md). Old settings and rows need no transition:
+an `[mcp]` section and the page's `mcp.*` changes are ignored, the chat setting `mcp` is no longer read.
+*Why:* the command line answers the same questions (Q102-Q105) to any assistant that runs commands; one surface to
+keep in step, not two. Rejected: keeping MCP on top of the command line's reader (a second surface nobody asked to
+keep).
+
 ## D113 What the viewer computes again only when its data changed (2026-12-17)
 
 The user: "the lists blazingly fast". Measured first on the real archive (Saved Messages: 28,600 messages, 12,303
@@ -797,6 +810,8 @@ normalizer could not redo old imports); per-message link captures (the same link
 captured three times).
 
 ## D059 An MCP server for AI assistants: off until wanted, shared chat by chat (2026-12-15)
+
+*Removed by D114 (2026-12-17); how it was built: [30-REMOVED](30-REMOVED.md).*
 
 `python -m tg_sync mcp` (mcp.py) speaks MCP over stdio (newline-delimited JSON-RPC 2.0; protocol versions
 2025-06-18, 2025-03-26, 2024-11-05), standard library only; started by the assistant (Claude Code: `claude mcp

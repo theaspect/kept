@@ -4,7 +4,7 @@ level (`kept help`, `kept telegram help`, `kept telegram sync help`), exit 0 don
 The groups: those modules publish first (`telegram`: what talks to Telegram, its manifest's `commands`, D101
 step 5), then the core's: the archive's reading commands (`chats`, `messages`, `files`, `tags`: reading.py, with
 --output, paging and JSON input), `steps` (the offline steps), `jobs`, `doctor`, `models`, `media`; and on their own
-`serve`, `view`, `mcp`, `version`, `upgrade`. The actions keep their code (steps.py, data.py, runs.py, a module's
+`serve`, `view`, `version`, `upgrade`. The actions keep their code (steps.py, data.py, runs.py, a module's
 own): the tree hands them the rest of the command line."""
 
 import sys
@@ -62,11 +62,6 @@ def _serve(viewer_only: bool) -> Callable[[list[str]], int]:
                      with_scheduler=not viewer_only, with_tray=not viewer_only and "--no-tray" not in rest)
         return 0
     return run
-
-
-def _mcp(rest: list[str]) -> int:
-    from kept.assistants import mcp
-    return mcp.serve()
 
 
 def _agent(rest: list[str]) -> int:
@@ -159,8 +154,6 @@ TOP: dict[str, Action] = {
                     "scheduled and queued jobs run while it runs", _serve(False)),
     "view": Action("[--port N] [--no-browser]", "only the viewer: the archive in your browser, nothing runs",
                    _serve(True)),
-    "mcp": Action("", "the MCP server for AI assistants on stdin/stdout (started by the assistant; only the chats "
-                  "shared with AI)", _mcp),
     "version": Action("", "this build and the data formats it writes", _version),
     "upgrade": Action("[--check]", "bring the data to this build's formats (every command does it first, after a "
                       "backup); --check says what would be done", _upgrade),
@@ -266,4 +259,4 @@ def quiet(words: list[str]) -> bool:
     """Commands whose stdout is an answer for a program (an assistant, a script): the log stays off the console."""
     if not words or any(w in ("help", "--help", "-h") for w in words) or (len(words) == 1 and words[0] in groups()):
         return True  # help (a group alone shows its help): only the help
-    return words[0] == "mcp" or answer_only(words[0])
+    return answer_only(words[0])

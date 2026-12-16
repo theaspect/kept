@@ -134,8 +134,8 @@ use Telegram's test servers instead of your account.
 | `telegram sync --chat <chat> [--chat ...]` / `--loaded` | Archive chats, one after another. `<chat>` is `saved`, an id, `@username` or part of a title; `--loaded`: every chat already in the archive |
 | `telegram capture-links --chat <chat> [...]` / `--loaded` | Capture the links of messages already archived (previews, Instant View, mirrors, linked posts) without reading the history again; `--no-media` skips the downloads |
 | `telegram verify-files [--deep] [--repair]` | Check stored files against the sizes Telegram declared and their roles (`--deep` re-hashes every file); `--repair` queues the suspicious ones for a fresh, checked download |
-| `chats list` | The archived chats: messages, dates, size, whether shared with AI |
-| `chats settings [--chat ID]` / `set CHAT NAME VALUE` / `share CHAT` / `unshare CHAT` | A chat's own settings (in all chats, sync mode, files, text in pictures, transcripts); sharing it with AI assistants |
+| `chats list` | The archived chats: messages, dates, size |
+| `chats settings [--chat ID]` / `set CHAT NAME VALUE` | A chat's own settings (in all chats, sync mode, files, text in pictures, transcripts) |
 | `messages search TEXT [--chat ID]` | Search every archived chat by words and by meaning, with the viewer's filters (`#tag`, `has:video`, `after:2026-01-01`...) |
 | `messages get CHAT ID [--around N]` | One message in full: text, link preview, text in its pictures, transcripts, tags, versions, files; `--around` adds the messages near it |
 | `messages list CHAT [--from DATE] [--to DATE]` | A chat's messages, newest first |
@@ -157,7 +157,6 @@ use Telegram's test servers instead of your account.
 | `links list CHAT ID` / `expand URL` / `mirrors` / `test MIRROR [--url URL]` | A message's links (clean, their mirrors, what was captured), what a link becomes, the known mirrors, a mirror's Test through Telegram |
 | `media stats` / `rebalance` / `move-out` / `move-in` | Where media is kept: inside SQLite or as files |
 | `serve` / `view` | The viewer with the scheduler and tray icon / the viewer alone, at http://127.0.0.1:8765/ |
-| `mcp` | The MCP server for AI assistants (only the chats shared with AI) |
 | `version` / `upgrade [--check]` | This build / bring the data to its formats |
 
 Everything the pages do has a command (`.claude/specs/20-technical/80-COMMAND-LINE.md`). The commands that answer
@@ -174,7 +173,7 @@ on stdout, refusals on stderr; `--output text|json|table|off` (or `KEPT_OUTPUT=j
   edits and deletions; `[sync] reread_days`), and any part of the history an earlier run did not reach.
 
 Each chat also has its own settings (⚙ in its header, or Settings, Chats): in "all chats" (`--loaded`) or not,
-incremental or full, which files (all, up to a size, none), text in pictures, transcripts, shared with AI assistants.
+incremental or full, which files (all, up to a size, none), text in pictures, transcripts.
 
 A sync is safe to interrupt (Ctrl+C) and re-run: it continues where it stopped and saves nothing twice.
 
@@ -240,17 +239,16 @@ stopped is ignored.
 - **Search by meaning:** a search with words also asks the search index for matches by meaning (made after each sync,
   with or without downloads, and by `kept steps run`: messages, text in pictures and videos, transcripts), and merges the two lists; each hit says whether
   it matched by its words, by meaning, or both. Filters (`in:`, `after:`, `#tag`...) apply to both. Without the index
-  or the model, the search says so and uses words alone. MCP's search merges the same way.
+  or the model, the search says so and uses words alone. `kept messages search` merges the same way.
 - **Upgrades:** a new version backs up the archive to `output/backups/` (the last three copies) before changing its
   schema, and an older version refuses an archive a newer one upgraded, without touching it.
 - **Files:** `output/archive.sqlite` holds what cannot be made again (messages as sent, your changes, settings) and is
   the one to back up; `output/media.sqlite` and `output/media/` hold the downloaded files; `output/derived.sqlite`
   holds what is computed (search indexes, text read in pictures, transcripts, vectors) and can be made again.
-- **AI assistants (MCP):** `kept mcp` is an MCP server for Claude Code and Claude Desktop (the settings
-  page, "This PC", shows the line to add it to each). It is **off until you turn it on** (settings page, *AI
-  assistants*), and sees only the chats you share with the 🤖 switch in a chat's header: what the assistant reads
-  goes to its provider. It searches and reads (text in pictures and transcripts included), and, if allowed, adds your
-  own tags and joins or splits blocks; pictures only with their own switch. Every call is logged.
+- **For scripts and assistants:** the reading commands (`kept chats list`, `kept messages search|get|list`, `kept files`,
+  `kept tags`) answer in text, JSON or a table (`--output`), page with tokens, and change only your own tags and
+  blocks. An assistant that runs commands (Claude Code) reads the archive through them. (An MCP server, `kept mcp`,
+  did this until 2026-12-17; it was removed for the command line alone.)
 - **Proxy:** the settings page's *Proxy* section sends Telegram through a SOCKS5, HTTP or MTProto proxy (set
   before login), and other sites through Windows' proxy setting (default), none, or a given HTTP proxy. A proxy
   password or MTProto secret goes to the secret store: `kept telegram proxy-secret`. "This PC" checks that Telegram

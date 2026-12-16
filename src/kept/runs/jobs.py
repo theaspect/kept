@@ -141,7 +141,7 @@ def describe(resource: str) -> str:
 
 
 def job_of(argv: list[str]) -> Job | None:
-    """The registered job a command line runs, or None (login, view, mcp... are not jobs)."""
+    """The registered job a command line runs, or None (login, view... are not jobs)."""
     words = [a for a in argv[1:] if not a.startswith("--")]
     for job in JOBS.values():
         if words[:len(job.command)] == list(job.command):

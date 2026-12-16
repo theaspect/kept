@@ -34,7 +34,6 @@ kept/sources/        one subpackage per source: telegram/ (tdjson, session, sync
 kept/steps/          the offline steps' runner and steps: OCR, vision, speech, the search index; models, modules
 kept/runs/           jobs, their queue, the scheduler, the doctor (what is missing, D083)
 kept/viewer/         the web server and its pages, render, smart search, the tray icon; web/ (the frontend)
-kept/assistants/     the MCP server
 kept/upgrade.py      the upgrade plan; kept/transitional/: the code that upgrades older data (70-RELEASES)
 ```
 

@@ -1,5 +1,5 @@
 """Each chat's own settings (D080): in "all chats" or not, incremental or full sync, which files, text in pictures,
-transcripts, shared with AI assistants (D059).
+transcripts.
 
 Kept in the overlay (`overlay_chat_settings`, read through the `chat_settings` view: the latest row per chat and name)
 as words: "1"/"0" for a switch, the choice's key, digits for a number. A chat without a row has the default.
@@ -30,8 +30,6 @@ DECLARED: dict[str, dict[str, Any]] = {
                 help="Read the text in this chat's pictures and video frames."),
     "transcripts": dict(label="Transcripts", kind="bool", default=True,
                         help="Transcribe this chat's videos and voice messages (Telegram, X captions, Whisper)."),
-    "mcp": dict(label="Shared with AI assistants", kind="bool", default=False,
-                help="An assistant can search and read this chat; what it reads goes to its provider."),
 }
 
 

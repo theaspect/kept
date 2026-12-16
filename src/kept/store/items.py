@@ -1,5 +1,5 @@
 """A message as the core reads it (D101 step 4): what only its source knows how to find in it, asked of the source
-module's services. The core (the viewer, duplicates, the assistants) calls these, never the source's code: Telegram
+module's services. The core (the viewer, duplicates, the command line) calls these, never the source's code: Telegram
 publishes them today (sources/telegram/module.py); a second source (D060) publishes its own."""
 
 from dataclasses import dataclass

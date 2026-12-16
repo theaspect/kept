@@ -853,21 +853,3 @@ document.addEventListener('kept-list-ready', e => {
     });
   }, true);
 })();
-
-// The chat's switch for AI assistants (D059): one click shares the chat with the MCP server, or stops.
-document.addEventListener('click', async e => {
-  const button = e.target.closest && e.target.closest('.share-switch');
-  if (!button) return;
-  const token = (document.querySelector('meta[name="kept-token"]') || {}).content || '';
-  const shared = button.dataset.on !== '1';
-  try {
-    const response = await fetch('/api/chat-share', {method: 'POST',
-      headers: {'Content-Type': 'application/json', 'X-Token': token},
-      body: JSON.stringify({chat_id: +button.dataset.chat, shared})});
-    const data = await response.json();
-    if (!response.ok) { button.title = '⚠ ' + (data.error || response.status); return; }
-  } catch (err) { button.title = '⚠ the viewer did not answer'; return; }
-  button.dataset.on = shared ? '1' : '0';
-  button.classList.toggle('on', shared);
-  button.textContent = '🤖 ' + (shared ? 'shared with AI' : 'not shared with AI');
-});

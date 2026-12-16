@@ -1,5 +1,5 @@
 """A message as data (D100): the conventions of the body its card draws in the browser (<kept-message>) and `kept
-messages get` prints, one format for the page, the command line and the assistants. A file is its address in the
+messages get` prints, one format for the page and the command line. A file is its address in the
 viewer (/media/<sha256>), or why it is not there (`where`). The body itself is the source's to read from its own
 messages (Telegram's: sources/telegram/card.py, asked through store/items.py): text as {text, entities} (offsets and
 lengths in UTF-16 code units, as JavaScript counts), its file, a link preview."""

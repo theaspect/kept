@@ -21,7 +21,7 @@ The commands that answer (answers.py) take `--output text|json|table|off` (or KE
 | A message's links | each link, its mirrors, what was captured | `kept links list CHAT ID` | done |
 | Search | words and meaning, with filters | `kept messages search TEXT` | done |
 | Tags | the user's own tags | `kept tags list|add|remove` | done |
-| Chat header: shared with AI | share a chat with assistants (MCP) | `kept chats share|unshare CHAT` | done |
+| Chat header: shared with AI | removed with MCP (D114) | - | removed |
 | Chat header: ⚙ Chat settings, Settings → Chats | a chat's own settings (in all chats, sync mode, files, OCR, transcripts) | `kept chats settings [--chat ID]`, `kept chats set CHAT NAME VALUE` | done |
 | Chat header: Sync, Full sync | a chat's sync | `kept telegram sync --chat ID [--full]` | done |
 | Blocks: join, detach, undo; the scissors on a group or a set of copies, the way back; fold, hide in a group | how messages group on the page | `kept messages join|detach|undo|break|rejoin [--group]|collapse|expand|hide|unhide` | done |
@@ -38,4 +38,4 @@ The commands that answer (answers.py) take `--output text|json|table|off` (or KE
 | Secrets: the secret store | create, unlock, lock, recovery key, passphrase, Windows Hello | `kept secrets status|unlock|lock|create [--hello]|add-unlock --passphrase|--hello|remove-unlock ID` | done (passphrases and the recovery key typed hidden, twice, never shown; passkeys only on the page: they live in the browser) |
 | Secrets: Telegram | API keys, log in, the proxy's secret | `kept telegram keys|login|logout|proxy-secret` | done |
 | Setup guide | what to do with photos and videos (Light, Recommended, Best), finish | `kept setup show|level NAME|done` | done |
-| AI assistants | the MCP server | `kept mcp` | done |
+| AI assistants | removed (D114): an assistant runs the reading commands | - | removed |

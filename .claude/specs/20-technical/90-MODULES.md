@@ -17,7 +17,7 @@ The core knows shapes, never implementations:
 - **identity and provenance**: stable ids (D060) and, for every result, what produced it (`module@version`, the
   engine and model), from which input, when; every module's result is kept, the best chosen per kind (D090);
 - **the layering of settings** (defaults < settings file < the page's changes, Q45), whatever the settings are;
-- **the surfaces' frames**: the viewer's pages, the `kept` command tree, the MCP server, each drawing what modules
+- **the surfaces' frames**: the viewer's pages, the `kept` command tree, each drawing what modules
   publish (below).
 
 ## A module's manifest: four parts

@@ -227,12 +227,6 @@ a.tg-link { font-size:12px; color:var(--muted); text-decoration:none; } a.tg-lin
               background:var(--bg); color:var(--text); }
 #messages.readonly .mtag-add, #messages.readonly .mtag-remove { display:none; }
 .match-how { font-size:11px; border:1px solid var(--line); border-radius:8px; padding:0 6px; margin-left:6px; }
-/* the chat's switch for AI assistants (D059): quiet when off, the accent when shared */
-.share-switch { font-size:12px; font-weight:400; border:1px solid var(--line); border-radius:12px;
-                background:var(--card); color:var(--muted); padding:2px 10px; cursor:pointer; white-space:nowrap; }
-.share-switch:hover { border-color:var(--accent); color:var(--text); }
-.share-switch.on { border-color:var(--accent); color:var(--text);
-                   background:color-mix(in srgb, var(--card), var(--accent) 14%); }
 .status-bar { display:block; font-size:13px; color:var(--muted); background:var(--card); border-radius:10px;
               padding:8px 14px; margin-bottom:12px; text-decoration:none; }
 .status-bar .syncing { color:var(--ok); font-weight:600; }

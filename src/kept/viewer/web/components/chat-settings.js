@@ -28,18 +28,9 @@ export function chatControl(spec, values, set) {
     @change=${e => set(Math.round(parseFloat(e.target.value)))}></wa-input><span class="unit">${spec.unit}</span></span>`;
 }
 
-/** Keep one change; the chat's settings after it, or {error}. The header's AI switch follows a change of "mcp". */
+/** Keep one change; the chat's settings after it, or {error}. */
 export async function saveChatSetting(chatId, name, value) {
-  const answer = await post('/api/chat-settings', { chat_id: chatId, name, value });
-  if (!answer.error && name === 'mcp') {
-    const button = document.querySelector(`.share-switch[data-chat="${chatId}"]`);
-    if (button) {
-      button.dataset.on = value ? '1' : '0';
-      button.classList.toggle('on', value);
-      button.textContent = `🤖 ${value ? 'shared with AI' : 'not shared with AI'}`;
-    }
-  }
-  return answer;
+  return post('/api/chat-settings', { chat_id: chatId, name, value });
 }
 
 export const controlStyles = css`

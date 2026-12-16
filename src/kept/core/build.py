@@ -90,7 +90,7 @@ def version() -> str:
 
 
 def label() -> str:
-    """How the program names itself to others (TDLib's application_version, MCP): "Kept 0.1.0"."""
+    """How the program names itself to others (TDLib's application_version): "Kept 0.1.0"."""
     return f"{config.APP_NAME} {version()}"
 
 
