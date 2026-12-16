@@ -121,7 +121,8 @@ class SpeechTest(unittest.TestCase):
             self.assertEqual(speech.discrete_gpu(), -1)
 
     def test_whisper_is_a_source_to_choose(self):
-        from kept.core.settings import Settings, TranscriptSettings
+        from kept.core.settings import Settings
+        from kept.steps.speech import TranscriptSettings
         self.assertIsNone(speech.engine_from(Settings(transcripts=TranscriptSettings(sources=("x",)))))
         missing = Settings(transcripts=TranscriptSettings(whisper_cli="no/such/whisper-cli.exe"))
         self.assertIsNone(speech.engine_from(missing))                    # cannot run: off, with a warning

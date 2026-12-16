@@ -11,7 +11,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from kept.core import registry  # noqa: E402
-from kept.core.settings import OcrSettings, SearchSettings, Settings, TranscriptSettings  # noqa: E402
+from kept.core.settings import Settings  # noqa: E402
+from kept.steps.ocr import OcrSettings  # noqa: E402
+from kept.steps.speech import TranscriptSettings  # noqa: E402
+from kept.steps.vectors import SearchSettings  # noqa: E402
 from kept.steps import pipeline  # noqa: E402
 from test_pipeline import FakeStep, memory  # noqa: E402
 

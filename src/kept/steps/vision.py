@@ -13,13 +13,20 @@ that mark.
 import json
 import re
 
-from kept.core import settings as _settings
+
+# What a vision model is asked by default (the [ocr] settings can change them)
+VISION_TEXT_PROMPT = (
+    "Put every piece of text visible in this image into \"text\", exactly as written, in its own language and script, "
+    "without translating (an empty string if there is no text). Put each paragraph, message or caption on one line: "
+    "join lines that only wrap to fit, and start a new line only where the text itself does.")
+VISION_DESCRIPTION_PROMPT = (
+    "Say in one short sentence in English (at most 25 words) what this image shows. Put it into \"description\".")
 
 # Two questions about each picture, each with its own forced shape and answer limit. The picture comes first in both,
 # so llama-server reuses the first question's work on it for the second.
 # The questions' wording is a setting (ocr.vision_text_prompt, ocr.vision_description_prompt): these are the
 # built-in ones; the answer limits stay here.
-ASKS = {"text": (_settings.VISION_TEXT_PROMPT, 600), "description": (_settings.VISION_DESCRIPTION_PROMPT, 80)}
+ASKS = {"text": (VISION_TEXT_PROMPT, 600), "description": (VISION_DESCRIPTION_PROMPT, 80)}
 SAMPLING = {"temperature": 0, "repeat_penalty": 1.1, "repeat_last_n": 128,
             "dry_multiplier": 0.8, "dry_base": 1.75, "dry_allowed_length": 2}
 PHRASE = (4, 100)     # a phrase this many characters long (from, to) said REPEATS times in a row: a description loop

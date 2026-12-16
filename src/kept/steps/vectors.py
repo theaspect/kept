@@ -333,6 +333,33 @@ def stats(db: sqlite3.Connection) -> dict[str, Any]:
 
 # ---------------------------------------------------------------- the module (D101)
 
+from dataclasses import dataclass  # noqa: E402
+from typing import Any  # noqa: E402
+
+
+@dataclass(frozen=True)
+class SearchSettings:
+    """Search by meaning (vectors.py, D053)."""
+    meaning: bool = True              # make vectors and merge them into searches (needs llama.cpp, a model, vec1)
+    embedding_model: str = "4b"       # "4b" (Qwen3-Embedding-4B Q4_K_M, Q56), "0.6b", or a model file's path
+    embedding_mode: str = "load"      # load (in the viewer), cli, server (Q53); only cli is built so far
+    embedding_device: str = "gpu"     # gpu or cpu, for indexing
+
+
+
+def parse_settings(values: dict[str, Any]) -> SearchSettings:
+    defaults = SearchSettings()
+    found = SearchSettings(**{name: type(getattr(defaults, name))(values.get(name, getattr(defaults, name)))
+                              for name in SearchSettings.__dataclass_fields__})
+    if found.embedding_mode not in ("load", "cli", "server"):
+        raise ValueError(f"unknown embedding mode {found.embedding_mode!r} (load, cli, server)")
+    if found.embedding_device not in ("gpu", "cpu"):
+        raise ValueError(f"unknown embedding device {found.embedding_device!r} (gpu, cpu)")
+    return found
+
+
+
+
 def _steps(settings, chat_id: int | None = None, label: str = "") -> list:  # the search index: every chat at once
     return [EmbeddingStep(engine)] if (engine := engine_from(settings)) else []
 
@@ -361,4 +388,5 @@ DECLARES = {
 
 registry.register(registry.Manifest(
     "embeddings", "The search index by meaning", accepts=EmbeddingStep.accepts, produces=EmbeddingStep.produces,
-    publishes=("search:meaning",), consumes=("gpu",), settings="search", section=SECTION, declares=DECLARES, steps=_steps))
+    publishes=("search:meaning",), consumes=("gpu",), settings="search", section=SECTION, declares=DECLARES, settings_type=SearchSettings,
+    parse=parse_settings, steps=_steps))

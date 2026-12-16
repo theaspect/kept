@@ -11,7 +11,7 @@ import json
 import re
 import sqlite3
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Any
 
 from kept.core import config
@@ -143,15 +143,6 @@ DEFAULT_TRANSLATIONS = (Translation("ru", "🇷🇺 Russian"),)
 
 
 @dataclass(frozen=True)
-class SearchSettings:
-    """Search by meaning (vectors.py, D053)."""
-    meaning: bool = True              # make vectors and merge them into searches (needs llama.cpp, a model, vec1)
-    embedding_model: str = "4b"       # "4b" (Qwen3-Embedding-4B Q4_K_M, Q56), "0.6b", or a model file's path
-    embedding_mode: str = "load"      # load (in the viewer), cli, server (Q53); only cli is built so far
-    embedding_device: str = "gpu"     # gpu or cpu, for indexing
-
-
-@dataclass(frozen=True)
 class McpSettings:
     """The MCP server for AI assistants (mcp.py, D059): what it hands to the assistant's model, so to its provider."""
     enabled: bool = False             # off: every tool call is refused
@@ -185,46 +176,6 @@ class LinkSettings:
 
 
 @dataclass(frozen=True)
-class TranscriptSettings:
-    """Where a video's transcript comes from, tried in order: "fxembed" (X's captions as FxEmbed lists them,
-    FxEmbed#2858: two fewer requests to X per video), "x" (X's own captions, from X's video server), "whisper"
-    (local)."""
-    sources: tuple[str, ...] = ("fxembed", "x", "whisper")
-    # Voice messages: Telegram's own transcript (Premium), then Whisper when Telegram refused (no Premium)
-    voice_sources: tuple[str, ...] = ("telegram", "whisper")
-    whisper_backend: str = "vulkan"  # "vulkan" (the GPU) or "cpu"; a missing Vulkan build falls back to the CPU one
-    whisper_cli: str = ""            # an explicit whisper-cli path (from the project folder); "" picks by backend
-    whisper_gpu_device: int = -1     # Vulkan device index (vulkaninfo's order); -1: the first discrete GPU
-    whisper_batch: int = 16          # files per whisper-cli run: the model loads once per run
-    whisper_model: str = "ggml-large-v3-turbo-q5_0.bin"  # in the models folder (config.model_path)
-    whisper_threads: int = 0      # 0: the CPU's cores minus two; split between the workers
-    whisper_workers: int = 1      # videos heard at once (helps with many short clips: the model loads per video)
-    whisper_priority: str = "below_normal"  # "normal", "below_normal" or "idle": Whisper yields to other work
-    max_minutes: int = 30         # longer videos are not heard (they would take long on the CPU)
-
-
-VISION_TEXT_PROMPT = (
-    "Put every piece of text visible in this image into \"text\", exactly as written, in its own language and script, "
-    "without translating (an empty string if there is no text). Put each paragraph, message or caption on one line: "
-    "join lines that only wrap to fit, and start a new line only where the text itself does.")
-VISION_DESCRIPTION_PROMPT = (
-    "Say in one short sentence in English (at most 25 words) what this image shows. Put it into \"description\".")
-
-
-@dataclass(frozen=True)
-class OcrSettings:
-    """Text in pictures (ocr.py)."""
-    # in order, the first that can run reads: windows, vision-4b, vision-0.8b. The 4B model by default (D087): it reads
-    # the text and describes the picture; Windows OCR reads while the model is not downloaded
-    engines: tuple[str, ...] = ("vision-4b", "windows")
-    languages: tuple[str, ...] = ("ru", "en-US")  # each reads the picture; the most letters in plausible words wins
-    video_every_seconds: float = 0.0  # videos: the first frame, then one every N seconds (0: the first only)
-    video_frames: int = 1             # videos: at most this many frames read (0: videos not read)
-    vision_text_prompt: str = VISION_TEXT_PROMPT                # what a vision model is asked, for the text
-    vision_description_prompt: str = VISION_DESCRIPTION_PROMPT  # and for the description (vision.py)
-
-
-@dataclass(frozen=True)
 class DuplicateSettings:
     picture_join_distance: int = 2        # bits of 64: pictures this close join as copies (0: identical previews)
     picture_similar_distance: int = 6     # up to this: marked "similar picture?" for a look, not joined
@@ -251,20 +202,60 @@ class SyncSettings:
     reread_days: int = 7   # incremental: the last days read again (edits, deletions) below what was read before
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class Settings:
+    """The settings in force: the core's own sections as fields, and each module's own section in `sections`, parsed
+    by the module (D101: it publishes its settings), read as an attribute all the same (`settings.ocr`).
+    `Settings(ocr=...)` sets a module's section as it would a field."""
     media: MediaSettings = field(default_factory=MediaSettings)
     logging: LoggingSettings = field(default_factory=LoggingSettings)
     throttle: ThrottleSettings = field(default_factory=ThrottleSettings)
     links: LinkSettings = field(default_factory=LinkSettings)
     duplicates: DuplicateSettings = field(default_factory=DuplicateSettings)
-    ocr: OcrSettings = field(default_factory=OcrSettings)
-    transcripts: TranscriptSettings = field(default_factory=TranscriptSettings)
     proxy: ProxySettings = field(default_factory=ProxySettings)
     mcp: McpSettings = field(default_factory=McpSettings)
-    search: SearchSettings = field(default_factory=SearchSettings)
     viewer: ViewerSettings = field(default_factory=ViewerSettings)
     sync: SyncSettings = field(default_factory=SyncSettings)
+    sections: dict[str, Any] = field(default_factory=dict)
+
+    def __init__(self, sections: dict[str, Any] | None = None, **given: Any):
+        for f in fields(self):
+            if f.name != "sections":
+                object.__setattr__(self, f.name, given.pop(f.name) if f.name in given else f.default_factory())
+        own = module_defaults()
+        own.update(sections or {})
+        unknown = set(given) - set(own)
+        if unknown:
+            raise TypeError(f"no such section: {', '.join(sorted(unknown))}")
+        own.update(given)
+        object.__setattr__(self, "sections", own)
+
+    def __getattr__(self, name: str) -> Any:  # a module's section
+        own = self.__dict__.get("sections") or {}
+        if name in own:
+            return own[name]
+        raise AttributeError(f"no settings section {name!r}")
+
+    __hash__ = object.__hash__
+
+    def with_section(self, name: str, value: Any) -> "Settings":
+        """A copy with one section replaced (a field of the core's, or a module's)."""
+        core_values = {f.name: getattr(self, f.name) for f in fields(self) if f.name != "sections"}
+        if name in core_values:
+            return Settings(sections=dict(self.sections), **{**core_values, name: value})
+        return Settings(sections={**self.sections, name: value}, **core_values)
+
+
+def module_defaults() -> dict[str, Any]:
+    """Each registered module's section with its defaults (D101)."""
+    from kept.core import registry
+    return {m.settings: m.settings_type() for m in registry.modules() if m.settings_type is not None}
+
+
+def module_sections(data: dict[str, Any]) -> dict[str, Any]:
+    """Each registered module's section parsed by the module from its table of the layered values."""
+    from kept.core import registry
+    return {m.settings: m.parse(data.get(m.settings, {})) for m in registry.modules() if m.parse is not None}
 
 
 def file_layers() -> list[tuple[str, dict[str, Any]]]:
@@ -338,6 +329,7 @@ def parse(data: dict[str, Any]) -> Settings:
     media, logs, throttle = data.get("media", {}), data.get("logging", {}), data.get("throttle", {})
     defaults, log_defaults, throttle_defaults = MediaSettings(), LoggingSettings(), ThrottleSettings()
     return Settings(
+        sections=module_sections(data),
         media=MediaSettings(
             inline_max_bytes=int(media.get("inline_max_bytes", defaults.inline_max_bytes)),
             always_external_extensions=tuple(e.lower() for e in media.get(
@@ -366,31 +358,6 @@ def parse(data: dict[str, Any]) -> Settings:
         throttle=ThrottleSettings(**{
             name: type(getattr(throttle_defaults, name))(throttle.get(name, getattr(throttle_defaults, name)))
             for name in ThrottleSettings.__dataclass_fields__}),
-        transcripts=TranscriptSettings(
-            sources=tuple(str(s).lower() for s in data.get("transcripts", {}).get("sources",
-                                                                              TranscriptSettings.sources)),
-            voice_sources=tuple(str(s).lower() for s in data.get("transcripts", {}).get(
-                "voice_sources", TranscriptSettings.voice_sources)),
-            whisper_backend=str(data.get("transcripts", {}).get("whisper_backend",
-                                                                TranscriptSettings.whisper_backend)).lower(),
-            whisper_cli=str(data.get("transcripts", {}).get("whisper_cli", TranscriptSettings.whisper_cli)),
-            whisper_gpu_device=int(data.get("transcripts", {}).get("whisper_gpu_device", -1)),
-            whisper_batch=max(1, int(data.get("transcripts", {}).get("whisper_batch", TranscriptSettings.whisper_batch))),
-            whisper_model=str(data.get("transcripts", {}).get("whisper_model", TranscriptSettings.whisper_model)),
-            whisper_threads=int(data.get("transcripts", {}).get("whisper_threads", 0)),
-            whisper_workers=max(1, int(data.get("transcripts", {}).get("whisper_workers", 1))),
-            whisper_priority=str(data.get("transcripts", {}).get("whisper_priority",
-                                                                 TranscriptSettings.whisper_priority)).lower(),
-            max_minutes=int(data.get("transcripts", {}).get("max_minutes", TranscriptSettings.max_minutes))),
-        ocr=OcrSettings(engines=_ocr_engines(data.get("ocr", {})),
-                        languages=tuple(str(l) for l in data.get("ocr", {}).get("languages", OcrSettings.languages)),
-                        video_every_seconds=max(0.0, float(data.get("ocr", {}).get(
-                            "video_every_seconds", OcrSettings.video_every_seconds))),
-                        video_frames=max(0, int(data.get("ocr", {}).get("video_frames", OcrSettings.video_frames))),
-                        vision_text_prompt=str(data.get("ocr", {}).get("vision_text_prompt", "")).strip()
-                        or VISION_TEXT_PROMPT,
-                        vision_description_prompt=str(data.get("ocr", {}).get("vision_description_prompt", "")).strip()
-                        or VISION_DESCRIPTION_PROMPT),
         duplicates=DuplicateSettings(**{
             name: type(getattr(DuplicateSettings(), name))(data.get("duplicates", {}).get(
                 name, getattr(DuplicateSettings(), name)))
@@ -398,25 +365,9 @@ def parse(data: dict[str, Any]) -> Settings:
         proxy=_proxy(data.get("proxy", {})),
         viewer=_viewer(data.get("viewer", {})),
         mcp=_mcp(data.get("mcp", {})),
-        search=_search(data.get("search", {})),
         sync=SyncSettings(reread_days=max(0, int(data.get("sync", {}).get("reread_days", SyncSettings.reread_days)))),
     )
 
-
-def _search(values: dict[str, Any]) -> SearchSettings:
-    defaults = SearchSettings()
-    found = SearchSettings(**{name: type(getattr(defaults, name))(values.get(name, getattr(defaults, name)))
-                              for name in SearchSettings.__dataclass_fields__})
-    if found.embedding_mode not in ("load", "cli", "server"):
-        raise ValueError(f"unknown embedding mode {found.embedding_mode!r} (load, cli, server)")
-    if found.embedding_device not in ("gpu", "cpu"):
-        raise ValueError(f"unknown embedding device {found.embedding_device!r} (gpu, cpu)")
-    return found
-
-
-def _ocr_engines(values: dict[str, Any]) -> tuple[str, ...]:
-    """The OCR engines in order (the first that can run here reads)."""
-    return tuple(str(e).lower() for e in values.get("engines", OcrSettings.engines))
 
 
 def _mcp(values: dict[str, Any]) -> McpSettings:

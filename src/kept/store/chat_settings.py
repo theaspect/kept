@@ -119,11 +119,11 @@ def file_cap(chosen: dict[str, Any]) -> int | None:
 def applied(settings: Settings, chosen: dict[str, Any]) -> Settings:
     """The settings a sync of this chat runs with: its text in pictures and transcripts switches applied."""
     if not chosen["ocr"]:
-        settings = dataclasses.replace(settings, ocr=dataclasses.replace(settings.ocr, engines=()))
+        settings = settings.with_section("ocr", dataclasses.replace(settings.ocr, engines=()))
     if not chosen["transcripts"]:
-        settings = dataclasses.replace(
-            settings, transcripts=dataclasses.replace(settings.transcripts, sources=(), voice_sources=()),
-            links=dataclasses.replace(settings.links, transcripts=False))
+        settings = settings.with_section("transcripts", dataclasses.replace(settings.transcripts, sources=(),
+                                                                            voice_sources=()))
+        settings = settings.with_section("links", dataclasses.replace(settings.links, transcripts=False))
     return settings
 
 

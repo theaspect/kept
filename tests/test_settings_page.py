@@ -138,7 +138,7 @@ class SettingsPageTest(unittest.TestCase):
         self.db.commit()
         current = settings.load()
         self.assertEqual(vision.prompts_of(current.ocr)["text"], "Read every made-up word into \"text\".")
-        self.assertEqual(vision.prompts_of(current.ocr)["description"], settings.VISION_DESCRIPTION_PROMPT)
+        self.assertEqual(vision.prompts_of(current.ocr)["description"], vision.VISION_DESCRIPTION_PROMPT)
         with mock.patch.object(vision.VisionEngine, "__init__", lambda self, key, prompts=None: setattr(
                 self, "prompts", prompts)):
             engine = ocr.make_engine("vision-4b", current)

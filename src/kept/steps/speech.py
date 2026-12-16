@@ -351,6 +351,52 @@ def texts_of(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) -> di
 
 # ---------------------------------------------------------------- the module (D101)
 
+from dataclasses import dataclass  # noqa: E402
+from typing import Any  # noqa: E402
+
+
+@dataclass(frozen=True)
+class TranscriptSettings:
+    """Where a video's transcript comes from, tried in order: "fxembed" (X's captions as FxEmbed lists them,
+    FxEmbed#2858: two fewer requests to X per video), "x" (X's own captions, from X's video server), "whisper"
+    (local)."""
+    sources: tuple[str, ...] = ("fxembed", "x", "whisper")
+    # Voice messages: Telegram's own transcript (Premium), then Whisper when Telegram refused (no Premium)
+    voice_sources: tuple[str, ...] = ("telegram", "whisper")
+    whisper_backend: str = "vulkan"  # "vulkan" (the GPU) or "cpu"; a missing Vulkan build falls back to the CPU one
+    whisper_cli: str = ""            # an explicit whisper-cli path (from the project folder); "" picks by backend
+    whisper_gpu_device: int = -1     # Vulkan device index (vulkaninfo's order); -1: the first discrete GPU
+    whisper_batch: int = 16          # files per whisper-cli run: the model loads once per run
+    whisper_model: str = "ggml-large-v3-turbo-q5_0.bin"  # in the models folder (config.model_path)
+    whisper_threads: int = 0      # 0: the CPU's cores minus two; split between the workers
+    whisper_workers: int = 1      # videos heard at once (helps with many short clips: the model loads per video)
+    whisper_priority: str = "below_normal"  # "normal", "below_normal" or "idle": Whisper yields to other work
+    max_minutes: int = 30         # longer videos are not heard (they would take long on the CPU)
+
+
+
+def parse_settings(values: dict[str, Any]) -> TranscriptSettings:
+    """[transcripts] of the layered settings (a missing value: its default)."""
+    data = {"transcripts": values}
+    return TranscriptSettings(
+        sources=tuple(str(s).lower() for s in data.get("transcripts", {}).get("sources",
+                                                                          TranscriptSettings.sources)),
+        voice_sources=tuple(str(s).lower() for s in data.get("transcripts", {}).get(
+            "voice_sources", TranscriptSettings.voice_sources)),
+        whisper_backend=str(data.get("transcripts", {}).get("whisper_backend",
+                                                            TranscriptSettings.whisper_backend)).lower(),
+        whisper_cli=str(data.get("transcripts", {}).get("whisper_cli", TranscriptSettings.whisper_cli)),
+        whisper_gpu_device=int(data.get("transcripts", {}).get("whisper_gpu_device", -1)),
+        whisper_batch=max(1, int(data.get("transcripts", {}).get("whisper_batch", TranscriptSettings.whisper_batch))),
+        whisper_model=str(data.get("transcripts", {}).get("whisper_model", TranscriptSettings.whisper_model)),
+        whisper_threads=int(data.get("transcripts", {}).get("whisper_threads", 0)),
+        whisper_workers=max(1, int(data.get("transcripts", {}).get("whisper_workers", 1))),
+        whisper_priority=str(data.get("transcripts", {}).get("whisper_priority",
+                                                             TranscriptSettings.whisper_priority)).lower(),
+        max_minutes=int(data.get("transcripts", {}).get("max_minutes", TranscriptSettings.max_minutes)))
+
+
+
 def _steps(settings, chat_id: int | None = None, label: str = "") -> list:
     found = []
     if engine := engine_from(settings):
@@ -411,4 +457,5 @@ DECLARES = {
 registry.register(registry.Manifest(
     "whisper", "What is said in videos and voice messages", accepts=("file:video", "file:audio"),
     produces=SpeechStep.produces, publishes=("text-in-file", "card-part:heard"), consumes=("gpu",),
-    settings="transcripts", section=SECTION, declares=DECLARES, steps=_steps))
+    settings="transcripts", section=SECTION, declares=DECLARES, settings_type=TranscriptSettings,
+    parse=parse_settings, steps=_steps))

@@ -25,6 +25,8 @@ class Manifest:
     settings: str = ""                          # its section of the settings ("ocr": [ocr] in settings.toml)
     section: tuple = ()                         # (icon, title, what it is about, folded by default) on the page
     declares: dict = field(default_factory=dict)  # "section.field" -> label, help, kind... (settings_page's form)
+    settings_type: type | None = None           # its section's class: its defaults
+    parse: Callable[[dict], Any] | None = None  # its table of the layered settings -> an instance
     steps: Callable[..., list] | None = None    # (settings, chat_id, label) -> its runner steps that can run here
 
 

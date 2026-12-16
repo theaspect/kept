@@ -200,8 +200,8 @@ SETTINGS = {**_declared, **SETTINGS}
 def dataclass_names() -> list[str]:
     """Every setting the code has, as 'section.field' (a test checks each is declared above)."""
     defaults = settings_file.Settings()
-    return [f"{section.name}.{f.name}" for section in fields(defaults)
-            for f in fields(getattr(defaults, section.name))]
+    sections = [s.name for s in fields(defaults) if s.name != "sections"] + list(defaults.sections)  # core, modules
+    return [f"{section}.{f.name}" for section in sections for f in fields(getattr(defaults, section))]
 
 
 def _plain(value: Any) -> Any:

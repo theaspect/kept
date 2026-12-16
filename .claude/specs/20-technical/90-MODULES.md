@@ -106,8 +106,11 @@ The options weighed:
    step or producer whose results match what it accepts; the sync's downloads produce `file:`), the hand-written
    `after` names gone from them; the sync's offline steps are the registry's. Their settings are published by them: each module's
    `SECTION` and `DECLARES` (label, kind, help, when a change applies) in its manifest; the settings page and
-   `kept settings` gather them from the registry, in the build's order. Next: the settings' parsed form (the dataclasses
-   in core/settings.py) moved into the modules too, and their health checks and Tests (D068) in their manifests. OCR, the vision model, Whisper and the embedding model declare the four parts; the
+   `kept settings` gather them from the registry, in the build's order. Their parsed form too: `OcrSettings`,
+   `TranscriptSettings` and `SearchSettings` and their parsing live in their modules (`settings_type`, `parse` in the
+   manifest); `core/settings.Settings` holds the core's sections as fields and the modules' in `sections`, each parsed
+   by its module, read as before (`settings.ocr`), replaced with `with_section`. Next: their health checks and Tests
+   (D068) in their manifests. OCR, the vision model, Whisper and the embedding model declare the four parts; the
    scheduler finds their work by type; their settings move into their modules and the settings page draws them from
    the registry. They are closest already (D068's modules, D090's readings by engine).
 3. Search providers behind one `search` interface; `smart.find` the fusion.

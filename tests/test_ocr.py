@@ -13,7 +13,8 @@ from kept.store import archive, versions
 from kept.steps import ocr
 from kept.viewer import viewer
 from kept.core import config  # noqa: E402
-from kept.core.settings import OcrSettings, Settings  # noqa: E402
+from kept.core.settings import Settings  # noqa: E402
+from kept.steps.ocr import OcrSettings  # noqa: E402
 
 
 class FakeEngine:

@@ -419,6 +419,47 @@ def texts_of(db: sqlite3.Connection, chat_id: int, message_ids: list[int],
 
 # ---------------------------------------------------------------- the module (D101)
 
+from dataclasses import dataclass  # noqa: E402
+from typing import Any  # noqa: E402
+
+from kept.steps.vision import VISION_DESCRIPTION_PROMPT, VISION_TEXT_PROMPT  # noqa: E402
+
+
+@dataclass(frozen=True)
+class OcrSettings:
+    """Text in pictures (ocr.py)."""
+    # in order, the first that can run reads: windows, vision-4b, vision-0.8b. The 4B model by default (D087): it reads
+    # the text and describes the picture; Windows OCR reads while the model is not downloaded
+    engines: tuple[str, ...] = ("vision-4b", "windows")
+    languages: tuple[str, ...] = ("ru", "en-US")  # each reads the picture; the most letters in plausible words wins
+    video_every_seconds: float = 0.0  # videos: the first frame, then one every N seconds (0: the first only)
+    video_frames: int = 1             # videos: at most this many frames read (0: videos not read)
+    vision_text_prompt: str = VISION_TEXT_PROMPT                # what a vision model is asked, for the text
+    vision_description_prompt: str = VISION_DESCRIPTION_PROMPT  # and for the description (vision.py)
+
+
+
+def _ocr_engines(values: dict[str, Any]) -> tuple[str, ...]:
+    """The OCR engines in order (the first that can run here reads)."""
+    return tuple(str(e).lower() for e in values.get("engines", OcrSettings.engines))
+
+
+
+def parse_settings(values: dict[str, Any]) -> OcrSettings:
+    """[ocr] of the layered settings (a missing value: its default)."""
+    data = {"ocr": values}
+    return OcrSettings(engines=_ocr_engines(data.get("ocr", {})),
+                    languages=tuple(str(l) for l in data.get("ocr", {}).get("languages", OcrSettings.languages)),
+                    video_every_seconds=max(0.0, float(data.get("ocr", {}).get(
+                        "video_every_seconds", OcrSettings.video_every_seconds))),
+                    video_frames=max(0, int(data.get("ocr", {}).get("video_frames", OcrSettings.video_frames))),
+                    vision_text_prompt=str(data.get("ocr", {}).get("vision_text_prompt", "")).strip()
+                    or VISION_TEXT_PROMPT,
+                    vision_description_prompt=str(data.get("ocr", {}).get("vision_description_prompt", "")).strip()
+                    or VISION_DESCRIPTION_PROMPT)
+
+
+
 def _steps(settings, chat_id: int | None = None, label: str = "") -> list:
     engine = engine_from(settings)
     return [OcrStep(engine, chat_id, every_seconds=settings.ocr.video_every_seconds,
@@ -463,4 +504,5 @@ DECLARES = {
 
 registry.register(registry.Manifest(
     "ocr", "Text in pictures", accepts=OcrStep.accepts, produces=OcrStep.produces,
-    publishes=("text-in-file", "card-part:file-text"), consumes=("gpu",), settings="ocr", section=SECTION, declares=DECLARES, steps=_steps))
+    publishes=("text-in-file", "card-part:file-text"), consumes=("gpu",), settings="ocr", section=SECTION, declares=DECLARES, settings_type=OcrSettings,
+    parse=parse_settings, steps=_steps))

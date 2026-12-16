@@ -11,7 +11,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from kept.store import archive, coverage
 from kept.sources.telegram import sync
 from kept.core import config  # noqa: E402
-from kept.core.settings import LinkSettings, MediaSettings, OcrSettings, Settings, ThrottleSettings, TranscriptSettings
+from kept.core.settings import LinkSettings, MediaSettings, Settings, ThrottleSettings
+from kept.steps.ocr import OcrSettings
+from kept.steps.speech import TranscriptSettings
 from kept.sources.telegram.tdjson import TdError  # noqa: E402
 from kept.core.throttle import Throttle  # noqa: E402
 from unittest import mock as _mock  # noqa: E402
