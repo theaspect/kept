@@ -230,8 +230,10 @@ def preview(found: dict[str, Any] | None, media_url: MediaUrl, shown: set[str] |
     out: dict[str, Any] = {"type": kind.get("@type", "").removeprefix("linkPreviewType")}
     out.update({key: found[name] for key, name in (("url", "url"), ("site", "site_name"), ("title", "title"),
                                                     ("author", "author")) if found.get(name)})
-    if said := text(found.get("description")):
+    if said := text(found.get("description")) or text({"text": kind.get("caption")}):
         out["description"] = said
+    if album := kind.get("media"):  # a post's pictures and videos (linkPreviewTypeAlbum), each with its own reading
+        out["files"] = [f for f in (_album_file(m, media_url, shown) for m in album) if f]
     file = None
     video = kind.get("video") or kind.get("animation")
     document = kind.get("document") or {}
@@ -262,6 +264,23 @@ def preview(found: dict[str, Any] | None, media_url: MediaUrl, shown: set[str] |
     if out["type"] in COMPACT:
         out["compact"] = COMPACT[out["type"]]
     return out
+
+
+def _album_file(media_item: dict[str, Any], media_url: MediaUrl, shown) -> dict[str, Any] | None:
+    """One picture or video of an album preview (linkPreviewAlbumMediaPhoto, ...Video)."""
+    if media_item.get("photo"):
+        size = _largest(media_item["photo"])
+        file = {"type": "photo", **where(media_url(_unique_id(size.get("photo")))), "width": size.get("width"),
+                "height": size.get("height")}
+    elif media_item.get("video"):
+        video = media_item["video"]
+        file = {"type": "video", **where(media_url(_unique_id(video.get("video")))), "width": video.get("width"),
+                "height": video.get("height")}
+    else:
+        return None
+    if file.get("url") and file["url"] in shown:
+        file["same"] = True
+    return file
 
 
 def transcript(content: dict[str, Any]) -> dict[str, Any] | None:

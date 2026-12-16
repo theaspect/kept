@@ -14,7 +14,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.core import config  # noqa: E402
-from kept.store import archive, versions  # noqa: E402
+from kept.core.settings import MediaSettings  # noqa: E402
+from kept.store import archive, media, versions  # noqa: E402
 from kept.viewer import viewer  # noqa: E402
 
 EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
@@ -40,7 +41,13 @@ MESSAGES = {  # number -> content
     8: {"@type": "tgsyncSelfDestructing", "was": "messageVideo"},
     9: {"@type": "messageText", "text": ft("site\ncode", (0, 4, "textEntityTypeTextUrl", {"url": "https://a.b/?q=1&r=2"}),
                                            (5, 4, "textEntityTypePreCode", {"language": "py"}))},
+    10: {"@type": "messageText", "text": ft("https://t.me/example_channel/1"), "link_preview": {
+        "url": "https://t.me/example_channel/1", "site_name": "Telegram", "title": "A made-up channel",
+        "type": {"@type": "linkPreviewTypeAlbum", "caption": "", "media": [
+            {"@type": "linkPreviewAlbumMediaPhoto", "photo": {"sizes": [
+                {"width": 800, "height": 600, "photo": {"remote": {"unique_id": f"ALBUM{i}"}}}]}} for i in (1, 2)]}}},
 }
+READ = {1: "first made-up cover", 2: "second made-up cover"}  # the text read in each album picture
 
 
 @unittest.skipUnless(EDGE.exists(), "Microsoft Edge is not installed here")
@@ -57,6 +64,15 @@ class BrowserCardsTest(unittest.TestCase):
             versions.record(db, {"@type": "message", "id": n << 20, "chat_id": CHAT, "date": 1767225600 + n * 60,
                                  "sender_id": {"@type": "messageSenderUser", "user_id": 1111}, "content": content},
                             "history")
+        for i, said in READ.items():  # the album's pictures, stored, each with its own reading
+            picture = Path(cls.tmp.name) / f"album{i}.jpg"
+            picture.write_bytes(bytes([i]) * 64)
+            sha = media.store(db, picture, MediaSettings(), mime="image/jpeg").sha256
+            db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+                       "status, sha256, error, updated_at) VALUES (?, ?, ?, 'link_preview.type.media.photo', 64, "
+                       "'image/jpeg', ?, 'stored', ?, NULL, 'now')", (CHAT, 10 << 20, f"ALBUM{i}", i, sha))
+            db.execute("INSERT INTO media_text (sha256, engine, version, language, text, read_at) "
+                       "VALUES (?, 'windows', '1', 'en', ?, 'now')", (sha, said))
         db.commit()
         db.close()
         handler = type("H", (viewer.Handler,), {"archive_path": archive.path()})
@@ -115,6 +131,15 @@ class BrowserCardsTest(unittest.TestCase):
     def test_text_links_and_code(self):
         self.assertIn('href="https://a.b/?q=1&amp;r=2"', self.cards[9])
         self.assertIn('<code class="language-py">code</code>', self.cards[9])
+
+
+    def test_an_album_preview_shows_each_picture_with_its_own_reading(self):  # 2026-12-17: none were drawn
+        items = re.findall(r'<div class="lp-album-item">(.*?)</div>\s*(?=<div class="lp-album-item">|</div>)',
+                           self.cards[10], flags=re.S)
+        self.assertEqual(len(items), 2)
+        for item, said in zip(items, READ.values()):
+            self.assertIn("<img", item)
+            self.assertIn(said, item)  # under its own picture, not in a list at the end
 
 
 if __name__ == "__main__":

@@ -442,11 +442,13 @@ def nothing_left(message: dict[str, Any], caps: list[sqlite3.Row]) -> bool:
 
 
 def drawn_files(found: Any) -> list[str]:
-    """The addresses of every file a card's data draws: each "file" with a "url", at any depth."""
+    """The addresses of every file a card's data draws: each "file" with a "url", and each of "files" (an album
+    preview's), at any depth."""
     urls: list[str] = []
     if isinstance(found, dict):
         if isinstance(found.get("file"), dict) and found["file"].get("url"):
             urls.append(found["file"]["url"])
+        urls += [f["url"] for f in found.get("files") or [] if isinstance(f, dict) and f.get("url")]
         for value in found.values():
             urls += drawn_files(value)
     elif isinstance(found, list):

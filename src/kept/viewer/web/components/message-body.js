@@ -186,7 +186,10 @@ const size = bytes => {
 
 export function linkPreview(p, card) {
   if (!p || !Object.keys(p).length) return nothing;
-  const media = p.file
+  const media = p.files && p.files.length  // an album: each picture or video with its own reading under it
+    ? html`<div class="lp-media lp-album large">${p.files.map(f => html`<div class="lp-album-item">${
+        previewFile({...f, title: p.title}, card.files)}</div>`)}</div>`
+    : p.file
     ? html`<div class="lp-media ${p.large ? 'large' : 'small'}">${previewFile({...p.file, title: p.title}, card.files)}</div>`
     : nothing;
   const url = safeUrl(p.url || '');
