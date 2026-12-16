@@ -50,3 +50,10 @@ The rules language is documented at https://instantview.telegram.org/docs (XPath
   `@set_attr(src, @data-src): ...`.
 - **The link preview**: `description` and `image_url` decide it. Not the page's meta image when it is a screenshot of
   the text (it gets read again by OCR for nothing): the first real picture, and the first paragraph's own words.
+  When `image_url` matches nothing, Telegram takes the page's meta image anyway: give a second `image_url` line as
+  the fallback (a property keeps its first value, so the later line only counts when the earlier one is empty).
+- **No small pictures**: an `<img>` inside a paragraph is refused (`NESTED_ELEMENT_NOT_SUPPORTED`), and a `<figure>`
+  is drawn at the full width whatever its `width` and `height`, so an avatar or an icon comes out large. The Thread
+  Reader template keeps the author's picture that way anyway.
+- **`(//path)[1]`** takes the first match on the whole page; `//path[1]` takes the first in each parent, which on a
+  page with many cards is one per card.

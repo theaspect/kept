@@ -10,10 +10,13 @@
 
 # The site's own name on its main page (checklist 27)
 site_name: "Thread Reader App"
-title: //meta[@property="og:title"]/@content
 # The person's name, not the @handle (checklist 13), linked to their X profile
 author: //h4[has-class("twitter_name")]/a
 author_url: //div[has-class("screenName")]/a/@href
+# The title with the person's name too ("Thread by Patrick Zweifel"), not the meta title's "Thread by @handle on Thread
+# Reader App": the words go before the name in its heading, and the heading is the title
+@before("Thread by "): //h4[has-class("twitter_name")]/a
+title: //h4[has-class("twitter_name")]
 
 # When the thread was posted: the first post's link carries it as a Unix time
 published_date: //div[has-class("thread-info")]/a[has-class("time")]/@data-time
@@ -53,9 +56,17 @@ $x_pictures: $posts//img[starts-with(@data-src, "https://pbs.twimg.com/media/") 
 # Each post a paragraph
 <p>: $posts
 
-# The preview: the first post's own words, and the thread's first picture if it has one; not the page's picture,
-# which is a screenshot of the thread's start (cut off, and read again by OCR for nothing)
+# The preview: the first post's own words, and the thread's first picture; in a thread without pictures, the
+# author's picture. Never the page's own picture, a screenshot of the thread's start (cut off, and read again by OCR
+# for nothing), which Telegram takes when image_url is left empty.
 description: $main/p[1]
 image_url: $main//figure//img/@src
+image_url: (//div[has-class("prof-image")]//img)[1]/@src
+
+# The author's picture, as the page shows it beside the name, in a figure above the posts. It comes out at the full
+# width: a picture inside a paragraph is refused (NESTED_ELEMENT_NOT_SUPPORTED) and a figure ignores width and height.
+# After the preview's description is taken, so that stays the first post's words.
+@prepend_to($main): (//div[has-class("prof-image")]//img)[1]
+@wrap(<figure>): $main/img
 
 body: $main
