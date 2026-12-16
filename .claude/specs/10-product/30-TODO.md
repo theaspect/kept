@@ -2,6 +2,17 @@
 
 Decisions deliberately postponed. Each has what is known so far; pick it up when it starts to matter.
 
+## Keep only the best copy of a video (2026-12-16, Q109; "minor for now")
+
+The same clip is kept as several files when Telegram's copies differ in bytes: the exact-copy rule (one file per
+SHA-256) cannot merge them. Counted on the real archive (2026-12-16): 169 clips, 184 extra copies, 1.15 GB; most
+inside one message (a post's own video and the same clip in its link preview, mirror or translation tab), some
+across messages (reposts). The Doctor reports it already (D096). To do: a section listing them side by side
+(resolution, size, length), "keep the best" per clip (the highest resolution; the other file deleted, both messages
+then show the kept one, the removal recorded and said on the card), never without the user's click; and, cheaper,
+not downloading a preview's copy that matches the post's own video. The match is by look and length: a pair should
+be shown before anything is removed.
+
 ## A template engine for the pages (2026-12-16, Q108)
 
 After the server-drawn pages become components over JSON (D095), look again at what HTML is still made in Python and

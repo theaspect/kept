@@ -234,6 +234,17 @@ def links(db: sqlite3.Connection, settings, left_out: set[int]) -> Finding:
 
 # ---------------------------------------------------------------- check and fix
 
+def near_copies(db: sqlite3.Connection) -> Finding:
+    """Videos kept again at another encoding (store/near_copies.py, D096): what keeping the best copy of each would
+    free. Reported only; removing them is a to-do (30-TODO)."""
+    from kept.store import near_copies as copies
+    found = copies.summary(db)
+    note = (f"{units.size(found['extra_bytes'])} would be freed by keeping the best copy of each; not offered yet"
+            if found["extra_files"] else "")
+    return Finding("near_copies", "videos kept again at another encoding", "copy", NONE, found["by_chat"],
+                   found["extra_files"], note, "copies")
+
+
 QUICK = {"search": search, "facts": facts, "fingerprints": fingerprints, "headers": headers}
 
 
@@ -246,6 +257,7 @@ def check(db: sqlite3.Connection, settings, say: Callable[[str], None] = print) 
         lambda: offline(db, settings),
         lambda: [files_wrong(db, left_out), downloads(db, left_out), history(db, left_out)],
         lambda: [links(db, settings, left_out)],
+        lambda: [near_copies(db)],
     ]
     for kind in kinds:
         for finding in kind():

@@ -2,6 +2,17 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D096 The Doctor reports what near-copies of videos would free (2026-12-16)
+
+Q109. `store/near_copies.py` finds videos kept more than once at different encodings: inside one message the same
+length (a post's video and its preview's, mirror's or translation's copy), across messages a post's own video with
+the same preview fingerprint (within 2 bits) and length (within a second). The Doctor's new finding "videos kept
+again at another encoding" counts the extra copies by chat and says what keeping the best copy of each (the highest
+resolution, then the biggest file) would free; so `kept doctor check` prints it and the Doctor page lists it. Nothing
+is removed: that is a to-do (30-TODO). The real archive (2026-12-16): 169 clips, 184 extra copies, 1.15 GB. *Why:*
+the user wants to see the saving now, and the removal later. Rejected: merging them under the exact-copy rule (their
+bytes differ, and the match by look and length can be wrong).
+
 ## D095 The pages become components over JSON, page by page (2026-12-16)
 
 Q107, Q108. The server-drawn pages (home, chat, Timeline, search, status, errors) become web components (Lit, as the
