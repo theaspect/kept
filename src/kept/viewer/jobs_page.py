@@ -16,6 +16,7 @@ from kept.core import units
 from kept.viewer.render import esc
 
 CSS = """
+.live-state { color:var(--ok, #2e7d32); }
 pre.job-log { background:var(--card); padding:12px; border-radius:8px; overflow-x:auto; font-size:12px;
               white-space:pre-wrap; overflow-wrap:anywhere; }
 """
@@ -144,9 +145,28 @@ def log_html(db: sqlite3.Connection, run: int) -> str | None:
         return None
     text = jobs.tail(row["log"]) if row["log"] else ""
     size = units.size(len(text.encode("utf-8")))
+    running = not row["finished_at"]
+    # while the run goes on, the page follows its log (every 3 s; scrolled to the end when it was there)
+    follow = ('<script>(() => { const pre = document.querySelector("pre.job-log"), state = document.getElementById('
+              '"log-state"); const look = async () => { try { const r = await (await fetch(location.pathname + '
+              '".json")).json(); const atEnd = innerHeight + scrollY >= document.body.scrollHeight - 40; '
+              'pre.textContent = r.text || "(empty)"; state.textContent = r.running ? "● running: follows the log" : '
+              '"ended"; if (atEnd) scrollTo(0, document.body.scrollHeight); if (r.running) setTimeout(look, 3000); } '
+              'catch (e) { setTimeout(look, 5000); } }; scrollTo(0, document.body.scrollHeight); '
+              'setTimeout(look, 3000); })();</script>' if running else "")
     return (f'<style>{CSS}</style><a class="back" href="/jobs">← Jobs</a><h1>Run {run}: {esc(row["job"])}</h1>'
-            f'<p class="muted">{esc(_when(row["started_at"]))} · the last 200 lines ({size})</p>'
-            f'<pre class="job-log">{esc(text) or "(empty)"}</pre>')
+            f'<p class="muted">{esc(_when(row["started_at"]))} · the last 200 lines ({size}) · '
+            f'<span id="log-state" class="{"live-state" if running else ""}">{"● running: follows the log" if running else "ended"}'
+            f'</span></p><pre class="job-log">{esc(text) or "(empty)"}</pre>{follow}')
+
+
+def log_json(db: sqlite3.Connection, run: int) -> dict[str, Any] | None:
+    """The log page's refresh: the end of the log, and whether the run goes on."""
+    row = db.execute("SELECT log, finished_at, pid FROM job_runs WHERE id = ?", (run,)).fetchone()
+    if row is None:
+        return None
+    return {"text": jobs.tail(row["log"]) if row["log"] else "",
+            "running": not row["finished_at"] and jobs.alive(row["pid"])}
 
 
 def start_request(values: dict[str, Any]) -> tuple[str, dict[str, Any]]:

@@ -55,6 +55,25 @@ class JobsCliTest(unittest.TestCase):
         self.assertIn("1. Sync", out)
         self.assertIn(f"holds  Qwen3.5-4B (reading text in pictures)  (run {self.run}, 3.2 GB on Made-up Card)", out)
 
+    def test_a_running_runs_log_page_follows_it(self):
+        from kept.viewer import jobs_page
+        log = Path(self.tmp.name) / "run.log"
+        log.write_text("10:09:13 work\n10:09:14 all chats: made-up line\n", encoding="utf-8")
+        db = archive.connect()
+        try:
+            db.execute("UPDATE job_runs SET log = ? WHERE id = ?", (str(log), self.run))
+            db.commit()
+            page = jobs_page.log_html(db, self.run)
+            self.assertIn("● running: follows the log", page)
+            self.assertIn('fetch(location.pathname + ".json")', page)
+            self.assertEqual(jobs_page.log_json(db, self.run),
+                             {"text": "10:09:13 work\n10:09:14 all chats: made-up line", "running": True})
+            jobs.record_finish(db, self.run, 0)
+            self.assertNotIn("<script>", jobs_page.log_html(db, self.run))  # ended: a plain page
+            self.assertFalse(jobs_page.log_json(db, self.run)["running"])
+        finally:
+            db.close()
+
     def test_stop_asks_the_run_by_its_number(self):
         with mock.patch.object(jobs.os, "kill") as kill:  # this test's own process: nothing is signalled
             code, out = self.said("stop", str(self.run))

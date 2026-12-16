@@ -41,6 +41,7 @@ class KeptJobs extends LitElement {
     .fields > wa-checkbox[data-all-chats] { flex: 1 1 100%; }
     code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .acts { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
     td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line, var(--wa-color-surface-border));
       vertical-align: top; }
     th { color: var(--muted, var(--wa-color-text-quiet)); font-weight: 600; }
@@ -214,10 +215,11 @@ class KeptJobs extends LitElement {
         return html`<tr><td>${r.title}<div class="live">${r.argv}</div></td><td>${r.how}</td><td>${r.started}</td>
           <td>${r.took}</td><td><wa-badge variant=${variant}>${label}</wa-badge>
             ${r.progress ? html`<kept-progress .view=${r.progress}></kept-progress>` : nothing}</td>
-          <td>${r.log ? html`<a href="/jobs/${r.id}/log">log</a>` : html`<span class="muted">kept.log</span>`}
+          <td><div class="acts">${r.log ? html`<a href="/jobs/${r.id}/log">log</a>`
+              : html`<span class="muted">kept.log</span>`}
             ${r.state === 'running' ? html`<wa-button size="s" appearance="plain" variant="danger"
               title="stop now, as Ctrl+C: what it kept stays, and it continues where it stopped when run again" ?loading=${this.busy === `stop:${r.id}`}
-              @click=${() => this.stop(r)}>Stop</wa-button>` : nothing}</td></tr>`;
+              @click=${() => this.stop(r)}>Stop</wa-button>` : nothing}</div></td></tr>`;
       })}</table>`;
   }
 

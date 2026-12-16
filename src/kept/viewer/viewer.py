@@ -587,7 +587,7 @@ a.tg-link { font-size:12px; color:var(--muted); text-decoration:none; } a.tg-lin
 .status-bar .syncing { color:var(--ok); font-weight:600; }
 .status-bar.chat-status { background:none; padding:0; margin:0; font-size:12px; }
 .table-wrap { overflow-x:auto; }
-.status-bar a.status-link { color:inherit; text-decoration:none; } a.errors-link { color:var(--danger); margin-left:8px; }
+.status-bar a.status-link { color:inherit; text-decoration:none; } a.errors-link { color:var(--danger); margin-left:8px; } a.run-log { margin-left:8px; white-space:nowrap; }
 td.err { color:var(--danger); } td.was { color:var(--muted); text-decoration:line-through; }
 h2.ok { color:var(--ok); }
 .toggle { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; margin-bottom:8px; }
@@ -1013,7 +1013,7 @@ if (statusBar) {
       const chatId = statusBar.dataset.chat;
       const own = chatId ? data.chats.find(c => String(c.chat_id) === chatId) : data.totals;
       if (own) {
-        document.getElementById('status-line').textContent = own.line;
+        document.getElementById('status-line').textContent = statusBar.dataset.short && own.short ? own.short : own.line;
         const failedLink = statusBar.querySelector('.failed-link');
         if (failedLink) {
           failedLink.hidden = !own.failed;
@@ -2871,10 +2871,11 @@ def status_data(a: Archive) -> dict[str, Any]:
     return {"totals": totals, "chats": sorted(per_chat.values(), key=lambda c: c["last_change"], reverse=True)}
 
 
-def status_line(t: dict[str, Any], failed: bool = True) -> str:
-    """`failed=False` for a chat's own line: there the failed count is a link of its own (failed_link)."""
+def status_line(t: dict[str, Any], failed: bool = True, counts: bool = True) -> str:
+    """`failed=False` for a chat's own line: there the failed count is a link of its own (failed_link). `counts=False`
+    for the home page's bar: only what is under way or to retry (the chats and the Timeline row show the counts)."""
     parts = [_counted(t["messages"], "message"), _counted(t["images"], "image"), _counted(t["videos"], "video"),
-             _counted(t["files"], "file"), f'{units.size(t["stored_mb"] * 1e6)} stored']
+             _counted(t["files"], "file"), f'{units.size(t["stored_mb"] * 1e6)} stored'] if counts else []
     if t["pending"]:
         parts.append(f'{units.count(t["pending"])} pending ({units.size(t["pending_mb"] * 1e6)})')
     if t["failed"] and failed:
@@ -2891,9 +2892,16 @@ def status_bar(a: Archive) -> str:
     problems = t["failed"] + t["captures_error"]  # only what can still be fixed: retried by the next sync
     errors = (f' <a class="errors-link" href="/errors" title="downloads and links the next sync tries again">'
               f'↻ {units.count(problems)} to retry</a>' if problems else "")
-    return (f'<div class="status-bar" data-live="{int(t["syncing"])}"><a href="/status" class="status-link">'
-            f'<span id="status-line">{esc(status_line(t))}</span></a> {live}{errors}'
-            f'{progress_html("all", t["progress"])}</div>')
+    short = status_line(t, counts=False) or "nothing pending"
+    from kept.runs import jobs
+    logs = "".join(  # each running job's log, followed live there
+        f' <a class="run-log" href="/jobs/{r[0]}/log" title="what run {r[0]} is doing, as it writes">'
+        f'{esc(jobs.JOBS[r[1]].title if r[1] in jobs.JOBS else r[1])}: log</a>'
+        for r in a.db.execute("SELECT id, job, pid FROM job_runs WHERE finished_at IS NULL AND log IS NOT NULL "
+                              "ORDER BY id").fetchall() if jobs.alive(r[2]))
+    return (f'<div class="status-bar" data-live="{int(t["syncing"])}" data-short="1"><a href="/status" '
+            f'class="status-link" title="every number, by chat"><span id="status-line">{esc(short)}</span></a> '
+            f'{live}{errors}{logs}{progress_html("all", t["progress"])}</div>')
 
 
 def chat_status(a: Archive, chat_id: int) -> str:
@@ -3138,6 +3146,9 @@ def home(a: Archive) -> bytes:
         if counts:
             parts += [_counted(counts[k], word) for k, word in (("images", "image"), ("videos", "video"),
                                                                 ("files", "file")) if counts[k]]
+        stored = (states.get(r["chat_id"]) or {}).get("stored_mb") or 0
+        if stored:
+            parts.append(units.size(stored * 1e6))  # what its files take on disk
         span = f'{render.when(r["first"])[:10]} – {render.when(r["last"])[:10]}'
         items.append(f'<a href="/chat/{r["chat_id"]}">{a.avatar(r["chat_id"])}<span class="chat-info">'
                      f'<span class="chat-name">{a.kind_icon(r["chat_id"])}{esc(a.chat_title(r["chat_id"]) or r["chat_id"])}'
@@ -3150,6 +3161,9 @@ def home(a: Archive) -> bytes:
         media = [sum(c[k] or 0 for c in media_counts.values()) for k in ("images", "videos", "files")]
         parts = [_counted(total, "message")] + [_counted(n, word) for n, word in zip(media, ("image", "video", "file"))
                                                  if n]
+        stored = sum((c.get("stored_mb") or 0) for c in states.values())
+        if stored:
+            parts.append(units.size(stored * 1e6))
         span = f'{render.when(min(r["first"] for r in rows))[:10]} – {render.when(max(r["last"] for r in rows))[:10]}'
         items.insert(0, f'<a href="/all" class="timeline-row" title="every archived message by date, from every chat">'
                         f'{a.timeline_avatar()}<span class="chat-info"><span class="chat-name">Timeline</span>'
@@ -4244,6 +4258,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/status.json":
                 data = status_data(a)
                 data["totals"]["line"] = status_line(data["totals"])
+                data["totals"]["short"] = status_line(data["totals"], counts=False) or "nothing pending"
                 for c in data["chats"]:
                     c["line"] = status_line(c, failed=False)  # a chat page shows its failed count as a link
                     c["badge"] = chat_badge(a, c)
@@ -4293,6 +4308,11 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/doctor":
                 from kept.viewer import doctor_page
                 return self.send_json(json.dumps(doctor_page.state_json(a.db), ensure_ascii=False).encode("utf-8"))
+            if m := re.fullmatch(r"/jobs/(\d+)/log\.json", url.path):  # the log page follows a running run
+                from kept.viewer import jobs_page
+                found = jobs_page.log_json(a.db, int(m.group(1)))
+                return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8") if found else
+                                      b'{"error": "no such run"}', 200 if found else 404)
             if m := re.fullmatch(r"/jobs/(\d+)/log", url.path):
                 from kept.viewer import jobs_page
                 found = jobs_page.log_html(a.db, int(m.group(1)))

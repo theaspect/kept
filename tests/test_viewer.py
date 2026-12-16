@@ -117,7 +117,7 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("9 messages", body)
         self.assertIn('class="avatar"', body)
         self.assertIn("🔖", body)  # Saved Messages without a photo
-        self.assertIn("<span>9 messages · 1 video</span><span class=\"span\">2026-01-01 – ", body)  # counts left, dates right
+        self.assertRegex(body, r'<span>9.messages · 1.video · [0-9.]+.[KMGT]?B</span><span class="span">2026-01-01 – ')  # counts and size left, dates right
         self.assertIn('class="chat-info"', body)
 
     def test_chat_shows_newest_versions_deleted_mark_and_video(self):
@@ -651,9 +651,10 @@ class ViewerTest(unittest.TestCase):
     def test_status_bar_page_and_json(self):
         import json as _json
         home = self.get("/")[2].decode()
-        self.assertIn('href="/status" class="status-link"', home)
-        self.assertIn("9 messages · 0 images · 1 video", home)  # figures never break inside
+        bar = home.split('id="status-line">')[1].split("<")[0]
+        self.assertNotIn("messages", bar)  # the counts are in the chat rows and the Timeline row, not here too
         status = self.get("/status")[2].decode()
+        self.assertIn("9 messages · 0 images · 1 video", status)  # every number on /status; figures never break inside
         self.assertIn("Archive status", status)
         self.assertIn('id="status-table"', status)
         data = _json.loads(self.get("/status.json")[2])
@@ -661,6 +662,7 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(data["totals"]["videos"], 1)
         self.assertIn("syncing", data["totals"])
         self.assertTrue(data["totals"]["line"].startswith("9 messages"))
+        self.assertNotIn("messages", data["totals"]["short"])  # the home bar's live line
 
     def test_cards_show_the_message_number(self):
         self.assertIn('<span class="msg-no" title="message number in Telegram">#0</span>', self.get("/chat/7")[2].decode())

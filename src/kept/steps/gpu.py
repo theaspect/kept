@@ -82,13 +82,17 @@ def devices() -> list[dict[str, Any]]:
     global _devices
     with _devices_guard:
         if _devices is None:
-            try:
-                listing = subprocess.run(["vulkaninfo"], capture_output=True, timeout=30,
-                                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
-                                         ).stdout.decode("utf-8", "replace")
+            listing = ""
+            try:  # into a file: started without a console (a job), vulkaninfo printing to a pipe never ends
+                import tempfile
+                with tempfile.TemporaryDirectory(dir=config.temp_dir(), prefix=".vulkan-") as work:
+                    out = Path(work) / "vulkaninfo.txt"
+                    subprocess.run(["vulkaninfo", "--text", "-o", str(out)], capture_output=True, timeout=30,
+                                   stdin=subprocess.DEVNULL, cwd=work,
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                    listing = out.read_text(encoding="utf-8", errors="replace") if out.exists() else ""
             except (OSError, subprocess.TimeoutExpired) as e:
-                log.debug("vulkaninfo: cannot run (%s): the cards' memory is unknown", e)
-                listing = ""
+                log.warning("vulkaninfo: cannot run (%s): each card takes one model at a time", e)
             _devices = parse_vulkaninfo(listing)
             log.debug("cards: %s", "; ".join(f"{i}: {d['name']} ({d['type']}, "
                                               f"{units.size(d['bytes']) if d['bytes'] else 'memory unknown'})"
