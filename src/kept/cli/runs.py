@@ -1,5 +1,6 @@
-"""`kept jobs`: the Jobs page in a terminal (D089). What runs, what waits in the queue, which steps hold or wait for
-their turn (and a graphics card); Stop by run number; the end of a run's log."""
+"""`kept jobs`: the Jobs page in a terminal (D089, D093). What runs, what waits in the queue, which steps hold or wait
+for their turn (and a graphics card); start a job (now, or queued behind the run holding what it needs) or cancel a
+queued one; Stop by run number; the end of a run's log; the schedules."""
 
 import json
 import os
@@ -9,7 +10,11 @@ from kept.core import units
 
 USAGE = ("usage: kept jobs [list]          what runs, what is queued, which steps hold or wait for a graphics card\n"
          "       kept jobs stop RUN [RUN...]  stop runs (as Stop on the Jobs page: within seconds; what they kept stays)\n"
-         "       kept jobs log RUN [LINES]    the end of a run's log (200 lines)")
+         "       kept jobs log RUN [LINES]    the end of a run's log (200 lines)\n"
+         "       kept jobs start [NAME [options]]  start a job now, or queue it (no NAME: the jobs and their options)\n"
+         "       kept jobs cancel N           take a job out of the queue\n"
+         "       kept jobs schedules | schedule NAME --every MINUTES [options] | unschedule|enable|disable N")
+ACTIONS = ("list", "start", "cancel", "stop", "log", "schedules", "schedule", "unschedule", "enable", "disable")
 
 
 def _when(utc: str | None) -> str:
@@ -24,7 +29,7 @@ def _when(utc: str | None) -> str:
 def jobs(argv: list[str]) -> int:
     from kept.store import archive
     action = argv[0] if argv else "list"
-    if action not in ("list", "stop", "log"):
+    if action not in ACTIONS:
         print(USAGE)
         return 2
     db = archive.connect()
@@ -33,9 +38,123 @@ def jobs(argv: list[str]) -> int:
             return _stop(db, argv[1:])
         if action == "log":
             return _log(db, argv[1:])
+        if action in ("start", "schedule"):
+            return _start(db, argv[1:], schedule=action == "schedule")
+        if action in ("cancel", "unschedule", "enable", "disable"):
+            return _one(db, action, argv[1:])
+        if action == "schedules":
+            return _schedules(db)
         return _list(db)
     finally:
         db.close()
+
+
+def _options(job) -> str:
+    """A job's options on the command line, from its parameters."""
+    words = []
+    for p in job.params:
+        if p.kind == "chats":
+            words.append("--chat ID [--chat ID ...] | --loaded")
+        elif p.kind == "flag":
+            words.append(f"[--{p.name}]")
+        elif p.kind == "choice":
+            words.append(f"--{p.name} {'|'.join(v for v, _ in p.options)}")
+        else:
+            words.append(f"[--{p.name} {'YYYY-MM-DD' if p.kind == 'date' else 'N'}]")
+    return " ".join(words)
+
+
+def values_of(job, words: list[str]) -> dict:
+    """A job's parameter values from the command line (the same values the Jobs page sends)."""
+    from kept.cli import options
+    found: dict = {}
+    names = {f"--{p.name}" for p in job.params} | {"--chat", "--loaded", "--every", "--values"}
+    unknown = [w for w in words if w.startswith("--") and w not in names]
+    if unknown:
+        raise ValueError(f"no option {unknown[0]} for {job.name} (its options: {_options(job) or 'none'})")
+    for p in job.params:
+        if p.kind == "chats":
+            found[p.name] = "loaded" if "--loaded" in words else options.options(words, "--chat")
+        elif p.kind == "flag":
+            found[p.name] = f"--{p.name}" in words
+        elif (value := options.option(words, f"--{p.name}")) is not None:
+            found[p.name] = int(value) if p.kind == "int" and value.isdigit() else value
+    if given := options.option(words, "--values"):
+        found.update(json.loads(given))
+    return {k: v for k, v in found.items() if v not in (None, False, [], "")}
+
+
+def _start(db, words: list[str], schedule: bool) -> int:
+    from kept.runs import jobs, scheduler
+    from kept.cli import options
+    if not words or words[0].startswith("-"):
+        print("The jobs (kept jobs start NAME [options]):")
+        for job in jobs.JOBS.values():
+            print(f"  {job.name:<11} {_options(job)}")
+            print(f"              {job.title}: {job.help}")
+        return 0 if not words else 2
+    job = jobs.JOBS.get(words[0])
+    if job is None:
+        print(f"No job {words[0]!r}: {', '.join(jobs.JOBS)}")
+        return 2
+    try:
+        values = values_of(job, words[1:])
+        if schedule:
+            every = options.option(words, "--every")
+            if not every or not every.isdigit():
+                print("How often? --every MINUTES (5 at the least)")
+                return 2
+            entry = scheduler.add(db, job.name, values, int(every))
+            print(f"schedule {entry}: {job.title} every {units.count(int(every), 'minute')} (while Kept serve runs)")
+            return 0
+        found = jobs.submit(db, job.name, values, how="command line")
+    except (ValueError, TypeError) as e:
+        print(f"{job.name}: {e}")
+        return 2
+    if found.get("run"):
+        print(f"run {found['run']}: {job.title} started (kept jobs log {found['run']})")
+    else:
+        print(f"queued as {found['queued']}, number {found['position']}: {found['why']}")
+    return 0
+
+
+def _one(db, action: str, words: list[str]) -> int:
+    from kept.runs import jobs, scheduler
+    if not words or not words[0].isdigit():
+        where = "list" if action == "cancel" else "schedules"
+        print(f"Which one? kept jobs {action} N (the numbers kept jobs {where} shows)")
+        return 2
+    entry = int(words[0])
+    if action == "cancel":
+        if not jobs.cancel(db, entry):
+            print(f"{entry} is no longer queued: it started or was cancelled")
+            return 1
+        print(f"{entry}: taken out of the queue")
+        return 0
+    if db.execute("SELECT 1 FROM job_schedules WHERE id = ?", (entry,)).fetchone() is None:
+        print(f"no schedule {entry} (kept jobs schedules)")
+        return 1
+    if action == "unschedule":
+        scheduler.remove(db, entry)
+    else:
+        scheduler.set_enabled(db, entry, action == "enable")
+    print(f"schedule {entry}: {'removed' if action == 'unschedule' else action + 'd'}")
+    return 0
+
+
+def _schedules(db) -> int:
+    from kept.runs import jobs, scheduler
+    rows = scheduler.listed(db)
+    if not rows:
+        print("No schedules (kept jobs schedule NAME --every MINUTES ...)")
+        return 0
+    for row in rows:
+        job = jobs.JOBS.get(row["job"])
+        params = json.loads(row["params"] or "{}")
+        print(f"  {row['id']}. {job.title if job else row['job']}  every {units.count(row['every_minutes'], 'minute')}"
+              f"  {'on' if row['enabled'] else 'off'}  next {_when(row['next_run_at'])}"
+              + (f"  {json.dumps(params, ensure_ascii=False)}" if params else ""))
+    return 0
 
 
 def _list(db) -> int:

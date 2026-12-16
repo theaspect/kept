@@ -139,6 +139,15 @@ GROUPS: dict[str, tuple[str, dict[str, Action]]] = {
                        "turns", _jobs("list")),
         "stop": Action("RUN [RUN ...]", "stop runs by number: within seconds; what they kept stays", _jobs("stop")),
         "log": Action("RUN [LINES]", "the end of a run's log (200 lines)", _jobs("log")),
+        "start": Action("[NAME [options]]", "start a job now, or queue it behind the run holding what it needs; no NAME: "
+                        "the jobs and their options (--chat ID, --loaded, --full, --from...)", _jobs("start")),
+        "cancel": Action("N", "take a job out of the queue", _jobs("cancel")),
+        "schedules": Action("", "the schedules: what runs every so often while serve runs", _jobs("schedules")),
+        "schedule": Action("NAME --every MINUTES [options]", "run a job every so often (while serve runs)",
+                           _jobs("schedule")),
+        "unschedule": Action("N", "remove a schedule", _jobs("unschedule")),
+        "enable": Action("N", "turn a schedule on", _jobs("enable")),
+        "disable": Action("N", "turn a schedule off", _jobs("disable")),
     }),
     "doctor": ("what is missing in the archive, and what makes it", {
         "check": Action("", "count what is missing, by kind and by chat; changes nothing", _data("doctor")),

@@ -74,6 +74,37 @@ class JobsCliTest(unittest.TestCase):
         finally:
             db.close()
 
+    def test_a_job_starts_from_its_options_as_from_the_page(self):
+        from kept.cli import runs as cli_runs
+        sync = jobs.JOBS["sync"]
+        self.assertEqual(cli_runs.values_of(sync, ["--chat", "-1001111", "--chat", "7", "--full", "--from", "2026-01-01"]),
+                         {"chats": ["-1001111", "7"], "full": True, "from": "2026-01-01"})
+        self.assertEqual(cli_runs.values_of(sync, ["--loaded"]), {"chats": "loaded"})
+        with mock.patch.object(jobs, "submit", return_value={"run": 42}) as submit:  # nothing really starts
+            code, out = self.said("start", "sync", "--chat", "-1001111", "--full")
+        self.assertEqual(code, 0)
+        submit.assert_called_once()
+        self.assertEqual(submit.call_args.args[1:], ("sync", {"chats": ["-1001111"], "full": True}))
+        self.assertEqual(submit.call_args.kwargs, {"how": "command line"})
+        self.assertIn("run 42: Sync started", out)
+        self.assertEqual(self.said("start", "sync", "--frm", "x")[0], 2)  # a wrong option says the right ones
+        self.assertEqual(self.said("start", "nonsense")[0], 2)
+        self.assertIn("The jobs", self.said("start")[1])
+
+    def test_the_queue_and_the_schedules(self):
+        self.assertIn("taken out of the queue", self.said("cancel", "1")[1])  # the Sync queued in setUp
+        self.assertEqual(self.said("cancel", "1")[0], 1)                      # no longer queued
+        code, out = self.said("schedule", "sync", "--loaded", "--every", "60")
+        self.assertEqual(code, 0)
+        entry = int(out.split()[1].rstrip(":"))
+        self.assertIn("every 60 minutes", self.said("schedules")[1])
+        self.assertIn("disabled", self.said("disable", str(entry))[1])
+        self.assertIn("  off  ", self.said("schedules")[1])
+        self.assertIn("enabled", self.said("enable", str(entry))[1])
+        self.assertIn("removed", self.said("unschedule", str(entry))[1])
+        self.assertIn("No schedules", self.said("schedules")[1])
+        self.assertEqual(self.said("schedule", "sync", "--loaded")[0], 2)  # how often: required
+
     def test_stop_asks_the_run_by_its_number(self):
         with mock.patch.object(jobs.os, "kill") as kill:  # this test's own process: nothing is signalled
             code, out = self.said("stop", str(self.run))

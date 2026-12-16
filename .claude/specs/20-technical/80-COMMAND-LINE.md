@@ -26,8 +26,8 @@ The commands that answer (answers.py) take `--output text|json|table|off` (or KE
 | Chat header: Sync, Full sync | a chat's sync | `kept telegram sync --chat ID [--full]` | done |
 | Blocks: join, detach, undo; separate a copy | how messages group on the page | `kept messages join|detach|undo` | **to do** |
 | Jobs: runs | list, stop, log | `kept jobs list|stop|log` | done |
-| Jobs: start a job, the queue | start or queue any job, cancel a queued one | `kept jobs start NAME ...`, `kept jobs cancel N` | **to do** |
-| Jobs: schedules | every N minutes; on, off, remove | `kept jobs schedules|schedule|unschedule` | **to do** |
+| Jobs: start a job, the queue | start or queue any job, cancel a queued one | `kept jobs start NAME [options]`, `kept jobs cancel N` | done |
+| Jobs: schedules | every N minutes; on, off, remove | `kept jobs schedules|schedule|unschedule|enable|disable` | done |
 | Doctor | check, fix | `kept doctor check|fix [--telegram]` | done |
 | Settings: every setting | value, default, where it comes from; change, reset | `kept settings list|get|set|reset` | done |
 | Settings: This PC | the health checks | `kept health` | done |
