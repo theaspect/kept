@@ -84,7 +84,11 @@ Service interfaces are named the same way: `search` (query → hits), `card-part
 Search, then, is the fusion of whatever `search` providers are registered (today `smart.find` fuses words and
 meaning by rank): filters narrow the candidates first, the providers rank within them.
 
-## Open: where a module's storage lives (Q117)
+## Where a module's storage lives (Q117: the shared databases)
+
+**Decided (the user, 2026-12-16: "use shared db"): (a).** A module's tables are its own, named by it, in the shared
+databases (`archive.sqlite`, `derived.sqlite`, `media.sqlite`, by what they hold, D066); only its services reach them.
+The options weighed:
 
 - **(a) Its own tables in the shared databases**, named by the module (`whisper_*`, `vectors_*`), reached only
   through its services: one file to back up, and a query that must cross modules (search's filters on tags, files and

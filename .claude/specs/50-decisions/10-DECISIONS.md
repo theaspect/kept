@@ -9,8 +9,8 @@ registry, the scheduler, provenance and the settings' layering, and knows no imp
 has four parts: services it publishes (search, card parts, commands, pages, findings, checks), services it consumes
 (its dependencies, found by what they publish), data it accepts and results it produces (run by the scheduler, each
 result with its provenance), and settings it publishes; everything published is drawn dynamically (the settings page,
-the command tree, the card's parts, the Doctor). A module's storage is its own, reached only through its services
-(where it lives: Q117, open). The data exchanged are D060's neutral kinds. *Why:* new sources, engines and views
+the command tree, the card's parts, the Doctor). A module's storage is its own, reached only through its services:
+its own tables in the shared databases (Q117, "use shared db"; a cross-module query stays one SQLite query). The data exchanged are D060's neutral kinds. *Why:* new sources, engines and views
 without touching the core or the UI. The move: D100 finished with card parts as typed contributions, then the offline
 steps as the pilot, then search providers, sources, commands and pages. Rejected for now: restructuring before the
 card's migration ends (Q116 b).
