@@ -1,7 +1,6 @@
-"""TDLib messages to HTML (PLAN phase 5). Pure functions over stored JSON; every string is escaped.
-
-Formatted text: entity offsets and lengths are in UTF-16 code units (checked against TDLib, research note), so the
-text is sliced as UTF-16. Entities nest; an improperly overlapping one is closed and reopened around the other.
+"""What the server still draws itself: an archived Instant View page (page_blocks, rich_text), and the helpers the
+viewer's data uses (dates, durations, a message's numbers, safe links, bare addresses in a text). The message card
+is drawn in the browser from its data (D100: web/components/message.js, message-body.js). Every string is escaped.
 """
 
 import contextvars
@@ -12,7 +11,6 @@ from datetime import datetime
 from typing import Any, Callable
 from urllib.parse import quote
 
-from kept.core import units
 
 MediaUrl = Callable[[str], str | None]  # file unique_id -> URL of the stored media, or None if not stored
 
@@ -39,47 +37,6 @@ def safe_url(url: str) -> str | None:
     return "https://" + url
 
 
-def _tags(entity: dict[str, Any], segment: str) -> tuple[str, str]:
-    """Opening and closing HTML for one entity; `segment` is the text it covers (for URLs and mentions)."""
-    kind = entity.get("type", {})
-    name = kind.get("@type", "")
-    simple = {
-        "textEntityTypeBold": ("<strong>", "</strong>"),
-        "textEntityTypeItalic": ("<em>", "</em>"),
-        "textEntityTypeUnderline": ("<u>", "</u>"),
-        "textEntityTypeStrikethrough": ("<s>", "</s>"),
-        "textEntityTypeSpoiler": ('<span class="spoiler" title="spoiler: click to show">', "</span>"),
-        "textEntityTypeCode": ("<code>", "</code>"),
-        "textEntityTypePre": ("<pre>", "</pre>"),
-        "textEntityTypeBlockQuote": ("<blockquote>", "</blockquote>"),
-        "textEntityTypeExpandableBlockQuote": ('<blockquote class="expandable">', "</blockquote>"),
-        "textEntityTypeCashtag": ('<span class="tag">', "</span>"),
-        "textEntityTypeBotCommand": ('<span class="tag">', "</span>"),
-        "textEntityTypeMentionName": ('<span class="mention">', "</span>"),
-    }
-    if name in simple:
-        return simple[name]
-    if name == "textEntityTypePreCode":
-        return f'<pre><code class="language-{esc(kind.get("language", ""))}">', "</code></pre>"
-    link = None
-    if name == "textEntityTypeTextUrl":
-        link = safe_url(kind.get("url", ""))
-    elif name == "textEntityTypeUrl":
-        link = safe_url(segment)
-    elif name == "textEntityTypeEmailAddress":
-        link = "mailto:" + segment
-    elif name == "textEntityTypePhoneNumber":
-        link = "tel:" + segment
-    elif name == "textEntityTypeMention" and segment.startswith("@"):
-        link = "https://t.me/" + quote(segment[1:])
-    elif name == "textEntityTypeHashtag":  # a filter in the archive, not a link out
-        href = HASHTAG_LINK.get()(segment.lstrip("#").lower())
-        return f'<a class="hashtag" href="{esc(href)}" title="show the messages with this hashtag">', "</a>"
-    if link:
-        return f'<a href="{esc(link)}" target="_blank" rel="noopener noreferrer">', "</a>"
-    return "", ""  # custom emoji (its text is the fallback emoji), timestamps, card numbers: plain text
-
-
 # An http(s) address in plain text, without the punctuation that usually ends a sentence after it.
 BARE_URL = re.compile(r"https?://[^\s<>\"'«»]+[^\s<>\"'«».,;:!?)\]]")
 LINK_ENTITIES = {"textEntityTypeUrl", "textEntityTypeTextUrl", "textEntityTypeEmailAddress", "textEntityTypeMention",
@@ -101,55 +58,6 @@ def bare_url_entities(text: str, entities: list[dict[str, Any]]) -> list[dict[st
     return found
 
 
-def formatted(text_obj: dict[str, Any] | None) -> str:
-    """A TDLib formattedText as HTML. Newlines stay as characters (CSS keeps them: white-space: pre-wrap)."""
-    if not text_obj:
-        return ""
-    text = text_obj.get("text") or ""
-    units = text.encode("utf-16-le")
-    length = len(units) // 2
-
-    def piece(start: int, end: int) -> str:
-        return units[2 * start:2 * end].decode("utf-16-le", errors="replace")
-
-    entities = []
-    marked = list(text_obj.get("entities") or [])
-    for e in marked + bare_url_entities(text, marked):
-        start = max(0, min(int(e.get("offset", 0)), length))
-        end = max(start, min(start + int(e.get("length", 0)), length))
-        if end > start:
-            opening, closing = _tags(e, piece(start, end))
-            if opening:
-                entities.append((start, end, opening, closing))
-    if not entities:
-        return esc(text)
-
-    points = sorted({0, length, *(s for s, _, _, _ in entities), *(e for _, e, _, _ in entities)})
-    out: list[str] = []
-    stack: list[tuple[int, int, str, str]] = []
-    for i, point in enumerate(points):
-        # close what ends here; anything opened later that is still running is closed and reopened
-        ending = [ent for ent in stack if ent[1] == point]
-        if ending:
-            reopen = []
-            while any(ent[1] == point for ent in stack):
-                ent = stack.pop()
-                out.append(ent[3])
-                if ent[1] != point:
-                    reopen.append(ent)
-            for ent in reversed(reopen):
-                out.append(ent[2])
-                stack.append(ent)
-        for ent in sorted((e for e in entities if e[0] == point), key=lambda e: -e[1]):  # outer (longer) first
-            out.append(ent[2])
-            stack.append(ent)
-        if i + 1 < len(points):
-            out.append(esc(piece(point, points[i + 1])))
-    while stack:
-        out.append(stack.pop()[3])
-    return "".join(out)
-
-
 def when(unix: int) -> str:
     return datetime.fromtimestamp(unix).strftime("%Y-%m-%d %H:%M") if unix else ""
 
@@ -166,15 +74,9 @@ HASHTAG_LINK: contextvars.ContextVar[Callable[[str], str]] = contextvars.Context
     "hashtag_link", default=lambda tag: "/search?q=" + quote("#" + tag))
 
 
-# Set by the chat page for each card: a file's URL -> the text read in it, drawn under the file wherever it shows
-# (the message's own picture, a preview's, a mirror's, a translation's: each in its tab, D094).
-MEDIA_TEXT: contextvars.ContextVar[Callable[[str], str]] = contextvars.ContextVar("media_text",
-                                                                                 default=lambda url: "")
-
-
 def _meta(url: str) -> str:
     text = MEDIA_CAPTION.get()(url)
-    return (f'<div class="media-meta">{esc(text)}</div>' if text else "") + MEDIA_TEXT.get()(url)
+    return f'<div class="media-meta">{esc(text)}</div>' if text else ""
 
 
 def _size(width: int | None, height: int | None) -> str:
@@ -238,88 +140,7 @@ def _largest_photo(photo: dict[str, Any] | None) -> dict[str, Any] | None:
     return best.get("photo") if best else None
 
 
-def link_preview(preview: dict[str, Any] | None, media_url: MediaUrl, iv_href: str | None = None,
-                 shown: frozenset[str] | set[str] = frozenset()) -> str:
-    """The short preview card, with its layout flags. `shown`: the files the message shows itself (their URLs): a
-    preview carrying the same one says so instead of showing it twice (a video reposted with a link to its source)."""
-    if not preview:
-        return ""
-    kind = preview.get("type") or {}
-    media = ""
-    photo = _largest_photo(kind.get("photo")) if kind.get("photo") else None
-    video = kind.get("video") or kind.get("animation")
-    same = "<div class=\"lp-same\">▲ the same {} as the message's own, shown above</div>"
-    if video:
-        file_obj = video.get("video") or video.get("animation")
-        src = media_url(_unique_id(file_obj))
-        media = same.format("video") if src and src in shown else _video(
-            src, loop="animation" in kind, width=video.get("width"), height=video.get("height"))
-    elif ((document := kind.get("document")) and document.get("document")
-          and str(document.get("mime_type") or "").startswith("image/")):  # a picture sent as a file (InstaFix)
-        src = media_url(_unique_id(document.get("document")))
-        media = same.format("picture") if src and src in shown else _image(src, preview.get("title", ""))
-    elif (document := kind.get("document")) and document.get("document"):  # a link to a file: Telegram kept the file
-        src = media_url(_unique_id(document.get("document")))
-        name = document.get("file_name") or "document"
-        size = int((document.get("document") or {}).get("size") or 0)
-        said = f"📄 {name}" + (f" · {units.size(size)}" if size else "")
-        media = (f'<a class="document" href="{esc(src)}" target="_blank" rel="noopener" title="open the file as '
-                 f'archived">{esc(said)}</a>' if src else f'<div class="missing">{esc(said)} · not downloaded</div>')
-    elif photo:
-        src = media_url(_unique_id(photo))
-        media = same.format("picture") if src and src in shown else _image(
-            src, preview.get("title", ""), width=_largest_size(kind.get("photo"))[0],
-            height=_largest_size(kind.get("photo"))[1])
-    large = preview.get("show_large_media") or not preview.get("has_large_media")
-    media_html = f'<div class="lp-media {"large" if large else "small"}">{media}</div>' if media else ""
-    url = safe_url(preview.get("url", ""))
-    parts = [f'<div class="lp-site">{esc(preview.get("site_name", ""))}</div>' if preview.get("site_name") else ""]
-    if preview.get("title"):
-        title = esc(preview["title"])
-        parts.append(f'<a class="lp-title" href="{esc(url)}" target="_blank" rel="noopener noreferrer">{title}</a>'
-                     if url else f'<div class="lp-title">{title}</div>')
-    if preview.get("author"):
-        parts.append(f'<div class="lp-author">{esc(preview["author"])}</div>')
-    description = formatted(preview.get("description"))
-    if description:
-        parts.append(f'<div class="lp-desc text">{description}</div>')
-    if preview.get("instant_view_version") and iv_href:
-        parts.append(f'<a class="lp-iv" href="{esc(iv_href)}">📖 Instant View archived · read</a>')
-    elif preview.get("instant_view_version"):
-        parts.append('<div class="lp-iv" title="Telegram has a full-article version of this page (the INSTANT VIEW '
-                     'button in Telegram). Archiving it comes with the page-capture step.">'
-                     'Instant View exists in Telegram · not archived yet</div>')
-    body = "".join(parts)
-    inner = (media_html + body) if preview.get("show_media_above_description") else (body + media_html)
-    if kind.get("@type") in COMPACT:  # a channel's or a person's card: one line, its picture small; opens in full
-        src = media_url(_unique_id(photo)) if photo else None
-        face = f'<img class="lp-face" src="{esc(src)}" alt="" loading="lazy">' if src else ""
-        name = esc(preview.get("title") or preview.get("site_name") or preview.get("url", ""))
-        what = {"linkPreviewTypeUser": "person", "linkPreviewTypeChat": "channel or group"}.get(kind["@type"], "boost")
-        return (f'<details class="link-preview lp-compact" data-type="{esc(kind["@type"])}"><summary '
-                f'title="a Telegram {what}: open for its card">{face}<span class="lp-name">{name}</span>'
-                f'<span class="lp-kind">{what}</span></summary>{inner}</details>')
-    return f'<div class="link-preview" data-type="{esc(kind.get("@type", ""))}">{inner}</div>'
-
-
 # Previews of a Telegram channel, group, person or boost link: a big square avatar says little; folded to one line
-COMPACT = ("linkPreviewTypeChat", "linkPreviewTypeUser", "linkPreviewTypeChannelBoost", "linkPreviewTypeSupergroupBoost")
-
-
-def tabs(items: list[tuple[str, str]], active: int = 0, cls: str = "", titles: list[str] | None = None) -> str:
-    """A tab bar over panels: [(label, html)]. A single item is shown plainly, without a bar."""
-    if len(items) == 1:
-        return items[0][1]
-    active = max(0, min(active, len(items) - 1))
-    buttons, panels = [], []
-    for i, (label, body) in enumerate(items):
-        on = " active" if i == active else ""
-        title = f' title="{esc(titles[i])}"' if titles and titles[i] else ""
-        buttons.append(f'<button type="button" class="tab-button{on}"{title}>{esc(label)}</button>')
-        panels.append(f'<div class="tab-panel{on}">{body}</div>')
-    return f'<div class="tabs {cls}"><div class="tab-bar">{"".join(buttons)}</div>{"".join(panels)}</div>'
-
-
 Variant = tuple[str, str, str]  # (tab label, html, tooltip)
 
 
@@ -330,90 +151,6 @@ def duration(seconds: int) -> str:
             count = round(seconds / size)
             return f"{count} {unit}{'s' if count != 1 else ''}"
     return f"{seconds} seconds"
-
-
-def _transcript(holder: dict[str, Any] | None) -> str:
-    """Telegram's transcript under a voice or round-video message: the text, or that it is on its way."""
-    result = (holder or {}).get("speech_recognition_result") or {}
-    kind = result.get("@type")
-    if kind == "speechRecognitionResultText":
-        return f'<div class="transcript" title="Telegram\'s transcript">📝 {esc(result.get("text", ""))}</div>'
-    if kind == "speechRecognitionResultPending" and result.get("partial_text"):
-        return f'<div class="transcript pending">📝 {esc(result["partial_text"])}…</div>'
-    return ""
-
-
-def preview_part(c: dict[str, Any], media_url: MediaUrl, iv_href: str | None = None,
-                 variants: list[Variant] | None = None, best: int = 0) -> str:
-    """A text message's link preview, with the link's other renderings (mirrors, later previews, translations) as
-    tabs on it."""
-    preview = link_preview(c.get("link_preview"), media_url, iv_href)
-    if variants:
-        items = ([("Telegram", preview, "the preview as the message was sent")] if preview else []) + variants
-        preview = tabs([(label, body) for label, body, _ in items], cls="preview-tabs", active=best,
-                       titles=[tip for _, _, tip in items])
-    return preview
-
-
-def content(message: dict[str, Any], media_url: MediaUrl, iv_href: str | None = None,
-            variants: list[Variant] | None = None, best: int = 0) -> str:
-    """The body of a message."""
-    c = message.get("content") or {}
-    kind = c.get("@type", "")
-    if kind == "tgsyncSelfDestructing":
-        was = c.get("was", "").removeprefix("message").lower() or "message"
-        return (f'<div class="text self-destructing">⏱ Self-destructing {esc(was)}: its content is not archived '
-                f'(Telegram\'s API terms).</div>')
-    caption = formatted(c.get("caption"))
-    caption_html = f'<div class="text">{caption}</div>' if caption else ""
-    if kind == "messageText":
-        text = f'<div class="text">{formatted(c.get("text"))}</div>'
-        preview = preview_part(c, media_url, iv_href, variants, best)
-        above = (c.get("link_preview_options") or {}).get("show_above_text") or \
-            (c.get("link_preview") or {}).get("show_above_text")
-        return preview + text if above else text + preview
-    if kind == "messagePhoto":
-        width, height = _largest_size(c.get("photo"))
-        body = _image(media_url(_unique_id(_largest_photo(c.get("photo")))), "photo", width=width, height=height)
-    elif kind == "messageVideo":
-        video = c.get("video") or {}
-        body = _video(media_url(_unique_id(video.get("video"))), width=video.get("width"), height=video.get("height"))
-    elif kind == "messageAnimation":
-        animation = c.get("animation") or {}
-        body = _video(media_url(_unique_id(animation.get("animation"))), loop=True, width=animation.get("width"),
-                      height=animation.get("height"))
-    elif kind == "messageVideoNote":
-        body = _video(media_url(_unique_id((c.get("video_note") or {}).get("video"))), cls="media round")
-        body += _transcript(c.get("video_note"))
-    elif kind in ("messageAudio", "messageVoiceNote"):
-        holder = c.get("audio") or c.get("voice_note") or {}
-        url = media_url(_unique_id(holder.get("audio") or holder.get("voice")))
-        title = holder.get("title") or holder.get("file_name") or ("voice message" if kind == "messageVoiceNote" else "audio")
-        body = (f'<div class="file-name">{esc(title)}</div><audio controls preload="none" src="{esc(url)}"></audio>'
-                if url else f'<div class="missing">{esc(title)} not downloaded</div>') + _transcript(c.get("voice_note"))
-    elif kind == "messageStory":
-        body = '<div class="story-ref">📖 A story shared into the chat</div>'
-    elif kind == "messageDocument":
-        document = c.get("document") or {}
-        name = document.get("file_name") or "document"
-        url = media_url(_unique_id(document.get("document")))
-        body = (f'<a class="document" href="{esc(url)}" download="{esc(name)}">📄 {esc(name)}</a>' if url
-                else f'<div class="missing">📄 {esc(name)} not downloaded</div>')
-    elif kind == "messageSticker":
-        sticker = c.get("sticker") or {}
-        url = media_url(_unique_id(sticker.get("sticker")))
-        fmt = (sticker.get("format") or {}).get("@type", "")
-        if url and fmt == "stickerFormatWebm":
-            body = _video(url, loop=True, cls="sticker")
-        elif url and fmt == "stickerFormatWebp":
-            body = _image(url, sticker.get("emoji", "sticker"), cls="sticker")
-        else:
-            body = f'<div class="sticker-emoji">{esc(sticker.get("emoji", "🙂"))}</div>'
-    else:
-        body = f'<div class="unsupported">[{esc(kind.removeprefix("message"))}]</div>'
-    if c.get("show_caption_above_media"):
-        return caption_html + body
-    return body + caption_html
 
 
 def compact(n: int | None) -> str:
@@ -449,55 +186,12 @@ def stats_parts(state: dict[str, Any] | None) -> list[str]:
     return parts
 
 
-def telegram_link(href: str, title: str = "open in Telegram") -> str:
-    return (f'<a class="tg-link" href="{esc(href)}" target="_blank" rel="noopener noreferrer" '
-            f'title="{esc(title)}">↗ Telegram</a>')
-
-
 def channel_post_link(chat_id: int, message_id: int) -> str | None:
     """t.me link of a message in a channel or supergroup, from ids alone (works for members of private ones).
     TDLib message ids are the server's id shifted by 20 bits; supergroup chat ids are -100 followed by their id."""
     if chat_id > -1000000000000:
         return None
     return f"https://t.me/c/{-chat_id - 1000000000000}/{message_id >> 20}"
-
-
-def forward_header(message: dict[str, Any], chat_title: Callable[[int], str | None],
-                   user_name: Callable[[int], str | None] = lambda _: None,
-                   avatar: Callable[[str, int], str] = lambda kind, owner: "",
-                   original: Callable[[dict[str, Any]], tuple[str, str, str]] = lambda m: ("", "", "")) -> str:
-    """'Forwarded from' line. `original` gives (archive link, Telegram link, note such as a deleted mark): the name
-    opens the archive's copy if there is one, else Telegram's; a separate "↗ Telegram" link when both exist."""
-    info = message.get("forward_info")
-    if not info:
-        return ""
-    origin = info.get("origin") or {}
-    kind = origin.get("@type", "")
-    picture = ""
-    if kind in ("messageOriginChannel", "messageOriginChat"):
-        chat_id = origin.get("chat_id") or origin.get("sender_chat_id")
-        name = chat_title(chat_id) or f"chat {chat_id}"
-        picture = avatar("chat", chat_id)
-        signature = origin.get("author_signature")
-        name = f"{name} ({signature})" if signature else name
-    elif kind == "messageOriginHiddenUser":
-        name = origin.get("sender_name") or "hidden user"
-    elif kind == "messageOriginUser":
-        name = user_name(origin.get("sender_user_id")) or f"user {origin.get('sender_user_id')}"
-        picture = avatar("user", origin.get("sender_user_id"))
-    else:
-        name = "unknown"
-    local, telegram, note = original(message)
-    label = f"<b>{esc(name)}</b> · {esc(when(info.get('date', 0)))}"
-    extra = ""
-    if local:
-        label = f'<a class="forward-link" href="{esc(local)}" title="open the original in the archive">{label}</a>'
-        if telegram:
-            extra = f" {telegram_link(telegram, 'open the original in Telegram')}"
-    elif telegram:
-        label = (f'<a class="forward-link" href="{esc(telegram)}" target="_blank" rel="noopener noreferrer" '
-                 f'title="open the original in Telegram">{label}</a>')
-    return f'<div class="forward">Forwarded from {picture}{label}{extra}{note}</div>'
 
 
 def raw_json(text: str) -> dict[str, Any]:

@@ -679,7 +679,6 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
             return ""
         drawn.add(sha)
         return picture_text(*texts[sha])
-    under = render.MEDIA_TEXT.set(text_under)
     archived = lambda chat, number: a.db.execute("SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?",
                                                  (chat, number)).fetchone() is not None
     iv_href, variants, notes, best, more = capture_parts(message, caps or [], media_url, a.preview_score, archived)
@@ -702,7 +701,6 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
                                           f"{version_kind(this, before)}"})
     else:
         body = shaped(message)
-    render.MEDIA_TEXT.reset(under)
     files: dict[str, dict[str, str]] = {}  # under each file the card draws: its codec line, the text read in it
     for url in drawn_files([shown_versions or body, more, notes]):
         if url not in files:

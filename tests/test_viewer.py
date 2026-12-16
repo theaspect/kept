@@ -707,7 +707,6 @@ class ViewerTest(unittest.TestCase):
             db.close()
 
     def test_translation_tab_has_its_label_and_never_opens_first_on_a_tie(self):
-        from kept.viewer import render
         own = {"url": "https://x.com/a/status/1", "title": "own"}
         caps = [{"id": 1, "kind": "translation", "status": "ok", "url": "https://fixupx.com/a/status/1/ru",
                  "source_url": "https://x.com/a/status/1", "detail": "🇷🇺 Russian",
@@ -716,11 +715,6 @@ class ViewerTest(unittest.TestCase):
         _, variants, _, best, _ = viewer.capture_parts(message, caps, lambda u: None, lambda p, u: (0, 0))
         self.assertEqual([v[0] for v in variants], ["🇷🇺 Russian"])
         self.assertEqual(best, 0)                                           # the original stays open
-        note = {"@type": "voiceNote", "speech_recognition_result": {"@type": "speechRecognitionResultText",
-                                                                    "text": "made-up words"}}
-        body = render.content({"content": {"@type": "messageVoiceNote", "voice_note": note}}, lambda u: None)
-        self.assertIn('class="transcript"', body)
-        self.assertIn("made-up words", body)
 
     def test_sync_noise_recalculates_at_most_every_half_minute(self):
         from unittest import mock
