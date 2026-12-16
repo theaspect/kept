@@ -24,6 +24,9 @@ by number. Log each question, its answer and the decision it led to in
 rejected alternative; a question and its answer go to `20-QUESTIONS.md`; a fact learned about Telegram's API goes to
 [60-research/10-TELEGRAM-API](specs/60-research/10-TELEGRAM-API.md), checked facts apart from unverified ones.
 
+**Before a refactor, a new thread or wait, or a new progress bar**, read
+[85-BUG-PATTERNS](specs/20-technical/85-BUG-PATTERNS.md) and run its checks.
+
 ## Versions and Transitional Code
 
 Versions follow Semantic Versioning, from `pyproject.toml` alone. Code that only upgrades data, settings or files from
