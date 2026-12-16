@@ -14,12 +14,12 @@ header { position:sticky; top:0; z-index:5; background:var(--card); border-botto
          padding:10px 16px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
 header a.home { font-weight:600; color:var(--text); text-decoration:none; }
 header form { flex:1; min-width:200px; display:flex; gap:8px; position:relative; }
-/* the search's filters under the box while it has focus (<kept-search-tips>) */
+/* the search's filters under the box once the user clicks or types in it (<kept-search-tips open>) */
 kept-search-tips { display:none; position:absolute; top:calc(100% + 4px); left:0; z-index:6;
   width:100%; max-width:720px; box-sizing:border-box; max-height:70vh; overflow:auto; padding:8px 12px; font-size:13px;
   background:var(--card); border:1px solid var(--line); border-radius:8px;
   box-shadow:0 6px 20px rgb(0 0 0 / .15); }
-header form:focus-within kept-search-tips:not(:empty) { display:block; }
+header form:focus-within kept-search-tips[open]:not(:empty) { display:block; }
 kept-search-tips .search-tips-title { color:var(--muted); margin-bottom:4px; }
 kept-search-tips table { border-collapse:collapse; width:100%; } kept-search-tips code { overflow-wrap:anywhere; } kept-search-tips td { padding:3px 10px 3px 0;
   vertical-align:top; }

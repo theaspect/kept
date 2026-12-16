@@ -1,5 +1,6 @@
 // The filters a search understands (smart.py), said once: folded on the Search page (HELP), and under the top bar's
-// box while it has focus (<kept-search-tips>), where a click on a filter adds it to the query.
+// box once the user clicks or types in it (<kept-search-tips>; not when the page focuses the box on load), where a
+// click on a filter adds it to the query. Escape folds them; they fold when the focus leaves the box.
 import { LitElement, html } from 'lit';
 
 const FILTERS = html`<table>
@@ -31,6 +32,13 @@ class KeptSearchTips extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    const form = this.closest('form');
+    const box = form?.querySelector('input[name="q"]');
+    if (box) {  // the page's autofocus opens nothing; the user's click or key does
+      box.addEventListener('pointerdown', () => { this.toggleAttribute('open', true); });
+      box.addEventListener('keydown', e => { this.toggleAttribute('open', e.key !== 'Escape'); });
+      form.addEventListener('focusout', e => { if (!form.contains(e.relatedTarget)) this.removeAttribute('open'); });
+    }
     this.addEventListener('mousedown', e => e.preventDefault());  // the box keeps its focus: the tips stay open
     this.addEventListener('click', e => {
       const code = e.target.closest('code');

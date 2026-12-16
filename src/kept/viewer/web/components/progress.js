@@ -4,9 +4,10 @@
 //       server; then the page's status poll sends each new reading (the `kept-status` event) and the bar takes the
 //       view of its key ("all", or a chat id)
 //   <kept-progress .view=${view}>   inside a component (the Jobs page's runs)
-// A run's whole program (view.pipeline: every stage, done, running, waiting or off) shows above the bar as a row of
-// pictograms, the way a washing machine shows its program: the running ones lit, the done ones ticked, the off ones
-// crossed out with why in their tip.
+// A run's whole program (view.pipeline: every stage, done, running, waiting or off) shows as a row of pictograms, the
+// way a washing machine shows its program: the running ones lit (a ring filling with their share), the done ones
+// ticked, the off ones crossed out with why in their tip. With the program shown there is no bar (the user,
+// 2026-12-16: "no need in progress bar as we move to circles"); a run without one keeps the bar.
 import { LitElement, html, css, nothing } from 'lit';
 
 const STAGES = {  // progress.STAGES: the pictogram and the short name of each
@@ -24,6 +25,10 @@ const SAID = { done: 'done', running: 'running now', waiting: 'waiting for its t
 const dot = (stage, icon) => stage.state === 'running' && typeof stage.percent === 'number'
   ? html`<span class="dot share" style="--p: ${stage.percent.toFixed(1)}">${icon}</span>`
   : html`<span class="dot">${icon}</span>`;
+
+// The bar: only for a run without a program (its circles show how far each stage is) and with a share to show
+const bar = view => view.pipeline || view.percent === null || view.percent === undefined ? nothing
+  : html`<div class="bar"><span style="width: ${view.percent.toFixed(1)}%"></span></div>`;
 
 class KeptProgress extends LitElement {
   static properties = { key: { type: String }, view: { attribute: false }, compact: { type: Boolean, reflect: true } };
@@ -74,7 +79,7 @@ class KeptProgress extends LitElement {
     .mini .dot { width: 20px; height: 20px; font-size: 10px; border-width: 1.5px; }
     .mini .done .dot::after { width: 10px; height: 10px; font-size: 7px; right: -4px; bottom: -3px; }
     .mini .bar { flex: 1; margin: 0; min-width: 60px; }
-    .mini .short { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+    .mini .short { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
   `;
 
   constructor() {
@@ -118,13 +123,12 @@ class KeptProgress extends LitElement {
         return html`<div class="stage ${stage.state}" role="listitem" title=${tip} aria-label=${tip}>
           ${dot(stage, icon)}<span class="name">${name}</span></div>`;
       })}</div>` : nothing}
-      ${view.percent === null || view.percent === undefined ? nothing
-        : html`<div class="bar"><span style="width: ${view.percent.toFixed(1)}%"></span></div>`}
+      ${bar(view)}
       <div class="text">${view.text}</div>`;
   }
 }
 
-// The folded chat header's one line: the stages as small dots, the bar, the step in short; the whole in the tip.
+// The folded chat header's one line: the stages as small dots (or the bar), the step in short; the whole in the tip.
 KeptProgress.prototype.mini = function mini(view) {
   const short = view.text.split(' · ').slice(0, 2).join(' · ');
   return html`<div class="mini" title=${view.text}>
@@ -134,8 +138,7 @@ KeptProgress.prototype.mini = function mini(view) {
       return html`<div class="stage ${stage.state}" role="listitem" title=${tip} aria-label=${tip}>
         ${dot(stage, icon)}</div>`;
     })}</div>` : nothing}
-    ${view.percent === null || view.percent === undefined ? nothing
-      : html`<div class="bar"><span style="width: ${view.percent.toFixed(1)}%"></span></div>`}
+    ${bar(view)}
     <span class="short">${short}</span>
   </div>`;
 };
