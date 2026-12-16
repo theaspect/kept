@@ -16,7 +16,7 @@ import threading
 import time
 from typing import Any
 
-from kept.core import config, proxy, settings
+from kept.core import config, settings
 from kept.runs import jobs
 from kept.sources.telegram import session, tdjson
 from kept.keys import vault
@@ -122,7 +122,7 @@ class Login:
                 handled = kind
                 if kind == "authorizationStateWaitTdlibParameters":
                     td.request(session._tdlib_parameters(secrets))
-                    proxy.apply(td, settings.load().proxy, secrets.proxy_secret)
+                    session.apply_proxy(td, settings.load().proxy, secrets.proxy_secret)
                     continue
                 if kind == "authorizationStateReady":
                     me = td.request({"@type": "getMe"})

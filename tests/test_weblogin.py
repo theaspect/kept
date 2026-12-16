@@ -71,7 +71,7 @@ class WebLoginTest(unittest.TestCase):
         config.use_environment(True)
         archive.connect().close()
         self.patches = [mock.patch.dict(vault.SCRYPT, {"n": 2 ** 10}),
-                        mock.patch.object(weblogin.proxy, "apply", lambda *a: None)]
+                        mock.patch.object(weblogin.session, "apply_proxy", lambda *a: None)]
         for patch in self.patches:
             patch.start()
         vault.VAULT = vault.Vault()

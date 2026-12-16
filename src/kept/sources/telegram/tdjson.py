@@ -8,6 +8,7 @@ it meets are queued for `receive`.
 """
 
 import ctypes
+import functools
 import json
 import logging
 import os
@@ -18,6 +19,8 @@ from typing import Any
 
 from kept.core import config
 from kept.core.log import redact
+
+from kept.core.throttle import SourceError
 
 _dll = None
 log = logging.getLogger("kept.tdjson")
@@ -49,11 +52,21 @@ def _load() -> ctypes.CDLL:
     return dll
 
 
-class TdError(Exception):
+class TdError(SourceError):
+    """TDLib's answer of an error: its code (429: a flood wait, which the throttle honours) and message."""
+
     def __init__(self, code: int, message: str):
-        super().__init__(f"TDLib error {code}: {message}")
-        self.code = code
-        self.message = message
+        super().__init__(code, message, prefix="TDLib error")
+
+
+@functools.lru_cache(maxsize=1)
+def version() -> str:
+    """TDLib's version (asked synchronously, no session), or "" when tdjson.dll cannot load here."""
+    try:
+        found = execute({"@type": "getOption", "name": "version"}) or {}
+        return str(found.get("value", ""))
+    except (OSError, AttributeError, ValueError):
+        return ""
 
 
 def execute(request: dict[str, Any]) -> dict[str, Any] | None:

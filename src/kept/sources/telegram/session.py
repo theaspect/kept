@@ -59,7 +59,7 @@ def _handle_state(td: TdClient, state: dict[str, Any], secrets: vault.TelegramSe
     kind = state["@type"]
     if kind == "authorizationStateWaitTdlibParameters":
         td.request(_tdlib_parameters(secrets))
-        proxy.apply(td, settings.load().proxy, secrets.proxy_secret)  # before login: every connection goes through it
+        apply_proxy(td, settings.load().proxy, secrets.proxy_secret)  # before login: every connection goes through it
         return False
     if kind == "authorizationStateReady":
         return True
@@ -193,3 +193,25 @@ def reset() -> None:
         store = vault.store("login --reset")
         vault.open_store(store, ask_passphrase())
         store.remove(vault.TELEGRAM_DB_KEY)
+
+
+def apply_proxy(td: TdClient, rules, secret: str = "") -> None:
+    """Make TDLib's enabled proxy match the settings: enable the matching entry (added if missing), or disable any
+    proxy for a direct connection. Called right after setTdlibParameters, before anything goes to Telegram."""
+    wanted = proxy.telegram_proxy(rules, secret)
+    try:
+        added = td.request({"@type": "getProxies"}).get("proxies") or []
+    except TdError as e:
+        log.warning("Telegram proxy: could not read TDLib's list: %s", e.message)
+        added = []
+    if wanted is None:
+        if any(p.get("is_enabled") for p in added):
+            td.request({"@type": "disableProxy"})
+            log.info("Telegram: proxy turned off, connecting directly")
+        return
+    match = next((p for p in added if proxy.same_proxy(p.get("proxy") or {}, wanted)), None)
+    if match is None:
+        td.request({"@type": "addProxy", "proxy": wanted, "enable": True, "comment": "Kept settings"})
+    elif not match.get("is_enabled"):
+        td.request({"@type": "enableProxy", "proxy_id": match["id"]})
+    log.info("Telegram: through the proxy %s", proxy.describe(rules))

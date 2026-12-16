@@ -64,21 +64,15 @@ def _source_version() -> str:
 
 
 def formats() -> dict[str, Any]:
-    """The version of each data format this build writes (and reads; older ones it upgrades)."""
+    """The version of each data format this build writes (and reads; older ones it upgrades): the core's, then each
+    module's own (its `formats` service: Telegram's TDLib database, say)."""
+    from kept.core import registry
     from kept.store import archive
     from kept.keys import vault
-    return {"archive": archive.SCHEMA_VERSION, "vault": vault.FORMAT, "tdlib": tdlib_version()}
-
-
-@lru_cache(maxsize=1)
-def tdlib_version() -> str:
-    """TDLib's version (asked synchronously, no session), or "" when tdjson.dll cannot load here."""
-    try:
-        from kept.sources.telegram import tdjson
-        found = tdjson.execute({"@type": "getOption", "name": "version"}) or {}
-        return str(found.get("value", ""))
-    except (OSError, AttributeError, ValueError):
-        return ""
+    found: dict[str, Any] = {"archive": archive.SCHEMA_VERSION, "vault": vault.FORMAT}
+    for own in registry.services("formats"):
+        found.update(own())
+    return found
 
 
 @lru_cache(maxsize=1)

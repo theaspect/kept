@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.core import proxy, settings  # noqa: E402
+from kept.sources.telegram import session  # noqa: E402
 from kept.core.settings import ProxySettings  # noqa: E402
 
 
@@ -41,22 +42,22 @@ class ProxyTest(unittest.TestCase):
 
     def test_apply_adds_the_proxy_once_then_enables_it(self):
         td = FakeTd()
-        proxy.apply(td, SOCKS)
+        session.apply_proxy(td, SOCKS)
         added = [c for c in td.calls if c["@type"] == "addProxy"]
         self.assertEqual(len(added), 1)
         self.assertTrue(added[0]["enable"])
         known = {"id": 3, "is_enabled": False, "proxy": proxy.telegram_proxy(SOCKS)}
         td = FakeTd([known])
-        proxy.apply(td, SOCKS)
+        session.apply_proxy(td, SOCKS)
         self.assertEqual([c["@type"] for c in td.calls], ["getProxies", "enableProxy"])
         self.assertEqual(td.calls[1]["proxy_id"], 3)
 
     def test_no_proxy_turns_an_enabled_one_off(self):
         td = FakeTd([{"id": 3, "is_enabled": True, "proxy": proxy.telegram_proxy(SOCKS)}])
-        proxy.apply(td, ProxySettings())
+        session.apply_proxy(td, ProxySettings())
         self.assertEqual([c["@type"] for c in td.calls], ["getProxies", "disableProxy"])
         td = FakeTd()
-        proxy.apply(td, ProxySettings())
+        session.apply_proxy(td, ProxySettings())
         self.assertEqual([c["@type"] for c in td.calls], ["getProxies"])       # nothing to turn off
 
     def test_web_proxy_modes(self):

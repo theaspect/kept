@@ -10,14 +10,29 @@ import threading
 import time
 from collections import Counter
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 from kept.core.settings import ThrottleSettings
-from kept.sources.telegram.tdjson import TdClient, TdError
 
 log = logging.getLogger("kept.throttle")
 _RETRY_AFTER = re.compile(r"retry after (\d+)", re.IGNORECASE)
+
+
+class SourceError(Exception):
+    """An error a source's client answers with: a code and a message (TDLib's TdError is one: 429 is a flood wait)."""
+
+    def __init__(self, code: int, message: str, prefix: str = "error"):
+        super().__init__(f"{prefix} {code}: {message}")
+        self.code = code
+        self.message = message
+
+
+class Client(Protocol):
+    """A source's client as the throttle paces it (TDLib's TdClient)."""
+
+    def request(self, request: dict[str, Any], timeout: float = ..., expected_errors: frozenset[int] = ...) -> dict:
+        ...
 
 
 class FloodWaitTooLong(Exception):
@@ -29,7 +44,7 @@ class FloodWaitTooLong(Exception):
         self.seconds = seconds
 
 
-def retry_after(error: TdError) -> int | None:
+def retry_after(error: SourceError) -> int | None:
     """Seconds Telegram asks to wait, if this is a flood-wait error (429 "Too Many Requests: retry after N")."""
     if error.code != 429:
         return None
@@ -102,7 +117,7 @@ class Throttle:
             self._next_by_host[host] = moment + self.rules.web_min_delay_seconds
         self._wait_until(moment, f"web delay for {host}")
 
-    def request(self, td: TdClient, request: dict[str, Any], attempts: int = 5, timeout: float = 120.0,
+    def request(self, td: Client, request: dict[str, Any], attempts: int = 5, timeout: float = 120.0,
                 expected_errors: frozenset[int] = frozenset(), paced: bool = True) -> dict[str, Any]:
         """td.request with our pacing (unless `paced` is False: download parts are paced by the speed cap
         instead), honouring Telegram's flood waits up to max_flood_wait_seconds."""
@@ -111,7 +126,7 @@ class Throttle:
                 self.before_telegram()
             try:
                 return td.request(request, timeout=timeout, expected_errors=expected_errors)
-            except TdError as e:
+            except SourceError as e:
                 seconds = retry_after(e)
                 if seconds is None or attempt == attempts:
                     raise

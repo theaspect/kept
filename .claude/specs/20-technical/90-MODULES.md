@@ -145,9 +145,11 @@ The options weighed:
    session opened without asking, the chats synced, the links captured) and runs the registry's offline steps; the
    Doctor asks `links-never-asked` (which messages' links Telegram would still ask about: its capture's rules, in
    links.py). Checking stored files against what was declared is the core's (`store/verify.py`: it reads only the
-   core's tables). Left: X's use of Telegram's previews as a service, the throttle and proxy naming TDLib's client
-   (core/throttle.py, core/proxy.py), the commands, the logins and mirror checks (step 5), and the browser's parts
-   drawn from the modules (step 5).
+   core's tables). The core no longer imports Telegram's code: the throttle paces any source's client and honours a
+   `SourceError`'s flood wait (TDLib's `TdError` is one); applying the proxy to TDLib is the session's
+   (`session.apply_proxy`), the proxy's settings and the web's proxy stay the core's; each module adds the versions
+   of its own data formats (`formats`: Telegram's TDLib database). Left: X's use of Telegram's previews as a service,
+   the commands, the logins and mirror checks (step 5), and the browser's parts drawn from the modules (step 5).
 5. Commands and pages published by modules: `cli/tree.py` and the viewer's routes built from the registry.
 
 Each step keeps the tests green and the archive working; each module gets its own tests against fakes of the services
