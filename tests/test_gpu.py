@@ -86,6 +86,14 @@ class LeaseTest(unittest.TestCase):
         vision.release()
         self.assertIsNotNone(gpu.take(gpu.Need("speech:whisper", "Whisper", 1, int(1.2 * GB))))
 
+    def test_the_shortest_work_waiting_goes_first(self):  # "transcripts much faster and could go first", 2026-12-16
+        long = {"id": "a", "key": "ocr:vision-4b", "device": 1, "state": "waits", "since": 1.0, "expected": 25000.0}
+        short = {"id": "b", "key": "speech:whisper", "device": 1, "state": "waits", "since": 2.0, "expected": 300.0}
+        self.assertEqual(gpu._blocker([long, short], short), None)    # came later, but its work is shorter
+        self.assertEqual(gpu._blocker([long, short], long), short)
+        tie = {**short, "id": "c", "since": 3.0}
+        self.assertEqual(gpu._blocker([short, tie], tie), short)       # the same length: first come, first served
+
     def test_a_card_whose_memory_is_unknown_takes_one_model(self):
         gpu._devices = []
         self.assertIsNotNone(gpu.take(gpu.Need("speech:whisper", "Whisper", 1, 1)))

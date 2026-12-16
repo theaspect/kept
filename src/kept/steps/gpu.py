@@ -10,7 +10,9 @@ model did not fit on a 4 GB card together (2026-12-16). Now each step takes a le
 - for a step on a GPU, the memory it needs on that card (its model files, plus room to run): granted while the
   holders on that card fit in it together (HEADROOM of its own memory), or when the card is free; a model bigger than
   the card still runs, alone;
-- first come, first served per key and per card; a holder that held its card YIELD_AFTER seconds while another waits
+- the shortest work first per key and per card (each asks with how long its pending work should take; ties: first
+  come, first served): transcripts and the search index go before hours of text in pictures (the user, 2026-12-16:
+  "transcripts much faster and could go first"); a holder that held its card YIELD_AFTER seconds while another waits
   gives it up after its batch (its model server stops) and queues again, so a long reading does not starve Whisper.
 
 The record is a JSON file in the data folder's rebuildable/ (`users.json`) changed under a lock file; an entry whose
@@ -197,7 +199,7 @@ def _blocker(entries: list[dict[str, Any]], me: dict[str, Any]) -> dict[str, Any
         if e["key"] == me["key"]:
             return e
     for e in entries:
-        if e["state"] == "waits" and e["id"] != me["id"] and e["since"] < me["since"] and (
+        if e["state"] == "waits" and e["id"] != me["id"] and _ahead(e, me) and (
                 e["key"] == me["key"] or (me["device"] is not None and e["device"] == me["device"])):
             return e
     if me["device"] is None:
@@ -209,6 +211,11 @@ def _blocker(entries: list[dict[str, Any]], me: dict[str, Any]) -> dict[str, Any
     if room is not None and sum(e["bytes"] for e in on_card) + me["bytes"] <= room:
         return None
     return max(on_card, key=lambda e: e["bytes"])
+
+
+def _ahead(one: dict[str, Any], other: dict[str, Any]) -> bool:
+    """Whether a waiter goes before another: the shorter expected work first, then the one that came first."""
+    return (one.get("expected") or 0.0, one["since"]) < (other.get("expected") or 0.0, other["since"])
 
 
 class Lease:
@@ -233,13 +240,14 @@ class Lease:
 
 def take(need: Need, scope: str = "all", stop: threading.Event | None = None,
          leave: Callable[[dict[str, Any]], bool] | None = None,
-         nothing_left: Callable[[], bool] | None = None) -> Lease | None:
-    """Wait for the lease; None when stopped, when `leave` says the holder does the work, or when `nothing_left`."""
+         nothing_left: Callable[[], bool] | None = None, expected: float = 0.0) -> Lease | None:
+    """Wait for the lease; None when stopped, when `leave` says the holder does the work, or when `nothing_left`.
+    `expected`: how many seconds the pending work should take (the shortest goes first)."""
     from kept.runs import jobs
     run = os.environ.get(jobs.JOB_RUN_ENV, "")
     me = {"id": uuid.uuid4().hex, "pid": os.getpid(), "run": int(run) if run.isdigit() else None, "key": need.key,
           "what": need.what, "device": need.device, "bytes": need.bytes, "scope": scope, "state": "waits",
-          "since": time.time()}
+          "since": time.time(), "expected": expected}
     said = ""
     looked = time.monotonic()
     while True:

@@ -263,6 +263,7 @@ class OcrStep:
     """Text in pictures and in the frames of videos (D044, D057), as a runner step (D061): CPU, after downloads."""
     name, unit, uses, batch = "ocr", "pictures", ("cpu",), 4
     accepts, produces = ("file:image", "file:video"), ("text:ocr",)
+    seconds_each = 4.0  # a picture by the 4B vision model on a 4 GB card, until this run measures its own pace
     phase = "reading text in pictures"
 
     def __init__(self, engine: Engine, chat_id: int | None = None, frames: FrameGrabber | None = None,

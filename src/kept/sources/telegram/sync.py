@@ -178,8 +178,9 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
                 message = versions.placeholder(message)  # no content, no files, no links
                 result.self_destructing += 1
                 progress.update(0, self_destructing=1)
-            _, added = versions.record(db, message, "history")
-            pending = _register_files(db, message)
+            (_, added), pending = archive.writing(  # the page's first write waits for other jobs' (logged)
+                db, lambda m=message: (versions.record(db, m, "history"), _register_files(db, m)),
+                f"{label}: recording message #{message['id'] >> 20}")
             recorded.append(message)
             result.messages += 1
             result.new_versions += int(added)
@@ -194,10 +195,13 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
             # reading expects in all, not only what it has read (the bar read 100% throughout, 2026-12-16)
             progress.doing("waiting while this page's links are checked (Links)")
             for number, message in enumerate(recorded, 1):
-                counts = links.capture(td, db, message, throttle, settings.links.mirrors, settings.links,
-                                       settings.transcripts.sources)
-                counts.update(extras.capture(td, db, message, throttle, settings.links))  # stories, transcripts
-                db.commit()  # message by message: never hold the archive's write lock across Telegram requests
+                def capture(m=message) -> dict:  # a capture asked again is skipped once settled (links._settled)
+                    found = links.capture(td, db, m, throttle, settings.links.mirrors, settings.links,
+                                          settings.transcripts.sources)
+                    found.update(extras.capture(td, db, m, throttle, settings.links))  # stories, transcripts
+                    db.commit()  # message by message: never hold the archive's write lock across Telegram requests
+                    return found
+                counts = archive.writing(db, capture, f"{label}: checking the links of #{message['id'] >> 20}")
                 links_progress.update(1, **counts)
         progress.doing("names and pictures of the people in this page")
         named = people.refresh(td, db, recorded, throttle,  # names and avatars for senders and forward origins
@@ -607,14 +611,17 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
             local = file.get("local") or {}
             if not local.get("is_downloading_completed") or not local.get("path"):
                 raise RuntimeError("download did not complete")
-            stored = media.store(db, Path(local["path"]), settings.media, row["mime"])
-            if row["status"] == "failed":  # it had failed before: keep a record that it recovered
-                db.execute("INSERT INTO download_recoveries (chat_id, message_id, unique_id, role, error, failed_at, "
-                           "recovered_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                           (*key, row["role"], row["error"] or "", row["updated_at"], _now()))
-            db.execute("UPDATE message_files SET status = 'stored', sha256 = ?, error = NULL, updated_at = ? "
-                       "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (stored.sha256, _now(), *key))
-            db.commit()
+            def keep(path=Path(local["path"]), row=row, key=key):
+                kept = media.store(db, path, settings.media, row["mime"])
+                if row["status"] == "failed":  # it had failed before: keep a record that it recovered
+                    db.execute("INSERT INTO download_recoveries (chat_id, message_id, unique_id, role, error, "
+                               "failed_at, recovered_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                               (*key, row["role"], row["error"] or "", row["updated_at"], _now()))
+                db.execute("UPDATE message_files SET status = 'stored', sha256 = ?, error = NULL, updated_at = ? "
+                           "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (kept.sha256, _now(), *key))
+                db.commit()
+                return kept
+            stored = archive.writing(db, keep, f"{label}: keeping {described}")
             result.files_stored += 1
             progress.update(1, stored=1, bytes=stored.size)
             shared_at = _files_share(db, chat_id, progress, shared_at)

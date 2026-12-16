@@ -226,6 +226,7 @@ class SpeechStep:
     Whisper runs there, else the CPU; after downloads. A batch is one whisper-cli run per worker."""
     unit = "videos"
     produces = ("text:transcript",)
+    seconds_each = 10.0  # a video heard by Whisper on the GPU, until this run measures its own pace
 
     def __init__(self, engine: WhisperEngine, chat_id: int | None = None, voice: bool = False,
                  telegram_first: bool = True, label: str = ""):

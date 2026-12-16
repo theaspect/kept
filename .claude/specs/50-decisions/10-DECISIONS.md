@@ -2,6 +2,21 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D102 Two jobs writing at once wait for each other; the GPU's shortest work first (2026-12-16)
+
+The Saved Messages sync died with "database is locked" (run 17): its page's transaction, deferred, had written the
+archive and read derived.sqlite (the text read in pictures), then the offline steps' OCR committed to derived, and the
+page's write to the word index was refused at once (a stale snapshot is not waited for). Now: write transactions
+begin IMMEDIATE (every attached file's lock at once: a second writer waits its busy_timeout instead); a write still
+locked out is tried again (archive.writing: 6 tries, 2 to 30 s apart, only while nothing of ours is in the
+transaction) and every wait is logged ("archive locked by another job's write: ... waits", "archive busy: ... took
+3.5 s"); the sync's records, link captures and kept downloads, and the runner's keeps, go through it. The user:
+"looks like you need retries and log contention". And the GPU queue (D089) serves the shortest pending work first
+(each step asks with its pending items times its pace, measured in the run or its default), ties first come, first
+served: "transcripts much faster and could go first". *Why:* a sync must not die because the offline steps write;
+hours of OCR must not hold minutes of transcripts back. Rejected: one process for every job (the jobs are processes
+for Stop and the job object, D089).
+
 ## D101 A lean core; modules declare what they publish, consume, accept and produce (2026-12-16)
 
 Q116 (a). The user's architecture, written in 20-technical/90-MODULES (draft): the core holds the type catalog, the

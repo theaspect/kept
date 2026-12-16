@@ -109,6 +109,8 @@ class _State:
     running: bool = True
     kept: int = 0
     failed: int = 0
+    seconds: float = 0.0  # spent processing, and on how many items: the step's pace (the GPU queue's shortest first)
+    items: int = 0
 
 
 @dataclass
@@ -213,7 +215,7 @@ class Runner:
             except Exception:
                 log.exception("%s: closing failed", step.name)
 
-    def _take(self, step: Step, db: sqlite3.Connection, tried: set[str]):
+    def _take(self, step: Step, db: sqlite3.Connection, tried: set[str], pending: int = 0):
         """Wait for the step's lease (gpu.py). None: stopped, nothing left, or left to a run that reads every chat:
         a step of one chat leaves its work to it once its own downloads are done."""
         from kept.steps import gpu
@@ -232,7 +234,9 @@ class Runner:
             return not self._upstream_running(step) and not [w for w in step.pending(db) if w.key not in tried]
 
         scope = "all" if self.chat_id is None else str(self.chat_id)
-        return gpu.take(need, scope, self._stop, leave, nothing_left)
+        state = self._states[step.name]  # its pace in this run once measured, else what the step expects
+        each = state.seconds / state.items if state.items else getattr(step, "seconds_each", 1.0)
+        return gpu.take(need, scope, self._stop, leave, nothing_left, expected=pending * each)
 
     def _upstream_running(self, step: Step) -> bool:
         after = self._after.get(step.name, getattr(step, "after", ()))
@@ -269,7 +273,7 @@ class Runner:
                         self._changed.wait(self.IDLE_WAIT)
                     continue
                 if self.leases and lease is None:  # the step's turn across Kept's processes (D089), then its work again
-                    lease = self._take(step, db, tried)
+                    lease = self._take(step, db, tried, len(work))
                     if lease is None:
                         break
                     continue
@@ -294,9 +298,12 @@ class Runner:
                     for failed in (d for d in done if d.error):
                         log.debug("%s: %s failed: %s", step.name, failed.key[:16], failed.error)
                     with self.resources.hold(["db.write"]):
-                        step.keep(db, ok)
+                        from kept.store import archive
+                        archive.writing(db, lambda: step.keep(db, ok), f"{step.name}: keeping a batch of {len(ok)}")
                     state.kept += len(ok)
                     state.failed += len(done) - len(ok)
+                    state.seconds += time.monotonic() - started
+                    state.items += len(batch)
                     progress.update(len(batch), kept=len(ok), failed=len(done) - len(ok))
                     shared_at = self._share(step, db, progress, shared_at)
                     log.debug("%s: batch of %d in %.0f ms", step.name, len(batch), (time.monotonic() - started) * 1000)

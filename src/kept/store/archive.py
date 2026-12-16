@@ -581,8 +581,45 @@ def connect() -> sqlite3.Connection:
     except BaseException:
         db.close()  # never leave the files locked behind a refused or failed upgrade
         raise
-    db.isolation_level = ""
+    # Write transactions take the write lock on every attached file at once (BEGIN IMMEDIATE): a deferred one read
+    # derived.sqlite, then failed at once when another job had written it meanwhile (a stale snapshot is refused
+    # without waiting); the sync of Saved Messages died so while the offline steps wrote (2026-12-16)
+    db.isolation_level = "IMMEDIATE"
     return db
+
+
+LOCK_TRIES = 6           # a write that finds the archive locked after busy_timeout: tried again this many times
+SLOW_LOCK = 2.0          # seconds: a write that waited longer for the lock is logged (contention between jobs)
+
+
+def writing(db: sqlite3.Connection, fn, what: str, sleep=None, clock=None):
+    """Run `fn` (writes, the caller's commit included or not) and return its result; when the archive is locked
+    (another job writes for longer than busy_timeout), log it, wait and try again, LOCK_TRIES times, then raise. Only
+    a write that started no transaction yet is tried again: a failure inside one would drop what it already wrote,
+    so it is raised. A write that waited long for the lock is logged too."""
+    import time
+    sleep, clock = sleep or time.sleep, clock or time.monotonic
+    for attempt in range(1, LOCK_TRIES + 1):
+        fresh, started = not db.in_transaction, clock()
+        try:
+            found = fn()
+        except sqlite3.OperationalError as e:
+            if "locked" not in str(e) and "busy" not in str(e):
+                raise
+            if not fresh or attempt == LOCK_TRIES:
+                log.warning("archive locked: %s gave up after %d tries (%s)", what, attempt, e)
+                raise
+            if db.in_transaction:
+                db.rollback()  # nothing of ours in it yet: it began with the write that failed
+            pause = min(30.0, 2.0 ** attempt)
+            log.warning("archive locked by another job's write: %s waits %.0f s and tries again (try %d of %d)",
+                        what, pause, attempt + 1, LOCK_TRIES)
+            sleep(pause)
+            continue
+        waited = clock() - started
+        if fresh and waited >= SLOW_LOCK:
+            log.info("archive busy: %s took %.1f s, most of it waiting for another job's write", what, waited)
+        return found
 
 
 def rebuild_search(db: sqlite3.Connection) -> int:

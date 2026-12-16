@@ -182,6 +182,7 @@ class EmbeddingStep:
     """Vectors for every text not embedded yet by this model (or changed since): GPU, after the steps that make text."""
     name, phase, unit = "embeddings", "making the search index", "passages"
     accepts, produces = ("text:",), ()  # every text; its vectors are its own (D101), reached by search
+    seconds_each = 0.05  # a passage, until this run measures its own pace
     batch = 32
 
     def __init__(self, engine):
