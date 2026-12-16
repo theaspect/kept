@@ -120,7 +120,10 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
     newest_id = 0
     # Link capture, names and originals: their own line, so the reading line does not repeat unchanged while
     # these (1 request per second) run.
-    links_progress = Progress(f"{label} links", unit="messages checked")  # no phase: it runs beside the reading
+    # the links of each page are asked about right after it is read: a stage of its own beside the reading (Q103),
+    # counted against every message read so far
+    links_progress = Progress(f"{label} checking links", total=0, unit="messages checked", phase="checking links",
+                              chat_id=chat_id)
     seen: set[int] = set()
     in_range = 0  # messages within the dates met so far, newest first (what skip and limit count)
     present: set[int] = set()  # ids Telegram still returns within the dates (deletion detection)
@@ -187,8 +190,9 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
         picture.fill_missing(db, chat_id)  # fingerprints of the page's photos and videos, from their tiny previews
         db.commit()
         if with_links:  # Instant View, missing previews, x.com mirrors: their files join this run's downloads
+            links_progress.total = (links_progress.total or 0) + len(recorded)
+            progress.doing("waiting while this page's links are checked (Links)")
             for number, message in enumerate(recorded, 1):
-                progress.doing(f"checking links: message {number:,} of {len(recorded):,} of this page")
                 counts = links.capture(td, db, message, throttle, settings.links.mirrors, settings.links,
                                        settings.transcripts.sources)
                 counts.update(extras.capture(td, db, message, throttle, settings.links))  # stories, transcripts
@@ -220,8 +224,8 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
         coverage.extend(db, run_id, run_low, run_high, to_start=history_ended, finished=True)
         db.commit()
     progress.finish()
-    if links_progress.done or links_progress.counters:
-        links_progress.finish()
+    links_progress.finish()
+    program.mark_done("checking links")
     if complete:
         _detect_deletions(db, chat_id, label, since, until, present, result, above=boundary)
 
@@ -656,9 +660,19 @@ def capture_links(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str
     captured (or failed) reach Telegram. Then the files found are downloaded, unless with_media is False."""
     result = SyncResult()
     rows = db.execute("SELECT raw FROM latest_versions WHERE chat_id = ? ORDER BY message_id DESC", (chat_id,))
-    progress = Progress(f"{label} links", total=None, unit="messages checked", phase="checking links",
+    found = rows.fetchall()
+    program.plan(["checking links", *(["downloading files"] if with_media else [])],
+                 {} if with_media else {"downloading files": "off for this run (--no-media)"})
+    progress = Progress(f"{label} links", total=len(found), unit="messages checked", phase="checking links",
                         chat_id=chat_id)
-    for (raw,) in rows.fetchall():
+    try:
+        return _capture(td, db, found, chat_id, label, settings, throttle, with_media, result, progress)
+    finally:
+        program.plan([])
+
+
+def _capture(td, db, found, chat_id, label, settings, throttle, with_media, result, progress) -> SyncResult:
+    for (raw,) in found:
         message = json.loads(raw)
         counts = links.capture(td, db, message, throttle, settings.links.mirrors, settings.links,
                                settings.transcripts.sources)
@@ -666,8 +680,10 @@ def capture_links(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str
         db.commit()  # message by message: never hold the archive's write lock across Telegram requests
         progress.update(1, **counts)
     progress.finish()
+    program.mark_done("checking links")
     if with_media:
         download_pending(td, db, chat_id, label, throttle, settings, result)
+        program.mark_done("downloading files")
     return result
 
 
@@ -708,7 +724,7 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
         log.info("%s: syncing messages from %s to %s%s", label, _fmt(since, "the chat's first message"),
                  _fmt(until, "its newest" if since is None else "the newest"), window)
     facts.fill_missing(db, chat_id)  # facts missing (derived.sqlite remade), or from an older derivation
-    program.plan(*_program(asked, chosen, no_files))
+    program.plan(*_program(asked, chosen, no_files, "" if with_links else "off for this run (--no-links)"))
     try:
         _sync_steps(td, db, chat_id, label, since, until, settings, throttle, with_media, skip, limit, with_links,
                     result, stop)
@@ -723,7 +739,7 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
     return result
 
 
-def _program(asked: Settings, chosen: dict, no_files: str) -> tuple[list[str], dict[str, str]]:
+def _program(asked: Settings, chosen: dict, no_files: str, no_links: str = "") -> tuple[list[str], dict[str, str]]:
     """A chat's sync as stages (progress.STAGES): the ones it runs, and the others with why they do not run."""
     t = asked.transcripts
     wanted = {
@@ -735,8 +751,11 @@ def _program(asked: Settings, chosen: dict, no_files: str) -> tuple[list[str], d
         "Whisper is off in Settings" if "whisper" not in (*t.sources, *t.voice_sources) else "",
         "making the search index": "off in Settings" if not asked.search.meaning else "",  # texts need no files
     }
-    steps = ["reading messages"] + [stage for stage, why in wanted.items() if not why]
-    return steps, {stage: why for stage, why in wanted.items() if why}
+    steps = ["reading messages", *(["checking links"] if not no_links else [])] +         [stage for stage, why in wanted.items() if not why]
+    off = {stage: why for stage, why in wanted.items() if why}
+    if no_links:
+        off["checking links"] = no_links
+    return steps, off
 
 
 def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None,
@@ -753,7 +772,8 @@ def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, 
         runner = pipeline.Runner(archive.connect, label=label, chat_id=chat_id)
         runner.producer("downloads")
         steps = offline_steps(settings, chat_id, label)
-        for stage in program.STAGES[2:]:  # planned, but its engine cannot run here
+        offline = program.STAGES[program.STAGES.index("downloading files") + 1:]
+        for stage in offline:  # planned, but its engine cannot run here
             if not any(step.phase.startswith(stage) for step in steps):
                 program.drop(stage, "cannot run on this PC (Settings, This PC)")
         worker = threading.Thread(target=runner.run, args=(steps,), name="offline-steps", daemon=True)

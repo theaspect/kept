@@ -11,6 +11,7 @@ import { LitElement, html, css, nothing } from 'lit';
 
 const STAGES = {  // progress.STAGES: the pictogram and the short name of each
   'reading messages': ['💬', 'Messages'],
+  'checking links': ['🔗', 'Links'],
   'downloading files': ['⬇', 'Files'],
   'reading text in pictures': ['🔤', 'Text in pictures'],
   'transcribing': ['🎙', 'Transcripts'],

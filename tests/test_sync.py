@@ -618,8 +618,8 @@ class SyncTest(unittest.TestCase):
     def test_link_phase_has_its_own_progress_line(self):
         with self.assertLogs("kept.progress", level="INFO") as logs:
             self.run_sync()
-        self.assertTrue(any(line.endswith("took 0:00") is False and "test links: 5 messages checked" in line
-                            for line in logs.output), logs.output)
+        self.assertTrue(any("test checking links: 5 of 5 messages checked" in line for line in logs.output),
+                        logs.output)  # counted against every message read, not page by page (Q103)
         self.assertTrue(any(":test: 6 messages" in line for line in logs.output), logs.output)  # reading, apart
 
     def test_unlimited_speed_downloads_in_one_call(self):

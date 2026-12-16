@@ -62,11 +62,15 @@ class ProgressTest(unittest.TestCase):
         from kept.sources.telegram.sync import _program
         from kept.store.chat_settings import defaults
         steps, off = _program(Settings(), {**defaults(), "ocr": False}, "")
-        self.assertEqual(steps, ["reading messages", "downloading files", "transcribing", "making the search index"])
+        self.assertEqual(steps, ["reading messages", "checking links", "downloading files", "transcribing",
+                                 "making the search index"])  # links: a stage of their own (Q103)
         self.assertEqual(off, {"reading text in pictures": "off in this chat's settings"})
         no_files = _program(Settings(), defaults(), "no downloads asked for this run")
         self.assertEqual(no_files[1]["transcribing"], "no files this run")
         self.assertIn("making the search index", no_files[0])  # the messages' texts need no files
+        no_links = _program(Settings(), defaults(), "", "off for this run (--no-links)")
+        self.assertNotIn("checking links", no_links[0])
+        self.assertEqual(no_links[1]["checking links"], "off for this run (--no-links)")
         saved = config.OUTPUT_DIR
         with tempfile.TemporaryDirectory() as tmp:
             config.OUTPUT_DIR = Path(tmp)
@@ -74,17 +78,18 @@ class ProgressTest(unittest.TestCase):
                 progress.plan(steps, off)
                 reading = Progress("chat", phase="reading messages", clock=lambda: self.now, logger=self.logger)
                 states = {s["stage"]: s["state"] for s in progress.pipeline()}
-                self.assertEqual(states, {"reading messages": "running", "downloading files": "waiting",
+                self.assertEqual(states, {"reading messages": "running", "checking links": "waiting",
+                                          "downloading files": "waiting",
                                           "reading text in pictures": "off", "transcribing": "waiting",
                                           "making the search index": "waiting"})
                 reading.finish()
                 files = Progress("chat media", phase="downloading files", clock=lambda: self.now, logger=self.logger)
                 progress.mark_done("transcribing videos")          # a step that found nothing to do
                 states = {s["stage"]: s["state"] for s in progress.pipeline()}
-                self.assertEqual([states[s] for s in steps], ["done", "running", "done", "waiting"])
+                self.assertEqual([states[s] for s in steps], ["done", "waiting", "running", "done", "waiting"])
                 files.finish()
                 progress.drop("transcribing", "cannot run on this PC (Settings, This PC)")
-                self.assertEqual(progress.pipeline()[3]["why"], "cannot run on this PC (Settings, This PC)")
+                self.assertEqual(progress.pipeline()[4]["why"], "cannot run on this PC (Settings, This PC)")
                 progress.plan([])
                 self.assertIsNone(progress.pipeline())                # outside a run: no program
             finally:

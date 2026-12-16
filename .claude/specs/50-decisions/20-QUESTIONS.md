@@ -4,6 +4,8 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q105 | 2026-12-16 | Which chats can the archive's reading commands read: (a) only those shared with AI, as MCP, or (b) every archived chat (the user's own machine; the switches stay for MCP)? | "b" | D092 (to come with Q104) |
+| Q103 | 2026-12-16 | "Does link check deserve its own circle or is it inside another one?": its own "Links" stage after Messages, running beside it, counted against every message read (not "11 of 50 of this page"), or keep it inside Messages with better words? | "Yes" (its own stage) | progress.STAGES |
 | Q102 | 2026-12-16 | "Does the CLI render posts, pages etc., so other agents could use it?": add commands that read the archive as the assistants' tools do (search, a chat's messages, one post), as text or JSON, following the same sharing switches? | "Build it as an alternative to MCP" | D091 |
 | Q101 | 2026-12-16 | Try a mirror rule first for Instagram (tested on a few real links), with @SaveAsBot only for links no mirror can preview? | "Try mirror" on two links given, "don't forget to remove" their share tags (bqrl=, fqnt=) | D086 |
 | Q100 | 2026-12-16 | What to do with Kept's requests in the bot chat afterwards: leave them, or delete them once the video is kept? | "I think we can leave it" | - (no bot sending, Q97) |

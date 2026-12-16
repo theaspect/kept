@@ -48,7 +48,8 @@ STEPS: list[str] = []  # the running sync's steps in order (set by sync_chat): t
 
 # The whole program of a run, as a washing machine shows it: every stage in order, each done, running, waiting, or
 # off (with why). A stage is named by the start of its steps' phases ("transcribing" for "transcribing videos").
-STAGES = ("reading messages", "downloading files", "reading text in pictures", "transcribing", "making the search index")
+STAGES = ("reading messages", "checking links", "downloading files", "reading text in pictures", "transcribing",
+          "making the search index")  # links: their own stage, beside the reading (Q103)
 OFF: dict[str, str] = {}      # the stages not run this time -> why
 _RUNNING: Counter[str] = Counter()  # phases published now (steps run at once, D061)
 _DONE: set[str] = set()       # phases finished, or ended with nothing to do
