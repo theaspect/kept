@@ -251,3 +251,31 @@ export function body(b, card) {
 // A message's versions as tabs, the newest selected (chat.js switches them)
 export const versions = (list, card) =>
   tabs(list.map(v => ({name: v.label, tip: v.tip, panel: body(v.body, card)})), list.length - 1, 'version-tabs');
+
+
+// ---- what was captured about the message's links (D100 slice 4): typed parts (D101), each drawn by its renderer.
+// A module contributing a new kind of part adds its renderer here: PARTS[type] = (part, card) => template.
+const ICON = {Photo: '🖼 ', Video: '🎬 ', Animation: '🎬 ', Document: '📄 ', VoiceNote: '🎙 ', Audio: '🎵 '};
+
+export const PARTS = {
+  'capture:none': p => p.what === 'linked post'
+    ? html`<div class="capture none">Linked post not available: ${p.why} (checked on ${p.day})</div>`
+    : html`<div class="capture none">No ${p.what}: Telegram has none for ${p.url || 'this link'} (checked on ${p.day})</div>`,
+  'capture:story-gone': p => html`<div class="capture none">🚫 The story is gone: Telegram no longer has it (checked on ${p.day})</div>`,
+  'capture:iv-gone': p => html`<div class="capture gone">Instant View no longer available (checked on ${p.day})</div>`,
+  'capture:caption-preview': (p, card) => html`<div class="caption-preview"
+    title="Telegram shows no preview for a link in a caption; this one was asked for on ${p.day}">${linkPreview(p.preview, card)}</div>`,
+  'capture:thread': (p, card) => html`<details class="thread" open><summary>🧵 Thread · ${p.posts.length} posts by @${p.who}</summary>${
+    p.posts.map(post => post.this
+      ? html`<div class="thread-post this"><div class="linked-head">${post.when} · this post</div></div>`
+      : html`<div class="thread-post"><div class="linked-head"><a href=${post.url} target="_blank" rel="noopener">${post.when}</a></div>${
+        post.preview ? linkPreview(post.preview, card) : html`<div class="text">${post.text}</div>`}</div>`)}</details>`,
+  'capture:captions': p => p.tracks.map(t => html`<details class="picture-text"><summary>💬 Captions · ${t.label}</summary><div class="text">${t.text}</div></details>`),
+  'capture:story': (p, card) => html`<div class="linked-post story" title="the story, loaded on ${p.day}"><div class="linked-head">📖 Story of ${p.where} · ${p.when}</div>${body(p.body, card)}</div>`,
+  'capture:post': (p, card) => html`<details class="linked-post" title="the linked post, loaded on ${p.day}"><summary><span class="linked-head">↪ <a
+    href=${p.url} target="_blank" rel="noopener" title="open it in Telegram">${p.where}</a> · ${p.when}${p.jump
+    ? html` <a class="jump linked-jump" data-target="m${p.jump.id}" href="/chat/${p.jump.chat}?before=${p.jump.id + 1}#m${p.jump.id}" title="go to it in the archive">go to it ↪</a>`
+    : nothing}</span> <span class="linked-words">${ICON[p.body.kind] || ''}${p.words}</span></summary>${body(p.body, card)}</details>`,
+};
+
+export const parts = (list, card) => (list || []).map(p => PARTS[p.type] ? PARTS[p.type](p, card) : nothing);

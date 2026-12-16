@@ -88,9 +88,9 @@ class XCaptionsTest(unittest.TestCase):
         xcaptions.capture(self.db, m, "https://x.com/someone/status/1111", self.throttle, answer())
         self.assertEqual(len(self.asked), 3)                            # once per post, ever
         raw = json.loads(self.db.execute("SELECT raw FROM link_captures WHERE kind = 'captions'").fetchone()[0])
-        notes = viewer.captions_box(raw)
-        self.assertIn("💬 Captions · en (auto-generated)", notes)
-        self.assertIn("A made-up first line", notes)
+        part = viewer.captions_part(raw)
+        self.assertEqual(part["tracks"][0]["label"], "en (auto-generated)")  # "💬 Captions · en (auto-generated)"
+        self.assertIn("A made-up first line", part["tracks"][0]["text"])
 
     def with_fxembed_captions(self, captions):
         found = answer()

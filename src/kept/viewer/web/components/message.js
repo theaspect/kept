@@ -6,7 +6,7 @@
 // heights; a card moved in the page is not drawn again (chat.js adds tags to it in place).
 import { html, render, nothing } from 'lit';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
-import { body, versions, moreLinks } from '@kept/message-body.js';
+import { body, versions, moreLinks, parts } from '@kept/message-body.js';
 
 const number = id => Math.floor(id / 1048576);  // a message's number in Telegram (its id is that shifted by 20 bits)
 const HINT = 'drag onto another message to join them, out of a block to detach; Shift+click selects a range, ' +
@@ -54,7 +54,7 @@ const foot = c => c.stats || c.tags
 
 export const card = c => {
   const shown = c.versions ? versions(c.versions, c) : c.body ? body(c.body, c) : nothing;
-  const rest = html`${shown}${unsafeHTML(c.more_html)}${moreLinks(c.more, c)}${foot(c)}`;
+  const rest = html`${shown}${unsafeHTML(c.more_html)}${parts(c.notes, c)}${moreLinks(c.more, c)}${foot(c)}`;
   return html`${c.grip ? grip(c.grip, c.id) : nothing}<div class="msg-top"><div class="msg-head">${
     c.head.map(h => HEAD[h.t] ? HEAD[h.t](h, c) : nothing)}${c.tools ? tools(c.tools, c.id) : nothing}</div>${
     c.deletion ? deletion(c.deletion) : nothing}${unsafeHTML(c.top_html)}</div>${
