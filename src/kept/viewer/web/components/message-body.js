@@ -107,10 +107,16 @@ function missing(f, what) {
   return f.url ? null : html`<div class="missing">${what} not downloaded</div>`;
 }
 
-// Under a file: its codec line, and the text read in it (made on the server until its slice)
+// The text read in a picture or a video's frames: the best reading, the other engines' folded inside (D090, D094)
+export const pictureText = r => html`<details class="picture-text"><summary>📝 Text in the ${r.where}${
+  r.by ? ` · ${r.by}` : ''}${r.others.length ? ` · ${r.others.length} more reading${r.others.length > 1 ? 's' : ''}` : ''}</summary>${
+  r.text ? html`<div class="text">${r.text}</div>` : html`<div class="muted">${r.by || 'the best engine'} found no text</div>`}${
+  r.others.map(o => html`<details class="other"><summary>also read by ${o.by}</summary><div class="text">${o.text}</div></details>`)}</details>`;
+
+// Under a file: its codec line, and the text read in it
 const under = (url, extras) => {
   const e = (extras || {})[url] || {};
-  return html`${e.meta ? html`<div class="media-meta">${e.meta}</div>` : nothing}${e.read_html ? unsafeHTML(e.read_html) : nothing}`;
+  return html`${e.meta ? html`<div class="media-meta">${e.meta}</div>` : nothing}${e.read ? pictureText(e.read) : nothing}`;
 };
 
 export function image(f, alt, extras, cls = 'media') {
@@ -279,3 +285,24 @@ export const PARTS = {
 };
 
 export const parts = (list, card) => (list || []).map(p => PARTS[p.type] ? PARTS[p.type](p, card) : nothing);
+
+
+// ---- around the body (D100 slice 5): where a forward comes from, the quote a reply answers, what Whisper heard
+
+export function forward(f) {
+  if (!f) return nothing;
+  let label = html`<b>${f.name}</b> · ${f.when}`;
+  if (f.local) label = html`<a class="forward-link" href=${f.local} title="open the original in the archive">${label}</a>`;
+  else if (f.telegram) label = html`<a class="forward-link" href=${f.telegram} target="_blank" rel="noopener noreferrer" title="open the original in Telegram">${label}</a>`;
+  return html`<div class="forward">Forwarded from ${unsafeHTML(f.avatar || '')}${label}${
+    f.local && f.telegram ? html` <a class="tg-link" href=${f.telegram} target="_blank" rel="noopener noreferrer" title="open the original in Telegram">↗ Telegram</a>` : nothing}${
+    f.deleted ? html` <span class="gone-icon" title="the Telegram post this was forwarded from no longer exists in ${f.deleted.source} (checked on ${f.deleted.day}); this archived copy is kept">🗑 deleted in ${f.deleted.source}</span>` : nothing}${
+    f.stats ? html` <span class="orig-stats" title="the original, as of ${f.stats.day}">original: ${f.stats.parts.join(' · ')}</span>` : nothing}</div>`;
+}
+
+export const quote = (q, card) => q
+  ? html`<blockquote class="reply-quote" title="quoted from the message it answers">${formatted(q, card.hashtag)}</blockquote>`
+  : nothing;
+
+export const heard = list => (list || []).map(h => html`<details class="picture-text"><summary>🗣 What is said${
+  h.language ? ` · ${h.language}` : ''} (Whisper)</summary><div class="text">${h.text}</div></details>`);

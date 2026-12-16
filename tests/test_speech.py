@@ -78,11 +78,10 @@ class SpeechTest(unittest.TestCase):
         self.assertEqual(found[0], 1)
         a = viewer.Archive(archive.path())
         try:
-            body = unfold("".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"]))
+            card = cards("".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"]))[1 << 20]
         finally:
             a.close()
-        self.assertIn("🗣 What is said · en (Whisper)", body)
-        self.assertIn("a made-up sentence about the weather", body)
+        self.assertEqual(card["heard"], [{"language": "en", "text": "a made-up sentence about the weather"}])
 
     def test_many_videos_share_one_run_and_voice_waits_for_telegram(self):
         for i in range(5):

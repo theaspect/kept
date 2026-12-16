@@ -175,7 +175,7 @@ class GroupsTest(unittest.TestCase):
         self.assertIn('class="block reply" data-members="4,5,30"', body)
         self.assertIn({"t": "reply_to", "id": 4}, self.heads())                 # "↩ reply to #0" (4 >> 20)
         self.assertNotIn('class="msg collapsed" id="m30"', body)               # a reply stays open
-        self.assertIn('class="reply-quote"', body)
+        self.assertIn("repost", body)                                           # the quote it answers
         self.assertIn({"t": "reply_elsewhere", "where": "another chat"}, self.heads())
         # the thread's label is short (a long one ran off the card); its tip lists each reply
         self.assertIn('<span class=block-why title="replies: #0 answers #0; copies:', body)

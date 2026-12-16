@@ -444,9 +444,9 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual((status, body, headers["Content-Range"]), (206, bytes(range(10, 20)), "bytes 10-19/1024"))
 
     def test_forward_shows_the_cached_name(self):
-        body = self.seen("/chat/7")
-        self.assertIn("<b>Ann Lee (@ann)</b>", body)
-        self.assertIn(">AL</span><b>Ann Lee", body)  # initials avatar before the name (no photo stored)
+        found = self.cards_in("/chat/7")[4]["forward"]
+        self.assertEqual((found["key"], found["name"]), ("user:777", "Ann Lee (@ann)"))
+        self.assertIn(">AL</span>", found["avatar"])  # initials (no photo stored)
 
     def test_newest_page_links_to_older_by_cursor(self):
         body = self.seen("/chat/7?limit=1")
@@ -506,17 +506,19 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("← Back to the message", body)  # beside "← All chats"
 
     def test_forward_links_to_the_original_or_marks_it_deleted(self):
-        body = self.seen("/chat/7")
-        self.assertIn('class="forward-link" href="https://t.me/c/9/5" target="_blank"', body)
-        self.assertIn("🗑 deleted in the source chat", body)  # names the chat when known
+        found = self.cards_in("/chat/7")
+        self.assertEqual(found[8]["forward"]["telegram"], "https://t.me/c/9/5")
+        self.assertEqual(found[9]["forward"]["deleted"]["source"], "the source chat")  # names the chat when known
 
     def test_archived_original_gets_both_links(self):
-        from kept.viewer import render
-        html = render.forward_header({"forward_info": {"date": 1, "origin": {"@type": "messageOriginChannel",
-                                                                             "chat_id": -1009, "message_id": 5}}},
-                                     lambda _: "Chan", original=lambda m: ("/chat/-1009?before=6#m5", "https://t.me/c/9/0", ""))
-        self.assertIn('class="forward-link" href="/chat/-1009?before=6#m5"', html)
-        self.assertIn('class="tg-link" href="https://t.me/c/9/0"', html)
+        class Fake:
+            chat_title = staticmethod(lambda _: "Chan")
+            avatar = staticmethod(lambda chat, size: "")
+            original = staticmethod(lambda m: {"local": "/chat/-1009?before=6#m5", "telegram": "https://t.me/c/9/0"})
+        found = viewer.forward(Fake(), {"forward_info": {"date": 1, "origin": {"@type": "messageOriginChannel",
+                                                                               "chat_id": -1009, "message_id": 5}}})
+        self.assertEqual((found["key"], found["name"]), ("chat:-1009", "Chan"))
+        self.assertEqual((found["local"], found["telegram"]), ("/chat/-1009?before=6#m5", "https://t.me/c/9/0"))
 
     def test_channel_post_links(self):
         from kept.viewer import render
@@ -533,7 +535,7 @@ class ViewerTest(unittest.TestCase):
         stats = [c["stats"] for c in self.cards_in("/chat/7").values() if c["stats"]]
         self.assertIn(["👁 15.6K", "↪ 4", "👍 7"], [x["parts"] for x in stats])
         self.assertTrue(all(x["at"] for x in stats))  # "as of" when they were read
-        self.assertIn("original: 👁 12.3K", body)     # the forwarded original's views
+        self.assertEqual(self.cards_in("/chat/7")[8]["forward"]["stats"]["parts"], ["👁 12.3K"])  # the original's
 
     def test_history_page_shows_numbers_over_time(self):
         body = self.get("/message/7/10")[2].decode()

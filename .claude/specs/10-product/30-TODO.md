@@ -2,6 +2,23 @@
 
 Decisions deliberately postponed. Each has what is known so far; pick it up when it starts to matter.
 
+## Quieter runs of messages, and forwards in their original order (2026-12-16, the user, with screenshots)
+
+- **Fold what repeats in a run of cards:** "very distractive: if the user is the same we could hide the title
+  information but allow to see it on hover; same for a chat discussion, technically the same chat going on"; "even if
+  users are different we could relax a bit"; "message numbers are even incremental". In a run (a block, or
+  consecutive cards): the date shown once (then only the time when it changes), the number hidden when it is the
+  previous one + 1, "Forwarded from X · date · deleted in Y (...)" once for a run from the same origin (its `key`,
+  D100 slice 5), a sender's name once for consecutive messages by one person; everything folded stays in a tooltip
+  on hover. Lighter headers between different people too (only what changes).
+- **Forwards ordered by their originals, duplicates kept once:** "we could forward the same message multiple times;
+  ideally we should keep those whose numbers are going ordered": originals 10 forwarded alone, then 9, 10, 11 forwarded
+  together: the lone 10 is the copy to hide, the run 9-10-11 stays whole. More broadly "reorder forwarded messages so
+  they group neatly and duplicates removed": forwards from one source grouped and ordered by the original's number,
+  a duplicate folded into the run that holds it (today the copies grouping, D009/D023, keeps the first copy and does
+  not reorder). To decide: whether reordering moves a forward away from its own date on the page (a block at the
+  run's place, placeholders where the others stood, as manual blocks do).
+
 ## The message lists blazingly fast (2026-12-16, the user: "optimize as much as possible, should be blazingly fast")
 
 The chat page, the Timeline and search (one list, D099) with 100,000 messages and more, after the card's migration

@@ -97,9 +97,9 @@ class OcrTest(unittest.TestCase):
             self.assertEqual(versions.picture_texts(self.db, 7, 2 << 20), ["Second slgn"])  # coverage while halfway
             documents = {ref: text for kind, ref, text in vectors.documents(self.db) if kind == "picture_text"}
             self.assertEqual(sorted(documents.values()), ["Made-up sign", "Second slgn"])
-            html = viewer.picture_text_block(*shown[0])
-            self.assertIn("📝 Text in the picture · Qwen 4B · 1 more reading", html)
-            self.assertIn('<details class="other"><summary>also read by Windows OCR</summary>', html)
+            read = viewer.picture_text(*shown[0])  # "📝 Text in the picture · Qwen 4B · 1 more reading"
+            self.assertEqual((read["where"], read["by"]), ("picture", "Qwen 4B"))
+            self.assertEqual(read["others"], [{"by": "Windows OCR", "text": "Rnade-up slgn"}])  # folded inside
             readings._cache = (1e18, ("windows", "vision-4b"))  # the user put Windows first
             self.assertEqual(versions.picture_texts(self.db, 7, 1 << 20), ["Rnade-up slgn"])
         finally:
@@ -110,11 +110,11 @@ class OcrTest(unittest.TestCase):
         ocr.read_pending(self.db, FakeEngine({b"\x07\x08\x09": "a made-up caption in the picture"}), 7)
         a = viewer.Archive(archive.path())
         try:
-            body = unfold("".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"]))
+            card = cards("".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"]))[1 << 20]
         finally:
             a.close()
-        self.assertIn("📝 Text in the picture · fake</summary>", body)  # by which engine (an unknown one: its key)
-        self.assertIn("a made-up caption in the picture", body)
+        read = card["files"][card["body"]["file"]["url"]]["read"]  # under the picture
+        self.assertEqual((read["by"], read["text"]), ("fake", "a made-up caption in the picture"))  # an unknown engine: its key
         self.assertEqual(ocr.ENGINE_NAMES["vision-4b"], "Qwen 4B")
 
     def test_each_text_sits_under_its_own_file(self):  # D094: in the tab that shows the file, not all at the bottom
@@ -135,9 +135,8 @@ class OcrTest(unittest.TestCase):
         finally:
             a.close()
         url = card["body"]["file"]["url"]
-        self.assertIn("text of the own photo", card["files"][url]["read_html"])  # right under the photo
-        self.assertIn("text of the page photo", card["more_html"])  # the file not drawn: its text at the bottom
-        self.assertNotIn("text of the own photo", card["more_html"])  # once
+        self.assertEqual(card["files"][url]["read"]["text"], "text of the own photo")  # right under the photo
+        self.assertEqual([r["text"] for r in card["read"]], ["text of the page photo"])  # not drawn: at the bottom
 
     def test_engine_choice(self):
         self.assertIsNone(ocr.engine_from(Settings(ocr=OcrSettings(engines=()))))

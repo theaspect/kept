@@ -224,13 +224,13 @@ class Archive:
         return (f'<span class="avatar" style="{style};background:{AVATAR_COLOURS[accent % len(AVATAR_COLOURS)]}">'
                 f'{esc(initials)}</span>')
 
-    def original(self, message: dict[str, Any]) -> tuple[str, str, str]:
-        """(archive link, Telegram link, note) for the original of a forwarded message. The archive link when the
-        original is archived; Telegram's link when it still existed at the last check (unchecked: computed from the
-        ids for channels); a deleted mark when the last check found it gone."""
+    def original(self, message: dict[str, Any]) -> dict[str, Any]:
+        """The original of a forwarded message: `local` (its place in the archive, when archived), `telegram` (its
+        link while it still existed at the last check; unchecked: computed from the ids for channels), `deleted`
+        (where, and when the last check found it gone), `stats` (its numbers as of that check)."""
         found = origins.origin_of(message)
         if not found:
-            return "", "", ""
+            return {}
         chat_id, message_id = found
         archived = self.db.execute("SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?",
                                    (chat_id, message_id)).fetchone()
@@ -238,17 +238,14 @@ class Archive:
         check = self.db.execute("SELECT status, link, checked_at, state FROM forward_origins WHERE origin_chat_id = ? AND "
                                 "origin_message_id = ? ORDER BY id DESC LIMIT 1", (chat_id, message_id)).fetchone()
         if check and check["status"] == "deleted":
-            source = self.chat_title(chat_id) or "the source chat"
-            return local, "", (f' <span class="gone-icon" title="the Telegram post this was forwarded from no longer '
-                               f'exists in {esc(source)} (checked on {esc(check["checked_at"][:10])}); this archived '
-                               f'copy is kept">🗑 deleted in {esc(source)}</span>')
+            return {"local": local, "deleted": {"source": self.chat_title(chat_id) or "the source chat",
+                                                "day": check["checked_at"][:10]}}
         if check and check["status"] == "inaccessible":
-            return local, "", ""
+            return {"local": local}
         telegram = (check["link"] if check else "") or render.channel_post_link(chat_id, message_id) or ""
         numbers = render.stats_parts(render.raw_json(check["state"])) if check else []
-        note = (f' <span class="orig-stats" title="the original, as of {esc(check["checked_at"][:10])}">original: '
-                f'{esc(" · ".join(numbers))}</span>') if numbers else ""
-        return local, telegram, note
+        return {"local": local, "telegram": telegram,
+                "stats": {"parts": numbers, "day": check["checked_at"][:10]} if numbers else None}
 
     def origin_avatar(self, kind: str, owner_id: int) -> str:
         return self.user_avatar(owner_id) if kind == "user" else self.avatar(owner_id, 20)
@@ -704,7 +701,7 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         if sha not in texts:
             return ""
         drawn.add(sha)
-        return picture_text_block(*texts[sha])
+        return picture_text(*texts[sha])
     under = render.MEDIA_TEXT.set(text_under)
     archived = lambda chat, number: a.db.execute("SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?",
                                                  (chat, number)).fetchone() is not None
@@ -732,7 +729,7 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     files: dict[str, dict[str, str]] = {}  # under each file the card draws: its codec line, the text read in it
     for url in drawn_files([shown_versions or body, more, notes]):
         if url not in files:
-            extra = {"meta": render.MEDIA_CAPTION.get()(url), "read_html": text_under(url)}
+            extra = {"meta": render.MEDIA_CAPTION.get()(url), "read": text_under(url)}
             if any(extra.values()):
                 files[url] = {k: v for k, v in extra.items() if v}
     chat = row["chat_id"]
@@ -772,10 +769,7 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         tip = (' title="a file of this message failed to download"' if download == "failed"
                else ' title="a file of this message is waiting to download"')
     at = f' data-pos="{pos}"' if pos is not None else ""  # a block member: the block's place, for the address bar
-    read = "".join(picture_text_block(*found) for sha, found in texts.items() if sha not in drawn)  # not on the card
-    read += "".join(f'<details class="picture-text"><summary>🗣 What is said{" · " + esc(lang) if lang else ""} '
-                    f'(Whisper)</summary><div class="text">{esc(t)}</div></details>'
-                    for lang, t in speech_texts or [])
+    read = [picture_text(*found) for sha, found in texts.items() if sha not in drawn]  # files the card does not show
     card = {  # what <kept-message> (web/components/message.js) draws (D100)
         "id": message_id, "chat": chat, "head": head,
         "tools": {"collapsed": collapsed, "in_group": in_group, "hidden": hidden, "separated": separated}
@@ -787,13 +781,13 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         else None,
         "tags": tag_chips(chat, tag_keys) if tag_keys is not None else None,
         # still HTML, until their slices: the reply's quote and the forward line, the body, what was read and noted
-        "top_html": reply_quote(message) + render.forward_header(message, a.chat_title, a.user_name,
-                                                                 a.origin_avatar, a.original),
+        "quote": reply_quote(message), "forward": forward(a, message),
         "body": body, "versions": shown_versions, "files": files,
         "hashtag": render.HASHTAG_LINK.get()(""),  # a hashtag's link, the tag to be added at its end
         "more": more,  # the post's further links, each with its tabs
         "notes": notes,  # what was captured about its links, typed parts (D101)
-        "more_html": read,
+        "read": read,  # the text read in files the card does not draw
+        "heard": [{"language": lang, "text": t} for lang, t in speech_texts or []],  # Whisper's transcripts
     }
     return (f'<kept-message class="{classes}" id="m{message_id}" data-day="{day}"{tip}{at} '
             f'data-card="{esc(json.dumps(card, ensure_ascii=False))}"></kept-message>')
@@ -829,27 +823,44 @@ def reply_elsewhere(a: Archive, message: dict[str, Any]) -> str | None:
     return a.chat_title(int(reply["chat_id"])) or "another chat"
 
 
-def picture_text_block(where: str, text: str, by: str = "", others: list[tuple[str, str]] | None = None) -> str:
-    """The text read in a picture or a video's frames: its best reading, and the other engines' folded inside (D090:
-    kept, not shown by default; e.g. Windows OCR's under the 4B model's). Drawn under the file it was read in, in
-    whichever tab shows it (D094); at the card's bottom only for a file the card does not show."""
-    what = "video" if where == "video" else "picture"
-    body = f'<div class="text">{esc(text)}</div>' if text else f'<div class="muted">{esc(by or "the best engine")} ' \
-                                                                 f'found no text</div>'
-    folded = "".join(f'<details class="other"><summary>also read by {esc(name)}</summary>'
-                     f'<div class="text">{esc(other)}</div></details>' for name, other in others or [])
-    return (f'<details class="picture-text"><summary>📝 Text in the {what}{" · " + esc(by) if by else ""}'
-            f'{" · " + str(len(others)) + " more reading" + ("s" if len(others) > 1 else "") if others else ""}'
-            f'</summary>{body}{folded}</details>')
+def picture_text(where: str, text: str, by: str = "", others: list[tuple[str, str]] | None = None) -> dict[str, Any]:
+    """The text read in a picture or a video's frames: its best reading (`by` which engine), and the other engines'
+    folded inside (D090: kept, not shown by default). Drawn under the file it was read in, in whichever tab shows it
+    (D094); at the card's bottom only for a file the card does not show."""
+    return {"where": "video" if where == "video" else "picture", "text": text, "by": by,
+            "others": [{"by": name, "text": other} for name, other in others or []]}
 
 
-def reply_quote(message: dict[str, Any]) -> str:
-    """The part of the answered message a reply quotes, above the reply's own text."""
+def reply_quote(message: dict[str, Any]) -> dict[str, Any] | None:
+    """The part of the answered message a reply quotes, above the reply's own text (with its formatting)."""
     quote = ((message.get("reply_to") or {}).get("quote") or {}).get("text") or {}
-    text = quote.get("text") if isinstance(quote, dict) else ""
-    if not text:
-        return ""
-    return f'<blockquote class="reply-quote" title="quoted from the message it answers">{render.formatted(quote)}</blockquote>'
+    return message_data.text(quote) if isinstance(quote, dict) else None
+
+
+def forward(a: Archive, message: dict[str, Any]) -> dict[str, Any] | None:
+    """Where a forwarded message comes from: `key` (the same for every message from that chat or person, so a run of
+    them can say it once), `name`, `avatar`, `when` (sent there), and its original (Archive.original)."""
+    info = message.get("forward_info")
+    if not info:
+        return None
+    origin = info.get("origin") or {}
+    kind = origin.get("@type", "")
+    avatar = ""
+    if kind in ("messageOriginChannel", "messageOriginChat"):
+        chat_id = origin.get("chat_id") or origin.get("sender_chat_id")
+        key, name, avatar = f"chat:{chat_id}", a.chat_title(chat_id) or f"chat {chat_id}", a.avatar(chat_id, 20)
+        if signature := origin.get("author_signature"):
+            key, name = f"{key}:{signature}", f"{name} ({signature})"
+    elif kind == "messageOriginHiddenUser":
+        name = origin.get("sender_name") or "hidden user"
+        key = f"hidden:{name}"
+    elif kind == "messageOriginUser":
+        user = origin.get("sender_user_id")
+        key, name, avatar = f"user:{user}", a.user_name(user) or f"user {user}", a.user_avatar(user)
+    else:
+        key, name = "unknown", "unknown"
+    return {"key": key, "name": name, "avatar": avatar, "when": render.when(info.get("date", 0)),
+            **a.original(message)}
 
 
 def collapsed_summary(message: dict[str, Any]) -> str:
