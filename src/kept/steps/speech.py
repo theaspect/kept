@@ -428,6 +428,25 @@ def health(current) -> list[dict]:
     found.append(built("Sound from videos", bin_dir / "win_audio.dll", "scripts\\build-win-audio.cmd"))
     return found
 
+from kept.steps.modules import Limit, Module  # noqa: E402
+
+
+def _whisper(settings, live: bool, voice: bool = False) -> dict[str, Any]:
+    engine = engine_from(settings, for_voice=voice)
+    if engine is None:
+        return {"state": "warn", "detail": "whisper-cli or its model is missing", "where": "a Command Prompt in the "
+                "project folder", "commands": ["scripts\\build-whisper.cmd vulkan", "scripts\\build-whisper.cmd"]}
+    return {"state": "ok", "detail": f"runs on {getattr(engine, 'runs_on', 'the CPU')}, model {engine.version}"}
+
+
+
+ENGINES = (  # Whisper among the transcript sources (D068): for videos and for voice messages
+    Module("transcripts.sources", "whisper", "Whisper", lambda s, live: _whisper(s, live), {"gpu": Limit(1)}),
+    Module("transcripts.voice_sources", "whisper", "Whisper", lambda s, live: _whisper(s, live, voice=True),
+           {"gpu": Limit(1)}),
+)
+
+
 from kept.core import registry  # noqa: E402
 
 # Its settings, as the settings page and `kept settings` show them (D101: published by the module)
@@ -479,4 +498,5 @@ registry.register(registry.Manifest(
     "whisper", "What is said in videos and voice messages", accepts=("file:video", "file:audio"),
     produces=SpeechStep.produces, publishes=("text-in-file", "card-part:heard"), consumes=("gpu",),
     settings="transcripts", section=SECTION, declares=DECLARES, settings_type=TranscriptSettings,
-    parse=parse_settings, health=health, steps=_steps))
+    parse=parse_settings, health=health, engines=ENGINES,
+    steps=_steps))

@@ -103,9 +103,9 @@ def _health_text(answer: dict[str, Any]) -> str:
 
 def models_test(r, a: dict[str, Any]) -> dict[str, Any]:
     from kept.steps import modules
-    found = next((m for m in modules.MODULES if m.key == a["name"]), None)
+    found = next((m for m in modules.all_engines() if m.key == a["name"]), None)
     if found is None:
-        engines = sorted({m.key for m in modules.MODULES})
+        engines = sorted({m.key for m in modules.all_engines()})
         raise Refused(f"no Test for {a['name']!r}: one of {', '.join(engines)} (kept health checks the rest)")
     return {"name": found.key, "title": found.title, "for": found.point, **modules.check(found.point, found.key,
                                                                                           live=True)}

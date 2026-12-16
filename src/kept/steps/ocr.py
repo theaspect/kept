@@ -481,6 +481,68 @@ def health(current) -> list[dict]:
     except OSError as e:
         return [{"what": "Windows OCR", "state": "warn", "detail": f"cannot load the helper: {e}"}]
 
+from kept.steps.modules import Limit, Module  # noqa: E402
+from typing import Any as _Any  # noqa: E402
+
+SAMPLE_PICTURES = 3
+
+
+def _ocr_engine(key: str):
+    """The check of an OCR engine: can it run here; live (Test), it reads SAMPLE_PICTURES of the archive's pictures
+    and returns them with what it read, so engines are compared on the user's own pictures, on the page."""
+    def check(settings, live: bool) -> dict[str, _Any]:
+        import random
+        import time
+        from kept.store import archive
+        try:
+            engine = make_engine(key, settings)
+        except (Unavailable, OSError) as e:
+            return {"state": "warn", "detail": str(e)}
+        if not live:
+            close = getattr(engine, "close", None)
+            if close:
+                close()
+            return {"state": "ok", "detail": "can run here; Test reads three of your pictures with it"}
+        db = archive.connect_readonly()
+        try:
+            shas = [r[0] for r in db.execute(
+                "SELECT DISTINCT m.sha256 FROM media m JOIN message_files f USING (sha256) WHERE m.mime LIKE 'image/%' "
+                "AND m.size > 20000 AND f.status = 'stored' AND f.role NOT LIKE '%sticker%' "
+                "AND f.role NOT LIKE '%thumbnail%'").fetchall()]
+            picked = random.sample(shas, min(SAMPLE_PICTURES, len(shas)))
+            samples, started = [], time.monotonic()
+            for sha in picked:
+                data = _bytes_of(db, sha)
+                if data is None:
+                    continue
+                began = time.monotonic()
+                if hasattr(engine, "read_full"):
+                    text, _, description, cut = engine.read_full(data)
+                else:
+                    (text, _), description, cut = engine.read(data), "", False
+                samples.append({"url": f"/media/{sha}", "text": text, "description": description, "cut": cut,
+                                "seconds": round(time.monotonic() - began, 1)})
+        except (RuntimeError, OSError, ValueError) as e:
+            return {"state": "warn", "detail": f"the test failed: {e}"}
+        finally:
+            db.close()
+            close = getattr(engine, "close", None)
+            if close:
+                close()
+        took = time.monotonic() - started
+        return {"state": "ok", "detail": f"read {len(samples)} of your pictures in {took:.0f} s (the model's start "
+                                         f"included)", "samples": samples}
+    return check
+
+
+
+ENGINES = (  # the engines of ocr.engines (D068): each with its check and Test, and what it holds while it reads
+    Module("ocr.engines", "vision-4b", "Qwen3.5-4B", _ocr_engine("vision-4b"), {"gpu": Limit(1)}),
+    Module("ocr.engines", "vision-0.8b", "Qwen3.5-0.8B", _ocr_engine("vision-0.8b"), {"gpu": Limit(1)}),
+    Module("ocr.engines", "windows", "Windows OCR", _ocr_engine("windows"), {"cpu": Limit(2)}),
+)
+
+
 from kept.core import registry  # noqa: E402
 
 # Its settings, as the settings page and `kept settings` show them (D101: published by the module)
@@ -520,4 +582,5 @@ DECLARES = {
 registry.register(registry.Manifest(
     "ocr", "Text in pictures", accepts=OcrStep.accepts, produces=OcrStep.produces,
     publishes=("text-in-file", "card-part:file-text"), consumes=("gpu",), settings="ocr", section=SECTION, declares=DECLARES, settings_type=OcrSettings,
-    parse=parse_settings, health=health, steps=_steps))
+    parse=parse_settings, health=health, engines=ENGINES,
+    steps=_steps))

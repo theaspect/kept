@@ -48,92 +48,33 @@ def _web_check(url: str, site: str, live: bool) -> dict[str, Any]:
         return {"state": "warn", "detail": f"{site} cannot be reached: {e}"}
 
 
-def _whisper(settings, live: bool, voice: bool = False) -> dict[str, Any]:
-    from kept.steps import speech
-    engine = speech.engine_from(settings, for_voice=voice)
-    if engine is None:
-        return {"state": "warn", "detail": "whisper-cli or its model is missing", "where": "a Command Prompt in the "
-                "project folder", "commands": ["scripts\\build-whisper.cmd vulkan", "scripts\\build-whisper.cmd"]}
-    return {"state": "ok", "detail": f"runs on {getattr(engine, 'runs_on', 'the CPU')}, model {engine.version}"}
-
-
-SAMPLE_PICTURES = 3
-
-
-def _ocr_engine(key: str):
-    """The check of an OCR engine: can it run here; live (Test), it reads SAMPLE_PICTURES of the archive's pictures
-    and returns them with what it read, so engines are compared on the user's own pictures, on the page."""
-    def check(settings, live: bool) -> dict[str, Any]:
-        import random
-        import time
-        from kept.store import archive
-        from kept.steps import ocr
-        try:
-            engine = ocr.make_engine(key, settings)
-        except (ocr.Unavailable, OSError) as e:
-            return {"state": "warn", "detail": str(e)}
-        if not live:
-            close = getattr(engine, "close", None)
-            if close:
-                close()
-            return {"state": "ok", "detail": "can run here; Test reads three of your pictures with it"}
-        db = archive.connect_readonly()
-        try:
-            shas = [r[0] for r in db.execute(
-                "SELECT DISTINCT m.sha256 FROM media m JOIN message_files f USING (sha256) WHERE m.mime LIKE 'image/%' "
-                "AND m.size > 20000 AND f.status = 'stored' AND f.role NOT LIKE '%sticker%' "
-                "AND f.role NOT LIKE '%thumbnail%'").fetchall()]
-            picked = random.sample(shas, min(SAMPLE_PICTURES, len(shas)))
-            samples, started = [], time.monotonic()
-            for sha in picked:
-                data = ocr._bytes_of(db, sha)
-                if data is None:
-                    continue
-                began = time.monotonic()
-                if hasattr(engine, "read_full"):
-                    text, _, description, cut = engine.read_full(data)
-                else:
-                    (text, _), description, cut = engine.read(data), "", False
-                samples.append({"url": f"/media/{sha}", "text": text, "description": description, "cut": cut,
-                                "seconds": round(time.monotonic() - began, 1)})
-        except (RuntimeError, OSError, ValueError) as e:
-            return {"state": "warn", "detail": f"the test failed: {e}"}
-        finally:
-            db.close()
-            close = getattr(engine, "close", None)
-            if close:
-                close()
-        took = time.monotonic() - started
-        return {"state": "ok", "detail": f"read {len(samples)} of your pictures in {took:.0f} s (the model's start "
-                                         f"included)", "samples": samples}
-    return check
-
-
 def _probe_post(live: bool) -> dict[str, Any]:
     # a long-public post (X's first): a neutral address, nothing of the archive in it
     return _web_check("https://api.fxtwitter.com/2/status/20?captions=1", "FxEmbed", live)
 
 
+# The engines of sources that are not modules yet (X, Telegram: D101's later steps); OCR's and Whisper's are in their
+# modules' manifests (`engines`), gathered by all_engines()
 MODULES: list[Module] = [
-    Module("ocr.engines", "vision-4b", "Qwen3.5-4B", _ocr_engine("vision-4b"), {"gpu": Limit(1)}),
-    Module("ocr.engines", "vision-0.8b", "Qwen3.5-0.8B", _ocr_engine("vision-0.8b"), {"gpu": Limit(1)}),
-    Module("ocr.engines", "windows", "Windows OCR", _ocr_engine("windows"), {"cpu": Limit(2)}),
     Module("transcripts.sources", "fxembed", "FxEmbed captions", lambda s, live: _probe_post(live),
            {"net:api.fxtwitter.com": Limit(1, 1.0), "net:video.twimg.com": Limit(1, 1.0)}),
     Module("transcripts.sources", "x", "X captions",
            lambda s, live: _web_check("https://video.twimg.com/", "X's video server", live),
            {"net:api.fxtwitter.com": Limit(1, 1.0), "net:video.twimg.com": Limit(1, 1.0)}),
-    Module("transcripts.sources", "whisper", "Whisper", lambda s, live: _whisper(s, live), {"gpu": Limit(1)}),
     Module("transcripts.voice_sources", "telegram", "Telegram",
            lambda s, live: {"state": "ok", "detail": "asked during a sync, through the Telegram session (Premium, "
                                                       "or the weekly free tries)"}, {"source:telegram": Limit(1)}),
-    Module("transcripts.voice_sources", "whisper", "Whisper", lambda s, live: _whisper(s, live, voice=True),
-           {"gpu": Limit(1)}),
 ]
 
 
+def all_engines() -> list[Module]:
+    """Every engine of every extension point: the registered modules' (D101), then the ones listed here."""
+    from kept.core import registry
+    return [e for m in registry.modules() for e in m.engines] + MODULES
+
+
 def find(point: str, key: str) -> Module | None:
-    return next((m for m in MODULES if m.point == point and m.key == key), None)
+    return next((m for m in all_engines() if m.point == point and m.key == key), None)
 
 
 def check(point: str, key: str, live: bool = False) -> dict[str, Any]:
@@ -152,7 +93,7 @@ def check(point: str, key: str, live: bool = False) -> dict[str, Any]:
 def limits() -> dict[str, Limit]:
     """Every resource limit the modules declare (the strictest when two declare one)."""
     found: dict[str, Limit] = {}
-    for module in MODULES:
+    for module in all_engines():
         for name, limit in module.limits.items():
             old = found.get(name)
             found[name] = limit if old is None else Limit(min(old.slots, limit.slots), max(old.every, limit.every))

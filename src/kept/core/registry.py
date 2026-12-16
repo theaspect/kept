@@ -28,6 +28,7 @@ class Manifest:
     settings_type: type | None = None           # its section's class: its defaults
     parse: Callable[[dict], Any] | None = None  # its table of the layered settings -> an instance
     health: Callable[[Any], list] | None = None  # (settings) -> its checks for This PC: what, state, detail, fix
+    engines: tuple = ()                         # its engines in extension points (D068): check, Test, limits
     steps: Callable[..., list] | None = None    # (settings, chat_id, label) -> its runner steps that can run here
 
 

@@ -110,7 +110,11 @@ The options weighed:
    `TranscriptSettings` and `SearchSettings` and their parsing live in their modules (`settings_type`, `parse` in the
    manifest); `core/settings.Settings` holds the core's sections as fields and the modules' in `sections`, each parsed
    by its module, read as before (`settings.ocr`), replaced with `with_section`. Their health checks (This PC, `kept health`) are
-   theirs too (`health` in the manifest), listed in the build's order before the core's. Next: their Tests (D068). OCR, the vision model, Whisper and the embedding model declare the four parts; the
+   theirs too (`health` in the manifest), listed in the build's order before the core's. Their engines in the extension points (D068: each
+   engine's check, Test and resource limits) are theirs too (`engines` in the manifest); `steps/modules.py` keeps only
+   X's and Telegram's until those become modules (step 4), and `all_engines()` gathers them for the page's Tests,
+   `kept models test` and the runner's limits. The pilot's remaining part: their tables reached only through their
+   services (Q117: in the shared databases, named by the module). OCR, the vision model, Whisper and the embedding model declare the four parts; the
    scheduler finds their work by type; their settings move into their modules and the settings page draws them from
    the registry. They are closest already (D068's modules, D090's readings by engine).
 3. Search providers behind one `search` interface; `smart.find` the fusion.
