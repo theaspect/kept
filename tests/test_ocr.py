@@ -131,15 +131,13 @@ class OcrTest(unittest.TestCase):
                                               b"\x0a\x0b\x0c": "text of the page photo"}), 7)
         a = viewer.Archive(archive.path())
         try:
-            body = unfold("".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"]))
+            card = cards("".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"]))[1 << 20]
         finally:
             a.close()
-        picture, own, other = (body.index('<img class="media"'), body.index("text of the own photo"),
-                               body.index("text of the page photo"))
-        self.assertLess(picture, own)                   # right under the photo
-        self.assertNotIn("<img", body[picture + 10:own])
-        self.assertLess(own, other)                     # the file not drawn: its text at the card's bottom
-        self.assertEqual(body.count("text of the own photo"), 1)
+        url = card["body"]["file"]["url"]
+        self.assertIn("text of the own photo", card["files"][url]["read_html"])  # right under the photo
+        self.assertIn("text of the page photo", card["more_html"])  # the file not drawn: its text at the bottom
+        self.assertNotIn("text of the own photo", card["more_html"])  # once
 
     def test_engine_choice(self):
         self.assertIsNone(ocr.engine_from(Settings(ocr=OcrSettings(engines=()))))

@@ -343,6 +343,18 @@ def _transcript(holder: dict[str, Any] | None) -> str:
     return ""
 
 
+def preview_part(c: dict[str, Any], media_url: MediaUrl, iv_href: str | None = None,
+                 variants: list[Variant] | None = None, best: int = 0) -> str:
+    """A text message's link preview, with the link's other renderings (mirrors, later previews, translations) as
+    tabs on it."""
+    preview = link_preview(c.get("link_preview"), media_url, iv_href)
+    if variants:
+        items = ([("Telegram", preview, "the preview as the message was sent")] if preview else []) + variants
+        preview = tabs([(label, body) for label, body, _ in items], cls="preview-tabs", active=best,
+                       titles=[tip for _, _, tip in items])
+    return preview
+
+
 def content(message: dict[str, Any], media_url: MediaUrl, iv_href: str | None = None,
             variants: list[Variant] | None = None, best: int = 0) -> str:
     """The body of a message."""
@@ -356,11 +368,7 @@ def content(message: dict[str, Any], media_url: MediaUrl, iv_href: str | None = 
     caption_html = f'<div class="text">{caption}</div>' if caption else ""
     if kind == "messageText":
         text = f'<div class="text">{formatted(c.get("text"))}</div>'
-        preview = link_preview(c.get("link_preview"), media_url, iv_href)
-        if variants:  # other renderings of the link as tabs on the same card
-            items = ([("Telegram", preview, "the preview as the message was sent")] if preview else []) + variants
-            preview = tabs([(label, body) for label, body, _ in items], cls="preview-tabs", active=best,
-                           titles=[tip for _, _, tip in items])
+        preview = preview_part(c, media_url, iv_href, variants, best)
         above = (c.get("link_preview_options") or {}).get("show_above_text") or \
             (c.get("link_preview") or {}).get("show_above_text")
         return preview + text if above else text + preview

@@ -444,14 +444,14 @@ document.addEventListener('kept-list-ready', e => {
     // (waiting for the release felt broken, 2026-12-14). Scrolling from there loads full pages again.
     const DRAG_PAGE = 20;
     let dayTimer = 0, dayRequest = null, wanted = null;
-    const showDay = (tick, wait = 60) => {
+    const showDay = (tick, wait = 60, limit = DRAG_PAGE) => {
       wanted = tick;
       clearTimeout(dayTimer);
       dayTimer = setTimeout(async () => {
         if (dayRequest) dayRequest.abort();
         dayRequest = new AbortController();
         // overtaken (a newer day on its way) or there already: nothing replaced
-        const shown = await holder.showPage(tick.href, DRAG_PAGE, dayRequest.signal,
+        const shown = await holder.showPage(tick.href, limit, dayRequest.signal,
                                             () => wanted === tick && !cardOn(tick));
         if (!shown) return;
         const first = cardOn(tick) || list.firstElementChild;
@@ -484,9 +484,9 @@ document.addEventListener('kept-list-ready', e => {
       drag = null;
       rail.classList.remove('dragging');
       if (moved) resumeLoading();
-      if (!moved) {  // a click: the tick under the pointer opens its day, as a link would
+      if (!moved) {  // a click: the tick under the pointer, its period here in the page
         const clicked = document.elementFromPoint(e.clientX, e.clientY)?.closest('.rail-tick');
-        if (clicked) location.href = clicked.href;
+        if (clicked) goTo(clicked);
         return;
       }
       if (tick && !cardOn(tick)) showDay(tick, 0);  // not shown yet: right away, in place
@@ -498,8 +498,20 @@ document.addEventListener('kept-list-ready', e => {
       rail.classList.remove('dragging');
       if (moved) resumeLoading();
     });
-    rail.addEventListener('click', e => {  // pointer clicks are handled above; Enter on a focused tick still opens it
-      if (e.detail && e.target.closest('.rail-tick')) e.preventDefault();
+    // A click on a period, or Enter on a focused tick: there in this page, never a reload (the user, 2026-12-16):
+    // scrolled to when its messages are loaded, else a page from there replaces the list, as dragging does
+    const PAGE = 50;
+    const goTo = tick => {
+      holder.pinned = false;
+      const card = cardOn(tick);
+      if (card) holder.own(() => card.scrollIntoView({block: 'start'}));
+      else showDay(tick, 0, PAGE);
+    };
+    rail.addEventListener('click', e => {  // pointer clicks are handled above (pointerup)
+      const tick = e.target.closest('.rail-tick');
+      if (!tick) return;
+      e.preventDefault();
+      if (!e.detail) goTo(tick);  // Enter: no pointer behind it
     });
     const showWhereWeAre = () => {
       const current = ticks.find(t => t.classList.contains('current'));

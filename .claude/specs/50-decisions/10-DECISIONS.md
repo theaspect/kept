@@ -14,7 +14,8 @@ slice by slice: (1) the header's marks, the handle and tools, the collapsed line
 the body by kind and the version tabs; (3) link previews and their tabs; (4) the capture notes; (5) forwards,
 replies, picture text, transcripts; (6) Telegram's text formatting; (7) blocks, placeholders, gap notes. Parts not
 yet moved travel as HTML in the view model (`*_html`). From slice 2 on, what the message holds comes from the same
-JSON `kept messages get --output json` prints, so the page and the command line show one format. Tests read the
+JSON `kept messages get --output json` prints, so the page and the command line show one format. Done: (1); (2) with (6) moved up (the body's text keeps its
+entities: `viewer/message_data.py` shapes the body, and `kept messages get` prints the same `body`). Tests read the
 view models (`tests/cards.py`: `cards`, and `unfold` for the HTML still made on the server); the markup is checked in
 headless Edge. *Why:* the user wants Python small and one data format for the page, the command line and the
 assistants. Rejected: Jinja2 templates on the server (a dependency, and the page would still not share the command

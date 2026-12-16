@@ -2,6 +2,44 @@
 
 Decisions deliberately postponed. Each has what is known so far; pick it up when it starts to matter.
 
+## The message lists blazingly fast (2026-12-16, the user: "optimize as much as possible, should be blazingly fast")
+
+The chat page, the Timeline and search (one list, D099) with 100,000 messages and more, after the card's migration
+(D100). Known today: a chat keeps at most 300 cards on the page and fetches pages of 50 by message id (indexed); the
+Timeline and search keep every card loaded, so a long scroll there gets heavier; off-screen cards stay laid out;
+pictures load lazily, videos only their first frame, a playing video pauses off screen. To do, measured on the
+largest real chat before and after each step:
+- **The server per page:** time `chat_list` and `timeline_list` on a big chat; the grouping (copies, joins, replies,
+  `chat_grouping`) looks at the whole chat for every page: cache it per chat until the chat changes.
+- **Trim the Timeline and search** like a chat (the Timeline's date cursors can fetch back what was dropped; search
+  by its page number).
+- **`content-visibility: auto`** on the cards (with `contain-intrinsic-size` from the card's last height): the browser
+  skips laying out and painting cards far off screen; check that the view still holds still when pages load above.
+- **Draw less per card:** a card's heavy parts (previews' tabs, version tabs, Instant View links) drawn when first
+  scrolled near, not when the page loads.
+- **The rail:** dragging over 100,000 messages (its ticks, the 20-message pages it loads).
+- A budget to hold to: a page of 50 in under 100 ms on the server, scrolling at 60 frames a second.
+
+## Idea: notebooks made of messages from different chats (2026-12-16, the user)
+
+"Create channels or notebooks from messages from different channels." A notebook of the user's own: messages
+picked from any archived chats (a thread of research, a topic followed across channels), in an order the user sets,
+shown like a chat (the same message list and cards, D099, D100), each card naming its chat and linking back to it.
+Nothing is sent to Telegram: a notebook lives in the archive (a table of its entries; the cards stay where they
+are). To decide: whether a notebook can also hold notes of the user's own between messages; adding from a card (a
+"+ notebook" beside "+ tag"), from search results, or by dragging; whether one can be shared with AI assistants like
+a chat (D059); export (Markdown, HTML).
+
+## Idea: proposed groups from meaning (2026-12-16, the user)
+
+"Run a semantic analysis and propose message groups using the logic from above." Kept already has each message's
+meaning (the search index's embeddings, D053) and joins messages into blocks and copies (D009, D023, Q26). The idea:
+cluster messages by meaning, across chats and time, and offer each cluster as a proposed notebook (above), named from
+what its messages share, for the user to accept, edit or dismiss; never made without a click. To decide: how
+clusters are found (nearest neighbours above a threshold, or a clustering over a chat or a period), naming them
+(a local model, as the vision model reads pictures), how many to propose and how often (a step after the search
+index, like the others), and whether proposals also suggest joins inside one chat (near-copies of a post, D096).
+
 ## Avatars cut a bit in a narrow column (2026-12-16; "postpone it after migration")
 
 The user's screenshot: a column of small round avatars (two placeholder silhouettes, three photos), each clipped at

@@ -134,11 +134,13 @@ class ViewerTest(unittest.TestCase):
     def test_chat_shows_newest_versions_deleted_mark_and_video(self):
         body = self.seen("/chat/7")
         self.assertIn("final about dogs", body)
-        self.assertIn('<div class="tab-panel active"><div class="text">final about dogs', body)  # shown
-        self.assertIn('<div class="tab-panel"><div class="text">draft about dogs', body)        # in the v1 tab
+        shown = self.cards_in("/chat/7")[2]["versions"]                      # tabs, the newest selected (last)
+        self.assertTrue(shown[-1]["body"]["text"]["text"].startswith("final about dogs"))
+        self.assertTrue(shown[0]["body"]["text"]["text"].startswith("draft about dogs"))  # in the v1 tab
         self.assertIn({"t": "versions", "n": 2}, self.heads_in("/chat/7"))
         self.assertEqual(self.cards_in("/chat/7")[1]["deletion"][0], "deleted")  # "Deleted in Telegram, not by this archive"
-        self.assertIn(f'src="/media/{self.sha}"', body)
+        files = [c["body"]["file"] for c in self.cards_in("/chat/7").values() if (c["body"] or {}).get("file")]
+        self.assertIn(("video", f"/media/{self.sha}"), [(f["type"], f.get("url")) for f in files])
 
     def test_version_kind_names_a_rebuilt_link_preview(self):
         def m(edit_date: int, unique_id: str, text: str = "https://example.com/v/1111") -> dict:
@@ -495,12 +497,9 @@ class ViewerTest(unittest.TestCase):
         self.assertNotIn("⚠ No preview", body)  # neutral, not a warning
 
     def test_versions_are_tabs_with_the_newest_selected(self):
-        body = self.seen("/chat/7")
-        self.assertIn('class="tabs version-tabs"', body)
-        self.assertIn('>v1</button>', body)
-        self.assertIn('class="tab-button active" title="captured', body)
-        start = body.index('class="tabs version-tabs"')
-        self.assertLess(body.index("draft about dogs", start), body.index("final about dogs", start))  # v1 then v2
+        shown = self.cards_in("/chat/7")[2]["versions"]
+        self.assertEqual([v["label"] for v in shown], ["v1", "v2"])          # v1 then v2; the last one selected
+        self.assertTrue(all(v["tip"].startswith("captured ") for v in shown))
 
     def test_instant_view_page(self):
         body = self.get(f"/iv/{self.iv_id}")[2].decode()
@@ -773,7 +772,8 @@ class ViewerTest(unittest.TestCase):
         try:
             body = self.seen("/chat/7")
             self.assertIn("2 failed: video #0, video #0", body)             # the rail tooltip names them
-            self.assertIn("⚠ video download failed: 400: boom", body)      # the card says so where the video was
+            files = [c["body"]["file"] for c in self.cards_in("/chat/7").values() if (c["body"] or {}).get("file")]
+            self.assertIn(("video", "400: boom"), [(f["type"], f.get("failed")) for f in files])  # said in its place
         finally:
             db = sqlite3.connect(_archive.path())
             db.execute("DELETE FROM message_files WHERE unique_id = 'VIDBAD'")

@@ -23,7 +23,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from kept.store import archive, blocks, coverage, duplicates, facts, media, picture, probe, tags, versions
 from kept.sources.telegram import files, links, origins, people
 from kept.steps import ocr, speech
-from kept.viewer import settings_page, render, smart
+from kept.viewer import message_data, settings_page, render, smart
 from kept.core import build, config, dates, units, settings as settings_file
 from kept.core.log import TRACE
 from kept.viewer.render import esc
@@ -714,17 +714,31 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     archived = lambda chat, number: a.db.execute("SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?",
                                                  (chat, number)).fetchone() is not None
     iv_href, variants, notes, best = capture_parts(message, caps or [], media_url, a.preview_score, archived)
-    if history and len(history) > 1:
-        items, tips = [], []
+
+    def shaped(m: dict[str, Any]) -> dict[str, Any]:  # what the message holds (message_data, as the command line has it)
+        found = message_data.body(m, media_url)
+        if found["kind"] == "Text" and (preview := render.preview_part(m.get("content") or {}, media_url, iv_href,
+                                                                        variants, best)):
+            found["preview_html"] = preview  # until previews are data too (D100, slice 3)
+        return found
+    shown_versions, body = None, None
+    if history and len(history) > 1:  # every version as a tab, the newest selected
+        shown_versions = []
         for i, v in enumerate(history):
             this, before = render.raw_json(v["raw"]), render.raw_json(history[i - 1]["raw"]) if i else None
-            kind = version_kind(this, before)
-            items.append((f"v{v['version_no']}", render.content(this, media_url, iv_href, variants, best)))
-            tips.append(f"captured {v['captured_at'][:16].replace('T', ' ')} · {kind}")
-        body = render.tabs(items, active=len(items) - 1, cls="version-tabs", titles=tips)
+            shown_versions.append({"label": f"v{v['version_no']}", "body": shaped(this),
+                                   "tip": f"captured {v['captured_at'][:16].replace('T', ' ')} · "
+                                          f"{version_kind(this, before)}"})
     else:
-        body = render.content(message, media_url, iv_href, variants, best)
+        body = shaped(message)
     render.MEDIA_TEXT.reset(under)
+    files: dict[str, dict[str, str]] = {}  # under each of the body's own files: its codec line, the text read in it
+    for shown in [v["body"] for v in shown_versions] if shown_versions else [body]:
+        url = (shown.get("file") or {}).get("url")
+        if url and url not in files:
+            extra = {"meta": render.MEDIA_CAPTION.get()(url), "read_html": text_under(url)}
+            if any(extra.values()):
+                files[url] = {k: v for k, v in extra.items() if v}
     chat = row["chat_id"]
     head: list[dict[str, Any]] = [{"t": "date", "href": f"/message/{chat}/{message_id}",
                                    "when": render.when(message.get("date", 0))}]
@@ -779,7 +793,9 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         # still HTML, until their slices: the reply's quote and the forward line, the body, what was read and noted
         "top_html": reply_quote(message) + render.forward_header(message, a.chat_title, a.user_name,
                                                                  a.origin_avatar, a.original),
-        "body_html": body, "more_html": read + notes,
+        "body": body, "versions": shown_versions, "files": files,
+        "hashtag": render.HASHTAG_LINK.get()(""),  # a hashtag's link, the tag to be added at its end
+        "more_html": read + notes,
     }
     return (f'<kept-message class="{classes}" id="m{message_id}" data-day="{day}"{tip}{at} '
             f'data-card="{esc(json.dumps(card, ensure_ascii=False))}"></kept-message>')
