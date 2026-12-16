@@ -124,6 +124,7 @@ GROUPS: dict[str, tuple[str, dict[str, Action]]] = {
     "chats": ("the archived chats (reading: --output, paging)", {}),
     "settings": ("the settings, as the settings page keeps them", {}),
     "links": ("a message's links, what a link becomes, the mirrors and their Test", {}),
+    "errors": ("what failed and is retried by the next sync, and the log's recent warnings", {}),
     "messages": ("the archived messages: search, one in full, a chat's in order (reading)", {}),
     "files": ("a message's files: list them, save one (reading)", {}),
     "tags": ("your own tags: list, add, remove (reading)", {}),

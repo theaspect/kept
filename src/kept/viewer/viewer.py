@@ -1443,94 +1443,60 @@ def log_problems(limit: int = LOG_TAIL) -> list[tuple[str, str, str]]:
     return [tuple(x) for x in reversed(found)]
 
 
-def errors_page(a: Archive, show_all: bool = False) -> bytes:
-    """Unrecovered errors by default; with show_all, also what failed earlier and has since recovered."""
-    failed = a.db.execute(
-        "SELECT chat_id, message_id, role, error, updated_at, size FROM message_files WHERE status = 'failed' "
-        "ORDER BY updated_at DESC").fetchall()
-    captures = a.db.execute(
-        "SELECT c.chat_id, c.message_id, c.kind, c.url, c.detail, c.captured_at FROM link_captures c "
-        "WHERE c.status = 'error' AND c.id = (SELECT max(id) FROM link_captures x WHERE x.url = c.url AND "
-        "x.kind = c.kind) ORDER BY c.captured_at DESC").fetchall()
-    def msg_link(chat_id: int, message_id: int) -> str:
-        """The message as a reader recognizes it: chat, date and time, the start of its text."""
-        row = a.db.execute("SELECT m.date, l.text FROM messages m LEFT JOIN latest_versions l USING (chat_id, message_id) "
-                           "WHERE m.chat_id = ? AND m.message_id = ?", (chat_id, message_id)).fetchone()
-        when = render.when(row["date"]) if row else ""
+def errors_data(a: Archive, show_all: bool = False) -> dict[str, Any]:
+    """What /errors shows (D095), for its component and `kept errors list`: the failed downloads and link captures
+    (retried by the next sync), with show_all also what failed earlier and has since recovered, and the log's recent
+    warnings and errors."""
+    def message(chat_id: int, message_id: int) -> dict[str, Any]:
+        """The message as a reader recognizes it: chat, date and time, number, the start of its text."""
+        row = a.db.execute("SELECT m.date, l.text FROM messages m LEFT JOIN latest_versions l USING (chat_id, "
+                           "message_id) WHERE m.chat_id = ? AND m.message_id = ?", (chat_id, message_id)).fetchone()
         text = " ".join((row["text"] or "").split()) if row else ""
-        snippet = (text[:60] + "…") if len(text) > 60 else text
-        return (f'<a href="/chat/{chat_id}?before={message_id + 1}#m{message_id}">{esc(when)} · #{message_id >> 20}</a>'
-                f'<div class="muted">{esc(a.chat_title(chat_id) or chat_id)}</div>'
-                f'<div class="snippet">{esc(snippet) or "<i>no text</i>"}</div>')
+        return {"chat_id": chat_id, "message_id": message_id, "number": message_id >> 20,
+                "chat": a.chat_title(chat_id) or str(chat_id), "date": render.when(row["date"]) if row else "",
+                "snippet": (text[:60] + "…") if len(text) > 60 else text}
 
     def mirror_of(chat_id: int, message_id: int) -> str:
         row = a.db.execute("SELECT detail FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
                            "kind = 'mirror_preview' AND status = 'ok' ORDER BY id DESC LIMIT 1",
                            (chat_id, message_id)).fetchone()
         return row["detail"] if row and row["detail"] else ""
-    toggle = (f'<div class="toggle"><a href="/errors" class="{"" if show_all else "on"}">Unrecovered</a>'
-              f'<a href="/errors?show=all" class="{"on" if show_all else ""}">All</a></div>')
-    parts = ['<a class="back" href="/">← All chats</a><h1>Errors</h1>', toggle,
-             '<p class="muted">Failed downloads and link captures are retried on the next sync.</p>']
-    parts.append(f"<h2>Failed downloads ({len(failed)})</h2>")
-    if failed:
-        rows = "".join(f'<tr><td>{esc(r["updated_at"][:19].replace("T", " "))}</td>'
-                       f'<td>{msg_link(r["chat_id"], r["message_id"])}</td>'
-                       f'<td title="{esc(r["role"])}">{esc(files.describe_role(r["role"], mirror_of(r["chat_id"], r["message_id"])))}</td>'
-                       f'<td>{units.size(r["size"] or 0)}</td><td class="err">{esc(r["error"] or "")}</td></tr>'
-                       for r in failed)
-        parts.append(f'<div class="table-wrap"><table class="stats-table"><tr><th>when</th><th>message</th>'
-                     f'<th>file</th><th>size</th><th>error</th></tr>{rows}</table></div>')
-    else:
-        parts.append('<p class="muted">None.</p>')
-    parts.append(f"<h2>Link capture errors ({len(captures)})</h2>")
-    if captures:
-        rows = "".join(f'<tr><td>{esc(r["captured_at"][:19].replace("T", " "))}</td>'
-                       f'<td>{msg_link(r["chat_id"], r["message_id"])}</td><td>{esc(r["kind"])}</td>'
-                       f'<td class="url">{esc(r["url"])}</td><td class="err">{esc(r["detail"])}</td></tr>'
-                       for r in captures)
-        parts.append(f'<div class="table-wrap"><table class="stats-table"><tr><th>when</th><th>message</th>'
-                     f'<th>kind</th><th>url</th><th>error</th></tr>{rows}</table></div>')
-    else:
-        parts.append('<p class="muted">None.</p>')
-    recovered = a.db.execute(
-        "SELECT chat_id, message_id, role, error, failed_at, recovered_at FROM download_recoveries "
-        "ORDER BY recovered_at DESC LIMIT 200").fetchall()
-    healed = a.db.execute(
-        "SELECT e.chat_id, e.message_id, e.kind, e.url, e.detail, e.captured_at AS failed_at, "
-        "min(o.captured_at) AS recovered_at FROM link_captures e JOIN link_captures o ON o.url = e.url AND "
-        "o.kind = e.kind AND o.status IN ('ok', 'unavailable') AND o.id > e.id WHERE e.status = 'error' "
-        "GROUP BY e.id ORDER BY recovered_at DESC LIMIT 200").fetchall()
-    if not show_all:
-        if recovered or healed:
-            parts.append(f'<p class="muted"><a href="/errors?show=all">✓ {len(recovered) + len(healed)} recovered '
-                         f'errors</a> are hidden.</p>')
-    else:
-        parts.append(f'<h2 class="ok">✓ Recovered ({len(recovered) + len(healed)})</h2>')
-    if show_all and (recovered or healed):
-        rows = "".join(
-            f'<tr><td>{esc(r["recovered_at"][:19].replace("T", " "))}</td><td>{msg_link(r["chat_id"], r["message_id"])}</td>'
-            f'<td>{esc(files.describe_role(r["role"], mirror_of(r["chat_id"], r["message_id"])))}</td>'
-            f'<td>{esc(r["failed_at"][:19].replace("T", " "))}</td><td class="was">{esc(r["error"])}</td></tr>'
-            for r in recovered)
-        rows += "".join(
-            f'<tr><td>{esc(r["recovered_at"][:19].replace("T", " "))}</td><td>{msg_link(r["chat_id"], r["message_id"])}</td>'
-            f'<td>{esc(r["kind"].replace("_", " "))}<div class="muted url">{esc(r["url"])}</div></td>'
-            f'<td>{esc(r["failed_at"][:19].replace("T", " "))}</td><td class="was">{esc(r["detail"])}</td></tr>'
-            for r in healed)
-        parts.append(f'<div class="table-wrap"><table class="stats-table"><tr><th>recovered</th><th>message</th>'
-                     f'<th>what</th><th>failed</th><th>the error was</th></tr>{rows}</table></div>')
-    elif show_all:
-        parts.append('<p class="muted">None.</p>')
-    problems = log_problems()
-    parts.append(f"<h2>Recent warnings and errors in the log ({len(problems)})</h2>")
-    if problems:
-        items = "".join(f'<li><span class="muted">{esc(when)}</span> <b class="lvl-{esc(level.lower())}">'
-                        f'{esc(level)}</b> <span class="logmsg">{esc(text)}</span></li>' for when, level, text in problems)
-        parts.append(f'<ul class="log-problems">{items}</ul>')
-    else:
-        parts.append('<p class="muted">None.</p>')
-    return page("Errors", "".join(parts))
+
+    when = lambda stamp: (stamp or "")[:19].replace("T", " ")
+    failed = [{**message(r["chat_id"], r["message_id"]), "at": when(r["updated_at"]), "role": r["role"],
+               "file": files.describe_role(r["role"], mirror_of(r["chat_id"], r["message_id"])),
+               "bytes": r["size"] or 0, "error": r["error"] or ""}
+              for r in a.db.execute("SELECT chat_id, message_id, role, error, updated_at, size FROM message_files "
+                                    "WHERE status = 'failed' ORDER BY updated_at DESC")]
+    captures = [{**message(r["chat_id"], r["message_id"]), "at": when(r["captured_at"]), "kind": r["kind"],
+                 "url": r["url"], "error": r["detail"] or ""}
+                for r in a.db.execute(
+                    "SELECT c.chat_id, c.message_id, c.kind, c.url, c.detail, c.captured_at FROM link_captures c "
+                    "WHERE c.status = 'error' AND c.id = (SELECT max(id) FROM link_captures x WHERE x.url = c.url "
+                    "AND x.kind = c.kind) ORDER BY c.captured_at DESC")]
+    recovered = [{**message(r["chat_id"], r["message_id"]), "recovered": when(r["recovered_at"]),
+                  "failed": when(r["failed_at"]), "what": files.describe_role(r["role"], mirror_of(r["chat_id"],
+                                                                                                r["message_id"])),
+                  "url": "", "was": r["error"] or ""}
+                 for r in a.db.execute("SELECT chat_id, message_id, role, error, failed_at, recovered_at FROM "
+                                       "download_recoveries ORDER BY recovered_at DESC LIMIT 200")]
+    recovered += [{**message(r["chat_id"], r["message_id"]), "recovered": when(r["recovered_at"]),
+                   "failed": when(r["failed_at"]), "what": r["kind"].replace("_", " "), "url": r["url"],
+                   "was": r["detail"] or ""}
+                  for r in a.db.execute(
+                      "SELECT e.chat_id, e.message_id, e.kind, e.url, e.detail, e.captured_at AS failed_at, "
+                      "min(o.captured_at) AS recovered_at FROM link_captures e JOIN link_captures o ON o.url = e.url "
+                      "AND o.kind = e.kind AND o.status IN ('ok', 'unavailable') AND o.id > e.id WHERE e.status = "
+                      "'error' GROUP BY e.id ORDER BY recovered_at DESC LIMIT 200")]
+    return {"failed": failed, "captures": captures, "recovered_count": len(recovered),
+            "recovered": recovered if show_all else [], "all": show_all,
+            "log": [{"when": w, "level": level, "text": text} for w, level, text in log_problems()]}
+
+
+def errors_page(a: Archive) -> bytes:
+    """/errors: a component drawing /api/errors (D095; `kept errors list` prints the same)."""
+    return page("Errors", '<kept-errors></kept-errors><script type="module" src="/static/components/errors.js">'
+                          '</script>', components=True)
 
 
 def status_page(a: Archive) -> bytes:
@@ -2722,7 +2688,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not dates.valid(params.get(key)):
                     params.pop(key)
             if url.path == "/errors":
-                return self.send_page(errors_page(a, params.get("show") == "all"))
+                return self.send_page(errors_page(a))
+            if url.path == "/api/errors":  # the Errors page's data (D095); kept errors list prints the same
+                found = errors_data(a, params.get("show") == "all")
+                return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8"))
             if url.path == "/status":
                 return self.send_page(status_page(a))
             if url.path == "/chats":

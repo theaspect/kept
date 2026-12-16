@@ -867,13 +867,14 @@ class ViewerTest(unittest.TestCase):
         db.commit()
         db.close()
         try:
-            body = self.get("/errors")[2].decode()
-            self.assertIn("Failed downloads (1)", body)
-            self.assertIn("FILE_REFERENCE_EXPIRED", body)
-            self.assertIn(" · #0</a>", body)          # the message number (test ids are small)
-            self.assertIn(">photo</td>", body)         # the file in plain words
-            self.assertIn("Link capture errors (1)", body)
-            self.assertIn("500 Internal", body)
+            import json as _json
+            self.assertIn("<kept-errors></kept-errors>", self.get("/errors")[2].decode())  # a component (D095)
+            data = _json.loads(self.get("/api/errors")[2])
+            self.assertEqual(len(data["failed"]), 1)
+            failed = data["failed"][0]
+            self.assertIn("FILE_REFERENCE_EXPIRED", failed["error"])
+            self.assertEqual((failed["number"], failed["file"]), (0, "photo"))  # the message number; the file in words
+            self.assertEqual([c["error"] for c in data["captures"]], ["500 Internal"])
             self.assertIn('↻ 2 to retry</a>', self.get("/")[2].decode())  # only what can still be fixed
             db2 = sqlite3.connect(_archive.path())
             db2.execute("INSERT INTO download_recoveries (chat_id, message_id, unique_id, role, error, failed_at, "
@@ -881,14 +882,10 @@ class ViewerTest(unittest.TestCase):
                         "'2026-12-13T20:37:43+00:00', '2026-12-14T03:00:00+00:00')")
             db2.commit()
             db2.close()
-            body = self.get("/errors")[2].decode()                       # default: unrecovered only
-            self.assertNotIn("✓ Recovered (1)", body)
-            self.assertIn("1 recovered errors</a> are hidden", body)
-            self.assertIn('<a href="/errors" class="on">Unrecovered</a>', body)
-            body = self.get("/errors?show=all")[2].decode()
-            self.assertIn("✓ Recovered (1)", body)
-            self.assertIn('class="was">File download has failed or was canceled', body)
-            self.assertIn('<a href="/errors?show=all" class="on">All</a>', body)
+            data = _json.loads(self.get("/api/errors")[2])                # default: unrecovered only
+            self.assertEqual((data["recovered_count"], data["recovered"]), (1, []))
+            data = _json.loads(self.get("/api/errors?show=all")[2])
+            self.assertEqual([r["was"] for r in data["recovered"]], ["File download has failed or was canceled"])
         finally:
             db = sqlite3.connect(_archive.path())
             db.execute("DELETE FROM message_files WHERE unique_id = 'BROKEN'")

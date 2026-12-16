@@ -226,6 +226,35 @@ def _status_text(answer: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def errors_list(r, a: dict[str, Any]) -> dict[str, Any]:
+    """What the Errors page shows (D095): failed downloads and link captures, recovered ones with --all, the log."""
+    from kept.store import archive
+    from kept.viewer import viewer
+    store = viewer.Archive(archive.path())
+    try:
+        return viewer.errors_data(store, bool(a.get("all")))
+    finally:
+        store.close()
+
+
+def _errors_text(answer: dict[str, Any]) -> str:
+    from kept.core import units
+    where = lambda m: f"{m['chat']} #{m['number']} ({m['chat_id']} {m['message_id']})"
+    lines = [f"Failed downloads ({len(answer['failed'])}), retried by the next sync:"]
+    lines += [f"  {f['at']}  {where(f)}  {f['file']} {units.size(f['bytes'])}: {f['error']}" for f in answer["failed"]]
+    lines += ["", f"Link capture errors ({len(answer['captures'])}):"]
+    lines += [f"  {c['at']}  {where(c)}  {c['kind']} {c['url']}: {c['error']}" for c in answer["captures"]]
+    if answer["all"]:
+        lines += ["", f"Recovered ({answer['recovered_count']}):"]
+        lines += [f"  {r['recovered']}  {where(r)}  {r['what']} (failed {r['failed']}: {r['was']})"
+                  for r in answer["recovered"]]
+    elif answer["recovered_count"]:
+        lines += ["", f"({answer['recovered_count']} recovered errors hidden: --all shows them)"]
+    lines += ["", f"Recent warnings and errors in the log ({len(answer['log'])}):"]
+    lines += [f"  {entry['when']} {entry['level']} {entry['text']}" for entry in answer["log"]]
+    return "\n".join(lines)
+
+
 # ---------------------------------------------------------------- the declarations
 
 NAME = Opt("name", "text", "the setting, section.field (kept settings list)", required=True)
@@ -244,6 +273,10 @@ COMMANDS.update({
     ("status", ""): Command("the archive's numbers, all and by chat: messages, files, sizes, what is pending or failed, "
                             "links to retry, what is syncing (the Status page)", (), status, _status_text,
                             rows="chats"),
+    ("errors", "list"): Command("what failed and is retried by the next sync (downloads, link captures), the log's "
+                                "recent warnings; --all also what has recovered (the Errors page)",
+                                (Opt("all", "flag", "also the errors that have since recovered"),),
+                                errors_list, _errors_text, rows="failed"),
     ("health", ""): Command("this PC's checks, as the settings page shows them: the GPU, Whisper, Windows OCR, the "
                             "models, Telegram's connection, search by meaning", (), health, _health_text, rows="checks"),
     ("models", "test"): Command(

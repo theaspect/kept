@@ -113,6 +113,19 @@ class ManageTest(unittest.TestCase):
         self.assertTrue(found["totals"]["line"].startswith("1"))
         self.assertIn("Made-up channel", self.kept("status")[1])
 
+    def test_errors_say_what_the_errors_page_says(self):
+        db = archive.connect()
+        db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
+                   "error, updated_at) VALUES (7, ?, 'BROKEN', 'photo', 2000, 'image/jpeg', 1, 'failed', "
+                   "'TDLib error 400: made-up', '2026-12-14T01:00:00+00:00')", (1 << 20,))
+        db.commit()
+        db.close()
+        found = json.loads(self.kept("errors", "list", "--output", "json")[1])
+        self.assertEqual([(f["file"], f["error"]) for f in found["failed"]], [("photo", "TDLib error 400: made-up")])
+        self.assertFalse(found["all"])
+        self.assertTrue(json.loads(self.kept("errors", "list", "--all", "--output", "json")[1])["all"])
+        self.assertIn("Failed downloads (1)", self.kept("errors", "list")[1])
+
     def test_help_lists_the_new_groups(self):
         out = self.kept("help")[1]
         for word in ("settings", "links", "health"):

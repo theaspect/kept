@@ -1,0 +1,104 @@
+// <kept-errors>: what failed and is retried by the next sync, what recovered, and the log's recent warnings (/errors;
+// D095). It draws /api/errors, the same as `kept errors list` prints.
+import { LitElement, html, css, nothing } from 'lit';
+import { getJSON } from '@kept/base.js';
+
+const size = bytes => {
+  for (const [unit, n] of [['GB', 1e9], ['MB', 1e6], ['KB', 1e3]]) {
+    if (bytes >= n) return `${(bytes / n).toFixed(1)} ${unit}`;
+  }
+  return `${bytes || 0} B`;
+};
+
+class KeptErrors extends LitElement {
+  static properties = { data: { state: true }, all: { state: true }, error: { state: true } };
+
+  static styles = css`
+    :host { display: block; }
+    h1 { margin: 4px 0 6px; font-size: 26px; } h2 { font-size: 18px; margin: 22px 0 8px; }
+    h2.ok { color: var(--ok); }
+    a { color: var(--accent); } .back { color: var(--muted); text-decoration: none; font-size: 14px; }
+    .muted { color: var(--muted); }
+    .toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 4px 0; }
+    .toggle button { font: inherit; font-size: 13px; border: 0; background: var(--card); color: var(--muted);
+      padding: 4px 12px; cursor: pointer; }
+    .toggle button.on { background: var(--accent); color: var(--on-accent); }
+    .wrap { overflow-x: auto; }
+    table { border-collapse: collapse; font-size: 13px; width: 100%; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    td.when { white-space: nowrap; } .err { color: var(--danger); } .was { color: var(--muted); }
+    .url { overflow-wrap: anywhere; font-size: 12px; } .snippet { color: var(--muted); font-size: 12px; }
+    ul.log { list-style: none; padding: 0; margin: 0; font-size: 13px; }
+    ul.log li { padding: 4px 0; border-bottom: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .lvl-warning { color: var(--warn); } .lvl-error, .lvl-critical { color: var(--danger); }
+  `;
+
+  constructor() {
+    super();
+    this.all = new URLSearchParams(location.search).get('show') === 'all';
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.load();
+  }
+
+  async load() {
+    try {
+      this.data = await getJSON(`/api/errors${this.all ? '?show=all' : ''}`);
+      this.error = '';
+    } catch (e) {
+      this.error = String(e);
+    }
+  }
+
+  show(all) {
+    this.all = all;
+    history.replaceState(null, '', all ? '/errors?show=all' : '/errors');
+    this.load();
+  }
+
+  message(m) {  // as a reader recognizes it: date and number (a link to it in its chat), chat, the start of its text
+    return html`<a href="/chat/${m.chat_id}?before=${m.message_id + 1}#m${m.message_id}">${m.date} · #${m.number}</a>
+      <div class="muted">${m.chat}</div><div class="snippet">${m.snippet || html`<i>no text</i>`}</div>`;
+  }
+
+  render() {
+    if (this.error) return html`<p class="muted">Cannot read the errors: ${this.error}</p>`;
+    if (!this.data) return html`<p class="muted">Reading the archive…</p>`;
+    const d = this.data;
+    return html`<a class="back" href="/">← All chats</a><h1>Errors</h1>
+      <div class="toggle"><button class=${this.all ? '' : 'on'} @click=${() => this.show(false)}>Unrecovered</button>
+        <button class=${this.all ? 'on' : ''} @click=${() => this.show(true)}>All</button></div>
+      <p class="muted">Failed downloads and link captures are retried on the next sync. The same list:
+        <code>kept errors list${this.all ? ' --all' : ''}</code>.</p>
+      <h2>Failed downloads (${d.failed.length})</h2>
+      ${d.failed.length ? html`<div class="wrap"><table>
+        <tr><th>when</th><th>message</th><th>file</th><th>size</th><th>error</th></tr>
+        ${d.failed.map(f => html`<tr><td class="when">${f.at}</td><td>${this.message(f)}</td>
+          <td title=${f.role}>${f.file}</td><td>${size(f.bytes)}</td><td class="err">${f.error}</td></tr>`)}
+      </table></div>` : html`<p class="muted">None.</p>`}
+      <h2>Link capture errors (${d.captures.length})</h2>
+      ${d.captures.length ? html`<div class="wrap"><table>
+        <tr><th>when</th><th>message</th><th>kind</th><th>url</th><th>error</th></tr>
+        ${d.captures.map(c => html`<tr><td class="when">${c.at}</td><td>${this.message(c)}</td><td>${c.kind}</td>
+          <td class="url">${c.url}</td><td class="err">${c.error}</td></tr>`)}
+      </table></div>` : html`<p class="muted">None.</p>`}
+      ${this.all ? html`<h2 class="ok">✓ Recovered (${d.recovered_count})</h2>
+        ${d.recovered.length ? html`<div class="wrap"><table>
+          <tr><th>recovered</th><th>message</th><th>what</th><th>failed</th><th>the error was</th></tr>
+          ${d.recovered.map(r => html`<tr><td class="when">${r.recovered}</td><td>${this.message(r)}</td>
+            <td>${r.what}${r.url ? html`<div class="muted url">${r.url}</div>` : nothing}</td>
+            <td class="when">${r.failed}</td><td class="was">${r.was}</td></tr>`)}
+        </table></div>` : html`<p class="muted">None.</p>`}`
+      : d.recovered_count ? html`<p class="muted"><a href="/errors?show=all" @click=${e => { e.preventDefault();
+          this.show(true); }}>✓ ${d.recovered_count} recovered errors</a> are hidden.</p>` : nothing}
+      <h2>Recent warnings and errors in the log (${d.log.length})</h2>
+      ${d.log.length ? html`<ul class="log">${d.log.map(l => html`<li><span class="muted">${l.when}</span>
+        <b class="lvl-${l.level.toLowerCase()}">${l.level}</b> ${l.text}</li>`)}</ul>`
+      : html`<p class="muted">None.</p>`}`;
+  }
+}
+
+customElements.define('kept-errors', KeptErrors);

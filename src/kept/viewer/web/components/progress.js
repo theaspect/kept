@@ -13,10 +13,11 @@ const STAGES = {  // progress.STAGES: the pictogram and the short name of each
   'reading messages': ['💬', 'Messages'],
   'checking links': ['🔗', 'Links'],
   'downloading files': ['⬇', 'Files'],
-  'reading text in pictures': ['🔤', 'Text in pictures'],
+  'reading text in pictures': ['🔤', 'OCR'],  // short, so the name never wraps under the circle
   'transcribing': ['🎙', 'Transcripts'],
   'making the search index': ['🧭', 'Search index'],
 };
+const LONG = { 'reading text in pictures': 'text in pictures' };  // a short name's meaning, in its tip
 const SAID = { done: 'done', running: 'running now', waiting: 'waiting for its turn', off: 'off' };
 
 class KeptProgress extends LitElement {
@@ -101,7 +102,7 @@ class KeptProgress extends LitElement {
     return html`
       ${view.pipeline ? html`<div class="program" role="list" aria-label="the run's stages">${view.pipeline.map(stage => {
         const [icon, name] = STAGES[stage.stage] || ['•', stage.stage];
-        const tip = `${name}: ${SAID[stage.state] || stage.state}${stage.why ? ` (${stage.why})` : ''}`;
+        const tip = `${name}${LONG[stage.stage] ? ` (${LONG[stage.stage]})` : ''}: ${SAID[stage.state] || stage.state}${stage.why ? ` (${stage.why})` : ''}`;
         return html`<div class="stage ${stage.state}" role="listitem" title=${tip} aria-label=${tip}>
           <span class="dot">${icon}</span><span class="name">${name}</span></div>`;
       })}</div>` : nothing}
@@ -117,7 +118,7 @@ KeptProgress.prototype.mini = function mini(view) {
   return html`<div class="mini" title=${view.text}>
     ${view.pipeline ? html`<div class="program" role="list" aria-label="the run's stages">${view.pipeline.map(stage => {
       const [icon, name] = STAGES[stage.stage] || ['•', stage.stage];
-      const tip = `${name}: ${SAID[stage.state] || stage.state}${stage.why ? ` (${stage.why})` : ''}`;
+      const tip = `${name}${LONG[stage.stage] ? ` (${LONG[stage.stage]})` : ''}: ${SAID[stage.state] || stage.state}${stage.why ? ` (${stage.why})` : ''}`;
       return html`<div class="stage ${stage.state}" role="listitem" title=${tip} aria-label=${tip}>
         <span class="dot">${icon}</span></div>`;
     })}</div>` : nothing}

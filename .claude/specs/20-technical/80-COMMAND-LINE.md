@@ -13,7 +13,7 @@ The commands that answer (answers.py) take `--output text|json|table|off` (or KE
 | --- | --- | --- | --- |
 | Home: archived chats | the chats with their numbers and sizes | `kept chats list` | done |
 | Home and /status | what is pending, failed, syncing; per-chat numbers | `kept status` | done (the page: a component drawing the same JSON, D095) |
-| /errors | downloads and links to retry, the log's warnings | `kept errors list` | **to do** |
+| /errors | downloads and links to retry, the log's warnings | `kept errors list [--all]` | done (the page: a component, D095) |
 | All chats (/chats) | every chat in Telegram, filterable | `kept telegram chats [TEXT] [--refresh]` | done |
 | Chat page | the messages, newest first, by dates | `kept messages list CHAT [--from] [--to]` | done |
 | Timeline (/all) | every chat by date | `kept messages list --all` | **to do** |
