@@ -248,11 +248,12 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
 
 
 def first_message_date(td: TdClient, chat_id: int, throttle: Throttle) -> int | None:
-    """When the chat's first message was sent: its history from the smallest id, one message newer (offset -1).
-    Unverified until a session tries it (60-research); None when Telegram does not answer so."""
+    """When the chat's first message was sent: its history from message #1 (id 1 << 20), two messages newer
+    (offset -2, limit 2): the two oldest (checked 2026-12-16; offset -1 and limit 1, or from id 1, give the newest).
+    None when Telegram does not answer so."""
     try:
-        found = throttle.request(td, {"@type": "getChatHistory", "chat_id": chat_id, "from_message_id": 1,
-                                      "offset": -1, "limit": 1, "only_local": False})
+        found = throttle.request(td, {"@type": "getChatHistory", "chat_id": chat_id, "from_message_id": 1 << 20,
+                                      "offset": -2, "limit": 2, "only_local": False})
     except TdError as e:
         log.info("chat %s: its first message's date not found (%s): the bar says how far back, not a share", chat_id,
                  e.message)

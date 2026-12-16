@@ -217,7 +217,7 @@ class SyncTest(unittest.TestCase):
                 return self.answer
         td = Td({"messages": [{"id": 5, "date": 1700000000}]})
         self.assertEqual(sync.first_message_date(td, CHAT, self.throttle), 1700000000)
-        self.assertEqual((td.asked[0]["from_message_id"], td.asked[0]["offset"], td.asked[0]["limit"]), (1, -1, 1))
+        self.assertEqual((td.asked[0]["from_message_id"], td.asked[0]["offset"], td.asked[0]["limit"]), (1 << 20, -2, 2))
         self.assertIsNone(sync.first_message_date(Td(TdError(400, "Bad Request")), CHAT, self.throttle))
         self.assertIsNone(sync.first_message_date(Td({"messages": []}), CHAT, self.throttle))
 
