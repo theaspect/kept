@@ -78,6 +78,9 @@ class LockTest(unittest.TestCase):
         with self.assertLogs("kept.archive", "INFO") as logged:
             archive.writing(self.sync, lambda: None, "test: a batch", clock=lambda: next(times))
         self.assertIn("archive busy: test: a batch took 3.5 s", logged.output[0])
+        times = iter([0.0, 9.0])
+        with self.assertNoLogs("kept.archive", "INFO"):  # it asked Telegram too: no lock to blame
+            archive.writing(self.sync, lambda: None, "test: links", clock=lambda: next(times), timed=False)
 
 
 if __name__ == "__main__":

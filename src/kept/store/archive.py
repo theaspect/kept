@@ -592,11 +592,12 @@ LOCK_TRIES = 6           # a write that finds the archive locked after busy_time
 SLOW_LOCK = 2.0          # seconds: a write that waited longer for the lock is logged (contention between jobs)
 
 
-def writing(db: sqlite3.Connection, fn, what: str, sleep=None, clock=None):
+def writing(db: sqlite3.Connection, fn, what: str, sleep=None, clock=None, timed: bool = True):
     """Run `fn` (writes, the caller's commit included or not) and return its result; when the archive is locked
     (another job writes for longer than busy_timeout), log it, wait and try again, LOCK_TRIES times, then raise. Only
     a write that started no transaction yet is tried again: a failure inside one would drop what it already wrote,
-    so it is raised. A write that waited long for the lock is logged too."""
+    so it is raised. A write that waited long for the lock is logged too, unless `timed` is False: `fn` asks Telegram
+    as well (its time is mostly the network's, not a wait for the lock)."""
     import time
     sleep, clock = sleep or time.sleep, clock or time.monotonic
     for attempt in range(1, LOCK_TRIES + 1):
@@ -617,7 +618,7 @@ def writing(db: sqlite3.Connection, fn, what: str, sleep=None, clock=None):
             sleep(pause)
             continue
         waited = clock() - started
-        if fresh and waited >= SLOW_LOCK:
+        if timed and fresh and waited >= SLOW_LOCK:
             log.info("archive busy: %s took %.1f s, most of it waiting for another job's write", what, waited)
         return found
 

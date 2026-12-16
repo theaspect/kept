@@ -201,7 +201,8 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
                     found.update(extras.capture(td, db, m, throttle, settings.links))  # stories, transcripts
                     db.commit()  # message by message: never hold the archive's write lock across Telegram requests
                     return found
-                counts = archive.writing(db, capture, f"{label}: checking the links of #{message['id'] >> 20}")
+                counts = archive.writing(db, capture, f"{label}: checking the links of #{message['id'] >> 20}",
+                                         timed=False)  # Telegram is asked in there: its time is not a lock's
                 links_progress.update(1, **counts)
         progress.doing("names and pictures of the people in this page")
         named = people.refresh(td, db, recorded, throttle,  # names and avatars for senders and forward origins
@@ -621,7 +622,7 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
                            "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (kept.sha256, _now(), *key))
                 db.commit()
                 return kept
-            stored = archive.writing(db, keep, f"{label}: keeping {described}")
+            stored = archive.writing(db, keep, f"{label}: keeping {described}", timed=False)  # a big file's copying
             result.files_stored += 1
             progress.update(1, stored=1, bytes=stored.size)
             shared_at = _files_share(db, chat_id, progress, shared_at)
