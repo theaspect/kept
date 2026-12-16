@@ -21,8 +21,8 @@ The commands that answer (answers.py) take `--output text|json|table|off` (or KE
 | A message's links | each link, its mirrors, what was captured | `kept links list CHAT ID` | done |
 | Search | words and meaning, with filters | `kept messages search TEXT` | done |
 | Tags | the user's own tags | `kept tags list|add|remove` | done |
-| Chat header: shared with AI | share a chat with assistants (MCP) | `kept chats share|unshare CHAT` | **to do** |
-| Chat header: ⚙ Chat settings, Settings → Chats | a chat's own settings (in all chats, sync mode, files, OCR, transcripts) | `kept chats settings CHAT [--set NAME=VALUE]` | **to do** |
+| Chat header: shared with AI | share a chat with assistants (MCP) | `kept chats share|unshare CHAT` | done |
+| Chat header: ⚙ Chat settings, Settings → Chats | a chat's own settings (in all chats, sync mode, files, OCR, transcripts) | `kept chats settings [--chat ID]`, `kept chats set CHAT NAME VALUE` | done |
 | Chat header: Sync, Full sync | a chat's sync | `kept telegram sync --chat ID [--full]` | done |
 | Blocks: join, detach, undo; separate a copy | how messages group on the page | `kept messages join|detach|undo` | **to do** |
 | Jobs: runs | list, stop, log | `kept jobs list|stop|log` | done |

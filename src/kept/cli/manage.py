@@ -255,6 +255,78 @@ def _errors_text(answer: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+# ---------------------------------------------------------------- a chat's own settings, and sharing it with AI
+
+def _archived(r, chat: int) -> int:
+    if r.db.execute("SELECT 1 FROM chats WHERE chat_id = ?", (chat,)).fetchone() is None:
+        raise Refused(f"no chat {chat} in the archive (kept chats list)")
+    return chat
+
+
+def chats_settings(r, a: dict[str, Any]) -> dict[str, Any]:
+    """Each archived chat's own settings (or one chat's), as Settings → Chats shows them (D080)."""
+    from kept.store import chat_settings
+    found = chat_settings.catalog_json(r.db, _archived(r, a["chat"]) if a.get("chat") is not None else None)
+    return {"declared": found["declared"], "chats": found["chats"]}
+
+
+def _chat_value(spec: dict[str, Any], text: str) -> Any:
+    """A chat setting's value as typed: on/off for a switch, a number, or one of the choices."""
+    low = text.strip().lower()
+    if spec["kind"] == "bool":
+        if low in ("on", "true", "yes", "1"):
+            return True
+        if low in ("off", "false", "no", "0"):
+            return False
+        raise Refused("on or off")
+    if spec["kind"] == "int":
+        if not low.isdigit():
+            raise Refused("a whole number")
+        return int(low)
+    return low
+
+
+def chats_set(r, a: dict[str, Any]) -> dict[str, Any]:
+    """Change one of a chat's own settings, as its ⚙ in the chat's header does."""
+    from kept.store import chat_settings
+    chat = _archived(r, a["chat"])
+    spec = chat_settings.DECLARED.get(a["name"])
+    if spec is None:
+        raise Refused(f"no chat setting {a['name']!r}: {', '.join(chat_settings.DECLARED)}")
+    try:
+        chat_settings.change(r.db, chat, a["name"], _chat_value(spec, a["value"]), how="command line")
+    except chat_settings.Invalid as e:
+        raise Refused(f"{a['name']}: {e}") from None
+    return chats_settings(r, {"chat": chat})
+
+
+def _sharing(shared: bool):
+    def share(r, a: dict[str, Any]) -> dict[str, Any]:
+        """Share a chat with AI assistants (MCP), or stop, as the chat header's switch does (D059)."""
+        from kept.assistants import mcp
+        chat = _archived(r, a["chat"])
+        mcp.set_shared(r.db, chat, shared, how="command line")
+        return {"chat_id": chat, "shared_with_ai": shared}
+    return share
+
+
+def _chat_settings_text(answer: dict[str, Any]) -> str:
+    labels = {d["name"]: d for d in answer["declared"]}
+    lines = []
+    for c in answer["chats"]:
+        lines.append(f"{c['chat_id']}  {c['title']}  ({c['messages']:,} messages)")
+        for name, value in c["values"].items():
+            shown = ("on" if value else "off") if labels[name]["kind"] == "bool" else value
+            unit = f" {labels[name].get('unit')}" if labels[name].get("unit") else ""
+            mark = "" if value == labels[name]["default"] else "  (changed)"
+            lines.append(f"    {name:<14} {shown}{unit}{mark}   {labels[name]['label']}")
+    return "\n".join(lines) or "no archived chats"
+
+
+def _share_text(answer: dict[str, Any]) -> str:
+    return f"chat {answer['chat_id']}: {'shared with' if answer['shared_with_ai'] else 'not shared with'} AI assistants"
+
+
 # ---------------------------------------------------------------- the declarations
 
 NAME = Opt("name", "text", "the setting, section.field (kept settings list)", required=True)
@@ -270,6 +342,21 @@ COMMANDS.update({
         _change(False), _settings_text, writes=True),
     ("settings", "reset"): Command("put a setting back to the files' value or the default", (NAME,),
                                    _change(True), _settings_text, writes=True),
+    ("chats", "settings"): Command(
+        "each archived chat's own settings (in all chats, sync mode, files, text in pictures, transcripts, shared with "
+        "AI), or one chat's (Settings → Chats, the ⚙ in a chat's header)",
+        (Opt("chat", "int", "only this chat"),), chats_settings, _chat_settings_text, rows="chats"),
+    ("chats", "set"): Command(
+        "change one of a chat's own settings: in_all on|off, sync_mode incremental|full, files all|small|none, "
+        "files_max_mb N, ocr on|off, transcripts on|off, mcp on|off",
+        (Opt("chat", "int", "the chat's id", required=True), Opt("name", "text", "the setting", required=True),
+         Opt("value", "text", "its new value", required=True)), chats_set, _chat_settings_text, writes=True),
+    ("chats", "share"): Command("share a chat with AI assistants (MCP): an assistant can then search and read it",
+                                (Opt("chat", "int", "the chat's id", required=True),), _sharing(True), _share_text,
+                                writes=True),
+    ("chats", "unshare"): Command("stop sharing a chat with AI assistants",
+                                  (Opt("chat", "int", "the chat's id", required=True),), _sharing(False), _share_text,
+                                  writes=True),
     ("status", ""): Command("the archive's numbers, all and by chat: messages, files, sizes, what is pending or failed, "
                             "links to retry, what is syncing (the Status page)", (), status, _status_text,
                             rows="chats"),
