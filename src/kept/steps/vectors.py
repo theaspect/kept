@@ -188,7 +188,7 @@ def engine_from(settings, for_query: bool = False):
 class EmbeddingStep:
     """Vectors for every text not embedded yet by this model (or changed since): GPU, after the steps that make text."""
     name, phase, unit = "embeddings", "making the search index", "passages"
-    after = ("downloads", "ocr", "speech", "voice")
+    accepts, produces = ("text:",), ()  # every text; its vectors are its own (D101), reached by search
     batch = 32
 
     def __init__(self, engine):
@@ -329,3 +329,16 @@ def stats(db: sqlite3.Connection) -> dict[str, Any]:
     except sqlite3.Error:
         return {}
     return {model: n for model, n in rows}
+
+
+# ---------------------------------------------------------------- the module (D101)
+
+def _steps(settings, chat_id: int | None = None, label: str = "") -> list:  # the search index: every chat at once
+    return [EmbeddingStep(engine)] if (engine := engine_from(settings)) else []
+
+
+from kept.core import registry  # noqa: E402
+
+registry.register(registry.Manifest(
+    "embeddings", "The search index by meaning", accepts=EmbeddingStep.accepts, produces=EmbeddingStep.produces,
+    publishes=("search:meaning",), consumes=("gpu",), settings="search", steps=_steps))

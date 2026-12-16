@@ -224,12 +224,14 @@ def _path_of(db: sqlite3.Connection, sha256: str, extension: str, storage: str, 
 class SpeechStep:
     """What is said in videos (or voice messages), heard by Whisper (D046), as a runner step (D061): the GPU when
     Whisper runs there, else the CPU; after downloads. A batch is one whisper-cli run per worker."""
-    unit, after = "videos", ("downloads",)
+    unit = "videos"
+    produces = ("text:transcript",)
 
     def __init__(self, engine: WhisperEngine, chat_id: int | None = None, voice: bool = False,
                  telegram_first: bool = True, label: str = ""):
         self.engine, self.chat_id, self.voice, self.telegram_first, self.label = engine, chat_id, voice, telegram_first, label
         self.name = "voice" if voice else "speech"
+        self.accepts = ("file:audio",) if voice else ("file:video",)
         self.phase = "transcribing voice messages" if voice else "transcribing videos"
         self.unit = "voice messages" if voice else "videos"
         self.uses = ("gpu",) if "GPU" in getattr(engine, "runs_on", "") else ("cpu",)
@@ -345,3 +347,23 @@ def texts_of(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) -> di
             (chat_id, *message_ids)):
         found.setdefault(message_id, []).append((language, text))
     return found
+
+
+# ---------------------------------------------------------------- the module (D101)
+
+def _steps(settings, chat_id: int | None = None, label: str = "") -> list:
+    found = []
+    if engine := engine_from(settings):
+        found.append(SpeechStep(engine, chat_id, label=label))
+    if engine := engine_from(settings, for_voice=True):
+        found.append(SpeechStep(engine, chat_id, voice=True, label=label,
+                                telegram_first="telegram" in settings.transcripts.voice_sources))
+    return found
+
+
+from kept.core import registry  # noqa: E402
+
+registry.register(registry.Manifest(
+    "whisper", "What is said in videos and voice messages", accepts=("file:video", "file:audio"),
+    produces=SpeechStep.produces, publishes=("text-in-file", "card-part:heard"), consumes=("gpu",),
+    settings="transcripts", steps=_steps))

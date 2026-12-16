@@ -770,7 +770,7 @@ def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, 
         # the offline steps (text in pictures, speech) run while the files download, each woken by a stored file;
         # they share no resource with Telegram, so nothing waits for the download phase to end (D061)
         runner = pipeline.Runner(archive.connect, label=label, chat_id=chat_id)
-        runner.producer("downloads")
+        runner.producer("downloads", produces=("file:",))
         steps = offline_steps(settings, chat_id, label)
         offline = program.STAGES[program.STAGES.index("downloading files") + 1:]
         for stage in offline:  # planned, but its engine cannot run here
@@ -818,21 +818,10 @@ def _index_only(label: str, settings: Settings) -> None:
 
 
 def offline_steps(settings: Settings, chat_id: int | None = None, label: str = "") -> list:
-    """The steps that need no Telegram, as the settings enable them: text in pictures and video frames, speech in
-    videos, speech in voice messages (D061). Both speech steps hold the GPU when Whisper runs there: one at a time."""
-    steps: list = []
-    if engine := ocr.engine_from(settings):
-        steps.append(ocr.OcrStep(engine, chat_id, every_seconds=settings.ocr.video_every_seconds,
-                                 frame_count=settings.ocr.video_frames))
-    if engine := speech.engine_from(settings):
-        steps.append(speech.SpeechStep(engine, chat_id, label=label))
-    if engine := speech.engine_from(settings, for_voice=True):
-        steps.append(speech.SpeechStep(engine, chat_id, voice=True, label=label,
-                                       telegram_first="telegram" in settings.transcripts.voice_sources))
-    from kept.steps import vectors
-    if engine := vectors.engine_from(settings):  # the search index: after the steps that make text (D053)
-        steps.append(vectors.EmbeddingStep(engine))
-    return steps
+    """The steps that need no Telegram: every registered module's that can run here, as the settings enable them
+    (D101; text in pictures, speech, the search index). The runner orders them by what they accept and produce."""
+    from kept.core import registry
+    return registry.steps(settings, chat_id, label)
 
 
 def _fmt(moment: int | None, missing: str) -> str:

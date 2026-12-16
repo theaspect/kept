@@ -37,8 +37,11 @@ class Step(Protocol):
     phase: str
     unit: str
     uses: tuple[str, ...]
-    after: tuple[str, ...]
     batch: int
+    # what it works on and what it makes (D101): it waits for every step or producer whose results match its accepts;
+    # `after` (names) may add to that
+    accepts: tuple[str, ...]
+    produces: tuple[str, ...]
 
     def pending(self, db: sqlite3.Connection) -> list[Work]: ...
     def process(self, db: sqlite3.Connection, batch: list[Work]) -> list[Done]: ...  # reads only
@@ -137,6 +140,8 @@ class Runner:
         self.label, self.chat_id = label, chat_id
         self.leases = LEASES
         self._states: dict[str, _State] = {}
+        self._produces: dict[str, tuple[str, ...]] = {}  # each step's and producer's result types (D101)
+        self._after: dict[str, tuple[str, ...]] = {}     # each step's upstream: whose results it waits for
         self._changed = threading.Condition()
         self._stop = threading.Event()
         self.report = Report()
@@ -148,10 +153,12 @@ class Runner:
             self._changed.notify_all()
 
     # ---- producers outside the runner (a sync's downloads)
-    def producer(self, name: str) -> None:
-        """Register a step that runs elsewhere: steps `after` it keep waiting for work until `finished(name)`."""
+    def producer(self, name: str, produces: tuple[str, ...] = ()) -> None:
+        """Register a producer that runs elsewhere (a sync's downloads, producing `file:`): the steps accepting what
+        it produces, or naming it `after`, keep waiting for work until `finished(name)`."""
         with self._changed:
             self._states[name] = _State()
+            self._produces[name] = produces
 
     def produced(self, name: str) -> None:
         """The outside producer made new input (a file stored): wake the steps waiting on it."""
@@ -167,9 +174,14 @@ class Runner:
     # ---- running
     def run(self, steps: list[Step]) -> Report:
         """Run the steps in parallel until done; returns how many items each kept and how many failed."""
+        from kept.core import registry
         with self._changed:
             for step in steps:
                 self._states[step.name] = _State()
+                self._produces[step.name] = getattr(step, "produces", ())
+            for step in steps:  # by type: whoever makes what it accepts; plus any it names
+                typed = registry.upstream(getattr(step, "accepts", ()), self._produces, own=step.name)
+                self._after[step.name] = tuple(dict.fromkeys((*typed, *getattr(step, "after", ()))))
         threads = [threading.Thread(target=self._loop, args=(step,), name=f"step-{step.name}", daemon=True)
                    for step in steps]
         for thread in threads:
@@ -212,7 +224,8 @@ class Runner:
         return gpu.take(need, scope, self._stop, leave, nothing_left)
 
     def _upstream_running(self, step: Step) -> bool:
-        return any(self._states[name].running for name in step.after if name in self._states)
+        after = self._after.get(step.name, getattr(step, "after", ()))
+        return any(self._states[name].running for name in after if name in self._states)
 
     def _loop(self, step: Step) -> None:
         from kept.core.progress import Progress

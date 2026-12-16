@@ -261,7 +261,8 @@ def video_version(engine: Engine, every_seconds: float, count: int) -> str:
 
 class OcrStep:
     """Text in pictures and in the frames of videos (D044, D057), as a runner step (D061): CPU, after downloads."""
-    name, unit, uses, after, batch = "ocr", "pictures", ("cpu",), ("downloads",), 4
+    name, unit, uses, batch = "ocr", "pictures", ("cpu",), 4
+    accepts, produces = ("file:image", "file:video"), ("text:ocr",)
     phase = "reading text in pictures"
 
     def __init__(self, engine: Engine, chat_id: int | None = None, frames: FrameGrabber | None = None,
@@ -414,3 +415,18 @@ def texts_of(db: sqlite3.Connection, chat_id: int, message_ids: list[int],
         if text or others:
             found.setdefault(message_id, []).append((where, text, ENGINE_NAMES.get(engine, engine), others))
     return found
+
+
+# ---------------------------------------------------------------- the module (D101)
+
+def _steps(settings, chat_id: int | None = None, label: str = "") -> list:
+    engine = engine_from(settings)
+    return [OcrStep(engine, chat_id, every_seconds=settings.ocr.video_every_seconds,
+                    frame_count=settings.ocr.video_frames)] if engine else []
+
+
+from kept.core import registry  # noqa: E402
+
+registry.register(registry.Manifest(
+    "ocr", "Text in pictures", accepts=OcrStep.accepts, produces=OcrStep.produces,
+    publishes=("text-in-file", "card-part:file-text"), consumes=("gpu",), settings="ocr", steps=_steps))

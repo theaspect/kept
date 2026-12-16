@@ -96,7 +96,11 @@ meaning by rank): filters narrow the candidates first, the providers rank within
 
 1. Finish D100 (the card drawn from data) with card parts as typed contributions: the body from the source, the text
    read in a file from the OCR module, transcripts from Whisper, captures from their capturers.
-2. **Pilot: the offline steps.** OCR, the vision model, Whisper and the embedding model declare the four parts; the
+2. **Pilot: the offline steps.** *Begun 2026-12-16:* `core/registry.py` (manifests, `register`, type matching, the
+   steps of every module that can run), `kept/installed.py` (the build's list, the one place naming modules); OCR,
+   Whisper and the embedding model register their manifests; the runner orders steps by type (a step waits for every
+   step or producer whose results match what it accepts; the sync's downloads produce `file:`), the hand-written
+   `after` names gone from them; the sync's offline steps are the registry's. Next: their settings published by them. OCR, the vision model, Whisper and the embedding model declare the four parts; the
    scheduler finds their work by type; their settings move into their modules and the settings page draws them from
    the registry. They are closest already (D068's modules, D090's readings by engine).
 3. Search providers behind one `search` interface; `smart.find` the fusion.
