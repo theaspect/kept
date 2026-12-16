@@ -2082,6 +2082,7 @@ SEARCH_HELP = """<details class="search-help"><summary>Filters you can type</sum
 <tr><td><code>has:video</code> <code>has:photo</code> <code>has:link</code> <code>has:preview</code> <code>has:iv</code></td>
 <td>what the message holds (iv: an archived Instant View)</td></tr>
 <tr><td><code>site:twitter</code> <code>site:youtube</code></td><td>links to the site, any of its hosts and mirrors</td></tr>
+<tr><td><code>site:threadreader</code> <code>site:threads.net</code></td><td>links to any other site, by part of its address</td></tr>
 <tr><td><code>is:edited</code> <code>is:deleted</code> <code>is:failed</code> <code>is:pending</code> <code>is:broken</code>
 <code>is:direct</code> <code>is:forwarded</code></td><td>state: deleted in Telegram, a download failed or waits, a link
 Telegram has no preview for, written in the chat or forwarded</td></tr>
@@ -2098,8 +2099,9 @@ def search(a: Archive, params: dict[str, str]) -> bytes:
     """Smart search (Q28): words and filters in one query, across every chat, newest first without words."""
     text = params.get("q", "")
     q = smart.parse(text)
-    if q.empty:
-        return page("Search", f"<p class=muted>Type words, filters, or both.</p>{SEARCH_HELP}", text)
+    if q.empty:  # nothing to search for: what was wrong with the query, if anything, and how to write one
+        said = "".join(f'<p class="search-problem">⚠ {esc(p)}</p>' for p in q.problems)
+        return page("Search", f"{said or '<p class=muted>Type words, filters, or both.</p>'}{SEARCH_HELP}", text)
     date_sql, date_args, date_words = _date_filter(params)  # ?from= and ?to= still work
     cond, cond_args = smart.conditions(q)
     try:

@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q110 | 2026-12-16 | Thread Reader links: (a) fetch the X thread a Thread Reader page unrolls (FixupX's preview of the post, FxEmbed's API for the thread), (b) a search filter `site:threadreader`, or both? | the user tried `site:threadreader`, then "I can't expand it" (the preview holds only the start): both | D097 |
 | Q109 | 2026-12-16 | Near-copies of videos (the same clip as different files): a Doctor section listing them side by side, with "keep the best" that deletes only after a click? | "Write it as a to-do, currently it's minor; but report the potential saving in the UI and the CLI" | D096, 30-TODO |
 | Q108 | 2026-12-16 | "Is it meaningful to migrate to some web app with a proper template engine?": (a) components over JSON, page by page, the stylesheet and script moved to files first; (b) Jinja2 for the server-drawn pages (a dependency); (c) keep f-strings, move only the stylesheet and script | "Let's go a, then after the migration analyze again and consider Jinja; record the template as a to-do" | D095, 30-TODO |
 | Q107 | 2026-12-16 | "Do you store HTML parts in files or right in Python code? And JS?": move the CSS and SCRIPT strings of viewer.py to files; templates; or pages as components over JSON? | answered by Q108 | D095 |

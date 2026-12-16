@@ -83,6 +83,10 @@ class ThreadsTest(unittest.TestCase):
         self.assertEqual(threads.post_id("https://fxtwitter.com/someone/status/2222/ru"), "2222")
         self.assertIsNone(threads.post_id("https://example.com/someone/status/3333"))
         self.assertIsNone(threads.post_id("https://x.com/someone"))
+        # a Thread Reader page unrolls the thread of the post it names (D097)
+        self.assertEqual(threads.post_id("https://threadreaderapp.com/thread/1111111111111111111.html"),
+                         "1111111111111111111")
+        self.assertIsNone(threads.post_id("https://threadreaderapp.com/user/someone"))
 
     def test_a_thread_keeps_the_authors_own_posts_once(self):
         api = threads.API.format(id="1111")

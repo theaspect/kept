@@ -61,6 +61,18 @@ Checked facts carry their source and date. Anything from memory is marked *unver
   uuinstagram and kkinstagram served the same video file (same size), so either gives the same media; uuinstagram
   adds the text. Instagram's share tag changes its name: `?igsh=` before, `?bqrl=` and `?fqnt=` on links shared in
   December 2026; the clean link is what is asked about. Not tried: InstaFix-Revived's own hosts, eeinstagram.
+- **Thread Reader links** (checked 2026-12-16 on the real archive, read-only): of 15 messages linking to
+  threadreaderapp.com, 10 came with Telegram's own preview (type Photo: a picture, the title, and a description
+  that is the start of the first post, cut by the site itself), 3 were asked about by Kept and answered, 2 not asked
+  yet; none has an Instant View. FxEmbed answers a post by its number alone: `api.fxtwitter.com/i/status/20` gave the
+  whole post with its author, and `fixupx.com/i/status/20` its embed page to a Telegram-like fetcher (checked
+  2026-12-16 with X's first public post, nothing of the archive sent). So a Thread Reader page's thread comes from
+  FxEmbed (D097).
+- **Instant View templates** (*unverified*, from memory): made on instantview.telegram.org in Telegram's own rules
+  language, signed in with a Telegram account, one per site; approved ones apply to every link of the site. An
+  unapproved template is used through `https://t.me/iv?url=<page>&rhash=<template's hash>`, which could let Kept ask
+  Telegram for an Instant View of a site no approved template covers. To check with one small template before relying
+  on it.
 - **Proxies in TDLib 1.8.71** (checked 2026-12-15 against td_api.tl): `addProxy proxy:proxy enable:Bool
   comment:string = AddedProxy`, with `proxy server:string port:int32 type:ProxyType` (`proxyTypeSocks5 username
   password`, `proxyTypeHttp username password http_only`, `proxyTypeMtproto secret`, and a new `proxyTypeWeb path

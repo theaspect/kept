@@ -181,6 +181,9 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("1 result for", results("cats"))
         self.assertIn("0 results", results("cats -is:deleted"))              # message 1 is deleted in Telegram
         self.assertIn("<mark>final</mark>", results('in:"Saved Messages" fin'))
+        self.assertIn("1 result for", results("site:x.com"))                  # any site, by part of its address
+        self.assertIn("0 results", results("site:threadreader"))
+        self.assertIn("unknown filter site:no/such", results("site:no/such"))  # the mistake, not the empty help
         self.assertIn("0 results", results("fin after:2030-01-01"))
         self.assertIn("is not a date", results("fin before:soon"))
         self.assertIn("1 result", results("https://x.com/a"))             # a URL is a phrase, not a filter

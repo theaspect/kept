@@ -74,6 +74,11 @@ DEFAULT_MIRRORS = (
     MirrorRule("InstaFix", r"https?://(?:www\.|m\.)?(?:instagram|ddinstagram|kkinstagram)\.com"
                            r"/(?P<path>(?:[A-Za-z0-9_.]{1,30}/)?(?:p|reels?|tv)/[A-Za-z0-9_-]+)",
                "https://uuinstagram.com/{path}/"),
+    # Thread Reader pages unroll an X thread (D097): Telegram's preview of one holds only the start of its first post.
+    # The post itself, by its number on FixupX (it answers /i/status/<id>, checked 2026-12-16); the whole thread
+    # comes from FxEmbed's API (x_threads: threads.post_id reads the number from the page's address too).
+    MirrorRule("Thread Reader to X", r"https?://(?:www\.)?threadreaderapp\.com/thread/(?P<id>\d{2,20})",
+               "https://fixupx.com/i/status/{id}"),
 )
 
 _INSTAGRAM_POST = r"/(?P<path>(?:[A-Za-z0-9_.]{1,30}/)?(?:p|reels?|tv)/[A-Za-z0-9_-]+)"
@@ -99,6 +104,8 @@ KNOWN_MIRRORS = (
                 "X (Twitter)", "the media file itself instead of an embed page (its quality is not documented)", None),
     KnownMirror(DEFAULT_MIRRORS[1], "Instagram", "the reel's video, or the post's full picture, with the title and "
                 "caption", True, "2026-12-16"),
+    KnownMirror(DEFAULT_MIRRORS[2], "Thread Reader (X threads)", "the thread's first post with its pictures or video "
+                "(FixupX); the whole thread comes from FxEmbed's API", True, "2026-12-16"),
     KnownMirror(MirrorRule("kkinstagram", _INSTAGRAM, "https://kkinstagram.com/{path}/"), "Instagram",
                 "the same video, or the picture; no text", True, "2026-12-16"),
     KnownMirror(MirrorRule("vxinstagram", _INSTAGRAM, "https://vxinstagram.com/{path}/"), "Instagram",

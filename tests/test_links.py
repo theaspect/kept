@@ -108,6 +108,11 @@ class LinksTest(unittest.TestCase):
             self.assertEqual(links.mirror_of(f"https://{front_end}/someone/status/2"), "https://fixupx.com/someone/status/2")
         self.assertIsNone(links.mirror_of("https://fxtwitter.com/someone/status/2"))  # FixupX already
 
+    def test_a_thread_reader_page_is_asked_about_as_its_x_post(self):  # D097
+        self.assertEqual(links.mirror_of("https://threadreaderapp.com/thread/1111111111111111111.html"),
+                         "https://fixupx.com/i/status/1111111111111111111")
+        self.assertIsNone(links.mirror_of("https://threadreaderapp.com/"))
+
     def test_mirror_of_instagram_posts(self):
         vx = "https://uuinstagram.com/"
         self.assertEqual(links.mirror_of(links.clean_url("https://www.instagram.com/reel/AbC1_d-E/?bqrl=MTExMQ==")),

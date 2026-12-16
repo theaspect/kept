@@ -36,9 +36,16 @@ STATUS = re.compile(r"/status(?:es)?/(\d{2,20})")
 MAX_RETRY_AFTER = 60  # seconds: a longer wait asked by the server ends this run's calls instead
 
 
+THREAD_READER = re.compile(r"^/thread/(\d{2,20})(?:\.html)?/?$")
+
+
 def post_id(url: str) -> str | None:
-    """The X post id of a link to a post on x.com or one of its mirrors, else None."""
+    """The X post id of a link to a post on x.com or one of its mirrors, or of a Thread Reader page (it unrolls the
+    thread of that post: Telegram's preview of it holds only the start of the first post), else None."""
     host = (urlsplit(url).hostname or "").lower().removeprefix("www.").removeprefix("mobile.")
+    if host == "threadreaderapp.com":
+        found = THREAD_READER.search(urlsplit(url).path)
+        return found.group(1) if found else None
     found = STATUS.search(urlsplit(url).path)
     return found.group(1) if host in tags.SITES["twitter"] and found else None
 

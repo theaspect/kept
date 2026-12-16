@@ -2,6 +2,19 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D097 Thread Reader links bring their X thread; `site:` takes any site (2026-12-16)
+
+Q110. A Thread Reader page (threadreaderapp.com/thread/<post id>.html) unrolls an X thread, but Telegram's preview of
+it holds only a picture, the title and the start of the first post, and there is no Instant View for the site. Now:
+a built-in mirror rule "Thread Reader to X" asks Telegram for FixupX's preview of the post (`fixupx.com/i/status/
+<id>`: FixupX answers a post by its number alone, checked), and the thread step (`x_threads`, FxEmbed's API) reads
+the post number from a Thread Reader address too, so the whole thread is kept as for an x.com link. In search,
+`site:` takes any other site by part of its address (`site:threadreader`, `site:threads.net`), matched against the
+host names in the message's links; a query whose only filter is wrong shows what is wrong instead of the empty help.
+*Why:* the user could not read the thread past its first lines. Rejected: fetching the Thread Reader page itself (a
+second outside site seeing what is archived, and HTML to parse), and an Instant View template of our own (Telegram's
+platform; worth a test, 10-TELEGRAM-API).
+
 ## D096 The Doctor reports what near-copies of videos would free (2026-12-16)
 
 Q109. `store/near_copies.py` finds videos kept more than once at different encodings: inside one message the same

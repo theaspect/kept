@@ -39,13 +39,14 @@ class Query:
     tags: list[tuple[str, bool]] = field(default_factory=list)       # (tag key, excluded)
     sources: list[tuple[str, bool]] = field(default_factory=list)    # from: name or id
     chats: list[tuple[str, bool]] = field(default_factory=list)      # in: name or id
+    hosts: list[tuple[str, bool]] = field(default_factory=list)      # site: any other site, part of its host name
     after: str | None = None
     before: str | None = None
     problems: list[str] = field(default_factory=list)
 
     @property
     def filtered(self) -> bool:
-        return bool(self.tags or self.sources or self.chats or self.after or self.before or self.not_words)
+        return bool(self.tags or self.sources or self.chats or self.hosts or self.after or self.before or self.not_words)
 
     @property
     def empty(self) -> bool:
@@ -83,6 +84,8 @@ def parse(text: str) -> Query:
                 setattr(q, kind, value)
             else:
                 q.problems.append(f"{kind}:{value} is not a date (YYYY-MM-DD)")
+        elif kind == "site" and re.fullmatch(r"[a-z0-9][a-z0-9.-]*", low):  # any site, by part of its address
+            q.hosts.append((low, excluded))
         elif kind in ("has", "site", "is"):
             q.problems.append(f"unknown filter {kind}:{value}")
         else:  # not a filter: a word that happens to contain a colon, like a URL
@@ -126,6 +129,10 @@ def conditions(q: Query) -> tuple[str, list[Any]]:
         else:
             sql += f" AND m.chat_id {'NOT ' if excluded else ''}IN (SELECT chat_id FROM chats WHERE title LIKE ?)"
             args.append(f"%{name}%")
+    for part, excluded in q.hosts:
+        sql += (f" AND {pair} {'NOT ' if excluded else ''}IN (SELECT chat_id, message_id FROM latest_versions WHERE "
+                f"link_site({tags.LINK_TEXT}, ?) = 1)")
+        args.append(f"host:{part}")
     if q.after:
         sql += " AND m.date >= ?"
         args.append(dates.day_start(q.after))

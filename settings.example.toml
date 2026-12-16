@@ -142,6 +142,13 @@ name = "InstaFix"
 match = 'https?://(?:www\.|m\.)?(?:instagram|ddinstagram|kkinstagram)\.com/(?P<path>(?:[A-Za-z0-9_.]{1,30}/)?(?:p|reels?|tv)/[A-Za-z0-9_-]+)'
 mirror = "https://uuinstagram.com/{path}/"
 
+[[links.mirrors]]
+name = "Thread Reader to X"
+# A Thread Reader page unrolls an X thread; Telegram's preview of it holds only the start. The post by its number on
+# FixupX (the whole thread comes from FxEmbed's API, x_threads below)
+match = 'https?://(?:www\.)?threadreaderapp\.com/thread/(?P<id>\d{2,20})'
+mirror = "https://fixupx.com/i/status/{id}"
+
 # FixupX "direct media" (d.): the link returns the media file itself instead of an embed page, so Telegram's preview
 # is built from the actual video. FixupX does not document which quality it returns; compare the captions of the two
 # mirror tabs in the viewer. Uncomment to try:

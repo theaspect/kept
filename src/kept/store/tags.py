@@ -29,10 +29,18 @@ LINK_TEXT = ("coalesce(json_extract(raw, '$.content.text'), '') || coalesce(json
              "'') || coalesce(json_extract(raw, '$.content.link_preview.url'), '')")
 
 
+# A host name in a message's links: example.com, www.threadreaderapp.com (not an e-mail address)
+_HOST = re.compile(r"(?<![\w@.-])((?:[a-z0-9-]+\.)+[a-z]{2,})(?![a-z0-9-])", re.IGNORECASE)
+
+
 def links_to(text: str | None, site: str) -> int:
-    """SQL function link_site(text, site): 1 when the text links to the site ('any': to anything)."""
+    """SQL function link_site(text, site): 1 when the text links to the site ('any': to anything; 'host:part': to any
+    host whose name contains part, as `site:threadreader` searches)."""
     if not text:
         return 0
+    if site.startswith("host:"):
+        part = site[len("host:"):].lower()
+        return int(any(part in host.lower() for host in _HOST.findall(text)))
     pattern = _ANY_LINK if site == "any" else _SITE_PATTERNS.get(site)
     return int(bool(pattern and pattern.search(text)))
 
