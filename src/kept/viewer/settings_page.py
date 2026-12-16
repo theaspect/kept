@@ -556,7 +556,17 @@ def _described(db: sqlite3.Connection, name: str, spec: dict[str, Any], devices:
         found["choices"] = _choices(name, spec, st["value"], devices)
     if spec["kind"] == "order":
         found["options"] = [[k, title, about] for k, (title, about) in spec["options"].items()]
+    if spec["kind"] == "mirrors":
+        found["known"] = known_mirrors()
     return found
+
+
+def known_mirrors() -> list[dict[str, Any]]:
+    """The mirror services Kept knows, for the page's catalog: each rule, what it gives, and whether it worked when
+    last tried (D088)."""
+    return [{"name": k.rule.name, "match": k.rule.match, "mirror": k.rule.mirror,
+             "refresh_original": k.rule.refresh_original, "site": k.site, "gives": k.gives,
+             "works": k.works, "checked": k.checked} for k in settings_file.KNOWN_MIRRORS]
 
 
 def catalog_json(db: sqlite3.Connection) -> dict[str, Any]:

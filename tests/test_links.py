@@ -109,7 +109,7 @@ class LinksTest(unittest.TestCase):
         self.assertIsNone(links.mirror_of("https://fxtwitter.com/someone/status/2"))  # FixupX already
 
     def test_mirror_of_instagram_posts(self):
-        vx = "https://vxinstagram.com/"
+        vx = "https://uuinstagram.com/"
         self.assertEqual(links.mirror_of(links.clean_url("https://www.instagram.com/reel/AbC1_d-E/?bqrl=MTExMQ==")),
                          vx + "reel/AbC1_d-E/")
         self.assertEqual(links.mirror_of(links.clean_url("https://www.instagram.com/p/AbC-1/?fqnt=MTExMQ==")),
@@ -118,7 +118,7 @@ class LinksTest(unittest.TestCase):
         self.assertEqual(links.mirror_of("https://m.instagram.com/reels/AbC"), vx + "reels/AbC/")
         self.assertEqual(links.mirror_of("https://kkinstagram.com/tv/AbC"), vx + "tv/AbC/")
         self.assertIsNone(links.mirror_of("https://www.instagram.com/someone/"))         # a profile: no post
-        self.assertIsNone(links.mirror_of("https://vxinstagram.com/p/AbC/"))             # the mirror already
+        self.assertIsNone(links.mirror_of("https://uuinstagram.com/p/AbC/"))             # the mirror already
         self.assertIsNone(links.mirror_of("https://www.example.com/p/AbC/"))             # Instagram only
 
     def test_instant_view_is_captured_with_its_photos(self):

@@ -4303,6 +4303,10 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/mirror-test":
                 found = settings_page.mirror_test(params.get("url", ""))
                 return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8"))
+            if url.path == "/api/mirror-check":  # a mirror's Test (D088): Telegram asked about a few of your links
+                from kept.sources.telegram import mirror_check
+                found = mirror_check.check(a.db, params.get("name", ""), params.get("url", ""))
+                return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8"))
             if m := re.fullmatch(r"/chat/(-?\d+)", url.path):
                 return self.send_page(chat(a, int(m.group(1)), params))
             if m := re.fullmatch(r"/message/(-?\d+)/(\d+)/card", url.path):

@@ -46,10 +46,21 @@ Checked facts carry their source and date. Anything from memory is marked *unver
 - **`getLinkPreview` error 500 "Request timeout exceeded"** after about 120 s (checked 2026-12-14, six Instagram
   links): Telegram's server waited for the site and gave up; the site does not answer Telegram's fetcher. The
   sync now settles a link that times out twice ("unavailable"), so it costs no more two-minute waits.
-- **Instagram through vxinstagram.com** (D086): that Telegram's preview of a `vxinstagram.com/<path>` link carries
-  the post's video and text is *unverified* (from the project's README, github.com/Lainmode/InstagramEmbed-
-  vxinstagram, read 2026-12-16); a trial on two real links waits for the running sync to release the session.
-  Instagram's share tag changes its name: `?igsh=` before, `?bqrl=` and `?fqnt=` on links shared in December 2026.
+- **Instagram mirrors through `getLinkPreview`** (checked 2026-12-16 on the real account, one reel and one photo
+  post, each link clean: the same path on each host, no query). What Telegram answered:
+
+  | Host | Reel | Photo post | Text | Verdict |
+  | --- | --- | --- | --- | --- |
+  | instagram.com (the link itself) | 404 Not Found (1 s) | 500 "Request timeout exceeded" (120 s) | - | nothing |
+  | **uuinstagram.com** (InstaFix, site name "InstaFix") | video, 91 s, 720x1280, 16 MB (4 s) | the full picture as an `image/jpeg` document, 2.1 MB, with a thumbnail (2 s) | title and caption (the post's 253 characters) | **works: the default (D086)** |
+  | kkinstagram.com | the same video, 16 MB (15 s) | photo, 4 sizes (5 s) | none (no site name, title or description) | works, media only: a commented example in settings.example.toml |
+  | vxinstagram.com (InstagramEmbed) | 404 (1 s), with or without the closing slash | 404 (1 s) | - | nothing for Telegram |
+  | instagramez.com | 404 (1 s) | 404 (1 s) | - | nothing |
+  | ddinstagram.com (InstaFix's first host) | 500 timeout (120 s) | 500 timeout (120 s) | - | nothing (gone) |
+
+  uuinstagram and kkinstagram served the same video file (same size), so either gives the same media; uuinstagram
+  adds the text. Instagram's share tag changes its name: `?igsh=` before, `?bqrl=` and `?fqnt=` on links shared in
+  December 2026; the clean link is what is asked about. Not tried: InstaFix-Revived's own hosts, eeinstagram.
 - **Proxies in TDLib 1.8.71** (checked 2026-12-15 against td_api.tl): `addProxy proxy:proxy enable:Bool
   comment:string = AddedProxy`, with `proxy server:string port:int32 type:ProxyType` (`proxyTypeSocks5 username
   password`, `proxyTypeHttp username password http_only`, `proxyTypeMtproto secret`, and a new `proxyTypeWeb path

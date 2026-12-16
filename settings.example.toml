@@ -136,10 +136,11 @@ mirror = "https://fixupx.com/{user}/status/{id}"
 refresh_original = true
 
 [[links.mirrors]]
-name = "vxinstagram"
-# Instagram posts and reels: Instagram shows Telegram a login page; vxinstagram.com answers with the video and text
+name = "InstaFix"
+# Instagram posts and reels: Instagram does not answer Telegram; uuinstagram.com (InstaFix) gives the video or the
+# full picture, with the title and caption
 match = 'https?://(?:www\.|m\.)?(?:instagram|ddinstagram|kkinstagram)\.com/(?P<path>(?:[A-Za-z0-9_.]{1,30}/)?(?:p|reels?|tv)/[A-Za-z0-9_-]+)'
-mirror = "https://vxinstagram.com/{path}/"
+mirror = "https://uuinstagram.com/{path}/"
 
 # FixupX "direct media" (d.): the link returns the media file itself instead of an embed page, so Telegram's preview
 # is built from the actual video. FixupX does not document which quality it returns; compare the captions of the two
@@ -156,11 +157,16 @@ mirror = "https://vxinstagram.com/{path}/"
 language = "ru"
 label = "🇷🇺 Russian"
 
-# More services of the same kind, off until uncommented (check they still exist before relying on them):
+# More services of the same kind, off until uncommented (check they still exist before relying on them).
+# Instagram, tried through Telegram on 2026-12-16 (specs 60-research/10-TELEGRAM-API):
+#   uuinstagram.com (InstaFix)  the video or the full picture, with the title and caption: the built-in rule above
+#   kkinstagram.com             the same video or the picture, no text: below, beside or instead of InstaFix
+#   vxinstagram.com, instagramez.com    Telegram gets nothing (404)
+#   ddinstagram.com             no answer (Telegram gives up after two minutes)
 # [[links.mirrors]]
-# name = "kkinstagram"          (another Instagram one, beside or instead of vxinstagram)
-# match = 'https?://(?:www\.)?instagram\.com/(?P<kind>p|reel|reels)/(?P<id>[A-Za-z0-9_-]+)'
-# mirror = "https://kkinstagram.com/{kind}/{id}"
+# name = "kkinstagram"
+# match = 'https?://(?:www\.|m\.)?instagram\.com/(?P<path>(?:[A-Za-z0-9_.]{1,30}/)?(?:p|reels?|tv)/[A-Za-z0-9_-]+)'
+# mirror = "https://kkinstagram.com/{path}/"
 #
 # [[links.mirrors]]
 # name = "vxtiktok"

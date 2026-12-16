@@ -2,6 +2,21 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D088 Known mirrors and a mirror Test on the settings page (2026-12-16)
+
+The user: "record all working options with descriptions", "I meant in the UI", "don't forget to add test", "like we
+have for image recognition". `KNOWN_MIRRORS` (core/settings.py): every mirror service Kept knows, with the links it
+is for, what Telegram's preview of it gives, whether it worked when tried (works, gives nothing, not tried yet) and
+the day. The settings page lists them under the Mirrors editor: Add puts a working one in the list (Save keeps it),
+a rule of the list shows its catalog description, and each has a Test (`/api/mirror-check`,
+`sources/telegram/mirror_check.py`): Telegram is asked for the mirror's preview of up to three links of the archive
+(or of the link typed in the tester), and each answer is shown as the OCR engines' Test shows pictures: the kind of
+media, its length and size, the title and caption, the tiny picture Telegram sends. A site that does not answer is
+asked once (two minutes). The Test borrows Telegram's session as the web login does (`jobs.HELD_HERE`), refused while
+a run holds it. *Why:* mirror services come and go; a list of what was tried, and a Test on the user's own links,
+says which still work without reading the specs. Rejected: a Test on made-up links (a mirror answers only for real
+posts) and a background check of every mirror (it would ask Telegram unasked).
+
 ## D087 The 4B vision model reads pictures by default (2026-12-16)
 
 The user: "make bigger model default for image ocr and annotation". `ocr.engines` defaults to `vision-4b`, then
@@ -13,12 +28,16 @@ there (meta `setup_level`) or the matching models are present. An archive whose 
 them. *Why:* the 4B model reads screenshots and memes far better and only it describes pictures. Rejected: the 0.8B
 model as the default (faster, less careful) and Windows OCR first (instant, no descriptions).
 
-## D086 Instagram links through vxinstagram.com (2026-12-16)
+## D086 Instagram links through uuinstagram.com (InstaFix) (2026-12-16)
 
-Q97, Q101: a built-in mirror rule `vxinstagram`: a link to an Instagram post, reel or IGTV video (instagram.com,
+Q97, Q101: a built-in mirror rule `InstaFix`: a link to an Instagram post, reel or IGTV video (instagram.com,
 www./m., and the ddinstagram/kkinstagram front-ends; `/p/`, `/reel/`, `/reels/`, `/tv/`, with or without a user
-name before them) is also asked about as `https://vxinstagram.com/<same path>/`; Telegram fetches that page and its
-preview carries the post's video and text, kept as `mirror_preview` like FixupX's for x.com. Instagram links only.
+name before them) is also asked about as `https://uuinstagram.com/<same path>/`; Telegram fetches that page and its
+preview carries the reel's video or the post's full picture, with the title and caption, kept as `mirror_preview`
+like FixupX's for x.com. Instagram links only. The user asked for vxinstagram, but the trial on two real links gave
+Telegram nothing from it (404), while uuinstagram gave the media and the text and kkinstagram the media only
+(every option tried, with what it gave: 10-TELEGRAM-API); kkinstagram stays a commented example. A picture that a
+preview carries as an image file (InstaFix sends the post's picture as a JPEG document) is drawn as a picture.
 Instagram joins the hosts whose links lose their whole query (`NO_QUERY_HOSTS`): its share tag changes its name
 (`igsh=`, then `bqrl=`, `fqnt=`), so a list of names would always lag. The existing Instagram links of the archive get
 the mirror on the next link capture (the doctor counts them as links to capture). *Why:* Instagram does not answer

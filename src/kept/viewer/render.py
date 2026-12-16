@@ -248,6 +248,10 @@ def link_preview(preview: dict[str, Any] | None, media_url: MediaUrl, iv_href: s
         src = media_url(_unique_id(file_obj))
         media = same.format("video") if src and src in shown else _video(
             src, loop="animation" in kind, width=video.get("width"), height=video.get("height"))
+    elif ((document := kind.get("document")) and document.get("document")
+          and str(document.get("mime_type") or "").startswith("image/")):  # a picture sent as a file (InstaFix)
+        src = media_url(_unique_id(document.get("document")))
+        media = same.format("picture") if src and src in shown else _image(src, preview.get("title", ""))
     elif (document := kind.get("document")) and document.get("document"):  # a link to a file: Telegram kept the file
         src = media_url(_unique_id(document.get("document")))
         name = document.get("file_name") or "document"

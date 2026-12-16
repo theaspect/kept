@@ -122,6 +122,17 @@ class ContentTest(unittest.TestCase):
         self.assertIn("📄 made-up-paper.pdf · ", out)
         self.assertIn("not downloaded", render.link_preview(preview, lambda unique_id: None))
 
+    def test_a_picture_sent_as_a_file_is_shown_as_a_picture(self):  # InstaFix sends a post's picture as a JPEG file
+        document = {"@type": "document", "file_name": "post.jpg", "mime_type": "image/jpeg",
+                    "document": {"@type": "file", "id": 1, "size": 2089380, "remote": {"unique_id": "jpg"}}}
+        preview = {"url": "https://uuinstagram.com/p/AbC/", "title": "someone", "site_name": "InstaFix",
+                   "type": {"@type": "linkPreviewTypeDocument", "document": document}}
+        out = render.link_preview(preview, lambda unique_id: "/media/jpg" if unique_id == "jpg" else None)
+        self.assertIn('<img class="media" src="/media/jpg"', out)
+        self.assertNotIn("📄", out)
+        same = render.link_preview(preview, lambda unique_id: "/media/jpg", shown=frozenset({"/media/jpg"}))
+        self.assertIn("the same picture as the message's own", same)
+
     def test_a_channels_preview_is_one_line_that_opens(self):
         photo = {"@type": "chatPhoto", "sizes": [
             {"@type": "photoSize", "width": 640, "height": 640, "photo": {"remote": {"unique_id": "face"}}}]}

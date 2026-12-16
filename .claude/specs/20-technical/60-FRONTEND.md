@@ -91,6 +91,11 @@ protocol: a switch, a typed number, one out of range (refused, said beside it), 
 refused by the server, the prompt, a list, Reset, a drag in an order and a module switched off, a mirror added and
 tried, a translation removed; each read back from the archive. No console error or warning.
 
+**Known mirrors (D088, 2026-12-16):** the Mirrors setting spans the card's width; under its editor, "Known mirrors"
+(from `known` in the setting's description): each with its verdict, site, the day tried, what it gives, Add (or "in
+use") and Test, whose samples reuse the OCR Test's cards. Checked in headless Edge on a throwaway folder (1100 px);
+Test not clicked there (it uses the real session; its answers are covered by tests/test_mirror_check.py).
+
 **The setup guide (D085, 2026-12-16):** `setup.js` (`<kept-setup>`): the steps on the left (ticked from
 `GET /api/setup`), one at a time on the right with Back, Next and "Skip the guide"; it embeds
 `<kept-secret-store essentials>` and `<kept-telegram>`, whose `kept-vault` and `kept-telegram` events make it read

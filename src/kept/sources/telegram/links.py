@@ -46,7 +46,7 @@ TRACKERS = re.compile(r"^(utm_\w+|fbclid|gclid|yclid|dclid|msclkid|mc_cid|mc_eid
                       r"ref_url|share_id|feature|pp)$", re.IGNORECASE)
 # Hosts whose post links need no query at all: x.com's ?s=…&t=… are share trackers too, and Instagram's share tag
 # takes a new name every so often (igsh, then bqrl=…, fqnt=…).
-INSTAGRAM_HOSTS = ("instagram.com", "vxinstagram.com", "ddinstagram.com", "kkinstagram.com")
+INSTAGRAM_HOSTS = ("instagram.com", "uuinstagram.com", "kkinstagram.com", "vxinstagram.com", "ddinstagram.com")
 NO_QUERY_HOSTS = tags.SITES["twitter"] + INSTAGRAM_HOSTS
 
 

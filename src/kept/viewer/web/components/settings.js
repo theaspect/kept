@@ -29,7 +29,8 @@ class KeptSettings extends LitElement {
   static properties = {
     data: { state: true }, health: { state: true }, errors: { state: true }, toast: { state: true },
     modules: { state: true }, testing: { state: true }, drafts: { state: true }, mirrors: { state: true },
-    dragging: { state: true }, current: { state: true },
+    dragging: { state: true }, current: { state: true }, mirrorChecks: { state: true },
+    mirrorTesting: { state: true },
   };
 
   static styles = css`
@@ -118,6 +119,28 @@ class KeptSettings extends LitElement {
     .remove:hover { color: var(--danger); background: var(--bg); }
     .actions { display: flex; justify-content: space-between; gap: 8px; }
     .test-result { font-size: 12.5px; margin-top: 6px; word-break: break-all; white-space: pre-line; }
+    .rule-about { font-size: 12.5px; color: var(--muted); }
+    .rule-test { display: flex; flex-direction: column; gap: 4px; }
+    .rule-test wa-button { align-self: flex-start; }
+    .sample .what { font-size: 12.5px; font-weight: 600; } .sample.warn .what { color: var(--warn); }
+    .sample .link { font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
+    .known { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+    .known > summary { cursor: pointer; font-size: 13px; font-weight: 600; padding: 4px 0; }
+    .setting.wide-setting { grid-template-columns: 1fr; gap: 10px; }
+    .setting.wide-setting .control { align-items: stretch; }
+    .known-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; margin-top: 6px;
+      align-items: start; }
+    .known-item { padding: 10px; border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column;
+      gap: 4px; min-width: 0; }
+    .known-item.gone { opacity: .75; border-style: dashed; }
+    .known-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+    .known-top b { font-size: 13.5px; } .known-top .site { font-size: 12px; color: var(--muted); }
+    .known-top .push { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+    .verdict { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px; }
+    .verdict.works { background: color-mix(in srgb, var(--ok) 16%, var(--card)); color: var(--ok); }
+    .verdict.nothing { background: var(--bg); color: var(--danger); }
+    .verdict.untried { background: var(--bg); color: var(--muted); }
+    .in-use { font-size: 12px; color: var(--ok); font-weight: 600; }
     .health-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px;
       padding: 4px 0 12px; align-items: start; }
     .health-item { display: flex; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--bg);
@@ -150,6 +173,9 @@ class KeptSettings extends LitElement {
     this.testing = '';   // 'point/key' being tested
     this.drafts = {};    // name -> the order, rules or languages being edited, before Save
     this.mirrors = '';   // what the mirror tester found
+    this.mirrorLink = '';     // the link typed in the tester: a mirror's Test asks about it instead of the archive's
+    this.mirrorChecks = {};   // mirror name -> its Test (/api/mirror-check, D088)
+    this.mirrorTesting = '';  // the mirror being tested
     this.dragging = null;
   }
 
@@ -357,8 +383,10 @@ class KeptSettings extends LitElement {
             <wa-switch size="s" .checked=${live(!!row.refresh_original)}
               @change=${e => this.setField(s, row, 'refresh_original', e.target.checked)}>also refresh the original</wa-switch>
             ${remove(row)}</div>
+          ${this.aboutRule(s, row)}
           ${field(row, 'match', { cls: 'mono', placeholder: 'pattern with named groups' })}
-          ${field(row, 'mirror', { cls: 'mono', placeholder: 'https://mirror.example/{user}/status/{id}' })}</div>`);
+          ${field(row, 'mirror', { cls: 'mono', placeholder: 'https://mirror.example/{user}/status/{id}' })}
+          ${this.renderMirrorTest(s, row.name, this.savedRule(s, row))}</div>`);
     const fresh = s.kind === 'translations' ? { language: '', label: '' }
       : { name: '', match: '', mirror: '', refresh_original: false };
     return html`<div class="editor">${body}
@@ -369,10 +397,82 @@ class KeptSettings extends LitElement {
       ${s.kind === 'mirrors' ? html`<div>
         <wa-input size="s" class="mono" placeholder="Try a link: https://x.com/someone/status/1111" spellcheck="false"
           @input=${e => this.testMirror(e.target.value)}></wa-input>
-        <div class="test-result muted">${this.mirrors}</div></div>` : nothing}</div>`;
+        <div class="test-result muted">${this.mirrors}</div></div>
+        ${this.renderKnown(s, rows)}` : nothing}</div>`;
+  }
+
+  // ---- mirrors: what each known one gives, and a Test through Telegram (D088) ----
+
+  knownOf(s, row) {  // the catalog's entry for a rule: same mirror address
+    return (s.known || []).find(k => k.mirror === (row.mirror || '').trim());
+  }
+
+  aboutRule(s, row) {
+    const known = this.knownOf(s, row);
+    return known ? html`<div class="rule-about">${known.site}: ${known.gives}</div>` : nothing;
+  }
+
+  savedRule(s, row) {  // a Test asks about the saved list: an edited, unsaved rule is saved first
+    return s.state.value.some(r => r.name === row.name && r.match === row.match && r.mirror === row.mirror);
+  }
+
+  async checkMirror(name) {
+    this.mirrorTesting = name;
+    const link = this.mirrorLink.trim();
+    const found = await getJSON(`/api/mirror-check?name=${encodeURIComponent(name)}`
+                                + (link ? `&url=${encodeURIComponent(link)}` : ''));
+    this.mirrorTesting = '';
+    this.mirrorChecks = { ...this.mirrorChecks, [name]: found.error ? { state: 'warn', detail: found.error } : found };
+  }
+
+  renderMirrorTest(s, name, saved = true) {
+    if (!name || !name.trim()) return nothing;
+    const found = this.mirrorChecks[name];
+    const busy = this.mirrorTesting === name;
+    return html`<div class="rule-test">
+      <wa-button size="s" appearance="outlined" ?loading=${busy} ?disabled=${!saved || Boolean(this.mirrorTesting)}
+        title=${saved ? 'Ask Telegram for this mirror\'s preview of three links from your archive (or of the link '
+                        + 'typed below)' : 'Save the list first'}
+        @click=${() => this.checkMirror(name)}>Test</wa-button>
+      ${busy ? html`<span class="module-state">asking Telegram… a site that does not answer takes two minutes</span>`
+        : nothing}
+      ${found ? html`<span class="module-state ${found.state || ''}">${MODULE_MARK[found.state] || ''}${found.detail}</span>
+        ${found.samples && found.samples.length ? html`<div class="samples">${found.samples.map(sample => html`
+          <div class="sample ${sample.state}">
+            ${sample.thumb ? html`<img src=${sample.thumb} alt="">` : nothing}
+            <div class="what">${sample.what}</div>
+            ${sample.title ? html`<div><b>${sample.title}</b></div>` : nothing}
+            ${sample.caption ? html`<pre>${sample.caption}</pre>` : nothing}
+            <div class="link">${sample.mirror} · ${sample.seconds} s</div></div>`)}</div>` : nothing}`
+        : nothing}</div>`;
+  }
+
+  renderKnown(s, rows) {
+    const known = s.known || [];
+    if (!known.length) return nothing;
+    const inUse = k => rows.some(r => (r.mirror || '').trim() === k.mirror);
+    const verdict = k => k.works === true ? html`<span class="verdict works">works</span>`
+      : k.works === false ? html`<span class="verdict nothing">gives nothing</span>`
+      : html`<span class="verdict untried">not tried yet</span>`;
+    const add = k => this.editDraft(s, [...rows, withId({ name: k.name, match: k.match, mirror: k.mirror,
+                                                         refresh_original: k.refresh_original })]);
+    return html`<details class="known" open><summary>Known mirrors (${known.length})</summary>
+      <div class="help">Each one as Kept found it through Telegram${known.some(k => k.checked)
+        ? ' (the day it was tried)' : ''}. Add puts it in the list above; Save keeps it. Test asks Telegram now.</div>
+      <div class="known-list">${known.map(k => html`
+        <div class="known-item ${k.works === false ? 'gone' : ''}">
+          <div class="known-top"><b>${k.name}</b>${verdict(k)}
+            <span class="site">${k.site}${k.checked ? ` · ${k.checked}` : ''}</span>
+            <span class="push">${inUse(k) ? html`<span class="in-use">✓ in use</span>`
+              : k.works === false ? nothing
+              : html`<wa-button size="s" appearance="outlined" @click=${() => add(k)}>Add</wa-button>`}</span></div>
+          <div class="rule-about">${k.gives}</div>
+          <div class="link mono rule-about">${k.mirror}</div>
+          ${this.renderMirrorTest(s, k.name)}</div>`)}</div></details>`;
   }
 
   testMirror(url) {
+    this.mirrorLink = url;
     clearTimeout(this.testTimer);
     this.testTimer = setTimeout(async () => {
       if (!url.trim()) { this.mirrors = ''; return; }
@@ -442,7 +542,9 @@ class KeptSettings extends LitElement {
 
   renderSetting(s) {
     const error = this.errors[s.name];
-    return html`<div class="setting ${s.state.source === 'page' ? 'changed' : ''}" id="s-${s.name}" data-name=${s.name}>
+    const wide = s.kind === 'mirrors' ? 'wide-setting' : '';  // the rules and the known mirrors need the width
+    return html`<div class="setting ${s.state.source === 'page' ? 'changed' : ''} ${wide}" id="s-${s.name}"
+      data-name=${s.name}>
       <div class="about"><div class="label">${s.label}${this.renderBadge(s)}</div>
         <div class="help">${s.help}</div>
         <div class="meta"><span>default: ${s.default_text}</span>

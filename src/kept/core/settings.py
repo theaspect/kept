@@ -68,11 +68,53 @@ DEFAULT_MIRRORS = (
     MirrorRule("FixupX", r"https?://(?:www\.|mobile\.)?(?:(?:x|twitter|vxtwitter|fixvx|twittpr|xcancel)\.com|nitter\.net)"
                          r"/(?P<user>[A-Za-z0-9_]{1,30})/status/(?P<id>\d+)",
                "https://fixupx.com/{user}/status/{id}", refresh_original=True),
-    # Instagram posts and reels (Q97, Q101): Instagram shows Telegram a login page or nothing; vxinstagram.com
-    # (InstagramEmbed) answers with the post's video and text. Instagram links only; the query (a share tag) dropped.
-    MirrorRule("vxinstagram", r"https?://(?:www\.|m\.)?(?:instagram|ddinstagram|kkinstagram)\.com"
-                              r"/(?P<path>(?:[A-Za-z0-9_.]{1,30}/)?(?:p|reels?|tv)/[A-Za-z0-9_-]+)",
-               "https://vxinstagram.com/{path}/"),
+    # Instagram posts and reels (Q97, Q101, D086): Instagram does not answer Telegram; uuinstagram.com (InstaFix)
+    # gives the video or the full picture with the title and caption (vxinstagram gave Telegram nothing, 2026-12-16).
+    # Instagram links only; the query (a share tag) dropped.
+    MirrorRule("InstaFix", r"https?://(?:www\.|m\.)?(?:instagram|ddinstagram|kkinstagram)\.com"
+                           r"/(?P<path>(?:[A-Za-z0-9_.]{1,30}/)?(?:p|reels?|tv)/[A-Za-z0-9_-]+)",
+               "https://uuinstagram.com/{path}/"),
+)
+
+_INSTAGRAM_POST = r"/(?P<path>(?:[A-Za-z0-9_.]{1,30}/)?(?:p|reels?|tv)/[A-Za-z0-9_-]+)"
+_INSTAGRAM = r"https?://(?:www\.|m\.)?(?:instagram|ddinstagram|kkinstagram)\.com" + _INSTAGRAM_POST
+
+
+@dataclass(frozen=True)
+class KnownMirror:
+    """A mirror service as the settings page lists it: what Telegram's preview of it gives, and when that was seen
+    (specs 60-research/10-TELEGRAM-API). `works` False: listed so nobody tries it again, never offered to add."""
+    rule: MirrorRule
+    site: str                     # the links it is for: "Instagram"
+    gives: str                    # what Telegram's preview of it carries
+    works: bool | None            # True: checked and works; False: checked, nothing; None: not tried yet
+    checked: str = ""             # the day it was tried ("" when never)
+
+
+KNOWN_MIRRORS = (
+    KnownMirror(DEFAULT_MIRRORS[0], "X (Twitter)", "the post's video or pictures and its text (FxEmbed); "
+                "translation tabs", True, "2026-12-14"),
+    KnownMirror(MirrorRule("FixupX direct", r"https?://(?:www\.|mobile\.)?(?:x|twitter)\.com"
+                           r"/(?P<user>[A-Za-z0-9_]{1,30})/status/(?P<id>\d+)", "https://d.fixupx.com/{user}/status/{id}"),
+                "X (Twitter)", "the media file itself instead of an embed page (its quality is not documented)", None),
+    KnownMirror(DEFAULT_MIRRORS[1], "Instagram", "the reel's video, or the post's full picture, with the title and "
+                "caption", True, "2026-12-16"),
+    KnownMirror(MirrorRule("kkinstagram", _INSTAGRAM, "https://kkinstagram.com/{path}/"), "Instagram",
+                "the same video, or the picture; no text", True, "2026-12-16"),
+    KnownMirror(MirrorRule("vxinstagram", _INSTAGRAM, "https://vxinstagram.com/{path}/"), "Instagram",
+                "nothing: Telegram answers Not Found", False, "2026-12-16"),
+    KnownMirror(MirrorRule("instagramez", _INSTAGRAM, "https://instagramez.com/{path}/"), "Instagram",
+                "nothing: Telegram answers Not Found", False, "2026-12-16"),
+    KnownMirror(MirrorRule("ddinstagram", _INSTAGRAM, "https://ddinstagram.com/{path}/"), "Instagram",
+                "nothing: the site does not answer (Telegram gives up after two minutes)", False, "2026-12-16"),
+    KnownMirror(MirrorRule("vxtiktok", r"https?://(?:www\.)?tiktok\.com/(?P<path>@[^/]+/video/\d+)",
+                           "https://vxtiktok.com/{path}"), "TikTok", "the video, by its description", None),
+    KnownMirror(MirrorRule("rxddit", r"https?://(?:www\.|old\.)?reddit\.com/(?P<path>r/[^?#]+)",
+                           "https://rxddit.com/{path}"), "Reddit", "the post's media and text, by its description",
+                None),
+    KnownMirror(MirrorRule("FxBsky", r"https?://bsky\.app/(?P<path>profile/[^/]+/post/[A-Za-z0-9]+)",
+                           "https://fxbsky.app/{path}"), "Bluesky", "the post's media and text, by its description",
+                None),
 )
 
 
