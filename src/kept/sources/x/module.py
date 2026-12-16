@@ -1,0 +1,85 @@
+"""X (Twitter) as a module (D101): its engines among the transcript sources (FxEmbed's captions, X's own), what it
+captures of a linked post (the author's thread through FxEmbed, the captions of its video) and the card parts that
+show them. The core asks it through the registry: `capture-link` for every link of a message, `card-parts` for the
+captures it made."""
+
+from typing import Any
+
+from kept.core import registry
+from kept.steps.modules import Limit, Module, web_check
+
+LIMITS = {"net:api.fxtwitter.com": Limit(1, 1.0), "net:video.twimg.com": Limit(1, 1.0)}
+CAPTION_SOURCES = ("fxembed", "x")  # its transcript sources, in the order the user put them (Q65)
+
+
+def _probe_post(live: bool) -> dict[str, Any]:
+    # a long-public post (X's first): a neutral address, nothing of the archive in it
+    return web_check("https://api.fxtwitter.com/2/status/20?captions=1", "FxEmbed", live)
+
+
+ENGINES = (
+    Module("transcripts.sources", "fxembed", "FxEmbed captions", lambda s, live: _probe_post(live), LIMITS),
+    Module("transcripts.sources", "x", "X captions",
+           lambda s, live: web_check("https://video.twimg.com/", "X's video server", live), LIMITS),
+)
+
+
+def capture_link(td, db, message: dict[str, Any], url: str, throttle, options,
+                 transcript_sources: tuple[str, ...]) -> dict[str, int]:
+    """A link of a message, after Telegram's previews of it: for an X post, the author's thread and the captions of
+    its video, as the transcript sources ask; nothing for any other link. Counters for progress."""
+    from kept.sources.x import threads, xcaptions
+    order = tuple(s for s in transcript_sources if s in CAPTION_SOURCES)
+    more, answer = threads.capture(td, db, message, url, throttle, options, with_captions="fxembed" in order)
+    counts = dict(more)
+    if order and threads.post_id(url):
+        for key, value in xcaptions.capture(db, message, url, throttle, answer, order=order).items():
+            counts[key] = counts.get(key, 0) + value
+    return counts
+
+
+def thread_part(capture, card) -> dict[str, Any] | None:
+    """An X thread under the post: the author's other posts in order, each as Telegram's preview of it (with its
+    media) when one was captured, else its text from FxEmbed; the linked post itself only marked."""
+    from kept.sources.x import threads
+    from kept.viewer import message_data, render
+    posts = render.raw_json(capture["raw"]).get("posts") or []
+    if len(posts) < 2:
+        return None
+    previews = {c["url"]: c for c in card.caps if c["kind"] == "thread_post" and c["status"] == "ok"}
+    focal = threads.post_id(capture["source_url"])
+    items = []
+    for post in posts:
+        mirror = f"https://fixupx.com/{post['author']['screen_name']}/status/{post['id']}"
+        item: dict[str, Any] = {"when": render.when(int(post.get("created_timestamp") or 0)),
+                                "url": post.get("url") or mirror}
+        if post["id"] == focal:
+            item["this"] = True
+        elif preview := previews.get(mirror):
+            found = message_data.preview(render.raw_json(preview["raw"]), card.media_url, card.shown) or {}
+            item["preview"] = {**found, "iv_href": card.iv_by_url[mirror]} if mirror in card.iv_by_url else found
+        else:
+            item["text"] = post.get("text", "")
+        items.append(item)
+    return {"type": "capture:thread", "who": posts[0]["author"]["screen_name"], "posts": items}
+
+
+def captions_part(capture, card=None) -> dict[str, Any] | None:
+    """X's captions of the linked post's video: what is said in it, searchable (folded on the card)."""
+    from kept.viewer import render
+    captured = render.raw_json(capture["raw"])
+    tracks = [{"label": track.get("label") or track.get("language") or "captions", "text": track["text"]}
+              for video in captured.get("videos") or [] for track in video.get("tracks") or []
+              if (track.get("text") or "").strip()]
+    return {"type": "capture:captions", "tracks": tracks} if tracks else None
+
+
+registry.register(registry.Manifest(
+    name="x", title="X (Twitter)",
+    accepts=("link:",), produces=("capture:thread", "capture:captions", "text:captions"),
+    consumes=("net:api.fxtwitter.com", "net:video.twimg.com"),
+    engines=ENGINES,
+    services={"capture-link": capture_link,
+              # its captures, as card parts (the browser draws each type); a thread's posts show inside the thread
+              "card-parts": {"thread": thread_part, "captions": captions_part, "thread_post": lambda c, card: None}},
+))

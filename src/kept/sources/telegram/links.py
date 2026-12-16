@@ -333,13 +333,9 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throt
                 for asked in both:
                     more, _ = _preview(td, throttle, db, message, asked, "link_preview", url, note="refreshed")
                     add(more)
-        from kept.sources.x import threads, xcaptions  # lazily: they use this module's helpers
-        caption_order = tuple(s for s in transcript_sources if s in ("fxembed", "x"))  # the user's order (Q65)
-        more, answer = threads.capture(td, db, message, url, throttle, options,  # an X post: its thread
-                                       with_captions="fxembed" in caption_order)
-        add(more)
-        if caption_order and threads.post_id(url):  # X's own captions of its video
-            add(xcaptions.capture(db, message, url, throttle, answer, order=caption_order))
+        from kept.core import registry
+        for capture_link in registry.services("capture-link"):  # what the modules capture of it (D101): X's thread
+            add(capture_link(td, db, message, url, throttle, options, transcript_sources))
         for post in fx_urls(url, rules):  # FxEmbed translates: one tab per language (kind translation)
             for language in options.translations:
                 if not needs_translation(db, message, url, language.language):

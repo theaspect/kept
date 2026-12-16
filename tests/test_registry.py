@@ -37,7 +37,9 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(found["whisper"].produces, ("text:transcript",))
         self.assertEqual(found["embeddings"].accepts, ("text:",))
         self.assertEqual([m.name for m in registry.publishing("search")], ["embeddings"])  # by meaning
-        self.assertTrue(all(m.steps is not None and m.settings for m in found.values()))
+        self.assertTrue(all(found[n].steps is not None and found[n].settings for n in ("ocr", "whisper", "embeddings")))
+        self.assertEqual(found["x"].engines[0].key, "fxembed")  # the sources' engines are theirs too (step 4)
+        self.assertEqual(found["telegram"].engines[0].point, "transcripts.voice_sources")
 
     def test_modules_turned_off_give_no_steps(self):
         off = Settings(ocr=OcrSettings(engines=()), transcripts=TranscriptSettings(sources=(), voice_sources=()),

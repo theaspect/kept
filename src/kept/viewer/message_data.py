@@ -4,12 +4,23 @@ and lengths in UTF-16 code units, as JavaScript counts); a file is its address i
 why it is not there."""
 
 import sqlite3
+from dataclasses import dataclass
 from typing import Any, Callable
 
 FAILED, GONE = "failed:", "gone:"  # a file's "address" when its download failed, or Telegram no longer has it
 
 MediaUrl = Callable[[str], str | None]  # a file's unique id -> its address, FAILED/GONE + why, or None
 
+
+
+@dataclass(frozen=True)
+class CardContext:
+    """What a module's card part (D101: its `card-parts` service) is given besides its capture: the message's other
+    captures, the address of a file by its unique id, Instant Views archived by address, the files shown already."""
+    caps: list
+    media_url: MediaUrl
+    iv_by_url: dict[str, str]
+    shown: set[str]
 
 def file_urls(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) -> dict[tuple[int, str], str]:
     """(message id, file unique id) -> its address when stored, else FAILED or GONE and the error."""

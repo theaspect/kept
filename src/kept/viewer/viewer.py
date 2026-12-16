@@ -24,7 +24,7 @@ from kept.store import archive, blocks, coverage, duplicates, facts, media, pict
 from kept.sources.telegram import files, links, origins, people
 from kept.steps import ocr, speech
 from kept.viewer import message_data, settings_page, render, smart
-from kept.core import build, config, dates, units, settings as settings_file
+from kept.core import build, config, dates, registry, units, settings as settings_file
 from kept.core.log import TRACE
 from kept.viewer.render import esc
 
@@ -442,6 +442,8 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
     variants: list[tuple[str, dict[str, Any], str]] = []
     scores = [score(own, media_url) if score and own else (0, 0)] if own else []
     notes: list[dict[str, Any]] = []  # typed parts (D101), drawn by the browser
+    parts = {kind: make for made in registry.services("card-parts") for kind, make in made.items()}
+    context = message_data.CardContext(caps, media_url, iv_by_url, shown)
     # The tabs under the text are of the post's main link: the one Telegram shows a preview of, else the first one
     # captured. Every other link (Q93) gets its own row of tabs below, under its address.
     main = links.clean_url(own["url"]) if own.get("url") else next(
@@ -493,16 +495,9 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
             scores.append(score(preview, media_url) if score else (0, 0))
         elif c["kind"] == "translation":
             continue  # none: the tabs without it say enough
-        elif c["kind"] == "thread" and ok:
-            posts = render.raw_json(c["raw"]).get("posts") or []
-            if len(posts) > 1:
-                captured = {k["url"]: k for k in caps if k["kind"] == "thread_post" and k["status"] == "ok"}
-                notes.append(thread_part(posts, c["source_url"], captured, media_url, iv_by_url, shown))
-        elif c["kind"] == "captions" and ok:
-            if part := captions_part(render.raw_json(c["raw"])):
+        elif c["kind"] in parts:  # a module's capture (D101): its part, by its card-parts service
+            if ok and (part := parts[c["kind"]](c, context)):
                 notes.append(part)
-        elif c["kind"] in ("thread", "thread_post", "captions"):
-            continue
         elif c["kind"] == "story" and ok:
             notes.append(story_part(render.raw_json(c["raw"]), media_url, c["captured_at"]))
         elif c["kind"] == "story" and gone:
@@ -604,36 +599,6 @@ def nothing_left(message: dict[str, Any], caps: list[sqlite3.Row]) -> bool:
     for url in urls:
         text = text.replace(url, "")
     return not text.strip()
-
-
-def captions_part(captured: dict[str, Any]) -> dict[str, Any] | None:
-    """X's captions of the linked post's video: what is said in it, searchable (folded on the card)."""
-    tracks = [{"label": track.get("label") or track.get("language") or "captions", "text": track["text"]}
-              for video in captured.get("videos") or [] for track in video.get("tracks") or []
-              if (track.get("text") or "").strip()]
-    return {"type": "capture:captions", "tracks": tracks} if tracks else None
-
-
-def thread_part(posts: list[dict[str, Any]], url: str, previews: dict[str, Any], media_url, iv_by_url,
-                shown: set[str]) -> dict[str, Any]:
-    """An X thread under the post: the author's other posts in order, each as Telegram's preview of it (with its
-    media) when one was captured, else its text from FxEmbed; the linked post itself only marked."""
-    from kept.sources.x import threads
-    focal = threads.post_id(url)
-    items = []
-    for post in posts:
-        mirror = f"https://fixupx.com/{post['author']['screen_name']}/status/{post['id']}"
-        item: dict[str, Any] = {"when": render.when(int(post.get("created_timestamp") or 0)),
-                                "url": post.get("url") or mirror}
-        if post["id"] == focal:
-            item["this"] = True
-        elif preview := previews.get(mirror):
-            found = message_data.preview(render.raw_json(preview["raw"]), media_url, shown) or {}
-            item["preview"] = {**found, "iv_href": iv_by_url[mirror]} if mirror in iv_by_url else found
-        else:
-            item["text"] = post.get("text", "")
-        items.append(item)
-    return {"type": "capture:thread", "who": posts[0]["author"]["screen_name"], "posts": items}
 
 
 def story_part(story: dict[str, Any], media_url, captured_at: str) -> dict[str, Any]:

@@ -31,7 +31,8 @@ class Module:
     limits: dict[str, Limit] = field(default_factory=dict)
 
 
-def _web_check(url: str, site: str, live: bool) -> dict[str, Any]:
+def web_check(url: str, site: str, live: bool) -> dict[str, Any]:
+    """An engine's check that a site answers: asked only when the user presses Test (`live`)."""
     if not live:
         return {"state": "off", "detail": f"asks {site}: press Test to check it answers"}
     from kept.core import web
@@ -48,29 +49,11 @@ def _web_check(url: str, site: str, live: bool) -> dict[str, Any]:
         return {"state": "warn", "detail": f"{site} cannot be reached: {e}"}
 
 
-def _probe_post(live: bool) -> dict[str, Any]:
-    # a long-public post (X's first): a neutral address, nothing of the archive in it
-    return _web_check("https://api.fxtwitter.com/2/status/20?captions=1", "FxEmbed", live)
-
-
-# The engines of sources that are not modules yet (X, Telegram: D101's later steps); OCR's and Whisper's are in their
-# modules' manifests (`engines`), gathered by all_engines()
-MODULES: list[Module] = [
-    Module("transcripts.sources", "fxembed", "FxEmbed captions", lambda s, live: _probe_post(live),
-           {"net:api.fxtwitter.com": Limit(1, 1.0), "net:video.twimg.com": Limit(1, 1.0)}),
-    Module("transcripts.sources", "x", "X captions",
-           lambda s, live: _web_check("https://video.twimg.com/", "X's video server", live),
-           {"net:api.fxtwitter.com": Limit(1, 1.0), "net:video.twimg.com": Limit(1, 1.0)}),
-    Module("transcripts.voice_sources", "telegram", "Telegram",
-           lambda s, live: {"state": "ok", "detail": "asked during a sync, through the Telegram session (Premium, "
-                                                      "or the weekly free tries)"}, {"source:telegram": Limit(1)}),
-]
-
-
 def all_engines() -> list[Module]:
-    """Every engine of every extension point: the registered modules' (D101), then the ones listed here."""
+    """Every engine of every extension point, each declared by its module (D101: `engines` in the manifest), in the
+    build's order."""
     from kept.core import registry
-    return [e for m in registry.modules() for e in m.engines] + MODULES
+    return [e for m in registry.modules() for e in m.engines]
 
 
 def find(point: str, key: str) -> Module | None:

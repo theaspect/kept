@@ -31,13 +31,13 @@ class ModulesTest(unittest.TestCase):
     def test_an_unknown_module_and_a_failing_check_never_raise(self):
         self.assertEqual(modules.check("nope", "x")["state"], "warn")
         broken = modules.Module("p", "k", "Broken", lambda s, live: 1 / 0)
-        with mock.patch.object(modules, "MODULES", [broken]):
+        with mock.patch.object(modules, "all_engines", return_value=[broken]):
             self.assertIn("failed", modules.check("p", "k")["detail"])
 
     def test_declared_limits_keep_the_strictest(self):
         two = [modules.Module("p", "a", "A", lambda s, l: {}, {"net:h": modules.Limit(2, 0.5)}),
                modules.Module("p", "b", "B", lambda s, l: {}, {"net:h": modules.Limit(1, 2.0)})]
-        with mock.patch.object(modules, "MODULES", two):
+        with mock.patch.object(modules, "all_engines", return_value=two):
             self.assertEqual(modules.limits()["net:h"], modules.Limit(1, 2.0))
 
     def test_the_runner_pauses_between_starts_as_declared(self):

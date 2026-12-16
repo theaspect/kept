@@ -112,7 +112,7 @@ The options weighed:
    by its module, read as before (`settings.ocr`), replaced with `with_section`. Their health checks (This PC, `kept health`) are
    theirs too (`health` in the manifest), listed in the build's order before the core's. Their engines in the extension points (D068: each
    engine's check, Test and resource limits) are theirs too (`engines` in the manifest); `steps/modules.py` keeps only
-   X's and Telegram's until those become modules (step 4), and `all_engines()` gathers them for the page's Tests,
+   X's and Telegram's until those became modules (step 4, done), and `all_engines()` gathers them for the page's Tests,
    `kept models test` and the runner's limits. Their tables are theirs (`tables` in the manifest:
    OCR's `media_text`, `media_description`; Whisper's `media_speech`; the embedding model's `vector_docs`, `vectors`),
    reached by others only through the services they publish (`services`: "documents" for the search index,
@@ -128,7 +128,14 @@ The options weighed:
    with the words by reciprocal rank fusion, labels each hit by its provider ("meaning"), and says why one cannot
    run (`registry.Unavailable`). The words stay the core's until the word index is a module (it is written by
    versions today; D060's step 2).
-4. Telegram and X as source modules (D060's adapters); the viewer stops knowing Telegram's specifics.
+4. Telegram and X as source modules (D060's adapters); the viewer stops knowing Telegram's specifics. *Begun
+   2026-12-16:* X registers its manifest (`sources/x/module.py`): its engines (FxEmbed's and X's captions), what it
+   captures of a link (`capture-link`: the thread, the captions; links.capture asks every module publishing it after
+   Telegram's previews) and the card parts of its captures (`card-parts`: capture kind -> part, given a
+   `message_data.CardContext`); the viewer no longer names them. Telegram registers its engine (its own voice
+   transcripts, `sources/telegram/module.py`); `steps/modules.py` keeps the machinery only. Left: the translation
+   tabs (Telegram's previews of FxEmbed's addresses, asked in links.py), Telegram's sync, downloads and captures
+   behind its manifest, and the browser's parts drawn from the modules (step 5).
 5. Commands and pages published by modules: `cli/tree.py` and the viewer's routes built from the registry.
 
 Each step keeps the tests green and the archive working; each module gets its own tests against fakes of the services

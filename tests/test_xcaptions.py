@@ -11,8 +11,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.store import archive, versions
-from kept.viewer import viewer
-from kept.sources.x import xcaptions
+from kept.sources.x import module, xcaptions
 from kept.core import config  # noqa: E402
 from kept.core.settings import ThrottleSettings  # noqa: E402
 from kept.core.throttle import Throttle  # noqa: E402
@@ -88,7 +87,7 @@ class XCaptionsTest(unittest.TestCase):
         xcaptions.capture(self.db, m, "https://x.com/someone/status/1111", self.throttle, answer())
         self.assertEqual(len(self.asked), 3)                            # once per post, ever
         raw = json.loads(self.db.execute("SELECT raw FROM link_captures WHERE kind = 'captions'").fetchone()[0])
-        part = viewer.captions_part(raw)
+        part = module.captions_part({"raw": json.dumps(raw)})
         self.assertEqual(part["tracks"][0]["label"], "en (auto-generated)")  # "💬 Captions · en (auto-generated)"
         self.assertIn("A made-up first line", part["tracks"][0]["text"])
 
