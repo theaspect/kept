@@ -46,6 +46,10 @@ Checked facts carry their source and date. Anything from memory is marked *unver
 - **`getLinkPreview` error 500 "Request timeout exceeded"** after about 120 s (checked 2026-12-14, six Instagram
   links): Telegram's server waited for the site and gave up; the site does not answer Telegram's fetcher. The
   sync now settles a link that times out twice ("unavailable"), so it costs no more two-minute waits.
+- **Instagram through vxinstagram.com** (D086): that Telegram's preview of a `vxinstagram.com/<path>` link carries
+  the post's video and text is *unverified* (from the project's README, github.com/Lainmode/InstagramEmbed-
+  vxinstagram, read 2026-12-16); a trial on two real links waits for the running sync to release the session.
+  Instagram's share tag changes its name: `?igsh=` before, `?bqrl=` and `?fqnt=` on links shared in December 2026.
 - **Proxies in TDLib 1.8.71** (checked 2026-12-15 against td_api.tl): `addProxy proxy:proxy enable:Bool
   comment:string = AddedProxy`, with `proxy server:string port:int32 type:ProxyType` (`proxyTypeSocks5 username
   password`, `proxyTypeHttp username password http_only`, `proxyTypeMtproto secret`, and a new `proxyTypeWeb path

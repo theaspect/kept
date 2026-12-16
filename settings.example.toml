@@ -134,6 +134,12 @@ match = 'https?://(?:www\.|mobile\.)?(?:(?:x|twitter|vxtwitter|fixvx|twittpr|xca
 mirror = "https://fixupx.com/{user}/status/{id}"
 refresh_original = true
 
+[[links.mirrors]]
+name = "vxinstagram"
+# Instagram posts and reels: Instagram shows Telegram a login page; vxinstagram.com answers with the video and text
+match = 'https?://(?:www\.|m\.)?(?:instagram|ddinstagram|kkinstagram)\.com/(?P<path>(?:[A-Za-z0-9_.]{1,30}/)?(?:p|reels?|tv)/[A-Za-z0-9_-]+)'
+mirror = "https://vxinstagram.com/{path}/"
+
 # FixupX "direct media" (d.): the link returns the media file itself instead of an embed page, so Telegram's preview
 # is built from the actual video. FixupX does not document which quality it returns; compare the captions of the two
 # mirror tabs in the viewer. Uncomment to try:
@@ -151,7 +157,7 @@ label = "🇷🇺 Russian"
 
 # More services of the same kind, off until uncommented (check they still exist before relying on them):
 # [[links.mirrors]]
-# name = "kkinstagram"
+# name = "kkinstagram"          (another Instagram one, beside or instead of vxinstagram)
 # match = 'https?://(?:www\.)?instagram\.com/(?P<kind>p|reel|reels)/(?P<id>[A-Za-z0-9_-]+)'
 # mirror = "https://kkinstagram.com/{kind}/{id}"
 #

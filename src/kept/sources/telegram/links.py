@@ -9,7 +9,7 @@ Per message, during sync:
 4. **A link to a Telegram post** (`t.me/<channel>/<id>`, `t.me/c/<chat>/<id>`): the post itself through
    `getMessageLinkInfo`, whatever the message's preview settings (such previews are often off, or 404). Kind
    `message_link`; its media is queued as `linked_message.*`. A post the account cannot see is "unavailable".
-Links are asked about clean (clean_url): share trackers such as `?s=52&t=…` on x.com or `?igsh=…` on Instagram
+Links are asked about clean (clean_url): share trackers such as `?s=52&t=…` on x.com or any query on Instagram
 make Telegram answer 404 or an old cached preview, where the clean link gets a fresh one with the video. Telegram's
 own preview is asked for the link as shared too: that old cached preview may be all that is left of a deleted post.
 A post a previewer (FixupX) has nothing for is deleted: none of its links are asked about again (_gone).
@@ -44,8 +44,10 @@ def _now() -> str:
 # Query parameters that only say who shared a link and where from; anywhere.
 TRACKERS = re.compile(r"^(utm_\w+|fbclid|gclid|yclid|dclid|msclkid|mc_cid|mc_eid|igsh|igshid|si|mibextid|ref_src|"
                       r"ref_url|share_id|feature|pp)$", re.IGNORECASE)
-# Hosts whose post links need no query at all (x.com's ?s=…&t=… are share trackers too).
-NO_QUERY_HOSTS = tags.SITES["twitter"]
+# Hosts whose post links need no query at all: x.com's ?s=…&t=… are share trackers too, and Instagram's share tag
+# takes a new name every so often (igsh, then bqrl=…, fqnt=…).
+INSTAGRAM_HOSTS = ("instagram.com", "vxinstagram.com", "ddinstagram.com", "kkinstagram.com")
+NO_QUERY_HOSTS = tags.SITES["twitter"] + INSTAGRAM_HOSTS
 
 
 def clean_url(url: str) -> str:

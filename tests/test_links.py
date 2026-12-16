@@ -108,6 +108,19 @@ class LinksTest(unittest.TestCase):
             self.assertEqual(links.mirror_of(f"https://{front_end}/someone/status/2"), "https://fixupx.com/someone/status/2")
         self.assertIsNone(links.mirror_of("https://fxtwitter.com/someone/status/2"))  # FixupX already
 
+    def test_mirror_of_instagram_posts(self):
+        vx = "https://vxinstagram.com/"
+        self.assertEqual(links.mirror_of(links.clean_url("https://www.instagram.com/reel/AbC1_d-E/?bqrl=MTExMQ==")),
+                         vx + "reel/AbC1_d-E/")
+        self.assertEqual(links.mirror_of(links.clean_url("https://www.instagram.com/p/AbC-1/?fqnt=MTExMQ==")),
+                         vx + "p/AbC-1/")
+        self.assertEqual(links.mirror_of("https://instagram.com/someone.else/p/AbC"), vx + "someone.else/p/AbC/")
+        self.assertEqual(links.mirror_of("https://m.instagram.com/reels/AbC"), vx + "reels/AbC/")
+        self.assertEqual(links.mirror_of("https://kkinstagram.com/tv/AbC"), vx + "tv/AbC/")
+        self.assertIsNone(links.mirror_of("https://www.instagram.com/someone/"))         # a profile: no post
+        self.assertIsNone(links.mirror_of("https://vxinstagram.com/p/AbC/"))             # the mirror already
+        self.assertIsNone(links.mirror_of("https://www.example.com/p/AbC/"))             # Instagram only
+
     def test_instant_view_is_captured_with_its_photos(self):
         url = "https://example.com/article"
         self.td.pages[url] = {"@type": "webPageInstantView", "blocks": [
@@ -278,6 +291,9 @@ class LinksTest(unittest.TestCase):
                          "https://fixupx.com/someone/status/1111")
         self.assertEqual(links.clean_url("https://www.instagram.com/reel/AbC/?igsh=MXyz=="),
                          "https://www.instagram.com/reel/AbC/")
+        for tag in ("bqrl=MTExMQ==", "fqnt=MTExMQ==", "anything=1&utm_source=ig"):  # its share tag changes its name
+            self.assertEqual(links.clean_url(f"https://www.instagram.com/p/AbC-1_d/?{tag}"),
+                             "https://www.instagram.com/p/AbC-1_d/")
         self.assertEqual(links.clean_url("https://youtu.be/abc?si=XYZ&t=42"), "https://youtu.be/abc?t=42")
         self.assertEqual(links.clean_url("https://example.com/a?id=5&utm_source=tg#top"), "https://example.com/a?id=5")
         url = "https://example.com/page?utm_source=share"

@@ -68,6 +68,11 @@ DEFAULT_MIRRORS = (
     MirrorRule("FixupX", r"https?://(?:www\.|mobile\.)?(?:(?:x|twitter|vxtwitter|fixvx|twittpr|xcancel)\.com|nitter\.net)"
                          r"/(?P<user>[A-Za-z0-9_]{1,30})/status/(?P<id>\d+)",
                "https://fixupx.com/{user}/status/{id}", refresh_original=True),
+    # Instagram posts and reels (Q97, Q101): Instagram shows Telegram a login page or nothing; vxinstagram.com
+    # (InstagramEmbed) answers with the post's video and text. Instagram links only; the query (a share tag) dropped.
+    MirrorRule("vxinstagram", r"https?://(?:www\.|m\.)?(?:instagram|ddinstagram|kkinstagram)\.com"
+                              r"/(?P<path>(?:[A-Za-z0-9_.]{1,30}/)?(?:p|reels?|tv)/[A-Za-z0-9_-]+)",
+               "https://vxinstagram.com/{path}/"),
 )
 
 

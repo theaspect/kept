@@ -4,6 +4,11 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q101 | 2026-12-16 | Try a mirror rule first for Instagram (tested on a few real links), with @SaveAsBot only for links no mirror can preview? | "Try mirror" on two links given, "don't forget to remove" their share tags (bqrl=, fqnt=) | D086 |
+| Q100 | 2026-12-16 | What to do with Kept's requests in the bot chat afterwards: leave them, or delete them once the video is kept? | "I think we can leave it" | - (no bot sending, Q97) |
+| Q99 | 2026-12-16 | Also press the bot's "get the post's text" button to keep the post's caption (an action from the account)? | Yes (implied: "you can even get the post text") | - (no bot sending, Q97) |
+| Q98 | 2026-12-16 | Archive your chat with @SaveAsBot first, so links already sent there are matched? | "I will" | - |
+| Q97 | 2026-12-16 | Send Instagram links to @SaveAsBot from your account automatically (Kept would write to Telegram as you; the bot's operator would see the links)? Instagram only, or TikTok and YouTube Shorts too? | "Send to vxinstagram, only Instagram": no messages sent; a vxinstagram.com mirror rule for Instagram links | D086 |
 | Q96 | 2026-12-16 | Which browser for page captures: Edge (on Windows already), and Chromium from Debian for the Docker image after a trust analysis? | "Postpone for now", "but document": 30-TODO | - |
 | Q95 | 2026-12-16 | Which links go to a headless browser: every link, only those Telegram could not preview, or a per-chat "Web pages" setting (off by default)? | "Skip browser for now if we have Telegram previews" | D084 |
 | Q94 | 2026-12-16 | What to keep of each page: its readable text, a screenshot, a single-file copy (MHTML), a PDF? | "Telegram's preview gives the short and full preview, keep both": every link's preview and its Instant View | D084 |

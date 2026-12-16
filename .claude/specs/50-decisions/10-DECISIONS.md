@@ -2,6 +2,19 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D086 Instagram links through vxinstagram.com (2026-12-16)
+
+Q97, Q101: a built-in mirror rule `vxinstagram`: a link to an Instagram post, reel or IGTV video (instagram.com,
+www./m., and the ddinstagram/kkinstagram front-ends; `/p/`, `/reel/`, `/reels/`, `/tv/`, with or without a user
+name before them) is also asked about as `https://vxinstagram.com/<same path>/`; Telegram fetches that page and its
+preview carries the post's video and text, kept as `mirror_preview` like FixupX's for x.com. Instagram links only.
+Instagram joins the hosts whose links lose their whole query (`NO_QUERY_HOSTS`): its share tag changes its name
+(`igsh=`, then `bqrl=`, `fqnt=`), so a list of names would always lag. The existing Instagram links of the archive get
+the mirror on the next link capture (the doctor counts them as links to capture). *Why:* Instagram does not answer
+Telegram's fetcher (two-minute timeouts, 10-TELEGRAM-API), so its own preview is empty. Rejected: sending the links
+to @SaveAsBot from the account (Kept would write to Telegram as the user, and the bot's operator would see every
+link; the user chose the mirror), and a hard-coded list of Instagram's tag names.
+
 ## D085 A setup guide for the first start (2026-12-16)
 
 The user: "some kind of initial setup where you will answer the most important questions explaining what this is
