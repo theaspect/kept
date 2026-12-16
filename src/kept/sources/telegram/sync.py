@@ -117,7 +117,7 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
         (chat_id, since, since, until, until, *((stop.top, stop.before) if stop else ()))).fetchone()[0]
     boundary = None  # incremental: the first message met that was read before (deletions are concluded above it)
     jumped: set[int] = set()  # incremental: the stretches passed over (their low ids)
-    newest_id = 0
+    newest_id, newest_date, first_date = 0, 0, None  # for the bar: where the reading began, where the chat begins
     # Link capture, names and originals: their own line, so the reading line does not repeat unchanged while
     # these (1 request per second) run.
     # the links of each page are asked about right after it is read: a stage of its own beside the reading (Q103),
@@ -209,12 +209,23 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
             links_progress.update(0, **checked)
         db.commit()
         log.debug("%s: page done, oldest id %s, date %s", label, batch[-1]["id"], batch[-1]["date"])
-        newest_id = newest_id or batch[0]["id"]
+        newest_id, newest_date = newest_id or batch[0]["id"], newest_date or batch[0]["date"]
         if not progress.estimate or progress.done > progress.estimate:  # the archive's count no longer fits
             progress.estimate = 0
+            oldest = batch[-1]
+            progress.reached = datetime.fromtimestamp(oldest["date"]).strftime("%Y-%m-%d")
             floor = stop.top if stop and stop.top < newest_id else 0  # incremental: down to what was read before
-            progress.fraction = (min(0.99, max(0.0, 1 - (batch[-1]["id"] - floor) / (newest_id - floor)))
-                                 if newest_id else None)
+            if reached_start:  # this page ends the reading: no need to know how far back the chat goes
+                pass
+            elif stop and not jumped:  # incremental, still above what was read before: by ids, down to it
+                progress.fraction = min(0.99, max(0.0, 1 - (oldest["id"] - floor) / (newest_id - floor))) if floor else None
+            else:  # history no run read (the ids say nothing there, and are the account's in Saved Messages):
+                # by time, back to the chat's first message, asked for once; not after a short page (TDLib gives
+                # fewer when the history is near its start: the next page will say so)
+                if first_date is None and len(page.get("messages") or []) >= settings.throttle.history_batch_size:
+                    first_date = first_message_date(td, chat_id, throttle) or 0
+                progress.fraction = (min(0.99, max(0.0, (newest_date - oldest["date"]) / (newest_date - first_date)))
+                                     if first_date and newest_date > first_date else None)
         progress.doing("")
         if reached_start:
             break
@@ -228,6 +239,20 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
     program.mark_done("checking links")
     if complete:
         _detect_deletions(db, chat_id, label, since, until, present, result, above=boundary)
+
+
+def first_message_date(td: TdClient, chat_id: int, throttle: Throttle) -> int | None:
+    """When the chat's first message was sent: its history from the smallest id, one message newer (offset -1).
+    Unverified until a session tries it (60-research); None when Telegram does not answer so."""
+    try:
+        found = throttle.request(td, {"@type": "getChatHistory", "chat_id": chat_id, "from_message_id": 1,
+                                      "offset": -1, "limit": 1, "only_local": False})
+    except TdError as e:
+        log.info("chat %s: its first message's date not found (%s): the bar says how far back, not a share", chat_id,
+                 e.message)
+        return None
+    dates = [m["date"] for m in found.get("messages") or [] if m.get("date")]
+    return min(dates) if dates else None
 
 
 def _detect_deletions(db: sqlite3.Connection, chat_id: int, label: str, since: int | None, until: int | None,

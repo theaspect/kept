@@ -205,6 +205,22 @@ class SyncTest(unittest.TestCase):
         with _mock.patch.object(sync, "_now", return_value=START + today * DAY):
             return self.run_sync(full=False)
 
+    def test_the_first_message_date_is_asked_from_the_smallest_id(self):
+        class Td:
+            def __init__(self, answer):
+                self.answer, self.asked = answer, []
+
+            def request(self, request, timeout=120.0, expected_errors=frozenset()):
+                self.asked.append(request)
+                if isinstance(self.answer, Exception):
+                    raise self.answer
+                return self.answer
+        td = Td({"messages": [{"id": 5, "date": 1700000000}]})
+        self.assertEqual(sync.first_message_date(td, CHAT, self.throttle), 1700000000)
+        self.assertEqual((td.asked[0]["from_message_id"], td.asked[0]["offset"], td.asked[0]["limit"]), (1, -1, 1))
+        self.assertIsNone(sync.first_message_date(Td(TdError(400, "Bad Request")), CHAT, self.throttle))
+        self.assertIsNone(sync.first_message_date(Td({"messages": []}), CHAT, self.throttle))
+
     def test_incremental_reads_the_new_messages_and_the_last_days(self):
         self.run_sync()
         newer, old_edit, recent_edit = message(7, 44, "new"), message(4, 12, "m4 edited"), message(6, 40, "m6 edited")

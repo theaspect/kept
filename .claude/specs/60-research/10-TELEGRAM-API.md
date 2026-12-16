@@ -68,6 +68,11 @@ Checked facts carry their source and date. Anything from memory is marked *unver
   whole post with its author, and `fixupx.com/i/status/20` its embed page to a Telegram-like fetcher (checked
   2026-12-16 with X's first public post, nothing of the archive sent). So a Thread Reader page's thread comes from
   FxEmbed (D097).
+- **A chat's first message** (*unverified*, 2026-12-16): `getChatHistory` with `from_message_id` 1, `offset` -1,
+  `limit` 1 should return the oldest message (offset -1: one message newer than id 1, which no chat has). Used once
+  per sync reading history no run read, for the bar's share by time (sync.first_message_date); on an error the bar
+  says how far back it has read instead. Ids are no measure there: Saved Messages' and private chats' ids are the
+  account's, not the chat's.
 - **Instant View templates** (checked 2026-12-16): made on instantview.telegram.org in Telegram's own rules language
   (docs: /docs, checklist: /checklist), signed in with a Telegram account, one per site; approved ones apply to every
   link of the site. An unapproved template works through `https://t.me/iv?url=<page>&rhash=<template's hash>`: the

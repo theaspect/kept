@@ -128,6 +128,7 @@ class Progress:
         # or how far through, 0..1, when even that is unknown
         self.estimate: int = 0
         self.fraction: float | None = None
+        self.reached = ""  # how far back a reading has got ("2024-06-03"), said when there is no fraction to show
         self.publish()
 
     def doing(self, activity: str) -> None:
@@ -177,7 +178,8 @@ class Progress:
         state = {"pid": os.getpid(), "updated": time.time(), "chat_id": self.chat_id, "phase": self.phase,
                  "done": self.done, "total": self.total, "unit": self.unit, "bytes": self.counters["bytes"],
                  "total_bytes": self.total_bytes, "left_seconds": self.left_seconds(), "current": self.current,
-                 "estimate": self.estimate, "fraction": self.fraction, "step": step_of(self.phase),
+                 "estimate": self.estimate, "fraction": self.fraction, "reached": self.reached,
+                 "step": step_of(self.phase),
                  "activity": self.activity,
                  "steps": len(STEPS), "pipeline": pipeline(),
                  "counters": {k: v for k, v in self.counters.items() if k != "bytes"}}

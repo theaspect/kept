@@ -1238,6 +1238,8 @@ def progress_view(state: dict[str, Any] | None, archived: int = 0) -> dict[str, 
     elif fraction is not None:
         percent = 100 * fraction
         parts = [f"{step}{phase}: {done:,} {unit}, about {percent:.0f}% of the history"]
+    elif state.get("reached"):  # history no sync has read, of unknown length: how far back, no made-up share
+        parts = [f"{step}{phase}: {done:,} {unit} so far, back to {state['reached']}".strip()]
     else:  # nothing to measure against: the sentence only, no bar
         parts = [f"{step}{phase}: {done:,} {unit} so far".strip()]
     if state.get("left_seconds") is not None and done:

@@ -383,6 +383,17 @@ class ViewerTest(unittest.TestCase):
                 f.unlink()
         self.assertIsNone(self.chat_on_home()["progress"])  # its bar drawn hidden, for live updates
 
+    def test_history_of_unknown_length_says_how_far_back_not_a_share(self):
+        """Reading history no sync has read: without the chat's first date, the count and the date reached; never a
+        made-up percentage (it said 99% for 8,669 of a 12,819-message chat, 2026-12-16)."""
+        view = viewer.progress_view({"done": 8669, "unit": "messages", "phase": "reading messages",
+                                     "reached": "2024-06-03"})
+        self.assertIn("8,669 messages so far, back to 2024-06-03", view["text"])
+        self.assertIsNone(view["percent"])
+        view = viewer.progress_view({"done": 8669, "unit": "messages", "phase": "reading messages", "fraction": 0.4,
+                                     "reached": "2024-06-03"})
+        self.assertIn("about 40% of the history", view["text"])  # by time, when the first date is known
+
     def test_progress_reads_as_a_sentence_with_its_step(self):
         base = {"done": 1102, "unit": "messages", "phase": "reading messages", "step": 1, "steps": 4}
         view = viewer.progress_view({**base, "estimate": 3073, "left_seconds": 125})
