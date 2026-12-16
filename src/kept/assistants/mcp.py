@@ -467,8 +467,8 @@ def _handed_out(result: Any) -> str:
     """'4 messages from chats -100…, -100…' for the log: what went to the assistant."""
     found: list[tuple[int, int]] = []
     if isinstance(result, dict):
-        items = result.get("results") or result.get("messages") or ([result] if "message_id" in result else [])
-        found = [(m.get("chat_id"), m["message_id"]) for m in items if isinstance(m, dict) and "message_id" in m]
+        given = result.get("results") or result.get("messages") or ([result] if "message_id" in result else [])
+        found = [(m.get("chat_id"), m["message_id"]) for m in given if isinstance(m, dict) and "message_id" in m]
     if not found:
         return ""
     chats = sorted({c for c, _ in found})

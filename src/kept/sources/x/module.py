@@ -52,7 +52,7 @@ def thread_part(capture, card) -> dict[str, Any] | None:
         return None
     previews = {c["url"]: c for c in card.caps if c["kind"] == "thread_post" and c["status"] == "ok"}
     focal = threads.post_id(capture["source_url"])
-    items = []
+    shown = []
     for post in posts:
         mirror = f"https://fixupx.com/{post['author']['screen_name']}/status/{post['id']}"
         item: dict[str, Any] = {"when": render.when(int(post.get("created_timestamp") or 0)),
@@ -64,8 +64,8 @@ def thread_part(capture, card) -> dict[str, Any] | None:
             item["preview"] = {**found, "iv_href": card.iv_by_url[mirror]} if mirror in card.iv_by_url else found
         else:
             item["text"] = post.get("text", "")
-        items.append(item)
-    return {"type": "capture:thread", "who": posts[0]["author"]["screen_name"], "posts": items}
+        shown.append(item)
+    return {"type": "capture:thread", "who": posts[0]["author"]["screen_name"], "posts": shown}
 
 
 def captions_part(capture, card=None) -> dict[str, Any] | None:

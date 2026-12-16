@@ -1377,7 +1377,7 @@ def all_chats(a: Archive) -> bytes:
         return place, -(archived.get(r["chat_id"], (0, 0))[1]), r["title"].lower()
 
     lists_seen: dict[str, int] = {}
-    items = []
+    known = []
     for r in sorted(rows, key=order):
         chat_id, lists = r["chat_id"], json.loads(r["lists"] or "[]")
         for name in lists:
@@ -1402,8 +1402,8 @@ def all_chats(a: Archive) -> bytes:
         name = f'<a href="{href}">{title}</a>' if href else title
         active = max(r["last"] or 0, archived.get(chat_id, (0, 0))[1] or 0)  # newest message, archived or not
         when = f'<span class="last-active">{esc(render.when(active)[:10])}</span>' if active else ""
-        items.append(f'<div class="known-chat" data-title="{esc((r["title"] or "").lower())}" data-kind="{esc(r["kind"])}" '
-                     f'data-date="{active}" data-order="{len(items)}" '
+        known.append(f'<div class="known-chat" data-title="{esc((r["title"] or "").lower())}" data-kind="{esc(r["kind"])}" '
+                     f'data-date="{active}" data-order="{len(known)}" '
                      f'data-lists="{esc("|".join(lists) or "-")}" data-archived="{int(chat_id in archived)}">'
                      f'{a.avatar(chat_id, 32)}<span class="chat-info"><span class="chat-line"><span class="chat-name">'
                      f'{name}</span>{when}</span><span class="meta"><span class="chips"><span class="kind-name">'
@@ -1428,7 +1428,7 @@ def all_chats(a: Archive) -> bytes:
             'one sync runs at a time, the others wait in the queue (Jobs) and start by themselves. On the '
             'command line: <code>kept telegram sync --chat ID --chat ID</code>.</p>')
     body = (f'<a class="back" href="/">← Archived chats</a><h1>All your chats ({len(rows):,})</h1>{note}{toggles}'
-            f'<div id="all-chats">{"".join(items)}</div>'
+            f'<div id="all-chats">{"".join(known)}</div>'
             f'<script type="module" src="/static/components/sync-button.js"></script>')
     return page("All chats", body)
 
@@ -2023,12 +2023,28 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    answered = False  # the status line went out: a failure after it can only close the connection
+
+    def send_response(self, code: int, message: str | None = None) -> None:
+        self.answered = True
+        super().send_response(code, message)
+
+    def failed(self, error: Exception) -> None:
+        """A request that broke: its traceback in the log, and a 500 the page can show, not a dropped connection."""
+        log.error("viewer: %s %s failed", self.command, self.path[:300], exc_info=error)
+        if self.answered:
+            return
+        said = f"Kept could not answer this request ({type(error).__name__}); the details are in the log"
+        self.send_json(json.dumps({"error": said}).encode("utf-8"), 500)
+
     def do_GET(self) -> None:
         self.started = time.perf_counter()
         try:
             self._get()
         except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
             pass  # the browser hung up (a video paused or sought, a page left): normal, nothing to report
+        except Exception as e:
+            self.failed(e)
 
     host_names: tuple[str, ...] = ("127.0.0.1", "localhost")  # serve() adds [viewer] host and name
 
@@ -2043,6 +2059,8 @@ class Handler(BaseHTTPRequestHandler):
             self._post()
         except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
             pass
+        except Exception as e:
+            self.failed(e)
 
     def _post(self) -> None:
         if not self.host_ok() or not hmac.compare_digest(self.headers.get("X-Token", ""), WRITE_TOKEN):

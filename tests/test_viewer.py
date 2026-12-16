@@ -637,6 +637,11 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual((thread["type"], thread["who"], len(thread["posts"])), ("capture:thread", "someone", 2))
         self.assertEqual(thread["posts"][1]["text"], "part 1112 of a made-up thread")  # the other post, by its text
         self.assertTrue(thread["posts"][0]["this"])                                    # the linked one only marked
+        caps.append({"id": 2, "kind": "thread_post", "status": "ok", "url": "https://fixupx.com/someone/status/1112",
+                     "source_url": "https://x.com/someone/status/1111", "detail": "",
+                     "captured_at": "2026-12-14T00:00:00", "raw": json.dumps({"title": "Someone's second post"})})
+        thread = items.capture_parts(message, caps, lambda u: None)[2][0]
+        self.assertEqual(thread["posts"][1]["preview"]["title"], "Someone's second post")  # Telegram's preview of it
 
     def test_tag_sidebar_has_a_filter_and_names_to_match(self):
         body = self.seen("/chat/7")
@@ -1021,6 +1026,16 @@ class ViewerTest(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as caught:
             self.get("/nope")
         self.assertEqual(caught.exception.code, 404)
+
+    def test_a_request_that_breaks_is_logged_and_answered(self):
+        """Not a dropped connection the browser calls "Failed to fetch", with nothing in the log."""
+        with _mock.patch.object(viewer, "chat_list", side_effect=AttributeError("made-up")), \
+                self.assertLogs("kept.viewer", "ERROR") as logged, \
+                self.assertRaises(urllib.error.HTTPError) as caught:
+            self.get("/api/list/chat/7")
+        self.assertEqual(caught.exception.code, 500)
+        self.assertIn("AttributeError", json.loads(caught.exception.read())["error"])
+        self.assertIn("Traceback", logged.output[0])
 
 
 if __name__ == "__main__":

@@ -50,7 +50,10 @@ class KeptMessageList extends HTMLElement {
 
   async fetchPage(link, signal) {
     const response = await fetch(link, {signal});
-    if (!response.ok) throw new Error(`the viewer answered ${response.status}`);
+    if (!response.ok) {
+      const said = await response.json().catch(() => ({}));
+      throw new Error(said.error || `the viewer answered ${response.status}`);
+    }
     return response.json();
   }
 
