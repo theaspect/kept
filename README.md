@@ -133,6 +133,7 @@ In a terminal, `kept login` does step 3 the same way (it asks for the API keys a
 | `ocr [--chat <id> ...]` | Read the text in archived pictures not read yet (`[ocr]` engine); a sync does it after its downloads |
 | `transcribe [--chat <id> ...]` | Hear archived videos without captions with Whisper (`[transcripts]`); a sync does it after its downloads |
 | `doctor [--fix [--telegram]]` | Count what is missing, by kind and by chat: the search indexes, text in pictures, transcripts, files not downloaded, history not read, links never asked about; changes nothing. `--fix` makes the quick things and queues the Offline steps; `--telegram` also queues a sync and a link capture of the chats concerned |
+| `jobs [list \| stop RUN... \| log RUN [LINES]]` | The Jobs page in a terminal: what runs, what is queued, which steps hold or wait for their turn and a graphics card; stop runs by number (within seconds; what they kept stays); the end of a run's log |
 | `verify [--deep] [--repair]` | Check stored files against the sizes Telegram declared and their roles (`--deep` also re-hashes every file); `--repair` queues the suspicious ones for a fresh, checked download |
 | `view` | Open the archive in your browser at http://127.0.0.1:8765/ |
 | `media stats` / `rebalance` / `move-out` / `move-in` | Where media is kept: inside SQLite or as files |

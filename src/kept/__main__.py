@@ -49,6 +49,10 @@
                      pictures, transcripts, files not downloaded or stored wrong, history not read, links never
                      asked about; changes nothing. --fix makes the quick ones at once and queues the Offline steps;
                      --telegram also queues a sync of the chats missing files or history and a link capture
+    jobs [list | stop RUN... | log RUN [LINES]]
+                     what runs (from the Jobs page, a schedule or the command line), what is queued, which steps
+                     hold or wait for their turn and a graphics card; stop runs by number (within seconds, what they
+                     kept stays); the end of a run's log
     mcp              the MCP server for AI assistants (Claude Code, Claude Desktop) on stdin/stdout; started by
                      the assistant, not by hand. Off until turned on in the settings page; only shared chats
     serve [--port N] [--no-browser] [--no-tray]
@@ -215,6 +219,9 @@ def _dispatch(command: str, argv: list[str]) -> int:
             return data.models(argv[2:])
         if command == "doctor":
             return data.doctor(argv[2:])
+        if command == "jobs":
+            from kept.cli import runs
+            return runs.jobs(argv[2:])
         if command in ("view", "serve"):
             from kept.viewer import viewer
             port = options.option(argv[2:], "--port")
