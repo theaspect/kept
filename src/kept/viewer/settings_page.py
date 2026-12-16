@@ -366,7 +366,8 @@ def _check(name: str, value: Any) -> Any:
     raise Invalid(f"unknown kind {kind}")
 
 
-def change(db: sqlite3.Connection, name: str, value: Any, reset: bool = False) -> dict[str, Any]:
+def change(db: sqlite3.Connection, name: str, value: Any, reset: bool = False,
+           how: str = "settings page") -> dict[str, Any]:
     """Validate and keep one change made in the page (or put the lower layers back with reset). The caller commits.
     Returns the setting's new state for the page."""
     if name not in SETTINGS:
@@ -378,9 +379,9 @@ def change(db: sqlite3.Connection, name: str, value: Any, reset: bool = False) -
             settings_file.parse(settings_file.merged(settings_file.file_values(), {**others, name: value}))
         except (ValueError, TypeError, KeyError) as e:
             raise Invalid(str(e) or type(e).__name__) from None
-    db.execute("INSERT INTO overlay_settings (name, value, set_at, how) VALUES (?, ?, ?, 'settings page')",
+    db.execute("INSERT INTO overlay_settings (name, value, set_at, how) VALUES (?, ?, ?, ?)",
                (name, None if reset else json.dumps(value, ensure_ascii=False),
-                datetime.now(timezone.utc).isoformat(timespec="seconds")))
+                datetime.now(timezone.utc).isoformat(timespec="seconds"), how))
     return state(db, name)
 
 

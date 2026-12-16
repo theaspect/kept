@@ -1,0 +1,41 @@
+# The command line
+
+**Rule (D093, the user 2026-12-16): everything the UI does, the command line does too**, for people in a terminal and
+for agents. A new page or button comes with its command; this table says where each stands.
+
+Shape (D092): `kept GROUP ACTION [options]`, help at every level, exit 0 done / 1 refused / 2 a wrong command line.
+The commands that answer (answers.py) take `--output text|json|table|off` (or KEPT_OUTPUT), `--cli-input-json` and
+`--generate-cli-skeleton`; lists page with `--max-items` and `--starting-token`.
+
+## The UI and its commands
+
+| Page or control | What it does | Command | State |
+| --- | --- | --- | --- |
+| Home: archived chats | the chats with their numbers and sizes | `kept chats list` | done |
+| Home and /status | what is pending, failed, syncing; per-chat numbers | `kept status` | **to do** |
+| /errors | downloads and links to retry, the log's warnings | `kept errors list` | **to do** |
+| All chats (/chats) | every chat in Telegram, filterable | `kept telegram chats [TEXT] [--refresh]` | done |
+| Chat page | the messages, newest first, by dates | `kept messages list CHAT [--from] [--to]` | done |
+| Timeline (/all) | every chat by date | `kept messages list --all` | **to do** |
+| A message | the post in full, its versions, its files | `kept messages get CHAT ID`, `kept files list|get` | done |
+| A message's links | each link, its mirrors, what was captured | `kept links list CHAT ID` | done |
+| Search | words and meaning, with filters | `kept messages search TEXT` | done |
+| Tags | the user's own tags | `kept tags list|add|remove` | done |
+| Chat header: shared with AI | share a chat with assistants (MCP) | `kept chats share|unshare CHAT` | **to do** |
+| Chat header: ⚙ Chat settings, Settings → Chats | a chat's own settings (in all chats, sync mode, files, OCR, transcripts) | `kept chats settings CHAT [--set NAME=VALUE]` | **to do** |
+| Chat header: Sync, Full sync | a chat's sync | `kept telegram sync --chat ID [--full]` | done |
+| Blocks: join, detach, undo; separate a copy | how messages group on the page | `kept messages join|detach|undo` | **to do** |
+| Jobs: runs | list, stop, log | `kept jobs list|stop|log` | done |
+| Jobs: start a job, the queue | start or queue any job, cancel a queued one | `kept jobs start NAME ...`, `kept jobs cancel N` | **to do** |
+| Jobs: schedules | every N minutes; on, off, remove | `kept jobs schedules|schedule|unschedule` | **to do** |
+| Doctor | check, fix | `kept doctor check|fix [--telegram]` | done |
+| Settings: every setting | value, default, where it comes from; change, reset | `kept settings list|get|set|reset` | done |
+| Settings: This PC | the health checks | `kept health` | done |
+| Settings: a module's Test | an engine read three of your pictures, a site answers | `kept models test NAME` | done |
+| Settings: Data and models | the models; download | `kept models list|download|check` | done |
+| Settings: Data folder → Move | move the data to another folder | `kept data move PATH` | **to do** |
+| Settings: Links → Mirrors | the known mirrors, a link's mirrors, a mirror's Test | `kept links mirrors|expand|test` | done |
+| Secrets: the secret store | create, unlock, lock, recovery key, passphrase, Windows Hello | `kept secrets status|unlock|lock|...` | **to do** |
+| Secrets: Telegram | API keys, log in, the proxy's secret | `kept telegram keys|login|logout|proxy-secret` | done |
+| Setup guide | what to do with photos and videos (Light, Recommended, Best), finish | `kept setup level NAME`, `kept setup done` | **to do** |
+| AI assistants | the MCP server | `kept mcp` | done |

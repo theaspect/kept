@@ -143,13 +143,17 @@ use Telegram's test servers instead of your account.
 | `steps run` / `ocr` / `transcribe` `[--chat ID ...]` | The offline steps (text in pictures, transcripts, the search index); a sync runs them on what it downloads |
 | `jobs list` / `stop RUN...` / `log RUN [LINES]` | What runs, what is queued, which steps hold or wait for a graphics card; stop runs (within seconds; what they kept stays); the end of a run's log |
 | `doctor check` / `doctor fix [--telegram]` | Count what is missing, by kind and by chat; `fix` makes the quick things and queues the offline steps, `--telegram` also syncs and link captures of the chats concerned |
-| `models list` / `download NAME` / `check` | The models (Whisper, embeddings, vision) |
+| `models list` / `download NAME` / `check` / `test NAME` | The models (Whisper, embeddings, vision); `test`: an engine's Test, as on the settings page (a vision model reads three of your pictures) |
+| `settings list [--section S]` / `get NAME` / `set NAME VALUE` / `reset NAME` | The settings, as the settings page keeps them (checked the same way) |
+| `health` | This PC's checks: the GPU, Whisper, Windows OCR, the models, Telegram's connection |
+| `links list CHAT ID` / `expand URL` / `mirrors` / `test MIRROR [--url URL]` | A message's links (clean, their mirrors, what was captured), what a link becomes, the known mirrors, a mirror's Test through Telegram |
 | `media stats` / `rebalance` / `move-out` / `move-in` | Where media is kept: inside SQLite or as files |
 | `serve` / `view` | The viewer with the scheduler and tray icon / the viewer alone, at http://127.0.0.1:8765/ |
 | `mcp` | The MCP server for AI assistants (only the chats shared with AI) |
 | `version` / `upgrade [--check]` | This build / bring the data to its formats |
 
-The reading commands (`chats`, `messages`, `files`, `tags`) read every archived chat, for you and for agents: answers
+Everything the pages do has a command (`.claude/specs/20-technical/80-COMMAND-LINE.md`). The commands that answer
+(`chats`, `messages`, `files`, `tags`, `settings`, `links`, `health`) read every archived chat, for you and for agents: answers
 on stdout, refusals on stderr; `--output text|json|table|off` (or `KEPT_OUTPUT=json` once), `--max-items N` with
 `--starting-token` from the answer's `next_token`, every option as one JSON object with `--cli-input-json` (or
 `file://PATH`; `--generate-cli-skeleton` prints one to fill in).

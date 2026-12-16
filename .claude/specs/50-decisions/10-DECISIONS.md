@@ -2,6 +2,18 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D093 Everything the UI does, the command line does too (2026-12-16)
+
+The user: "everything we have in UI should be possible to do via CLI". The rule, with its inventory: 20-technical/
+80-COMMAND-LINE (each page and control, its command, done or to do). First (Q106): `kept settings list|get|set|reset`
+(the settings page's own checks and layers, recorded as made from the command line), `kept health` (This PC's
+checks), `kept models test NAME` (a module's Test: an engine reads three of your pictures), `kept links list CHAT ID`
+(a message's links, clean, their mirrors and what was captured), `kept links expand URL`, `kept links mirrors`,
+`kept links test MIRROR [--url]` (`cli/manage.py`). The commands that answer share `cli/answers.py` (options,
+--output, paging, JSON input, help; a command that changes the archive gets a writable connection). *Why:* an agent,
+a script or a person over ssh can do what the page does, and every feature is testable without a browser. Rejected:
+calling the viewer's HTTP API from the command line (it needs serve running and its write token).
+
 ## D092 The command line as a tree, shaped like the AWS CLI (2026-12-16)
 
 Q104, Q105. `kept GROUP ACTION [options]` (`cli/tree.py`): `telegram` (login, logout, keys, whoami, proxy-secret,

@@ -1,0 +1,118 @@
+"""What the pages do, from the command line (D093): settings as the settings page keeps them, a message's links, what
+a link becomes, the mirrors, and the Tests and health (their live checks stand in here: no model, no Telegram)."""
+
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from kept.cli import tree  # noqa: E402
+from kept.core import config  # noqa: E402
+from kept.store import archive, versions  # noqa: E402
+
+LINK = "https://x.com/someone/status/1111?s=52&t=AbCd"
+
+
+class ManageTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = config.OUTPUT_DIR, config.DATA_DIR
+        config.OUTPUT_DIR = config.DATA_DIR = Path(self.tmp.name)
+        db = archive.connect()
+        db.execute("INSERT INTO chats VALUES (7, 'channel', 'Made-up channel', '[]', '{}', 'now')")
+        versions.record(db, {"@type": "message", "id": 1 << 20, "chat_id": 7, "date": 1767225600, "is_outgoing": True,
+                             "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+                             "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": LINK,
+                                                                           "entities": []}}}, "history")
+        db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status) "
+                   "VALUES (7, ?, 'https://fixupx.com/someone/status/1111', 'mirror_preview', "
+                   "'https://x.com/someone/status/1111', '2026-12-16T00:00:00', 'ok')", (1 << 20,))
+        db.commit()
+        db.close()
+        self.env = mock.patch.dict("os.environ", {"KEPT_OUTPUT": ""})
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+        config.OUTPUT_DIR, config.DATA_DIR = self.saved
+        self.tmp.cleanup()
+
+    def kept(self, *words):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = tree.dispatch(list(words))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_settings_are_set_and_reset_as_the_page_does(self):
+        code, out, _ = self.kept("settings", "get", "sync.reread_days")
+        self.assertEqual(code, 0)
+        self.assertIn("sync.reread_days = 7", out)
+        self.assertEqual(self.kept("settings", "set", "sync.reread_days", "3")[0], 0)
+        found = json.loads(self.kept("settings", "get", "sync.reread_days", "--output", "json")[1])["setting"]
+        self.assertEqual((found["value"], found["from"]), (3, "page"))
+        code, _, err = self.kept("settings", "set", "sync.reread_days", "many")  # checked as the page checks it
+        self.assertEqual(code, 1)
+        self.assertIn("sync.reread_days", err)
+        self.kept("settings", "set", "ocr.engines", "windows,vision-4b")  # a list from words split by commas
+        self.assertEqual(json.loads(self.kept("settings", "get", "ocr.engines", "--output", "json")[1])
+                         ["setting"]["value"], ["windows", "vision-4b"])
+        self.kept("settings", "reset", "sync.reread_days")
+        self.assertIn("sync.reread_days = 7", self.kept("settings", "get", "sync.reread_days")[1])
+        db = archive.connect()
+        try:
+            self.assertEqual({r[0] for r in db.execute("SELECT how FROM overlay_settings")}, {"command line"})
+        finally:
+            db.close()
+        rows = json.loads(self.kept("settings", "list", "--section", "sync", "--output", "json")[1])["settings"]
+        self.assertTrue(rows and all(r["name"].startswith("sync.") for r in rows))
+        self.assertEqual(self.kept("settings", "get", "no.such")[0], 1)
+
+    def test_a_messages_links_and_what_a_link_becomes(self):
+        found = json.loads(self.kept("links", "list", "7", str(1 << 20), "--output", "json")[1])["links"]
+        self.assertEqual(found[0]["clean"], "https://x.com/someone/status/1111")
+        self.assertEqual(found[0]["mirrors"], [{"rule": "FixupX", "url": "https://fixupx.com/someone/status/1111"}])
+        self.assertEqual(found[0]["captured"][0]["status"], "ok")
+        code, out, _ = self.kept("links", "expand", "https://www.instagram.com/p/AbC/?fqnt=MTExMQ==")
+        self.assertIn("clean: https://www.instagram.com/p/AbC/", out)
+        self.assertIn("InstaFix: https://uuinstagram.com/p/AbC/", out)
+        mirrors = json.loads(self.kept("links", "mirrors", "--output", "json")[1])["mirrors"]
+        self.assertEqual({m["name"]: m["in_use"] for m in mirrors}["InstaFix"], True)
+        self.assertEqual({m["name"]: m["works"] for m in mirrors}["vxinstagram"], False)
+
+    def test_tests_and_health_answer_as_the_page(self):
+        from kept.sources.telegram import mirror_check
+        from kept.steps import modules
+        from kept.viewer import settings_page
+        answer = {"state": "ok", "detail": "read 1 of your pictures", "samples": [
+            {"url": "/media/abc", "text": "made-up words", "description": "a made-up sign", "seconds": 1.2}]}
+        with mock.patch.object(modules, "check", return_value=answer) as check:
+            code, out, _ = self.kept("models", "test", "vision-4b")
+        check.assert_called_once_with("ocr.engines", "vision-4b", live=True)
+        self.assertIn("✓ Qwen3.5-4B: read 1 of your pictures", out)
+        self.assertIn("shows: a made-up sign", out)
+        self.assertEqual(self.kept("models", "test", "gpt")[0], 1)
+        with mock.patch.object(mirror_check, "check", return_value={"state": "ok", "detail": "gave a preview",
+                                                                    "samples": []}) as test:
+            self.kept("links", "test", "InstaFix", "--url", "https://www.instagram.com/p/AbC/")
+        self.assertEqual(test.call_args.args[1:], ("InstaFix", "https://www.instagram.com/p/AbC/"))
+        with mock.patch.object(settings_page, "health", return_value=[
+                {"what": "GPU", "state": "ok", "detail": "a made-up card"}]):
+            code, out, _ = self.kept("health")
+        self.assertEqual((code, out.strip()), (0, "✓ GPU: a made-up card"))
+
+    def test_help_lists_the_new_groups(self):
+        out = self.kept("help")[1]
+        for word in ("settings", "links", "health"):
+            self.assertIn(word, out)
+        self.assertIn("kept models test NAME", self.kept("models", "help")[1])
+        self.assertIn("kept models download NAME", self.kept("models", "help")[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

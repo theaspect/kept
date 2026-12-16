@@ -1,0 +1,232 @@
+"""The commands that do what the pages do (D093: everything the UI does, the command line does too). Settings as the
+settings page keeps them (the same checks, the same layers: `kept settings list|get|set|reset`); this PC's health;
+a model's or an engine's Test (`kept models test`); a message's links, what a link becomes, the known mirrors and a
+mirror's Test (`kept links ...`). Options, output and paging: answers.py."""
+
+import json
+from typing import Any
+
+from kept.cli.answers import COMMANDS, Command, Opt, Refused, _chat
+
+
+# ---------------------------------------------------------------- settings
+
+def _setting(name: str) -> dict[str, Any]:
+    from kept.viewer import settings_page
+    spec = settings_page.SETTINGS.get(name)
+    if spec is None:
+        raise Refused(f"no setting {name!r} (kept settings list)")
+    return spec
+
+
+def _row(db, name: str) -> dict[str, Any]:
+    from kept.viewer import settings_page
+    spec, state = _setting(name), settings_page.state(db, name)
+    return {"name": name, "value": state["value"], "default": state["default"], "from": state["source"],
+            "applies": settings_page.APPLIES[spec["applies"]], "label": spec["label"]}
+
+
+def settings_list(r, a: dict[str, Any]) -> dict[str, Any]:
+    from kept.viewer import settings_page
+    section = a.get("section") or ""
+    if section and section not in settings_page.SECTIONS:
+        raise Refused(f"no section {section!r}: {', '.join(settings_page.SECTIONS)}")
+    return {"settings": [_row(r.db, n) for n in settings_page.SETTINGS if not section or n.startswith(section + ".")]}
+
+
+def settings_get(r, a: dict[str, Any]) -> dict[str, Any]:
+    spec = _setting(a["name"])
+    found = {**_row(r.db, a["name"]), "help": spec.get("help", ""), "kind": spec["kind"]}
+    for key in ("choices", "options", "min", "max", "unit"):
+        if key in spec:
+            found[key] = list(spec[key]) if key in ("choices", "options") else spec[key]
+    return {"setting": found}
+
+
+def _parse_value(spec: dict[str, Any], text: str) -> Any:
+    """A value typed on the command line: JSON when it reads as JSON (numbers, true, lists, objects), a list from
+    words split by commas for a list or an order, else the text itself."""
+    try:
+        return json.loads(text)
+    except ValueError:
+        pass
+    if spec["kind"] in ("list", "order"):
+        return [part.strip() for part in text.split(",") if part.strip()]
+    return text
+
+
+def _change(reset: bool):
+    def change(r, a: dict[str, Any]) -> dict[str, Any]:
+        from kept.viewer import settings_page
+        spec = _setting(a["name"])
+        value = None if reset else _parse_value(spec, a["value"])
+        try:
+            settings_page.change(r.db, a["name"], value, reset=reset, how="command line")
+        except settings_page.Invalid as e:
+            raise Refused(f"{a['name']}: {e}") from None
+        return {"setting": _row(r.db, a["name"])}
+    return change
+
+
+def _settings_text(answer: dict[str, Any]) -> str:
+    rows = answer.get("settings") or [answer["setting"]]
+    lines = []
+    for s in rows:
+        mark = "" if s["from"] == "default" else f"  (from the {'settings page' if s['from'] == 'page' else 'file'};" \
+                                                 f" default {json.dumps(s['default'], ensure_ascii=False)})"
+        lines.append(f"{s['name']} = {json.dumps(s['value'], ensure_ascii=False)}{mark}")
+        if "help" in s:
+            lines += [f"  {s['label']}: {s['help']}", f"  {s['applies']}"]
+            if s.get("choices"):
+                lines.append("  one of: " + ", ".join(str(c[0] if isinstance(c, list) else c) for c in s["choices"]))
+            if s.get("options"):
+                lines.append("  options: " + ", ".join(str(o[0] if isinstance(o, list) else o) for o in s["options"]))
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- health, and a model's Test
+
+def health(r, a: dict[str, Any]) -> dict[str, Any]:
+    from kept.viewer import settings_page
+    return {"checks": [{"what": h["what"], "state": h["state"], "detail": h.get("detail", ""),
+                        **({"commands": h["commands"]} if h.get("commands") else {})} for h in settings_page.health()]}
+
+
+def _health_text(answer: dict[str, Any]) -> str:
+    mark = {"ok": "✓", "warn": "⚠", "off": "·"}
+    lines = []
+    for c in answer["checks"]:
+        lines.append(f"{mark.get(c['state'], '?')} {c['what']}: {c['detail']}")
+        lines += [f"    {command}" for command in c.get("commands", [])]
+    return "\n".join(lines)
+
+
+def models_test(r, a: dict[str, Any]) -> dict[str, Any]:
+    from kept.steps import modules
+    found = next((m for m in modules.MODULES if m.key == a["name"]), None)
+    if found is None:
+        engines = sorted({m.key for m in modules.MODULES})
+        raise Refused(f"no Test for {a['name']!r}: one of {', '.join(engines)} (kept health checks the rest)")
+    return {"name": found.key, "title": found.title, "for": found.point, **modules.check(found.point, found.key,
+                                                                                          live=True)}
+
+
+def _test_text(answer: dict[str, Any]) -> str:
+    mark = {"ok": "✓", "warn": "⚠", "off": "·"}.get(answer.get("state"), "?")
+    lines = [f"{mark} {answer.get('title', answer.get('name', ''))}: {answer.get('detail', '')}"]
+    lines += [f"    {command}" for command in answer.get("commands", [])]
+    for sample in answer.get("samples") or []:
+        what = sample.get("what") or (sample.get("text") or "(no text)").replace("\n", " / ")
+        lines.append(f"  - {sample.get('seconds', '')} s  {sample.get('url') or sample.get('mirror', '')}: {what}")
+        if sample.get("description"):
+            lines.append(f"      shows: {sample['description']}")
+        if sample.get("caption"):
+            lines.append(f"      caption: {sample['caption'][:200]}")
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- links
+
+def links_list(r, a: dict[str, Any]) -> dict[str, Any]:
+    from kept.core import settings
+    from kept.sources.telegram import links
+    chat = _chat(r, a["chat"])
+    row = r.db.execute("SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ?",
+                       (chat, a["message"])).fetchone()
+    if row is None:
+        raise Refused(f"no message {a['message']} in chat {chat}")
+    rules = settings.load().links.mirrors
+    found = []
+    for url in dict.fromkeys(links.urls_of(json.loads(row[0]))):
+        clean = links.clean_url(url)
+        asked = [{"kind": k, "url": u, "status": s, "detail": d, "at": t} for k, u, s, d, t in r.db.execute(
+            "SELECT kind, url, status, detail, captured_at FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
+            "source_url IN (?, ?) ORDER BY id", (chat, a["message"], url, clean))]
+        found.append({"url": url, "clean": clean,
+                      "mirrors": [{"rule": rule.name, "url": mirror} for rule, mirror in links.mirrors_of(clean, rules)],
+                      "captured": asked})
+    return {"chat_id": chat, "message_id": a["message"], "links": found}
+
+
+def links_expand(r, a: dict[str, Any]) -> dict[str, Any]:
+    from kept.sources.telegram import links
+    from kept.viewer import settings_page
+    clean = links.clean_url(a["url"])
+    return {"url": a["url"], "clean": clean, "mirrors": settings_page.mirror_test(a["url"])}
+
+
+def links_mirrors(r, a: dict[str, Any]) -> dict[str, Any]:
+    from kept.core import settings
+    from kept.viewer import settings_page
+    rules = settings.load().links.mirrors
+    in_use = {rule.mirror for rule in rules}
+    known = [{**k, "in_use": k["mirror"] in in_use} for k in settings_page.known_mirrors()]
+    own = [{"name": rule.name, "mirror": rule.mirror, "match": rule.match, "site": "", "gives": "your own rule",
+            "works": None, "checked": "", "in_use": True}
+           for rule in rules if rule.mirror not in {k["mirror"] for k in known}]
+    return {"mirrors": known + own}
+
+
+def links_test(r, a: dict[str, Any]) -> dict[str, Any]:
+    from kept.sources.telegram import mirror_check
+    found = mirror_check.check(r.db, a["mirror"], a.get("url") or "")
+    if found["state"] == "warn" and not found.get("samples"):
+        raise Refused(found["detail"])
+    return {"name": a["mirror"], "title": a["mirror"], **found}
+
+
+def _links_text(answer: dict[str, Any]) -> str:
+    if "links" in answer:
+        lines = []
+        for link in answer["links"] or []:
+            lines.append(link["url"] + (f"\n  clean: {link['clean']}" if link["clean"] != link["url"] else ""))
+            lines += [f"  mirror {m['rule']}: {m['url']}" for m in link["mirrors"]]
+            lines += [f"  {c['kind']}: {c['status']}{' (' + c['detail'] + ')' if c['detail'] else ''} · {c['at'][:16]}"
+                      for c in link["captured"]] or ["  not asked about yet"]
+        return "\n".join(lines) or "no links in this message"
+    if "mirrors" in answer and "clean" in answer:
+        return "\n".join([f"clean: {answer['clean']}"] + [f"{m['rule']}: {m['mirror']}" for m in answer["mirrors"]]
+                         or ["no mirror rule matches it"])
+    verdict = {True: "works", False: "gives nothing", None: "not tried yet"}
+    return "\n".join(f"{'✓' if m['in_use'] else ' '} {m['name']:<14} {verdict[m['works']]:<14} "
+                     f"{(m['site'] + ' · ') if m['site'] else ''}{m['gives']}\n                 {m['mirror']}"
+                     for m in answer["mirrors"])
+
+
+# ---------------------------------------------------------------- the declarations
+
+NAME = Opt("name", "text", "the setting, section.field (kept settings list)", required=True)
+COMMANDS.update({
+    ("settings", "list"): Command("every setting: its value, its default, where the value comes from",
+                                  (Opt("section", "text", "only one section (links, ocr, sync...)"),),
+                                  settings_list, _settings_text, rows="settings"),
+    ("settings", "get"): Command("one setting: its value, default, what it does, the values it takes", (NAME,),
+                                 settings_get, _settings_text),
+    ("settings", "set"): Command(
+        "change a setting as the settings page does (checked the same way): VALUE is JSON (true, 5, [\"a\", \"b\"]) "
+        "or text; a list may be words split by commas", (NAME, Opt("value", "text", "the new value", required=True)),
+        _change(False), _settings_text, writes=True),
+    ("settings", "reset"): Command("put a setting back to the files' value or the default", (NAME,),
+                                   _change(True), _settings_text, writes=True),
+    ("health", ""): Command("this PC's checks, as the settings page shows them: the GPU, Whisper, Windows OCR, the "
+                            "models, Telegram's connection, search by meaning", (), health, _health_text, rows="checks"),
+    ("models", "test"): Command(
+        "an engine's Test, as on the settings page: a vision model or Windows OCR reads three of your pictures, "
+        "Whisper and the caption sources are checked", (Opt("name", "text", "vision-4b, vision-0.8b, windows, whisper, "
+                                                          "fxembed, x, telegram", required=True),),
+        models_test, _test_text, rows="samples"),
+    ("links", "list"): Command("the links of a message: each clean, the mirrors that apply, what was asked and got",
+                               (Opt("chat", "int", "the chat's id", required=True),
+                                Opt("message", "int", "the message's id", required=True)),
+                               links_list, _links_text, rows="links"),
+    ("links", "expand"): Command("what a link becomes: the clean link and each mirror's address (nothing is asked)",
+                                 (Opt("url", "text", "the link", required=True),), links_expand, _links_text,
+                                 rows="mirrors"),
+    ("links", "mirrors"): Command("the known mirrors and your own: what each gives, whether it works, which are in use",
+                                  (), links_mirrors, _links_text, rows="mirrors"),
+    ("links", "test"): Command(
+        "a mirror's Test: Telegram is asked for its preview of three of your links (or of --url), through your session",
+        (Opt("mirror", "text", "the mirror's name (kept links mirrors)", required=True),
+         Opt("url", "text", "a link to try instead of three from the archive")), links_test, _test_text,
+        rows="samples"),
+})

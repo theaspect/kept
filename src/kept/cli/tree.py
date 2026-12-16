@@ -122,6 +122,8 @@ GROUPS: dict[str, tuple[str, dict[str, Action]]] = {
                                "download", _telegram("verify")),
     }),
     "chats": ("the archived chats (reading: --output, paging)", {}),
+    "settings": ("the settings, as the settings page keeps them", {}),
+    "links": ("a message's links, what a link becomes, the mirrors and their Test", {}),
     "messages": ("the archived messages: search, one in full, a chat's in order (reading)", {}),
     "files": ("a message's files: list them, save one (reading)", {}),
     "tags": ("your own tags: list, add, remove (reading)", {}),
@@ -142,7 +144,7 @@ GROUPS: dict[str, tuple[str, dict[str, Action]]] = {
         "fix": Action("[--telegram]", "make the quick things at once and queue the offline steps; --telegram also "
                       "queues syncs and link captures of the chats concerned", _data("doctor", "--fix")),
     }),
-    "models": ("the models (Whisper, embeddings, vision), downloaded on demand", {
+    "models": ("the models (Whisper, embeddings, vision), downloaded on demand; an engine's Test", {
         "list": Action("", "each model: here or missing, and what needs it", _data("models")),
         "download": Action("NAME", "fetch one (resumes; checked by SHA-256)", _data("models", "download")),
         "check": Action("", "hash every present file", _data("models", "check")),
@@ -169,15 +171,21 @@ TOP: dict[str, Action] = {
                       "backup); --check says what would be done", _upgrade),
     "agent": Action("--parent PID", "the key agent, started by serve", _agent, hidden=True),
 }
-READING = ("chats", "messages", "files", "tags")
+def answering() -> dict[tuple[str, str], object]:
+    from kept.cli import answers
+    return answers.commands()
 
 
 def actions(group: str) -> dict[str, Action | None]:
-    """A group's actions; the reading ones (reading.py) as None."""
-    if group in READING:
-        from kept.cli import reading
-        return {action: None for g, action in reading.COMMANDS if g == group}
-    return dict(GROUPS[group][1])
+    """A group's actions: its own (cli/telegram.py, steps.py...) and those that answer (answers.py) as None."""
+    found: dict[str, Action | None] = dict(GROUPS[group][1])
+    found.update({action: None for g, action in answering() if g == group and action})
+    return found
+
+
+def answer_only(group: str) -> bool:
+    """A group whose every action answers: its stdout is for a program (an agent, a script)."""
+    return group in GROUPS and not GROUPS[group][1] or (group, "") in answering()
 
 
 def top_help() -> str:
@@ -189,19 +197,23 @@ def top_help() -> str:
     for name, action in TOP.items():
         if not action.hidden:
             lines.append(f"  {name:<{width}}  {action.summary}")
-    lines += ["", "The reading commands (chats, messages, files, tags) take --output text|json|table|off (or "
-              "KEPT_OUTPUT), --max-items and --starting-token, --cli-input-json and --generate-cli-skeleton.",
+    for (group, action), spec in answering().items():
+        if not action:
+            lines.append(f"  {group:<{width}}  {spec.summary}")
+    lines += ["", "The commands that answer (chats, messages, files, tags, settings, links, health, models test) take "
+              "--output text|json|table|off (or KEPT_OUTPUT), --cli-input-json and --generate-cli-skeleton; lists "
+              "take --max-items and --starting-token.",
               "--test anywhere: Telegram's test servers instead of your account. Log: logs/kept.log."]
     return "\n".join(lines)
 
 
 def group_help(group: str) -> str:
-    from kept.cli import reading
+    from kept.cli import answers
     lines = [f"kept {group}: {GROUPS[group][0]}", ""]
     for name, action in actions(group).items():
         if action is None:
-            spec = reading.COMMANDS[(group, name)]
-            lines += [f"  {reading.usage(group, name)}", f"      {spec.summary}"]
+            spec = answering()[(group, name)]
+            lines += [f"  {answers.usage(group, name)}", f"      {spec.summary}"]
         else:
             lines += [f"  kept {group} {name} {action.usage}".rstrip(), f"      {action.summary}"]
     return "\n".join(lines)
@@ -213,11 +225,13 @@ def _asks_help(words: list[str]) -> bool:
 
 def dispatch(words: list[str]) -> int:
     """Run `kept WORDS...`: a group's action, a command of its own, or help."""
-    from kept.cli import reading
+    from kept.cli import answers
     if not words or _asks_help(words):
         print(top_help())
         return 0 if words else 2
     first, rest = words[0], words[1:]
+    if (first, "") in answering():  # a command of its own that answers (health)
+        return answers.run(first, "", rest)
     if first in TOP:
         if _asks_help(rest):
             print(f"kept {first} {TOP[first].usage}".rstrip() + f"\n\n{TOP[first].summary}")
@@ -235,12 +249,12 @@ def dispatch(words: list[str]) -> int:
         print(f"kept {first}: no action {action!r}\n\n{group_help(first)}", file=sys.stderr)
         return 2
     if found[action] is None:
-        return reading.run(first, action, rest)
+        return answers.run(first, action, rest)
     if _asks_help(rest):
         print(f"kept {first} {action} {found[action].usage}".rstrip() + f"\n\n{found[action].summary}")
         return 0
     if "--output" in rest:
-        print(f"kept {first} {action}: --output is for the reading commands ({', '.join(READING)})", file=sys.stderr)
+        print(f"kept {first} {action}: --output is for the commands that answer (kept help)", file=sys.stderr)
         return 2
     return found[action].run(rest)
 
@@ -249,4 +263,4 @@ def quiet(words: list[str]) -> bool:
     """Commands whose stdout is an answer for a program (an assistant, a script): the log stays off the console."""
     if not words or any(w in ("help", "--help", "-h") for w in words) or (len(words) == 1 and words[0] in GROUPS):
         return True  # help (a group alone shows its help): only the help
-    return words[0] == "mcp" or words[0] in READING
+    return words[0] == "mcp" or answer_only(words[0])
