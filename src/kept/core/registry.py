@@ -14,6 +14,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 
+class Unavailable(Exception):
+    """A module's service cannot run here (its model missing, switched off): the reason, said instead of an error."""
+
+
 @dataclass(frozen=True)
 class Manifest:
     name: str                                   # "ocr", "whisper", "embeddings"

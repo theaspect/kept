@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.store import archive, versions
 from kept.steps import pipeline, vectors
+from kept.viewer import smart  # noqa: E402
 from kept.core import config  # noqa: E402
 
 
@@ -92,7 +93,7 @@ class FuseTest(unittest.TestCase):
     def test_rank_fusion_rewards_agreement(self):
         words = [(7, 1), (7, 2), (7, 3)]
         meaning = [(7, 3), (7, 9)]
-        fused = vectors.fuse(words, meaning)
+        fused = smart.fuse(words, meaning)
         self.assertEqual(fused[0], (7, 3))                              # in both lists
         self.assertEqual(set(fused), {(7, 1), (7, 2), (7, 3), (7, 9)})
 

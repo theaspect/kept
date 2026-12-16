@@ -37,7 +37,10 @@ VEC1_DLL = config.BIN_DIR / "vec1.dll"
 LLAMA_BIN = config.LLAMA_DIR
 
 
-class Unavailable(Exception):
+from kept.core.registry import Unavailable as _Unavailable  # noqa: E402
+
+
+class Unavailable(_Unavailable):
     """Search by meaning cannot run here: the reason, for the log and the settings page."""
 
 
@@ -275,15 +278,6 @@ def messages_of(db: sqlite3.Connection, hits: list[tuple[str, str, float]]) -> l
     return found
 
 
-def fuse(*rankings: list[tuple[int, int]], k: int = 60) -> list[tuple[int, int]]:
-    """Reciprocal rank fusion: lists of (chat_id, message_id), best first, merged into one."""
-    scores: dict[tuple[int, int], float] = {}
-    for ranking in rankings:
-        for rank, key in enumerate(ranking):
-            scores[key] = scores.get(key, 0.0) + 1.0 / (k + rank + 1)
-    return [key for key, _ in sorted(scores.items(), key=lambda item: -item[1])]
-
-
 _QUERY_CACHE: dict[tuple[str, str], bytes] = {}   # (model, query) -> packed vector: a repeated search is instant
 _QUERY_CACHE_SIZE = 200
 
@@ -421,6 +415,11 @@ CREATE TABLE derived.vector_docs (
 """
 
 
+def _settings_now():
+    from kept.core import settings
+    return settings.load()
+
+
 from kept.core import registry  # noqa: E402
 
 # Its settings, as the settings page and `kept settings` show them (D101: published by the module)
@@ -445,5 +444,7 @@ DECLARES = {
 
 registry.register(registry.Manifest(
     "embeddings", "The search index by meaning", accepts=EmbeddingStep.accepts, produces=EmbeddingStep.produces,
-    publishes=("search:meaning",), consumes=("gpu",), settings="search", tables=("vector_docs", "vector_index"), section=SECTION, declares=DECLARES, settings_type=SearchSettings,
+    publishes=("search:meaning",), consumes=("gpu",), settings="search",
+    services={"search": lambda db, query, where_sql, args, limit: [(c, m) for c, m, _ in by_meaning(
+        db, _settings_now(), query, where_sql, args, limit=limit)]}, tables=("vector_docs", "vector_index"), section=SECTION, declares=DECLARES, settings_type=SearchSettings,
     parse=parse_settings, health=health, schema=SCHEMA, steps=_steps))

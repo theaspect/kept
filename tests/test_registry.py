@@ -70,6 +70,29 @@ class RegistryTest(unittest.TestCase):
                            if pattern.search(f.read_text(encoding="utf-8"))}
                 self.assertLessEqual(readers, allowed | owners.get(module.name, set()), (module.name, table))
 
+    def test_search_fuses_every_provider_with_the_words(self):  # D101 step 3: providers behind one `search` service
+        import sqlite3
+        from kept.viewer import smart
+        db = sqlite3.connect(":memory:")
+        db.executescript("CREATE TABLE messages (chat_id, message_id, date); "
+                         "CREATE VIRTUAL TABLE message_search USING fts5(text, chat_id UNINDEXED, message_id UNINDEXED);"
+                         "INSERT INTO messages VALUES (7, 1, 1), (7, 2, 2), (7, 3, 3);"
+                         "INSERT INTO message_search (rowid, text, chat_id, message_id) VALUES (1, 'made-up words', 7, 1)")
+        smart_hits = registry.register(registry.Manifest("fake-search", "A made-up search", publishes=("search:sound",),
+                                                         services={"search": lambda *a: [(7, 2), (7, 1)]}))
+        off = registry.register(registry.Manifest("off-search", "Off", publishes=("search:smell",), services={
+            "search": lambda *a: (_ for _ in ()).throw(registry.Unavailable("switched off here"))}))
+        try:
+            found = smart.find(db, smart.parse("words"))
+        finally:
+            for name in (smart_hits.name, off.name):
+                registry._modules.pop(name, None)
+            registry._ordered = None
+        self.assertEqual(found.keys[0], (7, 1))                      # by words and by the provider: first
+        self.assertEqual(found.how[(7, 1)], "both")
+        self.assertEqual(found.how[(7, 2)], "sound")                 # the provider's own label
+        self.assertIn("switched off here", found.meaning_note)       # one that cannot run says why
+
 class TypedOrderTest(unittest.TestCase):
     def test_a_step_waits_for_whoever_makes_what_it_accepts(self):
         runner = pipeline.Runner(memory)

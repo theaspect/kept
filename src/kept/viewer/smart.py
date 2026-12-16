@@ -180,21 +180,36 @@ def find(db, q: Query, where_sql: str = "", args: list[Any] | tuple = (), limit:
         (MARK_START, MARK_END, fts(q.words), *every, limit)).fetchall()
     snippets = {(r[0], r[1]): r[2] for r in rows}
     words = list(snippets)
-    from kept.core import settings
-    from kept.steps import vectors
-    try:
-        hits = vectors.by_meaning(db, settings.load(), " ".join(q.words), where, every,
-                                  limit=meaning_limit or limit)
-    except vectors.Unavailable as e:
-        return Found(words, snippets, {}, str(e))
-    except (RuntimeError, OSError, ValueError, sqlite3.Error) as e:
-        log.warning("search by meaning failed: %s", e)
-        return Found(words, snippets, {}, "it failed (see the log)")
-    meaning = [(c, m) for c, m, _ in hits]
-    fused = vectors.fuse(words, meaning)[:limit]
-    in_meaning = set(meaning)
-    how = {k: "both" if k in snippets and k in in_meaning else "words" if k in snippets else "meaning" for k in fused}
-    return Found(fused, snippets, how)
+    from kept.core import registry
+    rankings, found_by, notes = [words], {}, []
+    for module in registry.publishing("search"):  # every other way to search (D101): by meaning, today
+        label = next((p.partition(":")[2] for p in module.publishes if p.startswith("search:")), module.name)
+        try:
+            hits = module.services["search"](db, " ".join(q.words), where, every, meaning_limit or limit)
+        except registry.Unavailable as e:
+            notes.append(str(e))
+            continue
+        except (RuntimeError, OSError, ValueError, sqlite3.Error) as e:
+            log.warning("search by %s failed: %s", label, e)
+            notes.append("it failed (see the log)")
+            continue
+        rankings.append(hits)
+        for key in hits:
+            found_by.setdefault(key, label)
+    if len(rankings) == 1:
+        return Found(words, snippets, {}, "; ".join(notes))
+    fused = fuse(*rankings)[:limit]
+    how = {k: "both" if k in snippets and k in found_by else "words" if k in snippets else found_by[k] for k in fused}
+    return Found(fused, snippets, how, "; ".join(notes))
+
+
+def fuse(*rankings: list[tuple[int, int]], k: int = 60) -> list[tuple[int, int]]:
+    """Reciprocal rank fusion: lists of (chat_id, message_id), best first, merged into one."""
+    scores: dict[tuple[int, int], float] = {}
+    for ranking in rankings:
+        for rank, key in enumerate(ranking):
+            scores[key] = scores.get(key, 0.0) + 1.0 / (k + rank + 1)
+    return [key for key, _ in sorted(scores.items(), key=lambda item: -item[1])]
 
 
 def quote(value: str) -> str:

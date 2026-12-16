@@ -123,7 +123,11 @@ The options weighed:
    is done (2026-12-16).* OCR, the vision model, Whisper and the embedding model declare the four parts; the
    scheduler finds their work by type; their settings move into their modules and the settings page draws them from
    the registry. They are closest already (D068's modules, D090's readings by engine).
-3. Search providers behind one `search` interface; `smart.find` the fusion.
+3. Search providers behind one `search` interface; `smart.find` the fusion. *Done 2026-12-16:* the embedding model
+   publishes `search` (a query, the search's filters, a limit -> ranked messages); smart.find merges every provider
+   with the words by reciprocal rank fusion, labels each hit by its provider ("meaning"), and says why one cannot
+   run (`registry.Unavailable`). The words stay the core's until the word index is a module (it is written by
+   versions today; D060's step 2).
 4. Telegram and X as source modules (D060's adapters); the viewer stops knowing Telegram's specifics.
 5. Commands and pages published by modules: `cli/tree.py` and the viewer's routes built from the registry.
 
