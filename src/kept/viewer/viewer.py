@@ -807,6 +807,7 @@ header a.settings-link:hover { color:var(--accent); }
 .transcript.pending { color:var(--muted); }
 .story-ref { color:var(--muted); font-size:13px; }
 .not-archived.timed { color:var(--warn); }
+.picture-text .other { margin:6px 0 0 11px; font-size:13px; } .picture-text .other summary { font-size:12.5px; }
 .picture-text { margin-top:6px; font-size:14px; } .picture-text summary { cursor:pointer; color:var(--muted);
   font-size:13px; } .picture-text .text { white-space:pre-wrap; border-left:3px solid var(--line); padding-left:8px; }
 .thread { margin-top:8px; border-left:3px solid var(--accent); padding:2px 0 2px 10px; }
@@ -2339,10 +2340,7 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
             f'✂</button>') if handle else ""
     top = (f'<div class="msg-head">{"".join(head)}</div>{deletion_note(*gone) if gone else ""}{reply_quote(message)}'
            f'{render.forward_header(message, a.chat_title, a.user_name, a.origin_avatar, a.original)}')
-    read = "".join(f'<details class="picture-text"><summary>📝 Text in the '
-                   f'{"video" if where == "video" else "picture"}{" · " + esc(by) if by else ""}</summary>'
-                   f'<div class="text">{esc(t)}</div></details>' for where, t, *named in picture_texts or []
-                   for by in [named[0] if named else ""])
+    read = "".join(picture_text_block(*found) for found in picture_texts or [])
     read += "".join(f'<details class="picture-text"><summary>🗣 What is said{" · " + esc(lang) if lang else ""} '
                     f'(Whisper)</summary><div class="text">{esc(t)}</div></details>'
                     for lang, t in speech_texts or [])
@@ -2394,6 +2392,19 @@ def reply_elsewhere(a: Archive, message: dict[str, Any]) -> str | None:
         return None
     where = a.chat_title(int(reply["chat_id"])) or "another chat"
     return f'<span class="reply-to" title="a reply to a message of another chat">↩ reply to {esc(where)}</span>'
+
+
+def picture_text_block(where: str, text: str, by: str = "", others: list[tuple[str, str]] | None = None) -> str:
+    """The text read in a picture or a video's frames: its best reading, and the other engines' folded inside (D090:
+    kept, not shown by default; e.g. Windows OCR's under the 4B model's)."""
+    what = "video" if where == "video" else "picture"
+    body = f'<div class="text">{esc(text)}</div>' if text else f'<div class="muted">{esc(by or "the best engine")} ' \
+                                                                 f'found no text</div>'
+    folded = "".join(f'<details class="other"><summary>also read by {esc(name)}</summary>'
+                     f'<div class="text">{esc(other)}</div></details>' for name, other in others or [])
+    return (f'<details class="picture-text"><summary>📝 Text in the {what}{" · " + esc(by) if by else ""}'
+            f'{" · " + str(len(others)) + " more reading" + ("s" if len(others) > 1 else "") if others else ""}'
+            f'</summary>{body}{folded}</details>')
 
 
 def reply_quote(message: dict[str, Any]) -> str:

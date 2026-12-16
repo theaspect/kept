@@ -72,6 +72,37 @@ class OcrTest(unittest.TestCase):
         newer.version = "2"
         self.assertEqual(ocr.read_pending(self.db, newer, 7), 1)   # a new engine version reads it again
 
+    def test_every_engines_reading_is_kept_and_the_best_one_counts(self):  # D090
+        from kept.steps import vectors
+        from kept.store import readings
+        readings._cache = (1e18, ("vision-4b", "vision-0.8b", "windows"))  # the user's order, as the settings say
+        try:
+            self.stored(1 << 20, b"\x01\x02\x03")
+            self.stored(2 << 20, b"\x04\x05\x06")
+            windows, vision = FakeEngine({b"\x01\x02\x03": "Rnade-up slgn", b"\x04\x05\x06": "Second slgn"}), \
+                FakeEngine({b"\x01\x02\x03": "Made-up sign"})
+            windows.name, vision.name = "windows", "vision-4b"
+            ocr.read_pending(self.db, windows, 7)
+            ocr.read_pending(self.db, vision, 7)  # it reached the first picture only (and found nothing elsewhere)
+            self.db.execute("DELETE FROM media_text WHERE engine = 'vision-4b' AND text = ''")  # not read yet
+            self.db.commit()
+            self.assertEqual(self.db.execute("SELECT count(*) FROM media_text").fetchone()[0], 3)  # all kept
+            self.assertEqual(ocr.texts_of(self.db, 7, [1 << 20, 2 << 20]),  # the best reading of each picture
+                             {1 << 20: [("picture", "Made-up sign")], 2 << 20: [("picture", "Second slgn")]})
+            shown = ocr.texts_of(self.db, 7, [1 << 20], with_engine=True)[1 << 20]
+            self.assertEqual(shown, [("picture", "Made-up sign", "Qwen 4B", [("Windows OCR", "Rnade-up slgn")])])
+            self.assertEqual(versions.picture_texts(self.db, 7, 1 << 20), ["Made-up sign"])  # what search holds
+            self.assertEqual(versions.picture_texts(self.db, 7, 2 << 20), ["Second slgn"])  # coverage while halfway
+            documents = {ref: text for kind, ref, text in vectors.documents(self.db) if kind == "picture_text"}
+            self.assertEqual(sorted(documents.values()), ["Made-up sign", "Second slgn"])
+            html = viewer.picture_text_block(*shown[0])
+            self.assertIn("📝 Text in the picture · Qwen 4B · 1 more reading", html)
+            self.assertIn('<details class="other"><summary>also read by Windows OCR</summary>', html)
+            readings._cache = (1e18, ("windows", "vision-4b"))  # the user put Windows first
+            self.assertEqual(versions.picture_texts(self.db, 7, 1 << 20), ["Rnade-up slgn"])
+        finally:
+            readings._cache = None
+
     def test_the_text_shows_under_the_picture(self):
         self.stored(1 << 20, b"\x07\x08\x09")
         ocr.read_pending(self.db, FakeEngine({b"\x07\x08\x09": "a made-up caption in the picture"}), 7)

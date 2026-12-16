@@ -150,9 +150,11 @@ def record(db: sqlite3.Connection, message: dict[str, Any], source: str) -> tupl
 def picture_texts(db: sqlite3.Connection, chat_id: int, message_id: int) -> list[str]:
     """Text found for the message beyond its own: read in its pictures (ocr.py), each picture once, and the captions
     of a linked post's video (xcaptions.py), each track once. All of it is searchable."""
-    found = [r[0] for r in db.execute(
+    from kept.store import readings
+    found = [r[0] for r in db.execute(  # each picture's best reading (D090): one engine's, not all of them
         "SELECT DISTINCT t.text FROM message_files f JOIN media_text t USING (sha256) WHERE f.chat_id = ? AND "
-        "f.message_id = ? AND f.status = 'stored' AND trim(t.text) != ''", (chat_id, message_id))]
+        "f.message_id = ? AND f.status = 'stored' AND trim(t.text) != '' AND " + readings.best_sql("t"),
+        (chat_id, message_id))]
     found += [r[0] for r in db.execute(  # what is said in its videos (speech.py)
         "SELECT DISTINCT s.text FROM message_files f JOIN media_speech s USING (sha256) WHERE f.chat_id = ? AND "
         "f.message_id = ? AND f.status = 'stored' AND trim(s.text) != ''", (chat_id, message_id))]

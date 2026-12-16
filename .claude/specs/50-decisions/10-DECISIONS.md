@@ -2,6 +2,21 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D090 Every engine's reading of a picture is kept; the best one counts (2026-12-16)
+
+The user: "preserve what was done by different model: if I ran Windows OCR and then switched model I want you to
+still have the OCR results, but turned off per image if a better version is available", "so even if the LLM has done
+50% we still have 100% coverage in the search index". `media_text` already kept one row per picture and engine; what
+changed is what counts. `store/readings.py`: per picture, the reading of the best engine that read it (the order of
+`ocr.engines`, then 4B, 0.8B, Windows) is what the search index (`versions.picture_texts`), search by meaning
+(`vectors.documents`), the chat page and the assistants (`ocr.texts_of`) use; before, every engine's text was used
+at once. The chat page shows the best reading and folds the others inside it ("also read by Windows OCR"); a best
+reading that found no text says so, with the others still folded. A new reading rebuilds the message's search text
+also when it is empty and another engine's exists. *Why:* a better engine reaches an archive over hours; until it
+reaches a picture, the earlier reading keeps it searchable, and after, the earlier one no longer adds its mistakes.
+Rejected: deleting the earlier reading (the user asked to keep it), and the newest reading wins (a switch back to a
+weaker engine would hide the better text).
+
 ## D089 Steps take turns across jobs; Stop stops (2026-12-16)
 
 The doctor queued a sync of three chats and the Offline steps; both started at once and each ran text in pictures,

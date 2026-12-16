@@ -244,7 +244,9 @@ def _keep(db: sqlite3.Connection, engine: Engine, sha256: str, text: str, langua
     db.execute("INSERT OR REPLACE INTO media_text (sha256, engine, version, language, text, read_at) "
                "VALUES (?, ?, ?, ?, ?, datetime('now'))", (sha256, engine.name, version or engine.version, language,
                                                           text))
-    if text.strip():
+    others = db.execute("SELECT 1 FROM media_text WHERE sha256 = ? AND engine != ? LIMIT 1",
+                        (sha256, engine.name)).fetchone()
+    if text.strip() or others:  # an empty reading may now be the best one (D090): the search drops the other's text
         for chat, message in db.execute("SELECT DISTINCT chat_id, message_id FROM message_files WHERE sha256 = ?",
                                         (sha256,)).fetchall():
             versions.reindex(db, chat, message)
@@ -362,16 +364,29 @@ ENGINE_NAMES = {"windows": "Windows OCR", "vision-4b": "Qwen 4B", "vision-0.8b":
 def texts_of(db: sqlite3.Connection, chat_id: int, message_ids: list[int],
              with_engine: bool = False) -> dict[int, list[tuple]]:
     """message id -> (where, text) for the texts read in its pictures ("picture") and the frames of its videos
-    ("video"): non-empty, each file once; with_engine: (where, text, the engine's short name)."""
+    ("video"), each file once: its best reading (D090, readings.py), when it has text. with_engine: (where, text,
+    the engine's short name, the other engines' readings [(short name, text)]); the best reading may then be empty
+    ("" text) when an other engine found text, so the page can show what it holds back."""
+    from kept.store import readings
     if not message_ids:
         return {}
+    engines = readings.order()
     marks = ",".join("?" * len(message_ids))
-    found: dict[int, list[tuple]] = {}
-    for message_id, mime, text, engine in db.execute(
-            f"SELECT DISTINCT f.message_id, m.mime, t.text, t.engine FROM message_files f JOIN media_text t "
+    by_file: dict[tuple[int, str], list[tuple[str, str, str]]] = {}
+    for message_id, sha, mime, text, engine in db.execute(
+            f"SELECT DISTINCT f.message_id, f.sha256, m.mime, t.text, t.engine FROM message_files f JOIN media_text t "
             f"USING (sha256) JOIN media m USING (sha256) WHERE f.chat_id = ? AND f.message_id IN ({marks}) "
-            f"AND f.status = 'stored' AND trim(t.text) != ''", (chat_id, *message_ids)):
-        where = "video" if mime.startswith("video/") else "picture"
-        found.setdefault(message_id, []).append(
-            (where, text, ENGINE_NAMES.get(engine, engine)) if with_engine else (where, text))
+            f"AND f.status = 'stored'", (chat_id, *message_ids)):
+        by_file.setdefault((message_id, sha), []).append(("video" if mime.startswith("video/") else "picture",
+                                                          text.strip(), engine))
+    found: dict[int, list[tuple]] = {}
+    for (message_id, _), read in by_file.items():
+        read.sort(key=lambda r: (readings.rank(r[2], engines), r[2]))
+        (where, text, engine), others = read[0], [(ENGINE_NAMES.get(e, e), t) for _, t, e in read[1:] if t]
+        if not with_engine:
+            if text:
+                found.setdefault(message_id, []).append((where, text))
+            continue
+        if text or others:
+            found.setdefault(message_id, []).append((where, text, ENGINE_NAMES.get(engine, engine), others))
     return found

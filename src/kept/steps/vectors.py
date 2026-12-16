@@ -110,8 +110,9 @@ def documents(db: sqlite3.Connection) -> list[tuple[str, str, str]]:
     embedded once."""
     found = [("message", f"{chat}:{message}", text) for chat, message, text in db.execute(
         "SELECT chat_id, message_id, text FROM latest_versions WHERE trim(coalesce(text, '')) != ''")]
-    found += [("picture_text", sha, text) for sha, text in db.execute(
-        "SELECT sha256, group_concat(text, char(10)) FROM media_text WHERE trim(text) != '' GROUP BY sha256")]
+    from kept.store import readings
+    found += [("picture_text", sha, text) for sha, text in db.execute(  # its best reading (D090)
+        "SELECT t.sha256, t.text FROM media_text t WHERE trim(t.text) != '' AND " + readings.best_sql("t"))]
     found += [("transcript", sha, text) for sha, text in db.execute(
         "SELECT sha256, group_concat(text, char(10)) FROM media_speech WHERE trim(text) != '' GROUP BY sha256")]
     try:  # what a vision model says each picture shows (Q72): search by meaning finds pictures by their content
