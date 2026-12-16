@@ -135,9 +135,12 @@ use Telegram's test servers instead of your account.
 | `telegram capture-links --chat <chat> [...]` / `--loaded` | Capture the links of messages already archived (previews, Instant View, mirrors, linked posts) without reading the history again; `--no-media` skips the downloads |
 | `telegram verify-files [--deep] [--repair]` | Check stored files against the sizes Telegram declared and their roles (`--deep` re-hashes every file); `--repair` queues the suspicious ones for a fresh, checked download |
 | `chats list` | The archived chats: messages, dates, size, whether shared with AI |
+| `chats settings [--chat ID]` / `set CHAT NAME VALUE` / `share CHAT` / `unshare CHAT` | A chat's own settings (in all chats, sync mode, files, text in pictures, transcripts); sharing it with AI assistants |
 | `messages search TEXT [--chat ID]` | Search every archived chat by words and by meaning, with the viewer's filters (`#tag`, `has:video`, `after:2026-01-01`...) |
 | `messages get CHAT ID [--around N]` | One message in full: text, link preview, text in its pictures, transcripts, tags, versions, files; `--around` adds the messages near it |
 | `messages list CHAT [--from DATE] [--to DATE]` | A chat's messages, newest first |
+| `messages timeline [--from DATE] [--to DATE]` | Every archived chat by date, as the Timeline page |
+| `messages join` / `detach` / `undo` / `break` / `rejoin [--group]` / `collapse` / `expand` / `hide` / `unhide` | How messages group on a chat's page: what its drag, scissors and buttons do (`CHAT IDS`, ids split by commas) |
 | `files list CHAT ID` / `files get CHAT ID [--index N] --save PATH` | A message's files; save one (any picture, video or document) |
 | `tags list CHAT` / `tags add CHAT ID TAG` / `tags remove CHAT ID TAG` | Your own tags |
 | `steps run` / `ocr` / `transcribe` `[--chat ID ...]` | The offline steps (text in pictures, transcripts, the search index); a sync runs them on what it downloads |
@@ -146,6 +149,11 @@ use Telegram's test servers instead of your account.
 | `models list` / `download NAME` / `check` / `test NAME` | The models (Whisper, embeddings, vision); `test`: an engine's Test, as on the settings page (a vision model reads three of your pictures) |
 | `settings list [--section S]` / `get NAME` / `set NAME VALUE` / `reset NAME` | The settings, as the settings page keeps them (checked the same way) |
 | `health` | This PC's checks: the GPU, Whisper, Windows OCR, the models, Telegram's connection |
+| `jobs start NAME [options]` / `cancel N` / `schedules` / `schedule` / `unschedule` / `enable` / `disable` | Start or queue a job, take one out of the queue; jobs every N minutes |
+| `status` / `errors list [--all]` | What is pending, failed, syncing, per chat / what failed and is retried, the log's warnings |
+| `data show` / `move PATH` / `cancel-move` | Where the data is and each part's size; move it to another folder at the next start |
+| `setup show` / `level NAME` / `done` | The setup guide: its state, what to do with photos and videos (light, recommended, best), finishing it |
+| `secrets status` / `unlock` / `lock` / `create [--hello]` / `add-unlock` / `remove-unlock ID` | The secret store: open or locked, its ways in, the secrets' names (never a value); passphrases and the recovery key typed hidden, twice |
 | `links list CHAT ID` / `expand URL` / `mirrors` / `test MIRROR [--url URL]` | A message's links (clean, their mirrors, what was captured), what a link becomes, the known mirrors, a mirror's Test through Telegram |
 | `media stats` / `rebalance` / `move-out` / `move-in` | Where media is kept: inside SQLite or as files |
 | `serve` / `view` | The viewer with the scheduler and tray icon / the viewer alone, at http://127.0.0.1:8765/ |

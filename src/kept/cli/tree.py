@@ -137,12 +137,19 @@ GROUPS: dict[str, tuple[str, dict[str, Action]]] = {
     "messages": ("the archived messages: search, one in full, a chat's in order (reading)", {}),
     "files": ("a message's files: list them, save one (reading)", {}),
     "tags": ("your own tags: list, add, remove (reading)", {}),
-    "secrets": ("the secret store: whether it is open, what it holds (names only); open or lock it", {
+    "secrets": ("the secret store: whether it is open, what it holds (names only); open, lock or create it; its ways "
+                "in", {
         "status": Action("", "open or locked, its ways in, the secrets' names (never their values)",
                          _secret_store("status")),
         "unlock": Action("[--passphrase]", "open it for every command while serve runs (Windows Hello, or the "
                          "passphrase typed hidden)", _secret_store("unlock")),
         "lock": Action("", "lock it now", _secret_store("lock")),
+        "create": Action("[--hello]", "create it: a passphrase, or Windows Hello with a recovery key (typed hidden, "
+                         "twice; save it first)", _secret_store("create")),
+        "add-unlock": Action("--passphrase|--hello [--label TEXT]", "one more way to open it (it opens first); "
+                             "passkeys on the Secrets page", _secret_store("add_unlock")),
+        "remove-unlock": Action("ID", "remove a way in, by the id `status` shows (never the last one)",
+                                _secret_store("remove_unlock")),
     }),
     "steps": ("the offline steps over the archive: text in pictures, transcripts, the search index; no Telegram", {
         "run": Action("[--chat ID ...]", "every offline step at once, each within its limits (GPU, CPU)",

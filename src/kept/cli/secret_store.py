@@ -1,10 +1,12 @@
-"""`kept secrets status|unlock|lock`: the secret store from the command line (D093), as the Secrets page has it.
-While `kept serve` runs, its key agent keeps the open store for every command (D072): these act on that one.
-Without serve, each command opens the store itself when it needs a secret, so unlocking here would end with this
-command. Never a secret's value: names, kinds and dates only. Creating the store and adding or removing a way in stay
-on the Secrets page (a recovery key to save is shown there)."""
+"""`kept secrets status|unlock|lock|create|add-unlock|remove-unlock`: the secret store from the command line (D093),
+as the Secrets page has it. While `kept serve` runs, its key agent keeps the open store for every command (D072):
+these act on that one. Without serve, each command opens the store itself when it needs a secret, so unlocking here
+would end with this command. Never a secret's value: names, kinds and dates only; a passphrase or recovery key is
+typed hidden, twice, and never shown. Passkeys are added on the page (they live in the browser)."""
 
 import getpass
+
+ask = getpass.getpass  # tests answer it
 
 
 def _agent():
@@ -12,17 +14,116 @@ def _agent():
     return agent.client("command line")
 
 
+def _store():
+    """serve's key agent when it runs, else this process's own store."""
+    from kept.keys import vault
+    found = _agent()
+    return found if found is not None else vault.VAULT
+
+
+def _new_key(what: str) -> str | None:
+    """A new passphrase or recovery key, typed hidden twice; None when the two differ."""
+    first = ask(f"{what} (hidden, at least 10 characters): ")
+    if ask(f"{what} again: ") != first:
+        print("The two differ: nothing changed.")
+        return None
+    return first
+
+
+def _option(rest: list[str], name: str) -> str:
+    """The value after --name, or ""."""
+    return rest[rest.index(name) + 1] if name in rest and rest.index(name) + 1 < len(rest) else ""
+
+
+def create(rest: list[str]) -> int:
+    from kept.keys import vault
+    if vault.Vault.exists():
+        print("A secret store exists already: `kept secrets status` shows it.")
+        return 1
+    hello = "--hello" in rest
+    if hello:
+        print("Windows Hello opens it on this PC. A recovery key opens it if Hello is ever lost (a new PC, a Hello "
+              "reset): choose one and save it in a password manager or on paper.")
+    key = _new_key("Recovery key" if hello else "Passphrase")
+    if key is None:
+        return 1
+    if input("Saved it somewhere safe? It cannot be shown again [y/N] ").strip().lower() not in ("y", "yes"):
+        print("Not created: save it first.")
+        return 1
+    try:
+        if hello:
+            _store().create("hello", recovery=key)
+        else:
+            _store().create("passphrase", key)
+    except vault.VaultError as e:
+        print(f"Not created: {e}")
+        return 1
+    print("Created and open.")
+    return 0
+
+
+def _opened():
+    """The store, open (Windows Hello, or the passphrase typed hidden); None when it cannot be."""
+    from kept.keys import vault
+    store = _store()
+    try:
+        vault.open_store(store, lambda: ask("Passphrase to open the store (hidden): "))
+    except vault.VaultError as e:
+        print(f"Not opened: {e}")
+        return None
+    return store
+
+
+def add_unlock(rest: list[str]) -> int:
+    from kept.keys import vault
+    kind = "hello" if "--hello" in rest else "passphrase" if "--passphrase" in rest else ""
+    if not kind:
+        print("Which way in: --passphrase, or --hello (this PC's Windows Hello). Passkeys: on the Secrets page.")
+        return 2
+    store = _opened()
+    if store is None:
+        return 1
+    key = _new_key("New passphrase") if kind == "passphrase" else None
+    if kind == "passphrase" and key is None:
+        return 1
+    try:
+        added = store.add_unlocker(kind, key, _option(rest, "--label"))
+    except vault.VaultError as e:
+        print(f"Not added: {e}")
+        return 1
+    print(f"Added: {kind} (id {added}).")
+    return 0
+
+
+def remove_unlock(rest: list[str]) -> int:
+    from kept.keys import vault
+    wanted = next((word for word in rest if not word.startswith("--")), "")
+    if not wanted:
+        print("Which one: its id, as `kept secrets status` shows it.")
+        return 2
+    store = _opened()
+    if store is None:
+        return 1
+    try:
+        store.remove_unlocker(wanted)
+    except vault.VaultError as e:
+        print(f"Not removed: {e}")
+        return 1
+    print(f"Removed: {wanted}.")
+    return 0
+
+
 def status(rest: list[str]) -> int:
     from kept.keys import vault
     found = _agent()
     store = found if found is not None else vault.VAULT
     if not vault.Vault.exists():
-        print("No secret store yet: create it on the Secrets page (start Kept, then 🔐 Secrets).")
+        print("No secret store yet: `kept secrets create`, or the Secrets page (start Kept, then 🔐 Secrets).")
         return 0
     info = store.status()
     where = "kept by serve's key agent" if found is not None else "serve is not running: each command opens it itself"
     print(f"Secret store: {'open' if info['open'] else 'locked'} ({where})")
-    print("Ways in: " + ", ".join(f"{u['label']} ({u['kind']})" for u in info["unlockers"]))
+    print("Ways in: " + ", ".join(f"{u['label']} ({u['kind']}, id {u['id']})" for u in info["unlockers"]))
     print(f"Secrets ({len(info['secrets'])}, names only):")
     for item in info["secrets"]:
         account = f" · {item['account']}" if item.get("account") else ""
