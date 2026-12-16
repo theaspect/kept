@@ -544,6 +544,10 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
                     settings.throttle.parallel_downloads)
     progress = Progress(f"{label} media", total=len(rows), unit="files", phase="downloading files", chat_id=chat_id,
                         total_bytes=sum(r["size"] or 0 for r in rows))
+    if only is None:  # the bar against the whole chat (the user, 2026-12-16): its files stored before this run
+        stored, stored_bytes = db.execute("SELECT count(*), coalesce(sum(size), 0) FROM message_files WHERE "
+                                          "chat_id = ? AND status = 'stored'", (chat_id,)).fetchone()
+        progress.earlier = {"done": stored, "bytes": stored_bytes}
     for index, row in enumerate(rows):
         if _reuse_stored(db, chat_id, row):  # the same file came with another message or chat: no download
             result.files_reused += 1

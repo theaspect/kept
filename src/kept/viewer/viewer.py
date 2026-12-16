@@ -1220,6 +1220,11 @@ def progress_view(state: dict[str, Any] | None, archived: int = 0) -> dict[str, 
     got = (state.get("bytes") or 0) + (current.get("got") or 0)
     done, total, total_bytes = state.get("done") or 0, state.get("total"), state.get("total_bytes") or 0
     estimate, fraction, unit = state.get("estimate") or 0, state.get("fraction"), state.get("unit", "")
+    earlier = state.get("earlier") or {}
+    if earlier and total:  # against the whole chat: what was stored before this run counts too
+        done, total = done + earlier.get("done", 0), total + earlier.get("done", 0)
+        got, total_bytes = got + earlier.get("bytes", 0), total_bytes + earlier.get("bytes", 0)
+        unit = f"{unit} of this chat"
     if state.get("phase") == "reading messages" and not total and not estimate and fraction is None:
         estimate = archived
     phase = (state.get("phase") or "working").capitalize()

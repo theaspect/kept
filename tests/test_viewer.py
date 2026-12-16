@@ -394,6 +394,14 @@ class ViewerTest(unittest.TestCase):
                                      "reached": "2024-06-03"})
         self.assertIn("about 40% of the history", view["text"])  # by time, when the first date is known
 
+    def test_the_files_bar_counts_the_whole_chat(self):  # the user, 2026-12-16: "estimate compared to all chat"
+        view = viewer.progress_view({"done": 312, "total": 1568, "unit": "files", "phase": "downloading files",
+                                     "bytes": int(1.9e9), "total_bytes": int(9e9),
+                                     "earlier": {"done": 2656, "bytes": int(3e9)}})
+        self.assertIn("2,968 of 4,224 files of this chat", view["text"])     # stored before this run, and now
+        self.assertIn("4.9 GB of 12.0 GB (41%)", view["text"])
+        self.assertAlmostEqual(view["percent"], 100 * 4.9 / 12, places=0)
+
     def test_progress_reads_as_a_sentence_with_its_step(self):
         base = {"done": 1102, "unit": "messages", "phase": "reading messages", "step": 1, "steps": 4}
         view = viewer.progress_view({**base, "estimate": 3073, "left_seconds": 125})
