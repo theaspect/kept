@@ -93,7 +93,12 @@ tried, a translation removed; each read back from the archive. No console error 
 
 **Pages as components over JSON (D095, 2026-12-16):** the server-drawn pages move to components page by page; their
 stylesheet and script are already files: `web/viewer.css` (every page) and `web/chat.js` (the server-drawn pages),
-linked with `?v=<version>` so a new build is fetched again.
+linked with `?v=<version>` so a new build is fetched again. Done: Status (`status.js`, /status.json), Errors
+(`errors.js`, /api/errors), Search (`search.js`, /api/search). Search draws into the page itself, not a shadow root:
+its results are message cards made on the server (until `<kept-message>`), which need `viewer.css` and chat.js's
+document-wide handlers. The search behind it is `smart.find`, the one the assistants and `kept messages search` use.
+Checked in headless Edge (1100 and 600 px; its headless window is never narrower than 540 px, so a 420 px shot is a
+crop). On a screen up to 640 px the top bar puts its links first and the search box on a row of its own.
 
 **Known mirrors (D088, 2026-12-16):** the Mirrors setting spans the card's width; under its editor, "Known mirrors"
 (from `known` in the setting's description): each with its verdict, site, the day tried, what it gives, Add (or "in

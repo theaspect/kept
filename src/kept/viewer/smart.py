@@ -12,12 +12,16 @@
 - An unknown `key:value` is searched as a word (so a URL like https://x.com still works).
 """
 
+import logging
 import re
+import sqlite3
 from dataclasses import dataclass, field
 from typing import Any
 
 from kept.core import dates
 from kept.store import tags
+
+log = logging.getLogger("kept.search")
 
 TAG_TERMS: dict[tuple[str, str], str] = {
     ("has", "video"): "video", ("has", "photo"): "photo", ("has", "voice"): "voice", ("has", "link"): "link", ("has", "preview"): "preview",
@@ -143,6 +147,54 @@ def conditions(q: Query) -> tuple[str, list[Any]]:
         sql += " AND m.rowid NOT IN (SELECT rowid FROM message_search WHERE message_search MATCH ?)"
         args.append(fts(q.not_words, prefix_last=False, joiner=" OR "))
     return sql, args
+
+
+MARK_START, MARK_END = "\x01", "\x02"  # around the matched words in a snippet
+
+
+@dataclass
+class Found:
+    """What a search found, best first: (chat, message) keys, the word matches' snippets (matched words between
+    MARK_START and MARK_END), how each matched when meaning took part, and why meaning did not."""
+    keys: list[tuple[int, int]]
+    snippets: dict[tuple[int, int], str]
+    how: dict[tuple[int, int], str]
+    meaning_note: str = ""
+
+
+def find(db, q: Query, where_sql: str = "", args: list[Any] | tuple = (), limit: int = 200,
+         meaning_limit: int | None = None) -> Found:
+    """Messages matching the query within `where_sql` (more conditions on `m`, with `args`): by words ranked, merged
+    with matches by meaning (D053) and each labelled words, meaning or both; newest first without words. One search
+    for the viewer, the assistants and the command line (D095). Raises sqlite3.OperationalError on a query FTS cannot
+    read."""
+    cond, cond_args = conditions(q)
+    where, every = where_sql + cond, [*args, *cond_args]
+    if not q.words:
+        rows = db.execute(f"SELECT m.chat_id, m.message_id FROM messages m WHERE 1 = 1{where} "
+                          "ORDER BY m.date DESC LIMIT ?", (*every, limit)).fetchall()
+        return Found([(r[0], r[1]) for r in rows], {}, {})
+    rows = db.execute(
+        "SELECT m.chat_id, m.message_id, snippet(message_search, 0, ?, ?, '…', 18) FROM message_search s JOIN "
+        f"messages m ON m.rowid = s.rowid WHERE message_search MATCH ?{where} ORDER BY rank LIMIT ?",
+        (MARK_START, MARK_END, fts(q.words), *every, limit)).fetchall()
+    snippets = {(r[0], r[1]): r[2] for r in rows}
+    words = list(snippets)
+    from kept.core import settings
+    from kept.steps import vectors
+    try:
+        hits = vectors.by_meaning(db, settings.load(), " ".join(q.words), where, every,
+                                  limit=meaning_limit or limit)
+    except vectors.Unavailable as e:
+        return Found(words, snippets, {}, str(e))
+    except (RuntimeError, OSError, ValueError, sqlite3.Error) as e:
+        log.warning("search by meaning failed: %s", e)
+        return Found(words, snippets, {}, "it failed (see the log)")
+    meaning = [(c, m) for c, m, _ in hits]
+    fused = vectors.fuse(words, meaning)[:limit]
+    in_meaning = set(meaning)
+    how = {k: "both" if k in snippets and k in in_meaning else "words" if k in snippets else "meaning" for k in fused}
+    return Found(fused, snippets, how)
 
 
 def quote(value: str) -> str:

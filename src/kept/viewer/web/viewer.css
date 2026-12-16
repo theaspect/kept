@@ -14,7 +14,7 @@ header { position:sticky; top:0; z-index:5; background:var(--card); border-botto
          padding:10px 16px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
 header a.home { font-weight:600; color:var(--text); text-decoration:none; }
 header form { flex:1; min-width:200px; display:flex; gap:8px; }
-header input { flex:1; padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--bg);
+header input { flex:1; min-width:0; padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--bg);
                color:var(--text); font:inherit; }
 header button { padding:8px 14px; border:0; border-radius:8px; background:var(--accent); color:var(--on-accent); font:inherit; }
 main { max-width:760px; margin:0 auto; padding:16px; }
@@ -442,6 +442,8 @@ mark { background:var(--mark); color:inherit; }
 .dead-post { white-space:nowrap; cursor:help; }
 header a.settings-link { order:3; color:var(--muted); text-decoration:none; font-size:14px; white-space:nowrap; }
 header a.settings-link:hover { color:var(--accent); }
+/* A narrow screen (a phone): the links on the first lines, the search box on a row of its own under them */
+@media (max-width: 640px) { header { gap:6px 14px; } header form { order:4; flex-basis:100%; } }
 .msg-top a.in-chat { display:inline-flex; align-items:center; gap:5px; font-weight:600; text-decoration:none;
                      background:var(--card); border-radius:10px; padding:0 8px 0 2px; }
 .msg-top a.in-chat:hover { color:var(--accent); }

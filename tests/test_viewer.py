@@ -141,14 +141,32 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(viewer.version_kind(m(5, "A", "new text"), m(0, "A")), "edited by the sender")
         self.assertEqual(viewer.version_kind(m(0, "A", "more"), m(0, "A")), "filled in by Telegram")
 
+    def search(self, query: str, more: str = "") -> dict:
+        """What the Search page draws (/api/search, D095)."""
+        return json.loads(self.get("/api/search?q=" + urllib.parse.quote(query) + more)[2])
+
+    @staticmethod
+    def shown(found: dict) -> str:
+        """The results as the page shows them: snippets with their marks, the cards, the problems."""
+        marked = "".join("".join(f"<mark>{t}</mark>" if m else t for t, m in r["snippet"]) for r in found["results"])
+        return marked + "".join(r["card"] for r in found["results"]) + " ".join(found["problems"])
+
     def test_search_merges_meaning_with_words(self):
         from kept.steps import vectors
         with _mock.patch.object(vectors, "by_meaning", return_value=[(7, 2, 0.1), (7, 1, 0.2)]):
-            body = self.get("/search?q=cats")[2].decode()
-        self.assertIn('title="matched by its words and by meaning">words + meaning<', body)  # "first cats"
-        self.assertIn('title="matched by meaning">meaning<', body)                        # dogs, by meaning
-        plain = self.get("/search?q=cats")[2].decode()            # no model here: words alone, and why
-        self.assertIn("Words only:", plain)
+            found = self.search("cats")
+        how = {r["message_id"]: r["how"] for r in found["results"]}
+        self.assertIn("both", how.values())                       # "first cats": words and meaning
+        self.assertIn("meaning", how.values())                    # dogs, by meaning
+        plain = self.search("cats")                               # no model here: words alone, and why
+        self.assertTrue(plain["meaning_note"])
+        self.assertEqual({r["how"] for r in plain["results"]}, {""})
+
+    def test_the_search_page_is_a_component_with_the_query_in_the_box(self):
+        body = self.get("/search?q=cats")[2].decode()
+        self.assertIn("<kept-search></kept-search>", body)
+        self.assertIn("/static/components/search.js", body)
+        self.assertIn('value="cats"', body)
 
     def test_history_shows_every_version(self):
         body = self.get("/message/7/2")[2].decode()
@@ -157,37 +175,47 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("edited by the sender", body)
 
     def test_search_finds_newest_text_by_prefix(self):
-        body = self.get("/search?q=fin")[2].decode()
-        self.assertIn("<mark>final</mark>", body)
-        self.assertIn("1 result", body)
-        results = body.split('class="readonly search-results"')[1]  # each hit is its message's card, as in the chat
-        self.assertIn('class="msg', results)
-        self.assertIn('class="in-chat"', results)                       # naming its chat
-        self.assertIn("final about dogs", results)
-        self.assertIn("0 results", self.get("/search?q=draft")[2].decode())
+        found = self.search("fin")
+        self.assertEqual(found["count"], 1)
+        self.assertIn("<mark>final</mark>", self.shown(found))
+        card = found["results"][0]["card"]                       # each hit is its message's card, as in the chat
+        self.assertIn('class="msg', card)
+        self.assertIn('class="in-chat"', card)                   # naming its chat
+        self.assertIn("final about dogs", card)
+        self.assertEqual(self.search("draft")["count"], 0)
 
     def test_smart_search_filters_across_chats(self):
-        results = lambda q: self.get("/search?q=" + urllib.parse.quote(q))[2].decode()
-        video = results("has:video")
-        self.assertIn("1 result for", video)
-        self.assertIn("a clip", video)
+        count = lambda q: self.search(q)["count"]
+        results = lambda q: self.shown(self.search(q))
+        self.assertEqual(count("has:video"), 1)
+        self.assertIn("a clip", results("has:video"))
         self.assertIn("final about dogs", results("is:edited"))
         self.assertIn("quoted", results("from:Ann"))                      # a person, by name
         both = results("from:-1009")
         self.assertIn("lost repost", both)
         self.assertIn("repost", both)
         self.assertIn("<mark>lost</mark> repost", results("from:-1009 -is:deleted lost"))
-        self.assertIn("0 results", results("from:-1009 -repost"))            # excluded word
-        self.assertIn("1 result for", results("cats"))
-        self.assertIn("0 results", results("cats -is:deleted"))              # message 1 is deleted in Telegram
+        self.assertEqual(count("from:-1009 -repost"), 0)                  # excluded word
+        self.assertEqual(count("cats"), 1)
+        self.assertEqual(count("cats -is:deleted"), 0)                    # message 1 is deleted in Telegram
         self.assertIn("<mark>final</mark>", results('in:"Saved Messages" fin'))
-        self.assertIn("1 result for", results("site:x.com"))                  # any site, by part of its address
-        self.assertIn("0 results", results("site:threadreader"))
-        self.assertIn("unknown filter site:no/such", results("site:no/such"))  # the mistake, not the empty help
-        self.assertIn("0 results", results("fin after:2030-01-01"))
+        self.assertEqual(count("site:x.com"), 1)                          # any site, by part of its address
+        self.assertEqual(count("site:threadreader"), 0)
+        wrong = self.search("site:no/such")                               # the mistake, not the empty help
+        self.assertTrue(wrong["empty"])
+        self.assertIn("unknown filter site:no/such", " ".join(wrong["problems"]))
+        self.assertEqual(count("fin after:2030-01-01"), 0)
         self.assertIn("is not a date", results("fin before:soon"))
-        self.assertIn("1 result", results("https://x.com/a"))             # a URL is a phrase, not a filter
-        self.assertIn("Filters you can type", results(""))
+        self.assertEqual(count("https://x.com/a"), 1)                     # a URL is a phrase, not a filter
+        self.assertTrue(self.search("")["empty"])                         # the page shows the filters' help
+
+    def test_search_pages_its_results(self):
+        with _mock.patch.object(viewer, "SEARCH_PAGE", 1):
+            first, second = self.search("dogs"), self.search("dogs", "&page=1")
+        self.assertEqual((first["page"], second["page"]), (0, 1))
+        self.assertEqual((len(first["results"]), first["page_size"]), (1, 1))
+        if first["count"] > 1:
+            self.assertNotEqual(first["results"][0]["message_id"], second["results"][0]["message_id"])
 
     def test_fragments_carry_only_the_messages(self):  # for scrolling and dragging the rail: fast to render
         body = self.get("/chat/7?after=0&limit=2&fragment=1")[2].decode()
@@ -413,7 +441,7 @@ class ViewerTest(unittest.TestCase):
         self.assertIn('<div id="messages" data-mode="newest"></div>', empty)
         self.assertIn("lost repost", self.get("/chat/7?to=2030-01-01")[2].decode())
         self.assertIn("lost repost", self.get("/chat/7?from=not-a-date")[2].decode())  # ignored
-        self.assertIn("0 results", self.get("/search?q=fin&from=2030-01-01")[2].decode())
+        self.assertEqual(self.search("fin", "&from=2030-01-01")["count"], 0)
 
     def test_captures_show_mirror_instant_view_link_and_unavailable_mark(self):
         body = self.get("/chat/7")[2].decode()
@@ -777,7 +805,7 @@ class ViewerTest(unittest.TestCase):
         with self.assertLogs("kept.viewer", "INFO") as logged:
             self.post({"action": "join", "chat_id": 7, "messages": [3], "target": 10})
             self.post({"action": "undo", "chat_id": 7})
-            self.get("/search?q=cats")
+            self.get("/api/search?q=cats")
         self.assertIn("viewer: join #0 onto #0 (after) in chat 7 -> joined 1 message", logged.output[0])
         self.assertIn("undo in chat 7 -> undone", logged.output[1])
         self.assertIn("viewer: search 'cats': 1 result", logged.output[2])

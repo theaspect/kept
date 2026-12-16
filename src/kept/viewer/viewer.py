@@ -2078,123 +2078,51 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     return page(title, body, query)
 
 
-SEARCH_HELP = """<details class="search-help"><summary>Filters you can type</summary><table>
-<tr><td><code>has:video</code> <code>has:photo</code> <code>has:link</code> <code>has:preview</code> <code>has:iv</code></td>
-<td>what the message holds (iv: an archived Instant View)</td></tr>
-<tr><td><code>site:twitter</code> <code>site:youtube</code></td><td>links to the site, any of its hosts and mirrors</td></tr>
-<tr><td><code>site:threadreader</code> <code>site:threads.net</code></td><td>links to any other site, by part of its address</td></tr>
-<tr><td><code>is:edited</code> <code>is:deleted</code> <code>is:failed</code> <code>is:pending</code> <code>is:broken</code>
-<code>is:direct</code> <code>is:forwarded</code></td><td>state: deleted in Telegram, a download failed or waits, a link
-Telegram has no preview for, written in the chat or forwarded</td></tr>
-<tr><td><code>from:"News"</code> <code>from:-1001234</code></td><td>forwarded from a chat or person (name or id)</td></tr>
-<tr><td><code>in:"Saved Messages"</code></td><td>only this chat</td></tr>
-<tr><td><code>#hashtag</code></td><td>messages Telegram marked with it (their own text, not previews)</td></tr>
-<tr><td><code>after:2026-01-01</code> <code>before:2026-02-01</code></td><td>sent on or after, before a day</td></tr>
-<tr><td><code>-is:deleted</code> <code>-cats</code></td><td>a minus excludes a filter or a word</td></tr>
-</table><p class="muted">Words search texts, captions and link previews; the last word may be a prefix. Everything must
-match.</p></details>"""
+SEARCH_LIMIT = 200  # results found at most; drawn SEARCH_PAGE at a time
+
+
+def search_data(a: Archive, params: dict[str, str]) -> dict[str, Any]:
+    """What the Search page draws (D095): the query's problems, how many matched, and one page of results, each its
+    message's card (as in the chat) with how it matched and the snippet around the matched words. The same search as
+    the assistants' and `kept messages search` (smart.find)."""
+    text = params.get("q", "")
+    q = smart.parse(text)
+    page_no = int(params["page"]) if params.get("page", "").isdigit() else 0
+    found: dict[str, Any] = {"query": text, "problems": q.problems, "empty": q.empty, "error": "", "date_words": "",
+                             "count": 0, "capped": False, "words": bool(q.words), "meaning_note": "",
+                             "page": page_no, "page_size": SEARCH_PAGE, "results": []}
+    if q.empty:  # nothing to search for: what was wrong with the query, if anything
+        return found
+    date_sql, date_args, found["date_words"] = _date_filter(params)  # ?from= and ?to= still work
+    try:
+        hits = smart.find(a.db, q, date_sql, date_args, limit=SEARCH_LIMIT, meaning_limit=100)
+    except sqlite3.OperationalError as e:
+        log.info("viewer: search %r failed: %s", text, e)
+        found["error"] = str(e)
+        return found
+    count = len(hits.keys)
+    log.info("viewer: search %r: %s result%s", text, f"{count}+" if count == SEARCH_LIMIT else count,
+             "" if count == 1 else "s")
+    found.update(count=count, capped=count == SEARCH_LIMIT, meaning_note=hits.meaning_note)
+    for chat_id, message_id in hits.keys[page_no * SEARCH_PAGE:(page_no + 1) * SEARCH_PAGE]:
+        row = a.db.execute("SELECT l.chat_id, l.message_id, l.version_no, l.raw, m.date FROM latest_versions l "
+                           "JOIN messages m USING (chat_id, message_id) WHERE l.chat_id = ? AND l.message_id = ?",
+                           (chat_id, message_id)).fetchone()
+        snip = hits.snippets.get((chat_id, message_id)) or ""
+        found["results"].append({
+            "chat_id": chat_id, "message_id": message_id, "how": hits.how.get((chat_id, message_id), ""),
+            # the snippet as (text, matched) parts: the page marks the matched words
+            "snippet": [[part, i % 2 == 1] for i, part in enumerate(re.split(f"[{smart.MARK_START}{smart.MARK_END}]",
+                                                                             snip)) if part],
+            "card": cards(a, chat_id, [row], blocks.empty(), editable=False, timeline=True) if row else ""})
+    return found
 
 
 def search(a: Archive, params: dict[str, str]) -> bytes:
-    """Smart search (Q28): words and filters in one query, across every chat, newest first without words."""
+    """/search: a component drawing /api/search (D095); the query stays in the top bar's box."""
     text = params.get("q", "")
-    q = smart.parse(text)
-    if q.empty:  # nothing to search for: what was wrong with the query, if anything, and how to write one
-        said = "".join(f'<p class="search-problem">⚠ {esc(p)}</p>' for p in q.problems)
-        return page("Search", f"{said or '<p class=muted>Type words, filters, or both.</p>'}{SEARCH_HELP}", text)
-    date_sql, date_args, date_words = _date_filter(params)  # ?from= and ?to= still work
-    cond, cond_args = smart.conditions(q)
-    try:
-        if q.words:
-            rows = a.db.execute(
-                "SELECT m.chat_id, m.message_id, snippet(message_search, 0, char(1), char(2), '…', 18) AS snip, "
-                f"m.date FROM message_search s JOIN messages m ON m.rowid = s.rowid WHERE message_search MATCH ?"
-                f"{date_sql}{cond} ORDER BY rank LIMIT 200",
-                (smart.fts(q.words), *date_args, *cond_args)).fetchall()
-        else:
-            rows = a.db.execute(
-                "SELECT m.chat_id, m.message_id, m.date, (SELECT CASE WHEN v.text != '' THEN substr(v.text, 1, 240) "
-                "ELSE '[' || v.content_type || ']' END FROM message_versions v WHERE v.chat_id = m.chat_id AND "
-                "v.message_id = m.message_id ORDER BY v.version_no DESC LIMIT 1) AS snip "
-                f"FROM messages m WHERE 1 = 1{date_sql}{cond} ORDER BY m.date DESC LIMIT 200",
-                (*date_args, *cond_args)).fetchall()
-    except sqlite3.OperationalError as e:
-        log.info("viewer: search %r failed: %s", text, e)
-        return page("Search", f"<p class=muted>Cannot search for that: {esc(e)}</p>{SEARCH_HELP}", text)
-    rows, how, meaning_note = _with_meaning(a, q, rows, date_sql + cond, [*date_args, *cond_args])
-    log.info("viewer: search %r: %s result%s", text, f"{len(rows)}+" if len(rows) == 200 else len(rows),
-             "" if len(rows) == 1 else "s")
-
-    def snippet(raw: str | None) -> str:
-        raw = raw or ""
-        if raw.startswith("[message") and raw.endswith("]"):  # no text: what kind of message it is
-            return f'<span class="muted">[{esc(raw[8:-1].lower())}]</span>'
-        return esc(raw).replace(chr(1), "<mark>").replace(chr(2), "</mark>")
-
-    labels = {"words": ("words", "matched by its words"), "meaning": ("meaning", "matched by meaning"),
-              "both": ("words + meaning", "matched by its words and by meaning")}
-    page_no = int(params["page"]) if params.get("page", "").isdigit() else 0
-    shown = rows[page_no * SEARCH_PAGE:(page_no + 1) * SEARCH_PAGE]
-
-    def hit(r) -> str:  # the message as its card (as in the chat), under how it matched and where
-        found = a.db.execute("SELECT l.chat_id, l.message_id, l.version_no, l.raw, m.date FROM latest_versions l "
-                             "JOIN messages m USING (chat_id, message_id) WHERE l.chat_id = ? AND l.message_id = ?",
-                             (r["chat_id"], r["message_id"])).fetchone()
-        label = (f'<span class="match-how" title="{labels[h][1]}">{labels[h][0]}</span>'
-                 if (h := how.get((r["chat_id"], r["message_id"]))) else "")
-        where = f'<span class="snippet">{snippet(r["snip"])}</span>' if q.words and r["snip"] else ""
-        card = cards(a, r["chat_id"], [found], blocks.empty(), editable=False, timeline=True) if found else ""
-        return f'<div class="result">{f"<div class=result-head>{label}{where}</div>" if label or where else ""}{card}</div>'
-
-    results = f'<div id="messages" class="readonly search-results">{"".join(hit(r) for r in shown)}</div>'
-    keep = {"q": text, "from": params.get("from"), "to": params.get("to")}
-    pager = "".join(
-        f'<a class="pager" href="{esc(_link("/search", {**keep, "page": n or None}))}">{label}</a>'
-        for n, label in ((page_no - 1, "‹ newer results" if not q.words else "‹ previous"),
-                         (page_no + 1, "more results ›"))
-        if 0 <= n and n * SEARCH_PAGE < len(rows))
-    results += f'<div class="pagers">{pager}</div>' if pager else ""
-    count = f"{len(rows)}+" if len(rows) == 200 else str(len(rows))
-    heading = f'{count} result{"s" if len(rows) != 1 else ""} for “{esc(text)}”'
-    problems = "".join(f'<p class="search-problem">⚠ {esc(p)}</p>' for p in q.problems)
-    if meaning_note:
-        problems += f'<p class="muted">Words only: {esc(meaning_note)}.</p>'
-    body = (f'<h1>{heading}{" · " + esc(date_words) if date_words else ""}</h1>{problems}{SEARCH_HELP}'
-            f'{"<p class=muted>The first 200, newest first.</p>" if len(rows) == 200 and not q.words else ""}'
-            f'{results}')
-    return page(f"Search: {text}", body, text)
-
-
-def _with_meaning(a: Archive, q, rows: list, where_sql: str, args: list) -> tuple[list, dict, str]:
-    """Merge matches by meaning into a word search (D053, Q52): the two ranked lists fused by rank, each hit labelled
-    words, meaning or both. Returns (rows, {(chat, message): how}, why meaning was left out or "")."""
-    if not q.words:
-        return rows, {}, ""
-    from kept.steps import vectors
-    try:
-        hits = vectors.by_meaning(a.db, settings_file.load(), " ".join(q.words), where_sql, args, limit=100)
-    except vectors.Unavailable as e:
-        return rows, {}, str(e)
-    except (RuntimeError, OSError, ValueError, sqlite3.Error) as e:
-        log.warning("viewer: search by meaning failed: %s", e)
-        return rows, {}, "it failed (see the log)"
-    words = [(r["chat_id"], r["message_id"]) for r in rows]
-    meaning = [(c, m) for c, m, _ in hits]
-    by_key = {(r["chat_id"], r["message_id"]): r for r in rows}
-    missing = [k for k in meaning if k not in by_key]
-    for start in range(0, len(missing), 400):  # meaning-only hits: their date and the start of their text
-        chunk = missing[start:start + 400]
-        pairs = ",".join("(?, ?)" for _ in chunk)
-        for r in a.db.execute(
-                "SELECT m.chat_id, m.message_id, m.date, (SELECT CASE WHEN v.text != '' THEN substr(v.text, 1, 240) "
-                "ELSE '[' || v.content_type || ']' END FROM message_versions v WHERE v.chat_id = m.chat_id AND "
-                "v.message_id = m.message_id ORDER BY v.version_no DESC LIMIT 1) AS snip FROM messages m "
-                f"WHERE (m.chat_id, m.message_id) IN (VALUES {pairs})", [x for k in chunk for x in k]):
-            by_key[(r["chat_id"], r["message_id"])] = r
-    fused = [k for k in vectors.fuse(words, meaning) if k in by_key][:200]
-    in_words, in_meaning = set(words), set(meaning)
-    how = {k: "both" if k in in_words and k in in_meaning else "words" if k in in_words else "meaning" for k in fused}
-    return [by_key[k] for k in fused], how, ""
+    return page(f"Search: {text}" if text else "Search",
+                '<kept-search></kept-search><script type="module" src="/static/components/search.js"></script>', text)
 
 
 def _without_preview(message: dict[str, Any]) -> dict[str, Any]:
@@ -2712,6 +2640,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(json.dumps(a.downloads(chat_id, ids)).encode("utf-8"))
             if url.path == "/search":
                 return self.send_page(search(a, params))
+            if url.path == "/api/search":  # the Search page's data (D095): the same search as kept messages search
+                return self.send_json(json.dumps(search_data(a, params), ensure_ascii=False).encode("utf-8"))
             if url.path == "/all":
                 return self.send_page(timeline(a, params))
             if url.path == "/settings":

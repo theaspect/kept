@@ -57,6 +57,8 @@ page, small first (status, errors), then search and the Timeline, the chat page 
 viewer.py's stylesheet and script are files (`web/viewer.css`, `web/chat.js`, served as static files with the
 build's version in their address); viewer.py went from 4,542 to 2,983 lines, and the script can use backslashes
 again. After the migration, a template engine for whatever HTML is still made in Python is looked at again (30-TODO).
+Done since: Status, Errors, Search; Search and the assistants' search are now one function (`smart.find`: words,
+filters, the merge with meaning), where they had been two copies.
 *Why:* the HTML moves out of Python without a dependency, and every page gets its command for free. Rejected for now:
 a web framework (Flask, FastAPI: routing and sessions Kept does not need) and Jinja2 alone (a dependency, and the
 pages would still not share their data with the command line).
