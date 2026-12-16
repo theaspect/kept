@@ -56,17 +56,15 @@ $x_pictures: $posts//img[starts-with(@data-src, "https://pbs.twimg.com/media/") 
 # Each post a paragraph
 <p>: $posts
 
-# The preview: the first post's own words, and the thread's first picture; in a thread without pictures, the
+# The preview: the first post's own words, and the thread's first picture, else its first video's still, else the
 # author's picture. Never the page's own picture, a screenshot of the thread's start (cut off, and read again by OCR
 # for nothing), which Telegram takes when image_url is left empty.
+# The author's picture is not in the article: Thread Reader keeps the address X gave when the thread was unrolled,
+# and once the author changes their picture it is gone (404); a picture the article cannot fetch leaves the whole
+# page without an Instant View (NO_MEDIA_FOUND), the thread's text included.
 description: $main/p[1]
 image_url: $main//figure//img/@src
+image_url: $main//figure//video/@poster
 image_url: (//div[has-class("prof-image")]//img)[1]/@src
-
-# The author's picture, as the page shows it beside the name, in a figure above the posts. It comes out at the full
-# width: a picture inside a paragraph is refused (NESTED_ELEMENT_NOT_SUPPORTED) and a figure ignores width and height.
-# After the preview's description is taken, so that stays the first post's words.
-@prepend_to($main): (//div[has-class("prof-image")]//img)[1]
-@wrap(<figure>): $main/img
 
 body: $main

@@ -53,7 +53,9 @@ The rules language is documented at https://instantview.telegram.org/docs (XPath
   When `image_url` matches nothing, Telegram takes the page's meta image anyway: give a second `image_url` line as
   the fallback (a property keeps its first value, so the later line only counts when the earlier one is empty).
 - **No small pictures**: an `<img>` inside a paragraph is refused (`NESTED_ELEMENT_NOT_SUPPORTED`), and a `<figure>`
-  is drawn at the full width whatever its `width` and `height`, so an avatar or an icon comes out large. The Thread
-  Reader template keeps the author's picture that way anyway.
+  is drawn at the full width whatever its `width` and `height`, so an avatar or an icon comes out large.
+- **`NO_MEDIA_FOUND`**: a picture in the article that cannot be fetched (404) leaves the whole page without an
+  Instant View. Avatars are the usual culprit: a page keeps the address it had, and the address dies when the person
+  changes their picture. Keep avatars out of the article.
 - **`(//path)[1]`** takes the first match on the whole page; `//path[1]` takes the first in each parent, which on a
   page with many cards is one per card.
