@@ -36,6 +36,10 @@ class SetupPageTest(unittest.TestCase):
         self.assertEqual(set(state["levels"]), {"light", "recommended", "best"})
         self.assertEqual(state["levels"]["light"]["models"], [])          # nothing to download
         self.assertEqual([m["key"] for m in state["levels"]["best"]["models"]], ["whisper", "embedding-4b", "vision-4b"])
+        self.assertIn("vision-4b", [m["key"] for m in state["levels"]["recommended"]["models"]])  # the default (D087)
+        self.assertEqual(settings_file.load().ocr.engines, ("vision-4b", "windows"))
+        self.assertFalse(state["chosen"])           # the defaults match a level, but nothing was chosen yet
+        self.assertFalse(state["models_ready"])     # nor downloaded: the step is not ticked
         self.assertTrue(setup_page.needed())
 
     def test_a_level_sets_what_kept_does_and_names_its_downloads(self):

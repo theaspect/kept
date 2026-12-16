@@ -158,7 +158,9 @@ VISION_DESCRIPTION_PROMPT = (
 @dataclass(frozen=True)
 class OcrSettings:
     """Text in pictures (ocr.py)."""
-    engines: tuple[str, ...] = ("windows",)  # in order, the first that can run reads: windows, vision-4b, vision-0.8b
+    # in order, the first that can run reads: windows, vision-4b, vision-0.8b. The 4B model by default (D087): it reads
+    # the text and describes the picture; Windows OCR reads while the model is not downloaded
+    engines: tuple[str, ...] = ("vision-4b", "windows")
     languages: tuple[str, ...] = ("ru", "en-US")  # each reads the picture; the most letters in plausible words wins
     video_every_seconds: float = 0.0  # videos: the first frame, then one every N seconds (0: the first only)
     video_frames: int = 1             # videos: at most this many frames read (0: videos not read)

@@ -24,8 +24,8 @@ LEVELS: dict[str, dict[str, Any]] = {
     "recommended": {
         "settings": {"transcripts.sources": ["fxembed", "x", "whisper"],
                      "transcripts.voice_sources": ["telegram", "whisper"], "search.meaning": True,
-                     "search.embedding_model": "0.6b", "ocr.engines": ["windows"]},
-        "models": ["whisper", "embedding-0.6b"],
+                     "search.embedding_model": "0.6b", "ocr.engines": ["vision-4b", "windows"]},
+        "models": ["whisper", "embedding-0.6b", "vision-4b"],  # the 4B picture model is the default (D087)
     },
     "best": {
         "settings": {"transcripts.sources": ["fxembed", "x", "whisper"],
@@ -88,6 +88,7 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
         "telegram": {"keys": telegram["keys"], "login_stored": telegram["login_stored"],
                      "signed_in": telegram["login"].get("step") == "ready" or telegram["login_stored"]},
         "level": level,
+        "chosen": bool(_meta(db, "setup_level")),  # in the guide (the defaults match a level too: Best, D087)
         "levels": {key: {"models": [{"key": k, "title": states[k]["title"], "what": states[k]["what"],
                                      "bytes": states[k]["bytes_total"], "state": states[k]["state"],
                                      "have": states[k].get("bytes", 0)}

@@ -71,7 +71,8 @@ max_minutes = 30         # longer videos are skipped
 # under the picture. Engines in order, the first that can run reads: "vision-4b" and "vision-0.8b" (Qwen3.5 vision
 # models through llama.cpp: the text and a one-sentence description), "windows" (Windows' own OCR, offline; it reads
 # only the languages whose "Optical character recognition" feature is installed). An empty list turns it off.
-engines = ["windows"]
+# The 4B model by default; Windows OCR reads while it is not downloaded (or cannot run here).
+engines = ["vision-4b", "windows"]
 # Each language reads the picture and the reading with the most letters in plausible words wins (Windows reads one
 # script per language; given another, it makes lookalike garbage).
 languages = ["ru", "en-US"]

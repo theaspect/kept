@@ -24,10 +24,10 @@ const STEPS = [
 
 const LEVELS = [
   ['light', 'Light', 'Just the archive. Text in pictures is read by Windows itself. Nothing to download.'],
-  ['recommended', 'Recommended', 'Adds transcripts of videos and voice messages, and search by meaning, with the '
-    + 'smaller models. Fine on any recent PC.'],
-  ['best', 'Best', 'The bigger models: better search by meaning, and a model that reads the text in pictures and '
-    + 'describes what they show. Much faster with a graphics card.'],
+  ['recommended', 'Recommended', 'Adds transcripts of videos and voice messages, search by meaning, and a model '
+    + 'that reads the text in pictures and describes what they show. Much faster with a graphics card.'],
+  ['best', 'Best', 'All of Recommended, with the bigger model for search by meaning: it finds what you meant more '
+    + 'often. Best with a graphics card.'],
 ];
 
 const WHISPER = new Set(['Whisper on the GPU', 'Whisper on the CPU', 'Whisper model']);
@@ -157,7 +157,7 @@ class KeptSetup extends LitElement {
       folder: this.seen.has('folder') || s.lock.exists,
       lock: s.lock.exists,
       telegram: s.telegram.keys && s.telegram.login_stored,
-      features: Boolean(s.level),
+      features: Boolean(s.chosen) || (Boolean(s.level) && s.models_ready),
       check: this.health !== null && this.health.length > 0 && !this.relevant().some(h => h.state === 'warn'),
       start: s.messages > 0,
     }[key];

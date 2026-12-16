@@ -2,6 +2,17 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D087 The 4B vision model reads pictures by default (2026-12-16)
+
+The user: "make bigger model default for image ocr and annotation". `ocr.engines` defaults to `vision-4b`, then
+`windows`: the Qwen3.5 4B model reads the text of each picture and describes it (the annotation); Windows OCR reads
+while the model is not downloaded or cannot run here (the first engine that can run reads). The setup guide's
+Recommended level uses it too (its downloads: Whisper, the 0.6B embedding, the 4B vision model, about 4.6 GB); Best
+adds the 4B embedding. The built-in defaults now match Best, so the guide ticks its step only once a level is chosen
+there (meta `setup_level`) or the matching models are present. An archive whose settings page set the engines keeps
+them. *Why:* the 4B model reads screenshots and memes far better and only it describes pictures. Rejected: the 0.8B
+model as the default (faster, less careful) and Windows OCR first (instant, no descriptions).
+
 ## D086 Instagram links through vxinstagram.com (2026-12-16)
 
 Q97, Q101: a built-in mirror rule `vxinstagram`: a link to an Instagram post, reel or IGTV video (instagram.com,
