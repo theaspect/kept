@@ -2,6 +2,22 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D098 Our own Instant View templates, through their rhash (2026-12-16)
+
+The user: "yes try, because Thread Reader could have deleted tweets" (FxEmbed cannot bring a deleted post back;
+Thread Reader keeps the thread's text). Telegram has no Instant View for threadreaderapp.com, so we wrote one
+(`resources/instant-view/threadreaderapp.com.txt`, how to make one: `resources/instant-view/README.md`), in
+Telegram's editor with the user's account: the thread's own posts only (not the other threads' cards), pictures in
+X's large size, videos with their mp4 sources, a quoted post as a quote; the author's name and profile, the date;
+the link preview from the first post's words and the thread's first picture, not the page's screenshot of a cut-off
+start (it would be read again by OCR). Checked against Telegram's checklist (site name, author, picture sizes) and
+in the editor on threads with text, pictures and a video. A template is used through
+`t.me/iv?url=<page>&rhash=<hash>` (`18b43263d5276e`), without Telegram's approval. Still to do: ask for it through a
+session (postponed by the user while a sync held it), then a setting mapping a site to its rhash and the link
+capture asking for it, every copy kept (Q111). *Why:* the thread's text survives at Thread Reader. Limits: one
+picture Telegram cannot fetch means no Instant View for the page; the template lives on the user's account.
+Rejected: fetching Thread Reader's page ourselves (a second outside site, HTML to keep up with).
+
 ## D097 Thread Reader links bring their X thread; `site:` takes any site (2026-12-16)
 
 Q110. A Thread Reader page (threadreaderapp.com/thread/<post id>.html) unrolls an X thread, but Telegram's preview of

@@ -68,11 +68,13 @@ Checked facts carry their source and date. Anything from memory is marked *unver
   whole post with its author, and `fixupx.com/i/status/20` its embed page to a Telegram-like fetcher (checked
   2026-12-16 with X's first public post, nothing of the archive sent). So a Thread Reader page's thread comes from
   FxEmbed (D097).
-- **Instant View templates** (*unverified*, from memory): made on instantview.telegram.org in Telegram's own rules
-  language, signed in with a Telegram account, one per site; approved ones apply to every link of the site. An
-  unapproved template is used through `https://t.me/iv?url=<page>&rhash=<template's hash>`, which could let Kept ask
-  Telegram for an Instant View of a site no approved template covers. To check with one small template before relying
-  on it.
+- **Instant View templates** (checked 2026-12-16): made on instantview.telegram.org in Telegram's own rules language
+  (docs: /docs, checklist: /checklist), signed in with a Telegram account, one per site; approved ones apply to every
+  link of the site. An unapproved template works through `https://t.me/iv?url=<page>&rhash=<template's hash>`: the
+  site's own page says those who open such a link "will see an Instant View page built using your template". Our
+  Thread Reader template renders in the editor (text, pictures, video). *Unverified*: that `getWebPageInstantView`
+  on that link returns it to TDLib (the test waits for a free session); that editing a template changes its rhash.
+  How we make them, and the errors met: resources/instant-view/README.md (D098).
 - **Proxies in TDLib 1.8.71** (checked 2026-12-15 against td_api.tl): `addProxy proxy:proxy enable:Bool
   comment:string = AddedProxy`, with `proxy server:string port:int32 type:ProxyType` (`proxyTypeSocks5 username
   password`, `proxyTypeHttp username password http_only`, `proxyTypeMtproto secret`, and a new `proxyTypeWeb path
