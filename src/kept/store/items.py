@@ -47,6 +47,8 @@ class Item:
     group: int = 0
     reply: Reply | None = None
     forward: Forward | None = None
+    hashtags: tuple[str, ...] = ()   # marked by the source in its own text, lowercase, without '#'
+    transcribed: bool = False        # the source gave its own transcript of it (Telegram's of a voice message)
 
 
 def item(message: dict[str, Any]) -> Item:
@@ -122,3 +124,9 @@ def capture_parts(message: dict[str, Any], caps: list, media_url, score=None, ar
     """What was captured about the message's links, as its card shows it: (its own preview's archived Instant View,
     the tabs of its main link, the notes, the tab open first, each further link with its tabs)."""
     return registry.service("capture-parts")(message, caps, media_url, score, archived)
+
+
+def picture_preview(message: dict[str, Any]) -> tuple[bytes, float] | None:
+    """(a small JPEG of the picture standing for the message, its width/height): its photo's, its video's, or its
+    link preview's, as its source keeps it; None when it has none."""
+    return registry.service("picture-preview")(message)

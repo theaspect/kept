@@ -2,6 +2,25 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D109 The messages' facts are the stored neutral item row (2026-12-16)
+
+The user: "migrate". D060's step 1, without a new table: `message_facts` (derived.sqlite) is each message's
+neutral row, made from its Item (D108), never from a source's JSON: `time`, `kind` (text, photo, video, round,
+voice...), `album`, `links` (items.links_of), `sites`, the forward's `forward_key` and `forward_time`, its origin
+(chat, person, hidden name), `hashtags` (the Item's: marked by the source), `reply_to`, `transcribed` (the source
+gave its own transcript), and the copy finder's `own_text` and `dup_keys`. The store reads these columns instead of
+`json_extract` on the raw JSON: the tag filters (by kind), `site:` in search (`link_site(links, ...)`), forwards one
+by one (D107, `blocks._between`), the copy finder, the picture fingerprints (a picture from Telegram's
+`picture-preview`), Whisper's voice messages. A table with another build's columns is made again and filled from
+every message's newest version when the archive opens (`archive._ensure_facts_columns`; about 8 s per 100,000
+messages). A forward's key is the Item's: a channel post signed by its author is `chat:<id>:<signature>`, so posts
+by two authors of one channel no longer join one-by-one. Left reading TDLib's JSON outside Telegram's package: the
+raw store (versions.py) and the archive's raw tables, the assistants (mcp.py), and the proxy's and throttle's TDLib
+requests. Stable item ids and the overlay re-keyed to them are D060's steps 3 and 4.
+*Why:* the facts were already the derived per-message row every filter reads; giving them the Item's fields makes
+them the neutral layer without a second table to keep in step. Rejected: a new `items` table beside them (two rows
+per message, rebuilt together).
+
 ## D108 The core reads messages as Items before the neutral tables exist (2026-12-16)
 
 D060's order put the neutral tables first and the consumers after. The consumers move first: `store/items.py` holds
@@ -18,7 +37,7 @@ every message. Rejected: the tables first (nothing gains until every consumer is
 
 "Perfectly mergeable going one by one" (two forwards of one person's posts, a minute apart). Neighbouring messages
 join an automatic group (dashed, ✂ breaks it, a break is kept forever: D010) also when the same sender forwarded them
-from the same origin (person, chat or channel; a hidden sender by name), within `[duplicates]
+from the same origin (person, chat or channel, a channel's signing author apart since D109; a hidden sender by name), within `[duplicates]
 forwards_within_minutes` (5, Q11's gap; 0: never) of each other both when forwarded and when first posted. The rule
 judges each boundary, so a chain goes on as long as each next forward is close; another message (one's own words
 after the forwards) ends it. The group says "forwarded one by one, 23:44–23:45 · same sender, same source". *Why:*

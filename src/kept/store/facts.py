@@ -1,4 +1,5 @@
-"""Facts of each message's newest version, kept at archive time (derived, `message_facts`).
+"""Facts of each message's newest version, kept at archive time (derived, `message_facts`): the stored neutral item
+row (D060, D109), made from its Item (store/items.py), so the store's queries read columns, never a source's JSON.
 
 The tag counts, the duplicate scan and the source filters used to parse every message's raw JSON on each page
 (0.4 s for tags and 0.23 s for duplicates on 3,000 messages, 2026-12-14). These facts are what they need, as plain
@@ -10,39 +11,42 @@ import json
 import sqlite3
 from typing import Any
 
+from kept.store import items
+
 # Bump when what is derived changes: rows written by an older derivation are recomputed by fill_missing
-DERIVED = 1
+DERIVED = 2  # 2: from the Item (D109): time, kind, album, links, the forward's key and time, the source's transcript
 
 
 def of(message: dict[str, Any]) -> dict[str, Any]:
-    """The facts of one TDLib message."""
+    """The facts of one message, from its Item (store/items.py: its source reads its own format)."""
     from kept.store import duplicates, tags  # lazily: duplicates and tags import modules that import versions
-    content = message.get("content") or {}
-    blob = (json.dumps(content.get("text") or "", ensure_ascii=False) + json.dumps(content.get("caption") or "",
-            ensure_ascii=False) + ((content.get("link_preview") or {}).get("url") or ""))
-    sites = (["link"] if tags.links_to(blob, "any") else []) + [s for s in tags.SITES if tags.links_to(blob, s)]
-    origin = (message.get("forward_info") or {}).get("origin") or {}
-    reply = message.get("reply_to") or {}
-    answered = int(reply.get("message_id") or 0) if reply.get("@type") == "messageReplyToMessage" else 0
-    same_chat = int(reply.get("chat_id") or message["chat_id"]) == message["chat_id"]
-    skip = content.get("@type") == "tgsyncSelfDestructing"  # never a copy of anything
+    item = items.item(message)
+    links = " ".join(items.links_of(message))
+    named = f"{item.text} {links}"  # a site named in the text counts, even unmarked (x.com/a); a link must be one
+    sites = (["link"] if links else []) + [s for s in tags.SITES if tags.links_to(named, s)]
+    origin, reply = item.forward, item.reply
     return {
-        "content_type": content.get("@type", ""),
-        "has_preview": int(bool(content.get("link_preview"))),
+        "time": item.time, "kind": item.kind, "album": item.group,
+        "has_preview": int(item.previewed),
+        "links": links,
         "sites": "," + ",".join(sites) + "," if sites else "",
-        "forwarded": int(bool(message.get("forward_info"))),
-        "origin_chat": origin.get("chat_id") or origin.get("sender_chat_id"),
-        "origin_user": origin.get("sender_user_id"),
-        "origin_name": origin.get("sender_name"),
-        "hashtags": "," + ",".join(tags.hashtags_of(message)) + "," if tags.hashtags_of(message) else "",
-        "reply_to": answered if answered and same_chat and answered != message["id"] else None,
+        "forwarded": int(origin is not None),
+        "forward_key": origin.key if origin else "",
+        "forward_time": origin.time if origin else 0,
+        "origin_chat": origin.chat or None if origin and origin.kind == "chat" else None,
+        "origin_user": origin.user or None if origin and origin.kind == "user" else None,
+        "origin_name": origin.name or None if origin and origin.kind == "hidden" else None,
+        "hashtags": "," + ",".join(item.hashtags) + "," if item.hashtags else "",
+        "reply_to": reply.id if reply and reply.id and reply.chat in (0, item.chat) and reply.id != item.id else None,
+        "transcribed": int(item.transcribed),
         "own_text": duplicates.own_text(message),
-        "dup_keys": None if skip else json.dumps(duplicates.keys(message), ensure_ascii=False),
+        "dup_keys": None if item.kind == "self-destructing" else json.dumps(duplicates.keys(message),
+                                                                            ensure_ascii=False),
     }
 
 
-COLUMNS = ("content_type", "has_preview", "sites", "forwarded", "origin_chat", "origin_user", "origin_name",
-           "hashtags", "reply_to", "own_text", "dup_keys")
+COLUMNS = ("time", "kind", "album", "has_preview", "links", "sites", "forwarded", "forward_key", "forward_time",
+           "origin_chat", "origin_user", "origin_name", "hashtags", "reply_to", "transcribed", "own_text", "dup_keys")
 
 
 def store(db: sqlite3.Connection, message: dict[str, Any], version_no: int) -> None:

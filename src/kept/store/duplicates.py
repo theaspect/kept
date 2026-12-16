@@ -60,20 +60,16 @@ def canonical(url: str) -> str:
 
 def own_text(message: dict[str, Any]) -> str:
     """The message's text or caption without links and hashtags, lowercase, spaces collapsed."""
-    content = message.get("content") or {}
-    formatted = content.get("text") or content.get("caption") or {}
-    text = formatted.get("text") or "" if isinstance(formatted, dict) else ""
-    text = _HASHTAG.sub(" ", _URL.sub(" ", text))
+    text = _HASHTAG.sub(" ", _URL.sub(" ", items.item(message).text))
     return " ".join(text.lower().split())
 
 
 def keys(message: dict[str, Any]) -> list[tuple]:
     """Everything that makes two messages copies of each other."""
     found: list[tuple] = []
-    origin = (message.get("forward_info") or {}).get("origin") or {}
-    source = origin.get("chat_id") or origin.get("sender_chat_id")
-    if source and origin.get("message_id"):
-        found.append(("origin", int(source), int(origin["message_id"])))
+    origin = items.item(message).forward
+    if origin and origin.original:
+        found.append(("origin", *origin.original))
     text = own_text(message)
     media = next((ref.unique_id for ref in items.files_of(message) if ref.unique_id and not ref.role.startswith("link_preview")
                   and ref.role.rsplit(".", 1)[-1] in MEDIA_ROLES), None)  # its own file: video.video, photo...

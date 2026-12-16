@@ -74,8 +74,9 @@ def fingerprints(db: sqlite3.Connection) -> Finding:
     from kept.store import picture
     marks = ",".join("?" * len(picture.PREVIEWED))
     chats = _counted(db.execute(
-        f"SELECT l.chat_id, count(*) FROM latest_versions l LEFT JOIN picture_fingerprints p ON "
-        f"p.chat_id = l.chat_id AND p.message_id = l.message_id WHERE l.content_type IN ({marks}) AND "
+        f"SELECT l.chat_id, count(*) FROM latest_versions l JOIN message_facts x ON x.chat_id = l.chat_id AND "
+        f"x.message_id = l.message_id LEFT JOIN picture_fingerprints p ON "
+        f"p.chat_id = l.chat_id AND p.message_id = l.message_id WHERE x.kind IN ({marks}) AND "
         f"(p.message_id IS NULL OR p.version_no != l.version_no) GROUP BY l.chat_id", picture.PREVIEWED))
     return Finding("fingerprints", "photos and videos without a fingerprint (pictures that look alike)", "message",
                    HERE, chats, sum(chats.values()))

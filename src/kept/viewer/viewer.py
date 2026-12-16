@@ -660,7 +660,7 @@ def block_part(kind: str, parts: list[dict[str, Any]], member_ids: list[int], fi
 
 def joined_hashtags(seq: list[sqlite3.Row]) -> list[str]:
     """Every part's hashtags, once each, in reading order: a block carries them all."""
-    return list(dict.fromkeys(t for r in seq for t in tags.hashtags_of(render.raw_json(r["raw"]))))
+    return list(dict.fromkeys(t for r in seq for t in items.item(render.raw_json(r["raw"])).hashtags))
 
 
 def placeholder(a: Archive, chat_id: int, row: sqlite3.Row, anchor: int, kind: str = "manual") -> dict[str, Any]:

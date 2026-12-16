@@ -187,8 +187,8 @@ def conditions(q: Query) -> tuple[str, list[Any]]:
             sql += f" AND m.chat_id {'NOT ' if excluded else ''}IN (SELECT chat_id FROM chats WHERE title LIKE ?)"
             args.append(f"%{name}%")
     for part, excluded in q.hosts:
-        sql += (f" AND {pair} {'NOT ' if excluded else ''}IN (SELECT chat_id, message_id FROM latest_versions WHERE "
-                f"link_site({tags.LINK_TEXT}, ?) = 1)")
+        sql += (f" AND {pair} {'NOT ' if excluded else ''}IN (SELECT chat_id, message_id FROM message_facts WHERE "
+                f"link_site(links, ?) = 1)")
         args.append(f"host:{part}")
     for extension, excluded in q.types:
         sql += (f" AND {pair} {'NOT ' if excluded else ''}IN (SELECT f.chat_id, f.message_id FROM message_files f "

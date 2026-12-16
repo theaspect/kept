@@ -199,10 +199,8 @@ VIDEOS = ("SELECT DISTINCT f.sha256, m.extension, m.storage, coalesce(i.seconds,
 
 # Voice messages worth hearing: no transcript in the message, and Telegram refused one (or is not asked: {telegram})
 VOICES = ("SELECT DISTINCT f.sha256, m.extension, m.storage, 0 FROM message_files f JOIN media m USING (sha256) "
-          "JOIN latest_versions l ON l.chat_id = f.chat_id AND l.message_id = f.message_id WHERE f.status = 'stored' "
-          "AND l.content_type = 'messageVoiceNote' AND f.role LIKE '%voice%' "
-          "AND coalesce(json_extract(l.raw, '$.content.voice_note.speech_recognition_result.@type'), '') "
-          "!= 'speechRecognitionResultText' {telegram} "
+          "JOIN message_facts x ON x.chat_id = f.chat_id AND x.message_id = f.message_id WHERE f.status = 'stored' "
+          "AND x.kind = 'voice' AND f.role LIKE '%voice%' AND x.transcribed = 0 {telegram} "
           "AND NOT EXISTS (SELECT 1 FROM media_speech s WHERE s.sha256 = f.sha256 AND s.engine = ? AND s.version = ?)")
 TELEGRAM_REFUSED = ("AND EXISTS (SELECT 1 FROM link_captures c WHERE c.chat_id = f.chat_id AND "
                     "c.message_id = f.message_id AND c.kind = 'transcript' AND c.status = 'unavailable')")

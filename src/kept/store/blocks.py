@@ -257,14 +257,10 @@ def _merged(spans: list[tuple[int, int]], within: int) -> list[tuple[int, int]]:
 
 
 def _between(db: sqlite3.Connection, chat_id: int, lo: int, hi: int) -> list[tuple[int, int, str, str, int]]:
-    origin = "json_extract(l.raw, '$.forward_info.origin')"
-    return [tuple(r) for r in db.execute(
-        "SELECT m.message_id, m.date, coalesce(m.sender_id, ''), coalesce("
-        f"'user:' || json_extract({origin}, '$.sender_user_id'), 'chat:' || json_extract({origin}, '$.chat_id'), "
-        f"'chat:' || json_extract({origin}, '$.sender_chat_id'), 'name:' || json_extract({origin}, '$.sender_name'), "
-        "''), coalesce(json_extract(l.raw, '$.forward_info.date'), 0) FROM messages m LEFT JOIN latest_versions l ON "
-        "l.chat_id = m.chat_id AND l.message_id = m.message_id WHERE m.chat_id = ? AND m.date BETWEEN ? AND ?",
-        (chat_id, lo, hi))]
+    return [tuple(r) for r in db.execute(  # the forward's key and time: the neutral facts (D109)
+        "SELECT m.message_id, m.date, coalesce(m.sender_id, ''), coalesce(f.forward_key, ''), "
+        "coalesce(f.forward_time, 0) FROM messages m LEFT JOIN message_facts f ON f.chat_id = m.chat_id AND "
+        "f.message_id = m.message_id WHERE m.chat_id = ? AND m.date BETWEEN ? AND ?", (chat_id, lo, hi))]
 
 
 def group_of(db: sqlite3.Connection, chat_id: int, message_id: int, state: State,

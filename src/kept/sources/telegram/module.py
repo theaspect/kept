@@ -26,7 +26,7 @@ registry.register(registry.Manifest(
     publishes=("files-in", "files-of-message", "file-role", "links-of-message", "origin-of-message", "person-name",
                "links-never-asked", "sync-and-capture", "formats", "link-preview", "mirror-check", "sign-in-state",
                "logging", "item-of-message", "card-body", "card-preview", "version-change", "state-numbers",
-               "web-link", "instant-view-html", "capture-parts"),
+               "web-link", "instant-view-html", "capture-parts", "picture-preview"),
     engines=ENGINES,
     services={"files-in": files.files_in, "files-of-message": files.files_of, "file-role": files.describe_role,
               "links-of-message": links.urls_of, "origin-of-message": origins.origin_of,
@@ -39,7 +39,8 @@ registry.register(registry.Manifest(
               "logging": _logging,
               "item-of-message": card.item_of, "card-body": card.body, "card-preview": card.preview,
               "version-change": card.version_change, "state-numbers": card.numbers_of, "web-link": card.web_link,
-              "instant-view-html": instant_view.page_html, "capture-parts": captured.capture_parts},
+              "instant-view-html": instant_view.page_html, "capture-parts": captured.capture_parts,
+              "picture-preview": card.picture_preview},
     commands=commands.GROUPS,
     routes=pages.ROUTES,
 ))

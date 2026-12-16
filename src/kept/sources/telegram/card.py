@@ -2,6 +2,8 @@
 its JSON. Published by its manifest; the core asks through store/items.py (`item`, `body`, `preview`, `change`).
 Text keeps Telegram's formatting as entities, offsets and lengths in UTF-16 code units (as JavaScript counts)."""
 
+import base64
+import json
 from typing import Any
 
 from kept.store import items, versions
@@ -25,7 +27,37 @@ def item_of(message: dict[str, Any]) -> items.Item:
                       text=(formatted.get("text") if isinstance(formatted, dict) else "") or "",
                       title=str(preview.get("title") or ""), previewed=bool(preview),
                       group=int(message.get("media_album_id") or 0),
-                      reply=_reply(message), forward=_forward(message))
+                      reply=_reply(message), forward=_forward(message),
+                      hashtags=tuple(hashtags_of(message)), transcribed=_transcribed(content))
+
+
+def hashtags_in(formatted_json: str | None) -> list[str]:
+    """Hashtags Telegram marked in a formatted text (JSON), lowercase, without '#'. Only the message's own text:
+    a hashtag in a link preview's description is not the user's."""
+    if not formatted_json:
+        return []
+    formatted = json.loads(formatted_json)
+    units = (formatted.get("text") or "").encode("utf-16-le")  # entity offsets count UTF-16 code units
+    found = []
+    for entity in formatted.get("entities") or []:
+        if (entity.get("type") or {}).get("@type") == "textEntityTypeHashtag":
+            start, length = int(entity.get("offset", 0)), int(entity.get("length", 0))
+            tag = units[2 * start:2 * (start + length)].decode("utf-16-le", errors="replace").lstrip("#").lower()
+            if tag:
+                found.append(tag)
+    return list(dict.fromkeys(found))
+
+
+def hashtags_of(message: dict[str, Any]) -> list[str]:
+    """Hashtags of a TDLib message (its text or caption)."""
+    content = message.get("content") or {}
+    formatted = content.get("text") or content.get("caption")
+    return hashtags_in(json.dumps(formatted)) if isinstance(formatted, dict) else []
+
+
+def _transcribed(content: dict[str, Any]) -> bool:
+    result = ((content.get("voice_note") or content.get("video_note") or {}).get("speech_recognition_result")) or {}
+    return result.get("@type") == "speechRecognitionResultText"
 
 
 def _reply(message: dict[str, Any]) -> items.Reply | None:
@@ -83,6 +115,33 @@ def web_link(chat_id: int, message_id: int) -> str | None:
     if chat_id > -1000000000000:
         return None
     return f"https://t.me/c/{-chat_id - 1000000000000}/{message_id >> 20}"
+
+
+def picture_preview(message: dict[str, Any]) -> tuple[bytes, float] | None:
+    """(the preview's JPEG bytes, the picture's width/height) of a photo, video or GIF message, or None."""
+    content = message.get("content") or {}
+    kind = content.get("@type")
+    if kind == "messagePhoto":
+        photo = content.get("photo") or {}
+        sizes = photo.get("sizes") or []
+        if not sizes:
+            return None
+        big = max(sizes, key=lambda s: s.get("width", 0) * s.get("height", 0))
+        width, height, mini = big.get("width", 0), big.get("height", 0), photo.get("minithumbnail")
+    elif kind in ("messageVideo", "messageAnimation"):
+        media = content.get("video" if kind == "messageVideo" else "animation") or {}
+        width, height, mini = media.get("width", 0), media.get("height", 0), media.get("minithumbnail")
+    elif kind == "messageText":  # a link preview's photo, video or GIF stands for the message's picture
+        shown = (content.get("link_preview") or {}).get("type") or {}
+        media = shown.get("video") or shown.get("animation") or shown.get("photo") or {}
+        if media.get("sizes"):  # a photo
+            return picture_preview({"content": {"@type": "messagePhoto", "photo": media}})
+        width, height, mini = media.get("width", 0), media.get("height", 0), media.get("minithumbnail")
+    else:
+        return None
+    if not mini or not mini.get("data") or not width or not height:
+        return None
+    return base64.b64decode(mini["data"]), width / height
 
 
 def _without_preview(message: dict[str, Any]) -> dict[str, Any]:

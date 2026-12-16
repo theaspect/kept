@@ -178,8 +178,7 @@ class RegistryTest(unittest.TestCase):
     # Files outside Telegram's package that still read TDLib's message format (D060: the core reads Items, its source
     # reads its own JSON). A new one fails; one that stops is taken off, so the list only shrinks.
     READING_TDLIB_JSON = {
-        "assistants/mcp.py", "core/proxy.py", "core/throttle.py", "store/archive.py", "store/blocks.py",
-        "store/duplicates.py", "store/facts.py", "store/picture.py", "store/tags.py", "store/versions.py"}
+        "assistants/mcp.py", "core/proxy.py", "core/throttle.py", "store/archive.py", "store/versions.py"}
 
     def test_only_the_listed_files_read_tdlibs_json(self):
         import re

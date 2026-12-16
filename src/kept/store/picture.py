@@ -9,11 +9,11 @@ Fingerprints are derived data (`picture_fingerprints`), filled during sync and a
 and how close is "similar, have a look", is configurable (`[duplicates]`).
 """
 
-import base64
 import json
 import math
 import sqlite3
-from typing import Any
+
+from kept.store import items
 ZIGZAG = [0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14,
           21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53,
           60, 61, 54, 47, 55, 62, 63]
@@ -187,34 +187,7 @@ def fingerprint(rows: list[list[float]], size: int = 8) -> int:
     return value
 
 
-PREVIEWED = ("messagePhoto", "messageVideo", "messageAnimation", "messageText")  # text: its link preview's media
-
-
-def preview_of(message: dict[str, Any]) -> tuple[bytes, float] | None:
-    """(the preview's JPEG bytes, the picture's width/height) of a photo, video or GIF message, or None."""
-    content = message.get("content") or {}
-    kind = content.get("@type")
-    if kind == "messagePhoto":
-        photo = content.get("photo") or {}
-        sizes = photo.get("sizes") or []
-        if not sizes:
-            return None
-        big = max(sizes, key=lambda s: s.get("width", 0) * s.get("height", 0))
-        width, height, mini = big.get("width", 0), big.get("height", 0), photo.get("minithumbnail")
-    elif kind in ("messageVideo", "messageAnimation"):
-        media = content.get("video" if kind == "messageVideo" else "animation") or {}
-        width, height, mini = media.get("width", 0), media.get("height", 0), media.get("minithumbnail")
-    elif kind == "messageText":  # a link preview's photo, video or GIF stands for the message's picture
-        shown = (content.get("link_preview") or {}).get("type") or {}
-        media = shown.get("video") or shown.get("animation") or shown.get("photo") or {}
-        if media.get("sizes"):  # a photo
-            return preview_of({"content": {"@type": "messagePhoto", "photo": media}})
-        width, height, mini = media.get("width", 0), media.get("height", 0), media.get("minithumbnail")
-    else:
-        return None
-    if not mini or not mini.get("data") or not width or not height:
-        return None
-    return base64.b64decode(mini["data"]), width / height
+PREVIEWED = ("photo", "video", "animation", "text")  # the kinds with a picture to fingerprint (text: its preview's)
 
 
 def fill_missing(db: sqlite3.Connection, chat_id: int | None = None) -> int:
@@ -222,12 +195,13 @@ def fill_missing(db: sqlite3.Connection, chat_id: int | None = None) -> int:
     where = " AND l.chat_id = ?" if chat_id is not None else ""
     marks = ",".join("?" * len(PREVIEWED))
     rows = db.execute(f"SELECT l.chat_id, l.message_id, l.version_no, l.raw FROM latest_versions l "
+                      f"JOIN message_facts x ON x.chat_id = l.chat_id AND x.message_id = l.message_id "
                       f"LEFT JOIN picture_fingerprints p ON p.chat_id = l.chat_id AND p.message_id = l.message_id "
-                      f"WHERE l.content_type IN ({marks}) AND (p.message_id IS NULL OR p.version_no != l.version_no)"
+                      f"WHERE x.kind IN ({marks}) AND (p.message_id IS NULL OR p.version_no != l.version_no)"
                       f"{where}", (*PREVIEWED, *([chat_id] if chat_id is not None else []))).fetchall()
     done = 0
     for chat, message_id, version_no, raw in rows:
-        found = preview_of(json.loads(raw))
+        found = items.picture_preview(json.loads(raw))
         value, aspect = None, None
         if found:
             try:

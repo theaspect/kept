@@ -101,11 +101,35 @@ class HashtagTest(unittest.TestCase):
         add_facts(self.db)
 
     def test_hashtags_from_entities(self):
-        self.assertEqual(tags.hashtags_in(json.dumps({"text": "день #Утро и #tea", "entities": [
+        from kept.store import items
+        marked = {"@type": "messageText", "text": {"text": "день #Утро и #tea", "entities": [
             {"offset": 5, "length": 5, "type": {"@type": "textEntityTypeHashtag"}},
-            {"offset": 13, "length": 4, "type": {"@type": "textEntityTypeHashtag"}}]})), ["утро", "tea"])
+            {"offset": 13, "length": 4, "type": {"@type": "textEntityTypeHashtag"}}]}}
+        self.assertEqual(items.item({"content": marked}).hashtags, ("утро", "tea"))  # Telegram's marks, lowercase
         sql, n = tags.tag_sql("hashtag:TEA")
         self.assertEqual(sorted(r[0] for r in self.db.execute(sql, [7] * n)), [1, 2, 3])
+
+    def test_facts_made_by_an_older_build_are_made_again(self):  # D109: the table's columns changed
+        with tempfile.TemporaryDirectory() as tmp:
+            saved, config.OUTPUT_DIR = config.OUTPUT_DIR, Path(tmp)
+            try:
+                db = archive.connect()
+                versions.record(db, {"@type": "message", "id": 1 << 20, "chat_id": 7, "date": 1767225600,
+                                     "sender_id": {"@type": "messageSenderUser", "user_id": 1111},
+                                     "content": {"@type": "messageText", "text": {"text": "made-up #tea", "entities": [
+                                         {"offset": 8, "length": 4, "type": {"@type": "textEntityTypeHashtag"}}]}}},
+                                "history")
+                db.execute("DROP TABLE derived.message_facts")
+                db.execute("CREATE TABLE derived.message_facts (chat_id, message_id, version_no, derived, "
+                           "content_type, PRIMARY KEY (chat_id, message_id))")  # an older build's
+                db.commit()
+                db.close()
+                db = archive.connect()
+                row = db.execute("SELECT kind, time, hashtags FROM message_facts").fetchone()
+                db.close()
+            finally:
+                config.OUTPUT_DIR = saved
+        self.assertEqual(tuple(row), ("text", 1767225600, ",tea,"))
 
     def test_joined_messages_carry_their_parts_hashtags(self):
         with tempfile.TemporaryDirectory() as tmp:

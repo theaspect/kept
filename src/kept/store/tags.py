@@ -7,7 +7,6 @@ chat itself. The user's own tags (`tag:<name>`, D056) live in the overlay (`mess
 viewer, filtered like any other.
 """
 
-import json
 import re
 import sqlite3
 from typing import Any
@@ -22,12 +21,7 @@ _SITE_PATTERNS = {
     site: re.compile(r"(?<![\w.-])(?:[\w-]+\.)*(?:" + "|".join(re.escape(h) for h in hosts) + r")(?![\w-]|\.\w)",
                      re.IGNORECASE)
     for site, hosts in SITES.items()}
-_ANY_LINK = re.compile(r"https?://|textEntityType(?:Text)?Url", re.IGNORECASE)
-
-# The parts of a message that hold its links: text or caption (with their entities) and the preview's URL.
-LINK_TEXT = ("coalesce(json_extract(raw, '$.content.text'), '') || coalesce(json_extract(raw, '$.content.caption'), "
-             "'') || coalesce(json_extract(raw, '$.content.link_preview.url'), '')")
-
+_ANY_LINK = re.compile(r"https?://", re.IGNORECASE)
 
 # A host name in a message's links: example.com, www.threadreaderapp.com (not an e-mail address)
 _HOST = re.compile(r"(?<![\w@.-])((?:[a-z0-9-]+\.)+[a-z]{2,})(?![a-z0-9-])", re.IGNORECASE)
@@ -45,43 +39,9 @@ def links_to(text: str | None, site: str) -> int:
     return int(bool(pattern and pattern.search(text)))
 
 
-# The formatted text of a message (text or caption) as JSON: where Telegram marks its hashtags.
-HASHTAG_TEXT = "coalesce(json_extract(raw, '$.content.text'), json_extract(raw, '$.content.caption'))"
-
-
-def hashtags_in(formatted_json: str | None) -> list[str]:
-    """Hashtags Telegram marked in a formatted text (JSON), lowercase, without '#'. Only the message's own text:
-    a hashtag in a link preview's description is not the user's."""
-    if not formatted_json:
-        return []
-    formatted = json.loads(formatted_json)
-    units = (formatted.get("text") or "").encode("utf-16-le")  # entity offsets count UTF-16 code units
-    found = []
-    for entity in formatted.get("entities") or []:
-        if (entity.get("type") or {}).get("@type") == "textEntityTypeHashtag":
-            start, length = int(entity.get("offset", 0)), int(entity.get("length", 0))
-            tag = units[2 * start:2 * (start + length)].decode("utf-16-le", errors="replace").lstrip("#").lower()
-            if tag:
-                found.append(tag)
-    return list(dict.fromkeys(found))
-
-
-def hashtags_of(message: dict[str, Any]) -> list[str]:
-    """Hashtags of a TDLib message (its text or caption)."""
-    content = message.get("content") or {}
-    formatted = content.get("text") or content.get("caption")
-    return hashtags_in(json.dumps(formatted)) if isinstance(formatted, dict) else []
-
-
-def has_hashtag(formatted_json: str | None, tag: str) -> int:
-    """SQL function has_hashtag(text, tag)."""
-    return int(tag.lower() in hashtags_in(formatted_json))
-
-
 def install(db: sqlite3.Connection) -> None:
     """Register the SQL functions the tag queries use; call once per connection."""
     db.create_function("link_site", 2, links_to, deterministic=True)
-    db.create_function("has_hashtag", 2, has_hashtag, deterministic=True)
 
 
 def _site_sql(site: str) -> str:
@@ -93,19 +53,18 @@ def _site_sql(site: str) -> str:
 # {chat} becomes "chat_id = ?" or "1 = 1".
 FIXED: dict[str, tuple[str, str, str]] = {
     "video": ("Content", "🎬 video",
-              "SELECT {cols} FROM message_facts WHERE {chat} AND content_type IN ('messageVideo', "
-              "'messageAnimation', 'messageVideoNote') UNION SELECT {cols} FROM message_files WHERE {chat} "
+              "SELECT {cols} FROM message_facts WHERE {chat} AND kind IN ('video', 'animation', 'round') UNION SELECT {cols} FROM message_files WHERE {chat} "
               "AND role LIKE '%video%'"),
     "photo": ("Content", "🖼 photo",
-              "SELECT {cols} FROM message_facts WHERE {chat} AND content_type = 'messagePhoto' "
+              "SELECT {cols} FROM message_facts WHERE {chat} AND kind = 'photo' "
               "UNION SELECT {cols} FROM message_files WHERE {chat} AND role LIKE '%photo%'"),
     "voice": ("Content", "🎤 voice message",
-              "SELECT {cols} FROM message_facts WHERE {chat} AND content_type = 'messageVoiceNote'"),
+              "SELECT {cols} FROM message_facts WHERE {chat} AND kind = 'voice'"),
     "document": ("Content", "📄 document",
-                 "SELECT {cols} FROM message_facts WHERE {chat} AND content_type = 'messageDocument' "
+                 "SELECT {cols} FROM message_facts WHERE {chat} AND kind = 'document' "
                  "UNION SELECT {cols} FROM message_files WHERE {chat} AND role LIKE '%document%'"),
     "audio": ("Content", "🎵 audio file",
-              "SELECT {cols} FROM message_facts WHERE {chat} AND content_type = 'messageAudio' "
+              "SELECT {cols} FROM message_facts WHERE {chat} AND kind = 'audio' "
               "UNION SELECT {cols} FROM message_files WHERE {chat} AND role LIKE '%audio%'"),
     "file": ("Content", "📎 any file", "SELECT {cols} FROM message_files WHERE {chat}"),
     "link": ("Links", "🔗 has link", _site_sql("any")),
@@ -135,8 +94,6 @@ FIXED: dict[str, tuple[str, str, str]] = {
     "direct": ("Source", "✍️ written directly",
                "SELECT {cols} FROM message_facts WHERE {chat} AND forwarded = 0"),
 }
-
-ORIGIN = "json_extract(raw, '$.forward_info.origin')"
 
 
 def _template(key: str) -> str | None:

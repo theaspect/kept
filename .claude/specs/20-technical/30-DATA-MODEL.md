@@ -128,7 +128,7 @@ each a step of the runner with its settings, health check and progress.
 | `link_captures` (per message) | `links`, `item_links`, `captures` (per URL) |
 | `users`, `user_photos`, `forward_origins` | `identities`; Telegram's raw for origin checks |
 | `media_text`, `media_speech`, `message_search` | `documents` and their full-text index |
-| `message_facts`, `picture_fingerprints` | derived from the neutral layer |
+| `message_facts`, `picture_fingerprints` | `message_facts` is the stored neutral item row (D109), made from the Item; fingerprints from the source's `picture-preview` |
 | `overlay_*` keyed by `(chat_id, message_id)` | the same overlay keyed by `container_id` / `item_id`; `overlay_message_tags` into `annotations` |
 | `sync_coverage` | the Telegram adapter's cursor |
 

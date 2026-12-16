@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.store import archive, blocks, duplicates, picture, versions
+from kept.store import archive, blocks, duplicates, items, picture, versions
 from kept.core import config  # noqa: E402
 from kept.core.settings import DuplicateSettings  # noqa: E402
 
@@ -40,9 +40,9 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(picture.close_pairs(prints, 2, 0.05), [(1, 2, 1)])   # 3 has another shape, 4 is far
 
     def test_preview_of_a_photo(self):
-        data, aspect = picture.preview_of(photo(1, width=800, height=400))
+        data, aspect = items.picture_preview(photo(1, width=800, height=400))
         self.assertEqual((data, aspect), (b"\x00\x00\x00", 2.0))
-        self.assertIsNone(picture.preview_of({"content": {"@type": "messageText"}}))
+        self.assertIsNone(items.picture_preview({"content": {"@type": "messageText"}}))
 
 
 class LinkPreviewTest(unittest.TestCase):
@@ -50,7 +50,7 @@ class LinkPreviewTest(unittest.TestCase):
         message = {"content": {"@type": "messageText", "text": {"text": "https://example.com", "entities": []},
                                "link_preview": {"type": {"@type": "linkPreviewTypeVideo", "video": {
                                    "width": 720, "height": 1280, "minithumbnail": {"data": "AAAA"}}}}}}
-        self.assertEqual(picture.preview_of(message), (b"\x00\x00\x00", 720 / 1280))
+        self.assertEqual(items.picture_preview(message), (b"\x00\x00\x00", 720 / 1280))
 
 
 class JoinTest(unittest.TestCase):

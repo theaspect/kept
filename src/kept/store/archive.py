@@ -14,6 +14,7 @@ version, untouched. A schema change edits the constants, bumps SCHEMA_VERSION an
 
 import logging
 import shutil
+import re
 import sqlite3
 from datetime import datetime
 
@@ -379,15 +380,21 @@ CREATE TABLE derived.message_facts (
         message_id      INTEGER NOT NULL,
         version_no      INTEGER NOT NULL,   -- the version these facts are of
         derived         INTEGER NOT NULL,   -- facts.DERIVED that computed them: an older one is recomputed
-        content_type    TEXT NOT NULL,
+        time            INTEGER NOT NULL,   -- sent (Unix time; 0 unknown)
+        kind            TEXT NOT NULL,      -- items.Item.kind: text, photo, video, round, voice...
+        album           INTEGER NOT NULL,   -- sent as one album (0: none)
         has_preview     INTEGER NOT NULL,   -- its own link preview
-        sites           TEXT NOT NULL,      -- ',link,twitter,youtube,': links in its text, caption or preview
+        links           TEXT NOT NULL,      -- its links, space-separated (items.links_of)
+        sites           TEXT NOT NULL,      -- ',link,twitter,youtube,': the sites it links to
         forwarded       INTEGER NOT NULL,
+        forward_key     TEXT NOT NULL,      -- items.Forward.key: the same for every forward from that chat or person
+        forward_time    INTEGER NOT NULL,   -- when the original was first posted (0 unknown)
         origin_chat     INTEGER,            -- forwarded from: a chat (channel post or group)...
         origin_user     INTEGER,            -- ... a person
         origin_name     TEXT,               -- ... a person who hides their account
-        hashtags        TEXT NOT NULL,      -- ',cats,later,': marked by Telegram in its own text
+        hashtags        TEXT NOT NULL,      -- ',cats,later,': marked by its source in its own text
         reply_to        INTEGER,            -- the message of this chat it answers
+        transcribed     INTEGER NOT NULL,   -- its source gave its own transcript (Telegram's of a voice message)
         own_text        TEXT NOT NULL,      -- duplicates.own_text
         dup_keys        TEXT,               -- duplicates.keys as JSON; NULL: never a copy (self-destructing)
         PRIMARY KEY (chat_id, message_id)
@@ -499,6 +506,30 @@ def search_schema() -> str:
             "chat_id UNINDEXED, message_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2');\n")
 
 
+def _ensure_facts_columns(db: sqlite3.Connection) -> None:
+    """The messages' facts with this build's columns (D109: the neutral item row): a table made by an older build is
+    made again and filled from every message's newest version, at once (derived.sqlite is rebuildable)."""
+    statement = next(s for s in _statements(DERIVED_SCHEMA) if "derived.message_facts" in s)
+    wanted = re.findall(r"^\s+([a-z_]+)\s+(?:INTEGER|TEXT)", statement, flags=re.M)
+    if [r[1] for r in db.execute("PRAGMA derived.table_info(message_facts)")] == wanted:
+        return
+    from kept.store import facts
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        if [r[1] for r in db.execute("PRAGMA derived.table_info(message_facts)")] != wanted:  # not made meanwhile
+            log.info("archive: each message's facts get this build's columns (time, kind, album, links, forwards): "
+                     "made again from every message, a minute or so")
+            db.execute("DROP TABLE IF EXISTS derived.message_facts")
+            db.execute(statement)
+            log.info("archive: the facts of %s made again", units.count(facts.fill_missing(db), "message"))  # commits
+        else:
+            db.commit()
+    except BaseException:
+        if db.in_transaction:
+            db.rollback()
+        raise
+
+
 def _ensure_search_columns(db: sqlite3.Connection) -> None:
     """The word index with this build's columns: one made with others (an older build: one column; a module added
     or removed) is made again, at once (D105)."""
@@ -577,6 +608,7 @@ def connect() -> sqlite3.Connection:
             _create(db)
         _ensure_derived(db)
         _ensure_search_columns(db)
+        _ensure_facts_columns(db)
     except BaseException:
         db.close()  # never leave the files locked behind a refused or failed upgrade
         raise
