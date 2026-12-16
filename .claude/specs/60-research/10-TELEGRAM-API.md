@@ -72,9 +72,11 @@ Checked facts carry their source and date. Anything from memory is marked *unver
   (docs: /docs, checklist: /checklist), signed in with a Telegram account, one per site; approved ones apply to every
   link of the site. An unapproved template works through `https://t.me/iv?url=<page>&rhash=<template's hash>`: the
   site's own page says those who open such a link "will see an Instant View page built using your template". Our
-  Thread Reader template renders in the editor (text, pictures, video). *Unverified*: that `getWebPageInstantView`
-  on that link returns it to TDLib (the test waits for a free session); that editing a template changes its rhash.
-  How we make them, and the errors met: resources/instant-view/README.md (D098).
+  Thread Reader template renders in the editor (text, pictures, video). Editing a template keeps its rhash (the
+  Thread Reader one stayed `18b43263d5276e` through a dozen edits). One picture the article cannot fetch (an
+  author's dead avatar, 404) leaves the page with no Instant View (NO_MEDIA_FOUND). *Unverified*: that
+  `getWebPageInstantView` on that link returns it to TDLib (the test waits for a free session). How we make them,
+  and the errors met: resources/instant-view/README.md (D098).
 - **Proxies in TDLib 1.8.71** (checked 2026-12-15 against td_api.tl): `addProxy proxy:proxy enable:Bool
   comment:string = AddedProxy`, with `proxy server:string port:int32 type:ProxyType` (`proxyTypeSocks5 username
   password`, `proxyTypeHttp username password http_only`, `proxyTypeMtproto secret`, and a new `proxyTypeWeb path

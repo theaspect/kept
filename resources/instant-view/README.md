@@ -28,8 +28,9 @@ link's Instant View and keep it like any other (D098; to be built once tested th
    records the pages you open and tells you when one stops working.
 5. **VIEW IN TELEGRAM** (top right) is the `t.me/iv` link with the `rhash`: copy its address. Keep the `rhash` in the
    table above. Publishing, "Mark as checked" and submitting are for Telegram's review, not needed here.
-6. Commit the template here. If an edit gives the template a new `rhash` (likely, unverified), Kept captures the pages
-   again with it and keeps the earlier copies.
+6. Commit the template here. The `rhash` stays the same through edits (checked 2026-12-16: the Thread Reader
+   template kept `18b43263d5276e` through a dozen of them), so a page asked for again gets the template as it is now;
+   Kept keeps the earlier copies.
 
 ## The language, and what tripped us up
 
