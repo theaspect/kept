@@ -933,8 +933,10 @@ def _running(pid: int) -> bool:
 
 def live_progress() -> dict[int | None, dict[str, Any]]:
     """What running syncs and commands are doing right now (output/live/<pid>-<n>.json, one per running step, written
-    by progress.Progress): chat id (None: a run over all chats) -> its main state (the earliest step of the run,
-    else the newest), with the chat's other steps running at the same time under "others" (D061)."""
+    by progress.Progress): chat id (None: a run over all chats) -> its main state, with the chat's other steps
+    running at the same time under "others" (D061). The main one is a step with work left: the earliest step of the
+    run, else the newest. A step that caught up with what came before it (the search index, 17 of 17, waiting for
+    the picture reader's text) stood for a whole run at 100% (2026-12-17)."""
     import time
     from kept.core.progress import live_dir
     found: dict[int | None, dict[str, Any]] = {}
@@ -955,9 +957,15 @@ def live_progress() -> dict[int | None, dict[str, Any]]:
         found.setdefault(state.get("chat_id"), []).append(state)
     main: dict[int | None, dict[str, Any]] = {}
     for key, states in found.items():
-        states.sort(key=lambda s: (s.get("step") or 99, -s.get("updated", 0)))
+        states.sort(key=lambda s: (_caught_up(s), s.get("step") or 99, -s.get("updated", 0)))
         main[key] = {**states[0], "others": states[1:]}
     return main
+
+
+def _caught_up(state: dict[str, Any]) -> bool:
+    """A step that did all it has been given so far (it may get more)."""
+    total = state.get("total")
+    return bool(total) and (state.get("done") or 0) >= total
 
 
 def _clock(seconds: float) -> str:

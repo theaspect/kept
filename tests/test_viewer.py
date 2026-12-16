@@ -382,6 +382,15 @@ class ViewerTest(unittest.TestCase):
             self.assertNotIn(8, live_now)
             self.assertEqual(live_now[9]["activity"], "checking links")
             self.assertIn("now checking links", viewer.progress_view(live_now[9])["text"])
+            index = {"pid": os.getpid(), "updated": time.time(), "chat_id": None, "phase": "making the search index",
+                     "done": 17, "total": 17, "unit": "passages"}
+            reader = {**index, "updated": time.time() - 30, "phase": "reading text in pictures", "done": 28,
+                      "total": 6361, "unit": "pictures"}
+            (live / "4444-1.json").write_text(json.dumps(index), encoding="utf-8")
+            (live / "4444-2.json").write_text(json.dumps(reader), encoding="utf-8")
+            main = viewer.live_progress()[None]
+            self.assertEqual(main["phase"], "reading text in pictures")  # the step with work left, not the one at 100%
+            self.assertEqual([s["phase"] for s in main["others"]], ["making the search index"])
         finally:
             for f in live.iterdir():
                 f.unlink()

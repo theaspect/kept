@@ -217,8 +217,10 @@ def start(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str = 
     folder = logs_dir()
     folder.mkdir(parents=True, exist_ok=True)
     out = folder / f"{run}.log"
+    # unbuffered: a run's own lines ("Telegram's part waits: the secret store is locked") reach its log when said,
+    # not hours later, nor never when it dies (2026-12-17)
     environment = {**os.environ, JOB_RUN_ENV: str(run), "PYTHONPATH": str(config.PACKAGE_PARENT),
-                   "PYTHONIOENCODING": "utf-8"}
+                   "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
     flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)  # its own group: Stop reaches it alone
     with open(out, "wb") as sink:
         child = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "kept", *argv], cwd=str(config.ROOT), env=environment,
