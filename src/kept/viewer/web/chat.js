@@ -229,7 +229,7 @@ if (statusBar) {
                         BADGE_TIPS[cls] ? {title: BADGE_TIPS[cls]} : {},
                         cls === 'failed' ? {role: 'link', tabIndex: 0} : {}),
         ]));
-        el.querySelectorAll('.badge-part.failed').forEach(s => { s.dataset.href = `/chat/${el.dataset.chat}?tags=failed`; });
+        el.querySelectorAll('.badge-part.failed').forEach(s => { s.dataset.href = `/chat/${el.dataset.container}?tags=failed`; });
       });
       const shownCards = document.getElementById('messages');
       if (chatId && shownCards) {  // card tints follow downloads as they finish or fail

@@ -74,6 +74,8 @@ class BrowserCardsTest(unittest.TestCase):
             db.execute("INSERT INTO media_text (sha256, engine, version, language, text, read_at) "
                        "VALUES (?, 'windows', '1', 'en', ?, 'now')", (sha, said))
         db.commit()
+        from kept.store import ids
+        cls.box = ids.container_of(db, CHAT)  # the chat's page names its container (D111)
         db.close()
         handler = type("H", (viewer.Handler,), {"archive_path": archive.path()})
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -82,7 +84,7 @@ class BrowserCardsTest(unittest.TestCase):
             profile = Path(cls.tmp.name) / "edge"
             dom = subprocess.run([str(EDGE), "--headless=new", "--disable-gpu", f"--user-data-dir={profile}",
                                   "--no-first-run", "--virtual-time-budget=8000", "--dump-dom",
-                                  f"http://127.0.0.1:{server.server_address[1]}/chat/{CHAT}"],
+                                  f"http://127.0.0.1:{server.server_address[1]}/chat/{cls.box}"],
                                  capture_output=True, text=True, encoding="utf-8", timeout=120).stdout
         finally:
             server.shutdown()
@@ -122,7 +124,7 @@ class BrowserCardsTest(unittest.TestCase):
         self.assertIn('href="http://example.org"', card)  # the full stop is not part of it
 
     def test_hashtags_filter_the_chat(self):
-        self.assertRegex(self.cards[7], r'class="hashtag" href="/chat/7\?tags=hashtag(:|%3A)tea"')
+        self.assertRegex(self.cards[7], rf'class="hashtag" href="/chat/{self.box}\?tags=hashtag(:|%3A)tea"')
 
     def test_a_self_destructing_message_says_what_it_was(self):
         self.assertIn("Self-destructing video", self.cards[8])

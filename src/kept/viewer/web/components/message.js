@@ -16,7 +16,7 @@ const HINT = 'drag onto another message to join them, out of a block to detach; 
 // The header's marks, one kind each
 const HEAD = {
   date: (h, c) => html`<a href=${h.href}>${h.when}</a><span class="msg-no" title="message number in Telegram">#${number(c.id)}</span>`,
-  in_chat: (h, c) => html`<a class="in-chat" href="/chat/${h.chat}?before=${c.id + 1}#m${c.id}" title="open it in ${h.where}">${unsafeHTML(h.avatar)}${h.where}</a>`,
+  in_chat: (h, c) => html`<a class="in-chat" href="/chat/${h.container}?before=${c.id + 1}#m${c.id}" title="open it in ${h.where}">${unsafeHTML(h.avatar)}${h.where}</a>`,
   telegram: h => html`<a class="tg-link" href=${h.href} target="_blank" rel="noopener noreferrer" title="open in Telegram">↗ Telegram</a>`,
   edited: h => html`<span>edited ${h.when}</span>`,
   dead: h => html`<span class="dead-post" title=${'Deleted (or its account went private or was suspended): these sites ' +
@@ -24,12 +24,12 @@ const HEAD = {
     'about again.\n\n' + h.posts.map(p => `${p.post}: ${p.host} had nothing for it on ${p.day}`).join('\n')}>🚫 ${
     h.n === 1 ? 'post deleted' : `${h.n} posts deleted`}</span>`,
   story_gone: () => html`<span class="dead-post" title="the story shared here expired or was deleted: Telegram no longer has it, and it is not asked about again">🚫 story gone</span>`,
-  versions: (h, c) => html`<a class="badge" href="/message/${c.chat}/${c.id}">${h.n} versions</a>`,
-  original: h => html`<a class="reply-to" href="/chat/${h.chat}?before=${h.id + 1}#m${h.id}" title="the original post is archived in ${h.where} too">↪ original in ${h.where}</a>`,
+  versions: (h, c) => html`<a class="badge" href="/message/${c.item}">${h.n} versions</a>`,
+  original: h => html`<a class="reply-to" href="/chat/${h.container}?before=${h.id + 1}#m${h.id}" title="the original post is archived in ${h.where} too">↪ original in ${h.where}</a>`,
   reply_to: h => html`<a class="reply-to" href="#m${h.id}" title="a reply to #${number(h.id)}, joined with it">↩ reply to #${number(h.id)}</a>`,
   reply_elsewhere: h => html`<span class="reply-to" title="a reply to a message of another chat">↩ reply to ${h.where}</span>`,
   copy_of: h => html`<a class="copy-of" href="#m${h.id}" title="why it was joined: ${h.why || 'a copy'}">copy of #${number(h.id)}${h.why ? `: ${h.why}` : ''}</a>`,
-  similar_to: (h, c) => html`<a class="similar-to" href="/chat/${c.chat}?before=${h.id + 1}#m${h.id}" title="the pictures look alike; drag one onto the other to join them">similar to #${number(h.id)}?</a>`,
+  similar_to: (h, c) => html`<a class="similar-to" href="/chat/${c.container}?before=${h.id + 1}#m${h.id}" title="the pictures look alike; drag one onto the other to join them">similar to #${number(h.id)}?</a>`,
 };
 
 // A chat page's tools in the header: fold to one line, hide inside the group, the way back from a split

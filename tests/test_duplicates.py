@@ -148,12 +148,13 @@ class GroupsTest(unittest.TestCase):
         a = viewer.Archive(archive.path())
         try:
             body = unfold(flat(viewer.chat_list(a, 7, {})["items"]))
+            box = a.box(7)
         finally:
             a.close()
         self.assertIn('<block kind="dup" members="1,2" first="1" last="1"', body)
         self.assertIn('class="msg collapsed" id="m2"', body)
         self.assertNotIn('class="msg collapsed" id="m1"', body)
-        self.assertIn('<moved id="7" chat="7" kind="dup" anchor="6"', body)  # where the later copy of 6 stood
+        self.assertIn(f'<moved id="7" chat="7" container="{box}" kind="dup" anchor="6"', body)  # where 6's copy stood
 
     def test_a_reply_joins_the_message_it_answers_and_stays_open(self):
         reply = text_message(30, "my comment on it")

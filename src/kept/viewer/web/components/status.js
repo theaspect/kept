@@ -52,7 +52,7 @@ class KeptStatus extends LitElement {
   }
 
   row(c, total = false) {
-    const name = total ? 'All chats' : html`<a href="/chat/${c.chat_id}">${c.title}</a>`;
+    const name = total ? 'All chats' : html`<a href="/chat/${c.container}">${c.title}</a>`;
     return html`<tr><td>${name}</td><td>${count(c.messages)}</td><td>${count(c.versions)}</td>
       <td>${count(c.images)}</td><td>${count(c.videos)}</td><td>${count(c.files)}</td><td>${size(c.stored_mb)}</td>
       <td>${count(c.pending)} (${size(c.pending_mb)})</td><td>${count(c.failed)}</td>

@@ -60,7 +60,7 @@ class KeptErrors extends LitElement {
   }
 
   message(m) {  // as a reader recognizes it: date and number (a link to it in its chat), chat, the start of its text
-    return html`<a href="/chat/${m.chat_id}?before=${m.message_id + 1}#m${m.message_id}">${m.date} · #${m.number}</a>
+    return html`<a href="/chat/${m.container}?before=${m.message_id + 1}#m${m.message_id}">${m.date} · #${m.number}</a>
       <div class="muted">${m.chat}</div><div class="snippet">${m.snippet || html`<i>no text</i>`}</div>`;
   }
 

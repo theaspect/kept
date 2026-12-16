@@ -24,6 +24,8 @@ def add_chat(db, chat_id: int, title: str, messages: int) -> None:
     db.execute("INSERT INTO chats VALUES (?, 'channel', ?, '[]', '{}', '2026-12-15T00:00:00')", (chat_id, title))
     db.executemany("INSERT INTO messages VALUES (?, ?, 0, 'chat:1', 0, 0, '2026-12-15T00:00:00')",
                    [(chat_id, n << 20) for n in range(1, messages + 1)])
+    from kept.store import ids
+    ids.items(db, chat_id, [n << 20 for n in range(1, messages + 1)])  # their stable ids, as a sync gives them (D111)
 
 
 class ChatSettingsTest(unittest.TestCase):
@@ -124,7 +126,13 @@ class ChatSettingsTest(unittest.TestCase):
         self.assertEqual(caught.exception.code, 403)
 
     def test_the_chat_page_has_the_button(self):
-        with urllib.request.urlopen(self.base + f"/chat/{CHANNEL}") as response:
+        from kept.store import archive, ids
+        db = archive.connect()
+        try:
+            box = ids.container_of(db, CHANNEL)  # its page names its container (D111)
+        finally:
+            db.close()
+        with urllib.request.urlopen(self.base + f"/chat/{box}") as response:
             body = response.read().decode()
         self.assertIn(f'<kept-chat-settings chat="{CHANNEL}">', body)
         self.assertIn(f'<kept-sync-button chat="{CHANNEL}" label="⟳ Sync" full>', body)  # Sync, and Full

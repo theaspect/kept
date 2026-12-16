@@ -36,7 +36,7 @@ const moved = m => html`<div class="moved" id="p${m.id}" data-first=${m.id} data
   type="button" class="open-here" data-chat=${m.chat} data-message=${m.id} aria-expanded="false"
   title="open it right here; again to close"><span class="arrow">▸</span> #${number(m.id)} · ${m.when} · ${
   MOVED_TO[m.kind] || 'moved into the block at'} ${m.there}</button> <a class="jump" data-target="m${m.anchor}"
-  href="/chat/${m.chat}?before=${m.anchor + 1}#m${m.anchor}" title="go to it where it is shown">go there ↪</a></div>`;
+  href="/chat/${m.container}?before=${m.anchor + 1}#m${m.anchor}" title="go to it where it is shown">go there ↪</a></div>`;
 
 const gap = g => html`<div class="gap" data-first=${g.first} data-last=${g.first}>${g.from === null
   ? html`⋯ Older messages were never loaded: the archive starts at ${g.to}. To load them:

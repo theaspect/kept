@@ -110,8 +110,35 @@ class ViewerTest(unittest.TestCase):
         config.OUTPUT_DIR = cls.saved_output
         cls.tmp.cleanup()
 
+    @staticmethod
+    def linked(path: str) -> str:
+        """A path naming a chat or message by Telegram's ids, as the viewer links it (D111): /chat/<container id>,
+        /api/list/chat/<container id>, /message/<item id>. The tests name chats as the fixtures made them."""
+        from kept.store import ids
+        db = archive.connect()
+        try:
+            if m := re.match(r"^(/api/list)?/chat/(-?\d+)(?=$|[?#])", path):
+                box = ids.container_of(db, int(m.group(2)))
+                return f"{m.group(1) or ''}/chat/{box}{path[m.end():]}" if box else path
+            if m := re.fullmatch(r"/message/(-?\d+)/(\d+)", path):
+                box = ids.container_of(db, int(m.group(1)))
+                item = ids.known(db, box, [int(m.group(2))]).get(int(m.group(2))) if box else None
+                return f"/message/{item}" if item else path
+            return path
+        finally:
+            db.close()
+
+    def box(self, chat_id: int) -> int:
+        """The chat's container id (D111): its links name it."""
+        from kept.store import ids
+        db = archive.connect()
+        try:
+            return ids.container_of(db, chat_id)
+        finally:
+            db.close()
+
     def get(self, path, headers=None):
-        request = urllib.request.Request(self.base + path, headers=headers or {})
+        request = urllib.request.Request(self.base + self.linked(path), headers=headers or {})
         with urllib.request.urlopen(request) as response:
             return response.status, dict(response.headers), response.read()
 
@@ -458,7 +485,7 @@ class ViewerTest(unittest.TestCase):
         try:
             self.assertIn("failed", [cls for cls, _ in self.chat_on_home()["badge"]])  # a link to them on the page
             page = self.seen("/chat/7")
-            self.assertIn('<a class="failed-link" href="/chat/7?tags=failed"', page)
+            self.assertIn(f'<a class="failed-link" href="/chat/{self.box(7)}?tags=failed"', page)  # by container
             line = page.split('id="status-line">')[1].split("<")[0]
             self.assertNotIn("failed", line)               # the count is the link, not in the plain line too
         finally:
@@ -475,10 +502,10 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual((part["type"], part["where"], part["words"]), ("capture:post", "Example channel", "post text"))
         self.assertEqual(part["body"]["text"]["text"], "post text")         # opens to its content
         self.assertIsNone(part["jump"])                                     # not in the archive: no way there
-        archived = lambda chat, number: (chat, number) == (-1001111111111, 5 << 20)
+        archived = lambda chat, number: 3 if (chat, number) == (-1001111111111, 5 << 20) else None  # its container
         part = captured.linked_part(info, "https://t.me/example_channel/5", lambda _: None, "2026-12-14T00:00:00",
                                   archived)
-        self.assertEqual(part["jump"], {"chat": -1001111111111, "id": 5 << 20})
+        self.assertEqual(part["jump"], {"chat": -1001111111111, "id": 5 << 20, "container": 3})
 
     def test_chat_tag_shows_as_a_search_term(self):
         body = self.seen("/chat/7?tags=video")
@@ -500,10 +527,10 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("popular post", body)
         self.assertNotIn("a clip", body)
         page = self.listed("/api/list/chat/7?limit=1")
-        self.assertEqual(page["older"], "/api/list/chat/7?limit=1&before=10")   # older page
+        self.assertEqual(page["older"], f"/api/list/chat/{self.box(7)}?limit=1&before=10")   # older page
         self.assertEqual(page["newer"], "")                                    # already the newest
         self.assertEqual(page["mode"], "newest")
-        self.assertIn('<kept-message-list kind="chat" chat="7" src="/api/list/chat/7?limit=1">', self.get(
+        self.assertIn(f'<kept-message-list kind="chat" chat="7" src="/api/list/chat/{self.box(7)}?limit=1">', self.get(
             "/chat/7?limit=1")[2].decode())                                    # the page loads its list
 
     def test_after_reads_forward_from_a_point(self):
@@ -523,7 +550,7 @@ class ViewerTest(unittest.TestCase):
         self.assertIn('id="rail"', body)
         self.assertIn('class="rail-tick month-start"', body)
         self.assertIn('class="rail-now"', body)
-        self.assertIn('href="/chat/7?after=0"', body)  # the first day starts at message 1
+        self.assertIn(f'href="/chat/{self.box(7)}?after=0"', body)  # the first day starts at message 1
 
     def test_dates_are_optional_filters(self):
         empty = self.listed("/api/list/chat/7?from=2030-01-01")  # nothing in that window: the page, no messages
@@ -849,7 +876,7 @@ class ViewerTest(unittest.TestCase):
 
     def test_cards_show_their_tags_as_filters(self):
         clip = {t["key"]: t for t in self.cards_in("/chat/7")[3]["tags"]}  # the clip
-        self.assertEqual((clip["video"]["href"], clip["video"]["kind"]), ("/chat/7?tags=video", "fixed"))
+        self.assertEqual((clip["video"]["href"], clip["video"]["kind"]), (f"/chat/{self.box(7)}?tags=video", "fixed"))
 
     def test_own_tags_are_added_filtered_suggested_and_removed(self):
         self.assertEqual(self.post_tag({"chat_id": 7, "message_id": 1, "tag": "x"}, token="guess")[0], 403)
@@ -858,7 +885,7 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual((status, data["key"], data["name"], data["count"]), (200, "tag:read_later", "read_later", 1))
         try:
             body = self.seen("/chat/7")
-            self.assertIn({"key": "tag:read_later", "label": "🏷 read_later", "href": "/chat/7?tags=tag%3Aread_later",
+            self.assertIn({"key": "tag:read_later", "label": "🏷 read_later", "href": f"/chat/{self.box(7)}?tags=tag%3Aread_later",
                            "kind": "custom"}, self.cards_in("/chat/7")[1]["tags"])  # on the card, removable
             self.assertIn('<div class="tag-title">My tags</div>', body)                   # and in the sidebar
             filtered = self.seen("/chat/7?tags=tag:read_later")
@@ -912,7 +939,7 @@ class ViewerTest(unittest.TestCase):
             self.assertEqual((status, result["changed"], result["focus"]), (200, True, 10))
             body = self.seen("/chat/7")
             self.assertIn('<block kind="manual" members="10,3" first="10" last="10"', body)
-            self.assertIn('<moved id="3" chat="7" kind="manual" anchor="10"', body)  # its link goes to m10
+            self.assertIn(f'<moved id="3" chat="7" container="{self.box(7)}" kind="manual" anchor="10"', body)  # to m10
             self.assertIsNotNone(self.cards_in("/chat/7")[3]["grip"])  # its handle
             self.assertIn('data-pos="10"', body)                    # the member's card knows where its block stands
             self.assertEqual(body.count('id="m3"'), 1)              # shown once, inside the block
@@ -959,7 +986,7 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("lost repost", source)
         self.assertNotIn("popular post", source)
         self.assertIn("lost repost", self.seen("/chat/7?tags=from:-1009,deleted"))  # one tag: the first
-        self.assertIn('href="/chat/7?tags=edited"', video)                  # another tag switches, not adds
+        self.assertIn(f'href="/chat/{self.box(7)}?tags=edited"', video)     # another tag switches, not adds
         self.assertIn("tags=from%3A-1009", source)                         # sentinels and rail keep the filter
 
     def test_chat_page_has_its_own_status_line(self):
@@ -1030,6 +1057,17 @@ class ViewerTest(unittest.TestCase):
     def test_pages_link_back_to_all_chats(self):
         for path in ("/chat/7", "/message/7/2", f"/iv/{self.iv_id}"):
             self.assertIn('class="back" href="/"', self.get(path)[2].decode(), path)
+
+    def test_chats_and_messages_are_linked_by_their_stable_ids(self):  # D111
+        box = self.box(7)
+        self.assertEqual(self.get(f"/chat/{box}")[0], 200)
+        card = self.cards_in("/chat/7")
+        some = next(iter(card.values()))
+        self.assertEqual(some["container"], box)
+        self.assertTrue(self.get(f"/message/{some['item']}")[0] == 200)   # a message's page by its item id
+        with self.assertRaises(urllib.error.HTTPError) as caught:           # Telegram's chat id is not a page
+            urllib.request.urlopen(self.base + "/chat/7")
+        self.assertEqual(caught.exception.code, 404)
 
     def test_unknown_paths_are_404(self):
         with self.assertRaises(urllib.error.HTTPError) as caught:

@@ -110,7 +110,7 @@ class KeptDoctor extends LitElement {
     if (!kind.chats.length) return kind.total ? html`<span class="muted">the whole archive</span>` : nothing;
     const shown = kind.chats.slice(0, SHOWN_CHATS);
     const more = kind.chats.length - shown.length;
-    return html`${shown.map((c, i) => html`${i ? ', ' : ''}<a href="/chat/${c.chat_id}">${c.title}</a>
+    return html`${shown.map((c, i) => html`${i ? ', ' : ''}<a href="/chat/${c.container}">${c.title}</a>
       <span class="muted">${c.count.toLocaleString('en-US')}</span>`)}${more
       ? html`<span class="muted">, and ${count(more, 'more chat')}</span>` : nothing}`;
   }

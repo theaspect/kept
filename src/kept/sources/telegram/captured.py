@@ -168,6 +168,12 @@ def story_part(story: dict[str, Any], media_url, captured_at: str) -> dict[str, 
             "body": items.body({"content": shaped}, media_url)}
 
 
+def _jump(chat, number, archived) -> dict[str, Any] | None:
+    """Where the linked post is in the archive: `archived(chat, number)` answers with its chat's container id."""
+    box = archived(chat, number) if archived and chat and number else None
+    return {"chat": chat, "id": number, "container": box} if box else None
+
+
 def linked_part(info: dict[str, Any], url: str, media_url, captured_at: str, archived=None) -> dict[str, Any]:
     """The Telegram post a message links to: where it is from, when, its first words (the folded line) and its
     content; `jump` when the archive has that post too."""
@@ -177,5 +183,5 @@ def linked_part(info: dict[str, Any], url: str, media_url, captured_at: str, arc
     return {"type": "capture:post", "url": url, "where": info.get("tgsync_chat_title") or "Telegram",
             "when": render.when(post.get("date", 0)), "day": captured_at[:10],
             "words": words if len(words) <= 90 else words[:89] + "…",
-            "jump": {"chat": chat, "id": number} if archived and chat and number and archived(chat, number) else None,
+            "jump": _jump(chat, number, archived),
             "body": items.body(post, media_url)}

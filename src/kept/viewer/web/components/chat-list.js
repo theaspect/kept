@@ -77,7 +77,7 @@ class KeptChatList extends LitElement {
           <th class=${specs[name].kind === 'bool' ? 'switch' : ''} title="${specs[name].label}: ${specs[name].help}"
             >${short}</th>`)}</tr></thead>
         <tbody>${chats.map(chat => html`<tr data-chat=${chat.chat_id}>
-          <td class="title"><a href="/chat/${chat.chat_id}">${chat.title}</a>
+          <td class="title"><a href="/chat/${chat.container}">${chat.title}</a>
             <div class="count">${chat.messages.toLocaleString('en-US')} message${chat.messages === 1 ? '' : 's'}</div>
             ${this.errors[chat.chat_id] ? html`<div class="error">${this.errors[chat.chat_id]}</div>` : nothing}</td>
           <td class="switch">${cell(chat, 'in_all')}</td><td>${cell(chat, 'sync_mode')}</td>

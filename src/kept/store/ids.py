@@ -71,14 +71,15 @@ def items(db: sqlite3.Connection, chat_id: int, message_ids: Iterable[int]) -> d
     if not wanted:
         return {}
     box = container(db, chat_id)
-    found = _known(db, box, wanted)
+    found = known(db, box, wanted)
     for message_id in (m for m in wanted if m not in found):
         found[message_id] = db.execute("INSERT INTO registry_items (container_id, external_id, sort_key) "
                                        "VALUES (?, ?, ?)", (box, str(message_id), message_id)).lastrowid
     return found
 
 
-def _known(db: sqlite3.Connection, box: int, message_ids: list[int]) -> dict[int, int]:
+def known(db: sqlite3.Connection, box: int, message_ids: list[int]) -> dict[int, int]:
+    """message id -> item id for those of these messages that have one (read only)."""
     found: dict[int, int] = {}
     for start in range(0, len(message_ids), 500):
         chunk = [str(m) for m in message_ids[start:start + 500]]

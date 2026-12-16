@@ -283,7 +283,7 @@ export const PARTS = {
   'capture:story': (p, card) => html`<div class="linked-post story" title="the story, loaded on ${p.day}"><div class="linked-head">📖 Story of ${p.where} · ${p.when}</div>${body(p.body, card)}</div>`,
   'capture:post': (p, card) => html`<details class="linked-post" title="the linked post, loaded on ${p.day}"><summary><span class="linked-head">↪ <a
     href=${p.url} target="_blank" rel="noopener" title="open it in Telegram">${p.where}</a> · ${p.when}${p.jump
-    ? html` <a class="jump linked-jump" data-target="m${p.jump.id}" href="/chat/${p.jump.chat}?before=${p.jump.id + 1}#m${p.jump.id}" title="go to it in the archive">go to it ↪</a>`
+    ? html` <a class="jump linked-jump" data-target="m${p.jump.id}" href="/chat/${p.jump.container}?before=${p.jump.id + 1}#m${p.jump.id}" title="go to it in the archive">go to it ↪</a>`
     : nothing}</span> <span class="linked-words">${ICON[p.body.kind] || ''}${p.words}</span></summary>${body(p.body, card)}</details>`,
 };
 

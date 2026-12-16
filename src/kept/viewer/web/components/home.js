@@ -29,11 +29,11 @@ class KeptHome extends LitElement {
   badge(c) {  // the chat's state; the failed part opens its failed messages (a link inside the row's link)
     return c.badge.map(([cls, text], i) => html`${i ? ' ' : ''}<span class="badge-part ${cls}" title=${this.data.tips[cls] || nothing}
       role=${cls === 'failed' ? 'link' : nothing} tabindex=${cls === 'failed' ? '0' : nothing}
-      data-href=${cls === 'failed' ? `/chat/${c.chat_id}?tags=failed` : nothing}>${text}</span>`);
+      data-href=${cls === 'failed' ? `/chat/${c.container}?tags=failed` : nothing}>${text}</span>`);
   }
 
   row(c) {
-    return html`<a href="/chat/${c.chat_id}">${unsafeHTML(c.avatar)}<span class="chat-info">
+    return html`<a href="/chat/${c.container}">${unsafeHTML(c.avatar)}<span class="chat-info">
       <span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>
       <span class="meta"><span>${numbers(c)}</span><span class="span">${c.from} – ${c.to}</span></span>
       <span class="chat-badge" data-chat=${c.chat_id}>${this.badge(c)}</span>
