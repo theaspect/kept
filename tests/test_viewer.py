@@ -111,14 +111,23 @@ class ViewerTest(unittest.TestCase):
         with urllib.request.urlopen(request) as response:
             return response.status, dict(response.headers), response.read()
 
+    def home(self) -> dict:
+        """What the home page's list draws (/api/home, D095)."""
+        return json.loads(self.get("/api/home")[2])
+
+    def chat_on_home(self, chat_id: int = 7) -> dict:
+        return next(c for c in self.home()["chats"] if c["chat_id"] == chat_id)
+
     def test_home_lists_the_chat_with_an_avatar(self):
         body = self.get("/")[2].decode()
-        self.assertIn("Saved Messages", body)
-        self.assertIn("9 messages", body)
-        self.assertIn('class="avatar"', body)
-        self.assertIn("🔖", body)  # Saved Messages without a photo
-        self.assertRegex(body, r'<span>9.messages · 1.video · [0-9.]+.[KMGT]?B</span><span class="span">2026-01-01 – ')  # counts and size left, dates right
-        self.assertIn('class="chat-info"', body)
+        self.assertIn("<kept-home></kept-home>", body)                   # a component drawing /api/home
+        self.assertIn("/static/components/home.js", body)
+        chat = self.chat_on_home()
+        self.assertEqual((chat["title"], chat["messages"], chat["videos"], chat["images"]), ("Saved Messages", 9, 1, 0))
+        self.assertIn('class="avatar"', chat["avatar"])
+        self.assertIn("🔖", chat["avatar"])  # Saved Messages without a photo
+        self.assertRegex(chat["size"], r"^[0-9.]+.[KMGT]?B$")
+        self.assertEqual(chat["from"], "2026-01-01")
 
     def test_chat_shows_newest_versions_deleted_mark_and_video(self):
         body = self.seen("/chat/7")
@@ -290,7 +299,7 @@ class ViewerTest(unittest.TestCase):
                    "'{}', 'now')")
         db.commit()
         try:
-            self.assertIn('href="/chats">All your chats (', self.get("/")[2].decode())
+            self.assertGreaterEqual(self.home()["known"], 2)               # "All your chats (N)"
             body = self.get("/chats")[2].decode()
             self.assertIn("Made-up channel", body)
             self.assertIn('not archived · <kept-sync-button chat="-1005550001">', body)  # starts the Sync job
@@ -321,9 +330,9 @@ class ViewerTest(unittest.TestCase):
             db.close()
 
     def test_home_shows_each_chats_state(self):
-        body = self.get("/")[2].decode()
-        self.assertIn('class="chat-badge" data-chat="7"', body)
-        self.assertIn('class="badge-part unknown" title="synced before history coverage was recorded; the next sync records it">coverage unknown</span>', body)
+        home = self.home()
+        self.assertIn(["unknown", "coverage unknown"], self.chat_on_home()["badge"])
+        self.assertEqual(home["tips"]["unknown"], "synced before history coverage was recorded; the next sync records it")
         data = json.loads(self.get("/status.json")[2])
         self.assertIn(["unknown", "coverage unknown"], next(c for c in data["chats"] if c["chat_id"] == 7)["badge"])
 
@@ -343,10 +352,8 @@ class ViewerTest(unittest.TestCase):
                                                     "updated": time.time() - 600, "activity": "checking links"}),
                                         encoding="utf-8")  # still running, its count standing still: shown
         try:
-            home = self.get("/")[2].decode()
-            self.assertIn('<kept-progress class="sync-progress" key="7"', home)
             self.assertIn("Downloading files: 312 of 1,568 files · 1.9 GB of 9.0 GB (21%) · about 1:20:00 left · "
-                          "now video, 230 MB: 100 MB of 230 MB", home)
+                          "now video, 230 MB: 100 MB of 230 MB", self.chat_on_home()["progress"]["text"])
             data = json.loads(self.get("/status.json")[2])
             seven = next(c for c in data["chats"] if c["chat_id"] == 7)
             self.assertTrue(seven["syncing"])                   # running counts as syncing, writes or not
@@ -359,7 +366,7 @@ class ViewerTest(unittest.TestCase):
         finally:
             for f in live.iterdir():
                 f.unlink()
-        self.assertIn('key="7" data-view="null" hidden', self.get("/")[2].decode())  # kept, hidden, for live updates
+        self.assertIsNone(self.chat_on_home()["progress"])  # its bar drawn hidden, for live updates
 
     def test_progress_reads_as_a_sentence_with_its_step(self):
         base = {"done": 1102, "unit": "messages", "phase": "reading messages", "step": 1, "steps": 4}
@@ -387,8 +394,7 @@ class ViewerTest(unittest.TestCase):
         db.commit()
         db.close()
         try:
-            home = self.get("/")[2].decode()
-            self.assertIn('data-href="/chat/7?tags=failed"', home)
+            self.assertIn("failed", [cls for cls, _ in self.chat_on_home()["badge"]])  # a link to them on the page
             page = self.seen("/chat/7")
             self.assertIn('<a class="failed-link" href="/chat/7?tags=failed"', page)
             line = page.split('id="status-line">')[1].split("<")[0]
@@ -602,8 +608,7 @@ class ViewerTest(unittest.TestCase):
         self.assertIn('class="in-chat" href="/chat/7?before=', body)          # every card names its chat
         self.assertIn('<kept-message-list kind="all" src="/api/list/all">', body)
         self.assertNotIn('class="handle"', body)                               # read-only: no handles
-        home = self.get("/")[2].decode()
-        self.assertNotIn('href="/all"', home)       # one archived chat here: no timeline row (it would repeat it)
+        self.assertIsNone(self.home()["timeline"])  # one archived chat here: no timeline row (it would repeat it)
         self.assertIsNone(viewer._timeline_cursor("1_2"))
         self.assertEqual(viewer._timeline_cursor("1767225600_-1001_5"), (1767225600, -1001, 5))
 
@@ -622,7 +627,8 @@ class ViewerTest(unittest.TestCase):
             for m in posts:
                 versions.record(db, m, "history")
             db.commit()
-            self.assertIn('href="/all" class="timeline-row"', self.get("/")[2].decode())  # several chats: a row
+            timeline = self.home()["timeline"]                                   # several chats: a row
+            self.assertEqual((timeline["chats"], timeline["messages"]), (3, 12))
             body = self.seen("/all")
             self.assertIn(f'class="msg collapsed" id="m{42 << 20}"', body)        # the copy: collapsed
             self.assertIn("↪ original in", body)

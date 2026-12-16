@@ -73,7 +73,9 @@ viewer.py's stylesheet and script are files (`web/viewer.css`, `web/chat.js`, se
 build's version in their address); viewer.py went from 4,542 to 2,983 lines, and the script can use backslashes
 again. After the migration, a template engine for whatever HTML is still made in Python is looked at again (30-TODO).
 Done since: Status, Errors, Search; Search and the assistants' search are now one function (`smart.find`: words,
-filters, the merge with meaning), where they had been two copies.
+filters, the merge with meaning), where they had been two copies. Then the chat page, the Timeline and search's
+results as one message list (D099), and the home page (`<kept-home>` over /api/home; its numbers per chat are
+`archive.archived_chats`, which `kept chats list` prints too). Left: the message card (`<kept-message>`).
 *Why:* the HTML moves out of Python without a dependency, and every page gets its command for free. Rejected for now:
 a web framework (Flask, FastAPI: routing and sessions Kept does not need) and Jinja2 alone (a dependency, and the
 pages would still not share their data with the command line).

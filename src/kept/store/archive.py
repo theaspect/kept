@@ -596,6 +596,22 @@ def rebuild_search(db: sqlite3.Connection) -> int:
     return len(rows)
 
 
+def archived_chats(db: sqlite3.Connection) -> list[dict]:
+    """Every archived chat, the most recently active first: its messages, first and last dates (Unix time), and its
+    stored files (pictures, videos, other files, bytes). The home page and `kept chats list` both show these (D095)."""
+    files = {r[0]: r[1:] for r in db.execute(
+        "SELECT f.chat_id, sum(m.mime LIKE 'image/%'), sum(m.mime LIKE 'video/%'), "
+        "sum(m.mime NOT LIKE 'image/%' AND m.mime NOT LIKE 'video/%'), sum(m.size) "
+        "FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' GROUP BY f.chat_id")}
+    found = []
+    for chat_id, count, first, last in db.execute("SELECT chat_id, count(*), min(date), max(date) FROM messages "
+                                                  "GROUP BY chat_id ORDER BY max(date) DESC"):
+        images, videos, others, size = files.get(chat_id, (0, 0, 0, 0))
+        found.append({"chat_id": chat_id, "messages": count, "first": first, "last": last, "images": images or 0,
+                      "videos": videos or 0, "files": others or 0, "bytes": size or 0})
+    return found
+
+
 def search_missing(db: sqlite3.Connection) -> bool:
     """Whether the full-text index is empty while there are messages: derived.sqlite was deleted or is new."""
     return (db.execute("SELECT 1 FROM message_search LIMIT 1").fetchone() is None

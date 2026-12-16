@@ -14,16 +14,14 @@ from kept.cli.answers import _chat, _reader  # noqa: F401
 
 def chats_list(r, a: dict[str, Any]) -> dict[str, Any]:
     from kept.assistants import mcp
-    sizes = {c: s or 0 for c, s in r.db.execute(
-        "SELECT f.chat_id, sum(m.size) FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' "
-        "GROUP BY f.chat_id")}
+    from kept.store import archive
     kinds = {c: k for c, k in r.db.execute("SELECT chat_id, kind FROM chats")}
     shared = mcp.shared_chats(r.db)
-    rows = [{"chat_id": c, "title": r.shared[c], "kind": kinds.get(c, ""), "messages": n,
-             "from": mcp._when(first)[:10], "to": mcp._when(last)[:10], "bytes": sizes.get(c, 0),
-             "shared_with_ai": c in shared}
-            for c, n, first, last in r.db.execute("SELECT chat_id, count(*), min(date), max(date) FROM messages "
-                                                  "GROUP BY chat_id ORDER BY max(date) DESC")]
+    rows = [{"chat_id": c["chat_id"], "title": r.shared[c["chat_id"]], "kind": kinds.get(c["chat_id"], ""),
+             "messages": c["messages"], "from": mcp._when(c["first"])[:10], "to": mcp._when(c["last"])[:10],
+             "images": c["images"], "videos": c["videos"], "files": c["files"], "bytes": c["bytes"],
+             "shared_with_ai": c["chat_id"] in shared}
+            for c in archive.archived_chats(r.db)]  # the home page's numbers (D095)
     start = _untoken(a.get("starting_token")).get("offset", 0)
     size = a.get("max_items") or len(rows) or 1
     answer: dict[str, Any] = {"chats": rows[start:start + size]}

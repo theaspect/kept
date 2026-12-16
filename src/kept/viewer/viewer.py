@@ -1554,55 +1554,35 @@ def badge_html(chat_id: int, parts: list[tuple[str, str]]) -> str:
     return " ".join(part(cls, text) for cls, text in parts)
 
 
-def home(a: Archive) -> bytes:
-    rows = a.db.execute("SELECT chat_id, count(*) AS n, min(date) AS first, max(date) AS last FROM messages "
-                        "GROUP BY chat_id ORDER BY last DESC").fetchall()
-    media_counts = {r["chat_id"]: r for r in a.db.execute(
-        "SELECT f.chat_id, sum(m.mime LIKE 'image/%') AS images, sum(m.mime LIKE 'video/%') AS videos, "
-        "sum(m.mime NOT LIKE 'image/%' AND m.mime NOT LIKE 'video/%') AS files "
-        "FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' GROUP BY f.chat_id")}
-    states = {c["chat_id"]: c for c in status_data(a)["chats"]}
-    items = []
-    for r in rows:
-        counts = media_counts.get(r["chat_id"])
-        parts = [_counted(r["n"], "message")]
-        if counts:
-            parts += [_counted(counts[k], word) for k, word in (("images", "image"), ("videos", "video"),
-                                                                ("files", "file")) if counts[k]]
-        stored = (states.get(r["chat_id"]) or {}).get("stored_mb") or 0
-        if stored:
-            parts.append(units.size(stored * 1e6))  # what its files take on disk
-        span = f'{render.when(r["first"])[:10]} – {render.when(r["last"])[:10]}'
-        items.append(f'<a href="/chat/{r["chat_id"]}">{a.avatar(r["chat_id"])}<span class="chat-info">'
-                     f'<span class="chat-name">{a.kind_icon(r["chat_id"])}{esc(a.chat_title(r["chat_id"]) or r["chat_id"])}'
-                     f'</span><span class="meta"><span>{esc(" · ".join(parts))}</span><span class="span">{esc(span)}</span></span>'
-                     f'<span class="chat-badge" data-chat="{r["chat_id"]}">{badge_html(r["chat_id"], chat_badge(a, states.get(r["chat_id"])))}'
-                     f'</span>{progress_html(str(r["chat_id"]), (states.get(r["chat_id"]) or {}).get("progress"))}'
-                     f'</span></a>')
-    if len(rows) > 1:  # the Timeline: every chat in one, as the first row (a chat of chats)
-        total = sum(r["n"] for r in rows)
-        media = [sum(c[k] or 0 for c in media_counts.values()) for k in ("images", "videos", "files")]
-        parts = [_counted(total, "message")] + [_counted(n, word) for n, word in zip(media, ("image", "video", "file"))
-                                                 if n]
-        stored = sum((c.get("stored_mb") or 0) for c in states.values())
-        if stored:
-            parts.append(units.size(stored * 1e6))
-        span = f'{render.when(min(r["first"] for r in rows))[:10]} – {render.when(max(r["last"] for r in rows))[:10]}'
-        items.insert(0, f'<a href="/all" class="timeline-row" title="every archived message by date, from every chat">'
-                        f'{a.timeline_avatar()}<span class="chat-info"><span class="chat-name">Timeline</span>'
-                        f'<span class="meta"><span>{esc(" · ".join(parts))} · {len(rows)} chats</span>'
-                        f'<span class="span">{esc(span)}</span></span>'
-                        f'<span class="chat-badge muted">every chat in one, by date</span></span></a>')
-    known = a.db.execute("SELECT count(*) FROM chats").fetchone()[0]
+def home_data(a: Archive) -> dict[str, Any]:
+    """What the home page's list draws (D095): every archived chat, the most recently active first, with the
+    numbers `kept chats list` prints (archive.archived_chats), its state (the parts of its badge, their tips) and the
+    running work's progress; the Timeline's row when there are several; whether the setup guide is unfinished; how
+    many chats Telegram has in all. Avatars and kind icons come as HTML, made on the server like the cards."""
     from kept.viewer import setup_page
-    invite = ('<a class="setup-invite" href="/setup"><b>👋 Finish setting up Kept</b><span>A few questions, each '
-              'explained: a lock for your Telegram login, connecting Telegram, what to do with photos and videos. '
-              'About ten minutes.</span><span class="go">Open the setup guide ›</span></a>'
-              if setup_page.needed() else "")
-    body = (f'{status_bar(a)}{invite}<h1>Archived chats <a class="all-chats-link" href="/chats">All your chats '
-            f'({known:,}) →</a></h1><div class="chats">{"".join(items) or "<p class=muted>Nothing archived yet.</p>"}'
-            f'</div>')
-    return page("Archive", body)
+    states = {c["chat_id"]: c for c in status_data(a)["chats"]}
+    chats = []
+    for c in archive.archived_chats(a.db):
+        state = states.get(c["chat_id"]) or {}
+        chats.append({**c, "title": a.chat_title(c["chat_id"]) or str(c["chat_id"]), "avatar": a.avatar(c["chat_id"]),
+                      "icon": a.kind_icon(c["chat_id"]), "from": render.when(c["first"])[:10],
+                      "to": render.when(c["last"])[:10], "size": units.size(c["bytes"]) if c["bytes"] else "",
+                      "badge": chat_badge(a, states.get(c["chat_id"])), "progress": state.get("progress")})
+    timeline = None
+    if len(chats) > 1:  # the Timeline: every chat in one, as the first row (a chat of chats)
+        total = {k: sum(c[k] for c in chats) for k in ("messages", "images", "videos", "files", "bytes")}
+        timeline = {**total, "chats": len(chats), "avatar": a.timeline_avatar(),
+                    "size": units.size(total["bytes"]) if total["bytes"] else "",
+                    "from": min(c["from"] for c in chats), "to": max(c["to"] for c in chats)}
+    return {"chats": chats, "timeline": timeline, "setup_needed": setup_page.needed(), "tips": BADGE_TIPS,
+            "known": a.db.execute("SELECT count(*) FROM chats").fetchone()[0]}
+
+
+def home(a: Archive) -> bytes:
+    """/: the status bar (live while a sync runs, as on a chat's page), then the archived chats (<kept-home>, drawing
+    /api/home; D095)."""
+    return page("Archive", f'{status_bar(a)}<kept-home></kept-home>'
+                           '<script type="module" src="/static/components/home.js"></script>')
 
 
 KIND_NAMES = {"saved": "Saved Messages", "private": "private", "group": "group", "supergroup": "supergroup",
@@ -2664,6 +2644,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(json.dumps(a.downloads(chat_id, ids)).encode("utf-8"))
             if url.path == "/search":
                 return self.send_page(search(a, params))
+            if url.path == "/api/home":  # the home page's chats (D095); kept chats list prints the same numbers
+                return self.send_json(json.dumps(home_data(a), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/search":  # the Search page's data (D095): the same search as kept messages search
                 return self.send_json(json.dumps(search_data(a, params), ensure_ascii=False).encode("utf-8"))
             if url.path == "/all":
