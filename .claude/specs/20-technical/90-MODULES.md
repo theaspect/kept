@@ -117,7 +117,10 @@ The options weighed:
    OCR's `media_text`, `media_description`; Whisper's `media_speech`; the embedding model's `vector_docs`, `vectors`),
    reached by others only through the services they publish (`services`: "documents" for the search index,
    "texts-of-message" for the word index); a test fails when any other file reads them (the schema in archive.py
-   apart). Still to do in the pilot: their tables' schema and migrations moved into them (today in archive.py). OCR, the vision model, Whisper and the embedding model declare the four parts; the
+   apart). Their tables' statements are theirs too (`schema` in the
+   manifest): archive.derived_scripts() makes a new or lost derived.sqlite from the core's tables and each module's;
+   older archives got these tables by their migrations, which stay as they were (a migration is history). *The pilot
+   is done (2026-12-16).* OCR, the vision model, Whisper and the embedding model declare the four parts; the
    scheduler finds their work by type; their settings move into their modules and the settings page draws them from
    the registry. They are closest already (D068's modules, D090's readings by engine).
 3. Search providers behind one `search` interface; `smart.find` the fusion.

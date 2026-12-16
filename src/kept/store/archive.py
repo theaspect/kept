@@ -361,17 +361,9 @@ CREATE TABLE media_db.media (
     );
 """
 
-# derived.sqlite: computed, made again when lost (D066).
+# derived.sqlite: computed, made again when lost (D066). The core's tables; each module adds its own (D101: the
+# `schema` of its manifest, derived_scripts()).
 DERIVED_SCHEMA = """
-CREATE TABLE derived.media_description (  -- the rebuildable file may have it already
-        sha256      TEXT NOT NULL,
-        engine      TEXT NOT NULL,          -- vision-4b, vision-0.8b
-        version     TEXT NOT NULL,
-        text        TEXT NOT NULL,
-        made_at     TEXT NOT NULL,
-        PRIMARY KEY (sha256, engine)
-    );
-
 CREATE TABLE derived.media_info (
         sha256      TEXT PRIMARY KEY,
         format      TEXT NOT NULL,
@@ -380,26 +372,6 @@ CREATE TABLE derived.media_info (
         height      INTEGER NOT NULL,
         seconds     REAL NOT NULL,
         probed_at   TEXT NOT NULL
-    );
-
-CREATE TABLE derived.media_text (
-        sha256      TEXT NOT NULL,
-        engine      TEXT NOT NULL,          -- "windows", ...
-        version     TEXT NOT NULL,          -- of the engine's reading: a newer one reads the picture again
-        language    TEXT NOT NULL,          -- what it was read as ("ru", "en-US")
-        text        TEXT NOT NULL,          -- lines joined by newlines; empty: no text found
-        read_at     TEXT NOT NULL,
-        PRIMARY KEY (sha256, engine)
-    );
-
-CREATE TABLE derived.media_speech (
-        sha256      TEXT NOT NULL,
-        engine      TEXT NOT NULL,          -- "whisper"
-        version     TEXT NOT NULL,          -- the model: a newer one hears the video again
-        language    TEXT NOT NULL,          -- what the engine heard ("ru", "en"); empty: no sound
-        text        TEXT NOT NULL,          -- empty: nothing said
-        read_at     TEXT NOT NULL,
-        PRIMARY KEY (sha256, engine)
     );
 
 CREATE TABLE derived.message_facts (
@@ -428,17 +400,6 @@ CREATE TABLE derived.picture_fingerprints (
         fingerprint INTEGER,                -- 64-bit difference hash, stored minus 2^63; NULL: no readable preview
         aspect      REAL,                   -- width / height
         PRIMARY KEY (chat_id, message_id)
-    );
-
-CREATE TABLE derived.vector_docs (
-        id          INTEGER PRIMARY KEY,
-        kind        TEXT NOT NULL,          -- message, picture_text, transcript
-        ref         TEXT NOT NULL,          -- "<chat_id>:<message_id>", or a file's sha256
-        chunk       INTEGER NOT NULL,       -- the passage's number within its text
-        text_hash   TEXT NOT NULL,          -- the passage as embedded: a changed text is embedded again
-        model       TEXT NOT NULL,          -- "<model file>:<dimensions>": a new model embeds everything again
-        made_at     TEXT NOT NULL,
-        UNIQUE (kind, ref, chunk, model)
     );
 
 CREATE VIRTUAL TABLE derived.message_search USING fts5(text, chat_id UNINDEXED, message_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2');
@@ -521,12 +482,18 @@ def _statements(script: str) -> list[str]:
     return found
 
 
+def derived_scripts() -> list[str]:
+    """derived.sqlite's tables: the core's, then each registered module's own (D101, Q117: in the shared files)."""
+    from kept.core import registry
+    return [DERIVED_SCHEMA, *(m.schema for m in registry.modules() if m.schema)]
+
+
 def _create(db: sqlite3.Connection) -> None:
     """A new archive's three files at SCHEMA_VERSION, in one transaction (a second process waits, then finds it)."""
     db.execute("BEGIN IMMEDIATE")
     try:
         if _schema(db) == 0:
-            for script in (MAIN_SCHEMA, MEDIA_SCHEMA, DERIVED_SCHEMA):
+            for script in (MAIN_SCHEMA, MEDIA_SCHEMA, *derived_scripts()):
                 for statement in _statements(script):
                     db.execute(statement)
             db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -545,7 +512,7 @@ def _ensure_derived(db: sqlite3.Connection) -> None:
     db.execute("BEGIN IMMEDIATE")
     try:
         if db.execute("SELECT 1 FROM derived.sqlite_master LIMIT 1").fetchone() is None:  # not made meanwhile
-            for statement in _statements(DERIVED_SCHEMA):
+            for statement in (st for script in derived_scripts() for st in _statements(script)):
                 db.execute(statement)
             log.info("archive: derived.sqlite made again (empty); it fills as Kept runs")
         db.commit()

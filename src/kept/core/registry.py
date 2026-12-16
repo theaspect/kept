@@ -31,6 +31,7 @@ class Manifest:
     engines: tuple = ()                         # its engines in extension points (D068): check, Test, limits
     services: dict = field(default_factory=dict)  # service name -> the function others call (its tables stay its own)
     tables: tuple[str, ...] = ()                # its own tables in the shared databases (Q117): no one else's code reads them
+    schema: str = ""                            # its tables' statements in derived.sqlite (made with the file)
     steps: Callable[..., list] | None = None    # (settings, chat_id, label) -> its runner steps that can run here
 
 

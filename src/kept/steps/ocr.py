@@ -590,6 +590,30 @@ def texts_of_message(db: sqlite3.Connection, chat_id: int, message_id: int) -> l
         (chat_id, message_id))]
 
 
+# Its tables in derived.sqlite (D101: declared here; archive.derived_scripts makes them in a new or lost file;
+# older archives got them by their migrations)
+SCHEMA = """
+CREATE TABLE derived.media_text (
+        sha256      TEXT NOT NULL,
+        engine      TEXT NOT NULL,          -- "windows", ...
+        version     TEXT NOT NULL,          -- of the engine's reading: a newer one reads the picture again
+        language    TEXT NOT NULL,          -- what it was read as ("ru", "en-US")
+        text        TEXT NOT NULL,          -- lines joined by newlines; empty: no text found
+        read_at     TEXT NOT NULL,
+        PRIMARY KEY (sha256, engine)
+    );
+
+CREATE TABLE derived.media_description (  -- the rebuildable file may have it already
+        sha256      TEXT NOT NULL,
+        engine      TEXT NOT NULL,          -- vision-4b, vision-0.8b
+        version     TEXT NOT NULL,
+        text        TEXT NOT NULL,
+        made_at     TEXT NOT NULL,
+        PRIMARY KEY (sha256, engine)
+    );
+"""
+
+
 from kept.core import registry  # noqa: E402
 
 # Its settings, as the settings page and `kept settings` show them (D101: published by the module)
@@ -632,4 +656,4 @@ registry.register(registry.Manifest(
     parse=parse_settings, health=health, engines=ENGINES,
     services={"documents": documents, "texts-of-message": texts_of_message},
     tables=("media_text", "media_description"),
-    steps=_steps))
+    schema=SCHEMA, steps=_steps))

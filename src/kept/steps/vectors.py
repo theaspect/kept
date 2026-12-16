@@ -405,6 +405,22 @@ def health(current) -> list[dict]:
     """This PC, for search by meaning: its pieces built, its model, how much is indexed."""
     return [_health(current)]
 
+# Its tables in derived.sqlite (D101: declared here; archive.derived_scripts makes them in a new or lost file;
+# older archives got them by their migrations)
+SCHEMA = """
+CREATE TABLE derived.vector_docs (
+        id          INTEGER PRIMARY KEY,
+        kind        TEXT NOT NULL,          -- message, picture_text, transcript
+        ref         TEXT NOT NULL,          -- "<chat_id>:<message_id>", or a file's sha256
+        chunk       INTEGER NOT NULL,       -- the passage's number within its text
+        text_hash   TEXT NOT NULL,          -- the passage as embedded: a changed text is embedded again
+        model       TEXT NOT NULL,          -- "<model file>:<dimensions>": a new model embeds everything again
+        made_at     TEXT NOT NULL,
+        UNIQUE (kind, ref, chunk, model)
+    );
+"""
+
+
 from kept.core import registry  # noqa: E402
 
 # Its settings, as the settings page and `kept settings` show them (D101: published by the module)
@@ -429,5 +445,5 @@ DECLARES = {
 
 registry.register(registry.Manifest(
     "embeddings", "The search index by meaning", accepts=EmbeddingStep.accepts, produces=EmbeddingStep.produces,
-    publishes=("search:meaning",), consumes=("gpu",), settings="search", tables=("vector_docs", "vectors"), section=SECTION, declares=DECLARES, settings_type=SearchSettings,
-    parse=parse_settings, health=health, steps=_steps))
+    publishes=("search:meaning",), consumes=("gpu",), settings="search", tables=("vector_docs", "vector_index"), section=SECTION, declares=DECLARES, settings_type=SearchSettings,
+    parse=parse_settings, health=health, schema=SCHEMA, steps=_steps))

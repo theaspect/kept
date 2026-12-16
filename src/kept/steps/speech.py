@@ -484,6 +484,21 @@ def texts_of_message(db: sqlite3.Connection, chat_id: int, message_id: int) -> l
         "f.message_id = ? AND f.status = 'stored' AND trim(s.text) != ''", (chat_id, message_id))]
 
 
+# Its tables in derived.sqlite (D101: declared here; archive.derived_scripts makes them in a new or lost file;
+# older archives got them by their migrations)
+SCHEMA = """
+CREATE TABLE derived.media_speech (
+        sha256      TEXT NOT NULL,
+        engine      TEXT NOT NULL,          -- "whisper"
+        version     TEXT NOT NULL,          -- the model: a newer one hears the video again
+        language    TEXT NOT NULL,          -- what the engine heard ("ru", "en"); empty: no sound
+        text        TEXT NOT NULL,          -- empty: nothing said
+        read_at     TEXT NOT NULL,
+        PRIMARY KEY (sha256, engine)
+    );
+"""
+
+
 from kept.core import registry  # noqa: E402
 
 # Its settings, as the settings page and `kept settings` show them (D101: published by the module)
@@ -537,4 +552,4 @@ registry.register(registry.Manifest(
     settings="transcripts", section=SECTION, declares=DECLARES, settings_type=TranscriptSettings,
     parse=parse_settings, health=health, engines=ENGINES,
     services={"documents": documents, "texts-of-message": texts_of_message}, tables=("media_speech",),
-    steps=_steps))
+    schema=SCHEMA, steps=_steps))
