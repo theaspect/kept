@@ -46,6 +46,13 @@ Checked facts carry their source and date. Anything from memory is marked *unver
 - **`getLinkPreview` error 500 "Request timeout exceeded"** after about 120 s (checked 2026-12-14, six Instagram
   links): Telegram's server waited for the site and gave up; the site does not answer Telegram's fetcher. The
   sync now settles a link that times out twice ("unavailable"), so it costs no more two-minute waits.
+- **No answer at all within our 120 s** (seen 2026-12-17, one `getLinkPreview` on the real account): TDLib can
+  also stay silent rather than send that error. Our client reports it as error 408 "... (timeout)", which the link
+  rule above counts too. It used to be a Python `TimeoutError` that nothing caught, which ended the whole sync.
+- **`td_receive` from two threads at once aborts the process** (seen 2026-12-17: the sync's close loop read updates
+  while its download thread waited for a `downloadFile` answer; python.exe died in ucrtbase.dll with 0xc0000409,
+  nothing in the log). Every wait in `tdjson.TdClient` (`request`, `receive`, `wait_for`) takes one turn at
+  `td_receive` and hands over what it receives.
 - **Instagram mirrors through `getLinkPreview`** (checked 2026-12-16 on the real account, one reel and one photo
   post, each link clean: the same path on each host, no query). What Telegram answered:
 

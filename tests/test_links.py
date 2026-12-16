@@ -13,7 +13,7 @@ from kept.sources.telegram import links
 from kept.sources.x import translations
 from kept.core import config, urls  # noqa: E402
 from kept.core.settings import DEFAULT_MIRRORS, ThrottleSettings  # noqa: E402
-from kept.sources.telegram.tdjson import TdError  # noqa: E402
+from kept.sources.telegram.tdjson import TdError, TdTimeout  # noqa: E402
 from kept.core.throttle import Throttle  # noqa: E402
 from unittest import mock as _mock  # noqa: E402
 from kept.sources.x import threads as _threads  # noqa: E402
@@ -61,7 +61,7 @@ class FakeTelegram:
             if url in self.previews:
                 return self.previews[url]
             if url in getattr(self, "timeouts", ()):
-                raise TdError(500, "Request timeout exceeded")
+                raise getattr(self, "timeout", TdError(500, "Request timeout exceeded"))  # Telegram's server waited
             raise TdError(404, "Not Found")
         if kind == "getMessageLinkInfo":
             self.calls.append((kind, request["url"]))
@@ -256,6 +256,14 @@ class LinksTest(unittest.TestCase):
         self.td.calls.clear()
         self.capture(text_message(20, url))
         self.assertEqual(self.td.calls, [])
+
+    def test_no_answer_from_tdlib_is_a_timeout_too(self):  # it ended a whole sync (2026-12-17)
+        url = "https://www.example.com/p/silent"
+        self.td.timeouts, self.td.timeout = {url}, TdTimeout("getLinkPreview", 120)
+        self.capture(text_message(21, url))
+        self.assertEqual(self.captures()[-1], ("link_preview", url, "error"))
+        self.capture(text_message(21, url))
+        self.assertEqual(self.captures()[-1], ("link_preview", url, "unavailable"))
 
     def test_a_post_already_in_russian_is_not_translated(self):
         self.assertTrue(translations.reads_as_russian("примерно так выглядит обычный день в саду, когда идёт дождь"))

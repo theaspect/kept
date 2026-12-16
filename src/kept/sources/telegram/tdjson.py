@@ -15,7 +15,7 @@ import os
 import threading
 import time
 from collections import deque
-from typing import Any
+from typing import Any, Callable, TypeVar
 
 from kept.core import config
 from kept.core.log import redact
@@ -24,6 +24,7 @@ from kept.core.throttle import SourceError
 
 _dll = None
 log = logging.getLogger("kept.tdjson")
+T = TypeVar("T")
 LOG_PAYLOADS = False  # set from settings: full (redacted) payloads in the log
 
 
@@ -57,6 +58,14 @@ class TdError(SourceError):
 
     def __init__(self, code: int, message: str):
         super().__init__(code, message, prefix="TDLib error")
+
+
+class TdTimeout(TdError, TimeoutError):
+    """No answer within the time given: a failed request like any other (408), so one slow link preview does not
+    end a sync."""
+
+    def __init__(self, request_type: str, seconds: float):
+        super().__init__(408, f"no answer to {request_type} within {seconds:.0f} s (timeout)")
 
 
 @functools.lru_cache(maxsize=1)
@@ -130,28 +139,26 @@ class TdClient:
 
     def wait_for(self, update_type: str, timeout: float = 3.0) -> dict[str, Any] | None:
         """The latest remembered update of this type, waiting up to `timeout` seconds if none came yet."""
-        waited = 0.0
-        while update_type not in self.latest and waited < timeout:
-            event = self._receive_raw(0.5)
-            waited += 0.5
-            if event is not None:
-                self._backlog.append(event)
-        return self.latest.get(update_type)
+        return self._until(lambda: self.latest.get(update_type), time.monotonic() + timeout)
 
     def receive(self, timeout: float = 1.0) -> dict[str, Any] | None:
         """Next update (queued ones first), or None after `timeout` seconds."""
-        if self._backlog:
-            return self._backlog.popleft()
-        return self._receive_raw(timeout)
+        return self._until(lambda: self._backlog.popleft() if self._backlog else None, time.monotonic() + timeout)
 
     def _answer(self, extra: str, deadline: float) -> dict[str, Any] | None:
-        """The answer to `extra`: received by this thread when no other is receiving, else handed over by the one
-        that is. None at the deadline."""
+        """The answer to `extra`, or None at the deadline."""
+        return self._until(lambda: self._answers.pop(extra, None), deadline)
+
+    def _until(self, found: Callable[[], T | None], deadline: float) -> T | None:
+        """What `found` finds (it looks under the lock), or None at the deadline. While no other thread is in
+        td_receive this one receives for all, handing answers to the threads that asked and queueing updates for
+        receive(); while one is, this one waits for what it hands over. td_receive from two threads at once makes
+        TDLib abort the process (a sync closing while its download waited, 2026-12-17)."""
         while True:
             with self._turn:
                 while True:
-                    if extra in self._answers:
-                        return self._answers.pop(extra)
+                    if (got := found()) is not None:
+                        return got
                     left = deadline - time.monotonic()
                     if left <= 0:
                         return None
@@ -186,7 +193,7 @@ class TdClient:
                 self._answers.pop(extra, None)
         if event is None:
             log.error("timeout %s %s after %.0f s", extra, request.get("@type"), timeout)
-            raise TimeoutError(f"no answer to {request.get('@type')} within {timeout:.0f} s")
+            raise TdTimeout(request.get("@type", "request"), timeout)
         elapsed_ms = (time.monotonic() - started) * 1000
         if event.get("@type") == "error":
             level = logging.DEBUG if event.get("code") in expected_errors else logging.WARNING

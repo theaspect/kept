@@ -77,8 +77,29 @@ class TdClientThreadsTest(unittest.TestCase):
         library.td_send = lambda client_id, payload: None  # nothing ever answers
         with mock.patch.object(tdjson, "_load", return_value=library):
             td = tdjson.TdClient()
-        with self.assertRaises(TimeoutError):
+        with self.assertRaises(tdjson.TdError) as caught:  # a failed request like any other: the sync goes on
             td.request({"@type": "fake"}, timeout=1.5)
+        self.assertEqual(caught.exception.code, 408)
+        self.assertIn("timeout", caught.exception.message)  # links: twice timed out = the site does not answer
+
+    def test_receiving_updates_while_a_request_waits(self):
+        """A sync closing its session (receive) while a download still waits for its answer (request): TDLib
+        aborts the process if both are in td_receive (2026-12-17)."""
+        library = FakeLibrary()
+        with mock.patch.object(tdjson, "_load", return_value=library):
+            td = tdjson.TdClient()
+        got = {}
+        download = threading.Thread(target=lambda: got.update(
+            td.request({"@type": "fake", "what": "file", "delay": 0.6}, timeout=10)))
+        download.start()
+        time.sleep(0.1)  # the download's thread is in td_receive now
+        updates = []
+        while (event := td.receive(timeout=1.5)) is not None:
+            updates.append(event["@type"])
+        download.join(5)
+        self.assertEqual(library.most_inside, 1)
+        self.assertEqual(got["asked"], "file")           # the answer still reached the thread that asked
+        self.assertEqual(updates, ["updateOption"])      # and the update the one that receives
 
 
 if __name__ == "__main__":
