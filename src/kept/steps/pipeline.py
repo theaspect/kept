@@ -252,6 +252,9 @@ class Runner:
                 if progress is None:
                     progress = Progress(f"{self.label} {step.phase}".strip(), total=len(work), unit=step.unit,
                                         phase=step.phase, chat_id=self.chat_id)
+                    if hasattr(step, "done_count"):  # against the whole chat (or archive): what it did before counts
+                        progress.earlier = {"done": step.done_count(db) - progress.done,
+                                            "of": getattr(step, "scope", "this chat")}
                 elif progress.done + len(work) > (progress.total or 0):
                     progress.total = progress.done + len(work)
                 for start in range(0, len(work), step.batch):

@@ -238,6 +238,20 @@ class SpeechStep:
         self.batch = engine.batch * max(1, engine.workers)
         self._announced = False
 
+    @property
+    def scope(self) -> str:
+        return "this chat" if self.chat_id is not None else "the archive"
+
+    def done_count(self, db: sqlite3.Connection) -> int:
+        """Videos (or voice messages) already heard by this model: the bar counts them too."""
+        kind = "f.role LIKE '%voice%'" if self.voice else "m.mime LIKE 'video/%'"
+        chat = " AND f.chat_id = ?" if self.chat_id is not None else ""
+        return db.execute(
+            "SELECT count(DISTINCT f.sha256) FROM message_files f JOIN media m USING (sha256) JOIN media_speech s "
+            f"USING (sha256) WHERE f.status = 'stored' AND {kind} AND s.engine = ? AND s.version = ?" + chat,
+            (self.engine.name, self.engine.version,
+             *([self.chat_id] if self.chat_id is not None else []))).fetchone()[0]
+
     def pending(self, db: sqlite3.Connection) -> list:
         from kept.steps.pipeline import Work
         query = VOICES.format(telegram=TELEGRAM_REFUSED if self.telegram_first else "") if self.voice else VIDEOS

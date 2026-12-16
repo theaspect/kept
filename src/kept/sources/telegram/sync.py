@@ -190,7 +190,8 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
         picture.fill_missing(db, chat_id)  # fingerprints of the page's photos and videos, from their tiny previews
         db.commit()
         if with_links:  # Instant View, missing previews, x.com mirrors: their files join this run's downloads
-            links_progress.total = (links_progress.total or 0) + len(recorded)
+            links_progress.estimate = max(progress.estimate, links_progress.done + len(recorded))  # what the
+            # reading expects in all, not only what it has read (the bar read 100% throughout, 2026-12-16)
             progress.doing("waiting while this page's links are checked (Links)")
             for number, message in enumerate(recorded, 1):
                 counts = links.capture(td, db, message, throttle, settings.links.mirrors, settings.links,
@@ -226,6 +227,11 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
                     first_date = first_message_date(td, chat_id, throttle) or 0
                 progress.fraction = (min(0.99, max(0.0, (newest_date - oldest["date"]) / (newest_date - first_date)))
                                      if first_date and newest_date > first_date else None)
+            # the links follow the reading: its share, as much of it as they have checked, and how far back
+            links_progress.estimate = 0
+            links_progress.fraction = (progress.fraction * min(1.0, links_progress.done / max(1, progress.done))
+                                       if progress.fraction is not None else None)
+            links_progress.reached = progress.reached
         progress.doing("")
         if reached_start:
             break

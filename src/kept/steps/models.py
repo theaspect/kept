@@ -161,6 +161,9 @@ def download(key: str, say=print) -> None:
         return
     progress = Progress(f"Downloading {model.title}", total=len(files), unit="files",
                         total_bytes=sum(f.size for f in files))
+    here = [f for f in model.files if f not in files]  # against the whole model: its files already here count too
+    if here:
+        progress.earlier = {"done": len(here), "bytes": sum(f.size for f in here), "of": "the model"}
     try:
         for f in files:
             say(f"Downloading {f.name} ({units.size(f.size)})")

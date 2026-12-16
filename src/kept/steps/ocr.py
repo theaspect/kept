@@ -273,6 +273,19 @@ class OcrStep:
         self.video_version = video_version(engine, every_seconds, frame_count)
         self._looked_for_frames = frames is not None
 
+    @property
+    def scope(self) -> str:
+        return "this chat" if self.chat_id is not None else "the archive"
+
+    def done_count(self, db: sqlite3.Connection) -> int:
+        """Pictures and videos already read by this engine as it reads now: the bar counts them too."""
+        chat = " AND f.chat_id = ?" if self.chat_id is not None else ""
+        return db.execute(
+            "SELECT count(DISTINCT f.sha256) FROM message_files f JOIN media_text t USING (sha256) WHERE f.status = "
+            "'stored' AND t.engine = ? AND t.version IN (?, ?)" + chat,
+            (self.engine.name, self.engine.version, self.video_version,
+             *([self.chat_id] if self.chat_id is not None else []))).fetchone()[0]
+
     def pending(self, db: sqlite3.Connection) -> list:
         from kept.steps.pipeline import Work
         from kept.store.chat_settings import off_sql

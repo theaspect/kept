@@ -189,6 +189,12 @@ class EmbeddingStep:
         self.uses = ("gpu",) if getattr(engine, "uses_gpu", False) else ("cpu",)
         self._loaded = False
 
+    scope = "the archive"  # the index is of every chat
+
+    def done_count(self, db: sqlite3.Connection) -> int:
+        """Passages already embedded by this model: the bar counts them too."""
+        return db.execute("SELECT count(*) FROM vector_docs WHERE model = ?", (self.engine.version,)).fetchone()[0]
+
     def pending(self, db: sqlite3.Connection) -> list:
         from kept.steps.pipeline import Work
         done = {(kind, ref, chunk): text_hash for kind, ref, chunk, text_hash in db.execute(

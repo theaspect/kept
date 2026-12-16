@@ -5,6 +5,7 @@ import sys
 import threading
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -99,6 +100,21 @@ class RunnerTest(unittest.TestCase):
         report = runner.run([step])
         self.assertEqual(sorted(step.kept), ["x", "y", "z"])  # it waited until the producer finished
         self.assertEqual(report.kept["ocr"], 3)
+
+    def test_a_steps_bar_counts_what_it_did_before(self):  # against the whole chat, not this run alone (2026-12-16)
+        made = []
+
+        from kept.core import progress
+
+        class Seen(progress.Progress):
+            def __init__(self, *a, **k):
+                super().__init__(*a, **k)
+                made.append(self)
+        step = FakeStep("ocr", "abc")
+        step.done_count, step.scope = (lambda db: 40), "this chat"
+        with mock.patch.object(progress, "Progress", Seen):
+            pipeline.Runner(memory).run([step])
+        self.assertEqual((made[0].total, made[0].earlier), (3, {"done": 40, "of": "this chat"}))
 
     def test_failures_are_not_kept_nor_retried_in_the_same_run(self):
         step = FakeStep("ocr", "abc", fail="b")
