@@ -1257,9 +1257,32 @@ def progress_view(state: dict[str, Any] | None, archived: int = 0) -> dict[str, 
     # the whole program, as a washing machine shows it: from the state written last (steps run at once)
     latest = max([state, *(state.get("others") or [])], key=lambda s: s.get("updated") or 0)
     for other in state.get("others") or []:  # steps running at the same time (D061): one short clause each
-        count = f"{other.get('done') or 0:,}" + (f" of {other['total']:,}" if other.get("total") else "")
-        parts.append(f"also {(other.get('phase') or 'working')}: {count} {other.get('unit', '')}".strip())
-    return {"percent": percent, "text": " · ".join(parts), "pipeline": latest.get("pipeline")}
+        earlier = (other.get("earlier") or {}).get("done", 0) if other.get("total") else 0  # the whole, as above
+        count = f"{(other.get('done') or 0) + earlier:,}" + (f" of {other['total'] + earlier:,}" if other.get("total")
+                                                             else "")
+        scope = f" of {(other.get('earlier') or {}).get('of', 'this chat')}" if earlier else ""
+        parts.append(f"also {(other.get('phase') or 'working')}: {count} {other.get('unit', '')}{scope}".strip())
+    return {"percent": percent, "text": " · ".join(parts), "pipeline": stage_shares(latest.get("pipeline"), state)}
+
+
+def stage_shares(pipeline: list[dict[str, Any]] | None, state: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """Each stage with its own share (`percent`), for the ring around its circle: a running stage from its own live
+    state (the reading, a step running beside it), a finished one full."""
+    if not pipeline:
+        return pipeline
+    states = [state, *(state.get("others") or [])]
+    shown = []
+    for stage in pipeline:
+        stage = dict(stage)
+        if stage.get("state") == "done":
+            stage["percent"] = 100.0
+        elif stage.get("state") == "running":
+            own = next((s for s in states if (s.get("phase") or "").startswith(stage["stage"])), None)
+            if own is not None:
+                alone = {k: v for k, v in own.items() if k not in ("others", "pipeline")}  # its own figures only
+                stage["percent"] = progress_view(alone)["percent"]
+        shown.append(stage)
+    return shown
 
 
 def progress_html(key: str, view: dict[str, Any] | None) -> str:

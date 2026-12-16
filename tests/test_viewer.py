@@ -402,6 +402,21 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("4.9 GB of 12.0 GB (41%)", view["text"])
         self.assertAlmostEqual(view["percent"], 100 * 4.9 / 12, places=0)
 
+    def test_each_stage_has_its_own_share_for_its_ring(self):  # the user, 2026-12-16: a filling circle per step
+        pipeline = [{"stage": "reading text in pictures", "state": "running", "why": ""},
+                    {"stage": "transcribing", "state": "done", "why": ""},
+                    {"stage": "making the search index", "state": "running", "why": ""}]
+        state = {"phase": "reading text in pictures", "done": 360, "total": 7057, "unit": "pictures",
+                 "pipeline": pipeline, "updated": 2,
+                 "others": [{"phase": "making the search index", "done": 449, "total": 451, "unit": "passages",
+                             "earlier": {"done": 8000, "of": "the archive"}, "updated": 1}]}
+        view = viewer.progress_view(state)
+        shares = {s["stage"]: s.get("percent") for s in view["pipeline"]}
+        self.assertAlmostEqual(shares["reading text in pictures"], 100 * 360 / 7057)
+        self.assertEqual(shares["transcribing"], 100.0)
+        self.assertAlmostEqual(shares["making the search index"], 100 * 8449 / 8451)
+        self.assertIn("also making the search index: 8,449 of 8,451 passages of the archive", view["text"])
+
     def test_progress_reads_as_a_sentence_with_its_step(self):
         base = {"done": 1102, "unit": "messages", "phase": "reading messages", "step": 1, "steps": 4}
         view = viewer.progress_view({**base, "estimate": 3073, "left_seconds": 125})

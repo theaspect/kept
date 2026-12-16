@@ -20,6 +20,11 @@ const STAGES = {  // progress.STAGES: the pictogram and the short name of each
 const LONG = { 'reading text in pictures': 'text in pictures' };  // a short name's meaning, in its tip
 const SAID = { done: 'done', running: 'running now', waiting: 'waiting for its turn', off: 'off' };
 
+// A stage's circle; a running one with a known share fills a ring around it
+const dot = (stage, icon) => stage.state === 'running' && typeof stage.percent === 'number'
+  ? html`<span class="dot share" style="--p: ${stage.percent.toFixed(1)}">${icon}</span>`
+  : html`<span class="dot">${icon}</span>`;
+
 class KeptProgress extends LitElement {
   static properties = { key: { type: String }, view: { attribute: false }, compact: { type: Boolean, reflect: true } };
 
@@ -46,6 +51,13 @@ class KeptProgress extends LitElement {
       border-radius: 50%; background: var(--accent, #2563eb); color: var(--on-accent, #fff); font-size: 9px;
       display: grid; place-items: center; font-weight: 700; }
     .running .dot { border-color: var(--accent, #2563eb); animation: glow 1.6s ease-in-out infinite; }
+    /* a running stage's own share: a ring filling around its circle (the user, 2026-12-16) */
+    .dot.share { border-color: transparent; }
+    .dot.share::before { content: ""; position: absolute; inset: -2px; border-radius: 50%;
+      background: conic-gradient(var(--accent, #2563eb) calc(var(--p) * 1%),
+                                 color-mix(in srgb, var(--accent, #2563eb) 18%, transparent) 0);
+      -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+              mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px)); }
     .running { color: var(--text, inherit); font-weight: 600; }
     .waiting .dot { opacity: .55; filter: grayscale(1); }
     .off .dot { opacity: .35; filter: grayscale(1); border-style: dashed; }
@@ -104,7 +116,7 @@ class KeptProgress extends LitElement {
         const [icon, name] = STAGES[stage.stage] || ['•', stage.stage];
         const tip = `${name}${LONG[stage.stage] ? ` (${LONG[stage.stage]})` : ''}: ${SAID[stage.state] || stage.state}${stage.why ? ` (${stage.why})` : ''}`;
         return html`<div class="stage ${stage.state}" role="listitem" title=${tip} aria-label=${tip}>
-          <span class="dot">${icon}</span><span class="name">${name}</span></div>`;
+          ${dot(stage, icon)}<span class="name">${name}</span></div>`;
       })}</div>` : nothing}
       ${view.percent === null || view.percent === undefined ? nothing
         : html`<div class="bar"><span style="width: ${view.percent.toFixed(1)}%"></span></div>`}
@@ -120,7 +132,7 @@ KeptProgress.prototype.mini = function mini(view) {
       const [icon, name] = STAGES[stage.stage] || ['•', stage.stage];
       const tip = `${name}${LONG[stage.stage] ? ` (${LONG[stage.stage]})` : ''}: ${SAID[stage.state] || stage.state}${stage.why ? ` (${stage.why})` : ''}`;
       return html`<div class="stage ${stage.state}" role="listitem" title=${tip} aria-label=${tip}>
-        <span class="dot">${icon}</span></div>`;
+        ${dot(stage, icon)}</div>`;
     })}</div>` : nothing}
     ${view.percent === null || view.percent === undefined ? nothing
       : html`<div class="bar"><span style="width: ${view.percent.toFixed(1)}%"></span></div>`}
