@@ -158,6 +158,78 @@ function file(f, b, extras) {
   }
 }
 
+// ---- link previews (D100 slice 3): Telegram's card of a link, with its file, and the link's other renderings as tabs
+
+const SAME = what => html`<div class="lp-same">▲ the same ${what} as the message's own, shown above</div>`;
+
+function previewFile(f, extras) {
+  if (f.same) return SAME(f.type === 'photo' || f.type === 'picture' ? 'picture' : 'video');
+  if (f.type === 'video' || f.type === 'animation') return video(f, extras, f.type === 'animation');
+  if (f.type === 'document') {
+    const said = `📄 ${f.name}` + (f.size ? ` · ${size(f.size)}` : '');
+    return f.url ? html`<a class="document" href=${f.url} target="_blank" rel="noopener" title="open the file as archived">${said}</a>`
+      : html`<div class="missing">${said} · not downloaded</div>`;
+  }
+  return image(f, f.title || '', extras);
+}
+
+const size = bytes => {
+  for (const [unit, n] of [['GB', 1e9], ['MB', 1e6], ['KB', 1e3]]) if (bytes >= n) return `${(bytes / n).toFixed(1)} ${unit}`;
+  return `${bytes} B`;
+};
+
+export function linkPreview(p, card) {
+  if (!p || !Object.keys(p).length) return nothing;
+  const media = p.file
+    ? html`<div class="lp-media ${p.large ? 'large' : 'small'}">${previewFile({...p.file, title: p.title}, card.files)}</div>`
+    : nothing;
+  const url = safeUrl(p.url || '');
+  const parts = html`${p.site ? html`<div class="lp-site">${p.site}</div>` : nothing}${
+    p.title ? (url ? html`<a class="lp-title" href=${url} target="_blank" rel="noopener noreferrer">${p.title}</a>`
+                   : html`<div class="lp-title">${p.title}</div>`) : nothing}${
+    p.author ? html`<div class="lp-author">${p.author}</div>` : nothing}${
+    p.description ? html`<div class="lp-desc text">${formatted(p.description, card.hashtag)}</div>` : nothing}${
+    p.iv && p.iv_href ? html`<a class="lp-iv" href=${p.iv_href}>📖 Instant View archived · read</a>`
+      : p.iv ? html`<div class="lp-iv" title="Telegram has a full-article version of this page (the INSTANT VIEW button in Telegram). Archiving it comes with the page-capture step.">Instant View exists in Telegram · not archived yet</div>`
+      : nothing}`;
+  const inner = p.media_above ? html`${media}${parts}` : html`${parts}${media}`;
+  if (p.compact) {  // a channel's or a person's card: one line, its picture small; opens in full
+    const face = p.file && p.file.url ? html`<img class="lp-face" src=${p.file.url} alt="" loading="lazy">` : nothing;
+    return html`<details class="link-preview lp-compact" data-type="linkPreviewType${p.type}"><summary
+      title="a Telegram ${p.compact}: open for its card">${face}<span class="lp-name">${p.title || p.site || p.url || ''}</span><span
+      class="lp-kind">${p.compact}</span></summary>${inner}</details>`;
+  }
+  return html`<div class="link-preview" data-type=${p.type ? `linkPreviewType${p.type}` : ''}>${inner}</div>`;
+}
+
+// Tabs over panels: [{name, tip, panel}]; one alone is shown plainly, without a bar (chat.js switches them)
+export function tabs(items, active = 0, cls = '') {
+  if (items.length === 1) return items[0].panel;
+  active = Math.max(0, Math.min(active, items.length - 1));
+  return html`<div class="tabs ${cls}"><div class="tab-bar">${items.map((t, i) =>
+    html`<button type="button" class="tab-button${i === active ? ' active' : ''}" title=${t.tip || nothing}>${t.name}</button>`)}</div>${
+    items.map((t, i) => html`<div class="tab-panel${i === active ? ' active' : ''}">${t.panel}</div>`)}</div>`;
+}
+
+// A text's preview with the link's other renderings (mirrors, later previews, translations) as tabs
+function previewPart(b, card) {
+  const own = b.preview ? linkPreview(b.preview, card) : null;
+  if (!b.variants || !b.variants.length) return own || nothing;
+  const items = [...(own ? [{name: 'Telegram', tip: 'the preview as the message was sent', panel: own}] : []),
+                 ...b.variants.map(v => ({name: v.name, tip: v.tip, panel: linkPreview(v.preview, card)}))];
+  return tabs(items, b.best || 0, 'preview-tabs');
+}
+
+// The post's further links, each under its address with its own tabs
+export const moreLinks = (list, card) => (list || []).map(l => {
+  let shown;
+  try { shown = new URL(l.link); } catch (e) { shown = {hostname: '', pathname: l.link}; }
+  const path = shown.pathname.length <= 60 ? shown.pathname : shown.pathname.slice(0, 59) + '…';
+  return html`<div class="link-more"><a class="link-more-head" href=${safeUrl(l.link) || ''} target="_blank"
+    rel="noopener noreferrer" title=${l.link}>🔗 ${shown.hostname}${path}</a>${
+    tabs(l.tabs.map(t => ({name: t.name, tip: t.tip, panel: linkPreview(t.preview, card)})), 0, 'link-more-tabs')}</div>`;
+});
+
 // The body: a text and its link preview, or a file and its caption, in the order the sender chose
 export function body(b, card) {
   if (b.kind === 'SelfDestructing') {
@@ -165,7 +237,7 @@ export function body(b, card) {
   }
   const text = html`<div class="text">${formatted(b.text, card.hashtag)}</div>`;
   if (b.kind === 'Text') {
-    const preview = b.preview_html ? unsafeHTML(b.preview_html) : nothing;
+    const preview = previewPart(b, card);
     return b.above ? html`${preview}${text}` : html`${text}${preview}`;
   }
   let shown;
@@ -177,6 +249,5 @@ export function body(b, card) {
 }
 
 // A message's versions as tabs, the newest selected (chat.js switches them)
-export const versions = (list, card) => html`<div class="tabs version-tabs"><div class="tab-bar">${list.map((v, i) =>
-  html`<button type="button" class="tab-button${i === list.length - 1 ? ' active' : ''}" title=${v.tip}>${v.label}</button>`)}</div>${
-  list.map((v, i) => html`<div class="tab-panel${i === list.length - 1 ? ' active' : ''}">${body(v.body, card)}</div>`)}</div>`;
+export const versions = (list, card) =>
+  tabs(list.map(v => ({name: v.label, tip: v.tip, panel: body(v.body, card)})), list.length - 1, 'version-tabs');

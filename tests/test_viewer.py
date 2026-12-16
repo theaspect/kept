@@ -488,11 +488,10 @@ class ViewerTest(unittest.TestCase):
 
     def test_captures_show_mirror_instant_view_link_and_unavailable_mark(self):
         body = self.seen("/chat/7")
-        self.assertIn('class="tabs preview-tabs"', body)
-        self.assertIn('>Telegram</button>', body)
-        self.assertIn('>fixupx.com</button>', body)       # no rule name stored: the host
-        self.assertIn("Mirror title", body)
-        self.assertIn(f'href="/iv/{self.iv_id}"', body)
+        shown = self.cards_in("/chat/7")[5]["body"]                         # Telegram's preview, then the tabs
+        self.assertEqual([v["name"] for v in shown["variants"]], ["fixupx.com"])  # no rule name stored: the host
+        mirror = shown["variants"][0]["preview"]
+        self.assertEqual((mirror["title"], mirror["iv_href"]), ("Mirror title", f"/iv/{self.iv_id}"))
         self.assertIn("No preview: Telegram has none for this link (checked on 2026-12-14)", body)
         self.assertNotIn("⚠ No preview", body)  # neutral, not a warning
 
@@ -581,13 +580,11 @@ class ViewerTest(unittest.TestCase):
                 cap(2, "mirror_preview", "https://fixupx.com/a/status/1", "https://x.com/a/status/1",
                     '{"title": "Third link mirrored"}')]
         message = {"content": {"@type": "messageText", "link_preview": own}}
-        _, variants, notes, _ = viewer.capture_parts(message, caps, lambda u: None)
+        _, variants, _, _, more = viewer.capture_parts(message, caps, lambda u: None)
         self.assertEqual(variants, [])                                 # nothing joins the own preview's tabs
-        self.assertIn('class="link-more"', notes)
-        self.assertIn("🔗 example.org/two", notes)
-        self.assertIn("Second link", notes)
-        self.assertIn("🔗 x.com/a/status/1", notes)
-        self.assertIn("Third link mirrored", notes)
+        self.assertEqual([m["link"] for m in more], ["https://example.org/two", "https://x.com/a/status/1"])
+        self.assertEqual([[t["preview"]["title"] for t in m["tabs"]] for m in more], [["Second link"],
+                                                                                     ["Third link mirrored"]])
 
     def test_an_x_thread_shows_under_its_post(self):
         posts = [{"id": str(i), "url": f"https://x.com/someone/status/{i}", "text": f"part {i} of a made-up thread",
@@ -679,7 +676,7 @@ class ViewerTest(unittest.TestCase):
                  "source_url": "https://x.com/a/status/1", "detail": "🇷🇺 Russian",
                  "captured_at": "2026-12-14T00:00:00", "raw": '{"title": "перевод"}'}]
         message = {"content": {"@type": "messageText", "link_preview": own}}
-        _, variants, _, best = viewer.capture_parts(message, caps, lambda u: None, lambda p, u: (0, 0))
+        _, variants, _, best, _ = viewer.capture_parts(message, caps, lambda u: None, lambda p, u: (0, 0))
         self.assertEqual([v[0] for v in variants], ["🇷🇺 Russian"])
         self.assertEqual(best, 0)                                           # the original stays open
         note = {"@type": "voiceNote", "speech_recognition_result": {"@type": "speechRecognitionResultText",

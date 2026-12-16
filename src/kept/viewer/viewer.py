@@ -439,8 +439,11 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
     # the message's own files (not its preview's): a capture carrying one of them says so instead of showing it again
     itself = {k: v for k, v in content.items() if k != "link_preview"}
     shown = {url for ref in files.files_in(itself) if (url := media_url(ref.unique_id))}
-    card_of = lambda preview, iv=None: render.link_preview(preview, media_url, iv, shown)
-    variants: list[render.Variant] = []
+    def card_of(preview: dict[str, Any], iv: str | None = None) -> dict[str, Any]:  # a tab's preview, as data
+        found = message_data.preview(preview, media_url, shown) or {}
+        return {**found, "iv_href": iv} if iv else found
+    card_html = lambda preview, iv=None: render.link_preview(preview, media_url, iv, shown)  # in notes, until slice 4
+    variants: list[tuple[str, dict[str, Any], str]] = []
     scores = [score(own, media_url) if score and own else (0, 0)] if own else []
     notes = []
     # The tabs under the text are of the post's main link: the one Telegram shows a preview of, else the first one
@@ -448,7 +451,7 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
     main = links.clean_url(own["url"]) if own.get("url") else next(
         (links.clean_url(c["source_url"]) for c in caps
          if c["kind"] in ("link_preview", "mirror_preview") and c["status"] == "ok"), "")
-    others: dict[str, list[render.Variant]] = {}
+    others: dict[str, list[tuple[str, dict[str, Any], str]]] = {}
     main_mirror = links.mirror_of(main) if main else None  # older captures name the mirror as their link
 
     def other(c) -> bool:
@@ -516,7 +519,7 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
             seen.add(_preview_key(preview))
             notes.append(f'<div class="caption-preview" title="Telegram shows no preview for a link in a caption; '
                          f'this one was asked for on {day}">'
-                         f'{card_of(preview, iv_by_url.get(preview.get("url") or c["url"]))}'
+                         f'{card_html(preview, iv_by_url.get(preview.get("url") or c["url"]))}'
                          f'</div>')
         elif c["kind"] == "link_preview" and not text_message:
             continue
@@ -547,15 +550,11 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
                          f'{esc(c["url"]) if main else "this link"} (checked on {day})</div>')
         elif c["kind"] == "instant_view" and gone and own.get("url") == c["url"]:
             notes.append(f'<div class="capture gone">Instant View no longer available (checked on {day})</div>')
-    for link, items in others.items():  # each further link of the post: its address, then its tabs
-        shown = urlsplit(link)
-        notes.append(f'<div class="link-more"><a class="link-more-head" href="{esc(render.safe_url(link) or "")}" '
-                     f'target="_blank" rel="noopener noreferrer" title="{esc(link)}">🔗 {esc(shown.hostname or "")}'
-                     f'{esc(shown.path if len(shown.path) <= 60 else shown.path[:59] + "…")}</a>'
-                     f'{render.tabs([(n, h) for n, h, _ in items], 0, "link-more-tabs", [t for *_, t in items])}</div>')
+    more = [{"link": link, "tabs": [{"name": n, "preview": p, "tip": t} for n, p, t in items]}  # each further link:
+            for link, items in others.items()]                                                 # its address, its tabs
     best = (max(range(len(scores)), key=lambda i: (scores[i], i not in translated, i))  # ties: the later capture,
             if scores else 0)                                                            # never a translation
-    return iv_by_url.get(own.get("url", "")), variants, "".join(notes), best
+    return iv_by_url.get(own.get("url", "")), variants, "".join(notes), best, more
 
 
 def _says_nothing_new(translated: dict[str, Any], own: dict[str, Any], caps: list[sqlite3.Row]) -> bool:
@@ -713,13 +712,15 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     under = render.MEDIA_TEXT.set(text_under)
     archived = lambda chat, number: a.db.execute("SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?",
                                                  (chat, number)).fetchone() is not None
-    iv_href, variants, notes, best = capture_parts(message, caps or [], media_url, a.preview_score, archived)
+    iv_href, variants, notes, best, more = capture_parts(message, caps or [], media_url, a.preview_score, archived)
 
     def shaped(m: dict[str, Any]) -> dict[str, Any]:  # what the message holds (message_data, as the command line has it)
         found = message_data.body(m, media_url)
-        if found["kind"] == "Text" and (preview := render.preview_part(m.get("content") or {}, media_url, iv_href,
-                                                                        variants, best)):
-            found["preview_html"] = preview  # until previews are data too (D100, slice 3)
+        if found["kind"] == "Text" and found.get("preview") and iv_href:
+            found["preview"]["iv_href"] = iv_href  # its Instant View, archived here
+        if found["kind"] == "Text" and variants:  # the link's other renderings: tabs beside Telegram's preview
+            found["variants"] = [{"name": n, "preview": v, "tip": t} for n, v, t in variants]
+            found["best"] = best
         return found
     shown_versions, body = None, None
     if history and len(history) > 1:  # every version as a tab, the newest selected
@@ -732,9 +733,11 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     else:
         body = shaped(message)
     render.MEDIA_TEXT.reset(under)
-    files: dict[str, dict[str, str]] = {}  # under each of the body's own files: its codec line, the text read in it
-    for shown in [v["body"] for v in shown_versions] if shown_versions else [body]:
-        url = (shown.get("file") or {}).get("url")
+    files: dict[str, dict[str, str]] = {}  # under each file the card draws: its codec line, the text read in it
+    bodies = [v["body"] for v in shown_versions] if shown_versions else [body]
+    previews = [b.get("preview") for b in bodies] + [v["preview"] for b in bodies for v in b.get("variants") or []]
+    previews += [t["preview"] for link in more for t in link["tabs"]]
+    for url in [(x.get("file") or {}).get("url") for x in bodies + [p for p in previews if p]]:
         if url and url not in files:
             extra = {"meta": render.MEDIA_CAPTION.get()(url), "read_html": text_under(url)}
             if any(extra.values()):
@@ -795,6 +798,7 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
                                                                  a.origin_avatar, a.original),
         "body": body, "versions": shown_versions, "files": files,
         "hashtag": render.HASHTAG_LINK.get()(""),  # a hashtag's link, the tag to be added at its end
+        "more": more,  # the post's further links, each with its tabs
         "more_html": read + notes,
     }
     return (f'<kept-message class="{classes}" id="m{message_id}" data-day="{day}"{tip}{at} '
