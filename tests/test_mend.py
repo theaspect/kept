@@ -94,6 +94,25 @@ class MendTest(unittest.TestCase):
         self.assertIn("1 chat to sync (files, history)", said)
         self.assertTrue(any("secret store is locked" in line for line in said))
 
+    def test_with_the_store_open_the_source_syncs_the_chats(self):  # through Telegram's service (D101 step 4)
+        from kept.core import registry
+        versions.record(self.db, {"@type": "message", "id": 1 << 20, "chat_id": 7, "date": 1767225600,
+                                  "sender_id": {"@type": "messageSenderChat", "chat_id": 7},
+                                  "content": {"@type": "messageText", "text": {"@type": "formattedText",
+                                                                               "text": "made-up", "entities": []}}},
+                        "history")
+        self.db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+                        "status, updated_at) VALUES (7, ?, 'U1', 'photo', 3, 'image/jpeg', 1, 'pending', 'now')",
+                        (1 << 20,))
+        self.db.commit()
+        asked, real = [], registry.service
+        fake = lambda db, settings, chats, link_chats, say: asked.append((chats, link_chats))
+        with mock.patch.object(mend, "telegram_open", return_value=True), mock.patch.object(mend, "lower_priority"), \
+                mock.patch.object(registry, "service", side_effect=lambda name: fake if name == "sync-and-capture"
+                                  else real(name)):
+            mend.run(Settings(background=BackgroundSettings(offline=False, sync_every_hours=0)), say=lambda _: None)
+        self.assertEqual(asked, [([7], [])])
+
     def test_the_tray_switch_keeps_the_setting_and_stops_a_run(self):
         background = self.run_row("mend", alive=True)
         stopped = []

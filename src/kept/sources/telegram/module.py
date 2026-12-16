@@ -4,7 +4,7 @@ asks: their files, links, forward origin, a file role's name, a person's name); 
 captures move behind it in the rest of D101's step 4."""
 
 from kept.core import registry
-from kept.sources.telegram import files, links, origins, people
+from kept.sources.telegram import background, files, links, origins, people
 from kept.steps.modules import Limit, Module
 
 ENGINES = (
@@ -16,9 +16,11 @@ ENGINES = (
 registry.register(registry.Manifest(
     name="telegram", title="Telegram",
     produces=("message:", "file:", "text:transcript"),
-    publishes=("files-in", "files-of-message", "file-role", "links-of-message", "origin-of-message", "person-name"),
+    publishes=("files-in", "files-of-message", "file-role", "links-of-message", "origin-of-message", "person-name",
+               "links-never-asked", "sync-and-capture"),
     engines=ENGINES,
     services={"files-in": files.files_in, "files-of-message": files.files_of, "file-role": files.describe_role,
               "links-of-message": links.urls_of, "origin-of-message": origins.origin_of,
-              "person-name": people.display_name},
+              "person-name": people.display_name, "links-never-asked": links.never_asked,
+              "sync-and-capture": background.sync_and_capture},
 ))

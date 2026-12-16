@@ -148,7 +148,7 @@ def offline(db: sqlite3.Connection, settings) -> list[Finding]:
 
 def files_wrong(db: sqlite3.Connection, left_out: set[int]) -> Finding:
     """Stored files that look wrong (verify without --deep: a size, a type, missing from disk)."""
-    from kept.sources.telegram import verify
+    from kept.store import verify
     seen: set[tuple] = set()
     chats: Counter[int] = Counter()
     for rows in verify.check(db).values():
@@ -192,43 +192,9 @@ def history(db: sqlite3.Connection, left_out: set[int]) -> Finding:
 
 
 def links(db: sqlite3.Connection, settings, left_out: set[int]) -> Finding:
-    """Messages with a link Telegram was never asked about, as the link capture asks (links.capture): each link its
-    preview (Q93) unless the message shows that one already, a Telegram post its post, a post on X its mirror;
-    asked and settled (captured, or unavailable) is not missing, nor a link to a post known to be deleted."""
-    from kept.sources.telegram import links as links_
-    settled, gone = set(), set()
-    for url, kind, status in db.execute("SELECT DISTINCT url, kind, status FROM link_captures "
-                                        "WHERE status IN ('ok', 'unavailable')"):
-        settled.add((url, kind))
-        if status == "unavailable":
-            gone.add((url, kind))
-    rules = settings.links.mirrors
-    chats: Counter[int] = Counter()
-    for chat, raw in db.execute(
-            "SELECT f.chat_id, v.raw FROM message_facts f JOIN message_versions v ON v.chat_id = f.chat_id AND "
-            "v.message_id = f.message_id AND v.version_no = f.version_no WHERE f.sites LIKE '%,link,%'"):
-        if chat in left_out:
-            continue
-        message = json.loads(raw)
-        content = message.get("content") or {}
-        own = (content.get("link_preview") or {}).get("url")
-        ask_preview = settings.links.hidden_previews or (
-            content.get("@type") == "messageText" and not (content.get("link_preview_options") or {}).get("is_disabled"))
-        wanted = []
-        for written in links_.urls_of(message):
-            url = links_.clean_url(written)
-            if links_.is_message_link(url):
-                wanted.append([(url, "message_link")])
-                continue
-            mirrors = [(mirror, "mirror_preview") for _, mirror in links_.mirrors_of(url, rules)]
-            if any(m in gone for m in mirrors if links_.tells_deleted(m[0])) or (
-                    links_.on_previewer(url) and (url, "link_preview") in gone):
-                continue  # a deleted post: never asked again
-            if ask_preview and url != (links_.clean_url(own) if own else ""):
-                wanted.append([(url, "link_preview"), (written, "link_preview")])  # either spelling settles it
-            wanted += [[m] for m in mirrors]
-        if any(not any(asked in settled for asked in either) for either in wanted):
-            chats[chat] += 1
+    """Messages with a link their source was never asked about (Telegram's links.never_asked says which)."""
+    from kept.core import registry
+    chats = registry.service("links-never-asked")(db, settings, left_out)
     return Finding("links", "messages whose links were never asked about", "message", LINKS, dict(chats),
                    sum(chats.values()))
 
@@ -314,7 +280,7 @@ def fix(db: sqlite3.Connection, found: list[Finding], with_telegram: bool,
 
     if with_telegram:
         if by_key["files_wrong"].total:
-            from kept.sources.telegram import verify
+            from kept.store import verify
             left_out = chat_settings.left_out_of_all(db)
             wrong = {kind: [r for r in rows if r["chat_id"] not in left_out] for kind, rows in verify.check(db).items()}
             made["files_wrong"] = verify.repair(db, wrong)

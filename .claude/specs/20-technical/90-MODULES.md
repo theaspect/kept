@@ -141,9 +141,13 @@ The options weighed:
    links, forward origin, a file role's name, a person's name) the core asks through `store/items.py`, which calls
    the services Telegram publishes (`registry.service`: the one provider while Telegram is the only source; D060's
    second source makes it a choice by the item's source); the viewer, duplicates and the assistants no longer import
-   Telegram's helpers. Left: Telegram's sync, downloads and captures behind its manifest (the background run and the
-   Doctor call them: a chat's sync, link captures, the session), X's use of Telegram's previews as a service, the
-   logins and mirror checks (pages: step 5), and the browser's parts drawn from the modules (step 5).
+   Telegram's helpers. The background run asks Telegram's `sync-and-capture` (`sources/telegram/background.py`: one
+   session opened without asking, the chats synced, the links captured) and runs the registry's offline steps; the
+   Doctor asks `links-never-asked` (which messages' links Telegram would still ask about: its capture's rules, in
+   links.py). Checking stored files against what was declared is the core's (`store/verify.py`: it reads only the
+   core's tables). Left: X's use of Telegram's previews as a service, the throttle and proxy naming TDLib's client
+   (core/throttle.py, core/proxy.py), the commands, the logins and mirror checks (step 5), and the browser's parts
+   drawn from the modules (step 5).
 5. Commands and pages published by modules: `cli/tree.py` and the viewer's routes built from the registry.
 
 Each step keeps the tests green and the archive working; each module gets its own tests against fakes of the services

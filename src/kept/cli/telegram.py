@@ -184,7 +184,7 @@ def links(argv: list[str]) -> int:
 
 def verify(argv: list[str]) -> int:
     from kept.store import archive
-    from kept.sources.telegram import verify
+    from kept.store import verify
     deep, fix = "--deep" in argv, "--repair" in argv
     db = archive.connect()
     try:

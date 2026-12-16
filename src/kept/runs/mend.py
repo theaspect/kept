@@ -112,38 +112,16 @@ def run(settings, say: Callable[[str], None] = print) -> int:
 
 
 def _telegram(db: sqlite3.Connection, settings, work: dict[str, list[int]], say: Callable[[str], None]) -> None:
-    from kept.core.throttle import Throttle
-    from kept.sources.telegram import session, sync
-    from kept.sources.telegram.tdjson import TdError
-    titles = dict(db.execute("SELECT chat_id, title FROM chats").fetchall())
-    td = session.open_session(interactive=False)
-    try:
-        throttle = Throttle(settings.throttle)
-        for chat in [*work["sync"], *work["check"]]:
-            title = titles.get(chat) or str(chat)
-            try:
-                result = sync.sync_chat(td, db, chat, title, None, None, settings, throttle)
-            except sync.TimedChat as e:
-                say(f"{title}: skipped: {e}")
-                continue
-            except TdError as e:  # one chat failing does not stop the others
-                say(f"{title}: failed: {e}")
-                continue
-            say(f"{title}: {units.count(result.messages, 'message')} read, "
-                f"{units.count(result.files_stored, 'file')} stored")
-        for chat in work["links"]:
-            title = titles.get(chat) or str(chat)
-            result = sync.capture_links(td, db, chat, title, settings, throttle)
-            say(f"{title}: links captured, {units.count(result.files_stored, 'file')} stored")
-    finally:
-        session.close(td)
+    """The source's part: an incremental sync of each chat to sync or to check, then the links of the others."""
+    from kept.core import registry
+    registry.service("sync-and-capture")(db, settings, [*work["sync"], *work["check"]], work["links"], say)
 
 
 def _offline(settings, say: Callable[[str], None]) -> None:
+    from kept.core import registry
     from kept.steps import pipeline
     from kept.store import archive
-    from kept.sources.telegram.sync import offline_steps
-    steps = offline_steps(settings)
+    steps = registry.steps(settings)  # every module's that can run here (D101)
     if not steps:
         return
     report = pipeline.Runner(archive.connect, label="background").run(steps)

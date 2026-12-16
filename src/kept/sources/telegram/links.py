@@ -257,3 +257,44 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throt
         for capture_link in registry.services("capture-link"):  # what the modules capture of it (D101): X's
             add(capture_link(td, db, message, url, throttle, options, transcript_sources))
     return counts
+
+
+def never_asked(db: sqlite3.Connection, settings, left_out: set[int]) -> dict[int, int]:
+    """Messages with a link Telegram was never asked about, by chat, as `capture` asks: each link its preview (Q93)
+    unless the message shows that one already, a Telegram post its post, a post on X its mirror; asked and settled
+    (captured, or unavailable) is not missing, nor a link to a post known to be deleted. For the Doctor."""
+    from collections import Counter
+    settled, gone = set(), set()
+    for url, kind, status in db.execute("SELECT DISTINCT url, kind, status FROM link_captures "
+                                        "WHERE status IN ('ok', 'unavailable')"):
+        settled.add((url, kind))
+        if status == "unavailable":
+            gone.add((url, kind))
+    rules = settings.links.mirrors
+    chats: Counter[int] = Counter()
+    for chat, raw in db.execute(
+            "SELECT f.chat_id, v.raw FROM message_facts f JOIN message_versions v ON v.chat_id = f.chat_id AND "
+            "v.message_id = f.message_id AND v.version_no = f.version_no WHERE f.sites LIKE '%,link,%'"):
+        if chat in left_out:
+            continue
+        message = json.loads(raw)
+        content = message.get("content") or {}
+        own = (content.get("link_preview") or {}).get("url")
+        ask_preview = settings.links.hidden_previews or (
+            content.get("@type") == "messageText" and not (content.get("link_preview_options") or {}).get("is_disabled"))
+        wanted = []
+        for written in urls_of(message):
+            url = clean_url(written)
+            if is_message_link(url):
+                wanted.append([(url, "message_link")])
+                continue
+            mirrors = [(mirror, "mirror_preview") for _, mirror in mirrors_of(url, rules)]
+            if any(m in gone for m in mirrors if tells_deleted(m[0])) or (
+                    on_previewer(url) and (url, "link_preview") in gone):
+                continue  # a deleted post: never asked again
+            if ask_preview and url != (clean_url(own) if own else ""):
+                wanted.append([(url, "link_preview"), (written, "link_preview")])  # either spelling settles it
+            wanted += [[m] for m in mirrors]
+        if any(not any(asked in settled for asked in either) for either in wanted):
+            chats[chat] += 1
+    return dict(chats)

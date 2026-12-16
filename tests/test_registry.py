@@ -75,7 +75,7 @@ class RegistryTest(unittest.TestCase):
     # D101 step 4: who still reaches into Telegram's package past its manifest; the list only shrinks
     REACHING_INTO_TELEGRAM = {
         "__main__.py", "cli/manage.py", "cli/steps.py", "cli/telegram.py", "cli/tree.py",
-        "core/build.py", "core/proxy.py", "core/throttle.py", "runs/doctor.py", "runs/mend.py",
+        "core/build.py", "core/proxy.py", "core/throttle.py",
         "sources/x/threads.py", "sources/x/translations.py", "sources/x/xcaptions.py",
         "viewer/vault_page.py", "viewer/viewer.py"}
 
