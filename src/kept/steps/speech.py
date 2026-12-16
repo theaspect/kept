@@ -50,7 +50,7 @@ Heard = tuple[str, str]  # (text, language)
 
 
 class WhisperEngine:
-    name = "whisper"
+    name, title = "whisper", "Whisper"
 
     def __init__(self, cli: Path, model: Path, threads: int = 0, max_minutes: int = 30, workers: int = 1,
                  priority: str = "below_normal", batch: int = 16, gpu_device: int = -1, backend: str = "cpu"):
@@ -67,6 +67,7 @@ class WhisperEngine:
             raise Unavailable(f"whisper_priority {priority!r}: one of {', '.join(PRIORITIES)}")
         self.priority, self.priority_name = PRIORITIES[priority], priority
         self.runs_on = "the CPU"
+        self.gpu_device = gpu_device  # the card it uses (gpu.py counts its memory there; -1: the dedicated one)
         self.env = dict(os.environ, **({"GGML_VK_VISIBLE_DEVICES": str(gpu_device)} if gpu_device >= 0 else {}))
         self.version = f"{model.stem}"
         self.audio = ctypes.CDLL(str(helper))

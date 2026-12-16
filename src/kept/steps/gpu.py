@@ -1,0 +1,271 @@
+"""Steps across Kept's processes (D089): the same step never runs in two processes at once, and models share a graphics
+card only when they fit in its memory together, else they take turns.
+
+Two jobs started together (a sync and the Offline steps, both queued by the doctor) each ran text in pictures,
+Whisper and the search index over the same files: every video was transcribed twice, and two copies of the 4B vision
+model did not fit on a 4 GB card together (2026-12-16). Now each step takes a lease before it works:
+
+- its key (the step and its engine, "ocr:vision-4b"): one holder at a time, so what one process reads the other finds
+  done when its turn comes (a step asks for its work again after each lease);
+- for a step on a GPU, the memory it needs on that card (its model files, plus room to run): granted while the
+  holders on that card fit in it together (HEADROOM of its own memory), or when the card is free; a model bigger than
+  the card still runs, alone;
+- first come, first served per key and per card; a holder that held its card YIELD_AFTER seconds while another waits
+  gives it up after its batch (its model server stops) and queues again, so a long reading does not starve Whisper.
+
+The record is a JSON file in the data folder's rebuildable/ (`users.json`) changed under a lock file; an entry whose
+process is gone is dropped. A card's memory comes from vulkaninfo (part of the graphics drivers); unknown, a card
+takes one model at a time."""
+
+import json
+import logging
+import os
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from collections.abc import Callable
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from kept.core import config, units
+
+log = logging.getLogger("kept.gpu")
+HEADROOM = 0.92        # of a card's own memory that models may take together
+ROOM_TO_RUN = 512 << 20  # beside the model files: the context, the work buffers
+POLL = 2.0             # seconds between two looks while waiting
+YIELD_AFTER = 600.0    # seconds a holder keeps a card others wait for, at most, before its turn ends
+GIVE_UP_LOOK = 30.0    # seconds between two looks at whether the waiting step still has work
+
+_devices: list[dict[str, Any]] | None = None
+_devices_guard = threading.Lock()
+
+
+@dataclass(frozen=True)
+class Need:
+    key: str                  # the step and its engine: one holder at a time
+    what: str                 # for people: "Qwen3.5-4B (reading text in pictures)"
+    device: int | None = None  # the Vulkan device index (vulkaninfo's order); None: no graphics card
+    bytes: int = 0            # memory on that card
+
+
+# ---------------------------------------------------------------- the cards
+
+def parse_vulkaninfo(listing: str) -> list[dict[str, Any]]:
+    """[{name, type, bytes}] in Vulkan's device order: bytes is the card's first device-local memory heap."""
+    found: list[dict[str, Any]] = []
+    heap: int | None = None
+    for line in listing.splitlines():
+        key, _, value = line.strip().partition("=")
+        key = key.strip()
+        if key == "deviceType":
+            kind = value.strip()
+            found.append({"name": "", "bytes": None, "type": "dedicated" if kind.endswith("DISCRETE_GPU") else
+                          "built-in" if kind.endswith("INTEGRATED_GPU") else kind.removeprefix(
+                              "PHYSICAL_DEVICE_TYPE_").lower()})
+        elif key == "deviceName" and found and not found[-1]["name"]:
+            found[-1]["name"] = value.strip()
+        elif key.startswith("memoryHeaps["):
+            heap = None
+        elif key == "size" and heap is None and value.strip()[:1].isdigit():
+            heap = int(value.split()[0])
+        elif key == "MEMORY_HEAP_DEVICE_LOCAL_BIT" and found and found[-1]["bytes"] is None and heap:
+            found[-1]["bytes"] = heap
+    return found
+
+
+def devices() -> list[dict[str, Any]]:
+    """This PC's cards (vulkaninfo, once per process); [] without vulkaninfo."""
+    global _devices
+    with _devices_guard:
+        if _devices is None:
+            try:
+                listing = subprocess.run(["vulkaninfo"], capture_output=True, timeout=30,
+                                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                                         ).stdout.decode("utf-8", "replace")
+            except (OSError, subprocess.TimeoutExpired) as e:
+                log.debug("vulkaninfo: cannot run (%s): the cards' memory is unknown", e)
+                listing = ""
+            _devices = parse_vulkaninfo(listing)
+            log.debug("cards: %s", "; ".join(f"{i}: {d['name']} ({d['type']}, "
+                                              f"{units.size(d['bytes']) if d['bytes'] else 'memory unknown'})"
+                                              for i, d in enumerate(_devices)) or "none")
+        return _devices
+
+
+def dedicated() -> int | None:
+    """The first dedicated card's index (what llama.cpp and Whisper use by default here), else the first card's."""
+    found = devices()
+    return next((i for i, d in enumerate(found) if d["type"] == "dedicated"), 0 if found else None)
+
+
+def budget(device: int | None) -> int | None:
+    found = devices()
+    if device is None or not 0 <= device < len(found) or not found[device]["bytes"]:
+        return None
+    return int(found[device]["bytes"] * HEADROOM)
+
+
+def need_of(step) -> Need:
+    """A runner step's lease: its key, and for a step on a GPU its card and the memory its engine's model takes."""
+    engine = getattr(step, "engine", None)
+    key = f"{step.name}:{getattr(engine, 'name', '')}"
+    what = f"{getattr(engine, 'title', '') or getattr(engine, 'name', '') or step.name} ({step.phase})"
+    if "gpu" not in getattr(step, "uses", ()):
+        return Need(key, what)
+    device = getattr(engine, "gpu_device", -1)
+    device = device if isinstance(device, int) and device >= 0 else dedicated()
+    files = sum(p.stat().st_size for p in (getattr(engine, name, None) for name in ("weights", "projector", "model"))
+                if isinstance(p, Path) and p.exists())
+    copies = max(1, int(getattr(engine, "workers", 1) or 1))
+    return Need(key, what, device, int(files * 1.2 + ROOM_TO_RUN) * copies)
+
+
+# ---------------------------------------------------------------- the record
+
+def _path() -> Path:
+    return config.DATA_DIR / "rebuildable" / "users.json"
+
+
+@contextmanager
+def _locked():
+    """The record, read and written by one process at a time (a lock file beside it)."""
+    folder = _path().parent
+    folder.mkdir(parents=True, exist_ok=True)
+    with open(folder / "users.lock", "a+b") as handle:
+        while True:
+            try:
+                handle.seek(0)
+                if sys.platform == "win32":
+                    import msvcrt
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                time.sleep(0.05)
+        try:
+            yield
+        finally:
+            handle.seek(0)
+            if sys.platform == "win32":
+                import msvcrt
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def _alive(pid: int) -> bool:
+    from kept.runs import jobs
+    return pid == os.getpid() or jobs.alive(pid)
+
+
+def _load() -> list[dict[str, Any]]:
+    try:
+        entries = json.loads(_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [e for e in entries if isinstance(e, dict) and _alive(int(e.get("pid", 0)))]
+
+
+def _save(entries: list[dict[str, Any]]) -> None:
+    path = _path()
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(entries, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(temporary, path)
+
+
+def users() -> list[dict[str, Any]]:
+    """Who holds and who waits now (for the command line and the page)."""
+    with _locked():
+        return _load()
+
+
+def _blocker(entries: list[dict[str, Any]], me: dict[str, Any]) -> dict[str, Any] | None:
+    """Why `me` cannot hold now: a holder of its key, a waiter ahead of it (same key or card), or the card's memory."""
+    holders = [e for e in entries if e["state"] == "holds" and e["id"] != me["id"]]
+    for e in holders:
+        if e["key"] == me["key"]:
+            return e
+    for e in entries:
+        if e["state"] == "waits" and e["id"] != me["id"] and e["since"] < me["since"] and (
+                e["key"] == me["key"] or (me["device"] is not None and e["device"] == me["device"])):
+            return e
+    if me["device"] is None:
+        return None
+    on_card = [e for e in holders if e["device"] == me["device"]]
+    if not on_card:
+        return None
+    room = budget(me["device"])
+    if room is not None and sum(e["bytes"] for e in on_card) + me["bytes"] <= room:
+        return None
+    return max(on_card, key=lambda e: e["bytes"])
+
+
+class Lease:
+    def __init__(self, entry: dict[str, Any]):
+        self.entry = entry
+        self.since = time.monotonic()
+
+    def others_waiting(self) -> bool:
+        """Someone waits for this lease's key or card."""
+        with _locked():
+            return any(e["state"] == "waits" and (e["key"] == self.entry["key"] or (
+                self.entry["device"] is not None and e["device"] == self.entry["device"])) for e in _load())
+
+    def turn_over(self) -> bool:
+        """Held YIELD_AFTER seconds while another waits: time to give it up."""
+        return time.monotonic() - self.since >= YIELD_AFTER and self.others_waiting()
+
+    def release(self) -> None:
+        with _locked():
+            _save([e for e in _load() if e["id"] != self.entry["id"]])
+
+
+def take(need: Need, scope: str = "all", stop: threading.Event | None = None,
+         leave: Callable[[dict[str, Any]], bool] | None = None,
+         nothing_left: Callable[[], bool] | None = None) -> Lease | None:
+    """Wait for the lease; None when stopped, when `leave` says the holder does the work, or when `nothing_left`."""
+    from kept.runs import jobs
+    run = os.environ.get(jobs.JOB_RUN_ENV, "")
+    me = {"id": uuid.uuid4().hex, "pid": os.getpid(), "run": int(run) if run.isdigit() else None, "key": need.key,
+          "what": need.what, "device": need.device, "bytes": need.bytes, "scope": scope, "state": "waits",
+          "since": time.time()}
+    said = ""
+    looked = time.monotonic()
+    while True:
+        with _locked():
+            entries = _load()
+            if not any(e["id"] == me["id"] for e in entries):
+                entries.append(me)
+            blocker = _blocker(entries, me)
+            if blocker is None:
+                me["state"] = "holds"
+                _save([me if e["id"] == me["id"] else e for e in entries])
+                if said:
+                    log.info("%s: its turn came", need.what)
+                return Lease(me)
+            _save(entries)
+        gone = (stop is not None and stop.is_set()) or (leave is not None and leave(blocker))
+        if not gone and nothing_left is not None and time.monotonic() - looked >= GIVE_UP_LOOK:
+            looked = time.monotonic()
+            gone = nothing_left()
+        if gone:
+            with _locked():
+                _save([e for e in _load() if e["id"] != me["id"]])
+            return None
+        why = (f"{blocker['what']}" + (f" (run {blocker['run']})" if blocker.get("run") else "")
+               + (" holds the card" if blocker["key"] != me["key"] and blocker["state"] == "holds" else
+                  " does it now" if blocker["state"] == "holds" else " is ahead in the queue"))
+        if why != said:
+            log.info("%s waits: %s", need.what, why)
+            said = why
+        if stop is not None:
+            stop.wait(POLL)
+        else:
+            time.sleep(POLL)

@@ -6,7 +6,8 @@ source never share its session, while runs on different sources or offline steps
 it in place; the web page starts the very same command as a child process (`python -m kept <job> ...`), so both
 behave alike and the viewer stays responsive. Every run, from either side, is recorded in `job_runs` with how it was
 started, when it ended and its exit code; a run started from the page keeps its output in logs/jobs/<id>.log. Stop is
-Ctrl+C for the run (CTRL_BREAK on Windows, SIGINT elsewhere): it ends after its current step, safe to run again.
+Ctrl+C for the run (CTRL_BREAK on Windows, SIGINT elsewhere): it ends within seconds, its model servers with it
+(D089); what it kept stays, and it continues where it stopped when run again.
 """
 
 import json
@@ -313,7 +314,7 @@ def dispatch(db: sqlite3.Connection, start_job=None) -> list[int]:
 
 
 def stop(db: sqlite3.Connection, run: int) -> str:
-    """Ask a run to stop as Ctrl+C would: it ends after its current step."""
+    """Ask a run to stop as Ctrl+C would: it ends within seconds; what it kept stays (D089)."""
     row = db.execute("SELECT * FROM job_runs WHERE id = ?", (run,)).fetchone()
     if row is None or row["finished_at"] or not alive(row["pid"]):
         return "not running"
@@ -329,7 +330,7 @@ def stop(db: sqlite3.Connection, run: int) -> str:
     except OSError as e:
         log.info("jobs: run %d: no signal (%s); it sees the stop flag within %g s", run, e, STOP_POLL)
     log.info("jobs: run %d (%s) asked to stop", run, row["job"])
-    return "asked to stop: it ends after its current step"
+    return "asked to stop: it ends within seconds; what it kept stays"
 
 
 STOP_POLL = 2.0  # seconds between a run's looks at its stop flag

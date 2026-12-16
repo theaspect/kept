@@ -138,6 +138,10 @@ def _record_start(argv: list[str]) -> int | None:
     if job is None:
         return None
     jobs.ctrl_break_as_interrupt()  # Stop on the page acts as Ctrl+C
+    from kept.core import children
+    from kept.steps import pipeline
+    children.tie_to_this_process()  # its model servers end with it, however it ends (D089)
+    pipeline.use_leases()  # its steps take turns with other jobs' (D089)
     try:
         db = archive.connect()
         try:

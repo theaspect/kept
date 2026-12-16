@@ -216,7 +216,7 @@ class KeptJobs extends LitElement {
             ${r.progress ? html`<kept-progress .view=${r.progress}></kept-progress>` : nothing}</td>
           <td>${r.log ? html`<a href="/jobs/${r.id}/log">log</a>` : html`<span class="muted">kept.log</span>`}
             ${r.state === 'running' ? html`<wa-button size="s" appearance="plain" variant="danger"
-              title="stop after the current step, as Ctrl+C: safe to run again" ?loading=${this.busy === `stop:${r.id}`}
+              title="stop now, as Ctrl+C: what it kept stays, and it continues where it stopped when run again" ?loading=${this.busy === `stop:${r.id}`}
               @click=${() => this.stop(r)}>Stop</wa-button>` : nothing}</td></tr>`;
       })}</table>`;
   }

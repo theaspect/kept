@@ -104,6 +104,24 @@ class Report:
     errors: dict[str, str] = field(default_factory=dict)  # step -> what stopped it
 
 
+# Steps take leases across Kept's processes (gpu.py, D089): on in a job's process (__main__ records its run), where
+# another job may run the same steps; off elsewhere (tests, the viewer), where nothing else competes.
+LEASES = False
+
+
+def use_leases() -> None:
+    global LEASES
+    LEASES = True
+
+
+def join(thread: threading.Thread) -> None:
+    """Wait for a thread in short waits: Stop (KeyboardInterrupt raised in the main thread, jobs.watch_stop) reaches
+    the main thread between two. On Windows a plain join() cannot be interrupted: Stop waited for every step to
+    finish, hours with a vision model (D089)."""
+    while thread.is_alive():
+        thread.join(0.5)
+
+
 class Runner:
     """Runs steps until none has work left. `connect` opens a database connection for one thread (each step gets
     its own: SQLite connections stay in their thread)."""
@@ -117,6 +135,7 @@ class Runner:
             resources = Resources(limits=modules.limits())  # the limits the modules declare (D068)
         self.connect, self.resources = connect, resources
         self.label, self.chat_id = label, chat_id
+        self.leases = LEASES
         self._states: dict[str, _State] = {}
         self._changed = threading.Condition()
         self._stop = threading.Event()
@@ -155,9 +174,42 @@ class Runner:
                    for step in steps]
         for thread in threads:
             thread.start()
-        for thread in threads:
-            thread.join()
+        try:
+            for thread in threads:
+                join(thread)
+        except KeyboardInterrupt:  # Stop: the steps' threads end with the process (their batch is not kept)
+            self.stop()
+            raise
         return self.report
+
+    @staticmethod
+    def _close(step: Step) -> None:
+        if hasattr(step, "close"):
+            try:
+                step.close()
+            except Exception:
+                log.exception("%s: closing failed", step.name)
+
+    def _take(self, step: Step, db: sqlite3.Connection, tried: set[str]):
+        """Wait for the step's lease (gpu.py). None: stopped, nothing left, or left to a run that reads every chat:
+        a step of one chat leaves its work to it once its own downloads are done."""
+        from kept.steps import gpu
+        need = gpu.need_of(step)
+
+        def leave(holder: dict[str, Any]) -> bool:
+            if holder["key"] != need.key or holder.get("scope") != "all" or self.chat_id is None:
+                return False
+            if self._upstream_running(step):
+                return False
+            log.info("%s: left to %s%s, which reads every chat", step.name, holder["what"],
+                     f" (run {holder['run']})" if holder.get("run") else "")
+            return True
+
+        def nothing_left() -> bool:
+            return not self._upstream_running(step) and not [w for w in step.pending(db) if w.key not in tried]
+
+        scope = "all" if self.chat_id is None else str(self.chat_id)
+        return gpu.take(need, scope, self._stop, leave, nothing_left)
 
     def _upstream_running(self, step: Step) -> bool:
         return any(self._states[name].running for name in step.after if name in self._states)
@@ -168,6 +220,7 @@ class Runner:
         db.execute("PRAGMA busy_timeout = 30000")  # a sync, or another step's keep, may be writing
         tried: set[str] = set()
         progress = None
+        lease = None
         state = self._states[step.name]
         try:
             while not self._stop.is_set():
@@ -177,6 +230,11 @@ class Runner:
                         if not self._upstream_running(step):
                             break
                         self._changed.wait(self.IDLE_WAIT)
+                    continue
+                if self.leases and lease is None:  # the step's turn across Kept's processes (D089), then its work again
+                    lease = self._take(step, db, tried)
+                    if lease is None:
+                        break
                     continue
                 if progress is None:
                     progress = Progress(f"{self.label} {step.phase}".strip(), total=len(work), unit=step.unit,
@@ -189,8 +247,8 @@ class Runner:
                     batch = work[start:start + step.batch]
                     tried.update(w.key for w in batch)
                     started = time.monotonic()
-                    with self.resources.hold(step.uses):
-                        done = step.process(db, batch)
+                    with self.resources.hold([u for u in step.uses if not (self.leases and u == "gpu")]):
+                        done = step.process(db, batch)  # with leases, the card's memory decides what runs together
                     ok = [d for d in done if not d.error]
                     for failed in (d for d in done if d.error):
                         log.debug("%s: %s failed: %s", step.name, failed.key[:16], failed.error)
@@ -202,15 +260,19 @@ class Runner:
                     log.debug("%s: batch of %d in %.0f ms", step.name, len(batch), (time.monotonic() - started) * 1000)
                     with self._changed:
                         self._changed.notify_all()  # steps after this one may have work now
+                    if lease is not None and lease.turn_over():  # held long while another waits: its turn
+                        log.info("%s: gives the card to the next in line, then waits for its turn again", step.name)
+                        self._close(step)
+                        lease.release()
+                        lease = None
+                        break
         except Exception as e:  # one step failing must not stop the others: logged in full, reported
             log.exception("%s stopped", step.name)
             self.report.errors[step.name] = str(e)
         finally:
-            if hasattr(step, "close"):  # a step's own server (a vision model) stops with it
-                try:
-                    step.close()
-                except Exception:
-                    log.exception("%s: closing failed", step.name)
+            self._close(step)  # a step's own server (a vision model) stops with it
+            if lease is not None:
+                lease.release()
             if progress is not None:
                 progress.finish()
             from kept.core.progress import mark_done

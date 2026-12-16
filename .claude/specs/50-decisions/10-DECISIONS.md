@@ -2,6 +2,32 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D089 Steps take turns across jobs; Stop stops (2026-12-16)
+
+The doctor queued a sync of three chats and the Offline steps; both started at once and each ran text in pictures,
+Whisper and the search index: 32 videos were transcribed by both (32 transcripts written, 64 reported), and two
+copies of the 4B vision model shared a 4 GB card at 100% (about 135 hours left). Stop then took no effect: the
+flag reached the job, but its main thread waited in `Thread.join()`, which on Windows a stop cannot interrupt (checked
+on Python 3.12 and the bundled one: a 6 s join ends after 6 s). The user: "don't run LLM simultaneously if they
+don't fit into GPU, run one after another", "if Whisper fits and the LLM fits, you can run parallel".
+
+- **Leases** (`steps/gpu.py`, a JSON record under a lock file in rebuildable/): in a job's process each step takes
+  one before it works and asks for its work again once it has it. One holder per step and engine ("ocr:vision-4b")
+  across Kept, so nothing is done twice. A step on a GPU also needs room on its card: its model files x 1.2 + 512 MB
+  (Whisper per worker), granted while the holders on that card fit in 92% of its own memory (vulkaninfo's
+  device-local heap), or when the card is free; a model bigger than the card runs alone. First come, first served;
+  a holder that kept its card 10 minutes while another waits gives it up after its batch (its server stops) and
+  queues again. A step of one chat waiting for a run of every chat leaves the work to it once its own downloads are
+  done. On a 4 GB card: Whisper (1.2 GB) and the 0.6B embedding (1.3 GB) together; the 4B vision model (4.6 GB)
+  alone.
+- **Stop:** the runner and the sync wait for their threads in half-second joins, so KeyboardInterrupt lands; the
+  steps' threads end with the process.
+- **Helpers end with their job:** a job's process puts itself into a kill-on-close Windows job object
+  (`core/children.py`), so a llama-server or whisper-cli it started ends with it, however it ends.
+*Why:* the runner's limits (D061) were per process; jobs are separate processes. Rejected: one Offline-steps job at a
+time for all of Kept (a sync's own steps would wait for a long reading, holding Telegram's session), and per-item
+claims (they stop duplicates but not two models on one card).
+
 ## D088 Known mirrors and a mirror Test on the settings page (2026-12-16)
 
 The user: "record all working options with descriptions", "I meant in the UI", "don't forget to add test", "like we

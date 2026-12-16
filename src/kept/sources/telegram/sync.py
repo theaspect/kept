@@ -758,16 +758,26 @@ def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, 
                 program.drop(stage, "cannot run on this PC (Settings, This PC)")
         worker = threading.Thread(target=runner.run, args=(steps,), name="offline-steps", daemon=True)
         worker.start()
+        stopped = False
         try:
             download_pending(td, db, chat_id, label, throttle, settings, result,
                              on_stored=lambda: runner.produced("downloads"))
+        except KeyboardInterrupt:
+            stopped = True  # Stop: the steps' threads end with the process, nothing waits for their batch
+            runner.stop()
+            raise
         except BaseException:
-            runner.stop()  # Ctrl+C or an error: the steps stop after their current batch
+            runner.stop()  # an error: the steps stop after their current batch
             raise
         finally:
             program.mark_done("downloading files")
             runner.finished("downloads")
-            worker.join()
+            if not stopped:
+                try:
+                    pipeline.join(worker)  # in short waits: Stop reaches this thread while the steps run (D089)
+                except KeyboardInterrupt:
+                    runner.stop()
+                    raise
         for name, why in runner.report.errors.items():
             log.warning("%s: the %s step stopped: %s", label, name, why)
     elif "making the search index" in program.STEPS:

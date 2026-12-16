@@ -135,6 +135,7 @@ class LlamaCli:
         if not model.exists():
             raise Unavailable(f"the embedding model {model.name} is missing: download it in Settings, Data and models (or `kept models`)")
         self.model, self.device = model, device
+        self.title = model.stem                         # for people (gpu.py's waits)
         self.version = f"{model.stem}:{DIMENSIONS}"     # stored with every vector: a new model re-embeds
         self.uses_gpu = device == "gpu"
 
