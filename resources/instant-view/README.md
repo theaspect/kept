@@ -6,7 +6,7 @@ the text pasted into Telegram's editor; the editor keeps the real copy, tied to 
 
 | Site | Template | rhash | Checked |
 | --- | --- | --- | --- |
-| threadreaderapp.com | [threadreaderapp.com.txt](threadreaderapp.com.txt) | `18b43263d5276e` | in the editor, 2026-12-16: text, pictures, a video and a quoted post; through Kept: not yet |
+| threadreaderapp.com | [threadreaderapp.com.txt](threadreaderapp.com.txt) | `18b43263d5276e` | in the editor, 2026-12-16: text, pictures, a video and a quoted post; through a TDLib session, 2026-12-16: the full page (paragraphs, photos, videos, the quote); built into Kept: not yet |
 
 ## How a template is used
 

@@ -74,9 +74,13 @@ Checked facts carry their source and date. Anything from memory is marked *unver
   site's own page says those who open such a link "will see an Instant View page built using your template". Our
   Thread Reader template renders in the editor (text, pictures, video). Editing a template keeps its rhash (the
   Thread Reader one stayed `18b43263d5276e` through a dozen edits). One picture the article cannot fetch (an
-  author's dead avatar, 404) leaves the page with no Instant View (NO_MEDIA_FOUND). *Unverified*: that
-  `getWebPageInstantView` on that link returns it to TDLib (the test waits for a free session). How we make them,
-  and the errors met: resources/instant-view/README.md (D098).
+  author's dead avatar, 404) leaves the page with no Instant View (NO_MEDIA_FOUND). Through TDLib (checked
+  2026-12-16 with the user's session, two public threads): `getLinkPreview` on the t.me/iv link gives a
+  `linkPreviewTypePhoto` with the template's site name and `instant_view_version` 1, its `url` the t.me/iv link
+  (rhash first); `getWebPageInstantView` on that link returns the whole page (`is_full`, `blocks`: Title,
+  AuthorDate, Paragraph, Photo, Video, BlockQuote; 53 blocks with 25 photos for one, 9 with 2 videos for the other),
+  while on the page's own address it is a 404. How we make them, and the errors met:
+  resources/instant-view/README.md (D098).
 - **Proxies in TDLib 1.8.71** (checked 2026-12-15 against td_api.tl): `addProxy proxy:proxy enable:Bool
   comment:string = AddedProxy`, with `proxy server:string port:int32 type:ProxyType` (`proxyTypeSocks5 username
   password`, `proxyTypeHttp username password http_only`, `proxyTypeMtproto secret`, and a new `proxyTypeWeb path
