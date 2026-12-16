@@ -359,6 +359,82 @@ def _block_text(answer: dict[str, Any]) -> str:
     return f"chat {answer['chat_id']}: {answer.get('message') or ('changed' if answer.get('changed') else 'nothing changed')}"
 
 
+# ---------------------------------------------------------------- the data folder, and the setup guide
+
+def data_show(r, a: dict[str, Any]) -> dict[str, Any]:
+    """Where the data is, each part's size, a move waiting for the next start (Settings → Data and models)."""
+    from kept.store import datafolder
+    found = datafolder.summary()
+    return {"folder": found["folder"], "move_to": found["pending"] or "", "parts": found["parts"]}
+
+
+def data_move(r, a: dict[str, Any]) -> dict[str, Any]:
+    """Note a move of the data to another folder: it happens when Kept starts next (the archive is open now)."""
+    from pathlib import Path as _Path
+    from kept.store import datafolder
+    try:
+        datafolder.request_move(_Path(a["to"]))
+    except datafolder.MoveError as e:
+        raise Refused(f"cannot move there: {e}") from None
+    return data_show(r, a)
+
+
+def data_cancel_move(r, a: dict[str, Any]) -> dict[str, Any]:
+    from kept.store import datafolder
+    datafolder.cancel_move()
+    return data_show(r, a)
+
+
+def _data_text(answer: dict[str, Any]) -> str:
+    from kept.core import units
+    lines = [f"the data: {answer['folder']}"]
+    lines += [f"  {p['name']:<13} {units.size(p['bytes']):>10}  {p['about']}" for p in answer["parts"]]
+    if answer["move_to"]:
+        lines.append(f"moving to {answer['move_to']} when Kept starts next (kept data cancel-move to stay)")
+    return "\n".join(lines)
+
+
+def setup_show(r, a: dict[str, Any]) -> dict[str, Any]:
+    """The setup guide's state: the lock, Telegram, what Kept does with photos and videos, whether it is finished."""
+    from kept.viewer import setup_page
+    found = setup_page.state_json(r.db)
+    return {key: found[key] for key in ("folder", "lock", "telegram", "level", "levels", "models_ready", "messages",
+                                        "done")}
+
+
+def setup_level(r, a: dict[str, Any]) -> dict[str, Any]:
+    """Choose what Kept does with photos and videos (light, recommended, best), as the guide does: the settings
+    change, and the models it needs are named (kept models download NAME fetches each)."""
+    from kept.viewer import setup_page
+    try:
+        missing = setup_page.choose_level(r.db, a["level"])
+    except ValueError:
+        raise Refused(f"no level {a['level']!r}: {', '.join(setup_page.LEVELS)}") from None
+    return {"level": a["level"], "download": missing}
+
+
+def setup_done(r, a: dict[str, Any]) -> dict[str, Any]:
+    from kept.viewer import setup_page
+    setup_page.finish(r.db)
+    return {"done": True}
+
+
+def _setup_text(answer: dict[str, Any]) -> str:
+    if "download" in answer:
+        fetch = "; ".join(f"kept models download {m}" for m in answer["download"])
+        return f"level: {answer['level']}" + (f"\nmodels to fetch: {fetch}" if fetch else " (nothing to download)")
+    if answer.get("done") is True and "lock" not in answer:
+        return "the setup guide is finished: it is not offered again"
+    t, lock = answer["telegram"], answer["lock"]
+    return "\n".join([
+        f"lock (secret store): {'open' if lock['open'] else 'set up, locked' if lock['exists'] else 'not set up'}",
+        f"Telegram: {'logged in' if t['signed_in'] else 'API keys stored' if t['keys'] else 'not connected'}",
+        f"photos and videos: {answer['level'] or 'chosen by hand'}"
+        + ("" if answer["models_ready"] else " (its models are not all downloaded)"),
+        f"archived: {answer['messages']:,} messages",
+        f"guide: {'finished' if answer['done'] else 'not finished (kept setup done)'}"])
+
+
 # ---------------------------------------------------------------- the declarations
 
 NAME = Opt("name", "text", "the setting, section.field (kept settings list)", required=True)
@@ -403,6 +479,21 @@ COMMANDS.update({
     ("messages", "undo"): Command("undo the last block change in a chat (made here, in the viewer or by an assistant)",
                                   (Opt("chat", "int", "the chat's id", required=True),), _block_change("undo"),
                                   _block_text),
+    ("data", "show"): Command("where the data is, each part's size (back up, made again, downloaded), a move waiting",
+                              (), data_show, _data_text, rows="parts"),
+    ("data", "move"): Command("move the data to another folder: it happens when Kept starts next",
+                              (Opt("to", "text", "the new folder, a full path (D:\\Kept)", required=True),),
+                              data_move, _data_text),
+    ("data", "cancel-move"): Command("stay where the data is: forget a move waiting for the next start", (),
+                                     data_cancel_move, _data_text),
+    ("setup", "show"): Command("the setup guide's state: the lock, Telegram, photos and videos, whether it is finished",
+                               (), setup_show, _setup_text),
+    ("setup", "level"): Command("what Kept does with photos and videos: light (nothing to download), recommended, "
+                                "best; as the guide chooses it",
+                                (Opt("level", "text", "light, recommended or best", required=True),),
+                                setup_level, _setup_text, writes=True),
+    ("setup", "done"): Command("the guide is finished: the home page stops offering it", (), setup_done, _setup_text,
+                               writes=True),
     ("status", ""): Command("the archive's numbers, all and by chat: messages, files, sizes, what is pending or failed, "
                             "links to retry, what is syncing (the Status page)", (), status, _status_text,
                             rows="chats"),

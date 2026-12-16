@@ -72,6 +72,29 @@ def messages_list(r, a: dict[str, Any]) -> dict[str, Any]:
     return answer
 
 
+def messages_timeline(r, a: dict[str, Any]) -> dict[str, Any]:
+    """Every archived chat's messages by date, newest first (the Timeline, /all), paged by (date, chat, message)."""
+    from kept.core import dates
+    sql, args = "SELECT date, chat_id, message_id FROM messages WHERE 1 = 1", []
+    if a.get("from"):
+        sql += " AND date >= ?"
+        args.append(dates.day_start(a["from"]))
+    if a.get("to"):
+        sql += " AND date < ?"
+        args.append(dates.day_start(a["to"]) + 86400)
+    after = _untoken(a.get("starting_token"))
+    if after:
+        sql += " AND (date, chat_id, message_id) < (?, ?, ?)"
+        args += [after["date"], after["chat"], after["message"]]
+    limit = a.get("max_items") or 50
+    rows = r.db.execute(sql + " ORDER BY date DESC, chat_id DESC, message_id DESC LIMIT ?", (*args, limit)).fetchall()
+    answer: dict[str, Any] = {"messages": [m for m in (r.message(c, i) for _, c, i in rows) if m]}
+    if len(rows) == limit:
+        date, chat, message = rows[-1]
+        answer["next_token"] = _token(date=date, chat=chat, message=message)
+    return answer
+
+
 def files_list(r, a: dict[str, Any]) -> dict[str, Any]:
     chat = _chat(r, a["chat"])
     found = r.files(chat, a["message"])
@@ -213,6 +236,10 @@ COMMANDS.update({
         "a chat's messages, newest first", (CHAT, Opt("from", "date", "the first day, YYYY-MM-DD"),
                                             Opt("to", "date", "the last day, YYYY-MM-DD, included")),
         messages_list, _messages_text, rows="messages", pages=True),
+    ("messages", "timeline"): Reading(
+        "every archived chat's messages by date, newest first (the Timeline)",
+        (Opt("from", "date", "the first day, YYYY-MM-DD"), Opt("to", "date", "the last day, YYYY-MM-DD, included")),
+        messages_timeline, _messages_text, rows="messages", pages=True),
     ("files", "list"): Reading("a message's files: pictures, videos, documents", (CHAT, MESSAGE),
                                files_list, _files_text, rows="files"),
     ("files", "get"): Reading(

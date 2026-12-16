@@ -144,6 +144,17 @@ class TreeTest(unittest.TestCase):
                                     found["next_token"], "--output", "json")[1])
         self.assertEqual([m["text"] for m in rest["messages"]], ["notes about cats"])
 
+    def test_the_timeline_pages_across_chats(self):
+        found = json.loads(self.kept("messages", "timeline", "--max-items", "3", "--output", "json")[1])
+        self.assertEqual([m["text"] for m in found["messages"]], ["the newest one", "more cats here",
+                                                                  "a reply about dogs"])
+        rest = json.loads(self.kept("messages", "timeline", "--max-items", "3", "--starting-token",
+                                    found["next_token"], "--output", "json")[1])
+        self.assertEqual({m["text"] for m in rest["messages"]}, {"notes about cats", "private cats too"})  # both chats
+        self.assertNotIn("next_token", rest)
+        dated = json.loads(self.kept("messages", "timeline", "--to", "2000-01-01", "--output", "json")[1])
+        self.assertEqual(dated["messages"], [])
+
     def test_json_input_and_its_skeleton(self):
         skeleton = json.loads(self.kept("messages", "list", "--generate-cli-skeleton")[1])
         self.assertEqual(set(skeleton), {"chat", "from", "to", "max_items", "starting_token"})

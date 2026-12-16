@@ -179,6 +179,25 @@ class ManageTest(unittest.TestCase):
         self.assertEqual(self.kept("messages", "join", "7", "x,y", "1")[0], 1)                 # not message ids
         self.assertEqual(self.kept("messages", "join", "7", str(9 << 20), str(1 << 20))[0], 1)  # not in the chat
 
+    def test_the_data_folder_and_the_setup_guide(self):
+        from kept.core import settings
+        from kept.store import datafolder
+        parts = json.loads(self.kept("data", "show", "--output", "json")[1])
+        self.assertEqual(parts["folder"], str(Path(self.tmp.name)))
+        self.assertEqual({p["name"] for p in parts["parts"]}, {"backup", "rebuildable", "downloadable"})
+        with mock.patch.object(datafolder, "request_move") as move:  # the program's settings file: not written here
+            self.assertEqual(self.kept("data", "move", "D:/Kept")[0], 0)
+        self.assertEqual(str(move.call_args.args[0]).replace("\\", "/"), "D:/Kept")
+        with mock.patch.object(datafolder, "request_move", side_effect=datafolder.MoveError("the data is already there")):
+            code, _, err = self.kept("data", "move", "D:/Kept")
+        self.assertEqual((code, "already there" in err), (1, True))
+        self.assertEqual(self.kept("setup", "level", "light")[0], 0)
+        self.assertFalse(settings.load().search.meaning)  # what Light sets, as the guide does
+        self.assertEqual(json.loads(self.kept("setup", "show", "--output", "json")[1])["level"], "light")
+        self.assertEqual(self.kept("setup", "level", "everything")[0], 1)
+        self.kept("setup", "done")
+        self.assertTrue(json.loads(self.kept("setup", "show", "--output", "json")[1])["done"])
+
     def test_help_lists_the_new_groups(self):
         out = self.kept("help")[1]
         for word in ("settings", "links", "health"):

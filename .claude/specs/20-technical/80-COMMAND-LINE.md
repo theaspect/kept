@@ -16,7 +16,7 @@ The commands that answer (answers.py) take `--output text|json|table|off` (or KE
 | /errors | downloads and links to retry, the log's warnings | `kept errors list [--all]` | done (the page: a component, D095) |
 | All chats (/chats) | every chat in Telegram, filterable | `kept telegram chats [TEXT] [--refresh]` | done |
 | Chat page | the messages, newest first, by dates | `kept messages list CHAT [--from] [--to]` | done |
-| Timeline (/all) | every chat by date | `kept messages list --all` | **to do** |
+| Timeline (/all) | every chat by date | `kept messages timeline [--from] [--to]` | done |
 | A message | the post in full, its versions, its files | `kept messages get CHAT ID`, `kept files list|get` | done |
 | A message's links | each link, its mirrors, what was captured | `kept links list CHAT ID` | done |
 | Search | words and meaning, with filters | `kept messages search TEXT` | done |
@@ -33,9 +33,9 @@ The commands that answer (answers.py) take `--output text|json|table|off` (or KE
 | Settings: This PC | the health checks | `kept health` | done |
 | Settings: a module's Test | an engine read three of your pictures, a site answers | `kept models test NAME` | done |
 | Settings: Data and models | the models; download | `kept models list|download|check` | done |
-| Settings: Data folder → Move | move the data to another folder | `kept data move PATH` | **to do** |
+| Settings: Data folder → Move | move the data to another folder | `kept data show|move PATH|cancel-move` | done |
 | Settings: Links → Mirrors | the known mirrors, a link's mirrors, a mirror's Test | `kept links mirrors|expand|test` | done |
 | Secrets: the secret store | create, unlock, lock, recovery key, passphrase, Windows Hello | `kept secrets status|unlock|lock|...` | **to do** |
 | Secrets: Telegram | API keys, log in, the proxy's secret | `kept telegram keys|login|logout|proxy-secret` | done |
-| Setup guide | what to do with photos and videos (Light, Recommended, Best), finish | `kept setup level NAME`, `kept setup done` | **to do** |
+| Setup guide | what to do with photos and videos (Light, Recommended, Best), finish | `kept setup show|level NAME|done` | done |
 | AI assistants | the MCP server | `kept mcp` | done |
