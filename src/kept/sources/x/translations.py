@@ -6,6 +6,8 @@ import re
 import sqlite3
 from typing import Any
 
+from kept.core import urls
+from kept.core.settings import MirrorRule
 from kept.sources.telegram import links
 from kept.sources.x import threads
 
@@ -37,10 +39,10 @@ def needs_translation(db: sqlite3.Connection, message: dict[str, Any], url: str,
     return not reads_as_russian(words)
 
 
-def fx_urls(url: str, rules: tuple[links.MirrorRule, ...]) -> list[str]:
+def fx_urls(url: str, rules: tuple[MirrorRule, ...]) -> list[str]:
     """The post on FxEmbed's hosts: its mirrors there, or the link itself when it is one already."""
-    found = [mirror for _, mirror in links.mirrors_of(url, rules) if links.on_previewer(mirror)]
-    return found + ([url.rstrip("/")] if links.on_previewer(url) and "/status/" in url else [])
+    found = [mirror for _, mirror in urls.mirrors_of(url, rules) if urls.on_previewer(mirror)]
+    return found + ([url.rstrip("/")] if urls.on_previewer(url) and "/status/" in url else [])
 
 
 def capture(td, db: sqlite3.Connection, message: dict[str, Any], url: str, throttle, options) -> dict[str, int]:

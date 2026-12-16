@@ -12,8 +12,7 @@ from dataclasses import asdict, fields
 from datetime import datetime, timezone
 from typing import Any
 
-from kept.core import config, settings as settings_file, units
-from kept.sources.telegram import links
+from kept.core import config, settings as settings_file, units, urls
 
 # ---- the declarations ----
 
@@ -420,7 +419,7 @@ def _proxy_health(rules) -> dict[str, Any]:
 def mirror_test(url: str) -> list[dict[str, str]]:
     """The mirror URLs the current rules make of a link (the page's tester)."""
     rules = settings_file.load().links.mirrors
-    return [{"rule": rule.name, "mirror": mirror} for rule, mirror in links.mirrors_of(links.clean_url(url), rules)]
+    return [{"rule": rule.name, "mirror": mirror} for rule, mirror in urls.mirrors_of(urls.clean_url(url), rules)]
 
 
 # ---- the page: <kept-settings> (60-FRONTEND step 3) draws it from catalog_json ----

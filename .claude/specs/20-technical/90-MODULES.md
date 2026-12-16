@@ -133,9 +133,13 @@ The options weighed:
    captures of a link (`capture-link`: the thread, the captions; links.capture asks every module publishing it after
    Telegram's previews) and the card parts of its captures (`card-parts`: capture kind -> part, given a
    `message_data.CardContext`); the viewer no longer names them. Telegram registers its engine (its own voice
-   transcripts, `sources/telegram/module.py`); `steps/modules.py` keeps the machinery only. Left: the translation
-   tabs (Telegram's previews of FxEmbed's addresses, asked in links.py), Telegram's sync, downloads and captures
-   behind its manifest, and the browser's parts drawn from the modules (step 5).
+   transcripts, `sources/telegram/module.py`); `steps/modules.py` keeps the machinery only. The translation tabs
+   are X's (`sources/x/translations.py`, asking Telegram's previews of FxEmbed's addresses). Addresses whatever their
+   source (share trackers, mirror rules, previewers) are the core's (`core/urls.py`). A test lists the files outside
+   Telegram's package that still import it (`REACHING_INTO_TELEGRAM` in test_registry): a new one fails, and a file
+   that stops is taken off, so the list only shrinks. Left: Telegram's sync, downloads and captures behind its
+   manifest (services the core calls: a message's files and links, a chat's sync, link captures), and the browser's
+   parts drawn from the modules (step 5).
 5. Commands and pages published by modules: `cli/tree.py` and the viewer's routes built from the registry.
 
 Each step keeps the tests green and the archive working; each module gets its own tests against fakes of the services

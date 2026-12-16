@@ -25,12 +25,13 @@ import re
 import sqlite3
 from datetime import datetime, timezone
 from typing import Any
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
 from kept.sources.telegram import files
 from kept.store import tags
 from kept.viewer.render import bare_url_entities
 from kept.core.settings import DEFAULT_MIRRORS, LinkSettings, MirrorRule
+from kept.core.urls import clean_url, mirror_of, mirrors_of, on_previewer  # noqa: F401 (links.mirror_of: callers)
 from kept.sources.telegram.tdjson import TdClient, TdError
 from kept.core.throttle import Throttle
 
@@ -40,45 +41,6 @@ log = logging.getLogger("kept.links")
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
-
-
-# Query parameters that only say who shared a link and where from; anywhere.
-TRACKERS = re.compile(r"^(utm_\w+|fbclid|gclid|yclid|dclid|msclkid|mc_cid|mc_eid|igsh|igshid|si|mibextid|ref_src|"
-                      r"ref_url|share_id|feature|pp)$", re.IGNORECASE)
-# Hosts whose post links need no query at all: x.com's ?s=…&t=… are share trackers too, and Instagram's share tag
-# takes a new name every so often (igsh, then bqrl=…, fqnt=…).
-INSTAGRAM_HOSTS = ("instagram.com", "uuinstagram.com", "kkinstagram.com", "vxinstagram.com", "ddinstagram.com")
-NO_QUERY_HOSTS = tags.SITES["twitter"] + INSTAGRAM_HOSTS
-
-
-def clean_url(url: str) -> str:
-    """The link without share trackers and without a fragment: what Telegram is asked about."""
-    parts = urlsplit(url)
-    host = (parts.hostname or "").lower().removeprefix("www.").removeprefix("mobile.").removeprefix("m.")
-    if host in NO_QUERY_HOSTS:
-        query = ""
-    else:
-        query = urlencode([(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if not TRACKERS.match(k)])
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
-
-
-def mirrors_of(url: str, rules: tuple[MirrorRule, ...]) -> list[tuple[MirrorRule, str]]:
-    """(rule, mirror URL) for every configured mirror whose pattern matches the URL."""
-    found = []
-    for rule in rules:
-        match = re.match(rule.match, url, re.IGNORECASE)
-        if match:
-            try:
-                found.append((rule, rule.mirror.format(**match.groupdict())))
-            except (KeyError, IndexError) as e:
-                log.warning("mirror rule %s: template needs a group the pattern does not have: %s", rule.name, e)
-    return found
-
-
-def mirror_of(url: str, rules: tuple[MirrorRule, ...] = DEFAULT_MIRRORS) -> str | None:
-    """The first mirror URL for this link, else None."""
-    found = mirrors_of(url, rules)
-    return found[0][1] if found else None
 
 
 def _utf16_slice(text: str, offset: int, length: int) -> str:
@@ -114,15 +76,6 @@ MESSAGE_LINK = re.compile(r"^https?://(?:www\.)?(?:t\.me|telegram\.me|telegram\.
 def is_message_link(url: str) -> bool:
     """A link to one Telegram post: t.me/<username>/<id>, t.me/c/<chat>/<id>, with a topic id or not."""
     return bool(MESSAGE_LINK.match(url))
-
-
-# FxEmbed's hosts build a preview for any post that exists: none there means the post was deleted (or its account
-# went private or was suspended). Mirrors are such previewers by definition.
-PREVIEWERS = ("fixupx.com", "fxtwitter.com")
-
-
-def on_previewer(url: str) -> bool:
-    return (urlsplit(url).hostname or "").lower().removeprefix("www.") in PREVIEWERS
 
 
 def is_instant_view_link(url: str) -> bool:

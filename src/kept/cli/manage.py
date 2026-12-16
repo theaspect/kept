@@ -128,7 +128,7 @@ def _test_text(answer: dict[str, Any]) -> str:
 # ---------------------------------------------------------------- links
 
 def links_list(r, a: dict[str, Any]) -> dict[str, Any]:
-    from kept.core import settings
+    from kept.core import settings, urls
     from kept.sources.telegram import links
     chat = _chat(r, a["chat"])
     row = r.db.execute("SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ?",
@@ -138,20 +138,20 @@ def links_list(r, a: dict[str, Any]) -> dict[str, Any]:
     rules = settings.load().links.mirrors
     found = []
     for url in dict.fromkeys(links.urls_of(json.loads(row[0]))):
-        clean = links.clean_url(url)
+        clean = urls.clean_url(url)
         asked = [{"kind": k, "url": u, "status": s, "detail": d, "at": t} for k, u, s, d, t in r.db.execute(
             "SELECT kind, url, status, detail, captured_at FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
             "source_url IN (?, ?) ORDER BY id", (chat, a["message"], url, clean))]
         found.append({"url": url, "clean": clean,
-                      "mirrors": [{"rule": rule.name, "url": mirror} for rule, mirror in links.mirrors_of(clean, rules)],
+                      "mirrors": [{"rule": rule.name, "url": mirror} for rule, mirror in urls.mirrors_of(clean, rules)],
                       "captured": asked})
     return {"chat_id": chat, "message_id": a["message"], "links": found}
 
 
 def links_expand(r, a: dict[str, Any]) -> dict[str, Any]:
-    from kept.sources.telegram import links
+    from kept.core import urls
     from kept.viewer import settings_page
-    clean = links.clean_url(a["url"])
+    clean = urls.clean_url(a["url"])
     return {"url": a["url"], "clean": clean, "mirrors": settings_page.mirror_test(a["url"])}
 
 

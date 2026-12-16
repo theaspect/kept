@@ -72,6 +72,23 @@ class RegistryTest(unittest.TestCase):
                            if pattern.search(f.read_text(encoding="utf-8"))}
                 self.assertLessEqual(readers, allowed | owners.get(module.name, set()), (module.name, table))
 
+    # D101 step 4: who still reaches into Telegram's package past its manifest; the list only shrinks
+    REACHING_INTO_TELEGRAM = {
+        "__main__.py", "assistants/mcp.py", "cli/manage.py", "cli/steps.py", "cli/telegram.py", "cli/tree.py",
+        "core/build.py", "core/proxy.py", "core/throttle.py", "runs/doctor.py", "runs/mend.py",
+        "sources/x/threads.py", "sources/x/translations.py", "sources/x/xcaptions.py", "store/duplicates.py",
+        "viewer/vault_page.py", "viewer/viewer.py"}
+
+    def test_only_the_listed_files_import_telegrams_code(self):
+        import re
+        src = Path(__file__).resolve().parents[1] / "src" / "kept"
+        pattern = re.compile(r"kept\.sources\.telegram\b|from kept\.sources import telegram\b")
+        found = {str(f.relative_to(src)).replace("\\", "/") for f in src.rglob("*.py")
+                 if pattern.search(f.read_text(encoding="utf-8"))}
+        outside = {f for f in found if not f.startswith("sources/telegram/")} - {"installed.py"}  # the build's list
+        self.assertEqual(outside - self.REACHING_INTO_TELEGRAM, set(), "new: call Telegram's services instead")
+        self.assertEqual(self.REACHING_INTO_TELEGRAM - outside, set(), "no longer importing it: take it off the list")
+
     def test_search_fuses_every_provider_with_the_words(self):  # D101 step 3: providers behind one `search` service
         import sqlite3
         from kept.viewer import smart

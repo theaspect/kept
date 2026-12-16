@@ -25,6 +25,7 @@ from kept.sources.telegram import files, links, origins, people
 from kept.steps import ocr, speech
 from kept.viewer import message_data, settings_page, render, smart
 from kept.core import build, config, dates, registry, units, settings as settings_file
+from kept.core.urls import clean_url, mirror_of, on_previewer
 from kept.core.log import TRACE
 from kept.viewer.render import esc
 
@@ -427,7 +428,7 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
     dead = dead_posts(caps)  # marked in the header instead of a note
     # Telegram's preview is asked for the clean link and the link as shared: one "no preview" note per link, none
     # when either had a preview; an identical second preview is not shown twice
-    previewed = {links.clean_url(c["url"]) for c in caps if c["kind"] == "link_preview" and c["status"] == "ok"}
+    previewed = {clean_url(c["url"]) for c in caps if c["kind"] == "link_preview" and c["status"] == "ok"}
     noted: set[str] = set()
     seen = {_preview_key(own)} if own else set()
     translated: set[int] = set()  # indexes of translation tabs: never opened first on a tie
@@ -446,14 +447,14 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
     context = message_data.CardContext(caps, media_url, iv_by_url, shown)
     # The tabs under the text are of the post's main link: the one Telegram shows a preview of, else the first one
     # captured. Every other link (Q93) gets its own row of tabs below, under its address.
-    main = links.clean_url(own["url"]) if own.get("url") else next(
-        (links.clean_url(c["source_url"]) for c in caps
+    main = clean_url(own["url"]) if own.get("url") else next(
+        (clean_url(c["source_url"]) for c in caps
          if c["kind"] in ("link_preview", "mirror_preview") and c["status"] == "ok"), "")
     others: dict[str, list[tuple[str, dict[str, Any], str]]] = {}
-    main_mirror = links.mirror_of(main) if main else None  # older captures name the mirror as their link
+    main_mirror = mirror_of(main) if main else None  # older captures name the mirror as their link
 
     def other(c) -> bool:
-        source = links.clean_url(c["source_url"])
+        source = clean_url(c["source_url"])
         return (c["kind"] in ("link_preview", "mirror_preview", "translation") and bool(main) and source != main
                 and source != main_mirror)
 
@@ -469,7 +470,7 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
             name = {"link_preview": "Telegram", "translation": c["detail"] or "translation"}.get(
                 c["kind"], c["detail"] or urlsplit(c["url"]).hostname or "mirror")
             card = card_of(preview, iv_by_url.get(preview.get("url") or c["url"]))
-            others.setdefault(links.clean_url(c["source_url"]), []).append(
+            others.setdefault(clean_url(c["source_url"]), []).append(
                 (name, card, f"{c['url']} · captured {c['captured_at'][:10]}"))
             continue
         day = c["captured_at"][:10]
@@ -480,7 +481,7 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
             name = c["detail"] or urlsplit(c["url"]).hostname or "mirror"  # rule name; older captures: the host
             variants.append((name, card, f"{c['url']} · captured {c['captured_at'][:10]}"))
             scores.append(score(preview, media_url) if score else (0, 0))
-        elif c["kind"] == "mirror_preview" and gone and links.clean_url(c["source_url"]) in dead:
+        elif c["kind"] == "mirror_preview" and gone and clean_url(c["source_url"]) in dead:
             continue
         elif c["kind"] == "mirror_preview" and gone:
             notes.append({"type": "capture:none", "what": "mirror preview", "url": c["url"], "day": day})
@@ -519,7 +520,7 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
             if _preview_key(preview) in seen:
                 continue  # the same preview from the clean link and the link as shared
             seen.add(_preview_key(preview))
-            shared = " · as shared" if c["url"] != links.clean_url(c["url"]) else ""
+            shared = " · as shared" if c["url"] != clean_url(c["url"]) else ""
             name, tip = (("Telegram now", "Telegram's preview as of") if own else ("Built later", "preview built on"))
             card = card_of(preview, iv_by_url.get(preview.get("url") or c["url"]))
             variants.append((name + shared, card, f"{tip} {c['captured_at'][:10]} for {c['url']}"))
@@ -530,10 +531,10 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
             notes.append({"type": "capture:none", "what": "linked post", "why": c["detail"] or "Telegram has nothing",
                           "day": day})
         elif c["kind"] == "link_preview" and not own and gone and (
-                c["url"] in posts or links.clean_url(c["url"]) in dead.keys() | previewed | noted):
+                c["url"] in posts or clean_url(c["url"]) in dead.keys() | previewed | noted):
             continue
         elif c["kind"] == "link_preview" and not own and gone:
-            noted.add(links.clean_url(c["url"]))
+            noted.add(clean_url(c["url"]))
             notes.append({"type": "capture:none", "what": "preview", "url": c["url"] if main else None, "day": day})
         elif c["kind"] == "instant_view" and gone and own.get("url") == c["url"]:
             notes.append({"type": "capture:iv-gone", "day": day})
@@ -565,9 +566,9 @@ def dead_posts(caps: list[sqlite3.Row]) -> dict[str, tuple[str, str]]:
     alive: set[str] = set()
     for c in caps:
         if c["kind"] == "mirror_preview":
-            post = links.clean_url(c["source_url"])
-        elif c["kind"] == "link_preview" and links.on_previewer(c["url"]) and c["url"] == links.clean_url(c["url"]):
-            post = links.clean_url(c["url"])
+            post = clean_url(c["source_url"])
+        elif c["kind"] == "link_preview" and on_previewer(c["url"]) and c["url"] == clean_url(c["url"]):
+            post = clean_url(c["url"])
         else:
             continue
         if c["status"] == "ok":
@@ -591,7 +592,7 @@ def nothing_left(message: dict[str, Any], caps: list[sqlite3.Row]) -> bool:
         return False
     urls = links.urls_of(message)
     dead = dead_posts(caps)
-    if not urls or any(links.clean_url(u) not in dead for u in urls):
+    if not urls or any(clean_url(u) not in dead for u in urls):
         return False
     if any(c["status"] == "ok" for c in caps):  # an old cached preview of the link as shared, say
         return False
