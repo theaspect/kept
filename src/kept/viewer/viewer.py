@@ -20,8 +20,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from kept.store import archive, blocks, coverage, duplicates, facts, media, picture, probe, tags, versions
-from kept.sources.telegram import files, links, origins, people
+from kept.store import archive, blocks, coverage, duplicates, facts, items, media, picture, probe, tags, versions
 from kept.steps import ocr, speech
 from kept.viewer import message_data, settings_page, render, smart
 from kept.core import build, config, dates, registry, units, settings as settings_file
@@ -210,7 +209,7 @@ class Archive:
     def user_name(self, user_id: int | None) -> str | None:
         row = self.db.execute("SELECT first_name, last_name, username FROM users WHERE user_id = ?",
                               (user_id,)).fetchone()
-        return people.display_name(row["first_name"], row["last_name"], row["username"]) if row else None
+        return items.person_name(row["first_name"], row["last_name"], row["username"]) if row else None
 
     def user_avatar(self, user_id: int, size: int = 20) -> str:
         row = self.db.execute("SELECT u.first_name, u.last_name, json_extract(u.raw, '$.accent_color_id') AS accent, "
@@ -229,7 +228,7 @@ class Archive:
         """The original of a forwarded message: `local` (its place in the archive, when archived), `telegram` (its
         link while it still existed at the last check; unchecked: computed from the ids for channels), `deleted`
         (where, and when the last check found it gone), `stats` (its numbers as of that check)."""
-        found = origins.origin_of(message)
+        found = items.origin_of(message)
         if not found:
             return {}
         chat_id, message_id = found
@@ -325,7 +324,7 @@ class Archive:
     def preview_score(self, preview: dict[str, Any] | None, media_url) -> tuple[int, int]:
         """(has a playable video, largest pixel count) over the stored media of a link preview."""
         best = (0, 0)
-        for ref in files.files_in(preview or {}):
+        for ref in items.files_in(preview or {}):
             url = media_url(ref.unique_id)
             if not url:
                 continue
@@ -436,7 +435,7 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
     posts = {c["url"] for c in caps if c["kind"] == "message_link"}  # loaded as posts: no "no preview" note
     # the message's own files (not its preview's): a capture carrying one of them says so instead of showing it again
     itself = {k: v for k, v in content.items() if k != "link_preview"}
-    shown = {url for ref in files.files_in(itself) if (url := media_url(ref.unique_id))}
+    shown = {url for ref in items.files_in(itself) if (url := media_url(ref.unique_id))}
     def card_of(preview: dict[str, Any], iv: str | None = None) -> dict[str, Any]:  # a tab's preview, as data
         found = message_data.preview(preview, media_url, shown) or {}
         return {**found, "iv_href": iv} if iv else found
@@ -514,8 +513,8 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
             continue
         elif c["kind"] == "link_preview" and ok:
             preview = render.raw_json(c["raw"])
-            own_files = {f.unique_id for f in files.files_in(own)}
-            if own and not any(f.unique_id not in own_files for f in files.files_in(preview)):
+            own_files = {f.unique_id for f in items.files_in(own)}
+            if own and not any(f.unique_id not in own_files for f in items.files_in(preview)):
                 continue  # Telegram now: only when it brings new media
             if _preview_key(preview) in seen:
                 continue  # the same preview from the clean link and the link as shared
@@ -555,7 +554,7 @@ def _says_nothing_new(translated: dict[str, Any], own: dict[str, Any], caps: lis
 
 def _preview_key(preview: dict[str, Any]) -> tuple:
     """What makes two previews the same to look at: the title and the files."""
-    return preview.get("title") or "", frozenset(f.unique_id for f in files.files_in(preview))
+    return preview.get("title") or "", frozenset(f.unique_id for f in items.files_in(preview))
 
 
 def dead_posts(caps: list[sqlite3.Row]) -> dict[str, tuple[str, str]]:
@@ -590,7 +589,7 @@ def nothing_left(message: dict[str, Any], caps: list[sqlite3.Row]) -> bool:
     content = message.get("content") or {}
     if content.get("@type") != "messageText" or content.get("link_preview"):
         return False
-    urls = links.urls_of(message)
+    urls = items.links_of(message)
     dead = dead_posts(caps)
     if not urls or any(clean_url(u) not in dead for u in urls):
         return False
@@ -1452,7 +1451,7 @@ def errors_data(a: Archive, show_all: bool = False) -> dict[str, Any]:
 
     when = lambda stamp: (stamp or "")[:19].replace("T", " ")
     failed = [{**message(r["chat_id"], r["message_id"]), "at": when(r["updated_at"]), "role": r["role"],
-               "file": files.describe_role(r["role"], mirror_of(r["chat_id"], r["message_id"])),
+               "file": items.file_role(r["role"], mirror_of(r["chat_id"], r["message_id"])),
                "bytes": r["size"] or 0, "error": r["error"] or ""}
               for r in a.db.execute("SELECT chat_id, message_id, role, error, updated_at, size FROM message_files "
                                     "WHERE status = 'failed' ORDER BY updated_at DESC")]
@@ -1463,7 +1462,7 @@ def errors_data(a: Archive, show_all: bool = False) -> dict[str, Any]:
                     "WHERE c.status = 'error' AND c.id = (SELECT max(id) FROM link_captures x WHERE x.url = c.url "
                     "AND x.kind = c.kind) ORDER BY c.captured_at DESC")]
     recovered = [{**message(r["chat_id"], r["message_id"]), "recovered": when(r["recovered_at"]),
-                  "failed": when(r["failed_at"]), "what": files.describe_role(r["role"], mirror_of(r["chat_id"],
+                  "failed": when(r["failed_at"]), "what": items.file_role(r["role"], mirror_of(r["chat_id"],
                                                                                                 r["message_id"])),
                   "url": "", "was": r["error"] or ""}
                  for r in a.db.execute("SELECT chat_id, message_id, role, error, failed_at, recovered_at FROM "
@@ -1696,7 +1695,7 @@ def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], kee
             f"SELECT date(m.date, 'unixepoch', 'localtime') AS day, f.role, f.message_id FROM message_files f "
             f"JOIN messages m USING (chat_id, message_id) WHERE f.chat_id = ? AND f.status = 'failed'{date_sql}",
             [chat_id, *date_args]):
-        failed_names.setdefault(r[0], []).append(f"{files.describe_role(r[1])} #{r[2] >> 20}")
+        failed_names.setdefault(r[0], []).append(f"{items.file_role(r[1])} #{r[2] >> 20}")
     files_by_day = {r[0]: (r[1] or 0, r[2] or 0) for r in a.db.execute(
         f"SELECT date(m.date, 'unixepoch', 'localtime') AS day, sum(f.status = 'pending'), sum(f.status = 'failed') "
         f"FROM message_files f JOIN messages m USING (chat_id, message_id) WHERE f.chat_id = ?{date_sql} "

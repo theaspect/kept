@@ -137,9 +137,13 @@ The options weighed:
    are X's (`sources/x/translations.py`, asking Telegram's previews of FxEmbed's addresses). Addresses whatever their
    source (share trackers, mirror rules, previewers) are the core's (`core/urls.py`). A test lists the files outside
    Telegram's package that still import it (`REACHING_INTO_TELEGRAM` in test_registry): a new one fails, and a file
-   that stops is taken off, so the list only shrinks. Left: Telegram's sync, downloads and captures behind its
-   manifest (services the core calls: a message's files and links, a chat's sync, link captures), and the browser's
-   parts drawn from the modules (step 5).
+   that stops is taken off, so the list only shrinks. What only the source can read in its messages (their files,
+   links, forward origin, a file role's name, a person's name) the core asks through `store/items.py`, which calls
+   the services Telegram publishes (`registry.service`: the one provider while Telegram is the only source; D060's
+   second source makes it a choice by the item's source); the viewer, duplicates and the assistants no longer import
+   Telegram's helpers. Left: Telegram's sync, downloads and captures behind its manifest (the background run and the
+   Doctor call them: a chat's sync, link captures, the session), X's use of Telegram's previews as a service, the
+   logins and mirror checks (pages: step 5), and the browser's parts drawn from the modules (step 5).
 5. Commands and pages published by modules: `cli/tree.py` and the viewer's routes built from the registry.
 
 Each step keeps the tests green and the archive working; each module gets its own tests against fakes of the services

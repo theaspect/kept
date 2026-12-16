@@ -18,10 +18,9 @@ import sys
 from datetime import datetime
 from typing import Any, BinaryIO, Callable
 
-from kept.store import archive, blocks, tags, versions
+from kept.store import archive, blocks, items, tags, versions
 from kept.steps import ocr, speech
 from kept.viewer import smart
-from kept.sources.telegram import people
 from kept.core import build, config, settings
 
 log = logging.getLogger("kept.mcp")
@@ -98,7 +97,7 @@ class Reader:
         if user_id not in self._users:
             row = self.db.execute("SELECT first_name, last_name, username FROM users WHERE user_id = ?",
                                   (user_id,)).fetchone()
-            self._users[user_id] = people.display_name(*row) if row else f"user {user_id}"
+            self._users[user_id] = items.person_name(*row) if row else f"user {user_id}"
         return self._users[user_id]
 
     def chat_title(self, chat_id: int) -> str:

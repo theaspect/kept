@@ -1,8 +1,10 @@
-"""Telegram as a module (D101): the source of the messages and their files. Today its manifest declares its engine
-among the voice transcript sources (Telegram's own transcript); the sync, the downloads and the captures move behind
-it in the rest of D101's step 4."""
+"""Telegram as a module (D101): the source of the messages and their files. Its manifest declares its engine among
+the voice transcript sources (Telegram's own transcript) and what only it can read in its messages (store/items.py
+asks: their files, links, forward origin, a file role's name, a person's name); the sync, the downloads and the
+captures move behind it in the rest of D101's step 4."""
 
 from kept.core import registry
+from kept.sources.telegram import files, links, origins, people
 from kept.steps.modules import Limit, Module
 
 ENGINES = (
@@ -14,5 +16,9 @@ ENGINES = (
 registry.register(registry.Manifest(
     name="telegram", title="Telegram",
     produces=("message:", "file:", "text:transcript"),
+    publishes=("files-in", "files-of-message", "file-role", "links-of-message", "origin-of-message", "person-name"),
     engines=ENGINES,
+    services={"files-in": files.files_in, "files-of-message": files.files_of, "file-role": files.describe_role,
+              "links-of-message": links.urls_of, "origin-of-message": origins.origin_of,
+              "person-name": people.display_name},
 ))

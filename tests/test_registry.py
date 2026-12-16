@@ -74,10 +74,26 @@ class RegistryTest(unittest.TestCase):
 
     # D101 step 4: who still reaches into Telegram's package past its manifest; the list only shrinks
     REACHING_INTO_TELEGRAM = {
-        "__main__.py", "assistants/mcp.py", "cli/manage.py", "cli/steps.py", "cli/telegram.py", "cli/tree.py",
+        "__main__.py", "cli/manage.py", "cli/steps.py", "cli/telegram.py", "cli/tree.py",
         "core/build.py", "core/proxy.py", "core/throttle.py", "runs/doctor.py", "runs/mend.py",
-        "sources/x/threads.py", "sources/x/translations.py", "sources/x/xcaptions.py", "store/duplicates.py",
+        "sources/x/threads.py", "sources/x/translations.py", "sources/x/xcaptions.py",
         "viewer/vault_page.py", "viewer/viewer.py"}
+
+    def test_a_messages_services_have_one_provider(self):  # store/items.py asks the source module (Telegram today)
+        from kept.store import items
+        message = {"content": {"@type": "messageText", "text": {"text": "see https://example.com/a", "entities": []}}}
+        self.assertEqual(items.links_of(message), ["https://example.com/a"])
+        with self.assertRaises(registry.Unavailable):
+            registry.service("made-up-service")
+        first = registry.register(registry.Manifest("fake-source", "Made up", services={"made-up-service": lambda: 1}))
+        try:
+            self.assertEqual(registry.service("made-up-service")(), 1)
+            registry.register(registry.Manifest("fake-source", "Made up", services={"made-up-service": lambda: 2}))
+            self.assertEqual(registry.service("made-up-service")(), 2)  # registering again replaces it
+        finally:
+            registry._modules.pop(first.name, None)
+            registry._ordered = None
+            registry._single.clear()
 
     def test_only_the_listed_files_import_telegrams_code(self):
         import re

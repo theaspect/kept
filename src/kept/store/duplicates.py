@@ -27,8 +27,7 @@ import sqlite3
 from typing import Any
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit
 
-from kept.store import blocks, picture, tags
-from kept.sources.telegram import files, links
+from kept.store import blocks, items, picture, tags
 from kept.core.settings import DuplicateSettings
 
 MIN_TEXT = 16  # characters of own text (hashtags and links removed) that make a text alone a duplicate key
@@ -76,7 +75,7 @@ def keys(message: dict[str, Any]) -> list[tuple]:
     if source and origin.get("message_id"):
         found.append(("origin", int(source), int(origin["message_id"])))
     text = own_text(message)
-    media = next((ref.unique_id for ref in files.files_of(message) if ref.unique_id and not ref.role.startswith("link_preview")
+    media = next((ref.unique_id for ref in items.files_of(message) if ref.unique_id and not ref.role.startswith("link_preview")
                   and ref.role.rsplit(".", 1)[-1] in MEDIA_ROLES), None)  # its own file: video.video, photo...
     if media is not None:  # a file of its own decides: the same caption under another file is another message
         found.append(("media", media, text))
@@ -84,7 +83,7 @@ def keys(message: dict[str, Any]) -> list[tuple]:
     if len(text) >= MIN_TEXT:
         found.append(("text", text))
         return found  # a long own text decides by itself: the same link with another comment is another thought
-    urls = links.urls_of(message)
+    urls = items.links_of(message)
     if urls:
         found.append(("link", canonical(urls[0]), text))
     return found

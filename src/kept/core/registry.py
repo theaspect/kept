@@ -43,6 +43,7 @@ _modules: dict[str, Manifest] = {}
 _from: dict[str, str] = {}  # manifest name -> the package that registered it
 _ordered: list[Manifest] | None = None  # modules() in the build's order, until the next register()
 _loaded = False
+_single: dict[str, Callable] = {}  # service(): the provider of each service asked for, until the next register()
 _guard = threading.Lock()
 
 
@@ -53,6 +54,7 @@ def register(manifest: Manifest) -> Manifest:
     _modules[manifest.name] = manifest
     _from[manifest.name] = sys._getframe(1).f_globals.get("__name__", "")
     _ordered = None
+    _single.clear()
     return manifest
 
 
@@ -83,6 +85,20 @@ def services(name: str) -> list[Callable]:
     """The functions every module publishes under a service name, in the build's order: "documents" (the texts it
     made, for the search index), "texts-of-message" (what it read in one message's files)."""
     return [m.services[name] for m in modules() if name in m.services]
+
+
+def service(name: str) -> Callable:
+    """The one function published under a service name: the first in the build's order. A message's own services
+    (its files, links, origin: store/items.py) have one provider while Telegram is the only source; D060's second
+    source makes them a choice by the item's source. Unavailable when no module publishes it."""
+    found = _single.get(name)
+    if found is not None:
+        return found
+    providers = services(name)
+    if not providers:
+        raise Unavailable(f"no module publishes {name!r}")
+    _single[name] = providers[0]
+    return providers[0]
 
 
 def text_kinds() -> list[tuple[str, Callable]]:
