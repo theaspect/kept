@@ -2,6 +2,22 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D113 What the viewer computes again only when its data changed (2026-12-17)
+
+The user: "the lists blazingly fast". Measured first on the real archive (Saved Messages: 28,600 messages, 12,303
+pictures with fingerprints): the status poll every page makes every 3 s took 0.2 to 0.6 s, recounting tables that
+had not changed; a chat's first page took 11.4 s, and again 9 s after each message a sync added, two thirds of it
+finding pictures that look alike. Now:
+- the status's aggregates are kept with a cheap look at their table (`_aggregate`: the newest row id of a table that
+  only grows; the files' counts and newest change), made again only when it differs;
+- the similar-picture pairs are kept per chat until its fingerprints change (`picture.chat_pairs`), and found by a
+  sharper pigeonhole (`close_pairs`: beyond a distance of 3, `distance // 2 + 1` slices looked up with their one-bit
+  flips; 4.7 s -> 0.9 s for the same pairs, checked against comparing every pair);
+- progress files left by dead processes are deleted when met, not read on every poll.
+*Why:* nothing changed in most polls and most pages. Rejected: precomputing every derived list at sync time (the
+viewer's results depend on settings and on the user's own blocks too; a cache checked against its inputs stays
+right without the writers knowing about it).
+
 ## D112 Telegram's raw store is Telegram's (2026-12-17)
 
 What made `store/versions.py` read TDLib's JSON moved to `sources/telegram/raw_messages.py`: recording a TDLib

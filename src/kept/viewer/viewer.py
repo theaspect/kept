@@ -724,8 +724,7 @@ def similar_pictures(a: Archive, chat_id: int, rules, copies: list[list[int]]) -
         return {}
     together = {m: i for i, g in enumerate(copies) for m in g}
     best: dict[int, tuple[int, int]] = {}
-    for x, y, d in picture.close_pairs(picture.load(a.db, chat_id), rules.picture_similar_distance,
-                                       rules.picture_aspect_tolerance):
+    for x, y, d in picture.chat_pairs(a.db, chat_id, rules.picture_similar_distance, rules.picture_aspect_tolerance):
         if d <= rules.picture_join_distance or (x in together and together.get(y) == together[x]):
             continue  # joined already
         for m, other in ((x, y), (y, x)):
@@ -999,6 +998,10 @@ def live_progress() -> dict[int | None, dict[str, Any]]:
         # a step can stand still for minutes (links waiting on a site, a long Whisper batch): its file still counts
         # while the process runs; a process that stopped without removing its file is left out
         if age > LIVE_OLDEST or (age > LIVE_STALE and not _running(int(state.get("pid") or 0))):
+            try:  # its process is gone (a crash, a kill): read on every poll otherwise (25 such files, 2026-12-17)
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
             continue
         found.setdefault(state.get("chat_id"), []).append(state)
     main: dict[int | None, dict[str, Any]] = {}
@@ -1106,9 +1109,31 @@ def progress_html(key: str, view: dict[str, Any] | None) -> str:
             f'{"" if view else " hidden"}></kept-progress>')
 
 
+_aggregates: dict[tuple[str, str], tuple[tuple, list[tuple]]] = {}
+
+# What tells, cheaply, that an aggregate's table changed: the versions, captures and messages only grow; a file's
+# row changes its status and time when it is stored or fails.
+GROWS = "SELECT max(rowid) FROM {}"
+FILES_CHANGED = ("SELECT count(*), total(status = 'stored'), total(status = 'failed'), max(updated_at) "
+                 "FROM message_files")
+
+
+def _aggregate(a: Archive, name: str, stamp_sql: str, sql: str) -> list[tuple]:
+    """The rows of an aggregate query, made again only when its table changed (`stamp_sql`, a look of a millisecond
+    or ten): every open page asks for the status every few seconds, and nothing changed most times (0.2 to 0.6 s
+    each, 2026-12-17)."""
+    key, stamp = (str(archive.path()), name), tuple(a.db.execute(stamp_sql).fetchone())
+    held = _aggregates.get(key)
+    if held is not None and held[0] == stamp:
+        return held[1]
+    rows = [tuple(r) for r in a.db.execute(sql)]
+    _aggregates[key] = (stamp, rows)
+    return rows
+
+
 def status_data(a: Archive) -> dict[str, Any]:
     """Totals and per-chat numbers: messages, versions, stored media by kind, pending and failed downloads, link
-    captures, last change. Cheap aggregate queries; safe while a sync writes (WAL)."""
+    captures, last change. Aggregates made again only when their tables changed; safe while a sync writes (WAL)."""
     import time
     from datetime import datetime
     per_chat: dict[int, dict[str, Any]] = {}
@@ -1119,26 +1144,30 @@ def status_data(a: Archive) -> dict[str, Any]:
             "images": 0, "videos": 0, "files": 0, "stored_mb": 0.0, "pending": 0, "pending_mb": 0.0, "failed": 0,
             "captures_ok": 0, "captures_none": 0, "captures_error": 0, "last_change": ""})
 
-    for r in a.db.execute("SELECT chat_id, count(*) FROM messages GROUP BY chat_id"):
+    for r in _aggregate(a, "messages", GROWS.format("messages"),
+                        "SELECT chat_id, count(*) FROM messages GROUP BY chat_id"):
         chat(r[0])["messages"] = r[1]
-    for r in a.db.execute("SELECT chat_id, count(*), max(captured_at) FROM message_versions GROUP BY chat_id"):
+    for r in _aggregate(a, "versions", GROWS.format("message_versions"),
+                        "SELECT chat_id, count(*), max(captured_at) FROM message_versions GROUP BY chat_id"):
         c = chat(r[0]); c["versions"] = r[1]; c["last_change"] = max(c["last_change"], r[2] or "")
-    for r in a.db.execute(
-            "SELECT f.chat_id, sum(m.mime LIKE 'image/%'), sum(m.mime LIKE 'video/%'), "
-            "sum(m.mime NOT LIKE 'image/%' AND m.mime NOT LIKE 'video/%'), sum(m.size) "
-            "FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' GROUP BY f.chat_id"):
+    for r in _aggregate(a, "stored", FILES_CHANGED,
+                        "SELECT f.chat_id, sum(m.mime LIKE 'image/%'), sum(m.mime LIKE 'video/%'), "
+                        "sum(m.mime NOT LIKE 'image/%' AND m.mime NOT LIKE 'video/%'), sum(m.size) "
+                        "FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' GROUP BY f.chat_id"):
         c = chat(r[0]); c["images"], c["videos"], c["files"], c["stored_mb"] = r[1] or 0, r[2] or 0, r[3] or 0, (r[4] or 0) / 1e6
-    for r in a.db.execute("SELECT chat_id, status, count(*), sum(size), max(updated_at) FROM message_files "
-                          "WHERE status IN ('pending', 'failed') OR updated_at IS NOT NULL GROUP BY chat_id, status"):
+    for r in _aggregate(a, "files", FILES_CHANGED,
+                        "SELECT chat_id, status, count(*), sum(size), max(updated_at) FROM message_files "
+                        "WHERE status IN ('pending', 'failed') OR updated_at IS NOT NULL GROUP BY chat_id, status"):
         c = chat(r[0])
         if r[1] == "pending":
             c["pending"], c["pending_mb"] = r[2], (r[3] or 0) / 1e6
         elif r[1] == "failed":
             c["failed"] = r[2]
         c["last_change"] = max(c["last_change"], r[4] or "")
-    for r in a.db.execute("SELECT chat_id, status, count(*), max(captured_at) FROM link_captures c WHERE id = (SELECT "
-                          "max(id) FROM link_captures x WHERE x.url = c.url AND x.kind = c.kind) GROUP BY chat_id, "
-                          "status"):  # each link by its newest attempt: an error since fixed or settled is not one
+    for r in _aggregate(a, "captures", GROWS.format("link_captures"),
+                        "SELECT chat_id, status, count(*), max(captured_at) FROM link_captures c WHERE id = (SELECT "
+                        "max(id) FROM link_captures x WHERE x.url = c.url AND x.kind = c.kind) GROUP BY chat_id, "
+                        "status"):  # each link by its newest attempt: an error since fixed or settled is not one
         c = chat(r[0])
         c[{"ok": "captures_ok", "unavailable": "captures_none"}.get(r[1], "captures_error")] += r[2]
         c["last_change"] = max(c["last_change"], r[3] or "")

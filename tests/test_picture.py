@@ -30,7 +30,7 @@ class CompareTest(unittest.TestCase):
         base = [rng.getrandbits(64) for _ in range(40)]
         prints = {i: (b ^ sum(1 << rng.randrange(64) for _ in range(rng.randrange(8))), 1.0)
                   for i, b in enumerate(base * 5)}                      # copies of 40 pictures, 0-7 bits changed
-        for within in (0, 2, 6):
+        for within in (0, 1, 2, 3, 5, 6, 9):  # even and odd: the slices change with it
             every = [(a, b, (prints[a][0] ^ prints[b][0]).bit_count()) for a in sorted(prints) for b in sorted(prints)
                      if a < b and (prints[a][0] ^ prints[b][0]).bit_count() <= within]
             self.assertEqual(picture.close_pairs(prints, within, 0.05), every)
@@ -74,6 +74,14 @@ class JoinTest(unittest.TestCase):
         self.db.close()
         config.OUTPUT_DIR = self.saved
         self.tmp.cleanup()
+
+    def test_a_chats_pairs_are_kept_until_its_fingerprints_change(self):  # D113
+        self.assertEqual(picture.chat_pairs(self.db, 7, 2, 0.05), [(1, 2, 1), (1, 3, 0), (2, 3, 1)])
+        self.db.execute("UPDATE picture_fingerprints SET fingerprint = ? WHERE message_id = 4", (0b1110 - (1 << 63),))
+        self.assertEqual(picture.chat_pairs(self.db, 7, 2, 0.05),       # a print changed: found again
+                         [(1, 2, 1), (1, 3, 0), (1, 4, 1), (2, 3, 1), (2, 4, 2), (3, 4, 1)])
+        self.db.execute("DELETE FROM picture_fingerprints WHERE message_id = 1")
+        self.assertEqual(picture.chat_pairs(self.db, 7, 2, 0.05), [(2, 3, 1), (2, 4, 2), (3, 4, 1)])
 
     def test_pictures_that_look_the_same_join_with_the_same_text(self):
         found = duplicates.groups(self.db, 7, blocks.empty())

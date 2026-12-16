@@ -37,6 +37,13 @@ largest real chat before and after each step:
 - **The rail:** dragging over 100,000 messages (its ticks, the 20-message pages it loads).
 - A budget to hold to: a page of 50 in under 100 ms on the server, scrolling at 60 frames a second.
 
+*First step done (D113, 2026-12-17), measured on Saved Messages (28,600 messages, 12,303 pictures):* a chat's first
+page 11.4 s cold -> 1.4 s, after a sync's new message 9 s -> 1.0 s, warm 385 -> 160 ms; the status poll 200-640 ms
+-> 29 ms; the home page 350 -> 98 ms. Left for that second after a change: the duplicate scan (0.6 s) and the
+eighteen tag filters (0.55 s, each a scan of the chat's facts rows) are made again for the whole chat when anything
+in it changes; made incrementally (only the new messages), or the filters read in one pass, the page would hold the
+budget during a sync too.
+
 ## Idea: notebooks made of messages from different chats (2026-12-16, the user)
 
 "Create channels or notebooks from messages from different channels." A notebook of the user's own: messages

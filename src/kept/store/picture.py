@@ -224,25 +224,57 @@ def load(db: sqlite3.Connection, chat_id: int) -> dict[int, tuple[int, float]]:
         (chat_id,))}
 
 
+_pairs: dict[tuple, tuple[tuple, list[tuple[int, int, int]]]] = {}
+
+
+def chat_pairs(db: sqlite3.Connection, chat_id: int, within: int,
+               aspect_tolerance: float) -> list[tuple[int, int, int]]:
+    """close_pairs of the chat's pictures, kept until its fingerprints change: a sync's new messages without
+    pictures made the page find them again each time (0.9 s for 12,303 pictures, 2026-12-17)."""
+    from kept.store import archive
+    stamp = tuple(db.execute("SELECT count(*), total(fingerprint), max(rowid) FROM picture_fingerprints "
+                             "WHERE chat_id = ?", (chat_id,)).fetchone())
+    key = (str(archive.path()), chat_id, within, aspect_tolerance)
+    held = _pairs.get(key)
+    if held is not None and held[0] == stamp:
+        return held[1]
+    found = close_pairs(load(db, chat_id), within, aspect_tolerance)
+    _pairs[key] = (stamp, found)
+    return found
+
+
 def distance(a: int, b: int) -> int:
     return (a ^ b).bit_count()
 
 
 def close_pairs(found: dict[int, tuple[int, float]], within: int, aspect_tolerance: float) -> list[tuple[int, int, int]]:
     """(older id, newer id, distance) of pictures at most `within` bits apart and of the same shape, in id order.
-    Pigeonhole: two 64-bit prints at most `within` bits apart are equal on at least one of `within + 1` slices, so
-    only prints sharing a slice are compared (every pair compared took 0.3 s for 1,800 pictures)."""
+    Pigeonhole: two prints at most `within` bits apart agree on one of `within + 1` slices, or differ by one bit on
+    one of `within // 2 + 1` slices. The first, for small distances (slices of 14 bits or more: few prints share
+    one); the second beyond, each print looking up its slices and their one-bit flips. Exact slices alone compared
+    1.25 million candidates for 858 pairs among 12,303 pictures at distance 6 (5.3 s, 2026-12-17)."""
     if within < 0:
         return []
-    slices = min(within + 1, 64)
+    exact = 64 // (within + 1) >= 14
+    slices = within + 1 if exact else within // 2 + 1
     bounds = [64 * k // slices for k in range(slices + 1)]
-    buckets: dict[tuple[int, int], list[int]] = {}
+    shifts = bounds[:-1]
+    masks = [(1 << (bounds[k + 1] - bounds[k])) - 1 for k in range(slices)]
+    flips = [(0,) if exact else (0, *(1 << bit for bit in range(bounds[k + 1] - bounds[k]))) for k in range(slices)]
+    index: list[dict[int, list[int]]] = [{} for _ in range(slices)]
     for m, (f, _) in found.items():
         for k in range(slices):
-            part = (f >> bounds[k]) & ((1 << (bounds[k + 1] - bounds[k])) - 1)
-            buckets.setdefault((k, part), []).append(m)
-    candidates = {(a, b) if a < b else (b, a) for ids in buckets.values() if len(ids) > 1
-                  for i, a in enumerate(ids) for b in ids[i + 1:]}
+            index[k].setdefault((f >> shifts[k]) & masks[k], []).append(m)
+    candidates: set[tuple[int, int]] = set()
+    for m, (f, _) in found.items():
+        for k in range(slices):
+            part, table = (f >> shifts[k]) & masks[k], index[k]
+            for flip in flips[k]:
+                hit = table.get(part ^ flip)
+                if hit is not None:
+                    for other in hit:
+                        if other > m:
+                            candidates.add((m, other))
     pairs = []
     for a, b in sorted(candidates):
         (fa, ra), (fb, rb) = found[a], found[b]

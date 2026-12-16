@@ -1059,6 +1059,29 @@ class ViewerTest(unittest.TestCase):
         for path in ("/chat/7", "/message/7/2", f"/iv/{self.iv_id}"):
             self.assertIn('class="back" href="/"', self.get(path)[2].decode(), path)
 
+    def test_the_status_follows_each_change_though_its_totals_are_kept(self):  # D113
+        before = json.loads(self.get("/status.json")[2])["totals"]
+        self.assertEqual(json.loads(self.get("/status.json")[2])["totals"], before)  # asked again: the same
+        db = archive.connect()
+        try:
+            raw_messages.record(db, {"@type": "message", "id": 900 << 20, "chat_id": 7, "date": 1767300000,
+                                     "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+                                     "content": {"@type": "messageText", "text": {"text": "a new one"}}}, "history")
+            db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+                       "status, sha256, error, updated_at) VALUES (7, ?, 'NEW', 'photo', 10, 'image/jpeg', 9, "
+                       "'failed', NULL, 'made-up', '2026-12-17T00:00:00')", (900 << 20,))
+            db.commit()
+            after = json.loads(self.get("/status.json")[2])["totals"]
+            self.assertEqual(after["messages"], before["messages"] + 1)  # a new message
+            self.assertEqual(after["failed"], before["failed"] + 1)      # a file that failed
+        finally:
+            db.execute("DELETE FROM message_files WHERE unique_id = 'NEW'")
+            for table in ("message_versions", "message_states", "messages"):
+                db.execute(f"DELETE FROM {table} WHERE chat_id = 7 AND message_id = ?", (900 << 20,))
+            db.execute("DELETE FROM message_search WHERE message_id = ?", (900 << 20,))
+            db.commit()
+            db.close()
+
     def test_chats_and_messages_are_linked_by_their_stable_ids(self):  # D111
         box = self.box(7)
         self.assertEqual(self.get(f"/chat/{box}")[0], 200)
