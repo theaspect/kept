@@ -124,7 +124,7 @@ class GroupsTest(unittest.TestCase):
         self.db.commit()
         a = viewer.Archive(archive.path())
         try:
-            body = viewer.chat(a, 7, {}).decode()
+            body = "".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"])
         finally:
             a.close()
         self.assertIn('class="block manual" data-members="6,8,7"', body)   # the block keeps its members and order
@@ -136,7 +136,7 @@ class GroupsTest(unittest.TestCase):
     def test_the_group_shows_at_its_oldest_copy_with_later_ones_collapsed(self):
         a = viewer.Archive(archive.path())
         try:
-            body = viewer.chat(a, 7, {}).decode()
+            body = "".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"])
         finally:
             a.close()
         self.assertIn('class="block dup" data-members="1,2" data-first="1" data-last="1"', body)
@@ -158,7 +158,7 @@ class GroupsTest(unittest.TestCase):
         self.assertIn([4, 5], duplicates.groups(self.db, 7, blocks.empty(), with_replies=False))  # not a copy
         a = viewer.Archive(archive.path())
         try:
-            body = viewer.chat(a, 7, {}).decode()
+            body = "".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"])
         finally:
             a.close()
         self.assertIn('class="block reply" data-members="4,5,30"', body)

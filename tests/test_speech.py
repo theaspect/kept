@@ -76,7 +76,7 @@ class SpeechTest(unittest.TestCase):
         self.assertEqual(found[0], 1)
         a = viewer.Archive(archive.path())
         try:
-            body = viewer.chat(a, 7, {}).decode()
+            body = "".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"])
         finally:
             a.close()
         self.assertIn("🗣 What is said · en (Whisper)", body)

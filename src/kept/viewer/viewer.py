@@ -1940,12 +1940,25 @@ def _timeline_cursor(value: str | None) -> tuple[int, int, int] | None:
     return int(parts[0]), int(parts[1]), int(parts[2])
 
 
-def timeline(a: Archive, params: dict[str, str]) -> bytes:
-    """Every archived message by date, across chats (Q38): each chat's own groups kept (blocks, copies, replies),
-    never across chats (Q26); read-only, joining and cutting stay on the chat's page. Every card names its chat.
-    Pages by (date, chat, message), loaded while scrolling."""
+def message_list(src: str, kind: str, chat_id: int | None = None) -> str:
+    """The list of cards on a page (D099): <kept-message-list> loads its pages from `src` (JSON) and more while
+    scrolling."""
+    chat = f' chat="{chat_id}"' if chat_id is not None else ""
+    return (f'<kept-message-list kind="{kind}"{chat} src="{esc(src)}"></kept-message-list>'
+            '<script type="module" src="/static/components/message-list.js"></script>')
+
+
+def _query(params: dict[str, str], *drop: str) -> dict[str, str]:
+    """The page's own parameters, for its list's address."""
+    return {k: v for k, v in params.items() if k not in drop}
+
+
+def timeline_list(a: Archive, params: dict[str, str]) -> dict[str, Any]:
+    """One page of the Timeline (D099): every archived message by date, across chats (Q38), each chat's own groups
+    kept (blocks, copies, replies), never across chats (Q26); read-only, joining and cutting stay on the chat's page.
+    Every card names its chat. Pages by (date, chat, message); `older` and `newer` are the next pages' addresses."""
     limit = min(int(params["limit"]) if params.get("limit", "").isdigit() else PAGE_SIZE, 1000)
-    date_sql, date_args, date_words = _date_filter(params)
+    date_sql, date_args, _ = _date_filter(params)
     base = "FROM latest_versions l JOIN messages m USING (chat_id, message_id) WHERE 1 = 1" + date_sql
     select = "SELECT l.chat_id, l.message_id, l.version_no, l.raw, m.date " + base
     before, after = _timeline_cursor(params.get("before")), _timeline_cursor(params.get("after"))
@@ -1961,8 +1974,8 @@ def timeline(a: Archive, params: dict[str, str]) -> bytes:
     exists = lambda op, r: a.db.execute(f"SELECT 1 {base} AND (m.date, l.chat_id, l.message_id) {op} (?, ?, ?) "
                                         f"LIMIT 1", [*date_args, r["date"], r["chat_id"], r["message_id"]]).fetchone()
     keep = {"from": params.get("from"), "to": params.get("to"), "limit": limit if limit != PAGE_SIZE else None}
-    older = _link("/all", {**keep, "before": place(rows[0])}) if rows and exists("<", rows[0]) else ""
-    newer = _link("/all", {**keep, "after": place(rows[-1])}) if rows and exists(">", rows[-1]) else ""
+    older = _link("/api/list/all", {**keep, "before": place(rows[0])}) if rows and exists("<", rows[0]) else ""
+    newer = _link("/api/list/all", {**keep, "after": place(rows[-1])}) if rows and exists(">", rows[-1]) else ""
     out, start = [], 0
     for i in range(1, len(rows) + 1):  # runs of one chat: its own groups, under a label naming it
         if i < len(rows) and rows[i]["chat_id"] == rows[start]["chat_id"]:
@@ -1975,44 +1988,47 @@ def timeline(a: Archive, params: dict[str, str]) -> bytes:
         out.append(cards(a, chat_id, run, state, groups, None, dups, copies, similar, replies, editable=False,
                          timeline=True))
         start = i
-    top = (f'<div id="older-sentinel" class="sentinel" data-href="{esc(older)}">'
-           f'{"scroll up for older messages" if older else "beginning of the archive"}</div>')
-    bottom = (f'<div id="newer-sentinel" class="sentinel" data-href="{esc(newer)}">'
-              f'{"scroll down for newer messages" if newer else "newest message"}</div>')
     mode = "after" if after is not None else ("jump" if before is not None else "newest")
-    messages = (f'{top}<div id="messages" class="readonly" data-all="1" data-mode="{mode}">{"".join(out)}</div>'
-                f'{bottom}')
-    if params.get("fragment"):
-        return page("Timeline", messages)
-    total = a.db.execute("SELECT count(*) " + base, date_args).fetchone()[0]
+    return {"items": [{"html": "".join(out)}], "older": older, "newer": newer, "mode": mode}
+
+
+def timeline(a: Archive, params: dict[str, str]) -> bytes:
+    """/all: the Timeline's header, and its list (D099), which loads timeline_list's pages."""
+    date_sql, date_args, date_words = _date_filter(params)
+    total = a.db.execute("SELECT count(*) FROM latest_versions l JOIN messages m USING (chat_id, message_id) "
+                         "WHERE 1 = 1" + date_sql, date_args).fetchone()[0]
     chats = a.db.execute("SELECT count(DISTINCT chat_id) FROM messages").fetchone()[0]
     body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a>'
             f'<h1 class="chat-title">{a.timeline_avatar(36)}Timeline</h1><div class="muted">{total:,} messages from {chats} chats by '
             f'date{" · " + esc(date_words) if date_words else ""}; each chat keeps its own groups; join and cut in '
-            f'the chat itself</div></div>{messages}')
+            f'the chat itself</div></div>'
+            f'{message_list(_link("/api/list/all", _query(params)), "all")}')
     return page("Timeline", body)
 
 
-def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
-    """A page of `limit` messages, oldest at the top (read top-down), optionally within from/to dates:
-    the newest by default; `before=<id>` the page just older than that message; `after=<id>` the page just
-    newer; `skip` = OFFSET counted newest first. Scrolling near either end loads the next page."""
-    title = a.chat_title(chat_id) or str(chat_id)
-    number = lambda key: int(params[key]) if params.get(key, "").isdigit() else None
-    skip, before, after = number("skip") or 0, number("before"), number("after")
-    limit = min(number("limit") or PAGE_SIZE, 1000)
+def _chat_filters(a: Archive, chat_id: int, params: dict[str, str]):
+    """What narrows a chat's messages: (the FROM ... WHERE part, its arguments, the dates in words, the active tag,
+    the parameters a page keeps in its links, the page size)."""
+    limit = min(int(params["limit"]) if params.get("limit", "").isdigit() else PAGE_SIZE, 1000)
     date_sql, date_args, date_words = _date_filter(params)
     active = tags.parse(params.get("tags"))[:1]  # one tag at a time (2026-12-14: several made the list jump)
     tag_filter, tag_args = tags.filter_sql(active, chat_id)
-    if params.get("part") == "rail":  # the live refresh while a sync runs: the rail only, not the whole page
-        keep = {"from": params.get("from"), "to": params.get("to"),
-                "limit": limit if limit != PAGE_SIZE else None, "tags": ",".join(active) or None}
-        return (date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, "m.message_id")[0],
-                          tag_args) + coverage_line(a, chat_id)).encode("utf-8")  # the script picks #rail and .coverage
     base = ("FROM latest_versions l JOIN messages m USING (chat_id, message_id) WHERE l.chat_id = ?" + date_sql +
             tag_filter)
+    keep = {"from": params.get("from"), "to": params.get("to"), "limit": limit if limit != PAGE_SIZE else None,
+            "tags": ",".join(active) or None}
+    return base, [chat_id, *date_args, *tag_args], date_words, active, keep, limit
+
+
+def chat_list(a: Archive, chat_id: int, params: dict[str, str]) -> dict[str, Any]:
+    """One page of a chat's messages (D099), oldest at the top (read top-down), optionally within from/to dates and
+    a tag: the newest by default; `before=<id>` the page just older than that message; `after=<id>` the page just
+    newer; `skip` = OFFSET counted newest first; `first` and `last` the stretch already shown, after a block change.
+    `older` and `newer` are the next pages' addresses ("" at an end)."""
+    number = lambda key: int(params[key]) if params.get(key, "").isdigit() else None
+    skip, before, after = number("skip") or 0, number("before"), number("after")
+    base, args, _, _, keep, limit = _chat_filters(a, chat_id, params)
     select = "SELECT l.chat_id, l.message_id, l.version_no, l.raw " + base
-    args = [chat_id, *date_args, *tag_args]
     first, last = number("first"), number("last")
     if first is not None and last is not None:  # the stretch already on the page, after a block change
         rows = a.db.execute(select + " AND l.message_id BETWEEN ? AND ? ORDER BY l.message_id LIMIT 3000",
@@ -2031,34 +2047,37 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     spans = coverage.spans(a.db, chat_id)
     lead = ""
     if rows and spans:  # the hole may sit right above this page: between its first message and the one before
-        first = rows[0]["message_id"]
-        before = a.db.execute("SELECT max(message_id) FROM messages WHERE chat_id = ? AND message_id < ?",
-                              (chat_id, first)).fetchone()[0]
-        if before is not None and coverage.gap_between(spans, before, first):
-            lead = gap_note(a, chat_id, before, first)
-        elif before is None and (span := coverage.span_of(spans, first)) and not span.to_start:
-            lead = gap_note(a, chat_id, None, first, oldest=True)
-    hashtag_link = render.HASHTAG_LINK.set(lambda tag: _link(f"/chat/{chat_id}", {
-        "from": params.get("from"), "to": params.get("to"), "tags": f"hashtag:{tag}"}))
-    total = a.db.execute("SELECT count(*) " + base, args).fetchone()[0]
-    keep = {"from": params.get("from"), "to": params.get("to"), "limit": limit if limit != PAGE_SIZE else None,
-            "tags": ",".join(active) or None}
-    path = f"/chat/{chat_id}"
+        first_id = rows[0]["message_id"]
+        previous = a.db.execute("SELECT max(message_id) FROM messages WHERE chat_id = ? AND message_id < ?",
+                                (chat_id, first_id)).fetchone()[0]
+        if previous is not None and coverage.gap_between(spans, previous, first_id):
+            lead = gap_note(a, chat_id, previous, first_id)
+        elif previous is None and (span := coverage.span_of(spans, first_id)) and not span.to_start:
+            lead = gap_note(a, chat_id, None, first_id, oldest=True)
+    path = f"/api/list/chat/{chat_id}"
     exists = lambda op, message_id: a.db.execute(f"SELECT 1 {base} AND l.message_id {op} ? LIMIT 1",
                                                  [*args, message_id]).fetchone() is not None
-    older_href = _link(path, {**keep, "before": rows[0]["message_id"]}) if rows and exists("<", rows[0]["message_id"]) else ""
-    newer_href = _link(path, {**keep, "after": rows[-1]["message_id"]}) if rows and exists(">", rows[-1]["message_id"]) else ""
-    top = (f'<div id="older-sentinel" class="sentinel" data-href="{esc(older_href)}">'
-           f'{"scroll up for older messages" if older_href else "beginning of the archive"}</div>')
-    bottom = (f'<div id="newer-sentinel" class="sentinel" data-href="{esc(newer_href)}">'
-              f'{"scroll down for newer messages" if newer_href else "newest message"}</div>')
-    mode = "after" if after is not None else ("jump" if before is not None or skip else "newest")
-    messages = (f'{top}<div id="messages" data-mode="{mode}">{lead}{cards(a, chat_id, rows, state, groups, spans, dups, copies, similar, replies)}'
-                f'</div>{bottom}')
-    if params.get("fragment"):  # pages loaded by the script (scrolling, dragging the rail): no sidebar, rail, status
+    older = _link(path, {**keep, "before": rows[0]["message_id"]}) if rows and exists("<", rows[0]["message_id"]) else ""
+    newer = _link(path, {**keep, "after": rows[-1]["message_id"]}) if rows and exists(">", rows[-1]["message_id"]) else ""
+    hashtag_link = render.HASHTAG_LINK.set(lambda tag: _link(f"/chat/{chat_id}", {
+        "from": params.get("from"), "to": params.get("to"), "tags": f"hashtag:{tag}"}))
+    try:
+        html = lead + cards(a, chat_id, rows, state, groups, spans, dups, copies, similar, replies)
+    finally:
         render.HASHTAG_LINK.reset(hashtag_link)
-        return page(title, messages)
-    summary = f"{total} messages{' · ' + esc(date_words) if date_words else ''}"
+    mode = "after" if after is not None else ("jump" if before is not None or skip else "newest")
+    return {"items": [{"html": html}], "older": older, "newer": newer, "mode": mode}
+
+
+def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
+    """A chat's page: its header, tags, date rail, and its list (D099), which loads chat_list's pages."""
+    title = a.chat_title(chat_id) or str(chat_id)
+    base, args, date_words, active, keep, _ = _chat_filters(a, chat_id, params)
+    date_sql, date_args, _ = _date_filter(params)
+    tag_args = args[1 + len(date_args):]
+    if params.get("part") == "rail":  # the live refresh while a sync runs: the rail only, not the whole page
+        return (date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, "m.message_id")[0],
+                          tag_args) + coverage_line(a, chat_id)).encode("utf-8")  # the script picks #rail and .coverage
     # No filter form: the date rail navigates; ?from=, ?to= and ?limit= still work in the URL.
     body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a><h1 class="chat-title">{a.avatar(chat_id, 36)}<span class="title-text" title="{esc(title)}">'
             f'{a.kind_icon(chat_id)}{esc(title)}</span><span class="head-actions">'
@@ -2072,8 +2091,7 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
             f'{HEAD_FOLD}'
             f'{tag_sidebar(a, chat_id, active, keep)}'
             f'{date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, "m.message_id")[0], tag_args)}'
-            f'{messages}')
-    render.HASHTAG_LINK.reset(hashtag_link)
+            f'{message_list(_link(f"/api/list/chat/{chat_id}", _query(params, "part")), "chat", chat_id)}')
     query = (f"in:{smart.quote(title)} " + " ".join(search_term(a, k) for k in active)) if active else ""
     return page(title, body, query)
 
@@ -2082,15 +2100,17 @@ SEARCH_LIMIT = 200  # results found at most; drawn SEARCH_PAGE at a time
 
 
 def search_data(a: Archive, params: dict[str, str]) -> dict[str, Any]:
-    """What the Search page draws (D095): the query's problems, how many matched, and one page of results, each its
-    message's card (as in the chat) with how it matched and the snippet around the matched words. The same search as
-    the assistants' and `kept messages search` (smart.find)."""
+    """One page of search results, as the message list loads them (D099): the query's problems, how many matched,
+    and the results in rank order, each its message's card (as in the chat) with how it matched and the snippet
+    around the matched words; `newer` is the next page's address, `highlight` the words to mark in the cards. The same
+    search as the assistants' and `kept messages search` (smart.find)."""
     text = params.get("q", "")
     q = smart.parse(text)
     page_no = int(params["page"]) if params.get("page", "").isdigit() else 0
     found: dict[str, Any] = {"query": text, "problems": q.problems, "empty": q.empty, "error": "", "date_words": "",
                              "count": 0, "capped": False, "words": bool(q.words), "meaning_note": "",
-                             "page": page_no, "page_size": SEARCH_PAGE, "results": []}
+                             "page": page_no, "page_size": SEARCH_PAGE, "items": [], "older": "", "newer": "", "mode": "top",
+                             "highlight": [w.strip('"') for w in q.words]}
     if q.empty:  # nothing to search for: what was wrong with the query, if anything
         return found
     date_sql, date_args, found["date_words"] = _date_filter(params)  # ?from= and ?to= still work
@@ -2109,20 +2129,24 @@ def search_data(a: Archive, params: dict[str, str]) -> dict[str, Any]:
                            "JOIN messages m USING (chat_id, message_id) WHERE l.chat_id = ? AND l.message_id = ?",
                            (chat_id, message_id)).fetchone()
         snip = hits.snippets.get((chat_id, message_id)) or ""
-        found["results"].append({
+        found["items"].append({
             "chat_id": chat_id, "message_id": message_id, "how": hits.how.get((chat_id, message_id), ""),
             # the snippet as (text, matched) parts: the page marks the matched words
             "snippet": [[part, i % 2 == 1] for i, part in enumerate(re.split(f"[{smart.MARK_START}{smart.MARK_END}]",
                                                                              snip)) if part],
-            "card": cards(a, chat_id, [row], blocks.empty(), editable=False, timeline=True) if row else ""})
+            "html": cards(a, chat_id, [row], blocks.empty(), editable=False, timeline=True) if row else ""})
+    if (page_no + 1) * SEARCH_PAGE < count:
+        found["newer"] = _link("/api/search", {**_query(params, "page"), "page": page_no + 1})
     return found
 
 
 def search(a: Archive, params: dict[str, str]) -> bytes:
-    """/search: a component drawing /api/search (D095); the query stays in the top bar's box."""
+    """/search: the results' heading (<kept-search>) over their list (D099), which loads search_data's pages; the
+    query stays in the top bar's box."""
     text = params.get("q", "")
     return page(f"Search: {text}" if text else "Search",
-                '<kept-search></kept-search><script type="module" src="/static/components/search.js"></script>', text)
+                '<kept-search></kept-search><script type="module" src="/static/components/search.js"></script>'
+                + message_list(_link("/api/search", _query(params, "page")), "search"), text)
 
 
 def _without_preview(message: dict[str, Any]) -> dict[str, Any]:
@@ -2713,6 +2737,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8"))
             if m := re.fullmatch(r"/chat/(-?\d+)", url.path):
                 return self.send_page(chat(a, int(m.group(1)), params))
+            if m := re.fullmatch(r"/api/list/chat/(-?\d+)", url.path):  # a page of a chat's list (D099)
+                return self.send_json(json.dumps(chat_list(a, int(m.group(1)), params), ensure_ascii=False).encode("utf-8"))
+            if url.path == "/api/list/all":  # a page of the Timeline's list (D099)
+                return self.send_json(json.dumps(timeline_list(a, params), ensure_ascii=False).encode("utf-8"))
             if m := re.fullmatch(r"/message/(-?\d+)/(\d+)/card", url.path):
                 return self.send_page(one_card(a, int(m.group(1)), int(m.group(2))))
             if m := re.fullmatch(r"/message/(-?\d+)/(\d+)", url.path):

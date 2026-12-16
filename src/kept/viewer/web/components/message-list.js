@@ -1,0 +1,386 @@
+// <kept-message-list kind="chat|all|search" src="...">: the list of message cards on a chat's page, the Timeline and
+// search (D099). It loads pages of messages as JSON (`items` of card HTML, the `older` and `newer` pages' addresses),
+// more near either end while scrolling, and keeps the view still when a page lands above. It holds the opening place
+// (the newest message, a chosen day, a linked #m... message) while pictures load, until the reader scrolls.
+// A chat's list also follows the address bar, grows its ends while a sync runs and redraws cards whose file arrived.
+// Search results come in rank order, the query's words highlighted, each under the reason it came up.
+// Drawn into the page, not a shadow root: the cards need the page's stylesheet and chat.js's handlers. chat.js's rail
+// and block editing drive it through its methods once it says `kept-list-ready`.
+
+const TEXT = {
+  older: {more: 'scroll up for older messages', end: 'beginning of the archive', loading: 'loading older messages…'},
+  newer: {more: 'scroll down for newer messages', end: 'newest message', loading: 'loading newer messages…'},
+  search: {more: 'more results', end: '', loading: 'loading more results…'},
+};
+const HOW = {
+  words: ['words', 'matched by its words'],
+  meaning: ['meaning', 'matched by meaning (no word of the query need be in it)'],
+  both: ['words + meaning', 'matched by its words and by meaning'],
+};
+const MAX_CARDS = 300;  // cards kept in a chat's list; the far end is unloaded and fetched again when scrolled back to
+// Where highlighting does not go: the card's header band, its tags, buttons, and what is marked already
+const NO_HIGHLIGHT = '.msg-top, .msg-tags, button, script, style, mark, .result-head';
+
+const element = (tag, className, text = '') => Object.assign(document.createElement(tag), {className, textContent: text});
+
+class KeptMessageList extends HTMLElement {
+  connectedCallback() {
+    if (this.list) return;
+    this.kind = this.getAttribute('kind') || 'chat';
+    this.src = this.getAttribute('src');
+    this.olderEnd = element('div', 'sentinel');
+    this.olderEnd.id = 'older-sentinel';
+    this.newerEnd = element('div', 'sentinel');
+    this.newerEnd.id = 'newer-sentinel';
+    this.list = element('div', this.kind === 'chat' ? '' : 'readonly');
+    this.list.id = 'messages';
+    if (this.kind === 'all') this.list.dataset.all = '1';
+    if (this.kind === 'search') this.list.classList.add('search-results');
+    this.append(this.olderEnd, this.list, this.newerEnd);
+    this.loading = new Set();
+    this.paused = false;   // while the rail is dragged: pages loading mid-drag would shift everything
+    this.pinned = true;    // the opening place is held until the reader scrolls
+    this.ownScrollY = null;
+    this.open();
+  }
+
+  // ---- pages
+
+  async fetchPage(link, signal) {
+    const response = await fetch(link, {signal});
+    if (!response.ok) throw new Error(`the viewer answered ${response.status}`);
+    return response.json();
+  }
+
+  // The page's items as elements: a chat's or the Timeline's cards as they come; a search result under its reason
+  nodes(page) {
+    const found = [];
+    for (const item of page.items || []) {
+      const holder = document.createElement('template');
+      holder.innerHTML = item.html || '';
+      const cards = [...holder.content.children];
+      if (this.kind !== 'search') { found.push(...cards); continue; }
+      const result = element('div', 'result');
+      const head = this.reason(item);
+      if (head) result.append(head);
+      result.append(...cards);
+      found.push(result);
+    }
+    if (page.highlight && page.highlight.length) found.forEach(n => highlight(n, page.highlight));
+    return found;
+  }
+
+  reason(item) {  // why a result came up: words, meaning or both, and the words where they matched
+    const [label, tip] = HOW[item.how] || [];
+    const parts = item.snippet || [];
+    if (!label && !parts.length) return null;
+    const head = element('div', 'result-head');
+    if (label) head.append(Object.assign(element('span', 'match-how', label), {title: tip}));
+    if (parts.length) {
+      const snippet = element('span', 'snippet');
+      snippet.title = 'where its words matched: its text, a caption, a link preview, text in a picture or a transcript';
+      snippet.append(...parts.map(([text, marked]) => marked ? element('mark', '', text) : document.createTextNode(text)));
+      head.append(snippet);
+    }
+    return head;
+  }
+
+  // The ends: where the next pages are, and what they say
+  setEnd(sentinel, link) {
+    sentinel.dataset.href = link || '';
+    const words = this.kind === 'search' ? TEXT.search : sentinel === this.olderEnd ? TEXT.older : TEXT.newer;
+    sentinel.textContent = link ? words.more : words.end;
+    sentinel.hidden = this.kind === 'search' && (sentinel === this.olderEnd || !link);
+  }
+
+  async open() {
+    let page;
+    try {
+      page = await this.fetchPage(this.src);
+    } catch (e) {
+      this.list.replaceChildren(element('p', 'muted', `Cannot load the messages: ${e.message}`));
+      return;
+    }
+    this.mode = page.mode;
+    this.list.dataset.mode = page.mode;
+    this.list.append(...this.nodes(page));
+    this.setEnd(this.olderEnd, page.older);
+    this.setEnd(this.newerEnd, page.newer);
+    this.dispatchEvent(new CustomEvent('kept-list-page', {bubbles: true, detail: page}));
+    this.target = location.hash.startsWith('#m') ? document.getElementById(location.hash.slice(1)) : null;
+    this.holdPlace();
+    this.watchEnds();
+    this.markStuckHeaders();
+    if (this.kind === 'chat') { this.followAddress(); this.followSync(); }
+    this.dispatchEvent(new CustomEvent('kept-list-ready', {bubbles: true}));
+  }
+
+  // ---- the view
+
+  own(fn) {  // a scroll the page makes itself, not the reader's
+    fn();
+    this.ownScrollY = window.scrollY;
+  }
+
+  // Images and videos grow the page as they load; until the reader scrolls (or for 8 s), keep the opening position:
+  // the newest message at the bottom, the linked message, or the chosen day. Hold a message, not the list: older
+  // pages load above the chosen day right away, and "the top of the list" would then be an older day (2026-12-14).
+  holdPlace() {
+    if (this.mode === 'top') { this.pinned = false; return; }
+    const dayStart = this.mode === 'after' ? this.list.firstElementChild : null;
+    const settle = () => this.own(() => {
+      if (this.target) this.target.scrollIntoView({block: 'center'});
+      else if (this.mode === 'newest') window.scrollTo(0, document.documentElement.scrollHeight);
+      else if (dayStart) dayStart.scrollIntoView({block: 'start'});
+    });
+    const unpin = () => { this.pinned = false; };
+    ['wheel', 'keydown', 'touchstart', 'pointerdown'].forEach(e => window.addEventListener(e, unpin, {once: true}));
+    setTimeout(unpin, 8000);
+    window.addEventListener('scroll', () => {
+      if (this.pinned && this.ownScrollY !== null && Math.abs(window.scrollY - this.ownScrollY) > 4) unpin();
+    });
+    settle();
+    new ResizeObserver(() => { if (this.pinned) settle(); }).observe(this.list);
+    window.addEventListener('load', () => { if (this.pinned) settle(); });
+  }
+
+  // A header pinned under the chat title (its card's top scrolled away) loses its rounded top corners: the white
+  // card behind showed through them as little triangles (2026-12-14).
+  markStuckHeaders() {
+    let frame = 0;
+    const mark = () => {
+      frame = 0;
+      this.list.querySelectorAll('.msg-top').forEach(band => {
+        const r = band.getBoundingClientRect();
+        if (r.bottom < 0 || r.top > window.innerHeight) return band.classList.remove('stuck');
+        band.classList.toggle('stuck', r.top > band.parentElement.getBoundingClientRect().top + 1);
+      });
+    };
+    window.addEventListener('scroll', () => { if (!frame) frame = requestAnimationFrame(mark); });
+  }
+
+  // ---- loading near the ends
+
+  watchEnds() {
+    [[this.olderEnd, true], [this.newerEnd, false]].forEach(([sentinel, older]) => {
+      new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) this.load(older); },
+                               {rootMargin: '800px 0px'}).observe(sentinel);
+    });
+  }
+
+  async load(older) {
+    const sentinel = older ? this.olderEnd : this.newerEnd;
+    const link = sentinel.dataset.href;
+    if (!link || this.loading.has(sentinel) || this.paused) return;
+    this.loading.add(sentinel);
+    sentinel.textContent = (this.kind === 'search' ? TEXT.search : older ? TEXT.older : TEXT.newer).loading;
+    try {
+      const page = await this.fetchPage(link);
+      const items = this.nodes(page);
+      if (older) this.prependKeepingView(items);
+      else this.list.append(...items);
+      this.trim(older);
+      this.setEnd(sentinel, older ? page.older : page.newer);
+    } catch (e) {
+      sentinel.textContent = `⚠ ${e.message}: scroll again to retry`;
+    } finally {
+      this.loading.delete(sentinel);
+    }
+  }
+
+  loadNear() {  // pages near either end that would have loaded while paused (a rail drag) load now
+    this.paused = false;
+    [[this.olderEnd, true], [this.newerEnd, false]].forEach(([sentinel, older]) => {
+      const r = sentinel.getBoundingClientRect();
+      if (r.bottom > -800 && r.top < window.innerHeight + 800) this.load(older);
+    });
+  }
+
+  prependKeepingView(items) {
+    const before = document.documentElement.scrollHeight;
+    this.list.prepend(...items);
+    this.own(() => window.scrollBy(0, document.documentElement.scrollHeight - before));
+  }
+
+  // A link to the page reaching from a message: the list's own address with another cursor
+  cursorLink(key, id) {
+    const url = new URL(this.src, location.origin);
+    ['before', 'after', 'skip', 'first', 'last'].forEach(k => url.searchParams.delete(k));
+    url.searchParams.set(key, id);
+    return url.pathname + url.search;
+  }
+
+  static ids(el) {  // the messages an element of the list holds: a card, a block, a placeholder's place
+    if (el.dataset.first) return [+el.dataset.first, +el.dataset.last];
+    return [...(el.id && /^m[0-9]/.test(el.id) ? [el] : []), ...el.querySelectorAll('[id^="m"]')]
+      .map(x => +x.id.slice(1)).filter(n => n);
+  }
+
+  trim(keptOlder) {  // a chat keeps MAX_CARDS; the Timeline and search keep all (their ids do not order)
+    if (this.kind !== 'chat') return;
+    const items = [...this.list.children];
+    if (items.length <= MAX_CARDS) return;
+    const extra = items.slice(...(keptOlder ? [MAX_CARDS] : [0, items.length - MAX_CARDS]));
+    if (keptOlder) {  // dropped the newest: the bottom loads again after the last kept message
+      extra.forEach(el => el.remove());
+      this.setEnd(this.newerEnd, this.cursorLink('after', Math.max(...KeptMessageList.ids(this.list.lastElementChild))));
+    } else {  // dropped the oldest: keep the view still, the top loads again before the first kept message
+      const before = document.documentElement.scrollHeight;
+      extra.forEach(el => el.remove());
+      this.own(() => window.scrollBy(0, document.documentElement.scrollHeight - before));
+      this.setEnd(this.olderEnd, this.cursorLink('before', Math.min(...KeptMessageList.ids(this.list.firstElementChild))));
+    }
+  }
+
+  // ---- what the rail and block editing ask for
+
+  // The address of the list's page for a link of the page itself (a rail tick: /chat/ID?after=...)
+  pageLink(href) {
+    const url = new URL(href, location.origin);
+    url.pathname = url.pathname.replace(/^[/]chat[/]/, '/api/list/chat/').replace(/^[/]all$/, '/api/list/all');
+    return url;
+  }
+
+  // A day not loaded, shown at once while the rail is dragged: a small page from there replaces the list, and
+  // scrolling on continues from it. `still()` says whether it is still wanted when it arrives. Returns whether shown.
+  async showPage(href, limit, signal, still = () => true) {
+    const url = this.pageLink(href);
+    url.searchParams.set('limit', limit);
+    let page;
+    try { page = await this.fetchPage(url.pathname + url.search, signal); } catch (e) { return false; }
+    if (!still()) return false;
+    this.list.replaceChildren(...this.nodes(page));
+    this.setEnd(this.olderEnd, page.older);
+    this.setEnd(this.newerEnd, page.newer);
+    return true;
+  }
+
+  // The stretch already shown, drawn again (after a block change): returns once it is in place
+  async refreshRange(first, last) {
+    const url = new URL(this.cursorLink('first', first), location.origin);
+    url.searchParams.set('last', last);
+    const page = await this.fetchPage(url.pathname + url.search);
+    this.list.replaceChildren(...this.nodes(page));
+  }
+
+  // ---- a chat's list: the address bar, and a running sync
+
+  // The address bar follows the message being read: reloading or sharing it opens the chat right there.
+  // replaceState: no reload, no extra history entries; skipped while the opening position is still settling.
+  followAddress() {
+    let lastId = null, ticking = false;
+    const follow = () => {
+      ticking = false;
+      if (this.pinned) return;
+      const probe = window.innerHeight / 3;
+      const card = [...this.list.querySelectorAll('[data-day]')].find(c => c.getBoundingClientRect().bottom > probe);
+      const id = card && +card.id.slice(1);
+      if (!id || id === lastId) return;
+      lastId = id;
+      const url = new URL(location.href);
+      ['before', 'after', 'skip'].forEach(k => url.searchParams.delete(k));
+      url.searchParams.set('before', +(card.dataset.pos || id) + 1);  // a block member: the page of the block's place
+      url.hash = card.id;
+      history.replaceState(null, '', url.pathname + url.search + url.hash);
+    };
+    window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(follow); } });
+  }
+
+  // While a sync runs (the status poll's kept-status event), every 10 s and once more when it ends: an end of the list
+  // that is shown takes what the sync has read beyond it; cards whose file arrived are drawn again. Scrolling and
+  // dragging go first: nothing changes while a page loads or the rail is dragged.
+  followSync() {
+    const chat = this.getAttribute('chat');
+    let at = 0, syncing = false, busy = false;
+    document.addEventListener('kept-status', async e => {
+      if (busy) return;
+      const own = (e.detail.chats || []).find(c => String(c.chat_id) === chat);
+      const now = Boolean(own && own.syncing), ended = syncing && !now;
+      syncing = now;
+      const due = ended || (now && Date.now() - at > 10000);
+      if (!due && !this.list.querySelector('.msg[data-redraw]')) return;
+      busy = true;
+      try {
+        if (due) {
+          at = Date.now();
+          await this.growEnd(true);
+          await this.growEnd(false);
+        }
+        await this.redraw();
+      } catch (err) {
+        // the viewer busy or gone: the next reading tries again
+      } finally {
+        busy = false;
+      }
+    });
+  }
+
+  async growEnd(older) {
+    const sentinel = older ? this.olderEnd : this.newerEnd;
+    if (sentinel.dataset.href || this.loading.has(sentinel) || this.paused) return;  // not an end: scrolling loads
+    const shown = [...this.list.children].flatMap(KeptMessageList.ids);
+    if (!shown.length) return;
+    const edge = older ? Math.min(...shown) : Math.max(...shown);
+    this.loading.add(sentinel);
+    try {  // the page reaching past the edge, the edge included (its note on what is not loaded is about it)
+      const page = await this.fetchPage(this.cursorLink(older ? 'before' : 'after', older ? edge + 1 : edge - 1));
+      const have = new Set(shown);
+      const items = this.nodes(page).filter(el => {
+        const ids = KeptMessageList.ids(el);
+        return ids.length ? !ids.some(id => have.has(id)) : older && el.classList.contains('gap');
+      });
+      if (older) {
+        if (this.list.firstElementChild?.classList.contains('gap')) this.list.firstElementChild.remove();  // the page's own now
+        this.prependKeepingView(items);
+      } else {
+        this.list.append(...items);
+      }
+      this.setEnd(sentinel, older ? page.older : page.newer);
+    } finally {
+      this.loading.delete(sentinel);
+    }
+  }
+
+  async redraw() {  // cards whose file arrived: the stretch they are in, drawn again
+    const stale = [...this.list.querySelectorAll('.msg[data-redraw]')].slice(0, 60);
+    if (!stale.length || this.paused) return;
+    const ids = stale.map(c => +c.id.slice(1));
+    const url = new URL(this.cursorLink('first', Math.min(...ids)), location.origin);
+    url.searchParams.set('last', Math.max(...ids));
+    const holder = element('div', '');
+    holder.append(...this.nodes(await this.fetchPage(url.pathname + url.search)));
+    stale.forEach(card => {
+      const fresh = holder.querySelector(`#${CSS.escape(card.id)}`);
+      if (fresh && fresh.classList.contains('msg')) card.replaceWith(fresh);
+      else delete card.dataset.redraw;  // drawn elsewhere (a block's place): the next visit shows it
+    });
+  }
+}
+
+// The query's words marked in a card's own text, captions, previews, text in pictures and transcripts: each where a
+// word starts (the last word of a search is a prefix; other forms of a word start the same way often enough).
+function highlight(root, words) {
+  const escaped = words.filter(Boolean).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!escaped.length) return;
+  const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${escaped.join('|')})`, 'giu');
+  const has = text => { pattern.lastIndex = 0; return pattern.test(text); };  // a global pattern remembers its place
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: node => node.parentElement && !node.parentElement.closest(NO_HIGHLIGHT) && has(node.data)
+      ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT,
+  });
+  const found = [];
+  while (walker.nextNode()) found.push(walker.currentNode);
+  found.forEach(node => {
+    pattern.lastIndex = 0;
+    const parts = document.createDocumentFragment();
+    let at = 0;
+    for (const match of node.data.matchAll(pattern)) {
+      parts.append(node.data.slice(at, match.index), element('mark', 'hit', match[0]));
+      at = match.index + match[0].length;
+    }
+    parts.append(node.data.slice(at));
+    node.replaceWith(parts);
+  });
+}
+
+customElements.define('kept-message-list', KeptMessageList);

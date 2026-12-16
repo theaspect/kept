@@ -1,16 +1,8 @@
-// <kept-search>: the Search page (/search?q=...; D095). It draws /api/search, the same search as `kept messages
-// search`: how many matched, the query's problems, the filters you can type, and one page of results, each its
-// message's card (made on the server, as in the chat, until <kept-message> exists) under how it matched.
-// Drawn into the page itself, not a shadow root: the cards need the page's stylesheet and chat.js's handlers.
+// <kept-search>: the Search page's heading (/search?q=...; D095, D099): how many matched, the query's problems and the
+// filters you can type. The results themselves are the message list under it (<kept-message-list kind="search">),
+// which loads /api/search page by page, the same search as `kept messages search`; this draws its first page's
+// numbers. Drawn into the page itself, as the list is.
 import { LitElement, html, nothing } from 'lit';
-import { unsafeHTML } from 'lit/directives/unsafe-html.js';
-import { getJSON } from '@kept/base.js';
-
-const HOW = {
-  words: ['words', 'matched by its words'],
-  meaning: ['meaning', 'matched by meaning'],
-  both: ['words + meaning', 'matched by its words and by meaning'],
-};
 
 const HELP = html`<details class="search-help"><summary>Filters you can type</summary><table>
   <tr><td><code>has:video</code> <code>has:photo</code> <code>has:link</code> <code>has:preview</code> <code>has:iv</code></td>
@@ -29,71 +21,35 @@ const HELP = html`<details class="search-help"><summary>Filters you can type</su
   match.</p></details>`;
 
 class KeptSearch extends LitElement {
-  static properties = { data: { state: true }, error: { state: true } };
+  static properties = { data: { state: true } };
 
   createRenderRoot() { return this; }
 
   connectedCallback() {
     super.connectedCallback();
-    this.params = new URLSearchParams(location.search);
-    this.load();
-  }
-
-  async load() {
-    try {
-      this.data = await getJSON(`/api/search?${this.params}`);
-      this.error = '';
-    } catch (e) {
-      this.error = String(e);
-    }
-  }
-
-  link(page) {  // the same query on another page of results
-    const next = new URLSearchParams(this.params);
-    if (page) next.set('page', page); else next.delete('page');
-    return `/search?${next}`;
-  }
-
-  problems(d) {
-    return d.problems.map(p => html`<p class="search-problem">⚠ ${p}</p>`);
-  }
-
-  result(r) {
-    const [label, tip] = HOW[r.how] || [];
-    const snippet = this.data.words && r.snippet.length
-      ? html`<span class="snippet">${r.snippet.map(([text, marked]) => marked ? html`<mark>${text}</mark>` : text)}</span>`
-      : nothing;
-    const head = label || snippet !== nothing
-      ? html`<div class="result-head">${label ? html`<span class="match-how" title=${tip}>${label}</span>` : nothing}${snippet}</div>`
-      : nothing;
-    return html`<div class="result">${head}${unsafeHTML(r.card)}</div>`;
-  }
-
-  pager(d) {
-    const pages = [[d.page - 1, d.words ? '‹ previous' : '‹ newer results'], [d.page + 1, 'more results ›']]
-      .filter(([n]) => n >= 0 && n * d.page_size < d.count);
-    return pages.length
-      ? html`<div class="pagers">${pages.map(([n, label]) => html`<a class="pager" href=${this.link(n)}>${label}</a>`)}</div>`
-      : nothing;
+    // The results' list (<kept-message-list kind="search">, after this element) loads the pages; its first page
+    // carries what the heading says
+    document.addEventListener('kept-list-page', e => {
+      if (e.target.getAttribute('kind') === 'search' && !this.data) this.data = e.detail;
+    });
   }
 
   render() {
-    if (this.error) return html`<p class="muted">Cannot search: ${this.error}</p>`;
     if (!this.data) return html`<p class="muted">Searching…</p>`;
     const d = this.data;
+    const problems = d.problems.map(p => html`<p class="search-problem">⚠ ${p}</p>`);
     if (d.empty) {  // nothing to search for: what was wrong with the query, if anything, and how to write one
-      return html`${d.problems.length ? this.problems(d) : html`<p class="muted">Type words, filters, or both.</p>`}${HELP}`;
+      return html`${problems.length ? problems : html`<p class="muted">Type words, filters, or both.</p>`}${HELP}`;
     }
     if (d.error) return html`<p class="muted">Cannot search for that: ${d.error}</p>${HELP}`;
     const count = d.capped ? `${d.count}+` : `${d.count}`;
     return html`
       <h1>${count} result${d.count === 1 ? '' : 's'} for “${d.query}”${d.date_words ? ` · ${d.date_words}` : ''}</h1>
-      ${this.problems(d)}
+      ${problems}
       ${d.meaning_note ? html`<p class="muted">Words only: ${d.meaning_note}.</p>` : nothing}
       ${HELP}
-      ${d.capped && !d.words ? html`<p class="muted">The first ${d.count}, newest first.</p>` : nothing}
-      <div id="messages" class="readonly search-results">${d.results.map(r => this.result(r))}</div>
-      ${this.pager(d)}`;
+      ${d.capped ? html`<p class="muted">The best ${d.count}${d.words ? '' : ', newest first'}; narrow the query to
+        see others.</p>` : nothing}`;
   }
 }
 

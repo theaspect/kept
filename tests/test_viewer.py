@@ -121,7 +121,7 @@ class ViewerTest(unittest.TestCase):
         self.assertIn('class="chat-info"', body)
 
     def test_chat_shows_newest_versions_deleted_mark_and_video(self):
-        body = self.get("/chat/7")[2].decode()
+        body = self.seen("/chat/7")
         self.assertIn("final about dogs", body)
         self.assertIn('<div class="tab-panel active"><div class="text">final about dogs', body)  # shown
         self.assertIn('<div class="tab-panel"><div class="text">draft about dogs', body)        # in the v1 tab
@@ -141,6 +141,18 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(viewer.version_kind(m(5, "A", "new text"), m(0, "A")), "edited by the sender")
         self.assertEqual(viewer.version_kind(m(0, "A", "more"), m(0, "A")), "filled in by Telegram")
 
+    def listed(self, path: str) -> dict:
+        """A page of a list (D099): /api/list/chat/<id> or /api/list/all."""
+        return json.loads(self.get(path)[2])
+
+    def seen(self, path: str) -> str:
+        """A chat page or the Timeline as the browser shows it (D099): the page, with its list's first page in place."""
+        body = self.get(path)[2].decode()
+        url = urllib.parse.urlsplit(path)
+        api = "/api/list/all" if url.path == "/all" else url.path.replace("/chat/", "/api/list/chat/", 1)
+        page = json.loads(self.get(api + ("?" + url.query if url.query else ""))[2])
+        return body + "".join(item["html"] for item in page["items"])
+
     def search(self, query: str, more: str = "") -> dict:
         """What the Search page draws (/api/search, D095)."""
         return json.loads(self.get("/api/search?q=" + urllib.parse.quote(query) + more)[2])
@@ -148,19 +160,19 @@ class ViewerTest(unittest.TestCase):
     @staticmethod
     def shown(found: dict) -> str:
         """The results as the page shows them: snippets with their marks, the cards, the problems."""
-        marked = "".join("".join(f"<mark>{t}</mark>" if m else t for t, m in r["snippet"]) for r in found["results"])
-        return marked + "".join(r["card"] for r in found["results"]) + " ".join(found["problems"])
+        marked = "".join("".join(f"<mark>{t}</mark>" if m else t for t, m in r["snippet"]) for r in found["items"])
+        return marked + "".join(r["html"] for r in found["items"]) + " ".join(found["problems"])
 
     def test_search_merges_meaning_with_words(self):
         from kept.steps import vectors
         with _mock.patch.object(vectors, "by_meaning", return_value=[(7, 2, 0.1), (7, 1, 0.2)]):
             found = self.search("cats")
-        how = {r["message_id"]: r["how"] for r in found["results"]}
+        how = {r["message_id"]: r["how"] for r in found["items"]}
         self.assertIn("both", how.values())                       # "first cats": words and meaning
         self.assertIn("meaning", how.values())                    # dogs, by meaning
         plain = self.search("cats")                               # no model here: words alone, and why
         self.assertTrue(plain["meaning_note"])
-        self.assertEqual({r["how"] for r in plain["results"]}, {""})
+        self.assertEqual({r["how"] for r in plain["items"]}, {""})
 
     def test_the_search_page_is_a_component_with_the_query_in_the_box(self):
         body = self.get("/search?q=cats")[2].decode()
@@ -178,7 +190,7 @@ class ViewerTest(unittest.TestCase):
         found = self.search("fin")
         self.assertEqual(found["count"], 1)
         self.assertIn("<mark>final</mark>", self.shown(found))
-        card = found["results"][0]["card"]                       # each hit is its message's card, as in the chat
+        card = found["items"][0]["html"]                       # each hit is its message's card, as in the chat
         self.assertIn('class="msg', card)
         self.assertIn('class="in-chat"', card)                   # naming its chat
         self.assertIn("final about dogs", card)
@@ -209,48 +221,54 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(count("https://x.com/a"), 1)                     # a URL is a phrase, not a filter
         self.assertTrue(self.search("")["empty"])                         # the page shows the filters' help
 
-    def test_search_pages_its_results(self):
+    def test_search_results_load_page_by_page_with_their_words_to_highlight(self):  # D099
         with _mock.patch.object(viewer, "SEARCH_PAGE", 1):
-            first, second = self.search("dogs"), self.search("dogs", "&page=1")
-        self.assertEqual((first["page"], second["page"]), (0, 1))
-        self.assertEqual((len(first["results"]), first["page_size"]), (1, 1))
-        if first["count"] > 1:
-            self.assertNotEqual(first["results"][0]["message_id"], second["results"][0]["message_id"])
+            first = self.search("from:-1009")
+            self.assertEqual(first["count"], 2)                       # the repost, and the one deleted since
+            self.assertEqual(first["newer"], "/api/search?q=from%3A-1009&page=1")  # the list loads it while scrolling
+            second = json.loads(self.get(first["newer"])[2])
+        self.assertEqual((first["page"], second["page"], second["newer"]), (0, 1, ""))
+        self.assertEqual((len(first["items"]), len(second["items"])), (1, 1))
+        self.assertNotEqual(first["items"][0]["message_id"], second["items"][0]["message_id"])
+        self.assertEqual((first["highlight"], first["mode"], first["older"]), ([], "top", ""))  # filters: nothing to mark
+        self.assertEqual(self.search("about dogs")["highlight"], ["about", "dogs"])
+        page = self.get("/search?q=dogs")[2].decode()
+        self.assertIn('<kept-message-list kind="search" src="/api/search?q=dogs">', page)
 
-    def test_fragments_carry_only_the_messages(self):  # for scrolling and dragging the rail: fast to render
-        body = self.get("/chat/7?after=0&limit=2&fragment=1")[2].decode()
-        self.assertIn('id="messages"', body)
-        self.assertIn('id="newer-sentinel"', body)
+    def test_list_pages_carry_only_the_messages(self):  # for scrolling and dragging the rail: fast to render
+        page = self.listed("/api/list/chat/7?after=0&limit=2")
+        body = "".join(item["html"] for item in page["items"])
+        self.assertTrue(page["newer"])
         self.assertNotIn('id="rail"', body)
         self.assertNotIn('id="tags"', body)
         self.assertNotIn('class="muted status-bar', body)
         self.assertEqual(len(re.findall(r'class="msg[^"]*" id="m', body)), 2)
 
     def test_chat_page_can_return_an_id_range(self):  # for refreshing the loaded stretch after a block change
-        body = self.get("/chat/7?first=3&last=5")[2].decode()
+        body = self.seen("/chat/7?first=3&last=5")
         self.assertIn('id="m3"', body)
         self.assertIn('id="m5"', body)
         self.assertNotIn('id="m6"', body)
         self.assertNotIn('id="m2"', body)
 
     def test_gaps_and_coverage_are_shown(self):
-        self.assertIn("History coverage unknown", self.get("/chat/7")[2].decode())
+        self.assertIn("History coverage unknown", self.seen("/chat/7"))
         db = archive.connect()
         db.executemany("INSERT INTO sync_coverage (chat_id, low_id, high_id, to_start, at_newest, finished, "
                        "started_at, updated_at) VALUES (7, ?, ?, ?, 1, 1, 'now', '2026-12-14T00:00:00+00:00')",
                        [(1, 5, 1), (6, 10, 0)])
         db.commit()
         try:
-            body = self.get("/chat/7")[2].decode()
+            body = self.seen("/chat/7")
             self.assertIn("⚠ 1 gap (marked in the timeline)", body)
             gap = body.index('class="gap"')
             self.assertLess(body.index('id="m5"'), gap)
             self.assertLess(gap, body.index('id="m6"'))
             self.assertIn("sync --chat 7 --from 2026-01-01 --to 2026-01-01", body)
-            self.assertIn('class="gap" data-first="6"', self.get("/chat/7?after=5")[2].decode())  # at a page edge
+            self.assertIn('class="gap" data-first="6"', self.seen("/chat/7?after=5"))  # at a page edge
             db.execute("UPDATE sync_coverage SET low_id = 1 WHERE low_id = 6")
             db.commit()
-            self.assertIn("✓ Complete history", self.get("/chat/7")[2].decode())
+            self.assertIn("✓ Complete history", self.seen("/chat/7"))
         finally:
             db.execute("DELETE FROM sync_coverage")
             db.commit()
@@ -260,7 +278,7 @@ class ViewerTest(unittest.TestCase):
         saved = viewer.RAIL_MAX_TICKS
         viewer.RAIL_MAX_TICKS = 1  # force weeks: the fixture's days (Thu 2026-01-01, Fri 2026-01-02) share one
         try:
-            body = self.get("/chat/7")[2].decode()
+            body = self.seen("/chat/7")
         finally:
             viewer.RAIL_MAX_TICKS = saved
         self.assertIn('data-start="2025-12-29" data-end="2026-01-04" data-label="week of 2025-12-29 · 9 messages', body)
@@ -371,7 +389,7 @@ class ViewerTest(unittest.TestCase):
         try:
             home = self.get("/")[2].decode()
             self.assertIn('data-href="/chat/7?tags=failed"', home)
-            page = self.get("/chat/7")[2].decode()
+            page = self.seen("/chat/7")
             self.assertIn('<a class="failed-link" href="/chat/7?tags=failed"', page)
             line = page.split('id="status-line">')[1].split("<")[0]
             self.assertNotIn("failed", line)               # the count is the link, not in the plain line too
@@ -396,7 +414,7 @@ class ViewerTest(unittest.TestCase):
         self.assertIn(f'class="jump linked-jump" data-target="m{5 << 20}" href="/chat/-1001111111111?before={(5 << 20) + 1}#m{5 << 20}"', html)
 
     def test_chat_tag_shows_as_a_search_term(self):
-        body = self.get("/chat/7?tags=video")[2].decode()
+        body = self.seen("/chat/7?tags=video")
         self.assertIn('value="in:&quot;Saved Messages&quot; has:video"', body)
 
     def test_media_streams_whole_and_by_range(self):
@@ -406,45 +424,49 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual((status, body, headers["Content-Range"]), (206, bytes(range(10, 20)), "bytes 10-19/1024"))
 
     def test_forward_shows_the_cached_name(self):
-        body = self.get("/chat/7")[2].decode()
+        body = self.seen("/chat/7")
         self.assertIn("<b>Ann Lee (@ann)</b>", body)
         self.assertIn(">AL</span><b>Ann Lee", body)  # initials avatar before the name (no photo stored)
 
     def test_newest_page_links_to_older_by_cursor(self):
-        body = self.get("/chat/7?limit=1")[2].decode()
+        body = self.seen("/chat/7?limit=1")
         self.assertIn("popular post", body)
         self.assertNotIn("a clip", body)
-        self.assertIn('data-href="/chat/7?limit=1&amp;before=10"', body)   # older page
-        self.assertIn('id="newer-sentinel" class="sentinel" data-href=""', body)  # already the newest
-        self.assertIn('data-mode="newest"', body)
+        page = self.listed("/api/list/chat/7?limit=1")
+        self.assertEqual(page["older"], "/api/list/chat/7?limit=1&before=10")   # older page
+        self.assertEqual(page["newer"], "")                                    # already the newest
+        self.assertEqual(page["mode"], "newest")
+        self.assertIn('<kept-message-list kind="chat" chat="7" src="/api/list/chat/7?limit=1">', self.get(
+            "/chat/7?limit=1")[2].decode())                                    # the page loads its list
 
     def test_after_reads_forward_from_a_point(self):
-        body = self.get("/chat/7?after=1&limit=1")[2].decode()
+        body = self.seen("/chat/7?after=1&limit=1")
         self.assertIn("final about dogs", body)
         self.assertNotIn("quoted", body)
-        self.assertIn('data-mode="after"', body)
-        self.assertIn("after=2", body)  # newer page continues after message 2
+        page = self.listed("/api/list/chat/7?after=1&limit=1")
+        self.assertEqual(page["mode"], "after")
+        self.assertIn("after=2", page["newer"])  # newer page continues after message 2
 
     def test_skip_still_works(self):
-        self.assertIn("a clip", self.get("/chat/7?skip=6&limit=1")[2].decode())
-        self.assertIn("final about dogs", self.get("/chat/7?skip=7&limit=1")[2].decode())
+        self.assertIn("a clip", self.seen("/chat/7?skip=6&limit=1"))
+        self.assertIn("final about dogs", self.seen("/chat/7?skip=7&limit=1"))
 
     def test_date_rail_lists_days_oldest_first(self):
-        body = self.get("/chat/7")[2].decode()
+        body = self.seen("/chat/7")
         self.assertIn('id="rail"', body)
         self.assertIn('class="rail-tick month-start"', body)
         self.assertIn('class="rail-now"', body)
         self.assertIn('href="/chat/7?after=0"', body)  # the first day starts at message 1
 
     def test_dates_are_optional_filters(self):
-        empty = self.get("/chat/7?from=2030-01-01")[2].decode()  # nothing in that window: the page, no messages
-        self.assertIn('<div id="messages" data-mode="newest"></div>', empty)
-        self.assertIn("lost repost", self.get("/chat/7?to=2030-01-01")[2].decode())
-        self.assertIn("lost repost", self.get("/chat/7?from=not-a-date")[2].decode())  # ignored
+        empty = self.listed("/api/list/chat/7?from=2030-01-01")  # nothing in that window: the page, no messages
+        self.assertEqual((empty["items"], empty["mode"], empty["older"]), ([{"html": ""}], "newest", ""))
+        self.assertIn("lost repost", self.seen("/chat/7?to=2030-01-01"))
+        self.assertIn("lost repost", self.seen("/chat/7?from=not-a-date"))  # ignored
         self.assertEqual(self.search("fin", "&from=2030-01-01")["count"], 0)
 
     def test_captures_show_mirror_instant_view_link_and_unavailable_mark(self):
-        body = self.get("/chat/7")[2].decode()
+        body = self.seen("/chat/7")
         self.assertIn('class="tabs preview-tabs"', body)
         self.assertIn('>Telegram</button>', body)
         self.assertIn('>fixupx.com</button>', body)       # no rule name stored: the host
@@ -454,7 +476,7 @@ class ViewerTest(unittest.TestCase):
         self.assertNotIn("⚠ No preview", body)  # neutral, not a warning
 
     def test_versions_are_tabs_with_the_newest_selected(self):
-        body = self.get("/chat/7")[2].decode()
+        body = self.seen("/chat/7")
         self.assertIn('class="tabs version-tabs"', body)
         self.assertIn('>v1</button>', body)
         self.assertIn('class="tab-button active" title="captured', body)
@@ -467,7 +489,7 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("← Back to the message", body)  # beside "← All chats"
 
     def test_forward_links_to_the_original_or_marks_it_deleted(self):
-        body = self.get("/chat/7")[2].decode()
+        body = self.seen("/chat/7")
         self.assertIn('class="forward-link" href="https://t.me/c/9/5" target="_blank"', body)
         self.assertIn("🗑 deleted in the source chat", body)  # names the chat when known
 
@@ -485,14 +507,14 @@ class ViewerTest(unittest.TestCase):
         self.assertIsNone(render.channel_post_link(42, 5 << 20))  # private chats and Saved Messages: no web link
 
     def test_deletion_marks_differ_for_cleanup_and_elsewhere(self):
-        body = self.get("/chat/7")[2].decode()
+        body = self.seen("/chat/7")
         self.assertIn("🗑 Deleted in Telegram, not by this archive.", body)          # message 1: seen deleted
         from kept.viewer import viewer as v
         self.assertIn("📦 Removed from Telegram by archive cleanup on 2026-12-14", v.deletion_note(
             "deleted_by_cleanup", "2026-12-14T10:00:00+00:00"))
 
     def test_cards_show_the_latest_numbers(self):
-        body = self.get("/chat/7")[2].decode()
+        body = self.seen("/chat/7")
         self.assertIn('<div class="stats" title="as of', body)
         self.assertIn("👁 15.6K · ↪ 4 · 👍 7", body)
         self.assertIn("original: 👁 12.3K", body)     # the forwarded original's views
@@ -564,7 +586,7 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("this post", notes)                           # the linked one is only marked
 
     def test_tag_sidebar_has_a_filter_and_names_to_match(self):
-        body = self.get("/chat/7")[2].decode()
+        body = self.seen("/chat/7")
         self.assertIn('class="tags-filter"', body)
         self.assertRegex(body, r'class="tag[^"]*" href="[^"]*" title="[^"]*" data-key="[^"]+" data-name="[^"]+"')
 
@@ -575,10 +597,10 @@ class ViewerTest(unittest.TestCase):
         self.assertNotIn('id="messages"', body)
 
     def test_all_chats_timeline_reads_every_chat_by_date(self):
-        body = self.get("/all")[2].decode()
+        body = self.seen("/all")
         self.assertIn('Σ</span>Timeline</h1>', body)
         self.assertIn('class="in-chat" href="/chat/7?before=', body)          # every card names its chat
-        self.assertIn('id="messages" class="readonly" data-all="1"', body)
+        self.assertIn('<kept-message-list kind="all" src="/api/list/all">', body)
         self.assertNotIn('class="handle"', body)                               # read-only: no handles
         home = self.get("/")[2].decode()
         self.assertNotIn('href="/all"', home)       # one archived chat here: no timeline row (it would repeat it)
@@ -601,7 +623,7 @@ class ViewerTest(unittest.TestCase):
                 versions.record(db, m, "history")
             db.commit()
             self.assertIn('href="/all" class="timeline-row"', self.get("/")[2].decode())  # several chats: a row
-            body = self.get("/all")[2].decode()
+            body = self.seen("/all")
             self.assertIn(f'class="msg collapsed" id="m{42 << 20}"', body)        # the copy: collapsed
             self.assertIn("↪ original in", body)
             self.assertNotIn(f'class="msg collapsed" id="m{43 << 20}"', body)     # its original is not archived
@@ -621,7 +643,7 @@ class ViewerTest(unittest.TestCase):
                 versions.record(db, m, "history")
             db.commit()
             posts += [*album, *copies, *loose, *mixed]
-            body = self.get("/all")[2].decode()
+            body = self.seen("/all")
             for i in range(2):
                 self.assertIn(f'class="msg collapsed" id="m{(60 + i) << 20}"', body)
                 self.assertNotIn(f'class="msg collapsed" id="m{(80 + i) << 20}"', body)
@@ -700,7 +722,7 @@ class ViewerTest(unittest.TestCase):
         self.assertNotIn("messages", data["totals"]["short"])  # the home bar's live line
 
     def test_cards_show_the_message_number(self):
-        self.assertIn('<span class="msg-no" title="message number in Telegram">#0</span>', self.get("/chat/7")[2].decode())
+        self.assertIn('<span class="msg-no" title="message number in Telegram">#0</span>', self.seen("/chat/7"))
 
     def test_rail_marks_days_with_pending_or_failed_files(self):
         import sqlite3
@@ -711,7 +733,7 @@ class ViewerTest(unittest.TestCase):
         db.commit()
         db.close()
         try:
-            body = self.get("/chat/7")[2].decode()
+            body = self.seen("/chat/7")
             self.assertIn('class="rail-tick pending"', body)
             self.assertIn("1 file pending", body)
         finally:
@@ -731,7 +753,7 @@ class ViewerTest(unittest.TestCase):
         db.commit()
         db.close()
         try:
-            body = self.get("/chat/7")[2].decode()
+            body = self.seen("/chat/7")
             self.assertIn("2 failed: video #0, video #0", body)             # the rail tooltip names them
             self.assertIn("⚠ video download failed: 400: boom", body)      # the card says so where the video was
         finally:
@@ -764,7 +786,7 @@ class ViewerTest(unittest.TestCase):
             return e.code, json.loads(e.read())
 
     def test_cards_show_their_tags_as_filters(self):
-        body = self.get("/chat/7")[2].decode()
+        body = self.seen("/chat/7")
         self.assertRegex(body, r'<div class="msg-tags" data-chat="7" data-id="3">.*?data-key="video"')  # the clip
         self.assertIn('class="mtag-add"', body)
         self.assertIn('href="/chat/7?tags=video"', body)
@@ -775,20 +797,20 @@ class ViewerTest(unittest.TestCase):
         status, data = self.post_tag({"chat_id": 7, "message_id": 1, "tag": "#Read Later"})
         self.assertEqual((status, data["key"], data["name"], data["count"]), (200, "tag:read_later", "read_later", 1))
         try:
-            body = self.get("/chat/7")[2].decode()
+            body = self.seen("/chat/7")
             self.assertIn('<span class="mtag custom" data-key="tag:read_later">', body)  # on the card, removable
             self.assertIn('<div class="tag-title">My tags</div>', body)                   # and in the sidebar
-            filtered = self.get("/chat/7?tags=tag:read_later")[2].decode()
+            filtered = self.seen("/chat/7?tags=tag:read_later")
             self.assertIn("first cats", filtered)
             self.assertNotIn("final about dogs", filtered)
             self.assertIn("read_later", json.loads(self.get("/api/tag-names")[2])["names"])
         finally:
             status, data = self.post_tag({"chat_id": 7, "message_id": 1, "tag": "read_later", "add": False})
         self.assertEqual((status, data["count"]), (200, 0))
-        self.assertNotIn('data-key="tag:read_later"', self.get("/chat/7")[2].decode())
+        self.assertNotIn('data-key="tag:read_later"', self.seen("/chat/7"))
 
     def test_block_changes_need_the_token_and_this_host(self):
-        self.assertIn(f'<meta name="kept-token" content="{viewer.WRITE_TOKEN}">', self.get("/chat/7")[2].decode())
+        self.assertIn(f'<meta name="kept-token" content="{viewer.WRITE_TOKEN}">', self.seen("/chat/7"))
         self.assertEqual(self.post({"action": "undo", "chat_id": 7}, token="guess")[0], 403)
         self.assertEqual(self.post({"action": "undo", "chat_id": 7}, host="evil.example:80")[0], 403)
         with self.assertRaises(urllib.error.HTTPError) as caught:  # pages too: a DNS-rebinding page names its host
@@ -827,7 +849,7 @@ class ViewerTest(unittest.TestCase):
         status, result = self.post({"action": "join", "chat_id": 7, "messages": [3], "target": 10, "place": "after"})
         try:
             self.assertEqual((status, result["changed"], result["focus"]), (200, True, 10))
-            body = self.get("/chat/7")[2].decode()
+            body = self.seen("/chat/7")
             self.assertIn('class="block manual" data-members="10,3" data-first="10" data-last="10"', body)
             self.assertIn('<div class="moved" id="p3"', body)
             self.assertIn('class="jump" data-target="m10" href="/chat/7?before=11#m10"', body)
@@ -840,7 +862,7 @@ class ViewerTest(unittest.TestCase):
             self.assertIn('id="m3"', card)
         finally:
             self.post({"action": "undo", "chat_id": 7})
-        body = self.get("/chat/7")[2].decode()
+        body = self.seen("/chat/7")
         self.assertNotIn('class="block', body)
         self.assertNotIn('class="moved"', body)
 
@@ -851,7 +873,7 @@ class ViewerTest(unittest.TestCase):
                        [(1, "P1", "pending"), (2, "P2", "pending"), (2, "F2", "failed")])
         db.commit()
         try:
-            body = self.get("/chat/7")[2].decode()
+            body = self.seen("/chat/7")
             self.assertRegex(body, r'class="msg[^"]* download-pending" id="m1"')  # m1 is also deleted
             self.assertRegex(body, r'class="msg download-failed" id="m2"')  # a failure outweighs a pending file
             self.assertRegex(body, r'class="msg" id="m3"')
@@ -861,27 +883,27 @@ class ViewerTest(unittest.TestCase):
             db.close()
 
     def test_tag_sidebar_and_filters(self):
-        body = self.get("/chat/7")[2].decode()
+        body = self.seen("/chat/7")
         self.assertIn('id="tags"', body)
         self.assertIn('<span class="tag-icon">🎬</span><span class="tag-text">video</span>', body)  # icons in a column
         self.assertIn('<span class="tag-icon">✏️</span><span class="tag-text">edited</span>', body)
         self.assertIn('<span class="tag-icon">✍️</span><span class="tag-text">written directly</span>', body)
-        video = self.get("/chat/7?tags=video")[2].decode()
+        video = self.seen("/chat/7?tags=video")
         self.assertIn("a clip", video)
         self.assertNotIn("final about dogs", video)
         self.assertIn('class="active-filter"', video)
-        edited = self.get("/chat/7?tags=edited")[2].decode()
+        edited = self.seen("/chat/7?tags=edited")
         self.assertIn("final about dogs", edited)
         self.assertNotIn("a clip", edited)
-        source = self.get("/chat/7?tags=from:-1009")[2].decode()
+        source = self.seen("/chat/7?tags=from:-1009")
         self.assertIn("lost repost", source)
         self.assertNotIn("popular post", source)
-        self.assertIn("lost repost", self.get("/chat/7?tags=from:-1009,deleted")[2].decode())  # one tag: the first
+        self.assertIn("lost repost", self.seen("/chat/7?tags=from:-1009,deleted"))  # one tag: the first
         self.assertIn('href="/chat/7?tags=edited"', video)                  # another tag switches, not adds
         self.assertIn("tags=from%3A-1009", source)                         # sentinels and rail keep the filter
 
     def test_chat_page_has_its_own_status_line(self):
-        body = self.get("/chat/7")[2].decode()
+        body = self.seen("/chat/7")
         self.assertIn('class="muted status-bar chat-status" data-chat="7"', body)
         self.assertIn("9 messages · 0 images · 1 video", body)
 

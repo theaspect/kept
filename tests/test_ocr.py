@@ -108,7 +108,7 @@ class OcrTest(unittest.TestCase):
         ocr.read_pending(self.db, FakeEngine({b"\x07\x08\x09": "a made-up caption in the picture"}), 7)
         a = viewer.Archive(archive.path())
         try:
-            body = viewer.chat(a, 7, {}).decode()
+            body = "".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"])
         finally:
             a.close()
         self.assertIn("📝 Text in the picture · fake</summary>", body)  # by which engine (an unknown one: its key)
@@ -129,7 +129,7 @@ class OcrTest(unittest.TestCase):
                                               b"\x0a\x0b\x0c": "text of the page photo"}), 7)
         a = viewer.Archive(archive.path())
         try:
-            body = viewer.chat(a, 7, {}).decode()
+            body = "".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"])
         finally:
             a.close()
         picture, own, other = (body.index('<img class="media"'), body.index("text of the own photo"),

@@ -284,205 +284,10 @@ if (window.ResizeObserver) {
   if (head) watcher.observe(head);
 }
 
-const list = document.getElementById('messages');
-if (list) {
-  const mode = list.dataset.mode;
-  const target = location.hash && document.querySelector(location.hash);
-  // Where the page itself last put the view; any other scroll is the reader's (wheel, keys, or dragging the
-  // scrollbar, which sends no pointer events).
-  let ownScrollY = null;
-  const ours = fn => { fn(); ownScrollY = window.scrollY; };
-  // Hold a message, not the list: older pages load above the chosen day right away, and "the top of the list"
-  // would then be an older day (the rail seemed to jump back up, 2026-12-14).
-  const dayStart = mode === 'after' ? list.firstElementChild : null;
-  const settle = () => ours(() => {
-    if (target) target.scrollIntoView({block: 'center'});
-    else if (mode === 'newest') window.scrollTo(0, document.documentElement.scrollHeight);
-    else if (dayStart) dayStart.scrollIntoView({block: 'start'});
-  });
-  // Images and videos grow the page as they load; until the reader scrolls (or for 8 s), keep the opening
-  // position: the newest message at the bottom, the search hit, or the chosen day.
-  let pinned = true;
-  const unpin = () => { pinned = false; };
-  ['wheel', 'keydown', 'touchstart', 'pointerdown'].forEach(e => window.addEventListener(e, unpin, {once: true}));
-  setTimeout(unpin, 8000);
-  window.addEventListener('scroll', () => {
-    if (pinned && ownScrollY !== null && Math.abs(window.scrollY - ownScrollY) > 4) unpin();
-  });
-  settle();
-  new ResizeObserver(() => { if (pinned) settle(); }).observe(list);
-  window.addEventListener('load', () => { if (pinned) settle(); });
-
-  // A header pinned under the chat title (its card's top scrolled away) loses its rounded top corners: the white
-  // card behind showed through them as little triangles (2026-12-14).
-  let stuckFrame = 0;
-  const markStuck = () => {
-    stuckFrame = 0;
-    list.querySelectorAll('.msg-top').forEach(band => {
-      const r = band.getBoundingClientRect();
-      if (r.bottom < 0 || r.top > window.innerHeight) return band.classList.remove('stuck');
-      band.classList.toggle('stuck', r.top > band.parentElement.getBoundingClientRect().top + 1);
-    });
-  };
-  window.addEventListener('scroll', () => { if (!stuckFrame) stuckFrame = requestAnimationFrame(markStuck); });
-
-  const MAX_CARDS = 300;  // cards kept in the page; the far end is unloaded and re-fetched when scrolled back to
-  const cursorLink = (sentinel, key, id) => {
-    const url = new URL(sentinel.dataset.href || location.href, location.origin);
-    url.searchParams.delete('before'); url.searchParams.delete('after'); url.searchParams.delete('skip');
-    url.searchParams.set(key, id);
-    url.searchParams.set('fragment', '1');
-    return url.pathname + url.search;
-  };
-  const trim = keptOlder => {
-    if (list.dataset.all) return;  // the timeline: ids of different chats do not order; keep every loaded card
-    const items = [...list.children];
-    if (items.length <= MAX_CARDS) return;
-    const extra = items.slice(...(keptOlder ? [MAX_CARDS] : [0, items.length - MAX_CARDS]));
-    const ids = el => el.dataset.first ? [+el.dataset.first, +el.dataset.last]  // blocks, placeholders: their place
-      : [...(el.id ? [el] : []), ...el.querySelectorAll('[id^="m"]')].map(x => +x.id.slice(1)).filter(n => n);
-    if (keptOlder) {  // dropped the newest: the bottom loads again after the last kept message
-      extra.forEach(el => el.remove());
-      const last = Math.max(...ids(list.lastElementChild));
-      const s = document.getElementById('newer-sentinel');
-      s.dataset.href = cursorLink(s, 'after', last); s.textContent = 'scroll down for newer messages';
-    } else {  // dropped the oldest: keep the view still, the top loads again before the first kept message
-      const before = document.documentElement.scrollHeight;
-      extra.forEach(el => el.remove());
-      ours(() => window.scrollBy(0, document.documentElement.scrollHeight - before));
-      const first = Math.min(...ids(list.firstElementChild));
-      const s = document.getElementById('older-sentinel');
-      s.dataset.href = cursorLink(s, 'before', first); s.textContent = 'scroll up for older messages';
-    }
-  };
-  const loading = new Set();
-  let paused = false;  // while the rail is dragged: pages loading mid-drag would shift everything
-  const load = async (sentinel, older) => {
-    const link = sentinel.dataset.href;
-    if (!link || loading.has(sentinel) || paused) return;
-    loading.add(sentinel);
-    sentinel.textContent = older ? 'loading older messages…' : 'loading newer messages…';
-    const url = new URL(link, location.origin);
-    url.searchParams.set('fragment', '1');  // only the messages: no sidebar counts, rail or status to compute
-    const doc = new DOMParser().parseFromString(await (await fetch(url.pathname + url.search)).text(), 'text/html');
-    const items = [...doc.getElementById('messages').children];
-    if (older) {
-      const before = document.documentElement.scrollHeight;
-      list.prepend(...items);
-      ours(() => window.scrollBy(0, document.documentElement.scrollHeight - before));  // keep the view where it was
-    } else {
-      list.append(...items);
-    }
-    trim(older);
-    const next = doc.getElementById(sentinel.id);
-    sentinel.dataset.href = next ? next.dataset.href : '';
-    sentinel.textContent = sentinel.dataset.href
-      ? (older ? 'scroll up for older messages' : 'scroll down for newer messages')
-      : (older ? 'beginning of the archive' : 'newest message');
-    loading.delete(sentinel);
-  };
-  const watch = (id, older) => {
-    const sentinel = document.getElementById(id);
-    if (sentinel) new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) load(sentinel, older); },
-                                           {rootMargin: '800px 0px'}).observe(sentinel);
-  };
-  watch('older-sentinel', true);
-  watch('newer-sentinel', false);
-
-  // While a sync runs (the status poll's kept-status event), every 10 s and once more when it ends: an end of the list
-  // that is shown (its sentinel says "beginning of the archive" or "newest message") takes what the sync has read
-  // beyond it, with the page's own note on what is still not loaded; cards whose file arrived are drawn again.
-  // Scrolling and dragging go first: nothing changes while a page loads or the rail is dragged.
-  const idsOf = el => [...(el.id && /^m[0-9]/.test(el.id) ? [el] : []), ...el.querySelectorAll('[id^="m"]')]
-    .map(x => +x.id.slice(1)).filter(n => n);
-  const fetchDoc = async link => new DOMParser().parseFromString(await (await fetch(link)).text(), 'text/html');
-  const growEnd = async older => {
-    const sentinel = document.getElementById(older ? 'older-sentinel' : 'newer-sentinel');
-    if (!sentinel || sentinel.dataset.href || loading.has(sentinel) || paused) return;  // not this end: scrolling loads
-    const shown = [...list.children].flatMap(idsOf);
-    if (!shown.length) return;
-    const edge = older ? Math.min(...shown) : Math.max(...shown);
-    loading.add(sentinel);
-    try {  // the page reaching past the edge, the edge included (its note on what is not loaded is about it)
-      const doc = await fetchDoc(cursorLink(sentinel, older ? 'before' : 'after', older ? edge + 1 : edge - 1));
-      const fresh = doc.getElementById('messages');
-      if (!fresh) return;
-      const have = new Set(shown);
-      const items = [...fresh.children].filter(el => {
-        const ids = idsOf(el);
-        return ids.length ? !ids.some(id => have.has(id)) : older && el.classList.contains('gap');
-      });
-      if (older) {
-        const before = document.documentElement.scrollHeight;
-        if (list.firstElementChild?.classList.contains('gap')) list.firstElementChild.remove();  // the page's own now
-        list.prepend(...items);
-        ours(() => window.scrollBy(0, document.documentElement.scrollHeight - before));  // the view stays still
-      } else {
-        list.append(...items);
-      }
-      const next = doc.getElementById(sentinel.id);
-      sentinel.dataset.href = next ? next.dataset.href : '';
-      sentinel.textContent = sentinel.dataset.href
-        ? (older ? 'scroll up for older messages' : 'scroll down for newer messages')
-        : (older ? 'beginning of the archive' : 'newest message');
-    } finally {
-      loading.delete(sentinel);
-    }
-  };
-  const redraw = async () => {  // cards whose file arrived: the stretch they are in, drawn again
-    const stale = [...list.querySelectorAll('.msg[data-redraw]')].slice(0, 60);
-    if (!stale.length || paused) return;
-    const ids = stale.map(c => +c.id.slice(1));
-    const link = new URL(location.href);
-    ['before', 'after', 'skip'].forEach(k => link.searchParams.delete(k));
-    link.searchParams.set('first', Math.min(...ids)); link.searchParams.set('last', Math.max(...ids));
-    link.searchParams.set('fragment', '1');
-    const doc = await fetchDoc(link.pathname + link.search);
-    stale.forEach(card => {
-      const fresh = doc.getElementById(card.id);
-      if (fresh && fresh.classList.contains('msg')) card.replaceWith(fresh);
-      else delete card.dataset.redraw;  // drawn elsewhere (a block's place): the next visit shows it
-    });
-  };
-  const chatPage = location.pathname.match(/^[/]chat[/](-?[0-9]+)$/);
-  let liveAt = 0, liveSyncing = false, liveBusy = false;
-  document.addEventListener('kept-status', async e => {
-    if (!chatPage || list.dataset.all || liveBusy) return;
-    const own = (e.detail.chats || []).find(c => String(c.chat_id) === chatPage[1]);
-    const syncing = Boolean(own && own.syncing), ended = liveSyncing && !syncing;
-    liveSyncing = syncing;
-    const due = ended || (syncing && Date.now() - liveAt > 10000);
-    if (!due && !list.querySelector('.msg[data-redraw]')) return;
-    liveBusy = true;
-    try {
-      if (due) {
-        liveAt = Date.now();
-        await growEnd(true);
-        await growEnd(false);
-      }
-      await redraw();
-    } catch (err) {
-      // the viewer busy or gone: the next reading tries again
-    } finally {
-      liveBusy = false;
-    }
-  });
-
-  // The address bar follows the message being read: reloading or sharing it opens the chat right there.
-  // replaceState: no reload, no extra history entries; skipped while the opening position is still settling.
-  let lastId = null;
-  const followInUrl = card => {
-    if (list.dataset.all) return;  // the timeline's address is a date cursor, not one chat's message
-    const id = +card.id.slice(1);
-    if (!id || id === lastId || pinned) return;
-    lastId = id;
-    const url = new URL(location.href);
-    ['before', 'after', 'skip'].forEach(k => url.searchParams.delete(k));
-    url.searchParams.set('before', +(card.dataset.pos || id) + 1);  // a block member: the page of the block's place
-    url.hash = card.id;
-    history.replaceState(null, '', url.pathname + url.search + url.hash);
-  };
-
+// The list of cards (<kept-message-list>, D099) loads, scrolls and holds its place itself; once its first page is in,
+// a chat page's rail and block editing start, driving it through its methods.
+document.addEventListener('kept-list-ready', e => {
+  const holder = e.target, list = holder.list, mode = holder.mode, target = holder.target;
   // Timeline rail (Time Machine style): ticks grow near the pointer, a label floats beside them, and the period
   // being read is highlighted.
   const rail = document.getElementById('rail');
@@ -631,7 +436,7 @@ if (list) {
       if (tick === drag.tick) return;
       drag.tick = tick;
       const card = cardOn(tick);
-      if (card) ours(() => card.scrollIntoView({block: 'start'}));
+      if (card) holder.own(() => card.scrollIntoView({block: 'start'}));
       else showDay(tick);
     };
     // A day not loaded shows at once while dragging: a small page (DRAG_PAGE messages, fast to render) from that
@@ -645,22 +450,12 @@ if (list) {
       dayTimer = setTimeout(async () => {
         if (dayRequest) dayRequest.abort();
         dayRequest = new AbortController();
-        const url = new URL(tick.href, location.origin);
-        url.searchParams.set('limit', DRAG_PAGE);
-        url.searchParams.set('fragment', '1');
-        let doc;
-        try {
-          const response = await fetch(url.pathname + url.search, {signal: dayRequest.signal});
-          doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-        } catch (e) { return; }  // overtaken: a newer day is on its way
-        if (wanted !== tick || cardOn(tick)) return;
-        list.replaceChildren(...doc.getElementById('messages').children);
-        ['older-sentinel', 'newer-sentinel'].forEach(id => {  // scrolling on from here continues from this day
-          const mine = document.getElementById(id), theirs = doc.getElementById(id);
-          if (mine && theirs) { mine.dataset.href = theirs.dataset.href; mine.textContent = theirs.textContent; }
-        });
+        // overtaken (a newer day on its way) or there already: nothing replaced
+        const shown = await holder.showPage(tick.href, DRAG_PAGE, dayRequest.signal,
+                                            () => wanted === tick && !cardOn(tick));
+        if (!shown) return;
         const first = cardOn(tick) || list.firstElementChild;
-        if (first) ours(() => first.scrollIntoView({block: 'start'}));
+        if (first) holder.own(() => first.scrollIntoView({block: 'start'}));
       }, wait);
     };
     rail.addEventListener('pointerdown', e => {
@@ -677,18 +472,12 @@ if (list) {
         drag.moved = true;
         rail.classList.add('dragging');
         hovering = true;
-        paused = true;
+        holder.paused = true;
       }
       drag.y = e.clientY;
       if (!frame) frame = requestAnimationFrame(step);
     });
-    const resumeLoading = () => {  // pages near either end that would have loaded during the drag load now
-      paused = false;
-      [['older-sentinel', true], ['newer-sentinel', false]].forEach(([id, older]) => {
-        const sentinel = document.getElementById(id), r = sentinel && sentinel.getBoundingClientRect();
-        if (r && r.bottom > -800 && r.top < window.innerHeight + 800) load(sentinel, older);
-      });
-    };
+    const resumeLoading = () => holder.loadNear();  // pages near either end that would have loaded during the drag
     const endDrag = e => {
       if (!drag) return;
       const {moved, tick} = drag;
@@ -738,10 +527,9 @@ if (list) {
         const first = onScreen.reduce((a, b) => a < b ? a : b), last = onScreen.reduce((a, b) => a > b ? a : b);
         ticks.forEach(t => t.classList.toggle('in-view', t.dataset.start <= last && t.dataset.end >= first));
       }
-      followInUrl(card);
       // Show where we are once the reader scrolls, or right away when they came to a chosen place
       // (a rail day, a search hit, an errors-page link); a plain opening at the newest message stays calm.
-      if (!pinned || mode === 'after' || target) showWhereWeAre();
+      if (!holder.pinned || mode === 'after' || target) showWhereWeAre();
     };
     window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(mark); } });
     mark();
@@ -803,15 +591,9 @@ if (list) {
       });
       const anchors = [...(target ? [document.getElementById('m' + target)] : []), ...inView]
         .filter(Boolean).map(el => ({id: el.id, top: el.getBoundingClientRect().top}));
-      const url = new URL(location.href);
-      ['before', 'after', 'skip'].forEach(k => url.searchParams.delete(k));
-      url.searchParams.set('first', Math.min(...span(list.firstElementChild)));
-      url.searchParams.set('last', Math.max(...span(list.lastElementChild)));
-      url.searchParams.set('fragment', '1');
-      const doc = new DOMParser().parseFromString(await (await fetch(url.pathname + url.search)).text(), 'text/html');
-      list.replaceChildren(...doc.getElementById('messages').children);
+      await holder.refreshRange(Math.min(...span(list.firstElementChild)), Math.max(...span(list.lastElementChild)));
       const kept = anchors.find(a => document.getElementById(a.id));
-      if (kept) ours(() => window.scrollBy(0, document.getElementById(kept.id).getBoundingClientRect().top - kept.top));
+      if (kept) holder.own(() => window.scrollBy(0, document.getElementById(kept.id).getBoundingClientRect().top - kept.top));
       const changed = target && document.getElementById('m' + target);
       const shown = changed && (changed.closest('.block') || changed);
       if (shown) { shown.classList.remove('flash'); void shown.offsetWidth; shown.classList.add('flash'); }
@@ -963,7 +745,7 @@ if (list) {
     });
     document.addEventListener('dragend', () => { dragging = null; unmark(); });
   }
-}
+});
 // Tags of your own on a card (D056): "+ tag" opens a field suggesting the tags already used (yours first, then
 // hashtags), Enter adds, Esc cancels; × removes one. The sidebar's "My tags" follows without a reload.
 (() => {

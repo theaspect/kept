@@ -100,6 +100,22 @@ document-wide handlers. The search behind it is `smart.find`, the one the assist
 Checked in headless Edge (1100 and 600 px; its headless window is never narrower than 540 px, so a 420 px shot is a
 crop). On a screen up to 640 px the top bar puts its links first and the search box on a row of its own.
 
+**One message list (D099, 2026-12-16):** `<kept-message-list kind="chat|all|search" src>` (`message-list.js`) holds
+the cards of a chat's page, the Timeline and search; the pages around it stay server-drawn for now (the chat head,
+tag sidebar and rail). It loads JSON pages (`/api/list/chat/<id>`, `/api/list/all`, `/api/search`: `items` of card
+HTML, search's with `how` and `snippet`; `older`, `newer`; `mode`; search's `highlight`), keeps the old behaviour
+(opening place held while pictures load, older pages above with the view still, 300 cards kept in a chat, the
+address bar following, a running sync growing the ends and redrawing cards), and says `kept-list-page` (each page's
+data: `<kept-search>` draws its heading from the first) and `kept-list-ready`. chat.js's rail and block editing start
+on the latter and use its methods (`own`, `pinned`, `paused`, `loadNear`, `showPage`, `refreshRange`); chat.js went
+from 1,080 to 862 lines, and no page is fetched as HTML and parsed any more (`?fragment=1` is gone; `?part=rail`
+stays). Search results come in rank order and load on while scrolling, each under its reason, the query's words
+marked (`mark.hit`) where a word starts in the card's text, captions, previews, text in pictures and transcripts.
+Checked in headless Edge with a harness that frames the pages (its process only lets them be framed): a chat opens
+at its newest message, scrolling up loads 50 older with the card in view still (1 px), a chosen day opens at its
+first message, the address follows, block editing starts; the Timeline names every card's chat; search marks the
+words and loads the next 50 at the bottom.
+
 **Known mirrors (D088, 2026-12-16):** the Mirrors setting spans the card's width; under its editor, "Known mirrors"
 (from `known` in the setting's description): each with its verdict, site, the day tried, what it gives, Add (or "in
 use") and Test, whose samples reuse the OCR Test's cards. Checked in headless Edge on a throwaway folder (1100 px);

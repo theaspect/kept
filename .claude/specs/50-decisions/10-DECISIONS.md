@@ -2,6 +2,21 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D099 One message list for the chat page, the Timeline and search (2026-12-16)
+
+Q114: "a, also search results should be the same, with modifications relevant to search: highlighting, and the
+reason it came up". `<kept-message-list>` (web/components/message-list.js) owns the list of cards on all three: it
+loads pages of messages as JSON (`/api/list/chat/<id>`, `/api/list/all`, `/api/search`: `items` of card HTML, the
+`older` and `newer` pages' addresses), loads more near either end while scrolling, keeps the view still when a page
+lands above, holds the opening place (the newest message, a chosen day, a linked message) while pictures load, and
+on a chat page follows the address bar, grows the ends while a sync runs and redraws cards whose file arrived. The
+chat page's rail and block editing stay in chat.js and drive the list through its methods. In search, results come
+in rank order and load on while scrolling (no more pager); each card has the query's words highlighted in it, under
+the reason it came up (words, meaning or both, and the snippet where the words matched). The cards stay server-made
+HTML until `<kept-message>` (D095's last step). *Why:* the scrolling was written once for the chat page and the
+Timeline and parsed whole HTML pages for every load; one list over JSON serves all three. Rejected: the Timeline
+alone first with a copy of the scrolling (b), stopping the migration (c).
+
 ## D098 Our own Instant View templates, through their rhash (2026-12-16)
 
 The user: "yes try, because Thread Reader could have deleted tweets" (FxEmbed cannot bring a deleted post back;
