@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # cards.py
+from cards import cards, unfold  # noqa: E402
 
 from kept.store import archive, media, versions
 from kept.steps import speech
@@ -76,7 +78,7 @@ class SpeechTest(unittest.TestCase):
         self.assertEqual(found[0], 1)
         a = viewer.Archive(archive.path())
         try:
-            body = "".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"])
+            body = unfold("".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"]))
         finally:
             a.close()
         self.assertIn("🗣 What is said · en (Whisper)", body)

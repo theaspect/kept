@@ -591,14 +591,10 @@ def dead_posts(caps: list[sqlite3.Row]) -> dict[str, tuple[str, str]]:
     return {post: why for post, why in dead.items() if post not in alive}
 
 
-def dead_mark(dead: dict[str, tuple[str, str]]) -> str:
-    """The header's mark on a message linking to deleted posts, with the why in its tooltip."""
-    lines = [f"{post}: {host} had nothing for it on {day}" for post, (host, day) in dead.items()]
-    tip = ("Deleted (or its account went private or was suspended): these sites show any post that exists. "
-           "It cannot be recovered; what is archived here is all there is, and it is not asked about again.\n\n"
-           + "\n".join(lines))
-    word = "post deleted" if len(dead) == 1 else f"{len(dead)} posts deleted"
-    return f'<span class="dead-post" title="{esc(tip)}">🚫 {word}</span>'
+def dead_mark(dead: dict[str, tuple[str, str]]) -> dict[str, Any]:
+    """The header's mark on a message linking to deleted posts: its words, and the why for its tooltip."""
+    return {"t": "dead", "n": len(dead),
+            "posts": [{"post": post, "host": host, "day": day} for post, (host, day) in dead.items()]}
 
 
 def nothing_left(message: dict[str, Any], caps: list[sqlite3.Row]) -> bool:
@@ -689,16 +685,6 @@ def linked_post(info: dict[str, Any], url: str, media_url, captured_at: str, arc
             f'{render.content(post, media_url)}</details>')
 
 
-def deletion_note(event: str, at: str) -> str:
-    """The mark on a message that is no longer in Telegram, spelled out."""
-    day = esc(at[:10])
-    if event == "deleted_by_cleanup":
-        return (f'<div class="deletion cleanup">📦 Removed from Telegram by archive cleanup on {day}. '
-                f'The archived copy is kept.</div>')
-    return (f'<div class="deletion elsewhere">🗑 Deleted in Telegram, not by this archive. Noticed on {day} while '
-            f'syncing. The archived copy is kept.</div>')
-
-
 def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str], deleted: dict[int, tuple[str, str]],
                  caps: list[sqlite3.Row] | None = None, history: list[sqlite3.Row] | None = None,
                  state: tuple[dict[str, Any], str] | None = None, download: str | None = None,
@@ -739,51 +725,33 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     else:
         body = render.content(message, media_url, iv_href, variants, best)
     render.MEDIA_TEXT.reset(under)
-    head = [f'<a href="/message/{row["chat_id"]}/{message_id}">{esc(render.when(message.get("date", 0)))}</a>',
-            f'<span class="msg-no" title="message number in Telegram">#{message_id >> 20}</span>']
+    chat = row["chat_id"]
+    head: list[dict[str, Any]] = [{"t": "date", "href": f"/message/{chat}/{message_id}",
+                                   "when": render.when(message.get("date", 0))}]
     if in_chat:  # the timeline: which chat this message is in, a link to it there
-        where = a.chat_title(row["chat_id"]) or str(row["chat_id"])
-        head.insert(0, f'<a class="in-chat" href="/chat/{row["chat_id"]}?before={message_id + 1}#m{message_id}" '
-                       f'title="open it in {esc(where)}">{a.avatar(row["chat_id"], 16)}{esc(where)}</a>')
-    if message_id not in deleted and (post := render.channel_post_link(row["chat_id"], message_id)):
-        head.append(render.telegram_link(post))
+        head.insert(0, {"t": "in_chat", "chat": chat, "where": a.chat_title(chat) or str(chat),
+                        "avatar": a.avatar(chat, 16)})
+    if message_id not in deleted and (post := render.channel_post_link(chat, message_id)):
+        head.append({"t": "telegram", "href": post})
     if message.get("edit_date"):
-        head.append(f'<span>edited {esc(render.when(message["edit_date"]))}</span>')
+        head.append({"t": "edited", "when": render.when(message["edit_date"])})
     if dead := dead_posts(caps or []):
         head.append(dead_mark(dead))
     if any(c["kind"] == "story" and c["status"] == "unavailable" for c in caps or []):
-        head.append('<span class="dead-post" title="the story shared here expired or was deleted: Telegram no longer '
-                    'has it, and it is not asked about again">🚫 story gone</span>')
+        head.append({"t": "story_gone"})
     if row["version_no"] > 1:
-        head.append(f'<a class="badge" href="/message/{row["chat_id"]}/{message_id}">{row["version_no"]} versions</a>')
+        head.append({"t": "versions", "n": row["version_no"]})
     if original is not None:  # forwarded from a post archived in another chat (the timeline)
-        where = a.chat_title(original[0]) or str(original[0])
-        head.append(f'<a class="reply-to" href="/chat/{original[0]}?before={original[1] + 1}#m{original[1]}" '
-                    f'title="the original post is archived in {esc(where)} too">↪ original in {esc(where)}</a>')
+        head.append({"t": "original", "chat": original[0], "id": original[1],
+                     "where": a.chat_title(original[0]) or str(original[0])})
     if reply_to is not None:  # a reply within this chat: it stands with the message it answers
-        head.append(f'<a class="reply-to" href="#m{reply_to}" title="a reply to #{reply_to >> 20}, joined with it">'
-                    f'↩ reply to #{reply_to >> 20}</a>')
+        head.append({"t": "reply_to", "id": reply_to})
     elif (answered := reply_elsewhere(a, message)) is not None:
-        head.append(answered)
+        head.append({"t": "reply_elsewhere", "where": answered})
     if copy_of is not None:  # the same thing earlier in this block or group
-        head.append(f'<a class="copy-of" href="#m{copy_of}" title="why it was joined: {esc(copy_why) or "a copy"}">'
-                    f'copy of #{copy_of >> 20}{": " + esc(copy_why) if copy_why else ""}</a>')
+        head.append({"t": "copy_of", "id": copy_of, "why": copy_why})
     if similar_to is not None:  # looks like another picture, not close enough to join on its own
-        head.append(f'<a class="similar-to" href="/chat/{chat_id}?before={similar_to + 1}#m{similar_to}" title="the '
-                    f'pictures look alike; drag one onto the other to join them">similar to #{similar_to >> 20}?</a>')
-    if handle:  # timeline tools: remembered and undoable
-        tools = [f'<button type="button" class="msg-collapse" data-id="{message_id}" title="'
-                 f'{"expand" if collapsed else "collapse to one line"} (remembered; undo with Ctrl+Z)">'
-                 f'{"▸" if collapsed else "▾"}</button>']
-        if in_group:
-            tools.append(f'<button type="button" class="msg-hide" data-id="{message_id}" title="'
-                         f'{"show again" if hidden else "hide inside this group"}">{"👁" if hidden else "🙈"}</button>')
-        if separated:
-            tools.append(f'<span class="separated-flag" title="you split this message off its group">⛓️‍💥 separated by '
-                         f'you <button type="button" class="rejoin" data-id="{message_id}" data-scope="message">rejoin'
-                         f'</button> <button type="button" class="rejoin" data-id="{message_id}" data-scope="group">'
-                         f'rejoin group</button></span>')
-        head.append(f'<span class="msg-tools">{"".join(tools)}</span>')
+        head.append({"t": "similar_to", "id": similar_to})
     gone = deleted.get(message_id)
     classes = f"msg deleted {'cleanup' if gone[0] == 'deleted_by_cleanup' else 'elsewhere'}" if gone else "msg"
     classes += " collapsed" * collapsed + " hidden-part" * hidden
@@ -794,26 +762,27 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         tip = (' title="a file of this message failed to download"' if download == "failed"
                else ' title="a file of this message is waiting to download"')
     at = f' data-pos="{pos}"' if pos is not None else ""  # a block member: the block's place, for the address bar
-    hint = ("drag onto another message to join them, out of a block to detach; Shift+click selects a range, "
-            "Ctrl+click one more")
-    grip = (f'<span class="handle" draggable="true" data-id="{message_id}" title="'
-            f'{esc(why_here) + chr(10) + chr(10) if why_here else ""}{hint}"></span>'
-            f'<button type="button" class="part-cut" data-id="{message_id}" title="cut this message out of the block">'
-            f'✂</button>') if handle else ""
-    top = (f'<div class="msg-head">{"".join(head)}</div>{deletion_note(*gone) if gone else ""}{reply_quote(message)}'
-           f'{render.forward_header(message, a.chat_title, a.user_name, a.origin_avatar, a.original)}')
     read = "".join(picture_text_block(*found) for sha, found in texts.items() if sha not in drawn)  # not on the card
     read += "".join(f'<details class="picture-text"><summary>🗣 What is said{" · " + esc(lang) if lang else ""} '
                     f'(Whisper)</summary><div class="text">{esc(t)}</div></details>'
                     for lang, t in speech_texts or [])
-    stats = render.stats_line(*state) if state else ""
-    chips = tag_chips(row["chat_id"], message_id, tag_keys) if tag_keys is not None else ""
-    rest = f'{body}{read}{notes}' + (f'<div class="msg-foot">{stats}{chips}</div>' if stats or chips else "")
-    if collapsed:  # one line; a click opens it for a look (the full body is already here)
-        rest = (f'<div class="collapsed-line" title="click to look; ▸ in the header opens it for good">'
-                f'{esc(collapsed_summary(message))}</div><div class="msg-body">{rest}</div>')
-    return (f'<div class="{classes}" id="m{message_id}" data-day="{day}"{tip}{at}>{grip}<div class="msg-top">{top}</div>'
-            f'{rest}</div>')
+    card = {  # what <kept-message> (web/components/message.js) draws (D100)
+        "id": message_id, "chat": chat, "head": head,
+        "tools": {"collapsed": collapsed, "in_group": in_group, "hidden": hidden, "separated": separated}
+        if handle else None,
+        "grip": {"why": why_here} if handle else None,
+        "deletion": list(gone) if gone else None,
+        "collapsed": collapsed_summary(message) if collapsed else None,
+        "stats": {"parts": render.stats_parts(state[0]), "at": state[1]} if state and render.stats_parts(state[0])
+        else None,
+        "tags": tag_chips(chat, tag_keys) if tag_keys is not None else None,
+        # still HTML, until their slices: the reply's quote and the forward line, the body, what was read and noted
+        "top_html": reply_quote(message) + render.forward_header(message, a.chat_title, a.user_name,
+                                                                 a.origin_avatar, a.original),
+        "body_html": body, "more_html": read + notes,
+    }
+    return (f'<kept-message class="{classes}" id="m{message_id}" data-day="{day}"{tip}{at} '
+            f'data-card="{esc(json.dumps(card, ensure_ascii=False))}"></kept-message>')
 
 
 def share_switch(a: Archive, chat_id: int) -> str:
@@ -831,20 +800,11 @@ def share_switch(a: Archive, chat_id: int) -> str:
             f'data-on="{int(on)}" title="{esc(tip)}">🤖 {"shared with AI" if on else "not shared with AI"}</button>')
 
 
-def tag_chips(chat_id: int, message_id: int, keys: list[str]) -> str:
-    """A card's tags (D056): each filters the chat by itself; the user's own carry × to remove them; "+ tag" adds one."""
-    chips = []
-    for key in keys:
-        label = tags.label_of(key)
-        kind = {"tag": "custom", "hashtag": "hashtag"}.get(key.partition(":")[0] if ":" in key else "", "fixed")
-        href = _link(f"/chat/{chat_id}", {"tags": key})
-        remove = (f'<button type="button" class="mtag-remove" title="remove the tag {esc(key[4:])}">×</button>'
-                  if kind == "custom" else "")
-        chips.append(f'<span class="mtag {kind}" data-key="{esc(key)}"><a class="mtag-link" href="{esc(href)}" '
-                     f'title="show only the messages tagged {esc(label)}">{esc(label)}</a>{remove}</span>')
-    add = ('<button type="button" class="mtag-add" title="add a tag of your own: existing tags are suggested, a new '
-           'one is made as you type it">+ tag</button>')
-    return f'<div class="msg-tags" data-chat="{chat_id}" data-id="{message_id}">{"".join(chips)}{add}</div>'
+def tag_chips(chat_id: int, keys: list[str]) -> list[dict[str, str]]:
+    """A card's tags (D056): each filters the chat by itself; the user's own (kind "custom") can be removed."""
+    return [{"key": key, "label": tags.label_of(key), "href": _link(f"/chat/{chat_id}", {"tags": key}),
+             "kind": {"tag": "custom", "hashtag": "hashtag"}.get(key.partition(":")[0] if ":" in key else "", "fixed")}
+            for key in keys]
 
 
 def reply_elsewhere(a: Archive, message: dict[str, Any]) -> str | None:
@@ -852,8 +812,7 @@ def reply_elsewhere(a: Archive, message: dict[str, Any]) -> str | None:
     reply = message.get("reply_to") or {}
     if reply.get("@type") != "messageReplyToMessage" or int(reply.get("chat_id") or 0) in (0, message.get("chat_id")):
         return None
-    where = a.chat_title(int(reply["chat_id"])) or "another chat"
-    return f'<span class="reply-to" title="a reply to a message of another chat">↩ reply to {esc(where)}</span>'
+    return a.chat_title(int(reply["chat_id"])) or "another chat"
 
 
 def picture_text_block(where: str, text: str, by: str = "", others: list[tuple[str, str]] | None = None) -> str:

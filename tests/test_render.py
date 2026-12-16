@@ -168,7 +168,7 @@ class StatsTest(unittest.TestCase):
                                           {"type": {"@type": "reactionTypePaid"}, "total_count": 1}]}}}
         self.assertEqual(render.stats_parts(state), ["👁 1.2K", "↪ 3", "💬 2", "👍 5", "⭐ 1"])
         self.assertEqual(render.stats_parts({"interaction_info": None}), [])
-        self.assertEqual(render.stats_line({}), "")
+        self.assertEqual(render.stats_parts({}), [])
 
 
 class SearchQueryTest(unittest.TestCase):

@@ -441,14 +441,6 @@ def stats_parts(state: dict[str, Any] | None) -> list[str]:
     return parts
 
 
-def stats_line(state: dict[str, Any] | None, captured_at: str = "") -> str:
-    parts = stats_parts(state)
-    if not parts:
-        return ""
-    title = f' title="as of {esc(captured_at[:16].replace("T", " "))}"' if captured_at else ""
-    return f'<div class="stats"{title}>{" · ".join(esc(p) for p in parts)}</div>'
-
-
 def telegram_link(href: str, title: str = "open in Telegram") -> str:
     return (f'<a class="tg-link" href="{esc(href)}" target="_blank" rel="noopener noreferrer" '
             f'title="{esc(title)}">↗ Telegram</a>')

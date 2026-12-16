@@ -6,6 +6,7 @@
 // Search results come in rank order, the query's words highlighted, each under the reason it came up.
 // Drawn into the page, not a shadow root: the cards need the page's stylesheet and chat.js's handlers. chat.js's rail
 // and block editing drive it through its methods once it says `kept-list-ready`.
+import '@kept/message.js';  // the cards (<kept-message>, D100) draw themselves as they land: defined before any lands
 
 const TEXT = {
   older: {more: 'scroll up for older messages', end: 'beginning of the archive', loading: 'loading older messages…'},
@@ -66,8 +67,11 @@ class KeptMessageList extends HTMLElement {
       result.append(...cards);
       found.push(result);
     }
-    if (page.highlight && page.highlight.length) found.forEach(n => highlight(n, page.highlight));
     return found;
+  }
+
+  mark(nodes, page) {  // search's words, once the cards are on the page and have drawn their text
+    if (page.highlight && page.highlight.length) nodes.forEach(n => highlight(n, page.highlight));
   }
 
   reason(item) {  // why a result came up: words, meaning or both, and the words where they matched
@@ -103,7 +107,9 @@ class KeptMessageList extends HTMLElement {
     }
     this.mode = page.mode;
     this.list.dataset.mode = page.mode;
-    this.list.append(...this.nodes(page));
+    const items = this.nodes(page);
+    this.list.append(...items);
+    this.mark(items, page);
     this.setEnd(this.olderEnd, page.older);
     this.setEnd(this.newerEnd, page.newer);
     this.dispatchEvent(new CustomEvent('kept-list-page', {bubbles: true, detail: page}));
@@ -179,6 +185,7 @@ class KeptMessageList extends HTMLElement {
       const items = this.nodes(page);
       if (older) this.prependKeepingView(items);
       else this.list.append(...items);
+      this.mark(items, page);
       this.trim(older);
       this.setEnd(sentinel, older ? page.older : page.newer);
     } catch (e) {

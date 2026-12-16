@@ -2,6 +2,12 @@
 
 Decisions deliberately postponed. Each has what is known so far; pick it up when it starts to matter.
 
+## Avatars cut a bit in a narrow column (2026-12-16; "postpone it after migration")
+
+The user's screenshot: a column of small round avatars (two placeholder silhouettes, three photos), each clipped at
+its edge. Most likely the tag sidebar folded to its icons (the "Source" section's chats and people). Look at it once
+the card's markup has moved to `<kept-message>` (D100).
+
 ## Keep only the best copy of a video (2026-12-16, Q109; "minor for now")
 
 The same clip is kept as several files when Telegram's copies differ in bytes: the exact-copy rule (one file per

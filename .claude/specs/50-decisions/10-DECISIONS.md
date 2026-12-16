@@ -2,6 +2,24 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D100 The message card drawn in the browser from its data (2026-12-16)
+
+Q115: "go on, I want Python as small as possible"; then "I love the idea about drawing from CLI JSON" and "it will
+force us to keep the UI up". The card is `<kept-message>` (web/components/message.js): the server emits it with its
+identity as attributes (class `msg ...`, the message's id, its day and block place, its download tint) and its view
+model as JSON (`data-card`); the component draws it once, synchronously when it lands on the page (lit-html's
+`render`), so the message list measures real heights and chat.js finds the card as before. Python keeps the data
+logic (which captures become tabs, what is archived, joins and copies); every bit of markup moves to the component,
+slice by slice: (1) the header's marks, the handle and tools, the collapsed line, the footer's numbers and tags; (2)
+the body by kind and the version tabs; (3) link previews and their tabs; (4) the capture notes; (5) forwards,
+replies, picture text, transcripts; (6) Telegram's text formatting; (7) blocks, placeholders, gap notes. Parts not
+yet moved travel as HTML in the view model (`*_html`). From slice 2 on, what the message holds comes from the same
+JSON `kept messages get --output json` prints, so the page and the command line show one format. Tests read the
+view models (`tests/cards.py`: `cards`, and `unfold` for the HTML still made on the server); the markup is checked in
+headless Edge. *Why:* the user wants Python small and one data format for the page, the command line and the
+assistants. Rejected: Jinja2 templates on the server (a dependency, and the page would still not share the command
+line's JSON); leaving the card in Python (Q115 c).
+
 ## D099 One message list for the chat page, the Timeline and search (2026-12-16)
 
 Q114: "a, also search results should be the same, with modifications relevant to search: highlighting, and the

@@ -6,6 +6,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # cards.py
+from cards import cards, unfold  # noqa: E402
 
 from kept.store import archive, blocks, duplicates, versions
 from kept.viewer import viewer
@@ -124,19 +126,28 @@ class GroupsTest(unittest.TestCase):
         self.db.commit()
         a = viewer.Archive(archive.path())
         try:
-            body = "".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"])
+            body = unfold("".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"]))
         finally:
             a.close()
         self.assertIn('class="block manual" data-members="6,8,7"', body)   # the block keeps its members and order
         self.assertIn('class="msg collapsed" id="m7"', body)               # 7 repeats 6
-        self.assertIn('copy of #0: same text</a>', body)              # with the reason it was joined
+        self.assertIn({"t": "copy_of", "id": 6, "why": "same text"}, self.heads())  # with the reason it was joined
         self.assertIn('Why here: you joined it (and it is a copy of #0: same text)', body)
         self.assertNotIn('class="msg collapsed" id="m6"', body)
+
+    def heads(self) -> list[dict]:
+        """Every mark in the chat's card headers (D100: drawn in the browser from these)."""
+        a = viewer.Archive(archive.path())
+        try:
+            found = cards("".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"]))
+        finally:
+            a.close()
+        return [h for c in found.values() for h in c["head"]]
 
     def test_the_group_shows_at_its_oldest_copy_with_later_ones_collapsed(self):
         a = viewer.Archive(archive.path())
         try:
-            body = "".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"])
+            body = unfold("".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"]))
         finally:
             a.close()
         self.assertIn('class="block dup" data-members="1,2" data-first="1" data-last="1"', body)
@@ -158,14 +169,14 @@ class GroupsTest(unittest.TestCase):
         self.assertIn([4, 5], duplicates.groups(self.db, 7, blocks.empty(), with_replies=False))  # not a copy
         a = viewer.Archive(archive.path())
         try:
-            body = "".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"])
+            body = unfold("".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"]))
         finally:
             a.close()
         self.assertIn('class="block reply" data-members="4,5,30"', body)
-        self.assertIn("↩ reply to #0", body)                                   # 4 >> 20: made-up small ids
+        self.assertIn({"t": "reply_to", "id": 4}, self.heads())                 # "↩ reply to #0" (4 >> 20)
         self.assertNotIn('class="msg collapsed" id="m30"', body)               # a reply stays open
         self.assertIn('class="reply-quote"', body)
-        self.assertIn("↩ reply to another chat", body)
+        self.assertIn({"t": "reply_elsewhere", "where": "another chat"}, self.heads())
         # the thread's label is short (a long one ran off the card); its tip lists each reply
         self.assertIn('<span class=block-why title="replies: #0 answers #0; copies:', body)
         self.assertIn(">1 reply to #0 · 1 copy</span>", body)

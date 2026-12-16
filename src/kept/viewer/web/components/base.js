@@ -7,6 +7,7 @@ import { library_system_default as system } from 'webawesome/chunks/chunk.L5A4HN
 registerIconLibrary('default', { resolver: system.resolver, mutator: system.mutator });
 
 import '@kept/progress.js';  // the older pages' live bars (<kept-progress>) are components too
+import '@kept/message.js';   // a message's card (<kept-message>, D100), wherever one is drawn
 
 const dark = matchMedia('(prefers-color-scheme: dark)');
 const followTheme = () => document.documentElement.classList.toggle('wa-dark', dark.matches);
