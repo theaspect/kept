@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from kept.sources.telegram import links  # noqa: E402
 from kept.store import items  # noqa: E402
 from kept.viewer import render  # noqa: E402
 from kept.viewer.viewer import fts_query  # noqa: E402
@@ -20,14 +21,15 @@ def ft(text, *entities):
 
 class ImageTest(unittest.TestCase):
     def test_image_enlarges_on_the_page(self):
-        html = render._image("/media/abc", "photo")
+        from kept.sources.telegram import instant_view
+        html = instant_view._image("/media/abc", "photo")
         self.assertIn('<a class="zoom" href="/media/abc"', html)  # the script opens it in place; the link is the fallback
 
 
 class BareUrlTest(unittest.TestCase):
     def test_unmarked_addresses_are_found(self):
         text = "see https://example.com/a/1, and 🙂 http://example.org."
-        found = render.bare_url_entities(text, [])
+        found = links.bare_url_entities(text, [])
         utf16 = text.encode("utf-16-le")
         self.assertEqual([utf16[2 * e["offset"]:2 * (e["offset"] + e["length"])].decode("utf-16-le") for e in found],
                          ["https://example.com/a/1", "http://example.org"])  # the full stop is not part of it
@@ -35,7 +37,7 @@ class BareUrlTest(unittest.TestCase):
     def test_marked_links_are_left_alone(self):
         text = "go https://example.com now"
         marked = [{"offset": 3, "length": 19, "type": {"@type": "textEntityTypeTextUrl", "url": "https://example.net"}}]
-        self.assertEqual(render.bare_url_entities(text, marked), [])
+        self.assertEqual(links.bare_url_entities(text, marked), [])
 
     def test_the_link_rules_see_them(self):
         from kept.sources.telegram import links
@@ -120,9 +122,9 @@ class StatsTest(unittest.TestCase):
                                       "reactions": {"reactions": [
                                           {"type": {"@type": "reactionTypeEmoji", "emoji": "👍"}, "total_count": 5},
                                           {"type": {"@type": "reactionTypePaid"}, "total_count": 1}]}}}
-        self.assertEqual(render.stats_parts(state), ["👁 1.2K", "↪ 3", "💬 2", "👍 5", "⭐ 1"])
-        self.assertEqual(render.stats_parts({"interaction_info": None}), [])
-        self.assertEqual(render.stats_parts({}), [])
+        self.assertEqual(render.stats_parts(items.numbers(state)), ["👁 1.2K", "↪ 3", "💬 2", "👍 5", "⭐ 1"])
+        self.assertEqual(render.stats_parts(items.numbers({"interaction_info": None})), [])
+        self.assertEqual(render.stats_parts(items.numbers({})), [])
 
 
 class SearchQueryTest(unittest.TestCase):

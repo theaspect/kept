@@ -15,6 +15,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # cards.py
 from cards import cards, flat, parts, unfold  # noqa: E402
+from kept.sources.telegram import captured  # noqa: E402
+from kept.store import captures, items  # noqa: E402
 
 from kept.store import archive, media, versions
 from kept.viewer import viewer
@@ -460,12 +462,12 @@ class ViewerTest(unittest.TestCase):
         info = {"@type": "messageLinkInfo", "chat_id": -1001111111111, "tgsync_chat_title": "Example channel",
                 "message": {"@type": "message", "id": 5 << 20, "date": 1767225600, "content": {
                     "@type": "messageText", "text": {"@type": "formattedText", "text": "post text", "entities": []}}}}
-        part = viewer.linked_part(info, "https://t.me/example_channel/5", lambda _: None, "2026-12-14T00:00:00")
+        part = captured.linked_part(info, "https://t.me/example_channel/5", lambda _: None, "2026-12-14T00:00:00")
         self.assertEqual((part["type"], part["where"], part["words"]), ("capture:post", "Example channel", "post text"))
         self.assertEqual(part["body"]["text"]["text"], "post text")         # opens to its content
         self.assertIsNone(part["jump"])                                     # not in the archive: no way there
         archived = lambda chat, number: (chat, number) == (-1001111111111, 5 << 20)
-        part = viewer.linked_part(info, "https://t.me/example_channel/5", lambda _: None, "2026-12-14T00:00:00",
+        part = captured.linked_part(info, "https://t.me/example_channel/5", lambda _: None, "2026-12-14T00:00:00",
                                   archived)
         self.assertEqual(part["jump"], {"chat": -1001111111111, "id": 5 << 20})
 
@@ -557,9 +559,8 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual((found["local"], found["telegram"]), ("/chat/-1009?before=6#m5", "https://t.me/c/9/0"))
 
     def test_channel_post_links(self):
-        from kept.viewer import render
-        self.assertEqual(render.channel_post_link(-1001234567890, 5 << 20), "https://t.me/c/1234567890/5")
-        self.assertIsNone(render.channel_post_link(42, 5 << 20))  # private chats and Saved Messages: no web link
+        self.assertEqual(items.web_link(-1001234567890, 5 << 20), "https://t.me/c/1234567890/5")
+        self.assertIsNone(items.web_link(42, 5 << 20))  # private chats and Saved Messages: no web link
 
     def test_deletion_marks_differ_for_cleanup_and_elsewhere(self):
         found = self.cards_in("/chat/7")
@@ -585,11 +586,11 @@ class ViewerTest(unittest.TestCase):
                  "source_url": "https://x.com/a/status/1", "detail": "FixupX", "captured_at": "2026-12-14T00:00:00", "raw": '{"title": "mirror"}'}]
         message = {"content": {"@type": "messageText", "link_preview": own}}
         video_wins = lambda preview, url: (1, 720 * 1280) if preview.get("title") == "own" else (1, 480 * 852)
-        self.assertEqual(viewer.capture_parts(message, caps, lambda u: None, video_wins)[3], 0)   # Telegram's 720p
+        self.assertEqual(items.capture_parts(message, caps, lambda u: None, video_wins)[3], 0)   # Telegram's 720p
         mirror_wins = lambda preview, url: (1, 1) if preview.get("title") == "mirror" else (0, 999999)
-        self.assertEqual(viewer.capture_parts(message, caps, lambda u: None, mirror_wins)[3], 1)  # video beats photo
+        self.assertEqual(items.capture_parts(message, caps, lambda u: None, mirror_wins)[3], 1)  # video beats photo
         tie = lambda preview, url: (0, 0)
-        self.assertEqual(viewer.capture_parts(message, caps, lambda u: None, tie)[3], 1)          # tie: the newest
+        self.assertEqual(items.capture_parts(message, caps, lambda u: None, tie)[3], 1)          # tie: the newest
 
     def test_a_captions_preview_shows_neither_the_posts_video_again_nor_twice(self):
         """A video reposted with a link to its source: the preview carries the very file (same SHA-256, one URL);
@@ -604,7 +605,7 @@ class ViewerTest(unittest.TestCase):
                               "detail": "", "captured_at": "2026-12-14T00:00:00", "raw": json.dumps(preview)}
         caps = [cap(1, "https://fixupx.com/someone/status/1111"), cap(2, "https://fixupx.com/someone/status/1111?s=20")]
         same_file = lambda uid: "/media/" + "a" * 64  # both unique ids name one stored file
-        notes = viewer.capture_parts(message, caps, same_file)[2]
+        notes = items.capture_parts(message, caps, same_file)[2]
         self.assertEqual([n["type"] for n in notes], ["capture:caption-preview"])    # once, not per spelling
         self.assertEqual(notes[0]["preview"]["title"], "Someone on X")
         self.assertTrue(notes[0]["preview"]["file"]["same"])  # "the same video as the message's own, shown above"
@@ -618,7 +619,7 @@ class ViewerTest(unittest.TestCase):
                 cap(2, "mirror_preview", "https://fixupx.com/a/status/1", "https://x.com/a/status/1",
                     '{"title": "Third link mirrored"}')]
         message = {"content": {"@type": "messageText", "link_preview": own}}
-        _, variants, _, _, more = viewer.capture_parts(message, caps, lambda u: None)
+        _, variants, _, _, more = items.capture_parts(message, caps, lambda u: None)
         self.assertEqual(variants, [])                                 # nothing joins the own preview's tabs
         self.assertEqual([m["link"] for m in more], ["https://example.org/two", "https://x.com/a/status/1"])
         self.assertEqual([[t["preview"]["title"] for t in m["tabs"]] for m in more], [["Second link"],
@@ -632,7 +633,7 @@ class ViewerTest(unittest.TestCase):
                  "source_url": "https://x.com/someone/status/1111", "detail": "2 posts by the author",
                  "captured_at": "2026-12-14T00:00:00", "raw": json.dumps({"posts": posts})}]
         message = {"content": {"@type": "messageText", "text": {"text": "https://x.com/someone/status/1111"}}}
-        thread = viewer.capture_parts(message, caps, lambda u: None)[2][0]
+        thread = items.capture_parts(message, caps, lambda u: None)[2][0]
         self.assertEqual((thread["type"], thread["who"], len(thread["posts"])), ("capture:thread", "someone", 2))
         self.assertEqual(thread["posts"][1]["text"], "part 1112 of a made-up thread")  # the other post, by its text
         self.assertTrue(thread["posts"][0]["this"])                                    # the linked one only marked
@@ -713,7 +714,7 @@ class ViewerTest(unittest.TestCase):
                  "source_url": "https://x.com/a/status/1", "detail": "🇷🇺 Russian",
                  "captured_at": "2026-12-14T00:00:00", "raw": '{"title": "перевод"}'}]
         message = {"content": {"@type": "messageText", "link_preview": own}}
-        _, variants, _, best, _ = viewer.capture_parts(message, caps, lambda u: None, lambda p, u: (0, 0))
+        _, variants, _, best, _ = items.capture_parts(message, caps, lambda u: None, lambda p, u: (0, 0))
         self.assertEqual([v[0] for v in variants], ["🇷🇺 Russian"])
         self.assertEqual(best, 0)                                           # the original stays open
 
@@ -739,9 +740,9 @@ class ViewerTest(unittest.TestCase):
         text = {"@type": "formattedText", "text": tweet, "entities": [
             {"@type": "textEntity", "offset": 0, "length": len(tweet), "type": {"@type": "textEntityTypeUrl"}}]}
         bare = {"chat_id": 7, "id": 1 << 20, "content": {"@type": "messageText", "text": text}}
-        self.assertEqual(list(viewer.dead_posts([gone])), ["https://x.com/someone/status/1111"])
-        self.assertEqual(viewer.dead_mark(viewer.dead_posts([gone]))["n"], 1)  # "🚫 post deleted"
-        self.assertEqual(viewer.capture_parts(bare, [gone], lambda u: None)[2], [])  # the header says it: no note
+        self.assertEqual(list(captures.dead_posts([gone])), ["https://x.com/someone/status/1111"])
+        self.assertEqual(viewer.dead_mark(captures.dead_posts([gone]))["n"], 1)  # "🚫 post deleted"
+        self.assertEqual(items.capture_parts(bare, [gone], lambda u: None)[2], [])  # the header says it: no note
         self.assertTrue(viewer.nothing_left(bare, [gone]))
         historical = {**bare, "content": {**bare["content"], "link_preview": {"url": tweet, "title": "kept"}}}
         self.assertFalse(viewer.nothing_left(historical, [gone]))          # a historical preview keeps it open
@@ -750,7 +751,7 @@ class ViewerTest(unittest.TestCase):
         cached = {**gone, "id": 2, "kind": "link_preview", "status": "ok", "url": tweet, "raw": '{"title": "old"}'}
         self.assertFalse(viewer.nothing_left(bare, [gone, cached]))        # and Telegram's old cached preview
         alive = {**gone, "id": 3, "status": "ok", "raw": '{"title": "back"}'}
-        self.assertEqual(viewer.dead_posts([gone, alive]), {})            # FixupX has it again: not deleted
+        self.assertEqual(captures.dead_posts([gone, alive]), {})            # FixupX has it again: not deleted
 
     def test_status_bar_page_and_json(self):
         import json as _json

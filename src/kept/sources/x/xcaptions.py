@@ -27,7 +27,7 @@ from typing import Any
 from urllib.parse import urljoin
 
 from kept.sources.x import threads
-from kept.store import captures, versions
+from kept.store import captures, items, versions
 from kept.core import web
 from kept.core.throttle import Throttle
 
@@ -170,11 +170,11 @@ def read_fxembed(answer: Any, throttle: Throttle) -> list[dict[str, Any]] | None
 
 def has_video(db: sqlite3.Connection, message: dict[str, Any], url: str) -> bool:
     """Whether Telegram's preview of the post (its own, or a capture of it) shows a video."""
-    previews = [(message.get("content") or {}).get("link_preview") or {}]
-    previews += [json.loads(r[0]) for r in db.execute(
+    previews = [items.body(message, lambda unique_id: None).get("preview") or {}]  # as the card has them
+    previews += [items.preview(json.loads(r[0]), lambda unique_id: None) or {} for r in db.execute(
         "SELECT raw FROM link_captures WHERE source_url = ? AND kind IN ('mirror_preview', 'link_preview') AND "
         "status = 'ok' AND raw IS NOT NULL", (url,))]
-    return any("Video" in ((p.get("type") or {}).get("@type") or "") for p in previews)
+    return any("Video" in (p.get("type") or "") for p in previews)  # Video, EmbeddedVideoPlayer...
 
 
 def capture(db: sqlite3.Connection, message: dict[str, Any], url: str, throttle: Throttle,

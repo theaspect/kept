@@ -9,6 +9,7 @@ from typing import Any
 from kept.core import registry, urls
 from kept.core.settings import MirrorRule
 from kept.sources.x import threads
+from kept.store import items
 
 NO_LANGUAGE = ("zxx", "und", "qme", "qam", "qct", "qht", "qst")  # X: no text, undetermined, media, mentions...
 CYRILLIC = re.compile(r"[\u0400-\u04ff]")
@@ -30,8 +31,8 @@ def needs_translation(db: sqlite3.Connection, message: dict[str, Any], url: str,
         return said.lower().split("-")[0] != language and said.lower() not in NO_LANGUAGE
     if language != "ru":
         return True  # no way to tell without X's answer: ask
-    texts = [((message.get("content") or {}).get("link_preview") or {})]
-    texts += [json.loads(r[0]) for r in db.execute(
+    texts = [items.body(message, lambda unique_id: None).get("preview") or {}]  # Telegram's previews, as the card has them
+    texts += [items.preview(json.loads(r[0]), lambda unique_id: None) or {} for r in db.execute(
         "SELECT raw FROM link_captures WHERE source_url = ? AND kind = 'mirror_preview' AND status = 'ok' AND "
         "raw IS NOT NULL", (url,))]
     words = " ".join(f"{p.get('title') or ''} {(p.get('description') or {}).get('text') or ''}" for p in texts)

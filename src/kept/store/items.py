@@ -100,3 +100,25 @@ def origin_of(message: dict[str, Any]) -> tuple[int, int] | None:
 def person_name(first: str, last: str, username: str) -> str:
     """A person as the source shows them: 'Someone Else (@someone)'."""
     return registry.service("person-name")(first, last, username)
+
+
+def numbers(state: dict[str, Any] | None) -> dict[str, Any]:
+    """A message's numbers from a state its source recorded: views, forwards, replies, reactions [(label, count)],
+    pinned (render.stats_parts says them in words)."""
+    return registry.service("state-numbers")(state)
+
+
+def web_link(chat: int, message: int) -> str | None:
+    """The message's address on its source's web, when it has one from its ids alone."""
+    return registry.service("web-link")(chat, message)
+
+
+def instant_view_html(found: dict[str, Any], media_url) -> str:
+    """An archived Instant View capture's page as HTML."""
+    return registry.service("instant-view-html")(found, media_url)
+
+
+def capture_parts(message: dict[str, Any], caps: list, media_url, score=None, archived=None) -> tuple:
+    """What was captured about the message's links, as its card shows it: (its own preview's archived Instant View,
+    the tabs of its main link, the notes, the tab open first, each further link with its tabs)."""
+    return registry.service("capture-parts")(message, caps, media_url, score, archived)

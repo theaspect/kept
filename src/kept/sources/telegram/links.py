@@ -29,7 +29,6 @@ from urllib.parse import urlsplit
 
 from kept.sources.telegram import files
 from kept.store import captures
-from kept.viewer.render import bare_url_entities
 from kept.core.settings import DEFAULT_MIRRORS, LinkSettings, MirrorRule
 from kept.core.urls import clean_url, mirrors_of, on_previewer
 from kept.sources.telegram.tdjson import TdClient, TdError
@@ -37,6 +36,27 @@ from kept.core.throttle import Throttle
 
 log = logging.getLogger("kept.links")
 
+
+
+# An http(s) address in plain text, without the punctuation that usually ends a sentence after it.
+BARE_URL = re.compile(r"https?://[^\s<>\"'«»]+[^\s<>\"'«».,;:!?)\]]")
+LINK_ENTITIES = {"textEntityTypeUrl", "textEntityTypeTextUrl", "textEntityTypeEmailAddress", "textEntityTypeMention",
+                 "textEntityTypeMentionName", "textEntityTypeCode", "textEntityTypePre", "textEntityTypePreCode"}
+
+
+def bare_url_entities(text: str, entities: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """URL entities for http(s) addresses Telegram left unmarked (some forwards have none), in UTF-16 offsets;
+    none inside an existing link, mention or code."""
+    taken = [(int(e.get("offset", 0)), int(e.get("offset", 0)) + int(e.get("length", 0)))
+             for e in entities if (e.get("type") or {}).get("@type") in LINK_ENTITIES]
+    found = []
+    for match in BARE_URL.finditer(text):
+        start = len(text[:match.start()].encode("utf-16-le")) // 2
+        length = len(match.group().encode("utf-16-le")) // 2
+        if not any(start < end and start + length > begin for begin, end in taken):
+            found.append({"@type": "textEntity", "offset": start, "length": length,
+                          "type": {"@type": "textEntityTypeUrl"}})
+    return found
 
 
 def _now() -> str:

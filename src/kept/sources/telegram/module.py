@@ -4,7 +4,8 @@ asks: their files, links, forward origin, a file role's name, a person's name), 
 commands (`kept telegram ...`) and its routes in the viewer (the login, a mirror's Test)."""
 
 from kept.core import registry
-from kept.sources.telegram import background, card, commands, files, links, origins, pages, people, tdjson
+from kept.sources.telegram import (background, captured, card, commands, files, instant_view, links, origins, pages,
+                                   people, tdjson)
 from kept.steps.modules import Limit, Module
 
 ENGINES = (
@@ -24,7 +25,8 @@ registry.register(registry.Manifest(
     produces=("message:", "file:", "text:transcript"),
     publishes=("files-in", "files-of-message", "file-role", "links-of-message", "origin-of-message", "person-name",
                "links-never-asked", "sync-and-capture", "formats", "link-preview", "mirror-check", "sign-in-state",
-               "logging", "item-of-message", "card-body", "card-preview", "version-change"),
+               "logging", "item-of-message", "card-body", "card-preview", "version-change", "state-numbers",
+               "web-link", "instant-view-html", "capture-parts"),
     engines=ENGINES,
     services={"files-in": files.files_in, "files-of-message": files.files_of, "file-role": files.describe_role,
               "links-of-message": links.urls_of, "origin-of-message": origins.origin_of,
@@ -36,7 +38,8 @@ registry.register(registry.Manifest(
               "sign-in-state": pages.sign_in_state,  # the setup guide's Telegram step
               "logging": _logging,
               "item-of-message": card.item_of, "card-body": card.body, "card-preview": card.preview,
-              "version-change": card.version_change},
+              "version-change": card.version_change, "state-numbers": card.numbers_of, "web-link": card.web_link,
+              "instant-view-html": instant_view.page_html, "capture-parts": captured.capture_parts},
     commands=commands.GROUPS,
     routes=pages.ROUTES,
 ))

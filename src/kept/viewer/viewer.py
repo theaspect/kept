@@ -20,11 +20,11 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from kept.store import archive, blocks, coverage, duplicates, facts, items, media, picture, probe, tags, versions
+from kept.store import archive, blocks, captures, coverage, duplicates, facts, items, media, picture, probe, tags
 from kept.steps import ocr, speech
 from kept.viewer import message_data, settings_page, render, smart
 from kept.core import build, config, dates, registry, units, settings as settings_file
-from kept.core.urls import clean_url, mirror_of, on_previewer
+from kept.core.urls import clean_url
 from kept.core.log import TRACE
 from kept.viewer.render import esc
 
@@ -242,8 +242,8 @@ class Archive:
                                                 "day": check["checked_at"][:10]}}
         if check and check["status"] == "inaccessible":
             return {"local": local}
-        telegram = (check["link"] if check else "") or render.channel_post_link(chat_id, message_id) or ""
-        numbers = render.stats_parts(render.raw_json(check["state"])) if check else []
+        telegram = (check["link"] if check else "") or items.web_link(chat_id, message_id) or ""
+        numbers = render.stats_parts(items.numbers(render.raw_json(check["state"]))) if check else []
         return {"local": local, "telegram": telegram,
                 "stats": {"parts": numbers, "day": check["checked_at"][:10]} if numbers else None}
 
@@ -264,14 +264,14 @@ class Archive:
         return {(r["message_id"], r["unique_id"]): f"/media/{r['sha256']}" for r in rows}
 
     def failures(self, chat_id: int, message_ids: list[int]) -> dict[tuple[int, str], str]:
-        """(message id, unique id) -> render.FAILED or render.GONE and the error, for files that failed or are
+        """(message id, unique id) -> message_data.FAILED or GONE and the error, for files that failed or are
         gone."""
         if not message_ids:
             return {}
         marks = ",".join("?" * len(message_ids))
         rows = self.db.execute(f"SELECT message_id, unique_id, status, error FROM message_files WHERE chat_id = ? AND "
                                f"message_id IN ({marks}) AND status IN ('failed', 'gone')", (chat_id, *message_ids))
-        return {(r[0], r[1]): (render.GONE if r[2] == "gone" else render.FAILED)
+        return {(r[0], r[1]): (message_data.GONE if r[2] == "gone" else message_data.FAILED)
                 + (r[3] or "unknown error").removeprefix("TDLib error ") for r in rows}
 
     def downloads(self, chat_id: int, message_ids: list[int]) -> dict[int, str]:
@@ -417,166 +417,6 @@ def page(title: str, body: str, query: str = "", components: bool = True) -> byt
 <script src="/static/chat.js?v={ASSET_VERSION}"></script></body></html>""".encode("utf-8")
 
 
-def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
-                  score=None, archived=None) -> tuple:
-    """(link to the archived Instant View of the message's own preview, preview variants for tabs, notes, index of
-    the best tab: a playable video beats a photo, more pixels beat fewer, the newest capture wins a tie)."""
-    content = message.get("content") or {}
-    own = content.get("link_preview") or {}
-    text_message = content.get("@type") == "messageText"  # media captions never show previews
-    dead = dead_posts(caps)  # marked in the header instead of a note
-    # Telegram's preview is asked for the clean link and the link as shared: one "no preview" note per link, none
-    # when either had a preview; an identical second preview is not shown twice
-    previewed = {clean_url(c["url"]) for c in caps if c["kind"] == "link_preview" and c["status"] == "ok"}
-    noted: set[str] = set()
-    seen = {_preview_key(own)} if own else set()
-    translated: set[int] = set()  # indexes of translation tabs: never opened first on a tie
-    iv_by_url = {c["url"]: f"/iv/{c['id']}" for c in caps if c["kind"] == "instant_view" and c["status"] == "ok"}
-    posts = {c["url"] for c in caps if c["kind"] == "message_link"}  # loaded as posts: no "no preview" note
-    # the message's own files (not its preview's): a capture carrying one of them says so instead of showing it again
-    itself = {k: v for k, v in content.items() if k != "link_preview"}
-    shown = {url for ref in items.files_in(itself) if (url := media_url(ref.unique_id))}
-    def card_of(preview: dict[str, Any], iv: str | None = None) -> dict[str, Any]:  # a tab's preview, as data
-        found = items.preview(preview, media_url, shown) or {}
-        return {**found, "iv_href": iv} if iv else found
-    variants: list[tuple[str, dict[str, Any], str]] = []
-    scores = [score(own, media_url) if score and own else (0, 0)] if own else []
-    notes: list[dict[str, Any]] = []  # typed parts (D101), drawn by the browser
-    parts = {kind: make for made in registry.services("card-parts") for kind, make in made.items()}
-    context = message_data.CardContext(caps, media_url, iv_by_url, shown)
-    # The tabs under the text are of the post's main link: the one Telegram shows a preview of, else the first one
-    # captured. Every other link (Q93) gets its own row of tabs below, under its address.
-    main = clean_url(own["url"]) if own.get("url") else next(
-        (clean_url(c["source_url"]) for c in caps
-         if c["kind"] in ("link_preview", "mirror_preview") and c["status"] == "ok"), "")
-    others: dict[str, list[tuple[str, dict[str, Any], str]]] = {}
-    main_mirror = mirror_of(main) if main else None  # older captures name the mirror as their link
-
-    def other(c) -> bool:
-        source = clean_url(c["source_url"])
-        return (c["kind"] in ("link_preview", "mirror_preview", "translation") and bool(main) and source != main
-                and source != main_mirror)
-
-    for c in caps:
-        if other(c) and c["status"] == "ok" and (text_message or c["kind"] != "link_preview"):
-            if c["kind"] == "translation" and _says_nothing_new(render.raw_json(c["raw"]), own, caps):
-                continue
-            preview = render.raw_json(c["raw"])
-            if c["kind"] == "link_preview":
-                if _preview_key(preview) in seen:
-                    continue  # the clean link and the link as shared: one preview
-                seen.add(_preview_key(preview))
-            name = {"link_preview": "Telegram", "translation": c["detail"] or "translation"}.get(
-                c["kind"], c["detail"] or urlsplit(c["url"]).hostname or "mirror")
-            card = card_of(preview, iv_by_url.get(preview.get("url") or c["url"]))
-            others.setdefault(clean_url(c["source_url"]), []).append(
-                (name, card, f"{c['url']} · captured {c['captured_at'][:10]}"))
-            continue
-        day = c["captured_at"][:10]
-        ok, gone = c["status"] == "ok", c["status"] == "unavailable"
-        if c["kind"] == "mirror_preview" and ok:
-            preview = render.raw_json(c["raw"])
-            card = card_of(preview, iv_by_url.get(preview.get("url") or c["url"]))
-            name = c["detail"] or urlsplit(c["url"]).hostname or "mirror"  # rule name; older captures: the host
-            variants.append((name, card, f"{c['url']} · captured {c['captured_at'][:10]}"))
-            scores.append(score(preview, media_url) if score else (0, 0))
-        elif c["kind"] == "mirror_preview" and gone and clean_url(c["source_url"]) in dead:
-            continue
-        elif c["kind"] == "mirror_preview" and gone:
-            notes.append({"type": "capture:none", "what": "mirror preview", "url": c["url"], "day": day})
-        elif c["kind"] == "translation" and ok and _says_nothing_new(render.raw_json(c["raw"]), own, caps):
-            continue  # FxEmbed added no translation (the post is in that language already)
-        elif c["kind"] == "translation" and ok:
-            preview = render.raw_json(c["raw"])
-            card = card_of(preview, iv_by_url.get(preview.get("url") or c["url"]))
-            translated.add(len(scores))
-            variants.append((c["detail"] or "translation", card, f"translated by FxEmbed: {c['url']} · captured "
-                                                                  f"{c['captured_at'][:10]}"))
-            scores.append(score(preview, media_url) if score else (0, 0))
-        elif c["kind"] == "translation":
-            continue  # none: the tabs without it say enough
-        elif c["kind"] in parts:  # a module's capture (D101): its part, by its card-parts service
-            if ok and (part := parts[c["kind"]](c, context)):
-                notes.append(part)
-        elif c["kind"] == "story" and ok:
-            notes.append(story_part(render.raw_json(c["raw"]), media_url, c["captured_at"]))
-        elif c["kind"] == "story" and gone:
-            notes.append({"type": "capture:story-gone", "day": day})
-        elif c["kind"] == "link_preview" and not text_message and ok:  # a caption's link: Telegram shows none
-            preview = render.raw_json(c["raw"])
-            if _preview_key(preview) in seen:
-                continue  # the same preview from the clean link and the link as shared
-            seen.add(_preview_key(preview))
-            notes.append({"type": "capture:caption-preview", "day": day,
-                          "preview": card_of(preview, iv_by_url.get(preview.get("url") or c["url"]))})
-        elif c["kind"] == "link_preview" and not text_message:
-            continue
-        elif c["kind"] == "link_preview" and ok:
-            preview = render.raw_json(c["raw"])
-            own_files = {f.unique_id for f in items.files_in(own)}
-            if own and not any(f.unique_id not in own_files for f in items.files_in(preview)):
-                continue  # Telegram now: only when it brings new media
-            if _preview_key(preview) in seen:
-                continue  # the same preview from the clean link and the link as shared
-            seen.add(_preview_key(preview))
-            shared = " · as shared" if c["url"] != clean_url(c["url"]) else ""
-            name, tip = (("Telegram now", "Telegram's preview as of") if own else ("Built later", "preview built on"))
-            card = card_of(preview, iv_by_url.get(preview.get("url") or c["url"]))
-            variants.append((name + shared, card, f"{tip} {c['captured_at'][:10]} for {c['url']}"))
-            scores.append(score(preview, media_url) if score else (0, 0))
-        elif c["kind"] == "message_link" and ok:
-            notes.append(linked_part(render.raw_json(c["raw"]), c["url"], media_url, c["captured_at"], archived))
-        elif c["kind"] == "message_link" and gone:
-            notes.append({"type": "capture:none", "what": "linked post", "why": c["detail"] or "Telegram has nothing",
-                          "day": day})
-        elif c["kind"] == "link_preview" and not own and gone and (
-                c["url"] in posts or clean_url(c["url"]) in dead.keys() | previewed | noted):
-            continue
-        elif c["kind"] == "link_preview" and not own and gone:
-            noted.add(clean_url(c["url"]))
-            notes.append({"type": "capture:none", "what": "preview", "url": c["url"] if main else None, "day": day})
-        elif c["kind"] == "instant_view" and gone and own.get("url") == c["url"]:
-            notes.append({"type": "capture:iv-gone", "day": day})
-    more = [{"link": link, "tabs": [{"name": n, "preview": p, "tip": t} for n, p, t in items]}  # each further link:
-            for link, items in others.items()]                                                 # its address, its tabs
-    best = (max(range(len(scores)), key=lambda i: (scores[i], i not in translated, i))  # ties: the later capture,
-            if scores else 0)                                                            # never a translation
-    return iv_by_url.get(own.get("url", "")), variants, notes, best, more
-
-
-def _says_nothing_new(translated: dict[str, Any], own: dict[str, Any], caps: list[sqlite3.Row]) -> bool:
-    """A translation preview whose description is the original's: FxEmbed had nothing to translate."""
-    said = ((translated.get("description") or {}).get("text") or "").strip()
-    originals = [own] + [render.raw_json(c["raw"]) for c in caps
-                         if c["kind"] == "mirror_preview" and c["status"] == "ok" and c["raw"]]
-    return bool(said) and any(said == ((p.get("description") or {}).get("text") or "").strip() for p in originals)
-
-
-def _preview_key(preview: dict[str, Any]) -> tuple:
-    """What makes two previews the same to look at: the title and the files."""
-    return preview.get("title") or "", frozenset(f.unique_id for f in items.files_in(preview))
-
-
-def dead_posts(caps: list[sqlite3.Row]) -> dict[str, tuple[str, str]]:
-    """clean link -> (previewer asked, day) for posts gone for good: a previewer that shows any post that exists
-    (a mirror, FixupX) had nothing for it, and none has had anything since. A link as shared (with a tracker) does
-    not count: Telegram may answer it from an old cache."""
-    dead: dict[str, tuple[str, str]] = {}
-    alive: set[str] = set()
-    for c in caps:
-        if c["kind"] == "mirror_preview":
-            post = clean_url(c["source_url"])
-        elif c["kind"] == "link_preview" and on_previewer(c["url"]) and c["url"] == clean_url(c["url"]):
-            post = clean_url(c["url"])
-        else:
-            continue
-        if c["status"] == "ok":
-            alive.add(post)
-        elif c["status"] == "unavailable":
-            dead[post] = (urlsplit(c["url"]).hostname or "a previewer", c["captured_at"][:10])
-    return {post: why for post, why in dead.items() if post not in alive}
-
-
 def dead_mark(dead: dict[str, tuple[str, str]]) -> dict[str, Any]:
     """The header's mark on a message linking to deleted posts: its words, and the why for its tooltip."""
     return {"t": "dead", "n": len(dead),
@@ -590,7 +430,7 @@ def nothing_left(message: dict[str, Any], caps: list[sqlite3.Row]) -> bool:
     if item.kind != "text" or item.previewed:
         return False
     urls = items.links_of(message)
-    dead = dead_posts(caps)
+    dead = captures.dead_posts(caps)
     if not urls or any(clean_url(u) not in dead for u in urls):
         return False
     if any(c["status"] == "ok" for c in caps):  # an old cached preview of the link as shared, say
@@ -599,33 +439,6 @@ def nothing_left(message: dict[str, Any], caps: list[sqlite3.Row]) -> bool:
     for url in urls:
         text = text.replace(url, "")
     return not text.strip()
-
-
-def story_part(story: dict[str, Any], media_url, captured_at: str) -> dict[str, Any]:
-    """A story shared into the chat, as loaded: whose, when, its picture or video and caption."""
-    content = story.get("content") or {}
-    if content.get("@type") == "storyContentPhoto":
-        shaped = {"@type": "messagePhoto", "photo": content.get("photo"), "caption": story.get("caption")}
-    elif content.get("@type") == "storyContentVideo":
-        shaped = {"@type": "messageVideo", "video": content.get("video"), "caption": story.get("caption")}
-    else:
-        shaped = {"@type": "messageText", "text": story.get("caption") or {"text": "(a story of a kind not shown)"}}
-    return {"type": "capture:story", "where": story.get("tgsync_chat_title") or "a chat",
-            "when": render.when(story.get("date", 0)), "day": captured_at[:10],
-            "body": items.body({"content": shaped}, media_url)}
-
-
-def linked_part(info: dict[str, Any], url: str, media_url, captured_at: str, archived=None) -> dict[str, Any]:
-    """The Telegram post a message links to: where it is from, when, its first words (the folded line) and its
-    content; `jump` when the archive has that post too."""
-    post = info.get("message") or {}
-    chat, number = int(post.get("chat_id") or info.get("chat_id") or 0), int(post.get("id") or 0)
-    words = " ".join(versions.plain_text(post).split())
-    return {"type": "capture:post", "url": url, "where": info.get("tgsync_chat_title") or "Telegram",
-            "when": render.when(post.get("date", 0)), "day": captured_at[:10],
-            "words": words if len(words) <= 90 else words[:89] + "…",
-            "jump": {"chat": chat, "id": number} if archived and chat and number and archived(chat, number) else None,
-            "body": items.body(post, media_url)}
 
 
 def drawn_files(found: Any) -> list[str]:
@@ -682,7 +495,8 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         return picture_text(*texts[sha])
     archived = lambda chat, number: a.db.execute("SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?",
                                                  (chat, number)).fetchone() is not None
-    iv_href, variants, notes, best, more = capture_parts(message, caps or [], media_url, a.preview_score, archived)
+    iv_href, variants, notes, best, more = items.capture_parts(message, caps or [], media_url, a.preview_score,
+                                                               archived)
 
     def shaped(m: dict[str, Any]) -> dict[str, Any]:  # what the message holds (message_data, as the command line has it)
         found = items.body(m, media_url)
@@ -714,11 +528,11 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     if in_chat:  # the timeline: which chat this message is in, a link to it there
         head.insert(0, {"t": "in_chat", "chat": chat, "where": a.chat_title(chat) or str(chat),
                         "avatar": a.avatar(chat, 16)})
-    if message_id not in deleted and (post := render.channel_post_link(chat, message_id)):
+    if message_id not in deleted and (post := items.web_link(chat, message_id)):
         head.append({"t": "telegram", "href": post})
     if item.edited:
         head.append({"t": "edited", "when": render.when(item.edited)})
-    if dead := dead_posts(caps or []):
+    if dead := captures.dead_posts(caps or []):
         head.append(dead_mark(dead))
     if any(c["kind"] == "story" and c["status"] == "unavailable" for c in caps or []):
         head.append({"t": "story_gone"})
@@ -754,7 +568,7 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         "grip": {"why": why_here} if handle else None,
         "deletion": list(gone) if gone else None,
         "collapsed": collapsed_summary(item) if collapsed else None,
-        "stats": {"parts": render.stats_parts(state[0]), "at": state[1]} if state and render.stats_parts(state[0])
+        "stats": {"parts": render.stats_parts(items.numbers(state[0])), "at": state[1]} if state and render.stats_parts(items.numbers(state[0]))
         else None,
         "tags": tag_chips(chat, tag_keys) if tag_keys is not None else None,
         # still HTML, until their slices: the reply's quote and the forward line, the body, what was read and noted
@@ -2118,13 +1932,12 @@ def message_history(a: Archive, chat_id: int, message_id: int) -> bytes:
                              "ORDER BY id", (chat_id, message_id)).fetchall()
     rows_html = []
     for snap in snapshots:
-        state = render.raw_json(snap["state"])
-        info = state.get("interaction_info") or {}
-        reactions = " ".join(p for p in render.stats_parts({"interaction_info": {"reactions": info.get("reactions")}}))
+        numbers = items.numbers(render.raw_json(snap["state"]))
+        reactions = " ".join(render.stats_parts({"reactions": numbers["reactions"]}))
         rows_html.append(f"<tr><td>{esc(snap['captured_at'][:16].replace('T', ' '))}</td>"
-                         f"<td>{info.get('view_count') or 0}</td><td>{info.get('forward_count') or 0}</td>"
-                         f"<td>{(info.get('reply_info') or {}).get('reply_count') or 0}</td><td>{esc(reactions)}</td>"
-                         f"<td>{'📌' if state.get('is_pinned') else ''}</td></tr>")
+                         f"<td>{numbers['views']}</td><td>{numbers['forwards']}</td>"
+                         f"<td>{numbers['replies']}</td><td>{esc(reactions)}</td>"
+                         f"<td>{'📌' if numbers['pinned'] else ''}</td></tr>")
     stats_html = (f'<h2>Views, forwards and reactions over time</h2><table class="stats-table"><tr><th>captured</th>'
                   f'<th>👁 views</th><th>↪ forwards</th><th>💬 replies</th><th>reactions</th><th>pinned</th></tr>'
                   f'{"".join(rows_html)}</table>') if snapshots else ""
@@ -2150,8 +1963,8 @@ def instant_view(a: Archive, capture_id: int) -> bytes:
             f'<a class="back" href="{back}" title="the message this article came from">← Back to the message</a></div>'
             f'<div class="muted">Instant View of <a href="{esc(original)}" target="_blank" rel="noopener noreferrer">'
             f'{esc(c["url"])}</a> · archived {esc(c["captured_at"][:10])}</div>')
-    blocks = render.raw_json(c["raw"]).get("blocks")
-    return page("Instant View", head + f'<article class="iv">{render.page_blocks(blocks, media_url)}</article>')
+    return page("Instant View", head + f'<article class="iv">'
+                                       f'{items.instant_view_html(render.raw_json(c["raw"]), media_url)}</article>')
 
 
 def _describe_change(request: Any) -> str:

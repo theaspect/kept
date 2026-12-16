@@ -59,6 +59,32 @@ def _forward(message: dict[str, Any]) -> items.Forward | None:
     return items.Forward(key="unknown", kind="unknown", time=when)
 
 
+def _reaction_label(reaction_type: dict[str, Any]) -> str:
+    kind = reaction_type.get("@type", "")
+    if kind == "reactionTypeEmoji":
+        return reaction_type.get("emoji", "?")
+    return "⭐" if kind == "reactionTypePaid" else "✨"  # paid stars, or a custom emoji (its picture is not kept)
+
+
+def numbers_of(state: dict[str, Any] | None) -> dict[str, Any]:
+    """A message's numbers as Telegram last gave them: views, forwards, replies, reactions [(label, count)], pinned."""
+    state = state or {}
+    info = state.get("interaction_info") or {}
+    return {"views": int(info.get("view_count") or 0), "forwards": int(info.get("forward_count") or 0),
+            "replies": int((info.get("reply_info") or {}).get("reply_count") or 0),
+            "reactions": [(_reaction_label(r.get("type") or {}), int(r.get("total_count") or 0))
+                          for r in (info.get("reactions") or {}).get("reactions") or []],
+            "pinned": bool(state.get("is_pinned"))}
+
+
+def web_link(chat_id: int, message_id: int) -> str | None:
+    """t.me link of a message in a channel or supergroup, from ids alone (works for members of private ones).
+    TDLib message ids are the server's id shifted by 20 bits; supergroup chat ids are -100 followed by their id."""
+    if chat_id > -1000000000000:
+        return None
+    return f"https://t.me/c/{-chat_id - 1000000000000}/{message_id >> 20}"
+
+
 def _without_preview(message: dict[str, Any]) -> dict[str, Any]:
     content = dict((versions.canonical(message).get("content") or {}))
     content.pop("link_preview", None)

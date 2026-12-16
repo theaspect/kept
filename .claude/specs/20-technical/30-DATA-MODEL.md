@@ -138,4 +138,8 @@ enrichers, MCP, the viewer; (3) the overlay re-keyed to neutral ids (one migrati
 (4) viewer links by container id, old `/chat/<telegram id>` links redirected; (5) the second source. Each step keeps
 the tests green and the archive working. *Changed (D108):* the consumers move first, onto `store/items.Item` read
 from the raw JSON by the source's normalizer; the tables come after, behind the same `items.item`. Moved so far: the
-viewer's card (times, album, reply, forward, its one-line summary), the body and previews (Telegram's `card.py`).
+viewer's card (times, album, reply, forward, its one-line summary), the body and previews (Telegram's `card.py`);
+what was captured about its links as tabs and notes (`captured.py`), its numbers (`items.numbers`: views, forwards,
+replies, reactions, pinned), its web link, an archived Instant View page (`instant_view.py`); X's checks of a post's
+preview. The viewer and render.py read no TDLib JSON (2026-12-16); left: the store's modules, the assistants, and
+the proxy's and the throttle's TDLib requests.
