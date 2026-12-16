@@ -198,6 +198,22 @@ class ManageTest(unittest.TestCase):
         self.kept("setup", "done")
         self.assertTrue(json.loads(self.kept("setup", "show", "--output", "json")[1])["done"])
 
+    def test_the_secret_store_by_names_only(self):
+        from kept.keys import agent, vault
+        with mock.patch.object(agent, "client", return_value=None):  # no serve: nothing holds the store open
+            code, out, _ = self.kept("secrets", "status")
+            self.assertEqual(code, 0)
+            self.assertIn("No secret store yet", out)
+            store = vault.Vault()
+            store.create("passphrase", "a made-up passphrase")
+            store.put("proxy/home", "a made-up password", "proxy", "someone")
+            code, out, _ = self.kept("secrets", "status")
+            self.assertIn("proxy/home", out)
+            self.assertNotIn("a made-up password", out)  # never a value
+            self.assertIn("Kept serve is not running", self.kept("secrets", "unlock")[1])
+            self.assertEqual(self.kept("secrets", "lock")[0], 0)
+            store.lock()
+
     def test_help_lists_the_new_groups(self):
         out = self.kept("help")[1]
         for word in ("settings", "links", "health"):

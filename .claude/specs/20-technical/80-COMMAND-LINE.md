@@ -35,7 +35,7 @@ The commands that answer (answers.py) take `--output text|json|table|off` (or KE
 | Settings: Data and models | the models; download | `kept models list|download|check` | done |
 | Settings: Data folder → Move | move the data to another folder | `kept data show|move PATH|cancel-move` | done |
 | Settings: Links → Mirrors | the known mirrors, a link's mirrors, a mirror's Test | `kept links mirrors|expand|test` | done |
-| Secrets: the secret store | create, unlock, lock, recovery key, passphrase, Windows Hello | `kept secrets status|unlock|lock|...` | **to do** |
+| Secrets: the secret store | create, unlock, lock, recovery key, passphrase, Windows Hello | `kept secrets status|unlock|lock` | done; creating it and adding or removing a way in: **to do** (a recovery key to save, shown on the page) |
 | Secrets: Telegram | API keys, log in, the proxy's secret | `kept telegram keys|login|logout|proxy-secret` | done |
 | Setup guide | what to do with photos and videos (Light, Recommended, Best), finish | `kept setup show|level NAME|done` | done |
 | AI assistants | the MCP server | `kept mcp` | done |

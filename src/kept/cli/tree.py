@@ -41,6 +41,13 @@ def _data(name: str, *first: str) -> Callable[[list[str]], int]:
     return run
 
 
+def _secret_store(action: str) -> Callable[[list[str]], int]:
+    def run(rest: list[str]) -> int:
+        from kept.cli import secret_store
+        return getattr(secret_store, action)(rest)
+    return run
+
+
 def _jobs(action: str) -> Callable[[list[str]], int]:
     def run(rest: list[str]) -> int:
         from kept.cli import runs
@@ -130,6 +137,13 @@ GROUPS: dict[str, tuple[str, dict[str, Action]]] = {
     "messages": ("the archived messages: search, one in full, a chat's in order (reading)", {}),
     "files": ("a message's files: list them, save one (reading)", {}),
     "tags": ("your own tags: list, add, remove (reading)", {}),
+    "secrets": ("the secret store: whether it is open, what it holds (names only); open or lock it", {
+        "status": Action("", "open or locked, its ways in, the secrets' names (never their values)",
+                         _secret_store("status")),
+        "unlock": Action("[--passphrase]", "open it for every command while serve runs (Windows Hello, or the "
+                         "passphrase typed hidden)", _secret_store("unlock")),
+        "lock": Action("", "lock it now", _secret_store("lock")),
+    }),
     "steps": ("the offline steps over the archive: text in pictures, transcripts, the search index; no Telegram", {
         "run": Action("[--chat ID ...]", "every offline step at once, each within its limits (GPU, CPU)",
                       _steps("work")),
