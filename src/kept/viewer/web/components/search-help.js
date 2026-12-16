@@ -3,8 +3,11 @@
 import { LitElement, html } from 'lit';
 
 const FILTERS = html`<table>
-  <tr><td><code>has:video</code> <code>has:photo</code> <code>has:link</code> <code>has:preview</code> <code>has:iv</code></td>
-    <td>what the message holds (iv: an archived Instant View)</td></tr>
+  <tr><td><code>has:video</code> <code>has:photo</code> <code>has:voice</code> <code>has:audio</code>
+    <code>has:document</code> <code>has:file</code> <code>has:link</code> <code>has:preview</code> <code>has:iv</code></td>
+    <td>what the message holds (file: any file; iv: an archived Instant View)</td></tr>
+  <tr><td><code>type:pdf</code> <code>type:zip</code> <code>type:mp3</code></td><td>a file of this type, in the message or
+    its link previews</td></tr>
   <tr><td><code>site:twitter</code> <code>site:youtube</code></td><td>links to the site, any of its hosts and mirrors</td></tr>
   <tr><td><code>site:threadreader</code> <code>site:threads.net</code></td><td>links to any other site, by part of its address</td></tr>
   <tr><td><code>is:edited</code> <code>is:deleted</code> <code>is:failed</code> <code>is:pending</code> <code>is:broken</code>

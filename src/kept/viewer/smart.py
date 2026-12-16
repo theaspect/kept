@@ -5,7 +5,8 @@
 - Words are searched in texts, captions and link previews (full text); the last word may be a prefix.
 - `#hashtag`: messages Telegram marked with that hashtag (in their own text, not in a preview).
 - `tag:<name>`: messages carrying one of your own tags (added in the viewer).
-- Filters: `has:video|photo|link|preview|iv`, `site:twitter|x|youtube|yt`,
+- Filters: `has:video|photo|voice|audio|document|file|link|preview|iv`, `type:pdf` (a file's type or extension, in
+  the message or its previews), `site:twitter|x|youtube|yt`,
   `is:edited|deleted|failed|pending|broken|direct|forwarded`, `from:<name or id>` (a forward's origin, or
   `from:direct`), `in:<chat name or id>`, `after:<date>`, `before:<date>`.
 - `-` in front of a word or a filter excludes it; quotes keep spaces. Everything must match.
@@ -25,6 +26,7 @@ log = logging.getLogger("kept.search")
 
 TAG_TERMS: dict[tuple[str, str], str] = {
     ("has", "video"): "video", ("has", "photo"): "photo", ("has", "voice"): "voice", ("has", "link"): "link", ("has", "preview"): "preview",
+    ("has", "document"): "document", ("has", "audio"): "audio", ("has", "file"): "file",
     ("has", "iv"): "iv", ("site", "twitter"): "twitter", ("site", "x"): "twitter", ("site", "youtube"): "youtube",
     ("site", "yt"): "youtube", ("is", "edited"): "edited", ("is", "deleted"): "deleted", ("is", "failed"): "failed", ("is", "gone"): "gone",
     ("is", "pending"): "pending", ("is", "broken"): "broken", ("is", "direct"): "direct",
@@ -32,6 +34,13 @@ TAG_TERMS: dict[tuple[str, str], str] = {
 # The term the sidebar's tag stands for, shown in the search box.
 TERM_OF_TAG = {key: f"{kind}:{value}" for (kind, value), key in TAG_TERMS.items()
                if (kind, value) not in (("site", "x"), ("site", "yt"))}
+
+# A file's type by its extension, where the type's own name says otherwise (Telegram gives every file a MIME type;
+# only stored ones have an extension). Any other: the MIME type ends in it, or holds it ("zip": x-zip-compressed).
+MIME_OF = {"mp3": "audio/mpeg", "jpg": "image/jpeg", "jpeg": "image/jpeg", "txt": "text/plain", "doc": "/msword",
+           "docx": "wordprocessingml", "xls": "ms-excel", "xlsx": "spreadsheetml", "ppt": "ms-powerpoint",
+           "pptx": "presentationml", "mkv": "matroska", "mov": "quicktime", "m4a": "audio/mp4", "apk": "android.package",
+           "7z": "7z-compressed", "gz": "gzip", "tgs": "x-tgsticker", "webm": "/webm", "ogg": "/ogg"}
 
 TOKEN = re.compile(r'(-?)(?:([A-Za-z]+):)?(?:"([^"]*)"?|(\S+))')
 
@@ -44,13 +53,15 @@ class Query:
     sources: list[tuple[str, bool]] = field(default_factory=list)    # from: name or id
     chats: list[tuple[str, bool]] = field(default_factory=list)      # in: name or id
     hosts: list[tuple[str, bool]] = field(default_factory=list)      # site: any other site, part of its host name
+    types: list[tuple[str, bool]] = field(default_factory=list)      # type: a file's extension ("pdf")
     after: str | None = None
     before: str | None = None
     problems: list[str] = field(default_factory=list)
 
     @property
     def filtered(self) -> bool:
-        return bool(self.tags or self.sources or self.chats or self.hosts or self.after or self.before or self.not_words)
+        return bool(self.tags or self.sources or self.chats or self.hosts or self.types or self.after or self.before
+                    or self.not_words)
 
     @property
     def empty(self) -> bool:
@@ -90,6 +101,10 @@ def parse(text: str) -> Query:
                 q.problems.append(f"{kind}:{value} is not a date (YYYY-MM-DD)")
         elif kind == "site" and re.fullmatch(r"[a-z0-9][a-z0-9.-]*", low):  # any site, by part of its address
             q.hosts.append((low, excluded))
+        elif kind == "type" and re.fullmatch(r"\.?[a-z0-9]+", low):  # a file's type: its extension
+            q.types.append((low.lstrip("."), excluded))
+        elif kind == "type":
+            q.problems.append(f"type:{value} is not a file extension (pdf, zip, mp3...)")
         elif kind in ("has", "site", "is"):
             q.problems.append(f"unknown filter {kind}:{value}")
         else:  # not a filter: a word that happens to contain a colon, like a URL
@@ -137,6 +152,10 @@ def conditions(q: Query) -> tuple[str, list[Any]]:
         sql += (f" AND {pair} {'NOT ' if excluded else ''}IN (SELECT chat_id, message_id FROM latest_versions WHERE "
                 f"link_site({tags.LINK_TEXT}, ?) = 1)")
         args.append(f"host:{part}")
+    for extension, excluded in q.types:
+        sql += (f" AND {pair} {'NOT ' if excluded else ''}IN (SELECT f.chat_id, f.message_id FROM message_files f "
+                "LEFT JOIN media x ON x.sha256 = f.sha256 WHERE x.extension = ? OR instr(lower(f.mime), ?) > 0)")
+        args += [f".{extension}", MIME_OF.get(extension, extension)]
     if q.after:
         sql += " AND m.date >= ?"
         args.append(dates.day_start(q.after))

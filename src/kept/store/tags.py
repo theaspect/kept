@@ -101,6 +101,13 @@ FIXED: dict[str, tuple[str, str, str]] = {
               "UNION SELECT {cols} FROM message_files WHERE {chat} AND role LIKE '%photo%'"),
     "voice": ("Content", "🎤 voice message",
               "SELECT {cols} FROM message_facts WHERE {chat} AND content_type = 'messageVoiceNote'"),
+    "document": ("Content", "📄 document",
+                 "SELECT {cols} FROM message_facts WHERE {chat} AND content_type = 'messageDocument' "
+                 "UNION SELECT {cols} FROM message_files WHERE {chat} AND role LIKE '%document%'"),
+    "audio": ("Content", "🎵 audio file",
+              "SELECT {cols} FROM message_facts WHERE {chat} AND content_type = 'messageAudio' "
+              "UNION SELECT {cols} FROM message_files WHERE {chat} AND role LIKE '%audio%'"),
+    "file": ("Content", "📎 any file", "SELECT {cols} FROM message_files WHERE {chat}"),
     "link": ("Links", "🔗 has link", _site_sql("any")),
     "preview": ("Links", "🪧 link preview",
                 "SELECT {cols} FROM message_facts WHERE {chat} AND has_preview = 1 "

@@ -49,5 +49,55 @@ class OwnTagTerm(unittest.TestCase):
         self.assertEqual(q.tags, [("tag:read_later", False), ("tag:done", True)])
         self.assertEqual(q.words, ["cats"])
 
+class FileTypesTest(unittest.TestCase):  # Q120: has:document, has:audio, has:file, type:pdf
+    def setUp(self):
+        import tempfile
+        from kept.core import config
+        from kept.store import archive, versions
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = config.OUTPUT_DIR
+        config.OUTPUT_DIR = Path(self.tmp.name)
+        self.db = archive.connect()
+
+        def message(n, content_type, text=""):
+            content = {"@type": content_type, "text": {"@type": "formattedText", "text": text or f"m{n}", "entities": []}}
+            versions.record(self.db, {"@type": "message", "id": n << 20, "chat_id": 7, "date": 1767225600 + n,
+                                      "sender_id": {"@type": "messageSenderChat", "chat_id": 7}, "content": content},
+                            "history")
+        message(1, "messageDocument")
+        message(2, "messageText")     # a link preview holding a zip, kept
+        message(3, "messageAudio")
+        message(4, "messageText")     # nothing
+        for n, role, mime, sha in ((1, "document.document", "application/pdf", None),
+                                   (2, "link_preview.type.document.document", "application/x-zip-compressed", "aa"),
+                                   (3, "audio.audio", "audio/mpeg", None)):
+            self.db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+                            "status, sha256, updated_at) VALUES (7, ?, ?, ?, 3, ?, 1, ?, ?, 'now')",
+                            (n << 20, f"U{n}", role, mime, "stored" if sha else "pending", sha))
+        self.db.execute("INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) "
+                        "VALUES ('aa', 3, 'application/zip', '.zip', 'inline', x'00', 'now')")
+        self.db.commit()
+
+    def tearDown(self):
+        from kept.core import config
+        self.db.close()
+        config.OUTPUT_DIR = self.saved
+        self.tmp.cleanup()
+
+    def found(self, text):
+        return sorted(m >> 20 for _, m in smart.find(self.db, smart.parse(text)).keys)
+
+    def test_kinds_and_types_of_files(self):
+        self.assertEqual(self.found("has:document"), [1, 2])     # the message's own, and one in its preview
+        self.assertEqual(self.found("has:audio"), [3])
+        self.assertEqual(self.found("has:file"), [1, 2, 3])
+        self.assertEqual(self.found("-has:file"), [4])
+        self.assertEqual(self.found("type:pdf"), [1])            # by its MIME type (not stored yet)
+        self.assertEqual(self.found("type:.zip"), [2])           # by the stored file's extension
+        self.assertEqual(self.found("type:mp3"), [3])            # audio/mpeg
+        self.assertEqual(self.found("-type:pdf has:file"), [2, 3])
+        self.assertEqual(smart.parse("type:p/df").problems, ["type:p/df is not a file extension (pdf, zip, mp3...)"])
+
+
 if __name__ == "__main__":
     unittest.main()

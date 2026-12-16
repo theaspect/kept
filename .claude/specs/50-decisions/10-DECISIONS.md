@@ -2,6 +2,16 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D104 Files by kind and type in the search (2026-12-16)
+
+The user asked "do you have file type?" (Q120: "both"). `has:document`, `has:audio` and `has:file` (any file) join
+`has:video`, `has:photo` and `has:voice` (which worked but was not in the list), as tags in the sidebar too; a kind
+counts a file of the message or of its link previews. `type:pdf` (or `type:.pdf`) finds messages with a file of that
+type: a stored file by its extension, any file by its MIME type (Telegram gives every one; MIME_OF maps the extensions
+whose type is named otherwise: mp3 is audio/mpeg, docx is wordprocessingml). Telegram's file names are not in the
+files table, so a type is not matched by name. *Why:* the archive kept the type of every file; only the search could
+not ask for it. Rejected: `has:` kinds only (no way to ask for PDFs).
+
 ## D103 A sync downloads its files while it reads its messages (2026-12-16)
 
 The Saved Messages sync read for an hour and a half (its history not wholly archived) while 8,444 files (9.8 GB)
