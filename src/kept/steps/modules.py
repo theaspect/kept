@@ -161,3 +161,10 @@ def limits() -> dict[str, Limit]:
 
 def as_json(point: str, key: str, live: bool) -> bytes:
     return json.dumps(check(point, key, live), ensure_ascii=False).encode("utf-8")
+
+
+def built(what: str, path, script: str) -> dict[str, Any]:
+    from kept.steps.ocr import PROJECT_CMD
+    if path.exists():
+        return {"what": what, "state": "ok", "detail": "built"}
+    return {"what": what, "state": "warn", "detail": "not built yet", "where": PROJECT_CMD, "commands": [script]}

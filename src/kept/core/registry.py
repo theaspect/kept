@@ -27,6 +27,7 @@ class Manifest:
     declares: dict = field(default_factory=dict)  # "section.field" -> label, help, kind... (settings_page's form)
     settings_type: type | None = None           # its section's class: its defaults
     parse: Callable[[dict], Any] | None = None  # its table of the layered settings -> an instance
+    health: Callable[[Any], list] | None = None  # (settings) -> its checks for This PC: what, state, detail, fix
     steps: Callable[..., list] | None = None    # (settings, chat_id, label) -> its runner steps that can run here
 
 

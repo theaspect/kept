@@ -407,6 +407,27 @@ def _steps(settings, chat_id: int | None = None, label: str = "") -> list:
     return found
 
 
+def health(current) -> list[dict]:
+    """This PC, for Whisper: its two builds, its model, the GPU it would use, the sound from videos."""
+    from kept.core import config, units
+    from kept.steps.modules import built
+    bin_dir = config.BIN_DIR
+    found = [built("Whisper on the GPU", bin_dir / "whisper-cli-vulkan.exe", "scripts\\build-whisper.cmd vulkan"),
+             built("Whisper on the CPU", bin_dir / "whisper-cli.exe", "scripts\\build-whisper.cmd")]
+    model = config.model_path(current.transcripts.whisper_model)
+    found.append({"what": "Whisper model", "state": "ok" if model.exists() else "warn",
+                  "detail": f"{model.name}, {units.size(model.stat().st_size)}" if model.exists() else
+                  f"{model.name} missing: Download it under Data and models"})
+    devices = gpu_devices()
+    chosen = current.transcripts.whisper_gpu_device
+    if chosen < 0:
+        chosen = discrete_gpu()
+    found.append({"what": "GPU", "state": "ok" if devices else "warn",
+                  "detail": (devices[chosen]["name"] + " (used)") if 0 <= chosen < len(devices) else
+                  ("none found by vulkaninfo" if not devices else "automatic: no dedicated card found")})
+    found.append(built("Sound from videos", bin_dir / "win_audio.dll", "scripts\\build-win-audio.cmd"))
+    return found
+
 from kept.core import registry  # noqa: E402
 
 # Its settings, as the settings page and `kept settings` show them (D101: published by the module)
@@ -458,4 +479,4 @@ registry.register(registry.Manifest(
     "whisper", "What is said in videos and voice messages", accepts=("file:video", "file:audio"),
     produces=SpeechStep.produces, publishes=("text-in-file", "card-part:heard"), consumes=("gpu",),
     settings="transcripts", section=SECTION, declares=DECLARES, settings_type=TranscriptSettings,
-    parse=parse_settings, steps=_steps))
+    parse=parse_settings, health=health, steps=_steps))

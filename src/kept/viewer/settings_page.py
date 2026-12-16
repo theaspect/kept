@@ -336,83 +336,22 @@ def state(db: sqlite3.Connection, name: str) -> dict[str, Any]:
 
 # ---- the machine: what the settings depend on ----
 
-def _built(what: str, path, script: str) -> dict[str, Any]:
-    from kept.steps.ocr import PROJECT_CMD
-    if path.exists():
-        return {"what": what, "state": "ok", "detail": "built"}
-    return {"what": what, "state": "warn", "detail": "not built yet", "where": PROJECT_CMD, "commands": [script]}
-
-
 def health() -> list[dict[str, Any]]:
     """What is installed and found, for the page's health panel: what, state (ok|warn|off), detail, and for a
     problem with a known fix, `where` to run its `commands`."""
-    from kept.steps import ocr, speech
-    found = []
-    bin_dir = config.BIN_DIR
-    found.append(_built("Whisper on the GPU", bin_dir / "whisper-cli-vulkan.exe", "scripts\\build-whisper.cmd vulkan"))
-    found.append(_built("Whisper on the CPU", bin_dir / "whisper-cli.exe", "scripts\\build-whisper.cmd"))
+    from kept.core import registry
     current = settings_file.load()
-    model = config.model_path(current.transcripts.whisper_model)
-    found.append({"what": "Whisper model", "state": "ok" if model.exists() else "warn",
-                  "detail": f"{model.name}, {units.size(model.stat().st_size)}" if model.exists() else
-                  f"{model.name} missing: Download it under Data and models"})
-    devices = speech.gpu_devices()
-    chosen = current.transcripts.whisper_gpu_device
-    if chosen < 0:
-        chosen = speech.discrete_gpu()
-    found.append({"what": "GPU", "state": "ok" if devices else "warn",
-                  "detail": (devices[chosen]["name"] + " (used)") if 0 <= chosen < len(devices) else
-                  ("none found by vulkaninfo" if not devices else "automatic: no dedicated card found")})
-    found.append(_built("Sound from videos", bin_dir / "win_audio.dll", "scripts\\build-win-audio.cmd"))
-    try:
-        engine = ocr.WindowsEngine(current.ocr.languages)
-        item = {"what": "Windows OCR", "state": "ok", "detail": "reads " + ", ".join(engine.languages)}
-        if engine.missing:
-            item.update(state="warn", detail=item["detail"] + "; not installed: " + ", ".join(engine.missing),
-                        where=ocr.ADMIN_POWERSHELL, commands=list(ocr.install_commands(engine.missing)))
-        found.append(item)
-    except ocr.Unavailable as e:
-        found.append({"what": "Windows OCR", "state": "warn", "detail": e.problem, "where": e.where,
-                      "commands": list(e.commands)})
-    except OSError as e:
-        found.append({"what": "Windows OCR", "state": "warn", "detail": f"cannot load the helper: {e}"})
+    found = []
+    for module in registry.modules():  # each module's own checks (D101), in the build's order
+        if module.health is not None:
+            found += module.health(current)
     found.append(_proxy_health(current.proxy))
-    found.append(_search_health(current))
     found.append(_mcp_health(current.mcp))
     for label, file in (("program", settings_file.PROGRAM_FILE), ("data", settings_file.SETTINGS_FILE)):
         found.append({"what": FILE_NAMES[label], "state": "ok" if file.exists() else "off",
                       "detail": f"{file}: read under the page's changes" if file.exists() else
                       f"{file}: not present (optional)"})
     return found
-
-
-def _search_health(current) -> dict[str, Any]:
-    """Search by meaning: whether its pieces are here, and how much is indexed."""
-    from kept.steps import vectors
-    what = "Search by meaning"
-    if not current.search.meaning:
-        return {"what": what, "state": "off", "detail": "off"}
-    missing = []
-    if not vectors.VEC1_DLL.exists():
-        missing.append(("vec1", "scripts\\build-vec1.cmd"))
-    if not (vectors.LLAMA_BIN / "llama-embedding.exe").exists():
-        missing.append(("llama.cpp", "scripts\\build-llama.cmd"))
-    model = config.model_path(vectors.MODELS.get(current.search.embedding_model, current.search.embedding_model))
-    if missing:
-        return {"what": what, "state": "warn", "detail": "not built: " + ", ".join(m for m, _ in missing),
-                "where": "a Command Prompt in the project folder", "commands": [c for _, c in missing]}
-    if not model.exists():
-        return {"what": what, "state": "warn", "detail": f"the model {model.name} is missing: Download it under Data and models (Settings)"}
-    try:
-        from kept.store import archive
-        db = archive.connect_readonly()
-        try:
-            count = sum(vectors.stats(db).values())
-        finally:
-            db.close()
-    except sqlite3.Error:
-        count = 0
-    return {"what": what, "state": "ok", "detail": f"{model.name}; {units.count(count, 'passage')} indexed"}
 
 
 def _mcp_health(rules) -> dict[str, Any]:

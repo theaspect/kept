@@ -466,6 +466,21 @@ def _steps(settings, chat_id: int | None = None, label: str = "") -> list:
                     frame_count=settings.ocr.video_frames)] if engine else []
 
 
+def health(current) -> list[dict]:
+    """This PC, for text in pictures: Windows OCR and its languages (the vision models: Data and models)."""
+    try:
+        engine = WindowsEngine(current.ocr.languages)
+        item = {"what": "Windows OCR", "state": "ok", "detail": "reads " + ", ".join(engine.languages)}
+        if engine.missing:
+            item.update(state="warn", detail=item["detail"] + "; not installed: " + ", ".join(engine.missing),
+                        where=ADMIN_POWERSHELL, commands=list(install_commands(engine.missing)))
+        return [item]
+    except Unavailable as e:
+        return [{"what": "Windows OCR", "state": "warn", "detail": e.problem, "where": e.where,
+                 "commands": list(e.commands)}]
+    except OSError as e:
+        return [{"what": "Windows OCR", "state": "warn", "detail": f"cannot load the helper: {e}"}]
+
 from kept.core import registry  # noqa: E402
 
 # Its settings, as the settings page and `kept settings` show them (D101: published by the module)
@@ -505,4 +520,4 @@ DECLARES = {
 registry.register(registry.Manifest(
     "ocr", "Text in pictures", accepts=OcrStep.accepts, produces=OcrStep.produces,
     publishes=("text-in-file", "card-part:file-text"), consumes=("gpu",), settings="ocr", section=SECTION, declares=DECLARES, settings_type=OcrSettings,
-    parse=parse_settings, steps=_steps))
+    parse=parse_settings, health=health, steps=_steps))

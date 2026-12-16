@@ -109,8 +109,8 @@ The options weighed:
    `kept settings` gather them from the registry, in the build's order. Their parsed form too: `OcrSettings`,
    `TranscriptSettings` and `SearchSettings` and their parsing live in their modules (`settings_type`, `parse` in the
    manifest); `core/settings.Settings` holds the core's sections as fields and the modules' in `sections`, each parsed
-   by its module, read as before (`settings.ocr`), replaced with `with_section`. Next: their health checks and Tests
-   (D068) in their manifests. OCR, the vision model, Whisper and the embedding model declare the four parts; the
+   by its module, read as before (`settings.ocr`), replaced with `with_section`. Their health checks (This PC, `kept health`) are
+   theirs too (`health` in the manifest), listed in the build's order before the core's. Next: their Tests (D068). OCR, the vision model, Whisper and the embedding model declare the four parts; the
    scheduler finds their work by type; their settings move into their modules and the settings page draws them from
    the registry. They are closest already (D068's modules, D090's readings by engine).
 3. Search providers behind one `search` interface; `smart.find` the fusion.

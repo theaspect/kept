@@ -364,6 +364,39 @@ def _steps(settings, chat_id: int | None = None, label: str = "") -> list:  # th
     return [EmbeddingStep(engine)] if (engine := engine_from(settings)) else []
 
 
+def _health(current) -> dict:
+    """Search by meaning: whether its pieces are here, and how much is indexed."""
+    from kept.core import config, units
+    what = "Search by meaning"
+    if not current.search.meaning:
+        return {"what": what, "state": "off", "detail": "off"}
+    missing = []
+    if not VEC1_DLL.exists():
+        missing.append(("vec1", "scripts\\build-vec1.cmd"))
+    if not (LLAMA_BIN / "llama-embedding.exe").exists():
+        missing.append(("llama.cpp", "scripts\\build-llama.cmd"))
+    model = config.model_path(MODELS.get(current.search.embedding_model, current.search.embedding_model))
+    if missing:
+        return {"what": what, "state": "warn", "detail": "not built: " + ", ".join(m for m, _ in missing),
+                "where": "a Command Prompt in the project folder", "commands": [c for _, c in missing]}
+    if not model.exists():
+        return {"what": what, "state": "warn", "detail": f"the model {model.name} is missing: Download it under Data and models (Settings)"}
+    try:
+        from kept.store import archive
+        db = archive.connect_readonly()
+        try:
+            count = sum(stats(db).values())
+        finally:
+            db.close()
+    except sqlite3.Error:
+        count = 0
+    return {"what": what, "state": "ok", "detail": f"{model.name}; {units.count(count, 'passage')} indexed"}
+
+
+def health(current) -> list[dict]:
+    """This PC, for search by meaning: its pieces built, its model, how much is indexed."""
+    return [_health(current)]
+
 from kept.core import registry  # noqa: E402
 
 # Its settings, as the settings page and `kept settings` show them (D101: published by the module)
@@ -389,4 +422,4 @@ DECLARES = {
 registry.register(registry.Manifest(
     "embeddings", "The search index by meaning", accepts=EmbeddingStep.accepts, produces=EmbeddingStep.produces,
     publishes=("search:meaning",), consumes=("gpu",), settings="search", section=SECTION, declares=DECLARES, settings_type=SearchSettings,
-    parse=parse_settings, steps=_steps))
+    parse=parse_settings, health=health, steps=_steps))
