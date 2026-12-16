@@ -8,9 +8,11 @@
 
 ?path: /thread/\d+(\.html)?/?
 
-site_name: "Thread Reader"
+# The site's own name on its main page (checklist 27)
+site_name: "Thread Reader App"
 title: //meta[@property="og:title"]/@content
-author: //div[has-class("screenName")]/a
+# The person's name, not the @handle (checklist 13), linked to their X profile
+author: //h4[has-class("twitter_name")]/a
 author_url: //div[has-class("screenName")]/a/@href
 
 # When the thread was posted: the first post's link carries it as a Unix time
@@ -27,8 +29,11 @@ $posts: $main/div[starts-with(@id, "tweet_")]
 @remove: $posts//sup[has-class("tw-permalink")]
 
 # Pictures: loaded lazily (the real address in data-src, src a 1-pixel placeholder) and wrapped in a link to the
-# file; the picture alone, in its own figure
-@set_attr(src, @data-src): $posts//img[@data-src]
+# file; the picture alone, in its own figure. X's pictures in their "large" size, up to 2048 px (checklist 36: 1280 to
+# 2560 is best; the plain address gives "medium", up to 1200)
+$x_pictures: $posts//img[starts-with(@data-src, "https://pbs.twimg.com/media/") and not(contains(@data-src, "?"))]
+@set_attr(src, @data-src, "?name=large"): $x_pictures
+@set_attr(src, @data-src): $posts//img[@data-src and not(@src[contains(., "pbs.twimg.com/media/")])]
 @after_el("./.."): $posts//span[has-class("entity-image")]/a/img
 @remove: $posts//span[has-class("entity-image")]/a
 <figure>: $posts//span[has-class("entity-image")]
