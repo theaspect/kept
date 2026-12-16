@@ -119,7 +119,11 @@ the body by kind and the version tabs; (3) link previews and their tabs; (4) the
 replies, picture text, transcripts; (6) Telegram's text formatting; (7) blocks, placeholders, gap notes. Parts not
 yet moved travel as HTML in the view model (`*_html`). From slice 2 on, what the message holds comes from the same
 JSON `kept messages get --output json` prints, so the page and the command line show one format. Done: (1); (2) with (6) moved up (the body's text keeps its
-entities: `viewer/message_data.py` shapes the body, and `kept messages get` prints the same `body`). Tests read the
+entities: `viewer/message_data.py` shapes the body, and `kept messages get` prints the same `body`); (3) to (5); (7)
+(2026-12-16): the list's pages carry typed parts (message, album, block, moved, gap) drawn by
+`web/components/message-parts.js`, no HTML; only the server's own pages (one card, its versions) still emit the
+`<kept-message data-card>` tag. Left: the card's data still read from TDLib's message shape (render.py,
+message_data.py), for the neutral items of D060. Tests read the
 view models (`tests/cards.py`: `cards`, and `unfold` for the HTML still made on the server); the markup is checked in
 headless Edge. *Why:* the user wants Python small and one data format for the page, the command line and the
 assistants. Rejected: Jinja2 templates on the server (a dependency, and the page would still not share the command

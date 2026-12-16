@@ -1,6 +1,7 @@
-// <kept-message class="msg ..." id="m<id>" data-day="..." data-card="{...}">: one message's card (D100), drawn from
-// its view model, which the server builds (viewer.message_card): the header and its marks, the handle and tools of a
-// chat's page, the footer's numbers and tags. Parts still made on the server come as HTML until their turn.
+// <kept-message class="msg ..." id="m<id>" data-day="...">: one message's card (D100), drawn from its view model,
+// which the server builds (viewer.message_part): set as its `card` by the list (message-parts.js), or in data-card on
+// a page made on the server. It draws the header and its marks, the handle and tools of a chat's page, the footer's
+// numbers and tags, and every part of the message between.
 // The element is the card itself (class "msg", the message's id), so the stylesheet, chat.js and the message list find
 // it as before. Drawn once, synchronously when it lands on the page (lit-html's render), so the list measures real
 // heights; a card moved in the page is not drawn again (chat.js adds tags to it in place).
@@ -64,9 +65,10 @@ export const card = c => {
 
 class KeptMessage extends HTMLElement {
   connectedCallback() {
-    if (this.drawn || !this.dataset.card) return;
+    const data = this.card || (this.dataset.card && JSON.parse(this.dataset.card));  // the list's, or the tag's
+    if (this.drawn || !data) return;
     this.drawn = true;
-    render(card(JSON.parse(this.dataset.card)), this);
+    render(card(data), this);
   }
 }
 

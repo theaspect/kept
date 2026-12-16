@@ -642,7 +642,18 @@ def drawn_files(found: Any) -> list[str]:
     return urls
 
 
-def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str], deleted: dict[int, tuple[str, str]],
+def message_card(*args, **kwargs) -> str:
+    """One message as its <kept-message> tag, for the pages still made on the server (one card, its versions)."""
+    return card_html(message_part(*args, **kwargs))
+
+
+def card_html(part: dict[str, Any]) -> str:
+    """A message's part as the tag <kept-message> draws itself from (its view model in data-card)."""
+    attrs = "".join(f' {name}="{esc(str(value))}"' for name, value in part["attrs"].items())
+    return f'<kept-message{attrs} data-card="{esc(json.dumps(part["card"], ensure_ascii=False))}"></kept-message>'
+
+
+def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str], deleted: dict[int, tuple[str, str]],
                  caps: list[sqlite3.Row] | None = None, history: list[sqlite3.Row] | None = None,
                  state: tuple[dict[str, Any], str] | None = None, download: str | None = None,
                  handle: bool = False, day: str | None = None, pos: int | None = None, collapsed: bool = False,
@@ -651,8 +662,9 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
                  chat_id: int | None = None,
                  copy_why: str = "", why_here: str = "", original: tuple[int, int] | None = None,
                  in_chat: bool = False, picture_texts: dict[str, tuple] | None = None,
-                 speech_texts: list[tuple[str, str]] | None = None, tag_keys: list[str] | None = None) -> str:
-    """One message. With `history` (all its versions), the body becomes version tabs, the newest selected.
+                 speech_texts: list[tuple[str, str]] | None = None, tag_keys: list[str] | None = None) -> dict[str, Any]:
+    """One message, as the list draws it: {"t": "message", "attrs": the card element's (class, id, its day, its
+    block's place, a download's tip), "card": its view model}. With `history` (all its versions), the body becomes version tabs, the newest selected.
     `tag_keys`: its tags, shown as chips at the bottom right with a way to add one (None: no tag row).
     `download` ('pending' or 'failed') tints the card. `collapsed`: one line until opened; `hidden`: hidden inside
     its group; `separated`: the user split it off a group (a flag with ways back)."""
@@ -728,12 +740,13 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     classes = f"msg deleted {'cleanup' if gone[0] == 'deleted_by_cleanup' else 'elsewhere'}" if gone else "msg"
     classes += " collapsed" * collapsed + " hidden-part" * hidden
     day = day or render.when(message.get("date", 0))[:10]  # a block member: its block's day, for the rail
-    tip = ""
+    attrs: dict[str, Any] = {"class": classes, "id": f"m{message_id}", "data-day": day}
     if download:
-        classes += f" download-{download}"
-        tip = (' title="a file of this message failed to download"' if download == "failed"
-               else ' title="a file of this message is waiting to download"')
-    at = f' data-pos="{pos}"' if pos is not None else ""  # a block member: the block's place, for the address bar
+        attrs["class"] += f" download-{download}"
+        attrs["title"] = ("a file of this message failed to download" if download == "failed"
+                          else "a file of this message is waiting to download")
+    if pos is not None:  # a block member: the block's place, for the address bar
+        attrs["data-pos"] = pos
     read = [picture_text(*found) for sha, found in texts.items() if sha not in drawn]  # files the card does not show
     card = {  # what <kept-message> (web/components/message.js) draws (D100)
         "id": message_id, "chat": chat, "head": head,
@@ -754,8 +767,7 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         "read": read,  # the text read in files the card does not draw
         "heard": [{"language": lang, "text": t} for lang, t in speech_texts or []],  # Whisper's transcripts
     }
-    return (f'<kept-message class="{classes}" id="m{message_id}" data-day="{day}"{tip}{at} '
-            f'data-card="{esc(json.dumps(card, ensure_ascii=False))}"></kept-message>')
+    return {"t": "message", "attrs": attrs, "card": card}
 
 
 def share_switch(a: Archive, chat_id: int) -> str:
@@ -841,25 +853,16 @@ def collapsed_summary(message: dict[str, Any]) -> str:
     return text if len(text) <= 160 else text[:157] + "…"
 
 
-def block_box(kind: str, inner: str, member_ids: list[int], first: int, last: int,
-              hashtags: list[str] | None = None, hidden: int = 0, why: str | tuple[str, str] = "") -> str:
-    """A block: its parts stacked, a bar with its parts' hashtags together, the whole-block handle and the break
-    button. data-first/last: the timeline positions it occupies (for paging)."""
-    label, full = why if isinstance(why, tuple) else (why, why)  # (the short label, the whole of it)
-    tip = {"auto": "joined automatically: sent in the same second by the same sender (a batch forwarded at once)",
-           "dup": "copies of the same thing, joined automatically; the first one open, later ones collapsed",
-           "reply": "a message and the replies to it (comments, quotes), joined automatically; break it with ✂"}.get(
-        kind, "a block you made")
+def block_part(kind: str, parts: list[dict[str, Any]], member_ids: list[int], first: int, last: int,
+               hashtags: list[str] | None = None, hidden: int = 0, why: str | tuple[str, str] = "") -> dict[str, Any]:
+    """A block (web/components/message-parts.js draws it): its parts stacked under a bar with why it was made (a
+    short label, the whole of it in the tip), its parts' hashtags together (each with its link), how many parts are
+    hidden. first/last: the timeline positions it occupies (for paging)."""
+    label, full = why if isinstance(why, tuple) else (why, why)
     link = render.HASHTAG_LINK.get()
-    shown = (f'<button type="button" class="block-hidden" title="show or hide the parts hidden in this group">'
-             f'{hidden} hidden</button>') if hidden else ""
-    labels = "".join(f'<a class="hashtag" href="{esc(link(t))}">#{esc(t)}</a>' for t in hashtags or [])
-    return (f'<div class="block {kind}" data-members="{",".join(map(str, member_ids))}" data-first="{first}" '
-            f'data-last="{last}"><div class="block-bar" title="{tip}">'
-            f'{f"<span class=block-why title={chr(34)}{esc(full)}{chr(34)}>{esc(label)}</span>" if why else ""}'
-            f'{f"<span class=block-tags>{labels}</span>" if labels else ""}{shown}<span class="block-handle" draggable="true" '
-            f'title="drag the whole block onto another message; click to go to its top">⠿ {len(member_ids)}</span><button type="button" '
-            f'class="block-break" title="break into single messages (you can undo it)">✂</button></div>{inner}</div>')
+    return {"t": "block", "kind": kind, "members": member_ids, "first": first, "last": last, "why": label,
+            "full": full, "tags": [{"tag": t, "href": link(t)} for t in hashtags or []], "hidden": hidden,
+            "parts": parts}
 
 
 def joined_hashtags(seq: list[sqlite3.Row]) -> list[str]:
@@ -867,22 +870,13 @@ def joined_hashtags(seq: list[sqlite3.Row]) -> list[str]:
     return list(dict.fromkeys(t for r in seq for t in tags.hashtags_of(render.raw_json(r["raw"]))))
 
 
-def placeholder(a: Archive, chat_id: int, row: sqlite3.Row, anchor: int, kind: str = "manual") -> str:
-    """Where a message moved into a block used to stand: the line opens the message right here (and closes it);
-    the link beside it goes to the block."""
-    message_id = row["message_id"]
-    when = render.when(render.raw_json(row["raw"]).get("date", 0))
+def placeholder(a: Archive, chat_id: int, row: sqlite3.Row, anchor: int, kind: str = "manual") -> dict[str, Any]:
+    """Where a message moved into a block used to stand (`kind`: the block's): the line opens the message right here
+    (and closes it); the link beside it goes to the block, at `anchor`, shown `there` (its date)."""
     found = a.db.execute("SELECT date FROM messages WHERE chat_id = ? AND message_id = ?", (chat_id, anchor)).fetchone()
-    there = render.when(found[0]) if found else "?"
-    href = f"/chat/{chat_id}?before={anchor + 1}#m{anchor}"
-    where = {"dup": "a copy, shown with the first one at", "reply": "a reply, shown with the message it answers at"
-             }.get(kind, "moved into the block at")
-    return (f'<div class="moved" id="p{message_id}" data-first="{message_id}" data-last="{message_id}" '
-            f'data-day="{when[:10]}"><button type="button" class="open-here" data-chat="{chat_id}" '
-            f'data-message="{message_id}" aria-expanded="false" title="open it right here; again to close">'
-            f'<span class="arrow">▸</span> #{message_id >> 20} · {esc(when)} · {where} {esc(there)}</button> '
-            f'<a class="jump" data-target="m{anchor}" href="{esc(href)}" title="go to it where it is shown">go there ↪</a>'
-            f'</div>')
+    return {"t": "moved", "id": row["message_id"], "chat": chat_id, "kind": kind, "anchor": anchor,
+            "when": render.when(render.raw_json(row["raw"]).get("date", 0)),
+            "there": render.when(found[0]) if found else "?"}
 
 
 def similar_pictures(a: Archive, chat_id: int, rules, copies: list[list[int]]) -> dict[int, int]:
@@ -901,32 +895,26 @@ def similar_pictures(a: Archive, chat_id: int, rules, copies: list[list[int]]) -
     return {m: other for m, (other, _) in best.items()}
 
 
-def gap_note(a: Archive, chat_id: int, older: int | None, newer: int, oldest: bool = False) -> str:
-    """A marker where the archive has a hole: a sync stopped before reading what lies between two messages, or
-    before reaching the chat's first message."""
+def gap_note(a: Archive, chat_id: int, older: int | None, newer: int, oldest: bool = False) -> dict[str, Any]:
+    """A marker where the archive has a hole: a sync stopped before reading what lies between two messages (`from`
+    and `to`, their dates), or before reaching the chat's first message (`from` None)."""
     when = lambda m: a.db.execute("SELECT date FROM messages WHERE chat_id = ? AND message_id = ?",
                                   (chat_id, m)).fetchone()
     upper = when(newer)
-    to_text = render.when(upper[0]) if upper else "?"
-    if oldest or older is None:
-        text = (f"⋯ Older messages were never loaded: the archive starts at {to_text}. To load them: "
-                f"<code>sync --chat {chat_id} --to {to_text[:10]}</code>")
-    else:
-        lower = when(older)
-        from_text = render.when(lower[0]) if lower else "?"
-        text = (f"⋯ Not loaded: a sync stopped before reading the messages between {esc(from_text)} and "
-                f"{esc(to_text)}. To fill it: <code>sync --chat {chat_id} --from {from_text[:10]} "
-                f"--to {to_text[:10]}</code>")
-    return f'<div class="gap" data-first="{newer}" data-last="{newer}">{text}</div>'
+    lower = None if oldest or older is None else when(older)
+    return {"t": "gap", "first": newer, "chat": chat_id,
+            "from": None if oldest or older is None else (render.when(lower[0]) if lower else "?"),
+            "to": render.when(upper[0]) if upper else "?"}
 
 
 def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State | None = None,
           groups: list[list[int]] | None = None, spans: list[coverage.Span] | None = None,
           dups: list[list[int]] | None = None, copies: list[list[int]] | None = None,
           similar: dict[int, int] | None = None, replies: dict[int, int] | None = None,
-          editable: bool = True, timeline: bool = False) -> str:
-    """Messages in order: consecutive album members grouped; manual blocks at their anchors, with placeholders at
-    their members' own places; automatic groups (`groups`) joined."""
+          editable: bool = True, timeline: bool = False) -> list[dict[str, Any]]:
+    """Messages in order, as the list's parts (D100 slice 7): consecutive album members grouped; manual blocks at
+    their anchors, with placeholders at their members' own places; automatic groups (`groups`) joined; a gap note
+    where the archive has a hole."""
     state = state or blocks.empty()
     members = blocks.member_of(state)
     replies = replies or {}
@@ -989,7 +977,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
             if all(m in elsewhere for m in group) and originals_together(a, [elsewhere[m] for m in group]):
                 hidden_parts.update(group)
 
-    def card(row: sqlite3.Row, day: str | None, pos: int | None, kind: str | None = None) -> str:
+    def card(row: sqlite3.Row, day: str | None, pos: int | None, kind: str | None = None) -> dict[str, Any]:
         mid = row["message_id"]
         # later copies start collapsed, and so do links to deleted posts with nothing of them left, and (the
         # timeline) a lone forward of a post archived in another chat: the original is on the timeline too
@@ -999,7 +987,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
                    or nothing_left(message, caps.get(mid) or [])
                    or (alone and mid in elsewhere) or mid in hidden_parts)
         collapsed = choices.get(str(mid), default)
-        return message_card(a, row, urls, deleted, caps.get(mid), histories.get(mid), states.get(mid),
+        return message_part(a, row, urls, deleted, caps.get(mid), histories.get(mid), states.get(mid),
                             downloads.get(mid), handle=editable, day=day, pos=pos, collapsed=collapsed,
                             in_group=kind is not None, hidden=kind is not None and mid in hidden_ids,
                             separated=mid in separated_ids, copy_of=copy_of.get(mid), reply_to=replies.get(mid),
@@ -1008,13 +996,16 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
                             picture_texts=read_texts.get(mid), speech_texts=heard.get(mid),
                             tag_keys=tagged.get(mid, []))
 
-    def plain(seq: list[sqlite3.Row], day: str | None = None, pos: int | None = None, kind: str | None = None) -> str:
-        out, album, album_id = [], [], 0
+    def plain(seq: list[sqlite3.Row], day: str | None = None, pos: int | None = None,
+              kind: str | None = None) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        album: list[dict[str, Any]] = []
+        album_id = 0
         for row in seq:
             # TDLib's JSON carries 64-bit numbers as strings: "0" means no album (and is truthy as a string)
             current = int(render.raw_json(row["raw"]).get("media_album_id") or 0)
             if album and (not current or current != album_id):
-                out.append(f'<div class="album">{"".join(album)}</div>' if len(album) > 1 else album[0])
+                out.append({"t": "album", "parts": album} if len(album) > 1 else album[0])
                 album = []
             if current:
                 album.append(card(row, day, pos, kind))
@@ -1022,15 +1013,17 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
             else:
                 out.append(card(row, day, pos, kind))
         if album:
-            out.append(f'<div class="album">{"".join(album)}</div>' if len(album) > 1 else album[0])
-        return "".join(out)
+            out.append({"t": "album", "parts": album} if len(album) > 1 else album[0])
+        return out
 
-    out, loose, i = [], [], 0
+    out: list[dict[str, Any]] = []
+    loose: list[sqlite3.Row] = []
+    i = 0
     while i < len(rows):
         row = rows[i]
         mid = row["message_id"]
         if i and spans and coverage.gap_between(spans, rows[i - 1]["message_id"], mid):
-            out.append(plain(loose))
+            out += plain(loose)
             loose = []
             out.append(gap_note(a, chat_id, rows[i - 1]["message_id"], mid))
         block, group = members.get(mid), group_by_id.get(mid)
@@ -1038,7 +1031,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
             loose.append(row)
             i += 1
             continue
-        out.append(plain(loose))
+        out += plain(loose)
         loose = []
         if block and block["anchor"] == mid:
             kind = block.get("kind", "manual")
@@ -1066,7 +1059,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
                 else:
                     part_why[m] = "Why here: you joined it" + (
                         f" (and it is a copy of #{copy_of[m] >> 20}: {copy_why.get(m)})" if m in copy_of else "")
-            out.append(block_box(kind, plain(seq, day, mid, kind), ids_in, mid, mid, joined_hashtags(seq),
+            out.append(block_part(kind, plain(seq, day, mid, kind), ids_in, mid, mid, joined_hashtags(seq),
                                  sum(m in hidden_ids for m in ids_in), why))
             i += 1
         elif block:
@@ -1089,11 +1082,11 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
                                f"same sender, such as a batch forwarded at once)" if together else
                                f"Why here: {why} (automatic: consecutive forwards from the same source, close in time "
                                f"both when forwarded and when first posted; Settings, Copies)")
-            out.append(block_box("auto", plain(seq, kind="auto"), ids_in, seq[0]["message_id"],
+            out.append(block_part("auto", plain(seq, kind="auto"), ids_in, seq[0]["message_id"],
                                  seq[-1]["message_id"], joined_hashtags(seq), sum(m in hidden_ids for m in ids_in),
                                  why))
-    out.append(plain(loose))
-    return "".join(out)
+    out += plain(loose)
+    return out
 
 
 def whole_groups(a: Archive, chat_id: int, rows: list[sqlite3.Row], select: str, args: list[Any],
@@ -1943,7 +1936,8 @@ def timeline_list(a: Archive, params: dict[str, str]) -> dict[str, Any]:
     keep = {"from": params.get("from"), "to": params.get("to"), "limit": limit if limit != PAGE_SIZE else None}
     older = _link("/api/list/all", {**keep, "before": place(rows[0])}) if rows and exists("<", rows[0]) else ""
     newer = _link("/api/list/all", {**keep, "after": place(rows[-1])}) if rows and exists(">", rows[-1]) else ""
-    out, start = [], 0
+    out: list[dict[str, Any]] = []
+    start = 0
     for i in range(1, len(rows) + 1):  # runs of one chat: its own groups, under a label naming it
         if i < len(rows) and rows[i]["chat_id"] == rows[start]["chat_id"]:
             continue
@@ -1952,11 +1946,11 @@ def timeline_list(a: Archive, params: dict[str, str]) -> dict[str, Any]:
         dups, copies, similar, replies = chat_grouping(a, chat_id, state)
         groups = blocks.runs(blocks.around(a.db, chat_id, [r["message_id"] for r in run]), state,
                              exclude={m for g in dups for m in g})
-        out.append(cards(a, chat_id, run, state, groups, None, dups, copies, similar, replies, editable=False,
-                         timeline=True))
+        out += cards(a, chat_id, run, state, groups, None, dups, copies, similar, replies, editable=False,
+                     timeline=True)
         start = i
     mode = "after" if after is not None else ("jump" if before is not None else "newest")
-    return {"items": [{"html": "".join(out)}], "older": older, "newer": newer, "mode": mode}
+    return {"items": [{"parts": out}], "older": older, "newer": newer, "mode": mode}
 
 
 def timeline(a: Archive, params: dict[str, str]) -> bytes:
@@ -2012,15 +2006,15 @@ def chat_list(a: Archive, chat_id: int, params: dict[str, str]) -> dict[str, Any
     dups, copies, similar, replies = chat_grouping(a, chat_id, state)
     rows, groups = whole_groups(a, chat_id, rows, select, args, state, {m for g in dups for m in g})
     spans = coverage.spans(a.db, chat_id)
-    lead = ""
+    lead: list[dict[str, Any]] = []
     if rows and spans:  # the hole may sit right above this page: between its first message and the one before
         first_id = rows[0]["message_id"]
         previous = a.db.execute("SELECT max(message_id) FROM messages WHERE chat_id = ? AND message_id < ?",
                                 (chat_id, first_id)).fetchone()[0]
         if previous is not None and coverage.gap_between(spans, previous, first_id):
-            lead = gap_note(a, chat_id, previous, first_id)
+            lead = [gap_note(a, chat_id, previous, first_id)]
         elif previous is None and (span := coverage.span_of(spans, first_id)) and not span.to_start:
-            lead = gap_note(a, chat_id, None, first_id, oldest=True)
+            lead = [gap_note(a, chat_id, None, first_id, oldest=True)]
     path = f"/api/list/chat/{chat_id}"
     exists = lambda op, message_id: a.db.execute(f"SELECT 1 {base} AND l.message_id {op} ? LIMIT 1",
                                                  [*args, message_id]).fetchone() is not None
@@ -2029,11 +2023,11 @@ def chat_list(a: Archive, chat_id: int, params: dict[str, str]) -> dict[str, Any
     hashtag_link = render.HASHTAG_LINK.set(lambda tag: _link(f"/chat/{chat_id}", {
         "from": params.get("from"), "to": params.get("to"), "tags": f"hashtag:{tag}"}))
     try:
-        html = lead + cards(a, chat_id, rows, state, groups, spans, dups, copies, similar, replies)
+        parts = lead + cards(a, chat_id, rows, state, groups, spans, dups, copies, similar, replies)
     finally:
         render.HASHTAG_LINK.reset(hashtag_link)
     mode = "after" if after is not None else ("jump" if before is not None or skip else "newest")
-    return {"items": [{"html": html}], "older": older, "newer": newer, "mode": mode}
+    return {"items": [{"parts": parts}], "older": older, "newer": newer, "mode": mode}
 
 
 def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
@@ -2102,7 +2096,7 @@ def search_data(a: Archive, params: dict[str, str]) -> dict[str, Any]:
             # the snippet as (text, matched) parts: the page marks the matched words
             "snippet": [[part, i % 2 == 1] for i, part in enumerate(re.split(f"[{smart.MARK_START}{smart.MARK_END}]",
                                                                              snip)) if part],
-            "html": cards(a, chat_id, [row], blocks.empty(), editable=False, timeline=True) if row else ""})
+            "parts": cards(a, chat_id, [row], blocks.empty(), editable=False, timeline=True) if row else []})
     if (page_no + 1) * SEARCH_PAGE < count:
         found["newer"] = _link("/api/search", {**_query(params, "page"), "page": page_no + 1})
     return found

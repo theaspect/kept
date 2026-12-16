@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # cards.py
-from cards import cards, unfold  # noqa: E402
+from cards import cards, flat, parts, unfold  # noqa: E402
 
 from kept.store import archive, media, versions
 from kept.viewer import viewer
@@ -163,7 +163,7 @@ class ViewerTest(unittest.TestCase):
         url = urllib.parse.urlsplit(path)
         api = "/api/list/all" if url.path == "/all" else url.path.replace("/chat/", "/api/list/chat/", 1)
         page = json.loads(self.get(api + ("?" + url.query if url.query else ""))[2])
-        return cards("".join(item["html"] for item in page["items"]))
+        return cards(flat(page["items"]))
 
     def heads_in(self, path: str) -> list[dict]:
         """Every mark in the headers of those cards."""
@@ -175,7 +175,7 @@ class ViewerTest(unittest.TestCase):
         url = urllib.parse.urlsplit(path)
         api = "/api/list/all" if url.path == "/all" else url.path.replace("/chat/", "/api/list/chat/", 1)
         page = json.loads(self.get(api + ("?" + url.query if url.query else ""))[2])
-        return unfold(body + "".join(item["html"] for item in page["items"]))
+        return unfold(body + flat(page["items"]))
 
     def search(self, query: str, more: str = "") -> dict:
         """What the Search page draws (/api/search, D095)."""
@@ -185,7 +185,7 @@ class ViewerTest(unittest.TestCase):
     def shown(found: dict) -> str:
         """The results as the page shows them: snippets with their marks, the cards, the problems."""
         marked = "".join("".join(f"<mark>{t}</mark>" if m else t for t, m in r["snippet"]) for r in found["items"])
-        return marked + unfold("".join(r["html"] for r in found["items"])) + " ".join(found["problems"])
+        return marked + unfold(flat(found["items"])) + " ".join(found["problems"])
 
     def test_search_merges_meaning_with_words(self):
         from kept.steps import vectors
@@ -214,7 +214,7 @@ class ViewerTest(unittest.TestCase):
         found = self.search("fin")
         self.assertEqual(found["count"], 1)
         self.assertIn("<mark>final</mark>", self.shown(found))
-        card = found["items"][0]["html"]                       # each hit is its message's card, as in the chat
+        card = flat(found["items"][:1])                        # each hit is its message's card, as in the chat
         self.assertIn('class="msg', card)
         self.assertEqual(cards(card)[2]["head"][0]["t"], "in_chat")  # naming its chat
         self.assertIn("final about dogs", card)
@@ -261,7 +261,7 @@ class ViewerTest(unittest.TestCase):
 
     def test_list_pages_carry_only_the_messages(self):  # for scrolling and dragging the rail: fast to render
         page = self.listed("/api/list/chat/7?after=0&limit=2")
-        body = "".join(item["html"] for item in page["items"])
+        body = flat(page["items"])
         self.assertTrue(page["newer"])
         self.assertNotIn('id="rail"', body)
         self.assertNotIn('id="tags"', body)
@@ -285,11 +285,12 @@ class ViewerTest(unittest.TestCase):
         try:
             body = self.seen("/chat/7")
             self.assertIn("⚠ 1 gap (marked in the timeline)", body)
-            gap = body.index('class="gap"')
+            gap = body.index('<gap ')
             self.assertLess(body.index('id="m5"'), gap)
             self.assertLess(gap, body.index('id="m6"'))
-            self.assertIn("sync --chat 7 --from 2026-01-01 --to 2026-01-01", body)
-            self.assertIn('class="gap" data-first="6"', self.seen("/chat/7?after=5"))  # at a page edge
+            self.assertIn('<gap first="6" chat="7" from="2026-01-01 16:33" to="2026-01-01 19:20"', body)  # the
+            # note's text (kept telegram sync --chat 7 --from ... --to ...) is message-parts.js's
+            self.assertIn('<gap first="6"', self.seen("/chat/7?after=5"))  # at a page edge
             db.execute("UPDATE sync_coverage SET low_id = 1 WHERE low_id = 6")
             db.commit()
             self.assertIn("✓ Complete history", self.seen("/chat/7"))
@@ -514,7 +515,7 @@ class ViewerTest(unittest.TestCase):
 
     def test_dates_are_optional_filters(self):
         empty = self.listed("/api/list/chat/7?from=2030-01-01")  # nothing in that window: the page, no messages
-        self.assertEqual((empty["items"], empty["mode"], empty["older"]), ([{"html": ""}], "newest", ""))
+        self.assertEqual((empty["items"], empty["mode"], empty["older"]), ([{"parts": []}], "newest", ""))
         self.assertIn("lost repost", self.seen("/chat/7?to=2030-01-01"))
         self.assertIn("lost repost", self.seen("/chat/7?from=not-a-date"))  # ignored
         self.assertEqual(self.search("fin", "&from=2030-01-01")["count"], 0)
@@ -900,21 +901,20 @@ class ViewerTest(unittest.TestCase):
         try:
             self.assertEqual((status, result["changed"], result["focus"]), (200, True, 10))
             body = self.seen("/chat/7")
-            self.assertIn('class="block manual" data-members="10,3" data-first="10" data-last="10"', body)
-            self.assertIn('<div class="moved" id="p3"', body)
-            self.assertIn('class="jump" data-target="m10" href="/chat/7?before=11#m10"', body)
+            self.assertIn('<block kind="manual" members="10,3" first="10" last="10"', body)
+            self.assertIn('<moved id="3" chat="7" kind="manual" anchor="10"', body)  # its link goes to m10
             self.assertIsNotNone(self.cards_in("/chat/7")[3]["grip"])  # its handle
             self.assertIn('data-pos="10"', body)                    # the member's card knows where its block stands
             self.assertEqual(body.count('id="m3"'), 1)              # shown once, inside the block
-            self.assertIn('class="open-here" data-chat="7" data-message="3"', body)  # or opened right here:
+            # or opened right here (the placeholder's button, message-parts.js):
             card = self.get("/message/7/3/card")[2].decode()      # its card, fetched by the toggle
             self.assertIn('class="msg', card)
             self.assertIn('id="m3"', card)
         finally:
             self.post({"action": "undo", "chat_id": 7})
         body = self.seen("/chat/7")
-        self.assertNotIn('class="block', body)
-        self.assertNotIn('class="moved"', body)
+        self.assertNotIn('<block ', body)
+        self.assertNotIn('<moved ', body)
 
     def test_cards_tinted_by_pending_and_failed_downloads(self):
         db = archive.connect()

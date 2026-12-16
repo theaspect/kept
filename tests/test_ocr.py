@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # cards.py
-from cards import cards, unfold  # noqa: E402
+from cards import cards, flat, unfold  # noqa: E402
 
 from kept.store import archive, versions
 from kept.steps import ocr
@@ -122,7 +122,7 @@ class OcrTest(unittest.TestCase):
         ocr.read_pending(self.db, FakeEngine({b"\x07\x08\x09": "a made-up caption in the picture"}), 7)
         a = viewer.Archive(archive.path())
         try:
-            card = cards("".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"]))[1 << 20]
+            card = cards(flat(viewer.chat_list(a, 7, {})["items"]))[1 << 20]
         finally:
             a.close()
         read = card["files"][card["body"]["file"]["url"]]["read"]  # under the picture
@@ -143,7 +143,7 @@ class OcrTest(unittest.TestCase):
                                               b"\x0a\x0b\x0c": "text of the page photo"}), 7)
         a = viewer.Archive(archive.path())
         try:
-            card = cards("".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"]))[1 << 20]
+            card = cards(flat(viewer.chat_list(a, 7, {})["items"]))[1 << 20]
         finally:
             a.close()
         url = card["body"]["file"]["url"]

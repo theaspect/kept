@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # cards.py
-from cards import cards, unfold  # noqa: E402
+from cards import cards, flat, unfold  # noqa: E402
 
 from kept.store import archive, media, versions
 from kept.steps import speech
@@ -78,7 +78,7 @@ class SpeechTest(unittest.TestCase):
         self.assertEqual(found[0], 1)
         a = viewer.Archive(archive.path())
         try:
-            card = cards("".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"]))[1 << 20]
+            card = cards(flat(viewer.chat_list(a, 7, {})["items"]))[1 << 20]
         finally:
             a.close()
         self.assertEqual(card["heard"], [{"language": "en", "text": "a made-up sentence about the weather"}])

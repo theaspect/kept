@@ -95,7 +95,7 @@ tried, a translation removed; each read back from the archive. No console error 
 stylesheet and script are already files: `web/viewer.css` (every page) and `web/chat.js` (the server-drawn pages),
 linked with `?v=<version>` so a new build is fetched again. Done: Status (`status.js`, /status.json), Errors
 (`errors.js`, /api/errors), Search (`search.js`, /api/search). Search draws into the page itself, not a shadow root:
-its results are message cards made on the server (until `<kept-message>`), which need `viewer.css` and chat.js's
+its results are message cards (`<kept-message>`, drawn from their data), which need `viewer.css` and chat.js's
 document-wide handlers. The search behind it is `smart.find`, the one the assistants and `kept messages search` use. The filters
 it understands are said once (`search-help.js`): folded on the Search page, and under the top bar's box once the user
 clicks or types in it (`<kept-search-tips open>`, every page with components; not when the page's autofocus gives the
@@ -107,8 +107,12 @@ crop). On a screen up to 640 px the top bar puts its links first and the search 
 
 **One message list (D099, 2026-12-16):** `<kept-message-list kind="chat|all|search" src>` (`message-list.js`) holds
 the cards of a chat's page, the Timeline and search; the pages around it stay server-drawn for now (the chat head,
-tag sidebar and rail). It loads JSON pages (`/api/list/chat/<id>`, `/api/list/all`, `/api/search`: `items` of card
-HTML, search's with `how` and `snippet`; `older`, `newer`; `mode`; search's `highlight`), keeps the old behaviour
+tag sidebar and rail). It loads JSON pages (`/api/list/chat/<id>`, `/api/list/all`, `/api/search`: `items`, each
+its `parts`, search's with `how` and `snippet`; `older`, `newer`; `mode`; search's `highlight`). The parts (D100 slice
+7, `message-parts.js`): `message` (the card element's `attrs` and its view model, `card`), `album`, `block` (`kind`,
+`members`, `first`, `last`, `why` and its `full` tip, `tags` with their links, `hidden`, its `parts`), `moved` (the
+placeholder where a block's message stood: `anchor`, `when`, `there`) and `gap` (`from`, None before the chat's
+first message, `to`); the markup is what chat.js's handlers and the stylesheet look for. It keeps the old behaviour
 (opening place held while pictures load, older pages above with the view still, 300 cards kept in a chat, the
 address bar following, a running sync growing the ends and redrawing cards), and says `kept-list-page` (each page's
 data: `<kept-search>` draws its heading from the first) and `kept-list-ready`. chat.js's rail and block editing start

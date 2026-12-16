@@ -1,12 +1,13 @@
 // <kept-message-list kind="chat|all|search" src="...">: the list of message cards on a chat's page, the Timeline and
-// search (D099). It loads pages of messages as JSON (`items` of card HTML, the `older` and `newer` pages' addresses),
+// search (D099). It loads pages of messages as JSON (`items`, each its `parts`: cards, blocks, placeholders, gap notes,
+// drawn by message-parts.js; the `older` and `newer` pages' addresses),
 // more near either end while scrolling, and keeps the view still when a page lands above. It holds the opening place
 // (the newest message, a chosen day, a linked #m... message) while pictures load, until the reader scrolls.
 // A chat's list also follows the address bar, grows its ends while a sync runs and redraws cards whose file arrived.
 // Search results come in rank order, the query's words highlighted, each under the reason it came up.
 // Drawn into the page, not a shadow root: the cards need the page's stylesheet and chat.js's handlers. chat.js's rail
 // and block editing drive it through its methods once it says `kept-list-ready`.
-import '@kept/message.js';  // the cards (<kept-message>, D100) draw themselves as they land: defined before any lands
+import { draw } from '@kept/message-parts.js';  // the cards, blocks, placeholders, gap notes (D100)
 
 const TEXT = {
   older: {more: 'scroll up for older messages', end: 'beginning of the archive', loading: 'loading older messages…'},
@@ -57,9 +58,7 @@ class KeptMessageList extends HTMLElement {
   nodes(page) {
     const found = [];
     for (const item of page.items || []) {
-      const holder = document.createElement('template');
-      holder.innerHTML = item.html || '';
-      const cards = [...holder.content.children];
+      const cards = draw(item.parts);
       if (this.kind !== 'search') { found.push(...cards); continue; }
       const result = element('div', 'result');
       const head = this.reason(item);
@@ -348,8 +347,10 @@ class KeptMessageList extends HTMLElement {
       const page = await this.fetchPage(this.cursorLink(older ? 'before' : 'after', older ? edge + 1 : edge - 1));
       const have = new Set(shown);
       const items = this.nodes(page).filter(el => {
+        // a gap note names the message below it, shown already at the top: kept, it replaces the old one there
+        if (el.classList.contains('gap')) return older || !have.has(+el.dataset.first);
         const ids = KeptMessageList.ids(el);
-        return ids.length ? !ids.some(id => have.has(id)) : older && el.classList.contains('gap');
+        return ids.length && !ids.some(id => have.has(id));
       });
       if (older) {
         if (this.list.firstElementChild?.classList.contains('gap')) this.list.firstElementChild.remove();  // the page's own now

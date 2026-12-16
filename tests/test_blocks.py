@@ -136,11 +136,14 @@ class AroundTest(unittest.TestCase):
         try:
             with mock.patch.object(blocks, "forwards_within", return_value=300), \
                     mock.patch.object(settings, "load", return_value=settings.Settings()):
-                body = "".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"])
+                items = viewer.chat_list(a, 7, {})["items"]
         finally:
             a.close()
-        self.assertEqual(body.count("Why here: forwarded one by one"), 7)    # each part's why: one group of seven
-        self.assertIn("same sender, same source", body)
+        from cards import flat, parts
+        found = parts(items, "block")
+        self.assertEqual([(b["kind"], len(b["members"])) for b in found], [("auto", 7)])  # one group of seven
+        self.assertIn("same sender, same source", found[0]["why"])
+        self.assertEqual(flat(items).count("Why here: forwarded one by one"), 7)  # each part's why
 
 
 class ApplyTest(unittest.TestCase):
