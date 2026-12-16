@@ -552,26 +552,30 @@ def _files_share(db: sqlite3.Connection, chat_id: int, progress: Progress, last:
 
 def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, throttle: Throttle,
                      settings: Settings, result: SyncResult, only: set[int] | None = None,
-                     on_stored: Callable[[], None] | None = None) -> None:
+                     on_stored: Callable[[], None] | None = None, again: bool = False,
+                     stop: threading.Event | None = None) -> None:
     """Download the chat's pending and failed files. `only`: the new copies queued for these messages in this run
     (files Telegram replaced), downloaded in a second pass. `on_stored`: called after each file is kept (the runner's
-    steps wake up for it). The chat's own files setting (D080) leaves bigger files, or all, pending."""
+    steps wake up for it). `again`: a later pass of the same run, for the files the reading found since: the pending
+    ones only (what failed was tried already), said quietly. `stop`: set, no further file is begun. The chat's own
+    files setting (D080) leaves bigger files, or all, pending."""
     cap = chat_settings.file_cap(chat_settings.values(db, chat_id))
     if cap == 0:
-        log.info("%s: files are off in this chat's settings: none downloaded", label)
+        if not again:
+            log.info("%s: files are off in this chat's settings: none downloaded", label)
         return
     columns = ("SELECT message_id, unique_id, role, size, mime, tdlib_file_id, remote_id, status, error, updated_at "
                "FROM message_files WHERE chat_id = ? ")
     if only is None:
-        rows = db.execute(columns + "AND status IN ('pending', 'failed') ORDER BY message_id DESC",
-                          (chat_id,)).fetchall()
+        wanted = "('pending')" if again else "('pending', 'failed')"
+        rows = db.execute(columns + f"AND status IN {wanted} ORDER BY message_id DESC", (chat_id,)).fetchall()
     else:
         marks = ",".join("?" * len(only))
         rows = db.execute(columns + f"AND status = 'pending' AND message_id IN ({marks}) ORDER BY message_id DESC",
                           (chat_id, *sorted(only))).fetchall()
     if cap is not None:
         bigger = [r for r in rows if (r["size"] or 0) > cap]
-        if bigger:
+        if bigger and not again:
             log.info("%s: %s over %s left for later (this chat's settings)", label,
                      units.count(len(bigger), "file"), units.size(cap))
             rows = [r for r in rows if (r["size"] or 0) <= cap]
@@ -589,6 +593,8 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
         progress.earlier = {"done": stored, "bytes": stored_bytes}
     shared_at = _files_share(db, chat_id, progress, 0.0)
     for index, row in enumerate(rows):
+        if stop is not None and stop.is_set():
+            break
         if _reuse_stored(db, chat_id, row):  # the same file came with another message or chat: no download
             result.files_reused += 1
             progress.update(1, reused=1)
@@ -831,50 +837,94 @@ def _program(asked: Settings, chosen: dict, no_files: str, no_links: str = "") -
     return steps, off
 
 
+PENDING_EVERY = 20.0  # seconds between two looks for files the reading found, while it goes on
+
+
+def _download_beside(td: TdClient, chat_id: int, label: str, throttle: Throttle, settings: Settings,
+                     result: SyncResult, on_stored: Callable[[], None], reading: threading.Event,
+                     halt: threading.Event, failed: list[BaseException]) -> None:
+    """The downloads' thread of a sync (its own connection): the pending files, again and again while the reading goes
+    on, once more after it ends. An error is handed to the sync in `failed`."""
+    db = archive.connect()
+    try:
+        again = False
+        while not halt.is_set():
+            last = reading.is_set()  # the reading had ended before this pass began: nothing new comes after it
+            download_pending(td, db, chat_id, label, throttle, settings, result, on_stored=on_stored, again=again,
+                             stop=halt)
+            if last:
+                return
+            again = True
+            reading.wait(PENDING_EVERY)
+    except BaseException as e:  # noqa: BLE001 (handed to the sync's thread, which raises it)
+        failed.append(e)
+    finally:
+        db.close()
+
+
 def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None,
                 until: int | None, settings: Settings, throttle: Throttle, with_media: bool, skip: int,
                 limit: int | None, with_links: bool, result: SyncResult, stop: Incremental | None = None) -> None:
-    sync_history(td, db, chat_id, label, since, until, throttle, settings, result, skip, limit, with_links, stop)
-    program.mark_done("reading messages")
-    if with_media:
-        repaired = repair_mismatched(db, chat_id)
-        if repaired:
-            log.info("%s: %d stored files did not match their role; downloading them again", label, repaired)
-        # the offline steps (text in pictures, speech) run while the files download, each woken by a stored file;
-        # they share no resource with Telegram, so nothing waits for the download phase to end (D061)
-        runner = pipeline.Runner(archive.connect, label=label, chat_id=chat_id)
-        runner.producer("downloads", produces=("file:",))
-        steps = offline_steps(settings, chat_id, label)
-        offline = program.STAGES[program.STAGES.index("downloading files") + 1:]
-        for stage in offline:  # planned, but its engine cannot run here
-            if not any(step.phase.startswith(stage) for step in steps):
-                program.drop(stage, "cannot run on this PC (Settings, This PC)")
-        worker = threading.Thread(target=runner.run, args=(steps,), name="offline-steps", daemon=True)
-        worker.start()
-        stopped = False
+    if not with_media:
+        sync_history(td, db, chat_id, label, since, until, throttle, settings, result, skip, limit, with_links, stop)
+        program.mark_done("reading messages")
+        if "making the search index" in program.STEPS:
+            _index_only(label, settings)
+        refresh_chat(td, db, chat_id, throttle, settings)  # last: a small file, outside the run's byte budget
+        return
+    repaired = repair_mismatched(db, chat_id)
+    if repaired:
+        log.info("%s: %d stored files did not match their role; downloading them again", label, repaired)
+    # the offline steps (text in pictures, speech) run while the files download, each woken by a stored file;
+    # they share no resource with Telegram, so nothing waits for the download phase to end (D061)
+    runner = pipeline.Runner(archive.connect, label=label, chat_id=chat_id)
+    runner.producer("downloads", produces=("file:",))
+    steps = offline_steps(settings, chat_id, label)
+    offline = program.STAGES[program.STAGES.index("downloading files") + 1:]
+    for stage in offline:  # planned, but its engine cannot run here
+        if not any(step.phase.startswith(stage) for step in steps):
+            program.drop(stage, "cannot run on this PC (Settings, This PC)")
+    worker = threading.Thread(target=runner.run, args=(steps,), name="offline-steps", daemon=True)
+    worker.start()
+    # The files download beside the reading (the user, 2026-12-16: "don't waste time waiting if you have work to
+    # do"): the ones pending from earlier runs at once, then those the reading finds, pass after pass. Both share
+    # the throttle, so Telegram sees the same pace of requests.
+    reading, halt, failed = threading.Event(), threading.Event(), []
+    downloads = threading.Thread(target=_download_beside, name="downloads", daemon=True, args=(
+        td, chat_id, label, throttle, settings, result, lambda: runner.produced("downloads"), reading, halt,
+        failed))
+    downloads.start()
+    stopped = False
+    try:
         try:
-            download_pending(td, db, chat_id, label, throttle, settings, result,
-                             on_stored=lambda: runner.produced("downloads"))
-        except KeyboardInterrupt:
-            stopped = True  # Stop: the steps' threads end with the process, nothing waits for their batch
-            runner.stop()
-            raise
-        except BaseException:
-            runner.stop()  # an error: the steps stop after their current batch
-            raise
+            sync_history(td, db, chat_id, label, since, until, throttle, settings, result, skip, limit,
+                         with_links, stop)
         finally:
-            program.mark_done("downloading files")
-            runner.finished("downloads")
-            if not stopped:
-                try:
-                    pipeline.join(worker)  # in short waits: Stop reaches this thread while the steps run (D089)
-                except KeyboardInterrupt:
-                    runner.stop()
-                    raise
-        for name, why in runner.report.errors.items():
-            log.warning("%s: the %s step stopped: %s", label, name, why)
-    elif "making the search index" in program.STEPS:
-        _index_only(label, settings)
+            program.mark_done("reading messages")
+            reading.set()
+        pipeline.join(downloads)  # in short waits: Stop reaches this thread (D089)
+        if failed:
+            raise failed[0]
+    except KeyboardInterrupt:
+        stopped = True  # Stop: the threads end with the process, nothing waits for their batch
+        halt.set()
+        runner.stop()
+        raise
+    except BaseException:
+        halt.set()  # an error: no further file begins; the steps stop after their current batch
+        runner.stop()
+        raise
+    finally:
+        program.mark_done("downloading files")
+        runner.finished("downloads")
+        if not stopped:
+            try:
+                pipeline.join(worker)  # in short waits: Stop reaches this thread while the steps run (D089)
+            except KeyboardInterrupt:
+                runner.stop()
+                raise
+    for name, why in runner.report.errors.items():
+        log.warning("%s: the %s step stopped: %s", label, name, why)
     refresh_chat(td, db, chat_id, throttle, settings)  # last: a small file, outside the run's byte budget
 
 

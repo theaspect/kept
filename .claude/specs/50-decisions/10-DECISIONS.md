@@ -2,6 +2,20 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D103 A sync downloads its files while it reads its messages (2026-12-16)
+
+The Saved Messages sync read for an hour and a half (its history not wholly archived) while 8,444 files (9.8 GB)
+waited for the reading to end; an interrupted run downloaded none of them. The user: "probably it makes sense to run
+pending first, and if not blocked run message sync in parallel", "overall try to increase throughput and don't waste
+time waiting if you have work to do". Now the downloads run beside the reading, in their own thread with their own
+connection: the files pending from earlier runs at once, then those the reading finds (a pass every 20 s while it goes
+on, one more after it ends; a later pass takes only pending files, what failed was tried already). The TDLib client
+serves several threads (one receives at a time and hands each answer to the thread that asked); the throttle hands out
+request slots under a lock, and a flood wait holds every thread back, so Telegram sees the same pace as before. An
+error in the downloads ends the sync after its reading. *Why:* the download and the reading use different limits
+(bytes, requests), so neither needs to wait for the other. Rejected: downloading the pending files first, then reading
+(new messages would wait hours behind 9.8 GB).
+
 ## D102 Two jobs writing at once wait for each other; the GPU's shortest work first (2026-12-16)
 
 The Saved Messages sync died with "database is locked" (run 17): its page's transaction, deferred, had written the

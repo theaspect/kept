@@ -2,13 +2,16 @@
 
 tdjson.dll exports four functions: td_create_client_id, td_send, td_receive, td_execute. Requests and responses are
 JSON objects tagged with "@type"; a response carries back its request's "@extra". Everything else that arrives is an
-update. This client is single-threaded: `request` waits for its answer and queues the updates it meets on the way.
+update. Several threads may ask at once (a sync's reading and its downloads): td_receive must not be called from two
+threads at a time, so one waiting thread receives for all and hands each answer to the thread that asked; the updates
+it meets are queued for `receive`.
 """
 
 import ctypes
 import json
 import logging
 import os
+import threading
 import time
 from collections import deque
 from typing import Any
@@ -79,10 +82,19 @@ class TdClient:
         self._next_extra = 0
         self._backlog: deque[dict[str, Any]] = deque()
         self.latest: dict[str, dict[str, Any]] = {}
+        self._turn = threading.Condition()  # guards the fields below; notified when an answer is handed over
+        self._receiving = False             # a thread is in td_receive (only one may be)
+        self._waiting: set[str] = set()     # requests whose threads wait for their answer
+        self._answers: dict[str, dict[str, Any]] = {}  # answers one thread received for another
 
-    def send(self, request: dict[str, Any]) -> str:
-        self._next_extra += 1
-        extra = f"r{self._next_extra}"
+    def send(self, request: dict[str, Any], awaited: bool = False) -> str:
+        """Send a request; `awaited`: its thread will wait for the answer (request), so another thread receiving
+        hands it over instead of queueing it for receive()."""
+        with self._turn:
+            self._next_extra += 1
+            extra = f"r{self._next_extra}"
+            if awaited:
+                self._waiting.add(extra)  # before sending: the answer may come at once, to another thread
         payload = dict(request, **{"@extra": extra})
         log.debug("send %s %s %s", extra, request.get("@type"), _payload(request))
         self._dll.td_send(self.client_id, json.dumps(payload).encode("utf-8"))
@@ -119,29 +131,55 @@ class TdClient:
             return self._backlog.popleft()
         return self._receive_raw(timeout)
 
+    def _answer(self, extra: str, deadline: float) -> dict[str, Any] | None:
+        """The answer to `extra`: received by this thread when no other is receiving, else handed over by the one
+        that is. None at the deadline."""
+        while True:
+            with self._turn:
+                while True:
+                    if extra in self._answers:
+                        return self._answers.pop(extra)
+                    left = deadline - time.monotonic()
+                    if left <= 0:
+                        return None
+                    if not self._receiving:
+                        self._receiving = True
+                        break
+                    self._turn.wait(min(left, 1.0))
+            event = None
+            try:
+                event = self._receive_raw(min(1.0, left))
+            finally:
+                with self._turn:
+                    self._receiving = False
+                    if event is not None:
+                        if event.get("@extra") in self._waiting:
+                            self._answers[event["@extra"]] = event
+                        else:  # an update, or the answer to a bare send(): for receive()
+                            self._backlog.append(event)
+                    self._turn.notify_all()
+
     def request(self, request: dict[str, Any], timeout: float = 120.0,
                 expected_errors: frozenset[int] = frozenset()) -> dict[str, Any]:
         """Send and wait for the answer; raise TdError on an "error" answer. Error codes in `expected_errors` are
-        normal answers for this call (loadChats' 404 = everything loaded) and are logged quietly."""
-        extra = self.send(request)
+        normal answers for this call (loadChats' 404 = everything loaded) and are logged quietly. Thread-safe."""
         started = time.monotonic()
-        waited = 0.0
-        while waited < timeout:
-            event = self._receive_raw(1.0)
-            if event is None:
-                waited += 1.0
-                continue
-            if event.get("@extra") != extra:
-                self._backlog.append(event)
-                continue
-            elapsed_ms = (time.monotonic() - started) * 1000
-            if event.get("@type") == "error":
-                level = logging.DEBUG if event.get("code") in expected_errors else logging.WARNING
-                log.log(level, "answer %s %s -> error %s %s (%.0f ms)", extra, request.get("@type"),
-                        event.get("code"), event.get("message"), elapsed_ms)
-                raise TdError(event.get("code", 0), event.get("message", ""))
-            log.debug("answer %s %s -> %s (%.0f ms) %s", extra, request.get("@type"), event.get("@type"),
-                      elapsed_ms, _payload(event))
-            return event
-        log.error("timeout %s %s after %.0f s", extra, request.get("@type"), timeout)
-        raise TimeoutError(f"no answer to {request.get('@type')} within {timeout:.0f} s")
+        extra = self.send(request, awaited=True)
+        try:
+            event = self._answer(extra, started + timeout)
+        finally:
+            with self._turn:
+                self._waiting.discard(extra)
+                self._answers.pop(extra, None)
+        if event is None:
+            log.error("timeout %s %s after %.0f s", extra, request.get("@type"), timeout)
+            raise TimeoutError(f"no answer to {request.get('@type')} within {timeout:.0f} s")
+        elapsed_ms = (time.monotonic() - started) * 1000
+        if event.get("@type") == "error":
+            level = logging.DEBUG if event.get("code") in expected_errors else logging.WARNING
+            log.log(level, "answer %s %s -> error %s %s (%.0f ms)", extra, request.get("@type"),
+                    event.get("code"), event.get("message"), elapsed_ms)
+            raise TdError(event.get("code", 0), event.get("message", ""))
+        log.debug("answer %s %s -> %s (%.0f ms) %s", extra, request.get("@type"), event.get("@type"),
+                  elapsed_ms, _payload(event))
+        return event

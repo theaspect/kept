@@ -6,6 +6,7 @@ Clock and sleep are injectable so the logic is tested without waiting.
 import logging
 import random
 import re
+import threading
 import time
 from collections import Counter
 from collections.abc import Callable
@@ -49,18 +50,27 @@ class Throttle:
         self._download_started: float | None = None
         self.web_calls: Counter[str] = Counter()  # requests to each outside host this run
         self.web_blocked: set[str] = set()  # hosts that asked us to back off: left alone this run
+        self._lock = threading.Lock()  # a sync's reading and downloads share one throttle (each takes its own slot)
 
     def _wait_until(self, moment: float, why: str) -> None:
         delay = moment - self.clock()
         if delay > 0:
             log.debug("throttle: waiting %.2f s (%s)", delay, why)
             self.sleep(delay)
-            self.total_waited += delay
+            with self._lock:
+                self.total_waited += delay
 
     def before_telegram(self) -> None:
-        """Call before each of our own Telegram requests."""
-        self._wait_until(self._next_telegram, "telegram rate")
-        self._next_telegram = self.clock() + 1.0 / self.rules.telegram_requests_per_second
+        """Call before each of our own Telegram requests: waits for the next free slot (threads take turns)."""
+        with self._lock:
+            moment = max(self._next_telegram, self.clock())
+            self._next_telegram = moment + 1.0 / self.rules.telegram_requests_per_second
+        self._wait_until(moment, "telegram rate")
+
+    def hold_telegram(self, seconds: float) -> None:
+        """Telegram asked us to wait (a flood wait): no thread sends before then."""
+        with self._lock:
+            self._next_telegram = max(self._next_telegram, self.clock() + seconds)
 
     def after_history_page(self) -> None:
         if self.rules.pause_between_batches_seconds > 0:
@@ -68,13 +78,13 @@ class Throttle:
 
     def after_download(self, size: int) -> None:
         """Account for `size` downloaded bytes; pause so the run's average stays under download_bytes_per_second."""
-        now = self.clock()
-        if self._download_started is None:
-            self._download_started = now
-        self.downloaded_bytes += size
-        rate = self.rules.download_bytes_per_second
-        if rate > 0:
-            self._wait_until(self._download_started + self.downloaded_bytes / rate, "download speed cap")
+        with self._lock:
+            if self._download_started is None:
+                self._download_started = self.clock()
+            self.downloaded_bytes += size
+            moment = self._download_started + self.downloaded_bytes / max(self.rules.download_bytes_per_second, 1)
+        if self.rules.download_bytes_per_second > 0:
+            self._wait_until(moment, "download speed cap")
 
     def between_files(self) -> None:
         if self.rules.pause_between_files_seconds > 0:
@@ -87,8 +97,10 @@ class Throttle:
     def before_web(self, url: str) -> None:  # web_calls / web_blocked: per-host counts and refusals, this run
         """Call before each request to an outside site; spaces requests to the same host."""
         host = urlsplit(url).hostname or url
-        self._wait_until(self._next_by_host.get(host, 0.0), f"web delay for {host}")
-        self._next_by_host[host] = self.clock() + self.rules.web_min_delay_seconds
+        with self._lock:
+            moment = max(self._next_by_host.get(host, 0.0), self.clock())
+            self._next_by_host[host] = moment + self.rules.web_min_delay_seconds
+        self._wait_until(moment, f"web delay for {host}")
 
     def request(self, td: TdClient, request: dict[str, Any], attempts: int = 5, timeout: float = 120.0,
                 expected_errors: frozenset[int] = frozenset(), paced: bool = True) -> dict[str, Any]:
@@ -109,5 +121,6 @@ class Throttle:
                 pause = seconds + random.uniform(0.5, 2.0)  # a little jitter on top of what Telegram asked
                 log.warning("flood wait: Telegram asks %d s before more %s; waiting %.1f s (attempt %d)",
                             seconds, request.get("@type"), pause, attempt)
+                self.hold_telegram(pause)  # the other threads wait too
                 self._wait_until(self.clock() + pause, "telegram flood wait")
         raise AssertionError("unreachable")

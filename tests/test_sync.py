@@ -3,6 +3,7 @@
 import re
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -535,7 +536,23 @@ class SyncTest(unittest.TestCase):
         self.db.commit()
         result = self.run_sync()
         self.assertEqual(result.files_stored, 1)          # repaired: queued and downloaded again
-        self.assertEqual(self.db.execute("SELECT tdlib_file_id FROM message_files").fetchone()[0], 7000)
+        # (the files download beside the reading now: with the id kept from before, or the one the reading renewed)
+        self.assertEqual(self.db.execute("SELECT status FROM message_files").fetchone()[0], "stored")
+
+    def test_files_pending_from_before_download_while_the_messages_are_read(self):  # the user, 2026-12-16
+        self.run_sync(with_media=False)                    # the photo is found and left pending
+        began, waited = threading.Event(), []
+        real = self.td.request
+
+        def request(asked, timeout=120.0, expected_errors=frozenset()):
+            if asked["@type"] == "downloadFile":
+                began.set()
+            elif asked["@type"] == "getChatHistory" and not waited:
+                waited.append(began.wait(5))               # the reading's first page: the download began already
+            return real(asked, timeout, expected_errors)
+        self.td.request = request
+        self.assertEqual(self.run_sync().files_stored, 1)
+        self.assertEqual(waited, [True])
 
     def test_transient_local_failure_is_retried_in_the_same_run(self):
         self.td.flaky = {7: 2}                              # fails twice (antivirus holding the temp file), then works
