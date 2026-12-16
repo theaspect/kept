@@ -172,6 +172,19 @@ class KeptMessageList extends HTMLElement {
       new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) this.load(older); },
                                {rootMargin: '800px 0px'}).observe(sentinel);
     });
+    // And on scrolling, once a frame: a second way for an end within 800 px to load, should the observer miss it
+    let frame = 0;
+    window.addEventListener('scroll', () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => { frame = 0; if (!this.paused) this.near(); });
+    });
+  }
+
+  near() {  // the ends within 800 px of the screen load their pages
+    [[this.olderEnd, true], [this.newerEnd, false]].forEach(([sentinel, older]) => {
+      const r = sentinel.getBoundingClientRect();
+      if (!sentinel.hidden && r.bottom > -800 && r.top < window.innerHeight + 800) this.load(older);
+    });
   }
 
   async load(older) {
@@ -197,10 +210,7 @@ class KeptMessageList extends HTMLElement {
 
   loadNear() {  // pages near either end that would have loaded while paused (a rail drag) load now
     this.paused = false;
-    [[this.olderEnd, true], [this.newerEnd, false]].forEach(([sentinel, older]) => {
-      const r = sentinel.getBoundingClientRect();
-      if (r.bottom > -800 && r.top < window.innerHeight + 800) this.load(older);
-    });
+    this.near();
   }
 
   prependKeepingView(items) {
