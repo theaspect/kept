@@ -1033,8 +1033,9 @@ class ViewerTest(unittest.TestCase):
                 self.assertLogs("kept.viewer", "ERROR") as logged, \
                 self.assertRaises(urllib.error.HTTPError) as caught:
             self.get("/api/list/chat/7")
-        self.assertEqual(caught.exception.code, 500)
-        self.assertIn("AttributeError", json.loads(caught.exception.read())["error"])
+        with caught.exception as answer:
+            self.assertEqual(answer.code, 500)
+            self.assertIn("AttributeError", json.loads(answer.read())["error"])
         self.assertIn("Traceback", logged.output[0])
 
 
