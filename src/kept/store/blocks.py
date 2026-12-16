@@ -11,12 +11,17 @@
 State of one chat: `{"blocks": [{"anchor": id, "members": [ids in reading order]}], "separated": [[a, b], ...],
 "unduplicated": [ids taken out of duplicate groups], "collapsed": {"id": true/false}, "hidden": [ids]}`.
 Every change is logged with the state before and after (append-only `overlay_block_log`); undo restores "before".
+
+The overlay keeps all of it in stable item ids (D111); this module works in the chat's message ids, translating as it
+loads and saves (`ids`), so its order is the source's.
 """
 
 import json
 import sqlite3
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable
+
+from kept.store import ids
 
 State = dict[str, Any]
 
@@ -29,45 +34,80 @@ def empty() -> State:
     return {"blocks": [], "separated": [], "unduplicated": [], "collapsed": {}, "hidden": []}
 
 
+def _ids_in(state: State) -> set[int]:
+    return ({b["anchor"] for b in state["blocks"]} | {m for b in state["blocks"] for m in b["members"]}
+            | {m for pair in state["separated"] for m in pair} | set(state.get("unduplicated", []))
+            | {int(k) for k in state.get("collapsed", {})} | set(state.get("hidden", [])))
+
+
+def translated(state: State, to: Callable[[int], int]) -> State:
+    """The same state with every id made another (message ids to item ids, or back)."""
+    return {"blocks": [{"anchor": to(b["anchor"]), "members": [to(m) for m in b["members"]]} for b in state["blocks"]],
+            "separated": [[to(a), to(b)] for a, b in state["separated"]],
+            "unduplicated": [to(m) for m in state.get("unduplicated", [])],
+            "collapsed": {str(to(int(k))): v for k, v in state.get("collapsed", {}).items()},
+            "hidden": [to(m) for m in state.get("hidden", [])]}
+
+
+def _in_messages(db: sqlite3.Connection, state: State) -> State:
+    """A state stored in item ids, in the chat's message ids."""
+    to_message = ids.messages_of(db, _ids_in(state))
+    found = translated(state, lambda item_id: to_message[item_id])
+    found["separated"].sort()
+    found["unduplicated"].sort()
+    found["hidden"].sort()
+    return found
+
+
+def _in_items(db: sqlite3.Connection, chat_id: int, state: State) -> State:
+    to_item = ids.items(db, chat_id, _ids_in(state))
+    return translated(state, lambda message_id: to_item[message_id])
+
+
 def load(db: sqlite3.Connection, chat_id: int) -> State:
+    box = ids.container_of(db, chat_id)
+    if box is None:
+        return empty()
     blocks = []
-    for block_id, anchor in db.execute("SELECT block_id, anchor_id FROM overlay_blocks WHERE chat_id = ? "
-                                       "ORDER BY block_id", (chat_id,)).fetchall():
-        members = [r[0] for r in db.execute("SELECT message_id FROM overlay_block_members WHERE block_id = ? "
+    for block_id, anchor in db.execute("SELECT block_id, anchor_item FROM overlay_blocks WHERE container_id = ? "
+                                       "ORDER BY block_id", (box,)).fetchall():
+        members = [r[0] for r in db.execute("SELECT item_id FROM overlay_block_members WHERE block_id = ? "
                                             "ORDER BY position", (block_id,))]
         blocks.append({"anchor": anchor, "members": members})
-    separated = [[r[0], r[1]] for r in db.execute("SELECT before_id, after_id FROM overlay_separations WHERE "
-                                                  "chat_id = ? ORDER BY before_id, after_id", (chat_id,))]
-    unduplicated = [r[0] for r in db.execute("SELECT message_id FROM overlay_unduplicated WHERE chat_id = ? "
-                                             "ORDER BY message_id", (chat_id,))]
-    views = db.execute("SELECT message_id, collapsed, hidden FROM overlay_message_view WHERE chat_id = ? "
-                       "ORDER BY message_id", (chat_id,)).fetchall()
-    return {"blocks": blocks, "separated": separated, "unduplicated": unduplicated,
-            "collapsed": {str(m): bool(c) for m, c, _ in views if c is not None},
-            "hidden": [m for m, _, h in views if h]}
+    separated = [[r[0], r[1]] for r in db.execute("SELECT before_item, after_item FROM overlay_separations WHERE "
+                                                  "container_id = ?", (box,))]
+    unduplicated = [r[0] for r in db.execute("SELECT item_id FROM overlay_unduplicated WHERE container_id = ?",
+                                             (box,))]
+    views = db.execute("SELECT item_id, collapsed, hidden FROM overlay_message_view WHERE container_id = ?",
+                       (box,)).fetchall()
+    return _in_messages(db, {"blocks": blocks, "separated": separated, "unduplicated": unduplicated,
+                             "collapsed": {str(m): bool(c) for m, c, _ in views if c is not None},
+                             "hidden": [m for m, _, h in views if h]})
 
 
 def save(db: sqlite3.Connection, chat_id: int, state: State) -> None:
     """Replace the chat's current blocks and separations. The caller commits."""
-    db.execute("DELETE FROM overlay_block_members WHERE chat_id = ?", (chat_id,))
-    db.execute("DELETE FROM overlay_blocks WHERE chat_id = ?", (chat_id,))
-    db.execute("DELETE FROM overlay_separations WHERE chat_id = ?", (chat_id,))
+    box = ids.container(db, chat_id)
+    stored = _in_items(db, chat_id, state)
+    db.execute("DELETE FROM overlay_block_members WHERE container_id = ?", (box,))
+    db.execute("DELETE FROM overlay_blocks WHERE container_id = ?", (box,))
+    db.execute("DELETE FROM overlay_separations WHERE container_id = ?", (box,))
     now = _now()
-    for block in state["blocks"]:
-        block_id = db.execute("INSERT INTO overlay_blocks (chat_id, anchor_id, updated_at) VALUES (?, ?, ?)",
-                              (chat_id, block["anchor"], now)).lastrowid
-        db.executemany("INSERT INTO overlay_block_members (chat_id, message_id, block_id, position) VALUES (?, ?, ?, ?)",
-                       [(chat_id, m, block_id, i) for i, m in enumerate(block["members"])])
-    db.executemany("INSERT INTO overlay_separations (chat_id, before_id, after_id, decided_at) VALUES (?, ?, ?, ?)",
-                   [(chat_id, a, b, now) for a, b in state["separated"]])
-    db.execute("DELETE FROM overlay_unduplicated WHERE chat_id = ?", (chat_id,))
-    db.executemany("INSERT INTO overlay_unduplicated (chat_id, message_id, decided_at) VALUES (?, ?, ?)",
-                   [(chat_id, m, now) for m in state.get("unduplicated", [])])
-    db.execute("DELETE FROM overlay_message_view WHERE chat_id = ?", (chat_id,))
-    collapsed, hidden = state.get("collapsed", {}), set(state.get("hidden", []))
-    db.executemany("INSERT INTO overlay_message_view (chat_id, message_id, collapsed, hidden, decided_at) "
+    for block in stored["blocks"]:
+        block_id = db.execute("INSERT INTO overlay_blocks (container_id, anchor_item, updated_at) VALUES (?, ?, ?)",
+                              (box, block["anchor"], now)).lastrowid
+        db.executemany("INSERT INTO overlay_block_members (item_id, container_id, block_id, position) "
+                       "VALUES (?, ?, ?, ?)", [(m, box, block_id, i) for i, m in enumerate(block["members"])])
+    db.executemany("INSERT INTO overlay_separations (container_id, before_item, after_item, decided_at) "
+                   "VALUES (?, ?, ?, ?)", [(box, a, b, now) for a, b in stored["separated"]])
+    db.execute("DELETE FROM overlay_unduplicated WHERE container_id = ?", (box,))
+    db.executemany("INSERT INTO overlay_unduplicated (item_id, container_id, decided_at) VALUES (?, ?, ?)",
+                   [(m, box, now) for m in stored["unduplicated"]])
+    db.execute("DELETE FROM overlay_message_view WHERE container_id = ?", (box,))
+    collapsed, hidden = stored["collapsed"], set(stored["hidden"])
+    db.executemany("INSERT INTO overlay_message_view (item_id, container_id, collapsed, hidden, decided_at) "
                    "VALUES (?, ?, ?, ?, ?)",
-                   [(chat_id, m, None if str(m) not in collapsed else int(collapsed[str(m)]), int(m in hidden), now)
+                   [(m, box, None if str(m) not in collapsed else int(collapsed[str(m)]), int(m in hidden), now)
                     for m in sorted({int(k) for k in collapsed} | hidden)])
 
 
@@ -274,19 +314,21 @@ def group_of(db: sqlite3.Connection, chat_id: int, message_id: int, state: State
 
 def _log(db: sqlite3.Connection, chat_id: int, action: str, how: str, request: dict[str, Any], before: State,
          after: State) -> int:
-    return db.execute("INSERT INTO overlay_block_log (chat_id, at, how, action, request, before, after) "
+    """The change, its states in item ids (the request as the viewer sent it)."""
+    return db.execute("INSERT INTO overlay_block_log (container_id, at, how, action, request, before, after) "
                       "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                      (chat_id, _now(), how, action, json.dumps(request), json.dumps(before),
-                       json.dumps(after))).lastrowid
+                      (ids.container(db, chat_id), _now(), how, action, json.dumps(request),
+                       json.dumps(_in_items(db, chat_id, before)), json.dumps(_in_items(db, chat_id, after)))).lastrowid
 
 
 def undo(db: sqlite3.Connection, chat_id: int, how: str = "viewer") -> dict[str, Any]:
     """Restore the state before the newest change not yet undone; repeated undos go further back."""
-    row = db.execute("SELECT id, before, request FROM overlay_block_log WHERE chat_id = ? AND action != 'undo' AND "
-                     "undone_by IS NULL ORDER BY id DESC LIMIT 1", (chat_id,)).fetchone()
+    box = ids.container_of(db, chat_id)
+    row = db.execute("SELECT id, before, request FROM overlay_block_log WHERE container_id = ? AND action != 'undo' "
+                     "AND undone_by IS NULL ORDER BY id DESC LIMIT 1", (box,)).fetchone() if box else None
     if row is None:
         return {"changed": False, "message": "nothing to undo"}
-    current, before = load(db, chat_id), json.loads(row[1])
+    current, before = load(db, chat_id), _in_messages(db, json.loads(row[1]))
     save(db, chat_id, before)
     undo_id = _log(db, chat_id, "undo", how, {"undoes": row[0]}, current, before)
     db.execute("UPDATE overlay_block_log SET undone_by = ? WHERE id = ?", (undo_id, row[0]))

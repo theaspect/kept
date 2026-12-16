@@ -91,8 +91,9 @@ def defaults() -> dict[str, Any]:
 def change(db: sqlite3.Connection, chat_id: int, name: str, value: Any, how: str = "viewer") -> dict[str, Any]:
     """Validate and keep one change (the caller commits); the chat's settings after it."""
     kept = _check(name, value)
-    db.execute("INSERT INTO overlay_chat_settings (chat_id, name, value, at, how) VALUES (?, ?, ?, datetime('now'), ?)",
-               (chat_id, name, kept, how))
+    from kept.store import ids
+    db.execute("INSERT INTO overlay_chat_settings (container_id, name, value, at, how) "
+               "VALUES (?, ?, ?, datetime('now'), ?)", (ids.container(db, chat_id), name, kept, how))
     return values(db, chat_id)
 
 

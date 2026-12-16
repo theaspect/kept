@@ -762,6 +762,8 @@ def refresh_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, throttle: T
     db.execute("INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, ?, ?, '[]', ?, ?) "
                "ON CONFLICT (chat_id) DO UPDATE SET kind = excluded.kind, title = excluded.title, raw = excluded.raw",
                (chat_id, kind, title, json.dumps(chat, ensure_ascii=False), _now()))
+    from kept.store import ids
+    ids.container(db, chat_id)  # its stable id (D111)
     db.commit()  # before the avatar download
     small = (chat.get("photo") or {}).get("small")
     unique_id = ((small or {}).get("remote") or {}).get("unique_id")

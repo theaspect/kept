@@ -2,6 +2,25 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D111 Stable ids, and the user's overlay keyed by them (2026-12-17)
+
+D060 steps 3 and 4. The archive (backed up, never rebuilt) holds a registry: `sources` (one per account: Telegram's
+is noted by the account's own id, its Saved Messages chat id), `registry_containers` (source, external id ->
+`container_id`) and `registry_items` (container, external id -> `item_id`, with the source's `sort_key`: Telegram's
+message id, Q122). A chat gets its id when first written (the chat list, a sync), a message when first kept
+(`versions.record`), through `store/ids.py`. The overlay (blocks, block members, separations, view choices,
+"not a duplicate" marks, tags, chat settings) stores container and item ids; the block log's snapshots are in item
+ids, its requests as the viewer sent them. The rest of the code still works in Telegram's ids: readers go through
+views mapping the registry back (`container_keys`, `item_keys`, `block_members`, `message_tags`, `chat_settings`:
+"the old keys kept as a mapping"), writers through `ids`. Schema 34 re-keys an archive in one transaction after
+the usual backup (the first transition written in Python: `transitional.ARCHIVE` takes a function too); containers
+are numbered in the order their chats were first archived. Step 4: the viewer's page links name containers and
+items (`/chat/<container id>`, `/message/<item id>`), no redirects (Q123: nothing is bookmarked yet).
+*Why:* the user's own decisions are the one layer nothing can recreate; keyed by stable neutral ids, a second
+source or a second Telegram account cannot collide with them. Rejected: moving every query to item ids at once
+(the order, paging and grouping logic all assume the source's order, which the views keep); ordering by time
+(same-second messages would swap, undated pictures would have no place).
+
 ## D110 Every wait for a lock has an end and a varied pause (2026-12-17)
 
 The user: "make sure all the locks are timed, with a variable delay between retries". A wait for something another

@@ -23,7 +23,7 @@ from kept.core import config, units
 log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 3
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
-SCHEMA_VERSION = 33  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
+SCHEMA_VERSION = 34  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
 
 
 class ArchiveError(Exception):
@@ -139,37 +139,58 @@ CREATE TABLE download_recoveries (
         recovered_at    TEXT NOT NULL
     );
 
+CREATE TABLE sources (                  -- one account or import of a source kind (D060, D111)
+        source_no   INTEGER PRIMARY KEY,
+        kind        TEXT NOT NULL,          -- its adapter: "telegram"
+        account     TEXT,                   -- the account (Telegram: the user's own id); NULL until known
+        added_at    TEXT NOT NULL
+    );
+
+CREATE TABLE registry_containers (      -- stable container ids (D111): given once, never rebuilt nor reused
+        container_id INTEGER PRIMARY KEY,
+        source_no   INTEGER NOT NULL,
+        external_id TEXT NOT NULL,          -- the source's own id (Telegram: the chat id)
+        UNIQUE (source_no, external_id)
+    );
+
+CREATE TABLE registry_items (           -- stable item ids (D111)
+        item_id     INTEGER PRIMARY KEY,
+        container_id INTEGER NOT NULL,
+        external_id TEXT NOT NULL,          -- the source's own id in the container (Telegram: the message id)
+        sort_key    INTEGER NOT NULL,       -- the source's order in the container (Telegram: the message id; Q122)
+        UNIQUE (container_id, external_id)
+    );
+
 CREATE TABLE overlay_blocks (
         block_id    INTEGER PRIMARY KEY,
-        chat_id     INTEGER NOT NULL,
-        anchor_id   INTEGER NOT NULL,       -- where the block stands in the timeline: where it was dropped
+        container_id INTEGER NOT NULL,
+        anchor_item INTEGER NOT NULL,       -- where the block stands in the timeline: where it was dropped
         updated_at  TEXT NOT NULL
     );
 
 CREATE TABLE overlay_block_members (
-        chat_id     INTEGER NOT NULL,
-        message_id  INTEGER NOT NULL,
+        item_id     INTEGER PRIMARY KEY,    -- an item is in one manual block at most
+        container_id INTEGER NOT NULL,
         block_id    INTEGER NOT NULL,
-        position    INTEGER NOT NULL,       -- reading order inside the block
-        PRIMARY KEY (chat_id, message_id)   -- a message is in one manual block at most
+        position    INTEGER NOT NULL        -- reading order inside the block
     );
 
 CREATE TABLE overlay_separations (
-        chat_id     INTEGER NOT NULL,
-        before_id   INTEGER NOT NULL,
-        after_id    INTEGER NOT NULL,
+        container_id INTEGER NOT NULL,
+        before_item INTEGER NOT NULL,
+        after_item  INTEGER NOT NULL,
         decided_at  TEXT NOT NULL,
-        PRIMARY KEY (chat_id, before_id, after_id)
+        PRIMARY KEY (container_id, before_item, after_item)
     );
 
 CREATE TABLE overlay_block_log (
         id          INTEGER PRIMARY KEY,
-        chat_id     INTEGER NOT NULL,
+        container_id INTEGER NOT NULL,
         at          TEXT NOT NULL,
         how         TEXT NOT NULL,          -- viewer, command line
         action      TEXT NOT NULL,          -- join, detach, break, undo
-        request     TEXT NOT NULL,
-        before      TEXT NOT NULL,          -- the chat's block state (JSON) before and after the change
+        request     TEXT NOT NULL,          -- the viewer's request as sent (Telegram's ids)
+        before      TEXT NOT NULL,          -- the chat's block state (JSON, in item ids) before and after the change
         after       TEXT NOT NULL,
         undone_by   INTEGER                 -- the undo entry that reverted this one
     );
@@ -187,19 +208,17 @@ CREATE TABLE sync_coverage (
     );
 
 CREATE TABLE overlay_unduplicated (
-        chat_id     INTEGER NOT NULL,
-        message_id  INTEGER NOT NULL,
-        decided_at  TEXT NOT NULL,
-        PRIMARY KEY (chat_id, message_id)
+        item_id     INTEGER PRIMARY KEY,
+        container_id INTEGER NOT NULL,
+        decided_at  TEXT NOT NULL
     );
 
 CREATE TABLE overlay_message_view (
-        chat_id     INTEGER NOT NULL,
-        message_id  INTEGER NOT NULL,
+        item_id     INTEGER PRIMARY KEY,
+        container_id INTEGER NOT NULL,
         collapsed   INTEGER,                -- NULL: the default (newer duplicates collapsed); 0 or 1: chosen
         hidden      INTEGER NOT NULL DEFAULT 0,  -- hidden inside its group
-        decided_at  TEXT NOT NULL,
-        PRIMARY KEY (chat_id, message_id)
+        decided_at  TEXT NOT NULL
     );
 
 CREATE TABLE overlay_settings (
@@ -212,8 +231,7 @@ CREATE TABLE overlay_settings (
 
 CREATE TABLE overlay_message_tags (
         id          INTEGER PRIMARY KEY,
-        chat_id     INTEGER NOT NULL,
-        message_id  INTEGER NOT NULL,
+        item_id     INTEGER NOT NULL,
         tag         TEXT NOT NULL,          -- tags.normalize(): lower case, no '#', no spaces or commas
         added       INTEGER NOT NULL CHECK (added IN (0, 1)),  -- 1 added, 0 removed
         at          TEXT NOT NULL,          -- UTC
@@ -222,7 +240,7 @@ CREATE TABLE overlay_message_tags (
 
 CREATE TABLE overlay_chat_settings (
         id          INTEGER PRIMARY KEY,
-        chat_id     INTEGER NOT NULL,
+        container_id INTEGER NOT NULL,
         name        TEXT NOT NULL,
         value       TEXT NOT NULL,
         at          TEXT NOT NULL,          -- UTC
@@ -311,19 +329,21 @@ CREATE INDEX link_captures_by_message ON link_captures (chat_id, message_id);
 
 CREATE INDEX forward_origins_by_origin ON forward_origins (origin_chat_id, origin_message_id, id);
 
-CREATE INDEX overlay_blocks_by_chat ON overlay_blocks (chat_id);
+CREATE INDEX registry_items_in_order ON registry_items (container_id, sort_key);
+
+CREATE INDEX overlay_blocks_by_chat ON overlay_blocks (container_id);
 
 CREATE INDEX overlay_block_members_by_block ON overlay_block_members (block_id, position);
 
-CREATE INDEX overlay_block_log_by_chat ON overlay_block_log (chat_id, id);
+CREATE INDEX overlay_block_log_by_chat ON overlay_block_log (container_id, id);
 
 CREATE INDEX sync_coverage_by_chat ON sync_coverage (chat_id, low_id);
 
 CREATE INDEX overlay_settings_by_name ON overlay_settings (name, id);
 
-CREATE INDEX overlay_message_tags_by_message ON overlay_message_tags (chat_id, message_id, tag, id);
+CREATE INDEX overlay_message_tags_by_message ON overlay_message_tags (item_id, tag, id);
 
-CREATE INDEX overlay_chat_settings_by_chat ON overlay_chat_settings (chat_id, name, id);
+CREATE INDEX overlay_chat_settings_by_chat ON overlay_chat_settings (container_id, name, id);
 
 CREATE INDEX job_runs_open ON job_runs (finished_at, id);
 
@@ -338,14 +358,27 @@ CREATE VIEW latest_versions AS
         WHERE v.version_no = (SELECT max(version_no) FROM message_versions
                               WHERE chat_id = v.chat_id AND message_id = v.message_id);
 
+CREATE VIEW container_keys AS           -- the old keys, kept as the mapping (D111): Telegram's chat ids
+        SELECT c.container_id, CAST(c.external_id AS INTEGER) AS chat_id FROM registry_containers c
+        JOIN sources s USING (source_no) WHERE s.kind = 'telegram';
+
+CREATE VIEW item_keys AS                -- and its message ids
+        SELECT i.item_id, i.container_id, k.chat_id, CAST(i.external_id AS INTEGER) AS message_id, i.sort_key
+        FROM registry_items i JOIN container_keys k USING (container_id);
+
+CREATE VIEW block_members AS
+        SELECT k.chat_id, k.message_id, b.block_id, b.position FROM overlay_block_members b
+        JOIN item_keys k USING (item_id);
+
 CREATE VIEW message_tags AS
-        SELECT chat_id, message_id, tag FROM overlay_message_tags o
-        WHERE added = 1 AND id = (SELECT max(id) FROM overlay_message_tags
-                                  WHERE chat_id = o.chat_id AND message_id = o.message_id AND tag = o.tag);
+        SELECT k.chat_id, k.message_id, o.tag FROM overlay_message_tags o JOIN item_keys k USING (item_id)
+        WHERE o.added = 1 AND o.id = (SELECT max(id) FROM overlay_message_tags WHERE item_id = o.item_id
+                                      AND tag = o.tag);
 
 CREATE VIEW chat_settings AS
-        SELECT chat_id, name, value FROM overlay_chat_settings o
-        WHERE id = (SELECT max(id) FROM overlay_chat_settings WHERE chat_id = o.chat_id AND name = o.name);
+        SELECT k.chat_id, o.name, o.value FROM overlay_chat_settings o JOIN container_keys k USING (container_id)
+        WHERE o.id = (SELECT max(id) FROM overlay_chat_settings WHERE container_id = o.container_id
+                      AND name = o.name);
 """
 
 # media.sqlite: small media files inline, keyed by SHA-256 (D013, D066).

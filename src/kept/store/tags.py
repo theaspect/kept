@@ -110,8 +110,8 @@ def _template(key: str) -> str | None:
         safe = value.lower().replace("'", "''").replace("{", "{{").replace("}", "}}")
         tagged = f"SELECT chat_id, message_id FROM message_facts WHERE {{chat}} AND instr(hashtags, ',{safe},') > 0"
         return (f"{tagged.replace('chat_id, message_id', '{cols}', 1)} "
-                f"UNION SELECT {{cols}} FROM overlay_block_members WHERE {{chat}} AND block_id IN (SELECT block_id FROM "
-                f"overlay_block_members WHERE (chat_id, message_id) IN ({tagged})) "
+                f"UNION SELECT {{cols}} FROM block_members WHERE {{chat}} AND block_id IN (SELECT block_id FROM "
+                f"block_members WHERE (chat_id, message_id) IN ({tagged})) "
                 f"UNION SELECT {{cols}} FROM messages WHERE {{chat}} AND (chat_id, date, sender_id) IN (SELECT chat_id, "
                 f"date, sender_id FROM messages WHERE (chat_id, message_id) IN ({tagged}))")
     if kind == "tag" and value:
@@ -255,12 +255,14 @@ def set_custom(db: sqlite3.Connection, chat_id: int, message_id: int, name: str,
         raise ValueError("a tag needs a name")
     if db.execute("SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?", (chat_id, message_id)).fetchone() is None:
         raise ValueError("no such message in the archive")
-    last = db.execute("SELECT added FROM overlay_message_tags WHERE chat_id = ? AND message_id = ? AND tag = ? "
-                      "ORDER BY id DESC LIMIT 1", (chat_id, message_id, tag)).fetchone()
+    from kept.store import ids
+    item_id = ids.item(db, chat_id, message_id)  # the overlay's own key (D111)
+    last = db.execute("SELECT added FROM overlay_message_tags WHERE item_id = ? AND tag = ? ORDER BY id DESC LIMIT 1",
+                      (item_id, tag)).fetchone()
     if bool(last and last[0]) == add:
         return tag  # already so
-    db.execute("INSERT INTO overlay_message_tags (chat_id, message_id, tag, added, at, how) "
-               "VALUES (?, ?, ?, ?, datetime('now'), ?)", (chat_id, message_id, tag, int(add), how))
+    db.execute("INSERT INTO overlay_message_tags (item_id, tag, added, at, how) VALUES (?, ?, ?, datetime('now'), ?)",
+               (item_id, tag, int(add), how))
     return tag
 
 

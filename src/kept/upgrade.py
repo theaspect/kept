@@ -114,10 +114,16 @@ def _migrate_archive(have: int, want: int) -> None:
         for number in range(have + 1, want + 1):
             if archive._schema(db) >= number:  # another process applied it while we were starting
                 continue
+            step = transitional.ARCHIVE[number]
             try:
-                db.executescript(f"BEGIN IMMEDIATE; {transitional.ARCHIVE[number]}; PRAGMA user_version = {number}; "
-                                 f"COMMIT;")
-            except sqlite3.Error:
+                if callable(step):
+                    db.execute("BEGIN IMMEDIATE")
+                    step(db)
+                    db.execute(f"PRAGMA user_version = {number}")
+                    db.execute("COMMIT")
+                else:
+                    db.executescript(f"BEGIN IMMEDIATE; {step}; PRAGMA user_version = {number}; COMMIT;")
+            except Exception:  # a function's own error (bad JSON) as well as SQLite's: nothing of it stays
                 if db.in_transaction:
                     db.rollback()
                 if archive._schema(db) >= number:  # it raced us and won: the transition is there

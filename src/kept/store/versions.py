@@ -124,10 +124,13 @@ def record(db: sqlite3.Connection, message: dict[str, Any], source: str) -> tupl
     """Archive `message` (a TDLib message object). Returns (version number in force, whether a version was added).
     Also snapshots its state if that changed. The caller commits."""
     chat_id, message_id, now = message["chat_id"], message["id"], _now()
-    db.execute("INSERT OR IGNORE INTO messages (chat_id, message_id, date, sender_id, is_outgoing, media_album_id, "
-               "first_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-               (chat_id, message_id, message.get("date", 0), _sender(message), int(message.get("is_outgoing", False)),
-                int(message.get("media_album_id", 0)), now))
+    new = db.execute("INSERT OR IGNORE INTO messages (chat_id, message_id, date, sender_id, is_outgoing, "
+                     "media_album_id, first_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                     (chat_id, message_id, message.get("date", 0), _sender(message),
+                      int(message.get("is_outgoing", False)), int(message.get("media_album_id", 0)), now)).rowcount
+    if new:  # its stable id (D111), from the first time it is kept
+        from kept.store import ids
+        ids.item(db, chat_id, message_id)
     _record_state(db, message, now)
 
     digest = content_hash(message)

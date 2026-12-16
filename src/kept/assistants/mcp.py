@@ -56,8 +56,9 @@ def shared_chats(db: sqlite3.Connection) -> dict[int, str]:
 
 def set_shared(db: sqlite3.Connection, chat_id: int, shared: bool, how: str = "viewer") -> None:
     """Share a chat with assistants, or stop (the caller commits)."""
-    db.execute("INSERT INTO overlay_chat_settings (chat_id, name, value, at, how) VALUES (?, 'mcp', ?, "
-               "datetime('now'), ?)", (chat_id, "1" if shared else "0", how))
+    from kept.store import ids
+    db.execute("INSERT INTO overlay_chat_settings (container_id, name, value, at, how) VALUES (?, 'mcp', ?, "
+               "datetime('now'), ?)", (ids.container(db, chat_id), "1" if shared else "0", how))
 
 
 # ---------------------------------------------------------------- messages as the model sees them

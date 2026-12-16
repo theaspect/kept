@@ -142,4 +142,7 @@ viewer's card (times, album, reply, forward, its one-line summary), the body and
 what was captured about its links as tabs and notes (`captured.py`), its numbers (`items.numbers`: views, forwards,
 replies, reactions, pinned), its web link, an archived Instant View page (`instant_view.py`); X's checks of a post's
 preview. The viewer and render.py read no TDLib JSON (2026-12-16); left: the store's modules, the assistants, and
-the proxy's and the throttle's TDLib requests.
+the proxy's and the throttle's TDLib requests. *Steps 3 and 4 done (D111, 2026-12-17):* the id registry
+(`sources`, `registry_containers`, `registry_items` with each item's `sort_key`) in the archive, the overlay keyed by
+its ids, views mapping them back to Telegram's for the code that still works in those, page links by container and
+item.

@@ -94,6 +94,9 @@ def save_cache(rows: list[ChatInfo]) -> None:
                 [(c.id, c.kind, c.title, json.dumps(c.lists, ensure_ascii=False),
                   json.dumps(c.raw, ensure_ascii=False), fetched_at) for c in rows])
             db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('chats_fetched_at', ?)", (fetched_at,))
+            from kept.store import ids
+            for c in rows:  # each chat's stable id (D111)
+                ids.container(db, c.id)
     finally:
         db.close()
 

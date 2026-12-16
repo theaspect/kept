@@ -8,16 +8,19 @@ removed (the support window, 70-RELEASES). It registers itself below. The develo
 before the first release and that code removed (2026-12-15); what came after is here.
 """
 
+import sqlite3
 from typing import Callable
 
-# archive schema number -> the SQL that makes it from the number before (applied after a backup, in order)
-ARCHIVE: dict[int, str] = {}
+# archive schema number -> what makes it from the number before (applied after a backup, in order, each in one
+# transaction): the SQL, or a function given the connection when SQL alone cannot (re-keying JSON, D111)
+ARCHIVE: dict[int, str | Callable[[sqlite3.Connection], None]] = {}
 
 # secret store format number -> a function(data: dict) -> dict that makes it from the number before
 VAULT: dict[int, Callable[[dict], dict]] = {}
 
 MODULES: list[str] = [  # the transitions' module names, imported by load() so each registers itself
     "archive_0033_job_queue",
+    "archive_0034_stable_ids",
 ]
 
 

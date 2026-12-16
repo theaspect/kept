@@ -89,7 +89,7 @@ class HashtagTest(unittest.TestCase):
             entities = [{"offset": o, "length": n, "type": {"@type": "textEntityTypeHashtag"}} for o, n in spans]
             content = {key: {"text": text, "entities": entities}}
             return 7, message_id, json.dumps({"content": content})
-        self.db.execute("CREATE TABLE overlay_block_members (chat_id, message_id, block_id, position)")
+        self.db.execute("CREATE TABLE block_members (chat_id, message_id, block_id, position)")  # the view (D111)
         self.db.execute("CREATE TABLE messages (chat_id, message_id, date, sender_id)")  # each its own second
         self.db.executemany("INSERT INTO messages VALUES (7, ?, ?, 'u')", [(i, i) for i in range(1, 5)])
         self.db.executemany("INSERT INTO latest_versions VALUES (?, ?, ?)", [
