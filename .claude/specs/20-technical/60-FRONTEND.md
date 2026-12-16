@@ -96,7 +96,11 @@ stylesheet and script are already files: `web/viewer.css` (every page) and `web/
 linked with `?v=<version>` so a new build is fetched again. Done: Status (`status.js`, /status.json), Errors
 (`errors.js`, /api/errors), Search (`search.js`, /api/search). Search draws into the page itself, not a shadow root:
 its results are message cards made on the server (until `<kept-message>`), which need `viewer.css` and chat.js's
-document-wide handlers. The search behind it is `smart.find`, the one the assistants and `kept messages search` use.
+document-wide handlers. The search behind it is `smart.find`, the one the assistants and `kept messages search` use. The filters
+it understands are said once (`search-help.js`): folded on the Search page, and under the top bar's box while it
+has focus (`<kept-search-tips>`, every page with components), where a click on one adds it to the query; the box
+has `autocomplete="off"`, so the browser's history of boxes named `q` (other sites' queries) no longer covers them
+(2026-12-16, the user: "where's tooltip with the search syntax").
 Checked in headless Edge (1100 and 600 px; its headless window is never narrower than 540 px, so a 420 px shot is a
 crop). On a screen up to 640 px the top bar puts its links first and the search box on a row of its own.
 
