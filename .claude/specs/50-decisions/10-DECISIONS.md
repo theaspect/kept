@@ -2,6 +2,25 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D092 The command line as a tree, shaped like the AWS CLI (2026-12-16)
+
+Q104, Q105. `kept GROUP ACTION [options]` (`cli/tree.py`): `telegram` (login, logout, keys, whoami, proxy-secret,
+chats, sync, capture-links, verify-files), the archive's reading commands `chats list`, `messages search|get|list`,
+`files list|get`, `tags list|add|remove` (`cli/reading.py`), `steps run|ocr|transcribe`, `jobs list|stop|log`,
+`doctor check|fix`, `models list|download|check`, `media stats|rebalance|move-out|move-in`; `serve`, `view`, `mcp`,
+`version`, `upgrade` on their own. Taken from the AWS CLI (its user guide, read 2026-12-16): help at every level
+(`kept help`, `kept GROUP help`, `kept GROUP ACTION help`); for the reading commands `--output text|json|table|off`
+(KEPT_OUTPUT sets it once), paging with `--max-items` and `--starting-token` (the answer's `next_token`), every
+option also from `--cli-input-json` (JSON, or file://PATH) with `--generate-cli-skeleton` printing one, answers on
+stdout and refusals on stderr; exit 0 done, 1 failed or refused, 2 a wrong command line. The reading commands read
+every archived chat (Q105 b: the sharing switches are MCP's) through the assistants' own tools, so a message reads
+the same to both; `files get` saves any attachment, not only pictures. The jobs' commands follow (`telegram sync`,
+`steps run`, `doctor check|fix`...); runs and schedules are stored by job name, so nothing stored changes. The old
+names (`kept sync`, `kept work`, `kept tool`...) are gone, not aliased: "no one uses them yet". This replaces D091's
+`kept tool`. *Why:* one shape for every command, readable by people and by agents. Rejected: flat names (`kept
+search`, `kept message`) beside the existing `kept chats` (two meanings of "chats"), and MCP's tool names on the
+command line (snake_case operations, one flat namespace).
+
 ## D091 The assistants' tools on the command line (2026-12-16)
 
 Q102. `kept tool` (`cli/tool.py`) runs the MCP server's tools (`assistants/mcp.py`) from the command line, for agents

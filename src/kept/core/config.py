@@ -182,7 +182,7 @@ The program lives elsewhere; its settings.toml names this folder ([data] folder)
 WARNING: backup\\telegram\\ is your Telegram account. With a copy of it and of the secret store (and any way to
 open the store), anyone is signed in as you, with no login code. Kept never copies it. Keep every backup of backup\\
 as private as this PC; if one is ever lost, end Kept's session in Telegram > Settings > Devices. Losing the folder
-itself loses nothing archived: log in again with `kept login`.
+itself loses nothing archived: log in again with `kept telegram login`.
 """
 
 

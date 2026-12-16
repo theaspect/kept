@@ -401,7 +401,7 @@ def telegram_secrets(store) -> TelegramSecrets:
     """The session's secrets from the (open) store."""
     names = _names(store)
     if TELEGRAM_API not in names or TELEGRAM_DB_KEY not in names:
-        raise VaultError("Telegram's API keys are not in the secret store yet: run `kept login`")
+        raise VaultError("Telegram's API keys are not in the secret store yet: run `kept telegram login`")
     api = json.loads(store.get(TELEGRAM_API))
     proxy = store.get(TELEGRAM_PROXY).decode("utf-8") if TELEGRAM_PROXY in names else ""
     return TelegramSecrets(store.get(TELEGRAM_DB_KEY), int(api["api_id"]), api["api_hash"], proxy)

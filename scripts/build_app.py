@@ -52,7 +52,7 @@ README = """{label}
 
 Kept.exe     double-click: starts Kept (the viewer opens in your browser; the icon in the notification area opens it
              again, locks the secrets, stops Kept)
-kept.com     in a terminal: `kept sync --chat ...`, `kept serve`, `kept help`
+kept.com     in a terminal: `kept telegram sync --chat ...`, `kept serve`, `kept help`
 python\\      Python {PYTHON_VERSION} from python.org (embeddable package), used by Kept only
 app\\         Kept itself
 bin\\         Kept's native parts (TDLib, Windows Hello, OCR, audio, search, llama.cpp, whisper.cpp)

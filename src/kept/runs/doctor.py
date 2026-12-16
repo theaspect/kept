@@ -1,5 +1,5 @@
 """The doctor (Q90-Q92, D083): walks through everything archived and counts what is missing, by kind and by chat;
-`kept doctor --fix` makes the quick things at once and queues the jobs for the rest (D081).
+`kept doctor fix` makes the quick things at once and queues the jobs for the rest (D081).
 
 Missing means what Kept's own rules would make or fetch and have not yet: the text search's entries, the facts for
 tags and duplicates, picture fingerprints, file headers (made here, in seconds); text in pictures, transcripts, the

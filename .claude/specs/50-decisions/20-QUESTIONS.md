@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q104 | 2026-12-16 | "kept tool list_chats: why not just kept chats or kept message or kept file?", "probably a different sub-CLI, kept telegram ...", "look for AWS CLI design": Kept's commands as `kept GROUP ACTION` (telegram, chats, messages, files, tags, steps, jobs, doctor, models, media; serve, view, mcp, version, upgrade on their own), --output text/json/table/off, paging tokens, --cli-input-json and --generate-cli-skeleton, help at every level, exit codes 0/1/2; the old names kept for a while? | "OK, clean up the old commands, no one uses them yet" | D092 |
 | Q105 | 2026-12-16 | Which chats can the archive's reading commands read: (a) only those shared with AI, as MCP, or (b) every archived chat (the user's own machine; the switches stay for MCP)? | "b" | D092 (to come with Q104) |
 | Q103 | 2026-12-16 | "Does link check deserve its own circle or is it inside another one?": its own "Links" stage after Messages, running beside it, counted against every message read (not "11 of 50 of this page"), or keep it inside Messages with better words? | "Yes" (its own stage) | progress.STAGES |
 | Q102 | 2026-12-16 | "Does the CLI render posts, pages etc., so other agents could use it?": add commands that read the archive as the assistants' tools do (search, a chat's messages, one post), as text or JSON, following the same sharing switches? | "Build it as an alternative to MCP" | D091 |

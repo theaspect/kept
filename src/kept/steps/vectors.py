@@ -61,7 +61,7 @@ def load_vec1(db: sqlite3.Connection, create: bool = True) -> None:
     if create:  # derived data lives in derived.sqlite (D066)
         db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS derived.vector_index USING vec1(vector)")
     elif not db.execute("SELECT 1 FROM derived.sqlite_master WHERE name = 'vector_index'").fetchone():
-        raise Unavailable("no search index yet: the sync (or `kept work`) makes it")
+        raise Unavailable("no search index yet: the sync (or `kept steps run`) makes it")
 
 
 def pack(vector: list[float]) -> bytes:

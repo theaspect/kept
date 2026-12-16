@@ -21,8 +21,10 @@ The program, by what each part works on (D082, Q89); every import is absolute (`
 and loggers keep short names (`kept.sync`):
 
 ```
-kept/__main__.py     the command line: the help, reading the command, calling cli/
-kept/cli/            the commands: telegram (login, sync, links...), steps (ocr, work...), data (media, models...)
+kept/__main__.py     the command line: logging, the data's upgrade, the run's record, then cli/tree.py
+kept/cli/            the commands as a tree (tree.py, D092: kept GROUP ACTION): telegram (login, sync,
+                     capture-links...), steps (run, ocr...), data (media, models, doctor), runs (jobs), reading
+                     (chats, messages, files, tags: --output, paging, JSON input)
 kept/core/           config, build, settings, log, progress, throttle, proxy, web (outside requests), units, dates
 kept/store/          the archive (schema), media, versions, coverage, facts, blocks, duplicates, tags, pictures,
                      each chat's settings, the data folder

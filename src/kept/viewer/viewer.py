@@ -3265,10 +3265,10 @@ def all_chats(a: Archive) -> bytes:
                  '<button type="button" class="sort" data-sort="date">recent</button>'
                  '<button type="button" class="sort" data-sort="name">name</button></span>'
                  '<span id="chat-count" class="muted"></span></div>')
-    note = ('<p class="muted">From your chat list (refresh it with <code>kept chats --refresh</code>) and '
+    note = ('<p class="muted">From your chat list (refresh it with <code>kept telegram chats --refresh</code>) and '
             'the chats messages were forwarded from. Archive starts the Sync job for a chat; press it on several: '
             'one sync runs at a time, the others wait in the queue (Jobs) and start by themselves. On the '
-            'command line: <code>kept sync --chat ID --chat ID</code>.</p>')
+            'command line: <code>kept telegram sync --chat ID --chat ID</code>.</p>')
     body = (f'<a class="back" href="/">← Archived chats</a><h1>All your chats ({len(rows):,})</h1>{note}{toggles}'
             f'<div id="all-chats">{"".join(items)}</div>'
             f'<script type="module" src="/static/components/sync-button.js"></script>')

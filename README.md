@@ -84,7 +84,7 @@ pair: it is not shipped with one.
 2. Choose **API development tools**.
 3. Fill in the form once: an app title (say "My archive"), a short name (5-32 letters or digits), any URL or none,
    platform **Desktop**, a sentence of description. Submit.
-4. The page shows **App api_id** and **App api_hash**. Copy them into the window `kept login` opens.
+4. The page shows **App api_id** and **App api_hash**. Copy them into the window `kept telegram login` opens.
 
 The form can be filled once per account; afterwards the same page shows the same pair again.
 
@@ -106,7 +106,7 @@ So the session is the real secret; the API keys are not a password.
 but they are yours: Telegram's terms make you responsible for what is done with them, someone misusing a leaked pair
 (floods, spam) can get it banned, and every program you use it in then stops working. tg-sync never writes them to a
 file or a log; they live only in the secret store ([Security model](#security-model)). If they leak, create a new
-app on my.telegram.org and run `kept keys` to replace them.
+app on my.telegram.org and run `kept telegram keys` to replace them.
 
 ## First run
 
@@ -117,29 +117,44 @@ app on my.telegram.org and run `kept keys` to replace them.
 4. **⚙ Settings → Data and models:** download the models the settings mark as needed.
 5. **▶ Jobs:** sync your chats, or schedule it.
 
-In a terminal, `kept login` does step 3 the same way (it asks for the API keys and each login step there).
+In a terminal, `kept telegram login` does step 3 the same way (it asks for the API keys and each login step there).
 
 ## Commands
 
+`kept GROUP ACTION [options]`, shaped like the AWS CLI: `kept help`, `kept GROUP help` and `kept GROUP ACTION help`
+say what each takes. Exit codes: 0 done, 1 failed or refused, 2 a wrong command line. Add `--test` to any command to
+use Telegram's test servers instead of your account.
+
 | Command | What it does |
 | --- | --- |
-| `login` | Log in. `login --reset` forgets the session and the stored keys (after a lost Hello key); the archive stays |
-| `keys` | Replace the stored API keys |
-| `whoami` | Print the account's name |
-| `chats [TEXT]` | List your chats with id, kind and folders. Cached locally; `--refresh` asks Telegram again |
-| `sync --chat <chat> [--chat <chat> ...]` | Archive chats, one after another. `<chat>` is `saved`, an id, `@username` or part of a title; repeat `--chat` for several |
-| `sync --loaded` | Refresh every chat already in the archive, and only those; combines with `--chat` and the date options |
-| `links --chat <chat> [...]` / `links --loaded` | Capture the links of messages already archived (previews, Instant View, mirrors, linked posts) without reading the history again; only links not captured yet reach Telegram. `--no-media` skips the downloads |
-| `ocr [--chat <id> ...]` | Read the text in archived pictures not read yet (`[ocr]` engine); a sync does it after its downloads |
-| `transcribe [--chat <id> ...]` | Hear archived videos without captions with Whisper (`[transcripts]`); a sync does it after its downloads |
-| `doctor [--fix [--telegram]]` | Count what is missing, by kind and by chat: the search indexes, text in pictures, transcripts, files not downloaded, history not read, links never asked about; changes nothing. `--fix` makes the quick things and queues the Offline steps; `--telegram` also queues a sync and a link capture of the chats concerned |
-| `jobs [list \| stop RUN... \| log RUN [LINES]]` | The Jobs page in a terminal: what runs, what is queued, which steps hold or wait for their turn and a graphics card; stop runs by number (within seconds; what they kept stays); the end of a run's log |
-| `tool [NAME [VALUES] [--option VALUE ...] [--json]]` | The AI assistants' tools on the command line, for agents and scripts: `search`, `get_message`, `context`, `timeline`, `list_chats`, `list_tags`, `get_picture --save FILE`, and the changes when allowed; the same answers and limits as MCP (only when shared with assistants, only shared chats). Without NAME: the tools and their options; `--json`: what an assistant receives |
-| `verify [--deep] [--repair]` | Check stored files against the sizes Telegram declared and their roles (`--deep` also re-hashes every file); `--repair` queues the suspicious ones for a fresh, checked download |
-| `view` | Open the archive in your browser at http://127.0.0.1:8765/ |
+| `telegram login [--reset]` | Log in (a window asks for the API keys, then the phone, the code, the two-step password). `--reset` forgets the login and the stored keys first (after a lost Hello key); the archive stays |
+| `telegram logout` | Forget the login on this PC; the API keys and the archive stay |
+| `telegram keys` / `whoami` / `proxy-secret` | Replace the stored API keys / print the account's name / store the proxy's password or MTProto secret |
+| `telegram chats [TEXT] [--refresh]` | Your chats in Telegram with id, kind and folders. Cached locally; `--refresh` asks Telegram again |
+| `telegram sync --chat <chat> [--chat ...]` / `--loaded` | Archive chats, one after another. `<chat>` is `saved`, an id, `@username` or part of a title; `--loaded`: every chat already in the archive |
+| `telegram capture-links --chat <chat> [...]` / `--loaded` | Capture the links of messages already archived (previews, Instant View, mirrors, linked posts) without reading the history again; `--no-media` skips the downloads |
+| `telegram verify-files [--deep] [--repair]` | Check stored files against the sizes Telegram declared and their roles (`--deep` re-hashes every file); `--repair` queues the suspicious ones for a fresh, checked download |
+| `chats list` | The archived chats: messages, dates, size, whether shared with AI |
+| `messages search TEXT [--chat ID]` | Search every archived chat by words and by meaning, with the viewer's filters (`#tag`, `has:video`, `after:2026-01-01`...) |
+| `messages get CHAT ID [--around N]` | One message in full: text, link preview, text in its pictures, transcripts, tags, versions, files; `--around` adds the messages near it |
+| `messages list CHAT [--from DATE] [--to DATE]` | A chat's messages, newest first |
+| `files list CHAT ID` / `files get CHAT ID [--index N] --save PATH` | A message's files; save one (any picture, video or document) |
+| `tags list CHAT` / `tags add CHAT ID TAG` / `tags remove CHAT ID TAG` | Your own tags |
+| `steps run` / `ocr` / `transcribe` `[--chat ID ...]` | The offline steps (text in pictures, transcripts, the search index); a sync runs them on what it downloads |
+| `jobs list` / `stop RUN...` / `log RUN [LINES]` | What runs, what is queued, which steps hold or wait for a graphics card; stop runs (within seconds; what they kept stays); the end of a run's log |
+| `doctor check` / `doctor fix [--telegram]` | Count what is missing, by kind and by chat; `fix` makes the quick things and queues the offline steps, `--telegram` also syncs and link captures of the chats concerned |
+| `models list` / `download NAME` / `check` | The models (Whisper, embeddings, vision) |
 | `media stats` / `rebalance` / `move-out` / `move-in` | Where media is kept: inside SQLite or as files |
+| `serve` / `view` | The viewer with the scheduler and tray icon / the viewer alone, at http://127.0.0.1:8765/ |
+| `mcp` | The MCP server for AI assistants (only the chats shared with AI) |
+| `version` / `upgrade [--check]` | This build / bring the data to its formats |
 
-`sync` options:
+The reading commands (`chats`, `messages`, `files`, `tags`) read every archived chat, for you and for agents: answers
+on stdout, refusals on stderr; `--output text|json|table|off` (or `KEPT_OUTPUT=json` once), `--max-items N` with
+`--starting-token` from the answer's `next_token`, every option as one JSON object with `--cli-input-json` (or
+`file://PATH`; `--generate-cli-skeleton` prints one to fill in).
+
+`telegram sync` options:
 - `--from YYYY-MM-DD`, `--to YYYY-MM-DD`: local days, both ends included, each optional.
 - `--skip N`, `--limit N`: count messages newest first within the dates, like SQL `OFFSET`/`LIMIT`.
 - `--no-media`, `--no-links`: skip downloads, or link captures.
@@ -149,8 +164,7 @@ In a terminal, `kept login` does step 3 the same way (it asks for the API keys a
 Each chat also has its own settings (⚙ in its header, or Settings, Chats): in "all chats" (`--loaded`) or not,
 incremental or full, which files (all, up to a size, none), text in pictures, transcripts, shared with AI assistants.
 
-A sync is safe to interrupt (Ctrl+C) and re-run: it continues where it stopped and saves nothing twice. Add
-`--test` to any command to use Telegram's test servers instead of your account.
+A sync is safe to interrupt (Ctrl+C) and re-run: it continues where it stopped and saves nothing twice.
 
 ## The viewer
 
@@ -163,7 +177,7 @@ archive's overlay tables: Telegram is never touched.
 | Page | What it shows |
 | --- | --- |
 | **Home** (`/`) | every archived chat with its photo, counts, date span and state (syncing, pending, failed, *✓ all messages*: the history has no gaps, files may still be downloading; hover any part for what it means), refreshed live; click *N failed* to open that chat's failed messages; the archive's status line on top |
-| **All chats** (`/chats`) | every chat the archive knows (your chat list and forward sources), archived or not, filterable by name, type, list or folder; not archived ones show the `sync` command to start them |
+| **All chats** (`/chats`) | every chat the archive knows (your chat list and forward sources), archived or not, filterable by name, type, list or folder; not archived ones show the `kept telegram sync` command to start them |
 | **Chat** (`/chat/<id>`) | the timeline, described below |
 | **Search** (`/search?q=…`) | results across all chats; see [Search](#search) |
 | **Message** (`/message/<chat>/<id>`) | every captured version of one message (click a card's date) |
@@ -176,8 +190,8 @@ archive's overlay tables: Telegram is never touched.
 
 While a sync runs, the status line, the status page, the rail's colours and the cards' tints refresh by themselves. The
 chat's row on the home page and its page show a progress bar of what is running: reading messages, checking links,
-downloading files (by size, with the file being downloaded), reading text in pictures, transcribing; the `ocr` and
-`transcribe` commands over all chats show theirs under the status line. Each run writes its state to
+downloading files (by size, with the file being downloaded), reading text in pictures, transcribing; `kept steps ocr` and
+`kept steps transcribe` over all chats show theirs under the status line. Each run writes its state to
 `output/live/<process id>.json` every 2 seconds and removes it when done; one left by a process that
 stopped is ignored.
 
@@ -212,7 +226,7 @@ stopped is ignored.
   Check (changes nothing), Fix (makes the quick things, queues the Offline steps) and Fix with Telegram (also queues a
   sync of the chats missing files or history, and a link capture).
 - **Search by meaning:** a search with words also asks the search index for matches by meaning (made after each sync,
-  with or without downloads, and by `work`: messages, text in pictures and videos, transcripts), and merges the two lists; each hit says whether
+  with or without downloads, and by `kept steps run`: messages, text in pictures and videos, transcripts), and merges the two lists; each hit says whether
   it matched by its words, by meaning, or both. Filters (`in:`, `after:`, `#tag`...) apply to both. Without the index
   or the model, the search says so and uses words alone. MCP's search merges the same way.
 - **Upgrades:** a new version backs up the archive to `output/backups/` (the last three copies) before changing its
@@ -227,7 +241,7 @@ stopped is ignored.
   own tags and joins or splits blocks; pictures only with their own switch. Every call is logged.
 - **Proxy:** the settings page's *Proxy* section sends Telegram through a SOCKS5, HTTP or MTProto proxy (set
   before login), and other sites through Windows' proxy setting (default), none, or a given HTTP proxy. A proxy
-  password or MTProto secret goes to the secret store: `kept proxy-secret`. "This PC" checks that Telegram
+  password or MTProto secret goes to the secret store: `kept telegram proxy-secret`. "This PC" checks that Telegram
   answers through it.
 - **Reading pictures with a vision model:** Settings → *Text in pictures* → *Engines, in order*: Qwen3.5-4B
   (better, about 5 s a picture on a 4 GB GPU), Qwen3.5-0.8B (about 1 s) or Windows OCR (instant, weaker). The first one
@@ -254,7 +268,7 @@ stopped is ignored.
   is there, or in Telegram; 📖 opens an archived Instant View; `#hashtags` filter the chat by that hashtag.
 - **Spoilers** reveal on click.
 - **History coverage** under the chat title: "✓ Complete history", or how many gaps, how far back it is loaded, and
-  messages from before tracking. A dashed amber box marks a gap in the timeline, with the `sync` command that fills it
+  messages from before tracking. A dashed amber box marks a gap in the timeline, with the `kept telegram sync` command that fills it
   (click the command to select it).
 
 ### The date rail
@@ -381,8 +395,8 @@ Add `--test` and the archive and session go to `test\backup\` instead.
 > holds the key that keeps Kept signed in. With a copy of it and of the secret store, plus any way into the store,
 > anyone is signed in as you, with no login code. Kept never copies it. A backup of `backup\` therefore contains
 > your account: keep backups as private as the PC, and if one is ever lost, end Kept's session in Telegram >
-> Settings > Devices. Losing the folder itself costs nothing archived: log in again with `kept login`.
-- **Losing every way into the store** means logging in again with `login --reset`; the archive is untouched.
+> Settings > Devices. Losing the folder itself costs nothing archived: log in again with `kept telegram login`.
+- **Losing every way into the store** means logging in again with `kept telegram login --reset`; the archive is untouched.
 - **The archive is not encrypted** by design: keep the data folder where only you can read it (Windows' folder
   encryption or BitLocker work, see the TODO list).
 - **Nothing leaves the machine** except requests to Telegram. The viewer listens on 127.0.0.1 only and loads nothing

@@ -1,0 +1,252 @@
+"""Kept's command line as a tree (D092, Q104), shaped like the AWS CLI: `kept GROUP ACTION [options]`, help at every
+level (`kept help`, `kept telegram help`, `kept telegram sync help`), exit 0 done, 1 failed, 2 a wrong command line.
+
+The groups: `telegram` (what talks to Telegram), the archive's reading commands (`chats`, `messages`, `files`,
+`tags`: reading.py, with --output, paging and JSON input), `steps` (the offline steps), `jobs`, `doctor`, `models`,
+`media`; and on their own `serve`, `view`, `mcp`, `version`, `upgrade`. The actions that existed before keep their
+code (cli/telegram.py, steps.py, data.py, runs.py): the tree hands them the rest of the command line."""
+
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Action:
+    usage: str                          # the options, after "kept GROUP ACTION"
+    summary: str
+    run: Callable[[list[str]], int]     # given the words after the action
+    hidden: bool = False                # started by Kept itself (agent)
+
+
+def _telegram(name: str) -> Callable[[list[str]], int]:
+    def run(rest: list[str]) -> int:
+        from kept.cli import telegram
+        fn = getattr(telegram, name)
+        return fn(rest) if name in ("login", "chats", "sync", "links", "verify") else fn()
+    return run
+
+
+def _steps(name: str) -> Callable[[list[str]], int]:
+    def run(rest: list[str]) -> int:
+        from kept.cli import steps
+        return getattr(steps, name)(rest)
+    return run
+
+
+def _data(name: str, *first: str) -> Callable[[list[str]], int]:
+    def run(rest: list[str]) -> int:
+        from kept.cli import data
+        return getattr(data, name)([*first, *rest])
+    return run
+
+
+def _jobs(action: str) -> Callable[[list[str]], int]:
+    def run(rest: list[str]) -> int:
+        from kept.cli import runs
+        return runs.jobs([action, *rest])
+    return run
+
+
+def _logout(rest: list[str]) -> int:
+    from kept.core import config
+    from kept.sources.telegram import session
+    print(f"This deletes the login on this PC ({config.TDLIB_DIR}) and its key in the secret store; the API keys and "
+          f"the archive stay. `kept telegram login` logs in again.")
+    if input("Type 'logout' to continue: ").strip() != "logout":
+        print("cancelled")
+        return 1
+    session.reset()
+    print("Logged out on this PC.")
+    return 0
+
+
+def _serve(viewer_only: bool) -> Callable[[list[str]], int]:
+    def run(rest: list[str]) -> int:
+        from kept.cli import options
+        from kept.viewer import viewer
+        port = options.option(rest, "--port")
+        viewer.serve(int(port) if port else None, open_browser="--no-browser" not in rest,
+                     with_scheduler=not viewer_only, with_tray=not viewer_only and "--no-tray" not in rest)
+        return 0
+    return run
+
+
+def _mcp(rest: list[str]) -> int:
+    from kept.assistants import mcp
+    return mcp.serve()
+
+
+def _agent(rest: list[str]) -> int:
+    from kept.cli import options
+    from kept.keys import agent
+    parent = options.option(rest, "--parent")
+    return agent.run(int(parent) if parent else None)
+
+
+def _version(rest: list[str]) -> int:
+    from kept.cli import data
+    return data.version()
+
+
+def _upgrade(rest: list[str]) -> int:  # the upgrade itself ran before any command (__main__)
+    print("The data is in this build's formats.")
+    return 0
+
+
+CHATS = "--chat <saved|id|@name|title> [--chat ...] | --loaded"
+GROUPS: dict[str, tuple[str, dict[str, Action]]] = {
+    "telegram": ("what talks to Telegram: the login, the chat list, syncs, link captures", {
+        "login": Action("[--reset]", "log in: a window asks for the API keys, then the phone, the code and the "
+                        "two-step password here; --reset forgets the login and the stored API keys first",
+                        _telegram("login")),
+        "logout": Action("", "forget the login on this PC (the API keys and the archive stay)", _logout),
+        "keys": Action("", "replace the stored API keys (a window; one fingerprint)", _telegram("keys")),
+        "whoami": Action("", "open the session and print the account's name", _telegram("whoami")),
+        "proxy-secret": Action("", "store the proxy's password or MTProto secret (empty removes it); the proxy is "
+                               "set on the settings page", _telegram("proxy_secret")),
+        "chats": Action("[TEXT] [--refresh]", "your chats in Telegram (id, kind, lists and folders, title), from "
+                        "the local cache; TEXT filters by title or folder; --refresh asks Telegram again",
+                        _telegram("chats")),
+        "sync": Action(f"{CHATS} [--full] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--skip N] [--limit N] "
+                       f"[--no-media] [--no-links]",
+                       "archive chats: messages and their versions, link previews, files; then text in pictures, "
+                       "transcripts, the search index. Incremental: the new messages and the last days again "
+                       "(Settings, Sync); --full reads every message again. Safe to interrupt and run again",
+                       _telegram("sync")),
+        "capture-links": Action(f"{CHATS} [--no-media]", "ask Telegram about the links of archived messages not "
+                                "captured yet (previews, Instant View, mirrors, linked posts), without reading the "
+                                "history again", _telegram("links")),
+        "verify-files": Action("[--deep] [--repair]", "check stored files against Telegram's sizes and their roles; "
+                               "--deep hashes every file again; --repair queues the suspicious ones for a fresh "
+                               "download", _telegram("verify")),
+    }),
+    "chats": ("the archived chats (reading: --output, paging)", {}),
+    "messages": ("the archived messages: search, one in full, a chat's in order (reading)", {}),
+    "files": ("a message's files: list them, save one (reading)", {}),
+    "tags": ("your own tags: list, add, remove (reading)", {}),
+    "steps": ("the offline steps over the archive: text in pictures, transcripts, the search index; no Telegram", {
+        "run": Action("[--chat ID ...]", "every offline step at once, each within its limits (GPU, CPU)",
+                      _steps("work")),
+        "ocr": Action("[--chat ID ...]", "only the text in pictures ([ocr] engines)", _steps("ocr")),
+        "transcribe": Action("[--chat ID ...]", "only Whisper, for videos and voice messages", _steps("transcribe")),
+    }),
+    "jobs": ("what runs, what is queued, which steps hold a graphics card", {
+        "list": Action("", "the runs (from the Jobs page, a schedule or the command line), the queue, the steps' "
+                       "turns", _jobs("list")),
+        "stop": Action("RUN [RUN ...]", "stop runs by number: within seconds; what they kept stays", _jobs("stop")),
+        "log": Action("RUN [LINES]", "the end of a run's log (200 lines)", _jobs("log")),
+    }),
+    "doctor": ("what is missing in the archive, and what makes it", {
+        "check": Action("", "count what is missing, by kind and by chat; changes nothing", _data("doctor")),
+        "fix": Action("[--telegram]", "make the quick things at once and queue the offline steps; --telegram also "
+                      "queues syncs and link captures of the chats concerned", _data("doctor", "--fix")),
+    }),
+    "models": ("the models (Whisper, embeddings, vision), downloaded on demand", {
+        "list": Action("", "each model: here or missing, and what needs it", _data("models")),
+        "download": Action("NAME", "fetch one (resumes; checked by SHA-256)", _data("models", "download")),
+        "check": Action("", "hash every present file", _data("models", "check")),
+    }),
+    "media": ("where files are kept: inside the database or as files", {
+        "stats": Action("", "how much is inside SQLite and how much in files", _data("media", "stats")),
+        "rebalance": Action("", "apply the current settings to everything not placed by hand",
+                            _data("media", "rebalance")),
+        "move-out": Action("SHA... | --ext .pdf [--min-size BYTES]", "move items into files by hand (recorded; "
+                           "never undone by rebalance)", _data("media", "move-out")),
+        "move-in": Action("SHA... | --ext .pdf [--min-size BYTES]", "move items into the database by hand",
+                          _data("media", "move-in")),
+    }),
+}
+TOP: dict[str, Action] = {
+    "serve": Action("[--port N] [--no-browser] [--no-tray]", "the viewer, with the scheduler and the tray icon: "
+                    "scheduled and queued jobs run while it runs", _serve(False)),
+    "view": Action("[--port N] [--no-browser]", "only the viewer: the archive in your browser, nothing runs",
+                   _serve(True)),
+    "mcp": Action("", "the MCP server for AI assistants on stdin/stdout (started by the assistant; only the chats "
+                  "shared with AI)", _mcp),
+    "version": Action("", "this build and the data formats it writes", _version),
+    "upgrade": Action("[--check]", "bring the data to this build's formats (every command does it first, after a "
+                      "backup); --check says what would be done", _upgrade),
+    "agent": Action("--parent PID", "the key agent, started by serve", _agent, hidden=True),
+}
+READING = ("chats", "messages", "files", "tags")
+
+
+def actions(group: str) -> dict[str, Action | None]:
+    """A group's actions; the reading ones (reading.py) as None."""
+    if group in READING:
+        from kept.cli import reading
+        return {action: None for g, action in reading.COMMANDS if g == group}
+    return dict(GROUPS[group][1])
+
+
+def top_help() -> str:
+    lines = ["usage: kept GROUP ACTION [options]   (kept GROUP help, kept GROUP ACTION help)", ""]
+    width = max(len(g) for g in GROUPS)
+    for group, (summary, _) in GROUPS.items():
+        lines.append(f"  {group:<{width}}  {summary}: {', '.join(actions(group))}")
+    lines.append("")
+    for name, action in TOP.items():
+        if not action.hidden:
+            lines.append(f"  {name:<{width}}  {action.summary}")
+    lines += ["", "The reading commands (chats, messages, files, tags) take --output text|json|table|off (or "
+              "KEPT_OUTPUT), --max-items and --starting-token, --cli-input-json and --generate-cli-skeleton.",
+              "--test anywhere: Telegram's test servers instead of your account. Log: logs/kept.log."]
+    return "\n".join(lines)
+
+
+def group_help(group: str) -> str:
+    from kept.cli import reading
+    lines = [f"kept {group}: {GROUPS[group][0]}", ""]
+    for name, action in actions(group).items():
+        if action is None:
+            spec = reading.COMMANDS[(group, name)]
+            lines += [f"  {reading.usage(group, name)}", f"      {spec.summary}"]
+        else:
+            lines += [f"  kept {group} {name} {action.usage}".rstrip(), f"      {action.summary}"]
+    return "\n".join(lines)
+
+
+def _asks_help(words: list[str]) -> bool:
+    return bool(words) and words[0] in ("help", "--help", "-h")
+
+
+def dispatch(words: list[str]) -> int:
+    """Run `kept WORDS...`: a group's action, a command of its own, or help."""
+    from kept.cli import reading
+    if not words or _asks_help(words):
+        print(top_help())
+        return 0 if words else 2
+    first, rest = words[0], words[1:]
+    if first in TOP:
+        if _asks_help(rest):
+            print(f"kept {first} {TOP[first].usage}".rstrip() + f"\n\n{TOP[first].summary}")
+            return 0
+        return TOP[first].run(rest)
+    if first not in GROUPS:
+        print(f"kept: no command {first!r}\n\n{top_help()}", file=sys.stderr)
+        return 2
+    if not rest or _asks_help(rest):
+        print(group_help(first))
+        return 0 if rest else 2
+    action, rest = rest[0], rest[1:]
+    found = actions(first)
+    if action not in found:
+        print(f"kept {first}: no action {action!r}\n\n{group_help(first)}", file=sys.stderr)
+        return 2
+    if found[action] is None:
+        return reading.run(first, action, rest)
+    if _asks_help(rest):
+        print(f"kept {first} {action} {found[action].usage}".rstrip() + f"\n\n{found[action].summary}")
+        return 0
+    if "--output" in rest:
+        print(f"kept {first} {action}: --output is for the reading commands ({', '.join(READING)})", file=sys.stderr)
+        return 2
+    return found[action].run(rest)
+
+
+def quiet(words: list[str]) -> bool:
+    """Commands whose stdout is an answer for a program (an assistant, a script): the log stays off the console."""
+    if not words or any(w in ("help", "--help", "-h") for w in words) or (len(words) == 1 and words[0] in GROUPS):
+        return True  # help (a group alone shows its help): only the help
+    return words[0] == "mcp" or words[0] in READING

@@ -1,5 +1,5 @@
 // <kept-sync-button chat="id" [label="Archive"] [full]>: starts the Sync job for one chat (the same as
-// `kept sync --chat id`), then links to the run on the Jobs page. On the all-chats page it reads "Archive" (a first
+// `kept telegram sync --chat id`), then links to the run on the Jobs page. On the all-chats page it reads "Archive" (a first
 // sync reads the whole history); in a chat's header "⟳ Sync" (incremental unless the chat is set to full, D079) with
 // `full`: a second button reads every message again (`--full`). While another run holds Telegram's session the
 // job is queued (D081) and the button says its place; a refusal is said beside the buttons.
@@ -53,12 +53,12 @@ class KeptSyncButton extends LitElement {
         >queued · number ${this.queued.position} ›</a>`;
     }
     return html`<button type="button" ?disabled=${Boolean(this.busy)}
-        title="start the Sync job for this chat (kept sync --chat ${this.chat}): ${this.full
+        title="start the Sync job for this chat (kept telegram sync --chat ${this.chat}): ${this.full
           ? 'the new messages and the last days again, or every message if the chat is set to full'
           : 'its whole history, the first time'}" @click=${() => this.start(false)}
         >${this.busy === 'sync' ? 'starting…' : this.label}</button>
       ${this.full ? html`<button type="button" class="quiet" ?disabled=${Boolean(this.busy)}
-        title="read every message of this chat again (kept sync --chat ${this.chat} --full): finds edits and deletions anywhere"
+        title="read every message of this chat again (kept telegram sync --chat ${this.chat} --full): finds edits and deletions anywhere"
         @click=${() => this.start(true)}>${this.busy === 'full' ? 'starting…' : 'Full sync'}</button>` : nothing}
       ${this.error ? html`<span class="error">${this.error}</span>` : nothing}`;
   }

@@ -47,7 +47,8 @@ class Job:
     params: tuple[Param, ...] = ()
     holds: tuple[str, ...] = ()         # exclusive resources: one run at a time per resource (a source's session)
     chats_required: bool = False        # sync and links need chats, or "all archived chats"
-    extra: dict[str, str] = field(default_factory=dict)  # flag parameter -> its command-line option
+    extra: dict[str, str] = field(default_factory=dict)  # flag parameter -> its command-line option (or action)
+    fallback: tuple[str, ...] = ()      # the action when no parameter names one ("doctor" -> "doctor check")
 
     def argv(self, values: dict[str, Any]) -> list[str]:
         """The command line for these parameter values (checked: unknown or malformed values are refused)."""
@@ -79,13 +80,16 @@ class Job:
                 words.append(str(value))
         if self.chats_required and "--loaded" not in words and "--chat" not in words:
             raise ValueError("choose chats, or all archived chats")
+        at = len(self.command)
+        if self.fallback and (len(words) == at or words[at].startswith("--")):
+            words[at:at] = list(self.fallback)
         return words
 
 
 CHATS = Param("chats", "Chats", "chats", "the chats to work on; empty: all")
 JOBS: dict[str, Job] = {job.name: job for job in (
     Job("sync", "Sync", "Read new and changed messages from Telegram, download their files, capture their links, "
-        "then read and transcribe what arrived.", ("sync",),
+        "then read and transcribe what arrived.", ("telegram", "sync"),
         (Param("chats", "Chats", "chats", "the chats to sync, or all archived chats"),
          Param("from", "From", "date", "the first day (empty: the chat's start)"),
          Param("to", "To", "date", "the last day (empty: now)"),
@@ -94,24 +98,24 @@ JOBS: dict[str, Job] = {job.name: job for job in (
          Param("no-media", "No downloads", "flag"), Param("no-links", "No link captures", "flag")),
         holds=("source:telegram",), chats_required=True),
     Job("links", "Capture links", "Ask Telegram about the links of archived messages not captured yet, without "
-        "reading the history again.", ("links",),
+        "reading the history again.", ("telegram", "capture-links"),
         (Param("chats", "Chats", "chats", "the chats, or all archived chats"), Param("no-media", "No downloads", "flag")),
         holds=("source:telegram",), chats_required=True),
     Job("work", "Offline steps", "Text in pictures and videos, speech, the search index: every offline step at once, "
-        "each within its limits. No Telegram.", ("work",), (CHATS,)),
-    Job("ocr", "Read text in pictures", "Only the OCR step. No Telegram.", ("ocr",), (CHATS,)),
-    Job("transcribe", "Transcribe", "Only Whisper. No Telegram.", ("transcribe",), (CHATS,)),
-    Job("verify", "Verify files", "Check stored files against Telegram's sizes and their roles.", ("verify",),
+        "each within its limits. No Telegram.", ("steps", "run"), (CHATS,)),
+    Job("ocr", "Read text in pictures", "Only the OCR step. No Telegram.", ("steps", "ocr"), (CHATS,)),
+    Job("transcribe", "Transcribe", "Only Whisper. No Telegram.", ("steps", "transcribe"), (CHATS,)),
+    Job("verify", "Verify files", "Check stored files against Telegram's sizes and their roles.", ("telegram", "verify-files"),
         (Param("deep", "Hash every file again", "flag"), Param("repair", "Queue suspicious files again", "flag"))),
     Job("doctor", "Doctor", "Count what is missing in the archive, by kind and by chat: text not read in pictures, "
         "transcripts, the search indexes, files not downloaded, history not read, links never asked about. Fix makes "
         "the quick things at once and queues the jobs for the rest.", ("doctor",),
         (Param("fix", "Fix: make what is quick, queue the Offline steps", "flag"),
          Param("telegram", "With Telegram: also queue syncs and link captures (needs Fix)", "flag")),
-        holds=("doctor",)),
+        holds=("doctor",), extra={"fix": "fix"}, fallback=("check",)),
     Job("rebalance", "Rebalance media", "Move media between the database and files as the settings say.",
         ("media", "rebalance")),
-    Job("chats", "Refresh the chat list", "Ask Telegram for the list of chats and folders again.", ("chats",),
+    Job("chats", "Refresh the chat list", "Ask Telegram for the list of chats and folders again.", ("telegram", "chats"),
         (Param("refresh", "Refresh", "flag"),), holds=("source:telegram",), extra={"refresh": "--refresh"}),
     Job("models", "Download a model", "Fetch a model into the data folder (downloadable/models), checked by its "
         "SHA-256; a partial download resumes.", ("models", "download"),

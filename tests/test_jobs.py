@@ -36,10 +36,13 @@ class JobsTest(unittest.TestCase):
     def test_parameters_become_the_command_line(self):
         sync = jobs.JOBS["sync"]
         self.assertEqual(sync.argv({"chats": ["-1001111", "7"], "from": "2026-01-01", "no-media": True}),
-                         ["sync", "--chat", "-1001111", "--chat", "7", "--from", "2026-01-01", "--no-media"])
-        self.assertEqual(sync.argv({"chats": "loaded"}), ["sync", "--loaded"])
+                         ["telegram", "sync", "--chat", "-1001111", "--chat", "7", "--from", "2026-01-01", "--no-media"])
+        self.assertEqual(sync.argv({"chats": "loaded"}), ["telegram", "sync", "--loaded"])
         self.assertEqual(jobs.JOBS["rebalance"].argv({}), ["media", "rebalance"])
-        self.assertEqual(jobs.JOBS["chats"].argv({"refresh": True}), ["chats", "--refresh"])
+        self.assertEqual(jobs.JOBS["chats"].argv({"refresh": True}), ["telegram", "chats", "--refresh"])
+        doctor = jobs.JOBS["doctor"]  # its action from the Fix box: check, or fix (D092)
+        self.assertEqual(doctor.argv({}), ["doctor", "check"])
+        self.assertEqual(doctor.argv({"fix": True, "telegram": True}), ["doctor", "fix", "--telegram"])
         with self.assertRaises(ValueError):
             sync.argv({})                                         # sync needs chats
         with self.assertRaises(ValueError):
@@ -49,7 +52,9 @@ class JobsTest(unittest.TestCase):
 
     def test_the_command_line_is_recognised_as_its_job(self):
         self.assertEqual(jobs.job_of(["kept", "media", "rebalance"]).name, "rebalance")
-        self.assertEqual(jobs.job_of(["kept", "sync", "--loaded"]).name, "sync")
+        self.assertEqual(jobs.job_of(["kept", "telegram", "sync", "--loaded"]).name, "sync")
+        self.assertEqual(jobs.job_of(["kept", "doctor", "fix", "--telegram"]).name, "doctor")
+        self.assertIsNone(jobs.job_of(["kept", "messages", "search", "cats"]))  # reading is not a job
         self.assertIsNone(jobs.job_of(["kept", "view"]))
         self.assertIsNone(jobs.job_of(["kept", "media", "stats"]))
 
@@ -57,7 +62,7 @@ class JobsTest(unittest.TestCase):
         with mock.patch("subprocess.Popen", return_value=FakeChild()) as popen:
             run = jobs.start(self.db, "work", {})
         command = popen.call_args.args[0]
-        self.assertEqual(command[1:], ["-X", "utf8", "-m", "kept", "work"])
+        self.assertEqual(command[1:], ["-X", "utf8", "-m", "kept", "steps", "run"])
         self.assertEqual(popen.call_args.kwargs["env"][jobs.JOB_RUN_ENV], str(run))
         row = self.db.execute("SELECT * FROM job_runs WHERE id = ?", (run,)).fetchone()
         self.assertEqual((row["job"], row["how"], row["pid"]), ("work", "web page", 4242))
@@ -73,7 +78,7 @@ class JobsTest(unittest.TestCase):
             jobs.start(self.db, "work", {})                       # offline: no session, runs alongside
 
     def test_a_dead_run_is_closed_and_the_page_shows_runs(self):
-        run = jobs.record_start(self.db, jobs.JOBS["verify"], ["kept", "verify"], "command line", pid=999999)
+        run = jobs.record_start(self.db, jobs.JOBS["verify"], ["kept", "telegram", "verify-files"], "command line", pid=999999)
         with mock.patch.object(jobs, "alive", return_value=False):
             self.assertEqual(jobs.running(self.db), [])
             state = jobs_page.state_json(self.db)

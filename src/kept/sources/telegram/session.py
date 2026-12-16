@@ -66,7 +66,7 @@ def _handle_state(td: TdClient, state: dict[str, Any], secrets: vault.TelegramSe
     if kind in ("authorizationStateClosed", "authorizationStateClosing", "authorizationStateLoggingOut"):
         raise RuntimeError(f"TDLib session ended: {kind}")
     if not interactive:
-        raise LoginRequired("not logged in: run `kept login`")
+        raise LoginRequired("not logged in: run `kept telegram login`")
 
     if kind == "authorizationStateWaitPhoneNumber":
         if config.USE_TEST_DC:
@@ -113,7 +113,7 @@ def unlock_or_setup(interactive: bool) -> vault.TelegramSecrets:
     vault.open_store(store, ask_passphrase())
     if not vault.has_telegram_keys(store):
         if not interactive:
-            raise LoginRequired("no Telegram API keys yet: run `kept login`")
+            raise LoginRequired("no Telegram API keys yet: run `kept telegram login`")
         keys = ask_api_keys()
         if keys is None:
             raise LoginRequired("cancelled: no API keys entered")

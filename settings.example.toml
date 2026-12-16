@@ -67,7 +67,7 @@ whisper_priority = "below_normal"  # "normal", "below_normal" or "idle": how muc
 max_minutes = 30         # longer videos are skipped
 
 [ocr]
-# Text in pictures, read once per picture after downloads (and by `kept ocr`), searchable and shown
+# Text in pictures, read once per picture after downloads (and by `kept steps ocr`), searchable and shown
 # under the picture. Engines in order, the first that can run reads: "vision-4b" and "vision-0.8b" (Qwen3.5 vision
 # models through llama.cpp: the text and a one-sentence description), "windows" (Windows' own OCR, offline; it reads
 # only the languages whose "Optical character recognition" feature is installed). An empty list turns it off.
@@ -99,7 +99,7 @@ max_results = 50     # messages per answer at most
 
 [proxy]
 # Telegram: "none" (direct), "socks5", "http" (CONNECT) or "mtproto"; TDLib's own proxy, set before login. A password
-# or an MTProto secret is never written here: `kept proxy-secret` keeps it in the vault.
+# or an MTProto secret is never written here: `kept telegram proxy-secret` keeps it in the vault.
 telegram = "none"
 telegram_host = ""
 telegram_port = 0

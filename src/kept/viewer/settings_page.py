@@ -33,7 +33,7 @@ SECTIONS = {  # key: (icon, title, what it is about, advanced: folded by default
             "through Kept's MCP server. What it reads goes to the assistant's provider: only the chats you share "
             "(each chat's own switch, in its header) are visible.", False),
     "proxy": ("🛡", "Proxy", "How the sync reaches Telegram and other sites: directly, or through a proxy. A password "
-              "or an MTProto secret is kept in the vault: kept proxy-secret.", False),
+              "or an MTProto secret is kept in the vault: kept telegram proxy-secret.", False),
     "throttle": ("🐢", "Pace and limits", "How fast the sync talks to Telegram and other sites. Telegram limits, and "
                  "may flag, accounts that read too fast: raise these with care.", True),
     "logging": ("📜", "Logging", "What goes into logs/kept.log and the terminal.", True),
@@ -164,7 +164,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
                                 help="e.g. 1080 for SOCKS5.", applies="sync"),
     "proxy.telegram_user": dict(label="Proxy user", kind="text", advanced=True,
                                 help="Only if the proxy wants a login; its password goes to the vault "
-                                     "(kept proxy-secret).", applies="sync"),
+                                     "(kept telegram proxy-secret).", applies="sync"),
     "proxy.web": dict(
         label="Other sites through", kind="choice",
         choices={"system": "Windows / HTTPS_PROXY setting", "none": "No proxy (direct)", "http": "This HTTP proxy"},

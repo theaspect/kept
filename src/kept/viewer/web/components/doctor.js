@@ -1,6 +1,6 @@
 // <kept-doctor>: the Doctor page (D083). The last check's report: each kind of missing data, how much, in which chats
 // and what fixes it; then Check, Fix (the quick things here, the Offline steps queued) and Fix with Telegram (also a
-// sync of the chats missing files or history, and a link capture). Each button starts the doctor job (`kept doctor`)
+// sync of the chats missing files or history, and a link capture). Each button starts the doctor job (`kept doctor check`)
 // through the Jobs page's endpoint; the page reads /api/doctor again every 2 s while that run is under way.
 import { LitElement, html, css, nothing } from 'lit';
 import { getJSON, post } from '@kept/base.js';
@@ -93,14 +93,14 @@ class KeptDoctor extends LitElement {
     if (s.queued) return html`<div class="row"><a href="/jobs">the doctor is queued ›</a></div>`;
     return html`<div class="row">
       <wa-button size="s" ?loading=${this.busy === 'check'} @click=${() => this.start('check')}
-        title="count what is missing (kept doctor); changes nothing">Check</wa-button>
+        title="count what is missing (kept doctor check); changes nothing">Check</wa-button>
       <wa-button size="s" appearance="outlined" ?disabled=${!missing} ?loading=${this.busy === 'fix'}
         @click=${() => this.start('fix')}
-        title="make the quick things now and queue the Offline steps (kept doctor --fix); no Telegram"
+        title="make the quick things now and queue the Offline steps (kept doctor fix); no Telegram"
         >Fix</wa-button>
       <wa-button size="s" appearance="outlined" ?disabled=${!telegram} ?loading=${this.busy === 'telegram'}
         @click=${() => this.start('telegram')}
-        title="also queue a sync of the chats missing files or history and a link capture (kept doctor --fix --telegram): reading time on your account, paced like any sync"
+        title="also queue a sync of the chats missing files or history and a link capture (kept doctor fix --telegram): reading time on your account, paced like any sync"
         >Fix with Telegram</wa-button>
       ${this.error ? html`<span class="error">${this.error}</span>` : nothing}
     </div>`;

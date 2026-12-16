@@ -114,6 +114,6 @@ def doctor(argv: list[str]) -> int:
         db.close()
     missing = sum(f.total for f in found)
     print("Nothing missing." if not missing else
-          "Run `kept doctor --fix` (and --telegram) to make and fetch what is missing." if "--fix" not in argv else
+          "Run `kept doctor fix` (and --telegram) to make and fetch what is missing." if "--fix" not in argv else
           "Done.")
     return 0

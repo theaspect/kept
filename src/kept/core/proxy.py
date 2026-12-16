@@ -1,7 +1,7 @@
 """Proxies (D058): one for Telegram (TDLib's own: SOCKS5, HTTP CONNECT or MTProto), one for our requests to outside
 sites (FxEmbed, X's video server: the Windows / environment proxy, none, or a given HTTP proxy).
 
-A proxy's password (SOCKS5, HTTP) or an MTProto proxy's secret lives in the vault (`kept proxy-secret`),
+A proxy's password (SOCKS5, HTTP) or an MTProto proxy's secret lives in the vault (`kept telegram proxy-secret`),
 never in the settings. TDLib keeps its proxy list in its own encrypted database; `apply` makes that list match the
 settings at every session start, before login, so every connection goes through it.
 """
@@ -33,7 +33,7 @@ def telegram_proxy(rules, secret: str = "") -> dict[str, Any] | None:
         kind = {"@type": "proxyTypeHttp", "username": rules.telegram_user, "password": secret, "http_only": False}
     elif rules.telegram == "mtproto":
         if not secret:
-            raise ValueError("an MTProto proxy needs its secret: kept proxy-secret")
+            raise ValueError("an MTProto proxy needs its secret: kept telegram proxy-secret")
         kind = {"@type": "proxyTypeMtproto", "secret": secret}
     else:
         raise ValueError(f"unknown proxy kind {rules.telegram!r} (known: {', '.join(KINDS)})")
