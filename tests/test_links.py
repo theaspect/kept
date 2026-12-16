@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from kept.store import archive, versions
 from kept.sources.telegram import links
 from kept.sources.x import translations
-from kept.core import config  # noqa: E402
+from kept.core import config, urls  # noqa: E402
 from kept.core.settings import DEFAULT_MIRRORS, ThrottleSettings  # noqa: E402
 from kept.sources.telegram.tdjson import TdError  # noqa: E402
 from kept.core.throttle import Throttle  # noqa: E402
@@ -100,25 +100,25 @@ class LinksTest(unittest.TestCase):
         return sorted(r[0] for r in self.db.execute("SELECT role FROM message_files"))
 
     def test_mirror_of_tweets(self):
-        self.assertEqual(links.mirror_of("https://x.com/someone/status/1111111111111111111?a=2&s=20"),
+        self.assertEqual(urls.mirror_of("https://x.com/someone/status/1111111111111111111?a=2&s=20"),
                          "https://fixupx.com/someone/status/1111111111111111111")
-        self.assertEqual(links.mirror_of("https://mobile.twitter.com/a_b/status/1"), "https://fixupx.com/a_b/status/1")
-        self.assertIsNone(links.mirror_of("https://x.com/someone"))
-        self.assertIsNone(links.mirror_of("https://example.com/x/status/1"))
+        self.assertEqual(urls.mirror_of("https://mobile.twitter.com/a_b/status/1"), "https://fixupx.com/a_b/status/1")
+        self.assertIsNone(urls.mirror_of("https://x.com/someone"))
+        self.assertIsNone(urls.mirror_of("https://example.com/x/status/1"))
         for front_end in ("vxtwitter.com", "fixvx.com", "twittpr.com", "xcancel.com", "nitter.net"):  # other previewers
-            self.assertEqual(links.mirror_of(f"https://{front_end}/someone/status/2"), "https://fixupx.com/someone/status/2")
-        self.assertIsNone(links.mirror_of("https://fxtwitter.com/someone/status/2"))  # FixupX already
+            self.assertEqual(urls.mirror_of(f"https://{front_end}/someone/status/2"), "https://fixupx.com/someone/status/2")
+        self.assertIsNone(urls.mirror_of("https://fxtwitter.com/someone/status/2"))  # FixupX already
 
     def test_a_thread_reader_page_is_asked_about_as_its_x_post(self):  # D097
-        self.assertEqual(links.mirror_of("https://threadreaderapp.com/thread/1111111111111111111.html"),
+        self.assertEqual(urls.mirror_of("https://threadreaderapp.com/thread/1111111111111111111.html"),
                          "https://fixupx.com/i/status/1111111111111111111")
-        self.assertIsNone(links.mirror_of("https://threadreaderapp.com/"))
+        self.assertIsNone(urls.mirror_of("https://threadreaderapp.com/"))
 
     def test_a_thread_reader_page_is_kept_whole_as_our_templates_instant_view(self):  # D098
         page = "https://threadreaderapp.com/thread/1111111111111111111.html"
         iv_link = ("https://t.me/iv?url=https%3A%2F%2Fthreadreaderapp.com%2Fthread%2F1111111111111111111.html"
                    "&rhash=18b43263d5276e")
-        self.assertIn(iv_link, [m for _, m in links.mirrors_of(page, DEFAULT_MIRRORS)])
+        self.assertIn(iv_link, [m for _, m in urls.mirrors_of(page, DEFAULT_MIRRORS)])
         built = "https://t.me/iv?rhash=18b43263d5276e&url=https%3A%2F%2Fthreadreaderapp.com%2Fthread%2F1111"
         self.td.previews[iv_link] = {"@type": "linkPreview", "url": built, "instant_view_version": 1,
                                      "site_name": "Thread Reader App", "type": {"@type": "linkPreviewTypePhoto",
@@ -143,16 +143,16 @@ class LinksTest(unittest.TestCase):
 
     def test_mirror_of_instagram_posts(self):
         vx = "https://uuinstagram.com/"
-        self.assertEqual(links.mirror_of(links.clean_url("https://www.instagram.com/reel/AbC1_d-E/?bqrl=MTExMQ==")),
+        self.assertEqual(urls.mirror_of(urls.clean_url("https://www.instagram.com/reel/AbC1_d-E/?bqrl=MTExMQ==")),
                          vx + "reel/AbC1_d-E/")
-        self.assertEqual(links.mirror_of(links.clean_url("https://www.instagram.com/p/AbC-1/?fqnt=MTExMQ==")),
+        self.assertEqual(urls.mirror_of(urls.clean_url("https://www.instagram.com/p/AbC-1/?fqnt=MTExMQ==")),
                          vx + "p/AbC-1/")
-        self.assertEqual(links.mirror_of("https://instagram.com/someone.else/p/AbC"), vx + "someone.else/p/AbC/")
-        self.assertEqual(links.mirror_of("https://m.instagram.com/reels/AbC"), vx + "reels/AbC/")
-        self.assertEqual(links.mirror_of("https://kkinstagram.com/tv/AbC"), vx + "tv/AbC/")
-        self.assertIsNone(links.mirror_of("https://www.instagram.com/someone/"))         # a profile: no post
-        self.assertIsNone(links.mirror_of("https://uuinstagram.com/p/AbC/"))             # the mirror already
-        self.assertIsNone(links.mirror_of("https://www.example.com/p/AbC/"))             # Instagram only
+        self.assertEqual(urls.mirror_of("https://instagram.com/someone.else/p/AbC"), vx + "someone.else/p/AbC/")
+        self.assertEqual(urls.mirror_of("https://m.instagram.com/reels/AbC"), vx + "reels/AbC/")
+        self.assertEqual(urls.mirror_of("https://kkinstagram.com/tv/AbC"), vx + "tv/AbC/")
+        self.assertIsNone(urls.mirror_of("https://www.instagram.com/someone/"))         # a profile: no post
+        self.assertIsNone(urls.mirror_of("https://uuinstagram.com/p/AbC/"))             # the mirror already
+        self.assertIsNone(urls.mirror_of("https://www.example.com/p/AbC/"))             # Instagram only
 
     def test_instant_view_is_captured_with_its_photos(self):
         url = "https://example.com/article"
@@ -206,11 +206,11 @@ class LinksTest(unittest.TestCase):
     def test_configured_rules_replace_the_default(self):
         from kept.core.settings import MirrorRule
         rules = (MirrorRule("rx", r"https?://(?:www\.)?reddit\.com/(?P<path>r/[^?#]+)", "https://rxddit.com/{path}"),)
-        self.assertEqual(links.mirror_of("https://www.reddit.com/r/example/comments/1/x/?a=b", rules),
+        self.assertEqual(urls.mirror_of("https://www.reddit.com/r/example/comments/1/x/?a=b", rules),
                          "https://rxddit.com/r/example/comments/1/x/")
-        self.assertIsNone(links.mirror_of("https://x.com/a/status/1", rules))
+        self.assertIsNone(urls.mirror_of("https://x.com/a/status/1", rules))
         broken = (MirrorRule("bad", r"https?://a\.b/(?P<x>\d+)", "https://c.d/{y}"),)
-        self.assertIsNone(links.mirror_of("https://a.b/1", broken))  # a template naming a missing group is skipped
+        self.assertIsNone(urls.mirror_of("https://a.b/1", broken))  # a template naming a missing group is skipped
 
     def test_refreshed_preview_of_the_original(self):
         tweet = "https://x.com/u/status/9"
@@ -320,15 +320,15 @@ class LinksTest(unittest.TestCase):
         self.assertEqual(self.td.calls, [])
 
     def test_links_are_asked_about_without_share_trackers(self):
-        self.assertEqual(links.clean_url("https://fixupx.com/someone/status/1111?s=52&t=AbCd"),
+        self.assertEqual(urls.clean_url("https://fixupx.com/someone/status/1111?s=52&t=AbCd"),
                          "https://fixupx.com/someone/status/1111")
-        self.assertEqual(links.clean_url("https://www.instagram.com/reel/AbC/?igsh=MXyz=="),
+        self.assertEqual(urls.clean_url("https://www.instagram.com/reel/AbC/?igsh=MXyz=="),
                          "https://www.instagram.com/reel/AbC/")
         for tag in ("bqrl=MTExMQ==", "fqnt=MTExMQ==", "anything=1&utm_source=ig"):  # its share tag changes its name
-            self.assertEqual(links.clean_url(f"https://www.instagram.com/p/AbC-1_d/?{tag}"),
+            self.assertEqual(urls.clean_url(f"https://www.instagram.com/p/AbC-1_d/?{tag}"),
                              "https://www.instagram.com/p/AbC-1_d/")
-        self.assertEqual(links.clean_url("https://youtu.be/abc?si=XYZ&t=42"), "https://youtu.be/abc?t=42")
-        self.assertEqual(links.clean_url("https://example.com/a?id=5&utm_source=tg#top"), "https://example.com/a?id=5")
+        self.assertEqual(urls.clean_url("https://youtu.be/abc?si=XYZ&t=42"), "https://youtu.be/abc?t=42")
+        self.assertEqual(urls.clean_url("https://example.com/a?id=5&utm_source=tg#top"), "https://example.com/a?id=5")
         url = "https://example.com/page?utm_source=share"
         self.td.previews["https://example.com/page"] = {"@type": "linkPreview", "url": "https://example.com/page"}
         self.capture(text_message(14, url))                  # the clean link, then the link as shared

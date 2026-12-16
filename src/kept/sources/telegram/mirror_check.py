@@ -9,7 +9,7 @@ import time
 from typing import Any
 from urllib.parse import urlsplit
 
-from kept.core import settings as settings_file, units
+from kept.core import settings as settings_file, units, urls
 from kept.core.settings import KNOWN_MIRRORS, MirrorRule
 
 log = logging.getLogger("kept.mirror_check")
@@ -33,8 +33,8 @@ def sample_links(db, rule: MirrorRule, count: int = SAMPLES) -> list[str]:
     found: list[str] = []
     for (url,) in db.execute("SELECT source_url FROM link_captures WHERE source_url IS NOT NULL GROUP BY source_url "
                              "ORDER BY max(id) DESC LIMIT 20000"):
-        clean = links.clean_url(url)
-        if clean not in found and links.mirrors_of(clean, (rule,)):
+        clean = urls.clean_url(url)
+        if clean not in found and urls.mirrors_of(clean, (rule,)):
             found.append(clean)
             if len(found) >= count:
                 break
@@ -103,11 +103,11 @@ def check(db, name: str, url: str = "", ask=None) -> dict[str, Any]:
     rule = rule_named(name)
     if rule is None:
         return {"state": "warn", "detail": f"no mirror named {name!r} (save the list first)"}
-    picked = [links.clean_url(url.strip())] if url.strip() else sample_links(db, rule)
+    picked = [urls.clean_url(url.strip())] if url.strip() else sample_links(db, rule)
     if not picked:
         return {"state": "off", "detail": f"no link in your archive matches {rule.name} yet: paste one above and "
                                           f"press Test"}
-    pairs = [(link, mirror) for link in picked for _, mirror in links.mirrors_of(link, (rule,))]
+    pairs = [(link, mirror) for link in picked for _, mirror in urls.mirrors_of(link, (rule,))]
     if not pairs:
         return {"state": "warn", "detail": f"{picked[0]} does not match {rule.name}'s pattern"}
     if ask is not None:

@@ -8,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import config  # noqa: E402
+from kept.core import config, urls  # noqa: E402
 from kept.core.settings import Settings  # noqa: E402
 from kept.runs import doctor, jobs  # noqa: E402
 from kept.sources.telegram import links  # noqa: E402
@@ -118,7 +118,7 @@ class DoctorTest(unittest.TestCase):
         asked("https://fixupx.com/i/status/1111111111111111111", "mirror_preview", "error")  # retried later
         self.db.commit()
         self.assertEqual(self.check()["links"].chats, {A: 1, B: 1})  # neither mirror settled
-        template = [m for _, m in links.mirrors_of(page, Settings().links.mirrors) if links.is_instant_view_link(m)]
+        template = [m for _, m in urls.mirrors_of(page, Settings().links.mirrors) if links.is_instant_view_link(m)]
         asked(template[0], "mirror_preview", "unavailable")  # no Instant View: the page is not deleted for that
         self.assertEqual(self.check()["links"].chats, {A: 1, B: 1})  # FixupX still to ask
         asked("https://fixupx.com/i/status/1111111111111111111", "mirror_preview", "ok")

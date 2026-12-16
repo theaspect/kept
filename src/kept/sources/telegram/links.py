@@ -28,10 +28,10 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from kept.sources.telegram import files
-from kept.store import captures, tags
+from kept.store import captures
 from kept.viewer.render import bare_url_entities
 from kept.core.settings import DEFAULT_MIRRORS, LinkSettings, MirrorRule
-from kept.core.urls import clean_url, mirror_of, mirrors_of, on_previewer  # noqa: F401 (links.mirror_of: callers)
+from kept.core.urls import clean_url, mirrors_of, on_previewer
 from kept.sources.telegram.tdjson import TdClient, TdError
 from kept.core.throttle import Throttle
 
