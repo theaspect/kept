@@ -160,6 +160,10 @@ class ViewerTest(unittest.TestCase):
         body = self.get("/search?q=fin")[2].decode()
         self.assertIn("<mark>final</mark>", body)
         self.assertIn("1 result", body)
+        results = body.split('class="readonly search-results"')[1]  # each hit is its message's card, as in the chat
+        self.assertIn('class="msg', results)
+        self.assertIn('class="in-chat"', results)                       # naming its chat
+        self.assertIn("final about dogs", results)
         self.assertIn("0 results", self.get("/search?q=draft")[2].decode())
 
     def test_smart_search_filters_across_chats(self):

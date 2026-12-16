@@ -31,6 +31,7 @@ from kept.viewer.render import esc
 log = logging.getLogger("kept.viewer")
 
 PAGE_SIZE = 50
+SEARCH_PAGE = 50  # results drawn as full cards on one search page
 # Telegram's seven name colours (accent_color_id 0-6), for avatars without a photo
 AVATAR_COLOURS = ("#e17076", "#faa774", "#a695e7", "#7bc862", "#6ec9cb", "#65aadd", "#ee7aae")
 
@@ -789,8 +790,12 @@ mark { background:var(--mark); color:inherit; }
 .filters input[type=number] { width:80px; }
 .filters button { padding:4px 10px; border:0; border-radius:6px; background:var(--accent); color:var(--on-accent); font:inherit; }
 .version { border-top:1px solid var(--line); padding-top:10px; margin-top:16px; }
-.result { background:var(--card); border-radius:10px; padding:10px 12px; margin:8px 0; }
-.result .snippet { white-space:pre-wrap; }
+/* a search result: how and where it matched, over the message's own card (as in the chat) */
+.search-results .result { margin:14px 0; }
+.result-head { display:flex; gap:8px; align-items:baseline; font-size:13px; color:var(--muted); margin:0 0 4px 2px; }
+.result-head .match-how { margin-left:0; flex:none; }
+.result .snippet { white-space:pre-wrap; overflow-wrap:anywhere; }
+.pagers { display:flex; justify-content:space-between; margin:16px 0; } a.pager { color:var(--accent); }
 .capture { margin-top:8px; } .capture-label { font-size:12px; color:var(--muted); }
 .tab-bar { display:flex; flex-wrap:wrap; gap:4px; margin:8px 0 0; }
 .tab-button { border:1px solid var(--line); background:var(--bg); color:var(--muted); border-radius:6px 6px 0 0;
@@ -3737,13 +3742,27 @@ def search(a: Archive, params: dict[str, str]) -> bytes:
 
     labels = {"words": ("words", "matched by its words"), "meaning": ("meaning", "matched by meaning"),
               "both": ("words + meaning", "matched by its words and by meaning")}
-    results = "".join(
-        f'<div class="result"><div class="muted">{esc(a.chat_title(r["chat_id"]) or r["chat_id"])} · '
-        f'<a href="/chat/{r["chat_id"]}?before={r["message_id"] + 1}#m{r["message_id"]}">'
-        f'{esc(render.when(r["date"]))}</a>'
-        + (f' <span class="match-how" title="{labels[h][1]}">{labels[h][0]}</span>'
-           if (h := how.get((r["chat_id"], r["message_id"]))) else "")
-        + f'</div><div class="snippet">{snippet(r["snip"])}</div></div>' for r in rows)
+    page_no = int(params["page"]) if params.get("page", "").isdigit() else 0
+    shown = rows[page_no * SEARCH_PAGE:(page_no + 1) * SEARCH_PAGE]
+
+    def hit(r) -> str:  # the message as its card (as in the chat), under how it matched and where
+        found = a.db.execute("SELECT l.chat_id, l.message_id, l.version_no, l.raw, m.date FROM latest_versions l "
+                             "JOIN messages m USING (chat_id, message_id) WHERE l.chat_id = ? AND l.message_id = ?",
+                             (r["chat_id"], r["message_id"])).fetchone()
+        label = (f'<span class="match-how" title="{labels[h][1]}">{labels[h][0]}</span>'
+                 if (h := how.get((r["chat_id"], r["message_id"]))) else "")
+        where = f'<span class="snippet">{snippet(r["snip"])}</span>' if q.words and r["snip"] else ""
+        card = cards(a, r["chat_id"], [found], blocks.empty(), editable=False, timeline=True) if found else ""
+        return f'<div class="result">{f"<div class=result-head>{label}{where}</div>" if label or where else ""}{card}</div>'
+
+    results = f'<div id="messages" class="readonly search-results">{"".join(hit(r) for r in shown)}</div>'
+    keep = {"q": text, "from": params.get("from"), "to": params.get("to")}
+    pager = "".join(
+        f'<a class="pager" href="{esc(_link("/search", {**keep, "page": n or None}))}">{label}</a>'
+        for n, label in ((page_no - 1, "‹ newer results" if not q.words else "‹ previous"),
+                         (page_no + 1, "more results ›"))
+        if 0 <= n and n * SEARCH_PAGE < len(rows))
+    results += f'<div class="pagers">{pager}</div>' if pager else ""
     count = f"{len(rows)}+" if len(rows) == 200 else str(len(rows))
     heading = f'{count} result{"s" if len(rows) != 1 else ""} for “{esc(text)}”'
     problems = "".join(f'<p class="search-problem">⚠ {esc(p)}</p>' for p in q.problems)
