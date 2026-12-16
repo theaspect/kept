@@ -20,7 +20,8 @@ from kept.sources.telegram import links
 SECTIONS = {  # key: (icon, title, what it is about, advanced: folded by default)
     "links": ("🔗", "Links", "What is asked about the links in messages: previews, mirrors, translations, threads, "
               "stories.", False),
-    "duplicates": ("🧩", "Copies and similar pictures", "When two messages count as the same thing.", False),
+    "duplicates": ("🧩", "Copies and similar pictures", "When two messages count as the same thing, and when "
+                   "neighbours join.", False),
     "background": ("🩹", "In the background", "What Kept does by itself while it runs and nothing else does: the "
                    "files still to download, the history still to read, links never asked about, text in pictures, "
                    "transcripts, the search index; then a quick sync of each chat every few hours. At low priority: "
@@ -151,6 +152,10 @@ SETTINGS: dict[str, dict[str, Any]] = {
     "duplicates.picture_aspect_tolerance": dict(
         label="Shape tolerance", kind="float", min=0, max=0.5, step=0.01, unit="share",
         help="Copies must have the same shape within this share of their sides.", applies="now"),
+    "duplicates.forwards_within_minutes": dict(
+        label="Forwards one by one within", kind="int", min=0, max=1440, unit="minutes",
+        help="Neighbouring forwards from the same source join when forwarded this close, and first posted this close. "
+             "0: only forwards sent at once.", applies="now"),
     # media
     "media.inline_max_bytes": dict(
         label="Keep inside the archive up to", kind="bytes", min=0, max=256 * MB, unit="KB", scale=1024,

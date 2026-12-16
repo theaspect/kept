@@ -167,7 +167,7 @@ Signals, strongest first (proposed, Q11):
 | Forwarded in one action | consecutive ids with the same `date` | Very strong |
 | Manual merge or split in the viewer | our own table, never sent to Telegram | Overrides everything |
 | Reply to a message of the block | `reply_to` | Strong |
-| Same source and close original times | `forward_info.origin`, `forward_info.date`, `forward_info.source` | Strong |
+| Same source and close original times | `forward_info.origin`, `forward_info.date`, `forward_info.source` | Strong: joins with the same forwarder within 5 minutes both ways (D107) |
 | Own comment right after a forward | sender is the user, small gap | Medium |
 | Small time gap | `date` within N minutes | Weak alone; N to be set |
 
@@ -181,7 +181,8 @@ per part on the right, which can be dragged to reorder, out to detach, or onto a
 top drags the whole block; its ✂ breaks it into single messages. Shift+click on handles selects a range,
 Ctrl+click one more; a small notice "4 messages selected" offers join, detach and clear, and dragging any selected
 handle carries all of them. A block stands where it was dropped; members from elsewhere leave a placeholder line
-that jumps to the block. Automatic groups (same second, same sender) show joined with dashed handles and a ✂. Every
+that jumps to the block. Automatic groups (same second, same sender; or forwards one by one from one source, D107) show joined with dashed
+handles and a ✂. Every
 change can be undone (the notice, or Ctrl+Z).
 
 ## Self-destructing messages (Q23)

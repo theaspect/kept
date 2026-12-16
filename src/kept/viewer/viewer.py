@@ -1079,11 +1079,16 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
                 i += 1
             ids_in = [r["message_id"] for r in seq]
             note_copies(ids_in)
-            first = render.raw_json(seq[0]["raw"])
-            why = f"sent together at {render.when(first.get('date', 0))[11:]} · same sender"
+            first, end = render.raw_json(seq[0]["raw"]), render.raw_json(seq[-1]["raw"])
+            together = first.get("date", 0) == end.get("date", 0)
+            why = (f"sent together at {render.when(first.get('date', 0))[11:]} · same sender" if together else
+                   f"forwarded one by one, {render.when(first.get('date', 0))[11:16]}–"
+                   f"{render.when(end.get('date', 0))[11:16]} · same sender, same source")
             for m in ids_in:
                 part_why[m] = (f"Why here: {why} (automatic: consecutive messages sent in the same second by the "
-                               f"same sender, such as a batch forwarded at once)")
+                               f"same sender, such as a batch forwarded at once)" if together else
+                               f"Why here: {why} (automatic: consecutive forwards from the same source, close in time "
+                               f"both when forwarded and when first posted; Settings, Copies)")
             out.append(block_box("auto", plain(seq, kind="auto"), ids_in, seq[0]["message_id"],
                                  seq[-1]["message_id"], joined_hashtags(seq), sum(m in hidden_ids for m in ids_in),
                                  why))
@@ -1096,7 +1101,7 @@ def whole_groups(a: Archive, chat_id: int, rows: list[sqlite3.Row], select: str,
     """The page's automatic groups, with the page widened so a group at either end is not cut in two."""
     if not rows:
         return rows, []
-    groups = blocks.runs(blocks.same_second(a.db, chat_id, [r["message_id"] for r in rows]), state, exclude=exclude)
+    groups = blocks.runs(blocks.around(a.db, chat_id, [r["message_id"] for r in rows]), state, exclude=exclude)
     present = {r["message_id"] for r in rows}
     ends = {rows[0]["message_id"], rows[-1]["message_id"]}
     missing = [m for g in groups if ends & set(g) for m in g if m not in present]
@@ -1889,7 +1894,7 @@ def originals_together(a: Archive, originals: list[tuple[int, int]]) -> bool:
         return True
     state = blocks.load(a.db, chat_id)
     wanted = set(ids)
-    if any(wanted <= set(g) for g in blocks.runs(blocks.same_second(a.db, chat_id, ids), state)):
+    if any(wanted <= set(g) for g in blocks.runs(blocks.around(a.db, chat_id, ids), state)):
         return True
     return any(wanted <= set(b["members"]) for b in state["blocks"])
 
@@ -1945,7 +1950,7 @@ def timeline_list(a: Archive, params: dict[str, str]) -> dict[str, Any]:
         run, chat_id = rows[start:i], rows[start]["chat_id"]
         state = blocks.load(a.db, chat_id)
         dups, copies, similar, replies = chat_grouping(a, chat_id, state)
-        groups = blocks.runs(blocks.same_second(a.db, chat_id, [r["message_id"] for r in run]), state,
+        groups = blocks.runs(blocks.around(a.db, chat_id, [r["message_id"] for r in run]), state,
                              exclude={m for g in dups for m in g})
         out.append(cards(a, chat_id, run, state, groups, None, dups, copies, similar, replies, editable=False,
                          timeline=True))

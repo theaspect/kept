@@ -75,6 +75,74 @@ class GroupsTest(unittest.TestCase):
         self.assertEqual(blocks.runs([(1, 100, "u"), (2, 100, "u")], s), [])
 
 
+class OneByOneTest(unittest.TestCase):
+    """D107: neighbouring forwards from one source, forwarded and first posted close in time, join."""
+    MINUTE = 60
+
+    def test_the_rule(self):
+        a = (1, 1000, "user:1", "user:5", 900)
+        self.assertTrue(blocks.joined(a, (2, 1060, "user:1", "user:5", 1020), 300))      # a minute apart both ways
+        self.assertFalse(blocks.joined(a, (2, 1060, "user:1", "chat:-100", 1020), 300))  # another source
+        self.assertFalse(blocks.joined(a, (2, 1060, "user:2", "user:5", 1020), 300))     # another forwarder
+        self.assertFalse(blocks.joined(a, (2, 1600, "user:1", "user:5", 1020), 300))     # forwarded 10 minutes later
+        self.assertFalse(blocks.joined(a, (2, 1060, "user:1", "user:5", 90000), 300))    # first posted a day later
+        self.assertFalse(blocks.joined(a, (2, 1060, "user:1", "user:5", 1020), 0))       # 0: never
+        self.assertFalse(blocks.joined((1, 1000, "user:1", "", 0), (2, 1060, "user:1", "", 0), 300))  # not forwards
+        self.assertTrue(blocks.joined((1, 1000, "user:1", "", 0), (2, 1000, "user:1", "x", 5), 0))   # same second
+
+    def test_a_chain_goes_on_past_the_window_and_stops_at_another_message(self):
+        rows = [(i, 1000 + 120 * i, "user:1", "user:5", 900 + 100 * i) for i in range(1, 6)]
+        rows.append((6, 1000 + 120 * 6, "user:1", "", 0))                                 # own words after
+        self.assertEqual(blocks.runs(rows, EMPTY, within=300), [[1, 2, 3, 4, 5]])
+        self.assertEqual(blocks.runs(rows, state(separated=[(3, 4)]), within=300), [[1, 2, 3], [4, 5]])
+
+
+class AroundTest(unittest.TestCase):
+    """`around` reads what a group could hold from the archive, widening while forwards one by one go on."""
+
+    def setUp(self):
+        from kept.store import versions
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = config.OUTPUT_DIR
+        config.OUTPUT_DIR = Path(self.tmp.name)
+        self.db = archive.connect()
+        for n in range(1, 9):  # forwards a minute apart from one made-up person, then a message of one's own
+            forward = {"date": 1700000000 + 30 * n, "origin": {"@type": "messageOriginUser", "sender_user_id": 5}}
+            message = {"@type": "message", "id": n << 20, "chat_id": 7, "date": 1700003600 + 60 * n,
+                       "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+                       "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": f"made-up {n}",
+                                                                    "entities": []}}}
+            if n < 8:
+                message["forward_info"] = forward
+            versions.record(self.db, message, "history")
+        self.db.commit()
+
+    def tearDown(self):
+        self.db.close()
+        config.OUTPUT_DIR = self.saved
+        self.tmp.cleanup()
+
+    def test_the_whole_chain_from_one_message(self):
+        rows = blocks.around(self.db, 7, [7 << 20], within=90)
+        self.assertEqual(blocks.runs(rows, EMPTY, within=90), [[n << 20 for n in range(1, 8)]])
+        self.assertEqual(rows[0][3], "user:5")
+        self.assertEqual(blocks.runs(blocks.around(self.db, 7, [7 << 20], within=0), EMPTY, within=0), [])
+
+    def test_the_viewer_shows_them_as_one_group(self):
+        from unittest import mock
+        from kept.core import settings
+        from kept.viewer import viewer
+        a = viewer.Archive(archive.path())
+        try:
+            with mock.patch.object(blocks, "forwards_within", return_value=300), \
+                    mock.patch.object(settings, "load", return_value=settings.Settings()):
+                body = "".join(i["html"] for i in viewer.chat_list(a, 7, {})["items"])
+        finally:
+            a.close()
+        self.assertEqual(body.count("Why here: forwarded one by one"), 7)    # each part's why: one group of seven
+        self.assertIn("same sender, same source", body)
+
+
 class ApplyTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

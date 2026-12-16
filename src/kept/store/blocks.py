@@ -4,7 +4,8 @@
   user dropped them (the anchor). Every other member leaves a placeholder at its own place in the timeline.
 - **Automatic groups** (derived, D010's rules): consecutive messages with the same date (second) and the same
   sender, such as several messages forwarded in one action, whatever their sources: a discussion gathered from
-  several chats is one group (Q35, D033). Shown joined, with a dashed handle. "Break" records manual separations; a
+  several chats is one group (Q35, D033). Also forwards one by one (D107): neighbours forwarded by the same sender
+  from the same origin, within `forwards_within_minutes` of each other both when forwarded and when first posted. Shown joined, with a dashed handle. "Break" records manual separations; a
   message in a manual block never joins an automatic group.
 
 State of one chat: `{"blocks": [{"anchor": id, "members": [ids in reading order]}], "separated": [[a, b], ...],
@@ -170,48 +171,106 @@ def separated_by_user(state: State) -> set[int]:
     return {m for pair in state.get("separated", []) for m in pair} | set(state.get("unduplicated", []))
 
 
-def runs(messages: list[tuple[int, int, str]], state: State, ignore_manual: bool = False,
-         exclude: set[int] | None = None) -> list[list[int]]:
-    """Automatic groups among `messages` ((id, date, sender) of every message on those dates, any order):
-    consecutive ids with the same date and sender, not separated, not in a manual block (nor in `exclude`: members
-    of duplicate groups). Groups of two or more."""
+def joined(before: tuple, after: tuple, within: int) -> bool:
+    """The rules of an automatic group, for two neighbours ((id, date, sender[, origin, origin date])): sent in the
+    same second by the same sender, whatever their sources (Q35); or forwarded one by one (D107): the same sender,
+    the same origin, within `within` seconds of each other when forwarded and when first posted (0: never)."""
+    if before[2] != after[2]:
+        return False
+    if before[1] == after[1]:
+        return True
+    if within <= 0 or len(before) < 5 or len(after) < 5 or not after[3] or before[3] != after[3]:
+        return False
+    return abs(after[1] - before[1]) <= within and abs((after[4] or 0) - (before[4] or 0)) <= within
+
+
+def runs(messages: list[tuple], state: State, ignore_manual: bool = False, exclude: set[int] | None = None,
+         within: int | None = None) -> list[list[int]]:
+    """Automatic groups among `messages` ((id, date, sender[, origin, origin date]) of every message around, any
+    order: `around` gives them): neighbours that `joined` says belong together, not separated, not in a manual block
+    (nor in `exclude`: members of duplicate groups). Groups of two or more."""
+    if within is None:  # the settings only when there are forwards to judge
+        within = forwards_within() if any(len(row) >= 5 and row[3] for row in messages) else 0
     separated = {(a, b) for a, b in state["separated"]}
     manual = (set() if ignore_manual else set(member_of(state))) | (exclude or set())
-    found, current, key = [], [], None
-    for message_id, date, sender in sorted(messages):
-        joins = (current and (date, sender) == key and (current[-1], message_id) not in separated
-                 and message_id not in manual)
+    found, current, last = [], [], None
+    for row in sorted(messages):
+        message_id = row[0]
+        joins = (current and last is not None and joined(last, row, within)
+                 and (current[-1], message_id) not in separated and message_id not in manual)
         if not joins:
             if len(current) > 1:
                 found.append(current)
             current = []
         if message_id in manual:
-            key = None
+            last = None
             continue
         current.append(message_id)
-        key = (date, sender)
+        last = row
     if len(current) > 1:
         found.append(current)
     return found
 
 
-def same_second(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) -> list[tuple[int, int, str]]:
-    """(id, date, sender) of every message of the chat sent in the same seconds as these: all an automatic group
-    can be made of (dates follow message ids, so such messages are contiguous). The forward source does not count:
-    messages of one discussion can come from several chats (Q35)."""
+def forwards_within() -> int:
+    """Seconds between forwards one by one that still join (D107), from the settings."""
+    from kept.core import settings
+    return max(0, settings.load().duplicates.forwards_within_minutes) * 60
+
+
+AROUND_ROUNDS = 200  # widenings at most while a chain of forwards goes on (each adds up to `within` either way)
+
+
+def around(db: sqlite3.Connection, chat_id: int, message_ids: list[int],
+           within: int | None = None) -> list[tuple[int, int, str, str, int]]:
+    """(id, date, sender, origin, origin date) of every message of the chat an automatic group of these could hold:
+    the ones sent in the same seconds, and while forwards one by one go on, the ones within `within` seconds
+    (dates follow message ids, so such messages are contiguous). The origin is '' for a message not forwarded."""
     if not message_ids:
         return []
+    within = forwards_within() if within is None else within
     marks = ",".join("?" * len(message_ids))
+    dates = sorted({r[0] for r in db.execute(f"SELECT date FROM messages WHERE chat_id = ? AND message_id IN "
+                                             f"({marks})", (chat_id, *message_ids))})
+    spans = _merged([(d, d) for d in dates], within)
+    rows: dict[int, tuple] = {}
+    for _ in range(AROUND_ROUNDS):
+        rows = {r[0]: r for lo, hi in spans for r in _between(db, chat_id, lo - within, hi + within)}
+        wider = _merged(spans + [(min(rows[m][1] for m in run), max(rows[m][1] for m in run))
+                                 for run in runs(list(rows.values()), empty(), ignore_manual=True, within=within)],
+                        within)
+        if wider == spans:
+            break
+        spans = wider
+    return sorted(rows.values())
+
+
+def _merged(spans: list[tuple[int, int]], within: int) -> list[tuple[int, int]]:
+    """Date spans, those whose widened windows meet made one."""
+    out: list[tuple[int, int]] = []
+    for lo, hi in sorted(spans):
+        if out and lo - within <= out[-1][1] + within:
+            out[-1] = (out[-1][0], max(out[-1][1], hi))
+            continue
+        out.append((lo, hi))
+    return out
+
+
+def _between(db: sqlite3.Connection, chat_id: int, lo: int, hi: int) -> list[tuple[int, int, str, str, int]]:
+    origin = "json_extract(l.raw, '$.forward_info.origin')"
     return [tuple(r) for r in db.execute(
-        f"SELECT message_id, date, coalesce(sender_id, '') FROM messages WHERE chat_id = ? AND date IN "
-        f"(SELECT date FROM messages WHERE chat_id = ? AND message_id IN ({marks}))",
-        (chat_id, chat_id, *message_ids))]
+        "SELECT m.message_id, m.date, coalesce(m.sender_id, ''), coalesce("
+        f"'user:' || json_extract({origin}, '$.sender_user_id'), 'chat:' || json_extract({origin}, '$.chat_id'), "
+        f"'chat:' || json_extract({origin}, '$.sender_chat_id'), 'name:' || json_extract({origin}, '$.sender_name'), "
+        "''), coalesce(json_extract(l.raw, '$.forward_info.date'), 0) FROM messages m LEFT JOIN latest_versions l ON "
+        "l.chat_id = m.chat_id AND l.message_id = m.message_id WHERE m.chat_id = ? AND m.date BETWEEN ? AND ?",
+        (chat_id, lo, hi))]
 
 
 def group_of(db: sqlite3.Connection, chat_id: int, message_id: int, state: State,
              ignore_manual: bool = False) -> list[int]:
     """The automatic group around a message, or [] when it stands alone."""
-    for run in runs(same_second(db, chat_id, [message_id]), state, ignore_manual):
+    for run in runs(around(db, chat_id, [message_id]), state, ignore_manual):
         if message_id in run:
             return run
     return []

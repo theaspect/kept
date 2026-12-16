@@ -180,6 +180,7 @@ class DuplicateSettings:
     picture_join_distance: int = 2        # bits of 64: pictures this close join as copies (0: identical previews)
     picture_similar_distance: int = 6     # up to this: marked "similar picture?" for a look, not joined
     picture_aspect_tolerance: float = 0.05  # copies must have the same shape, within this share
+    forwards_within_minutes: int = 5      # forwards one by one from one source join this close (D107); 0: never
 
 
 LOOPBACK = re.compile(r"^(127\.\d{1,3}\.\d{1,3}\.\d{1,3}|::1|localhost)$")

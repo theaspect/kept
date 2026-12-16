@@ -2,6 +2,18 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D107 Forwards one by one join as an automatic group (2026-12-16)
+
+"Perfectly mergeable going one by one" (two forwards of one person's posts, a minute apart). Neighbouring messages
+join an automatic group (dashed, ✂ breaks it, a break is kept forever: D010) also when the same sender forwarded them
+from the same origin (person, chat or channel; a hidden sender by name), within `[duplicates]
+forwards_within_minutes` (5, Q11's gap; 0: never) of each other both when forwarded and when first posted. The rule
+judges each boundary, so a chain goes on as long as each next forward is close; another message (one's own words
+after the forwards) ends it. The group says "forwarded one by one, 23:44–23:45 · same sender, same source". *Why:*
+the forward-in-one-action rule (same second) missed messages forwarded singly; the spec's "same source and close
+original times" signal was never built. Rejected: the time gap alone (REQUIREMENTS: weak alone; unrelated messages
+would join), only proposing (D010: rules propose by showing joined, the user breaks).
+
 ## D106 The archive mends itself in the background (2026-12-16)
 
 "If you start the app you know what's pending; work in low priority in the background over pending tasks" (Q121: "a,
