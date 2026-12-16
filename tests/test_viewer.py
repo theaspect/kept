@@ -406,7 +406,8 @@ class ViewerTest(unittest.TestCase):
         self.assertIn('href="/chat/7?after=0"', body)  # the first day starts at message 1
 
     def test_dates_are_optional_filters(self):
-        self.assertIn("rail", self.get("/chat/7?from=2030-01-01")[2].decode())
+        empty = self.get("/chat/7?from=2030-01-01")[2].decode()  # nothing in that window: the page, no messages
+        self.assertIn('<div id="messages" data-mode="newest"></div>', empty)
         self.assertIn("lost repost", self.get("/chat/7?to=2030-01-01")[2].decode())
         self.assertIn("lost repost", self.get("/chat/7?from=not-a-date")[2].decode())  # ignored
         self.assertIn("0 results", self.get("/search?q=fin&from=2030-01-01")[2].decode())

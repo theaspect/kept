@@ -91,6 +91,10 @@ protocol: a switch, a typed number, one out of range (refused, said beside it), 
 refused by the server, the prompt, a list, Reset, a drag in an order and a module switched off, a mirror added and
 tried, a translation removed; each read back from the archive. No console error or warning.
 
+**Pages as components over JSON (D095, 2026-12-16):** the server-drawn pages move to components page by page; their
+stylesheet and script are already files: `web/viewer.css` (every page) and `web/chat.js` (the server-drawn pages),
+linked with `?v=<version>` so a new build is fetched again.
+
 **Known mirrors (D088, 2026-12-16):** the Mirrors setting spans the card's width; under its editor, "Known mirrors"
 (from `known` in the setting's description): each with its verdict, site, the day tried, what it gives, Add (or "in
 use") and Test, whose samples reuse the OCR Test's cards. Checked in headless Edge on a throwaway folder (1100 px);

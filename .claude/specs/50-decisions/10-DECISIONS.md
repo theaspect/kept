@@ -2,6 +2,20 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D095 The pages become components over JSON, page by page (2026-12-16)
+
+Q107, Q108. The server-drawn pages (home, chat, Timeline, search, status, errors) become web components (Lit, as the
+settings, jobs, doctor and setup pages already are) drawing JSON that the Python side answers with the same functions
+as the command line (cli/answers.py, D093): one data layer, the page and the command line its two faces. Page by
+page, small first (status, errors), then search and the Timeline, the chat page and its message card last (one
+`<kept-message>` drawn from the message JSON that `kept messages get --output json` prints). First step, done:
+viewer.py's stylesheet and script are files (`web/viewer.css`, `web/chat.js`, served as static files with the
+build's version in their address); viewer.py went from 4,542 to 2,983 lines, and the script can use backslashes
+again. After the migration, a template engine for whatever HTML is still made in Python is looked at again (30-TODO).
+*Why:* the HTML moves out of Python without a dependency, and every page gets its command for free. Rejected for now:
+a web framework (Flask, FastAPI: routing and sessions Kept does not need) and Jinja2 alone (a dependency, and the
+pages would still not share their data with the command line).
+
 ## D093 Everything the UI does, the command line does too (2026-12-16)
 
 The user: "everything we have in UI should be possible to do via CLI". The rule, with its inventory: 20-technical/

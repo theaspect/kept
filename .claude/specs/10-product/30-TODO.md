@@ -2,6 +2,13 @@
 
 Decisions deliberately postponed. Each has what is known so far; pick it up when it starts to matter.
 
+## A template engine for the pages (2026-12-16, Q108)
+
+After the server-drawn pages become components over JSON (D095), look again at what HTML is still made in Python and
+whether a template engine would help there. The candidate is Jinja2 (with MarkupSafe): a dependency, so a trust
+analysis and the user's yes first, and an exception to "the Python side stays on the standard library". The standard
+library has only `string.Template` (no loops, no conditions).
+
 ## Web pages through a headless browser (2026-12-16, Q93-Q96)
 
 The user: "probably we need some kind of headless chrome", "or any browser profile in anonymous mode"; postponed
