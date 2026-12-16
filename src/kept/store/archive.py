@@ -643,7 +643,8 @@ def writing(db: sqlite3.Connection, fn, what: str, sleep=None, clock=None, timed
                 raise
             if db.in_transaction:
                 db.rollback()  # nothing of ours in it yet: it began with the write that failed
-            pause = min(30.0, 2.0 ** attempt)
+            from kept.core import waiting
+            pause = waiting.jittered(min(30.0, 2.0 ** attempt), 0.25)  # two jobs locked out together: not in step
             log.warning("archive locked by another job's write: %s waits %.0f s and tries again (try %d of %d)",
                         what, pause, attempt + 1, LOCK_TRIES)
             sleep(pause)

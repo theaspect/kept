@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from kept.core import config, units
+from kept.core import config, units, waiting
 
 log = logging.getLogger("kept.gpu")
 HEADROOM = 0.92        # of a card's own memory that models may take together
@@ -41,6 +41,7 @@ ROOM_TO_RUN = 512 << 20  # beside the model files: the context, the work buffers
 POLL = 2.0             # seconds between two looks while waiting
 YIELD_AFTER = 600.0    # seconds a holder keeps a card others wait for, at most, before its turn ends
 GIVE_UP_LOOK = 30.0    # seconds between two looks at whether the waiting step still has work
+RECORD_WAIT = 30.0     # seconds to wait for the record's lock file: it is held only to read or write a small file
 
 _devices: list[dict[str, Any]] | None = None
 _devices_guard = threading.Lock()
@@ -142,6 +143,7 @@ def _locked():
     folder = _path().parent
     folder.mkdir(parents=True, exist_ok=True)
     with open(folder / "users.lock", "a+b") as handle:
+        deadline = time.monotonic() + RECORD_WAIT
         while True:
             try:
                 handle.seek(0)
@@ -153,7 +155,10 @@ def _locked():
                     fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except OSError:
-                time.sleep(0.05)
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"the GPU record ({folder / 'users.lock'}) stayed locked for "
+                                       f"{RECORD_WAIT:.0f} s") from None
+                time.sleep(waiting.jittered(0.05))
         try:
             yield
         finally:
@@ -278,6 +283,6 @@ def take(need: Need, scope: str = "all", stop: threading.Event | None = None,
             log.info("%s waits: %s", need.what, why)
             said = why
         if stop is not None:
-            stop.wait(POLL)
+            stop.wait(waiting.jittered(POLL))
         else:
-            time.sleep(POLL)
+            time.sleep(waiting.jittered(POLL))

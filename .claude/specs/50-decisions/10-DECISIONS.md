@@ -2,6 +2,28 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D110 Every wait for a lock has an end and a varied pause (2026-12-17)
+
+The user: "make sure all the locks are timed, with a variable delay between retries". A wait for something another
+thread or process holds looks again after a pause from `core/waiting.jittered` (the pause, give or take half of it)
+and has an end:
+- the pipeline's resource slots: a look every ~5 s, a warning every 10 minutes, given up after an hour (the step
+  stops with an error in the run's report);
+- the GPU record's lock file: given up after 30 s;
+- the GPU lease, the archive's write retries and a job's wait for the background run: these already had an end
+  (a stop flag, LOCK_TRIES, 120 s); now their pauses vary too.
+
+The short guards around a few lines of in-memory bookkeeping (the throttle's, the registry's, progress's,
+`Resources._guard`) and the waits woken by a notify (`tdjson`'s turn, the runner's `_changed`, both with a 1-5 s
+timeout) are left as they are: nothing inside them waits on anything else.
+
+Beside it, a step with nothing to do gives its GPU lease up when another step waits for the card. The search index
+had kept it while waiting for text from the picture reader, which waited for the card: 46 minutes without
+progress (2026-12-17).
+*Why:* a wait without an end turned two bugs into a hang with nothing in the log (the GPU deadlock), and waiters
+that look on the same beat keep colliding. Rejected: a timeout on every `with lock:`, including the in-memory
+guards (noise around code that cannot block).
+
 ## D109 The messages' facts are the stored neutral item row (2026-12-16)
 
 The user: "migrate". D060's step 1, without a new table: `message_facts` (derived.sqlite) is each message's

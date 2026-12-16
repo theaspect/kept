@@ -16,6 +16,8 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from kept.core import waiting
+
 log = logging.getLogger("kept.pipeline")
 
 
@@ -91,6 +93,21 @@ class Resources:
         if wait > 0:
             self.sleep(wait)
 
+    LOOK = 5.0        # seconds between two looks for a free slot (varied)
+    SAY = 600.0       # a wait this long is logged, and again each time as long again
+    GIVE_UP = 3600.0  # then the step gives up: an error in the run's report, not a run that never ends
+
+    def _acquire(self, name: str, lock: threading.Semaphore) -> None:
+        started = time.monotonic()
+        said = 0.0
+        while not lock.acquire(timeout=waiting.jittered(self.LOOK)):
+            waited = time.monotonic() - started
+            if waited >= self.GIVE_UP:
+                raise TimeoutError(f"no free {name} slot within {waited / 60:.0f} minutes")
+            if waited - said >= self.SAY:
+                log.warning("still waiting for a free %s slot after %.0f minutes", name, waited / 60)
+                said = waited
+
     @contextmanager
     def hold(self, names: Iterable[str]):
         """Hold every named resource, always in the same order (no two steps can wait on each other), each after
@@ -98,7 +115,7 @@ class Resources:
         with ExitStack() as stack:
             for name in sorted(set(names)):
                 lock = self._lock(name)
-                lock.acquire()
+                self._acquire(name, lock)
                 stack.callback(lock.release)
                 self._pace(name)
             yield
@@ -267,6 +284,13 @@ class Runner:
             while not self._stop.is_set():
                 work = [w for w in step.pending(db) if w.key not in tried]
                 if not work:
+                    if lease is not None and lease.others_waiting():
+                        # idle on a card another step waits for, maybe the very step whose results it waits for: the
+                        # search index held it while the picture reader waited, 46 minutes (2026-12-17)
+                        log.info("%s: nothing to do yet: gives the card to the next in line", step.name)
+                        self._close(step)
+                        lease.release()
+                        lease = None
                     with self._changed:
                         if not self._upstream_running(step):
                             break

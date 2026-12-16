@@ -55,7 +55,8 @@ class LockTest(unittest.TestCase):
             return "kept"
         with self.assertLogs("kept.archive", "WARNING") as logged:
             self.assertEqual(archive.writing(self.sync, write, "test: a page", sleep=slept.append), "kept")
-        self.assertEqual((len(tries), slept), (3, [2.0, 4.0]))
+        self.assertEqual(len(tries), 3)
+        self.assertTrue(1.5 <= slept[0] <= 2.5 and 3.0 <= slept[1] <= 5.0, slept)  # longer each time, varied
         self.assertIn("test: a page waits 2 s and tries again (try 2 of 6)", logged.output[0])
 
     def test_other_errors_and_failures_inside_a_transaction_are_raised(self):

@@ -137,6 +137,23 @@ class RunnerTest(unittest.TestCase):
         with resources.hold(["cpu", "gpu"]):
             pass
 
+    def test_a_slot_never_freed_is_given_up_not_waited_for_forever(self):  # D110
+        resources = pipeline.Resources(cpu_slots=1)
+        resources.LOOK, resources.SAY, resources.GIVE_UP = 0.05, 0.1, 0.4
+        held = threading.Event()
+
+        def stuck():
+            with resources.hold(["gpu"]):
+                held.set()
+                time.sleep(2)
+        threading.Thread(target=stuck, daemon=True).start()
+        held.wait(5)
+        started = time.monotonic()
+        with self.assertLogs("kept.pipeline", "WARNING"), self.assertRaises(TimeoutError):
+            with resources.hold(["gpu"]):
+                pass
+        self.assertLess(time.monotonic() - started, 1.5)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -108,6 +108,29 @@ class LeaseTest(unittest.TestCase):
         self.assertEqual(seen, ["all"])
         self.assertEqual([e["state"] for e in gpu.users()], ["holds"])  # the one that left is not in the record
 
+    def test_a_locked_record_is_waited_for_a_while_not_forever(self):  # D110
+        gpu._path().parent.mkdir(parents=True, exist_ok=True)
+        saved, gpu.RECORD_WAIT = gpu.RECORD_WAIT, 0.3
+        self.addCleanup(setattr, gpu, "RECORD_WAIT", saved)
+        with open(gpu._path().parent / "users.lock", "a+b") as other:  # another process's handle, holding it
+            other.seek(0)
+            if sys.platform == "win32":
+                import msvcrt
+                msvcrt.locking(other.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            started = time.monotonic()
+            with self.assertRaises(TimeoutError):
+                with gpu._locked():
+                    pass
+            self.assertLess(time.monotonic() - started, 3)
+            other.seek(0)
+            if sys.platform == "win32":
+                msvcrt.locking(other.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(other.fileno(), fcntl.LOCK_UN)
+
     def test_a_holder_whose_process_is_gone_is_dropped(self):
         lease = gpu.take(gpu.Need("ocr:windows", "Windows OCR"))
         entries = gpu.users()
@@ -160,6 +183,57 @@ class RunnersTest(unittest.TestCase):
             thread.join(30)
         self.assertEqual(sorted(calls), [str(i) for i in range(6)])  # before leases: up to twice each
         self.assertEqual(gpu.users(), [])  # both leases given back
+
+    def test_a_step_waiting_for_another_gives_it_the_card(self):
+        """The search index, done with what it had, waited for the picture reader's text holding the card the
+        reader needed: neither moved for 46 minutes (2026-12-17)."""
+        from types import SimpleNamespace
+        saved, gpu._devices = gpu._devices, []  # a card whose memory is unknown: one model at a time
+        self.addCleanup(setattr, gpu, "_devices", saved)
+        read, indexed = [], []
+
+        class Reader:
+            name, phase, unit, uses, after, batch = "ocr", "reading text in pictures", "pictures", ("gpu",), (), 1
+            engine = SimpleNamespace(name="vision", gpu_device=1)
+
+            def __init__(self):
+                self.first = True
+
+            def pending(self, db):
+                if self.first:  # the index takes the card first
+                    self.first = False
+                    time.sleep(0.3)
+                return [pipeline.Work(k) for k in ("p1", "p2") if k not in read]
+
+            def process(self, db, batch):
+                return [pipeline.Done(w.key) for w in batch]
+
+            def keep(self, db, done):
+                read.extend(d.key for d in done)
+
+        class Index:
+            name, phase, unit, uses, after, batch = "embeddings", "making the search index", "passages", ("gpu",), \
+                ("ocr",), 4
+            engine = SimpleNamespace(name="embedding", gpu_device=1)
+
+            def pending(self, db):
+                return [pipeline.Work(k) for k in ("old", *read) if k not in indexed]
+
+            def process(self, db, batch):
+                return [pipeline.Done(w.key) for w in batch]
+
+            def keep(self, db, done):
+                indexed.extend(d.key for d in done)
+
+        runner = pipeline.Runner(lambda: sqlite3.connect(":memory:", check_same_thread=False),
+                                 pipeline.Resources(cpu_slots=2))
+        thread = threading.Thread(target=runner.run, args=([Reader(), Index()],), daemon=True)
+        thread.start()
+        thread.join(15)
+        runner.stop()
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(sorted(indexed), ["old", "p1", "p2"])
+        self.assertEqual(gpu.users(), [])
 
     def test_stop_reaches_a_runner_whose_steps_are_busy(self):
         import _thread

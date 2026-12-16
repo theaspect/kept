@@ -288,7 +288,8 @@ def wait_for_way(db: sqlite3.Connection, job: Job, timeout: float = 120.0, sleep
     say("Waiting for the background run to stop (it gives way to this one)...")
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline and {r["id"] for r in running(db)} & set(asked):
-        (sleep or time.sleep)(1.0)
+        from kept.core import waiting
+        (sleep or time.sleep)(waiting.jittered(1.0))
 
 
 def _ahead(db: sqlite3.Connection, job: Job) -> list[sqlite3.Row]:
