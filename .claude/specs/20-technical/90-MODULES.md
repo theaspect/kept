@@ -1,0 +1,107 @@
+# Modules: a lean core, and everything else contributed
+
+**Status: draft (D101, Q116, 2026-12-16).** The user: "our core should be lean. Each module registers what types it
+provides and what types it consumes [...] so each module is self contained and the core knows nothing about specific
+implementations. It reminds me of the Eclipse platform." Then: "three different things: services consume, services
+publish, data accept and result produce"; "also modules publish settings"; "and you dynamically render it"; "the LLM
+will accept text and produce search results, storing should be encapsulated in the module". Nothing here is built
+yet; the order of the move is at the end. The data the modules exchange are the neutral layer's kinds
+([30-DATA-MODEL](30-DATA-MODEL.md), D060): this page is who makes and uses them.
+
+## The core
+
+The core knows shapes, never implementations:
+- **the type catalog** (below), and the **registry** of modules and what each declares;
+- **the scheduler** (today's runner, [40-RUNNER](40-RUNNER.md), D061, D089): it matches data waiting for work with the
+  modules that accept its type, within each module's declared limits (GPU, a host's pace), and records provenance;
+- **identity and provenance**: stable ids (D060) and, for every result, what produced it (`module@version`, the
+  engine and model), from which input, when; every module's result is kept, the best chosen per kind (D090);
+- **the layering of settings** (defaults < settings file < the page's changes, Q45), whatever the settings are;
+- **the surfaces' frames**: the viewer's pages, the `kept` command tree, the MCP server, each drawing what modules
+  publish (below).
+
+## A module's manifest: four parts
+
+1. **Publishes services:** calls others can make on it, answered at once. A search provider ("a query in, hits
+   out"), "the text read in this file", "this chat's list", a card part (its piece of a message's view model, D100),
+   commands, pages, Doctor findings ("what is missing here"), a health check ("can I run on this PC, and what fixes it",
+   D068) and a Test.
+2. **Consumes services:** what it calls on others; these are its dependencies, found through the registry by what
+   they publish, never by name of implementation (the secret store, the throttle, the proxy, search, the message
+   store).
+3. **Accepts data, produces results:** its work, queued and run by the scheduler. Whisper accepts audio and video
+   files and produces transcripts; the vision model accepts pictures and produces the text in them and a summary;
+   a source accepts nothing and produces items, attachments and captures. Each result carries its provenance.
+4. **Publishes settings:** each setting's name, kind (switch, number, choice, ordered list, an editor of its own),
+   default, help, checks, and whether a chat can override it (D080).
+
+**Storage is the module's own.** What it keeps to do its work (the embedding model's vectors, the word index, a
+source's raw records and cursors) is reached only through the services it publishes; no other module reads its
+tables. Where it lives is Q117 (below).
+
+**Everything published is drawn dynamically:** the settings page builds a section per module from the declared
+settings (it already draws from a catalog, `/api/settings`); the command tree and its help come from the commands
+modules publish; a card picks a renderer by part type (D100); the Doctor and This PC list the findings and checks they
+are given; the top bar links the pages modules register. A new module shows up everywhere without a change to the
+core or the UI; a removed one disappears.
+
+In Eclipse's terms: publishing and consuming services is OSGi's service registry; a module is a bundle (here a
+Python package with its manifest); accepting and producing data is a dataflow the scheduler runs, closer to a
+pipeline than to an extension point. Kept's own "extension points" (D068: an ordered list on the settings page, like
+"video transcript sources") become the modules accepting the same type, in the order the user sets.
+
+## The type catalog (first draft)
+
+Data types are open strings, a family and a kind, matched by prefix: a module accepting `file:` gets every file.
+
+| Family | Kinds (examples) | From D060 |
+| --- | --- | --- |
+| `item` | message, post, email, time-entry, note, picture | items, versions, states, events |
+| `file` | `file:image`, `file:video`, `file:audio`, `file:document` (by MIME family) | attachments, media |
+| `link` | a URL in an item | links, item_links |
+| `capture` | `capture:preview`, `capture:instant-view`, `capture:mirror`, `capture:thread`, `capture:post` | captures |
+| `text` | `text:item`, `text:ocr`, `text:transcript`, `text:summary`, `text:page`, `text:caption` | documents |
+| `annotation` | `annotation:tag`, `annotation:topic`, `annotation:relation` (suggested or accepted) | annotations, relations |
+| `hits` | the answer of a search provider: ids, ranks, snippets | (a service's answer, not stored) |
+
+Service interfaces are named the same way: `search` (query → hits), `card-part:<type>`, `command:<group>`, `page:<path>`,
+`setting`, `finding`, `check`, `secret-store`, `throttle`, `fetch` (a page or a file through the proxy).
+
+## Today's code as modules
+
+| Module | Accepts → produces | Publishes | Consumes |
+| --- | --- | --- | --- |
+| Telegram (source) | → item, file, capture:preview, capture:instant-view, capture:post | chat list, sync, login, `kept telegram`, its card parts (forwards, replies), its settings (sync mode, re-read days, mirrors, throttle) | secret store, throttle, proxy, scheduler |
+| X (FxEmbed) | link → capture:thread, capture:caption | its card parts (the thread box) | fetch, throttle |
+| Word index | text:* → (its FTS tables) | `search` (by words) | |
+| Embedding model | text:* → (its vectors) | `search` (by meaning), "neighbours of an item" | GPU lease |
+| OCR: vision model, Windows OCR | file:image, file:video → text:ocr, text:summary | "text read in a file", card part, Test, settings | GPU lease |
+| Whisper | file:video, file:audio → text:transcript | card part, Test, settings | GPU lease |
+| Doctor | | `page:/doctor`, `kept doctor` | every module's findings |
+| Notebooks (idea, 30-TODO) | | pages, card part ("in notebook...") | search, message store |
+| Proposed groups (idea) | text:* → annotation:relation (suggested) | | the embedding model's neighbours |
+
+Search, then, is the fusion of whatever `search` providers are registered (today `smart.find` fuses words and
+meaning by rank): filters narrow the candidates first, the providers rank within them.
+
+## Open: where a module's storage lives (Q117)
+
+- **(a) Its own tables in the shared databases**, named by the module (`whisper_*`, `vectors_*`), reached only
+  through its services: one file to back up, and a query that must cross modules (search's filters on tags, files and
+  dates) can still be one fast SQLite query inside the core's search service.
+- **(b) A database file per module:** a module removed takes its file with it, but queries across modules become
+  calls and merges in Python (slower on 100,000 messages, see 30-TODO "blazingly fast").
+
+## The move, without a big bang
+
+1. Finish D100 (the card drawn from data) with card parts as typed contributions: the body from the source, the text
+   read in a file from the OCR module, transcripts from Whisper, captures from their capturers.
+2. **Pilot: the offline steps.** OCR, the vision model, Whisper and the embedding model declare the four parts; the
+   scheduler finds their work by type; their settings move into their modules and the settings page draws them from
+   the registry. They are closest already (D068's modules, D090's readings by engine).
+3. Search providers behind one `search` interface; `smart.find` the fusion.
+4. Telegram and X as source modules (D060's adapters); the viewer stops knowing Telegram's specifics.
+5. Commands and pages published by modules: `cli/tree.py` and the viewer's routes built from the registry.
+
+Each step keeps the tests green and the archive working; each module gets its own tests against fakes of the services
+it consumes.
