@@ -151,6 +151,34 @@ class ManageTest(unittest.TestCase):
         finally:
             db.close()
 
+    def test_blocks_join_detach_and_undo(self):
+        from kept.store import blocks
+        db = archive.connect()
+        for i in (2, 3):
+            versions.record(db, {"@type": "message", "id": i << 20, "chat_id": 7, "date": 1767225600 + i * 3600,
+                                 "is_outgoing": True, "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+                                 "content": {"@type": "messageText", "text": {"@type": "formattedText",
+                                                                              "text": f"made-up {i}", "entities": []}}},
+                            "history")
+        db.commit()
+        db.close()
+        def members() -> set[int]:
+            db = archive.connect()
+            try:
+                return {m for b in blocks.load(db, 7).get("blocks", []) for m in b.get("members", [])}
+            finally:
+                db.close()
+        code, out, _ = self.kept("messages", "join", "7", f"{2 << 20},{3 << 20}", str(1 << 20))
+        self.assertEqual(code, 0)
+        self.assertIn("joined 2 messages", out)
+        self.assertEqual(members(), {1 << 20, 2 << 20, 3 << 20})
+        self.assertEqual(self.kept("messages", "detach", "7", str(3 << 20))[0], 0)
+        self.assertEqual(members(), {1 << 20, 2 << 20})
+        self.assertEqual(self.kept("messages", "undo", "7")[0], 0)
+        self.assertEqual(members(), {1 << 20, 2 << 20, 3 << 20})
+        self.assertEqual(self.kept("messages", "join", "7", "x,y", "1")[0], 1)                 # not message ids
+        self.assertEqual(self.kept("messages", "join", "7", str(9 << 20), str(1 << 20))[0], 1)  # not in the chat
+
     def test_help_lists_the_new_groups(self):
         out = self.kept("help")[1]
         for word in ("settings", "links", "health"):

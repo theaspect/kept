@@ -327,6 +327,38 @@ def _share_text(answer: dict[str, Any]) -> str:
     return f"chat {answer['chat_id']}: {'shared with' if answer['shared_with_ai'] else 'not shared with'} AI assistants"
 
 
+# ---------------------------------------------------------------- blocks: messages kept together on the page
+
+def _ids(text: str) -> list[int]:
+    found = [part.strip() for part in str(text).split(",") if part.strip()]
+    if not found or not all(part.isdigit() for part in found):
+        raise Refused(f"{text!r}: message ids, split by commas (as kept messages list shows them)")
+    return [int(part) for part in found]
+
+
+def _block_change(action: str):
+    def change(r, a: dict[str, Any]) -> dict[str, Any]:
+        """Join messages into a block, take them out, or undo the last change: what the chat page's drag and
+        scissors do (D009); recorded as made from the command line."""
+        from kept.assistants import mcp
+        from kept.store import blocks
+        chat = _archived(r, a["chat"])
+        request = {"action": action, "chat_id": chat,
+                   "messages": _ids(a["messages"]) if action != "undo" else []}
+        if action == "join":
+            request.update(target=a["to"], place=a.get("place") or "after")
+        try:
+            done = mcp._change(lambda db: blocks.apply(db, request, how="command line"))
+        except ValueError as e:
+            raise Refused(str(e)) from None
+        return {"chat_id": chat, **done}
+    return change
+
+
+def _block_text(answer: dict[str, Any]) -> str:
+    return f"chat {answer['chat_id']}: {answer.get('message') or ('changed' if answer.get('changed') else 'nothing changed')}"
+
+
 # ---------------------------------------------------------------- the declarations
 
 NAME = Opt("name", "text", "the setting, section.field (kept settings list)", required=True)
@@ -357,6 +389,20 @@ COMMANDS.update({
     ("chats", "unshare"): Command("stop sharing a chat with AI assistants",
                                   (Opt("chat", "int", "the chat's id", required=True),), _sharing(False), _share_text,
                                   writes=True),
+    ("messages", "join"): Command(
+        "join messages into the block of another (they then show as one card), before or after it",
+        (Opt("chat", "int", "the chat's id", required=True),
+         Opt("messages", "text", "the messages to move, ids split by commas", required=True),
+         Opt("to", "int", "the message whose block they join", required=True),
+         Opt("place", "text", "before or after it (after when not said)")),
+        _block_change("join"), _block_text),
+    ("messages", "detach"): Command(
+        "take messages out of their block or group",
+        (Opt("chat", "int", "the chat's id", required=True),
+         Opt("messages", "text", "ids split by commas", required=True)), _block_change("detach"), _block_text),
+    ("messages", "undo"): Command("undo the last block change in a chat (made here, in the viewer or by an assistant)",
+                                  (Opt("chat", "int", "the chat's id", required=True),), _block_change("undo"),
+                                  _block_text),
     ("status", ""): Command("the archive's numbers, all and by chat: messages, files, sizes, what is pending or failed, "
                             "links to retry, what is syncing (the Status page)", (), status, _status_text,
                             rows="chats"),

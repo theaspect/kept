@@ -24,7 +24,7 @@ The commands that answer (answers.py) take `--output text|json|table|off` (or KE
 | Chat header: shared with AI | share a chat with assistants (MCP) | `kept chats share|unshare CHAT` | done |
 | Chat header: ⚙ Chat settings, Settings → Chats | a chat's own settings (in all chats, sync mode, files, OCR, transcripts) | `kept chats settings [--chat ID]`, `kept chats set CHAT NAME VALUE` | done |
 | Chat header: Sync, Full sync | a chat's sync | `kept telegram sync --chat ID [--full]` | done |
-| Blocks: join, detach, undo; separate a copy | how messages group on the page | `kept messages join|detach|undo` | **to do** |
+| Blocks: join, detach, undo; separate a copy | how messages group on the page | `kept messages join|detach|undo` | done (separating a copy: to do) |
 | Jobs: runs | list, stop, log | `kept jobs list|stop|log` | done |
 | Jobs: start a job, the queue | start or queue any job, cancel a queued one | `kept jobs start NAME [options]`, `kept jobs cancel N` | done |
 | Jobs: schedules | every N minutes; on, off, remove | `kept jobs schedules|schedule|unschedule|enable|disable` | done |
