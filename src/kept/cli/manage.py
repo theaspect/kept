@@ -129,7 +129,7 @@ def _test_text(answer: dict[str, Any]) -> str:
 
 def links_list(r, a: dict[str, Any]) -> dict[str, Any]:
     from kept.core import settings, urls
-    from kept.sources.telegram import links
+    from kept.store import items
     chat = _chat(r, a["chat"])
     row = r.db.execute("SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ?",
                        (chat, a["message"])).fetchone()
@@ -137,7 +137,7 @@ def links_list(r, a: dict[str, Any]) -> dict[str, Any]:
         raise Refused(f"no message {a['message']} in chat {chat}")
     rules = settings.load().links.mirrors
     found = []
-    for url in dict.fromkeys(links.urls_of(json.loads(row[0]))):
+    for url in dict.fromkeys(items.links_of(json.loads(row[0]))):
         clean = urls.clean_url(url)
         asked = [{"kind": k, "url": u, "status": s, "detail": d, "at": t} for k, u, s, d, t in r.db.execute(
             "SELECT kind, url, status, detail, captured_at FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
@@ -168,8 +168,8 @@ def links_mirrors(r, a: dict[str, Any]) -> dict[str, Any]:
 
 
 def links_test(r, a: dict[str, Any]) -> dict[str, Any]:
-    from kept.sources.telegram import mirror_check
-    found = mirror_check.check(r.db, a["mirror"], a.get("url") or "")
+    from kept.core import registry
+    found = registry.service("mirror-check")(r.db, a["mirror"], a.get("url") or "")
     if found["state"] == "warn" and not found.get("samples"):
         raise Refused(found["detail"])
     return {"name": a["mirror"], "title": a["mirror"], **found}

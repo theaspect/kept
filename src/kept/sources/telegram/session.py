@@ -7,7 +7,7 @@ import shutil
 import sys
 from typing import Any
 
-from kept.core import build, config, proxy, settings
+from kept.core import build, config, proxy, registry, settings
 from kept.sources.telegram import tdjson
 from kept.keys import vault
 from kept.core import log as logfile
@@ -16,8 +16,8 @@ from kept.sources.telegram.tdjson import TdClient, TdError
 log = logging.getLogger("kept.session")
 
 
-class LoginRequired(Exception):
-    pass
+class LoginRequired(registry.LoginRequired):
+    """Not logged in on this PC: `kept telegram login`, or the Secrets page."""
 
 
 def _tdlib_parameters(secrets: vault.TelegramSecrets) -> dict[str, Any]:

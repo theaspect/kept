@@ -73,9 +73,7 @@ class RegistryTest(unittest.TestCase):
                 self.assertLessEqual(readers, allowed | owners.get(module.name, set()), (module.name, table))
 
     # D101 step 4: who still reaches into Telegram's package past its manifest; the list only shrinks
-    REACHING_INTO_TELEGRAM = {
-        "__main__.py", "cli/manage.py", "cli/steps.py", "cli/telegram.py", "cli/tree.py",
-        "viewer/vault_page.py", "viewer/viewer.py"}
+    REACHING_INTO_TELEGRAM: set[str] = set()  # none since step 5: Telegram's commands and routes are its own
 
     def test_a_messages_services_have_one_provider(self):  # store/items.py asks the source module (Telegram today)
         from kept.store import items
@@ -92,6 +90,80 @@ class RegistryTest(unittest.TestCase):
             registry._modules.pop(first.name, None)
             registry._ordered = None
             registry._single.clear()
+
+    def test_a_modules_commands_join_the_tree(self):  # D101 step 5
+        import contextlib
+        import io
+        from kept.cli import tree
+        ran = []
+        fake = registry.register(registry.Manifest("fake-commands", "Made up", commands={
+            "made-up": ("a made-up group", {"go": tree.Action("[--far]", "go somewhere made up",
+                                                              lambda rest: ran.append(rest) or 0)})}))
+        try:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(tree.dispatch(["help"]), 0)
+                self.assertEqual(tree.dispatch(["made-up", "go", "--far"]), 0)
+                self.assertEqual(tree.dispatch(["made-up", "help"]), 0)
+            self.assertIn("made-up   a made-up group: go", out.getvalue())
+            self.assertIn("kept made-up go [--far]", out.getvalue())
+            self.assertEqual(ran, [["--far"]])
+            self.assertIn("telegram", list(tree.groups())[:1])  # Telegram's own, first, as before
+        finally:
+            registry._modules.pop(fake.name, None)
+            registry._ordered = None
+            registry._single.clear()
+
+    def test_a_modules_routes_answer_in_the_viewer(self):  # D101 step 5
+        import json
+        import tempfile
+        import urllib.error
+        import urllib.request
+        from http.server import ThreadingHTTPServer
+        from kept.core import config
+        from kept.store import archive
+        from kept.viewer import viewer
+
+        def refuse(db, request):
+            raise registry.Refused("a made-up reason")
+
+        fake = registry.register(registry.Manifest("fake-pages", "Made up", routes={
+            "GET /api/made-up": lambda db, request: {"asked": request.get("q"), "chats": db.execute(
+                "SELECT count(*) FROM chats").fetchone()[0]},
+            "POST /api/made-up/echo": lambda db, request: {"echo": request.get("value")},
+            "POST /api/made-up/refuse": refuse}))
+        tmp = tempfile.TemporaryDirectory()
+        saved = config.OUTPUT_DIR, config.DATA_DIR
+        config.OUTPUT_DIR = config.DATA_DIR = Path(tmp.name)
+        archive.connect().close()
+        server = ThreadingHTTPServer(("127.0.0.1", 0), type("H", (viewer.Handler,), {"archive_path": archive.path()}))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+
+        def ask(path, body=None, token=viewer.WRITE_TOKEN):
+            request = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(),
+                                             method="GET" if body is None else "POST", headers={"X-Token": token})
+            try:
+                with urllib.request.urlopen(request) as response:
+                    return response.status, json.loads(response.read())
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read())
+        try:
+            self.assertEqual(ask("/api/made-up?q=words"), (200, {"asked": "words", "chats": 0}))
+            self.assertEqual(ask("/api/made-up/echo", {"value": "made-up"}), (200, {"echo": "made-up"}))
+            self.assertEqual(ask("/api/made-up/refuse", {}), (400, {"error": "a made-up reason"}))
+            self.assertEqual(ask("/api/made-up/echo", {}, token="wrong")[0], 403)  # the write token still guards it
+            self.assertEqual(ask("/api/made-up/nothing", {})[0], 404)
+        finally:
+            server.shutdown()
+            server.server_close()
+            config.OUTPUT_DIR, config.DATA_DIR = saved
+            tmp.cleanup()
+            registry._modules.pop(fake.name, None)
+            registry._ordered = None
+            registry._single.clear()
+        self.assertIsNotNone(registry.route("GET", "/api/telegram"))  # Telegram's login state, its own route
+        self.assertIsNotNone(registry.route("POST", "/api/telegram/start"))
 
     def test_only_the_listed_files_import_telegrams_code(self):
         import re

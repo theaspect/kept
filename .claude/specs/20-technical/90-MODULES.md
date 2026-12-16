@@ -153,7 +153,20 @@ The options weighed:
    (`store/captures.py`), written by every capturer. *The services are done (2026-12-16):* outside Telegram's
    package only commands and pages still import it (`__main__.py`, `cli/*`, the login pages, the mirror check):
    step 5. The card still reads TDLib's message shape (render.py, message_data.py): D100 draws it from data.
-5. Commands and pages published by modules: `cli/tree.py` and the viewer's routes built from the registry.
+5. Commands and pages published by modules: `cli/tree.py` and the viewer's routes built from the registry. *Done
+   2026-12-16:* a manifest's `commands` (group -> summary and actions, `cli.tree.Action`) join the core's groups in
+   `kept help`, the modules' first in the build's order (`registry.commands()`, `tree.groups()`); its `routes`
+   (`"GET /api/telegram"`, `"POST /api/telegram/start"` -> a function given the archive and the query or the posted
+   JSON) are answered by the viewer after its own (`registry.route`), a refusal (`registry.Refused`) a 400 with its
+   reason, a POST behind the write token as every other, never logged with what was posted. Telegram's commands are
+   its own (`sources/telegram/commands.py`, was `cli/telegram.py`), and so are its part of the Secrets page and of the
+   setup guide, the web login's steps and a mirror's Test (`sources/telegram/pages.py`; the guide asks
+   `sign-in-state`, `kept links test` asks `mirror-check`). The command line names no source: a source not logged in
+   raises `registry.LoginRequired` (exit 4), and each module sets up its own logging (`logging`: TDLib's payloads).
+   Which chats are archived is the store's (`chat_settings.loaded_chats`). Outside Telegram's package, only the
+   build's list (`installed.py`) names it now. Still Telegram's in the frontend: its login component
+   (`telegram.js`) inside the Secrets page and the guide's Telegram step; the top bar links no module's page yet
+   (none has one).
 
 Each step keeps the tests green and the archive working; each module gets its own tests against fakes of the services
 it consumes.

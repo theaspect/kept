@@ -61,7 +61,7 @@ def telegram_open() -> bool:
 
 def plan(db: sqlite3.Connection, settings, found: list, say: Callable[[str], None]) -> dict[str, list[int]]:
     """What this run does with Telegram, by chat: {"sync": [...], "links": [...], "check": [...]}."""
-    from kept.cli.telegram import loaded_chats
+    from kept.store.chat_settings import loaded_chats
     by_key = {f.key: f for f in found}
     b = settings.background
     work: dict[str, list[int]] = {"sync": [], "links": [], "check": []}

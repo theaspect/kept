@@ -5,15 +5,13 @@ masked); TDLib's own log: logs/tdlib.log."""
 import os
 import sys
 
-from kept.core import build, config
-from kept.sources.telegram import session
+from kept.core import build, config, registry
 from kept import upgrade
 from kept.keys import vault
 
 
 def main(argv: list[str]) -> int:
     from kept.core import log as logfile, settings
-    from kept.sources.telegram import tdjson
     for stream in (sys.stdout, sys.stderr):  # into a file (a job's log): UTF-8, whatever the console's code page
         if stream is not None and not stream.isatty() and hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
@@ -33,7 +31,8 @@ def main(argv: list[str]) -> int:
     if quiet:  # for an assistant or a script: stdout is the answer, stderr only for trouble
         console = "WARNING"
     logfile.setup(log_settings.level, console, log_settings.max_file_mb, log_settings.keep_files)
-    tdjson.LOG_PAYLOADS = log_settings.payloads
+    for module_logging in registry.services("logging"):  # what each module logs (Telegram: its payloads)
+        module_logging(log_settings)
     logfile.logger.info("%s [%s] %s", " ".join(argv[1:]) or "(no command)", config.environment_name(),
                         build.identity()["build"])
     if command == "version":
@@ -127,7 +126,7 @@ def _dispatch(argv: list[str]) -> int:
     except vault.VaultError as e:
         print(f"Secret store: {e}.")
         return 3
-    except session.LoginRequired as e:
+    except registry.LoginRequired as e:  # a source not logged in here: how to log in
         print(e)
         return 4
 

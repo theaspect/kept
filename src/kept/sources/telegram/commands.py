@@ -1,9 +1,12 @@
-"""The commands that talk to Telegram: login, keys, proxy-secret, whoami, chats, sync, links, verify."""
+"""Telegram's commands, `kept telegram ...` (D092): login, logout, keys, proxy-secret, whoami, chats, sync,
+capture-links, verify-files. Published by its manifest (`commands`, D101 step 5); cli/tree.py draws them with the
+core's own groups."""
 
-from kept.core import config
-from kept.sources.telegram import session
-from kept.keys import vault
 from kept.cli import options
+from kept.cli.tree import Action
+from kept.core import config
+from kept.keys import vault
+from kept.sources.telegram import session
 
 
 def login(argv: list[str]) -> int:
@@ -21,7 +24,18 @@ def login(argv: list[str]) -> int:
     return 0
 
 
-def keys() -> int:
+def logout(argv: list[str]) -> int:
+    print(f"This deletes the login on this PC ({config.TDLIB_DIR}) and its key in the secret store; the API keys and "
+          f"the archive stay. `kept telegram login` logs in again.")
+    if input("Type 'logout' to continue: ").strip() != "logout":
+        print("cancelled")
+        return 1
+    session.reset()
+    print("Logged out on this PC.")
+    return 0
+
+
+def keys(argv: list[str]) -> int:
     """Telegram's API keys, entered again into the secret store."""
     store = vault.store("keys")
     vault.open_store(store, session.ask_passphrase())
@@ -35,7 +49,7 @@ def keys() -> int:
     return 0
 
 
-def proxy_secret() -> int:
+def proxy_secret(argv: list[str]) -> int:
     """The Telegram proxy's password or MTProto secret, into the secret store (proxy/telegram)."""
     import getpass
     from kept.core import proxy, settings
@@ -51,7 +65,7 @@ def proxy_secret() -> int:
     return 0
 
 
-def whoami() -> int:
+def whoami(argv: list[str]) -> int:
     td = session.open_session(interactive=False)
     me = td.request({"@type": "getMe"})
     print(f"{me.get('first_name', '')} {me.get('last_name', '')}".strip())
@@ -82,19 +96,11 @@ def chats(argv: list[str]) -> int:
     return 0
 
 
-def loaded_chats(db) -> list[int]:
-    """Chats that already have messages in the archive, most messages first; not those switched out of "all chats"
-    in their own settings (D080)."""
-    from kept.store import chat_settings
-    left_out = chat_settings.left_out_of_all(db)
-    return [r[0] for r in db.execute("SELECT chat_id FROM messages GROUP BY chat_id ORDER BY count(*) DESC")
-            if r[0] not in left_out]
-
-
 def pick_targets(td, db, specs: list[str], loaded: bool) -> dict[int, str]:
     """chat id -> title for --chat specs and --loaded, every one resolved before any work starts (a typo fails
     fast)."""
     from kept.sources.telegram import chats
+    from kept.store.chat_settings import loaded_chats
     targets: dict[int, str] = {}
     cached = (chats.load_cache() or ([], ""))[0]
     for spec in specs:
@@ -201,3 +207,33 @@ def verify(argv: list[str]) -> int:
     finally:
         db.close()
     return 0
+
+
+CHATS = "--chat <saved|id|@name|title> [--chat ...] | --loaded"
+GROUPS = {  # `kept telegram ...`, drawn by cli/tree.py with the core's groups
+    "telegram": ("what talks to Telegram: the login, the chat list, syncs, link captures", {
+        "login": Action("[--reset]", "log in: a window asks for the API keys, then the phone, the code and the "
+                        "two-step password here; --reset forgets the login and the stored API keys first",
+                        login),
+        "logout": Action("", "forget the login on this PC (the API keys and the archive stay)", logout),
+        "keys": Action("", "replace the stored API keys (a window; one fingerprint)", keys),
+        "whoami": Action("", "open the session and print the account's name", whoami),
+        "proxy-secret": Action("", "store the proxy's password or MTProto secret (empty removes it); the proxy is "
+                               "set on the settings page", proxy_secret),
+        "chats": Action("[TEXT] [--refresh]", "your chats in Telegram (id, kind, lists and folders, title), from "
+                        "the local cache; TEXT filters by title or folder; --refresh asks Telegram again",
+                        chats),
+        "sync": Action(f"{CHATS} [--full] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--skip N] [--limit N] "
+                       f"[--no-media] [--no-links]",
+                       "archive chats: messages and their versions, link previews, files; then text in pictures, "
+                       "transcripts, the search index. Incremental: the new messages and the last days again "
+                       "(Settings, Sync); --full reads every message again. Safe to interrupt and run again",
+                       sync),
+        "capture-links": Action(f"{CHATS} [--no-media]", "ask Telegram about the links of archived messages not "
+                                "captured yet (previews, Instant View, mirrors, linked posts), without reading the "
+                                "history again", links),
+        "verify-files": Action("[--deep] [--repair]", "check stored files against Telegram's sizes and their roles; "
+                               "--deep hashes every file again; --repair queues the suspicious ones for a fresh "
+                               "download", verify),
+    }),
+}

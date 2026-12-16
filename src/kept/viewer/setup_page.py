@@ -68,15 +68,15 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
     """Each step's state, for the guide: the folder and its free space, the secret store, Telegram, the level and its
     models, whether a chat is archived yet; and whether the guide was finished."""
     from kept.keys import vault
+    from kept.core import registry
     from kept.store import datafolder
-    from kept.viewer import vault_page
     folder = datafolder.summary()
     try:
         store = vault.VAULT.status()
         lock = {"exists": store["exists"], "open": store["open"]}
     except vault.VaultError as e:
         lock = {"exists": False, "open": False, "error": str(e)}
-    telegram = vault_page.telegram_json()
+    telegram = registry.service("sign-in-state")()  # the source's login (Telegram's pages.py)
     saved = db.execute("SELECT chat_id FROM chats WHERE kind = 'saved' LIMIT 1").fetchone()
     messages = db.execute("SELECT count(*) FROM messages").fetchone()[0]
     level = _meta(db, "setup_level") or _level_now()

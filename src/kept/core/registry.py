@@ -18,6 +18,14 @@ class Unavailable(Exception):
     """A module's service cannot run here (its model missing, switched off): the reason, said instead of an error."""
 
 
+class LoginRequired(Exception):
+    """A source is not logged in on this PC: the message says the command or the page that logs in (exit 4)."""
+
+
+class Refused(Exception):
+    """A module's route refused a request: the plain reason, answered as 400 (nothing typed is in it)."""
+
+
 @dataclass(frozen=True)
 class Manifest:
     name: str                                   # "ocr", "whisper", "embeddings"
@@ -37,6 +45,8 @@ class Manifest:
     tables: tuple[str, ...] = ()                # its own tables in the shared databases (Q117): no one else's code reads them
     schema: str = ""                            # its tables' statements in derived.sqlite (made with the file)
     steps: Callable[..., list] | None = None    # (settings, chat_id, label) -> its runner steps that can run here
+    commands: dict = field(default_factory=dict)  # `kept GROUP`: group -> (summary, {action: cli.tree.Action})
+    routes: dict = field(default_factory=dict)  # "GET /api/x" or "POST /api/x" -> fn(db, request) -> JSON (Refused: 400)
 
 
 _modules: dict[str, Manifest] = {}
@@ -99,6 +109,23 @@ def service(name: str) -> Callable:
         raise Unavailable(f"no module publishes {name!r}")
     _single[name] = providers[0]
     return providers[0]
+
+
+def commands() -> dict[str, tuple[str, dict]]:
+    """Every module's command groups (`kept telegram ...`), in the build's order; the first module naming a group
+    wins."""
+    found: dict[str, tuple[str, dict]] = {}
+    for m in modules():
+        for group, spec in m.commands.items():
+            found.setdefault(group, spec)
+    return found
+
+
+def route(method: str, path: str) -> Callable | None:
+    """The module's function answering a viewer request ("GET", "/api/telegram"), or None: called with the archive
+    and the request (the query's parameters, or the posted JSON), it answers what is sent back as JSON."""
+    key = f"{method} {path}"
+    return next((m.routes[key] for m in modules() if key in m.routes), None)
 
 
 def text_kinds() -> list[tuple[str, Callable]]:

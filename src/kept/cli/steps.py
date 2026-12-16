@@ -48,12 +48,11 @@ def transcribe(argv: list[str]) -> int:
 def work(argv: list[str]) -> int:
     from kept.store import archive
     from kept.steps import pipeline
-    from kept.sources.telegram import sync
-    from kept.core import settings, units
+    from kept.core import registry, settings, units
     rules = settings.load()
     chats = [int(c) for c in options.options(argv, "--chat") if c.lstrip("-").isdigit()] or [None]
     for chat_id in chats:
-        steps = sync.offline_steps(rules, chat_id, str(chat_id) if chat_id else "all chats")
+        steps = registry.steps(rules, chat_id, str(chat_id) if chat_id else "all chats")
         if not steps:
             print("Nothing to run: OCR and Whisper are both off or cannot run here (see logs/kept.log).")
             return 1

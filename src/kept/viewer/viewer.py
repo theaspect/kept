@@ -2290,8 +2290,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_chat_setting()
         if urlsplit(self.path).path in ("/api/setup/level", "/api/setup/done"):
             return self._post_setup(urlsplit(self.path).path.rsplit("/", 1)[1])
-        if urlsplit(self.path).path.startswith("/api/telegram/"):
-            return self._post_telegram(urlsplit(self.path).path.rsplit("/", 1)[1])
+        if handler := registry.route("POST", urlsplit(self.path).path):  # a module's own (D101 step 5)
+            return self._post_module(handler)
         if urlsplit(self.path).path in ("/api/data/move", "/api/data/move-cancel"):
             from kept.store import datafolder
             try:
@@ -2369,28 +2369,23 @@ class Handler(BaseHTTPRequestHandler):
         log.info("viewer: secret store %s%s", action, f" {request.get('name')}" if request.get("name") else "")
         self.send_json(json.dumps(result).encode("utf-8"))
 
-    def _post_telegram(self, action: str) -> None:
-        """Telegram's API keys into the store, and the web login's steps (D078). Nothing typed is logged."""
-        from kept.keys import vault
-        from kept.viewer import vault_page
-        from kept.sources.telegram import weblogin
+    def _post_module(self, handler) -> None:
+        """A module's POST route: the JSON posted in, its answer out; a refusal is a 400 with its reason. What was
+        posted is never logged (the login's code, an API key)."""
         length = int(self.headers.get("Content-Length") or 0)
         try:
             request = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 16 else {}
-            if action == "keys":
-                vault_page.put_telegram_keys(request)
-            elif action == "start":
-                weblogin.LOGIN.start()
-            elif action == "answer":
-                weblogin.LOGIN.answer(str(request.get("value") or ""))
-            elif action == "cancel":
-                weblogin.LOGIN.cancel()
-            else:
-                return self.send_json(b'{"error": "not found"}', 404)
-        except (weblogin.LoginError, vault.VaultError, ValueError) as e:
+        except ValueError:
+            return self.send_json(b'{"error": "not JSON"}', 400)
+        db = archive.connect()
+        try:
+            found = handler(db, request if isinstance(request, dict) else {})
+        except registry.Refused as e:
             return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
-        log.info("viewer: telegram %s", action)
-        self.send_json(json.dumps(vault_page.telegram_json(), ensure_ascii=False).encode("utf-8"))
+        finally:
+            db.close()
+        log.info("viewer: %s", urlsplit(self.path).path)
+        self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8"))
 
     def _post_schedule(self, action: str) -> None:
         """Add a schedule, turn one on or off, or remove one (D069)."""
@@ -2648,9 +2643,6 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/data":  # the data folder: its parts' sizes and the models (D074)
                 from kept.store import datafolder
                 return self.send_json(json.dumps(datafolder.summary(), ensure_ascii=False).encode("utf-8"))
-            if url.path == "/api/telegram":  # the API keys (set or not), the login (D078)
-                from kept.viewer import vault_page
-                return self.send_json(json.dumps(vault_page.telegram_json(), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/vault/status":  # names, kinds and ways in; never a value
                 from kept.viewer import vault_page
                 return self.send_json(json.dumps(vault_page.status_json(), ensure_ascii=False).encode("utf-8"))
@@ -2701,9 +2693,11 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/mirror-test":
                 found = settings_page.mirror_test(params.get("url", ""))
                 return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8"))
-            if url.path == "/api/mirror-check":  # a mirror's Test (D088): Telegram asked about a few of your links
-                from kept.sources.telegram import mirror_check
-                found = mirror_check.check(a.db, params.get("name", ""), params.get("url", ""))
+            if handler := registry.route("GET", url.path):  # a module's own (D101 step 5): Telegram's login state
+                try:
+                    found = handler(a.db, params)
+                except registry.Refused as e:
+                    return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
                 return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8"))
             if m := re.fullmatch(r"/chat/(-?\d+)", url.path):
                 return self.send_page(chat(a, int(m.group(1)), params))

@@ -102,7 +102,9 @@ the command tree, the card's parts, the Doctor). A module's storage is its own, 
 its own tables in the shared databases (Q117, "use shared db"; a cross-module query stays one SQLite query). The data exchanged are D060's neutral kinds. *Why:* new sources, engines and views
 without touching the core or the UI. The move: D100 finished with card parts as typed contributions, then the offline
 steps as the pilot, then search providers, sources, commands and pages. Rejected for now: restructuring before the
-card's migration ends (Q116 b).
+card's migration ends (Q116 b). *Steps 2 to 5 done (2026-12-16):* the offline steps, search, the sources' services,
+and the commands and routes modules publish (`commands`, `routes` in the manifest); outside Telegram's package only
+the build's list names it. What is left is D100 (the card from data) and the frontend's Telegram login component.
 
 ## D100 The message card drawn in the browser from its data (2026-12-16)
 

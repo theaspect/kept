@@ -1,10 +1,11 @@
 """Kept's command line as a tree (D092, Q104), shaped like the AWS CLI: `kept GROUP ACTION [options]`, help at every
 level (`kept help`, `kept telegram help`, `kept telegram sync help`), exit 0 done, 1 failed, 2 a wrong command line.
 
-The groups: `telegram` (what talks to Telegram), the archive's reading commands (`chats`, `messages`, `files`,
-`tags`: reading.py, with --output, paging and JSON input), `steps` (the offline steps), `jobs`, `doctor`, `models`,
-`media`; and on their own `serve`, `view`, `mcp`, `version`, `upgrade`. The actions that existed before keep their
-code (cli/telegram.py, steps.py, data.py, runs.py): the tree hands them the rest of the command line."""
+The groups: those modules publish first (`telegram`: what talks to Telegram, its manifest's `commands`, D101
+step 5), then the core's: the archive's reading commands (`chats`, `messages`, `files`, `tags`: reading.py, with
+--output, paging and JSON input), `steps` (the offline steps), `jobs`, `doctor`, `models`, `media`; and on their own
+`serve`, `view`, `mcp`, `version`, `upgrade`. The actions keep their code (steps.py, data.py, runs.py, a module's
+own): the tree hands them the rest of the command line."""
 
 import sys
 from collections.abc import Callable
@@ -17,14 +18,6 @@ class Action:
     summary: str
     run: Callable[[list[str]], int]     # given the words after the action
     hidden: bool = False                # started by Kept itself (agent)
-
-
-def _telegram(name: str) -> Callable[[list[str]], int]:
-    def run(rest: list[str]) -> int:
-        from kept.cli import telegram
-        fn = getattr(telegram, name)
-        return fn(rest) if name in ("login", "chats", "sync", "links", "verify") else fn()
-    return run
 
 
 def _steps(name: str) -> Callable[[list[str]], int]:
@@ -60,19 +53,6 @@ def _jobs(action: str) -> Callable[[list[str]], int]:
     return run
 
 
-def _logout(rest: list[str]) -> int:
-    from kept.core import config
-    from kept.sources.telegram import session
-    print(f"This deletes the login on this PC ({config.TDLIB_DIR}) and its key in the secret store; the API keys and "
-          f"the archive stay. `kept telegram login` logs in again.")
-    if input("Type 'logout' to continue: ").strip() != "logout":
-        print("cancelled")
-        return 1
-    session.reset()
-    print("Logged out on this PC.")
-    return 0
-
-
 def _serve(viewer_only: bool) -> Callable[[list[str]], int]:
     def run(rest: list[str]) -> int:
         from kept.cli import options
@@ -106,33 +86,7 @@ def _upgrade(rest: list[str]) -> int:  # the upgrade itself ran before any comma
     return 0
 
 
-CHATS = "--chat <saved|id|@name|title> [--chat ...] | --loaded"
 GROUPS: dict[str, tuple[str, dict[str, Action]]] = {
-    "telegram": ("what talks to Telegram: the login, the chat list, syncs, link captures", {
-        "login": Action("[--reset]", "log in: a window asks for the API keys, then the phone, the code and the "
-                        "two-step password here; --reset forgets the login and the stored API keys first",
-                        _telegram("login")),
-        "logout": Action("", "forget the login on this PC (the API keys and the archive stay)", _logout),
-        "keys": Action("", "replace the stored API keys (a window; one fingerprint)", _telegram("keys")),
-        "whoami": Action("", "open the session and print the account's name", _telegram("whoami")),
-        "proxy-secret": Action("", "store the proxy's password or MTProto secret (empty removes it); the proxy is "
-                               "set on the settings page", _telegram("proxy_secret")),
-        "chats": Action("[TEXT] [--refresh]", "your chats in Telegram (id, kind, lists and folders, title), from "
-                        "the local cache; TEXT filters by title or folder; --refresh asks Telegram again",
-                        _telegram("chats")),
-        "sync": Action(f"{CHATS} [--full] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--skip N] [--limit N] "
-                       f"[--no-media] [--no-links]",
-                       "archive chats: messages and their versions, link previews, files; then text in pictures, "
-                       "transcripts, the search index. Incremental: the new messages and the last days again "
-                       "(Settings, Sync); --full reads every message again. Safe to interrupt and run again",
-                       _telegram("sync")),
-        "capture-links": Action(f"{CHATS} [--no-media]", "ask Telegram about the links of archived messages not "
-                                "captured yet (previews, Instant View, mirrors, linked posts), without reading the "
-                                "history again", _telegram("links")),
-        "verify-files": Action("[--deep] [--repair]", "check stored files against Telegram's sizes and their roles; "
-                               "--deep hashes every file again; --repair queues the suspicious ones for a fresh "
-                               "download", _telegram("verify")),
-    }),
     "chats": ("the archived chats (reading: --output, paging)", {}),
     "settings": ("the settings, as the settings page keeps them", {}),
     "links": ("a message's links, what a link becomes, the mirrors and their Test", {}),
@@ -212,6 +166,12 @@ TOP: dict[str, Action] = {
                       "backup); --check says what would be done", _upgrade),
     "agent": Action("--parent PID", "the key agent, started by serve", _agent, hidden=True),
 }
+def groups() -> dict[str, tuple[str, dict[str, Action]]]:
+    """The modules' groups (in the build's order), then the core's."""
+    from kept.core import registry
+    return {**registry.commands(), **GROUPS}
+
+
 def answering() -> dict[tuple[str, str], object]:
     from kept.cli import answers
     return answers.commands()
@@ -219,20 +179,22 @@ def answering() -> dict[tuple[str, str], object]:
 
 def actions(group: str) -> dict[str, Action | None]:
     """A group's actions: its own (cli/telegram.py, steps.py...) and those that answer (answers.py) as None."""
-    found: dict[str, Action | None] = dict(GROUPS[group][1])
+    found: dict[str, Action | None] = dict(groups()[group][1])
     found.update({action: None for g, action in answering() if g == group and action})
     return found
 
 
 def answer_only(group: str) -> bool:
     """A group whose every action answers: its stdout is for a program (an agent, a script)."""
-    return group in GROUPS and not GROUPS[group][1] or (group, "") in answering()
+    known = groups()
+    return group in known and not known[group][1] or (group, "") in answering()
 
 
 def top_help() -> str:
     lines = ["usage: kept GROUP ACTION [options]   (kept GROUP help, kept GROUP ACTION help)", ""]
-    width = max(len(g) for g in GROUPS)
-    for group, (summary, _) in GROUPS.items():
+    known = groups()
+    width = max(len(g) for g in known)
+    for group, (summary, _) in known.items():
         lines.append(f"  {group:<{width}}  {summary}: {', '.join(actions(group))}")
     lines.append("")
     for name, action in TOP.items():
@@ -250,7 +212,7 @@ def top_help() -> str:
 
 def group_help(group: str) -> str:
     from kept.cli import answers
-    lines = [f"kept {group}: {GROUPS[group][0]}", ""]
+    lines = [f"kept {group}: {groups()[group][0]}", ""]
     for name, action in actions(group).items():
         if action is None:
             spec = answering()[(group, name)]
@@ -278,7 +240,7 @@ def dispatch(words: list[str]) -> int:
             print(f"kept {first} {TOP[first].usage}".rstrip() + f"\n\n{TOP[first].summary}")
             return 0
         return TOP[first].run(rest)
-    if first not in GROUPS:
+    if first not in groups():
         print(f"kept: no command {first!r}\n\n{top_help()}", file=sys.stderr)
         return 2
     if not rest or _asks_help(rest):
@@ -302,6 +264,6 @@ def dispatch(words: list[str]) -> int:
 
 def quiet(words: list[str]) -> bool:
     """Commands whose stdout is an answer for a program (an assistant, a script): the log stays off the console."""
-    if not words or any(w in ("help", "--help", "-h") for w in words) or (len(words) == 1 and words[0] in GROUPS):
+    if not words or any(w in ("help", "--help", "-h") for w in words) or (len(words) == 1 and words[0] in groups()):
         return True  # help (a group alone shows its help): only the help
     return words[0] == "mcp" or answer_only(words[0])

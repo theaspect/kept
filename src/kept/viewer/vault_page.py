@@ -23,34 +23,6 @@ def status_json() -> dict[str, Any]:
     return status
 
 
-def telegram_json() -> dict[str, Any]:
-    """Telegram on the Secrets page: whether its API keys are in the store (the id only, never the hash), whether a
-    login is stored, and the web login's state (D078)."""
-    from kept.core import config
-    from kept.sources.telegram import weblogin
-    store = vault.VAULT
-    found: dict[str, Any] = {"open": False, "keys": False, "api_id": None,
-                             "login_stored": (config.TDLIB_DIR / "td.binlog").exists(),
-                             "login": weblogin.LOGIN.status()}
-    try:
-        found["open"] = vault.Vault.exists() and store.is_open()
-        if found["open"] and vault.has_telegram_keys(store):
-            found["keys"], found["api_id"] = True, vault.telegram_secrets(store).api_id
-    except vault.VaultError:
-        pass
-    return found
-
-
-def put_telegram_keys(request: dict[str, Any]) -> None:
-    """Telegram's API keys from the page into the store (it must be open): api_id a number, api_hash 32 characters."""
-    api_id, api_hash = str(request.get("api_id") or "").strip(), str(request.get("api_hash") or "").strip()
-    if not api_id.isdigit():
-        raise vault.VaultError("api_id is a number (my.telegram.org, API development tools)")
-    if len(api_hash) != 32 or not all(c in "0123456789abcdef" for c in api_hash.lower()):
-        raise vault.VaultError("api_hash is 32 letters and digits (my.telegram.org, API development tools)")
-    vault.put_telegram_keys(vault.VAULT, int(api_id), api_hash)
-
-
 def page_html() -> str:
     """The page: one component (web/components/secret-store.js, 60-FRONTEND) that reads /api/vault/status and posts
     to /api/vault/<action>."""

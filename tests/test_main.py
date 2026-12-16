@@ -6,7 +6,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.cli import options, telegram  # noqa: E402
+from kept.cli import options  # noqa: E402
+from kept.sources.telegram import commands as telegram  # noqa: E402
+from kept.store import chat_settings  # noqa: E402
 
 
 class OptionsTest(unittest.TestCase):
@@ -23,7 +25,7 @@ class OptionsTest(unittest.TestCase):
         db.execute("CREATE TABLE chat_settings (chat_id, name, value)")
         db.executemany("INSERT INTO messages VALUES (?, ?)", [(7, 1), (-100, 1), (-100, 2), (7, 3), (-100, 4), (9, 1)])
         db.execute("INSERT INTO chat_settings VALUES (9, 'in_all', '0')")  # switched out of "all chats" (D080)
-        self.assertEqual(telegram.loaded_chats(db), [-100, 7])
+        self.assertEqual(chat_settings.loaded_chats(db), [-100, 7])
 
     def test_sync_without_chat_prints_usage(self):
         self.assertEqual(telegram.sync([]), 2)
