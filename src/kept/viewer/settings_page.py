@@ -21,6 +21,11 @@ SECTIONS = {  # key: (icon, title, what it is about, advanced: folded by default
     "links": ("🔗", "Links", "What is asked about the links in messages: previews, mirrors, translations, threads, "
               "stories.", False),
     "duplicates": ("🧩", "Copies and similar pictures", "When two messages count as the same thing.", False),
+    "background": ("🩹", "In the background", "What Kept does by itself while it runs and nothing else does: the "
+                   "files still to download, the history still to read, links never asked about, text in pictures, "
+                   "transcripts, the search index; then a quick sync of each chat every few hours. At low priority: "
+                   "a job you start (a sync, say) makes it stop at once, and it comes back later. Telegram only while "
+                   "the secret store is unlocked: it never asks.", False),
     "sync": ("🔄", "Sync", "How much of each chat a sync reads: only what is new (incremental), or the whole history "
              "(full: the Sync job's Full, sync --full, or a chat set to full in its own settings).", False),
     "media": ("🗄", "Media storage", "Where downloaded files are kept: inside the archive or as files beside it.", False),
@@ -116,6 +121,21 @@ SETTINGS: dict[str, dict[str, Any]] = {
         help="For a link matching the pattern, Telegram is also asked about the mirror URL (the named groups filled "
         "in): its preview becomes a tab.", applies="sync"),
     # sync (D079)
+    "background.enabled": dict(label="Mend the archive in the background", kind="bool",
+                               help="Kept works through what is missing by itself while nothing else runs.",
+                               applies="now"),
+    "background.after_idle_minutes": dict(label="Start after", kind="int", min=1, max=1440, unit="minutes idle",
+                                          help="Once no job has run for this long.", applies="now"),
+    "background.downloads": dict(label="Files and history", kind="bool",
+                                 help="An incremental sync of each chat with files to download or history to read "
+                                      "(its files download while it reads).", applies="now"),
+    "background.links": dict(label="Links never asked about", kind="bool", help="Capture them.", applies="now"),
+    "background.offline": dict(label="Offline steps", kind="bool",
+                               help="Text in pictures, transcripts, the search index (as their own settings allow).",
+                               applies="now"),
+    "background.sync_every_hours": dict(label="Check every chat every", kind="int", min=0, max=24 * 31, unit="hours",
+                                        help="An incremental sync of each archived chat no sync has checked for this "
+                                             "long: new messages, edits, deletions. 0: never.", applies="now"),
     "sync.reread_days": dict(
         label="Read again", kind="int", min=0, max=3650, unit="days",
         help="An incremental sync reads the new messages, then these last days again for edits and deletions, and "

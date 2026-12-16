@@ -202,6 +202,17 @@ class SyncSettings:
     reread_days: int = 7   # incremental: the last days read again (edits, deletions) below what was read before
 
 
+@dataclass(frozen=True)
+class BackgroundSettings:
+    """What Kept does by itself while serve runs and nothing else does (D106): the archive mends itself over time."""
+    enabled: bool = True
+    after_idle_minutes: int = 5   # starts once no job has run for this long
+    downloads: bool = True        # files to download and history to read: an incremental sync of the chats having them
+    links: bool = True            # links never asked about
+    offline: bool = True          # text in pictures, transcripts, the search index
+    sync_every_hours: int = 6     # an incremental sync of each chat no sync has checked for this long; 0: never
+
+
 @dataclass(frozen=True, init=False)
 class Settings:
     """The settings in force: the core's own sections as fields, and each module's own section in `sections`, parsed
@@ -216,6 +227,7 @@ class Settings:
     mcp: McpSettings = field(default_factory=McpSettings)
     viewer: ViewerSettings = field(default_factory=ViewerSettings)
     sync: SyncSettings = field(default_factory=SyncSettings)
+    background: BackgroundSettings = field(default_factory=BackgroundSettings)
     sections: dict[str, Any] = field(default_factory=dict)
 
     def __init__(self, sections: dict[str, Any] | None = None, **given: Any):
@@ -366,7 +378,19 @@ def parse(data: dict[str, Any]) -> Settings:
         viewer=_viewer(data.get("viewer", {})),
         mcp=_mcp(data.get("mcp", {})),
         sync=SyncSettings(reread_days=max(0, int(data.get("sync", {}).get("reread_days", SyncSettings.reread_days)))),
+        background=_background(data.get("background", {})),
     )
+
+
+def _background(values: dict[str, Any]) -> BackgroundSettings:
+    defaults = BackgroundSettings()
+    found = {}
+    for name in BackgroundSettings.__dataclass_fields__:
+        value, default = values.get(name, getattr(defaults, name)), getattr(defaults, name)
+        if isinstance(default, bool) and not isinstance(value, bool):
+            raise ValueError(f"background.{name} must be true or false")
+        found[name] = value if isinstance(default, bool) else max(0, int(value))
+    return BackgroundSettings(**found)
 
 
 

@@ -2,6 +2,24 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D106 The archive mends itself in the background (2026-12-16)
+
+"If you start the app you know what's pending; work in low priority in the background over pending tasks" (Q121: "a,
+make it configurable, so ideally the database heals itself over time"; then "if you have nothing pending you can start
+to check chats periodically, incremental sync"). While `serve` runs, the scheduler starts the `mend` job (`kept doctor
+mend`, runs/mend.py) once no job has run for `[background] after_idle_minutes` (5; after a mend run of its own, 30 at
+least). It runs below normal priority and does what the Doctor would queue, in place: the quick things; an
+incremental sync of each chat with files to download or history to read (most first; its files download while it
+reads, D103); links never asked about; the offline steps left; then an incremental sync of each chat no sync has
+checked for `sync_every_hours` (6; 0: never). Each part has its switch on the settings page ("In the background").
+Telegram only while serve's key agent holds the secret store open: a background run never asks for Windows Hello (it
+says Telegram's part waits). It yields (Job.yields): any job needing what it holds (Telegram's session), from the page,
+a schedule, the queue or the command line, asks it to stop and starts once it has (it ends within seconds, D089); it
+comes back when Kept is idle again, going on from what it kept. *Why:* the user should not have to start syncs and
+fixes for an archive to become whole; a run the user starts must never wait behind one they did not. Rejected: a
+schedule per chat (the user would set up what Kept can work out), background work beside the user's own (one process
+may hold TDLib's database).
+
 ## D105 The word index knows where each text came from: `seen:` (2026-12-16)
 
 "To search in OCR or in transcripts" (Q119: `seen:`). The word index (FTS5) has a column per kind of text: `text`

@@ -1,0 +1,105 @@
+"""The archive mends itself (D106, Q121): the background run starts when Kept is idle, gives way to any job the user
+starts, never asks for the secret store, and checks the chats not synced for a while. A temporary folder; no TDLib,
+no child process (start and stop are replaced)."""
+
+import os
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from kept.core import config, settings  # noqa: E402
+from kept.core.settings import BackgroundSettings, Settings  # noqa: E402
+from kept.runs import jobs, mend, scheduler  # noqa: E402
+from kept.store import archive, versions  # noqa: E402
+
+NOW = datetime(2026, 12, 16, 12, 0, tzinfo=timezone.utc)
+
+
+class MendTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = config.OUTPUT_DIR, config.DATA_DIR
+        config.OUTPUT_DIR = config.DATA_DIR = Path(self.tmp.name)
+        self.db = archive.connect()
+
+    def tearDown(self):
+        self.db.close()
+        config.OUTPUT_DIR, config.DATA_DIR = self.saved
+        self.tmp.cleanup()
+
+    def run_row(self, job: str, finished: datetime | None = None, alive: bool = False) -> int:
+        """A run in the history: finished then, or running in a live process (this one's id)."""
+        return self.db.execute(
+            "INSERT INTO job_runs (job, argv, how, pid, started_at, finished_at, exit_code) VALUES (?, '[]', 'test', ?, "
+            "?, ?, ?)", (job, os.getpid() if alive else None, (finished or NOW).isoformat(),
+                         finished.isoformat() if finished else None, 0 if finished else None)).lastrowid
+
+    def background(self, **given):
+        with mock.patch.object(settings, "load", return_value=Settings(background=BackgroundSettings(**given))):
+            started = []
+            answer = scheduler.background(self.db, NOW, submit=lambda db, name, values, how: started.append(name)
+                                          or {"run": 1})
+            return answer is not None and started == ["mend"]
+
+    def test_it_starts_once_kept_has_been_idle(self):
+        self.assertTrue(self.background())                                   # nothing ever ran
+        self.run_row("sync", NOW - timedelta(minutes=2))
+        self.assertFalse(self.background())                                  # a sync ended 2 minutes ago
+        self.assertTrue(self.background(after_idle_minutes=1))
+        self.assertFalse(self.background(enabled=False))
+        self.run_row("mend", NOW - timedelta(minutes=1, seconds=30))         # the last run was the background's
+        self.assertFalse(self.background(after_idle_minutes=1))              # after its own run: half an hour
+        self.run_row("sync", alive=True)
+        self.assertFalse(self.background(after_idle_minutes=0))              # something runs
+
+    def test_it_gives_way_to_a_job_needing_telegram(self):
+        background = self.run_row("mend", alive=True)
+        stopped = []
+        with mock.patch.object(jobs, "stop", side_effect=lambda db, run: stopped.append(run)):
+            self.assertEqual(jobs.make_way(self.db, jobs.JOBS["sync"]), [background])
+            self.assertEqual(jobs.make_way(self.db, jobs.JOBS["work"]), [])      # the offline steps need no session
+            self.assertEqual(jobs.make_way(self.db, jobs.JOBS["mend"]), [])      # it makes way for no one
+            with mock.patch.object(jobs, "start", return_value=99):
+                answer = jobs.submit(self.db, "sync", {"chats": "loaded"})
+        self.assertEqual(stopped, [background, background])                 # asked by make_way, then by submit
+        self.assertIn("queued", answer)                                      # it starts once the session is free
+
+    def test_chats_not_checked_for_a_while_are_due(self):
+        for chat, started in ((1, NOW - timedelta(hours=1)), (2, NOW - timedelta(hours=7))):
+            self.db.execute("INSERT INTO sync_coverage (chat_id, low_id, high_id, to_start, at_newest, started_at, "
+                            "updated_at) VALUES (?, 1, 2, 0, 1, ?, ?)", (chat, started.isoformat(), started.isoformat()))
+        self.assertEqual(mend.due_chats(self.db, 6, [1, 2, 3], NOW), [2, 3])  # 3: never synced
+        self.assertEqual(mend.due_chats(self.db, 0, [1, 2, 3], NOW), [])      # 0: never checked by itself
+
+    def test_with_the_secret_store_locked_telegram_waits_and_nothing_asks(self):
+        versions.record(self.db, {"@type": "message", "id": 1 << 20, "chat_id": 7, "date": 1767225600,
+                                  "sender_id": {"@type": "messageSenderChat", "chat_id": 7},
+                                  "content": {"@type": "messageText", "text": {"@type": "formattedText",
+                                                                               "text": "made-up", "entities": []}}},
+                        "history")
+        self.db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+                        "status, updated_at) VALUES (7, ?, 'U1', 'photo', 3, 'image/jpeg', 1, 'pending', 'now')",
+                        (1 << 20,))
+        self.db.commit()
+        said = []
+        with mock.patch.object(mend, "telegram_open", return_value=False), \
+                mock.patch("kept.sources.telegram.session.open_session", side_effect=AssertionError("asked")), \
+                mock.patch.object(mend, "lower_priority"):
+            self.assertEqual(mend.run(Settings(background=BackgroundSettings(offline=False)), say=said.append), 0)
+        self.assertIn("1 chat to sync (files, history)", said)
+        self.assertTrue(any("secret store is locked" in line for line in said))
+
+    def test_its_settings(self):
+        parsed = settings.parse({"background": {"enabled": False, "sync_every_hours": 12}}).background
+        self.assertEqual((parsed.enabled, parsed.sync_every_hours, parsed.downloads), (False, 12, True))
+        with self.assertRaises(ValueError):
+            settings.parse({"background": {"links": "yes"}})
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,157 @@
+"""The archive mends itself (D106): what Kept does by itself while `serve` runs and nothing else does.
+
+One run of the `mend` job, at low priority (the process's own, and the GPU's last place): the Doctor's findings,
+then, as the [background] settings allow:
+
+1. the quick things, made here (the word index, facts, fingerprints, file headers);
+2. Telegram, only while the secret store is open in serve's key agent (never a prompt): an incremental sync of each
+   chat with files to download or history to read (its files download while it reads, D103; its offline steps run
+   beside), the links never asked about, then an incremental sync of each chat not checked for `sync_every_hours`;
+3. the offline steps left (text in pictures, transcripts, the search index).
+
+The scheduler starts it once no job has run for `after_idle_minutes`; a job the user starts that needs Telegram's
+session asks it to stop (it gives way: jobs.Job.yields), and it comes back later. What it did stays; the next run
+goes on from there.
+"""
+
+import ctypes
+import logging
+import os
+import sqlite3
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from typing import Callable
+
+from kept.core import units
+
+log = logging.getLogger("kept.mend")
+
+
+def lower_priority() -> None:
+    """This process below the user's own work: Windows' BELOW_NORMAL priority class, or nice 10 elsewhere."""
+    try:
+        if sys.platform == "win32":
+            kernel = ctypes.windll.kernel32
+            kernel.SetPriorityClass(kernel.GetCurrentProcess(), 0x00004000)  # BELOW_NORMAL_PRIORITY_CLASS
+        else:
+            os.nice(10)
+    except (OSError, AttributeError) as e:
+        log.debug("mend: priority unchanged: %s", e)
+
+
+def due_chats(db: sqlite3.Connection, hours: int, chats: list[int], now: datetime | None = None) -> list[int]:
+    """The chats (of `chats`, in their order) no sync has checked for `hours`: their newest sync began before."""
+    if hours <= 0:
+        return []
+    before = ((now or datetime.now(timezone.utc)) - timedelta(hours=hours)).isoformat(timespec="seconds")
+    last = dict(db.execute("SELECT chat_id, max(started_at) FROM sync_coverage GROUP BY chat_id").fetchall())
+    return [chat for chat in chats if (last.get(chat) or "") < before]
+
+
+def telegram_open() -> bool:
+    """Telegram's keys are at hand without asking anyone: serve's agent holds the secret store open."""
+    from kept.keys import agent
+    found = agent.client("background")
+    try:
+        return found is not None and found.is_open()
+    except Exception:  # noqa: BLE001 (the agent went away: as closed)
+        return False
+
+
+def plan(db: sqlite3.Connection, settings, found: list, say: Callable[[str], None]) -> dict[str, list[int]]:
+    """What this run does with Telegram, by chat: {"sync": [...], "links": [...], "check": [...]}."""
+    from kept.cli.telegram import loaded_chats
+    by_key = {f.key: f for f in found}
+    b = settings.background
+    work: dict[str, list[int]] = {"sync": [], "links": [], "check": []}
+    if b.downloads:  # the chats with the most to do first
+        wanted: dict[int, int] = {}
+        for key in ("files_wrong", "downloads", "history"):
+            for chat, n in by_key[key].chats.items():
+                wanted[chat] = wanted.get(chat, 0) + n
+        work["sync"] = sorted(wanted, key=lambda chat: -wanted[chat])
+    if b.links:
+        work["links"] = [c for c in sorted(by_key["links"].chats, key=lambda c: -by_key["links"].chats[c])
+                         if c not in work["sync"]]  # a sync captures its links too
+    work["check"] = [c for c in due_chats(db, b.sync_every_hours, loaded_chats(db)) if c not in work["sync"]]
+    for name, words in (("sync", "to sync (files, history)"), ("links", "with links to capture"),
+                        ("check", f"not checked for {units.count(b.sync_every_hours, 'hour')}")):
+        if work[name]:
+            say(f"{units.count(len(work[name]), 'chat')} {words}")
+    return work
+
+
+def run(settings, say: Callable[[str], None] = print) -> int:
+    """One background run; 0 when it did all it could (or there was nothing to do)."""
+    from kept.runs import doctor
+    from kept.store import archive
+    b = settings.background
+    lower_priority()
+    started = time.monotonic()
+    db = archive.connect()
+    try:
+        found = doctor.check(db, settings, say=lambda line: log.debug("mend: %s", line))
+        made = doctor.make_quick(db, found, say)
+        work = plan(db, settings, found, say)
+        telegram = any(work.values())
+        if telegram and not telegram_open():
+            say("Telegram's part waits: the secret store is locked (unlock it once; nothing here asks for it)")
+            telegram = False
+        if telegram:
+            _telegram(db, settings, work, say)
+        offline = b.offline and any(f.fix == doctor.WORK and f.total for f in doctor.check(db, settings, say=lambda _: None))
+        if offline:
+            _offline(settings, say)
+        if not (made or telegram or offline):
+            say("nothing to mend")
+        log.info("mend: done in %.0f s", time.monotonic() - started)
+        return 0
+    finally:
+        db.close()
+
+
+def _telegram(db: sqlite3.Connection, settings, work: dict[str, list[int]], say: Callable[[str], None]) -> None:
+    from kept.core.throttle import Throttle
+    from kept.sources.telegram import session, sync
+    from kept.sources.telegram.tdjson import TdError
+    titles = dict(db.execute("SELECT chat_id, title FROM chats").fetchall())
+    td = session.open_session(interactive=False)
+    try:
+        throttle = Throttle(settings.throttle)
+        for chat in [*work["sync"], *work["check"]]:
+            title = titles.get(chat) or str(chat)
+            try:
+                result = sync.sync_chat(td, db, chat, title, None, None, settings, throttle)
+            except sync.TimedChat as e:
+                say(f"{title}: skipped: {e}")
+                continue
+            except TdError as e:  # one chat failing does not stop the others
+                say(f"{title}: failed: {e}")
+                continue
+            say(f"{title}: {units.count(result.messages, 'message')} read, "
+                f"{units.count(result.files_stored, 'file')} stored")
+        for chat in work["links"]:
+            title = titles.get(chat) or str(chat)
+            result = sync.capture_links(td, db, chat, title, settings, throttle)
+            say(f"{title}: links captured, {units.count(result.files_stored, 'file')} stored")
+    finally:
+        session.close(td)
+
+
+def _offline(settings, say: Callable[[str], None]) -> None:
+    from kept.steps import pipeline
+    from kept.store import archive
+    from kept.sources.telegram.sync import offline_steps
+    steps = offline_steps(settings)
+    if not steps:
+        return
+    report = pipeline.Runner(archive.connect, label="background").run(steps)
+    for name, why in report.errors.items():
+        say(f"the {name} step stopped: {why}")
+
+
+def cli() -> int:
+    """`kept doctor mend`: one background run now (the scheduler starts it by itself while serve runs)."""
+    from kept.core import settings
+    return run(settings.load())

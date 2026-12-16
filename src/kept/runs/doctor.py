@@ -269,10 +269,8 @@ def check(db: sqlite3.Connection, settings, say: Callable[[str], None] = print) 
     return found
 
 
-def fix(db: sqlite3.Connection, found: list[Finding], with_telegram: bool,
-        say: Callable[[str], None] = print) -> dict[str, Any]:
-    """Make the quick things here; queue the jobs for the rest (with Telegram: sync, links). Returns what was done."""
-    from kept.runs import jobs
+def make_quick(db: sqlite3.Connection, found: list[Finding], say: Callable[[str], None] = print) -> dict[str, int]:
+    """Make here what is quick (the word index, facts, fingerprints, file headers); returns how many of each."""
     from kept.store import facts as facts_, media, picture, versions
     by_key = {f.key: f for f in found}
     made: dict[str, int] = {}
@@ -295,6 +293,15 @@ def fix(db: sqlite3.Connection, found: list[Finding], with_telegram: bool,
         made["headers"] = media.probe_missing(db)
     for key, n in made.items():
         say(f"made here: {by_key[key].what}: {units.count(n, by_key[key].unit, by_key[key].plural)}")
+    return made
+
+
+def fix(db: sqlite3.Connection, found: list[Finding], with_telegram: bool,
+        say: Callable[[str], None] = print) -> dict[str, Any]:
+    """Make the quick things here; queue the jobs for the rest (with Telegram: sync, links). Returns what was done."""
+    from kept.runs import jobs
+    by_key = {f.key: f for f in found}
+    made = make_quick(db, found, say)
 
     queued = []
 

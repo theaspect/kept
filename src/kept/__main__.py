@@ -92,6 +92,7 @@ def _record_start(argv: list[str]) -> int | None:
                 db.commit()
                 run = int(given)
             else:
+                jobs.wait_for_way(db, job)  # a background run holding Telegram's session stops first (D106)
                 run = jobs.record_start(db, job, argv, "command line", os.getpid())
             jobs.watch_stop(run)  # Stop on the page reaches it even from a viewer started after it
             return run

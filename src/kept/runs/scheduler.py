@@ -92,6 +92,36 @@ def tick(db: sqlite3.Connection, now: datetime | None = None, submit=None) -> li
     return done
 
 
+def idle_since(db: sqlite3.Connection) -> datetime | None:
+    """When the last run ended, if nothing runs and nothing is queued now; None while something does."""
+    if jobs.running(db) or jobs.queued(db):
+        return None
+    last = db.execute("SELECT max(finished_at) FROM job_runs").fetchone()[0]
+    return datetime.fromisoformat(last) if last else datetime.min.replace(tzinfo=timezone.utc)
+
+
+MEND_AGAIN_MINUTES = 30  # after a background run of its own, at least this long before the next
+
+
+def background(db: sqlite3.Connection, now: datetime | None = None, submit=None) -> dict[str, Any] | None:
+    """Start the background run (D106: the mend job) once nothing has run for [background] after_idle_minutes (after
+    a background run that ended by itself, MEND_AGAIN_MINUTES at least); returns jobs.submit's answer, or None."""
+    from kept.core import settings
+    b = settings.load().background
+    if not b.enabled:
+        return None
+    since = idle_since(db)
+    last = db.execute("SELECT job FROM job_runs WHERE finished_at IS NOT NULL ORDER BY finished_at DESC "
+                      "LIMIT 1").fetchone()
+    pause = max(b.after_idle_minutes, MEND_AGAIN_MINUTES) if last and last[0] == "mend" else b.after_idle_minutes
+    if since is None or (now or _now()) - since < timedelta(minutes=pause):
+        return None
+    answer = (submit or jobs.submit)(db, "mend", {}, how="background")
+    log.info("scheduler: idle since %s: the background run started (%s)", _iso(since),
+             f"run {answer['run']}" if "run" in answer else answer.get("why", "queued"))
+    return answer
+
+
 class Scheduler(threading.Thread):
     """The background loop of `serve`: the queue every QUEUE_TICK seconds, the schedules every TICK, until
     stopped."""
@@ -113,6 +143,7 @@ class Scheduler(threading.Thread):
                     if time.monotonic() - last_tick >= TICK:
                         last_tick = time.monotonic()
                         tick(db)
+                        background(db)
                     jobs.dispatch(db)
                 finally:
                     db.close()

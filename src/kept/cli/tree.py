@@ -34,6 +34,11 @@ def _steps(name: str) -> Callable[[list[str]], int]:
     return run
 
 
+def _mend(rest: list[str]) -> int:
+    from kept.runs import mend
+    return mend.cli()
+
+
 def _data(name: str, *first: str) -> Callable[[list[str]], int]:
     def run(rest: list[str]) -> int:
         from kept.cli import data
@@ -176,6 +181,9 @@ GROUPS: dict[str, tuple[str, dict[str, Action]]] = {
         "check": Action("", "count what is missing, by kind and by chat; changes nothing", _data("doctor")),
         "fix": Action("[--telegram]", "make the quick things at once and queue the offline steps; --telegram also "
                       "queues syncs and link captures of the chats concerned", _data("doctor", "--fix")),
+        "mend": Action("", "one background run now: the quick things, then (the secret store open) the chats with "
+                       "files or history missing, links, the offline steps, a quick sync of chats not checked for a "
+                       "while; serve starts it by itself when idle (Settings, In the background)", _mend),
     }),
     "models": ("the models (Whisper, embeddings, vision), downloaded on demand; an engine's Test", {
         "list": Action("", "each model: here or missing, and what needs it", _data("models")),

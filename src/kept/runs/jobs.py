@@ -49,6 +49,7 @@ class Job:
     chats_required: bool = False        # sync and links need chats, or "all archived chats"
     extra: dict[str, str] = field(default_factory=dict)  # flag parameter -> its command-line option (or action)
     fallback: tuple[str, ...] = ()      # the action when no parameter names one ("doctor" -> "doctor check")
+    yields: bool = False                # a background job: asked to stop when another needs what it holds (D106)
 
     def argv(self, values: dict[str, Any]) -> list[str]:
         """The command line for these parameter values (checked: unknown or malformed values are refused)."""
@@ -113,6 +114,10 @@ JOBS: dict[str, Job] = {job.name: job for job in (
         (Param("fix", "Fix: make what is quick, queue the Offline steps", "flag"),
          Param("telegram", "With Telegram: also queue syncs and link captures (needs Fix)", "flag")),
         holds=("doctor",), extra={"fix": "fix"}, fallback=("check",)),
+    Job("mend", "Mend the archive", "What Kept does by itself while nothing else runs (Settings, In the background): "
+        "the files and history still missing, links never asked about, the offline steps, then a quick sync of each "
+        "chat not checked for a while. Low priority; a job you start makes it stop.", ("doctor", "mend"),
+        holds=("source:telegram",), yields=True),
     Job("rebalance", "Rebalance media", "Move media between the database and files as the settings say.",
         ("media", "rebalance")),
     Job("chats", "Refresh the chat list", "Ask Telegram for the list of chats and folders again.", ("telegram", "chats"),
@@ -252,9 +257,38 @@ def submit(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str =
     if job is None:
         raise ValueError(f"no job {name!r}")
     job.argv(values)  # malformed values are refused now, not when their turn comes
+    make_way(db, job)  # a background run holding what it needs stops; this one starts as soon as it has
     if not _busy(db, job) and not _ahead(db, job):
         return {"run": start(db, name, values, how)}
     return enqueue(db, name, values, how)
+
+
+def make_way(db: sqlite3.Connection, job: Job) -> list[int]:
+    """Ask the background runs (Job.yields) holding a resource this job needs to stop; returns their run ids. A
+    background job makes way for no one."""
+    if job.yields:
+        return []
+    asked = []
+    for row in running(db):
+        other = JOBS.get(row["job"])
+        if other and other.yields and set(job.holds) & set(other.holds) and not row["stop_requested"]:
+            stop(db, row["id"])
+            log.info("jobs: background run %d makes way for %s", row["id"], job.name)
+            asked.append(row["id"])
+    return asked
+
+
+def wait_for_way(db: sqlite3.Connection, job: Job, timeout: float = 120.0, sleep=None, say=print) -> None:
+    """A job run from the command line: the background runs holding what it needs are asked to stop, and it waits
+    for them to end (they end within seconds; TDLib's database cannot be opened twice)."""
+    import time
+    asked = make_way(db, job)
+    if not asked:
+        return
+    say("Waiting for the background run to stop (it gives way to this one)...")
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline and {r["id"] for r in running(db)} & set(asked):
+        (sleep or time.sleep)(1.0)
 
 
 def _ahead(db: sqlite3.Connection, job: Job) -> list[sqlite3.Row]:
@@ -306,6 +340,7 @@ def dispatch(db: sqlite3.Connection, start_job=None) -> list[int]:
             cancel(db, row["id"])
             continue
         if set(job.holds) & waiting or _busy(db, job):
+            make_way(db, job)
             waiting |= set(job.holds)
             continue
         db.execute("DELETE FROM job_queue WHERE id = ?", (row["id"],))
