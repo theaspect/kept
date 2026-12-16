@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.store import archive, versions
 from kept.sources.telegram import links
+from kept.sources.x import translations
 from kept.core import config  # noqa: E402
 from kept.core.settings import DEFAULT_MIRRORS, ThrottleSettings  # noqa: E402
 from kept.sources.telegram.tdjson import TdError  # noqa: E402
@@ -257,9 +258,9 @@ class LinksTest(unittest.TestCase):
         self.assertEqual(self.td.calls, [])
 
     def test_a_post_already_in_russian_is_not_translated(self):
-        self.assertTrue(links.reads_as_russian("примерно так выглядит обычный день в саду, когда идёт дождь"))
-        self.assertFalse(links.reads_as_russian("це українською мовою, і все зрозуміло тепер"))
-        self.assertFalse(links.reads_as_russian("plain English text with one слово"))
+        self.assertTrue(translations.reads_as_russian("примерно так выглядит обычный день в саду, когда идёт дождь"))
+        self.assertFalse(translations.reads_as_russian("це українською мовою, і все зрозуміло тепер"))
+        self.assertFalse(translations.reads_as_russian("plain English text with one слово"))
         tweet = "https://fxtwitter.com/someone/status/1212"
         own = {"url": tweet, "title": "Someone", "description": {"text": "примерно так выглядит обычный день"}}
         self.capture(text_message(18, tweet, own))

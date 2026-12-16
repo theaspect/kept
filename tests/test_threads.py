@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.store import archive, versions
 from kept.sources.telegram import links
-from kept.sources.x import threads
+from kept.sources.x import threads, translations
 from kept.core import config  # noqa: E402
 from kept.core.settings import LinkSettings, ThrottleSettings  # noqa: E402
 from kept.sources.telegram.tdjson import TdError  # noqa: E402
@@ -144,8 +144,8 @@ class ThreadsTest(unittest.TestCase):
         self.answers[api] = {"code": 200, "status": answer}
         self.capture(1 << 20, "https://x.com/someone/status/8888")
         self.assertEqual(threads.language_of(self.db, "https://x.com/someone/status/8888"), "ru")
-        self.assertFalse(links.needs_translation(self.db, {}, "https://x.com/someone/status/8888", "ru"))
-        self.assertTrue(links.needs_translation(self.db, {}, "https://x.com/someone/status/8888", "en"))
+        self.assertFalse(translations.needs_translation(self.db, {}, "https://x.com/someone/status/8888", "ru"))
+        self.assertTrue(translations.needs_translation(self.db, {}, "https://x.com/someone/status/8888", "en"))
 
     def test_the_switch(self):
         self.capture(1 << 20, "https://x.com/someone/status/6666", x_threads=False)

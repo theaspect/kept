@@ -1,5 +1,5 @@
 """X (Twitter) as a module (D101): its engines among the transcript sources (FxEmbed's captions, X's own), what it
-captures of a linked post (the author's thread through FxEmbed, the captions of its video) and the card parts that
+captures of a linked post (the author's thread through FxEmbed, the captions of its video, FxEmbed's translations) and the card parts that
 show them. The core asks it through the registry: `capture-link` for every link of a message, `card-parts` for the
 captures it made."""
 
@@ -26,15 +26,18 @@ ENGINES = (
 
 def capture_link(td, db, message: dict[str, Any], url: str, throttle, options,
                  transcript_sources: tuple[str, ...]) -> dict[str, int]:
-    """A link of a message, after Telegram's previews of it: for an X post, the author's thread and the captions of
-    its video, as the transcript sources ask; nothing for any other link. Counters for progress."""
-    from kept.sources.x import threads, xcaptions
+    """A link of a message, after Telegram's previews of it: for an X post, the author's thread, the captions of its
+    video as the transcript sources ask, and FxEmbed's translations; nothing for any other link. Counters for
+    progress."""
+    from kept.sources.x import threads, translations, xcaptions
     order = tuple(s for s in transcript_sources if s in CAPTION_SOURCES)
     more, answer = threads.capture(td, db, message, url, throttle, options, with_captions="fxembed" in order)
     counts = dict(more)
     if order and threads.post_id(url):
         for key, value in xcaptions.capture(db, message, url, throttle, answer, order=order).items():
             counts[key] = counts.get(key, 0) + value
+    for key, value in translations.capture(td, db, message, url, throttle, options).items():  # one tab per language
+        counts[key] = counts.get(key, 0) + value
     return counts
 
 

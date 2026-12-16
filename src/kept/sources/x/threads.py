@@ -134,7 +134,7 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], url: 
             if post["id"] == found or not post["author"]["screen_name"]:
                 continue
             mirror = f"https://fixupx.com/{post['author']['screen_name']}/status/{post['id']}"
-            more, _ = links._preview(td, throttle, db, message, mirror, "thread_post", url)
+            more, _ = links.preview_of(td, throttle, db, message, mirror, "thread_post", url)
             for name, value in more.items():
                 counts[name] = counts.get(name, 0) + value
     return counts, (answer if status == "ok" else None)
