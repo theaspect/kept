@@ -175,6 +175,48 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(outside - self.REACHING_INTO_TELEGRAM, set(), "new: call Telegram's services instead")
         self.assertEqual(self.REACHING_INTO_TELEGRAM - outside, set(), "no longer importing it: take it off the list")
 
+    # Files outside Telegram's package that still read TDLib's message format (D060: the core reads Items, its source
+    # reads its own JSON). A new one fails; one that stops is taken off, so the list only shrinks.
+    READING_TDLIB_JSON = {
+        "assistants/mcp.py", "core/proxy.py", "core/throttle.py", "sources/x/translations.py",
+        "sources/x/xcaptions.py", "store/archive.py", "store/blocks.py", "store/duplicates.py", "store/facts.py",
+        "store/picture.py", "store/tags.py", "store/versions.py", "viewer/render.py", "viewer/viewer.py"}
+
+    def test_only_the_listed_files_read_tdlibs_json(self):
+        import re
+        src = Path(__file__).resolve().parents[1] / "src" / "kept"
+        pattern = re.compile(r'"@type"|forward_info|media_album_id|interaction_info|"message[A-Z][A-Za-z]+"|'
+                             r'"linkPreviewType|"textEntityType|get\("content"\) or \{\}\)\.get\(')
+        found = {str(f.relative_to(src)).replace("\\", "/") for f in src.rglob("*.py")
+                 if not str(f.relative_to(src)).replace("\\", "/").startswith("sources/telegram/")
+                 and pattern.search(f.read_text(encoding="utf-8"))}
+        self.assertEqual(found - self.READING_TDLIB_JSON, set(), "new: read an Item (store/items.py) instead")
+        self.assertEqual(self.READING_TDLIB_JSON - found, set(), "no longer reading it: take it off the list")
+
+    def test_telegrams_messages_read_as_items(self):  # D060: the core's view of a message, whatever its source
+        from kept.store import items
+        forwarded = {"chat_id": 7, "id": 3 << 20, "date": 1767225600, "edit_date": 1767225660, "media_album_id": "99",
+                     "forward_info": {"date": 1767200000, "origin": {"@type": "messageOriginChannel", "chat_id": -1001111,
+                                                                     "message_id": 5 << 20, "author_signature": "someone"}},
+                     "reply_to": {"@type": "messageReplyToMessage", "chat_id": -1002222, "message_id": 1 << 20,
+                                  "quote": {"text": {"@type": "formattedText", "text": "made-up", "entities": []}}},
+                     "content": {"@type": "messageVideoNote", "video_note": {}}}
+        item = items.item(forwarded)
+        self.assertEqual((item.chat, item.id, item.time, item.edited, item.kind, item.group),
+                         (7, 3 << 20, 1767225600, 1767225660, "round", 99))
+        self.assertEqual(item.forward, items.Forward(key="chat:-1001111:someone", kind="chat", chat=-1001111,
+                                                     signature="someone", time=1767200000,
+                                                     original=(-1001111, 5 << 20)))
+        self.assertEqual(item.reply, items.Reply(chat=-1002222, id=1 << 20,
+                                                 quote={"text": "made-up", "entities": []}))
+        text = items.item({"chat_id": 7, "id": 1, "content": {"@type": "messageText", "text": {
+            "@type": "formattedText", "text": "see https://example.com", "entities": []},
+            "link_preview": {"url": "https://example.com", "title": "A made-up page"}}})
+        self.assertEqual((text.kind, text.text, text.title, text.previewed, text.forward, text.reply),
+                         ("text", "see https://example.com", "A made-up page", True, None, None))
+        hidden = items.item({"forward_info": {"origin": {"@type": "messageOriginHiddenUser", "sender_name": "Someone"}}})
+        self.assertEqual((hidden.forward.key, hidden.forward.name, hidden.time), ("hidden:Someone", "Someone", 0))
+
     def test_search_fuses_every_provider_with_the_words(self):  # D101 step 3: providers behind one `search` service
         import sqlite3
         from kept.viewer import smart

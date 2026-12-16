@@ -2,6 +2,18 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D108 The core reads messages as Items before the neutral tables exist (2026-12-16)
+
+D060's order put the neutral tables first and the consumers after. The consumers move first: `store/items.py` holds
+the core's view of a message, an `Item` (time, edit time, kind, text, link preview title, album, `Reply`,
+`Forward`), read from the raw JSON by its source's normalizer (Telegram's `card.item_of`, its `item-of-message`
+service), with the card's body and previews (`card-body`, `card-preview`) and a version's cause (`version-change`)
+asked the same way. When the neutral tables come, the normalizer fills them and `items.item` reads them: the
+consumers do not change. A test lists the files outside Telegram's package still reading TDLib's JSON
+(`READING_TDLIB_JSON` in test_registry); it only shrinks. The user (2026-12-16): "go on with refactoring".
+*Why:* each consumer moved is a step that keeps the archive working, without first a migration and a rebuild over
+every message. Rejected: the tables first (nothing gains until every consumer is moved anyway).
+
 ## D107 Forwards one by one join as an automatic group (2026-12-16)
 
 "Perfectly mergeable going one by one" (two forwards of one person's posts, a minute apart). Neighbouring messages

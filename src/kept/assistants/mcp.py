@@ -165,7 +165,7 @@ class Reader:
             found["versions"] = row[2]
         from kept.viewer import message_data  # what the message holds, as its card in the viewer draws it (D100)
         urls = message_data.file_urls(self.db, chat_id, [message_id])
-        found["body"] = message_data.body(raw, lambda unique_id: urls.get((message_id, unique_id)))
+        found["body"] = items.body(raw, lambda unique_id: urls.get((message_id, unique_id)))
         if full:
             found["files"] = [{"index": i, "role": r[0], "mime": r[1], "size": r[2], "status": r[3]}
                               for i, r in enumerate(self.files(chat_id, message_id))]

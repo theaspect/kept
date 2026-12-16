@@ -7,7 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.viewer import message_data, render  # noqa: E402
+from kept.store import items  # noqa: E402
+from kept.viewer import render  # noqa: E402
 from kept.viewer.viewer import fts_query  # noqa: E402
 
 
@@ -47,7 +48,7 @@ class BareUrlTest(unittest.TestCase):
         self.assertEqual(render.safe_url("example.com/a"), "https://example.com/a")
 
 
-class MessageDataTest(unittest.TestCase):  # what the card is given (D100); test_browser checks what it draws
+class CardDataTest(unittest.TestCase):  # what Telegram gives the card (D100); test_browser checks what it draws
     def test_a_link_preview_with_its_photo(self):
         photo = {"@type": "photo", "sizes": [
             {"@type": "photoSize", "width": 90, "height": 90, "photo": {"remote": {"unique_id": "small"}}},
@@ -56,7 +57,7 @@ class MessageDataTest(unittest.TestCase):  # what the card is given (D100); test
             "url": "https://x.org", "site_name": "X <Org>", "title": "Title", "has_large_media": True,
             "show_large_media": True, "description": ft("desc"),
             "type": {"@type": "linkPreviewTypeArticle", "photo": photo}}}}
-        found = message_data.body(message, lambda unique_id: {"big": "/media/abc"}.get(unique_id))
+        found = items.body(message, lambda unique_id: {"big": "/media/abc"}.get(unique_id))
         self.assertEqual(found["preview"]["site"], "X <Org>")         # escaped where it is drawn
         self.assertEqual(found["preview"]["file"], {"type": "photo", "url": "/media/abc", "width": 800, "height": 600})
         self.assertTrue(found["preview"]["large"])
@@ -67,19 +68,19 @@ class MessageDataTest(unittest.TestCase):  # what the card is given (D100); test
                     "document": {"@type": "file", "id": 1, "size": 448916, "remote": {"unique_id": "pdf"}}}
         preview = {"url": "https://example.com/made-up-paper.pdf", "title": "made-up-paper.pdf",
                    "type": {"@type": "linkPreviewTypeDocument", "document": document}}
-        found = message_data.preview(preview, lambda unique_id: "/media/pdf" if unique_id == "pdf" else None)
+        found = items.preview(preview, lambda unique_id: "/media/pdf" if unique_id == "pdf" else None)
         self.assertEqual(found["file"], {"type": "document", "url": "/media/pdf", "name": "made-up-paper.pdf",
                                          "size": 448916})
-        self.assertNotIn("url", message_data.preview(preview, lambda unique_id: None)["file"])  # not downloaded
+        self.assertNotIn("url", items.preview(preview, lambda unique_id: None)["file"])  # not downloaded
 
     def test_a_picture_sent_as_a_file_is_a_picture(self):  # InstaFix sends a post's picture as a JPEG file
         document = {"@type": "document", "file_name": "post.jpg", "mime_type": "image/jpeg",
                     "document": {"@type": "file", "id": 1, "size": 2089380, "remote": {"unique_id": "jpg"}}}
         preview = {"url": "https://uuinstagram.com/p/AbC/", "title": "someone", "site_name": "InstaFix",
                    "type": {"@type": "linkPreviewTypeDocument", "document": document}}
-        found = message_data.preview(preview, lambda unique_id: "/media/jpg" if unique_id == "jpg" else None)
+        found = items.preview(preview, lambda unique_id: "/media/jpg" if unique_id == "jpg" else None)
         self.assertEqual(found["file"], {"type": "picture", "url": "/media/jpg"})
-        same = message_data.preview(preview, lambda unique_id: "/media/jpg", shown={"/media/jpg"})
+        same = items.preview(preview, lambda unique_id: "/media/jpg", shown={"/media/jpg"})
         self.assertTrue(same["file"]["same"])                         # the message's own picture again: said once
 
     def test_a_channels_preview_is_compact(self):
@@ -87,25 +88,25 @@ class MessageDataTest(unittest.TestCase):  # what the card is given (D100); test
             {"@type": "photoSize", "width": 640, "height": 640, "photo": {"remote": {"unique_id": "face"}}}]}
         preview = {"url": "https://t.me/example_channel", "site_name": "Telegram", "title": "Example channel",
                    "description": ft("a made-up channel"), "type": {"@type": "linkPreviewTypeChat", "photo": photo}}
-        found = message_data.preview(preview, lambda unique_id: "/media/face")
+        found = items.preview(preview, lambda unique_id: "/media/face")
         self.assertEqual(found["compact"], "channel or group")
         self.assertEqual(found["description"]["text"], "a made-up channel")
 
     def test_a_portrait_video_keeps_its_shape_and_a_missing_one_says_so(self):
         message = {"content": {"@type": "messageVideo", "video": {
             "width": 480, "height": 852, "video": {"remote": {"unique_id": "v"}}}}}
-        self.assertEqual(message_data.body(message, lambda _: "/media/v")["file"],
+        self.assertEqual(items.body(message, lambda _: "/media/v")["file"],
                          {"type": "video", "url": "/media/v", "width": 480, "height": 852})
-        self.assertNotIn("url", message_data.body(message, lambda _: None)["file"])
+        self.assertNotIn("url", items.body(message, lambda _: None)["file"])
 
     def test_telegrams_transcript_of_a_voice_message(self):
         note = {"@type": "voiceNote", "speech_recognition_result": {"@type": "speechRecognitionResultText",
                                                                     "text": "made-up words"}}
-        found = message_data.body({"content": {"@type": "messageVoiceNote", "voice_note": note}}, lambda u: None)
+        found = items.body({"content": {"@type": "messageVoiceNote", "voice_note": note}}, lambda u: None)
         self.assertEqual(found["transcript"], {"text": "made-up words"})
 
     def test_a_self_destructing_message_says_what_it_was(self):
-        found = message_data.body({"content": {"@type": "tgsyncSelfDestructing", "was": "messageVideo"}}, lambda u: None)
+        found = items.body({"content": {"@type": "tgsyncSelfDestructing", "was": "messageVideo"}}, lambda u: None)
         self.assertEqual(found, {"kind": "SelfDestructing", "was": "video"})
 
 

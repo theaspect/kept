@@ -437,7 +437,7 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,
     itself = {k: v for k, v in content.items() if k != "link_preview"}
     shown = {url for ref in items.files_in(itself) if (url := media_url(ref.unique_id))}
     def card_of(preview: dict[str, Any], iv: str | None = None) -> dict[str, Any]:  # a tab's preview, as data
-        found = message_data.preview(preview, media_url, shown) or {}
+        found = items.preview(preview, media_url, shown) or {}
         return {**found, "iv_href": iv} if iv else found
     variants: list[tuple[str, dict[str, Any], str]] = []
     scores = [score(own, media_url) if score and own else (0, 0)] if own else []
@@ -586,8 +586,8 @@ def dead_mark(dead: dict[str, tuple[str, str]]) -> dict[str, Any]:
 def nothing_left(message: dict[str, Any], caps: list[sqlite3.Row]) -> bool:
     """Every link of the message is to a deleted post, and nothing else is there: no text besides the links, no
     preview of its own (a historical preview keeps it open), nothing captured. Such a card starts collapsed."""
-    content = message.get("content") or {}
-    if content.get("@type") != "messageText" or content.get("link_preview"):
+    item = items.item(message)
+    if item.kind != "text" or item.previewed:
         return False
     urls = items.links_of(message)
     dead = dead_posts(caps)
@@ -595,7 +595,7 @@ def nothing_left(message: dict[str, Any], caps: list[sqlite3.Row]) -> bool:
         return False
     if any(c["status"] == "ok" for c in caps):  # an old cached preview of the link as shared, say
         return False
-    text = (content.get("text") or {}).get("text") or ""
+    text = item.text
     for url in urls:
         text = text.replace(url, "")
     return not text.strip()
@@ -612,7 +612,7 @@ def story_part(story: dict[str, Any], media_url, captured_at: str) -> dict[str, 
         shaped = {"@type": "messageText", "text": story.get("caption") or {"text": "(a story of a kind not shown)"}}
     return {"type": "capture:story", "where": story.get("tgsync_chat_title") or "a chat",
             "when": render.when(story.get("date", 0)), "day": captured_at[:10],
-            "body": message_data.body({"content": shaped}, media_url)}
+            "body": items.body({"content": shaped}, media_url)}
 
 
 def linked_part(info: dict[str, Any], url: str, media_url, captured_at: str, archived=None) -> dict[str, Any]:
@@ -625,7 +625,7 @@ def linked_part(info: dict[str, Any], url: str, media_url, captured_at: str, arc
             "when": render.when(post.get("date", 0)), "day": captured_at[:10],
             "words": words if len(words) <= 90 else words[:89] + "…",
             "jump": {"chat": chat, "id": number} if archived and chat and number and archived(chat, number) else None,
-            "body": message_data.body(post, media_url)}
+            "body": items.body(post, media_url)}
 
 
 def drawn_files(found: Any) -> list[str]:
@@ -669,6 +669,7 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     `download` ('pending' or 'failed') tints the card. `collapsed`: one line until opened; `hidden`: hidden inside
     its group; `separated`: the user split it off a group (a flag with ways back)."""
     message = render.raw_json(row["raw"])
+    item = items.item(message)
     message_id = row["message_id"]
     media_url = lambda unique_id: urls.get((message_id, unique_id))
     texts, drawn = picture_texts or {}, set()  # sha256 -> what was read in it; the files drawn with their text
@@ -684,7 +685,7 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     iv_href, variants, notes, best, more = capture_parts(message, caps or [], media_url, a.preview_score, archived)
 
     def shaped(m: dict[str, Any]) -> dict[str, Any]:  # what the message holds (message_data, as the command line has it)
-        found = message_data.body(m, media_url)
+        found = items.body(m, media_url)
         if found["kind"] == "Text" and found.get("preview") and iv_href:
             found["preview"]["iv_href"] = iv_href  # its Instant View, archived here
         if found["kind"] == "Text" and variants:  # the link's other renderings: tabs beside Telegram's preview
@@ -698,7 +699,7 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
             this, before = render.raw_json(v["raw"]), render.raw_json(history[i - 1]["raw"]) if i else None
             shown_versions.append({"label": f"v{v['version_no']}", "body": shaped(this),
                                    "tip": f"captured {v['captured_at'][:16].replace('T', ' ')} · "
-                                          f"{version_kind(this, before)}"})
+                                          f"{items.change(this, before)}"})
     else:
         body = shaped(message)
     files: dict[str, dict[str, str]] = {}  # under each file the card draws: its codec line, the text read in it
@@ -709,14 +710,14 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
                 files[url] = {k: v for k, v in extra.items() if v}
     chat = row["chat_id"]
     head: list[dict[str, Any]] = [{"t": "date", "href": f"/message/{chat}/{message_id}",
-                                   "when": render.when(message.get("date", 0))}]
+                                   "when": render.when(item.time)}]
     if in_chat:  # the timeline: which chat this message is in, a link to it there
         head.insert(0, {"t": "in_chat", "chat": chat, "where": a.chat_title(chat) or str(chat),
                         "avatar": a.avatar(chat, 16)})
     if message_id not in deleted and (post := render.channel_post_link(chat, message_id)):
         head.append({"t": "telegram", "href": post})
-    if message.get("edit_date"):
-        head.append({"t": "edited", "when": render.when(message["edit_date"])})
+    if item.edited:
+        head.append({"t": "edited", "when": render.when(item.edited)})
     if dead := dead_posts(caps or []):
         head.append(dead_mark(dead))
     if any(c["kind"] == "story" and c["status"] == "unavailable" for c in caps or []):
@@ -728,7 +729,7 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
                      "where": a.chat_title(original[0]) or str(original[0])})
     if reply_to is not None:  # a reply within this chat: it stands with the message it answers
         head.append({"t": "reply_to", "id": reply_to})
-    elif (answered := reply_elsewhere(a, message)) is not None:
+    elif (answered := reply_elsewhere(a, item)) is not None:
         head.append({"t": "reply_elsewhere", "where": answered})
     if copy_of is not None:  # the same thing earlier in this block or group
         head.append({"t": "copy_of", "id": copy_of, "why": copy_why})
@@ -737,7 +738,7 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     gone = deleted.get(message_id)
     classes = f"msg deleted {'cleanup' if gone[0] == 'deleted_by_cleanup' else 'elsewhere'}" if gone else "msg"
     classes += " collapsed" * collapsed + " hidden-part" * hidden
-    day = day or render.when(message.get("date", 0))[:10]  # a block member: its block's day, for the rail
+    day = day or render.when(item.time)[:10]  # a block member: its block's day, for the rail
     attrs: dict[str, Any] = {"class": classes, "id": f"m{message_id}", "data-day": day}
     if download:
         attrs["class"] += f" download-{download}"
@@ -752,12 +753,12 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         if handle else None,
         "grip": {"why": why_here} if handle else None,
         "deletion": list(gone) if gone else None,
-        "collapsed": collapsed_summary(message) if collapsed else None,
+        "collapsed": collapsed_summary(item) if collapsed else None,
         "stats": {"parts": render.stats_parts(state[0]), "at": state[1]} if state and render.stats_parts(state[0])
         else None,
         "tags": tag_chips(chat, tag_keys) if tag_keys is not None else None,
         # still HTML, until their slices: the reply's quote and the forward line, the body, what was read and noted
-        "quote": reply_quote(message), "forward": forward(a, message),
+        "quote": item.reply.quote if item.reply else None, "forward": forward(a, message),
         "body": body, "versions": shown_versions, "files": files,
         "hashtag": render.HASHTAG_LINK.get()(""),  # a hashtag's link, the tag to be added at its end
         "more": more,  # the post's further links, each with its tabs
@@ -790,12 +791,11 @@ def tag_chips(chat_id: int, keys: list[str]) -> list[dict[str, str]]:
             for key in keys]
 
 
-def reply_elsewhere(a: Archive, message: dict[str, Any]) -> str | None:
+def reply_elsewhere(a: Archive, item: items.Item) -> str | None:
     """'↩ reply to a message in <chat>' for a reply to another chat's message (it cannot join it), else None."""
-    reply = message.get("reply_to") or {}
-    if reply.get("@type") != "messageReplyToMessage" or int(reply.get("chat_id") or 0) in (0, message.get("chat_id")):
+    if item.reply is None or item.reply.chat in (0, item.chat):
         return None
-    return a.chat_title(int(reply["chat_id"])) or "another chat"
+    return a.chat_title(item.reply.chat) or "another chat"
 
 
 def picture_text(where: str, text: str, by: str = "", others: list[tuple[str, str]] | None = None) -> dict[str, Any]:
@@ -806,48 +806,29 @@ def picture_text(where: str, text: str, by: str = "", others: list[tuple[str, st
             "others": [{"by": name, "text": other} for name, other in others or []]}
 
 
-def reply_quote(message: dict[str, Any]) -> dict[str, Any] | None:
-    """The part of the answered message a reply quotes, above the reply's own text (with its formatting)."""
-    quote = ((message.get("reply_to") or {}).get("quote") or {}).get("text") or {}
-    return message_data.text(quote) if isinstance(quote, dict) else None
-
-
 def forward(a: Archive, message: dict[str, Any]) -> dict[str, Any] | None:
     """Where a forwarded message comes from: `key` (the same for every message from that chat or person, so a run of
     them can say it once), `name`, `avatar`, `when` (sent there), and its original (Archive.original)."""
-    info = message.get("forward_info")
-    if not info:
+    origin = items.item(message).forward
+    if origin is None:
         return None
-    origin = info.get("origin") or {}
-    kind = origin.get("@type", "")
     avatar = ""
-    if kind in ("messageOriginChannel", "messageOriginChat"):
-        chat_id = origin.get("chat_id") or origin.get("sender_chat_id")
-        key, name, avatar = f"chat:{chat_id}", a.chat_title(chat_id) or f"chat {chat_id}", a.avatar(chat_id, 20)
-        if signature := origin.get("author_signature"):
-            key, name = f"{key}:{signature}", f"{name} ({signature})"
-    elif kind == "messageOriginHiddenUser":
-        name = origin.get("sender_name") or "hidden user"
-        key = f"hidden:{name}"
-    elif kind == "messageOriginUser":
-        user = origin.get("sender_user_id")
-        key, name, avatar = f"user:{user}", a.user_name(user) or f"user {user}", a.user_avatar(user)
+    if origin.kind == "chat":
+        name, avatar = a.chat_title(origin.chat) or f"chat {origin.chat}", a.avatar(origin.chat, 20)
+        name += f" ({origin.signature})" if origin.signature else ""
+    elif origin.kind == "user":
+        name, avatar = a.user_name(origin.user) or f"user {origin.user}", a.user_avatar(origin.user)
     else:
-        key, name = "unknown", "unknown"
-    return {"key": key, "name": name, "avatar": avatar, "when": render.when(info.get("date", 0)),
-            **a.original(message)}
+        name = origin.name or "unknown"
+    return {"key": origin.key, "name": name, "avatar": avatar, "when": render.when(origin.time), **a.original(message)}
 
 
-def collapsed_summary(message: dict[str, Any]) -> str:
+KIND_WORDS = {"round": "round video", "voice": "voice message", "self-destructing": "self-destructing message"}
+
+
+def collapsed_summary(item: items.Item) -> str:
     """A collapsed message in one line: its own text, else its link preview's title, else what it holds."""
-    content = message.get("content") or {}
-    formatted = content.get("text") or content.get("caption") or {}
-    text = " ".join(((formatted.get("text") if isinstance(formatted, dict) else "") or "").split())
-    if not text:
-        text = ((content.get("link_preview") or {}).get("title") or "").strip()
-    if not text:
-        kind = content.get("@type", "message").removeprefix("message").lower() or "message"
-        text = f"[{kind}]"
+    text = " ".join(item.text.split()) or item.title.strip() or f"[{KIND_WORDS.get(item.kind, item.kind)}]"
     return text if len(text) <= 160 else text[:157] + "…"
 
 
@@ -873,7 +854,7 @@ def placeholder(a: Archive, chat_id: int, row: sqlite3.Row, anchor: int, kind: s
     (and closes it); the link beside it goes to the block, at `anchor`, shown `there` (its date)."""
     found = a.db.execute("SELECT date FROM messages WHERE chat_id = ? AND message_id = ?", (chat_id, anchor)).fetchone()
     return {"t": "moved", "id": row["message_id"], "chat": chat_id, "kind": kind, "anchor": anchor,
-            "when": render.when(render.raw_json(row["raw"]).get("date", 0)),
+            "when": render.when(items.item(render.raw_json(row["raw"])).time),
             "there": render.when(found[0]) if found else "?"}
 
 
@@ -967,7 +948,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
     if elsewhere:
         albums: dict[int, list[int]] = {}
         for m, r in by_id.items():
-            if album := int(render.raw_json(r["raw"]).get("media_album_id") or 0):
+            if album := items.item(render.raw_json(r["raw"])).group:
                 albums.setdefault(album, []).append(m)
         candidates = ({tuple(b["members"]) for b in members.values()} | {tuple(g) for g in group_by_id.values()}
                       | {tuple(g) for g in albums.values() if len(g) > 1})
@@ -980,7 +961,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
         # later copies start collapsed, and so do links to deleted posts with nothing of them left, and (the
         # timeline) a lone forward of a post archived in another chat: the original is on the timeline too
         message = render.raw_json(row["raw"])
-        alone = kind is None and not int(message.get("media_album_id") or 0)
+        alone = kind is None and not items.item(message).group
         default = ((kind == "dup" and mid != pos) or mid in copy_of
                    or nothing_left(message, caps.get(mid) or [])
                    or (alone and mid in elsewhere) or mid in hidden_parts)
@@ -1001,7 +982,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
         album_id = 0
         for row in seq:
             # TDLib's JSON carries 64-bit numbers as strings: "0" means no album (and is truthy as a string)
-            current = int(render.raw_json(row["raw"]).get("media_album_id") or 0)
+            current = items.item(render.raw_json(row["raw"])).group
             if album and (not current or current != album_id):
                 out.append({"t": "album", "parts": album} if len(album) > 1 else album[0])
                 album = []
@@ -1033,7 +1014,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
         loose = []
         if block and block["anchor"] == mid:
             kind = block.get("kind", "manual")
-            day = render.when(render.raw_json(row["raw"]).get("date", 0))[:10]
+            day = render.when(items.item(render.raw_json(row["raw"])).time)[:10]
             seq = [by_id[m] for m in block["members"] if m in by_id]
             ids_in = [r["message_id"] for r in seq]
             reasons = note_copies(ids_in)
@@ -1070,11 +1051,11 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
                 i += 1
             ids_in = [r["message_id"] for r in seq]
             note_copies(ids_in)
-            first, end = render.raw_json(seq[0]["raw"]), render.raw_json(seq[-1]["raw"])
-            together = first.get("date", 0) == end.get("date", 0)
-            why = (f"sent together at {render.when(first.get('date', 0))[11:]} · same sender" if together else
-                   f"forwarded one by one, {render.when(first.get('date', 0))[11:16]}–"
-                   f"{render.when(end.get('date', 0))[11:16]} · same sender, same source")
+            first, end = items.item(render.raw_json(seq[0]["raw"])), items.item(render.raw_json(seq[-1]["raw"]))
+            together = first.time == end.time
+            why = (f"sent together at {render.when(first.time)[11:]} · same sender" if together else
+                   f"forwarded one by one, {render.when(first.time)[11:16]}–"
+                   f"{render.when(end.time)[11:16]} · same sender, same source")
             for m in ids_in:
                 part_why[m] = (f"Why here: {why} (automatic: consecutive messages sent in the same second by the "
                                f"same sender, such as a batch forwarded at once)" if together else
@@ -1853,10 +1834,9 @@ def archived_originals(a: Archive, rows: list[sqlite3.Row]) -> dict[int, tuple[i
     """message id -> (chat, message) of the post it was forwarded from, for posts archived in another chat."""
     wanted: dict[int, tuple[int, int]] = {}
     for r in rows:
-        origin = (render.raw_json(r["raw"]).get("forward_info") or {}).get("origin") or {}
-        chat, message = origin.get("chat_id"), origin.get("message_id")
-        if origin.get("@type") == "messageOriginChannel" and chat and message and int(chat) != r["chat_id"]:
-            wanted[r["message_id"]] = (int(chat), int(message))
+        origin = items.item(render.raw_json(r["raw"])).forward
+        if origin and origin.original and origin.original[0] != r["chat_id"]:
+            wanted[r["message_id"]] = origin.original
     if not wanted:
         return {}
     keys = sorted(set(wanted.values()))
@@ -1879,7 +1859,7 @@ def originals_together(a: Archive, originals: list[tuple[int, int]]) -> bool:
         return True
     chat_id = chats.pop()
     marks = ",".join("?" * len(ids))
-    albums = {int(render.raw_json(r[0]).get("media_album_id") or 0) for r in a.db.execute(
+    albums = {items.item(render.raw_json(r[0])).group for r in a.db.execute(
         f"SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id IN ({marks})", (chat_id, *ids))}
     if len(albums) == 1 and 0 not in albums:
         return True
@@ -2109,24 +2089,6 @@ def search(a: Archive, params: dict[str, str]) -> bytes:
                 + message_list(_link("/api/search", _query(params, "page")), "search"), text)
 
 
-def _without_preview(message: dict[str, Any]) -> dict[str, Any]:
-    content = dict((versions.canonical(message).get("content") or {}))
-    content.pop("link_preview", None)
-    return content
-
-
-def version_kind(this: dict[str, Any], before: dict[str, Any] | None) -> str:
-    """How a version came about, from the one before it: 'first seen', 'edited by the sender', 'link preview rebuilt
-    by Telegram' (new copies of its files under new ids, D054) or 'filled in by Telegram'."""
-    if before is None:
-        return "first seen"
-    if this.get("edit_date") != before.get("edit_date"):
-        return "edited by the sender"
-    if _without_preview(this) == _without_preview(before):
-        return "link preview rebuilt by Telegram"
-    return "filled in by Telegram"
-
-
 def one_card(a: Archive, chat_id: int, message_id: int) -> bytes:
     """The newest version of one message as its card: a placeholder opened in place."""
     row = a.db.execute("SELECT * FROM latest_versions WHERE chat_id = ? AND message_id = ?",
@@ -2148,7 +2110,7 @@ def message_history(a: Archive, chat_id: int, message_id: int) -> bytes:
     parts = []
     for v in rows:
         before = render.raw_json(rows[v["version_no"] - 2]["raw"]) if v["version_no"] > 1 else None
-        kind = version_kind(render.raw_json(v["raw"]), before)
+        kind = items.change(render.raw_json(v["raw"]), before)
         parts.append(f'<div class="version"><div class="muted">Version {v["version_no"]} · captured '
                      f'{esc(v["captured_at"])} · {kind} · from {esc(v["source"])}</div>'
                      f'{message_card(a, v, urls, deleted, caps)}</div>')

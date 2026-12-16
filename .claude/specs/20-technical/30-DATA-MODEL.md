@@ -136,4 +136,6 @@ each a step of the runner with its settings, health check and progress.
 normalizer, rebuildable; (2) consumers moved one at a time: search and documents first, then tags and filters,
 enrichers, MCP, the viewer; (3) the overlay re-keyed to neutral ids (one migration, the old keys kept as a mapping);
 (4) viewer links by container id, old `/chat/<telegram id>` links redirected; (5) the second source. Each step keeps
-the tests green and the archive working.
+the tests green and the archive working. *Changed (D108):* the consumers move first, onto `store/items.Item` read
+from the raw JSON by the source's normalizer; the tables come after, behind the same `items.item`. Moved so far: the
+viewer's card (times, album, reply, forward, its one-line summary), the body and previews (Telegram's `card.py`).

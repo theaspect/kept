@@ -45,7 +45,8 @@ def thread_part(capture, card) -> dict[str, Any] | None:
     """An X thread under the post: the author's other posts in order, each as Telegram's preview of it (with its
     media) when one was captured, else its text from FxEmbed; the linked post itself only marked."""
     from kept.sources.x import threads
-    from kept.viewer import message_data, render
+    from kept.store import items
+    from kept.viewer import render
     posts = render.raw_json(capture["raw"]).get("posts") or []
     if len(posts) < 2:
         return None
@@ -59,7 +60,7 @@ def thread_part(capture, card) -> dict[str, Any] | None:
         if post["id"] == focal:
             item["this"] = True
         elif preview := previews.get(mirror):
-            found = message_data.preview(render.raw_json(preview["raw"]), card.media_url, card.shown) or {}
+            found = items.preview(render.raw_json(preview["raw"]), card.media_url, card.shown) or {}
             item["preview"] = {**found, "iv_href": card.iv_by_url[mirror]} if mirror in card.iv_by_url else found
         else:
             item["text"] = post.get("text", "")
