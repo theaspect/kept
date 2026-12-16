@@ -6,9 +6,8 @@ import re
 import sqlite3
 from typing import Any
 
-from kept.core import urls
+from kept.core import registry, urls
 from kept.core.settings import MirrorRule
-from kept.sources.telegram import links
 from kept.sources.x import threads
 
 NO_LANGUAGE = ("zxx", "und", "qme", "qam", "qct", "qht", "qst")  # X: no text, undetermined, media, mentions...
@@ -52,7 +51,7 @@ def capture(td, db: sqlite3.Connection, message: dict[str, Any], url: str, throt
         for language in options.translations:
             if not needs_translation(db, message, url, language.language):
                 continue
-            more, _ = links.preview_of(td, throttle, db, message, f"{post}/{language.language}", "translation", url,
+            more, _ = registry.service("link-preview")(td, throttle, db, message, f"{post}/{language.language}", "translation", url,
                                     note=language.label)
             for key, value in more.items():
                 counts[key] = counts.get(key, 0) + value

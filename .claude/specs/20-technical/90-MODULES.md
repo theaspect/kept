@@ -148,8 +148,11 @@ The options weighed:
    core's tables). The core no longer imports Telegram's code: the throttle paces any source's client and honours a
    `SourceError`'s flood wait (TDLib's `TdError` is one); applying the proxy to TDLib is the session's
    (`session.apply_proxy`), the proxy's settings and the web's proxy stay the core's; each module adds the versions
-   of its own data formats (`formats`: Telegram's TDLib database). Left: X's use of Telegram's previews as a service,
-   the commands, the logins and mirror checks (step 5), and the browser's parts drawn from the modules (step 5).
+   of its own data formats (`formats`: Telegram's TDLib database). X asks Telegram's previews through `link-preview`
+   (the client passed through untouched); the capture log (`link_captures`: settled, record) is the store's
+   (`store/captures.py`), written by every capturer. *The services are done (2026-12-16):* outside Telegram's
+   package only commands and pages still import it (`__main__.py`, `cli/*`, the login pages, the mirror check):
+   step 5. The card still reads TDLib's message shape (render.py, message_data.py): D100 draws it from data.
 5. Commands and pages published by modules: `cli/tree.py` and the viewer's routes built from the registry.
 
 Each step keeps the tests green and the archive working; each module gets its own tests against fakes of the services

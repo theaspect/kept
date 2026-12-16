@@ -14,7 +14,7 @@ import time
 from typing import Any
 
 from kept.sources.telegram import links
-from kept.store import versions
+from kept.store import captures, versions
 from kept.core.settings import LinkSettings
 from kept.sources.telegram.tdjson import TdClient, TdError
 from kept.core.throttle import Throttle
@@ -40,7 +40,7 @@ def story(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throttl
     content = message["content"]
     poster, story_id = int(content.get("story_poster_chat_id") or 0), int(content.get("story_id") or 0)
     key = f"story:{poster}/{story_id}"
-    if not poster or links._settled(db, key, "story"):
+    if not poster or captures.settled(db, key, "story"):
         return {}
     title = ""
     try:  # TDLib answers about a story only for a chat it has loaded
@@ -53,7 +53,7 @@ def story(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throttl
         status = "unavailable"
     if found:
         found["tgsync_chat_title"] = title
-    links._record(db, message, key, "story", key, status, detail, found)
+    captures.record(db, message, key, "story", key, status, detail, found)
     queued = links._queue_files(db, message, found.get("content"), "story") if found else 0
     db.commit()
     return {f"story_{status}": 1, "files_found": queued}
@@ -70,13 +70,13 @@ def transcript(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], th
     if _speech(message) in ("speechRecognitionResultText", "speechRecognitionResultError"):
         return {}  # transcribed already (by anyone, in any app), or Telegram could not
     key = f"speech:{chat_id}/{message_id}"
-    if links._settled(db, key, "transcript"):
+    if captures.settled(db, key, "transcript"):
         return {}
     try:
         throttle.request(td, {"@type": "recognizeSpeech", "chat_id": chat_id, "message_id": message_id},
                          expected_errors=frozenset({400}))
     except TdError as e:  # no Premium and no free trial left, or not allowed here: not retried
-        links._record(db, message, key, "transcript", key, "unavailable", f"{e.code} {e.message}")
+        captures.record(db, message, key, "transcript", key, "unavailable", f"{e.code} {e.message}")
         db.commit()
         return {"transcript_unavailable": 1}
     fresh, waited = message, 0.0
@@ -92,11 +92,11 @@ def transcript(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], th
     done = _speech(fresh)
     if done == "speechRecognitionResultText":
         versions.record(db, fresh, "transcript")
-        links._record(db, message, key, "transcript", key, "ok")
+        captures.record(db, message, key, "transcript", key, "ok")
     elif done == "speechRecognitionResultError":
         versions.record(db, fresh, "transcript")
-        links._record(db, message, key, "transcript", key, "unavailable", "Telegram could not transcribe it")
+        captures.record(db, message, key, "transcript", key, "unavailable", "Telegram could not transcribe it")
     else:  # still pending: asked again on the next run
-        links._record(db, message, key, "transcript", key, "error", "no transcript yet")
+        captures.record(db, message, key, "transcript", key, "error", "no transcript yet")
     db.commit()
     return {f"transcript_{'ok' if done == 'speechRecognitionResultText' else 'not_yet'}": 1}

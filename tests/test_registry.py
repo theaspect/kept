@@ -75,7 +75,6 @@ class RegistryTest(unittest.TestCase):
     # D101 step 4: who still reaches into Telegram's package past its manifest; the list only shrinks
     REACHING_INTO_TELEGRAM = {
         "__main__.py", "cli/manage.py", "cli/steps.py", "cli/telegram.py", "cli/tree.py",
-        "sources/x/threads.py", "sources/x/translations.py", "sources/x/xcaptions.py",
         "viewer/vault_page.py", "viewer/viewer.py"}
 
     def test_a_messages_services_have_one_provider(self):  # store/items.py asks the source module (Telegram today)

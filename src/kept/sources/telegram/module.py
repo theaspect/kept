@@ -17,11 +17,12 @@ registry.register(registry.Manifest(
     name="telegram", title="Telegram",
     produces=("message:", "file:", "text:transcript"),
     publishes=("files-in", "files-of-message", "file-role", "links-of-message", "origin-of-message", "person-name",
-               "links-never-asked", "sync-and-capture", "formats"),
+               "links-never-asked", "sync-and-capture", "formats", "link-preview"),
     engines=ENGINES,
     services={"files-in": files.files_in, "files-of-message": files.files_of, "file-role": files.describe_role,
               "links-of-message": links.urls_of, "origin-of-message": origins.origin_of,
               "person-name": people.display_name, "links-never-asked": links.never_asked,
               "sync-and-capture": background.sync_and_capture,
-              "formats": lambda: {"tdlib": tdjson.version()}},  # its database's format: TDLib's version
+              "formats": lambda: {"tdlib": tdjson.version()},
+              "link-preview": links.preview_of},  # Telegram's preview of any address (X asks it of FxEmbed's)  # its database's format: TDLib's version
 ))

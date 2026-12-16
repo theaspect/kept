@@ -28,7 +28,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from kept.sources.telegram import files
-from kept.store import tags
+from kept.store import captures, tags
 from kept.viewer.render import bare_url_entities
 from kept.core.settings import DEFAULT_MIRRORS, LinkSettings, MirrorRule
 from kept.core.urls import clean_url, mirror_of, mirrors_of, on_previewer  # noqa: F401 (links.mirror_of: callers)
@@ -103,20 +103,6 @@ def _gone(db: sqlite3.Connection, url: str, rules: tuple[MirrorRule, ...]) -> bo
     return False
 
 
-def _settled(db: sqlite3.Connection, url: str, kind: str) -> bool:
-    """Already captured ok, or known to be unavailable: do not ask Telegram again."""
-    return db.execute("SELECT 1 FROM link_captures WHERE url = ? AND kind = ? AND status IN ('ok', 'unavailable') "
-                      "LIMIT 1", (url, kind)).fetchone() is not None
-
-
-def _record(db: sqlite3.Connection, message: dict[str, Any], url: str, kind: str, source_url: str, status: str,
-            detail: str = "", raw: dict[str, Any] | None = None) -> None:
-    db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, detail, "
-               "raw) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-               (message["chat_id"], message["id"], url, kind, source_url, _now(), status, detail,
-                json.dumps(raw, ensure_ascii=False) if raw is not None else None))
-
-
 def _queue_files(db: sqlite3.Connection, message: dict[str, Any], obj: Any, role_prefix: str) -> int:
     queued = 0
     for ref in files.files_in(obj, role_prefix):
@@ -141,10 +127,10 @@ def _ask(td: TdClient, throttle: Throttle, request: dict[str, Any]) -> tuple[str
 
 
 def _instant_view(td, throttle, db, message, url: str, source_url: str, role: str) -> dict[str, int]:
-    if _settled(db, url, "instant_view"):
+    if captures.settled(db, url, "instant_view"):
         return {}
     status, detail, page = _ask(td, throttle, {"@type": "getWebPageInstantView", "url": url, "only_local": False})
-    _record(db, message, url, "instant_view", source_url, status, detail, page)
+    captures.record(db, message, url, "instant_view", source_url, status, detail, page)
     queued = _queue_files(db, message, page.get("blocks"), role) if page else 0
     db.commit()  # before the next request: the viewer may want to write
     return {f"instant_view_{status}": 1, "files_found": queued}
@@ -159,7 +145,7 @@ def preview_of(td, throttle, db, message, url: str, kind: str, source_url: str,
                note: str = "", force: bool = False) -> tuple[dict[str, int], dict | None]:
     """Telegram's preview of an address, kept as a capture of `kind` for the message's link `source_url` (once: a
     settled one is not asked again unless forced). Counters, and the preview when there is one."""
-    if not force and _settled(db, url, kind):
+    if not force and captures.settled(db, url, kind):
         return {}, None
     length = len(url.encode("utf-16-le")) // 2
     text = {"@type": "formattedText", "text": url, "entities": [
@@ -169,7 +155,7 @@ def preview_of(td, throttle, db, message, url: str, kind: str, source_url: str,
     if status == "error" and "timeout" in detail.lower() and _timed_out_before(db, url, kind):
         # Telegram's server waited 120 s for the site twice (Instagram does not answer it): settled, not retried
         status, detail = "unavailable", "the site does not answer Telegram (timed out twice)"
-    _record(db, message, url, kind, source_url, status, detail or note, preview)
+    captures.record(db, message, url, kind, source_url, status, detail or note, preview)
     queued = _queue_files(db, message, preview, kind) if preview else 0
     db.commit()  # before the next request: the viewer may want to write
     return {f"{kind}_{status}": 1, "files_found": queued}, preview
@@ -185,7 +171,7 @@ def refresh_preview(td: TdClient, throttle: Throttle, db: sqlite3.Connection, me
 
 def _message_link(td, throttle, db, message, url: str) -> dict[str, int]:
     """The linked post as Telegram has it now, with its chat's title (TDLib has just loaded the chat)."""
-    if _settled(db, url, "message_link"):
+    if captures.settled(db, url, "message_link"):
         return {}
     status, detail, info = _ask(td, throttle, {"@type": "getMessageLinkInfo", "url": url.replace("/s/", "/", 1)})
     linked = (info or {}).get("message")
@@ -197,7 +183,7 @@ def _message_link(td, throttle, db, message, url: str) -> dict[str, int]:
             info["tgsync_chat_title"] = chat.get("title", "")
         except TdError as e:
             log.debug("getChat %s for a linked post: %s", info.get("chat_id"), e.message)
-    _record(db, message, url, "message_link", url, status, detail, info if linked else None)
+    captures.record(db, message, url, "message_link", url, status, detail, info if linked else None)
     queued = _queue_files(db, message, linked.get("content"), "linked_message") if linked else 0
     db.commit()  # before the next request: the viewer may want to write
     return {f"message_link_{status}": 1, "files_found": queued}

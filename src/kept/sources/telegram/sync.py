@@ -238,7 +238,7 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
             # reading expects in all, not only what it has read (the bar read 100% throughout, 2026-12-16)
             progress.doing("waiting while this page's links are checked (Links)")
             for number, message in enumerate(recorded, 1):
-                def capture(m=message) -> dict:  # a capture asked again is skipped once settled (links._settled)
+                def capture(m=message) -> dict:  # a capture asked again is skipped once settled (captures.settled)
                     found = links.capture(td, db, m, throttle, settings.links.mirrors, settings.links,
                                           settings.transcripts.sources)
                     found.update(extras.capture(td, db, m, throttle, settings.links))  # stories, transcripts

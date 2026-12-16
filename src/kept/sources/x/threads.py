@@ -20,12 +20,10 @@ import urllib.error
 from typing import Any
 from urllib.parse import urlsplit
 
-from kept.sources.telegram import links
-from kept.store import tags
-from kept.core import web
+from kept.core import registry, web
+from kept.store import captures, tags
 from kept.core.settings import LinkSettings
-from kept.sources.telegram.tdjson import TdClient
-from kept.core.throttle import Throttle
+from kept.core.throttle import Client, Throttle
 
 log = logging.getLogger("kept.threads")
 
@@ -110,7 +108,7 @@ def language_of(db: sqlite3.Connection, url: str) -> str | None:
     return next((p.get("lang") for p in posts if p.get("id") == found and p.get("lang")), None)
 
 
-def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], url: str, throttle: Throttle,
+def capture(td: Client, db: sqlite3.Connection, message: dict[str, Any], url: str, throttle: Throttle,
             options: LinkSettings, with_captions: bool = False) -> tuple[dict[str, int], Any]:
     """The thread of an X post linked in the message, once; then each other post's preview through Telegram.
     Returns the counts and FxEmbed's answer (None when nothing was asked), which the captions reuse.
@@ -119,13 +117,13 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], url: 
     if not options.x_threads or found is None:
         return {}, None
     key = API.format(id=found)
-    if links._settled(db, key, "thread"):
+    if captures.settled(db, key, "thread"):
         return {}, None
     if HOST in throttle.web_blocked:  # it asked us to back off: not again this run
         return {}, None
     status, detail, answer = fetch(key + ("?captions=1" if with_captions else ""), throttle)
     posts = chain(answer, found) if status == "ok" else []
-    links._record(db, message, key, "thread", url, status, detail or f"{len(posts)} posts by the author",
+    captures.record(db, message, key, "thread", url, status, detail or f"{len(posts)} posts by the author",
                   {"posts": posts} if status == "ok" else None)
     db.commit()
     counts = {f"thread_{status}": 1}
@@ -134,7 +132,7 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], url: 
             if post["id"] == found or not post["author"]["screen_name"]:
                 continue
             mirror = f"https://fixupx.com/{post['author']['screen_name']}/status/{post['id']}"
-            more, _ = links.preview_of(td, throttle, db, message, mirror, "thread_post", url)
+            more, _ = registry.service("link-preview")(td, throttle, db, message, mirror, "thread_post", url)
             for name, value in more.items():
                 counts[name] = counts.get(name, 0) + value
     return counts, (answer if status == "ok" else None)

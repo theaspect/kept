@@ -18,6 +18,7 @@ and the next source in the user's order ("x") is tried. Both are one ordered lis
 """
 
 import html
+import json
 import logging
 import re
 import sqlite3
@@ -25,9 +26,8 @@ import urllib.error
 from typing import Any
 from urllib.parse import urljoin
 
-from kept.sources.telegram import links
 from kept.sources.x import threads
-from kept.store import versions
+from kept.store import captures, versions
 from kept.core import web
 from kept.core.throttle import Throttle
 
@@ -171,7 +171,7 @@ def read_fxembed(answer: Any, throttle: Throttle) -> list[dict[str, Any]] | None
 def has_video(db: sqlite3.Connection, message: dict[str, Any], url: str) -> bool:
     """Whether Telegram's preview of the post (its own, or a capture of it) shows a video."""
     previews = [(message.get("content") or {}).get("link_preview") or {}]
-    previews += [links.json.loads(r[0]) for r in db.execute(
+    previews += [json.loads(r[0]) for r in db.execute(
         "SELECT raw FROM link_captures WHERE source_url = ? AND kind IN ('mirror_preview', 'link_preview') AND "
         "status = 'ok' AND raw IS NOT NULL", (url,))]
     return any("Video" in ((p.get("type") or {}).get("@type") or "") for p in previews)
@@ -184,7 +184,7 @@ def capture(db: sqlite3.Connection, message: dict[str, Any], url: str, throttle:
     a post Telegram shows a video for."""
     found = threads.post_id(url)
     key = f"https://x.com/i/status/{found}#captions"
-    if found is None or links._settled(db, key, "captions") or HOST in throttle.web_blocked:
+    if found is None or captures.settled(db, key, "captions") or HOST in throttle.web_blocked:
         return {}
     if answer is None:
         if not has_video(db, message, url) or threads.HOST in throttle.web_blocked:
@@ -195,7 +195,7 @@ def capture(db: sqlite3.Connection, message: dict[str, Any], url: str, throttle:
             return {}
     masters = playlists_of(answer)
     if not masters and not _videos_of(answer):
-        links._record(db, message, key, "captions", url, "unavailable", "the post has no video")
+        captures.record(db, message, key, "captions", url, "unavailable", "the post has no video")
         db.commit()
         return {"captions_none": 1}
     videos, via = None, ""
@@ -213,11 +213,11 @@ def capture(db: sqlite3.Connection, message: dict[str, Any], url: str, throttle:
         if videos is not None:
             break
     if videos is None:  # FxEmbed had none to give and X did not answer: asked again on a later run
-        links._record(db, message, key, "captions", url, "error", "no source could read the captions this time")
+        captures.record(db, message, key, "captions", url, "error", "no source could read the captions this time")
         db.commit()
         return {"captions_error": 1}
     spoken = any(t["text"].strip() for v in videos for t in v["tracks"])
-    links._record(db, message, key, "captions", url, "ok" if spoken else "unavailable",
+    captures.record(db, message, key, "captions", url, "ok" if spoken else "unavailable",
                   f"captions (via {via})" if spoken else "no captions on X", {"videos": videos} if spoken else None)
     if spoken:
         versions.reindex(db, message["chat_id"], message["id"])  # the captions join the message's search
