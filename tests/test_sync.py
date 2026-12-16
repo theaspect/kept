@@ -554,6 +554,23 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(self.run_sync().files_stored, 1)
         self.assertEqual(waited, [True])
 
+    def test_a_pending_files_id_from_an_earlier_session_is_never_tried(self):  # the user: "will it break file ids?"
+        self.run_sync(with_media=False)                    # id 7, given by that session's TDLib
+        old = self.td
+        self.td = FakeTelegram(old.messages, old.folder)   # a new session: id 7 names another file now
+        self.td.aliases = {7: "SOMEONE_ELSES"}
+        began, real = threading.Event(), self.td.request
+
+        def request(asked, timeout=120.0, expected_errors=frozenset()):
+            if asked["@type"] == "downloadFile":
+                began.set()
+            elif asked["@type"] == "getChatHistory":
+                began.wait(5)                              # the download goes first, before the reading gives ids
+            return real(asked, timeout, expected_errors)
+        self.td.request = request
+        self.assertEqual(self.run_sync().files_stored, 1)
+        self.assertNotIn(7, [file_id for file_id, _, _ in self.td.download_calls])  # looked up again: 7000
+
     def test_transient_local_failure_is_retried_in_the_same_run(self):
         self.td.flaky = {7: 2}                              # fails twice (antivirus holding the temp file), then works
         result = self.run_sync()

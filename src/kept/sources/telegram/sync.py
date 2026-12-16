@@ -51,6 +51,45 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+# TDLib's file ids last one session (one TdClient) and are then reused for other files. The ids this session gave, by
+# file: the reading's (each message it records), the renewals'. The downloads use these, and look any other id up
+# again before trying it (D103: they start before the reading has refreshed anything).
+_session_ids: dict[int, dict[tuple[int, int, str], int]] = {}  # id(TdClient) -> (chat, message, unique id) -> file id
+_session_guard = threading.Lock()
+
+
+def _given(td: TdClient, key: tuple[int, int, str], file_id: int) -> None:
+    with _session_guard:
+        _session_ids.setdefault(id(td), {})[key] = file_id
+
+
+def _given_in(td: TdClient, message: dict) -> None:
+    """The ids of a message's files as this session's TDLib gave them."""
+    for ref in files.files_of(message):
+        if ref.file_id:
+            _given(td, (message["chat_id"], message["id"], ref.unique_id), ref.file_id)
+
+
+def _session_id(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, chat_id: int) -> int | None:
+    """The file's id in this TDLib session: given already (the reading, a renewal), else looked up by its permanent
+    remote id (getRemoteFile: offline, no request to Telegram). None when neither can be had."""
+    key = (chat_id, row["message_id"], row["unique_id"])
+    with _session_guard:
+        given = _session_ids.get(id(td), {}).get(key)
+    if given:
+        return given
+    if not row["remote_id"]:
+        return None
+    try:
+        file = td.request({"@type": "getRemoteFile", "remote_file_id": row["remote_id"], "file_type": None})
+    except TdError as e:
+        log.debug("getRemoteFile for %s: %s", row["unique_id"], e.message)
+        return None
+    _save_file_id(db, chat_id, row, file["id"], row["remote_id"])
+    _given(td, key, file["id"])
+    return file["id"]
+
+
 def _register_files(db: sqlite3.Connection, message: dict) -> int:
     added = 0
     for ref in files.files_of(message):
@@ -184,6 +223,7 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
             (_, added), pending = archive.writing(  # the page's first write waits for other jobs' (logged)
                 db, lambda m=message: (versions.record(db, m, "history"), _register_files(db, m)),
                 f"{label}: recording message #{message['id'] >> 20}")
+            _given_in(td, message)  # its files' ids are this session's: the downloads may use them
             recorded.append(message)
             result.messages += 1
             result.new_versions += int(added)
@@ -304,6 +344,7 @@ def _detect_deletions(db: sqlite3.Connection, chat_id: int, label: str, since: i
 
 BIG_FILE = 1 << 20         # files at least this big get a progress line while downloading
 UNCAPPED_CHUNK = 8 << 20   # with no speed cap, big files still come in parts of this size, for progress
+FIRST_PART = 64 << 10      # an id that may name another file: this much is asked first, then the file is checked
 PROGRESS_EVERY = 1.0       # seconds between progress lines of one file
 
 
@@ -320,11 +361,12 @@ def _transient(e: TdError) -> bool:
 
 
 def download_file(td: TdClient, file_id: int, throttle: Throttle, settings: Settings, size: int = 0,
-                  what: str = "", unique_id: str = "", on_part: Callable[[int, int], None] | None = None) -> dict:
+                  what: str = "", unique_id: str = "", on_part: Callable[[int, int], None] | None = None,
+                  unsure: bool = False) -> dict:
     """download_file_once, retried TRANSIENT_RETRIES times on a transient local failure."""
     for attempt in range(1, TRANSIENT_RETRIES + 1):
         try:
-            return download_file_once(td, file_id, throttle, settings, size, what, unique_id, on_part)
+            return download_file_once(td, file_id, throttle, settings, size, what, unique_id, on_part, unsure)
         except TdError as e:
             if not _transient(e) or attempt == TRANSIENT_RETRIES:
                 raise
@@ -336,10 +378,11 @@ def download_file(td: TdClient, file_id: int, throttle: Throttle, settings: Sett
 
 def download_file_once(td: TdClient, file_id: int, throttle: Throttle, settings: Settings, size: int = 0,
                        what: str = "", unique_id: str = "",
-                       on_part: Callable[[int, int], None] | None = None) -> dict:
+                       on_part: Callable[[int, int], None] | None = None, unsure: bool = False) -> dict:
     """Download one file in parts (download_chunk_bytes under the speed cap, UNCAPPED_CHUNK without it), pausing
     between parts to hold the cap. TDLib keeps the parts; the last call reports the file complete. A file of
-    BIG_FILE or more reports its progress every PROGRESS_EVERY seconds."""
+    BIG_FILE or more reports its progress every PROGRESS_EVERY seconds. `unsure`: the id may be from an earlier
+    session and name another file now: the first part asked is small (FIRST_PART), and checked before the rest."""
     capped = settings.throttle.download_bytes_per_second > 0
     chunk = settings.throttle.download_chunk_bytes if capped else (UNCAPPED_CHUNK if size > UNCAPPED_CHUNK else 0)
     big = size >= BIG_FILE
@@ -350,8 +393,9 @@ def download_file_once(td: TdClient, file_id: int, throttle: Throttle, settings:
     total = size  # Telegram's declared size, corrected from each answer: a preview's video can be far bigger
     throttle.before_telegram()  # starting a file counts as one of our requests
     while True:
+        limit = FIRST_PART if unsure and offset == 0 and (chunk == 0 or chunk > FIRST_PART) else chunk
         file = throttle.request(td, {"@type": "downloadFile", "file_id": file_id, "priority": 1, "offset": offset,
-                                     "limit": chunk, "synchronous": True}, timeout=DOWNLOAD_TIMEOUT, paced=False,
+                                     "limit": limit, "synchronous": True}, timeout=DOWNLOAD_TIMEOUT, paced=False,
                                 expected_errors=frozenset({400}))  # stale id: renewed by the caller
         if offset == 0 and unique_id and _unique_id(file) not in ("", unique_id):
             # a reused id naming another file: stop now, not after downloading all of it (a preview video declared
@@ -474,6 +518,7 @@ def renew_from_message(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, c
     if file is None:
         raise _missing(td, db, row, json.loads(stored[0]), fresh, version_no, throttle)
     _save_file_id(db, chat_id, row, file["id"], (file.get("remote") or {}).get("id") or row["remote_id"])
+    _given(td, (chat_id, row["message_id"], row["unique_id"]), file["id"])
     return file["id"]
 
 
@@ -500,6 +545,7 @@ def renew_file_id(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, chat_i
         log.debug("getRemoteFile for %s: %s", row["unique_id"], e.message)
         return None
     _save_file_id(db, chat_id, row, file["id"], remote_id)
+    _given(td, (chat_id, row["message_id"], row["unique_id"]), file["id"])
     return file["id"]
 
 
@@ -613,12 +659,15 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
 
         def on_part(got: int, of: int, described: str = described) -> None:
             progress.current_file(described, got, of)
-        file_id = row["tdlib_file_id"]
+        file_id = _session_id(td, db, row, chat_id)  # never an id an earlier session gave: it may name another file
+        unsure = file_id is None  # no id of this session to be had: the old one, its first part checked first
+        file_id = file_id or row["tdlib_file_id"]
         try:
             # TDLib's file ids last one session and get reused: an old id can fail ("File not found") or, worse,
             # name a different file. Either way, renew it from the permanent remote id and try again.
             try:
-                file = download_file(td, file_id, throttle, settings, row["size"], what, row["unique_id"], on_part)
+                file = download_file(td, file_id, throttle, settings, row["size"], what, row["unique_id"], on_part,
+                                     unsure)
                 if _unique_id(file) not in ("", row["unique_id"]):
                     raise WrongFile(f"file id {file_id} is now {_unique_id(file)}, not {row['unique_id']}")
             except (TdError, WrongFile) as e:

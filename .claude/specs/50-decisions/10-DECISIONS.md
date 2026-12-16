@@ -11,7 +11,12 @@ time waiting if you have work to do". Now the downloads run beside the reading, 
 connection: the files pending from earlier runs at once, then those the reading finds (a pass every 20 s while it goes
 on, one more after it ends; a later pass takes only pending files, what failed was tried already). The TDLib client
 serves several threads (one receives at a time and hands each answer to the thread that asked); the throttle hands out
-request slots under a lock, and a flood wait holds every thread back, so Telegram sees the same pace as before. An
+request slots under a lock, and a flood wait holds every thread back, so Telegram sees the same pace as before. A file id
+lasts one TDLib session and is then reused for other files, and the downloads now begin before the reading refreshed
+any (the user: "will it break file ids? we don't want to try incorrect files"): a download uses the id this session
+gave for the file (the reading's, a renewal's), else looks it up again by its permanent remote id (getRemoteFile,
+offline), else, with the old id, asks a small first part (64 KB) and checks it is the file before the rest; a wrong
+file was never kept (its unique id is checked), now it is not fetched either. An
 error in the downloads ends the sync after its reading. *Why:* the download and the reading use different limits
 (bytes, requests), so neither needs to wait for the other. Rejected: downloading the pending files first, then reading
 (new messages would wait hours behind 9.8 GB).
