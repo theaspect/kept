@@ -57,6 +57,19 @@ class RegistryTest(unittest.TestCase):
         source = Path(settings_page.__file__).read_text(encoding="utf-8")
         self.assertNotIn('"ocr.engines"', source)  # no longer written in the page
 
+    def test_a_modules_tables_are_read_only_by_the_module(self):  # Q117: through its services, never its tables
+        import re
+        src = Path(__file__).resolve().parents[1] / "src" / "kept"
+        allowed = {"store/archive.py"}  # the schema
+        owners = {"ocr": {"steps/ocr.py", "store/readings.py", "steps/vision.py"}, "whisper": {"steps/speech.py"},
+                  "embeddings": {"steps/vectors.py"}}
+        for module in registry.modules():
+            for table in module.tables:
+                pattern = re.compile(rf"\b(FROM|JOIN|INTO|UPDATE|TABLE)\s+(derived\.)?{table}\b", re.IGNORECASE)
+                readers = {str(f.relative_to(src)).replace("\\", "/") for f in src.rglob("*.py")
+                           if pattern.search(f.read_text(encoding="utf-8"))}
+                self.assertLessEqual(readers, allowed | owners.get(module.name, set()), (module.name, table))
+
 class TypedOrderTest(unittest.TestCase):
     def test_a_step_waits_for_whoever_makes_what_it_accepts(self):
         runner = pipeline.Runner(memory)

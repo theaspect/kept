@@ -29,11 +29,14 @@ class Manifest:
     parse: Callable[[dict], Any] | None = None  # its table of the layered settings -> an instance
     health: Callable[[Any], list] | None = None  # (settings) -> its checks for This PC: what, state, detail, fix
     engines: tuple = ()                         # its engines in extension points (D068): check, Test, limits
+    services: dict = field(default_factory=dict)  # service name -> the function others call (its tables stay its own)
+    tables: tuple[str, ...] = ()                # its own tables in the shared databases (Q117): no one else's code reads them
     steps: Callable[..., list] | None = None    # (settings, chat_id, label) -> its runner steps that can run here
 
 
 _modules: dict[str, Manifest] = {}
 _from: dict[str, str] = {}  # manifest name -> the package that registered it
+_ordered: list[Manifest] | None = None  # modules() in the build's order, until the next register()
 _loaded = False
 _guard = threading.Lock()
 
@@ -41,8 +44,10 @@ _guard = threading.Lock()
 def register(manifest: Manifest) -> Manifest:
     """Called by a module when it is imported; registering the same name again replaces it (a reload, a test)."""
     import sys
+    global _ordered
     _modules[manifest.name] = manifest
     _from[manifest.name] = sys._getframe(1).f_globals.get("__name__", "")
+    _ordered = None
     return manifest
 
 
@@ -60,10 +65,19 @@ def load() -> None:
 
 def modules() -> list[Manifest]:
     """Every registered module, in the build's order (kept.installed), whatever order they were imported in."""
+    global _ordered
     load()
-    from kept import installed
-    place = {name: i for i, name in enumerate(installed.MODULES)}
-    return sorted(_modules.values(), key=lambda m: place.get(_from.get(m.name, ""), len(place)))
+    if _ordered is None:  # asked for every message a sync records: sorted once
+        from kept import installed
+        place = {name: i for i, name in enumerate(installed.MODULES)}
+        _ordered = sorted(_modules.values(), key=lambda m: place.get(_from.get(m.name, ""), len(place)))
+    return list(_ordered)
+
+
+def services(name: str) -> list[Callable]:
+    """The functions every module publishes under a service name, in the build's order: "documents" (the texts it
+    made, for the search index), "texts-of-message" (what it read in one message's files)."""
+    return [m.services[name] for m in modules() if name in m.services]
 
 
 def publishing(service: str) -> list[Manifest]:

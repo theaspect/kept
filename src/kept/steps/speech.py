@@ -447,6 +447,19 @@ ENGINES = (  # Whisper among the transcript sources (D068): for videos and for v
 )
 
 
+def documents(db: sqlite3.Connection) -> list[tuple[str, str, str]]:
+    """Its texts for the search index (a service, D101): each file's transcript."""
+    return [("transcript", sha, text) for sha, text in db.execute(
+        "SELECT sha256, group_concat(text, char(10)) FROM media_speech WHERE trim(text) != '' GROUP BY sha256")]
+
+
+def texts_of_message(db: sqlite3.Connection, chat_id: int, message_id: int) -> list[str]:
+    """What is said in a message's stored videos and voice messages (a service), once each."""
+    return [r[0] for r in db.execute(
+        "SELECT DISTINCT s.text FROM message_files f JOIN media_speech s USING (sha256) WHERE f.chat_id = ? AND "
+        "f.message_id = ? AND f.status = 'stored' AND trim(s.text) != ''", (chat_id, message_id))]
+
+
 from kept.core import registry  # noqa: E402
 
 # Its settings, as the settings page and `kept settings` show them (D101: published by the module)
@@ -499,4 +512,5 @@ registry.register(registry.Manifest(
     produces=SpeechStep.produces, publishes=("text-in-file", "card-part:heard"), consumes=("gpu",),
     settings="transcripts", section=SECTION, declares=DECLARES, settings_type=TranscriptSettings,
     parse=parse_settings, health=health, engines=ENGINES,
+    services={"documents": documents, "texts-of-message": texts_of_message}, tables=("media_speech",),
     steps=_steps))

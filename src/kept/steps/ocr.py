@@ -543,6 +543,30 @@ ENGINES = (  # the engines of ocr.engines (D068): each with its check and Test, 
 )
 
 
+def documents(db: sqlite3.Connection) -> list[tuple[str, str, str]]:
+    """Its texts for the search index (a service, D101): each file's best reading (D090) and each picture's
+    description (Q72: search by meaning finds pictures by what they show)."""
+    from kept.store import readings
+    found = [("picture_text", sha, text) for sha, text in db.execute(
+        "SELECT t.sha256, t.text FROM media_text t WHERE trim(t.text) != '' AND " + readings.best_sql("t"))]
+    try:
+        found += [("picture_description", sha, text) for sha, text in db.execute(
+            "SELECT sha256, group_concat(text, char(10)) FROM media_description WHERE trim(text) != '' "
+            "GROUP BY sha256")]
+    except sqlite3.OperationalError:  # an archive from before migration 32
+        pass
+    return found
+
+
+def texts_of_message(db: sqlite3.Connection, chat_id: int, message_id: int) -> list[str]:
+    """What it read in a message's stored files (a service): each file's best reading, once."""
+    from kept.store import readings
+    return [r[0] for r in db.execute(
+        "SELECT DISTINCT t.text FROM message_files f JOIN media_text t USING (sha256) WHERE f.chat_id = ? AND "
+        "f.message_id = ? AND f.status = 'stored' AND trim(t.text) != '' AND " + readings.best_sql("t"),
+        (chat_id, message_id))]
+
+
 from kept.core import registry  # noqa: E402
 
 # Its settings, as the settings page and `kept settings` show them (D101: published by the module)
@@ -583,4 +607,6 @@ registry.register(registry.Manifest(
     "ocr", "Text in pictures", accepts=OcrStep.accepts, produces=OcrStep.produces,
     publishes=("text-in-file", "card-part:file-text"), consumes=("gpu",), settings="ocr", section=SECTION, declares=DECLARES, settings_type=OcrSettings,
     parse=parse_settings, health=health, engines=ENGINES,
+    services={"documents": documents, "texts-of-message": texts_of_message},
+    tables=("media_text", "media_description"),
     steps=_steps))
