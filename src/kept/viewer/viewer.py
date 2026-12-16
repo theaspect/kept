@@ -2838,8 +2838,24 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
         def stop_serve() -> None:
             print("Stopping (from the tray icon)...")
             threading.Thread(target=server.shutdown, name="tray-stop", daemon=True).start()
+        def background_on() -> bool:
+            from kept.core import settings
+            return settings.load().background.enabled
+
+        def switch_background(on: bool) -> None:
+            from kept.runs import mend
+            from kept.store import archive
+            db = archive.connect()
+            try:
+                mend.switch(db, on)
+            finally:
+                db.close()
+            print(f"Background run: {'on' if on else 'off'} (from the tray icon)")
+
         icon = tray.start(url, on_open=lambda: webbrowser.open(url), on_lock=lambda: vault.VAULT.lock(),
-                          on_stop=stop_serve, is_open=lambda: vault.VAULT.is_open())
+                          on_stop=stop_serve, is_open=lambda: vault.VAULT.is_open(),
+                          background=background_on if with_scheduler else None,
+                          on_background=switch_background if with_scheduler else None)
         if icon is not None:
             print("Tray: the icon opens the viewer; right-click it to lock the secrets or stop")
     if open_browser:

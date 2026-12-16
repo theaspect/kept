@@ -94,6 +94,18 @@ class MendTest(unittest.TestCase):
         self.assertIn("1 chat to sync (files, history)", said)
         self.assertTrue(any("secret store is locked" in line for line in said))
 
+    def test_the_tray_switch_keeps_the_setting_and_stops_a_run(self):
+        background = self.run_row("mend", alive=True)
+        stopped = []
+        with mock.patch.object(jobs, "stop", side_effect=lambda db, run: stopped.append(run)), \
+                mock.patch.object(settings, "file_values", return_value={}):
+            mend.switch(self.db, False)
+            self.assertFalse(settings.parse(settings.merged({}, {n: v for n, (v, _) in
+                                                                 settings.page_changes(self.db).items()})).background.enabled)
+            mend.switch(self.db, True)
+        self.assertEqual(stopped, [background])                              # off stops it; on starts nothing
+        self.assertTrue(settings.page_changes(self.db)["background.enabled"][0])
+
     def test_its_settings(self):
         parsed = settings.parse({"background": {"enabled": False, "sync_every_hours": 12}}).background
         self.assertEqual((parsed.enabled, parsed.sync_every_hours, parsed.downloads), (False, 12, True))

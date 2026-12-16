@@ -11,7 +11,9 @@ mend`, runs/mend.py) once no job has run for `[background] after_idle_minutes` (
 least). It runs below normal priority and does what the Doctor would queue, in place: the quick things; an
 incremental sync of each chat with files to download or history to read (most first; its files download while it
 reads, D103); links never asked about; the offline steps left; then an incremental sync of each chat no sync has
-checked for `sync_every_hours` (6; 0: never). Each part has its switch on the settings page ("In the background").
+checked for `sync_every_hours` (6; 0: never). Each part has its switch on the settings page ("In the background");
+the tray icon's menu has "Mend the archive in the background" as a check item (the same `background.enabled`, kept as
+a page change; off also stops a run going now).
 Telegram only while serve's key agent holds the secret store open: a background run never asks for Windows Hello (it
 says Telegram's part waits). It yields (Job.yields): any job needing what it holds (Telegram's session), from the page,
 a schedule, the queue or the command line, asks it to stop and starts once it has (it ends within seconds, D089); it

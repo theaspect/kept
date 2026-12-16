@@ -151,6 +151,21 @@ def _offline(settings, say: Callable[[str], None]) -> None:
         say(f"the {name} step stopped: {why}")
 
 
+def switch(db: sqlite3.Connection, on: bool, how: str = "tray") -> None:
+    """The background run on or off, kept as the settings page keeps a change (background.enabled); off also asks a
+    run going now to stop (what it did stays)."""
+    from kept.runs import jobs
+    from kept.viewer import settings_page
+    settings_page.change(db, "background.enabled", on, how=how)
+    db.commit()
+    log.info("mend: the background run switched %s (%s)", "on" if on else "off", how)
+    if on:
+        return
+    for row in jobs.running(db):
+        if row["job"] == "mend" and not row["stop_requested"]:
+            jobs.stop(db, row["id"])
+
+
 def cli() -> int:
     """`kept doctor mend`: one background run now (the scheduler starts it by itself while serve runs)."""
     from kept.core import settings
