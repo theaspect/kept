@@ -118,6 +118,9 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
     boundary = None  # incremental: the first message met that was read before (deletions are concluded above it)
     jumped: set[int] = set()  # incremental: the stretches passed over (their low ids)
     newest_id, newest_date, first_date = 0, 0, None  # for the bar: where the reading began, where the chat begins
+    # A chat not wholly archived: the bar says how much of its history is (by time, coverage.share_of_time), not this
+    # run's own count (it said "52 of about 69" for a chat of 14,669 messages, 2026-12-16)
+    whole = not coverage.summary(db, chat_id).get("complete")
     # Link capture, names and originals: their own line, so the reading line does not repeat unchanged while
     # these (1 request per second) run.
     # the links of each page are asked about right after it is read: a stage of its own beside the reading (Q103),
@@ -216,7 +219,20 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
         db.commit()
         log.debug("%s: page done, oldest id %s, date %s", label, batch[-1]["id"], batch[-1]["date"])
         newest_id, newest_date = newest_id or batch[0]["id"], newest_date or batch[0]["date"]
-        if not progress.estimate or progress.done > progress.estimate:  # the archive's count no longer fits
+        if whole:
+            oldest = batch[-1]
+            progress.estimate = 0
+            progress.reached = datetime.fromtimestamp(oldest["date"]).strftime("%Y-%m-%d")
+            if first_date is None and len(page.get("messages") or []) >= settings.throttle.history_batch_size:
+                first_date = first_message_date(td, chat_id, throttle) or 0  # once, not for a chat of one short page
+            progress.fraction = coverage.share_of_time(db, chat_id, first_date or 0, newest_date)
+            if progress.fraction is not None and progress.fraction_from is None:
+                progress.fraction_from = progress.fraction
+            links_progress.estimate = 0
+            links_progress.fraction = (progress.fraction * min(1.0, links_progress.done / max(1, progress.done))
+                                       if progress.fraction is not None else None)
+            links_progress.reached = progress.reached
+        elif not progress.estimate or progress.done > progress.estimate:  # the archive's count no longer fits
             progress.estimate = 0
             oldest = batch[-1]
             progress.reached = datetime.fromtimestamp(oldest["date"]).strftime("%Y-%m-%d")

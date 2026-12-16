@@ -128,6 +128,7 @@ class Progress:
         # or how far through, 0..1, when even that is unknown
         self.estimate: int = 0
         self.fraction: float | None = None
+        self.fraction_from: float | None = None  # the fraction when this run began measuring: its pace is the gain
         self.reached = ""  # how far back a reading has got ("2024-06-03"), said when there is no fraction to show
         # what was done before this run (the chat's files already stored): the bar counts against the whole chat,
         # the time left from this run's pace alone
@@ -168,8 +169,9 @@ class Progress:
         expected = self.total or self.estimate
         if expected and self.done and elapsed > 0:
             return max(0.0, (expected - self.done) / (self.done / elapsed))
-        if self.fraction and elapsed > 0:
-            return max(0.0, elapsed * (1 - self.fraction) / self.fraction)
+        if self.fraction and elapsed > 0:  # a share that may start high (a chat partly archived): its gain's pace
+            gain = self.fraction - (self.fraction_from or 0.0)
+            return max(0.0, elapsed * (1 - self.fraction) / gain) if gain > 0 else None
         return None
 
     def publish(self) -> None:

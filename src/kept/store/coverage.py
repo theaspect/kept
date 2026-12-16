@@ -57,6 +57,28 @@ def spans(db: sqlite3.Connection, chat_id: int) -> list[Span]:
     return joined
 
 
+def share_of_time(db: sqlite3.Connection, chat_id: int, first_date: int, newest_date: int) -> float | None:
+    """How much of the chat's history is archived, by time: the part of [its first message, its newest] its read
+    stretches cover (a stretch that reached the start covers back to the first message). The reading bar against the
+    whole chat (the user, 2026-12-16: "why 69 if there are 15k messages?"). None without a span of time to measure."""
+    if not first_date or newest_date <= first_date:
+        return None
+    covered: list[tuple[int, int]] = []
+    for span in spans(db, chat_id):
+        low, high = db.execute("SELECT min(date), max(date) FROM messages WHERE chat_id = ? AND message_id BETWEEN "
+                               "? AND ?", (chat_id, span.low, span.high)).fetchone()
+        if low is None:
+            continue
+        covered.append((first_date if span.to_start else max(first_date, low), min(newest_date, high)))
+    total, end = 0, first_date
+    for low, high in sorted(covered):  # joined by time: stretches may touch or overlap
+        low = max(low, end)
+        if high > low:
+            total += high - low
+            end = high
+    return min(1.0, total / (newest_date - first_date))
+
+
 def span_of(found: list[Span], message_id: int) -> Span | None:
     return next((s for s in found if s.low <= message_id <= s.high), None)
 

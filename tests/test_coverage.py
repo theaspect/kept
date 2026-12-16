@@ -29,6 +29,16 @@ class CoverageTest(unittest.TestCase):
         run = coverage.start(self.db, 7, high, at_newest)
         coverage.extend(self.db, run, low, high, to_start=to_start, finished=True)
 
+    def test_how_much_of_the_history_is_archived_by_time(self):  # "why 69 if there are 15k messages?", 2026-12-16
+        # messages 1..10 sent at 1001..1010; the chat's first message at 1000 (older than anything archived)
+        self.assertIsNone(coverage.share_of_time(self.db, 7, 0, 1010))       # no first date: nothing to measure
+        self.run_span(7, 10)                                                  # read: 1007..1010 of 1000..1010
+        self.assertAlmostEqual(coverage.share_of_time(self.db, 7, 1000, 1010), 0.3)
+        self.run_span(3, 5)                                                   # and 1003..1005: two stretches
+        self.assertAlmostEqual(coverage.share_of_time(self.db, 7, 1000, 1010), 0.5)
+        self.run_span(1, 4, to_start=True)                                    # reached the start: from 1000
+        self.assertAlmostEqual(coverage.share_of_time(self.db, 7, 1000, 1010), 0.8)
+
     def test_untracked_chat(self):
         self.assertEqual(coverage.summary(self.db, 7), {"tracked": False})
 
