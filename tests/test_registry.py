@@ -42,6 +42,18 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(registry.steps(off), [])
 
 
+    def test_modules_publish_their_settings_and_the_page_gathers_them(self):
+        from kept.steps import ocr, speech, vectors
+        from kept.viewer import settings_page
+        self.assertIs(settings_page.SETTINGS["ocr.engines"], ocr.DECLARES["ocr.engines"])  # declared by the module
+        self.assertIs(settings_page.SETTINGS["transcripts.sources"], speech.DECLARES["transcripts.sources"])
+        self.assertIs(settings_page.SETTINGS["search.meaning"], vectors.DECLARES["search.meaning"])
+        self.assertEqual(list(settings_page.SECTIONS)[:3], ["transcripts", "ocr", "search"])  # the build's order
+        self.assertEqual(settings_page.SECTIONS["ocr"][1], "Text in pictures")
+        self.assertIn("sync.reread_days", settings_page.SETTINGS)  # the core's own sections stay
+        source = Path(settings_page.__file__).read_text(encoding="utf-8")
+        self.assertNotIn('"ocr.engines"', source)  # no longer written in the page
+
 class TypedOrderTest(unittest.TestCase):
     def test_a_step_waits_for_whoever_makes_what_it_accepts(self):
         runner = pipeline.Runner(memory)

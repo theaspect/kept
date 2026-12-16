@@ -363,7 +363,52 @@ def _steps(settings, chat_id: int | None = None, label: str = "") -> list:
 
 from kept.core import registry  # noqa: E402
 
+# Its settings, as the settings page and `kept settings` show them (D101: published by the module)
+SECTION = ("🗣", "Transcripts", "What is said in videos and voice messages: X's own captions, Telegram's "
+                    "transcripts, Whisper on this PC.", False)
+DECLARES = {
+    "transcripts.sources": dict(
+        label="Video transcripts, in order", kind="order", options={
+            "x": ("X captions", "the captions X shows on a linked post's video (asks X's video server, once per post)"),
+            "fxembed": ("FxEmbed captions", "X's captions as FxEmbed lists them: two fewer requests to X per video"),
+            "whisper": ("Whisper", "speech-to-text on this PC, for every other video")},
+        help="Tried from the top; drag to reorder, switch a source off to skip it.", applies="sync"),
+    "transcripts.voice_sources": dict(
+        label="Voice messages, in order", kind="order", options={
+            "telegram": ("Telegram", "Telegram's own transcript (Premium, or the weekly free tries)"),
+            "whisper": ("Whisper", "speech-to-text on this PC, for the ones Telegram refused")},
+        help="Without Telegram, Whisper hears every voice message.", applies="sync"),
+    "transcripts.whisper_backend": dict(
+        label="Whisper runs on", kind="choice", choices={"vulkan": "GPU (Vulkan)", "cpu": "CPU"},
+        help="The GPU is about ten times faster here; a missing GPU build falls back to the CPU one.", applies="sync"),
+    "transcripts.whisper_gpu_device": dict(
+        label="GPU", kind="gpu", help="Which graphics card Whisper uses. Automatic picks the first dedicated card "
+        "(the built-in Intel one is slower than the CPU).", applies="sync"),
+    "transcripts.whisper_batch": dict(
+        label="Files per run", kind="int", min=1, max=64, unit="files",
+        help="Whisper loads its model once per run: bigger batches spend less time loading.", applies="sync"),
+    "transcripts.whisper_workers": dict(
+        label="Runs at once", kind="int", min=1, max=4, unit="runs",
+        help="Several runs share the threads; helps with many short clips on the CPU.", applies="sync"),
+    "transcripts.whisper_threads": dict(
+        label="CPU threads", kind="int", min=0, max=64, unit="threads", help="0: the CPU's cores minus two.",
+        applies="sync"),
+    "transcripts.whisper_priority": dict(
+        label="Priority", kind="choice", choices={"below_normal": "Below normal", "idle": "Only when idle",
+                                                   "normal": "Normal"},
+        help="How much Whisper yields to whatever else the PC is doing.", applies="sync"),
+    "transcripts.max_minutes": dict(
+        label="Longest video heard", kind="int", min=1, max=600, unit="minutes", help="Longer videos are skipped.",
+        applies="sync"),
+    "transcripts.whisper_model": dict(
+        label="Model file", kind="text", advanced=True, help="From the project folder (ALLOWLIST.md lists the "
+        "approved one).", applies="sync"),
+    "transcripts.whisper_cli": dict(
+        label="whisper-cli path", kind="text", advanced=True, help="Empty: picked by \"Whisper runs on\".",
+        applies="sync"),
+}
+
 registry.register(registry.Manifest(
     "whisper", "What is said in videos and voice messages", accepts=("file:video", "file:audio"),
     produces=SpeechStep.produces, publishes=("text-in-file", "card-part:heard"), consumes=("gpu",),
-    settings="transcripts", steps=_steps))
+    settings="transcripts", section=SECTION, declares=DECLARES, steps=_steps))

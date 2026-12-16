@@ -339,6 +339,26 @@ def _steps(settings, chat_id: int | None = None, label: str = "") -> list:  # th
 
 from kept.core import registry  # noqa: E402
 
+# Its settings, as the settings page and `kept settings` show them (D101: published by the module)
+SECTION = ("🔎", "Search by meaning", "Vectors of every text (messages, text in pictures and videos, transcripts), "
+               "made on this PC, merged with the search by words.", False)
+DECLARES = {
+    "search.meaning": dict(label="Search by meaning", kind="bool",
+                           help="Make the search index after each sync, and merge its matches into searches. Needs "
+                                "llama.cpp, the model and vec1 (\"This PC\" says what is missing).", applies="sync"),
+    "search.embedding_model": dict(
+        label="Model", kind="choice", choices={"4b": "Qwen3-Embedding 4B (better, 2.5 GB)",
+                                               "0.6b": "Qwen3-Embedding 0.6B (faster, 0.6 GB)"},
+        help="A different model makes the whole index again.", applies="sync"),
+    "search.embedding_device": dict(label="Index on", kind="choice", choices={"gpu": "the GPU", "cpu": "the CPU"},
+                                    help="Searches themselves use the CPU for their one short text.", applies="sync"),
+    "search.embedding_mode": dict(
+        label="Model runs", kind="choice", advanced=True,
+        choices={"load": "inside the viewer (fastest searches)", "cli": "a process per batch",
+                 "server": "llama-server on this PC"},
+        help="Only \"a process per batch\" is built so far; the others fall back to it.", applies="sync"),
+}
+
 registry.register(registry.Manifest(
     "embeddings", "The search index by meaning", accepts=EmbeddingStep.accepts, produces=EmbeddingStep.produces,
-    publishes=("search:meaning",), consumes=("gpu",), settings="search", steps=_steps))
+    publishes=("search:meaning",), consumes=("gpu",), settings="search", section=SECTION, declares=DECLARES, steps=_steps))

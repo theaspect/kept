@@ -427,6 +427,40 @@ def _steps(settings, chat_id: int | None = None, label: str = "") -> list:
 
 from kept.core import registry  # noqa: E402
 
+# Its settings, as the settings page and `kept settings` show them (D101: published by the module)
+SECTION = ("📝", "Text in pictures", "Reading the text in stored pictures, so it can be searched.", False)
+DECLARES = {
+    "ocr.engines": dict(
+        label="Engines, in order", kind="order", options={
+            "vision-4b": ("Qwen3.5-4B (vision model)", "reads text and describes the picture; better, about 5 s a "
+                          "picture on a 4 GB GPU"),
+            "vision-0.8b": ("Qwen3.5-0.8B (vision model)", "the same, faster (about 1 s), less careful"),
+            "windows": ("Windows OCR", "Windows' own, instant, weaker on screenshots and memes; reads only the "
+                        "installed languages")},
+        help="The first one switched on that can run here reads the pictures; Test reads three of your pictures "
+             "with it, here. A change reads the pictures again with the new engine (each engine's results are kept).",
+        applies="sync"),
+    "ocr.languages": dict(
+        label="Languages", kind="list", placeholder="ru, en-US",
+        help="Each reads the picture; the reading with the most letters in plausible words wins.", applies="sync"),
+    "ocr.vision_text_prompt": dict(
+        label="Vision models: the question for the text", kind="prompt", rows=4,
+        help="What Qwen3.5 is asked about each picture's text; its answer is forced into {\"text\": ...}. A change "
+             "reads the pictures again with the new wording; save, then Test an engine above to see it.",
+        applies="sync"),
+    "ocr.vision_description_prompt": dict(
+        label="Vision models: the question for the description", kind="prompt", rows=2,
+        help="Asked separately, so a loop in one answer never costs the other; forced into {\"description\": ...}.",
+        applies="sync"),
+    "ocr.video_frames": dict(
+        label="Video frames read", kind="int", min=0, max=60, unit="frames",
+        help="A caption often sits on a video: its first frame is read, then one every so often (below), up to this "
+             "many; only texts that differ are kept. 0: videos are not read.", applies="sync"),
+    "ocr.video_every_seconds": dict(
+        label="A frame every", kind="int", min=0, max=600, unit="seconds",
+        help="0: only the first frame. A change reads the videos again.", applies="sync"),
+}
+
 registry.register(registry.Manifest(
     "ocr", "Text in pictures", accepts=OcrStep.accepts, produces=OcrStep.produces,
-    publishes=("text-in-file", "card-part:file-text"), consumes=("gpu",), settings="ocr", steps=_steps))
+    publishes=("text-in-file", "card-part:file-text"), consumes=("gpu",), settings="ocr", section=SECTION, declares=DECLARES, steps=_steps))

@@ -10,7 +10,7 @@ every step or outside producer whose results match what it accepts. Which module
 import importlib
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -22,18 +22,23 @@ class Manifest:
     produces: tuple[str, ...] = ()              # data types it makes (each result with its provenance, D090)
     publishes: tuple[str, ...] = ()             # services others may call
     consumes: tuple[str, ...] = ()              # services it calls on others
-    settings: str = ""                          # its section of the settings
+    settings: str = ""                          # its section of the settings ("ocr": [ocr] in settings.toml)
+    section: tuple = ()                         # (icon, title, what it is about, folded by default) on the page
+    declares: dict = field(default_factory=dict)  # "section.field" -> label, help, kind... (settings_page's form)
     steps: Callable[..., list] | None = None    # (settings, chat_id, label) -> its runner steps that can run here
 
 
 _modules: dict[str, Manifest] = {}
+_from: dict[str, str] = {}  # manifest name -> the package that registered it
 _loaded = False
 _guard = threading.Lock()
 
 
 def register(manifest: Manifest) -> Manifest:
     """Called by a module when it is imported; registering the same name again replaces it (a reload, a test)."""
+    import sys
     _modules[manifest.name] = manifest
+    _from[manifest.name] = sys._getframe(1).f_globals.get("__name__", "")
     return manifest
 
 
@@ -50,8 +55,11 @@ def load() -> None:
 
 
 def modules() -> list[Manifest]:
+    """Every registered module, in the build's order (kept.installed), whatever order they were imported in."""
     load()
-    return list(_modules.values())
+    from kept import installed
+    place = {name: i for i, name in enumerate(installed.MODULES)}
+    return sorted(_modules.values(), key=lambda m: place.get(_from.get(m.name, ""), len(place)))
 
 
 def publishing(service: str) -> list[Manifest]:

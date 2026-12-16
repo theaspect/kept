@@ -18,17 +18,12 @@ from kept.sources.telegram import links
 # ---- the declarations ----
 
 SECTIONS = {  # key: (icon, title, what it is about, advanced: folded by default)
-    "transcripts": ("🗣", "Transcripts", "What is said in videos and voice messages: X's own captions, Telegram's "
-                    "transcripts, Whisper on this PC.", False),
-    "ocr": ("📝", "Text in pictures", "Reading the text in stored pictures, so it can be searched.", False),
     "links": ("🔗", "Links", "What is asked about the links in messages: previews, mirrors, translations, threads, "
               "stories.", False),
     "duplicates": ("🧩", "Copies and similar pictures", "When two messages count as the same thing.", False),
     "sync": ("🔄", "Sync", "How much of each chat a sync reads: only what is new (incremental), or the whole history "
              "(full: the Sync job's Full, sync --full, or a chat set to full in its own settings).", False),
     "media": ("🗄", "Media storage", "Where downloaded files are kept: inside the archive or as files beside it.", False),
-    "search": ("🔎", "Search by meaning", "Vectors of every text (messages, text in pictures and videos, transcripts), "
-               "made on this PC, merged with the search by words.", False),
     "mcp": ("🤖", "AI assistants (MCP)", "Lets an AI assistant (Claude Code, Claude Desktop) search and read the archive "
             "through Kept's MCP server. What it reads goes to the assistant's provider: only the chats you share "
             "(each chat's own switch, in its header) are visible.", False),
@@ -40,6 +35,19 @@ SECTIONS = {  # key: (icon, title, what it is about, advanced: folded by default
     "viewer": ("🖥", "Viewer", "Where the viewer is reached. On this PC only, until it has a login.", True),
 }
 
+
+
+def _published() -> tuple[dict[str, tuple], dict[str, dict[str, Any]]]:
+    """The sections and settings the modules publish (D101): their manifests, in the build's order."""
+    from kept.core import registry
+    sections, declared = {}, {}
+    for module in registry.modules():
+        if module.section:
+            sections[module.settings] = module.section
+        declared.update(module.declares)
+    return sections, declared
+
+
 FILE_NAMES = {"program": "the program's settings.toml", "data": "the data's settings.toml"}
 
 LOG_LEVELS = ["TRACE", "DEBUG", "INFO", "WARNING", "ERROR"]
@@ -47,76 +55,6 @@ MB = 1 << 20
 
 # 'section.field': label, help, kind, and per kind: choices, min, max, unit, scale; applies: sync | now | restart
 SETTINGS: dict[str, dict[str, Any]] = {
-    # transcripts
-    "transcripts.sources": dict(
-        label="Video transcripts, in order", kind="order", options={
-            "x": ("X captions", "the captions X shows on a linked post's video (asks X's video server, once per post)"),
-            "fxembed": ("FxEmbed captions", "X's captions as FxEmbed lists them: two fewer requests to X per video"),
-            "whisper": ("Whisper", "speech-to-text on this PC, for every other video")},
-        help="Tried from the top; drag to reorder, switch a source off to skip it.", applies="sync"),
-    "transcripts.voice_sources": dict(
-        label="Voice messages, in order", kind="order", options={
-            "telegram": ("Telegram", "Telegram's own transcript (Premium, or the weekly free tries)"),
-            "whisper": ("Whisper", "speech-to-text on this PC, for the ones Telegram refused")},
-        help="Without Telegram, Whisper hears every voice message.", applies="sync"),
-    "transcripts.whisper_backend": dict(
-        label="Whisper runs on", kind="choice", choices={"vulkan": "GPU (Vulkan)", "cpu": "CPU"},
-        help="The GPU is about ten times faster here; a missing GPU build falls back to the CPU one.", applies="sync"),
-    "transcripts.whisper_gpu_device": dict(
-        label="GPU", kind="gpu", help="Which graphics card Whisper uses. Automatic picks the first dedicated card "
-        "(the built-in Intel one is slower than the CPU).", applies="sync"),
-    "transcripts.whisper_batch": dict(
-        label="Files per run", kind="int", min=1, max=64, unit="files",
-        help="Whisper loads its model once per run: bigger batches spend less time loading.", applies="sync"),
-    "transcripts.whisper_workers": dict(
-        label="Runs at once", kind="int", min=1, max=4, unit="runs",
-        help="Several runs share the threads; helps with many short clips on the CPU.", applies="sync"),
-    "transcripts.whisper_threads": dict(
-        label="CPU threads", kind="int", min=0, max=64, unit="threads", help="0: the CPU's cores minus two.",
-        applies="sync"),
-    "transcripts.whisper_priority": dict(
-        label="Priority", kind="choice", choices={"below_normal": "Below normal", "idle": "Only when idle",
-                                                   "normal": "Normal"},
-        help="How much Whisper yields to whatever else the PC is doing.", applies="sync"),
-    "transcripts.max_minutes": dict(
-        label="Longest video heard", kind="int", min=1, max=600, unit="minutes", help="Longer videos are skipped.",
-        applies="sync"),
-    "transcripts.whisper_model": dict(
-        label="Model file", kind="text", advanced=True, help="From the project folder (ALLOWLIST.md lists the "
-        "approved one).", applies="sync"),
-    "transcripts.whisper_cli": dict(
-        label="whisper-cli path", kind="text", advanced=True, help="Empty: picked by \"Whisper runs on\".",
-        applies="sync"),
-    # ocr
-    "ocr.engines": dict(
-        label="Engines, in order", kind="order", options={
-            "vision-4b": ("Qwen3.5-4B (vision model)", "reads text and describes the picture; better, about 5 s a "
-                          "picture on a 4 GB GPU"),
-            "vision-0.8b": ("Qwen3.5-0.8B (vision model)", "the same, faster (about 1 s), less careful"),
-            "windows": ("Windows OCR", "Windows' own, instant, weaker on screenshots and memes; reads only the "
-                        "installed languages")},
-        help="The first one switched on that can run here reads the pictures; Test reads three of your pictures "
-             "with it, here. A change reads the pictures again with the new engine (each engine's results are kept).",
-        applies="sync"),
-    "ocr.languages": dict(
-        label="Languages", kind="list", placeholder="ru, en-US",
-        help="Each reads the picture; the reading with the most letters in plausible words wins.", applies="sync"),
-    "ocr.vision_text_prompt": dict(
-        label="Vision models: the question for the text", kind="prompt", rows=4,
-        help="What Qwen3.5 is asked about each picture's text; its answer is forced into {\"text\": ...}. A change "
-             "reads the pictures again with the new wording; save, then Test an engine above to see it.",
-        applies="sync"),
-    "ocr.vision_description_prompt": dict(
-        label="Vision models: the question for the description", kind="prompt", rows=2,
-        help="Asked separately, so a loop in one answer never costs the other; forced into {\"description\": ...}.",
-        applies="sync"),
-    "ocr.video_frames": dict(
-        label="Video frames read", kind="int", min=0, max=60, unit="frames",
-        help="A caption often sits on a video: its first frame is read, then one every so often (below), up to this "
-             "many; only texts that differ are kept. 0: videos are not read.", applies="sync"),
-    "ocr.video_every_seconds": dict(
-        label="A frame every", kind="int", min=0, max=600, unit="seconds",
-        help="0: only the first frame. A change reads the videos again.", applies="sync"),
     # viewer (Q83)
     "viewer.host": dict(label="Listens on", kind="text", placeholder="127.0.0.1", applies="restart",
                         help="A loopback address only (127.0.0.1, ::1): the viewer has no login yet."),
@@ -125,21 +63,6 @@ SETTINGS: dict[str, dict[str, Any]] = {
     "viewer.name": dict(label="Opened as", kind="text", placeholder="localhost", applies="restart",
                         help="The address the browser opens. A name, not a number: passkeys need one. Any name that "
                              "points at this PC (e.g. kept.localhost) works."),
-    # search
-    "search.meaning": dict(label="Search by meaning", kind="bool",
-                           help="Make the search index after each sync, and merge its matches into searches. Needs "
-                                "llama.cpp, the model and vec1 (\"This PC\" says what is missing).", applies="sync"),
-    "search.embedding_model": dict(
-        label="Model", kind="choice", choices={"4b": "Qwen3-Embedding 4B (better, 2.5 GB)",
-                                               "0.6b": "Qwen3-Embedding 0.6B (faster, 0.6 GB)"},
-        help="A different model makes the whole index again.", applies="sync"),
-    "search.embedding_device": dict(label="Index on", kind="choice", choices={"gpu": "the GPU", "cpu": "the CPU"},
-                                    help="Searches themselves use the CPU for their one short text.", applies="sync"),
-    "search.embedding_mode": dict(
-        label="Model runs", kind="choice", advanced=True,
-        choices={"load": "inside the viewer (fastest searches)", "cli": "a process per batch",
-                 "server": "llama-server on this PC"},
-        help="Only \"a process per batch\" is built so far; the others fall back to it.", applies="sync"),
     # mcp
     "mcp.enabled": dict(label="Share with AI assistants", kind="bool",
                         help="Off: the server answers every request with a refusal. On: the chats you share are "
@@ -267,6 +190,11 @@ SETTINGS: dict[str, dict[str, Any]] = {
 }
 
 APPLIES = {"sync": "next sync", "now": "applies now", "restart": "after a restart"}
+
+
+_sections, _declared = _published()
+SECTIONS = {**_sections, **SECTIONS}   # the modules' sections first (Transcripts, Text in pictures, Search...)
+SETTINGS = {**_declared, **SETTINGS}
 
 
 def dataclass_names() -> list[str]:

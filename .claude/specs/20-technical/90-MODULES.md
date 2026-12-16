@@ -100,7 +100,10 @@ meaning by rank): filters narrow the candidates first, the providers rank within
    steps of every module that can run), `kept/installed.py` (the build's list, the one place naming modules); OCR,
    Whisper and the embedding model register their manifests; the runner orders steps by type (a step waits for every
    step or producer whose results match what it accepts; the sync's downloads produce `file:`), the hand-written
-   `after` names gone from them; the sync's offline steps are the registry's. Next: their settings published by them. OCR, the vision model, Whisper and the embedding model declare the four parts; the
+   `after` names gone from them; the sync's offline steps are the registry's. Their settings are published by them: each module's
+   `SECTION` and `DECLARES` (label, kind, help, when a change applies) in its manifest; the settings page and
+   `kept settings` gather them from the registry, in the build's order. Next: the settings' parsed form (the dataclasses
+   in core/settings.py) moved into the modules too, and their health checks and Tests (D068) in their manifests. OCR, the vision model, Whisper and the embedding model declare the four parts; the
    scheduler finds their work by type; their settings move into their modules and the settings page draws them from
    the registry. They are closest already (D068's modules, D090's readings by engine).
 3. Search providers behind one `search` interface; `smart.find` the fusion.
