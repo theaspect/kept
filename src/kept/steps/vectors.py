@@ -191,6 +191,14 @@ class EmbeddingStep:
 
     scope = "the archive"  # the index is of every chat
 
+    def message_share(self, db: sqlite3.Connection) -> float | None:
+        """Of the messages with text, those whose text is in the index by this model (Q118; every chat)."""
+        total, done = db.execute(
+            "SELECT count(*), coalesce(sum(EXISTS (SELECT 1 FROM vector_docs d WHERE d.kind = 'message' AND "
+            "d.ref = l.chat_id || ':' || l.message_id AND d.model = ?)), 0) FROM latest_versions l "
+            "WHERE trim(coalesce(l.text, '')) != ''", (self.engine.version,)).fetchone()
+        return done / total if total else None
+
     def done_count(self, db: sqlite3.Connection) -> int:
         """Passages already embedded by this model: the bar counts them too."""
         return db.execute("SELECT count(*) FROM vector_docs WHERE model = ?", (self.engine.version,)).fetchone()[0]

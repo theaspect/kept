@@ -48,6 +48,17 @@ class Step(Protocol):
     def keep(self, db: sqlite3.Connection, done: list[Done]) -> None: ...
 
 
+def message_share(db: sqlite3.Connection, files_sql: str, done_sql: str, args: tuple, chat_id: int | None) -> float | None:
+    """Of the messages with such files (`files_sql`: conditions on `f` and `m`), the share whose every one is done
+    (`done_sql`: a condition on `f`) (Q118: the stage's ring counts messages). None when none has such files."""
+    chat = " AND f.chat_id = ?" if chat_id is not None else ""
+    total, done = db.execute(
+        f"SELECT count(*), coalesce(sum(done), 0) FROM (SELECT min(CASE WHEN {done_sql} THEN 1 ELSE 0 END) AS done "
+        f"FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' AND {files_sql}{chat} "
+        f"GROUP BY f.chat_id, f.message_id)", (*args, *([chat_id] if chat_id is not None else []))).fetchone()
+    return done / total if total else None
+
+
 class Resources:
     """The limiters: a semaphore per resource name, created on first use, sized by the limits the modules declare
     (modules.py, D068): slots at once, and seconds between two starts. Without a declaration: `cpu` allows
@@ -227,6 +238,19 @@ class Runner:
         after = self._after.get(step.name, getattr(step, "after", ()))
         return any(self._states[name].running for name in after if name in self._states)
 
+    SHARE_EVERY = 30.0  # seconds between two counts of a step's ring in messages (Q118): cheap, not free
+
+    @staticmethod
+    def _share(step: Step, db: sqlite3.Connection, progress, last: float) -> float:
+        """The step's ring in messages, counted again at most every SHARE_EVERY seconds; returns when it was."""
+        if not hasattr(step, "message_share") or (last and time.monotonic() - last < Runner.SHARE_EVERY):
+            return last
+        try:
+            progress.share = step.message_share(db)
+        except sqlite3.Error as e:  # the ring is a nicety: the work goes on
+            log.debug("%s: its share in messages not counted: %s", step.name, e)
+        return time.monotonic()
+
     def _loop(self, step: Step) -> None:
         from kept.core.progress import Progress
         db = self.connect()
@@ -255,6 +279,7 @@ class Runner:
                     if hasattr(step, "done_count"):  # against the whole chat (or archive): what it did before counts
                         progress.earlier = {"done": step.done_count(db) - progress.done,
                                             "of": getattr(step, "scope", "this chat")}
+                    shared_at = self._share(step, db, progress, 0.0)
                 elif progress.done + len(work) > (progress.total or 0):
                     progress.total = progress.done + len(work)
                 for start in range(0, len(work), step.batch):
@@ -273,6 +298,7 @@ class Runner:
                     state.kept += len(ok)
                     state.failed += len(done) - len(ok)
                     progress.update(len(batch), kept=len(ok), failed=len(done) - len(ok))
+                    shared_at = self._share(step, db, progress, shared_at)
                     log.debug("%s: batch of %d in %.0f ms", step.name, len(batch), (time.monotonic() - started) * 1000)
                     with self._changed:
                         self._changed.notify_all()  # steps after this one may have work now

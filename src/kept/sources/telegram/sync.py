@@ -517,6 +517,17 @@ def _reuse_stored(db: sqlite3.Connection, chat_id: int, row: sqlite3.Row) -> boo
     return True
 
 
+def _files_share(db: sqlite3.Connection, chat_id: int, progress: Progress, last: float) -> float:
+    """The download ring in messages (Q118): of the chat's messages with files, those whose every file is stored;
+    counted again at most every 30 seconds. Returns when it was."""
+    if last and time.monotonic() - last < 30:
+        return last
+    total, done = db.execute("SELECT count(*), coalesce(sum(done), 0) FROM (SELECT min(status = 'stored') AS done "
+                             "FROM message_files WHERE chat_id = ? GROUP BY message_id)", (chat_id,)).fetchone()
+    progress.share = done / total if total else None
+    return time.monotonic()
+
+
 def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, throttle: Throttle,
                      settings: Settings, result: SyncResult, only: set[int] | None = None,
                      on_stored: Callable[[], None] | None = None) -> None:
@@ -554,6 +565,7 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
         stored, stored_bytes = db.execute("SELECT count(*), coalesce(sum(size), 0) FROM message_files WHERE "
                                           "chat_id = ? AND status = 'stored'", (chat_id,)).fetchone()
         progress.earlier = {"done": stored, "bytes": stored_bytes}
+    shared_at = _files_share(db, chat_id, progress, 0.0)
     for index, row in enumerate(rows):
         if _reuse_stored(db, chat_id, row):  # the same file came with another message or chat: no download
             result.files_reused += 1
@@ -604,6 +616,7 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
             db.commit()
             result.files_stored += 1
             progress.update(1, stored=1, bytes=stored.size)
+            shared_at = _files_share(db, chat_id, progress, shared_at)
             if on_stored:
                 on_stored()
             try:  # the archive holds it now; free TDLib's copy

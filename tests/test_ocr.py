@@ -58,6 +58,17 @@ class OcrTest(unittest.TestCase):
                         (message_id, f"U{message_id}", role, sha))
         self.db.commit()
 
+    def test_the_rings_share_counts_messages(self):  # Q118: messages whose every picture is read, of those with any
+        self.stored(1 << 20, b"\x01\x02\x03")
+        self.stored(2 << 20, b"\x04\x05\x06")
+        self.stored(3 << 20, b"\x07\x08\x09", role="sticker")      # stickers are not read: not counted
+        engine = FakeEngine({b"\x01\x02\x03": "made-up"})
+        step = ocr.OcrStep(engine, 7)
+        self.assertEqual(step.message_share(self.db), 0.0)
+        ocr.read_pending(self.db, engine, 7)
+        self.assertEqual(step.message_share(self.db), 1.0)              # both read (one found nothing: still read)
+        self.assertIsNone(ocr.OcrStep(engine, 8).message_share(self.db))  # a chat without pictures: no share
+
     def test_a_picture_is_read_once_and_its_text_searchable(self):
         self.stored(1 << 20, b"\x01\x02\x03")
         self.stored(2 << 20, b"\x01\x02\x03")                     # the same picture saved again

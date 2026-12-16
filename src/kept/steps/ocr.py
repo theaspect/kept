@@ -277,6 +277,15 @@ class OcrStep:
     def scope(self) -> str:
         return "this chat" if self.chat_id is not None else "the archive"
 
+    def message_share(self, db: sqlite3.Connection) -> float | None:
+        """Of the messages with pictures or videos, those whose every one is read as it reads now (Q118)."""
+        from kept.steps.pipeline import message_share
+        return message_share(db, "(m.mime LIKE 'image/%' OR m.mime LIKE 'video/%') AND f.role NOT LIKE '%sticker%' "
+                                 "AND f.role NOT LIKE '%thumbnail%'",
+                             "EXISTS (SELECT 1 FROM media_text t WHERE t.sha256 = f.sha256 AND t.engine = ? AND "
+                             "t.version IN (?, ?))", (self.engine.name, self.engine.version, self.video_version),
+                             self.chat_id)
+
     def done_count(self, db: sqlite3.Connection) -> int:
         """Pictures and videos already read by this engine as it reads now: the bar counts them too."""
         chat = " AND f.chat_id = ?" if self.chat_id is not None else ""

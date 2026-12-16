@@ -132,6 +132,8 @@ class Progress:
         # what was done before this run (the chat's files already stored): the bar counts against the whole chat,
         # the time left from this run's pace alone
         self.earlier: dict[str, int] = {}
+        # the stage's ring (Q118): messages whose part of this stage is done, of those that need it, 0..1
+        self.share: float | None = None
         self.publish()
 
     def doing(self, activity: str) -> None:
@@ -182,7 +184,7 @@ class Progress:
                  "done": self.done, "total": self.total, "unit": self.unit, "bytes": self.counters["bytes"],
                  "total_bytes": self.total_bytes, "left_seconds": self.left_seconds(), "current": self.current,
                  "estimate": self.estimate, "fraction": self.fraction, "reached": self.reached,
-                 "earlier": self.earlier,
+                 "earlier": self.earlier, "share": self.share,
                  "step": step_of(self.phase),
                  "activity": self.activity,
                  "steps": len(STEPS), "pipeline": pipeline(),

@@ -1279,8 +1279,11 @@ def stage_shares(pipeline: list[dict[str, Any]] | None, state: dict[str, Any]) -
         elif stage.get("state") == "running":
             own = next((s for s in states if (s.get("phase") or "").startswith(stage["stage"])), None)
             if own is not None:
-                alone = {k: v for k, v in own.items() if k not in ("others", "pipeline")}  # its own figures only
-                stage["percent"] = progress_view(alone)["percent"]
+                if own.get("share") is not None:  # in messages (Q118), as the job counted them
+                    stage["percent"] = 100 * own["share"]
+                else:  # its own figures only
+                    alone = {k: v for k, v in own.items() if k not in ("others", "pipeline")}
+                    stage["percent"] = progress_view(alone)["percent"]
         shown.append(stage)
     return shown
 

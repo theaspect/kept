@@ -242,6 +242,15 @@ class SpeechStep:
     def scope(self) -> str:
         return "this chat" if self.chat_id is not None else "the archive"
 
+    def message_share(self, db: sqlite3.Connection) -> float | None:
+        """Of the messages with videos (or voice messages), those whose every one is heard by this model (Q118)."""
+        from kept.steps.pipeline import message_share
+        kind = "f.role LIKE '%voice%'" if self.voice else ("m.mime LIKE 'video/%' AND f.role NOT LIKE '%animation%' "
+                                                          "AND f.role NOT LIKE '%thumbnail%'")
+        return message_share(db, kind, "EXISTS (SELECT 1 FROM media_speech s WHERE s.sha256 = f.sha256 AND "
+                                       "s.engine = ? AND s.version = ?)", (self.engine.name, self.engine.version),
+                             self.chat_id)
+
     def done_count(self, db: sqlite3.Connection) -> int:
         """Videos (or voice messages) already heard by this model: the bar counts them too."""
         kind = "f.role LIKE '%voice%'" if self.voice else "m.mime LIKE 'video/%'"
