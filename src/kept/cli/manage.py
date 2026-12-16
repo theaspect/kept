@@ -336,15 +336,17 @@ def _ids(text: str) -> list[int]:
     return [int(part) for part in found]
 
 
-def _block_change(action: str):
+def _block_change(action: str, **extra: Any):
     def change(r, a: dict[str, Any]) -> dict[str, Any]:
-        """Join messages into a block, take them out, or undo the last change: what the chat page's drag and
-        scissors do (D009); recorded as made from the command line."""
+        """Join messages into a block, take them out, break a group or a set of copies apart, put it back, fold or
+        hide a message, or undo the last change: what the chat page's drag, scissors and buttons do (D009); recorded
+        as made from the command line."""
         from kept.assistants import mcp
         from kept.store import blocks
         chat = _archived(r, a["chat"])
-        request = {"action": action, "chat_id": chat,
-                   "messages": _ids(a["messages"]) if action != "undo" else []}
+        wanted = "rejoin-group" if action == "rejoin" and a.get("group") else action
+        request = {"action": wanted, "chat_id": chat,
+                   "messages": _ids(a["messages"]) if action != "undo" else [], **extra}
         if action == "join":
             request.update(target=a["to"], place=a.get("place") or "after")
         try:
@@ -476,6 +478,33 @@ COMMANDS.update({
         "take messages out of their block or group",
         (Opt("chat", "int", "the chat's id", required=True),
          Opt("messages", "text", "ids split by commas", required=True)), _block_change("detach"), _block_text),
+    ("messages", "break"): Command(
+        "break apart the group a message is in: an automatic group shows its messages one by one, a set of copies "
+        "of the same post shows every copy on its own (the scissors on the group)",
+        (Opt("chat", "int", "the chat's id", required=True),
+         Opt("messages", "text", "a message of the group", required=True)), _block_change("break"), _block_text),
+    ("messages", "rejoin"): Command(
+        "let messages split off a group or a set of copies join it again (the page's way back)",
+        (Opt("chat", "int", "the chat's id", required=True),
+         Opt("messages", "text", "ids split by commas", required=True),
+         Opt("group", "flag", "everything split off together with them, the whole broken group")),
+        _block_change("rejoin"), _block_text),
+    ("messages", "collapse"): Command("fold messages to one line on the chat page",
+                                      (Opt("chat", "int", "the chat's id", required=True),
+                                       Opt("messages", "text", "ids split by commas", required=True)),
+                                      _block_change("collapse", value=True), _block_text),
+    ("messages", "expand"): Command("unfold messages collapsed to one line",
+                                    (Opt("chat", "int", "the chat's id", required=True),
+                                     Opt("messages", "text", "ids split by commas", required=True)),
+                                    _block_change("collapse", value=False), _block_text),
+    ("messages", "hide"): Command("hide messages inside their group (the group says how many it hides)",
+                                  (Opt("chat", "int", "the chat's id", required=True),
+                                   Opt("messages", "text", "ids split by commas", required=True)),
+                                  _block_change("hide", value=True), _block_text),
+    ("messages", "unhide"): Command("show messages hidden inside their group again",
+                                    (Opt("chat", "int", "the chat's id", required=True),
+                                     Opt("messages", "text", "ids split by commas", required=True)),
+                                    _block_change("hide", value=False), _block_text),
     ("messages", "undo"): Command("undo the last block change in a chat (made here, in the viewer or by an assistant)",
                                   (Opt("chat", "int", "the chat's id", required=True),), _block_change("undo"),
                                   _block_text),

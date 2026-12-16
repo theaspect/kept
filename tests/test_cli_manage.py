@@ -179,6 +179,29 @@ class ManageTest(unittest.TestCase):
         self.assertEqual(self.kept("messages", "join", "7", "x,y", "1")[0], 1)                 # not message ids
         self.assertEqual(self.kept("messages", "join", "7", str(9 << 20), str(1 << 20))[0], 1)  # not in the chat
 
+        def state() -> dict:
+            db = archive.connect()
+            try:
+                return blocks.load(db, 7)
+            finally:
+                db.close()
+        two = str(2 << 20)
+        self.assertEqual(self.kept("messages", "collapse", "7", two)[0], 0)
+        self.assertEqual(state()["collapsed"], {two: True})
+        self.assertEqual(self.kept("messages", "expand", "7", two)[0], 0)
+        self.assertEqual(state()["collapsed"], {two: False})
+        self.assertEqual(self.kept("messages", "hide", "7", two)[0], 0)
+        self.assertEqual(state()["hidden"], [2 << 20])
+        code, out, _ = self.kept("messages", "unhide", "7", two)
+        self.assertEqual((code, state()["hidden"]), (0, []))
+        self.assertIn("shown again", out)
+        code, out, _ = self.kept("messages", "break", "7", str(3 << 20))  # alone on its date: no group to break
+        self.assertEqual(code, 0)
+        self.assertIn("not a group", out)
+        code, out, _ = self.kept("messages", "rejoin", "7", two, "--group")  # nothing split off: nothing to do
+        self.assertEqual(code, 0)
+        self.assertIn("nothing changed", out)
+
     def test_the_data_folder_and_the_setup_guide(self):
         from kept.core import settings
         from kept.store import datafolder
