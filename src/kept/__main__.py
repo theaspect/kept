@@ -53,6 +53,12 @@
                      what runs (from the Jobs page, a schedule or the command line), what is queued, which steps
                      hold or wait for their turn and a graphics card; stop runs by number (within seconds, what they
                      kept stays); the end of a run's log
+    tool [NAME [VALUES] [--option VALUE ...] [--json]]
+                     the AI assistants' tools on the command line, for agents and scripts: search, get_message,
+                     context, timeline, list_chats, list_tags, get_picture (--save FILE), and the changes when
+                     allowed. The same answers and limits as MCP: only when the archive is shared with assistants,
+                     only the chats shared one by one. Without NAME: the tools and their options. --json: what an
+                     assistant receives
     mcp              the MCP server for AI assistants (Claude Code, Claude Desktop) on stdin/stdout; started by
                      the assistant, not by hand. Off until turned on in the settings page; only shared chats
     serve [--port N] [--no-browser] [--no-tray]
@@ -96,7 +102,7 @@ def main(argv: list[str]) -> int:
     config.use_environment(production=not test)
     log_settings = settings.load().logging
     console = log_settings.viewer_console_level if command in ("view", "serve", "agent") else log_settings.console_level
-    if command == "mcp":  # started by an assistant: stdout is the protocol, stderr only for trouble
+    if command in ("mcp", "tool"):  # for an assistant or a script: stdout is the answer, stderr only for trouble
         console = "WARNING"
     logfile.setup(log_settings.level, console, log_settings.max_file_mb, log_settings.keep_files)
     tdjson.LOG_PAYLOADS = log_settings.payloads
@@ -108,7 +114,7 @@ def main(argv: list[str]) -> int:
         return data.upgrade_check()
     if command not in ("", "help", "agent"):  # the data in this build's formats before anything opens it (D076)
         try:
-            upgrade.prepare(say=print if command != "mcp" else logfile.logger.info)
+            upgrade.prepare(say=print if command not in ("mcp", "tool") else logfile.logger.info)
         except upgrade.UpgradeRefused as e:
             print(f"Not opened: {e}. Nothing was changed.")
             return 5
@@ -222,6 +228,9 @@ def _dispatch(command: str, argv: list[str]) -> int:
         if command == "jobs":
             from kept.cli import runs
             return runs.jobs(argv[2:])
+        if command == "tool":
+            from kept.cli import tool
+            return tool.tool(argv[2:])
         if command in ("view", "serve"):
             from kept.viewer import viewer
             port = options.option(argv[2:], "--port")

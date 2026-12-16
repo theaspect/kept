@@ -2,6 +2,20 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D091 The assistants' tools on the command line (2026-12-16)
+
+Q102. `kept tool` (`cli/tool.py`) runs the MCP server's tools (`assistants/mcp.py`) from the command line, for agents
+and scripts that run commands rather than speak MCP: `kept tool` lists them with their options (from each tool's
+schema); `kept tool NAME` takes the required values in order or by name (`--chat-id`, `--before-message-id`...), or
+all as `--args JSON`; the answer reads as text (each message: number, date, sender, chat, text, link preview, text in
+its pictures, transcripts, tags, the viewer link) or, with `--json`, exactly as an assistant receives it;
+`get_picture --save FILE` writes the picture. It goes through `mcp.call`, so the same limits hold: nothing while the
+archive is not shared with assistants, only the chats shared one by one, changes and pictures only when allowed, and
+every call is logged as the assistants' are; logging stays off the console (stdout is the answer). *Why:* one set of
+tools and one set of switches for every kind of agent. Rejected: separate `show`/`search` commands with their own
+rules (a second policy to keep in step) and reading every chat from the command line (the sharing switches would mean
+nothing to an agent with a shell).
+
 ## D090 Every engine's reading of a picture is kept; the best one counts (2026-12-16)
 
 The user: "preserve what was done by different model: if I ran Windows OCR and then switched model I want you to

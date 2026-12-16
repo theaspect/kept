@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q102 | 2026-12-16 | "Does the CLI render posts, pages etc., so other agents could use it?": add commands that read the archive as the assistants' tools do (search, a chat's messages, one post), as text or JSON, following the same sharing switches? | "Build it as an alternative to MCP" | D091 |
 | Q101 | 2026-12-16 | Try a mirror rule first for Instagram (tested on a few real links), with @SaveAsBot only for links no mirror can preview? | "Try mirror" on two links given, "don't forget to remove" their share tags (bqrl=, fqnt=) | D086 |
 | Q100 | 2026-12-16 | What to do with Kept's requests in the bot chat afterwards: leave them, or delete them once the video is kept? | "I think we can leave it" | - (no bot sending, Q97) |
 | Q99 | 2026-12-16 | Also press the bot's "get the post's text" button to keep the post's caption (an action from the account)? | Yes (implied: "you can even get the post text") | - (no bot sending, Q97) |
