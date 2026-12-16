@@ -12,7 +12,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.store import archive, versions
+from kept.store import archive
+from kept.sources.telegram import raw_messages  # noqa: E402
 from kept.sources.telegram import links
 from kept.sources.x import threads, translations
 from kept.core import config  # noqa: E402
@@ -72,7 +73,7 @@ class ThreadsTest(unittest.TestCase):
 
     def capture(self, message_id, url, **options):
         m = message(message_id, url)
-        versions.record(self.db, m, "history")
+        raw_messages.record(self.db, m, "history")
         return links.capture(self.td, self.db, m, self.throttle, options=LinkSettings(translations=(), **options))
 
     def thread_rows(self):

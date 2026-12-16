@@ -130,3 +130,8 @@ def picture_preview(message: dict[str, Any]) -> tuple[bytes, float] | None:
     """(a small JPEG of the picture standing for the message, its width/height): its photo's, its video's, or its
     link preview's, as its source keeps it; None when it has none."""
     return registry.service("picture-preview")(message)
+
+
+def search_text(message: dict[str, Any]) -> tuple[str, str]:
+    """(the message's own searchable text, its source's transcript of it) for the word index (D112)."""
+    return registry.service("index-text")(message)

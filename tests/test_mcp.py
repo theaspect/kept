@@ -10,7 +10,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.store import archive, versions
+from kept.store import archive
+from kept.sources.telegram import raw_messages  # noqa: E402
 from kept.assistants import mcp
 from kept.core import config, settings  # noqa: E402
 from kept.core.settings import McpSettings  # noqa: E402
@@ -35,9 +36,9 @@ class McpTest(unittest.TestCase):
         db = archive.connect()
         db.execute("INSERT INTO chats VALUES (7, 'channel', 'Made-up channel', '[]', '{}', 'now')")
         db.execute("INSERT INTO chats VALUES (8, 'private', 'Someone', '[]', '{}', 'now')")
-        versions.record(db, message(SHARED, 1 << 20, "notes about cats", 1767225600), "history")
-        versions.record(db, message(SHARED, 2 << 20, "a reply about dogs", 1767229200), "history")
-        versions.record(db, message(PRIVATE, 1 << 20, "private cats too", 1767225600), "history")
+        raw_messages.record(db, message(SHARED, 1 << 20, "notes about cats", 1767225600), "history")
+        raw_messages.record(db, message(SHARED, 2 << 20, "a reply about dogs", 1767229200), "history")
+        raw_messages.record(db, message(PRIVATE, 1 << 20, "private cats too", 1767225600), "history")
         mcp.set_shared(db, SHARED, True)
         db.commit()
         db.close()

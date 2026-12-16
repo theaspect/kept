@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # cards.py
 from cards import cards, flat, unfold  # noqa: E402
 
 from kept.store import archive, versions
+from kept.sources.telegram import raw_messages  # noqa: E402
 from kept.steps import ocr
 from kept.viewer import viewer
 from kept.core import config  # noqa: E402
@@ -49,7 +50,7 @@ class OcrTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def stored(self, message_id, data, role="photo"):
-        versions.record(self.db, photo_message(message_id, f"U{message_id}"), "history")
+        raw_messages.record(self.db, photo_message(message_id, f"U{message_id}"), "history")
         sha = data.hex().ljust(64, "0")[:64]
         self.db.execute("INSERT OR IGNORE INTO media (sha256, size, mime, extension, storage, data, created_at) "
                         "VALUES (?, ?, 'image/jpeg', '.jpg', 'inline', ?, 'now')", (sha, len(data), data))

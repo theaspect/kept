@@ -10,7 +10,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.store import archive, versions
+from kept.store import archive
+from kept.sources.telegram import raw_messages  # noqa: E402
 from kept.sources.x import module, xcaptions
 from kept.core import config  # noqa: E402
 from kept.core.settings import ThrottleSettings  # noqa: E402
@@ -78,7 +79,7 @@ class XCaptionsTest(unittest.TestCase):
 
     def test_captions_are_kept_once_and_searchable(self):
         m = message(1 << 20)
-        versions.record(self.db, m, "history")
+        raw_messages.record(self.db, m, "history")
         xcaptions.capture(self.db, m, "https://x.com/someone/status/1111", self.throttle, answer())
         self.assertEqual(self.captured(), [("captions", "ok")])
         self.assertEqual(self.asked, [MASTER, TRACK, SEGMENT])
@@ -99,7 +100,7 @@ class XCaptionsTest(unittest.TestCase):
 
     def test_fxembed_captions_skip_the_playlists(self):
         m = message(1 << 20)
-        versions.record(self.db, m, "history")
+        raw_messages.record(self.db, m, "history")
         tracks = [{"language": "en", "label": "en (auto-generated)", "auto_generated": True, "format": "vtt",
                    "url": SEGMENT, "segments": [SEGMENT]}]
         xcaptions.capture(self.db, m, "https://x.com/someone/status/1111", self.throttle,
@@ -111,7 +112,7 @@ class XCaptionsTest(unittest.TestCase):
 
     def test_without_fxembed_captions_the_next_source_reads_them(self):
         m = message(1 << 20)
-        versions.record(self.db, m, "history")
+        raw_messages.record(self.db, m, "history")
         xcaptions.capture(self.db, m, "https://x.com/someone/status/1111", self.throttle,
                           self.with_fxembed_captions(None), order=("fxembed", "x"))  # FxEmbed left the field out
         self.assertEqual(self.asked, [MASTER, TRACK, SEGMENT])
@@ -120,7 +121,7 @@ class XCaptionsTest(unittest.TestCase):
 
     def test_fxembed_saying_none_is_a_known_none(self):
         m = message(1 << 20)
-        versions.record(self.db, m, "history")
+        raw_messages.record(self.db, m, "history")
         xcaptions.capture(self.db, m, "https://x.com/someone/status/1111", self.throttle,
                           self.with_fxembed_captions([]), order=("fxembed", "x"))
         self.assertEqual(self.asked, [])                             # nothing asked of X at all
@@ -128,7 +129,7 @@ class XCaptionsTest(unittest.TestCase):
 
     def test_a_post_without_video_costs_nothing(self):
         m = message(2 << 20)
-        versions.record(self.db, m, "history")
+        raw_messages.record(self.db, m, "history")
         with mock.patch.object(xcaptions.threads, "fetch") as fetch:      # no video in Telegram's preview
             self.assertEqual(xcaptions.capture(self.db, m, "https://x.com/someone/status/1111", self.throttle), {})
             fetch.assert_not_called()
@@ -138,7 +139,7 @@ class XCaptionsTest(unittest.TestCase):
 
     def test_a_failed_request_is_retried_another_run(self):
         m = message(3 << 20)
-        versions.record(self.db, m, "history")
+        raw_messages.record(self.db, m, "history")
         with mock.patch.object(xcaptions, "_get_text", side_effect=OSError("no route")):
             xcaptions.capture(self.db, m, "https://x.com/someone/status/1111", self.throttle, answer())
         self.assertEqual(self.captured(), [("captions", "error")])

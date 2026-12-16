@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.store import archive, blocks
 from kept.core import config  # noqa: E402
+from kept.sources.telegram import raw_messages  # noqa: E402
 
 EMPTY = blocks.empty()
 
@@ -101,7 +102,7 @@ class AroundTest(unittest.TestCase):
     """`around` reads what a group could hold from the archive, widening while forwards one by one go on."""
 
     def setUp(self):
-        from kept.store import versions
+        from kept.sources.telegram import raw_messages
         self.tmp = tempfile.TemporaryDirectory()
         self.saved = config.OUTPUT_DIR
         config.OUTPUT_DIR = Path(self.tmp.name)
@@ -114,7 +115,7 @@ class AroundTest(unittest.TestCase):
                                                                     "entities": []}}}
             if n < 8:
                 message["forward_info"] = forward
-            versions.record(self.db, message, "history")
+            raw_messages.record(self.db, message, "history")
         self.db.commit()
 
     def tearDown(self):

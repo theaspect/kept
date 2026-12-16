@@ -18,7 +18,7 @@ import sys
 from datetime import datetime
 from typing import Any, BinaryIO, Callable
 
-from kept.store import archive, blocks, items, tags, versions
+from kept.store import archive, blocks, items, tags
 from kept.steps import ocr, speech
 from kept.viewer import smart
 from kept.core import build, config, settings
@@ -157,7 +157,7 @@ class Reader:
         heard = speech.texts_of(self.db, chat_id, [message_id]).get(message_id) or []
         if heard:
             found["transcripts"] = [{"language": lang, "text": _short(t, MAX_TEXT if full else 1500)} for lang, t in heard]
-        if spoken := versions.transcript_of(raw):
+        if spoken := items.search_text(raw)[1]:  # its source's transcript
             found.setdefault("transcripts", []).append({"by": "Telegram", "text": spoken})
         keys = (tag_keys if tag_keys is not None else tags.of_messages(self.db, chat_id)).get(message_id) or []
         if keys:

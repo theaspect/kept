@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from kept.store import archive, chat_settings, coverage, facts, media, picture, versions
+from kept.sources.telegram import raw_messages
 from kept.sources.telegram import extras, files, links, origins, people
 from kept.steps import ocr, pipeline, speech
 from kept.core import units
@@ -216,12 +217,12 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
                 result.protected_skipped += 1
                 progress.update(1, protected_skipped=1)
                 continue
-            if versions.self_destructing(message):
-                message = versions.placeholder(message)  # no content, no files, no links
+            if raw_messages.self_destructing(message):
+                message = raw_messages.placeholder(message)  # no content, no files, no links
                 result.self_destructing += 1
                 progress.update(0, self_destructing=1)
             (_, added), pending = archive.writing(  # the page's first write waits for other jobs' (logged)
-                db, lambda m=message: (versions.record(db, m, "history"), _register_files(db, m)),
+                db, lambda m=message: (raw_messages.record(db, m, "history"), _register_files(db, m)),
                 f"{label}: recording message #{message['id'] >> 20}")
             _given_in(td, message)  # its files' ids are this session's: the downloads may use them
             recorded.append(message)
@@ -469,9 +470,9 @@ def _save_file_id(db: sqlite3.Connection, chat_id: int, row: sqlite3.Row, file_i
 def _record_fresh(db: sqlite3.Connection, fresh: dict) -> int | None:
     """The message as getMessage has it now, kept as a new version when it differs (a link preview Telegram
     rebuilt, an edit), and its new files queued. The version number in force, or None when it may not be kept."""
-    if fresh.get("can_be_saved") is False or versions.self_destructing(fresh):
+    if fresh.get("can_be_saved") is False or raw_messages.self_destructing(fresh):
         return None
-    version_no, _ = versions.record(db, fresh, "download")
+    version_no, _ = raw_messages.record(db, fresh, "download")
     _register_files(db, fresh)
     db.commit()
     return version_no

@@ -14,7 +14,8 @@ import time
 from typing import Any
 
 from kept.sources.telegram import links
-from kept.store import captures, versions
+from kept.store import captures
+from kept.sources.telegram import raw_messages
 from kept.core.settings import LinkSettings
 from kept.sources.telegram.tdjson import TdClient, TdError
 from kept.core.throttle import Throttle
@@ -91,10 +92,10 @@ def transcript(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], th
             break
     done = _speech(fresh)
     if done == "speechRecognitionResultText":
-        versions.record(db, fresh, "transcript")
+        raw_messages.record(db, fresh, "transcript")
         captures.record(db, message, key, "transcript", key, "ok")
     elif done == "speechRecognitionResultError":
-        versions.record(db, fresh, "transcript")
+        raw_messages.record(db, fresh, "transcript")
         captures.record(db, message, key, "transcript", key, "unavailable", "Telegram could not transcribe it")
     else:  # still pending: asked again on the next run
         captures.record(db, message, key, "transcript", key, "error", "no transcript yet")

@@ -7,6 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.viewer import smart  # noqa: E402
+from kept.sources.telegram import raw_messages  # noqa: E402
 
 
 class ParseTest(unittest.TestCase):
@@ -54,6 +55,7 @@ class FileTypesTest(unittest.TestCase):  # Q120: has:document, has:audio, has:fi
         import tempfile
         from kept.core import config
         from kept.store import archive, versions
+        from kept.sources.telegram import raw_messages
         self.tmp = tempfile.TemporaryDirectory()
         self.saved = config.OUTPUT_DIR
         config.OUTPUT_DIR = Path(self.tmp.name)
@@ -61,7 +63,7 @@ class FileTypesTest(unittest.TestCase):  # Q120: has:document, has:audio, has:fi
 
         def message(n, content_type, text=""):
             content = {"@type": content_type, "text": {"@type": "formattedText", "text": text or f"m{n}", "entities": []}}
-            versions.record(self.db, {"@type": "message", "id": n << 20, "chat_id": 7, "date": 1767225600 + n,
+            raw_messages.record(self.db, {"@type": "message", "id": n << 20, "chat_id": 7, "date": 1767225600 + n,
                                       "sender_id": {"@type": "messageSenderChat", "chat_id": 7}, "content": content},
                             "history")
         message(1, "messageDocument")
@@ -111,7 +113,7 @@ class SeenTest(unittest.TestCase):  # Q119, D105: where the words were found
         self.versions = versions
 
         def record(n, content):
-            versions.record(self.db, {"@type": "message", "id": n << 20, "chat_id": 7, "date": 1767225600 + n,
+            raw_messages.record(self.db, {"@type": "message", "id": n << 20, "chat_id": 7, "date": 1767225600 + n,
                                       "sender_id": {"@type": "messageSenderChat", "chat_id": 7}, "content": content},
                             "history")
         text = lambda words: {"@type": "formattedText", "text": words, "entities": []}  # noqa: E731

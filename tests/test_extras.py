@@ -8,7 +8,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.store import archive, versions
+from kept.store import archive
+from kept.sources.telegram import raw_messages  # noqa: E402
 from kept.sources.telegram import extras
 from kept.core import config  # noqa: E402
 from kept.core.settings import LinkSettings, ThrottleSettings  # noqa: E402
@@ -71,7 +72,7 @@ class ExtrasTest(unittest.TestCase):
         shared = {"@type": "message", "id": 3 << 20, "chat_id": 7, "date": 1767225600, "is_outgoing": True,
                   "sender_id": {"@type": "messageSenderUser", "user_id": 1},
                   "content": {"@type": "messageStory", "story_poster_chat_id": -100111, "story_id": 9}}
-        versions.record(self.db, shared, "history")
+        raw_messages.record(self.db, shared, "history")
         self.td.stories[(-100111, 9)] = {"@type": "story", "id": 9, "date": 1767225600, "content": {
             "@type": "storyContentPhoto", "photo": {"@type": "photo", "sizes": [{"@type": "photoSize", "width": 2,
                 "height": 2, "photo": {"@type": "file", "id": 8, "size": 4, "remote": {"id": "R", "unique_id": "S9"}}}]}}}
@@ -79,7 +80,7 @@ class ExtrasTest(unittest.TestCase):
         self.assertEqual(self.kinds(), [("story", "ok")])
         self.assertEqual(self.db.execute("SELECT role FROM message_files").fetchone()[0], "story.photo")
         gone = {**shared, "id": 4 << 20, "content": {**shared["content"], "story_id": 10}}
-        versions.record(self.db, gone, "history")
+        raw_messages.record(self.db, gone, "history")
         extras.capture(self.td, self.db, gone, self.throttle, LinkSettings())
         self.assertEqual(self.kinds()[-1], ("story", "unavailable"))      # expired: gone, for good
         self.td.calls.clear()
@@ -88,7 +89,7 @@ class ExtrasTest(unittest.TestCase):
 
     def test_a_transcript_is_asked_once_and_archived_as_a_version(self):
         message = voice(5 << 20)
-        versions.record(self.db, message, "history")
+        raw_messages.record(self.db, message, "history")
         self.td.recognized[5 << 20] = voice(5 << 20, {"@type": "speechRecognitionResultText", "text": "hello there"})
         with mock.patch.object(extras.time, "sleep"):
             extras.capture(self.td, self.db, message, self.throttle, LinkSettings())
@@ -100,7 +101,7 @@ class ExtrasTest(unittest.TestCase):
 
     def test_no_premium_is_not_asked_again(self):
         message = voice(6 << 20)
-        versions.record(self.db, message, "history")
+        raw_messages.record(self.db, message, "history")
         self.td.refuse = True
         extras.capture(self.td, self.db, message, self.throttle, LinkSettings())
         self.assertEqual(self.kinds(), [("transcript", "unavailable")])

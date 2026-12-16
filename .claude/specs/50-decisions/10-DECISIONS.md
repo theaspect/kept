@@ -2,6 +2,18 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D112 Telegram's raw store is Telegram's (2026-12-17)
+
+What made `store/versions.py` read TDLib's JSON moved to `sources/telegram/raw_messages.py`: recording a TDLib
+message as a version (its canonical form, content hash, state, placeholders for self-destructing messages, sender)
+and its text and transcript. The store keeps what is the same for every source: the word index of each message's
+newest version (`versions.index`, `reindex`) and deletions. The store asks a message's own text and transcript of its
+source (the `index-text` service, `items.search_text`). Not `raw` as the module's name: that is the local name of a
+raw JSON everywhere, and hid the module twice in one change (85-BUG-PATTERNS #4). Left reading TDLib's JSON outside
+Telegram's package: the archive's raw tables, the assistants (to be removed), the proxy's and the throttle's requests.
+*Why:* D060: only the adapter knows its raw format; the raw layer is the adapter's. Rejected: a generic raw store
+taking any source's records (each source decides what counts as a new version of its own data).
+
 ## D111 Stable ids, and the user's overlay keyed by them (2026-12-17)
 
 D060 steps 3 and 4. The archive (backed up, never rebuilt) holds a registry: `sources` (one per account: Telegram's

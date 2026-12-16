@@ -9,7 +9,8 @@ from urllib.parse import urlsplit
 
 from kept.core import registry
 from kept.core.urls import clean_url, mirror_of
-from kept.store import items, versions
+from kept.store import items
+from kept.sources.telegram import raw_messages
 from kept.store.captures import dead_posts
 from kept.viewer import message_data, render
 
@@ -179,7 +180,7 @@ def linked_part(info: dict[str, Any], url: str, media_url, captured_at: str, arc
     content; `jump` when the archive has that post too."""
     post = info.get("message") or {}
     chat, number = int(post.get("chat_id") or info.get("chat_id") or 0), int(post.get("id") or 0)
-    words = " ".join(versions.plain_text(post).split())
+    words = " ".join(raw_messages.plain_text(post).split())
     return {"type": "capture:post", "url": url, "where": info.get("tgsync_chat_title") or "Telegram",
             "when": render.when(post.get("date", 0)), "day": captured_at[:10],
             "words": words if len(words) <= 90 else words[:89] + "…",

@@ -19,6 +19,7 @@ from kept.sources.telegram import captured  # noqa: E402
 from kept.store import captures, items  # noqa: E402
 
 from kept.store import archive, media, versions
+from kept.sources.telegram import raw_messages  # noqa: E402
 from kept.viewer import viewer
 from kept.core import config  # noqa: E402
 from unittest import mock as _mock  # noqa: E402
@@ -43,10 +44,10 @@ class ViewerTest(unittest.TestCase):
         cls.saved_output = config.OUTPUT_DIR
         config.OUTPUT_DIR = Path(cls.tmp.name)
         db = archive.connect()
-        versions.record(db, message(1, "first cats", 1767225600), "history")
-        versions.record(db, message(2, "draft about dogs", 1767229200), "history")
-        versions.record(db, message(2, "final about dogs", 1767229200, edit_date=1767232800), "update")
-        versions.record(db, message(3, "a clip", 1767240000, unique_id="VID"), "history")
+        raw_messages.record(db, message(1, "first cats", 1767225600), "history")
+        raw_messages.record(db, message(2, "draft about dogs", 1767229200), "history")
+        raw_messages.record(db, message(2, "final about dogs", 1767229200, edit_date=1767232800), "update")
+        raw_messages.record(db, message(3, "a clip", 1767240000, unique_id="VID"), "history")
         clip = Path(cls.tmp.name) / "clip.mp4"
         clip.write_bytes(bytes(range(256)) * 4)
         stored = media.store(db, clip, MediaSettings())
@@ -58,13 +59,13 @@ class ViewerTest(unittest.TestCase):
         forwarded = message(4, "quoted", 1767250000)
         forwarded["forward_info"] = {"date": 1767200000, "origin": {"@type": "messageOriginUser",
                                                                 "sender_user_id": 777}}
-        versions.record(db, forwarded, "history")
+        raw_messages.record(db, forwarded, "history")
         db.execute("INSERT INTO users VALUES (777, 'Ann', 'Lee', 'ann', '{}', 'now')")
         tweet = message(5, "https://x.com/a/status/1", 1767260000)
         tweet["content"]["link_preview"] = {"url": "https://x.com/a/status/1", "title": "X post",
                                             "type": {"@type": "linkPreviewTypePhoto"}}
-        versions.record(db, tweet, "history")
-        versions.record(db, message(6, "https://gone.example/page", 1767270000), "history")
+        raw_messages.record(db, tweet, "history")
+        raw_messages.record(db, message(6, "https://gone.example/page", 1767270000), "history")
         mirror = {"url": "https://fixupx.com/a/status/1", "title": "Mirror title", "instant_view_version": 1,
                   "type": {"@type": "linkPreviewTypeArticle"}}
         iv = {"blocks": [{"@type": "pageBlockParagraph", "text": {"@type": "richTextPlain", "text": "IV body <x>"}}]}
@@ -79,20 +80,20 @@ class ViewerTest(unittest.TestCase):
         repost = message(8, "repost", 1767280000)
         repost["forward_info"] = {"date": 1767200000, "origin": {"@type": "messageOriginChannel",
                                                                 "chat_id": -1009, "message_id": 5 << 20}}
-        versions.record(db, repost, "history")
+        raw_messages.record(db, repost, "history")
         lost = message(9, "lost repost", 1767290000)
         lost["forward_info"] = {"date": 1767200000, "origin": {"@type": "messageOriginChannel",
                                                               "chat_id": -1009, "message_id": 6 << 20}}
-        versions.record(db, lost, "history")
+        raw_messages.record(db, lost, "history")
         db.executemany("INSERT INTO forward_origins (chat_id, message_id, origin_chat_id, origin_message_id, status, "
                        "link, checked_at) VALUES (7, ?, -1009, ?, ?, ?, '2026-12-14T00:00:00+00:00')",
                        [(8, 5 << 20, "exists", "https://t.me/c/9/5"), (9, 6 << 20, "deleted", "")])
         popular = message(10, "popular post", 1767295000)
         popular["interaction_info"] = {"view_count": 900, "forward_count": 0, "reactions": {"reactions": []}}
-        versions.record(db, popular, "history")
+        raw_messages.record(db, popular, "history")
         popular["interaction_info"] = {"view_count": 15600, "forward_count": 4, "reactions": {"reactions": [
             {"type": {"@type": "reactionTypeEmoji", "emoji": "👍"}, "total_count": 7}]}}
-        versions.record(db, popular, "update")   # a second snapshot: the numbers grew
+        raw_messages.record(db, popular, "update")   # a second snapshot: the numbers grew
         db.execute("UPDATE forward_origins SET state = ? WHERE status = 'exists'",
                    (json.dumps({"interaction_info": {"view_count": 12345}}),))
         versions.record_deletion(db, 7, [1])
@@ -713,7 +714,7 @@ class ViewerTest(unittest.TestCase):
                  made(-1009990002, 43 << 20, "forwarded from a chat not archived", origin=(-1009990003, 1 << 20))]
         try:
             for m in posts:
-                versions.record(db, m, "history")
+                raw_messages.record(db, m, "history")
             db.commit()
             timeline = self.home()["timeline"]                                   # several chats: a row
             self.assertEqual((timeline["chats"], timeline["messages"]), (3, 12))
@@ -734,7 +735,7 @@ class ViewerTest(unittest.TestCase):
                 m["date"] = 1767300000 + (m["id"] >> 20) * 100  # parts of each album in one second, posts apart
                 if m["media_album_id"] != "0":
                     m["date"] = 1767300000 + int(m["media_album_id"])
-                versions.record(db, m, "history")
+                raw_messages.record(db, m, "history")
             db.commit()
             posts += [*album, *copies, *loose, *mixed]
             body = self.seen("/all")

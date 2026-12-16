@@ -12,7 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept import upgrade  # noqa: E402
 from kept.core import config  # noqa: E402
-from kept.store import archive, blocks, ids, versions  # noqa: E402
+from kept.store import archive, blocks, ids  # noqa: E402
+from kept.sources.telegram import raw_messages  # noqa: E402
 
 SAVED, OTHER = 1111, -1002222  # made-up chat ids: the account's Saved Messages, and a channel
 
@@ -72,9 +73,9 @@ class StableIdsTest(unittest.TestCase):
     def test_a_message_gets_its_id_once_and_keeps_it(self):
         db = archive.connect()
         try:
-            versions.record(db, message(SAVED, 5, 1767225600), "history")
+            raw_messages.record(db, message(SAVED, 5, 1767225600), "history")
             first = ids.item(db, SAVED, 5 << 20)
-            versions.record(db, message(SAVED, 2, 1767225000), "history")  # older history, read later
+            raw_messages.record(db, message(SAVED, 2, 1767225000), "history")  # older history, read later
             self.assertEqual(ids.item(db, SAVED, 5 << 20), first)
             older = ids.item(db, SAVED, 2 << 20)
             self.assertGreater(older, first)                                   # an id does not follow time...
@@ -91,8 +92,8 @@ class StableIdsTest(unittest.TestCase):
         db.execute("INSERT INTO chats VALUES (?, 'channel', 'A made-up channel', '[]', '{}', 'now')", (OTHER,))
         db.execute("INSERT INTO chats VALUES (?, 'saved', 'Saved Messages', '[]', '{}', 'now')", (SAVED,))
         for n in range(1, 7):
-            versions.record(db, message(SAVED, n, 1767225600 + n), "history")
-        versions.record(db, message(OTHER, 9, 1767000000), "history")         # archived first: container 1
+            raw_messages.record(db, message(SAVED, n, 1767225600 + n), "history")
+        raw_messages.record(db, message(OTHER, 9, 1767000000), "history")         # archived first: container 1
         db.commit()
         for kind_name in NEW_ONLY:
             kind, name = kind_name.split()

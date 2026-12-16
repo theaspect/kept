@@ -15,7 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from kept.core import config, settings  # noqa: E402
 from kept.core.settings import BackgroundSettings, Settings  # noqa: E402
 from kept.runs import jobs, mend, scheduler  # noqa: E402
-from kept.store import archive, versions  # noqa: E402
+from kept.store import archive  # noqa: E402
+from kept.sources.telegram import raw_messages  # noqa: E402
 
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=timezone.utc)
 
@@ -77,7 +78,7 @@ class MendTest(unittest.TestCase):
         self.assertEqual(mend.due_chats(self.db, 0, [1, 2, 3], NOW), [])      # 0: never checked by itself
 
     def test_with_the_secret_store_locked_telegram_waits_and_nothing_asks(self):
-        versions.record(self.db, {"@type": "message", "id": 1 << 20, "chat_id": 7, "date": 1767225600,
+        raw_messages.record(self.db, {"@type": "message", "id": 1 << 20, "chat_id": 7, "date": 1767225600,
                                   "sender_id": {"@type": "messageSenderChat", "chat_id": 7},
                                   "content": {"@type": "messageText", "text": {"@type": "formattedText",
                                                                                "text": "made-up", "entities": []}}},
@@ -96,7 +97,7 @@ class MendTest(unittest.TestCase):
 
     def test_with_the_store_open_the_source_syncs_the_chats(self):  # through Telegram's service (D101 step 4)
         from kept.core import registry
-        versions.record(self.db, {"@type": "message", "id": 1 << 20, "chat_id": 7, "date": 1767225600,
+        raw_messages.record(self.db, {"@type": "message", "id": 1 << 20, "chat_id": 7, "date": 1767225600,
                                   "sender_id": {"@type": "messageSenderChat", "chat_id": 7},
                                   "content": {"@type": "messageText", "text": {"@type": "formattedText",
                                                                                "text": "made-up", "entities": []}}},

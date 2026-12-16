@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from kept.store import archive
 from kept import transitional, upgrade
 from kept.core import build, config  # noqa: E402
+from kept.sources.telegram import raw_messages  # noqa: E402
 
 
 class UpgradeTest(unittest.TestCase):
@@ -118,11 +119,11 @@ class UpgradeTest(unittest.TestCase):
         self.assertFalse(archive.backup_dir().exists())
 
     def test_the_derived_file_deleted_comes_back_and_search_is_made_again(self):
-        from kept.store import versions
+        from kept.sources.telegram import raw_messages
         db = archive.connect()
         message = {"chat_id": 7, "id": 1 << 20, "date": 1, "sender_id": {"@type": "messageSenderUser", "user_id": 1},
                    "content": {"@type": "messageText", "text": {"text": "a made-up word: zebrafinch"}}}
-        versions.record(db, message, "history")
+        raw_messages.record(db, message, "history")
         db.commit()
         db.close()
         for name in ("derived.sqlite", "derived.sqlite-wal", "derived.sqlite-shm"):  # "safe to delete" (README)

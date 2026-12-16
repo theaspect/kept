@@ -14,7 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.cli import tree  # noqa: E402
 from kept.core import config  # noqa: E402
-from kept.store import archive, versions  # noqa: E402
+from kept.store import archive  # noqa: E402
+from kept.sources.telegram import raw_messages  # noqa: E402
 
 LINK = "https://x.com/someone/status/1111?s=52&t=AbCd"
 
@@ -26,7 +27,7 @@ class ManageTest(unittest.TestCase):
         config.OUTPUT_DIR = config.DATA_DIR = Path(self.tmp.name)
         db = archive.connect()
         db.execute("INSERT INTO chats VALUES (7, 'channel', 'Made-up channel', '[]', '{}', 'now')")
-        versions.record(db, {"@type": "message", "id": 1 << 20, "chat_id": 7, "date": 1767225600, "is_outgoing": True,
+        raw_messages.record(db, {"@type": "message", "id": 1 << 20, "chat_id": 7, "date": 1767225600, "is_outgoing": True,
                              "sender_id": {"@type": "messageSenderUser", "user_id": 1},
                              "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": LINK,
                                                                            "entities": []}}}, "history")
@@ -155,7 +156,7 @@ class ManageTest(unittest.TestCase):
         from kept.store import blocks
         db = archive.connect()
         for i in (2, 3):
-            versions.record(db, {"@type": "message", "id": i << 20, "chat_id": 7, "date": 1767225600 + i * 3600,
+            raw_messages.record(db, {"@type": "message", "id": i << 20, "chat_id": 7, "date": 1767225600 + i * 3600,
                                  "is_outgoing": True, "sender_id": {"@type": "messageSenderUser", "user_id": 1},
                                  "content": {"@type": "messageText", "text": {"@type": "formattedText",
                                                                               "text": f"made-up {i}", "entities": []}}},

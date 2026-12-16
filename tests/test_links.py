@@ -8,7 +8,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.store import archive, versions
+from kept.store import archive
+from kept.sources.telegram import raw_messages  # noqa: E402
 from kept.sources.telegram import links
 from kept.sources.x import translations
 from kept.core import config, urls  # noqa: E402
@@ -89,7 +90,7 @@ class LinksTest(unittest.TestCase):
 
     def capture(self, message, **options):
         from kept.core.settings import LinkSettings
-        versions.record(self.db, message, "history")
+        raw_messages.record(self.db, message, "history")
         options.setdefault("x_threads", False)  # threads have their own tests (test_threads)
         return links.capture(self.td, self.db, message, self.throttle, options=LinkSettings(**options))
 

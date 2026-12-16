@@ -3,8 +3,9 @@ row (D060, D109), made from its Item (store/items.py), so the store's queries re
 
 The tag counts, the duplicate scan and the source filters used to parse every message's raw JSON on each page
 (0.4 s for tags and 0.23 s for duplicates on 3,000 messages, 2026-12-14). These facts are what they need, as plain
-columns: written by `versions.record` with each new version, made again by `fill_missing` when missing (at viewer
-and sync start: derived.sqlite is rebuildable), and recomputed when DERIVED changes.
+columns: written by the source's raw store (Telegram: `raw_messages.record`) with each new version, made again by
+`fill_missing` when missing (at viewer and sync start: derived.sqlite is rebuildable), and recomputed when DERIVED
+changes.
 """
 
 import json

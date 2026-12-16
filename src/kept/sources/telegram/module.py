@@ -5,7 +5,7 @@ commands (`kept telegram ...`) and its routes in the viewer (the login, a mirror
 
 from kept.core import registry
 from kept.sources.telegram import (background, captured, card, commands, files, instant_view, links, origins, pages,
-                                   people, tdjson)
+                                   people, raw_messages, tdjson)
 from kept.steps.modules import Limit, Module
 
 ENGINES = (
@@ -26,7 +26,7 @@ registry.register(registry.Manifest(
     publishes=("files-in", "files-of-message", "file-role", "links-of-message", "origin-of-message", "person-name",
                "links-never-asked", "sync-and-capture", "formats", "link-preview", "mirror-check", "sign-in-state",
                "logging", "item-of-message", "card-body", "card-preview", "version-change", "state-numbers",
-               "web-link", "instant-view-html", "capture-parts", "picture-preview"),
+               "web-link", "instant-view-html", "capture-parts", "picture-preview", "index-text"),
     engines=ENGINES,
     services={"files-in": files.files_in, "files-of-message": files.files_of, "file-role": files.describe_role,
               "links-of-message": links.urls_of, "origin-of-message": origins.origin_of,
@@ -40,7 +40,7 @@ registry.register(registry.Manifest(
               "item-of-message": card.item_of, "card-body": card.body, "card-preview": card.preview,
               "version-change": card.version_change, "state-numbers": card.numbers_of, "web-link": card.web_link,
               "instant-view-html": instant_view.page_html, "capture-parts": captured.capture_parts,
-              "picture-preview": card.picture_preview},
+              "picture-preview": card.picture_preview, "index-text": raw_messages.search_text},
     commands=commands.GROUPS,
     routes=pages.ROUTES,
 ))

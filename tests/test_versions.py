@@ -9,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.store import archive, versions
+from kept.sources.telegram import raw_messages  # noqa: E402
 from kept.core import config  # noqa: E402
 
 
@@ -51,57 +52,57 @@ class VersionsTest(unittest.TestCase):
         return self.db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
 
     def test_same_message_twice_is_one_version(self):
-        self.assertEqual(versions.record(self.db, text_message("hello"), "history"), (1, True))
-        self.assertEqual(versions.record(self.db, text_message("hello"), "update"), (1, False))
+        self.assertEqual(raw_messages.record(self.db, text_message("hello"), "history"), (1, True))
+        self.assertEqual(raw_messages.record(self.db, text_message("hello"), "update"), (1, False))
         self.assertEqual(self.count("message_versions"), 1)
 
     def test_edit_adds_a_version_and_keeps_the_old_one(self):
-        versions.record(self.db, text_message("helo"), "history")
-        self.assertEqual(versions.record(self.db, text_message("hello", edit_date=1767229200), "update"), (2, True))
+        raw_messages.record(self.db, text_message("helo"), "history")
+        self.assertEqual(raw_messages.record(self.db, text_message("hello", edit_date=1767229200), "update"), (2, True))
         texts = [r[0] for r in self.db.execute("SELECT text FROM message_versions ORDER BY version_no")]
         self.assertEqual(texts, ["helo", "hello"])
 
     def test_changing_back_is_a_new_version(self):
         for text in ("a", "b", "a"):
-            versions.record(self.db, text_message(text), "update")
+            raw_messages.record(self.db, text_message(text), "update")
         self.assertEqual(self.count("message_versions"), 3)
 
     def test_download_progress_is_not_a_version(self):
-        versions.record(self.db, photo_message(downloaded=0), "history")
-        versions.record(self.db, photo_message(downloaded=2500), "update")
-        versions.record(self.db, photo_message(downloaded=5000), "update")
+        raw_messages.record(self.db, photo_message(downloaded=0), "history")
+        raw_messages.record(self.db, photo_message(downloaded=2500), "update")
+        raw_messages.record(self.db, photo_message(downloaded=5000), "update")
         self.assertEqual(self.count("message_versions"), 1)
 
     def test_preview_filled_in_later_is_a_version_with_the_same_edit_date(self):
-        versions.record(self.db, text_message("see https://example.com"), "history")
+        raw_messages.record(self.db, text_message("see https://example.com"), "history")
         later = text_message("see https://example.com")
         later["content"]["link_preview"] = {"@type": "linkPreview", "url": "https://example.com", "title": "Example",
                                             "description": {"@type": "formattedText", "text": "A page"}}
-        self.assertEqual(versions.record(self.db, later, "update"), (2, True))
+        self.assertEqual(raw_messages.record(self.db, later, "update"), (2, True))
         rows = self.db.execute("SELECT edit_date, text FROM message_versions ORDER BY version_no").fetchall()
         self.assertEqual(rows[0][0], rows[1][0])
         self.assertIn("Example", rows[1][1])
 
     def test_reactions_and_pins_are_state_not_versions(self):
-        versions.record(self.db, text_message("x"), "history")
+        raw_messages.record(self.db, text_message("x"), "history")
         tagged = text_message("x", interaction_info={"@type": "messageInteractionInfo", "view_count": 0, "reactions": {
             "@type": "messageReactions", "are_tags": True,
             "reactions": [{"@type": "messageReaction", "type": {"@type": "reactionTypeEmoji", "emoji": "👀"}}]}})
-        versions.record(self.db, tagged, "update")
-        versions.record(self.db, copy.deepcopy(tagged), "update")     # same state again: no snapshot
+        raw_messages.record(self.db, tagged, "update")
+        raw_messages.record(self.db, copy.deepcopy(tagged), "update")     # same state again: no snapshot
         pinned = dict(tagged, is_pinned=True)
-        versions.record(self.db, pinned, "update")
+        raw_messages.record(self.db, pinned, "update")
         self.assertEqual(self.count("message_versions"), 1)
         self.assertEqual(self.count("message_states"), 3)                # untagged, tagged, tagged+pinned
 
     def test_noise_fields_do_not_create_versions(self):
-        versions.record(self.db, text_message("x"), "history")
-        versions.record(self.db, text_message("x", can_be_saved=False, contains_unread_mention=True,
+        raw_messages.record(self.db, text_message("x"), "history")
+        raw_messages.record(self.db, text_message("x", can_be_saved=False, contains_unread_mention=True,
                                               auto_delete_in=3.5), "update")
         self.assertEqual(self.count("message_versions"), 1)
 
     def test_deletions_are_events_and_nothing_is_removed(self):
-        versions.record(self.db, text_message("x"), "history")
+        raw_messages.record(self.db, text_message("x"), "history")
         self.assertEqual(versions.record_deletion(self.db, 42, [1000, 999]), 1)   # 999 was never archived
         versions.record_deletion(self.db, 42, [1000], by_cleanup=True)
         events = [r[0] for r in self.db.execute("SELECT event FROM message_events ORDER BY id")]
@@ -117,16 +118,16 @@ class SelfDestructingTest(unittest.TestCase):
                  "forward_info": {"origin": {"@type": "messageOriginUser", "sender_user_id": 3}},
                  "content": {"@type": "messagePhoto", "caption": {"text": "secret"},
                              "photo": {"sizes": [{"photo": {"@type": "file", "id": 1}}]}}}
-        self.assertTrue(versions.self_destructing(timed))
-        self.assertTrue(versions.self_destructing({"auto_delete_in": 3600.0}))
-        self.assertFalse(versions.self_destructing({"auto_delete_in": 0, "self_destruct_type": None}))
-        kept = versions.placeholder(timed)
-        self.assertEqual(kept["content"], {"@type": versions.PLACEHOLDER, "was": "messagePhoto",
+        self.assertTrue(raw_messages.self_destructing(timed))
+        self.assertTrue(raw_messages.self_destructing({"auto_delete_in": 3600.0}))
+        self.assertFalse(raw_messages.self_destructing({"auto_delete_in": 0, "self_destruct_type": None}))
+        kept = raw_messages.placeholder(timed)
+        self.assertEqual(kept["content"], {"@type": raw_messages.PLACEHOLDER, "was": "messagePhoto",
                                            "timer": "messageSelfDestructTypeImmediately"})
         self.assertEqual((kept["id"], kept["date"], kept["sender_id"]["user_id"]), (5, 100, 9))
         self.assertNotIn("secret", str(kept))
         self.assertNotIn("forward_info", kept)
-        self.assertEqual(versions.plain_text(kept), "")
+        self.assertEqual(raw_messages.plain_text(kept), "")
 
 
 if __name__ == "__main__":

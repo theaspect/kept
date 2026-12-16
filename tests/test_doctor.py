@@ -13,7 +13,8 @@ from kept.core.settings import Settings  # noqa: E402
 from kept.runs import doctor, jobs  # noqa: E402
 from kept.sources.telegram import links  # noqa: E402
 from kept.steps import ocr, speech, vectors  # noqa: E402
-from kept.store import archive, chat_settings, versions  # noqa: E402
+from kept.store import archive, chat_settings  # noqa: E402
+from kept.sources.telegram import raw_messages  # noqa: E402
 
 A, B = -1001111, -1002222
 
@@ -40,9 +41,9 @@ class DoctorTest(unittest.TestCase):
         for chat, title in ((A, "Channel A"), (B, "Channel B")):
             self.db.execute("INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES "
                             "(?, 'channel', ?, '[]', '{}', '2026-12-15')", (chat, title))
-        versions.record(self.db, message(A, 1, "a cat in the garden"), "history")
-        versions.record(self.db, message(A, 2, "https://example.com/post", url=True), "history")
-        versions.record(self.db, message(B, 1, "nothing to see"), "history")
+        raw_messages.record(self.db, message(A, 1, "a cat in the garden"), "history")
+        raw_messages.record(self.db, message(A, 2, "https://example.com/post", url=True), "history")
+        raw_messages.record(self.db, message(B, 1, "nothing to see"), "history")
         # chat A was read to its start in one run; B only its newest part
         self.db.execute("INSERT INTO sync_coverage (chat_id, low_id, high_id, to_start, at_newest, finished, "
                         "started_at, updated_at) VALUES (?, 1, 2, 1, 1, 1, 'x', 'x'), (?, 1, 1, 0, 1, 1, 'x', 'x')",
@@ -101,7 +102,7 @@ class DoctorTest(unittest.TestCase):
             {"@type": "textEntity", "offset": text.index(u), "length": len(u), "type": {"@type": "textEntityTypeUrl"}}
             for u in (first, second)]
         m["content"]["link_preview"] = {"url": first, "title": "shown by Telegram"}
-        versions.record(self.db, m, "history")
+        raw_messages.record(self.db, m, "history")
         self.db.commit()
         self.assertEqual(self.check()["links"].chats, {A: 1, B: 1})
         self.db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status) "
@@ -110,7 +111,7 @@ class DoctorTest(unittest.TestCase):
 
     def test_a_new_mirror_makes_older_links_missing_until_asked(self):  # the Thread Reader template (D098)
         page = "https://threadreaderapp.com/thread/1111111111111111111.html"
-        versions.record(self.db, message(B, 3, page, url=True), "history")
+        raw_messages.record(self.db, message(B, 3, page, url=True), "history")
         def asked(url, kind, status):
             self.db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, "
                             "status) VALUES (?, 3, ?, ?, ?, 'x', ?)", (B, url, kind, page, status))

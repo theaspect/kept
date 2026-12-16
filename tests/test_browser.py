@@ -15,7 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.core import config  # noqa: E402
 from kept.core.settings import MediaSettings  # noqa: E402
-from kept.store import archive, media, versions  # noqa: E402
+from kept.store import archive, media  # noqa: E402
+from kept.sources.telegram import raw_messages  # noqa: E402
 from kept.viewer import viewer  # noqa: E402
 
 EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
@@ -61,7 +62,7 @@ class BrowserCardsTest(unittest.TestCase):
         db.execute("INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, 'private', "
                    "'A made-up chat', '[]', '{}', '2026-12-16')", (CHAT,))
         for n, content in MESSAGES.items():
-            versions.record(db, {"@type": "message", "id": n << 20, "chat_id": CHAT, "date": 1767225600 + n * 60,
+            raw_messages.record(db, {"@type": "message", "id": n << 20, "chat_id": CHAT, "date": 1767225600 + n * 60,
                                  "sender_id": {"@type": "messageSenderUser", "user_id": 1111}, "content": content},
                             "history")
         for i, said in READ.items():  # the album's pictures, stored, each with its own reading

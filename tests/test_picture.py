@@ -7,7 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.store import archive, blocks, duplicates, items, picture, versions
+from kept.store import archive, blocks, duplicates, items, picture
+from kept.sources.telegram import raw_messages  # noqa: E402
 from kept.core import config  # noqa: E402
 from kept.core.settings import DuplicateSettings  # noqa: E402
 
@@ -60,7 +61,7 @@ class JoinTest(unittest.TestCase):
         config.OUTPUT_DIR = Path(self.tmp.name)
         self.db = archive.connect()
         for m in (photo(1), photo(2), photo(3, caption="a different thought"), photo(4)):
-            versions.record(self.db, m, "history")
+            raw_messages.record(self.db, m, "history")
         self.assertEqual(picture.fill_missing(self.db), 4)  # "AAAA" is no JPEG: stored without a fingerprint
         self.assertEqual(picture.fill_missing(self.db), 0)  # done once per version
         self.assertEqual(picture.load(self.db, 7), {})

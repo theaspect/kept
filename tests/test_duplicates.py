@@ -9,7 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # cards.py
 from cards import cards, flat, unfold  # noqa: E402
 
-from kept.store import archive, blocks, duplicates, versions
+from kept.store import archive, blocks, duplicates
+from kept.sources.telegram import raw_messages  # noqa: E402
 from kept.viewer import viewer
 from kept.core import config  # noqa: E402
 
@@ -63,7 +64,7 @@ class GroupsTest(unittest.TestCase):
             text_message(8, "ok"),
             text_message(9, "ok"),                                                          # too short alone
         ]:
-            versions.record(self.db, m, "history")
+            raw_messages.record(self.db, m, "history")
         self.db.commit()
 
     def tearDown(self):
@@ -163,7 +164,7 @@ class GroupsTest(unittest.TestCase):
         elsewhere = text_message(31, "about another chat's post")
         elsewhere["reply_to"] = {"@type": "messageReplyToMessage", "chat_id": -100555, "message_id": 4}
         for m in (reply, elsewhere):
-            versions.record(self.db, m, "history")
+            raw_messages.record(self.db, m, "history")
         self.db.commit()
         self.assertEqual(duplicates.reply_links(self.db, 7), {30: 4})        # another chat's message: not joined
         self.assertIn([4, 5, 30], duplicates.groups(self.db, 7, blocks.empty()))

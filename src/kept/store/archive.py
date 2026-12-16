@@ -66,7 +66,7 @@ CREATE TABLE message_versions (         -- one row per distinct content; never u
         edit_date       INTEGER NOT NULL,   -- Telegram's last edit time at capture (0 = never edited); unchanged
                                             -- edit_date with new content = filled in by Telegram (a preview)
         content_type    TEXT NOT NULL,      -- messageText, messagePhoto, ...
-        content_hash    TEXT NOT NULL,      -- SHA-256 of the canonical content (versions.canonical)
+        content_hash    TEXT NOT NULL,      -- SHA-256 of the canonical content (its source's canonical form)
         text            TEXT NOT NULL,      -- plain text and caption, for search
         source          TEXT NOT NULL,      -- history, update, recheck
         raw             TEXT NOT NULL,      -- the full TDLib message as received (JSON)

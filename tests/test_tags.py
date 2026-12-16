@@ -9,7 +9,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.store import archive, blocks, tags, versions
+from kept.store import archive, blocks, tags
+from kept.sources.telegram import raw_messages  # noqa: E402
 from kept.core import config  # noqa: E402
 
 
@@ -114,7 +115,7 @@ class HashtagTest(unittest.TestCase):
             saved, config.OUTPUT_DIR = config.OUTPUT_DIR, Path(tmp)
             try:
                 db = archive.connect()
-                versions.record(db, {"@type": "message", "id": 1 << 20, "chat_id": 7, "date": 1767225600,
+                raw_messages.record(db, {"@type": "message", "id": 1 << 20, "chat_id": 7, "date": 1767225600,
                                      "sender_id": {"@type": "messageSenderUser", "user_id": 1111},
                                      "content": {"@type": "messageText", "text": {"text": "made-up #tea", "entities": [
                                          {"offset": 8, "length": 4, "type": {"@type": "textEntityTypeHashtag"}}]}}},
@@ -139,11 +140,11 @@ class HashtagTest(unittest.TestCase):
                 tags.install(db)
                 for _, message_id, raw in self.db.execute("SELECT * FROM latest_versions"):
                     message = {"id": message_id, "chat_id": 7, "date": message_id, **json.loads(raw)}
-                    versions.record(db, message, "history")
+                    raw_messages.record(db, message, "history")
                 plain = lambda message_id, date: {"id": message_id, "chat_id": 7, "date": date,
                                                   "content": {"@type": "messageText", "text": {"text": "x"}}}
-                versions.record(db, plain(20, 300), "history")   # in a manual block with #tea message 1
-                versions.record(db, plain(30, 2), "history")     # sent in the same second as #tea message 2
+                raw_messages.record(db, plain(20, 300), "history")   # in a manual block with #tea message 1
+                raw_messages.record(db, plain(30, 2), "history")     # sent in the same second as #tea message 2
                 blocks.save(db, 7, {"blocks": [{"anchor": 1, "members": [1, 20]}], "separated": []})
                 sql, n = tags.tag_sql("hashtag:tea")
                 found = sorted(r[0] for r in db.execute(sql, [7] * n))
@@ -160,7 +161,7 @@ class HashtagTest(unittest.TestCase):
                 tags.install(db)
                 for _, message_id, raw in self.db.execute("SELECT * FROM latest_versions"):
                     message = {"id": message_id, "chat_id": 7, "date": message_id, **json.loads(raw)}
-                    versions.record(db, message, "history")
+                    raw_messages.record(db, message, "history")
                 found = {t["key"]: t["count"] for t in tags.counts(db, 7, []) if t["section"] == "Hashtags"}
                 db.close()
             finally:

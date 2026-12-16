@@ -10,7 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # cards.py
 from cards import cards, flat, unfold  # noqa: E402
 
-from kept.store import archive, media, versions
+from kept.store import archive, media
+from kept.sources.telegram import raw_messages  # noqa: E402
 from kept.steps import speech
 from kept.viewer import viewer
 from kept.core import config  # noqa: E402
@@ -49,7 +50,7 @@ class SpeechTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def stored(self, message_id, sha, role="video.video"):
-        versions.record(self.db, video_message(message_id), "history")
+        raw_messages.record(self.db, video_message(message_id), "history")
         path = media.external_path(sha, ".mp4")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"not really a video")
@@ -95,7 +96,7 @@ class SpeechTest(unittest.TestCase):
                  "content": {"@type": "messageVoiceNote", "caption": {"@type": "formattedText", "text": ""},
                              "voice_note": {"@type": "voiceNote", "voice": {"@type": "file", "id": 2, "size": 3,
                                                                             "remote": {"id": "R", "unique_id": "V30"}}}}}
-        versions.record(self.db, voice, "history")
+        raw_messages.record(self.db, voice, "history")
         self.db.execute("INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) VALUES "
                         "(?, 3, 'audio/ogg', '.ogg', 'inline', x'000102', 'now')", ("v" * 64,))
         self.db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "

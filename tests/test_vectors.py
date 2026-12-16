@@ -7,7 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.store import archive, versions
+from kept.store import archive
+from kept.sources.telegram import raw_messages  # noqa: E402
 from kept.steps import pipeline, vectors
 from kept.viewer import smart  # noqa: E402
 from kept.core import config  # noqa: E402
@@ -47,7 +48,7 @@ class VectorTest(unittest.TestCase):
         config.OUTPUT_DIR = Path(self.tmp.name)
         db = archive.connect()
         for i, text in enumerate(["my cat sleeps all day", "walking the dog in the rain", "tomato soup recipe"], 1):
-            versions.record(db, message(i << 20, text), "history")
+            raw_messages.record(db, message(i << 20, text), "history")
         db.commit()
         db.close()
 
@@ -67,7 +68,7 @@ class VectorTest(unittest.TestCase):
         try:
             hits = vectors.search(db, engine, "a kitten, a cat")
             self.assertEqual([(c, m >> 20) for c, m, _ in hits][:1], [(7, 1)])
-            versions.record(db, message(3 << 20, "soup with a cat on the label"), "update")  # an edit: again
+            raw_messages.record(db, message(3 << 20, "soup with a cat on the label"), "update")  # an edit: again
             db.commit()
         finally:
             db.close()

@@ -16,7 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from kept.cli import tree  # noqa: E402
 from kept.core import config, settings  # noqa: E402
 from kept.steps import vectors as _vectors  # noqa: E402
-from kept.store import archive, versions  # noqa: E402
+from kept.store import archive  # noqa: E402
+from kept.sources.telegram import raw_messages  # noqa: E402
 
 CHAT, OTHER = 7, 8
 
@@ -37,8 +38,8 @@ class TreeTest(unittest.TestCase):
         db.execute("INSERT INTO chats VALUES (7, 'channel', 'Made-up channel', '[]', '{}', 'now')")
         db.execute("INSERT INTO chats VALUES (8, 'private', 'Someone', '[]', '{}', 'now')")
         for i, text in enumerate(("notes about cats", "a reply about dogs", "more cats here", "the newest one"), 1):
-            versions.record(db, message(CHAT, i << 20, text, 1767225600 + i * 3600), "history")
-        versions.record(db, message(OTHER, 1 << 20, "private cats too", 1767225600), "history")  # not shared: read too
+            raw_messages.record(db, message(CHAT, i << 20, text, 1767225600 + i * 3600), "history")
+        raw_messages.record(db, message(OTHER, 1 << 20, "private cats too", 1767225600), "history")  # not shared: read too
         data = b"\x89PNG made-up picture"
         db.execute("INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) VALUES "
                    "(?, ?, 'image/png', '.png', 'inline', ?, 'now')", ("a" * 64, len(data), data))

@@ -6,7 +6,8 @@ import base64
 import json
 from typing import Any
 
-from kept.store import items, versions
+from kept.store import items
+from kept.sources.telegram import raw_messages
 from kept.viewer.message_data import MediaUrl, where
 
 KINDS = {"messageText": "text", "messagePhoto": "photo", "messageVideo": "video", "messageAnimation": "animation",
@@ -145,7 +146,7 @@ def picture_preview(message: dict[str, Any]) -> tuple[bytes, float] | None:
 
 
 def _without_preview(message: dict[str, Any]) -> dict[str, Any]:
-    content = dict((versions.canonical(message).get("content") or {}))
+    content = dict((raw_messages.canonical(message).get("content") or {}))
     content.pop("link_preview", None)
     return content
 

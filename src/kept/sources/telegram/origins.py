@@ -12,7 +12,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from kept.store import versions
+from kept.sources.telegram import raw_messages
 from kept.sources.telegram.tdjson import TdClient, TdError
 from kept.core.throttle import Throttle
 
@@ -58,7 +58,7 @@ def check(td: TdClient, db: sqlite3.Connection, messages: list[dict[str, Any]], 
         try:
             original = throttle.request(td, {"@type": "getMessage", "chat_id": chat_id, "message_id": message_id},
                                         expected_errors=frozenset({400, 404}))
-            state = versions.state_of(original)  # its views, forwards and reactions now
+            state = raw_messages.state_of(original)  # its views, forwards and reactions now
             try:
                 link = throttle.request(td, {"@type": "getMessageLink", "chat_id": chat_id, "message_id": message_id,
                                              "media_timestamp": 0, "checklist_task_id": 0, "poll_option_id": "",
