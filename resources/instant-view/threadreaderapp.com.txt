@@ -2,6 +2,7 @@
 # Telegram has no Instant View for the site: its preview holds a picture, the title and the start of the first post.
 # Thread Reader keeps a thread's text after the author deletes the posts, so its page is worth keeping whole (D098).
 # Made in Telegram's editor (instantview.telegram.org), used through t.me/iv?url=<page>&rhash=<this template's hash>.
+# Tried on threads with pictures (1111111111111111111) and with a video and a quoted post (2222222222222222222).
 
 ~version: "2.1"
 
@@ -9,8 +10,6 @@
 
 site_name: "Thread Reader"
 title: //meta[@property="og:title"]/@content
-description: //meta[@property="og:description"]/@content
-image_url: //meta[@property="og:image"]/@content
 author: //div[has-class("screenName")]/a
 author_url: //div[has-class("screenName")]/a/@href
 
@@ -21,19 +20,37 @@ published_date: //div[has-class("thread-info")]/a[has-class("time")]/@data-time
 # class. Their container is kept and everything else in it removed.
 $main: //div[@id="tweet_1"]/..
 @remove: $main/*[not(starts-with(@id, "tweet_"))]
-
-# Pictures load lazily: the real address is in data-src, src is a 1-pixel placeholder
-@set_attr(src, @data-src): $main//img[@data-src]
-@set_attr(src, @data-src): $main//video[@data-src]
-@set_attr(src, @data-src): $main//source[@data-src]
-# A picture's link to its own file: the picture alone
-@replace_tag(<figure>): $main//span[has-class("entity-image")]
+$posts: $main/div[starts-with(@id, "tweet_")]
 
 # The post's number (" /1") and its permalink icon
-@remove: $main//span[has-class("nop")]
-@remove: $main//sup[has-class("tw-permalink")]
+@remove: $posts//span[has-class("nop")]
+@remove: $posts//sup[has-class("tw-permalink")]
+
+# Pictures: loaded lazily (the real address in data-src, src a 1-pixel placeholder) and wrapped in a link to the
+# file; the picture alone, in its own figure
+@set_attr(src, @data-src): $posts//img[@data-src]
+@after_el("./.."): $posts//span[has-class("entity-image")]/a/img
+@remove: $posts//span[has-class("entity-image")]/a
+<figure>: $posts//span[has-class("entity-image")]
+
+# Videos: a <video> with its <source> sizes (Telegram plays the mp4 ones); the line breaks between them removed
+@remove: $posts//video/br
+<figure>: $posts//span[has-class("entity-video")]
+
+# A quoted post: its link, as a quote
+@replace_tag(<span>): $posts//span[has-class("entity-embed")]//blockquote
+<blockquote>: $posts//span[has-class("entity-embed")]
+
+# A paragraph holds text only: each picture, video and quote goes right after its post
+@after_el("./ancestor::div[starts-with(@id, 'tweet_')]"): $posts//figure
+@after_el("./ancestor::div[starts-with(@id, 'tweet_')]"): $posts//blockquote
 
 # Each post a paragraph
-<p>: $main/div[starts-with(@id, "tweet_")]
+<p>: $posts
+
+# The preview: the first post's own words, and the thread's first picture if it has one; not the page's picture,
+# which is a screenshot of the thread's start (cut off, and read again by OCR for nothing)
+description: $main/p[1]
+image_url: $main//figure//img/@src
 
 body: $main
