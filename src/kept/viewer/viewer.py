@@ -399,7 +399,13 @@ a { color:var(--accent); }
 .kind { font-size:.9em; }
 .avatar { display:inline-flex; align-items:center; justify-content:center; flex:none; border-radius:50%;
           color:#fff; font-weight:600; object-fit:cover; vertical-align:middle; }
-h1.chat-title { display:flex; align-items:center; gap:10px; }
+h1.chat-title { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; min-width:0; }
+/* the chat's controls: small buttons at the right of the title, or under it, right-aligned, when both do not fit; a
+   title longer than the line is cut short */
+h1.chat-title .title-text { flex:1 1 10em; min-width:0; overflow:hidden; text-overflow:ellipsis;
+                            white-space:nowrap; }
+.head-actions { margin-left:auto; display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:6px;
+                font-size:13px; font-weight:400; letter-spacing:0; }
 .chats .meta, .muted { color:var(--muted); font-size:13px; }
 .msg { background:var(--bubble); border-radius:12px; padding:10px 12px; margin:10px 0;
        box-shadow:0 1px 1px rgba(0,0,0,.06); overflow-wrap:anywhere; }
@@ -577,7 +583,7 @@ a.tg-link { font-size:12px; color:var(--muted); text-decoration:none; } a.tg-lin
 #messages.readonly .mtag-add, #messages.readonly .mtag-remove { display:none; }
 .match-how { font-size:11px; border:1px solid var(--line); border-radius:8px; padding:0 6px; margin-left:6px; }
 /* the chat's switch for AI assistants (D059): quiet when off, the accent when shared */
-.share-switch { margin-left:auto; font-size:12px; font-weight:400; border:1px solid var(--line); border-radius:12px;
+.share-switch { font-size:12px; font-weight:400; border:1px solid var(--line); border-radius:12px;
                 background:var(--card); color:var(--muted); padding:2px 10px; cursor:pointer; white-space:nowrap; }
 .share-switch:hover { border-color:var(--accent); color:var(--text); }
 .share-switch.on { border-color:var(--accent); color:var(--text);
@@ -656,7 +662,7 @@ img.media, video.media { height:auto; }
 .chat-head { position:sticky; top:var(--header-height, 57px); z-index:3; background:var(--bg);
              margin:0 -32px 0 -16px; padding:8px 32px 6px 16px; border-bottom:1px solid var(--line); }
 .chat-head h1 { margin:0 0 2px; }
-.head-fold { margin-left:auto; border:1px solid var(--line); background:var(--card); color:var(--muted);
+.head-fold { border:1px solid var(--line); background:var(--card); color:var(--muted);
              border-radius:6px; width:26px; height:26px; font-size:13px; cursor:pointer; flex:none; }
 .head-fold:hover { color:var(--accent); }
 .chat-head.folded .head-fold { transform:rotate(180deg); }
@@ -2893,15 +2899,27 @@ def status_bar(a: Archive) -> str:
     errors = (f' <a class="errors-link" href="/errors" title="downloads and links the next sync tries again">'
               f'↻ {units.count(problems)} to retry</a>' if problems else "")
     short = status_line(t, counts=False) or "nothing pending"
-    from kept.runs import jobs
-    logs = "".join(  # each running job's log, followed live there
-        f' <a class="run-log" href="/jobs/{r[0]}/log" title="what run {r[0]} is doing, as it writes">'
-        f'{esc(jobs.JOBS[r[1]].title if r[1] in jobs.JOBS else r[1])}: log</a>'
-        for r in a.db.execute("SELECT id, job, pid FROM job_runs WHERE finished_at IS NULL AND log IS NOT NULL "
-                              "ORDER BY id").fetchall() if jobs.alive(r[2]))
+    logs = run_logs(a)
     return (f'<div class="status-bar" data-live="{int(t["syncing"])}" data-short="1"><a href="/status" '
             f'class="status-link" title="every number, by chat"><span id="status-line">{esc(short)}</span></a> '
             f'{live}{errors}{logs}{progress_html("all", t["progress"])}</div>')
+
+
+def run_logs(a: Archive, chat_id: int | None = None) -> str:
+    """A link to the log of each running job (followed live there); with `chat_id`, the jobs working on that chat:
+    those naming it, and those for every chat (no --chat)."""
+    from kept.runs import jobs
+    found = []
+    for run, job, argv, pid in a.db.execute("SELECT id, job, argv, pid FROM job_runs WHERE finished_at IS NULL AND "
+                                            "log IS NOT NULL ORDER BY id").fetchall():
+        words = json.loads(argv or "[]")
+        if chat_id is not None and "--chat" in words and str(chat_id) not in words:
+            continue
+        if not jobs.alive(pid):
+            continue
+        found.append(f' <a class="run-log" href="/jobs/{run}/log" title="what run {run} is doing, as it writes">'
+                     f'{esc(jobs.JOBS[job].title if job in jobs.JOBS else job)}: log</a>')
+    return "".join(found)
 
 
 def chat_status(a: Archive, chat_id: int) -> str:
@@ -2912,7 +2930,7 @@ def chat_status(a: Archive, chat_id: int) -> str:
     live = '<span class="syncing">● syncing now</span>' if c["syncing"] else '<span class="syncing"></span>'
     return (f'<div class="muted status-bar chat-status" data-chat="{chat_id}" data-live="{int(c["syncing"])}">'
             f'<span id="status-line">{esc(status_line(c, failed=False))}</span> {failed_link(chat_id, c["failed"])}'
-            f' {live}{progress_html(str(chat_id), c["progress"])}</div>')
+            f' {live}{run_logs(a, chat_id)}{progress_html(str(chat_id), c["progress"])}</div>')
 
 
 def failed_link(chat_id: int, failed: int) -> str:
@@ -3637,13 +3655,14 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
         return page(title, messages)
     summary = f"{total} messages{' · ' + esc(date_words) if date_words else ''}"
     # No filter form: the date rail navigates; ?from=, ?to= and ?limit= still work in the URL.
-    body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a><h1 class="chat-title">{a.avatar(chat_id, 36)}{a.kind_icon(chat_id)}{esc(title)}'
+    body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a><h1 class="chat-title">{a.avatar(chat_id, 36)}<span class="title-text" title="{esc(title)}">'
+            f'{a.kind_icon(chat_id)}{esc(title)}</span><span class="head-actions">'
             f'{share_switch(a, chat_id)}<kept-sync-button chat="{chat_id}" label="⟳ Sync" full></kept-sync-button>'
             f'<kept-chat-settings chat="{chat_id}"></kept-chat-settings>'
             f'<script type="module" src="/static/components/sync-button.js"></script>'
             f'<script type="module" src="/static/components/chat-settings.js"></script>'
             f'<button type="button" class="head-fold" aria-expanded="true" title="fold the header to one line (the '
-            f'numbers and the run\'s stages in its tip); again to unfold">▴</button></h1>'
+            f'numbers and the run\'s stages in its tip); again to unfold">▴</button></span></h1>'
             f'{chat_status(a, chat_id)}{coverage_line(a, chat_id)}{active_filter(a, chat_id, active, keep)}</div>'
             f'{HEAD_FOLD}'
             f'{tag_sidebar(a, chat_id, active, keep)}'

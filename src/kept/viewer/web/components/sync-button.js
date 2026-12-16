@@ -5,7 +5,6 @@
 // job is queued (D081) and the button says its place; a refusal is said beside the buttons.
 import { LitElement, html, css, nothing } from 'lit';
 import { post } from '@kept/base.js';
-import 'webawesome/components/button/button.js';
 
 class KeptSyncButton extends LitElement {
   static properties = {
@@ -14,7 +13,13 @@ class KeptSyncButton extends LitElement {
   };
 
   static styles = css`
-    :host { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; font-weight: 400; }
+    :host { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 400; }
+    /* small rounded buttons, like the header's other controls (the AI switch, Chat settings) */
+    button { font: inherit; font-size: 12px; line-height: 1.4; border: 1px solid var(--line); border-radius: 12px;
+      background: var(--card); color: var(--text); padding: 2px 10px; cursor: pointer; white-space: nowrap; }
+    button:hover { border-color: var(--accent); color: var(--accent); }
+    button.quiet { color: var(--muted); }
+    button[disabled] { opacity: .6; cursor: progress; }
     a { color: var(--accent); text-decoration: none; white-space: nowrap; } a:hover { text-decoration: underline; }
     .error { color: var(--danger); font-size: 12.5px; }
   `;
@@ -47,13 +52,14 @@ class KeptSyncButton extends LitElement {
       return html`<a href="/jobs" title="${this.queued.why}; it starts by itself when that ends (cancel it on the Jobs page)"
         >queued · number ${this.queued.position} ›</a>`;
     }
-    return html`<wa-button size="s" appearance="outlined" ?loading=${this.busy === 'sync'}
+    return html`<button type="button" ?disabled=${Boolean(this.busy)}
         title="start the Sync job for this chat (kept sync --chat ${this.chat}): ${this.full
           ? 'the new messages and the last days again, or every message if the chat is set to full'
-          : 'its whole history, the first time'}" @click=${() => this.start(false)}>${this.label}</wa-button>
-      ${this.full ? html`<wa-button size="s" appearance="plain" ?loading=${this.busy === 'full'}
+          : 'its whole history, the first time'}" @click=${() => this.start(false)}
+        >${this.busy === 'sync' ? 'starting…' : this.label}</button>
+      ${this.full ? html`<button type="button" class="quiet" ?disabled=${Boolean(this.busy)}
         title="read every message of this chat again (kept sync --chat ${this.chat} --full): finds edits and deletions anywhere"
-        @click=${() => this.start(true)}>Full</wa-button>` : nothing}
+        @click=${() => this.start(true)}>${this.busy === 'full' ? 'starting…' : 'Full sync'}</button>` : nothing}
       ${this.error ? html`<span class="error">${this.error}</span>` : nothing}`;
   }
 }
