@@ -12,10 +12,15 @@ X's large size, videos with their mp4 sources, a quoted post as a quote; the aut
 the link preview from the first post's words and the thread's first picture, not the page's screenshot of a cut-off
 start (it would be read again by OCR). Checked against Telegram's checklist (site name, author, picture sizes) and
 in the editor on threads with text, pictures and a video. A template is used through
-`t.me/iv?url=<page>&rhash=<hash>` (`18b43263d5276e`), without Telegram's approval. Still to do: ask for it through a
-session (postponed by the user while a sync held it), then a setting mapping a site to its rhash and the link
-capture asking for it, every copy kept (Q111). *Why:* the thread's text survives at Thread Reader. Limits: one
-picture Telegram cannot fetch means no Instant View for the page; the template lives on the user's account.
+`t.me/iv?url=<page>&rhash=<hash>` (`18b43263d5276e`), without Telegram's approval; through a session, TDLib gets the
+whole page (checked). In Kept it is a built-in mirror rule, "Thread Reader Instant View": the t.me/iv link is the
+mirror, so its preview and Instant View are captured as any mirror's (role `mirror_preview.instant_view.*`, files
+kept), shown in its own tab, with a Test on the settings page; the Doctor counts older Thread Reader links never
+asked about it. A template's "no Instant View" does not mark the post deleted (`links.tells_deleted`): a page has
+none when one picture cannot be fetched. Asking again after the template changes: Q111. *Why:* the thread's text
+survives at Thread Reader; a mirror rule needed no new setting, capture path or tab (rejected: a site-to-rhash
+setting of its own). Limits: one picture Telegram cannot fetch means no Instant View for the page (so no avatar in
+it, Q113); the template lives on the user's account.
 Rejected: fetching Thread Reader's page ourselves (a second outside site, HTML to keep up with).
 
 ## D097 Thread Reader links bring their X thread; `site:` takes any site (2026-12-16)

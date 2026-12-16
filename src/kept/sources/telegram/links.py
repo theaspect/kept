@@ -5,7 +5,8 @@ Per message, during sync:
 2. **A preview that was not loaded:** the message has a link but no preview: `getLinkPreview` on the link.
 3. **Mirrors** (settings `[[links.mirrors]]`, FixupX for x.com by default): the preview of the mirror URL
    (Telegram fetches it) and its Instant View; with `refresh_original`, also Telegram's current preview of the
-   original link, which may have gained a video since the message was sent.
+   original link, which may have gained a video since the message was sent. A mirror can be a t.me/iv link: the
+   page as an Instant View built with our own template (D098).
 4. **A link to a Telegram post** (`t.me/<channel>/<id>`, `t.me/c/<chat>/<id>`): the post itself through
    `getMessageLinkInfo`, whatever the message's preview settings (such previews are often off, or 404). Kind
    `message_link`; its media is queued as `linked_message.*`. A post the account cannot see is "unavailable".
@@ -124,9 +125,21 @@ def on_previewer(url: str) -> bool:
     return (urlsplit(url).hostname or "").lower().removeprefix("www.") in PREVIEWERS
 
 
+def is_instant_view_link(url: str) -> bool:
+    """A t.me/iv link: a page as an Instant View built with a template (D098)."""
+    parts = urlsplit(url)
+    return (parts.hostname or "").lower() == "t.me" and parts.path.rstrip("/") == "/iv"
+
+
+def tells_deleted(mirror: str) -> bool:
+    """Whether a mirror having nothing means the post is gone. Not a template's Instant View: it has none when one of
+    the page's pictures cannot be fetched (NO_MEDIA_FOUND), the page itself still there."""
+    return not is_instant_view_link(mirror)
+
+
 def _gone(db: sqlite3.Connection, url: str, rules: tuple[MirrorRule, ...]) -> bool:
     """A previewer had nothing for this post when last asked: it is gone for good, nothing more is asked about it."""
-    asked = [(mirror, "mirror_preview") for _, mirror in mirrors_of(url, rules)]
+    asked = [(mirror, "mirror_preview") for _, mirror in mirrors_of(url, rules) if tells_deleted(mirror)]
     if on_previewer(url):
         asked.append((url, "link_preview"))
     for target, kind in asked:

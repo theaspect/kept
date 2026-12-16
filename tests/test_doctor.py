@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from kept.core import config  # noqa: E402
 from kept.core.settings import Settings  # noqa: E402
 from kept.runs import doctor, jobs  # noqa: E402
+from kept.sources.telegram import links  # noqa: E402
 from kept.steps import ocr, speech, vectors  # noqa: E402
 from kept.store import archive, chat_settings, versions  # noqa: E402
 
@@ -105,6 +106,22 @@ class DoctorTest(unittest.TestCase):
         self.assertEqual(self.check()["links"].chats, {A: 1, B: 1})
         self.db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status) "
                         "VALUES (?, 2, ?, 'link_preview', ?, 'x', 'ok')", (B, second, second))
+        self.assertEqual(self.check()["links"].chats, {A: 1})
+
+    def test_a_new_mirror_makes_older_links_missing_until_asked(self):  # the Thread Reader template (D098)
+        page = "https://threadreaderapp.com/thread/1111111111111111111.html"
+        versions.record(self.db, message(B, 3, page, url=True), "history")
+        def asked(url, kind, status):
+            self.db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, "
+                            "status) VALUES (?, 3, ?, ?, ?, 'x', ?)", (B, url, kind, page, status))
+        asked(page, "link_preview", "ok")
+        asked("https://fixupx.com/i/status/1111111111111111111", "mirror_preview", "error")  # retried later
+        self.db.commit()
+        self.assertEqual(self.check()["links"].chats, {A: 1, B: 1})  # neither mirror settled
+        template = [m for _, m in links.mirrors_of(page, Settings().links.mirrors) if links.is_instant_view_link(m)]
+        asked(template[0], "mirror_preview", "unavailable")  # no Instant View: the page is not deleted for that
+        self.assertEqual(self.check()["links"].chats, {A: 1, B: 1})  # FixupX still to ask
+        asked("https://fixupx.com/i/status/1111111111111111111", "mirror_preview", "ok")
         self.assertEqual(self.check()["links"].chats, {A: 1})
 
     def test_fix_makes_the_quick_things_and_queues_the_rest(self):

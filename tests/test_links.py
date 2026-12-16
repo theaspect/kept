@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from kept.store import archive, versions
 from kept.sources.telegram import links
 from kept.core import config  # noqa: E402
-from kept.core.settings import ThrottleSettings  # noqa: E402
+from kept.core.settings import DEFAULT_MIRRORS, ThrottleSettings  # noqa: E402
 from kept.sources.telegram.tdjson import TdError  # noqa: E402
 from kept.core.throttle import Throttle  # noqa: E402
 from unittest import mock as _mock  # noqa: E402
@@ -112,6 +112,33 @@ class LinksTest(unittest.TestCase):
         self.assertEqual(links.mirror_of("https://threadreaderapp.com/thread/1111111111111111111.html"),
                          "https://fixupx.com/i/status/1111111111111111111")
         self.assertIsNone(links.mirror_of("https://threadreaderapp.com/"))
+
+    def test_a_thread_reader_page_is_kept_whole_as_our_templates_instant_view(self):  # D098
+        page = "https://threadreaderapp.com/thread/1111111111111111111.html"
+        iv_link = ("https://t.me/iv?url=https%3A%2F%2Fthreadreaderapp.com%2Fthread%2F1111111111111111111.html"
+                   "&rhash=18b43263d5276e")
+        self.assertIn(iv_link, [m for _, m in links.mirrors_of(page, DEFAULT_MIRRORS)])
+        built = "https://t.me/iv?rhash=18b43263d5276e&url=https%3A%2F%2Fthreadreaderapp.com%2Fthread%2F1111"
+        self.td.previews[iv_link] = {"@type": "linkPreview", "url": built, "instant_view_version": 1,
+                                     "site_name": "Thread Reader App", "type": {"@type": "linkPreviewTypePhoto",
+                                                                                "photo": photo("FIRST", 61)}}
+        self.td.pages[built] = {"@type": "webPageInstantView", "is_full": True, "blocks": [
+            {"@type": "pageBlockParagraph"}, {"@type": "pageBlockPhoto", "photo": photo("POST", 62)}]}
+        self.capture(text_message(30, page))
+        self.assertIn(("mirror_preview", iv_link, "ok"), self.captures())
+        self.assertIn(("instant_view", built, "ok"), self.captures())  # asked by the address Telegram's preview gave
+        self.assertIn("mirror_preview.instant_view.photo", self.roles())  # the post's picture, to keep
+
+    def test_no_instant_view_from_a_template_does_not_make_the_post_deleted(self):
+        page = "https://threadreaderapp.com/thread/1111111111111111111.html"
+        fixupx = "https://fixupx.com/i/status/1111111111111111111"
+        self.capture(text_message(31, page))  # nothing anywhere; FixupX's answer an error, retried next time
+        self.db.execute("UPDATE link_captures SET status = 'error' WHERE url = ?", (fixupx,))
+        self.td.calls.clear()
+        self.capture(text_message(31, page))
+        self.assertIn(("getLinkPreview", fixupx), self.td.calls)  # the template's "nothing" did not end it
+        self.assertTrue(links.tells_deleted(fixupx))
+        self.assertFalse(links.tells_deleted("https://t.me/iv?url=https%3A%2F%2Fexample.com&rhash=1111"))
 
     def test_mirror_of_instagram_posts(self):
         vx = "https://uuinstagram.com/"

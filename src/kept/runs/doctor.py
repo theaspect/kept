@@ -221,7 +221,8 @@ def links(db: sqlite3.Connection, settings, left_out: set[int]) -> Finding:
                 wanted.append([(url, "message_link")])
                 continue
             mirrors = [(mirror, "mirror_preview") for _, mirror in links_.mirrors_of(url, rules)]
-            if any(m in gone for m in mirrors) or (links_.on_previewer(url) and (url, "link_preview") in gone):
+            if any(m in gone for m in mirrors if links_.tells_deleted(m[0])) or (
+                    links_.on_previewer(url) and (url, "link_preview") in gone):
                 continue  # a deleted post: never asked again
             if ask_preview and url != (links_.clean_url(own) if own else ""):
                 wanted.append([(url, "link_preview"), (written, "link_preview")])  # either spelling settles it

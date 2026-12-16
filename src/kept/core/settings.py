@@ -79,6 +79,10 @@ DEFAULT_MIRRORS = (
     # comes from FxEmbed's API (x_threads: threads.post_id reads the number from the page's address too).
     MirrorRule("Thread Reader to X", r"https?://(?:www\.)?threadreaderapp\.com/thread/(?P<id>\d{2,20})",
                "https://fixupx.com/i/status/{id}"),
+    # The Thread Reader page itself, whole, as an Instant View built with our own template on Telegram's platform
+    # (D098, resources/instant-view): it keeps the thread after the author deletes the posts on X.
+    MirrorRule("Thread Reader Instant View", r"https?://(?:www\.)?threadreaderapp\.com/thread/(?P<id>\d{2,20})",
+               "https://t.me/iv?url=https%3A%2F%2Fthreadreaderapp.com%2Fthread%2F{id}.html&rhash=18b43263d5276e"),
 )
 
 _INSTAGRAM_POST = r"/(?P<path>(?:[A-Za-z0-9_.]{1,30}/)?(?:p|reels?|tv)/[A-Za-z0-9_-]+)"
@@ -106,6 +110,9 @@ KNOWN_MIRRORS = (
                 "caption", True, "2026-12-16"),
     KnownMirror(DEFAULT_MIRRORS[2], "Thread Reader (X threads)", "the thread's first post with its pictures or video "
                 "(FixupX); the whole thread comes from FxEmbed's API", True, "2026-12-16"),
+    KnownMirror(DEFAULT_MIRRORS[3], "Thread Reader (X threads)", "the Thread Reader page whole as an Instant View "
+                "(our template): every post with its pictures and videos, kept after the author deletes them",
+                True, "2026-12-16"),
     KnownMirror(MirrorRule("kkinstagram", _INSTAGRAM, "https://kkinstagram.com/{path}/"), "Instagram",
                 "the same video, or the picture; no text", True, "2026-12-16"),
     KnownMirror(MirrorRule("vxinstagram", _INSTAGRAM, "https://vxinstagram.com/{path}/"), "Instagram",

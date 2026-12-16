@@ -149,6 +149,13 @@ name = "Thread Reader to X"
 match = 'https?://(?:www\.)?threadreaderapp\.com/thread/(?P<id>\d{2,20})'
 mirror = "https://fixupx.com/i/status/{id}"
 
+[[links.mirrors]]
+name = "Thread Reader Instant View"
+# The Thread Reader page itself, whole, as an Instant View built with our own template on Telegram's platform (its
+# rhash; resources/instant-view): every post with its pictures and videos, kept after the author deletes them on X
+match = 'https?://(?:www\.)?threadreaderapp\.com/thread/(?P<id>\d{2,20})'
+mirror = "https://t.me/iv?url=https%3A%2F%2Fthreadreaderapp.com%2Fthread%2F{id}.html&rhash=18b43263d5276e"
+
 # FixupX "direct media" (d.): the link returns the media file itself instead of an embed page, so Telegram's preview
 # is built from the actual video. FixupX does not document which quality it returns; compare the captions of the two
 # mirror tabs in the viewer. Uncomment to try:
