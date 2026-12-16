@@ -115,6 +115,30 @@ class OcrTest(unittest.TestCase):
         self.assertIn("a made-up caption in the picture", body)
         self.assertEqual(ocr.ENGINE_NAMES["vision-4b"], "Qwen 4B")
 
+    def test_each_text_sits_under_its_own_file(self):  # D094: in the tab that shows the file, not all at the bottom
+        self.stored(1 << 20, b"\x07\x08\x09")
+        page = b"\x0a\x0b\x0c"  # a page's photo (Instant View) the card does not draw
+        sha = page.hex().ljust(64, "0")[:64]
+        self.db.execute("INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) "
+                        "VALUES (?, 3, 'image/jpeg', '.jpg', 'inline', ?, 'now')", (sha, page))
+        self.db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+                        "status, sha256, updated_at) VALUES (7, ?, 'PAGE', 'instant_view.photo', 3, 'image/jpeg', 2, "
+                        "'stored', ?, 'now')", (1 << 20, sha))
+        self.db.commit()
+        ocr.read_pending(self.db, FakeEngine({b"\x07\x08\x09": "text of the own photo",
+                                              b"\x0a\x0b\x0c": "text of the page photo"}), 7)
+        a = viewer.Archive(archive.path())
+        try:
+            body = viewer.chat(a, 7, {}).decode()
+        finally:
+            a.close()
+        picture, own, other = (body.index('<img class="media"'), body.index("text of the own photo"),
+                               body.index("text of the page photo"))
+        self.assertLess(picture, own)                   # right under the photo
+        self.assertNotIn("<img", body[picture + 10:own])
+        self.assertLess(own, other)                     # the file not drawn: its text at the card's bottom
+        self.assertEqual(body.count("text of the own photo"), 1)
+
     def test_engine_choice(self):
         self.assertIsNone(ocr.engine_from(Settings(ocr=OcrSettings(engines=()))))
         self.assertIsNone(ocr.engine_from(Settings(ocr=OcrSettings(engines=("no-such-engine",)))))

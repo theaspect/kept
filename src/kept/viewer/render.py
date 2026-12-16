@@ -166,9 +166,15 @@ HASHTAG_LINK: contextvars.ContextVar[Callable[[str], str]] = contextvars.Context
     "hashtag_link", default=lambda tag: "/search?q=" + quote("#" + tag))
 
 
+# Set by the chat page for each card: a file's URL -> the text read in it, drawn under the file wherever it shows
+# (the message's own picture, a preview's, a mirror's, a translation's: each in its tab, D094).
+MEDIA_TEXT: contextvars.ContextVar[Callable[[str], str]] = contextvars.ContextVar("media_text",
+                                                                                 default=lambda url: "")
+
+
 def _meta(url: str) -> str:
     text = MEDIA_CAPTION.get()(url)
-    return f'<div class="media-meta">{esc(text)}</div>' if text else ""
+    return (f'<div class="media-meta">{esc(text)}</div>' if text else "") + MEDIA_TEXT.get()(url)
 
 
 def _size(width: int | None, height: int | None) -> str:

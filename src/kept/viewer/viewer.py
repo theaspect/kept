@@ -2261,7 +2261,7 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
                  copy_of: int | None = None, reply_to: int | None = None, similar_to: int | None = None,
                  chat_id: int | None = None,
                  copy_why: str = "", why_here: str = "", original: tuple[int, int] | None = None,
-                 in_chat: bool = False, picture_texts: list[tuple] | None = None,
+                 in_chat: bool = False, picture_texts: dict[str, tuple] | None = None,
                  speech_texts: list[tuple[str, str]] | None = None, tag_keys: list[str] | None = None) -> str:
     """One message. With `history` (all its versions), the body becomes version tabs, the newest selected.
     `tag_keys`: its tags, shown as chips at the bottom right with a way to add one (None: no tag row).
@@ -2270,6 +2270,15 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     message = render.raw_json(row["raw"])
     message_id = row["message_id"]
     media_url = lambda unique_id: urls.get((message_id, unique_id))
+    texts, drawn = picture_texts or {}, set()  # sha256 -> what was read in it; the files drawn with their text
+
+    def text_under(url: str) -> str:  # each file's text under it, in the tab that shows it (D094)
+        sha = url.rsplit("/", 1)[-1]
+        if sha not in texts:
+            return ""
+        drawn.add(sha)
+        return picture_text_block(*texts[sha])
+    under = render.MEDIA_TEXT.set(text_under)
     archived = lambda chat, number: a.db.execute("SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?",
                                                  (chat, number)).fetchone() is not None
     iv_href, variants, notes, best = capture_parts(message, caps or [], media_url, a.preview_score, archived)
@@ -2283,6 +2292,7 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         body = render.tabs(items, active=len(items) - 1, cls="version-tabs", titles=tips)
     else:
         body = render.content(message, media_url, iv_href, variants, best)
+    render.MEDIA_TEXT.reset(under)
     head = [f'<a href="/message/{row["chat_id"]}/{message_id}">{esc(render.when(message.get("date", 0)))}</a>',
             f'<span class="msg-no" title="message number in Telegram">#{message_id >> 20}</span>']
     if in_chat:  # the timeline: which chat this message is in, a link to it there
@@ -2346,7 +2356,7 @@ def message_card(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
             f'✂</button>') if handle else ""
     top = (f'<div class="msg-head">{"".join(head)}</div>{deletion_note(*gone) if gone else ""}{reply_quote(message)}'
            f'{render.forward_header(message, a.chat_title, a.user_name, a.origin_avatar, a.original)}')
-    read = "".join(picture_text_block(*found) for found in picture_texts or [])
+    read = "".join(picture_text_block(*found) for sha, found in texts.items() if sha not in drawn)  # not on the card
     read += "".join(f'<details class="picture-text"><summary>🗣 What is said{" · " + esc(lang) if lang else ""} '
                     f'(Whisper)</summary><div class="text">{esc(t)}</div></details>'
                     for lang, t in speech_texts or [])
@@ -2402,7 +2412,8 @@ def reply_elsewhere(a: Archive, message: dict[str, Any]) -> str | None:
 
 def picture_text_block(where: str, text: str, by: str = "", others: list[tuple[str, str]] | None = None) -> str:
     """The text read in a picture or a video's frames: its best reading, and the other engines' folded inside (D090:
-    kept, not shown by default; e.g. Windows OCR's under the 4B model's)."""
+    kept, not shown by default; e.g. Windows OCR's under the 4B model's). Drawn under the file it was read in, in
+    whichever tab shows it (D094); at the card's bottom only for a file the card does not show."""
     what = "video" if where == "video" else "picture"
     body = f'<div class="text">{esc(text)}</div>' if text else f'<div class="muted">{esc(by or "the best engine")} ' \
                                                                  f'found no text</div>'
@@ -2565,7 +2576,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
     for key, error in a.failures(chat_id, ids).items():  # failed or gone files: why, where the media would be
         urls.setdefault(key, error)
     histories, states, downloads = a.histories(chat_id, ids), a.states(chat_id, ids), a.downloads(chat_id, ids)
-    read_texts = ocr.texts_of(a.db, chat_id, ids, with_engine=True)  # text found in the pictures, and by what
+    read_texts = ocr.texts_by_file(a.db, chat_id, ids)  # text found in each picture, and by what
     tagged = remembered(a.db, chat_id, "message_tags", lambda: tags.of_messages(a.db, chat_id))
     heard = speech.texts_of(a.db, chat_id, ids)  # what is said in the videos
     # The timeline: forwards of posts archived in another chat (the originals are on the timeline too), and the groups
