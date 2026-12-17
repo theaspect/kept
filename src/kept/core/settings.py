@@ -164,6 +164,9 @@ class LinkSettings:
     stories: bool = True          # load the stories shared into a chat (getStory), once each
     # X threads through FxEmbed's API (threads.py): the one direct request to an outside site; once per post
     x_threads: bool = True        # spaced by throttle.web_min_delay_seconds; a busy answer ends them for the run
+    # Sites whose pages are articles kept whole (D117): every link to one gets its Instant View (text, pictures,
+    # videos), whatever the message shows; telegra.ph is Telegram's own, so asking tells no one else
+    articles: tuple[str, ...] = ("telegra.ph",)
 
 
 @dataclass(frozen=True)
@@ -356,6 +359,8 @@ def parse(data: dict[str, Any]) -> Settings:
             translations=tuple(Translation(str(t["language"]).lower(), str(t.get("label") or t["language"]))
                                for t in data["links"]["translations"])
             if "translations" in data.get("links", {}) else DEFAULT_TRANSLATIONS,
+            articles=tuple(str(site).strip().lower() for site in data["links"]["articles"] if str(site).strip())
+            if "articles" in data.get("links", {}) else LinkSettings.articles,
             **{name: bool(data.get("links", {}).get(name, getattr(LinkSettings(), name)))
                for name in ("hidden_previews", "transcripts", "stories", "x_threads")}),
         throttle=ThrottleSettings(**{

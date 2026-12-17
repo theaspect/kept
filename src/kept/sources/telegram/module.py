@@ -20,6 +20,8 @@ def _logging(log_settings) -> None:
     tdjson.LOG_PAYLOADS = log_settings.payloads
 
 
+from kept.runs.jobs import Job, Param  # noqa: E402  (jobs reads the modules only when asked)
+
 registry.register(registry.Manifest(
     name="telegram", title="Telegram",
     produces=("message:", "file:", "text:transcript"),
@@ -43,4 +45,8 @@ registry.register(registry.Manifest(
               "picture-preview": card.picture_preview, "index-text": raw_messages.search_text},
     commands=commands.GROUPS,
     routes=pages.ROUTES,
+    jobs=(Job("article-again", "Look at an article again", "Ask Telegram for an archived Instant View again: an "
+              "article edited since is kept as a new version beside the old one (Q133).", ("telegram", "article-again"),
+              (Param("capture", "Instant View", "int", "its number: the article's page is /iv/N"),),
+              holds=("source:telegram",)),),
 ))

@@ -2,6 +2,25 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D117 Articles kept whole (2026-12-17)
+
+The user: "links to telegra.ph sites, we should download it as whole too; it's backup copies of some articles". An
+article site (settings `links.articles`, telegra.ph by default) is kept whole: every link to one of its pages (not
+its files, `telegra.ph/file/...`, which are pictures) gets Telegram's Instant View, its text, pictures and videos,
+whatever the message shows (a caption, a preview turned off, a second link). Telegram's copy only (Q132).
+- **An article shared twice** is asked once; the second message gets a copy of the capture (detail "the same page as
+  capture N") so its card links it too, its files found in the archive by Telegram's permanent id (not downloaded
+  again). *Why:* not a lookup by address on every card; the card stays one message's captures. Every Instant View
+  benefits, not only articles.
+- **The doctor** counts a message whose article link has no Instant View of its own as "links never asked about",
+  so the links job fills the gaps of the earlier code (found 2026-12-17: 7 articles asked about by no capture).
+- **Look again (Q133):** the article's page (/iv/N) has a button starting the job `article-again`
+  (`kept telegram article-again --capture N`): Telegram is asked again; changed (its blocks, without file ids and
+  view counts), a new capture is kept beside the old one and the page lists the versions; unchanged or gone,
+  nothing is recorded. *Why on request:* the user's choice; Telegram's server answers a known page cheaply (its
+  hash), so a periodic look by the mend stays possible (30-TODO).
+- The button is a generic `<kept-job-button>` (any job with fixed values).
+
 ## D116 A folder compared with the archive, as an extension (2026-12-17)
 
 The user: "I put you a folder on this machine and you check by hash codes if there are duplicates" (Q128-Q131).

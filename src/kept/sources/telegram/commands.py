@@ -188,6 +188,30 @@ def links(argv: list[str]) -> int:
     return 0
 
 
+def article_again(argv: list[str]) -> int:
+    """`kept telegram article-again --capture N`: an archived Instant View (/iv/N) asked for again (Q133)."""
+    from kept.store import archive
+    from kept.sources.telegram import links
+    from kept.core import settings
+    from kept.core.throttle import Throttle
+    number = argv[argv.index("--capture") + 1] if "--capture" in argv[:-1] else ""
+    if not number.isdigit():
+        print("usage: article-again --capture N (the number of an archived Instant View: its page is /iv/N)")
+        return 2
+    td = session.open_session(interactive=False)
+    db = archive.connect()
+    try:
+        found = links.look_again(td, Throttle(settings.load().throttle), db, int(number))
+        print(f"Instant View {number}: {found['said']}.")
+    except ValueError as e:
+        print(f"Not looked at: {e}")
+        return 1
+    finally:
+        db.close()
+        session.close(td)
+    return 0
+
+
 def verify(argv: list[str]) -> int:
     from kept.store import archive
     from kept.store import verify
@@ -232,6 +256,9 @@ GROUPS = {  # `kept telegram ...`, drawn by cli/tree.py with the core's groups
         "capture-links": Action(f"{CHATS} [--no-media]", "ask Telegram about the links of archived messages not "
                                 "captured yet (previews, Instant View, mirrors, linked posts), without reading the "
                                 "history again", links),
+        "article-again": Action("--capture N", "ask Telegram for an archived Instant View again (/iv/N): an edited "
+                                "article is kept as a new version beside the old one; unchanged, nothing is kept",
+                                article_again),
         "verify-files": Action("[--deep] [--repair]", "check stored files against Telegram's sizes and their roles; "
                                "--deep hashes every file again; --repair queues the suspicious ones for a fresh "
                                "download", verify),

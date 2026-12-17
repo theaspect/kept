@@ -247,6 +247,80 @@ class LinksTest(unittest.TestCase):
         self.capture(disabled)
         self.assertEqual(self.td.calls, [])                       # once: neither the answer nor the none is asked again
 
+    def article(self, message_id: int, url: str, kind: str = "messagePhoto") -> dict:
+        """A message linking an article in a caption: Telegram shows no preview there."""
+        message = text_message(message_id, url)
+        message["content"] = {"@type": kind, "caption": message["content"]["text"]}
+        return message
+
+    def test_an_article_site_is_kept_whole_whatever_the_message_shows(self):  # D117
+        url = "https://articles.example/Some-Article-12-17"
+        self.td.pages[url] = {"@type": "webPageInstantView", "blocks": [
+            {"@type": "pageBlockPhoto", "photo": photo("ARTPHOTO", 51), "caption": {}}]}
+        self.capture(self.article(20, url), hidden_previews=False, articles=("articles.example",))
+        self.assertEqual(self.captures(), [("instant_view", url, "ok")])  # no preview asked: the article itself
+        self.assertEqual(self.roles(), ["instant_view.photo"])
+        self.assertTrue(links.is_article("https://telegra.ph/Some-Article-12-17", ("telegra.ph",)))
+        self.assertFalse(links.is_article("https://telegra.ph/file/0000.jpg", ("telegra.ph",)))  # a picture
+        self.assertFalse(links.is_article("https://telegra.ph/", ("telegra.ph",)))
+        self.assertFalse(links.is_article(url, ()))
+
+    def test_an_article_shared_again_is_copied_to_the_second_message(self):  # D117
+        url = "https://articles.example/Shared-Twice"
+        self.td.pages[url] = {"@type": "webPageInstantView", "blocks": [
+            {"@type": "pageBlockPhoto", "photo": photo("SHARED", 52), "caption": {}}]}
+        self.capture(self.article(21, url), articles=("articles.example",))
+        self.td.calls.clear()
+        counts = self.capture(self.article(22, url, "messageVideo"), articles=("articles.example",))
+        self.assertEqual(self.td.calls, [])                       # not asked again: copied
+        self.assertEqual(counts.get("instant_view_copied"), 1)
+        rows = self.db.execute("SELECT message_id, detail FROM link_captures WHERE kind = 'instant_view' "
+                               "ORDER BY id").fetchall()
+        self.assertEqual([r[0] for r in rows], [21, 22])
+        self.assertIn("the same page as capture", rows[1][1])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM message_files WHERE unique_id = 'SHARED'").fetchone()[0],
+                         2)                                        # its files: found in the archive by unique id
+        self.capture(self.article(22, url, "messageVideo"), articles=("articles.example",))
+        self.assertEqual(self.db.execute("SELECT count(*) FROM link_captures WHERE kind = 'instant_view'").fetchone()[0],
+                         2)                                        # once per message
+
+    def test_an_article_looked_at_again_keeps_each_version(self):  # Q133
+        url = "https://articles.example/Edited-Later"
+        first = {"@type": "webPageInstantView", "view_count": 3, "blocks": [
+            {"@type": "pageBlockParagraph", "text": {"@type": "richTextPlain", "text": "first words"}}]}
+        self.td.pages[url] = first
+        self.capture(self.article(23, url), articles=("articles.example",))
+        capture = self.db.execute("SELECT id FROM link_captures").fetchone()[0]
+        self.td.pages[url] = {**first, "view_count": 9}            # only seen more often: unchanged
+        self.assertFalse(links.look_again(self.td, self.throttle, self.db, capture)["changed"])
+        self.td.pages[url] = {**first, "blocks": [
+            {"@type": "pageBlockParagraph", "text": {"@type": "richTextPlain", "text": "edited words"}}]}
+        found = links.look_again(self.td, self.throttle, self.db, capture)
+        self.assertTrue(found["changed"])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM link_captures WHERE status = 'ok'").fetchone()[0], 2)
+        self.assertFalse(links.look_again(self.td, self.throttle, self.db, capture)["changed"])  # against the newest
+        del self.td.pages[url]                                    # gone from Telegram: the copies stay
+        self.assertFalse(links.look_again(self.td, self.throttle, self.db, capture)["changed"])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM link_captures WHERE kind = 'instant_view'").fetchone()[0],
+                         2)
+        with self.assertRaises(ValueError):
+            links.look_again(self.td, self.throttle, self.db, 999)
+
+    def test_the_doctor_finds_an_article_without_its_copy(self):  # D117
+        from dataclasses import replace
+        from kept.core.settings import Settings
+        url = "https://articles.example/Not-Yet"
+        message = self.article(24, url)
+        raw_messages.record(self.db, message, "history")
+        rules = Settings()
+        rules = replace(rules, links=replace(rules.links, articles=("articles.example",)))
+        self.db.commit()
+        self.assertEqual(links.never_asked(self.db, rules, set()), {5: 1})
+        self.td.pages[url] = {"@type": "webPageInstantView", "blocks": []}
+        self.td.previews[url] = {"@type": "linkPreview", "url": url}
+        self.capture(message, articles=("articles.example",))
+        self.assertEqual(links.never_asked(self.db, rules, set()), {})
+
     def test_a_site_that_times_out_twice_is_not_asked_again(self):
         url = "https://www.example.com/p/slow"
         self.td.timeouts = {url}

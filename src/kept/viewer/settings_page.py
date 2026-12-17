@@ -88,6 +88,10 @@ SETTINGS: dict[str, dict[str, Any]] = {
         label="Previews Telegram does not show", kind="bool",
         help="Also ask about links in photo and video captions, and links whose preview was turned off; once each.",
         applies="sync"),
+    "links.articles": dict(
+        label="Articles kept whole", kind="list", placeholder="telegra.ph",
+        help="Sites whose pages are articles: every link to one gets its Instant View (the text, pictures and "
+             "videos), even in a caption or with the preview turned off.", applies="sync"),
     "links.x_threads": dict(
         label="X threads", kind="bool", help="Ask FxEmbed's API whether an x.com post continues in the author's "
         "replies (FxEmbed learns which posts are archived).", applies="sync"),

@@ -108,6 +108,17 @@ Checked facts carry their source and date. Anything from memory is marked *unver
 - **`FILE_DOWNLOAD_LIMIT`** appears thousands of times in tdlib.log during big runs; TDLib retries those itself and
   the downloads complete (*meaning unverified*: probably the per-account download rate limit).
 
+## Instant View versions and looking again (checked 2026-12-17 in TDLib's source, third_party/td)
+
+- `webPageInstantView.version` and `linkPreview.instant_view_version` are the page's **format** (1 or 2), not a
+  revision of its content (td_api.tl). Nothing in td_api tells that an article changed.
+- `getWebPageInstantView(url, only_local=false)` always asks the server (WebPagesManager.cpp,
+  `load_web_page_instant_view`): `messages.getWebPage(url, hash)`, with the page's hash when TDLib holds the full
+  Instant View, so an unchanged page is answered as not modified. Looking again costs one light request; the hash
+  stays inside TDLib.
+- A telegra.ph article's Instant View is complete (`is_full` true on all 28 in the archive, 2026-12-17);
+  `telegra.ph/file/...` links are pictures, previewed as `linkPreviewTypePhoto` with no Instant View.
+
 ## Text entity offsets are UTF-16 (checked 2026-12-14 with the built tdjson.dll)
 
 `getTextEntities("see https://example.com 🙂 @durov")` returned the mention at offset **27**, length 6. In Python

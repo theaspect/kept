@@ -2077,8 +2077,22 @@ def instant_view(a: Archive, capture_id: int) -> bytes:
             f'<a class="back" href="{back}" title="the message this article came from">← Back to the message</a></div>'
             f'<div class="muted">Instant View of <a href="{esc(original)}" target="_blank" rel="noopener noreferrer">'
             f'{esc(c["url"])}</a> · archived {esc(c["captured_at"][:10])}</div>')
+    versions = a.db.execute("SELECT id, captured_at FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
+                            "url = ? AND kind = 'instant_view' AND status = 'ok' ORDER BY id",
+                            (c["chat_id"], c["message_id"], c["url"])).fetchall()
+    if len(versions) > 1:  # the article looked at again and changed (Q133): every version stays
+        head += '<div class="muted">Versions: ' + " · ".join(
+            esc(v["captured_at"][:10]) if v["id"] == capture_id else
+            f'<a href="/iv/{v["id"]}">{esc(v["captured_at"][:10])}</a>' for v in versions) + "</div>"
+    from kept.runs import jobs
+    if "article-again" in jobs.JOBS:  # the source's job (Telegram's): asked for again when the user wants
+        values = esc(json.dumps({"capture": versions[-1]["id"] if versions else capture_id}))
+        head += (f'<kept-job-button job="article-again" values="{values}" label="Look again" tip="ask Telegram for '
+                 f'this article again: if its author edited it, the new version is kept beside this one">'
+                 f'</kept-job-button><script type="module" src="/static/components/job-button.js"></script>')
     return page("Instant View", head + f'<article class="iv">'
-                                       f'{items.instant_view_html(render.raw_json(c["raw"]), media_url)}</article>')
+                                       f'{items.instant_view_html(render.raw_json(c["raw"]), media_url)}</article>',
+                components=True)
 
 
 def _describe_change(request: Any) -> str:

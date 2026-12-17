@@ -130,6 +130,32 @@ class FrontendTest(unittest.TestCase):
         self.assertIn('data-webawesome="/static/vendor/webawesome"', body)
         self.assertIn('type="importmap"', self.get("/")[2].decode())  # every page: its live bars are components
 
+    def test_an_article_page_lists_its_versions_and_looks_again_on_request(self):  # Q133
+        from kept.sources.telegram import raw_messages
+        from kept.store import captures
+        message = {"@type": "message", "id": 7 << 20, "chat_id": 5, "date": 1767225600, "edit_date": 0,
+                   "sender_id": {"@type": "messageSenderUser", "user_id": 5},
+                   "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": "an article",
+                                                                "entities": []}}}
+        db = archive.connect()
+        try:
+            raw_messages.record(db, message, "history")
+            url = "https://articles.example/Edited"
+            for words in ("first words", "edited words"):
+                captures.record(db, message, url, "instant_view", url, "ok", "", {"@type": "webPageInstantView",
+                                "blocks": [{"@type": "pageBlockParagraph",
+                                            "text": {"@type": "richTextPlain", "text": words}}]})
+            db.commit()
+            first, newest = [r[0] for r in db.execute("SELECT id FROM link_captures ORDER BY id")]
+        finally:
+            db.close()
+        body = self.get(f"/iv/{first}")[2].decode()
+        self.assertIn("first words", body)
+        self.assertIn(f'href="/iv/{newest}"', body)                  # the other version, linked
+        self.assertIn('<kept-job-button job="article-again"', body)
+        self.assertIn(f'{{&quot;capture&quot;: {newest}}}', body)    # asked again against the newest
+        self.assertIn("edited words", self.get(f"/iv/{newest}")[2].decode())
+
     def test_the_data_card_reads_the_folder_and_the_models(self):
         found = json.loads(self.get("/api/data")[2])
         self.assertEqual([p["name"] for p in found["parts"]], ["backup", "rebuildable", "downloadable"])
