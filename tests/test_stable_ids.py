@@ -47,7 +47,8 @@ SCHEMA_33 = [  # the overlay as schema 33 had it
 NEW_ONLY = ["VIEW block_members", "VIEW item_keys", "VIEW container_keys", "VIEW message_tags", "VIEW chat_settings",
             "TABLE overlay_blocks", "TABLE overlay_block_members", "TABLE overlay_separations", "TABLE overlay_block_log",
             "TABLE overlay_unduplicated", "TABLE overlay_message_view", "TABLE overlay_message_tags",
-            "TABLE overlay_chat_settings", "TABLE registry_items", "TABLE registry_containers", "TABLE sources"]
+            "TABLE overlay_chat_settings", "TABLE registry_items", "TABLE registry_containers", "TABLE sources",
+            "TABLE imports", "TABLE import_items"]  # schema 35's too (D115)
 
 
 def message(chat_id: int, number: int, when: int) -> dict:
@@ -125,7 +126,7 @@ class StableIdsTest(unittest.TestCase):
         upgrade.prepare(say=lambda *_: None)
         db = archive.connect()
         try:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 34)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], archive.SCHEMA_VERSION)
             self.assertEqual(ids.containers(db), {OTHER: 1, SAVED: 2})          # in the order first archived
             self.assertEqual(db.execute("SELECT account FROM sources").fetchone()[0], str(SAVED))
             self.assertEqual(blocks.load(db, SAVED), after)                    # the overlay reads as it did

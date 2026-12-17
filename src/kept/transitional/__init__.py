@@ -21,6 +21,7 @@ VAULT: dict[int, Callable[[dict], dict]] = {}
 MODULES: list[str] = [  # the transitions' module names, imported by load() so each registers itself
     "archive_0033_job_queue",
     "archive_0034_stable_ids",
+    "archive_0035_imports",
 ]
 
 

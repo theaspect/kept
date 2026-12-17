@@ -33,20 +33,29 @@ def source(db: sqlite3.Connection, kind: str = TELEGRAM) -> int:
     return row[0]
 
 
-def container(db: sqlite3.Connection, chat_id: int) -> int:
-    """The chat's container id, given now if it has none yet (the caller commits)."""
+def container(db: sqlite3.Connection, chat_id: int, source_no: int | None = None) -> int:
+    """The chat's container id, given now if it has none yet, in `source_no` (Telegram's when not given); the
+    caller commits. Each source other than Telegram keeps its chats in a band of ids of its own (D115)."""
     found = container_of(db, chat_id)
     if found is not None:
         return found
     return db.execute("INSERT INTO registry_containers (source_no, external_id) VALUES (?, ?)",
-                      (source(db), str(chat_id))).lastrowid
+                      (source(db) if source_no is None else source_no, str(chat_id))).lastrowid
 
 
 def container_of(db: sqlite3.Connection, chat_id: int) -> int | None:
     """The chat's container id, or None when it has none (read only)."""
-    row = db.execute("SELECT c.container_id FROM registry_containers c JOIN sources s USING (source_no) "
-                     "WHERE s.kind = ? AND c.external_id = ?", (TELEGRAM, str(chat_id))).fetchone()
+    row = db.execute("SELECT container_id FROM registry_containers WHERE external_id = ?", (str(chat_id),)).fetchone()
     return row[0] if row else None
+
+
+def account_source(db: sqlite3.Connection, kind: str, account: str) -> int:
+    """The source of one account of a kind (an X account by its id), given a number when first met."""
+    row = db.execute("SELECT source_no FROM sources WHERE kind = ? AND account = ?", (kind, account)).fetchone()
+    if row:
+        return row[0]
+    return db.execute("INSERT INTO sources (kind, account, added_at) VALUES (?, ?, datetime('now'))",
+                      (kind, account)).lastrowid
 
 
 def containers(db: sqlite3.Connection) -> dict[int, int]:

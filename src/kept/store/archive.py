@@ -23,7 +23,7 @@ from kept.core import config, units
 log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 3
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
-SCHEMA_VERSION = 34  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
+SCHEMA_VERSION = 35  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
 
 
 class ArchiveError(Exception):
@@ -159,6 +159,23 @@ CREATE TABLE registry_items (           -- stable item ids (D111)
         external_id TEXT NOT NULL,          -- the source's own id in the container (Telegram: the message id)
         sort_key    INTEGER NOT NULL,       -- the source's order in the container (Telegram: the message id; Q122)
         UNIQUE (container_id, external_id)
+    );
+
+CREATE TABLE imports (                  -- each export imported (D115): the file, and when its source made it
+        import_id   INTEGER PRIMARY KEY,
+        source_no   INTEGER NOT NULL,
+        file        TEXT NOT NULL,          -- its file name (not where it was)
+        generated_at TEXT NOT NULL,         -- when the source made it (X: archiveInfo.generationDate), UTC ISO
+        imported_at TEXT NOT NULL,
+        counts      TEXT NOT NULL           -- JSON: what it held, by kind
+    );
+
+CREATE TABLE import_items (             -- which exports held each item: the first and last by their own dates
+        chat_id     INTEGER NOT NULL,
+        message_id  INTEGER NOT NULL,
+        first_seen  TEXT NOT NULL,          -- the oldest export (generated_at) that held it
+        last_seen   TEXT NOT NULL,          -- the newest: older than the source's newest export, it was dropped there
+        PRIMARY KEY (chat_id, message_id)
     );
 
 CREATE TABLE overlay_blocks (
@@ -358,9 +375,8 @@ CREATE VIEW latest_versions AS
         WHERE v.version_no = (SELECT max(version_no) FROM message_versions
                               WHERE chat_id = v.chat_id AND message_id = v.message_id);
 
-CREATE VIEW container_keys AS           -- the old keys, kept as the mapping (D111): Telegram's chat ids
-        SELECT c.container_id, CAST(c.external_id AS INTEGER) AS chat_id FROM registry_containers c
-        JOIN sources s USING (source_no) WHERE s.kind = 'telegram';
+CREATE VIEW container_keys AS           -- the old keys, kept as the mapping (D111): every source's chat ids
+        SELECT c.container_id, CAST(c.external_id AS INTEGER) AS chat_id FROM registry_containers c;
 
 CREATE VIEW item_keys AS                -- and its message ids
         SELECT i.item_id, i.container_id, k.chat_id, CAST(i.external_id AS INTEGER) AS message_id, i.sort_key
