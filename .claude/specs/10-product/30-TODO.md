@@ -2,6 +2,46 @@
 
 Decisions deliberately postponed. Each has what is known so far; pick it up when it starts to matter.
 
+## telegra.ph articles kept whole (2026-12-17, the user: "links to telegra.ph sites, we should download it as whole too; it's backup copies of some articles")
+
+Planned, waiting on Q132-Q133. Found in the archive (counts only): 62 messages link to telegra.ph in 3 chats; 27
+have Telegram's Instant View of the article (all complete, `is_full`), 107 of its pictures queued (62 stored, 45
+pending with the running sync). The other 35 have none: a link in a photo's or video's caption (7) or with the
+preview turned off (4) is never asked about (links.py asks for previews only of text messages showing one), and
+the rest wait for the links stage.
+- **Every telegra.ph link its Instant View**, whatever the message (caption, preview off, second link): telegra.ph
+  is Telegram's own publishing site, so asking reveals nothing to a third party. A site rule ("always kept whole")
+  rather than code naming telegra.ph, so other article hosts can join.
+- **Its pictures and videos downloaded first** among the message's files (they are the article), and the article's
+  embeds (YouTube, X) recorded as links, captured as any other link.
+- **Possibly telegra.ph's own copy** (`api.telegra.ph/getPage/<path>?return_content=true`: title, author, views, the
+  content as a node tree), as a second capture beside Telegram's: Q132.
+- **Edits:** an article can be edited by its author after it was shared; whether to look again and keep each
+  version: Q133.
+- Shown as now: the message's card links its `/iv/<id>` page.
+
+## One registry of limits: jobs and actions take turns by declaring what they take (2026-12-17, the user: "we need some kind of semaphore registration so jobs or actions will limit themselves")
+
+Planned, waiting on Q134-Q135. Today there are five mechanisms, each with its own rules:
+1. `Job.holds` (jobs.py): one run at a time per name, across processes (job_runs), the queue, background runs
+   making way (`yields`); a name means nothing beyond the jobs that share it.
+2. `jobs.HELD_HERE`: what serve's own process holds (the Secrets page's login), and the same "who holds Telegram's
+   session" check written again in weblogin.py and mirror_check.py.
+3. GPU leases (steps/gpu.py): across processes in `users.json` under a lock file; one holder per step key, a card
+   shared while the models fit in its memory, shortest work first, yielding after YIELD_AFTER.
+4. `pipeline.Resources`: semaphores inside one process, sized by the modules' `limits` (slots, seconds between
+   starts).
+5. The throttle (Telegram's requests) and plain locks (`_session_guard`, mirror_check's `_guard`).
+The plan: **`core/limits.py`**, one registry. A module's manifest declares its limits: a name, its slots (or a
+capacity in units, as a card's memory in bytes), the pause between two starts, and whether it is machine-wide
+(every process: the record and lock file of today's GPU leases, generalized) or within one process. A job declares
+what it takes (`takes`, today's `holds`); a page action or a command declares it beside its route
+(`registry.Route(fn, takes=...)`); a pipeline step as now. One wait for all (D110: every wait timed, its pause
+varied), one queue order (the job queue's, then the shortest work first), one record of who holds and who waits
+(the Jobs page's Turns and `kept jobs turns` show every limit, not only the cards). The ad hoc checks (HELD_HERE,
+weblogin's and mirror_check's busy checks, `_session_guard`) become takes of `source:telegram`. The throttle stays
+apart: it paces requests inside a held session, it does not admit holders.
+
 ## Quieter runs of messages, and forwards in their original order (2026-12-16, the user, with screenshots)
 
 - **Fold what repeats in a run of cards:** "very distractive: if the user is the same we could hide the title
