@@ -54,10 +54,15 @@ our client raised. The fake encoded the assumption the code got wrong.
 - `thread_part` named its list `items` and then called the module `items.preview`. That crashed the newest page of
   Saved Messages, the only page with a captured X thread post (32e6224).
 - `sync --chat` had a helper shadowed by its own result (b3a5a21).
+- The same night, three more: a module named `raw` (the local name of raw JSON everywhere: `raw.transcript_of(raw)`),
+  the viewer's locals named `ids` beside the new `ids` module (one in the request handler would have broken every
+  chat page), and a parameter `waiting` in gpu.py, which imports the module `waiting` (01d050a, 6a1f0fa, 4031211).
 
 **Check:**
 - When an import is added to a function or a module, grep it for the same name used as a variable.
-- Never name a local after a module the file imports (`items`, `links`, `tags`, `media`, `files`).
+- Never name a local after a module the file imports (`items`, `links`, `tags`, `media`, `files`, `ids`, `waiting`).
+- Name a new module so nothing would use its name as a local (`raw_messages`, not `raw`; `archive_view`, not
+  `reader`).
 
 ## 5. A refactor leaves a rare branch on the old shape
 
@@ -74,6 +79,12 @@ Tests passed because they exercised the common shapes.
 - Before calling a refactor done, open the real archive's pages: the newest page of the biggest chat, a search,
   the Timeline.
 - A branch reached only by real data (captured threads, albums, forwards from hidden users) gets a made-up test.
+
+## 5b. A refactor's new meaning reaches one side only
+
+Page addresses started naming container ids (D111); the block-editing script still read the chat from the address
+and sent it as Telegram's chat id (a2a8ed5). **Check:** when an id changes meaning, grep the browser's scripts for
+where they read it (`location.pathname`, `dataset.chat`) as well as the server.
 
 ## 6. A number that says the wrong thing
 
@@ -101,6 +112,15 @@ These are learned only on the real account (60-research/10-TELEGRAM-API):
 - Trust nothing Telegram declares about a file until it is checked against what arrived.
 - Every request has a timeout, and the second timeout for the same thing settles it.
 - Record each surprise in the research notes, checked facts apart from unverified ones.
+
+## 7b. Two mechanisms doing one job
+
+The message list kept the view still when an older page landed above it, and so did the browser's own scroll
+anchoring: twice the shift, so scrolling up jumped back to the chosen day each time a page loaded (a2a8ed5). A
+throttle meant for frequent updates (`Progress.doing`, at most every 2 s) silently dropped the one update that
+mattered when a state was set once right after it was created: "0 so far" instead of the reason (4031211).
+**Check:** before compensating for something, check whether the platform does it already (scroll anchoring, a
+browser's own caching); a value set once goes through the unthrottled path.
 
 ## 8. Edits that break the file they change
 

@@ -44,6 +44,14 @@ eighteen tag filters (0.55 s, each a scan of the chat's facts rows) are made aga
 in it changes; made incrementally (only the new messages), or the filters read in one pass, the page would hold the
 budget during a sync too.
 
+*Second step (2026-12-17):* the duplicate scan re-reads only messages whose facts changed (1.2 s -> 0.4 s on 43,570
+messages); the tag filters read a narrow index of the facts (0.65 s -> 0.3 s; one pass for all filters was tried and
+was slower: SQLite filters faster than Python reads every row); the Timeline keeps at most 300 cards, dropping and
+reloading whole pages. Left: search keeps every result it loaded (pages by number: dropping needs a "show earlier
+results" end); `content-visibility: auto` on the cards is deferred: the list keeps the view still by measuring the
+page's height, and cards sized by an estimate until drawn would shift it as they come near; drawing a card's heavy
+parts only when near.
+
 ## Idea: notebooks made of messages from different chats (2026-12-16, the user)
 
 "Create channels or notebooks from messages from different channels." A notebook of the user's own: messages
