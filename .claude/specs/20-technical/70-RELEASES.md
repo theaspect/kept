@@ -96,6 +96,11 @@ The user: "we will publish releases with versions and description". Releases go 
   is upgraded on first start (the upgrade plan, above) and anything to do before (stop running jobs, close kept),
   and known problems. Written for someone who reads no code; no decision numbers.
 - A GitHub pre-release for `-rc` and `-beta` versions; the newest stable one is marked latest.
+- **The script** `scripts/publish.py` does it all, the same way every time: with no option it checks (pushed master,
+  a new SemVer version with no tag, `releases/<version>.md` written) and builds (every test), then says what it
+  would publish; `--draft` makes a draft release to review on GitHub; `--publish` tags, pushes the tag and
+  publishes. The description is the notes file with a Checksum section (the zip's SHA-256, and how to check a
+  download); after creating the release the script reads the description back and fails if the hash is not there.
 - The first release is 1.0.0 (D121); Claude proposes each next number by the rules above.
 - **Checking for a newer release** (D123): only when asked (the Status page's button, `kept version check`), from
   GitHub's API (`releases/latest`), compared by SemVer; the answer proposes the zip and how to put it in place.
