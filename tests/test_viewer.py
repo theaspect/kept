@@ -841,7 +841,7 @@ class ViewerTest(unittest.TestCase):
         try:
             body = self.seen("/chat/7")
             self.assertIn('class="rail-tick pending"', body)
-            self.assertIn("1 file pending", body)
+            self.assertIn("1 file to download", body)
         finally:
             db = sqlite3.connect(_archive.path())
             db.execute("DELETE FROM message_files WHERE unique_id = 'WAITING'")

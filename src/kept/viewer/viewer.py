@@ -1186,7 +1186,7 @@ def status_line(t: dict[str, Any], failed: bool = True, counts: bool = True) -> 
     parts = [_counted(t["messages"], "message"), _counted(t["images"], "image"), _counted(t["videos"], "video"),
              _counted(t["files"], "file"), f'{units.size(t["stored_mb"] * 1e6)} stored'] if counts else []
     if t["pending"]:
-        parts.append(f'{units.count(t["pending"])} pending ({units.size(t["pending_mb"] * 1e6)})')
+        parts.append(f'{units.count(t["pending"], "file")} to download ({units.size(t["pending_mb"] * 1e6)})')
     if t["failed"] and failed:
         parts.append(f'{units.count(t["failed"])} failed')
     if t["captures_error"]:
@@ -1388,7 +1388,7 @@ def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, str]]:
     if c.get("syncing"):
         parts.append(("syncing", "● syncing now"))
     if c.get("pending"):
-        parts.append(("pending", f'{c["pending"]:,}\u00a0pending ({units.size(c["pending_mb"] * 1e6)})'.replace(" ", "\u00a0")))
+        parts.append(("pending", f'{c["pending"]:,}\u00a0to\u00a0download ({units.size(c["pending_mb"] * 1e6)})'.replace(" ", "\u00a0")))
     if c.get("failed"):
         parts.append(("failed", f'{c["failed"]:,}\u00a0failed'))
     cov = coverage.summary(a.db, c["chat_id"])
@@ -1628,7 +1628,7 @@ def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], kee
         active = begin  # the first day with messages: names the month (a week may start in the one before)
         begin, finish, when = bounds(begin)
         label = f"{when} · {n} message{'s' if n != 1 else ''}"
-        label += f" · {pending} file{'s' if pending != 1 else ''} pending" if pending else ""
+        label += f" · {pending} file{'s' if pending != 1 else ''} to download" if pending else ""
         names: list[str] = []
         if failed:
             names = [n for day, ns in failed_names.items() if begin <= day <= finish for n in ns]

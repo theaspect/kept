@@ -311,7 +311,7 @@ document.addEventListener('kept-list-ready', e => {
     const slots = ['failed', 'pending', 'n'].map(key => {  // messages rightmost: always there, always in place
       const cell = make('span', 'tip-slot');
       const number = make('span', 'tip-num');
-      cell.append(number, make('span', 'tip-word', {pending: 'pending', n: 'messages', failed: 'failed'}[key]));
+      cell.append(number, make('span', 'tip-word', {pending: 'to download', n: 'messages', failed: 'failed'}[key]));
       return {key, cell, number};
     });
     const tipDate = make('div', 'tip-date'), tipFailed = make('div', 'tip-failed');

@@ -213,19 +213,33 @@ class Progress:
             log.debug("live progress not removed: %s", e)
 
     def line(self, final: bool = False) -> str:
+        """The line the log and the terminal show: counted as the page counts it (against the whole chat when what
+        earlier runs did is known, the bytes beside the files), with the page's estimate (by bytes, when the sizes
+        are known). The log said "1,316 of 10,998 files, 9 h left" while the page said "15,462 of 25,158, 17 h
+        left" for the same files (2026-12-17)."""
         elapsed = max(self.clock() - self.started, 1e-9)
         rate = self.done / elapsed
-        parts = [f"{self.label}: {self.done:,}"]
-        if self.total:
-            parts[0] += f" of {self.total:,}"
-        parts[0] += f" {self.unit}"
-        if self.total:
-            parts[0] += f" ({100 * self.done / self.total:.0f}%)"
+        done, total, unit = self.done, self.total, self.unit
+        got = self.counters["bytes"] + (self.current["got"] if self.current else 0)
+        total_bytes = self.total_bytes
+        if self.earlier and total:  # against the whole chat: what was done before this run counts too
+            done, total = done + self.earlier.get("done", 0), total + self.earlier.get("done", 0)
+            got, total_bytes = got + self.earlier.get("bytes", 0), total_bytes + self.earlier.get("bytes", 0)
+            unit = f"{unit} of {self.earlier.get('of', 'this chat')}"
+        parts = [f"{self.label}: {done:,}"]
+        if total:
+            parts[0] += f" of {total:,}"
+        parts[0] += f" {unit}"
+        if total and not total_bytes:
+            parts[0] += f" ({100 * done / total:.0f}%)"
+        if total_bytes:
+            parts.append(f"{_size(got)} of {_size(total_bytes)} ({min(100.0, 100 * got / total_bytes):.0f}%)")
         parts.append(_rate(rate))
+        left = self.left_seconds()
         if final:
             parts.append(f"took {_duration(elapsed)}")
-        elif self.total and rate > 0:
-            parts.append(f"about {_duration((self.total - self.done) / rate)} left")
+        elif total and left is not None:
+            parts.append(f"about {_duration(left)} left")
         if self.counters:
             parts.append(", ".join(_counter(name, count) for name, count in self.counters.items()))
         return " · ".join(parts)

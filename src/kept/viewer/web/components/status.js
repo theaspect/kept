@@ -68,7 +68,7 @@ class KeptStatus extends LitElement {
       <p class="line">${t.line} ${t.syncing ? html`<span class="syncing">● syncing now</span>` : 'idle'}</p>
       <div class="wrap"><table id="status-table">
         <thead><tr><th>chat</th><th>messages</th><th>versions</th><th>images</th><th>videos</th><th>files</th>
-          <th>stored</th><th>pending</th><th>failed</th><th>links ok / none / error</th><th>last change</th></tr></thead>
+          <th>stored</th><th>to download</th><th>failed</th><th>links ok / none / error</th><th>last change</th></tr></thead>
         <tbody>${this.data.chats.map(c => this.row(c))}</tbody>
         ${this.data.chats.length > 1 ? html`<tfoot>${this.row(t, true)}</tfoot>` : nothing}
       </table></div>

@@ -38,6 +38,23 @@ class ProgressTest(unittest.TestCase):
         self.assertEqual(self.capture.lines[-1],
                          "Saved Messages: 20 of 100 messages (20%) · 2.0/s · about 0:40 left · 10 new versions")
 
+    def test_the_log_counts_as_the_page_does(self):  # the whole chat, its bytes, one estimate (2026-12-17)
+        from kept.viewer import viewer
+        p = Progress("Saved Messages", total=100, unit="files", phase="downloading files", clock=lambda: self.now,
+                     logger=self.logger, total_bytes=1000)
+        p.earlier = {"done": 300, "bytes": 3000, "of": "this chat"}  # stored by earlier runs
+        self.now = 10
+        p.update(10, bytes=100)
+        line = p.line()
+        self.assertIn("310 of 400 files of this chat", line)
+        self.assertIn("3.1 KB of 4.0 KB", line)
+        page = viewer.progress_view({"phase": "downloading files", "done": 10, "total": 100, "unit": "files",
+                                     "bytes": 100, "total_bytes": 1000, "earlier": p.earlier,
+                                     "left_seconds": p.left_seconds()})["text"]
+        self.assertIn("310 of 400 files of this chat", page)
+        self.assertIn("about 1:30 left", line)                  # by bytes: 900 left at 10 a second
+        self.assertIn("about 1:30 left", page)                  # the same estimate on the page
+
     def test_final_line_says_how_long_it_took(self):
         p = Progress("media", unit="files", clock=lambda: self.now, logger=self.logger)
         self.now = 125
