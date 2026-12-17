@@ -174,6 +174,35 @@ class ScrollTest(unittest.TestCase):
         jumps = [(a, b) for a, b in zip(days, days[1:]) if a and b and b > a]
         self.assertEqual(jumps, [], "scrolling up, the day read went forward: the view jumped back")
 
+    def test_the_timeline_keeps_a_bounded_list_and_finds_its_way_back(self):  # it kept every card (2026-12-17)
+        cdp = self.cdp
+        cdp.call("Page.navigate", url=f"http://127.0.0.1:{self.server.server_address[1]}/all")
+        for _ in range(50):
+            if cdp.js("document.querySelectorAll('#messages [data-day]').length"):
+                break
+            time.sleep(0.2)
+        newest = cdp.js(STATE)
+        most = 0
+        for _ in range(70):                                           # up through many pages
+            cdp.call("Input.dispatchMouseEvent", type="mouseWheel", x=600, y=400, deltaX=0, deltaY=-1500)
+            time.sleep(0.15)
+            most = max(most, cdp.js("document.querySelectorAll('#messages > *').length"))
+        far = cdp.js(STATE)
+        self.assertLess(far, newest)                                  # went back in time
+        self.assertLessEqual(most, 300 + 60)                          # the far end dropped, a page at a time
+        self.assertTrue(cdp.js("[...document.querySelectorAll('.sentinel')].at(-1).dataset.href"))  # newest: to load
+        days = [far]
+        for _ in range(140):                                          # and down again, to the newest
+            cdp.call("Input.dispatchMouseEvent", type="mouseWheel", x=600, y=400, deltaX=0, deltaY=1500)
+            time.sleep(0.15)
+            days.append(cdp.js(STATE))
+            if cdp.js("document.documentElement.scrollHeight - innerHeight - scrollY") < 5 and \
+                    cdp.js("!document.querySelector('.sentinel:not([hidden])')?.dataset.href"):
+                break
+        backwards = [(a, b) for a, b in zip(days, days[1:]) if a and b and b < a]
+        self.assertEqual(backwards, [], "scrolling down, the day read went back")
+        self.assertEqual(days[-1][:7], newest[:7])                    # the dropped pages came back
+
 
 if __name__ == "__main__":
     unittest.main()

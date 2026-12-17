@@ -59,6 +59,22 @@ class KeptMessageList extends HTMLElement {
 
   // The page's items as elements: a chat's or the Timeline's cards as they come; a search result under its reason
   nodes(page) {
+    const found = this.kind === 'all' ? this.timelinePage(page) : null;
+    if (found) return found;
+    return this.drawn(page);
+  }
+
+  // The Timeline's page: its elements carry the page's own neighbours, so the far end can be dropped page by page
+  // and fetched again from there (it kept every card it ever loaded, heavier with each page, 2026-12-17)
+  timelinePage(page) {
+    const items = this.drawn(page);
+    this.pageNo = (this.pageNo || 0) + 1;
+    items.forEach(el => Object.assign(el.dataset, {page: this.pageNo, pageOlder: page.older || '',
+                                                   pageNewer: page.newer || ''}));
+    return items;
+  }
+
+  drawn(page) {
     const found = [];
     for (const item of page.items || []) {
       const cards = draw(item.parts);
@@ -240,7 +256,8 @@ class KeptMessageList extends HTMLElement {
       .map(x => +x.id.slice(1)).filter(n => n);
   }
 
-  trim(keptOlder) {  // a chat keeps MAX_CARDS; the Timeline and search keep all (their ids do not order)
+  trim(keptOlder) {  // a chat and the Timeline keep MAX_CARDS; search keeps all its results
+    if (this.kind === 'all') return this.trimPages(keptOlder);
     if (this.kind !== 'chat') return;
     const items = [...this.list.children];
     if (items.length <= MAX_CARDS) return;
@@ -253,6 +270,22 @@ class KeptMessageList extends HTMLElement {
       extra.forEach(el => el.remove());
       this.own(() => window.scrollBy(0, document.documentElement.scrollHeight - before));
       this.setEnd(this.olderEnd, this.cursorLink('before', Math.min(...KeptMessageList.ids(this.list.firstElementChild))));
+    }
+  }
+
+  trimPages(keptOlder) {  // the Timeline: whole pages from the far end, its loader set to the page kept next to them
+    const pages = () => [...new Set([...this.list.children].map(el => el.dataset.page).filter(Boolean))];
+    if (this.list.children.length <= MAX_CARDS || pages().length < 2) return;
+    const before = document.documentElement.scrollHeight;
+    while (this.list.children.length > MAX_CARDS && pages().length > 1) {
+      const all = pages(), drop = keptOlder ? all[all.length - 1] : all[0];
+      [...this.list.children].filter(el => el.dataset.page === drop).forEach(el => el.remove());
+    }
+    if (keptOlder) {  // the newest pages dropped: the bottom loads again after the last page kept
+      this.setEnd(this.newerEnd, this.list.lastElementChild.dataset.pageNewer);
+    } else {  // the oldest dropped: keep the view still, the top loads again before the first page kept
+      this.own(() => window.scrollBy(0, document.documentElement.scrollHeight - before));
+      this.setEnd(this.olderEnd, this.list.firstElementChild.dataset.pageOlder);
     }
   }
 
