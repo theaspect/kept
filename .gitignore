@@ -12,6 +12,13 @@ td.binlog
 
 # Logs (may hold chat names; secrets are masked)
 logs/
+*.log
+
+# Archives and databases anywhere (they hold messages): the data folder lives outside the repo
+*.sqlite
+*.sqlite-*
+*.db
+vault.json
 
 # The secret store: sealed, but never in git (D063)
 secrets/
