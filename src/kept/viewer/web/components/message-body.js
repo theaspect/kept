@@ -252,6 +252,9 @@ export function body(b, card) {
   let shown;
   if (b.kind === 'Story') shown = html`<div class="story-ref">📖 A story shared into the chat</div>`;
   else if (b.file) shown = html`${file(b.file, b, card.files)}${b.transcript ? transcript(b.transcript) : nothing}`;
+  else if (b.files) {  // several in one message (an X post's pictures, D115): each with its own reading under it
+    shown = html`<div class="lp-album">${b.files.map(f => html`<div class="lp-album-item">${file(f, b, card.files)}</div>`)}</div>`;
+  }
   else shown = html`<div class="unsupported">[${b.kind}]</div>`;
   const caption = b.text ? text : nothing;
   return b.above ? html`${caption}${shown}` : html`${shown}${caption}`;

@@ -73,6 +73,12 @@ def source_of_chat(chat_id: int) -> str:
 CHAT_BANDS: dict[str, tuple[int, int]] = {"x": (-8_999_999_999_999_999, -7_000_000_000_000_000)}
 
 
+def telegram_only(column: str = "chat_id") -> str:
+    """A query's condition keeping Telegram's chats only: a sync, a link capture or the doctor's history never
+    takes another source's chat to Telegram (an X export's chats have no history there, D115)."""
+    return "".join(f" AND {column} NOT BETWEEN {low} AND {high}" for low, high in CHAT_BANDS.values())
+
+
 def _of(name: str, message: Any):
     return registry.service(name, source_of(message))
 

@@ -5,6 +5,7 @@ captures it made."""
 
 from typing import Any
 
+from kept.sources.x import imports_page, posts
 from kept.core import registry
 from kept.steps.modules import Limit, Module, web_check
 
@@ -96,5 +97,12 @@ registry.register(registry.Manifest(
     engines=ENGINES,
     services={"capture-link": capture_link, "texts-of-message": texts_of_message,
               # its captures, as card parts (the browser draws each type); a thread's posts show inside the thread
-              "card-parts": {"thread": thread_part, "captions": captions_part, "thread_post": lambda c, card: None}},
+              "card-parts": {"thread": thread_part, "captions": captions_part, "thread_post": lambda c, card: None},
+              # its own items, from its exports (D115): what the core asks of a message whose @source is "x"
+              "item-of-message": posts.item_of, "card-body": posts.body, "links-of-message": posts.links_of,
+              "index-text": posts.index_text, "version-change": posts.version_change,
+              "state-numbers": posts.numbers, "web-link": posts.web_link, "file-role": posts.file_role,
+              "files-of-message": posts.files_of},
+    commands=imports_page.GROUPS,
+    routes=imports_page.ROUTES,
 ))

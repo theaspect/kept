@@ -453,7 +453,7 @@ def page(title: str, body: str, query: str = "", components: bool = True) -> byt
     return f"""<!doctype html><html lang="en"{root}><head><meta charset="utf-8"><meta name="kept-token" content="{WRITE_TOKEN}">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · Kept</title>
 {_components_head() if components else ""}<link rel="stylesheet" href="/static/viewer.css?v={ASSET_VERSION}"></head><body>
-<header><a class="home" href="/">Kept</a><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a><a class="settings-link" href="/jobs" title="start, follow and stop jobs: sync, links, offline steps, verify">▶ Jobs</a><a class="settings-link" href="/doctor" title="what is missing in the archive, and fix it">🩺 Doctor</a><a class="settings-link" href="/secrets" title="passwords, keys and cookies of the accounts Kept uses, sealed">🔐 Secrets</a>
+<header><a class="home" href="/">Kept</a><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a><a class="settings-link" href="/jobs" title="start, follow and stop jobs: sync, links, offline steps, verify">▶ Jobs</a><a class="settings-link" href="/doctor" title="what is missing in the archive, and fix it">🩺 Doctor</a><a class="settings-link" href="/import" title="bring in an export: X (Twitter) data archives">⇪ Import</a><a class="settings-link" href="/secrets" title="passwords, keys and cookies of the accounts Kept uses, sealed">🔐 Secrets</a>
 <form action="/search"><input name="q" value="{esc(query)}" placeholder="Search messages, captions, link previews"
  autocomplete="off" autofocus><button>Search</button><kept-search-tips></kept-search-tips></form></header>
 <main>{body}</main><script>const BADGE_TIPS = {json.dumps(BADGE_TIPS)};</script>
@@ -1345,6 +1345,19 @@ def errors_page(a: Archive) -> bytes:
                           '</script>', components=True)
 
 
+def sync_buttons(chat_id: int) -> str:
+    """Sync and Full sync for a Telegram chat; none for another source's (an X export's chats come by import, D115)."""
+    if items.source_of_chat(chat_id) != items.TELEGRAM:
+        return ""
+    return f'<kept-sync-button chat="{chat_id}" label="⟳ Sync" full></kept-sync-button>'
+
+
+def import_page(a: Archive) -> bytes:
+    """/import: bring in exports (D115): a component drawing /api/x/exports and /api/x/preview."""
+    return page("Import", '<kept-import></kept-import><script type="module" src="/static/components/import.js">'
+                          '</script>', components=True)
+
+
 def status_page(a: Archive) -> bytes:
     """/status: the archive's numbers by chat, a component drawing /status.json (D095; `kept status` prints them)."""
     return page("Status", '<kept-status></kept-status><script type="module" src="/static/components/status.js">'
@@ -1922,7 +1935,7 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     # No filter form: the date rail navigates; ?from=, ?to= and ?limit= still work in the URL.
     body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a><h1 class="chat-title">{a.avatar(chat_id, 36)}<span class="title-text" title="{esc(title)}">'
             f'{a.kind_icon(chat_id)}{esc(title)}</span><span class="head-actions">'
-            f'<kept-sync-button chat="{chat_id}" label="⟳ Sync" full></kept-sync-button>'
+            f'{sync_buttons(chat_id)}'
             f'<kept-chat-settings chat="{chat_id}"></kept-chat-settings>'
             f'<script type="module" src="/static/components/sync-button.js"></script>'
             f'<script type="module" src="/static/components/chat-settings.js"></script>'
@@ -2451,6 +2464,8 @@ class Handler(BaseHTTPRequestHandler):
                     params.pop(key)
             if url.path == "/errors":
                 return self.send_page(errors_page(a))
+            if url.path == "/import":
+                return self.send_page(import_page(a))
             if url.path == "/api/errors":  # the Errors page's data (D095); kept errors list prints the same
                 found = with_containers(a, errors_data(a, params.get("show") == "all"))
                 return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8"))

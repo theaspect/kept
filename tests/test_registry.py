@@ -108,7 +108,7 @@ class RegistryTest(unittest.TestCase):
             self.assertIn("made-up   a made-up group: go", out.getvalue())
             self.assertIn("kept made-up go [--far]", out.getvalue())
             self.assertEqual(ran, [["--far"]])
-            self.assertIn("telegram", list(tree.groups())[:1])  # Telegram's own, first, as before
+            self.assertTrue({"telegram", "x"} <= set(list(tree.groups())[:2]))  # the sources' own, first
         finally:
             registry._modules.pop(fake.name, None)
             registry._ordered = None
@@ -183,7 +183,7 @@ class RegistryTest(unittest.TestCase):
     def test_only_the_listed_files_read_tdlibs_json(self):
         import re
         src = Path(__file__).resolve().parents[1] / "src" / "kept"
-        pattern = re.compile(r'"@type"|forward_info|media_album_id|interaction_info|"message[A-Z][A-Za-z]+"|'
+        pattern = re.compile(r'"@type"|forward_info|media_album_id|interaction_info|"message(?!Create")[A-Z][A-Za-z]+"|'
                              r'"linkPreviewType|"textEntityType|get\("content"\) or \{\}\)\.get\(')
         found = {str(f.relative_to(src)).replace("\\", "/") for f in src.rglob("*.py")
                  if not str(f.relative_to(src)).replace("\\", "/").startswith("sources/telegram/")

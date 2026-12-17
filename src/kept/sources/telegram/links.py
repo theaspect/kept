@@ -28,7 +28,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from kept.sources.telegram import files
-from kept.store import captures
+from kept.store import captures, items
 from kept.core.settings import DEFAULT_MIRRORS, LinkSettings, MirrorRule
 from kept.core.urls import clean_url, mirrors_of, on_previewer
 from kept.sources.telegram.tdjson import TdClient, TdError
@@ -280,7 +280,8 @@ def never_asked(db: sqlite3.Connection, settings, left_out: set[int]) -> dict[in
     chats: Counter[int] = Counter()
     for chat, raw in db.execute(
             "SELECT f.chat_id, v.raw FROM message_facts f JOIN message_versions v ON v.chat_id = f.chat_id AND "
-            "v.message_id = f.message_id AND v.version_no = f.version_no WHERE f.sites LIKE '%,link,%'"):
+            "v.message_id = f.message_id AND v.version_no = f.version_no WHERE f.sites LIKE '%,link,%'" +
+            items.telegram_only("f.chat_id")):
         if chat in left_out:
             continue
         message = json.loads(raw)

@@ -2,6 +2,38 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D115 X data exports: the second source (2026-12-17)
+
+D060 step 5. An X export (Settings → Your account → Download an archive of your data: a ZIP of `data/*.js`, each
+`window.YTD… = [ … ]`, and media folders) is imported beside the Telegram chats (Q124-Q127): the account's posts,
+replies, reposts, deleted and community posts in one chat ("X · @name"), its likes in another, each conversation in
+its own; their pictures and videos into the media store (each once). The page /import lists the exports in
+Downloads (or takes a path), looks into one without importing it (what it holds, what is new against the archive,
+the account's earlier imports) and imports it as a job (`kept x import PATH [--dry-run] [--no-media]`).
+- **A second source in the core:** a raw message names its source (`"@source": "x"`; Telegram's raw messages are
+  TDLib's JSON and name none); `registry.service(name, source)` gives that source's own normalizer and card
+  (store/items.py chooses by the message). Each other source keeps its chats in a band of ids Telegram never gives
+  (items.CHAT_BANDS), so a chat's source shows from its id; Telegram's syncs, link captures and the doctor's
+  history pass over those (`items.telegram_only`); the chat page has no Sync for them.
+- **Ids:** X's ids pass 2^53, which a browser's numbers do not hold; an item's message id is its time in ms × 1024
+  plus ten bits of its id (from the id alone: the same post always gets the same one), an id older than late 2010
+  its own number. The raw record is the export's own object, kept whole.
+- **Merging, losing nothing** (the user: "other imports may contain records later deleted; merge gracefully, to
+  preserve as much information as possible"): an item is one message by its id; versions and numbers are dated by
+  the export's own date (`archiveInfo.generationDate`), so the order of imports does not matter: an older export's
+  different content met after a newer one is kept as an event (`x_earlier_content`, its whole record), never over
+  the newer; older numbers never replace newer. Nothing an export lacks is removed: `import_items` keeps the first
+  and last export that held each item (what a newer export dropped: deleted or unliked on X since); `imports`
+  keeps each export, its date and counts (schema 35).
+- **Previews (Q127):** a like or a repost is text and a link; its preview will be fetched slowly in the background,
+  from X's own side first (FxEmbed), Telegram's `getLinkPreview` when that fails: Telegram one preview provider
+  among others. Not built yet.
+Checked on the user's export in memory (nothing written): 62,553 posts, 70,748 likes, 435 messages in 36
+conversations in 2 min 23 s without media; every item drawn; the same export again: nothing new, 30 s.
+*Why:* D060's neutral layer and the Q124-Q127 answers. Rejected: X's items in tables of their own (the viewer,
+search, tags and the Timeline would each need a second path); X's ids as message ids (the browser would round them);
+the order of imports deciding the latest version (an old export brought in last would undo every edit since).
+
 ## D114 No MCP server: the command line is the assistants' way in (2026-12-17)
 
 The user: "you can drop MCP for now, CLI should be enough, record that there was MCP and how it was implemented".

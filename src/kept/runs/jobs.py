@@ -34,7 +34,7 @@ JOB_RUN_ENV = "KEPT_JOB_RUN"  # set by the page for its child: the run's row id,
 class Param:
     name: str
     label: str
-    kind: str               # chats, date, flag, int, choice
+    kind: str               # chats, date, flag, int, choice, path (an existing .zip file)
     help: str = ""
     options: tuple[tuple[str, str], ...] = ()  # a choice's (value, label), the value given as a word
 
@@ -76,6 +76,10 @@ class Job:
                 words += [f"--{param.name}", str(int(value))]
             elif param.kind == "flag":
                 words.append(self.extra.get(param.name, f"--{param.name}"))
+            elif param.kind == "path":
+                if not Path(str(value)).is_file() or Path(str(value)).suffix.lower() != ".zip":
+                    raise ValueError(f"{param.label}: {value!r} is not a .zip file")
+                words.append(str(Path(str(value))))
             elif param.kind == "choice":
                 if str(value) not in {v for v, _ in param.options}:
                     raise ValueError(f"{param.label}: {value!r} is not one of {', '.join(v for v, _ in param.options)}")
@@ -90,6 +94,12 @@ class Job:
 
 CHATS = Param("chats", "Chats", "chats", "the chats to work on; empty: all")
 JOBS: dict[str, Job] = {job.name: job for job in (
+    Job("x-import", "Import an X export", "Your X (Twitter) data export into the archive: posts, replies and reposts, "
+        "likes, direct messages, with their pictures and videos. Several exports merge; nothing an older one had "
+        "is dropped (D115).", ("x", "import"),
+        (Param("path", "Export", "path", "the export's .zip file"),
+         Param("no_media", "Without pictures and videos", "flag", "the text now, the files with a later run")),
+        holds=("x-import",)),
     Job("sync", "Sync", "Read new and changed messages from Telegram, download their files, capture their links, "
         "then read and transcribe what arrived.", ("telegram", "sync"),
         (Param("chats", "Chats", "chats", "the chats to sync, or all archived chats"),

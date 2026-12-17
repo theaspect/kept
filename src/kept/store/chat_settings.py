@@ -103,9 +103,10 @@ def left_out_of_all(db: sqlite3.Connection) -> set[int]:
 def loaded_chats(db: sqlite3.Connection) -> list[int]:
     """Chats that already have messages in the archive, most messages first; not those switched out of "all chats"
     in their own settings (D080)."""
+    from kept.store import items
     left_out = left_out_of_all(db)
-    return [r[0] for r in db.execute("SELECT chat_id FROM messages GROUP BY chat_id ORDER BY count(*) DESC")
-            if r[0] not in left_out]
+    return [r[0] for r in db.execute(f"SELECT chat_id FROM messages WHERE 1 = 1{items.telegram_only()} "
+                                     f"GROUP BY chat_id ORDER BY count(*) DESC") if r[0] not in left_out]
 
 
 def off_sql(name: str, column: str = "f.chat_id") -> str:

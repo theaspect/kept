@@ -180,8 +180,9 @@ def downloads(db: sqlite3.Connection, left_out: set[int]) -> Finding:
 def history(db: sqlite3.Connection, left_out: set[int]) -> Finding:
     """Stretches of a chat's history never read: gaps between runs, the part before the oldest read message (an
     interrupted first sync), or a chat never read through at all."""
+    from kept.store import items
     chats = {}
-    for (chat,) in db.execute("SELECT DISTINCT chat_id FROM messages"):
+    for (chat,) in db.execute(f"SELECT DISTINCT chat_id FROM messages WHERE 1 = 1{items.telegram_only()}"):
         if chat in left_out:
             continue
         found = coverage.summary(db, chat)
