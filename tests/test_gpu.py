@@ -163,13 +163,13 @@ class Step:
 class RunnersTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.saved = config.DATA_DIR, gpu.POLL, pipeline.LEASES
-        config.DATA_DIR = Path(self.tmp.name)
+        self.saved = config.DATA_DIR, config.OUTPUT_DIR, gpu.POLL, pipeline.LEASES
+        config.DATA_DIR = config.OUTPUT_DIR = Path(self.tmp.name)  # the live states too: this test's own
         gpu.POLL = 0.05
         pipeline.LEASES = True
 
     def tearDown(self):
-        config.DATA_DIR, gpu.POLL, pipeline.LEASES = self.saved
+        config.DATA_DIR, config.OUTPUT_DIR, gpu.POLL, pipeline.LEASES = self.saved
         self.tmp.cleanup()
 
     def test_two_runners_of_one_step_do_each_item_once(self):
@@ -234,6 +234,46 @@ class RunnersTest(unittest.TestCase):
         self.assertFalse(thread.is_alive())
         self.assertEqual(sorted(indexed), ["old", "p1", "p2"])
         self.assertEqual(gpu.users(), [])
+
+    def test_a_step_waiting_for_the_card_says_so_on_its_bar(self):  # it showed nothing, 2026-12-17
+        from types import SimpleNamespace
+        from kept.viewer import viewer
+        saved, gpu._devices = gpu._devices, []  # a card whose memory is unknown: one model at a time
+        self.addCleanup(setattr, gpu, "_devices", saved)
+        holder = gpu.take(gpu.Need("speech:whisper", "Whisper", 1, 1))
+        done, calls = set(), []
+
+        class OnCard(Step):
+            uses = ("gpu",)
+            engine = SimpleNamespace(name="vision", gpu_device=1)
+        runner = pipeline.Runner(lambda: sqlite3.connect(":memory:", check_same_thread=False),
+                                 pipeline.Resources(cpu_slots=2), label="background")
+        thread = threading.Thread(target=runner.run, args=([OnCard(done, calls)],), daemon=True)
+        thread.start()
+        said = ""
+        for _ in range(100):
+            state = viewer.live_progress().get(None)
+            said = viewer.progress_view(state)["text"] if state else ""
+            if "waits for the card" in said:
+                break
+            time.sleep(0.05)
+        self.assertIn("now waits for the card: Whisper holds the card", said)
+        holder.release()
+        thread.join(15)
+        self.assertEqual(sorted(done), [str(i) for i in range(6)])   # its turn came: the work done
+        self.assertEqual(gpu.users(), [])
+
+    def test_a_failing_wait_leaves_no_entry(self):
+        holder = gpu.take(gpu.Need("speech:whisper", "Whisper", 1, 1))
+        saved, gpu._devices = gpu._devices, []
+        self.addCleanup(setattr, gpu, "_devices", saved)
+
+        def broken(why):
+            raise RuntimeError("made-up")
+        with self.assertRaises(RuntimeError):
+            gpu.take(gpu.Need("ocr:vision", "Qwen", 1, 1), on_wait=broken)
+        self.assertEqual([e["key"] for e in gpu.users()], ["speech:whisper"])  # only the holder's
+        holder.release()
 
     def test_stop_reaches_a_runner_whose_steps_are_busy(self):
         import _thread

@@ -232,7 +232,7 @@ class Runner:
             except Exception:
                 log.exception("%s: closing failed", step.name)
 
-    def _take(self, step: Step, db: sqlite3.Connection, tried: set[str], pending: int = 0):
+    def _take(self, step: Step, db: sqlite3.Connection, tried: set[str], pending: int = 0, progress=None):
         """Wait for the step's lease (gpu.py). None: stopped, nothing left, or left to a run that reads every chat:
         a step of one chat leaves its work to it once its own downloads are done."""
         from kept.steps import gpu
@@ -253,7 +253,24 @@ class Runner:
         scope = "all" if self.chat_id is None else str(self.chat_id)
         state = self._states[step.name]  # its pace in this run once measured, else what the step expects
         each = state.seconds / state.items if state.items else getattr(step, "seconds_each", 1.0)
-        return gpu.take(need, scope, self._stop, leave, nothing_left, expected=pending * each)
+        def on_wait(why: str) -> None:  # written at once: doing() writes at most every few seconds
+            progress.activity = f"waits for the card: {why}"
+            progress.publish()
+        found = gpu.take(need, scope, self._stop, leave, nothing_left, expected=pending * each,
+                         on_wait=on_wait if progress is not None else None)
+        if progress is not None and progress.activity:
+            progress.activity = ""  # its turn came
+            progress.publish()
+        return found
+
+    def _progress(self, step: Step, db: sqlite3.Connection, work: list) -> Any:
+        """The step's bar, made when it first has work (before it waits for the card: the wait shows on it)."""
+        from kept.core.progress import Progress
+        progress = Progress(f"{self.label} {step.phase}".strip(), total=len(work), unit=step.unit,
+                            phase=step.phase, chat_id=self.chat_id)
+        if hasattr(step, "done_count"):  # against the whole chat (or archive): what it did before counts
+            progress.earlier = {"done": step.done_count(db) - progress.done, "of": getattr(step, "scope", "this chat")}
+        return progress
 
     def _upstream_running(self, step: Step) -> bool:
         after = self._after.get(step.name, getattr(step, "after", ()))
@@ -297,16 +314,15 @@ class Runner:
                         self._changed.wait(self.IDLE_WAIT)
                     continue
                 if self.leases and lease is None:  # the step's turn across Kept's processes (D089), then its work again
-                    lease = self._take(step, db, tried, len(work))
+                    if progress is None:
+                        progress = self._progress(step, db, work)
+                        shared_at = self._share(step, db, progress, 0.0)
+                    lease = self._take(step, db, tried, len(work), progress)
                     if lease is None:
                         break
                     continue
                 if progress is None:
-                    progress = Progress(f"{self.label} {step.phase}".strip(), total=len(work), unit=step.unit,
-                                        phase=step.phase, chat_id=self.chat_id)
-                    if hasattr(step, "done_count"):  # against the whole chat (or archive): what it did before counts
-                        progress.earlier = {"done": step.done_count(db) - progress.done,
-                                            "of": getattr(step, "scope", "this chat")}
+                    progress = self._progress(step, db, work)
                     shared_at = self._share(step, db, progress, 0.0)
                 elif progress.done + len(work) > (progress.total or 0):
                     progress.total = progress.done + len(work)

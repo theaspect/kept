@@ -245,7 +245,8 @@ class Lease:
 
 def take(need: Need, scope: str = "all", stop: threading.Event | None = None,
          leave: Callable[[dict[str, Any]], bool] | None = None,
-         nothing_left: Callable[[], bool] | None = None, expected: float = 0.0) -> Lease | None:
+         nothing_left: Callable[[], bool] | None = None, expected: float = 0.0,
+         on_wait: Callable[[str], None] | None = None) -> Lease | None:
     """Wait for the lease; None when stopped, when `leave` says the holder does the work, or when `nothing_left`.
     `expected`: how many seconds the pending work should take (the shortest goes first)."""
     from kept.runs import jobs
@@ -255,34 +256,41 @@ def take(need: Need, scope: str = "all", stop: threading.Event | None = None,
           "since": time.time(), "expected": expected}
     said = ""
     looked = time.monotonic()
-    while True:
-        with _locked():
-            entries = _load()
-            if not any(e["id"] == me["id"] for e in entries):
-                entries.append(me)
-            blocker = _blocker(entries, me)
-            if blocker is None:
-                me["state"] = "holds"
-                _save([me if e["id"] == me["id"] else e for e in entries])
-                if said:
-                    log.info("%s: its turn came", need.what)
-                return Lease(me)
-            _save(entries)
-        gone = (stop is not None and stop.is_set()) or (leave is not None and leave(blocker))
-        if not gone and nothing_left is not None and time.monotonic() - looked >= GIVE_UP_LOOK:
-            looked = time.monotonic()
-            gone = nothing_left()
-        if gone:
+    try:
+        while True:
             with _locked():
-                _save([e for e in _load() if e["id"] != me["id"]])
-            return None
-        why = (f"{blocker['what']}" + (f" (run {blocker['run']})" if blocker.get("run") else "")
-               + (" holds the card" if blocker["key"] != me["key"] and blocker["state"] == "holds" else
-                  " does it now" if blocker["state"] == "holds" else " is ahead in the queue"))
-        if why != said:
-            log.info("%s waits: %s", need.what, why)
-            said = why
-        if stop is not None:
-            stop.wait(waiting.jittered(POLL))
-        else:
-            time.sleep(waiting.jittered(POLL))
+                entries = _load()
+                if not any(e["id"] == me["id"] for e in entries):
+                    entries.append(me)
+                blocker = _blocker(entries, me)
+                if blocker is None:
+                    me["state"] = "holds"
+                    _save([me if e["id"] == me["id"] else e for e in entries])
+                    if said:
+                        log.info("%s: its turn came", need.what)
+                    return Lease(me)
+                _save(entries)
+            gone = (stop is not None and stop.is_set()) or (leave is not None and leave(blocker))
+            if not gone and nothing_left is not None and time.monotonic() - looked >= GIVE_UP_LOOK:
+                looked = time.monotonic()
+                gone = nothing_left()
+            if gone:
+                with _locked():
+                    _save([e for e in _load() if e["id"] != me["id"]])
+                return None
+            why = (f"{blocker['what']}" + (f" (run {blocker['run']})" if blocker.get("run") else "")
+                   + (" holds the card" if blocker["key"] != me["key"] and blocker["state"] == "holds" else
+                      " does it now" if blocker["state"] == "holds" else " is ahead in the queue"))
+            if why != said:
+                log.info("%s waits: %s", need.what, why)
+                said = why
+                if on_wait is not None:  # its bar says so too (a waiting step showed nothing, 2026-12-17)
+                    on_wait(why)
+            if stop is not None:
+                stop.wait(waiting.jittered(POLL))
+            else:
+                time.sleep(waiting.jittered(POLL))
+    except BaseException:  # stopped hard, or a caller's callback failed: no waiting entry left behind
+        with _locked():
+            _save([e for e in _load() if e["id"] != me["id"]])
+        raise

@@ -1043,6 +1043,8 @@ def progress_view(state: dict[str, Any] | None, archived: int = 0) -> dict[str, 
         parts = [f"{step}{phase}: {done:,} {unit}, about {percent:.0f}% of the history"]
     elif state.get("reached"):  # history no sync has read, of unknown length: how far back, no made-up share
         parts = [f"{step}{phase}: {done:,} {unit} so far, back to {state['reached']}".strip()]
+    elif not done and state.get("activity"):  # a note, nothing counted: why a part of the run waits
+        parts = [f"{step}{phase}: {state['activity']}"]
     else:  # nothing to measure against: the sentence only, no bar
         parts = [f"{step}{phase}: {done:,} {unit} so far".strip()]
     if state.get("left_seconds") is not None and done:
@@ -1050,11 +1052,14 @@ def progress_view(state: dict[str, Any] | None, archived: int = 0) -> dict[str, 
     if current.get("of"):
         parts.append(f"now {current.get('what', 'a file')}: {units.size(current.get('got') or 0)} of "
                      f"{units.size(current['of'])}")
-    if state.get("activity"):
+    if state.get("activity") and (done or total or estimate or fraction is not None):
         parts.append(f"now {state['activity']}")
     # the whole program, as a washing machine shows it: from the state written last (steps run at once)
     latest = max([state, *(state.get("others") or [])], key=lambda s: s.get("updated") or 0)
     for other in state.get("others") or []:  # steps running at the same time (D061): one short clause each
+        if other.get("activity") and not other.get("done") and not other.get("total"):  # a note, nothing counted
+            parts.append(f"also {other.get('phase') or 'working'}: {other['activity']}")
+            continue
         earlier = (other.get("earlier") or {}).get("done", 0) if other.get("total") else 0  # the whole, as above
         count = f"{(other.get('done') or 0) + earlier:,}" + (f" of {other['total'] + earlier:,}" if other.get("total")
                                                              else "")

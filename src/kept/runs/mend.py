@@ -90,6 +90,7 @@ def run(settings, say: Callable[[str], None] = print) -> int:
     lower_priority()
     started = time.monotonic()
     db = archive.connect()
+    note = None
     try:
         found = doctor.check(db, settings, say=lambda line: log.debug("mend: %s", line))
         made = doctor.make_quick(db, found, say)
@@ -98,6 +99,8 @@ def run(settings, say: Callable[[str], None] = print) -> int:
         if telegram and not telegram_open():
             say("Telegram's part waits: the secret store is locked (unlock it once; nothing here asks for it)")
             telegram = False
+            note = _waiting_note("the secret store is locked: unlock it once in Kept, and the files and history "
+                                 "waiting here are fetched")
         if telegram:
             _telegram(db, settings, work, say)
         offline = b.offline and any(f.fix == doctor.WORK and f.total for f in doctor.check(db, settings, say=lambda _: None))
@@ -108,7 +111,32 @@ def run(settings, say: Callable[[str], None] = print) -> int:
         log.info("mend: done in %.0f s", time.monotonic() - started)
         return 0
     finally:
+        if note is not None:
+            note()
         db.close()
+
+
+def _waiting_note(why: str) -> Callable[[], None]:
+    """Why Telegram's part of this run waits, as a live state the page shows beside the steps that work ("also
+    Telegram waits: the secret store is locked"); kept fresh while the run lasts. Returns what takes it down. The
+    reason was only in the run's log, and the page showed thousands of files pending with nothing at work on them
+    (2026-12-17)."""
+    import threading
+    from kept.core.progress import Progress
+    note = Progress("background", unit="", phase="Telegram waits")
+    note.activity = why
+    note.publish()  # at once: doing() writes at most every few seconds, and the note never changes
+    over = threading.Event()
+
+    def keep_fresh() -> None:  # an unchanged live state counts for 6 hours at most; this run may last longer
+        while not over.wait(600):
+            note.publish()
+    threading.Thread(target=keep_fresh, name="mend-note", daemon=True).start()
+
+    def done() -> None:
+        over.set()
+        note.unpublish()
+    return done
 
 
 def _telegram(db: sqlite3.Connection, settings, work: dict[str, list[int]], say: Callable[[str], None]) -> None:
