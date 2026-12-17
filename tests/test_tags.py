@@ -110,6 +110,25 @@ class HashtagTest(unittest.TestCase):
         sql, n = tags.tag_sql("hashtag:TEA")
         self.assertEqual(sorted(r[0] for r in self.db.execute(sql, [7] * n)), [1, 2, 3])
 
+    def test_the_filters_read_the_facts_narrow_index(self):  # D113: not the wide rows
+        import tempfile
+        from pathlib import Path
+        from kept.core import config
+        from kept.store import archive
+        saved = config.OUTPUT_DIR, config.DATA_DIR
+        with tempfile.TemporaryDirectory() as tmp:
+            config.OUTPUT_DIR = config.DATA_DIR = Path(tmp)
+            try:
+                db = archive.connect()
+                try:
+                    plan = " ".join(r[3] for r in db.execute(
+                        "EXPLAIN QUERY PLAN " + tags.tag_sql("photo")[0].split(" UNION ")[0], (7,)))
+                    self.assertIn(f"COVERING INDEX {archive.FACTS_INDEX}", plan)
+                finally:
+                    db.close()
+            finally:
+                config.OUTPUT_DIR, config.DATA_DIR = saved
+
     def test_facts_made_by_an_older_build_are_made_again(self):  # D109: the table's columns changed
         with tempfile.TemporaryDirectory() as tmp:
             saved, config.OUTPUT_DIR = config.OUTPUT_DIR, Path(tmp)

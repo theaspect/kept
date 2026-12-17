@@ -1,5 +1,6 @@
 """Duplicates: which messages are copies, how a group shows, and the user's ways out and back."""
 
+import json
 import sys
 import tempfile
 import unittest
@@ -144,6 +145,19 @@ class GroupsTest(unittest.TestCase):
         finally:
             a.close()
         return [h for c in found.values() for h in c["head"]]
+
+    def test_the_scan_follows_a_message_that_changed(self):  # its keys kept between scans (D113)
+        before = {m: keys for m, _, keys in duplicates.scan(self.db, 7)}
+        first = min(before)
+        message = json.loads(self.db.execute("SELECT raw FROM latest_versions WHERE chat_id = 7 AND message_id = ?",
+                                             (first,)).fetchone()[0])
+        message["content"] = {"@type": "messageText", "text": {"text": "an edit, made up", "entities": []}}
+        message["edit_date"] = 1767300000
+        raw_messages.record(self.db, message, "update")
+        after = {m: keys for m, _, keys in duplicates.scan(self.db, 7)}
+        self.assertNotEqual(after[first], before[first])                  # read again
+        self.assertEqual({m: k for m, k in after.items() if m != first},
+                         {m: k for m, k in before.items() if m != first})  # the others as they were
 
     def test_the_group_shows_at_its_oldest_copy_with_later_ones_collapsed(self):
         a = viewer.Archive(archive.path())

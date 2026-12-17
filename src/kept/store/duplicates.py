@@ -115,17 +115,32 @@ def why(first: dict[str, Any], copy: dict[str, Any], prints: dict[int, tuple[int
     return found
 
 
+_scanned: dict[tuple[str, int], dict[int, tuple[tuple[int, int], str, list[tuple]]]] = {}
+
+
 def scan(db: sqlite3.Connection, chat_id: int) -> list[tuple[int, str, list[tuple]]]:
     """(message id, own text, keys incl. stored file contents) of every message that can be a copy: the slow part
-    of finding duplicates (it parses every message), done once and shared by the groupings that need it."""
+    of finding duplicates, done once and shared by the groupings that need it. Each message's keys are parsed again
+    only when its facts changed (a new version, facts made again): a sync's few new messages made every page parse
+    the whole chat again (0.7 s for 28,000 messages, 2026-12-17)."""
+    from kept.store import archive
     stored = stored_files(db, chat_id)
-    found = []
-    for message_id, text, dup_keys in db.execute("SELECT message_id, own_text, dup_keys FROM message_facts WHERE "
-                                                 "chat_id = ? AND dup_keys IS NOT NULL ORDER BY message_id",
-                                                 (chat_id,)):  # facts.py: keys kept at archive time
-        found.append((message_id, text, [tuple(k) for k in json.loads(dup_keys)]
-                      + [("bytes", sha, text) for sha in sorted(stored.get(message_id, ()))]))
-    return found
+    place = (str(archive.path()), chat_id)
+    held = _scanned.get(place, {})
+    now = {m: (v, d) for m, v, d in db.execute(  # facts.py: keys kept at archive time
+        "SELECT message_id, version_no, derived FROM message_facts WHERE chat_id = ? AND dup_keys IS NOT NULL",
+        (chat_id,))}
+    kept = {m: held[m] for m, stamp in now.items() if m in held and held[m][0] == stamp}
+    changed = sorted(m for m in now if m not in kept)
+    for start in range(0, len(changed), 500):
+        chunk = changed[start:start + 500]
+        for message_id, version, derived, text, dup_keys in db.execute(
+                f"SELECT message_id, version_no, derived, own_text, dup_keys FROM message_facts WHERE chat_id = ? "
+                f"AND message_id IN ({','.join('?' * len(chunk))})", (chat_id, *chunk)):
+            kept[message_id] = ((version, derived), text, [tuple(k) for k in json.loads(dup_keys)])
+    _scanned[place] = kept
+    return [(m, text, keys + [("bytes", sha, text) for sha in sorted(stored.get(m, ()))])
+            for m, (_, text, keys) in sorted(kept.items())]
 
 
 def reply_links(db: sqlite3.Connection, chat_id: int) -> dict[int, int]:

@@ -563,6 +563,19 @@ def _ensure_facts_columns(db: sqlite3.Connection) -> None:
         raise
 
 
+FACTS_INDEX = "message_facts_small"
+
+
+def _ensure_facts_index(db: sqlite3.Connection) -> None:
+    """The facts' narrow index: the tag filters read it, not the wide rows (own text, keys); 651 -> 300 ms for the
+    18 filters of a chat of 43,570 messages (D113). In derived.sqlite: made when missing, at once."""
+    if db.execute("SELECT 1 FROM derived.sqlite_master WHERE name = ?", (FACTS_INDEX,)).fetchone():
+        return
+    db.execute(f"CREATE INDEX IF NOT EXISTS derived.{FACTS_INDEX} ON message_facts (chat_id, kind, has_preview, "
+               f"forwarded, sites, message_id)")
+    db.commit()
+
+
 def _ensure_search_columns(db: sqlite3.Connection) -> None:
     """The word index with this build's columns: one made with others (an older build: one column; a module added
     or removed) is made again, at once (D105)."""
@@ -642,6 +655,7 @@ def connect() -> sqlite3.Connection:
         _ensure_derived(db)
         _ensure_search_columns(db)
         _ensure_facts_columns(db)
+        _ensure_facts_index(db)
     except BaseException:
         db.close()  # never leave the files locked behind a refused or failed upgrade
         raise
