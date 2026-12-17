@@ -89,7 +89,7 @@ The user: "we will publish releases with versions and description". Releases go 
 `theaspect/kept` on GitHub (Q137), one per version:
 - **The tag** `vMAJOR.MINOR.PATCH` (pre-releases `v0.2.0-rc.1`) on the commit the version was built from;
   `pyproject.toml` says the same version in that commit.
-- **The asset:** `Kept-<version>-win64.zip` from `scriptsuild.cmd` on a clean tree (its build metadata without
+- **The asset:** `Kept-<version>-win64.zip` from `scripts\build.cmd` on a clean tree (its build metadata without
   `.dirty`), every test passing. Its SHA-256 is listed in the description.
 - **The description:** what changed for the user since the previous release (new, changed, fixed), whether the data
   is upgraded on first start (the upgrade plan, above) and anything to do before (stop running jobs, close Kept),
