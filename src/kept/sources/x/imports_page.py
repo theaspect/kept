@@ -101,7 +101,7 @@ def import_command(argv: list[str]) -> int:
     from kept.store import archive
     words = [w for w in argv if not w.startswith("--")]
     if not words:
-        print("kept x import PATH [--dry-run] [--no-media]: an X data export's .zip", file=sys.stderr)
+        print("kept x import PATH [--dry-run] [--no-media] [--no-steps]: an X data export's .zip", file=sys.stderr)
         return 2
     path = Path(words[0]).expanduser()
     try:
@@ -119,7 +119,27 @@ def import_command(argv: list[str]) -> int:
         print(f"Not imported: {e}", file=sys.stderr)
         return 1
     print(", ".join(f"{n:,} {what}" for what, n in sorted(counts.items())) or "nothing in it")
-    return 0
+    if "--no-steps" in argv:
+        return 0
+    return _processed()
+
+
+def _processed() -> int:
+    """Every source is read, heard and indexed as Telegram is (the user, 2026-12-18): the offline steps (text in
+    pictures and videos, speech, the search index) for the X chats, as a sync runs them for the chat it syncs. What
+    was done before is skipped by each step."""
+    from kept.cli import steps
+    from kept.store import archive, items
+    low, high = items.CHAT_BANDS["x"]
+    db = archive.connect_readonly()
+    try:
+        titles = {chat: title for chat, title in db.execute(
+            "SELECT chat_id, title FROM chats WHERE chat_id BETWEEN ? AND ? ORDER BY chat_id DESC", (low, high))}
+    finally:
+        db.close()
+    if not titles:
+        return 0
+    return steps.work([word for chat in titles for word in ("--chat", str(chat))], titles)
 
 
 GROUPS = {"x": ("X (Twitter): import its data exports", {

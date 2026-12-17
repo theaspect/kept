@@ -121,6 +121,20 @@ class XImportTest(unittest.TestCase):
             a.db.close()
         self.assertEqual(viewer.live_word(7), "● syncing now")
 
+    def test_the_import_reads_hears_and_indexes_its_chats(self):
+        from unittest import mock
+        from kept.cli import steps
+        from kept.sources.x import imports_page
+        path = self.export("a.zip", T2026)
+        with mock.patch.object(steps, "work", return_value=0) as work, mock.patch("builtins.print"):
+            self.assertEqual(imports_page.import_command([str(path)]), 0)
+        argv, titles = work.call_args.args
+        self.assertIn(str(posts.chat_ids(1)[0]), argv)                    # every source as Telegram (2026-12-18)
+        self.assertEqual(titles[posts.chat_ids(1)[0]], "X · @someone")
+        with mock.patch.object(steps, "work") as work, mock.patch("builtins.print"):
+            imports_page.import_command([str(path), "--no-steps"])
+        work.assert_not_called()
+
     def test_the_same_export_again_changes_nothing(self):
         path = self.export("a.zip", T2026)
         self.run_import(path)

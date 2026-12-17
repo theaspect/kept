@@ -45,18 +45,20 @@ def transcribe(argv: list[str]) -> int:
     return 0
 
 
-def work(argv: list[str]) -> int:
+def work(argv: list[str], titles: dict[int, str] | None = None) -> int:
+    """Every offline step for the chats asked (all chats without --chat); `titles` names them in the bars."""
     from kept.store import archive
     from kept.steps import pipeline
     from kept.core import registry, settings, units
     rules = settings.load()
     chats = [int(c) for c in options.options(argv, "--chat") if c.lstrip("-").isdigit()] or [None]
     for chat_id in chats:
-        steps = registry.steps(rules, chat_id, str(chat_id) if chat_id else "all chats")
+        label = (titles or {}).get(chat_id) or (str(chat_id) if chat_id else "all chats")
+        steps = registry.steps(rules, chat_id, label)
         if not steps:
             print("Nothing to run: OCR and Whisper are both off or cannot run here (see logs/kept.log).")
             return 1
-        runner = pipeline.Runner(archive.connect, label=str(chat_id) if chat_id else "all chats", chat_id=chat_id)
+        runner = pipeline.Runner(archive.connect, label=label, chat_id=chat_id)
         from kept.core import progress
         progress.plan([stage for stage in progress.STAGES if any(s.phase.startswith(stage) for s in steps)])
         try:
@@ -67,6 +69,6 @@ def work(argv: list[str]) -> int:
         finally:
             progress.plan([])
         done = ", ".join(f"{name} {units.count(n, 'item')}" for name, n in report.kept.items())
-        print(f"{chat_id or 'All chats'}: {done}." + "".join(f" {name} stopped: {why}."
+        print(f"{label}: {done}." + "".join(f" {name} stopped: {why}."
                                                              for name, why in report.errors.items()))
     return 0

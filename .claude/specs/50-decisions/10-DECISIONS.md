@@ -2,6 +2,15 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D119 Every source read, heard and indexed as Telegram is (2026-12-18)
+
+The user: "all sources should be ocred transcribed and indexed". An X import (D115) wrote the word index itself, and
+the meaning index covers every chat, but its pictures, videos and voice reached OCR and Whisper only through the
+background run. `kept x import` now runs every offline step for the X chats when it ends (`steps.work` with their
+titles), as a sync does for the chat it syncs; `--no-steps` leaves them to later. A new source does the same.
+*Why after the import:* not beside it as a sync's steps are (woken by each stored file): the import stores files
+from a zip in minutes, the steps take hours, and running them once at the end needs no producer wiring.
+
 ## D118 One registry of limits (2026-12-17)
 
 The user: "we need some kind of semaphore registration so jobs or actions will limit themselves". `core/limits.py`
