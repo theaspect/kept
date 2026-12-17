@@ -573,8 +573,11 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     if in_chat:  # the timeline: which chat this message is in, a link to it there
         head.insert(0, {"t": "in_chat", "chat": chat, "container": a.box(chat), "where": a.chat_title(chat) or str(chat),
                         "avatar": a.avatar(chat, 16)})
-    if message_id not in deleted and (post := items.web_link(chat, message_id)):
-        head.append({"t": "telegram", "href": post})
+    own = items.message_link(message) or {"number": "", "href": "", "site": ""}  # each source its own target
+    href = own["href"] if message_id not in deleted else ""  # gone from its source: nothing to open there
+    head[-1].update(no=own["number"], no_href=href, site=own["site"])
+    if href:
+        head.append({"t": "web", "href": href, "site": own["site"]})
     if item.edited:
         head.append({"t": "edited", "when": render.when(item.edited)})
     if dead := captures.dead_posts(caps or []):

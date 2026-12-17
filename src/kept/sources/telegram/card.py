@@ -118,6 +118,14 @@ def web_link(chat_id: int, message_id: int) -> str | None:
     return f"https://t.me/c/{-chat_id - 1000000000000}/{message_id >> 20}"
 
 
+def message_link(message: dict[str, Any]) -> dict[str, str]:
+    """The card's number and its link in Telegram: the server's message number (TDLib's id shifted by 20 bits), and
+    a t.me address where a chat has one from its ids alone (channels and supergroups)."""
+    chat_id, message_id = int(message.get("chat_id") or 0), int(message.get("id") or 0)
+    return {"number": str(message_id >> 20) if message_id else "", "href": web_link(chat_id, message_id) or "",
+            "site": "Telegram"}
+
+
 def picture_preview(message: dict[str, Any]) -> tuple[bytes, float] | None:
     """(the preview's JPEG bytes, the picture's width/height) of a photo, video or GIF message, or None."""
     content = message.get("content") or {}

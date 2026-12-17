@@ -150,6 +150,15 @@ def web_link(chat: int, message: int) -> str | None:
     return registry.service("web-link", source_of_chat(chat))(chat, message)
 
 
+def message_link(message: dict[str, Any]) -> dict[str, str] | None:
+    """The message's link target, as its source gives it: {number (the source's own, "" for none), href (its address
+    on the source's web, "" for none), site (its name)}; None when the source publishes none."""
+    try:
+        return registry.service("message-link", source_of(message))(message)
+    except registry.Unavailable:
+        return None
+
+
 def instant_view_html(found: dict[str, Any], media_url) -> str:
     """An archived Instant View capture's page as HTML."""
     return registry.service("instant-view-html")(found, media_url)

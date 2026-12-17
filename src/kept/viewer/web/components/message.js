@@ -15,9 +15,15 @@ const HINT = 'drag onto another message to join them, out of a block to detach; 
 
 // The header's marks, one kind each
 const HEAD = {
-  date: (h, c) => html`<a href=${h.href}>${h.when}</a><span class="msg-no" title="message number in Telegram">#${number(c.id)}</span>`,
+  date: (h, c) => {
+    const site = h.site || 'its source', no = h.no || '';  // the number and its link: the source's own
+    if (!no) return html`<a href=${h.href}>${h.when}</a>`;
+    return html`<a href=${h.href}>${h.when}</a>${h.no_href
+      ? html`<a class="msg-no" href=${h.no_href} target="_blank" rel="noopener noreferrer" title="open it in ${site}">#${no}</a>`
+      : html`<span class="msg-no" title="message number in ${site}">#${no}</span>`}`;
+  },
   in_chat: (h, c) => html`<a class="in-chat" href="/chat/${h.container}?before=${c.id + 1}#m${c.id}" title="open it in ${h.where}">${unsafeHTML(h.avatar)}${h.where}</a>`,
-  telegram: h => html`<a class="tg-link" href=${h.href} target="_blank" rel="noopener noreferrer" title="open in Telegram">↗ Telegram</a>`,
+  web: h => html`<a class="tg-link" href=${h.href} target="_blank" rel="noopener noreferrer" title="open it on ${h.site}">↗ ${h.site}</a>`,
   edited: h => html`<span>edited ${h.when}</span>`,
   dead: h => html`<span class="dead-post" title=${'Deleted (or its account went private or was suspended): these sites ' +
     'show any post that exists. It cannot be recovered; what is archived here is all there is, and it is not asked ' +

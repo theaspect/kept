@@ -101,7 +101,7 @@ registry.register(registry.Manifest(
               # its own items, from its exports (D115): what the core asks of a message whose @source is "x"
               "item-of-message": posts.item_of, "card-body": posts.body, "links-of-message": posts.links_of,
               "index-text": posts.index_text, "version-change": posts.version_change,
-              "state-numbers": posts.numbers, "web-link": posts.web_link, "file-role": posts.file_role,
+              "state-numbers": posts.numbers, "web-link": posts.web_link, "message-link": posts.message_link, "file-role": posts.file_role,
               "files-of-message": posts.files_of},
     commands=imports_page.GROUPS,
     routes=imports_page.ROUTES,

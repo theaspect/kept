@@ -121,6 +121,18 @@ class XImportTest(unittest.TestCase):
             a.db.close()
         self.assertEqual(viewer.live_word(7), "● syncing now")
 
+    def test_a_post_opens_on_x_and_shows_its_own_number(self):
+        post = {"@source": "x", "kind": "post", "x_id": "1111111111111111111", "record": {}}
+        self.assertEqual(items.message_link(post), {"number": "1111111111111111111", "site": "X",
+                                                    "href": "https://x.com/i/web/status/1111111111111111111"})
+        like = {**post, "kind": "like"}
+        self.assertTrue(items.message_link(like)["href"].endswith("/status/1111111111111111111"))
+        self.assertEqual(items.message_link({**post, "kind": "dm"})["href"], "")  # no public address
+        self.assertEqual(items.message_link({"@type": "message", "chat_id": 1111, "id": 1048576}),
+                         {"number": "1", "href": "", "site": "Telegram"})       # each source its own target
+        self.assertEqual(items.message_link({"@type": "message", "chat_id": -1001111111111, "id": 2 << 20})["href"],
+                         "https://t.me/c/1111111111/2")
+
     def test_the_import_reads_hears_and_indexes_its_chats(self):
         from unittest import mock
         from kept.cli import steps

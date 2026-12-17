@@ -242,7 +242,16 @@ def content_of(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 def web_link(chat: int, message: int) -> str | None:
-    return None  # a post's address needs its X id, which the card's head does not have: its body links it
+    return None  # a post's address needs its X id, not in the message id: message_link reads it from the item
+
+
+def message_link(raw: dict[str, Any]) -> dict[str, str] | None:
+    """The card's number and its link on X: a post or a liked post opens on x.com (by its id alone, whoever wrote
+    it); a direct message has no public address, and its id means nothing to a reader: no number."""
+    x_id = str(raw.get("x_id") or "")
+    if raw.get("kind") == "dm" or not x_id.isdigit():
+        return {"number": "", "href": "", "site": "X"}
+    return {"number": x_id, "href": f"https://x.com/i/web/status/{x_id}", "site": "X"}
 
 
 def file_role(role: str, mirror_name: str = "") -> str:

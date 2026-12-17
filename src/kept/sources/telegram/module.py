@@ -40,7 +40,7 @@ registry.register(registry.Manifest(
               "sign-in-state": pages.sign_in_state,  # the setup guide's Telegram step
               "logging": _logging,
               "item-of-message": card.item_of, "card-body": card.body, "card-preview": card.preview,
-              "version-change": card.version_change, "state-numbers": card.numbers_of, "web-link": card.web_link,
+              "version-change": card.version_change, "state-numbers": card.numbers_of, "web-link": card.web_link, "message-link": card.message_link,
               "instant-view-html": instant_view.page_html, "capture-parts": captured.capture_parts,
               "picture-preview": card.picture_preview, "index-text": raw_messages.search_text},
     commands=commands.GROUPS,
