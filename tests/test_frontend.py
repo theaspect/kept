@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from kept.store import archive
 from kept.keys import vault
 from kept.viewer import viewer
-from kept.core import config  # noqa: E402
+from kept.core import config, registry  # noqa: E402
 
 COMPONENTS = viewer.STATIC_DIR / "components"
 
@@ -40,7 +40,11 @@ def resolve(specifier: str, importer: str) -> str | None:
 
 
 def file_of(url: str) -> Path:
-    return viewer.STATIC_DIR / url[len("/static/"):]
+    relative = url[len("/static/"):]
+    if relative.startswith("modules/"):  # a module's own files (D116)
+        name, _, relative = relative[len("modules/"):].partition("/")
+        return registry.static_dir(name) / relative
+    return viewer.STATIC_DIR / relative
 
 
 class FrontendTest(unittest.TestCase):
@@ -100,6 +104,7 @@ class FrontendTest(unittest.TestCase):
 
     def test_every_import_of_our_components_resolves_to_a_file(self):
         seen, queue = set(), [f"/static/components/{p.name}" for p in COMPONENTS.glob("*.js")]
+        queue += [f"/static/modules/{m.name}/{page.script}" for m, page in registry.pages().values()]
         while queue:  # our modules, and every module of the vendored libraries they pull in
             url = queue.pop()
             if url in seen:

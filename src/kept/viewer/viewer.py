@@ -453,7 +453,7 @@ def page(title: str, body: str, query: str = "", components: bool = True) -> byt
     return f"""<!doctype html><html lang="en"{root}><head><meta charset="utf-8"><meta name="kept-token" content="{WRITE_TOKEN}">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · Kept</title>
 {_components_head() if components else ""}<link rel="stylesheet" href="/static/viewer.css?v={ASSET_VERSION}"></head><body>
-<header><a class="home" href="/">Kept</a><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a><a class="settings-link" href="/jobs" title="start, follow and stop jobs: sync, links, offline steps, verify">▶ Jobs</a><a class="settings-link" href="/doctor" title="what is missing in the archive, and fix it">🩺 Doctor</a><a class="settings-link" href="/import" title="bring in an export: X (Twitter) data archives">⇪ Import</a><a class="settings-link" href="/secrets" title="passwords, keys and cookies of the accounts Kept uses, sealed">🔐 Secrets</a>
+<header><a class="home" href="/">Kept</a><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a><a class="settings-link" href="/jobs" title="start, follow and stop jobs: sync, links, offline steps, verify">▶ Jobs</a><a class="settings-link" href="/doctor" title="what is missing in the archive, and fix it">🩺 Doctor</a><a class="settings-link" href="/import" title="bring in an export: X (Twitter) data archives">⇪ Import</a>{_module_links()}<a class="settings-link" href="/secrets" title="passwords, keys and cookies of the accounts Kept uses, sealed">🔐 Secrets</a>
 <form action="/search"><input name="q" value="{esc(query)}" placeholder="Search messages, captions, link previews"
  autocomplete="off" autofocus><button>Search</button><kept-search-tips></kept-search-tips></form></header>
 <main>{body}</main><script>const BADGE_TIPS = {json.dumps(BADGE_TIPS)};</script>
@@ -1352,6 +1352,18 @@ def sync_buttons(chat_id: int) -> str:
     return f'<kept-sync-button chat="{chat_id}" label="⟳ Sync" full></kept-sync-button>'
 
 
+def _module_links() -> str:
+    """The header's links to the modules' own pages (D116)."""
+    return "".join(f'<a class="settings-link" href="{esc(path)}" title="{esc(p.tip)}">{esc(p.link)}</a>'
+                   for path, (_, p) in registry.pages().items())
+
+
+def module_page(module: str, spec) -> bytes:
+    """A module's page: its component, from its own static folder."""
+    return page(spec.title, f'<{spec.component}></{spec.component}><script type="module" '
+                            f'src="/static/modules/{esc(module)}/{esc(spec.script)}"></script>', components=True)
+
+
 def import_page(a: Archive) -> bytes:
     """/import: bring in exports (D115): a component drawing /api/x/exports and /api/x/preview."""
     return page("Import", '<kept-import></kept-import><script type="module" src="/static/components/import.js">'
@@ -2111,9 +2123,16 @@ class Handler(BaseHTTPRequestHandler):
         """A file of the frontend (/static/...): only inside the package's web folder, only the types it serves. The
         vendored libraries are pinned (cached a week); our components change with the code (checked each time)."""
         relative = path[len("/static/"):]
-        target = (STATIC_DIR / relative).resolve()
+        base = STATIC_DIR
+        if relative.startswith("modules/"):  # a module's own files (D116): /static/modules/<name>/<file>
+            name, _, relative = relative[len("modules/"):].partition("/")
+            base = registry.static_dir(name)
+            if base is None:
+                return self.send_json(b'{"error": "not found"}', 404)
+            base = base.resolve()
+        target = (base / relative).resolve()
         kind = STATIC_TYPES.get(target.suffix)
-        if kind is None or not target.is_relative_to(STATIC_DIR) or not target.is_file():
+        if kind is None or not target.is_relative_to(base) or not target.is_file():
             return self.send_json(b'{"error": "not found"}', 404)
         body = target.read_bytes()
         self.log_request_done(getattr(self, "started", time.perf_counter()), 200, len(body))
@@ -2467,6 +2486,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_page(errors_page(a))
             if url.path == "/import":
                 return self.send_page(import_page(a))
+            if found := registry.pages().get(url.path):  # a module's own page (D116)
+                return self.send_page(module_page(found[0].name, found[1]))
             if url.path == "/api/errors":  # the Errors page's data (D095); kept errors list prints the same
                 found = with_containers(a, errors_data(a, params.get("show") == "all"))
                 return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8"))

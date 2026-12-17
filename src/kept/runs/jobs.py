@@ -34,7 +34,7 @@ JOB_RUN_ENV = "KEPT_JOB_RUN"  # set by the page for its child: the run's row id,
 class Param:
     name: str
     label: str
-    kind: str               # chats, date, flag, int, choice, path (an existing .zip file)
+    kind: str               # chats, date, flag, int, choice, path (an existing .zip file), folder
     help: str = ""
     options: tuple[tuple[str, str], ...] = ()  # a choice's (value, label), the value given as a word
 
@@ -80,6 +80,10 @@ class Job:
                 if not Path(str(value)).is_file() or Path(str(value)).suffix.lower() != ".zip":
                     raise ValueError(f"{param.label}: {value!r} is not a .zip file")
                 words.append(str(Path(str(value))))
+            elif param.kind == "folder":
+                if not Path(str(value)).is_dir():
+                    raise ValueError(f"{param.label}: {value!r} is not a folder")
+                words.append(str(Path(str(value))))
             elif param.kind == "choice":
                 if str(value) not in {v for v, _ in param.options}:
                     raise ValueError(f"{param.label}: {value!r} is not one of {', '.join(v for v, _ in param.options)}")
@@ -93,7 +97,45 @@ class Job:
 
 
 CHATS = Param("chats", "Chats", "chats", "the chats to work on; empty: all")
-JOBS: dict[str, Job] = {job.name: job for job in (
+class _Jobs(dict):
+    """The core's jobs, and every module's (its manifest's `jobs`, D116), added the first time any is asked for: the
+    registry loads the modules, which import this file."""
+
+    def _with_modules(self) -> "_Jobs":
+        if not getattr(self, "_filled", False):
+            self._filled = True
+            from kept.core import registry
+            for module in registry.modules():
+                for job in module.jobs:
+                    self.setdefault(job.name, job)
+        return self
+
+    def get(self, key, default=None):
+        return dict.get(self._with_modules(), key, default)
+
+    def __getitem__(self, key):
+        return dict.__getitem__(self._with_modules(), key)
+
+    def __contains__(self, key):
+        return dict.__contains__(self._with_modules(), key)
+
+    def __iter__(self):
+        return dict.__iter__(self._with_modules())
+
+    def __len__(self):
+        return dict.__len__(self._with_modules())
+
+    def values(self):
+        return dict.values(self._with_modules())
+
+    def items(self):
+        return dict.items(self._with_modules())
+
+    def keys(self):
+        return dict.keys(self._with_modules())
+
+
+JOBS: dict[str, Job] = _Jobs({job.name: job for job in (
     Job("x-import", "Import an X export", "Your X (Twitter) data export into the archive: posts, replies and reposts, "
         "likes, direct messages, with their pictures and videos. Several exports merge; nothing an older one had "
         "is dropped (D115).", ("x", "import"),
@@ -138,7 +180,7 @@ JOBS: dict[str, Job] = {job.name: job for job in (
         (Param("model", "Model", "choice", "the model to fetch", options=tuple(
             (key, f"{model.title} · {units.size(model.size())}") for key, model in models.MODELS.items())),),
         holds=("models",)),
-)}
+)})
 
 
 def describe(resource: str) -> str:

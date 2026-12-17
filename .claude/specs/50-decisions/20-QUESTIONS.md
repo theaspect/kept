@@ -4,6 +4,10 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q131 | 2026-12-17 | Files the folder shares with Kept: (a) only compared, (b) also removed from the folder, (c) the folder's new files imported into Kept? | "Not for now, only compare, later will come"; then the page's tree "so I can remove it from the supplied folder and keep in Kept" | D116: compared; what is ticked goes to the Recycle Bin, nothing imported |
+| Q130 | 2026-12-17 | When is a folder's file the same as Kept's: (a) the same bytes, (b) also the same picture (re-saved, resized), (c) also the same video? | "Same bytes + same picture" | D116: SHA-256, and the EXIF thumbnail's fingerprint against the archive's |
+| Q129 | 2026-12-17 | How to show the result: (a) a report in the terminal, (b) a page? | "Some kind of screen with a tree-like list of files so I can remove it from the supplied folder and keep in Kept. Think of GitHub diff" | D116: /compare |
+| Q128 | 2026-12-17 | A folder on this PC checked by hash: (a) against Kept, (b) against itself, (c) both? | "Folder against Kept + itself" | D116 |
 | Q127 | 2026-12-17 | Liked posts and reposts have only text in the export; asking Telegram for 70,000+ previews takes days of paced requests: (a) on request only, (b) slowly in the background, (c) never | "Run slow, try directly and if failed use Telegram. Looks like Telegram became a preview provider" | D115: previews in the background, X's own (FxEmbed) first, Telegram's after; Telegram one preview provider among others |
 | Q126 | 2026-12-17 | The account's posts: (a) one chat with filters (replies, reposts), (b) three chats | (a) | D115: "X · @name" |
 | Q125 | 2026-12-17 | The export's 10,817 pictures and videos (6 GB): (a) copied into Kept, (b) text now, media later, (c) read from the zip | (a) | D115: into the media store, each once |

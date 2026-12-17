@@ -47,6 +47,32 @@ class Manifest:
     steps: Callable[..., list] | None = None    # (settings, chat_id, label) -> its runner steps that can run here
     commands: dict = field(default_factory=dict)  # `kept GROUP`: group -> (summary, {action: cli.tree.Action})
     routes: dict = field(default_factory=dict)  # "GET /api/x" or "POST /api/x" -> fn(db, request) -> JSON (Refused: 400)
+    jobs: tuple = ()                            # its runs.jobs.Job entries: started from the Jobs page, as the core's
+    pages: dict = field(default_factory=dict)   # "/path" -> Page: its own page in the viewer, with its header link
+    static: str = ""                            # a folder of its own browser files, served at /static/modules/<name>/
+
+
+@dataclass(frozen=True)
+class Page:
+    """A module's page (D116): its title, its link in the viewer's header, and the component it draws (a script of
+    its own `static` folder: /static/modules/<module>/<script>)."""
+    title: str
+    link: str          # the header's words: "⇄ Compare"
+    tip: str
+    component: str     # its element: "kept-compare"
+    script: str        # its file in the module's static folder: "compare.js"
+
+
+def pages() -> dict[str, tuple[Manifest, Page]]:
+    """Every module's page by its path, in the build's order."""
+    return {path: (m, page) for m in modules() for path, page in m.pages.items()}
+
+
+def static_dir(name: str):
+    """The folder of a module's own browser files, or None."""
+    from pathlib import Path
+    module = next((m for m in modules() if m.name == name and m.static), None)
+    return Path(module.static) if module else None
 
 
 _modules: dict[str, Manifest] = {}

@@ -2,6 +2,26 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D116 A folder compared with the archive, as an extension (2026-12-17)
+
+The user: "I put you a folder on this machine and you check by hash codes if there are duplicates" (Q128-Q131).
+`kept folder compare PATH` and the page /compare compare a folder with the archive and with itself: each file is
+**kept** (the same bytes as a stored file: SHA-256), **looks** like a picture Kept keeps (the 64-bit difference hash
+of the thumbnail a camera or phone puts in a JPEG's EXIF, against the archive's picture fingerprints; decoding whole
+pictures with the standard library would take minutes a file), a **repeat** of another file in the folder, or
+**only** here. The page is a tree with the states as chips ("think of GitHub diff"); what the user ticks moves to
+the Recycle Bin (Windows' own, with undo), each file checked again first: inside the folder, unchanged since the
+comparison, never a file found nowhere else, one copy of a repeat always stays. Nothing is copied into Kept (Q131).
+Hashes are kept by path, size and time (`folder_files`, derived): a second look reads only what changed.
+- **An extension, not the core** (the user: "it looks like an extension that we could keep separately, same as the
+  mend job"): it lives in `src/kept/extensions/compare/` with its manifest; the core gained what any such module
+  needs: a manifest's `jobs` (added to the Jobs table), `pages` (a page and its header link, drawn as the module's
+  component) and `static` (its browser files at `/static/modules/<name>/`). The core names none of it. *Why:* not a
+  route and a page written into viewer.py, which every further tool of this kind would grow.
+- *Why the EXIF thumbnail:* not decoding each picture (a pure-Python JPEG decoder runs seconds a file) nor a
+  dependency (Pillow; the Python side stays on the standard library). A JPEG without one is compared by its bytes
+  alone.
+
 ## D115 X data exports: the second source (2026-12-17)
 
 D060 step 5. An X export (Settings → Your account → Download an archive of your data: a ZIP of `data/*.js`, each
