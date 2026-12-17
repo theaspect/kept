@@ -31,7 +31,7 @@ def messages_search(r, a: dict[str, Any]) -> dict[str, Any]:
     from kept.cli import archive_view
     start = _untoken(a.get("starting_token")).get("offset", 0)
     limit = a.get("max_items") or 20
-    args = {"query": a["query"], "limit": limit, "offset": start}
+    args = {"query": a["query"], "limit": limit, "offset": start, "sort": a.get("sort") or "relevance"}
     if a.get("chat") is not None:
         args["chat_id"] = _chat(r, a["chat"])
     answer = archive_view.search(r, args)
@@ -221,7 +221,8 @@ COMMANDS.update({
         "search every archived chat by words and by meaning; filters: #hashtag, tag:name, has:video|photo|voice|"
         "link|preview|iv, site:twitter|youtube, is:edited|deleted|forwarded|direct, from:\"name\", in:\"chat\", "
         "after:/before:YYYY-MM-DD; - in front excludes",
-        (Opt("query", "text", "words and filters", required=True), Opt("chat", "int", "only this chat")),
+        (Opt("query", "text", "words and filters", required=True), Opt("chat", "int", "only this chat"),
+         Opt("sort", "text", "relevance (the best match first, the default), newest or oldest")),
         messages_search, _messages_text, rows="results", pages=True),
     ("messages", "get"): Reading(
         "one message in full: text, link preview, text in its pictures, transcripts, tags, versions, files",

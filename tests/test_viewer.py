@@ -251,6 +251,16 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("final about dogs", card)
         self.assertEqual(self.search("draft")["count"], 0)
 
+    def test_search_sorts_by_best_match_or_by_date(self):  # the user, 2026-12-17
+        order = lambda sort: [i["message_id"] for i in self.search("repost", f"&sort={sort}")["items"]]
+        self.assertEqual(order("relevance"), [8, 9])     # "repost" alone matches best
+        self.assertEqual(order("newest"), [9, 8])
+        self.assertEqual(order("oldest"), [8, 9])
+        self.assertEqual(self.search("repost", "&sort=sideways")["sort"], "relevance")  # unknown: the default
+        no_words = lambda sort: [i["message_id"] for i in self.search("is:direct", f"&sort={sort}")["items"]]
+        self.assertEqual(no_words("oldest"), sorted(no_words("oldest")))
+        self.assertEqual(no_words("newest"), list(reversed(no_words("oldest"))))
+
     def test_smart_search_filters_across_chats(self):
         count = lambda q: self.search(q)["count"]
         results = lambda q: self.shown(self.search(q))

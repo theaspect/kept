@@ -153,6 +153,9 @@ def search(r: Reader, args: dict[str, Any]) -> dict[str, Any]:
     q = smart.parse(text)
     if q.empty and args.get("chat_id") is None:
         raise ReadError("give words, filters, or a chat")
+    order = str(args.get("sort") or "relevance")
+    if order not in smart.ORDERS:
+        raise ReadError(f"sort by {', '.join(smart.ORDERS)}, not {order!r}")
     limit = _limit(args, r)
     offset = max(0, int(args.get("offset") or 0))  # results to skip: the command line pages with it (D092)
     want = limit + offset
@@ -160,7 +163,7 @@ def search(r: Reader, args: dict[str, Any]) -> dict[str, Any]:
     if not chats:
         return {"query": text, "results": []}
     hits = smart.find(r.db, q, f" AND m.chat_id IN ({','.join('?' * len(chats))})", chats, limit=want,
-                      meaning_limit=want * 2)
+                      meaning_limit=want * 2, order=order)
     tag_cache: dict[int, dict[int, list[str]]] = {}
     results = []
     for chat_id, message_id in hits.keys[offset:]:

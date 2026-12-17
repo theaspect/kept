@@ -1964,12 +1964,13 @@ def search_data(a: Archive, params: dict[str, str]) -> dict[str, Any]:
     found: dict[str, Any] = {"query": text, "problems": q.problems, "empty": q.empty, "error": "", "date_words": "",
                              "count": 0, "capped": False, "words": bool(q.words), "meaning_note": "",
                              "page": page_no, "page_size": SEARCH_PAGE, "items": [], "older": "", "newer": "", "mode": "top",
+                             "sort": params.get("sort") if params.get("sort") in smart.ORDERS else "relevance",
                              "highlight": [w.strip('"') for w in q.words]}
     if q.empty:  # nothing to search for: what was wrong with the query, if anything
         return found
     date_sql, date_args, found["date_words"] = _date_filter(params)  # ?from= and ?to= still work
     try:
-        hits = smart.find(a.db, q, date_sql, date_args, limit=SEARCH_LIMIT, meaning_limit=100)
+        hits = smart.find(a.db, q, date_sql, date_args, limit=SEARCH_LIMIT, meaning_limit=100, order=found["sort"])
     except sqlite3.OperationalError as e:
         log.info("viewer: search %r failed: %s", text, e)
         found["error"] = str(e)

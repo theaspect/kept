@@ -30,11 +30,25 @@ class KeptSearch extends LitElement {
     const count = d.capped ? `${d.count}+` : `${d.count}`;
     return html`
       <h1>${count} result${d.count === 1 ? '' : 's'} for “${d.query}”${d.date_words ? ` · ${d.date_words}` : ''}</h1>
+      ${this.sorting(d.sort || 'relevance')}
       ${problems}
       ${d.meaning_note ? html`<p class="muted">Words only: ${d.meaning_note}.</p>` : nothing}
       ${HELP}
-      ${d.capped ? html`<p class="muted">The best ${d.count}${d.words ? '' : ', newest first'}; narrow the query to
-        see others.</p>` : nothing}`;
+      ${d.capped ? html`<p class="muted">${d.sort === 'relevance' && d.words ? `The best ${d.count}`
+        : `The ${d.sort === 'oldest' ? 'oldest' : 'newest'} ${d.count}`}; narrow the query to see others.</p>` : nothing}`;
+  }
+
+  // Relevance or date: the page again with ?sort= (the list loads its pages with it)
+  sorting(current) {
+    const go = sort => {
+      const url = new URL(location.href);
+      if (sort === 'relevance') url.searchParams.delete('sort'); else url.searchParams.set('sort', sort);
+      location.href = url.pathname + url.search;
+    };
+    const choices = [['relevance', 'Best match'], ['newest', 'Newest'], ['oldest', 'Oldest']];
+    return html`<div class="search-sort" role="group" aria-label="Sort the results">Sort: ${choices.map(([value, label]) =>
+      html`<button type="button" class=${value === current ? 'on' : ''} aria-pressed=${value === current}
+        @click=${() => value !== current && go(value)}>${label}</button>`)}</div>`;
   }
 }
 

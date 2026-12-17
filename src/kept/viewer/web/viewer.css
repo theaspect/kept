@@ -491,3 +491,9 @@ article.iv figure { margin:12px 0; } article.iv figcaption { font-size:13px; col
 .iv-subtitle { font-size:17px; color:var(--muted); } .iv-embed { padding:8px; border:1px dashed var(--line); }
 .iv-table { border-collapse:collapse; } .iv-table td, .iv-table th { border:1px solid var(--line); padding:4px 8px; }
 blockquote.pull { font-size:18px; font-style:italic; }
+/* the Search page's order: the best match first, or by date */
+.search-sort { display:flex; gap:4px; align-items:center; font-size:13px; color:var(--muted); margin:2px 0 8px; }
+.search-sort button { font:inherit; font-size:12px; border:1px solid var(--line); background:var(--card);
+                      color:var(--muted); border-radius:12px; padding:2px 10px; cursor:pointer; }
+.search-sort button.on { border-color:var(--accent); color:var(--text);
+                         background:color-mix(in srgb, var(--card), var(--accent) 14%); }

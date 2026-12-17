@@ -80,7 +80,7 @@ class TreeTest(unittest.TestCase):
         self.assertIn("kept telegram verify-files [--deep] [--repair]", out)
         code, out, _ = self.kept("messages", "search", "--help")
         self.assertEqual(code, 0)
-        self.assertIn("kept messages search QUERY [--chat INT] [--max-items INT] [--starting-token TEXT]", out)
+        self.assertIn("kept messages search QUERY [--chat INT] [--sort TEXT] [--max-items INT] [--starting-token TEXT]", out)
         code, out, _ = self.kept("doctor", "fix", "help")
         self.assertIn("kept doctor fix [--telegram]", out)
 
@@ -114,6 +114,14 @@ class TreeTest(unittest.TestCase):
         table = self.kept("chats", "list", "--output", "table")[1].splitlines()
         self.assertTrue(table[0].startswith("chat_id"))
         self.assertEqual(self.kept("chats", "list", "--output", "off")[1], "")
+
+    def test_search_sorts_as_the_page_does(self):
+        _, out, _ = self.kept("messages", "search", "cats", "--sort", "newest", "--output", "json")
+        dates = [m["date"] for m in json.loads(out)["results"]]
+        self.assertEqual(dates, sorted(dates, reverse=True))
+        code, _, err = self.kept("messages", "search", "cats", "--sort", "sideways")
+        self.assertEqual(code, 1)
+        self.assertIn("relevance", err)
 
     def test_search_pages_with_a_token(self):
         code, out, _ = self.kept("messages", "search", "cats", "--max-items", "1", "--output", "json")

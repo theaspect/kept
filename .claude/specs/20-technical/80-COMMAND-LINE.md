@@ -20,6 +20,7 @@ The commands that answer (answers.py) take `--output text|json|table|off` (or KE
 | A message | the post in full, its versions, its files | `kept messages get CHAT ID`, `kept files list|get` | done |
 | A message's links | each link, its mirrors, what was captured | `kept links list CHAT ID` | done |
 | Search | words and meaning, with filters | `kept messages search TEXT` | done |
+| Search: Sort | the best match first, or newest / oldest first | `kept messages search TEXT --sort newest` | done |
 | Tags | the user's own tags | `kept tags list|add|remove` | done |
 | Chat header: shared with AI | removed with MCP (D114) | - | removed |
 | Chat header: ⚙ Chat settings, Settings → Chats | a chat's own settings (in all chats, sync mode, files, OCR, transcripts) | `kept chats settings [--chat ID]`, `kept chats set CHAT NAME VALUE` | done |

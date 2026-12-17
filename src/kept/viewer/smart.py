@@ -221,21 +221,29 @@ class Found:
     seen: dict[tuple[int, int], list[str]] = field(default_factory=dict)  # where the words were found, by kind
 
 
+ORDERS = ("relevance", "newest", "oldest")  # how results come: the best match first, or by date (the user, 2026-12-17)
+
+
 def find(db, q: Query, where_sql: str = "", args: list[Any] | tuple = (), limit: int = 200,
-         meaning_limit: int | None = None) -> Found:
-    """Messages matching the query within `where_sql` (more conditions on `m`, with `args`): by words ranked, merged
-    with matches by meaning (D053) and each labelled words, meaning or both; newest first without words. One search
-    for the viewer and the command line (D095). Raises sqlite3.OperationalError on a query FTS cannot
-    read."""
+         meaning_limit: int | None = None, order: str = "relevance") -> Found:
+    """Messages matching the query within `where_sql` (more conditions on `m`, with `args`): by words, merged with
+    matches by meaning (D053) and each labelled words, meaning or both. `order`: "relevance" (the best first; newest
+    first without words), or "newest" / "oldest": the word matches taken by date (the newest of all of them, not of
+    the best ones), the meaning matches added, the whole by date. One search for the viewer and the command line
+    (D095). Raises sqlite3.OperationalError on a query FTS cannot read, ValueError on an unknown order."""
+    if order not in ORDERS:
+        raise ValueError(f"sort by {' or '.join(ORDERS)}, not {order!r}")
     cond, cond_args = conditions(q)
     where, every = where_sql + cond, [*args, *cond_args]
+    by_date = "ASC" if order == "oldest" else "DESC"
     if not q.words:
         rows = db.execute(f"SELECT m.chat_id, m.message_id FROM messages m WHERE 1 = 1{where} "
-                          "ORDER BY m.date DESC LIMIT ?", (*every, limit)).fetchall()
+                          f"ORDER BY m.date {by_date} LIMIT ?", (*every, limit)).fetchall()
         return Found([(r[0], r[1]) for r in rows], {}, {})
+    ranked = "rank" if order == "relevance" else f"m.date {by_date}"
     rows = db.execute(
         "SELECT m.chat_id, m.message_id, snippet(message_search, -1, ?, ?, '…', 18), s.rowid FROM message_search s "
-        f"JOIN messages m ON m.rowid = s.rowid WHERE message_search MATCH ?{where} ORDER BY rank LIMIT ?",
+        f"JOIN messages m ON m.rowid = s.rowid WHERE message_search MATCH ?{where} ORDER BY {ranked} LIMIT ?",
         (MARK_START, MARK_END, matching(q), *every, limit)).fetchall()
     snippets = {(r[0], r[1]): r[2] for r in rows}
     words = list(snippets)
@@ -258,9 +266,23 @@ def find(db, q: Query, where_sql: str = "", args: list[Any] | tuple = (), limit:
             found_by.setdefault(key, label)
     if len(rankings) == 1:
         return Found(words, snippets, {}, "; ".join(notes), seen)
-    fused = fuse(*rankings)[:limit]
+    fused = fuse(*rankings)
+    if order != "relevance":  # every match, by its date
+        fused = _by_date(db, fused, newest=order == "newest")
+    fused = fused[:limit]
     how = {k: "both" if k in snippets and k in found_by else "words" if k in snippets else found_by[k] for k in fused}
     return Found(fused, snippets, how, "; ".join(notes), seen)
+
+
+def _by_date(db, keys: list[tuple[int, int]], newest: bool) -> list[tuple[int, int]]:
+    dates: dict[tuple[int, int], int] = {}
+    for start in range(0, len(keys), 400):
+        chunk = keys[start:start + 400]
+        marks = ",".join("(?, ?)" for _ in chunk)
+        dates.update(((c, m), d) for c, m, d in db.execute(
+            f"SELECT chat_id, message_id, date FROM messages WHERE (chat_id, message_id) IN (VALUES {marks})",
+            [v for key in chunk for v in key]))
+    return sorted(keys, key=lambda k: (dates.get(k, 0), k), reverse=newest)
 
 
 def _seen_in(db, q: Query, keys: dict[int, tuple[int, int]]) -> dict[tuple[int, int], list[str]]:
