@@ -10,14 +10,15 @@ tag again, from nothing, makes a zip with the published SHA-256. Three layers:
    SOURCE_DATE_EPOCH): the build metadata's date and `built_at`; the zip's entries in one order, each stamped with that
    time and no attributes, no compiled Python; the launchers compiled and linked with `/Brepro` (no time stamps).
    Checked: two builds of one commit, one zip hash.
-2. **Native parts (planned):** `/Brepro` for every compile and link (our .cmd scripts; CMake's flags for TDLib,
+2. **Native parts (built):** `/Brepro` for every compile and link (our .cmd scripts; CMake's flags for TDLib,
    whisper.cpp, llama.cpp; a vcpkg triplet's flags for OpenSSL, zlib and the Vulkan pieces), SOURCE_DATE_EPOCH for
    tools that stamp a date (OpenSSL's "built on": the pinned vcpkg's commit time, not this repository's, which made a
    cached OpenSSL differ from one built from the tag in the second proof), and every build run from a fixed drive (`subst K:` onto the
    checkout): the binaries carry source paths (`__FILE__`: 56 in tdjson.dll), which then read `K:\...` wherever the
    checkout is. Needs one rebuild of every part.
-3. **Proof (planned):** `scripts/reproduce.py vX.Y.Z` checks the tag out into a new folder, builds it from nothing on
-   K:, and compares the zip's SHA-256 with the release's; `publish.py` refuses a version whose second build differs.
+3. **Proof (built):** `scripts/reproduce.py vX.Y.Z` checks the tag out into a new folder, builds it from nothing on
+   K: (vcpkg's cache off), and compares the zip's SHA-256 with the release's. Run before publishing: a build takes
+   hours, so `publish.py` does not run it itself.
    The toolchain is part of the input: build.json records MSVC's, the Windows SDK's, CMake's and Ninja's versions, and
    reproducing needs the same ones (Visual Studio 2022 Community, MSVC 14.44, SDK 10.0.26100).
 **First proof (2026-12-18, night):** two builds from nothing (this checkout, and a new clone in another folder)
@@ -28,6 +29,8 @@ build and +infinity in the other (`D_TYPE(0)` in ggml's tri_f16): glslang's `TCo
 its 8-byte union, and a constant read back as a double took the other 4 bytes from whatever memory held, so the
 Vulkan shaders were not only different but could be wrong. vcpkg's glslang is built with a patch zeroing the union
 (`scripts/ports/glslang`, an overlay port), which makes every such read 0.0, as the correct build had it.
+**Proven (2026-12-18, the third night build):** a new clone of ac7c8ba in another folder, built from nothing, made
+the same zip as this checkout's build, SHA-256 fd00e9cc…78bf, every test passing in both.
 *Why a fixed drive:* not the compiler's undocumented path trimming (`/d1trimfile`), which vcpkg's and CMake's builds
 would each need passed through; a drive letter maps every tool's paths at once.
 
