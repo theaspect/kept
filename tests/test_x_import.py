@@ -134,6 +134,25 @@ class XImportTest(unittest.TestCase):
         self.assertLess(seen[1], self.db.execute("SELECT max(generated_at) FROM imports").fetchone()[0])
         self.assertEqual(self.db.execute("SELECT count(*) FROM imports").fetchone()[0], 2)
 
+    def test_the_import_page_looks_into_an_export_before_importing_it(self):
+        from kept.core import registry
+        path = self.export("a.zip", T2026)
+        look = registry.route("GET", "/api/x/preview")
+        first = look(self.db, {"path": str(path)})
+        self.assertEqual((first["new"]["posts"], first["new"]["likes"], first["earlier"]), (5, 1, []))
+        self.run_import(path)
+        again = look(self.db, {"path": str(path)})
+        self.assertEqual((again["new"], [e["file"] for e in again["earlier"]]),
+                         ({"posts": 0, "likes": 0, "messages": 0}, ["a.zip"]))  # nothing new: imported before
+        with self.assertRaises(registry.Refused):
+            look(self.db, {"path": str(Path(self.tmp.name) / "missing.zip")})
+        not_an_export = Path(self.tmp.name) / "other.zip"
+        import zipfile
+        with zipfile.ZipFile(not_an_export, "w") as z:
+            z.writestr("readme.txt", "made-up")
+        with self.assertRaises(registry.Refused):
+            look(self.db, {"path": str(not_an_export)})
+
     def test_ids_hold_in_a_browser_and_keep_the_order(self):
         ids_ = [posts.message_id_of(OLD), posts.message_id_of(PHOTO), posts.message_id_of(REPLY)]
         self.assertEqual(ids_, sorted(ids_))
