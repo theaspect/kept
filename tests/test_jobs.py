@@ -92,6 +92,27 @@ class JobsTest(unittest.TestCase):
         self.assertIn("<kept-jobs>", jobs_page.page_html(self.db))
         jobs.record_finish(self.db, run, 0)
 
+    def test_a_run_that_died_says_so_in_its_log_with_its_crash_trace(self):
+        from kept.core import log as logfile
+        crashes = Path(self.tmp.name) / logfile.CRASH_FILE_NAME
+        crashes.write_text("--- 2026-12-17 00:13:40 process 999998: telegram sync --chat 1\n"
+                           "--- 2026-12-17 00:13:41 process 999999: telegram sync --chat 1111\n"
+                           "Windows fatal exception: code 0xc0000409\n  File \"made-up.py\", line 1 in close\n",
+                           encoding="utf-8")
+        run = jobs.record_start(self.db, jobs.JOBS["verify"], ["kept", "telegram", "verify-files"], "command line",
+                                pid=999999)
+        run_log = Path(self.tmp.name) / f"{run}.log"
+        run_log.write_text("00:13:49 Saved Messages making the search index: 413 of 413\n", encoding="utf-8")
+        self.db.execute("UPDATE job_runs SET log = ? WHERE id = ?", (str(run_log), run))
+        self.db.commit()
+        with mock.patch.object(jobs, "alive", return_value=False), \
+                mock.patch.object(logfile, "LOG_DIR", Path(self.tmp.name)):
+            jobs.running(self.db)
+        said = run_log.read_text(encoding="utf-8")
+        self.assertIn("ended without recording how", said)
+        self.assertIn("0xc0000409", said)               # its own process's trace
+        self.assertNotIn("--chat 1\n", said)             # not another process's
+
     def test_stop_asks_politely_and_only_a_running_run(self):
         run = jobs.record_start(self.db, jobs.JOBS["work"], ["kept", "work"], "web page", pid=4242)
         with mock.patch.object(jobs, "alive", return_value=True), mock.patch("os.kill") as kill:

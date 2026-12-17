@@ -17,6 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from kept.store import archive, chat_settings, coverage, facts, media, picture, versions
 from kept.sources.telegram import raw_messages
@@ -26,7 +27,7 @@ from kept.core import units
 from kept.core import progress as program
 from kept.core.progress import Progress
 from kept.core.settings import Settings
-from kept.sources.telegram.tdjson import TdClient, TdError
+from kept.sources.telegram.tdjson import TdClient, TdError, TdTimeout
 from kept.core.throttle import Throttle
 
 log = logging.getLogger("kept.sync")
@@ -173,9 +174,9 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
     complete = skip == 0 and limit is None  # only a full read of the range can tell what is gone
     run_id, run_low, run_high, history_ended = None, 0, 0, False  # the span this run reads (coverage)
     while True:
-        page = throttle.request(td, {"@type": "getChatHistory", "chat_id": chat_id, "from_message_id": from_id,
-                                     "offset": 0, "limit": settings.throttle.history_batch_size,
-                                     "only_local": False})
+        page = _history_page(td, throttle, label, {"@type": "getChatHistory", "chat_id": chat_id,
+                                                   "from_message_id": from_id, "offset": 0,
+                                                   "limit": settings.throttle.history_batch_size, "only_local": False})
         batch = [m for m in page.get("messages") or [] if m and m["id"] not in seen]
         if not batch:
             history_ended = True  # past the chat's first message
@@ -825,6 +826,22 @@ class TimedChat(Exception):
 def auto_delete_time(td: TdClient, chat_id: int, throttle: Throttle) -> int:
     """Seconds after which Telegram deletes the chat's messages (its auto-delete timer), 0 when it keeps them."""
     return int(throttle.request(td, {"@type": "getChat", "chat_id": chat_id}).get("message_auto_delete_time") or 0)
+
+
+HISTORY_RETRY_PAUSE = 30.0  # seconds (varied) before asking again for a page of history TDLib did not answer
+
+
+def _history_page(td: TdClient, throttle: Throttle, label: str, request: dict[str, Any]) -> dict[str, Any]:
+    """A page of history, asked once more after a pause when TDLib did not answer in time: one slow answer ended a
+    whole sync (2026-12-17). A second timeout ends it, recorded."""
+    try:
+        return throttle.request(td, request)
+    except TdTimeout:
+        from kept.core import waiting
+        pause = waiting.jittered(HISTORY_RETRY_PAUSE)
+        log.warning("%s: Telegram did not answer a page of history in time; asking again in %.0f s", label, pause)
+        throttle._wait_until(throttle.clock() + pause, "a page of history timed out")
+        return throttle.request(td, request)
 
 
 def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None, until: int | None,

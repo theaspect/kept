@@ -74,6 +74,41 @@ def setup(level: str = "DEBUG", console_level: str = "INFO", max_file_mb: int = 
     logger.addHandler(console)
     logger.setLevel(min(_level(level), _level(console_level)))
     logger.propagate = False
+    catch_crashes()
+
+
+CRASH_FILE_NAME = "crashes.log"
+_crash_file = None  # kept open: faulthandler writes to it when the process dies
+
+
+def catch_crashes() -> None:
+    """No failure without a trace (85-BUG-PATTERNS #1): a thread that dies logs its traceback, and a crash in native
+    code (TDLib, a DLL) leaves every thread's Python stack in logs/crashes.log, each process under a stamped line. A
+    TDLib abort killed a sync with nothing in the log (2026-12-17)."""
+    global _crash_file
+    import faulthandler
+    import os
+    import sys
+    import threading
+    threading.excepthook = _thread_died
+    if _crash_file is not None:
+        return
+    try:
+        _crash_file = open(LOG_DIR / CRASH_FILE_NAME, "a", encoding="utf-8")
+        _crash_file.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} process {os.getpid()}: "
+                          f"{' '.join(sys.argv[1:])[:200]}\n")
+        _crash_file.flush()
+        faulthandler.enable(file=_crash_file, all_threads=True)
+    except OSError as e:  # the log folder not writable: the log file says so already, crashes go to stderr
+        logger.warning("crash traces stay on the terminal: %s", e)
+
+
+def _thread_died(args) -> None:
+    if issubclass(args.exc_type, SystemExit):
+        return
+    name = args.thread.name if args.thread is not None else "a thread"
+    logger.error("%s stopped: %s", name, args.exc_value,
+                 exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
 
 
 class _ThinLiveRecords(logging.Filter):

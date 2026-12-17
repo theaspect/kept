@@ -571,6 +571,21 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(self.run_sync().files_stored, 1)
         self.assertNotIn(7, [file_id for file_id, _, _ in self.td.download_calls])  # looked up again: 7000
 
+    def test_a_page_of_history_that_timed_out_is_asked_again(self):  # one slow answer ended a sync (2026-12-17)
+        from kept.sources.telegram.tdjson import TdTimeout
+        real, failed = self.td.request, []
+
+        def request(asked, timeout=120.0, expected_errors=frozenset()):
+            if asked["@type"] == "getChatHistory" and not failed:
+                failed.append(True)
+                raise TdTimeout("getChatHistory", 120)
+            return real(asked, timeout, expected_errors)
+        self.td.request = request
+        with _mock.patch.object(sync, "HISTORY_RETRY_PAUSE", 0.01), self.assertLogs("kept.sync", "WARNING"):
+            result = self.run_sync(with_media=False)
+        self.assertEqual(failed, [True])
+        self.assertGreater(result.messages, 0)                # read to the end all the same
+
     def test_transient_local_failure_is_retried_in_the_same_run(self):
         self.td.flaky = {7: 2}                              # fails twice (antivirus holding the temp file), then works
         result = self.run_sync()

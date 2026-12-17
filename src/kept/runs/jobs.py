@@ -13,6 +13,7 @@ Ctrl+C for the run (CTRL_BREAK on Windows, SIGINT elsewhere): it ends within sec
 import json
 import logging
 import os
+import re
 import signal
 import sqlite3
 import subprocess
@@ -195,7 +196,38 @@ def running(db: sqlite3.Connection) -> list[sqlite3.Row]:
             db.execute("UPDATE job_runs SET finished_at = ?, exit_code = coalesce(exit_code, -1) WHERE id = ?",
                        (_now(), row["id"]))
             db.commit()
+            if row["exit_code"] is None:
+                _ended_silently(row)
     return found
+
+
+def crash_trace(pid: int) -> str:
+    """What faulthandler left in logs/crashes.log for this process when it died (the stacks of its threads), or ""."""
+    from kept.core import log as logfile
+    try:
+        text = (logfile.LOG_DIR / logfile.CRASH_FILE_NAME).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    sections = re.split(r"^--- ", text, flags=re.M)  # "--- <date> <time> process <pid>: <command>" opens each
+    mine = [part for part in sections if re.match(rf"\S+ \S+ process {pid}:", part)]
+    if not mine:
+        return ""
+    return mine[-1].split("\n", 1)[1].strip() if "\n" in mine[-1] else ""
+
+
+def _ended_silently(row: sqlite3.Row) -> None:
+    """Into the run's own log: its process ended without recording how (killed, or a crash in native code), and the
+    crash's trace when there is one, so its Log link says why (a TDLib abort said nothing, 2026-12-17)."""
+    if not row["log"]:
+        return
+    trace = crash_trace(int(row["pid"] or 0))
+    note = (f"\n{_now()} the process ended without recording how: it was killed, or crashed. " +
+            (f"Its crash trace (logs/crashes.log):\n{trace}\n" if trace else "No crash trace was left.\n"))
+    try:
+        with open(row["log"], "a", encoding="utf-8") as out:
+            out.write(note)
+    except OSError as e:
+        log.warning("jobs: run %d: its log not written: %s", row["id"], e)
 
 
 # ---------------------------------------------------------------- starting and stopping from the page

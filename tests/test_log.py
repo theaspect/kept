@@ -122,12 +122,30 @@ class SetupTest(unittest.TestCase):
             try:
                 log.setup("DEBUG", "CRITICAL")
                 log.logger.info("hello")
+                import threading
+
+                def breaks():
+                    raise RuntimeError("made-up")
+                thread = threading.Thread(target=breaks, name="made-up-thread")
+                thread.start()
+                thread.join()                                       # its traceback in the log, not only on stderr
+                self.assertTrue((Path(tmp) / log.CRASH_FILE_NAME).exists())  # where a native crash would go
                 kinds = {type(h).__name__ for h in log.logger.handlers}
                 self.assertIn("_SharedRotatingFileHandler", kinds)
                 for h in log.logger.handlers:
                     h.flush()
-                self.assertIn("hello", log.LOG_FILE.read_text(encoding="utf-8"))
+                written = log.LOG_FILE.read_text(encoding="utf-8")
+                self.assertIn("hello", written)
+                self.assertIn("made-up-thread stopped: made-up", written)
+                self.assertIn("Traceback", written)
             finally:
+                import faulthandler
+                import threading
+                faulthandler.disable()
+                threading.excepthook = threading.__excepthook__
+                if log._crash_file is not None:
+                    log._crash_file.close()
+                    log._crash_file = None
                 for h in log.logger.handlers:
                     h.close()
                 log.LOG_DIR, log.LOG_FILE = saved[0], saved[1]
