@@ -176,6 +176,13 @@ def _list(db) -> int:
         why = jobs._busy(db, job) if job else ""
         print(f"  {row['id']}. {job.title if job else row['job']}  since {_when(row['queued_at'])}  ({row['how']})"
               + (f"  waits: {why}" if why else "  starts when serve runs (its scheduler starts the queue)"))
+    from kept.core import limits
+    taken = limits.users()
+    if taken:
+        print("Limits:")
+        for e in sorted(taken, key=lambda e: (e["name"], e["state"] != "holds", e["since"])):
+            run = f"run {e['run']}" if e.get("run") else f"process {e['pid']}"
+            print(f"  {'holds' if e['state'] == 'holds' else 'waits'}  {e['name']}  {e['what']}  ({run})")
     turns = gpu.users()
     if turns:
         print("Steps:")

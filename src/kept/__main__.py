@@ -5,7 +5,7 @@ masked); TDLib's own log: logs/tdlib.log."""
 import os
 import sys
 
-from kept.core import build, config, registry
+from kept.core import build, config, limits, registry
 from kept import upgrade
 from kept.keys import vault
 
@@ -129,6 +129,9 @@ def _dispatch(argv: list[str]) -> int:
     except registry.LoginRequired as e:  # a source not logged in here: how to log in
         print(e)
         return 4
+    except limits.Busy as e:  # what it needs stayed taken for the whole wait (D118): who holds it
+        print(f"Not started: {e}. Try again when it is done.")
+        return 5
 
 
 if __name__ == "__main__":

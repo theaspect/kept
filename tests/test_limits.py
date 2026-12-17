@@ -1,0 +1,166 @@
+"""One registry of limits (D118): slots from the modules' declarations and settings within a cap, a turn taken and
+given back across processes, refused after a bounded wait naming who holds it (Q134), the running jobs counted once,
+and Telegram's session taking its turn wherever it is opened."""
+
+import json
+import os
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from kept.core import config, limits, registry  # noqa: E402
+from kept.runs import jobs  # noqa: E402
+from kept.store import archive  # noqa: E402
+
+
+class LimitsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = config.OUTPUT_DIR, config.DATA_DIR
+        config.DATA_DIR = Path(self.tmp.name)
+        config.OUTPUT_DIR = Path(self.tmp.name) / "output"
+        self.quick = [mock.patch.object(limits, "POLL", 0.01), mock.patch.object(limits, "ACTION_WAIT", 0.05)]
+        for patch in self.quick:
+            patch.start()
+
+    def tearDown(self):
+        for patch in self.quick:
+            patch.stop()
+        config.OUTPUT_DIR, config.DATA_DIR = self.saved
+        self.tmp.cleanup()
+
+    def declaring(self, **declared):
+        module = registry.Manifest("someone", "Someone", limits=declared)
+        return mock.patch.object(registry, "modules", return_value=[module])
+
+    def test_slots_come_from_the_declaration_the_setting_and_the_cap(self):
+        rules = mock.Mock()
+        rules.ocr.windows_at_once = 5
+        with self.declaring(**{"net:a": limits.Limit(2), "cpu": limits.Limit(2, setting="ocr.windows_at_once"),
+                               "session": limits.Limit(1, most=1, setting="ocr.windows_at_once")}):
+            self.assertEqual(limits.slots("net:a", rules), 2)
+            self.assertEqual(limits.slots("cpu", rules), 5)        # the module's setting (Q135)
+            self.assertEqual(limits.slots("session", rules), 1)    # no setting passes the cap
+            self.assertEqual(limits.slots("nobody-declares-it", rules), 1)
+            self.assertEqual(limits.sized(rules)["cpu"].slots, 5)
+
+    def test_a_turn_is_given_back_and_a_full_limit_refuses_naming_the_holder(self):
+        with self.declaring(**{"net:a": limits.Limit(2)}):
+            first = limits.take("net:a", "the first", wait=0)
+            second = limits.take("net:a", "the second", wait=0)    # two slots
+            with self.assertRaises(limits.Busy) as caught:
+                limits.take("net:a", "the third", wait=0.05)
+            self.assertIn("the first holds net:a", str(caught.exception))
+            self.assertEqual(len(limits.users()), 2)              # the refused one left no waiting entry
+            first.release()
+            with limits.take("net:a", "the third", wait=0):
+                self.assertEqual(sorted(e["what"] for e in limits.holders("net:a")), ["the second", "the third"])
+            second.release()
+            self.assertEqual(limits.users(), [])
+
+    def test_first_come_first_served(self):
+        held = limits.take("one", "the holder", wait=0)
+        order = []
+
+        def later(name: str, delay: float):
+            threading.Event().wait(delay)
+            with limits.take("one", name, wait=5):
+                order.append(name)
+                threading.Event().wait(0.05)
+        threads = [threading.Thread(target=later, args=("early", 0.0)),
+                   threading.Thread(target=later, args=("late", 0.1))]
+        for t in threads:
+            t.start()
+        threading.Event().wait(0.3)
+        self.assertEqual([e["what"] for e in limits.users() if e["state"] == "waits"], ["early", "late"])
+        held.release()
+        for t in threads:
+            t.join(10)
+        self.assertEqual(order, ["early", "late"])
+
+    def test_a_holder_whose_process_is_gone_is_dropped(self):
+        path = config.DATA_DIR / "rebuildable" / "limits.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps([{"id": "x", "pid": 999_999_999, "run": None, "name": "one", "what": "a dead one",
+                                     "state": "holds", "since": 0}]), encoding="utf-8")
+        with mock.patch.object(jobs, "alive", return_value=False):
+            limits.take("one", "the living", wait=0).release()
+
+    def test_running_jobs_hold_their_names_once_and_not_against_themselves(self):
+        db = archive.connect()
+        try:
+            run = jobs.record_start(db, jobs.JOBS["sync"], ["kept"], "test", pid=os.getpid())
+        finally:
+            db.close()
+        self.assertEqual([h["what"] for h in limits.holders("source:telegram")], [f"run {run} (Sync)"])
+        with self.assertRaises(limits.Busy) as caught:
+            limits.take("source:telegram", "a mirror Test", wait=0)
+        self.assertIn(f"run {run} (Sync) holds", str(caught.exception))
+        with mock.patch.dict(os.environ, {limits.RUN_ENV: str(run)}):  # the run's own process takes it
+            with limits.take("source:telegram", f"run {run}", wait=0):
+                self.assertEqual(len(limits.holders("source:telegram")), 1)  # counted once
+        db = archive.connect()
+        try:
+            self.assertIn("holds Telegram's session", jobs._busy(db, jobs.JOBS["links"]))
+        finally:
+            db.close()
+
+    def test_an_action_holding_a_name_queues_the_jobs_that_need_it(self):
+        db = archive.connect()
+        try:
+            with limits.take("source:telegram", "the login on the Secrets page", wait=0):
+                self.assertIn("the login on the Secrets page", jobs._busy(db, jobs.JOBS["sync"]))
+            self.assertEqual(jobs._busy(db, jobs.JOBS["sync"]), "")
+        finally:
+            db.close()
+
+    def test_telegrams_session_takes_its_turn_until_closed(self):
+        from kept.sources.telegram import session
+
+        class Td:
+            def send(self, request):
+                pass
+
+            def receive(self, timeout=0):
+                return None
+        with mock.patch.object(session, "_open", return_value=Td()):
+            td = session.open_session(secrets=object(), who="a test")
+            self.assertEqual([e["what"] for e in limits.users()], ["a test"])
+            with self.assertRaises(limits.Busy):
+                session.open_session(secrets=object(), who="a second one")  # one session: refused in time
+            session.close(td)
+            self.assertEqual(limits.users(), [])
+        with mock.patch.object(session, "_open", side_effect=RuntimeError("no network")):
+            with self.assertRaises(RuntimeError):
+                session.open_session(secrets=object(), who="a failing one")
+            self.assertEqual(limits.users(), [])                  # a session that did not open holds nothing
+
+
+class BusyTest(unittest.TestCase):
+    def test_the_background_run_skips_telegram_when_its_session_stays_taken(self):
+        from kept.runs import mend
+        said = []
+        busy = mock.Mock(side_effect=limits.Busy("run 7 (Sync) holds source:telegram"))
+        with mock.patch.object(registry, "service", return_value=busy):
+            mend._telegram(None, None, {"sync": [1], "check": [], "links": []}, said.append)
+        self.assertEqual(said, ["Telegram's part skipped: run 7 (Sync) holds source:telegram"])
+
+    def test_a_command_says_who_holds_what_it_needs(self):
+        import io
+        from contextlib import redirect_stdout
+        import kept.__main__ as entry
+        from kept.cli import tree
+        out = io.StringIO()
+        with mock.patch.object(tree, "dispatch", side_effect=limits.Busy("run 7 (Sync) holds source:telegram")), \
+                redirect_stdout(out):
+            self.assertEqual(entry._dispatch(["kept", "telegram", "whoami"]), 5)
+        self.assertIn("Not started: run 7 (Sync) holds source:telegram", out.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

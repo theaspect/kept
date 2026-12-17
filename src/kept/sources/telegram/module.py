@@ -11,7 +11,7 @@ from kept.steps.modules import Limit, Module
 ENGINES = (
     Module("transcripts.voice_sources", "telegram", "Telegram",
            lambda s, live: {"state": "ok", "detail": "asked during a sync, through the Telegram session (Premium, "
-                                                      "or the weekly free tries)"}, {"source:telegram": Limit(1)}),
+                                                      "or the weekly free tries)"}, {"source:telegram": Limit(1, most=1)}),  # TDLib's database opens once
 )
 
 

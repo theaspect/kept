@@ -1,7 +1,7 @@
 """A mirror's Test on the settings page (D088), like the OCR engines' Test: Telegram is asked for the mirror's preview of
 up to SAMPLES links from the user's own archive (or of one link pasted on the page), and the page shows what came
 back for each: the kind of media, its size, the title and caption, a tiny picture. It borrows Telegram's session as
-the login on the Secrets page does (`jobs.HELD_HERE`): refused while a run holds it."""
+the login on the Secrets page does: it waits its turn a while, then says who holds it (D118)."""
 
 import logging
 import threading
@@ -9,14 +9,13 @@ import time
 from typing import Any
 from urllib.parse import urlsplit
 
-from kept.core import settings as settings_file, units, urls
+from kept.core import limits, settings as settings_file, units, urls
 from kept.core.settings import KNOWN_MIRRORS, MirrorRule
 
 log = logging.getLogger("kept.mirror_check")
 RESOURCE = "source:telegram"
 SAMPLES = 3
 WAIT_SECONDS = 150          # Telegram gives up on a site after about 120 s
-_guard = threading.Lock()
 
 
 def rule_named(name: str) -> MirrorRule | None:
@@ -85,17 +84,6 @@ def describe(preview: dict[str, Any]) -> dict[str, Any]:
             "thumb": f"data:image/jpeg;base64,{thumb['data']}" if thumb and thumb.get("data") else ""}
 
 
-def _busy(db) -> str:
-    from kept.runs import jobs
-    if RESOURCE in jobs.HELD_HERE:
-        return f"{jobs.HELD_HERE[RESOURCE]} holds Telegram's session: try again when it is done"
-    for row in jobs.running(db):
-        job = jobs.JOBS.get(row["job"])
-        if job and RESOURCE in job.holds:
-            return f"run {row['id']} ({job.title}) holds Telegram's session: try again when it ends, or stop it"
-    return ""
-
-
 def check(db, name: str, url: str = "", ask=None) -> dict[str, Any]:
     """{state, detail, samples: [{link, mirror, state, what, title, caption, site, thumb, seconds}]}. `ask` (tests):
     a function (mirror URL) -> preview, raising on Telegram's error, instead of a real session."""
@@ -112,33 +100,25 @@ def check(db, name: str, url: str = "", ask=None) -> dict[str, Any]:
         return {"state": "warn", "detail": f"{picked[0]} does not match {rule.name}'s pattern"}
     if ask is not None:
         return _ask_each(rule, pairs, ask)
-    if not _guard.acquire(blocking=False):
-        return {"state": "warn", "detail": "another Test is asking Telegram: wait for it"}
-    try:
-        if why := _busy(db):
-            return {"state": "warn", "detail": why}
-        return _with_session(rule, pairs)
-    finally:
-        _guard.release()
+    return _with_session(rule, pairs)
 
 
 def _with_session(rule: MirrorRule, pairs: list[tuple[str, str]]) -> dict[str, Any]:
     from kept.keys import vault
-    from kept.runs import jobs
     from kept.sources.telegram import session
     store = vault.VAULT
     if not store.is_open():
         return {"state": "warn", "detail": "unlock the secret store first (Secrets page)"}
     if not vault.has_telegram_keys(store):
         return {"state": "warn", "detail": "connect Telegram first (Secrets page)"}
-    jobs.HELD_HERE[RESOURCE] = "a mirror Test on the settings page"
-    try:
-        td = session.open_session(interactive=False, secrets=vault.telegram_secrets(store))
+    try:  # the session is one: a Test waits its turn a while, then says who holds it (D118)
+        td = session.open_session(interactive=False, secrets=vault.telegram_secrets(store),
+                                  who="a mirror Test on the settings page")
+    except limits.Busy as e:
+        return {"state": "warn", "detail": f"{e}: try again when it is done"}
     except session.LoginRequired:
-        jobs.HELD_HERE.pop(RESOURCE, None)
         return {"state": "warn", "detail": "log in to Telegram first (Secrets page)"}
     except Exception as e:  # noqa: BLE001 (any failure to open is the Test's answer)
-        jobs.HELD_HERE.pop(RESOURCE, None)
         log.warning("mirror test: the session did not open: %s", e)
         return {"state": "warn", "detail": f"Telegram's session did not open: {e}"}
     try:
@@ -151,7 +131,6 @@ def _with_session(rule: MirrorRule, pairs: list[tuple[str, str]]) -> dict[str, A
         return _ask_each(rule, pairs, ask)
     finally:
         session.close(td)
-        jobs.HELD_HERE.pop(RESOURCE, None)
 
 
 def _ask_each(rule: MirrorRule, pairs: list[tuple[str, str]], ask) -> dict[str, Any]:

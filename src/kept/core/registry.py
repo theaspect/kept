@@ -48,6 +48,7 @@ class Manifest:
     commands: dict = field(default_factory=dict)  # `kept GROUP`: group -> (summary, {action: cli.tree.Action})
     routes: dict = field(default_factory=dict)  # "GET /api/x" or "POST /api/x" -> fn(db, request) -> JSON (Refused: 400)
     jobs: tuple = ()                            # its runs.jobs.Job entries: started from the Jobs page, as the core's
+    limits: dict = field(default_factory=dict)  # name -> core.limits.Limit: what its work shares, how many at once (D118)
     pages: dict = field(default_factory=dict)   # "/path" -> Page: its own page in the viewer, with its header link
     static: str = ""                            # a folder of its own browser files, served at /static/modules/<name>/
 

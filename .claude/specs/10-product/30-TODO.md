@@ -9,28 +9,13 @@ could re-check periodically". It has one inside Telegram (the server's hash: an 
 request), so the mend could look at each archived article again now and then (a month apart, say, a few an hour).
 To decide: the pace, and whether every Instant View or only article sites.
 
-## One registry of limits: jobs and actions take turns by declaring what they take (2026-12-17, the user: "we need some kind of semaphore registration so jobs or actions will limit themselves")
+## Limits: what is left after D118 (2026-12-17)
 
-Planned; Q134: an action waits a reasonable time, then is refused saying who holds it; Q135: each limit is a
-setting its module publishes (the settings page draws it). Today there are five mechanisms, each with its own rules:
-1. `Job.holds` (jobs.py): one run at a time per name, across processes (job_runs), the queue, background runs
-   making way (`yields`); a name means nothing beyond the jobs that share it.
-2. `jobs.HELD_HERE`: what serve's own process holds (the Secrets page's login), and the same "who holds Telegram's
-   session" check written again in weblogin.py and mirror_check.py.
-3. GPU leases (steps/gpu.py): across processes in `users.json` under a lock file; one holder per step key, a card
-   shared while the models fit in its memory, shortest work first, yielding after YIELD_AFTER.
-4. `pipeline.Resources`: semaphores inside one process, sized by the modules' `limits` (slots, seconds between
-   starts).
-5. The throttle (Telegram's requests) and plain locks (`_session_guard`, mirror_check's `_guard`).
-The plan: **`core/limits.py`**, one registry. A module's manifest declares its limits: a name, its slots (or a
-capacity in units, as a card's memory in bytes), the pause between two starts, and whether it is machine-wide
-(every process: the record and lock file of today's GPU leases, generalized) or within one process. A job declares
-what it takes (`takes`, today's `holds`); a page action or a command declares it beside its route
-(`registry.Route(fn, takes=...)`); a pipeline step as now. One wait for all (D110: every wait timed, its pause
-varied), one queue order (the job queue's, then the shortest work first), one record of who holds and who waits
-(the Jobs page's Turns and `kept jobs turns` show every limit, not only the cards). The ad hoc checks (HELD_HERE,
-weblogin's and mirror_check's busy checks, `_session_guard`) become takes of `source:telegram`. The throttle stays
-apart: it paces requests inside a held session, it does not admit holders.
+- The Jobs page could show the record's holders and waiters ("who holds Telegram's session") as `kept jobs turns`
+  does.
+- The GPU leases could join the registry as a limit with a capacity in bytes (a card's memory) instead of a count,
+  with their shortest-work-first order and their yielding; kept apart for now (D118).
+- More limits sized by a setting as modules need them (`Limit(setting=...)`).
 
 ## Quieter runs of messages, and forwards in their original order (2026-12-16, the user, with screenshots)
 

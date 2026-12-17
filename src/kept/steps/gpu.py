@@ -137,38 +137,10 @@ def _path() -> Path:
     return config.DATA_DIR / "rebuildable" / "users.json"
 
 
-@contextmanager
 def _locked():
     """The record, read and written by one process at a time (a lock file beside it)."""
-    folder = _path().parent
-    folder.mkdir(parents=True, exist_ok=True)
-    with open(folder / "users.lock", "a+b") as handle:
-        deadline = time.monotonic() + RECORD_WAIT
-        while True:
-            try:
-                handle.seek(0)
-                if sys.platform == "win32":
-                    import msvcrt
-                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-                else:
-                    import fcntl
-                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except OSError:
-                if time.monotonic() >= deadline:
-                    raise TimeoutError(f"the GPU record ({folder / 'users.lock'}) stayed locked for "
-                                       f"{RECORD_WAIT:.0f} s") from None
-                time.sleep(waiting.jittered(0.05))
-        try:
-            yield
-        finally:
-            handle.seek(0)
-            if sys.platform == "win32":
-                import msvcrt
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    from kept.core import filelock
+    return filelock.locked(_path().parent / "users.lock", "the GPU record", RECORD_WAIT)
 
 
 def _alive(pid: int) -> bool:

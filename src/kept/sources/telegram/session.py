@@ -145,9 +145,35 @@ def ask_api_keys(current_id: int | None = None) -> tuple[int, str] | None:
     return int(raw_id), api_hash
 
 
-def open_session(interactive: bool = False, secrets: vault.TelegramSecrets | None = None) -> TdClient:
-    """Return a ready client. Asks for the fingerprint; asks for phone and code only when `interactive`."""
+def open_session(interactive: bool = False, secrets: vault.TelegramSecrets | None = None,
+                 who: str = "") -> TdClient:
+    """Return a ready client. Asks for the fingerprint; asks for phone and code only when `interactive`. The session is
+    one: it takes `source:telegram` until `close` (D118: whoever opens it waits for its turn, then is refused saying
+    who holds it, limits.Busy); `who` names this one for the others' messages."""
+    from kept.core import limits
     secrets = secrets or unlock_or_setup(interactive)
+    hold = limits.take(RESOURCE, who or _who())
+    try:
+        td = _open(interactive, secrets)
+    except BaseException:
+        hold.release()
+        raise
+    td.kept_hold = hold
+    return td
+
+
+RESOURCE = "source:telegram"
+
+
+def _who() -> str:
+    """This process as the others' messages name it: its job's run, or the command typed."""
+    import os
+    from kept.core import limits
+    run = os.environ.get(limits.RUN_ENV, "")
+    return f"run {run}" if run.isdigit() else "kept " + " ".join(sys.argv[1:3]).strip()
+
+
+def _open(interactive: bool, secrets: vault.TelegramSecrets) -> TdClient:
     log.debug("opening session: %s, database %s", config.environment_name(), config.TDLIB_DIR)
     config.TDLIB_DIR.mkdir(parents=True, exist_ok=True)
     tdjson.configure_logging(str(logfile.TDLIB_LOG_FILE), settings.load().logging.tdlib_verbosity)
@@ -173,15 +199,20 @@ def open_session(interactive: bool = False, secrets: vault.TelegramSecrets | Non
 
 
 def close(td: TdClient) -> None:
-    """Close the session cleanly, so TDLib flushes its database."""
-    td.send({"@type": "close"})
-    while True:
-        event = td.receive(timeout=10.0)
-        if event is None:
-            return
-        state = event.get("authorization_state", {}) if event.get("@type") == "updateAuthorizationState" else {}
-        if state.get("@type") == "authorizationStateClosed":
-            return
+    """Close the session cleanly, so TDLib flushes its database; then its turn at Telegram's session ends."""
+    try:
+        td.send({"@type": "close"})
+        while True:
+            event = td.receive(timeout=10.0)
+            if event is None:
+                return
+            state = event.get("authorization_state", {}) if event.get("@type") == "updateAuthorizationState" else {}
+            if state.get("@type") == "authorizationStateClosed":
+                return
+    finally:
+        hold = getattr(td, "kept_hold", None)
+        if hold is not None:
+            hold.release()
 
 
 def reset() -> None:

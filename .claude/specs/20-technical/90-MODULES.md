@@ -80,6 +80,7 @@ Service interfaces are named the same way: `search` (query → hits), `card-part
 | Doctor | | `page:/doctor`, `kept doctor` | every module's findings |
 | Notebooks (idea, 30-TODO) | | pages, card part ("in notebook...") | search, message store |
 | Compare a folder (extension, D116) | → (its `folder_files`) | `page:/compare`, `kept folder compare`, the job `folder-compare` | message store, picture fingerprints |
+| Limits (core, D118) | | `limits.take`, `holders`, `slots` | every module's declared `limits` |
 | Proposed groups (idea) | text:* → annotation:relation (suggested) | | the embedding model's neighbours |
 
 Search, then, is the fusion of whatever `search` providers are registered (today `smart.find` fuses words and

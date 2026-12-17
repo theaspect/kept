@@ -37,7 +37,9 @@ class ModulesTest(unittest.TestCase):
     def test_declared_limits_keep_the_strictest(self):
         two = [modules.Module("p", "a", "A", lambda s, l: {}, {"net:h": modules.Limit(2, 0.5)}),
                modules.Module("p", "b", "B", lambda s, l: {}, {"net:h": modules.Limit(1, 2.0)})]
-        with mock.patch.object(modules, "all_engines", return_value=two):
+        from kept.core import registry
+        module = registry.Manifest("p", "P", engines=tuple(two))
+        with mock.patch.object(registry, "modules", return_value=[module]):  # one registry of limits (D118)
             self.assertEqual(modules.limits()["net:h"], modules.Limit(1, 2.0))
 
     def test_the_runner_pauses_between_starts_as_declared(self):

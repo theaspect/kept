@@ -2,6 +2,32 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D118 One registry of limits (2026-12-17)
+
+The user: "we need some kind of semaphore registration so jobs or actions will limit themselves". `core/limits.py`
+is the one registry of the named resources Kept's work shares (Q134, Q135):
+- **Declared by the modules:** a manifest's `limits` and its engines' (D068), by name: `slots` at once, `every`
+  seconds between starts, `most` (a cap no setting passes: `source:telegram` is 1, TDLib's database opens once), and
+  `setting`, the module's own whole-number setting that sizes it (Q135: "configurable via settings supplied by
+  modules"; the first: `ocr.windows_at_once` for Windows OCR's `cpu`). A name nobody declares allows one.
+- **Taken where the resource is used:** opening Telegram's session takes `source:telegram` until it is closed,
+  whoever opens it (a job, a command in a terminal, the background run, the mirror Test); the Secrets page's login
+  takes it for its length. `jobs.HELD_HERE` and the busy checks written again in weblogin.py and mirror_check.py
+  are gone. *Why at the resource:* not each caller declaring what it takes (a route's `takes=`, planned first): a
+  caller that forgets would open TDLib's database twice, which a declaration cannot prevent.
+- **Across processes:** a record (`rebuildable/limits.json`, under a lock file shared with the GPU record's code,
+  `core/filelock.py`), counted with the running jobs that declare the name (`Job.holds`), each holder once, a job's
+  own run never against itself. A job is queued while its names are full, whoever holds them (a command typed in a
+  terminal now queues a sync started from the page, where TDLib used to refuse the second opening).
+- **Every wait ends (Q134, D110):** an action or a command waits ACTION_WAIT (30 s), a job's process JOB_WAIT (10
+  min: the queue started it when its names were free), then `limits.Busy` says who holds it: the page shows it, a
+  command exits 5 with it, the background run skips Telegram's part and does its offline part. First come, first
+  served; the pause between two looks varied.
+- **Not here:** the graphics cards (shared by memory, not by a count: steps/gpu.py's leases) and the throttle (it
+  paces requests inside a session, it admits no holder). The steps' semaphores inside one process
+  (pipeline.Resources) are sized by the registry (`sized()`). `kept jobs turns` lists the record's holders and
+  waiters beside the cards'.
+
 ## D117 Articles kept whole (2026-12-17)
 
 The user: "links to telegra.ph sites, we should download it as whole too; it's backup copies of some articles". An

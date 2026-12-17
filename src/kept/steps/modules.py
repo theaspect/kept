@@ -16,10 +16,7 @@ from typing import Any
 log = logging.getLogger("kept.modules")
 
 
-@dataclass(frozen=True)
-class Limit:
-    slots: int = 1          # at once
-    every: float = 0.0      # seconds between two starts
+from kept.core.limits import Limit  # noqa: E402  (declared here by the engines; one registry: core/limits.py, D118)
 
 
 @dataclass(frozen=True)
@@ -74,13 +71,9 @@ def check(point: str, key: str, live: bool = False) -> dict[str, Any]:
 
 
 def limits() -> dict[str, Limit]:
-    """Every resource limit the modules declare (the strictest when two declare one)."""
-    found: dict[str, Limit] = {}
-    for module in all_engines():
-        for name, limit in module.limits.items():
-            old = found.get(name)
-            found[name] = limit if old is None else Limit(min(old.slots, limit.slots), max(old.every, limit.every))
-    return found
+    """Every limit the modules declare, sized as in force (their settings read): the steps' semaphores (D118)."""
+    from kept.core.limits import sized
+    return sized()
 
 
 def as_json(point: str, key: str, live: bool) -> bytes:

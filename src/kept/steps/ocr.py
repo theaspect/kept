@@ -457,6 +457,7 @@ class OcrSettings:
     languages: tuple[str, ...] = ("ru", "en-US")  # each reads the picture; the most letters in plausible words wins
     video_every_seconds: float = 0.0  # videos: the first frame, then one every N seconds (0: the first only)
     video_frames: int = 1             # videos: at most this many frames read (0: videos not read)
+    windows_at_once: int = 2          # pictures Windows OCR reads at once (its limit `cpu`, D118)
     vision_text_prompt: str = VISION_TEXT_PROMPT                # what a vision model is asked, for the text
     vision_description_prompt: str = VISION_DESCRIPTION_PROMPT  # and for the description (vision.py)
 
@@ -476,6 +477,8 @@ def parse_settings(values: dict[str, Any]) -> OcrSettings:
                     video_every_seconds=max(0.0, float(data.get("ocr", {}).get(
                         "video_every_seconds", OcrSettings.video_every_seconds))),
                     video_frames=max(0, int(data.get("ocr", {}).get("video_frames", OcrSettings.video_frames))),
+                    windows_at_once=max(1, int(data.get("ocr", {}).get("windows_at_once",
+                                                                       OcrSettings.windows_at_once))),
                     vision_text_prompt=str(data.get("ocr", {}).get("vision_text_prompt", "")).strip()
                     or VISION_TEXT_PROMPT,
                     vision_description_prompt=str(data.get("ocr", {}).get("vision_description_prompt", "")).strip()
@@ -562,7 +565,8 @@ def _ocr_engine(key: str):
 ENGINES = (  # the engines of ocr.engines (D068): each with its check and Test, and what it holds while it reads
     Module("ocr.engines", "vision-4b", "Qwen3.5-4B", _ocr_engine("vision-4b"), {"gpu": Limit(1)}),
     Module("ocr.engines", "vision-0.8b", "Qwen3.5-0.8B", _ocr_engine("vision-0.8b"), {"gpu": Limit(1)}),
-    Module("ocr.engines", "windows", "Windows OCR", _ocr_engine("windows"), {"cpu": Limit(2)}),
+    Module("ocr.engines", "windows", "Windows OCR", _ocr_engine("windows"),
+           {"cpu": Limit(2, setting="ocr.windows_at_once")}),
 )
 
 
@@ -645,6 +649,10 @@ DECLARES = {
         label="Video frames read", kind="int", min=0, max=60, unit="frames",
         help="A caption often sits on a video: its first frame is read, then one every so often (below), up to this "
              "many; only texts that differ are kept. 0: videos are not read.", applies="sync"),
+    "ocr.windows_at_once": dict(
+        label="Windows OCR: pictures at once", kind="int", min=1, max=16, unit="pictures", advanced=True,
+        help="Windows OCR runs on the processor: more at once reads faster and leaves less for the rest.",
+        applies="sync"),
     "ocr.video_every_seconds": dict(
         label="A frame every", kind="int", min=0, max=600, unit="seconds",
         help="0: only the first frame. A change reads the videos again.", applies="sync"),

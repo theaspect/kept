@@ -88,8 +88,11 @@ class WebLoginTest(unittest.TestCase):
         vault.VAULT.lock()
         config.OUTPUT_DIR, config.DATA_DIR, vault.VAULT = self.saved
         config.use_environment(True)
-        jobs.HELD_HERE.clear()
         self.tmp.cleanup()
+
+    def held(self) -> list:
+        from kept.core import limits
+        return [e for e in limits.users() if e["name"] == "source:telegram" and e["state"] == "holds"]
 
     def wait_for(self, step: str) -> dict:
         for _ in range(100):
@@ -108,7 +111,7 @@ class WebLoginTest(unittest.TestCase):
         vault.put_telegram_keys(vault.VAULT, 1111, "0" * 32)
         self.login.start()
         self.assertEqual(self.wait_for("phone")["prompt"][:12], "Phone number")
-        self.assertIn("source:telegram", jobs.HELD_HERE)                  # Telegram's session is the login's now
+        self.assertTrue(self.held())                                      # Telegram's session is the login's now
         db = archive.connect()
         try:
             with self.assertRaises(ValueError) as caught:
@@ -124,10 +127,10 @@ class WebLoginTest(unittest.TestCase):
         self.login.answer("12345")
         self.assertEqual(self.wait_for("ready")["name"], "Someone")
         for _ in range(40):
-            if "source:telegram" not in jobs.HELD_HERE:
+            if not self.held():
                 break
             time.sleep(0.05)
-        self.assertNotIn("source:telegram", jobs.HELD_HERE)              # released: syncs may run again
+        self.assertFalse(self.held())                                     # released: syncs may run again
         self.assertIn({"@type": "close"}, self.td.sent)                 # TDLib closed
 
     def test_cancel_ends_it_and_releases_the_session(self):
@@ -137,10 +140,10 @@ class WebLoginTest(unittest.TestCase):
         self.login.cancel()
         self.wait_for("cancelled")
         for _ in range(40):
-            if "source:telegram" not in jobs.HELD_HERE:
+            if not self.held():
                 break
             time.sleep(0.05)
-        self.assertNotIn("source:telegram", jobs.HELD_HERE)
+        self.assertFalse(self.held())
 
     def test_nothing_is_answered_when_nothing_is_asked(self):
         with self.assertRaises(weblogin.LoginError):

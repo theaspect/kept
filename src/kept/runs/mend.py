@@ -141,8 +141,11 @@ def _waiting_note(why: str) -> Callable[[], None]:
 
 def _telegram(db: sqlite3.Connection, settings, work: dict[str, list[int]], say: Callable[[str], None]) -> None:
     """The source's part: an incremental sync of each chat to sync or to check, then the links of the others."""
-    from kept.core import registry
-    registry.service("sync-and-capture")(db, settings, [*work["sync"], *work["check"]], work["links"], say)
+    from kept.core import limits, registry
+    try:
+        registry.service("sync-and-capture")(db, settings, [*work["sync"], *work["check"]], work["links"], say)
+    except limits.Busy as e:  # Telegram's session stayed taken (D118): the offline part still runs
+        say(f"Telegram's part skipped: {e}")
 
 
 def _offline(settings, say: Callable[[str], None]) -> None:

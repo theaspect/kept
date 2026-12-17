@@ -23,11 +23,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from kept.core import config, units
+from kept.core import config, limits, units
 from kept.steps import models
 
 log = logging.getLogger("kept.jobs")
-JOB_RUN_ENV = "KEPT_JOB_RUN"  # set by the page for its child: the run's row id, so the child records into it
+JOB_RUN_ENV = limits.RUN_ENV  # set by the page for its child: the run's row id, so the child records into it
 
 
 @dataclass(frozen=True)
@@ -284,11 +284,6 @@ def _ended_silently(row: sqlite3.Row) -> None:
 
 # ---------------------------------------------------------------- starting and stopping from the page
 
-# resources the viewer's own process holds now (resource -> who, for the refusal): the login on the Secrets page
-# holds Telegram's session while it runs (weblogin.py); no job may start a second one beside it
-HELD_HERE: dict[str, str] = {}
-
-
 def start(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str = "web page") -> int:
     """Start a job as a child process (the same command as the command line); returns its run id."""
     job = JOBS.get(name)
@@ -319,16 +314,36 @@ def start(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str = 
 # ---------------------------------------------------------------- the queue (D081)
 
 def _busy(db: sqlite3.Connection, job: Job) -> str:
-    """Why the job cannot start now (a resource it needs is held), or ""."""
+    """Why the job cannot start now (a name it holds is taken as many times as its limit allows: by running jobs, or
+    by whatever took it, D118), or ""."""
+    running(db)  # a run whose process died is closed first: it holds nothing
+    db.commit()
     for resource in job.holds:
-        if resource in HELD_HERE:
-            return f"{HELD_HERE[resource]} holds {describe(resource)}"
-    for row in running(db):
-        other = JOBS.get(row["job"])
-        shared = set(job.holds) & set(other.holds if other else ())
-        if shared:
-            return f"run {row['id']} ({row['job']}) holds {describe(sorted(shared)[0])}"
+        held = limits.holders(resource)
+        if len(held) >= limits.slots(resource):
+            return f"{held[0]['what']} holds {describe(resource)}"
     return ""
+
+
+def _holding(name: str) -> list[dict[str, Any]]:
+    """For the limits (D118): the running jobs that declare `name`, read without writing."""
+    import sqlite3 as sqlite
+    from kept.store import archive
+    try:
+        db = archive.connect_readonly()
+    except (sqlite.Error, OSError, archive.ArchiveError):
+        return []
+    try:
+        rows = db.execute("SELECT id, job, pid FROM job_runs WHERE finished_at IS NULL").fetchall()
+    except sqlite.Error:
+        return []
+    finally:
+        db.close()
+    return [{"run": run, "pid": pid, "what": f"run {run} ({job.title})"}
+            for run, name_of, pid in rows if (job := JOBS.get(name_of)) and name in job.holds and alive(pid)]
+
+
+limits.held_elsewhere(_holding)
 
 
 def queued(db: sqlite3.Connection) -> list[sqlite3.Row]:
