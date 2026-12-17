@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q142 | 2026-12-18 | Reproducible native parts (D124, layer 2) need every part rebuilt once, from a fixed drive: several hours of full processor use. (a) now, beside the running syncs, (b) overnight or when the syncs end, (c) publish 1.0.0 before that, reproducible from 1.0.1? | (open) | |
 | Q141 | 2026-12-18 | The first release on GitHub: which version (0.1.0 as pyproject says, or a pre-release such as 0.1.0-rc.1), and now or later? | "Let's have 1.0.0-hash-win64 [...] you should propose version number yourself", "using semantic version" | D121: 1.0.0, the zip named Kept-1.0.0-<commit>-win64.zip; versions proposed by Claude |
 | Q140 | 2026-12-18 | "Rewrite history and push again", after the rewritten history (noreply author, real traces replaced) was pushed and its branch renamed to master: anything more to rewrite (squash, messages, the specs' counts about the archive)? | "You already have master, it's ok" | nothing more |
 | Q139 | 2026-12-18 | A chat hidden from the home page (eye icon): (a) left out of the Timeline too, (b) still in the Timeline? | "Still in timeline but allow to filter out" | hidden chats: off the home list, in All chats, search and the Timeline, with a Timeline filter leaving them out |
