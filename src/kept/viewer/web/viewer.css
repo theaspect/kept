@@ -381,7 +381,10 @@ html.tags-narrow #tags .tags-filter { display:none; }
 #tags [hidden] { display:none !important; }  /* a.tag is display:flex, which beats the hidden attribute */
 .tags-toggle { display:block; margin:0 0 0 auto; border:0; background:none; color:var(--muted); cursor:pointer;
                font-size:14px; padding:2px 6px; border-radius:6px; } .tags-toggle:hover { background:var(--line); }
-html.tags-narrow #tags { width:36px; padding:8px 4px; }
+/* Folded: no scrollbar (the wheel still scrolls), else its ~11px left 17px for 18px icons, cut on the left (2026-12-18) */
+html.tags-narrow #tags { width:40px; padding:8px 4px; scrollbar-width:none; }
+html.tags-narrow #tags::-webkit-scrollbar { display:none; }
+html.tags-narrow #tags .tag-name { overflow:visible; }
 html.tags-narrow #tags .tag-text, html.tags-narrow #tags .tag-count, html.tags-narrow #tags .tag-clear-text { display:none; }
 html.tags-narrow #tags .tag-title { font-size:0; border-top:1px solid var(--line); margin:4px 2px; }
 html.tags-narrow #tags a.tag { justify-content:center; padding:4px 0; }
