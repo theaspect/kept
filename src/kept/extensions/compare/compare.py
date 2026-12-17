@@ -1,5 +1,5 @@
-"""A folder on this PC compared with the archive (D116, Q128-Q131): which of its files Kept already keeps (the same
-bytes), which pictures look like one Kept keeps (re-saved, resized: Telegram recompresses what it is sent), and which
+"""A folder on this PC compared with the archive (D116, Q128-Q131): which of its files kept already keeps (the same
+bytes), which pictures look like one kept keeps (re-saved, resized: Telegram recompresses what it is sent), and which
 repeat inside the folder. Nothing is copied into the archive; the page shows the folder as a tree and moves what the
 user ticks to the Recycle Bin.
 
@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-STATES = ("kept", "looks", "repeat", "only")  # in Kept (same bytes); looks like a Kept picture; repeats here; nowhere else
+STATES = ("kept", "looks", "repeat", "only")  # in kept (same bytes); looks like a kept picture; repeats here; nowhere else
 
 TABLE = """CREATE TABLE IF NOT EXISTS derived.folder_files (
         path        TEXT PRIMARY KEY,       -- absolute
@@ -93,7 +93,7 @@ def _ifd1_thumbnail(tiff: bytes) -> bytes | None:
 
 
 def picture_print(path: Path) -> tuple[int, float] | None:
-    """(fingerprint, aspect) of a JPEG from its EXIF thumbnail; None without one (or one Kept cannot decode)."""
+    """(fingerprint, aspect) of a JPEG from its EXIF thumbnail; None without one (or one kept cannot decode)."""
     from kept.store import picture
     try:
         with open(path, "rb") as f:
@@ -166,7 +166,7 @@ def scan(db: sqlite3.Connection, folder: Path, progress=None) -> list[dict[str, 
 
 def compare(db: sqlite3.Connection, folder: Path, files: list[dict[str, Any]], within: int,
             aspect_tolerance: float) -> dict[str, Any]:
-    """Each file's state and why: the messages keeping the same bytes, the Kept pictures it looks like (with how many
+    """Each file's state and why: the messages keeping the same bytes, the kept pictures it looks like (with how many
     bits apart), the other files here with the same bytes."""
     from kept.store import ids, picture
     titles = dict(db.execute("SELECT chat_id, title FROM chats").fetchall())
@@ -255,8 +255,8 @@ def run(folder: Path, say: Callable[[str], None] = print) -> dict[str, Any]:
 # ---------------------------------------------------------------- to the Recycle Bin
 
 def removable(found: dict[str, Any], chosen: list[str]) -> tuple[list[str], dict[str, str]]:
-    """Which of the chosen files may go, and why the others may not: only a file Kept keeps, one that looks like a
-    Kept picture, or a repeat whose last copy here stays; never a file found nowhere else."""
+    """Which of the chosen files may go, and why the others may not: only a file kept keeps, one that looks like a
+    kept picture, or a repeat whose last copy here stays; never a file found nowhere else."""
     by_path = {f["path"]: f for f in found["files"]}
     chosen_set = set(chosen)
     ok, refused = [], {}

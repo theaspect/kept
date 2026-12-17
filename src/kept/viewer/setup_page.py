@@ -1,7 +1,7 @@
 """The setup guide (D085): the first start's questions in order, each saying what it is for, for someone who has
 never heard of an API key. The page is one component (web/components/setup.js) that reads `state_json`
 (/api/setup) and reuses the pieces the other pages have: the secret store's essentials, the Telegram login, the
-checks of the settings page. Choosing what Kept does with files (`LEVELS`) changes the settings as the settings page
+checks of the settings page. Choosing what kept does with files (`LEVELS`) changes the settings as the settings page
 would and queues the model downloads. Finished (or skipped) is kept in the archive's meta table; until then the home
 page offers the guide and the first start opens it."""
 
@@ -14,7 +14,7 @@ from typing import Any
 
 from kept.core import config, settings as settings_file
 
-# What Kept does with files, in three sizes: the settings each sets, the models each needs (steps/models.py)
+# What kept does with files, in three sizes: the settings each sets, the models each needs (steps/models.py)
 LEVELS: dict[str, dict[str, Any]] = {
     "light": {
         "settings": {"transcripts.sources": ["fxembed", "x"], "transcripts.voice_sources": ["telegram"],
@@ -105,7 +105,7 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
 
 
 def choose_level(db: sqlite3.Connection, level: str) -> list[str]:
-    """Set what Kept does with files as the level says (as the settings page would); returns the models it needs
+    """Set what kept does with files as the level says (as the settings page would); returns the models it needs
     that are not here yet, for the page to queue their downloads. The caller commits."""
     from kept.store import datafolder
     from kept.viewer import settings_page
@@ -125,7 +125,7 @@ def finish(db: sqlite3.Connection) -> None:
 
 
 def needed() -> bool:
-    """Whether to offer the guide: not finished, and Kept cannot archive yet (no secret store, or no Telegram
+    """Whether to offer the guide: not finished, and kept cannot archive yet (no secret store, or no Telegram
     login), or nothing is archived."""
     from kept.keys import vault
     from kept.store import archive

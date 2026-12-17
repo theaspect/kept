@@ -1,4 +1,4 @@
-"""Kept: your messages, links, pictures and notes from Telegram and other sources, archived and searchable on your own PC."""
+"""kept: your messages, links, pictures and notes from Telegram and other sources, archived and searchable on your own PC."""
 
 import logging
 

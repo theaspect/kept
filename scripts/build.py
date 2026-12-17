@@ -1,7 +1,7 @@
-"""Builds everything Kept needs, from nothing, with no manual step; parts already built are skipped (BUILD.md).
+"""Builds everything kept needs, from nothing, with no manual step; parts already built are skipped (BUILD.md).
 
     python scripts/build.py              fetch what is missing, build what is not built, then the app (tested)
-    python scripts/build.py --install    ... and install the app (stop Kept from its tray icon first)
+    python scripts/build.py --install    ... and install the app (stop kept from its tray icon first)
     python scripts/build.py --force tdlib llama    build those parts again even if built
     python scripts/build.py --list       what each part is, and whether it is built
 

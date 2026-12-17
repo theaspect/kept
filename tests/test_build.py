@@ -26,7 +26,7 @@ class SemverTest(unittest.TestCase):
         self.assertFalse(build.newer("0.1.0+20261215.abc1234", "0.1.0+dev.ffff"))  # build metadata: no precedence
 
     def test_what_is_not_a_version_is_refused(self):
-        for bad in ("1.0", "01.0.0", "1.0.0-", "1.0.0+", "v1.0.0", "1.0.0-01", "Kept 0.1"):
+        for bad in ("1.0", "01.0.0", "1.0.0-", "1.0.0+", "v1.0.0", "1.0.0-01", "kept 0.1"):
             with self.assertRaises(ValueError, msg=bad):
                 build.parse(bad)
 
@@ -35,7 +35,7 @@ class SemverTest(unittest.TestCase):
         build.parse(found["version"])
         build.parse(found["build"])
         self.assertTrue(found["build"].startswith(found["version"] + "+"))
-        self.assertEqual(build.label(), f"Kept {found['version']}")
+        self.assertEqual(build.label(), f"kept {found['version']}")
 
     def test_a_release_build_names_its_date_and_commit(self):
         made = build.for_release("0.2.0-rc.1", "a4f9da8", dirty=False, when=date(2026, 12, 15))

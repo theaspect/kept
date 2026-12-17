@@ -1,7 +1,7 @@
-# Building Kept
+# Building kept
 
-How to build Kept from this repository into the Windows app (`dist\Kept-<version>-win64.zip`, installed to
-`%LOCALAPPDATA%\Programs\Kept`), what it is made of, what is downloaded and what is cached. Releases and data
+How to build kept from this repository into the Windows app (`dist\kept-<version>-<commit>-win64.zip`, installed to
+`%LOCALAPPDATA%\Programs\kept`), what it is made of, what is downloaded and what is cached. Releases and data
 upgrades: [70-RELEASES](.claude/specs/20-technical/70-RELEASES.md). Every third-party piece below is pinned and has a
 trust analysis in [.claude/ALLOWLIST.md](.claude/ALLOWLIST.md): fetch nothing that is not listed there as approved.
 
@@ -9,7 +9,7 @@ trust analysis in [.claude/ALLOWLIST.md](.claude/ALLOWLIST.md): fetch nothing th
 
 ```
 scripts\build.cmd                  # fetch what is missing, build what is not built, then the app (tested)
-scripts\build.cmd --install        # ... and install it (stop Kept from its tray icon first)
+scripts\build.cmd --install        # ... and install it (stop kept from its tray icon first)
 scripts\build.cmd --list           # each part, and whether it is built and up to date
 scripts\build.cmd --force llama    # build a part again (parts: tdlib, hello-key, win-ocr, win-audio, vec1,
                                    #   whisper, whisper-vulkan, llama);  --no-app: the parts only
@@ -25,7 +25,7 @@ stops the build rather than being touched. A part is **skipped** when its output
 script, the patches, our own native sources. Change any of those and that part alone builds again.
 
 The first build takes a while (OpenSSL, TDLib, llama.cpp); later ones skip what is built. The app carries no models:
-Kept downloads them itself.
+kept downloads them itself.
 
 ## What you need
 
@@ -54,7 +54,7 @@ Kept downloads them itself.
 | Python (embeddable) | the app's own Python | 3.14.11 | downloaded by `build_app.py` into `third_party\python` | `build_app.py` |
 
 Our own native code is in `native\`: `hello_key` (Windows Hello), `win_ocr` (Windows' OCR and picture conversion),
-`win_audio` (sound and frames of videos, Media Foundation), `launcher` (`kept.com`, `Kept.exe`).
+`win_audio` (sound and frames of videos, Media Foundation), `launcher` (`kept.com`, `kept.exe`).
 
 ## The sources, by hand (what the script does)
 
@@ -95,7 +95,7 @@ A rebuild downloads nothing that it already has:
 | Our own DLLs and the launchers | `build\bin`, `build\launcher` | rebuilt every time (seconds) |
 | The app's Python | `third_party\python` | never; checked by SHA-256 on every build |
 | Lit and Web Awesome | in the repository (`src\kept\viewer\web\vendor`) | only by `scripts\vendor_web.py`, at a new pinned version |
-| The models | not in the build: the app downloads them into its data folder | when the user asks Kept for one |
+| The models | not in the build: the app downloads them into its data folder | when the user asks kept for one |
 
 To free space after a build: `third_party\vcpkg\buildtrees` (several GB) and `third_party\vcpkg\packages` can be
 deleted; `installed` and `downloads` are what make the next build fast.
@@ -115,10 +115,10 @@ python scripts\build_app.py [--check] [--install]
 ```
 
 `build_app.py`: downloads the app's Python once (checked by SHA-256 and its Authenticode signature, Python Software
-Foundation), draws the icon and builds the launchers (`build-launcher.cmd`), assembles `dist\Kept` (Python, the
+Foundation), draws the icon and builds the launchers (`build-launcher.cmd`), assembles `dist\kept` (Python, the
 program, `bin\`, the launchers, licenses), writes `app\kept\build.json` (the version and build, below), zips it;
 `--check` runs the test suite on the app's Python; `--install` replaces the program in
-`%LOCALAPPDATA%\Programs\Kept` and adds a Start-menu shortcut. The data folder is never touched.
+`%LOCALAPPDATA%\Programs\kept` and adds a Start-menu shortcut. The data folder is never touched.
 
 Check a build: `kept version` (the build and its formats), `kept upgrade --check` (what it would do to the data), and
 once per new machine `python -m kept.hello_key selftest` from `src\` (two fingerprint prompts; `deterministic: True`).
@@ -144,7 +144,7 @@ repository pins a commit that ALLOWLIST.md does not name. Check the new version'
 
 - **"VsDevCmd.bat not found":** Visual Studio 2022 Community is expected at its default place; adjust `VSDEV` in the
   script for another edition.
-- **"Kept (serve) is running":** `--install` replaces the program; stop Kept from its tray icon first.
+- **"kept (serve) is running":** `--install` replaces the program; stop kept from its tray icon first.
 - **A part fails:** `build.cmd` stops there; the part's own script says why. Fix it, run again: what was built is
   skipped.
 - **"is at ..., not the pinned ...":** a checkout in `third_party\` is at another commit; move it away (or check

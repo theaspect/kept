@@ -118,7 +118,7 @@ def status(rest: list[str]) -> int:
     found = _agent()
     store = found if found is not None else vault.VAULT
     if not vault.Vault.exists():
-        print("No secret store yet: `kept secrets create`, or the Secrets page (start Kept, then 🔐 Secrets).")
+        print("No secret store yet: `kept secrets create`, or the Secrets page (start kept, then 🔐 Secrets).")
         return 0
     info = store.status()
     where = "kept by serve's key agent" if found is not None else "serve is not running: each command opens it itself"
@@ -135,8 +135,8 @@ def unlock(rest: list[str]) -> int:
     from kept.keys import vault
     found = _agent()
     if found is None:
-        print("Kept serve is not running: a command that needs a secret opens the store itself (Windows Hello or the "
-              "passphrase). Start Kept to keep it open for every command.")
+        print("kept serve is not running: a command that needs a secret opens the store itself (Windows Hello or the "
+              "passphrase). Start kept to keep it open for every command.")
         return 1
     if found.is_open():
         print("The secret store is already open.")
@@ -161,7 +161,7 @@ def unlock(rest: list[str]) -> int:
 def lock(rest: list[str]) -> int:
     found = _agent()
     if found is None:
-        print("Kept serve is not running: nothing holds the store open.")
+        print("kept serve is not running: nothing holds the store open.")
         return 0
     found.lock()
     print("Locked.")

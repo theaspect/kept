@@ -54,20 +54,20 @@ how it ended. The scheduler (above) will start jobs the same way, recorded as "s
 - **Docker image:** a multi-stage build (build TDLib, whisper.cpp, llama.cpp and vec1 from the pinned sources of
   ALLOWLIST.md; copy them and the Python program into a slim image). Volumes: the archive (`output/`), TDLib's data,
   the vault, the models. One port: the viewer.
-- **Windows: the Kept app (D074), the first distribution.** See below.
+- **Windows: the kept app (D074), the first distribution.** See below.
 - **To do, in this order:** the Docker image (above); a Python package (`pip install`, the native pieces fetched or
   built per platform) as the third shape.
 
 ## The Windows app (D074, D075)
 
-**The program** (replaced whole on upgrade), `%LOCALAPPDATA%\Programs\Kept\`:
+**The program** (replaced whole on upgrade), `%LOCALAPPDATA%\Programs\kept\`:
 
 ```
 python\        python.org's embeddable Python 3.14.11 (ALLOWLIST), its ._pth pointing at ..\app
 app\kept\   the program (the package keeps its old name for now)
 bin\           tdjson.dll and its DLLs, hello_key, win_ocr, win_audio, vec1, whisper-cli, llama.cpp's tools
 kept.exe       the command: `kept sync`, `kept serve`... in a terminal
-Kept.exe       double-click: serve with its tray icon, the viewer in the browser, no console window
+kept.exe       double-click: serve with its tray icon, the viewer in the browser, no console window
 README.txt, LICENSES\
 ```
 
@@ -78,7 +78,7 @@ the data is) is read from the program's file alone, since the other file lives i
 `host` (a loopback address only, until the viewer has a login), `port` and `name` (what the browser opens; passkeys
 need a name).
 
-**The data** (never touched by an upgrade except migrations, which back up first), `%LOCALAPPDATA%\Kept\` by
+**The data** (never touched by an upgrade except migrations, which back up first), `%LOCALAPPDATA%\kept\` by
 default or the program's `[data] folder`, laid out by what it takes to get each part back (the user: "make sure the
 layout clearly signals what is copyable, regeneratable and downloadable"):
 
@@ -90,7 +90,7 @@ backup\          COPY THIS to back up: it cannot be made again
   telegram\                TDLib's database: the account's login (sealed; a copy logs in as you)
   secrets\vault.json       the secret store (sealed)
   settings.toml
-rebuildable\     Kept makes these again on its own: safe to delete
+rebuildable\     kept makes these again on its own: safe to delete
   derived.sqlite           search index, vectors, OCR and descriptions, facts
   viewer-cache.sqlite, live\, temp\
   telegram-files\          TDLib's own download cache
@@ -104,9 +104,9 @@ test\            the same layout for Telegram's test servers (--test)
 **Built (2026-12-15):** the settings page's *Data and models* card (`<tg-data-folder>`, `datafolder.py`) shows the
 data folder with the size of each part, **Open** (Explorer), **Terminal here** (a console in the folder with `kept`
 on its PATH), **Move to...**, and the models with a **Download** button each (`models.py`, the `models` job; those the
-settings need are marked). A move is noted as `[data] move_to` in the program's settings.toml and done when Kept
+settings need are marked). A move is noted as `[data] move_to` in the program's settings.toml and done when kept
 starts next, before anything opens the data (the archive is open while it runs): the data's parts move (renamed on
-the same disk, copied and checked across disks), Kept's `run/` stays, `[data] folder` is written; a failure moves
+the same disk, copied and checked across disks), kept's `run/` stays, `[data] folder` is written; a failure moves
 everything back and says why; Cancel takes the request back. Running from
 the source tree uses `<repo>\dev-data\` unless the repo's settings.toml names a folder, so the source and the app
 never share an archive by accident (each reads its own program folder's file).
@@ -116,7 +116,7 @@ them"): Settings lists each model a module needs, with its size and Download; th
 through the web proxy when set, checked by SHA-256, then moved into place).
 
 **The repo's data moved in (Q80, done 2026-12-15):** a one-time `move-data` renamed 30.5 GB into
-`%LOCALAPPDATA%\Kept` (the login moved, never copied); the command was then removed with the rest of the code that
+`%LOCALAPPDATA%\kept` (the login moved, never copied); the command was then removed with the rest of the code that
 only served the time before the first release (the user: "the app isn't published yet, clean up all transitional
 code").
 

@@ -68,7 +68,7 @@ def models(argv: list[str]) -> int:
 
 def version() -> int:
     found = build.identity()
-    print(f"Kept {found['build']}")
+    print(f"kept {found['build']}")
     for name, value in build.formats().items():
         print(f"  {name:<8} {value or 'not loaded here'}")
     return 0
@@ -76,7 +76,7 @@ def version() -> int:
 
 def upgrade_check() -> int:
     record = upgrade.read_record()
-    print(f"This Kept: {build.identity()['build']}; the data was last opened by "
+    print(f"This kept: {build.identity()['build']}; the data was last opened by "
           f"{record.get('written_by') or 'no recorded build'} ({config.OUTPUT_DIR})")
     steps = upgrade.plan()
     for step in steps:
@@ -108,7 +108,7 @@ def doctor(argv: list[str]) -> int:
             found = [doctor.QUICK[f.key](db) if f.key in fixed["made"] and f.key in doctor.QUICK else f
                      for f in found]  # what was made here, counted again
             if fixed["queued"]:
-                print("The queued jobs start by themselves while Kept runs (the Jobs page shows them).")
+                print("The queued jobs start by themselves while kept runs (the Jobs page shows them).")
         doctor.save(db, found, fixed, time.monotonic() - started)
     finally:
         db.close()

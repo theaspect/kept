@@ -212,7 +212,7 @@ forks, hundreds of contributors (top: ggerganov 2,143 commits, ngxson 740, Johan
   newest is `b13267` (2026-12-14).
 - **Its build fetched an unapproved web UI (found 2026-12-15, fixed):** with `LLAMA_BUILD_UI=OFF`, a second switch,
   `LLAMA_USE_PREBUILT_UI` (on by default), still made CMake download a prebuilt chat UI (`dist.tar.gz`, 2.7 MB) from
-  Hugging Face (`ggml-org/llama-ui`) and compile it into `llama-server`. Never served (Kept starts it with
+  Hugging Face (`ggml-org/llama-ui`) and compile it into `llama-server`. Never served (kept starts it with
   `--no-webui`), but not approved and not checked. `build-llama.cmd` now passes `-DLLAMA_USE_PREBUILT_UI=OFF`; the
   fetched files were deleted and llama-server rebuilt with an empty UI (checked: no UI assets in the binary). A new
   llama.cpp pin: check its CMake for other build-time downloads (`file(DOWNLOAD`, `FetchContent`) before building.

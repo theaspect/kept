@@ -1,5 +1,5 @@
 """Upgrades keep everything (D064): a new archive is made at SCHEMA_VERSION in three files; a release's migration
-runs after a backup and keeps the data; an archive from a newer Kept, or from before the first release, is refused
+runs after a backup and keeps the data; an archive from a newer kept, or from before the first release, is refused
 untouched; only the last copies are kept. The migration here is made up: none has shipped yet."""
 
 import sqlite3
@@ -105,7 +105,7 @@ class UpgradeTest(unittest.TestCase):
         self.set_version(archive.SCHEMA_VERSION + 5)
         with self.assertRaises(upgrade.UpgradeRefused) as caught:
             upgrade.prepare(say=lambda *_: None)
-        self.assertIn("update Kept", str(caught.exception))
+        self.assertIn("update kept", str(caught.exception))
         with self.assertRaises(archive.ArchiveError):
             archive.connect()
         self.assertEqual(self.version(), archive.SCHEMA_VERSION + 5)

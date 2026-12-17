@@ -1,5 +1,5 @@
 """Limits (D118; the user: "some kind of semaphore registration so jobs or actions will limit themselves"): one
-registry of the named resources Kept's work shares, and one way to take them.
+registry of the named resources kept's work shares, and one way to take them.
 
 - **Declared by the modules** (D101): a manifest's `limits`, and its engines' (D068), by name: how many at once
   (`slots`), the pause between two starts (`every`), a cap no setting passes (`most`: Telegram's session is one, its

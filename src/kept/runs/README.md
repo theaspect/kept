@@ -1,6 +1,6 @@
 # Jobs, the background run and the Doctor
 
-Everything that takes a while in Kept is a **job**: a sync, a link capture, the offline steps, an import, a model
+Everything that takes a while in kept is a **job**: a sync, a link capture, the offline steps, an import, a model
 download. This module runs them the same way from the ▶ Jobs page and from the command line. It queues them when they
 need the same thing, runs them on a schedule, mends the archive by itself while the PC is idle, and the Doctor says
 what is missing.
@@ -34,12 +34,12 @@ waits for the first), one import, one doctor check. A job that cannot start yet 
 when its turn comes. Jobs that need nothing in common run side by side, and the offline steps take turns on the
 graphics card as they need.
 
-**Schedules.** Give a job an interval on the Jobs page and press Schedule: it runs every so often while Kept runs. A
+**Schedules.** Give a job an interval on the Jobs page and press Schedule: it runs every so often while kept runs. A
 run missed while the PC was off runs once at the next start.
 
 ## In the background
 
-While Kept runs and no job has run for 5 minutes, it mends the archive by itself, at low priority:
+While kept runs and no job has run for 5 minutes, it mends the archive by itself, at low priority:
 
 1. the quick things (the word index, picture fingerprints, file details);
 2. with Telegram, only while the secret store is already open (it never asks to unlock): a sync of each chat with
@@ -81,7 +81,7 @@ never asked about. It follows each chat's own settings: text in pictures switche
 | `kept jobs log RUN [LINES]` | the end of a run's log |
 | `kept jobs cancel N` | take a job out of the queue |
 | `kept jobs schedules` | the schedules |
-| `kept jobs schedule NAME --every MINUTES [options]` | run a job every so often while Kept runs |
+| `kept jobs schedule NAME --every MINUTES [options]` | run a job every so often while kept runs |
 | `kept jobs unschedule N` / `enable N` / `disable N` | remove, turn on or turn off a schedule |
 | `kept doctor check` | count what is missing; changes nothing |
 | `kept doctor fix [--telegram]` | make the quick things, queue the offline steps; `--telegram` also queues syncs and link captures |

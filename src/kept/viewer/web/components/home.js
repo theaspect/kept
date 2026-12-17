@@ -67,7 +67,7 @@ class KeptHome extends LitElement {
     const d = this.data;
     const shown = d.chats.filter(c => !c.hidden), hidden = d.chats.filter(c => c.hidden);
     return html`
-      ${d.setup_needed ? html`<a class="setup-invite" href="/setup"><b>👋 Finish setting up Kept</b><span>A few
+      ${d.setup_needed ? html`<a class="setup-invite" href="/setup"><b>👋 Finish setting up kept</b><span>A few
         questions, each explained: a lock for your Telegram login, connecting Telegram, what to do with photos and
         videos. About ten minutes.</span><span class="go">Open the setup guide ›</span></a>` : nothing}
       <h1>Archived chats <a class="all-chats-link" href="/chats">All your chats (${d.known.toLocaleString('en-US')}) →</a></h1>

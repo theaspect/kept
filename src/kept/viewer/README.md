@@ -1,7 +1,7 @@
 # Viewer
 
 The viewer shows the archive in your browser: every chat as a timeline, all chats by date, search by words and by
-meaning, and the pages that set Kept up and run it. It runs on your PC and is reachable from this PC only. Changes you
+meaning, and the pages that set kept up and run it. It runs on your PC and is reachable from this PC only. Changes you
 make in it (tags, blocks, collapsing, hiding) are kept beside the messages and never change them, and Telegram is never
 touched.
 
@@ -9,9 +9,9 @@ touched.
 
 ## Starting it
 
-- **`Kept.exe`**, or `kept serve`: the viewer, plus the scheduler, the background run and the icon in the
+- **`kept.exe`**, or `kept serve`: the viewer, plus the scheduler, the background run and the icon in the
   notification area. Click the icon to open the viewer; right-click it to turn the background run on or off, lock the
-  secret store, or stop Kept. Options: `--port N`, `--no-browser`, `--no-tray`.
+  secret store, or stop kept. Options: `--port N`, `--no-browser`, `--no-tray`.
 - `kept view`: only the viewer, with nothing running behind it (`--port N`, `--no-browser`).
 
 It opens at `http://localhost:8765/` by default (Settings > *Viewer*).
@@ -170,5 +170,5 @@ long answers (`--max-items`, `--starting-token`).
 ## What it sends outside this PC
 
 Nothing. The viewer listens on this PC only (a loopback address; it has no login, so it refuses any other address)
-and loads nothing from the internet: its scripts (Lit, Web Awesome) are part of Kept, and pictures and videos come
+and loads nothing from the internet: its scripts (Lit, Web Awesome) are part of kept, and pictures and videos come
 from the archive.

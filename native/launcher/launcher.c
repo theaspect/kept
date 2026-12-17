@@ -1,8 +1,8 @@
-/* The Kept app's launchers (D074), one source built twice:
+/* The kept app's launchers (D074), one source built twice:
  *
  *   kept.com  (console):  `kept <command> ...` in a terminal runs python\python.exe -X utf8 -m kept <command> ...
  *                         in this console and returns its exit code; Ctrl+C reaches Python, which stops cleanly.
- *   Kept.exe  (no console, KEPT_GUI): a double-click starts `serve` (the viewer, the scheduler, the tray icon) in a
+ *   kept.exe  (no console, KEPT_GUI): a double-click starts `serve` (the viewer, the scheduler, the tray icon) in a
  *                         console of its own that stays hidden: jobs started from the viewer share it, so Stop can
  *                         send them Ctrl+Break, and no window shows. It returns at once.
  *
@@ -44,9 +44,9 @@ static const wchar_t *arguments(void) {
 
 static void fail(const wchar_t *what) {
 #ifdef KEPT_GUI
-    MessageBoxW(NULL, what, L"Kept", MB_OK | MB_ICONERROR);
+    MessageBoxW(NULL, what, L"kept", MB_OK | MB_ICONERROR);
 #else
-    fwprintf(stderr, L"Kept: %ls\n", what);
+    fwprintf(stderr, L"kept: %ls\n", what);
 #endif
 }
 
@@ -55,7 +55,7 @@ static int run(const wchar_t *args) {
     if (!here(folder, MAX_PATH)) { fail(L"cannot find its own folder"); return 1; }
     if (swprintf(python, MAX_PATH, L"%ls\\python\\python.exe", folder) < 0) { fail(L"path too long"); return 1; }
     if (GetFileAttributesW(python) == INVALID_FILE_ATTRIBUTES) {
-        fail(L"python\\python.exe is missing beside the launcher: reinstall Kept");
+        fail(L"python\\python.exe is missing beside the launcher: reinstall kept");
         return 1;
     }
     if (swprintf(command, MAX_COMMAND, L"\"%ls\" -X utf8 -m kept %ls", python, args) < 0) {

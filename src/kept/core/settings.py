@@ -1,7 +1,7 @@
 """User settings, in layers (Q45, Q83): the defaults here < settings.toml beside the program (the repo, or the app's
 folder) < settings.toml in the data folder's backup/ < the changes made in the settings page (`overlay_settings` in
 the archive: the newest row per name wins, a NULL value puts the lower layers back). Every file may hold every
-setting; [data] folder (where the data is) counts only in the program's. The files are only ever read by Kept.
+setting; [data] folder (where the data is) counts only in the program's. The files are only ever read by kept.
 settings_page.py describes each setting for the page.
 
 No secrets ever go here: those live in the secret store (vault.py).
@@ -199,7 +199,7 @@ class SyncSettings:
 
 @dataclass(frozen=True)
 class BackgroundSettings:
-    """What Kept does by itself while serve runs and nothing else does (D106): the archive mends itself over time."""
+    """What kept does by itself while serve runs and nothing else does (D106): the archive mends itself over time."""
     enabled: bool = True
     after_idle_minutes: int = 5   # starts once no job has run for this long
     downloads: bool = True        # files to download and history to read: an incremental sync of the chats having them

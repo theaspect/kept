@@ -1,6 +1,6 @@
 // <kept-compare>: a folder on this PC against the archive, as a tree (/compare, D116; the user: "a tree-like list of
-// files so I can remove them from the folder and keep them in Kept; think of GitHub's diff"). Each file: in Kept (the
-// same bytes), looks like a Kept picture, repeats in the folder, or nowhere else. Ticked files go to the Recycle Bin,
+// files so I can remove them from the folder and keep them in kept; think of GitHub's diff"). Each file: in kept (the
+// same bytes), looks like a kept picture, repeats in the folder, or nowhere else. Ticked files go to the Recycle Bin,
 // checked again by the viewer first; a file found nowhere else, or the last copy of a repeat, never goes.
 import { LitElement, html, css, nothing } from 'lit';
 import { getJSON, post } from '@kept/base.js';
@@ -13,8 +13,8 @@ const size = bytes => {
 };
 const count = n => (n || 0).toLocaleString('en-US');
 const STATES = {
-  kept: ['✓', 'in Kept', 'the same bytes are in the archive'],
-  looks: ['≈', 'looks like a Kept picture', 'a picture that looks like one in the archive (re-saved or resized): have a look'],
+  kept: ['✓', 'in kept', 'the same bytes are in the archive'],
+  looks: ['≈', 'looks like a kept picture', 'a picture that looks like one in the archive (re-saved or resized): have a look'],
   repeat: ['⧉', 'repeats here', 'the same bytes elsewhere in this folder'],
   only: ['•', 'only here', 'found nowhere else: kept in the folder'],
 };
@@ -159,7 +159,7 @@ class KeptCompare extends LitElement {
 
   render() {
     return html`<h1>Compare a folder</h1>
-      <p class="muted">A folder on this PC against the archive: what Kept keeps already (the same bytes), pictures that
+      <p class="muted">A folder on this PC against the archive: what kept keeps already (the same bytes), pictures that
         look like one it keeps (Telegram recompresses what it is sent), and files repeated in the folder. Nothing is
         copied; what you tick goes to the Recycle Bin, never a file found nowhere else.</p>
       <div class="row">
@@ -183,7 +183,7 @@ class KeptCompare extends LitElement {
             const next = new Set(this.shown); next.has(key) ? next.delete(key) : next.add(key); this.shown = next; }}>
           ${mark} ${count(found.counts[key])} ${label} · ${size(found.bytes[key])}</button>`)}</div>
         <div class="row">
-          <button @click=${() => this.tick(files.filter(f => f.state === 'kept'), true)}>Tick everything in Kept</button>
+          <button @click=${() => this.tick(files.filter(f => f.state === 'kept'), true)}>Tick everything in kept</button>
           <button @click=${() => this.tickRepeats()}>Tick repeats (one stays)</button>
           <button ?disabled=${!ticked.length} @click=${() => { this.ticked = new Set(); this.confirm = false; }}>Clear</button>
           <button class=${this.confirm ? 'danger' : 'main'} ?disabled=${!ticked.length || this.busy}

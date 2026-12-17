@@ -167,7 +167,7 @@ JOBS: dict[str, Job] = _Jobs({job.name: job for job in (
         (Param("fix", "Fix: make what is quick, queue the Offline steps", "flag"),
          Param("telegram", "With Telegram: also queue syncs and link captures (needs Fix)", "flag")),
         holds=("doctor",), extra={"fix": "fix"}, fallback=("check",)),
-    Job("mend", "Mend the archive", "What Kept does by itself while nothing else runs (Settings, In the background): "
+    Job("mend", "Mend the archive", "What kept does by itself while nothing else runs (Settings, In the background): "
         "the files and history still missing, links never asked about, the offline steps, then a quick sync of each "
         "chat not checked for a while. Low priority; a job you start makes it stop.", ("doctor", "mend"),
         holds=("source:telegram",), yields=True),
@@ -416,7 +416,7 @@ def enqueue(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str)
     if same is not None:
         position = next((i + 1 for i, row in enumerate(ahead) if row["id"] == same["id"]), 1)
         return {"queued": same["id"], "position": position, "why": "already queued"}
-    why = _busy(db, job) or ("jobs queued before it" if ahead else "starts within seconds while Kept runs")
+    why = _busy(db, job) or ("jobs queued before it" if ahead else "starts within seconds while kept runs")
     entry = db.execute("INSERT INTO job_queue (job, params, how, queued_at) VALUES (?, ?, ?, ?)",
                        (name, json.dumps(values, sort_keys=True), how, _now())).lastrowid
     db.commit()
@@ -438,7 +438,7 @@ def dispatch(db: sqlite3.Connection, start_job=None) -> list[int]:
     started, waiting = [], set()
     for row in queued(db):
         job = JOBS.get(row["job"])
-        if job is None:  # a job this Kept no longer has
+        if job is None:  # a job this kept no longer has
             cancel(db, row["id"])
             continue
         if set(job.holds) & waiting or _busy(db, job):

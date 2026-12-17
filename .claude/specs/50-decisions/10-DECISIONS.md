@@ -2,6 +2,28 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D122 The name is lowercase: kept (2026-12-18)
+
+The user: "i propose to have lowercase kept everywhere". Every place the name is written says "kept": the pages and
+the tray, messages and logs, the docs and specs (not the decision and question logs, which quote), the files
+(`kept.exe` beside `kept.com`, `kept-<version>-<commit>-win64.zip`, the Start menu's `kept`), the folders
+(`%LOCALAPPDATA%\kept`, `Programs\kept`) and TDLib's application name ("kept 1.0.0" in Telegram's Devices). Windows
+paths ignore case, so the data and the program stay where they are: nothing moves. The data folder's README is still
+recognized by its old heading ("Kept's data"). Not changed: the Windows Hello key's name (`telegram-sync.vault.v1`,
+never "Kept"), a passkey's site (only its display name said "Kept"). On Linux, where case matters, the data folder
+would be `~/.local/share/kept`; there is no install there to move.
+
+## D121 The first release is 1.0.0; the zip names its commit (2026-12-18)
+
+The user (Q141): "let's have 1.0.0-hash-win64 [...] you should propose version number yourself", "using semantic
+version". The first public release is **1.0.0**: the archive's formats, commands and settings are what users will
+upgrade from, which SemVer's 1.0.0 says. The commit stays build metadata (`1.0.0+20261218.<commit>`, `kept version`),
+not a pre-release (`1.0.0-<commit>` would rank below 1.0.0); only the zip's name spells it:
+`Kept-1.0.0-<commit>-win64.zip` (`-dirty` when built from uncommitted changes), since a GitHub asset name cannot hold
+`+`. From here Claude proposes each release's number by the rules of 70-RELEASES (PATCH fixes, MINOR features and
+forward-only data changes, MAJOR a dropped upgrade path or a broken command or setting). The transitional modules
+written before it (schema 33 to 35) stay: the installed archive still needs them.
+
 ## D120 Chats hidden from the home page (2026-12-18)
 
 The user: "hide or archive irrelevant chats so it will be hidden from main screen but still be accessible somehow and

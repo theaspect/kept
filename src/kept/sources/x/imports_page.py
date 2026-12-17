@@ -1,5 +1,5 @@
 """The import page's routes and the `kept x` commands (D115): find X exports, look into one without importing it
-(what it holds, how much is new against what Kept has, the account's earlier imports), import it as a job."""
+(what it holds, how much is new against what kept has, the account's earlier imports), import it as a job."""
 
 import json
 import sqlite3
@@ -34,7 +34,7 @@ def _path(value: Any) -> Path:
 
 
 def compare(db: sqlite3.Connection, export) -> dict[str, Any]:
-    """How much of the export is new: by kind, the items Kept has not kept yet, and the account's earlier imports."""
+    """How much of the export is new: by kind, the items kept has not kept yet, and the account's earlier imports."""
     from kept.sources.x import posts
     from kept.store import ids
     row = db.execute("SELECT source_no FROM sources WHERE kind = 'x' AND account = ?", (export.account_id,)).fetchone()

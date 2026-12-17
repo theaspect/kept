@@ -2,7 +2,7 @@
 // how much each part holds (backup, rebuildable, downloadable), opens the folder in Explorer or a terminal there, and
 // lists each model with a Download button (the `models` job: resumed, checked by SHA-256). While a download runs, the
 // card reads /api/data again every few seconds to show how far it got. Move to... notes another folder; the data
-// moves there when Kept starts next (now the archive is open), and Cancel takes the request back.
+// moves there when kept starts next (now the archive is open), and Cancel takes the request back.
 import { LitElement, html, css, nothing } from 'lit';
 import { getJSON, post } from '@kept/base.js';
 import 'webawesome/components/button/button.js';
@@ -123,7 +123,7 @@ class KeptDataFolder extends LitElement {
     const d = this.data;
     return html`<section class="card">
       <div class="head"><span class="icon">🗂</span><div><h2>Data and models</h2>
-        <p>Where Kept keeps your data, apart from the program, by what it takes to get each part back.</p></div></div>
+        <p>Where kept keeps your data, apart from the program, by what it takes to get each part back.</p></div></div>
       ${d ? html`
         <div class="row"><code>${d.folder}</code>
           <wa-button size="s" appearance="outlined" @click=${() => this.open('open')}>Open</wa-button>
@@ -131,12 +131,12 @@ class KeptDataFolder extends LitElement {
         ${this.note ? html`<p>${this.note}</p>` : nothing}
         <div class="parts">${d.parts.map(p => html`<div class="part"><b>${p.name} · ${size(p.bytes)}</b>
           <span>${p.about}</span></div>`)}</div>
-        ${d.pending ? html`<wa-callout variant="warning">The data moves to <code>${d.pending}</code> when Kept starts
-            next: stop Kept from its tray icon, then start it again.
+        ${d.pending ? html`<wa-callout variant="warning">The data moves to <code>${d.pending}</code> when kept starts
+            next: stop kept from its tray icon, then start it again.
             <wa-button size="s" appearance="outlined" @click=${this.cancelMove}>Cancel</wa-button></wa-callout>`
-          : html`<div class="row move"><wa-input id="move-to" placeholder="D:\\Kept" label="Move to another folder"
+          : html`<div class="row move"><wa-input id="move-to" placeholder="D:\\kept" label="Move to another folder"
               ></wa-input><wa-button appearance="outlined" @click=${this.moveTo}>Move</wa-button></div>
-              <p class="move-hint">a new or empty folder; the data moves when Kept starts next</p>`}
+              <p class="move-hint">a new or empty folder; the data moves when kept starts next</p>`}
         <table><tr><th>Model</th><th>Size</th><th></th><th></th></tr>
           ${d.models.map(m => this.renderModel(m))}</table>
         <p>Downloaded from Hugging Face at the versions ALLOWLIST approved, checked by SHA-256; a partial download

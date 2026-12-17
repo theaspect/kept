@@ -1,6 +1,6 @@
 """Does the data need an upgrade? The plan, and running it (70-RELEASES, D076, D064).
 
-Kept compares each data format of the data folder with the version this build writes (`build.formats()`):
+kept compares each data format of the data folder with the version this build writes (`build.formats()`):
 
 - the same: nothing to do;
 - the data's is older: the transitions from `kept.transitional` that lead to this build's, each after a backup;
@@ -78,11 +78,11 @@ def _numbered(name: str, have: int | None, want: int, steps: dict[int, Any], wha
     if have == want:
         return Step(name, have, want, "none", f"{have}, current")
     if have > want:
-        return Step(name, have, want, "refuse", f"{have} is newer than this Kept's {want}: update Kept to open it")
+        return Step(name, have, want, "refuse", f"{have} is newer than this kept's {want}: update kept to open it")
     missing = [n for n in range(have + 1, want + 1) if n not in steps]
     if missing:
         return Step(name, have, want, "refuse", f"{have} cannot be upgraded to {want} by this version (no "
-                                                f"transition to {missing[0]}): upgrade through an earlier Kept first")
+                                                f"transition to {missing[0]}): upgrade through an earlier kept first")
     return Step(name, have, want, "migrate", f"{have} -> {want}: {what}")
 
 

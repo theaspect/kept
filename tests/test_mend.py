@@ -1,4 +1,4 @@
-"""The archive mends itself (D106, Q121): the background run starts when Kept is idle, gives way to any job the user
+"""The archive mends itself (D106, Q121): the background run starts when kept is idle, gives way to any job the user
 starts, never asks for the secret store, and checks the chats not synced for a while. A temporary folder; no TDLib,
 no child process (start and stop are replaced)."""
 
@@ -100,10 +100,10 @@ class MendTest(unittest.TestCase):
     def test_the_page_says_why_telegrams_part_waits(self):  # in words, beside the steps at work (2026-12-17)
         from kept.core.progress import Progress
         from kept.viewer import viewer
-        done = mend._waiting_note("the secret store is locked: unlock it once in Kept")
+        done = mend._waiting_note("the secret store is locked: unlock it once in kept")
         try:
             alone = viewer.progress_view(viewer.live_progress().get(None))["text"]
-            self.assertEqual(alone, "Telegram waits: the secret store is locked: unlock it once in Kept")
+            self.assertEqual(alone, "Telegram waits: the secret store is locked: unlock it once in kept")
             working = Progress("background", total=10, unit="pictures", phase="reading text in pictures")
             working.update(3)
             working.publish()

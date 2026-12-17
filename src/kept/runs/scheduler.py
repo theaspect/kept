@@ -79,7 +79,7 @@ def tick(db: sqlite3.Connection, now: datetime | None = None, submit=None) -> li
     for row in due(db, moment):
         try:
             answer = submit(db, row["job"], json.loads(row["params"]), how="schedule")
-        except ValueError as e:  # a job or parameters this Kept no longer takes: the next tick says it again
+        except ValueError as e:  # a job or parameters this kept no longer takes: the next tick says it again
             log.warning("scheduler: %s cannot run: %s", row["job"], e)
             continue
         db.execute("UPDATE job_schedules SET last_run_at = ?, next_run_at = ? WHERE id = ?",

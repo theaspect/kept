@@ -205,10 +205,10 @@ class ManageTest(unittest.TestCase):
         self.assertEqual(parts["folder"], str(Path(self.tmp.name)))
         self.assertEqual({p["name"] for p in parts["parts"]}, {"backup", "rebuildable", "downloadable"})
         with mock.patch.object(datafolder, "request_move") as move:  # the program's settings file: not written here
-            self.assertEqual(self.kept("data", "move", "D:/Kept")[0], 0)
-        self.assertEqual(str(move.call_args.args[0]).replace("\\", "/"), "D:/Kept")
+            self.assertEqual(self.kept("data", "move", "D:/kept")[0], 0)
+        self.assertEqual(str(move.call_args.args[0]).replace("\\", "/"), "D:/kept")
         with mock.patch.object(datafolder, "request_move", side_effect=datafolder.MoveError("the data is already there")):
-            code, _, err = self.kept("data", "move", "D:/Kept")
+            code, _, err = self.kept("data", "move", "D:/kept")
         self.assertEqual((code, "already there" in err), (1, True))
         self.assertEqual(self.kept("setup", "level", "light")[0], 0)
         self.assertFalse(settings.load().search.meaning)  # what Light sets, as the guide does
@@ -229,7 +229,7 @@ class ManageTest(unittest.TestCase):
             code, out, _ = self.kept("secrets", "status")
             self.assertIn("proxy/home", out)
             self.assertNotIn("a made-up password", out)  # never a value
-            self.assertIn("Kept serve is not running", self.kept("secrets", "unlock")[1])
+            self.assertIn("kept serve is not running", self.kept("secrets", "unlock")[1])
             self.assertEqual(self.kept("secrets", "lock")[0], 0)
             store.lock()
 

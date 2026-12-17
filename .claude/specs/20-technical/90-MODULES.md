@@ -47,7 +47,7 @@ core or the UI; a removed one disappears.
 
 In Eclipse's terms: publishing and consuming services is OSGi's service registry; a module is a bundle (here a
 Python package with its manifest); accepting and producing data is a dataflow the scheduler runs, closer to a
-pipeline than to an extension point. Kept's own "extension points" (D068: an ordered list on the settings page, like
+pipeline than to an extension point. kept's own "extension points" (D068: an ordered list on the settings page, like
 "video transcript sources") become the modules accepting the same type, in the order the user sets.
 
 ## The type catalog (first draft)

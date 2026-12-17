@@ -457,7 +457,7 @@ class KeptSettings extends LitElement {
     const add = k => this.editDraft(s, [...rows, withId({ name: k.name, match: k.match, mirror: k.mirror,
                                                          refresh_original: k.refresh_original })]);
     return html`<details class="known" open><summary>Known mirrors (${known.length})</summary>
-      <div class="help">Each one as Kept found it through Telegram${known.some(k => k.checked)
+      <div class="help">Each one as kept found it through Telegram${known.some(k => k.checked)
         ? ' (the day it was tried)' : ''}. Add puts it in the list above; Save keeps it. Test asks Telegram now.</div>
       <div class="known-list">${known.map(k => html`
         <div class="known-item ${k.works === false ? 'gone' : ''}">
@@ -611,7 +611,7 @@ class KeptSettings extends LitElement {
       <div class="main">
         <h1>Settings</h1>
         <p class="muted">Changes save as you make them and are kept in the archive; the settings files are never
-          written. Each value says when it takes effect. New to Kept? The <a href="/setup">setup guide</a> walks
+          written. Each value says when it takes effect. New to kept? The <a href="/setup">setup guide</a> walks
           through the essentials.</p>
         <div class="layers"><span class="layer">Built-in defaults</span><span class="arrow">›</span>
           ${this.data.files.map(f => html`<span class="layer ${f.exists ? '' : 'off'}" title=${f.path}>${f.label}${

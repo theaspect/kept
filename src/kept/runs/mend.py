@@ -1,4 +1,4 @@
-"""The archive mends itself (D106): what Kept does by itself while `serve` runs and nothing else does.
+"""The archive mends itself (D106): what kept does by itself while `serve` runs and nothing else does.
 
 One run of the `mend` job, at low priority (the process's own, and the GPU's last place): the Doctor's findings,
 then, as the [background] settings allow:
@@ -99,7 +99,7 @@ def run(settings, say: Callable[[str], None] = print) -> int:
         if telegram and not telegram_open():
             say("Telegram's part waits: the secret store is locked (unlock it once; nothing here asks for it)")
             telegram = False
-            note = _waiting_note("the secret store is locked: unlock it once in Kept, and the files and history "
+            note = _waiting_note("the secret store is locked: unlock it once in kept, and the files and history "
                                  "waiting here are fetched")
         if telegram:
             _telegram(db, settings, work, say)

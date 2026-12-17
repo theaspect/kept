@@ -1,11 +1,11 @@
 # Copy to settings.toml to change the defaults. No secrets here: they live in the secret store.
 # Settings are read in a chain, each layer over the one before (Q83): the built-in defaults, then settings.toml beside
-# the program (Kept's folder, or the repo), then settings.toml in the data folder's backup\, then the settings page.
+# the program (kept's folder, or the repo), then settings.toml in the data folder's backup\, then the settings page.
 # Any file may hold any section; [data] counts only beside the program.
 
 # [data]
-# Where Kept's data is (default: %LOCALAPPDATA%\Kept for the app, dev-data in the repo). Literal quotes: no escapes.
-# folder = 'D:\Kept'
+# Where kept's data is (default: %LOCALAPPDATA%\kept for the app, dev-data in the repo). Literal quotes: no escapes.
+# folder = 'D:\kept'
 
 [viewer]
 # On this PC only until the viewer has a login: a loopback address.

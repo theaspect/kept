@@ -12,7 +12,7 @@ from kept.core import config, settings
 from kept.steps import models
 
 PARTS = (("backup", "copy it to back up: it cannot be made again"),
-         ("rebuildable", "Kept makes it again on its own"),
+         ("rebuildable", "kept makes it again on its own"),
          ("downloadable", "fetched again when needed"))
 
 
@@ -40,7 +40,7 @@ def summary() -> dict[str, Any]:
     }
 
 
-# What a move carries: the data's own parts (Kept's home also holds run/, which stays with the program's user).
+# What a move carries: the data's own parts (kept's home also holds run/, which stays with the program's user).
 MOVED = ("backup", "rebuildable", "downloadable", "test", "README.txt")
 
 
@@ -51,7 +51,7 @@ class MoveError(Exception):
 def check_target(target: Path) -> str:
     """Why the data cannot move there ("" when it can)."""
     if not target.is_absolute():
-        return "a full path, with its drive (D:\\Kept)"
+        return "a full path, with its drive (D:\\kept)"
     here = config.DATA_DIR.resolve()
     there = target.resolve()
     if there == here:
@@ -67,7 +67,7 @@ def check_target(target: Path) -> str:
 
 
 def request_move(target: Path) -> None:
-    """Note the move in the program's settings.toml; it happens when Kept starts next (the archive is open now)."""
+    """Note the move in the program's settings.toml; it happens when kept starts next (the archive is open now)."""
     problem = check_target(target)
     if problem:
         raise MoveError(problem)
@@ -109,7 +109,7 @@ def move_pending(say=print) -> bool:
         say(f"Data not moved to {target}: {problem}. Change or cancel it in Settings, Data and models.")
         return False
     items = [name for name in MOVED if (source / name).exists()]
-    say(f"Moving Kept's data from {source} to {target}...")
+    say(f"Moving kept's data from {source} to {target}...")
     done: list[str] = []
     try:
         for name in items:
@@ -152,7 +152,7 @@ def open_terminal() -> None:
         env["PYTHONPATH"] = str(config.PACKAGE_PARENT)
         hint = "python -m kept help"
     if sys.platform == "win32":
-        subprocess.Popen(["cmd", "/k", f"title Kept data & echo Kept's data folder. Try: {hint}"],
+        subprocess.Popen(["cmd", "/k", f"title kept data & echo kept's data folder. Try: {hint}"],
                          cwd=str(config.DATA_DIR), env=env, creationflags=subprocess.CREATE_NEW_CONSOLE)
     else:
         subprocess.Popen(["x-terminal-emulator"], cwd=str(config.DATA_DIR), env=env)

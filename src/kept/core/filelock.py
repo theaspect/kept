@@ -1,4 +1,4 @@
-"""A small record shared by Kept's processes, changed by one at a time: a lock file beside it, taken without blocking
+"""A small record shared by kept's processes, changed by one at a time: a lock file beside it, taken without blocking
 and looked at again after a varied pause until a deadline (D110: every wait ends). Held only to read or write a small
 file, never across work."""
 

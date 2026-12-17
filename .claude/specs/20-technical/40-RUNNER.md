@@ -29,14 +29,14 @@ Steps never pace themselves: they name the resources a batch needs, and the runn
 | --- | --- | --- |
 | `telegram` | one TDLib client; the shared request budget; `FLOOD_WAIT` pauses every Telegram step | history, downloads, Telegram's previews, origin checks (later) |
 | `net:<host>` | one request at a time per host, a pause between, backoff on 429 | FxEmbed, X's video server, YouTube, IMAP, Toggl |
-| `gpu` | in a job: by the card's memory, across Kept's processes (`gpu.py`, D089); elsewhere one batch at a time | Whisper, embeddings, a vision model |
+| `gpu` | in a job: by the card's memory, across kept's processes (`gpu.py`, D089); elsewhere one batch at a time | Whisper, embeddings, a vision model |
 | `cpu` | `cpu_slots` batches at a time (default: cores / 2) | OCR, video frames, hashing |
 | `db.write` | one writer; `keep` is short | every step |
 
 What does not share a resource runs at the same time: while Telegram is paced, OCR, Whisper and the embeddings go on.
 
 **Across processes (D089).** The limits above are per process, and jobs are processes: in a job, each step first
-takes a lease (`steps/gpu.py`): one holder per step and engine in all of Kept, and on a GPU the room its model needs
+takes a lease (`steps/gpu.py`): one holder per step and engine in all of kept, and on a GPU the room its model needs
 on its card (models share a card while they fit in 92% of its memory, else they take turns, first come first served,
 a holder giving way after 10 minutes when another waits). After each lease the step asks for its work again, so what
 another job did is not done twice. A step of one chat leaves its work to a run of every chat. Stop lands within half

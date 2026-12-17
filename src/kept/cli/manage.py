@@ -357,7 +357,7 @@ def data_show(r, a: dict[str, Any]) -> dict[str, Any]:
 
 
 def data_move(r, a: dict[str, Any]) -> dict[str, Any]:
-    """Note a move of the data to another folder: it happens when Kept starts next (the archive is open now)."""
+    """Note a move of the data to another folder: it happens when kept starts next (the archive is open now)."""
     from pathlib import Path as _Path
     from kept.store import datafolder
     try:
@@ -378,12 +378,12 @@ def _data_text(answer: dict[str, Any]) -> str:
     lines = [f"the data: {answer['folder']}"]
     lines += [f"  {p['name']:<13} {units.size(p['bytes']):>10}  {p['about']}" for p in answer["parts"]]
     if answer["move_to"]:
-        lines.append(f"moving to {answer['move_to']} when Kept starts next (kept data cancel-move to stay)")
+        lines.append(f"moving to {answer['move_to']} when kept starts next (kept data cancel-move to stay)")
     return "\n".join(lines)
 
 
 def setup_show(r, a: dict[str, Any]) -> dict[str, Any]:
-    """The setup guide's state: the lock, Telegram, what Kept does with photos and videos, whether it is finished."""
+    """The setup guide's state: the lock, Telegram, what kept does with photos and videos, whether it is finished."""
     from kept.viewer import setup_page
     found = setup_page.state_json(r.db)
     return {key: found[key] for key in ("folder", "lock", "telegram", "level", "levels", "models_ready", "messages",
@@ -391,7 +391,7 @@ def setup_show(r, a: dict[str, Any]) -> dict[str, Any]:
 
 
 def setup_level(r, a: dict[str, Any]) -> dict[str, Any]:
-    """Choose what Kept does with photos and videos (light, recommended, best), as the guide does: the settings
+    """Choose what kept does with photos and videos (light, recommended, best), as the guide does: the settings
     change, and the models it needs are named (kept models download NAME fetches each)."""
     from kept.viewer import setup_page
     try:
@@ -490,14 +490,14 @@ COMMANDS.update({
                                   _block_text),
     ("data", "show"): Command("where the data is, each part's size (back up, made again, downloaded), a move waiting",
                               (), data_show, _data_text, rows="parts"),
-    ("data", "move"): Command("move the data to another folder: it happens when Kept starts next",
-                              (Opt("to", "text", "the new folder, a full path (D:\\Kept)", required=True),),
+    ("data", "move"): Command("move the data to another folder: it happens when kept starts next",
+                              (Opt("to", "text", "the new folder, a full path (D:\\kept)", required=True),),
                               data_move, _data_text),
     ("data", "cancel-move"): Command("stay where the data is: forget a move waiting for the next start", (),
                                      data_cancel_move, _data_text),
     ("setup", "show"): Command("the setup guide's state: the lock, Telegram, photos and videos, whether it is finished",
                                (), setup_show, _setup_text),
-    ("setup", "level"): Command("what Kept does with photos and videos: light (nothing to download), recommended, "
+    ("setup", "level"): Command("what kept does with photos and videos: light (nothing to download), recommended, "
                                 "best; as the guide chooses it",
                                 (Opt("level", "text", "light, recommended or best", required=True),),
                                 setup_level, _setup_text, writes=True),

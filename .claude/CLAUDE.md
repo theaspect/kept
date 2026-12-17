@@ -36,7 +36,7 @@ in, when to remove), imported by `kept/upgrade.py` alone ([70-RELEASES](specs/20
 ## Secrets
 
 - **The TDLib database directory holds the account's auth keys.** Anyone with a copy is logged in as the user. It
-  lives in the data folder's `backup/telegram/` (outside the repo: `%LOCALAPPDATA%\Kept`; `dev-data/` from the source
+  lives in the data folder's `backup/telegram/` (outside the repo: `%LOCALAPPDATA%\kept`; `dev-data/` from the source
   tree, git-ignored), encrypted with a key kept in the secret store
   ([key storage](specs/20-technical/20-KEY-STORAGE.md)). Never commit, upload, print or copy it elsewhere, and never
   log or persist the unsealed key.

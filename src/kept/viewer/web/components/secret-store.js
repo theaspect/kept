@@ -244,8 +244,8 @@ class KeptSecretStore extends LitElement {
     try {
       const salt = crypto.getRandomValues(new Uint8Array(32));
       const made = await navigator.credentials.create({ publicKey: {
-        rp: { name: 'Kept', id: location.hostname }, challenge: crypto.getRandomValues(new Uint8Array(32)),
-        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'Kept secret store', displayName: 'Kept' },
+        rp: { name: 'kept', id: location.hostname }, challenge: crypto.getRandomValues(new Uint8Array(32)),
+        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'kept secret store', displayName: 'kept' },
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
         authenticatorSelection: { userVerification: 'required', residentKey: 'preferred' },
         extensions: { prf: { eval: { first: salt } } } } });
@@ -265,7 +265,7 @@ class KeptSecretStore extends LitElement {
     return html`
       <section class="box">
         <h3>Add a passkey (fingerprint, face or PIN in the browser)</h3>
-        <p class="muted">The browser makes a passkey for Kept on this device (Windows Hello, or a phone) and asks it
+        <p class="muted">The browser makes a passkey for kept on this device (Windows Hello, or a phone) and asks it
           for a secret that opens the store. Needs a browser with the PRF extension, at
           <code>${this.status.viewer}</code>.</p>
         <wa-input id="passkey-label" label="Label" placeholder="e.g. laptop fingerprint"></wa-input>
@@ -319,7 +319,7 @@ class KeptSecretStore extends LitElement {
     const s = this.status;
     if (!s) return html`<p class="muted">Reading the secret store…</p>`;
     if (s.error) return html`<wa-callout variant="danger">${s.error}</wa-callout>`;
-    const intro = html`<p class="muted">Passwords, keys and cookies of the accounts Kept uses, sealed under one key
+    const intro = html`<p class="muted">Passwords, keys and cookies of the accounts kept uses, sealed under one key
       that is never stored. Values are never shown again once saved.</p>`;
     if (!s.exists) return this.essentials ? this.renderCreate() : html`${intro}${this.renderCreate()}`;
     if (this.essentials) return html`${this.renderState()}${s.open ? nothing : this.renderUnlock()}`;

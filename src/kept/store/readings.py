@@ -9,7 +9,7 @@ import time
 
 from kept.core import settings as settings_file
 
-QUALITY = ("vision-4b", "vision-0.8b", "windows")  # best first: the engines Kept has
+QUALITY = ("vision-4b", "vision-0.8b", "windows")  # best first: the engines kept has
 CACHE_SECONDS = 30.0
 _cache: tuple[float, tuple[str, ...]] | None = None
 

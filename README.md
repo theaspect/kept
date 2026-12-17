@@ -1,12 +1,12 @@
-# Kept
+# kept
 
 *Formerly tg-keep, and before that tg-sync.*
 
-> **An unofficial tool.** Kept is not affiliated with, endorsed by or connected to Telegram or X. It talks to
+> **An unofficial tool.** kept is not affiliated with, endorsed by or connected to Telegram or X. It talks to
 > Telegram through the [Telegram API](https://core.telegram.org/api), with [TDLib](https://core.telegram.org/tdlib),
 > Telegram's own client library, logged in as you.
 
-Kept is a private archive of your Telegram chats on your own Windows PC, along with other sources
+kept is a private archive of your Telegram chats on your own Windows PC, along with other sources
 ([X data exports](https://help.x.com/en/managing-your-account/how-to-download-your-x-archive) so far). It keeps every message with every edit, the files, and the link previews as Telegram showed them, and it marks
 what was deleted later. A web viewer on your own PC lets you read and search it all, by words or by meaning. That
 includes the text in pictures and what is said in videos. All of that work runs on your PC.
@@ -34,23 +34,23 @@ includes the text in pictures and what is said in videos. All of that work runs 
   of them also run on the processor.
 - Your own Telegram API keys (see [below](#telegram-api-keys)).
 
-To build Kept from source instead, see [BUILD.md](BUILD.md).
+To build kept from source instead, see [BUILD.md](BUILD.md).
 
 ## Install
 
-1. Download the latest `Kept-<version>-win64.zip` from this repository's
+1. Download the latest `kept-<version>-<commit>-win64.zip` from this repository's
    [Releases page](https://github.com/theaspect/kept/releases). Each release lists what changed and the zip's
    SHA-256.
-2. Unzip it anywhere and run **`Kept.exe`**. The viewer opens in your browser at `http://localhost:8765/`, and an
+2. Unzip it anywhere and run **`kept.exe`**. The viewer opens in your browser at `http://localhost:8765/`, and an
    icon appears in the notification area. Click the icon to open the viewer again. Right-click it to lock the secret
-   store or stop Kept.
+   store or stop kept.
 3. The first start opens the **setup guide** (`/setup`). It walks you through where the archive lives, a lock for
    your Telegram login, connecting Telegram, what to do with photos and videos (which models to download), a check
    of this PC, and your first chat.
 
-`kept.com`, next to `Kept.exe`, is the command line: `kept help` lists every command.
+`kept.com`, next to `kept.exe`, is the command line: `kept help` lists every command.
 
-To upgrade, stop Kept from its tray icon and replace the program folder with the new release's. Your data is not in
+To upgrade, stop kept from its tray icon and replace the program folder with the new release's. Your data is not in
 the program folder. On its first start, the new version backs up the archive and brings it to its format
 (`kept upgrade --check` says beforehand what it would do). An older version refuses to open an archive a newer one
 has upgraded, and leaves it untouched.
@@ -58,7 +58,7 @@ has upgraded, and leaves it untouched.
 ## Telegram API keys
 
 Every program that uses Telegram as a user account identifies itself with two values: **`api_id`** (a number, such
-as `1234567`) and **`api_hash`** (32 hexadecimal characters). They name the *application*, not you. Kept does not
+as `1234567`) and **`api_hash`** (32 hexadecimal characters). They name the *application*, not you. kept does not
 ship with a pair, so you need your own:
 
 1. Open https://my.telegram.org and sign in with your phone number. The code arrives in your Telegram app, not by
@@ -73,16 +73,16 @@ ship with a pair, so you need your own:
 | --- | --- | --- |
 | What it is | the application's name tag | proof that *you* are signed in |
 | What someone can do with it alone | nothing with your account | **everything**: read and send messages as you |
-| Where Kept keeps it | the secret store, sealed | `backup\telegram\`, encrypted with a key kept in the secret store |
-| To revoke it | delete the app on my.telegram.org | Telegram > Settings > Devices: end Kept's session |
+| Where kept keeps it | the secret store, sealed | `backup\telegram\`, encrypted with a key kept in the secret store |
+| To revoke it | delete the app on my.telegram.org | Telegram > Settings > Devices: end kept's session |
 
 **Keep the keys private anyway.** Never publish them in a repository, an issue, a screenshot or a chat. [Telegram's
-API terms](https://core.telegram.org/api/terms) make you responsible for what is done with them, and a leaked pair can get banned. Kept never writes them to a
+API terms](https://core.telegram.org/api/terms) make you responsible for what is done with them, and a leaked pair can get banned. kept never writes them to a
 file or a log. If they leak, create a new app on my.telegram.org and replace them with `kept telegram keys`.
 
 ## Modules
 
-Kept is a small core with modules around it. Each module brings its own commands, settings, pages and work.
+kept is a small core with modules around it. Each module brings its own commands, settings, pages and work.
 
 | Module | What it does for you | Commands |
 | --- | --- | --- |
@@ -95,7 +95,7 @@ Kept is a small core with modules around it. Each module brings its own commands
 | [Viewer](src/kept/viewer/README.md) | the archive in your browser: chats, timeline, search, settings, setup guide | `kept serve`, `kept view`, `kept chats`, `kept messages`, `kept files`, `kept tags`, `kept settings`, `kept setup`, `kept status`, `kept errors` |
 | [Jobs, background and Doctor](src/kept/runs/README.md) | runs jobs, queues and schedules them, mends the archive in the background, finds what is missing | `kept jobs`, `kept doctor` |
 | [Secret store](src/kept/keys/README.md) | keeps API keys, the Telegram database key and passwords, sealed; Windows Hello, passkeys, passphrase | `kept secrets` |
-| [Compare a folder](src/kept/extensions/compare/README.md) | which files in a folder on this PC Kept already keeps | `kept folder compare` |
+| [Compare a folder](src/kept/extensions/compare/README.md) | which files in a folder on this PC kept already keeps | `kept folder compare` |
 
 The core has a few commands of its own: `kept data show`, `kept data move TO` (the data folder), `kept media stats`
 and `kept media rebalance` (files inside the database or beside it), `kept health` (this PC's checks), `kept version`
@@ -110,21 +110,21 @@ blocks.
 
 ## Where your data lives
 
-Everything is in one data folder, apart from the program: `%LOCALAPPDATA%\Kept` (from the source tree, `dev-data\`).
+Everything is in one data folder, apart from the program: `%LOCALAPPDATA%\kept` (from the source tree, `dev-data\`).
 `kept data show` gives each part's size. Settings > *Data and models* (or `kept data move`) moves it to another
-folder, the next time Kept starts.
+folder, the next time kept starts.
 
 | Folder | What | To get it back |
 | --- | --- | --- |
 | `backup\` | `archive.sqlite` (messages, versions, captures, your tags and changes, settings made on the page), `media.sqlite` and `media\` (the files), `telegram\` (your Telegram login, encrypted), `secrets\vault.json` (the secret store), an optional `settings.toml` | **copy this folder to back up**: it cannot be made again |
-| `rebuildable\` | `derived.sqlite` (the search indexes, text read in pictures, transcripts), caches, logs (`logs\kept.log`), copies of the archive made before upgrades (the last three) | Kept makes it again on its own: safe to delete while Kept is not running |
+| `rebuildable\` | `derived.sqlite` (the search indexes, text read in pictures, transcripts), caches, logs (`logs\kept.log`), copies of the archive made before upgrades (the last three) | kept makes it again on its own: safe to delete while kept is not running |
 | `downloadable\models\` | the models | downloaded again when needed |
 
 A `README.txt` in the data folder says the same. Small files are kept inside `media.sqlite`, and big ones and every
 video as files in `media\` (Settings > *Media storage*; `kept media` moves them by hand).
 
 Settings come in layers: the defaults, then `settings.toml` next to the program, then `backup\settings.toml`, then the
-changes made on the settings page (kept in the archive). The files are optional, and Kept never writes them.
+changes made on the settings page (kept in the archive). The files are optional, and kept never writes them.
 [settings.example.toml](settings.example.toml) shows the format.
 
 ## Security model
@@ -136,7 +136,7 @@ changes made on the settings page (kept in the archive). The files are optional,
   [secret store](src/kept/keys/README.md).
 - **A backup of `backup\` contains your account.** With a copy of the login folder and of the secret store, plus any
   way into the store, someone could be signed in as you without a login code. Keep backups as private as the PC. If
-  one is ever lost, end Kept's session in Telegram > Settings > Devices. Losing the folder itself costs nothing
+  one is ever lost, end kept's session in Telegram > Settings > Devices. Losing the folder itself costs nothing
   archived: log in again.
 - **The archive itself is not encrypted**, by design. Keep the data folder where only you can read it (BitLocker or
   Windows' folder encryption work).
@@ -144,7 +144,7 @@ changes made on the settings page (kept in the archive). The files are optional,
 - **What leaves the PC:** requests to Telegram (through TDLib); [FxEmbed](https://github.com/FxEmbed/FxEmbed)'s API (`api.fxtwitter.com`) and X's video
   server, once per linked x.com post, for its thread and captions (both can be turned off); and [Hugging Face](https://huggingface.co/), when you
   download a model. Mirrors and Instant View pages are fetched by Telegram's servers, not by your PC. Each module's
-  page lists what it sends. Kept does not check for updates.
+  page lists what it sends. kept does not check for updates.
 
 ## Development
 
@@ -166,7 +166,7 @@ python -m unittest discover -s tests     # from the repository root; no Telegram
 
 ## Built with
 
-| Project | What Kept uses it for |
+| Project | What kept uses it for |
 | --- | --- |
 | [TDLib](https://github.com/tdlib/td) | Telegram's client library: the login, the chats, messages and files |
 | [OpenSSL](https://github.com/openssl/openssl), [zlib](https://zlib.net/), [gperf](https://www.gnu.org/software/gperf/) | TDLib's encryption, compression and build |
@@ -184,7 +184,7 @@ Every one is pinned to an exact version or commit, with its trust analysis in [.
 
 ## License
 
-Kept is licensed under the [Apache License 2.0](LICENSE). The app carries TDLib
+kept is licensed under the [Apache License 2.0](LICENSE). The app carries TDLib
 ([Boost Software License 1.0](https://www.boost.org/LICENSE_1_0.txt)), OpenSSL
 ([Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)), zlib ([zlib License](https://zlib.net/zlib_license.html)),
 whisper.cpp and llama.cpp ([MIT](https://opensource.org/license/mit)), and Python

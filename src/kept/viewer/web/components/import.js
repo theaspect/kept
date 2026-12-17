@@ -92,7 +92,7 @@ class KeptImport extends LitElement {
     if (!found) return html`<p class="muted">Looking in your Downloads folder…</p>`;
     if (found.error) return html`<p class="err">⚠ ${found.error}</p>`;
     if (!found.exports.length) {
-      return html`<p class="muted">Kept looked in your Downloads folder, ${found.folder}, for files named
+      return html`<p class="muted">kept looked in your Downloads folder, ${found.folder}, for files named
         twitter-….zip (the name X gives its exports) and found none.</p>`;
     }
     return html`<p class="muted">Found in your Downloads folder, ${found.folder}: the files named twitter-….zip (the

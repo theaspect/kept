@@ -1,6 +1,6 @@
 # Telegram
 
-The Telegram module is Kept's main source. It logs in to your Telegram account through TDLib (Telegram's own client
+The Telegram module is kept's main source. It logs in to your Telegram account through TDLib (Telegram's own client
 library), lists your chats, and archives the ones you choose: their messages with every edit, their files, and what
 their links showed. Everything it asks for goes to Telegram and nowhere else.
 
@@ -51,7 +51,7 @@ kept telegram sync --loaded                        # every chat already in "all 
 - **Safe to interrupt** (Ctrl+C, or Stop on the Jobs page) and run again. It continues where it stopped and saves
   nothing twice.
 
-The ▶ Jobs page starts the same sync with a form, and can repeat it on a schedule. While Kept runs, it also mends the
+The ▶ Jobs page starts the same sync with a form, and can repeat it on a schedule. While kept runs, it also mends the
 archive in the background: it syncs chats with files or history still missing, and checks each chat every few hours
 ([jobs and background](../../runs/README.md)).
 
@@ -137,7 +137,7 @@ message. `--deep` hashes every file again, and `--repair` queues the suspicious 
 
 ## Account safety
 
-Telegram limits, and may flag, accounts that read history too fast. Kept is paced on purpose: 1 request a second by
+Telegram limits, and may flag, accounts that read history too fast. kept is paced on purpose: 1 request a second by
 default, history in pages of 50 messages with a pause after each, downloads capped at 1 MB/s. When Telegram asks it
 to wait, it waits (up to 10 minutes by default, otherwise the run stops and says so). Raise these limits with care
 (Settings > *Pace and limits*).

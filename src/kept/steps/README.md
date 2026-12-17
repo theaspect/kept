@@ -2,14 +2,14 @@
 
 The offline steps make the archive searchable beyond the words people typed. They read the text in pictures, hear
 what is said in videos and voice messages, and build a search index by meaning. They run on your PC, with the models
-Kept downloads when you ask, and they never need Telegram.
+kept downloads when you ask, and they never need Telegram.
 
 [Back to the main README](../../../README.md)
 
 ## When they run
 
 - After each Telegram sync and each X import, on what it brought in.
-- In the background, while Kept runs and nothing else does (Settings > *In the background* > *Offline steps*).
+- In the background, while kept runs and nothing else does (Settings > *In the background* > *Offline steps*).
 - When you start them: the *Offline steps*, *Read text in pictures* and *Transcribe* jobs on the ▶ Jobs page, or
   `kept steps run`, `kept steps ocr` and `kept steps transcribe` (each takes `--chat ID`, repeatable).
 
@@ -108,7 +108,7 @@ The index lives in `rebuildable\derived.sqlite` and can always be made again.
 
 ## Models
 
-Kept carries no models: it downloads them into the data folder's `downloadable\models\` when you ask. Each download
+kept carries no models: it downloads them into the data folder's `downloadable\models\` when you ask. Each download
 resumes after an interruption, goes through the proxy for other sites, and is checked against a pinned SHA-256
 before use. A file that does not match is deleted.
 

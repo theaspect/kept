@@ -1,4 +1,4 @@
-"""Kept's command line as a tree (D092, Q104), shaped like the AWS CLI: `kept GROUP ACTION [options]`, help at every
+"""kept's command line as a tree (D092, Q104), shaped like the AWS CLI: `kept GROUP ACTION [options]`, help at every
 level (`kept help`, `kept telegram help`, `kept telegram sync help`), exit 0 done, 1 failed, 2 a wrong command line.
 
 The groups: those modules publish first (`telegram`: what talks to Telegram, its manifest's `commands`, D101
@@ -17,7 +17,7 @@ class Action:
     usage: str                          # the options, after "kept GROUP ACTION"
     summary: str
     run: Callable[[list[str]], int]     # given the words after the action
-    hidden: bool = False                # started by Kept itself (agent)
+    hidden: bool = False                # started by kept itself (agent)
 
 
 def _steps(name: str) -> Callable[[list[str]], int]:

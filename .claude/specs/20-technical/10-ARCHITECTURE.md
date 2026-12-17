@@ -37,12 +37,12 @@ kept/viewer/         the web server and its pages, render, smart search, the tra
 kept/upgrade.py      the upgrade plan; kept/transitional/: the code that upgrades older data (70-RELEASES)
 ```
 
-The data, apart from the program (`%LOCALAPPDATA%\Kept` for the app; D074, [50-DEPLOYMENT](50-DEPLOYMENT.md)):
+The data, apart from the program (`%LOCALAPPDATA%\kept` for the app; D074, [50-DEPLOYMENT](50-DEPLOYMENT.md)):
 `backup/` (the archive, the media, **the login folder**, the secret store), `rebuildable/`, `downloadable/`.
 
 ## The login folder (TDLib's database)
 
-`backup/telegram/` (`config.TDLIB_DIR`, TDLib's `database_directory`) is what keeps Kept signed in to Telegram:
+`backup/telegram/` (`config.TDLIB_DIR`, TDLib's `database_directory`) is what keeps kept signed in to Telegram:
 
 | File | What |
 | --- | --- |
@@ -56,10 +56,10 @@ The data, apart from the program (`%LOCALAPPDATA%\Kept` for the app; D074, [50-D
   store and a way into it is the account.
 - **It exists once** (Q80, Q85): never copied, uploaded, printed or committed; moved, never copied, when the data
   moves; not copied even before TDLib converts it.
-- **It is not the archive.** The messages Kept keeps are in `archive.sqlite` and `media/`; losing the login folder
+- **It is not the archive.** The messages kept keeps are in `archive.sqlite` and `media/`; losing the login folder
   means logging in again (`kept login`), nothing archived is lost.
-- **TDLib converts it one way.** A Kept release with a newer TDLib may convert the folder to TDLib's newer format the
-  first time it opens it; an older Kept cannot read it afterwards. The upgrade plan notes the change (70-RELEASES);
+- **TDLib converts it one way.** A kept release with a newer TDLib may convert the folder to TDLib's newer format the
+  first time it opens it; an older kept cannot read it afterwards. The upgrade plan notes the change (70-RELEASES);
   if the conversion ever fails, or a release is rolled back, the user logs in again (Q85).
 - **TDLib's downloads** (`files_directory`) are elsewhere, in `rebuildable/telegram-files/`: a cache, not the login.
 

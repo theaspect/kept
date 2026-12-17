@@ -1,6 +1,6 @@
 """Archive schema 32 -> 33: the job queue (D081).
 
-- From: schema 32 (Kept 0.1.0 before the queue). To: schema 33.
+- From: schema 32 (kept 0.1.0 before the queue). To: schema 33.
 - Introduced in: 0.1.0 (before the first release; development data only).
 - Remove: at the first MAJOR release after the next MINOR (70-RELEASES, the support window).
 """

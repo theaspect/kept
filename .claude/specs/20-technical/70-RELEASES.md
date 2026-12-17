@@ -7,8 +7,8 @@ to semantic versioning".
 
 ## Versions: Semantic Versioning 2.0.0
 
-- **One source:** `pyproject.toml`, `[project] version` (`0.1.0` today). Nothing else spells the version.
-- **MAJOR.MINOR.PATCH**, read for Kept's data and commands:
+- **One source:** `pyproject.toml`, `[project] version` (`1.0.0` since the first release, D121). Nothing else spells the version.
+- **MAJOR.MINOR.PATCH**, read for kept's data and commands:
   - **PATCH:** fixes; no data format changes.
   - **MINOR:** features; may change a data format, forward only, by a migration this version runs itself.
   - **MAJOR:** drops the upgrade paths from before the previous MAJOR (the transitional code that served them is
@@ -30,7 +30,7 @@ to semantic versioning".
 
 **Data formats** and how each says its version:
 
-| Format | Version | Kept in the data | Upgrade |
+| Format | Version | kept in the data | Upgrade |
 | --- | --- | --- | --- |
 | `archive` (archive.sqlite, media.sqlite, derived.sqlite) | the schema number | `PRAGMA user_version` | migrations, after a backup |
 | `vault` (the secret store) | `vault.FORMAT` | `version` in vault.json | the store's own code |
@@ -49,12 +49,12 @@ and the formats it left it in:
 
 ## Does an upgrade need to run? The plan
 
-At start (before anything else opens the data), Kept compares each format of the data with its own, and makes a
+At start (before anything else opens the data), kept compares each format of the data with its own, and makes a
 plan, one line per format:
 
 - **the same:** nothing to do;
 - **the data's is older:** a migration, listed with what it does and the space its backup needs;
-- **the data's is newer:** refused untouched: "this data was written by Kept 0.3.0: update Kept";
+- **the data's is newer:** refused untouched: "this data was written by kept 0.3.0: update kept";
 - **unknown** (a format this build has never heard of): refused untouched.
 
 A plan with migrations runs them (each after its backup, D064), then writes `kept.json`. `kept upgrade --check`
@@ -87,13 +87,14 @@ migrations, format upgrades, renamed settings still read, files moved. Rules:
 
 The user: "we will publish releases with versions and description". Releases go to the public repository
 `theaspect/kept` on GitHub (Q137), one per version:
-- **The tag** `vMAJOR.MINOR.PATCH` (pre-releases `v0.2.0-rc.1`) on the commit the version was built from;
+- **The tag** `vMAJOR.MINOR.PATCH` (pre-releases `v0.2.0-rc.1`) on the commit the version was built from, for every
+  published version and only those (the user: "i want tags for each published version"), pushed with the release;
   `pyproject.toml` says the same version in that commit.
-- **The asset:** `Kept-<version>-win64.zip` from `scripts\build.cmd` on a clean tree (its build metadata without
+- **The asset:** `kept-<version>-<commit>-win64.zip` from `scripts\build.cmd` on a clean tree (its build metadata without
   `.dirty`), every test passing. Its SHA-256 is listed in the description.
 - **The description:** what changed for the user since the previous release (new, changed, fixed), whether the data
-  is upgraded on first start (the upgrade plan, above) and anything to do before (stop running jobs, close Kept),
+  is upgraded on first start (the upgrade plan, above) and anything to do before (stop running jobs, close kept),
   and known problems. Written for someone who reads no code; no decision numbers.
 - A GitHub pre-release for `-rc` and `-beta` versions; the newest stable one is marked latest.
-- Open: the first release's version and when (a question to the user), and whether the app checks GitHub for a newer
-  release (it does not today: nothing leaves the PC unasked).
+- The first release is 1.0.0 (D121); Claude proposes each next number by the rules above.
+- Open: whether the app checks GitHub for a newer release (it does not today: nothing leaves the PC unasked).

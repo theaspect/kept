@@ -451,9 +451,9 @@ def _components_head() -> str:
 def page(title: str, body: str, query: str = "", components: bool = True) -> bytes:
     root = ' data-webawesome="/static/vendor/webawesome"' if components else ""
     return f"""<!doctype html><html lang="en"{root}><head><meta charset="utf-8"><meta name="kept-token" content="{WRITE_TOKEN}">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · Kept</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · kept</title>
 {_components_head() if components else ""}<link rel="stylesheet" href="/static/viewer.css?v={ASSET_VERSION}"></head><body>
-<header><a class="home" href="/">Kept</a><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a><a class="settings-link" href="/jobs" title="start, follow and stop jobs: sync, links, offline steps, verify">▶ Jobs</a><a class="settings-link" href="/doctor" title="what is missing in the archive, and fix it">🩺 Doctor</a><a class="settings-link" href="/import" title="bring in an export: X (Twitter) data archives">⇪ Import</a>{_module_links()}<a class="settings-link" href="/secrets" title="passwords, keys and cookies of the accounts Kept uses, sealed">🔐 Secrets</a>
+<header><a class="home" href="/">kept</a><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a><a class="settings-link" href="/jobs" title="start, follow and stop jobs: sync, links, offline steps, verify">▶ Jobs</a><a class="settings-link" href="/doctor" title="what is missing in the archive, and fix it">🩺 Doctor</a><a class="settings-link" href="/import" title="bring in an export: X (Twitter) data archives">⇪ Import</a>{_module_links()}<a class="settings-link" href="/secrets" title="passwords, keys and cookies of the accounts kept uses, sealed">🔐 Secrets</a>
 <form action="/search"><input name="q" value="{esc(query)}" placeholder="Search messages, captions, link previews"
  autocomplete="off" autofocus><button>Search</button><kept-search-tips></kept-search-tips></form></header>
 <main>{body}</main><script>const BADGE_TIPS = {json.dumps(BADGE_TIPS)};</script>
@@ -1397,7 +1397,7 @@ def _counted(n: int, word: str) -> str:
 
 
 BADGE_TIPS = {  # what each part of a home row's state means
-    "syncing": "Kept is adding to this chat right now: a sync reading its messages or downloading its files, or an "
+    "syncing": "kept is adding to this chat right now: a sync reading its messages or downloading its files, or an "
                "import",
     "pending": "files found in messages and not downloaded yet; the next sync (or the running one) gets them",
     "failed": "show the messages whose files failed to download (retried on every sync)",
@@ -1543,7 +1543,7 @@ def all_chats(a: Archive) -> bytes:
                'autocomplete="off">'
                '<span class="filter-group"><button type="button" class="pick on" data-yours="1" title="the chats '
                'in your chat list (any folder, the archive too) and the archived ones">in your chats</button>'
-               '<button type="button" class="pick" data-yours="0" title="channels and groups you are not in: Kept saw '
+               '<button type="button" class="pick" data-yours="0" title="channels and groups you are not in: kept saw '
                'them only as the origin of forwarded messages">only seen in forwards</button></span>'
                '<span class="filter-group"><button type="button" class="pick" data-archived="1">archived</button>'
                '<button type="button" class="pick" data-archived="0">not archived</button></span>'
@@ -2222,7 +2222,7 @@ class Handler(BaseHTTPRequestHandler):
         log.error("viewer: %s %s failed", self.command, self.path[:300], exc_info=error)
         if self.answered:
             return
-        said = f"Kept could not answer this request ({type(error).__name__}); the details are in the log"
+        said = f"kept could not answer this request ({type(error).__name__}); the details are in the log"
         self.send_json(json.dumps({"error": said}).encode("utf-8"), 500)
 
     def do_GET(self) -> None:
@@ -2386,7 +2386,7 @@ class Handler(BaseHTTPRequestHandler):
             db.close()
 
     def _post_setup(self, action: str) -> None:
-        """The setup guide (D085): what Kept does with files (a level: the settings, then the models to fetch), or
+        """The setup guide (D085): what kept does with files (a level: the settings, then the models to fetch), or
         finished. Answers the guide's state, and for a level the models whose downloads the page queues."""
         from kept.viewer import setup_page
         length = int(self.headers.get("Content-Length") or 0)
@@ -2606,7 +2606,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(json.dumps(jobs_page.state_json(a.db), ensure_ascii=False).encode("utf-8"))
             if url.path == "/setup":
                 from kept.viewer import setup_page
-                return self.send_page(page("Set up Kept", setup_page.page_html(), components=True))
+                return self.send_page(page("Set up kept", setup_page.page_html(), components=True))
             if url.path == "/api/setup":
                 from kept.viewer import setup_page
                 return self.send_json(json.dumps(setup_page.state_json(a.db), ensure_ascii=False).encode("utf-8"))
@@ -2759,10 +2759,10 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
                                                   "host_names": (address.host, address.name, "127.0.0.1", "localhost")})
     try:
         server = ThreadingHTTPServer((address.host, port), handler)
-    except OSError:  # the port is taken: Kept started twice (a second double-click) opens the running one
+    except OSError:  # the port is taken: kept started twice (a second double-click) opens the running one
         url = f"http://{address.name}:{port}/"
         if open_browser and _answers(url):
-            print(f"Kept is already running: opening {url}")
+            print(f"kept is already running: opening {url}")
             webbrowser.open(url)
             return
         raise

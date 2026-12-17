@@ -4,8 +4,8 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
-| Q141 | 2026-12-18 | The first release on GitHub: which version (0.1.0 as pyproject says, or a pre-release such as 0.1.0-rc.1), and now or later? | (open) | |
-| Q140 | 2026-12-18 | "Rewrite history and push again", after the rewritten history (noreply author, real traces replaced) was pushed and its branch renamed to master: anything more to rewrite (squash, messages, the specs' counts about the archive)? | (open) | |
+| Q141 | 2026-12-18 | The first release on GitHub: which version (0.1.0 as pyproject says, or a pre-release such as 0.1.0-rc.1), and now or later? | "Let's have 1.0.0-hash-win64 [...] you should propose version number yourself", "using semantic version" | D121: 1.0.0, the zip named Kept-1.0.0-<commit>-win64.zip; versions proposed by Claude |
+| Q140 | 2026-12-18 | "Rewrite history and push again", after the rewritten history (noreply author, real traces replaced) was pushed and its branch renamed to master: anything more to rewrite (squash, messages, the specs' counts about the archive)? | "You already have master, it's ok" | nothing more |
 | Q139 | 2026-12-18 | A chat hidden from the home page (eye icon): (a) left out of the Timeline too, (b) still in the Timeline? | "Still in timeline but allow to filter out" | hidden chats: off the home list, in All chats, search and the Timeline, with a Timeline filter leaving them out |
 | Q138 | 2026-12-18 | 36 early commits (before d376bb6) carry the work email: (a) rewritten to the noreply address before the first push, (b) pushed as they are? | (a) | history rewritten before the first push |
 | Q137 | 2026-12-18 | The GitHub repository under theaspect: private or public, and its name? | "Public, named kept" | the history checked for anything private before the push |

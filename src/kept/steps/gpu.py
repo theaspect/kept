@@ -1,4 +1,4 @@
-"""Steps across Kept's processes (D089): the same step never runs in two processes at once, and models share a graphics
+"""Steps across kept's processes (D089): the same step never runs in two processes at once, and models share a graphics
 card only when they fit in its memory together, else they take turns.
 
 Two jobs started together (a sync and the Offline steps, both queued by the doctor) each ran text in pictures,

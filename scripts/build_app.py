@@ -1,12 +1,12 @@
-"""Builds the Kept Windows app (D074): dist/Kept/ and dist/Kept-<version>-win64.zip.
+"""Builds the kept Windows app (D074): dist/kept/ and dist/kept-<version>-<commit>-win64.zip.
 
     python scripts/build_app.py              build (Python fetched once, checked; launchers built with MSVC)
     python scripts/build_app.py --check      also run the test suite on the bundled Python
-    python scripts/build_app.py --install    also install it to %LOCALAPPDATA%\\Programs\\Kept, with a Start-menu
+    python scripts/build_app.py --install    also install it to %LOCALAPPDATA%\\Programs\\kept, with a Start-menu
                                              shortcut (the program only: the data folder is never touched)
 
 The app: python/ (python.org's embeddable Python, ALLOWLIST: checked by SHA-256 and its Authenticode signature),
-app/kept/ (the program), bin/ (tdjson.dll and the other native pieces, llama.cpp's tools in bin/llama/), Kept.exe
+app/kept/ (the program), bin/ (tdjson.dll and the other native pieces, llama.cpp's tools in bin/llama/), kept.exe
 (double-click: serve and its tray icon) and kept.com (`kept <command>` in a terminal). No models (D074: the app
 downloads them).
 """
@@ -36,7 +36,7 @@ PYTHON_PTH = "python314._pth"
 SIGNER = "Python Software Foundation"
 
 DIST = ROOT / "dist"
-APP = DIST / "Kept"
+APP = DIST / "kept"
 CACHE = ROOT / "third_party" / "python"
 LAUNCHER = ROOT / "build" / "launcher"
 SKIP_BIN = {".lib", ".exp", ".pdb", ".ilk"}
@@ -50,16 +50,16 @@ LICENSES = {
 }
 README = """{label}
 
-Kept.exe     double-click: starts Kept (the viewer opens in your browser; the icon in the notification area opens it
-             again, locks the secrets, stops Kept)
+kept.exe     double-click: starts kept (the viewer opens in your browser; the icon in the notification area opens it
+             again, locks the secrets, stops kept)
 kept.com     in a terminal: `kept telegram sync --chat ...`, `kept serve`, `kept help`
-python\\      Python {PYTHON_VERSION} from python.org (embeddable package), used by Kept only
-app\\         Kept itself
-bin\\         Kept's native parts (TDLib, Windows Hello, OCR, audio, search, llama.cpp, whisper.cpp)
-LICENSES\\    the licenses of what Kept carries
+python\\      Python {PYTHON_VERSION} from python.org (embeddable package), used by kept only
+app\\         kept itself
+bin\\         kept's native parts (TDLib, Windows Hello, OCR, audio, search, llama.cpp, whisper.cpp)
+LICENSES\\    the licenses of what kept carries
 
-Your data is not here: it is in %LOCALAPPDATA%\\Kept unless you chose another folder (Settings, Data folder).
-Upgrading Kept replaces this folder only; the data is brought to the new version's formats when it starts (after a
+Your data is not here: it is in %LOCALAPPDATA%\\kept unless you chose another folder (Settings, Data folder).
+Upgrading kept replaces this folder only; the data is brought to the new version's formats when it starts (after a
 backup), and `kept upgrade --check` says beforehand what that would do.
 """
 
@@ -132,7 +132,7 @@ def build_launchers() -> None:
     result = subprocess.run(["cmd", "/c", str(ROOT / "scripts" / "build-launcher.cmd")], capture_output=True, text=True)
     if result.returncode:
         raise SystemExit("the launchers did not build:\n" + result.stdout[-3000:] + result.stderr[-2000:])
-    say("Launchers: kept.com and Kept.exe built")
+    say("Launchers: kept.com and kept.exe built")
 
 
 def copy_tree(source: Path, target: Path, skip_suffixes=frozenset()) -> int:
@@ -154,7 +154,7 @@ def assemble(python_zip: Path) -> None:
     with zipfile.ZipFile(python_zip) as z:
         z.extractall(python)
     pth = python / PYTHON_PTH
-    pth.write_text("python314.zip\n.\n..\\app\n# no site: nothing but Kept is imported\n", encoding="utf-8")
+    pth.write_text("python314.zip\n.\n..\\app\n# no site: nothing but kept is imported\n", encoding="utf-8")
     check_signatures(python)
     files = copy_tree(ROOT / "src" / "kept", APP / "app" / "kept")
     made = release_build()
@@ -163,9 +163,9 @@ def assemble(python_zip: Path) -> None:
     copied = copy_tree(config.ROOT / "build" / "bin", APP / "bin", SKIP_BIN)
     copied += copy_tree(ROOT / "build" / "llama" / "bin", APP / "bin" / "llama", SKIP_BIN)
     say(f"Native parts: {copied} files")
-    for name in ("kept.com", "Kept.exe"):
+    for name in ("kept.com", "kept.exe"):
         shutil.copy2(LAUNCHER / name, APP / name)
-    (APP / "README.txt").write_text(README.replace("{label}", f"Kept {made['build']}"), encoding="utf-8")
+    (APP / "README.txt").write_text(README.replace("{label}", f"kept {made['build']}"), encoding="utf-8")
     shutil.copy2(ROOT / "settings.example.toml", APP / "settings.example.toml")
     licenses = APP / "LICENSES"
     licenses.mkdir()
@@ -186,12 +186,16 @@ def release_build() -> dict:
 
 
 def make_zip() -> Path:
-    target = DIST / f"Kept-{build.identity()['version']}-win64.zip"
+    """dist/kept-<version>-<commit>-win64.zip: the SemVer version, then the commit it was built from (its build
+    metadata, which a file name on GitHub cannot spell with "+"; "-dirty" when the tree had uncommitted changes)."""
+    made = release_build()
+    dirty = "-dirty" if made["build"].endswith(".dirty") else ""
+    target = DIST / f"kept-{made['version']}-{made['commit']}{dirty}-win64.zip"
     target.unlink(missing_ok=True)
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for item in sorted(APP.rglob("*")):
             if item.is_file():
-                z.write(item, Path("Kept") / item.relative_to(APP))
+                z.write(item, Path("kept") / item.relative_to(APP))
     say(f"Zip: {target} ({target.stat().st_size / 1e6:.0f} MB)")
     return target
 
@@ -207,23 +211,23 @@ def run_tests() -> None:
 
 
 def install() -> Path:
-    """The program into %LOCALAPPDATA%\\Programs\\Kept (replaced whole); a Start-menu shortcut to Kept.exe."""
+    """The program into %LOCALAPPDATA%\\Programs\\kept (replaced whole); a Start-menu shortcut to kept.exe."""
     from kept.keys import agent
     if agent.client("install") is not None:
-        raise SystemExit("Kept (serve) is running: stop it from its tray icon first")
-    target = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Kept"
+        raise SystemExit("kept (serve) is running: stop it from its tray icon first")
+    target = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "kept"
     if target.exists():
         for name in ("python", "app", "bin", "LICENSES"):
             shutil.rmtree(target / name, ignore_errors=False) if (target / name).exists() else None
     copy_tree(APP, target)
-    menu = Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Kept.lnk"
+    menu = Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "kept.lnk"
     script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:KEPT_LINK); $s.TargetPath = $env:KEPT_EXE; "
-              "$s.WorkingDirectory = $env:KEPT_DIR; $s.IconLocation = $env:KEPT_EXE + ',0'; $s.Description = 'Kept'; "
+              "$s.WorkingDirectory = $env:KEPT_DIR; $s.IconLocation = $env:KEPT_EXE + ',0'; $s.Description = 'kept'; "
               "$s.Save()")
     subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], check=True, capture_output=True,
-                   env={**os.environ, "KEPT_LINK": str(menu), "KEPT_EXE": str(target / "Kept.exe"),
+                   env={**os.environ, "KEPT_LINK": str(menu), "KEPT_EXE": str(target / "kept.exe"),
                         "KEPT_DIR": str(target)})
-    say(f"Installed: {target} (Start menu: Kept)")
+    say(f"Installed: {target} (Start menu: kept)")
     return target
 
 

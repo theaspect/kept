@@ -1,5 +1,5 @@
 """Transitional code (70-RELEASES, D076): everything that exists only to bring data, settings or files from an older
-version of Kept to the current one. It lives here alone: only `kept.upgrade` imports this package (a test checks),
+version of kept to the current one. It lives here alone: only `kept.upgrade` imports this package (a test checks),
 so the rest of the code knows the current shapes only.
 
 Each transition is a module here, named for what it upgrades and to which version (`archive_0033_add_notes.py`,

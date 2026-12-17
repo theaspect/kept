@@ -21,7 +21,7 @@ def main(argv: list[str]) -> int:
     if config.pending_move() and command != "agent" and not os.environ.get("KEPT_JOB_RUN"):
         from kept.keys import agent
         from kept.store import datafolder
-        if agent.client("move") is None:  # no Kept running: nothing has the data open
+        if agent.client("move") is None:  # no kept running: nothing has the data open
             datafolder.move_pending()
     config.use_environment(production=not test)
     log_settings = settings.load().logging

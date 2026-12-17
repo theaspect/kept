@@ -16,14 +16,14 @@ from typing import Any, BinaryIO
 
 MAX_MEMBER = 4 << 30  # bytes: a member bigger than this is not read (a video of hours, or a damaged archive)
 
-# the kinds Kept imports (Q124): the manifest's data type -> what they are
+# the kinds kept imports (Q124): the manifest's data type -> what they are
 KINDS = {"tweets": "posts", "deletedTweets": "deleted posts", "communityTweet": "community posts",
          "noteTweet": "long posts' full text", "like": "likes", "directMessages": "direct messages",
          "directMessagesGroup": "group messages"}
 
 
 class NotAnExport(ValueError):
-    """The file is not an X data export Kept can read: why, in words."""
+    """The file is not an X data export kept can read: why, in words."""
 
 
 def _x_time(text: str) -> int:
@@ -44,7 +44,7 @@ class Export:
         try:
             self.zip = zipfile.ZipFile(self.path)
         except (zipfile.BadZipFile, OSError) as e:
-            raise NotAnExport(f"{self.path.name} is not a ZIP file Kept can open ({e})") from None
+            raise NotAnExport(f"{self.path.name} is not a ZIP file kept can open ({e})") from None
         self.members = {i.filename: i for i in self.zip.infolist()}
         if "data/manifest.js" not in self.members:
             self.zip.close()
@@ -79,7 +79,7 @@ class Export:
         if info is None:
             raise NotAnExport(f"{self.path.name}: {name} is named in its manifest but missing")
         if info.file_size > MAX_MEMBER:
-            raise NotAnExport(f"{self.path.name}: {name} is {info.file_size:,} bytes, more than Kept reads")
+            raise NotAnExport(f"{self.path.name}: {name} is {info.file_size:,} bytes, more than kept reads")
         return info
 
     def _json(self, name: str) -> Any:

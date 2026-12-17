@@ -34,7 +34,7 @@ def web_check(url: str, site: str, live: bool) -> dict[str, Any]:
         return {"state": "off", "detail": f"asks {site}: press Test to check it answers"}
     from kept.core import web
     try:
-        body = web.get(url, {"User-Agent": "Kept archiver"}, site, timeout=15)
+        body = web.get(url, {"User-Agent": "kept archiver"}, site, timeout=15)
         if url.endswith("captions=1") and "captions" not in body.decode("utf-8", "replace"):
             return {"state": "warn", "detail": f"{site} answers, but without captions"}
         return {"state": "ok", "detail": f"{site} answers"}

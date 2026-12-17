@@ -170,7 +170,7 @@ class KeptJobs extends LitElement {
         <span class="muted">or every</span>
         <wa-input size="s" class="every" type="number" min="0.1" step="0.5" value="6"></wa-input>
         <span class="muted">hours</span>
-        <wa-button size="s" appearance="outlined" title="run it by itself while Kept runs (a missed run catches up at the next start)"
+        <wa-button size="s" appearance="outlined" title="run it by itself while kept runs (a missed run catches up at the next start)"
           @click=${() => this.schedule(job)}>Schedule</wa-button>
       </div></div>
       ${error ? html`<wa-callout variant="danger">${error}</wa-callout>` : nothing}
@@ -182,9 +182,9 @@ class KeptJobs extends LitElement {
     const rows = this.state.schedules;
     if (!rows.length) {
       return html`<p class="muted">No schedules yet: give a job an interval above and press Schedule. Scheduled jobs
-        run while Kept runs.</p>`;
+        run while kept runs.</p>`;
     }
-    return html`<p class="muted">They run while Kept runs; a run missed while it was off runs at the next start.</p>
+    return html`<p class="muted">They run while kept runs; a run missed while it was off runs at the next start.</p>
       <table><tr><th>job</th><th>how often</th><th>last run</th><th>next run</th><th></th></tr>
       ${rows.map(s => html`<tr><td>${s.title}<div class="live">${s.argv}</div></td><td>${s.every}</td>
         <td>${s.last}</td><td>${s.next}</td>

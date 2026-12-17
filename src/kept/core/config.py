@@ -1,16 +1,16 @@
 """Where the program and its data are, and the Telegram environment. Secrets are never here: they live in the vault.
 
 **The program** (D074): run from the source tree (`<repo>/src/kept`, binaries in `<repo>/build`) or installed as
-the Kept app (`<app>/app/kept`, binaries in `<app>/bin`, Python in `<app>/python`).
+the kept app (`<app>/app/kept`, binaries in `<app>/bin`, Python in `<app>/python`).
 
 **The data**, apart from the program, laid out by what it takes to get each part back (the user: "make sure the
 layout clearly signals what is copyable, regeneratable and downloadable"):
 
     DATA_DIR/                 [data] folder in the program folder's settings.toml (Q83); else
-                              %LOCALAPPDATA%/Kept for the app, <repo>/dev-data for the source tree
+                              %LOCALAPPDATA%/kept for the app, <repo>/dev-data for the source tree
       backup/                 copy it to back up: it cannot be made again (the archive, media, the login, secrets,
                               settings)
-      rebuildable/            Kept makes it again on its own: safe to delete (indexes, caches, logs)
+      rebuildable/            kept makes it again on its own: safe to delete (indexes, caches, logs)
       downloadable/models/    fetched again when needed
       test/backup, test/rebuildable   the same for Telegram's test servers (--test, D012)
 
@@ -23,7 +23,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-APP_NAME = "Kept"  # the version is the build's (build.py: pyproject.toml, Semantic Versioning)
+APP_NAME = "kept"  # the version is the build's (build.py: pyproject.toml, Semantic Versioning)
 
 PACKAGE = Path(__file__).resolve().parents[1]  # kept/ (this file is kept/core/config.py)
 ROOT = PACKAGE.parents[1]  # the repo, or the app's folder
@@ -40,7 +40,7 @@ def _local() -> Path:
 
 
 def home() -> Path:
-    """Kept's own folder in the user's profile: the default data folder, and where the chosen one is noted."""
+    """kept's own folder in the user's profile: the default data folder, and where the chosen one is noted."""
     return _local() / APP_NAME
 
 
@@ -66,7 +66,7 @@ def chosen_data_folder() -> str:
 
 
 def pending_move() -> str:
-    """[data] move_to: where the data moves when Kept starts next (the settings page's Move to...), or ""."""
+    """[data] move_to: where the data moves when kept starts next (the settings page's Move to...), or ""."""
     return _data_setting("move_to")
 
 
@@ -124,12 +124,12 @@ def backup_dir() -> Path:
 
 
 def rebuild_dir() -> Path:
-    """What Kept makes again on its own: safe to delete."""
+    """What kept makes again on its own: safe to delete."""
     return OUTPUT_DIR / "rebuildable"
 
 
 def shared_backup_dir() -> Path:
-    """Kept for both environments, backed up: the settings and the secret store."""
+    """kept for both environments, backed up: the settings and the secret store."""
     return DATA_DIR / "backup"
 
 
@@ -163,7 +163,7 @@ def use_environment(production: bool) -> None:
     TDLIB_FILES_DIR = OUTPUT_DIR / "rebuildable" / "telegram-files"
 
 
-README = """Kept's data
+README = """kept's data
 
 backup\\        COPY THIS FOLDER to back up. It cannot be made again.
                  archive.sqlite      messages, their versions, your tags, notes and decisions
@@ -171,7 +171,7 @@ backup\\        COPY THIS FOLDER to back up. It cannot be made again.
                  telegram\\           TDLib's database: YOUR TELEGRAM LOGIN (see the warning below)
                  secrets\\vault.json  the secret store (sealed)
                  settings.toml       optional settings, over the program's own settings.toml
-rebuildable\\   Kept makes these again on its own. Safe to delete (Kept must not be running):
+rebuildable\\   kept makes these again on its own. Safe to delete (kept must not be running):
                  the search index, OCR and descriptions, caches, TDLib's download cache, logs,
                  and copies of the archive made before upgrades.
 downloadable\\  Fetched again when needed: the models (Whisper, embeddings, vision).
@@ -180,8 +180,8 @@ test\\          The same, for Telegram's test servers (--test), when used.
 The program lives elsewhere; its settings.toml names this folder ([data] folder) when it is not the default.
 
 WARNING: backup\\telegram\\ is your Telegram account. With a copy of it and of the secret store (and any way to
-open the store), anyone is signed in as you, with no login code. Kept never copies it. Keep every backup of backup\\
-as private as this PC; if one is ever lost, end Kept's session in Telegram > Settings > Devices. Losing the folder
+open the store), anyone is signed in as you, with no login code. kept never copies it. Keep every backup of backup\\
+as private as this PC; if one is ever lost, end kept's session in Telegram > Settings > Devices. Losing the folder
 itself loses nothing archived: log in again with `kept telegram login`.
 """
 
@@ -189,13 +189,13 @@ itself loses nothing archived: log in again with `kept telegram login`.
 def write_readme() -> None:
     """README.txt beside backup/ and rebuildable/ (the data folder; test/ for the test servers): what each part is,
     what to back up, the login folder's warning. Written when missing, and brought up to date while it is still
-    Kept's own (it starts with Kept's heading); a file the user made their own is left alone."""
+    kept's own (it starts with kept's heading); a file the user made their own is left alone."""
     path = OUTPUT_DIR / "README.txt"
     try:
         current = path.read_text(encoding="utf-8")
     except OSError:
         current = None
-    if current == README or (current is not None and not current.startswith("Kept's data")):
+    if current == README or (current is not None and not current.lower().startswith("kept's data")):
         return
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     path.write_text(README, encoding="utf-8")

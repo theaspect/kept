@@ -137,7 +137,7 @@ class Report:
     errors: dict[str, str] = field(default_factory=dict)  # step -> what stopped it
 
 
-# Steps take leases across Kept's processes (gpu.py, D089): on in a job's process (__main__ records its run), where
+# Steps take leases across kept's processes (gpu.py, D089): on in a job's process (__main__ records its run), where
 # another job may run the same steps; off elsewhere (tests, the viewer), where nothing else competes.
 LEASES = False
 
@@ -313,7 +313,7 @@ class Runner:
                             break
                         self._changed.wait(self.IDLE_WAIT)
                     continue
-                if self.leases and lease is None:  # the step's turn across Kept's processes (D089), then its work again
+                if self.leases and lease is None:  # the step's turn across kept's processes (D089), then its work again
                     if progress is None:
                         progress = self._progress(step, db, work)
                         shared_at = self._share(step, db, progress, 0.0)

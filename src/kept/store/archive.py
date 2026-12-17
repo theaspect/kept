@@ -638,7 +638,7 @@ def _ensure_derived(db: sqlite3.Connection) -> None:
         if db.execute("SELECT 1 FROM derived.sqlite_master LIMIT 1").fetchone() is None:  # not made meanwhile
             for statement in (st for script in derived_scripts() for st in _statements(script)):
                 db.execute(statement)
-            log.info("archive: derived.sqlite made again (empty); it fills as Kept runs")
+            log.info("archive: derived.sqlite made again (empty); it fills as kept runs")
         db.commit()
     except BaseException:
         db.rollback()
@@ -661,10 +661,10 @@ def connect() -> sqlite3.Connection:
     try:
         version = _schema(db)
         if version > SCHEMA_VERSION:
-            raise ArchiveError(f"the archive was upgraded by a newer Kept (schema {version}; this version knows "
-                               f"{SCHEMA_VERSION}): update Kept to open it. Nothing was changed.")
+            raise ArchiveError(f"the archive was upgraded by a newer kept (schema {version}; this version knows "
+                               f"{SCHEMA_VERSION}): update kept to open it. Nothing was changed.")
         if 0 < version < SCHEMA_VERSION:
-            raise ArchiveError(f"the archive is at schema {version}, this Kept's is {SCHEMA_VERSION}: run `kept "
+            raise ArchiveError(f"the archive is at schema {version}, this kept's is {SCHEMA_VERSION}: run `kept "
                                f"upgrade` (it backs it up first). Nothing was changed.")
         if version == 0:
             _create(db)

@@ -105,7 +105,7 @@ def _start(db, words: list[str], schedule: bool) -> int:
                 print("How often? --every MINUTES (5 at the least)")
                 return 2
             entry = scheduler.add(db, job.name, values, int(every))
-            print(f"schedule {entry}: {job.title} every {units.count(int(every), 'minute')} (while Kept serve runs)")
+            print(f"schedule {entry}: {job.title} every {units.count(int(every), 'minute')} (while kept serve runs)")
             return 0
         found = jobs.submit(db, job.name, values, how="command line")
     except (ValueError, TypeError) as e:

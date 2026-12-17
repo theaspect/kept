@@ -79,7 +79,7 @@ a chat (D059); export (Markdown, HTML).
 
 ## Idea: proposed groups from meaning (2026-12-16, the user)
 
-"Run a semantic analysis and propose message groups using the logic from above." Kept already has each message's
+"Run a semantic analysis and propose message groups using the logic from above." kept already has each message's
 meaning (the search index's embeddings, D053) and joins messages into blocks and copies (D009, D023, Q26). The idea:
 cluster messages by meaning, across chats and time, and offer each cluster as a proposed notebook (above), named from
 what its messages share, for the user to accept, edit or dismiss; never made without a click. To decide: how

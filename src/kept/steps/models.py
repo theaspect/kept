@@ -1,4 +1,4 @@
-"""The models Kept can use (D074: never packed with the app; downloaded on demand into the data folder's
+"""The models kept can use (D074: never packed with the app; downloaded on demand into the data folder's
 downloadable/models/, ALLOWLIST.md: each approved and pinned by SHA-256).
 
 A model is one or more files (a vision model: its weights and its projector). A download resumes a partial file,
@@ -126,7 +126,7 @@ def _fetch(f: File, progress) -> None:
         part.unlink()
         have = 0
     if have < f.size:
-        headers = {"User-Agent": "Kept models"} | ({"Range": f"bytes={have}-"} if have else {})
+        headers = {"User-Agent": "kept models"} | ({"Range": f"bytes={have}-"} if have else {})
         with web.stream(f.url, headers, timeout=60) as response:
             if have and response.status != 206:  # the server ignored the range: start again
                 have = 0

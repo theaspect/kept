@@ -1,4 +1,4 @@
-"""The setup guide (D085): its state on a fresh archive, a level setting what Kept does with files, finishing."""
+"""The setup guide (D085): its state on a fresh archive, a level setting what kept does with files, finishing."""
 
 import sys
 import tempfile

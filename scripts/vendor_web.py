@@ -61,7 +61,7 @@ def keep(npm_name: str, inside: str) -> str | None:
 
 def fetch(npm_name: str, version: str, integrity: str) -> bytes:
     url = f"https://registry.npmjs.org/{npm_name}/-/{npm_name.split('/')[-1]}-{version}.tgz"
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Kept vendoring"}),
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "kept vendoring"}),
                                 timeout=120) as response:
         data = response.read()
     algorithm, _, expected = integrity.partition("-")

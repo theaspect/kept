@@ -62,18 +62,18 @@ registry.register(registry.Manifest(
     name="compare", title="Compare a folder",
     schema=compare.TABLE,
     commands={"folder": ("a folder on this PC compared with the archive", {
-        "compare": Action("PATH [--output json]", "which of the folder's files Kept keeps already (the same bytes), "
+        "compare": Action("PATH [--output json]", "which of the folder's files kept keeps already (the same bytes), "
                           "which pictures look like one it keeps, which repeat in the folder; nothing is copied or "
                           "removed (the Compare page moves what you tick to the Recycle Bin)", command),
     })},
     routes={"GET /api/compare/result": result, "POST /api/compare/start": start,
             "POST /api/compare/recycle": recycle},
-    jobs=(Job("folder-compare", "Compare a folder", "A folder on this PC against the archive: which files Kept "
+    jobs=(Job("folder-compare", "Compare a folder", "A folder on this PC against the archive: which files kept "
               "keeps already, which pictures look like one it keeps, which repeat in the folder (D116). Nothing is "
               "copied.", ("folder", "compare"), (Param("path", "Folder", "folder", "the folder to compare"),),
               holds=("folder-compare",)),),
     pages={"/compare": registry.Page("Compare a folder", "⇄ Compare",
-                                     "a folder on this PC against the archive: what Kept keeps already",
+                                     "a folder on this PC against the archive: what kept keeps already",
                                      "kept-compare", "compare.js")},
     static=str(Path(__file__).resolve().parent / "web"),
 ))

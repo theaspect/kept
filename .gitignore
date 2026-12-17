@@ -54,7 +54,7 @@ venv/
 Thumbs.db
 .DS_Store
 
-# Kept (D074): the source tree's own data folder, and the built app
+# kept (D074): the source tree's own data folder, and the built app
 dev-data/
 dist/
 

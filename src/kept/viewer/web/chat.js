@@ -424,7 +424,7 @@ document.addEventListener('kept-list-ready', e => {
     let drag = null;
     const cardOn = tick => [...list.querySelectorAll('[data-day]')]
       .find(c => c.dataset.day >= tick.dataset.start && c.dataset.day <= tick.dataset.end);
-    // Kept light so the rail keeps up with the pointer: ticks measured once per drag (the rail does not move),
+    // kept light so the rail keeps up with the pointer: ticks measured once per drag (the rail does not move),
     // one step per frame for the latest position only, and a scroll only when the day under the pointer changes
     // (every mouse event did all of it, and the work trailed behind, 2026-12-14).
     let frame = 0;

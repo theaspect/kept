@@ -1,6 +1,6 @@
 # Projects to learn from
 
-Other projects whose design Kept borrows from, or may. Each entry: what it is, what Kept took (with the decision),
+Other projects whose design kept borrows from, or may. Each entry: what it is, what kept took (with the decision),
 and what is still worth a look. Facts carry their source and the day they were read; anything from memory is marked
 *unverified*.
 
@@ -10,7 +10,7 @@ A self-hosted "bookmark everything" app: links, notes, images and PDFs, kept on 
 ([github.com/karakeep-app/karakeep](https://github.com/karakeep-app/karakeep), read 2026-12-16: 31.3k stars,
 AGPL-3.0, Localhost Labs Ltd; Next.js, Drizzle, tRPC, Puppeteer, Meilisearch, OpenAI or Ollama).
 
-What it does that is close to Kept: fetches each link's title, description and picture; full-page archives against
+What it does that is close to kept: fetches each link's title, description and picture; full-page archives against
 link rot, and videos through yt-dlp; text from images (OCR); full-text and semantic search; AI tags and summaries
 (local models through Ollama); lists, shared lists, a rule engine and bulk actions; highlights and offline reading
 on phones; imports from other bookmark services, RSS feeds saved by themselves; browser extensions and phone apps; a
@@ -21,13 +21,13 @@ Its CLI ([docs.karakeep.com/command-line](https://docs.karakeep.com/command-line
 `tags`, and `whoami` to check the setup; a global `--json`; the key and server from flags over environment
 variables over a config file (`karakeep auth init` writes it).
 
-Taken: the reading commands' shape for agents (D092; its `--json` became `--output json`), `whoami` (Kept has
+Taken: the reading commands' shape for agents (D092; its `--json` became `--output json`), `whoami` (kept has
 `kept telegram whoami`).
 
 Worth a look:
 - **A rule engine**: "a post from this channel with a link to x.com gets the tag *x*", run on what a sync brings,
-  beside the tags Kept derives by itself.
-- **AI tags and summaries** of a post or a linked page, from the vision and text models Kept already downloads.
+  beside the tags kept derives by itself.
+- **AI tags and summaries** of a post or a linked page, from the vision and text models kept already downloads.
 - **Highlights**: marking a passage of a post or of an Instant View page, searchable.
 - **Full-page archives** of linked pages: the headless browser postponed in Q95 and Q96 (30-TODO).
 - **Lists** across chats (a reading list), and sharing one as a page.
@@ -47,9 +47,9 @@ the exit code.
 Worth a look:
 - **`wait`**: `aws cloudformation wait change-set-create-complete` blocks until a state is reached. `kept jobs wait
   RUN` would let an agent start a sync and wait for it without polling.
-- **`--query`** (JMESPath) picks fields out of an answer before it is printed; Kept would need its own small subset
+- **`--query`** (JMESPath) picks fields out of an answer before it is printed; kept would need its own small subset
   (the standard library has no JMESPath).
 - **`yaml` and `yaml-stream`** outputs; a **pager** for long text answers (`--no-cli-pager` to skip it).
 - **Profiles**: named sets of settings, the way a second archive (a test account, D012) could be named.
-- In `text` output the AWS CLI sorts columns by key name and warns to pin them with `--query`; Kept's `table` keeps
+- In `text` output the AWS CLI sorts columns by key name and warns to pin them with `--query`; kept's `table` keeps
   the answer's own key order.

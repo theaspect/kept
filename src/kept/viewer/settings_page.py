@@ -21,7 +21,7 @@ SECTIONS = {  # key: (icon, title, what it is about, advanced: folded by default
               "stories.", False),
     "duplicates": ("🧩", "Copies and similar pictures", "When two messages count as the same thing, and when "
                    "neighbours join.", False),
-    "background": ("🩹", "In the background", "What Kept does by itself while it runs and nothing else does: the "
+    "background": ("🩹", "In the background", "What kept does by itself while it runs and nothing else does: the "
                    "files still to download, the history still to read, links never asked about, text in pictures, "
                    "transcripts, the search index; then a quick sync of each chat every few hours. At low priority: "
                    "a job you start (a sync, say) makes it stop at once, and it comes back later. Telegram only while "
@@ -110,7 +110,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "in): its preview becomes a tab.", applies="sync"),
     # sync (D079)
     "background.enabled": dict(label="Mend the archive in the background", kind="bool",
-                               help="Kept works through what is missing by itself while nothing else runs.",
+                               help="kept works through what is missing by itself while nothing else runs.",
                                applies="now"),
     "background.after_idle_minutes": dict(label="Start after", kind="int", min=1, max=1440, unit="minutes idle",
                                           help="Once no job has run for this long.", applies="now"),
@@ -420,7 +420,7 @@ def _described(db: sqlite3.Connection, name: str, spec: dict[str, Any], devices:
 
 
 def known_mirrors() -> list[dict[str, Any]]:
-    """The mirror services Kept knows, for the page's catalog: each rule, what it gives, and whether it worked when
+    """The mirror services kept knows, for the page's catalog: each rule, what it gives, and whether it worked when
     last tried (D088)."""
     return [{"name": k.rule.name, "match": k.rule.match, "mirror": k.rule.mirror,
              "refresh_original": k.rule.refresh_original, "site": k.site, "gives": k.gives,

@@ -6,14 +6,14 @@ the text pasted into Telegram's editor; the editor keeps the real copy, tied to 
 
 | Site | Template | rhash | Checked |
 | --- | --- | --- | --- |
-| threadreaderapp.com | [threadreaderapp.com.txt](threadreaderapp.com.txt) | `18b43263d5276e` | in the editor, 2026-12-16: text, pictures, a video and a quoted post; through a TDLib session, 2026-12-16: the full page (paragraphs, photos, videos, the quote); in Kept: the mirror "Thread Reader Instant View" |
+| threadreaderapp.com | [threadreaderapp.com.txt](threadreaderapp.com.txt) | `18b43263d5276e` | in the editor, 2026-12-16: text, pictures, a video and a quoted post; through a TDLib session, 2026-12-16: the full page (paragraphs, photos, videos, the quote); in kept: the mirror "Thread Reader Instant View" |
 
 ## How a template is used
 
 A link of the form `https://t.me/iv?url=<the page, URL-encoded>&rhash=<the template's hash>` opens the page as an
 Instant View built with that template, for anyone, without Telegram's approval (instantview.telegram.org: "the rhash
 parameter in the link determines which template is used to create the page"). Approval is only for making the
-template apply to every link of the site for every user; Kept does not need it. In Kept a template is a mirror rule
+template apply to every link of the site for every user; kept does not need it. In kept a template is a mirror rule
 whose mirror is that link (`src/kept/core/settings.py`, "Thread Reader Instant View"): the link capture asks
 Telegram for its preview and its Instant View and keeps them like any mirror's, in a tab of their own (D098).
 
@@ -31,7 +31,7 @@ Telegram for its preview and its Instant View and keeps them like any mirror's, 
    table above. Publishing, "Mark as checked" and submitting are for Telegram's review, not needed here.
 6. Commit the template here. The `rhash` stays the same through edits (checked 2026-12-16: the Thread Reader
    template kept `18b43263d5276e` through a dozen of them), so a page asked for again gets the template as it is now;
-   Kept keeps the earlier copies.
+   kept keeps the earlier copies.
 
 ## The language, and what tripped us up
 

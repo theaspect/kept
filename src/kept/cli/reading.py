@@ -153,7 +153,7 @@ def _chats_text(answer: dict[str, Any]) -> str:
 
 
 def block(m: dict[str, Any]) -> str:
-    """One message: a head line (number, date, who, chat), then its text and what Kept knows about it."""
+    """One message: a head line (number, date, who, chat), then its text and what kept knows about it."""
     who = m.get("sender", "")
     head = (f"#{m['number']} · {m['date']}" + (f" · {who}" if who else "")
             + f" · {m['chat']} ({m['chat_id']} {m['message_id']})")

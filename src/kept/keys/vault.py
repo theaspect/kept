@@ -376,7 +376,7 @@ def open_store(store, ask_passphrase=None) -> None:
     if store.is_open():
         return
     if not Vault.exists():
-        raise VaultError("there is no secret store yet: create it on the Secrets page (start Kept, then Secrets)")
+        raise VaultError("there is no secret store yet: create it on the Secrets page (start kept, then Secrets)")
     kinds = {u["kind"] for u in store.status()["unlockers"]}
     if "hello" in kinds:
         store.unlock(kind="hello")

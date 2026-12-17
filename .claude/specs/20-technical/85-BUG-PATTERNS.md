@@ -1,6 +1,6 @@
 # Bug Patterns
 
-The kinds of bugs Kept has had, where they came from, and the check that catches each one. It is drawn from the
+The kinds of bugs kept has had, where they came from, and the check that catches each one. It is drawn from the
 fixes of 2026-12-14 to 2026-12-17 (the commits named below). Read it before a refactor, a new wait or thread, or a
 new progress bar. Add a pattern when a bug fits none of these.
 
@@ -129,6 +129,6 @@ CLAUDE.md now forbids it: write a Python script with the Write tool and run it w
 
 ## 9. Fixed in the repository, not on the machine
 
-A fix is done when the installed Kept runs it (memory: reinstall after each fix). Installing stops Kept and its
+A fix is done when the installed kept runs it (memory: reinstall after each fix). Installing stops kept and its
 running jobs: stop a run with `kept jobs stop N` first so it records its end, then rebuild, install and start
-Kept again.
+kept again.

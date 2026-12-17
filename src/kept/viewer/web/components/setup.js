@@ -220,11 +220,11 @@ class KeptSetup extends LitElement {
   welcome() {
     const s = this.state;
     return html`
-      <h1>Welcome to Kept</h1>
-      <p>Kept keeps a copy of your Telegram on this computer: your chats and channels, every edit, messages deleted
+      <h1>Welcome to kept</h1>
+      <p>kept keeps a copy of your Telegram on this computer: your chats and channels, every edit, messages deleted
         later, photos, videos and files, and what the links in them pointed to. You read and search it here, in your
         browser, even offline.</p>
-      <p><b>It stays yours.</b> Everything is kept on this PC. Kept only reads from Telegram: it never sends, changes or
+      <p><b>It stays yours.</b> Everything is kept on this PC. kept only reads from Telegram: it never sends, changes or
         deletes anything there, and it reads slowly on purpose so Telegram doesn't mistake it for a robot.</p>
       <p>You'll need:</p>
       <ul>
@@ -239,14 +239,14 @@ class KeptSetup extends LitElement {
     const s = this.state;
     return html`
       <h2>Where your archive lives</h2>
-      <p>Everything Kept keeps is in one folder:</p>
+      <p>Everything kept keeps is in one folder:</p>
       <p><code class="path">${s.folder.path}</code> · ${size(s.folder.free)} free</p>
       <p>Inside it, <b>backup</b> is the part to copy when you back up your computer: it can't be made again.
-        <b>rebuildable</b> and <b>downloadable</b> Kept makes or fetches again by itself.</p>
+        <b>rebuildable</b> and <b>downloadable</b> kept makes or fetches again by itself.</p>
       ${s.folder.pending ? html`<wa-callout variant="warning">A move to ${s.folder.pending} is waiting: it happens when
-        Kept starts next.</wa-callout>` : nothing}
+        kept starts next.</wa-callout>` : nothing}
       <p class="muted">Another disk has more room? Change the folder on the <a href="/settings#data">settings page</a>
-        (Data and models): the archive moves there when Kept starts next.</p>`;
+        (Data and models): the archive moves there when kept starts next.</p>`;
   }
 
   lock() {
@@ -254,12 +254,12 @@ class KeptSetup extends LitElement {
     return html`
       <h2>A lock for your Telegram login</h2>
       <p>Logging in to Telegram leaves a login on this PC that works like a key to your account: anyone who copies
-        it could read your chats. So Kept keeps it, with the keys it needs, in a locked box, and only you can open
+        it could read your chats. So kept keeps it, with the keys it needs, in a locked box, and only you can open
         it${s.lock.hello ? ': with Windows Hello (your fingerprint, face or PIN), or with a passphrase' :
         ' with a passphrase'}.</p>
       <p><b>Save the ${s.lock.hello ? 'recovery key' : 'passphrase'} somewhere safe</b> (a password manager, or on
         paper)${s.lock.hello ? ': if Windows Hello is reset, or you move to a new computer, it is the only way back in'
-        : ': without it the box stays shut'}. Kept never shows it again.</p>
+        : ': without it the box stays shut'}. kept never shows it again.</p>
       <kept-secret-store essentials></kept-secret-store>
       ${s.lock.exists && !s.lock.open ? html`<p class="muted">The box is locked: open it to go on. It locks itself again
         after 15 minutes without use.</p>` : nothing}`;
@@ -290,7 +290,7 @@ class KeptSetup extends LitElement {
           yourself.</p>`}
       ${s.telegram.keys && !s.telegram.login_stored ? html`<p>Now log in, as on a new phone: your number, the code
         Telegram sends to your app, and your two-step password if you set one.</p>` : nothing}
-      ${s.telegram.login_stored ? html`<p class="ok">✓ Connected. Kept can read your chats.</p>` : nothing}
+      ${s.telegram.login_stored ? html`<p class="ok">✓ Connected. kept can read your chats.</p>` : nothing}
       <kept-telegram></kept-telegram>`;
   }
 
@@ -301,7 +301,7 @@ class KeptSetup extends LitElement {
     const chosen = s.levels[s.level];
     return html`
       <h2>Photos, videos and search</h2>
-      <p>Kept can do more with what it keeps, here on this computer, with models it downloads once:</p>
+      <p>kept can do more with what it keeps, here on this computer, with models it downloads once:</p>
       <ul>
         <li><b>Transcripts:</b> what is said in videos and voice messages, as text you can search.</li>
         <li><b>Search by meaning:</b> find "a video about a dog" even when nobody wrote those words.</li>
@@ -330,7 +330,7 @@ class KeptSetup extends LitElement {
   check() {
     return html`
       <h2>Check everything</h2>
-      <p>Kept checks that each part works on this PC.</p>
+      <p>kept checks that each part works on this PC.</p>
       ${this.health === null ? html`<p><wa-spinner></wa-spinner> Checking…</p>` : html`
         <ul class="plain">${this.relevant().map(h => html`<li>
           <span class=${h.state === 'ok' ? 'ok' : h.state === 'warn' ? 'warn' : 'muted'}>${h.state === 'ok' ? '✓' :

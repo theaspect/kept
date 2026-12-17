@@ -1,7 +1,7 @@
 """The doctor (Q90-Q92, D083): walks through everything archived and counts what is missing, by kind and by chat;
 `kept doctor fix` makes the quick things at once and queues the jobs for the rest (D081).
 
-Missing means what Kept's own rules would make or fetch and have not yet: the text search's entries, the facts for
+Missing means what kept's own rules would make or fetch and have not yet: the text search's entries, the facts for
 tags and duplicates, picture fingerprints, file headers (made here, in seconds); text in pictures, transcripts, the
 search by meaning (the Offline steps job); files not downloaded or stored wrong, stretches of history never read,
 links never asked about (Telegram: a sync, a link capture). Each chat's own settings count (D080): text in pictures

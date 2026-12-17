@@ -1,6 +1,6 @@
 # Secret store
 
-The secret store keeps everything Kept must not leave lying around: your Telegram API keys, the key that encrypts
+The secret store keeps everything kept must not leave lying around: your Telegram API keys, the key that encrypts
 Telegram's login database, a proxy's password, and any other password or key you give it. Values are sealed in one
 file and open only with you present: by Windows Hello, a passkey, or a passphrase.
 
@@ -13,7 +13,7 @@ The setup guide's *A lock for your Telegram login* step creates it, as does the 
 
 - **Windows Hello** (fingerprint, face or PIN) on this PC, together with a **recovery key**: a passphrase you save
   somewhere safe, on paper say. If Windows Hello is reset, or you move to a new computer, the recovery key is the only
-  way back in, so Kept will not create a Hello-only store.
+  way back in, so kept will not create a Hello-only store.
 - **A passphrase**, on any system.
 
 Passphrases and recovery keys are typed hidden, twice, and never shown again.
@@ -30,11 +30,11 @@ A store can have several ways to open it. Add or remove them on the Secrets page
 
 The last way in cannot be removed.
 
-## While Kept runs
+## While kept runs
 
-When Kept runs (`Kept.exe` or `kept serve`), a small helper process holds the open store, so one unlock serves the
+When kept runs (`kept.exe` or `kept serve`), a small helper process holds the open store, so one unlock serves the
 viewer, scheduled jobs, the background run and commands typed in other terminals. It hands out one named secret at a
-time, logs who asked, and never hands out the store's key. It stops when Kept stops.
+time, logs who asked, and never hands out the store's key. It stops when kept stops.
 
 The store **locks itself after 15 minutes** without use. Lock it at once from the tray icon, the Secrets page, or with
 `kept secrets lock`. The background run uses Telegram only while the store is already open: it never asks you to
@@ -43,7 +43,7 @@ unlock it.
 ## What it holds
 
 The Secrets page lists each secret's name, kind and account, never its value. A value is sent once to the viewer on
-this PC, sealed at once, and never sent back. Kept itself puts there:
+this PC, sealed at once, and never sent back. kept itself puts there:
 
 - the Telegram API keys (`kept telegram keys` replaces them);
 - the random key that encrypts TDLib's database, which holds your Telegram login;
@@ -69,7 +69,7 @@ archive does not depend on the store.
 | --- | --- |
 | `kept secrets status` | open or locked, its ways in, the secrets' names (never their values) |
 | `kept secrets create [--hello]` | create it: a passphrase, or Windows Hello with a recovery key |
-| `kept secrets unlock [--passphrase]` | open it for every command while Kept runs |
+| `kept secrets unlock [--passphrase]` | open it for every command while kept runs |
 | `kept secrets lock` | lock it now |
 | `kept secrets add-unlock --passphrase\|--hello [--label TEXT]` | one more way to open it (passkeys: on the Secrets page) |
 | `kept secrets remove-unlock ID` | remove a way in, by the id `status` shows |

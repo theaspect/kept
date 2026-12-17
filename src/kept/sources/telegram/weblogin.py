@@ -1,5 +1,5 @@
 """Logging in to Telegram from the Secrets page (D078): the steps `kept telegram login` asks in a terminal, answered in the web
-page instead, so a double-clicked Kept never needs a terminal.
+page instead, so a double-clicked kept never needs a terminal.
 
 One login at a time, in the viewer's process, on a thread of its own: it opens TDLib with the secrets from the store,
 follows its authorization states, and waits at each one for the page's answer (phone number, code, email and its

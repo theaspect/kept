@@ -70,7 +70,7 @@ Checked facts carry their source and date. Anything from memory is marked *unver
   December 2026; the clean link is what is asked about. Not tried: InstaFix-Revived's own hosts, eeinstagram.
 - **Thread Reader links** (checked 2026-12-16 on the real archive, read-only): of 15 messages linking to
   threadreaderapp.com, 10 came with Telegram's own preview (type Photo: a picture, the title, and a description
-  that is the start of the first post, cut by the site itself), 3 were asked about by Kept and answered, 2 not asked
+  that is the start of the first post, cut by the site itself), 3 were asked about by kept and answered, 2 not asked
   yet; none has an Instant View. FxEmbed answers a post by its number alone: `api.fxtwitter.com/i/status/20` gave the
   whole post with its author, and `fixupx.com/i/status/20` its embed page to a Telegram-like fetcher (checked
   2026-12-16 with X's first public post, nothing of the archive sent). So a Thread Reader page's thread comes from

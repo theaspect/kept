@@ -123,7 +123,7 @@ def unlock_or_setup(interactive: bool) -> vault.TelegramSecrets:
 
 def ask_api_keys(current_id: int | None = None) -> tuple[int, str] | None:
     """Telegram's API keys from the user: the small window where tkinter exists (Python from python.org's installer),
-    else in the terminal (the Kept app's embeddable Python has no tkinter, D074); None when cancelled."""
+    else in the terminal (the kept app's embeddable Python has no tkinter, D074); None when cancelled."""
     try:
         from kept.sources.telegram import setup_ui
     except ImportError:
@@ -242,7 +242,7 @@ def apply_proxy(td: TdClient, rules, secret: str = "") -> None:
         return
     match = next((p for p in added if proxy.same_proxy(p.get("proxy") or {}, wanted)), None)
     if match is None:
-        td.request({"@type": "addProxy", "proxy": wanted, "enable": True, "comment": "Kept settings"})
+        td.request({"@type": "addProxy", "proxy": wanted, "enable": True, "comment": "kept settings"})
     elif not match.get("is_enabled"):
         td.request({"@type": "enableProxy", "proxy_id": match["id"]})
     log.info("Telegram: through the proxy %s", proxy.describe(rules))

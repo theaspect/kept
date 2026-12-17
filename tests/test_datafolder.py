@@ -1,5 +1,5 @@
-"""Moving the data folder (Q78): asked for on the settings page, done when Kept starts next (the archive is open
-now); the data's parts move, Kept's own run/ stays; a failure moves everything back. Made-up files only."""
+"""Moving the data folder (Q78): asked for on the settings page, done when kept starts next (the archive is open
+now); the data's parts move, kept's own run/ stays; a failure moves everything back. Made-up files only."""
 
 import sys
 import tempfile
@@ -17,10 +17,10 @@ class MoveTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         base = Path(self.tmp.name)
-        self.home, self.target = base / "home", base / "elsewhere" / "Kept"
+        self.home, self.target = base / "home", base / "elsewhere" / "kept"
         for name, text in {"backup/archive.sqlite": "archive", "backup/telegram/td.binlog": "login",
                            "rebuildable/derived.sqlite": "index", "downloadable/models/m.gguf": "weights",
-                           "README.txt": "Kept's data", "run/agent.json": "{}"}.items():
+                           "README.txt": "kept's data", "run/agent.json": "{}"}.items():
             (self.home / name).parent.mkdir(parents=True, exist_ok=True)
             (self.home / name).write_text(text, encoding="utf-8")
         self.patches = [mock.patch.object(config, "DATA_DIR", self.home),
@@ -36,7 +36,7 @@ class MoveTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_a_target_must_be_somewhere_else_and_free(self):
-        self.assertIn("full path", datafolder.check_target(Path("Kept")))
+        self.assertIn("full path", datafolder.check_target(Path("kept")))
         self.assertIn("already there", datafolder.check_target(self.home))
         self.assertIn("inside", datafolder.check_target(self.home / "backup" / "x"))
         (self.target / "backup").mkdir(parents=True)
@@ -53,7 +53,7 @@ class MoveTest(unittest.TestCase):
                            "rebuildable/derived.sqlite": "index", "downloadable/models/m.gguf": "weights"}.items():
             self.assertEqual((self.target / name).read_text(encoding="utf-8"), text, name)
         self.assertFalse((self.home / "backup").exists())                      # moved, never copied
-        self.assertTrue((self.home / "run" / "agent.json").exists())           # Kept's own, stays
+        self.assertTrue((self.home / "run" / "agent.json").exists())           # kept's own, stays
         self.assertEqual(config.chosen_data_folder(), str(self.target.resolve()))
         self.assertEqual(config.pending_move(), "")
         self.assertEqual(config.DATA_DIR, self.target.resolve())

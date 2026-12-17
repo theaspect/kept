@@ -1,8 +1,8 @@
 # Compare a folder
 
-An extension that compares a folder on this PC with the archive. It shows which of the folder's files Kept already
+An extension that compares a folder on this PC with the archive. It shows which of the folder's files kept already
 keeps, which pictures look like one it keeps, and which files repeat inside the folder. It is meant for tidying up a
-Downloads or photo folder: you can see what is safe to remove because Kept has it. Nothing is copied into the archive.
+Downloads or photo folder: you can see what is safe to remove because kept has it. Nothing is copied into the archive.
 
 [Back to the main README](../../../../README.md)
 
@@ -16,12 +16,12 @@ Each file gets one of four states:
 
 | State | Means |
 | --- | --- |
-| ✓ **in Kept** | the archive keeps the very same bytes; the page names the messages that hold them |
-| ≈ **looks like a Kept picture** | a picture that looks like one Kept keeps (re-saved or resized: Telegram recompresses what it is sent) |
+| ✓ **in kept** | the archive keeps the very same bytes; the page names the messages that hold them |
+| ≈ **looks like a kept picture** | a picture that looks like one kept keeps (re-saved or resized: Telegram recompresses what it is sent) |
 | ⧉ **repeats here** | the same bytes are elsewhere in this folder |
 | • **only here** | found nowhere else: it stays in the folder |
 
-The page shows the folder as a tree. Tick files one by one, or use *Tick everything in Kept* and *Tick repeats (one
+The page shows the folder as a tree. Tick files one by one, or use *Tick everything in kept* and *Tick repeats (one
 stays)*, then move what you ticked to the **Recycle Bin**. Nothing is deleted outright, and each file is checked again
 first. A file is refused if it changed since the comparison, if it is found nowhere else, or if it is the last copy of a
 repeat.

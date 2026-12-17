@@ -1,7 +1,7 @@
 """Each chat's own settings (D080): in "all chats" or not, incremental or full sync, which files, text in pictures,
 transcripts.
 
-Kept in the overlay (`overlay_chat_settings`, read through the `chat_settings` view: the latest row per chat and name)
+kept in the overlay (`overlay_chat_settings`, read through the `chat_settings` view: the latest row per chat and name)
 as words: "1"/"0" for a switch, the choice's key, digits for a number. A chat without a row has the default.
 """
 
