@@ -91,8 +91,13 @@ class KeptImport extends LitElement {
     const found = this.found;
     if (!found) return html`<p class="muted">Looking in your Downloads folder…</p>`;
     if (found.error) return html`<p class="err">⚠ ${found.error}</p>`;
-    if (!found.exports.length) return html`<p class="muted">No twitter-….zip in ${found.folder}.</p>`;
-    return html`<ul class="files">${found.exports.map(f => html`<li><span class="name">${f.name}</span>
+    if (!found.exports.length) {
+      return html`<p class="muted">Kept looked in your Downloads folder, ${found.folder}, for files named
+        twitter-….zip (the name X gives its exports) and found none.</p>`;
+    }
+    return html`<p class="muted">Found in your Downloads folder, ${found.folder}: the files named twitter-….zip (the
+        name X gives its exports), newest first. Nothing is read from them until you choose one.</p>
+      <ul class="files">${found.exports.map(f => html`<li><span class="name">${f.name}</span>
       <span class="muted">${size(f.bytes)}</span>
       <button ?disabled=${this.busy} @click=${() => this.inspect(f.path)}>Look into it</button></li>`)}</ul>`;
   }

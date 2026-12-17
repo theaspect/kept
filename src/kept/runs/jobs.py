@@ -475,6 +475,8 @@ def stop(db: sqlite3.Connection, run: int) -> str:
 
 
 STOP_POLL = 2.0  # seconds between a run's looks at its stop flag
+STOP_ASKED = "asked to stop (the Jobs page or kept jobs stop)"
+stopped_by = ""  # in a job's process: why it was interrupted, when it was asked to stop rather than Ctrl+C
 
 
 def watch_stop(run: int) -> None:
@@ -497,7 +499,9 @@ def watch_stop(run: int) -> None:
             except sqlite3.Error:
                 continue  # busy or moved: look again
             if row and row[0]:
-                log.info("jobs: run %d: stop requested on the page", run)
+                global stopped_by
+                stopped_by = STOP_ASKED
+                log.info("jobs: run %d: asked to stop (the Jobs page or kept jobs stop)", run)
                 _thread.interrupt_main()
                 return
 
@@ -517,5 +521,7 @@ def ctrl_break_as_interrupt() -> None:
     """In a job's process: CTRL_BREAK (Stop on the page, Windows) acts as Ctrl+C."""
     if hasattr(signal, "SIGBREAK"):
         def interrupt(signum, frame):
+            global stopped_by
+            stopped_by = STOP_ASKED
             raise KeyboardInterrupt
         signal.signal(signal.SIGBREAK, interrupt)

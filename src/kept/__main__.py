@@ -57,7 +57,9 @@ def main(argv: list[str]) -> int:
         code = _dispatch(argv)
         return code
     except KeyboardInterrupt:
-        logfile.logger.warning("stopped (Ctrl+C). Safe to re-run: it continues where it stopped.")
+        from kept.runs import jobs
+        logfile.logger.warning("stopped: %s. Safe to re-run: it continues where it stopped.",
+                               jobs.stopped_by or "Ctrl+C")
         code = 130
         return code
     except Exception as e:  # anything unexpected: full details to the log, a short line to the terminal

@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q136 | 2026-12-17 | "Stop serve" from the tray while a job runs (jobs are processes of their own and outlive serve; the user saw run 27's sync go on): (a) as now, the jobs go on, (b) the jobs stop too, (c) the tray asks | (open) | |
 | Q135 | 2026-12-17 | The limits (how many at once): (a) set by the modules only, (b) also changed in Settings? | "Could be configurable via settings supplied by modules" | the limits registry (30-TODO): each limit a setting its module publishes |
 | Q134 | 2026-12-17 | A page action finding what it needs busy (a login, a link check, the Recycle Bin): (a) refused at once with who holds it, (b) waits with a bar? | "Wait some reasonable time and then refuse" | the limits registry (30-TODO): an action waits a bounded time, then is refused saying who holds it |
 | Q133 | 2026-12-17 | An article edited after it was shared: (a) captured once, (b) looked at again now and then, each version kept? | "Only if the user asks for a new version"; asked "does Instant View have a concept of a version? If so the mend could re-check periodically": TDLib's `version` is the page format (1 or 2), but Telegram's server keeps each page by a hash and TDLib asks with it, so a look again is one light request | D117: "Look again" on the article's page (a job); each changed version kept beside the old; a periodic look by the mend in 30-TODO |
