@@ -17,10 +17,11 @@ rc /nologo /fo build\launcher\kept.res build\launcher\kept.rc || exit /b 1
 
 rem kept.com and kept.exe side by side (file names ignore case): a terminal finds .com first (PATHEXT), Explorer
 rem starts the .exe; both are ordinary Windows programs (as devenv.com and devenv.exe).
-cl /nologo /O2 /W4 /MT native\launcher\launcher.c build\launcher\kept.res ^
+rem /Brepro: no time stamps in the objects and the programs, so the same commit builds the same bytes (D124).
+cl /nologo /O2 /W4 /MT /Brepro native\launcher\launcher.c build\launcher\kept.res ^
   /Fobuild\launcher\kept-console.obj ^
-  /link /SUBSYSTEM:CONSOLE /OUT:build\launcher\kept.com || exit /b 1
-cl /nologo /O2 /W4 /MT /DKEPT_GUI native\launcher\launcher.c build\launcher\kept.res ^
+  /link /Brepro /SUBSYSTEM:CONSOLE /OUT:build\launcher\kept.com || exit /b 1
+cl /nologo /O2 /W4 /MT /Brepro /DKEPT_GUI native\launcher\launcher.c build\launcher\kept.res ^
   /Fobuild\launcher\kept-window.obj ^
-  /link /SUBSYSTEM:WINDOWS user32.lib /OUT:build\launcher\kept.exe || exit /b 1
+  /link /Brepro /SUBSYSTEM:WINDOWS user32.lib /OUT:build\launcher\kept.exe || exit /b 1
 popd

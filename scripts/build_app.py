@@ -20,7 +20,7 @@ import subprocess
 import sys
 import urllib.request
 import zipfile
-from datetime import date
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -182,7 +182,15 @@ def release_build() -> dict:
                             check=True).stdout.strip()
     dirty = bool(subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT,
                                 capture_output=True, text=True, check=True).stdout.strip())
-    return build.for_release(build.identity()["version"], commit, dirty, date.today())
+    return build.for_release(build.identity()["version"], commit, dirty, commit_time().date())
+
+
+def commit_time() -> datetime:
+    """When HEAD was committed (UTC): the build's only clock, so the same commit builds the same bytes (D124) whatever
+    day it is built; SOURCE_DATE_EPOCH (the reproducible-builds convention) when it is set."""
+    epoch = os.environ.get("SOURCE_DATE_EPOCH") or subprocess.run(
+        ["git", "log", "-1", "--format=%ct", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    return datetime.fromtimestamp(int(epoch.strip()), timezone.utc)
 
 
 def make_zip() -> Path:
@@ -192,10 +200,16 @@ def make_zip() -> Path:
     dirty = "-dirty" if made["build"].endswith(".dirty") else ""
     target = DIST / f"kept-{made['version']}-{made['commit']}{dirty}-win64.zip"
     target.unlink(missing_ok=True)
-    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
-        for item in sorted(APP.rglob("*")):
-            if item.is_file():
-                z.write(item, Path("kept") / item.relative_to(APP))
+    # The same bytes from the same commit (D124): entries in one order (their paths), each stamped with the commit's
+    # time and plain attributes, not the files' own times; compiled Python left out
+    stamp = max(commit_time(), datetime(1980, 1, 1, tzinfo=timezone.utc)).timetuple()[:6]  # zip counts from 1980
+    files = sorted((p for p in APP.rglob("*") if p.is_file() and "__pycache__" not in p.parts),
+                   key=lambda p: p.relative_to(APP).as_posix())
+    with zipfile.ZipFile(target, "w") as z:
+        for item in files:
+            info = zipfile.ZipInfo("kept/" + item.relative_to(APP).as_posix(), date_time=stamp)
+            info.create_system, info.external_attr = 0, 0  # made on Windows, no attributes
+            z.writestr(info, item.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
     say(f"Zip: {target} ({target.stat().st_size / 1e6:.0f} MB)")
     return target
 

@@ -96,6 +96,9 @@ The user: "we will publish releases with versions and description". Releases go 
   is upgraded on first start (the upgrade plan, above) and anything to do before (stop running jobs, close kept),
   and known problems. Written for someone who reads no code; no decision numbers.
 - A GitHub pre-release for `-rc` and `-beta` versions; the newest stable one is marked latest.
+- **Reproducible** (D124): the tag builds again to the same zip, byte for byte: the commit's time is the build's
+  only clock, the zip is written in one order with fixed stamps, every binary is linked without time stamps from a
+  fixed drive. `scripts/reproduce.py` proves it before a release is published (planned).
 - **The script** `scripts/publish.py` does it all, the same way every time: with no option it checks (pushed master,
   a new SemVer version with no tag, `releases/<version>.md` written) and builds (every test), then says what it
   would publish; `--draft` makes a draft release to review on GitHub; `--publish` tags, pushes the tag and

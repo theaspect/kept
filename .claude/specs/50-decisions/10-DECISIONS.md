@@ -2,6 +2,26 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D124 A release builds again to the same bytes (2026-12-18)
+
+The user: "release should be binary reproducible, with the same hash from the specific tag". Building a release's
+tag again, from nothing, makes a zip with the published SHA-256. Three layers:
+1. **Packaging (built):** the build's one clock is the commit's time (`git log -1 --format=%ct`, or
+   SOURCE_DATE_EPOCH): the build metadata's date and `built_at`; the zip's entries in one order, each stamped with that
+   time and no attributes, no compiled Python; the launchers compiled and linked with `/Brepro` (no time stamps).
+   Checked: two builds of one commit, one zip hash.
+2. **Native parts (planned):** `/Brepro` for every compile and link (our .cmd scripts; CMake's flags for TDLib,
+   whisper.cpp, llama.cpp; a vcpkg triplet's flags for OpenSSL, zlib and the Vulkan pieces), SOURCE_DATE_EPOCH for
+   tools that stamp a date (OpenSSL's "built on"), and every build run from a fixed drive (`subst K:` onto the
+   checkout): the binaries carry source paths (`__FILE__`: 56 in tdjson.dll), which then read `K:\...` wherever the
+   checkout is. Needs one rebuild of every part.
+3. **Proof (planned):** `scripts/reproduce.py vX.Y.Z` checks the tag out into a new folder, builds it from nothing on
+   K:, and compares the zip's SHA-256 with the release's; `publish.py` refuses a version whose second build differs.
+   The toolchain is part of the input: build.json records MSVC's, the Windows SDK's, CMake's and Ninja's versions, and
+   reproducing needs the same ones (Visual Studio 2022 Community, MSVC 14.44, SDK 10.0.26100).
+*Why a fixed drive:* not the compiler's undocumented path trimming (`/d1trimfile`), which vcpkg's and CMake's builds
+would each need passed through; a drive letter maps every tool's paths at once.
+
 ## D123 Check for a newer kept, when asked (2026-12-18)
 
 The user: "a button check version to check github and propose update, could be a separate command". The Status page
