@@ -82,3 +82,18 @@ migrations, format upgrades, renamed settings still read, files moved. Rules:
    deleted, with their tests.
 5. **Before the first release there is none**: development data was upgraded once and its code removed
    (2026-12-15: the data move, the login vault, 32 migrations, the old OCR setting).
+
+## Publishing a release (planned, 2026-12-18)
+
+The user: "we will publish releases with versions and description". Releases go to the public repository
+`theaspect/kept` on GitHub (Q137), one per version:
+- **The tag** `vMAJOR.MINOR.PATCH` (pre-releases `v0.2.0-rc.1`) on the commit the version was built from;
+  `pyproject.toml` says the same version in that commit.
+- **The asset:** `Kept-<version>-win64.zip` from `scriptsuild.cmd` on a clean tree (its build metadata without
+  `.dirty`), every test passing. Its SHA-256 is listed in the description.
+- **The description:** what changed for the user since the previous release (new, changed, fixed), whether the data
+  is upgraded on first start (the upgrade plan, above) and anything to do before (stop running jobs, close Kept),
+  and known problems. Written for someone who reads no code; no decision numbers.
+- A GitHub pre-release for `-rc` and `-beta` versions; the newest stable one is marked latest.
+- Open: the first release's version and when (a question to the user), and whether the app checks GitHub for a newer
+  release (it does not today: nothing leaves the PC unasked).
