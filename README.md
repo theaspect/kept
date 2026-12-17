@@ -3,10 +3,11 @@
 *Formerly tg-keep, and before that tg-sync.*
 
 > **An unofficial tool.** Kept is not affiliated with, endorsed by or connected to Telegram or X. It talks to
-> Telegram through the Telegram API, with TDLib, Telegram's own client library, logged in as you.
+> Telegram through the [Telegram API](https://core.telegram.org/api), with [TDLib](https://core.telegram.org/tdlib),
+> Telegram's own client library, logged in as you.
 
-Kept is a private archive of your Telegram chats on your own Windows PC, along with other sources (X data exports so
-far). It keeps every message with every edit, the files, and the link previews as Telegram showed them, and it marks
+Kept is a private archive of your Telegram chats on your own Windows PC, along with other sources
+([X data exports](https://help.x.com/en/managing-your-account/how-to-download-your-x-archive) so far). It keeps every message with every edit, the files, and the link previews as Telegram showed them, and it marks
 what was deleted later. A web viewer on your own PC lets you read and search it all, by words or by meaning. That
 includes the text in pictures and what is said in videos. All of that work runs on your PC.
 
@@ -17,9 +18,11 @@ includes the text in pictures and what is said in videos. All of that work runs 
 - **Files:** photos, videos, GIFs, voice messages, documents, stickers and avatars. Each one is stored once, by its
   content.
 - **Links:** the preview card as it was sent, the Instant View version of an article, previews from "mirrors" (for
-  example, FixupX for x.com posts), linked Telegram posts with their media, and the author's thread under an X post.
-- **Text read from pictures** (Windows OCR or a vision model on your PC) and **speech transcribed** from videos and
-  voice messages (whisper.cpp on your PC, or the captions X and Telegram already have).
+  example, [FixupX](https://github.com/FxEmbed/FxEmbed) for x.com posts), linked Telegram posts with their media, and the author's thread under an X post.
+- **Text read from pictures** ([Windows OCR](https://learn.microsoft.com/uwp/api/windows.media.ocr) or a vision model
+  such as [Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-4B) through [llama.cpp](https://github.com/ggml-org/llama.cpp)
+  on your PC) and **speech transcribed** from videos and voice messages
+  ([whisper.cpp](https://github.com/ggml-org/whisper.cpp) on your PC, or the captions X and Telegram already have).
 - **Your own layer:** tags, blocks of messages that belong together, collapsed or hidden messages. These are kept
   beside the messages and never change them. Telegram is never written to.
 
@@ -27,7 +30,7 @@ includes the text in pictures and what is said in videos. All of that work runs 
 
 - Windows 11 (64-bit).
 - Windows Hello (fingerprint, face or PIN) to unlock the secret store. A passphrase or a passkey works too.
-- Optional: a graphics card with Vulkan drivers makes speech, picture reading and search by meaning much faster. All
+- Optional: a graphics card with [Vulkan](https://www.vulkan.org/) drivers makes speech, picture reading and search by meaning much faster. All
   of them also run on the processor.
 - Your own Telegram API keys (see [below](#telegram-api-keys)).
 
@@ -73,8 +76,8 @@ ship with a pair, so you need your own:
 | Where Kept keeps it | the secret store, sealed | `backup\telegram\`, encrypted with a key kept in the secret store |
 | To revoke it | delete the app on my.telegram.org | Telegram > Settings > Devices: end Kept's session |
 
-**Keep the keys private anyway.** Never publish them in a repository, an issue, a screenshot or a chat. Telegram's
-terms make you responsible for what is done with them, and a leaked pair can get banned. Kept never writes them to a
+**Keep the keys private anyway.** Never publish them in a repository, an issue, a screenshot or a chat. [Telegram's
+API terms](https://core.telegram.org/api/terms) make you responsible for what is done with them, and a leaked pair can get banned. Kept never writes them to a
 file or a log. If they leak, create a new app on my.telegram.org and replace them with `kept telegram keys`.
 
 ## Modules
@@ -138,8 +141,8 @@ changes made on the settings page (kept in the archive). The files are optional,
 - **The archive itself is not encrypted**, by design. Keep the data folder where only you can read it (BitLocker or
   Windows' folder encryption work).
 - **The viewer is reachable from this PC only** (it listens on 127.0.0.1) and loads nothing from the internet.
-- **What leaves the PC:** requests to Telegram (through TDLib); FxEmbed's API (`api.fxtwitter.com`) and X's video
-  server, once per linked x.com post, for its thread and captions (both can be turned off); and Hugging Face, when you
+- **What leaves the PC:** requests to Telegram (through TDLib); [FxEmbed](https://github.com/FxEmbed/FxEmbed)'s API (`api.fxtwitter.com`) and X's video
+  server, once per linked x.com post, for its thread and captions (both can be turned off); and [Hugging Face](https://huggingface.co/), when you
   download a model. Mirrors and Instant View pages are fetched by Telegram's servers, not by your PC. Each module's
   page lists what it sends. Kept does not check for updates.
 
@@ -161,8 +164,29 @@ python -m unittest discover -s tests     # from the repository root; no Telegram
   whisper.cpp, llama.cpp, Lit, Web Awesome, the models...) is pinned and has a trust analysis in
   [.claude/ALLOWLIST.md](.claude/ALLOWLIST.md). Nothing new is added without one.
 
+## Built with
+
+| Project | What Kept uses it for |
+| --- | --- |
+| [TDLib](https://github.com/tdlib/td) | Telegram's client library: the login, the chats, messages and files |
+| [OpenSSL](https://github.com/openssl/openssl), [zlib](https://zlib.net/), [gperf](https://www.gnu.org/software/gperf/) | TDLib's encryption, compression and build |
+| [vcpkg](https://github.com/microsoft/vcpkg) | builds OpenSSL and zlib for TDLib, at pinned versions |
+| [Python](https://www.python.org/) (standard library only) | the program itself; the app carries the [embeddable Python](https://www.python.org/downloads/windows/) |
+| [SQLite](https://sqlite.org/) and its [vec1](https://sqlite.org/vec1.html) extension | the archive, the word index and the index by meaning |
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and its [models](https://huggingface.co/ggerganov/whisper.cpp) | speech in videos and voice messages |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | runs the vision and embedding models |
+| [Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-4B), [Qwen3-Embedding](https://huggingface.co/Qwen/Qwen3-Embedding-4B-GGUF) | reading pictures; search by meaning (downloaded on request) |
+| [Windows OCR](https://learn.microsoft.com/uwp/api/windows.media.ocr) | text in pictures, offline, with no download |
+| [Lit](https://lit.dev/) and [Web Awesome](https://github.com/shoelace-style/webawesome) | the viewer's pages, served as they are (no build step) |
+| [FxEmbed](https://github.com/FxEmbed/FxEmbed) | threads, captions and translations of linked x.com posts (can be turned off) |
+
+Every one is pinned to an exact version or commit, with its trust analysis in [.claude/ALLOWLIST.md](.claude/ALLOWLIST.md).
+
 ## License
 
-Kept is licensed under the [Apache License 2.0](LICENSE). The app carries TDLib (Boost Software License 1.0), OpenSSL
-(Apache License 2.0), zlib (zlib License), whisper.cpp and llama.cpp (MIT), and Python (PSF License). Their license
+Kept is licensed under the [Apache License 2.0](LICENSE). The app carries TDLib
+([Boost Software License 1.0](https://www.boost.org/LICENSE_1_0.txt)), OpenSSL
+([Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)), zlib ([zlib License](https://zlib.net/zlib_license.html)),
+whisper.cpp and llama.cpp ([MIT](https://opensource.org/license/mit)), and Python
+([PSF License](https://docs.python.org/3/license.html)). Their license
 texts ship in the app's `LICENSES\` folder.
