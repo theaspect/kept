@@ -51,15 +51,41 @@ class Item:
     transcribed: bool = False        # the source gave its own transcript of it (Telegram's of a voice message)
 
 
+TELEGRAM = "telegram"
+
+
+def source_of(message: Any) -> str:
+    """The module that keeps this raw message: its `@source` (D115: an X export's posts say "x"), else Telegram, whose
+    raw messages are TDLib's own JSON."""
+    return (message.get("@source") if isinstance(message, dict) else None) or TELEGRAM
+
+
+def source_of_chat(chat_id: int) -> str:
+    """The source a chat belongs to, from its id alone: each source other than Telegram keeps its chats in a band of
+    ids Telegram never gives (D115)."""
+    for source, (low, high) in CHAT_BANDS.items():
+        if low <= chat_id <= high:
+            return source
+    return TELEGRAM
+
+
+# source -> (lowest, highest) chat id of its chats: below every Telegram id, and within what a browser's numbers hold
+CHAT_BANDS: dict[str, tuple[int, int]] = {"x": (-8_999_999_999_999_999, -7_000_000_000_000_000)}
+
+
+def _of(name: str, message: Any):
+    return registry.service(name, source_of(message))
+
+
 def item(message: dict[str, Any]) -> Item:
     """The message as an Item, read by its source."""
-    return registry.service("item-of-message")(message)
+    return _of("item-of-message", message)(message)
 
 
 def body(message: dict[str, Any], media_url) -> dict[str, Any]:
     """What the message holds, as its card draws it and `kept messages get` prints it (message_data's format): its
     kind, text with its formatting, its file, the source's transcript, its link preview."""
-    return registry.service("card-body")(message, media_url)
+    return _of("card-body", message)(message, media_url)
 
 
 def preview(found: dict[str, Any] | None, media_url, shown: set[str] | frozenset[str] = frozenset()
@@ -70,7 +96,7 @@ def preview(found: dict[str, Any] | None, media_url, shown: set[str] | frozenset
 
 def change(this: dict[str, Any], before: dict[str, Any] | None) -> str:
     """How a version of a message came about, from the one before it ("edited by the sender"...)."""
-    return registry.service("version-change")(this, before)
+    return _of("version-change", this)(this, before)
 
 
 def files_in(value: Any, role_prefix: str = "") -> list:
@@ -81,22 +107,25 @@ def files_in(value: Any, role_prefix: str = "") -> list:
 
 def files_of(message: dict[str, Any]) -> list:
     """Every file of the message's own content, once each."""
-    return registry.service("files-of-message")(message)
+    return _of("files-of-message", message)(message)
 
 
 def file_role(role: str, mirror_name: str = "") -> str:
     """A file's role in its message in words: 'preview photo', 'Instant View video', 'FixupX video'..."""
-    return registry.service("file-role")(role, mirror_name)
+    return registry.service("file-role", "x" if role.startswith("x.") else TELEGRAM)(role, mirror_name)
 
 
 def links_of(message: dict[str, Any]) -> list[str]:
     """The links in the message: its preview's, then those in its text, in order, once each."""
-    return registry.service("links-of-message")(message)
+    return _of("links-of-message", message)(message)
 
 
 def origin_of(message: dict[str, Any]) -> tuple[int, int] | None:
     """(chat, message) of the original a forwarded message points to, when it names one."""
-    return registry.service("origin-of-message")(message)
+    try:
+        return _of("origin-of-message", message)(message)
+    except registry.Unavailable:  # a source without forwards that point to their original
+        return None
 
 
 def person_name(first: str, last: str, username: str) -> str:
@@ -107,12 +136,12 @@ def person_name(first: str, last: str, username: str) -> str:
 def numbers(state: dict[str, Any] | None) -> dict[str, Any]:
     """A message's numbers from a state its source recorded: views, forwards, replies, reactions [(label, count)],
     pinned (render.stats_parts says them in words)."""
-    return registry.service("state-numbers")(state)
+    return _of("state-numbers", state)(state)
 
 
 def web_link(chat: int, message: int) -> str | None:
     """The message's address on its source's web, when it has one from its ids alone."""
-    return registry.service("web-link")(chat, message)
+    return registry.service("web-link", source_of_chat(chat))(chat, message)
 
 
 def instant_view_html(found: dict[str, Any], media_url) -> str:
@@ -123,15 +152,21 @@ def instant_view_html(found: dict[str, Any], media_url) -> str:
 def capture_parts(message: dict[str, Any], caps: list, media_url, score=None, archived=None) -> tuple:
     """What was captured about the message's links, as its card shows it: (its own preview's archived Instant View,
     the tabs of its main link, the notes, the tab open first, each further link with its tabs)."""
-    return registry.service("capture-parts")(message, caps, media_url, score, archived)
+    try:
+        return _of("capture-parts", message)(message, caps, media_url, score, archived)
+    except registry.Unavailable:  # a source whose links nothing was captured about yet
+        return None, [], [], 0, []
 
 
 def picture_preview(message: dict[str, Any]) -> tuple[bytes, float] | None:
     """(a small JPEG of the picture standing for the message, its width/height): its photo's, its video's, or its
     link preview's, as its source keeps it; None when it has none."""
-    return registry.service("picture-preview")(message)
+    try:
+        return _of("picture-preview", message)(message)
+    except registry.Unavailable:
+        return None
 
 
 def search_text(message: dict[str, Any]) -> tuple[str, str]:
     """(the message's own searchable text, its source's transcript of it) for the word index (D112)."""
-    return registry.service("index-text")(message)
+    return _of("index-text", message)(message)

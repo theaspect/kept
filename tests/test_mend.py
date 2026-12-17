@@ -129,8 +129,8 @@ class MendTest(unittest.TestCase):
         asked, real = [], registry.service
         fake = lambda db, settings, chats, link_chats, say: asked.append((chats, link_chats))
         with mock.patch.object(mend, "telegram_open", return_value=True), mock.patch.object(mend, "lower_priority"), \
-                mock.patch.object(registry, "service", side_effect=lambda name: fake if name == "sync-and-capture"
-                                  else real(name)):
+                mock.patch.object(registry, "service", side_effect=lambda name, source=None: fake
+                                  if name == "sync-and-capture" else real(name, source)):
             mend.run(Settings(background=BackgroundSettings(offline=False, sync_every_hours=0)), say=lambda _: None)
         self.assertEqual(asked, [([7], [])])
 

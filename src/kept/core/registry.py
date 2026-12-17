@@ -97,10 +97,19 @@ def services(name: str) -> list[Callable]:
     return [m.services[name] for m in modules() if name in m.services]
 
 
-def service(name: str) -> Callable:
-    """The one function published under a service name: the first in the build's order. A message's own services
-    (its files, links, origin: store/items.py) have one provider while Telegram is the only source; D060's second
-    source makes them a choice by the item's source. Unavailable when no module publishes it."""
+def service(name: str, source: str | None = None) -> Callable:
+    """The one function published under a service name: the first in the build's order, or, for a message's own
+    services (its card, its files, its links: store/items.py), the one its source's module publishes (D060, D115:
+    `source` is that module's name). Unavailable when no module publishes it."""
+    if source is not None:
+        mine = _single.get(f"{source}/{name}")
+        if mine is not None:
+            return mine
+        for module in modules():
+            if module.name == source and name in module.services:
+                _single[f"{source}/{name}"] = module.services[name]
+                return module.services[name]
+        raise Unavailable(f"{source} publishes no {name!r}")
     found = _single.get(name)
     if found is not None:
         return found
