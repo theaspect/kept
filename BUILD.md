@@ -145,8 +145,9 @@ repository pins a commit that ALLOWLIST.md does not name. Check the new version'
 ## The same bytes from the same tag
 
 A release's tag builds again to the published zip, byte for byte:
-- **One clock:** the commit's time (`git log -1 --format=%ct`), never today's: in the build's metadata, in every zip
-  entry, and for the tools that write a date (`SOURCE_DATE_EPOCH`).
+- **Two clocks, neither today's:** the commit's time (`git log -1 --format=%ct`) in the build's metadata and every zip
+  entry; the pinned vcpkg's commit time for the native tools that write a date (`SOURCE_DATE_EPOCH`: OpenSSL's
+  "built on"), so a part reused from an earlier build is the one a fresh checkout builds.
 - **No time stamps:** every compile and link runs with `/Brepro` (`CL` and `LINK` set by `build.py`; vcpkg's packages
   through the overlay triplet `scripts\triplets\x64-windows.cmake`).
 - **One path:** `build.py` maps the checkout to drive `K:` (`subst`) and builds from there, so the source paths compiled

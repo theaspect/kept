@@ -263,16 +263,19 @@ RECIPE = "reproducible-1"  # in every part's stamp: a change of how parts are bu
 DRIVE = "K:"               # every part is built from here: the paths compiled into the binaries read K:\...
 
 
-def commit_epoch() -> str:
-    """The commit's time, the build's only clock (SOURCE_DATE_EPOCH, when already set, wins)."""
-    return os.environ.get("SOURCE_DATE_EPOCH") or git("log", "-1", "--format=%ct", "HEAD", cwd=ROOT)
+def parts_epoch() -> str:
+    """The native parts' clock (SOURCE_DATE_EPOCH for the tools that write a date: OpenSSL's "built on"): the pinned
+    vcpkg's commit time. Not this repository's commit: a part is reused while its inputs stay the same, and a date
+    that moved with every commit made a cached OpenSSL differ from one built from the tag (D124). vcpkg counts the
+    value in its packages' ABI (VCPKG_ENV_PASSTHROUGH), so its cache never serves one built with another date."""
+    return git("log", "-1", "--format=%ct", "HEAD", cwd=ROOT / "third_party" / "vcpkg")
 
 
 def reproducible_env() -> None:
     """For every compiler and linker the parts run: no time stamps (/Brepro, read by cl and link from CL and LINK),
-    the commit's time for tools that write a date, and vcpkg's packages built the same way (an overlay triplet;
-    glslang patched where it read uninitialized bytes: scripts/ports)."""
-    os.environ.update({"CL": "/Brepro", "LINK": "/Brepro", "SOURCE_DATE_EPOCH": commit_epoch(),
+    a fixed date for tools that write one (parts_epoch), and vcpkg's packages built the same way (an overlay
+    triplet; glslang patched where it read uninitialized bytes: scripts/ports)."""
+    os.environ.update({"CL": "/Brepro", "LINK": "/Brepro", "SOURCE_DATE_EPOCH": parts_epoch(),
                        "VCPKG_OVERLAY_TRIPLETS": str(ROOT / "scripts" / "triplets"),
                        "VCPKG_OVERLAY_PORTS": str(ROOT / "scripts" / "ports"), "VCPKG_DISABLE_METRICS": "1"})
 
@@ -333,7 +336,8 @@ def main(argv: list[str]) -> int:
     say("== the app: launchers, Python, the program; the tests run on the app's own Python")
     args = [sys.executable, str(ROOT / "scripts" / "build_app.py"), "--check"] + (["--install"] if "--install" in argv
                                                                                else [])
-    return subprocess.run(args, cwd=ROOT).returncode
+    app_env = {k: v for k, v in os.environ.items() if k != "SOURCE_DATE_EPOCH"}  # the app: this commit's time
+    return subprocess.run(args, cwd=ROOT, env=app_env).returncode
 
 
 if __name__ == "__main__":

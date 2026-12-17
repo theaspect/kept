@@ -12,7 +12,8 @@ tag again, from nothing, makes a zip with the published SHA-256. Three layers:
    Checked: two builds of one commit, one zip hash.
 2. **Native parts (planned):** `/Brepro` for every compile and link (our .cmd scripts; CMake's flags for TDLib,
    whisper.cpp, llama.cpp; a vcpkg triplet's flags for OpenSSL, zlib and the Vulkan pieces), SOURCE_DATE_EPOCH for
-   tools that stamp a date (OpenSSL's "built on"), and every build run from a fixed drive (`subst K:` onto the
+   tools that stamp a date (OpenSSL's "built on": the pinned vcpkg's commit time, not this repository's, which made a
+   cached OpenSSL differ from one built from the tag in the second proof), and every build run from a fixed drive (`subst K:` onto the
    checkout): the binaries carry source paths (`__FILE__`: 56 in tdjson.dll), which then read `K:\...` wherever the
    checkout is. Needs one rebuild of every part.
 3. **Proof (planned):** `scripts/reproduce.py vX.Y.Z` checks the tag out into a new folder, builds it from nothing on
