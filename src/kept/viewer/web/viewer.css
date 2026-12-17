@@ -354,6 +354,10 @@ main { padding-right:136px; }
 /* Chat pages: the rail is the scrollbar. The browser's own one measured only the loaded stretch of messages, beside
    a rail measuring the whole history: two misaligned scrollbars (2026-12-14). Wheel, keys and touch still scroll. */
 html:has(#rail) { scrollbar-width:none; }
+/* The list keeps the view still itself when a page lands above or the far end is trimmed (message-list.js): the
+   browser's own scroll anchoring did it too, twice the shift, and scrolling up jumped back a page each time an older
+   one loaded (2026-12-17). */
+html:has(kept-message-list) { overflow-anchor:none; }
 html:has(#rail)::-webkit-scrollbar { display:none; }
 #lightbox { position:fixed; inset:0; z-index:100; display:flex; align-items:center; justify-content:center;
             background:rgba(0, 0, 0, .88); cursor:zoom-out; }

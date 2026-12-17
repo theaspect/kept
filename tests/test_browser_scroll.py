@@ -1,0 +1,179 @@
+"""Scrolling a chat as the browser does it (D099): a made-up chat of eight years served by a viewer on this PC, driven in
+headless Edge over its DevTools protocol (a small WebSocket client, standard library only). A day chosen on the rail,
+then scrolling up through pages that load above: the day read never jumps forward, and the rail's ticks stay big enough
+to hit. Skipped when Edge is not installed."""
+
+import base64
+import json
+import os
+import random
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from kept.core import config  # noqa: E402
+from kept.sources.telegram import raw_messages  # noqa: E402
+from kept.store import archive, ids  # noqa: E402
+from kept.viewer import viewer  # noqa: E402
+
+EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
+CHAT = 1111
+
+STATE = """(() => {
+  const probe = window.innerHeight / 3;
+  const card = [...document.querySelectorAll('#messages [data-day]')].find(c => c.getBoundingClientRect().bottom > probe);
+  return card ? card.dataset.day : null;
+})()"""
+
+
+class Cdp:
+    """Just enough of Chrome's DevTools protocol: calls and their answers over one WebSocket."""
+
+    def __init__(self, ws_url: str):
+        host_port, path = ws_url[len("ws://"):].split("/", 1)
+        host, port = host_port.split(":")
+        self.sock = socket.create_connection((host, int(port)), timeout=30)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.sock.sendall((f"GET /{path} HTTP/1.1\r\nHost: {host_port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                           f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        reply = b""
+        while b"\r\n\r\n" not in reply:
+            reply += self.sock.recv(4096)
+        self.buffer = reply.split(b"\r\n\r\n", 1)[1]
+        self.next_id = 0
+
+    def close(self) -> None:
+        self.sock.close()
+
+    def _send(self, text: str) -> None:
+        data, mask = text.encode(), os.urandom(4)
+        n = len(data)
+        size = bytes([0x80 | n]) if n < 126 else bytes([0x80 | 126]) + struct.pack(">H", n) if n < 65536 \
+            else bytes([0x80 | 127]) + struct.pack(">Q", n)
+        self.sock.sendall(bytes([0x81]) + size + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+
+    def _read(self, n: int) -> bytes:
+        while len(self.buffer) < n:
+            self.buffer += self.sock.recv(65536)
+        out, self.buffer = self.buffer[:n], self.buffer[n:]
+        return out
+
+    def _frame(self) -> str:
+        _, second = self._read(2)
+        n = second & 0x7F
+        if n == 126:
+            n = struct.unpack(">H", self._read(2))[0]
+        elif n == 127:
+            n = struct.unpack(">Q", self._read(8))[0]
+        return self._read(n).decode("utf-8", "replace")
+
+    def call(self, method: str, **params):
+        self.next_id += 1
+        me = self.next_id
+        self._send(json.dumps({"id": me, "method": method, "params": params}))
+        while True:
+            message = json.loads(self._frame())
+            if message.get("id") == me:
+                return message.get("result")
+
+    def js(self, expression: str):
+        found = self.call("Runtime.evaluate", expression=expression, returnByValue=True, awaitPromise=True)
+        return (found.get("result") or {}).get("value")
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@unittest.skipUnless(EDGE.exists(), "Microsoft Edge is not installed here")
+class ScrollTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.saved = config.OUTPUT_DIR, config.DATA_DIR
+        config.OUTPUT_DIR = config.DATA_DIR = Path(cls.tmp.name)
+        db = archive.connect()
+        db.execute("INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, 'saved', 'Made-up', "
+                   "'[]', '{}', 'now')", (CHAT,))
+        rng, t, n = random.Random(3), 1496275200, 0  # 2017-06-01 to the end of 2024, busier in 2021-2022
+        while t < 1735689600:
+            t += rng.randint(600, 20000 if 2021 <= time.gmtime(t).tm_year <= 2022 else 200000)
+            n += 1
+            raw_messages.record(db, {"@type": "message", "id": n << 20, "chat_id": CHAT, "date": t,
+                                     "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+                                     "content": {"@type": "messageText", "text": {
+                                         "text": f"made-up message {n} " + "words " * rng.randint(3, 60),
+                                         "entities": []}}}, "history")
+        db.commit()
+        box = ids.container_of(db, CHAT)
+        db.close()
+        handler = type("H", (viewer.Handler,), {"archive_path": archive.path()})
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        port = free_port()
+        cls.edge = subprocess.Popen([str(EDGE), "--headless=new", "--disable-gpu", f"--user-data-dir={cls.tmp.name}/edge",
+                                     "--no-first-run", f"--remote-debugging-port={port}", "--window-size=1366,720",
+                                     "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        pages = []
+        for _ in range(100):
+            try:
+                pages = [p for p in json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/json").read())
+                         if p.get("type") == "page"]
+                if pages:
+                    break
+            except OSError:
+                pass
+            time.sleep(0.2)
+        cls.cdp = Cdp(pages[0]["webSocketDebuggerUrl"])
+        cls.cdp.call("Page.navigate", url=f"http://127.0.0.1:{cls.server.server_address[1]}/chat/{box}")
+        for _ in range(50):
+            if cls.cdp.js("document.querySelectorAll('#messages [data-day]').length"):
+                break
+            time.sleep(0.2)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.cdp.close()
+        cls.edge.kill()
+        cls.edge.wait(10)
+        cls.server.shutdown()
+        cls.server.server_close()
+        config.OUTPUT_DIR, config.DATA_DIR = cls.saved
+        cls.tmp.cleanup()
+
+    def test_a_chosen_day_then_scrolling_up_never_jumps_back(self):
+        cdp = self.cdp
+        ticks = cdp.js("""[...document.querySelectorAll('#rail .rail-tick')].map(t => {
+            const r = t.getBoundingClientRect(); return [t.dataset.start, r.top, r.height]; })""")
+        self.assertLessEqual(len(ticks), viewer.RAIL_MAX_TICKS)
+        self.assertGreaterEqual(min(h for _, _, h in ticks), 10)     # big enough to hit (6 px were not)
+        start, top, height = ticks[len(ticks) // 3]
+        x, y = cdp.js("innerWidth") - 20, top + height / 2
+        for kind in ("mouseMoved", "mousePressed", "mouseReleased"):
+            cdp.call("Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", clickCount=1)
+        time.sleep(1)
+        days = [cdp.js(STATE)]
+        self.assertLessEqual(days[0][:7], start[:4] + "-12")          # the chosen period's messages are shown
+        for _ in range(40):                                           # up through older pages landing above
+            cdp.call("Input.dispatchMouseEvent", type="mouseWheel", x=600, y=400, deltaX=0, deltaY=-300)
+            time.sleep(0.2)
+            days.append(cdp.js(STATE))
+        self.assertGreater(cdp.js("document.querySelectorAll('#messages [data-day]').length"), 50)  # pages loaded
+        jumps = [(a, b) for a, b in zip(days, days[1:]) if a and b and b > a]
+        self.assertEqual(jumps, [], "scrolling up, the day read went forward: the view jumped back")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -339,6 +339,13 @@ class ViewerTest(unittest.TestCase):
             viewer.RAIL_MAX_TICKS = saved
         self.assertIn('data-start="2025-12-29" data-end="2026-01-04" data-label="week of 2025-12-29 · 9 messages', body)
         self.assertIn('<span class="rail-month">Jan 2026</span>', body)  # named by its first day with messages
+        viewer.RAIL_MAX_TICKS = 0  # force every level: weeks, months, quarters, then years (2026-12-17)
+        try:
+            body = self.seen("/chat/7")
+        finally:
+            viewer.RAIL_MAX_TICKS = saved
+        self.assertIn('data-start="2026-01-01" data-end="2026-12-31" data-label="2026 · 9 messages', body)
+        self.assertIn('<span class="rail-month">2026</span>', body)
 
     def test_all_chats_page_lists_known_chats_with_the_command_to_archive(self):
         db = archive.connect()

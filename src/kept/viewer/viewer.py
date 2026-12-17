@@ -1530,7 +1530,9 @@ def filter_form(path: str, params: dict[str, str], with_limit: bool) -> str:
             f'<button>Apply</button> <a href="{esc(_link(path, {"q": params.get("q")}))}">clear</a></form>')
 
 
-RAIL_MAX_TICKS = 120  # more periods than this are merged: days into weeks, then weeks into months
+# More periods than this are merged: days into weeks, then months, quarters, years. Each tick keeps some 12 px or
+# more in a window: 120 months of a long chat made ticks of 6 px, too small to hit or to label (2026-12-17).
+RAIL_MAX_TICKS = 48
 
 
 def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], keep: dict[str, Any],
@@ -1562,7 +1564,11 @@ def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], kee
     # (start, end, messages, first message id, files pending, files failed)
     periods = [(d["day"], d["day"], d["n"], d["first"], *files_by_day.get(d["day"], (0, 0))) for d in days]
     level = "day"
-    for level_name, key in (("week", week_of), ("month", lambda day: day[:7] + "-01")):
+    def quarter_of(day: str) -> str:
+        return f"{day[:4]}-{(int(day[5:7]) - 1) // 3 * 3 + 1:02d}-01"
+
+    for level_name, key in (("week", week_of), ("month", lambda day: day[:7] + "-01"), ("quarter", quarter_of),
+                            ("year", lambda day: day[:4] + "-01-01")):
         if len(periods) <= RAIL_MAX_TICKS:
             break
         level = level_name
@@ -1587,6 +1593,14 @@ def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], kee
             first_day = d.replace(day=1)
             last_day = (first_day + _dt.timedelta(days=32)).replace(day=1) - _dt.timedelta(days=1)
             return first_day.isoformat(), last_day.isoformat(), first_day.strftime("%B %Y")
+        if level == "quarter":
+            first_day = _dt.date(d.year, (d.month - 1) // 3 * 3 + 1, 1)
+            after = _dt.date(d.year + (first_day.month == 10), (first_day.month + 2) % 12 + 1, 1)
+            last_day = after - _dt.timedelta(days=1)
+            return (first_day.isoformat(), last_day.isoformat(),
+                    f"{first_day.strftime('%B')} to {last_day.strftime('%B %Y')}")
+        if level == "year":
+            return f"{d.year}-01-01", f"{d.year}-12-31", str(d.year)
         return begin, begin, begin
 
     path, ticks, month = chat_path(chat_id), [], None
@@ -1602,8 +1616,9 @@ def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], kee
             names = [n for day, ns in failed_names.items() if begin <= day <= finish for n in ns]
             label += f" · {failed} failed: " + ", ".join(names[:3]) + (" …" if len(names) > 3 else "")
         state = " failed" if failed else (" pending" if pending else "")
-        month_label = f'<span class="rail-month">{_dt.date.fromisoformat(active).strftime("%b %Y")}</span>' \
-            if new_month else ""
+        named = {"quarter": _dt.date.fromisoformat(begin).strftime("%b %Y"), "year": begin[:4]}.get(
+            level, _dt.date.fromisoformat(active).strftime("%b %Y"))  # a quarter, a year: by its own start
+        month_label = f'<span class="rail-month">{named}</span>' if new_month else ""
         href = _link(path, {**keep, "after": first - 1})
         ticks.append(f'<a class="rail-tick{" month-start" if new_month else ""}{state}" href="{esc(href)}" draggable="false" '
                      f'data-start="{begin}" data-end="{finish}" data-label="{esc(label)}" aria-label="{esc(label)}" '

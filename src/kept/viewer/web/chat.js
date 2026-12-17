@@ -551,9 +551,10 @@ document.addEventListener('kept-list-ready', e => {
   // Shift+click selects a range of handles, Ctrl+click one more; the bar drags a whole block, its scissors break
   // it up. Every change can be undone from the notice or with Ctrl+Z.
   const token = document.querySelector('meta[name="kept-token"]')?.content;
-  const chatMatch = location.pathname.match(/^[/]chat[/](-?[0-9]+)$/);
-  if (token && chatMatch) {
-    const chat = +chatMatch[1];
+  // The chat's own id, as the page names it to the server: the address holds its container id since D111
+  const chatList = /^[/]chat[/][0-9]+$/.test(location.pathname) && document.querySelector('kept-message-list[kind="chat"]');
+  if (token && chatList) {
+    const chat = +chatList.getAttribute('chat');
     const note = document.createElement('div');
     note.id = 'toast';
     note.hidden = true;
