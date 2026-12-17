@@ -54,9 +54,10 @@ def checkout(ref: str, folder: Path, sources: Path | None) -> None:
     git("checkout", "--quiet", "--detach", ref, cwd=folder)
     if sources is None:
         return  # build.py fetches the submodules itself, each checked against its recorded commit
-    overrides = [f"-csubmodule.{name}.url={sources / name}" for name in SUBMODULES]
-    subprocess.run(["git", "-c", "protocol.file.allow=always", *overrides, "submodule", "update", "--init", "--quiet",
-                    *SUBMODULES], cwd=folder, check=True)
+    git("submodule", "init", *SUBMODULES, cwd=folder)
+    for name in SUBMODULES:  # the same commits, read from the checkout that has them
+        git("config", f"submodule.{name}.url", str(sources / name), cwd=folder)
+    git("-c", "protocol.file.allow=always", "submodule", "update", "--quiet", *SUBMODULES, cwd=folder)
     for relative in PINNED_FILES:  # checked again by the build (SHA-256, vcpkg's SHA-512): a copy saves the download
         found, target = sources / relative, folder / relative
         if found.is_dir():
@@ -107,7 +108,11 @@ def main(argv: list[str]) -> int:
         say(f"{folder} exists: remove it first (a build from nothing needs a new folder)")
         return 2
     try:
-        checkout(ref, folder, sources)
+        try:
+            checkout(ref, folder, sources)
+        except subprocess.CalledProcessError as e:
+            say(f"The checkout failed: {' '.join(e.cmd[:4])}: {(e.stderr or '').strip()[-400:]}")
+            return 2
         env = {**os.environ, "VCPKG_BINARY_SOURCES": "clear"}  # every vcpkg package built, none taken from a cache
         env.pop("SOURCE_DATE_EPOCH", None)  # the commit's own time, as the release had
         say("Building from nothing (hours: every part, then every test)...")

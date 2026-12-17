@@ -132,13 +132,33 @@ repository pins a commit that ALLOWLIST.md does not name. Check the new version'
 
 ## Versions and releases
 
-- The version is in `pyproject.toml` alone, Semantic Versioning (`MAJOR.MINOR.PATCH`); a build adds its date and
-  commit (`0.1.0+20261215.2f2756e`, with `.dirty` when the tree had uncommitted changes).
+- The version is in `pyproject.toml` alone, Semantic Versioning (`MAJOR.MINOR.PATCH`); a build adds the commit's date
+  and the commit (`1.0.0+20261218.0171fad`, with `.dirty` when the tree had uncommitted changes).
 - A release: bump the version (PATCH: fixes; MINOR: features, maybe a data format change with its transition; MAJOR:
-  dropping old upgrade paths), commit, build from a clean tree (no `.dirty`), `--check`, install and try it.
+  dropping old upgrade paths), write `releases/<version>.md` (what changed, for someone who reads no code), commit,
+  push, then `python scripts/publish.py`: it checks, builds from the clean tree and every test, and says what it
+  would publish; `--draft` makes a draft release to review, `--publish` tags `vX.Y.Z` and publishes. The release's
+  description carries the zip's SHA-256.
 - A data format change: edit the current schema in `archive.py`, raise `SCHEMA_VERSION`, and add the transition in
   `src\kept\transitional\` with its card ([70-RELEASES](.claude/specs/20-technical/70-RELEASES.md)).
-- Tagging the release in git is the maintainer's step.
+
+## The same bytes from the same tag
+
+A release's tag builds again to the published zip, byte for byte:
+- **One clock:** the commit's time (`git log -1 --format=%ct`), never today's: in the build's metadata, in every zip
+  entry, and for the tools that write a date (`SOURCE_DATE_EPOCH`).
+- **No time stamps:** every compile and link runs with `/Brepro` (`CL` and `LINK` set by `build.py`; vcpkg's packages
+  through the overlay triplet `scripts\triplets\x64-windows.cmake`).
+- **One path:** `build.py` maps the checkout to drive `K:` (`subst`) and builds from there, so the source paths compiled
+  into the binaries read `K:\...` wherever the checkout is. `K:` must be free (or already this checkout).
+- **No build machine in it:** llama.cpp and whisper.cpp are built for AVX2 (`GGML_NATIVE=OFF`), not for this PC's
+  processor.
+- **The same toolchain:** Visual Studio 2022 Community (MSVC 14.44, Windows SDK 10.0.26100, its CMake and Ninja).
+
+To check a release: `python scripts/reproduce.py v1.0.0` clones the tag into a new folder beside this one, builds it
+from nothing (vcpkg's cache off; hours), and compares the zip's SHA-256 with the one in the release's description.
+`--sources .` takes the pinned third-party sources from this checkout instead of downloading them; `--against ZIP`
+compares with a zip built here and lists the files that differ.
 
 ## When it goes wrong
 
