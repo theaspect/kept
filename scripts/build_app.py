@@ -23,7 +23,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(os.path.abspath(__file__)).parents[1]  # not resolve(): the build drive K: stays K: (D124)
 sys.path.insert(0, str(ROOT / "src"))
 
 from kept.core import build, config

@@ -27,7 +27,7 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(os.path.abspath(__file__)).parents[1]  # not resolve(): it turns the build drive K: back into C:\...
 THIRD = ROOT / "third_party"
 STAMPS = ROOT / "build" / "stamps"
 
@@ -191,7 +191,7 @@ class Part:
 
     def key(self) -> str:
         own = _files_key(*(ROOT / i for i in self.inputs)) if self.inputs else ""
-        return "|".join([*(s.key() for s in self.sources), own])
+        return "|".join([RECIPE, *(s.key() for s in self.sources), own])
 
     def stamp(self) -> Path:
         return STAMPS / f"{self.name}.json"
@@ -257,7 +257,57 @@ def build_part(part: Part, force: bool) -> str:
     return "built"
 
 
+# ---------------------------------------------------------------- the same bytes from the same commit (D124)
+
+RECIPE = "reproducible-1"  # in every part's stamp: a change of how parts are built rebuilds them all
+DRIVE = "K:"               # every part is built from here: the paths compiled into the binaries read K:\...
+
+
+def commit_epoch() -> str:
+    """The commit's time, the build's only clock (SOURCE_DATE_EPOCH, when already set, wins)."""
+    return os.environ.get("SOURCE_DATE_EPOCH") or git("log", "-1", "--format=%ct", "HEAD", cwd=ROOT)
+
+
+def reproducible_env() -> None:
+    """For every compiler and linker the parts run: no time stamps (/Brepro, read by cl and link from CL and LINK),
+    the commit's time for tools that write a date, and vcpkg's packages built the same way (an overlay triplet)."""
+    os.environ.update({"CL": "/Brepro", "LINK": "/Brepro", "SOURCE_DATE_EPOCH": commit_epoch(),
+                       "VCPKG_OVERLAY_TRIPLETS": str(ROOT / "scripts" / "triplets"), "VCPKG_DISABLE_METRICS": "1"})
+
+
+def mapped_drive() -> str:
+    """What DRIVE is mapped to by subst ("" when nothing)."""
+    for line in subprocess.run(["subst"], capture_output=True, text=True).stdout.splitlines():
+        if line.upper().startswith(DRIVE + "\\"):
+            return line.split("=>", 1)[1].strip()
+    return ""
+
+
+def on_fixed_drive(argv: list[str]) -> int | None:
+    """Runs this build again from DRIVE (subst onto this checkout) unless it already runs there: None when it does,
+    else the build's exit code. The drive is removed afterwards when this run added it."""
+    if sys.platform != "win32" or str(ROOT).upper().startswith(DRIVE):
+        return None
+    current = mapped_drive()
+    if current and Path(current).resolve() != ROOT.resolve():
+        say(f"Stopped: {DRIVE} is mapped to {current}: the build needs it for this checkout (subst {DRIVE} /D frees it)")
+        return 1
+    if not current and Path(DRIVE + "\\").exists():
+        say(f"Stopped: {DRIVE} is a drive of this PC: the build maps the checkout there (D124); free it first")
+        return 1
+    if not current:
+        subprocess.run(["subst", DRIVE, str(ROOT)], check=True)
+    try:
+        return subprocess.run([sys.executable, DRIVE + "\\scripts\\build.py", *argv], cwd=DRIVE + "\\").returncode
+    finally:
+        if not current:
+            subprocess.run(["subst", DRIVE, "/D"])
+
+
 def main(argv: list[str]) -> int:
+    if "--list" not in argv and (elsewhere := on_fixed_drive(argv)) is not None:
+        return elsewhere
+    reproducible_env()
     if "--list" in argv:
         for part in PARTS:
             state = ("built, up to date" if part.built() and part.recorded() == part.key() else

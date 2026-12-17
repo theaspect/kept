@@ -23,7 +23,7 @@ if not exist "%VK%\lib\vulkan-1.lib" (echo Vulkan build pieces missing: run scri
 
 cmake -S third_party\llama.cpp -B build\llama -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON ^
   -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON ^
-  -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_OPENSSL=OFF -DGGML_RPC=OFF -DGGML_CUDA=OFF -DGGML_NATIVE=ON ^
+  -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_OPENSSL=OFF -DGGML_RPC=OFF -DGGML_CUDA=OFF -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON ^
   -DGGML_VULKAN=ON -DCMAKE_PREFIX_PATH="%VK%" -DVulkan_INCLUDE_DIR="%VK%\include" ^
   -DVulkan_LIBRARY="%VK%\lib\vulkan-1.lib" -DVulkan_GLSLC_EXECUTABLE="%VK%\tools\shaderc\glslc.exe" || exit /b 1
 cmake --build build\llama --target llama llama-embedding llama-server llama-mtmd-cli || exit /b 1
