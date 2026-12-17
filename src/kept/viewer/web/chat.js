@@ -51,12 +51,13 @@ const known = document.getElementById('all-chats');
 if (known) {
   const box = document.getElementById('chat-filter'), counter = document.getElementById('chat-count');
   const rows = [...known.querySelectorAll('.known-chat')];
-  const picked = {};
+  const picked = { yours: '1' };  // the page opens on your own chats, not the channels seen in forwards
   const apply = () => {
     const words = box.value.trim().toLowerCase();
     let shown = 0;
     rows.forEach(r => {
       const ok = (!words || r.dataset.title.includes(words))
+        && (picked.yours === undefined || r.dataset.yours === picked.yours)
         && (picked.archived === undefined || r.dataset.archived === picked.archived)
         && (picked.kind === undefined || r.dataset.kind === picked.kind)
         && (picked.list === undefined || r.dataset.lists.split('|').includes(picked.list));

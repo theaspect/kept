@@ -4,6 +4,9 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q139 | 2026-12-18 | A chat hidden from the home page (eye icon): (a) left out of the Timeline too, (b) still in the Timeline? | "Still in timeline but allow to filter out" | hidden chats: off the home list, in All chats, search and the Timeline, with a Timeline filter leaving them out |
+| Q138 | 2026-12-18 | 36 early commits (before d376bb6) carry the work email: (a) rewritten to the noreply address before the first push, (b) pushed as they are? | (a) | history rewritten before the first push |
+| Q137 | 2026-12-18 | The GitHub repository under theaspect: private or public, and its name? | "Public, named kept" | the history checked for anything private before the push |
 | Q136 | 2026-12-17 | "Stop serve" from the tray while a job runs (jobs are processes of their own and outlive serve; the user saw run 27's sync go on): (a) as now, the jobs go on, (b) the jobs stop too, (c) the tray asks | (open) | |
 | Q135 | 2026-12-17 | The limits (how many at once): (a) set by the modules only, (b) also changed in Settings? | "Could be configurable via settings supplied by modules" | the limits registry (30-TODO): each limit a setting its module publishes |
 | Q134 | 2026-12-17 | A page action finding what it needs busy (a login, a link check, the Recycle Bin): (a) refused at once with who holds it, (b) waits with a bar? | "Wait some reasonable time and then refuse" | the limits registry (30-TODO): an action waits a bounded time, then is refused saying who holds it |

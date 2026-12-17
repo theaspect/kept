@@ -376,6 +376,22 @@ class ViewerTest(unittest.TestCase):
             db.commit()
             db.close()
 
+    def test_all_chats_opens_on_yours_and_names_a_deleted_account(self):
+        db = archive.connect()
+        db.execute("INSERT INTO chats VALUES (1111, 'private', '', '[\"archive\"]', '{}', 'now')")
+        db.execute("INSERT INTO chats VALUES (-1005550003, 'channel', 'Made-up forwarded channel', '[]', '{}', 'now')")
+        db.commit()
+        try:
+            body = self.get("/chats")[2].decode()
+            self.assertIn('data-title="deleted account"', body)               # not its id: Telegram gives no name
+            self.assertIn('data-kind="private" data-yours="1"', body)
+            self.assertIn('data-kind="channel" data-yours="0"', body)         # only seen as a forward's origin
+            self.assertIn('class="pick on" data-yours="1"', body)             # the page opens on your chats
+        finally:
+            db.execute("DELETE FROM chats WHERE chat_id IN (1111, -1005550003)")
+            db.commit()
+            db.close()
+
     def test_chats_with_an_auto_delete_timer_are_marked_not_offered(self):
         from kept.viewer import render
         self.assertEqual([render.duration(s) for s in (604800, 2678400, 86400, 43200, 1800)],

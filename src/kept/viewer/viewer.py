@@ -1512,11 +1512,17 @@ def all_chats(a: Archive) -> bytes:
             state = (f'<span class="not-archived">not archived · <kept-sync-button chat="{chat_id}">'
                      f'</kept-sync-button></span>')
             href = ""
-        title = f'{a.kind_icon(chat_id)}{esc(r["title"] or str(chat_id))}'
+        shown = r["title"] or ("Deleted account" if r["kind"] == "private" else str(chat_id))
+        title = f'{a.kind_icon(chat_id)}{esc(shown)}'
+        if not r["title"] and r["kind"] == "private":  # Telegram gives a deleted account's chat no title
+            title = (f'<span class="faint-name" title="Telegram gives this chat no name: its account was deleted '
+                     f'(chat {chat_id})">{title}</span>')
         name = f'<a href="{href}">{title}</a>' if href else title
         active = max(r["last"] or 0, archived.get(chat_id, (0, 0))[1] or 0)  # newest message, archived or not
         when = f'<span class="last-active">{esc(render.when(active)[:10])}</span>' if active else ""
-        known.append(f'<div class="known-chat" data-title="{esc((r["title"] or "").lower())}" data-kind="{esc(r["kind"])}" '
+        yours = int(bool(lists) or chat_id in archived)  # in your chat list (a folder, main, archive), or archived
+        known.append(f'<div class="known-chat" data-title="{esc(shown.lower())}" data-kind="{esc(r["kind"])}" '
+                     f'data-yours="{yours}" '
                      f'data-date="{active}" data-order="{len(known)}" '
                      f'data-lists="{esc("|".join(lists) or "-")}" data-archived="{int(chat_id in archived)}">'
                      f'{a.avatar(chat_id, 32)}<span class="chat-info"><span class="chat-line"><span class="chat-name">'
@@ -1525,6 +1531,10 @@ def all_chats(a: Archive) -> bytes:
     kinds = sorted({r["kind"] for r in rows}, key=lambda k: list(KIND_NAMES).index(k) if k in KIND_NAMES else 99)
     toggles = ('<div class="chat-filters"><input id="chat-filter" type="search" placeholder="Filter by name" '
                'autocomplete="off">'
+               '<span class="filter-group"><button type="button" class="pick on" data-yours="1" title="the chats '
+               'in your chat list (any folder, the archive too) and the archived ones">in your chats</button>'
+               '<button type="button" class="pick" data-yours="0" title="channels and groups you are not in: Kept saw '
+               'them only as the origin of forwarded messages">only seen in forwards</button></span>'
                '<span class="filter-group"><button type="button" class="pick" data-archived="1">archived</button>'
                '<button type="button" class="pick" data-archived="0">not archived</button></span>'
                '<span class="filter-group">' + "".join(
