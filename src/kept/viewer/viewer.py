@@ -240,7 +240,7 @@ class Archive:
         if kind == "saved":
             return f'<span class="avatar" style="{style};background:#65aadd">🔖</span>'
         colour = AVATAR_COLOURS[(accent if isinstance(accent, int) else abs(chat_id)) % len(AVATAR_COLOURS)]
-        initials = "".join(w[0] for w in title.split()[:2] if w).upper() or "?"
+        initials = "".join(w[0] for w in [w for w in title.split() if w[0].isalnum()][:2]).upper() or "?"
         return f'<span class="avatar" style="{style};background:{colour}">{esc(initials)}</span>'
 
     @staticmethod
@@ -933,6 +933,16 @@ LIVE_STALE = 60      # seconds: a live file this old counts only while its proce
 LIVE_OLDEST = 6 * 3600  # seconds: older than this it never counts (the process id may belong to another program now)
 
 
+def from_telegram(chat_id: int) -> bool:
+    """Is the chat Telegram's (synced, its history's coverage tracked), not an import's (D115)?"""
+    return items.source_of_chat(chat_id) == items.TELEGRAM
+
+
+def live_word(chat_id: int) -> str:
+    """What a chat's "now" mark says: a Telegram chat is synced, an imported one (an X export) is imported."""
+    return "● syncing now" if from_telegram(chat_id) else "● importing now"
+
+
 def _running(pid: int) -> bool:
     """Is this process still running? (Windows: OpenProcess and its exit code; elsewhere: signal 0.)"""
     import os
@@ -1174,6 +1184,7 @@ def status_data(a: Archive) -> dict[str, Any]:
     for c in per_chat.values():
         c["progress"] = progress_view(live.get(c["chat_id"]), c["messages"])
         c["syncing"] = recent(c["last_change"]) or c["progress"] is not None
+        c["live_word"] = live_word(c["chat_id"])
     totals["last_change"] = max((c["last_change"] for c in per_chat.values()), default="")
     totals["progress"] = progress_view(live.get(None))
     totals["syncing"] = any(c["syncing"] for c in per_chat.values()) or bool(live)
@@ -1230,7 +1241,7 @@ def chat_status(a: Archive, chat_id: int) -> str:
     c = next((c for c in status_data(a)["chats"] if c["chat_id"] == chat_id), None)
     if c is None:
         return '<div class="muted">0 messages</div>'
-    live = '<span class="syncing">● syncing now</span>' if c["syncing"] else '<span class="syncing"></span>'
+    live = f'<span class="syncing">{live_word(chat_id) if c["syncing"] else ""}</span>'
     return (f'<div class="muted status-bar chat-status" data-chat="{chat_id}" data-container="{a.box(chat_id)}" data-live="{int(c["syncing"])}">'
             f'<span id="status-line">{esc(status_line(c, failed=False))}</span> {failed_link(chat_id, c["failed"])}'
             f' {live}{run_logs(a, chat_id)}{progress_html(str(chat_id), c["progress"])}</div>')
@@ -1244,6 +1255,8 @@ def failed_link(chat_id: int, failed: int) -> str:
 
 def coverage_line(a: Archive, chat_id: int) -> str:
     """How much of the chat's history is loaded: complete, gaps, how far back, messages from before tracking."""
+    if not from_telegram(chat_id):  # an export's chat: no history to read
+        return '<div class="coverage"></div>'
     c = coverage.summary(a.db, chat_id)
     if not c["tracked"]:
         return ('<div class="coverage muted">History coverage unknown: synced before it was tracked; the next sync '
@@ -1381,7 +1394,8 @@ def _counted(n: int, word: str) -> str:
 
 
 BADGE_TIPS = {  # what each part of a home row's state means
-    "syncing": "a sync is reading this chat's messages or downloading its files right now",
+    "syncing": "Kept is adding to this chat right now: a sync reading its messages or downloading its files, or an "
+               "import",
     "pending": "files found in messages and not downloaded yet; the next sync (or the running one) gets them",
     "failed": "show the messages whose files failed to download (retried on every sync)",
     "complete": "every message from the chat's first to its newest is archived, without gaps; files may still be "
@@ -1398,11 +1412,13 @@ def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, str]]:
         return []
     parts = []
     if c.get("syncing"):
-        parts.append(("syncing", "● syncing now"))
+        parts.append(("syncing", live_word(c["chat_id"])))
     if c.get("pending"):
         parts.append(("pending", f'{c["pending"]:,}\u00a0to\u00a0download ({units.size(c["pending_mb"] * 1e6)})'.replace(" ", "\u00a0")))
     if c.get("failed"):
         parts.append(("failed", f'{c["failed"]:,}\u00a0failed'))
+    if not from_telegram(c["chat_id"]):  # an export holds what it holds: no history to read, no coverage
+        return parts
     cov = coverage.summary(a.db, c["chat_id"])
     if not cov["tracked"]:
         parts.append(("unknown", "coverage unknown"))

@@ -185,7 +185,7 @@ if (statusBar) {
           failedLink.textContent = `⚠ ${own.failed.toLocaleString('en')} failed`;
         }
         const flag = statusBar.querySelector('.syncing');
-        if (flag) flag.textContent = own.syncing ? '● syncing now' : '';
+        if (flag) flag.textContent = own.syncing ? (own.live_word || '● syncing now') : '';
       }
       const rail = document.getElementById('rail');
       // The rail's colours while a sync runs: only the rail (?part=rail), at most every 10 s; fetching the whole page

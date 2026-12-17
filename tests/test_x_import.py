@@ -106,6 +106,21 @@ class XImportTest(unittest.TestCase):
         self.assertNotIn(posts.chat_ids(1)[0], chat_settings.loaded_chats(self.db))  # never a Telegram sync's
         self.assertEqual(items.source_of_chat(posts.chat_ids(1)[0]), "x")
 
+    def test_an_imported_chat_shows_as_an_import(self):
+        from kept.viewer import viewer
+        self.run_import(self.export("a.zip", T2026))
+        chat = posts.chat_ids(1)[0]
+        self.db.commit()
+        a = viewer.Archive(archive.path())
+        try:
+            self.assertIn(">X</span>", a.avatar(chat))                   # "X · @someone": X, not "X·"
+            badge = viewer.chat_badge(a, {"chat_id": chat, "syncing": True})
+            self.assertEqual(badge, [("syncing", "● importing now")])      # no Telegram coverage for an export
+            self.assertNotIn("coverage unknown", viewer.coverage_line(a, chat))
+        finally:
+            a.db.close()
+        self.assertEqual(viewer.live_word(7), "● syncing now")
+
     def test_the_same_export_again_changes_nothing(self):
         path = self.export("a.zip", T2026)
         self.run_import(path)
