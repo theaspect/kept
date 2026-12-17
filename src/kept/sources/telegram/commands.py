@@ -237,7 +237,7 @@ CHATS = "--chat <saved|id|@name|title> [--chat ...] | --loaded"
 GROUPS = {  # `kept telegram ...`, drawn by cli/tree.py with the core's groups
     "telegram": ("what talks to Telegram: the login, the chat list, syncs, link captures", {
         "login": Action("[--reset]", "log in: a window asks for the API keys, then the phone, the code and the "
-                        "two-step password here; --reset forgets the login and the stored API keys first",
+                        "two-step password here; --reset forgets the login first (TDLib's database and its key; the API keys stay)",
                         login),
         "logout": Action("", "forget the login on this PC (the API keys and the archive stay)", logout),
         "keys": Action("", "replace the stored API keys (a window; one fingerprint)", keys),

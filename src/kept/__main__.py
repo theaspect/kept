@@ -51,7 +51,7 @@ def main(argv: list[str]) -> int:
     if command == "upgrade":
         print("The data is in this build's formats.")
         return 0
-    run = _record_start(argv)
+    run = None if asks_help else _record_start(argv)  # a help request is no run
     code = 1
     try:
         code = _dispatch(argv)

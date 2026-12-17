@@ -94,7 +94,7 @@ A rebuild downloads nothing that it already has:
 | TDLib's, whisper.cpp's and llama.cpp's build trees | `build\td`, `build\whisper`, `build\whisper-vulkan`, `build\llama` | incremental: only changed sources compile again |
 | Our own DLLs and the launchers | `build\bin`, `build\launcher` | rebuilt every time (seconds) |
 | The app's Python | `third_party\python` | never; checked by SHA-256 on every build |
-| Lit and Web Awesome | in the repository (`src\kept\web\vendor`) | only by `scripts\vendor_web.py`, at a new pinned version |
+| Lit and Web Awesome | in the repository (`src\kept\viewer\web\vendor`) | only by `scripts\vendor_web.py`, at a new pinned version |
 | The models | not in the build: the app downloads them into its data folder | when the user asks Kept for one |
 
 To free space after a build: `third_party\vcpkg\buildtrees` (several GB) and `third_party\vcpkg\packages` can be
