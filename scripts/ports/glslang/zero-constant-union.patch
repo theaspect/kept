@@ -1,0 +1,62 @@
+diff --git a/glslang/Include/ConstantUnion.h b/glslang/Include/ConstantUnion.h
+index bf6b8a8..cc0c60c 100644
+--- a/glslang/Include/ConstantUnion.h
++++ b/glslang/Include/ConstantUnion.h
+@@ -47,40 +47,46 @@ class TConstUnion {
+ public:
+     POOL_ALLOCATOR_NEW_DELETE(GetThreadPoolAllocator())
+ 
+-    TConstUnion() : iConst(0), type(EbtInt) { }
++    TConstUnion() : u64Const(0), type(EbtInt) { }
+ 
+     void setI8Const(signed char i)
+     {
++       u64Const = 0;
+        i8Const = i;
+        type = EbtInt8;
+     }
+ 
+     void setU8Const(unsigned char u)
+     {
++       u64Const = 0;
+        u8Const = u;
+        type = EbtUint8;
+     }
+ 
+     void setI16Const(signed short i)
+     {
++       u64Const = 0;
+        i16Const = i;
+        type = EbtInt16;
+     }
+ 
+     void setU16Const(unsigned short u)
+     {
++       u64Const = 0;
+        u16Const = u;
+        type = EbtUint16;
+     }
+ 
+     void setIConst(int i)
+     {
++        u64Const = 0;
+         iConst = i;
+         type = EbtInt;
+     }
+ 
+     void setUConst(unsigned int u)
+     {
++        u64Const = 0;
+         uConst = u;
+         type = EbtUint;
+     }
+@@ -105,7 +111,8 @@ public:
+ 
+     void setBConst(bool b)
+     {
+-        bConst = b;
++        u64Const = 0;
++       bConst = b;
+         type = EbtBool;
+     }
+ 

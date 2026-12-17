@@ -228,11 +228,11 @@ PARTS = [
     Part("whisper", "speech to text, CPU", cmd("build-whisper.cmd"), ["build/bin/whisper-cli.exe"], [WHISPER],
          ["scripts/build-whisper.cmd"]),
     Part("whisper-vulkan", "speech to text, GPU (Vulkan pieces through vcpkg)", cmd("build-whisper.cmd", "vulkan"),
-         ["build/bin/whisper-cli-vulkan.exe"], [WHISPER, VCPKG, VCPKG_TOOL], ["scripts/build-whisper.cmd"],
+         ["build/bin/whisper-cli-vulkan.exe"], [WHISPER, VCPKG, VCPKG_TOOL], ["scripts/build-whisper.cmd", "scripts/ports"],
          ensure_vcpkg),
     Part("llama", "embeddings and vision models (llama.cpp)", cmd("build-llama.cmd"),
          ["build/llama/bin/llama-server.exe", "build/llama/bin/llama-embedding.exe"], [LLAMA, VCPKG, VCPKG_TOOL],
-         ["scripts/build-llama.cmd"], ensure_vcpkg),
+         ["scripts/build-llama.cmd", "scripts/ports"], ensure_vcpkg),
 ]
 
 
@@ -270,9 +270,11 @@ def commit_epoch() -> str:
 
 def reproducible_env() -> None:
     """For every compiler and linker the parts run: no time stamps (/Brepro, read by cl and link from CL and LINK),
-    the commit's time for tools that write a date, and vcpkg's packages built the same way (an overlay triplet)."""
+    the commit's time for tools that write a date, and vcpkg's packages built the same way (an overlay triplet;
+    glslang patched where it read uninitialized bytes: scripts/ports)."""
     os.environ.update({"CL": "/Brepro", "LINK": "/Brepro", "SOURCE_DATE_EPOCH": commit_epoch(),
-                       "VCPKG_OVERLAY_TRIPLETS": str(ROOT / "scripts" / "triplets"), "VCPKG_DISABLE_METRICS": "1"})
+                       "VCPKG_OVERLAY_TRIPLETS": str(ROOT / "scripts" / "triplets"),
+                       "VCPKG_OVERLAY_PORTS": str(ROOT / "scripts" / "ports"), "VCPKG_DISABLE_METRICS": "1"})
 
 
 def mapped_drive() -> str:

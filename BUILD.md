@@ -151,6 +151,10 @@ A release's tag builds again to the published zip, byte for byte:
   through the overlay triplet `scripts\triplets\x64-windows.cmake`).
 - **One path:** `build.py` maps the checkout to drive `K:` (`subst`) and builds from there, so the source paths compiled
   into the binaries read `K:\...` wherever the checkout is. `K:` must be free (or already this checkout).
+- **Our files as committed:** the app's program and settings example come from `git archive HEAD` (a clean tree), not
+  from the working copy, so an editor's line endings never reach the zip.
+- **A patched shader compiler:** vcpkg's glslang gets one patch (`scripts\ports\glslang`): it left 4 bytes of a
+  constant uninitialized, and a Vulkan shader came out different (and wrong) from one build to the next.
 - **No build machine in it:** llama.cpp and whisper.cpp are built for AVX2 (`GGML_NATIVE=OFF`), not for this PC's
   processor.
 - **The same toolchain:** Visual Studio 2022 Community (MSVC 14.44, Windows SDK 10.0.26100, its CMake and Ninja).

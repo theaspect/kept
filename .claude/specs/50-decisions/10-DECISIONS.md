@@ -19,6 +19,14 @@ tag again, from nothing, makes a zip with the published SHA-256. Three layers:
    K:, and compares the zip's SHA-256 with the release's; `publish.py` refuses a version whose second build differs.
    The toolchain is part of the input: build.json records MSVC's, the Windows SDK's, CMake's and Ninja's versions, and
    reproducing needs the same ones (Visual Studio 2022 Community, MSVC 14.44, SDK 10.0.26100).
+**First proof (2026-12-18, night):** two builds from nothing (this checkout, and a new clone in another folder)
+gave the same TDLib, OpenSSL, zlib, llama.cpp, whisper.cpp (CPU) and our own DLLs, byte for byte. Two causes left:
+our own files carried the working copy's line endings (an editor's CRLF): the app's files now come from
+`git archive HEAD` when the tree is clean; and whisper-cli-vulkan.exe differed in one shader constant, 0.0 in one
+build and +infinity in the other (`D_TYPE(0)` in ggml's tri_f16): glslang's `TConstUnion` set only the 4-byte int of
+its 8-byte union, and a constant read back as a double took the other 4 bytes from whatever memory held, so the
+Vulkan shaders were not only different but could be wrong. vcpkg's glslang is built with a patch zeroing the union
+(`scripts/ports/glslang`, an overlay port), which makes every such read 0.0, as the correct build had it.
 *Why a fixed drive:* not the compiler's undocumented path trimming (`/d1trimfile`), which vcpkg's and CMake's builds
 would each need passed through; a drive letter maps every tool's paths at once.
 

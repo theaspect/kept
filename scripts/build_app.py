@@ -12,12 +12,14 @@ downloads them).
 """
 
 import hashlib
+import io
 import json
 import os
 import shutil
 import struct
 import subprocess
 import sys
+import tarfile
 import urllib.request
 import zipfile
 from datetime import datetime, timezone
@@ -147,6 +149,34 @@ def copy_tree(source: Path, target: Path, skip_suffixes=frozenset()) -> int:
     return count
 
 
+def copy_committed(relative: str, target: Path) -> int:
+    """Our own files as the commit has them (D124): from `git archive`, so line endings and contents are what any
+    checkout of it gets, not what an editor left in this one. A build with uncommitted changes (marked "-dirty")
+    takes the files as they are here. A folder or a single file; returns how many files."""
+    dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT, capture_output=True,
+                           text=True, check=True).stdout.strip()
+    source = ROOT / relative
+    if dirty:
+        if source.is_dir():
+            return copy_tree(source, target)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+        return 1
+    archive = subprocess.run(["git", "archive", "--format=tar", "HEAD", relative], cwd=ROOT, capture_output=True,
+                             check=True).stdout
+    count = 0
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        for member in tar.getmembers():
+            if not member.isfile() or "__pycache__" in member.name:
+                continue
+            inside = Path(member.name).relative_to(relative) if source.is_dir() else Path()
+            out = target / inside if source.is_dir() else target
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(tar.extractfile(member).read())
+            count += 1
+    return count
+
+
 def assemble(python_zip: Path) -> None:
     if APP.exists():
         shutil.rmtree(APP)
@@ -156,7 +186,7 @@ def assemble(python_zip: Path) -> None:
     pth = python / PYTHON_PTH
     pth.write_text("python314.zip\n.\n..\\app\n# no site: nothing but kept is imported\n", encoding="utf-8")
     check_signatures(python)
-    files = copy_tree(ROOT / "src" / "kept", APP / "app" / "kept")
+    files = copy_committed("src/kept", APP / "app" / "kept")
     made = release_build()
     (APP / "app" / "kept" / "build.json").write_text(json.dumps(made, indent=1), encoding="utf-8")
     say(f"Program: {files} files, build {made['build']}")
@@ -166,7 +196,7 @@ def assemble(python_zip: Path) -> None:
     for name in ("kept.com", "kept.exe"):
         shutil.copy2(LAUNCHER / name, APP / name)
     (APP / "README.txt").write_text(README.replace("{label}", f"kept {made['build']}"), encoding="utf-8")
-    shutil.copy2(ROOT / "settings.example.toml", APP / "settings.example.toml")
+    copy_committed("settings.example.toml", APP / "settings.example.toml")
     licenses = APP / "LICENSES"
     licenses.mkdir()
     shutil.copy2(python / "LICENSE.txt", licenses / "Python.txt")
