@@ -5,7 +5,7 @@
 // (<kept-progress>) while a sync runs, and the rows share the page's stylesheet.
 import { LitElement, html, nothing } from 'lit';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
-import { getJSON } from '@kept/base.js';
+import { getJSON, post } from '@kept/base.js';
 
 const counted = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
 
@@ -17,7 +17,7 @@ const numbers = c => [
 ].join(' · ');
 
 class KeptHome extends LitElement {
-  static properties = { data: { state: true }, error: { state: true } };
+  static properties = { data: { state: true }, error: { state: true }, showHidden: { state: true } };
 
   createRenderRoot() { return this; }
 
@@ -32,13 +32,26 @@ class KeptHome extends LitElement {
       data-href=${cls === 'failed' ? `/chat/${c.container}?tags=failed` : nothing}>${text}</span>`);
   }
 
+  async hide(e, c) {  // the eye: off the list (under Hidden chats), or back; a link's click must not open the chat
+    e.preventDefault();
+    e.stopPropagation();
+    const answer = await post('/api/chat-settings', { chat_id: c.chat_id, name: 'hidden', value: !c.hidden });
+    if (answer.error) { this.error = answer.error; return; }
+    c.hidden = !c.hidden;
+    this.data = { ...this.data };
+  }
+
   row(c) {
-    return html`<a href="/chat/${c.container}">${unsafeHTML(c.avatar)}<span class="chat-info">
+    const tip = c.hidden ? 'Show on the home page again' : 'Hide from the home page (still in All chats, search and the Timeline)';
+    return html`<a href="/chat/${c.container}" class=${c.hidden ? 'hidden-chat' : ''}>${unsafeHTML(c.avatar)}<span class="chat-info">
       <span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>
       <span class="meta"><span>${numbers(c)}</span><span class="span">${c.from} – ${c.to}</span></span>
       <span class="chat-badge" data-chat=${c.chat_id}>${this.badge(c)}</span>
       <kept-progress class="sync-progress" key=${c.chat_id} data-view=${JSON.stringify(c.progress ?? null)}
-        ?hidden=${!c.progress}></kept-progress></span></a>`;
+        ?hidden=${!c.progress}></kept-progress></span>
+      <span class="eye" role="button" tabindex="0" title=${tip} aria-label=${tip}
+        @click=${e => this.hide(e, c)} @keydown=${e => { if (e.key === 'Enter' || e.key === ' ') this.hide(e, c); }}
+        >${c.hidden ? '🙈' : '👁'}</span></a>`;  // the eye: shown; the covered eyes: hidden
   }
 
   timeline(t) {  // every chat in one, by date: a chat of chats
@@ -52,13 +65,17 @@ class KeptHome extends LitElement {
     if (this.error) return html`<p class="muted">Cannot read the archive: ${this.error}</p>`;
     if (!this.data) return html`<p class="muted">Reading the archive…</p>`;
     const d = this.data;
+    const shown = d.chats.filter(c => !c.hidden), hidden = d.chats.filter(c => c.hidden);
     return html`
       ${d.setup_needed ? html`<a class="setup-invite" href="/setup"><b>👋 Finish setting up Kept</b><span>A few
         questions, each explained: a lock for your Telegram login, connecting Telegram, what to do with photos and
         videos. About ten minutes.</span><span class="go">Open the setup guide ›</span></a>` : nothing}
       <h1>Archived chats <a class="all-chats-link" href="/chats">All your chats (${d.known.toLocaleString('en-US')}) →</a></h1>
-      <div class="chats">${d.timeline ? this.timeline(d.timeline) : nothing}${d.chats.map(c => this.row(c))}
-        ${d.chats.length ? nothing : html`<p class="muted">Nothing archived yet.</p>`}</div>`;
+      <div class="chats">${d.timeline ? this.timeline(d.timeline) : nothing}${shown.map(c => this.row(c))}
+        ${d.chats.length ? nothing : html`<p class="muted">Nothing archived yet.</p>`}</div>
+      ${hidden.length ? html`<button class="hidden-toggle" @click=${() => { this.showHidden = !this.showHidden; }}>
+        ${this.showHidden ? '▾' : '▸'} Hidden chats (${hidden.length})</button>
+        ${this.showHidden ? html`<div class="chats">${hidden.map(c => this.row(c))}</div>` : nothing}` : nothing}`;
   }
 }
 

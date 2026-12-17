@@ -30,6 +30,9 @@ DECLARED: dict[str, dict[str, Any]] = {
                 help="Read the text in this chat's pictures and video frames."),
     "transcripts": dict(label="Transcripts", kind="bool", default=True,
                         help="Transcribe this chat's videos and voice messages (Telegram, X captions, Whisper)."),
+    "hidden": dict(label="Hidden from the home page", kind="bool", default=False,
+                   help="Left out of the home page's list (shown under Hidden chats there); still in All chats, in "
+                        "search and in the Timeline, which can leave hidden chats out."),
 }
 
 
@@ -93,6 +96,14 @@ def change(db: sqlite3.Connection, chat_id: int, name: str, value: Any, how: str
     db.execute("INSERT INTO overlay_chat_settings (container_id, name, value, at, how) "
                "VALUES (?, ?, ?, datetime('now'), ?)", (ids.container(db, chat_id), name, kept, how))
     return values(db, chat_id)
+
+
+def hidden(db: sqlite3.Connection) -> set[int]:
+    """The chats hidden from the home page (the eye on their row)."""
+    return {r[0] for r in db.execute("SELECT chat_id FROM chat_settings WHERE name = 'hidden' AND value = '1'")}
+
+
+HIDDEN_SQL = "SELECT chat_id FROM chat_settings WHERE name = 'hidden' AND value = '1'"
 
 
 def left_out_of_all(db: sqlite3.Connection) -> set[int]:

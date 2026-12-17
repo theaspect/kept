@@ -392,6 +392,26 @@ class ViewerTest(unittest.TestCase):
             db.commit()
             db.close()
 
+    def test_a_hidden_chat_leaves_the_home_list_and_stays_everywhere_else(self):
+        from kept.store import chat_settings
+        db = archive.connect()
+        chat_settings.change(db, 7, "hidden", True)
+        db.commit()
+        try:
+            self.assertTrue(self.chat_on_home()["hidden"])                  # the page lists it under Hidden chats
+            self.assertIn('class="list-chip faint" title="hidden from the home page', self.get("/chats")[2].decode())
+            self.assertIn("leave out the 1 hidden chat", self.get("/all")[2].decode())  # still in the Timeline (Q139)
+            listed = json.loads(self.get("/api/list/all")[2])["items"]
+            left_out = json.loads(self.get("/api/list/all?hidden=0")[2])["items"]
+            self.assertTrue(listed[0]["parts"])
+            self.assertEqual(sum(len(i["parts"]) for i in left_out), 0)    # chat 7 is the only one with messages
+            self.assertIn("show the 1 hidden chat", self.get("/all?hidden=0")[2].decode())
+        finally:
+            chat_settings.change(db, 7, "hidden", False)
+            db.commit()
+            db.close()
+        self.assertFalse(self.chat_on_home()["hidden"])
+
     def test_chats_with_an_auto_delete_timer_are_marked_not_offered(self):
         from kept.viewer import render
         self.assertEqual([render.duration(s) for s in (604800, 2678400, 86400, 43200, 1800)],

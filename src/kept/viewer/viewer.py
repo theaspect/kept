@@ -1447,14 +1447,17 @@ def home_data(a: Archive) -> dict[str, Any]:
     running work's progress; the Timeline's row when there are several; whether the setup guide is unfinished; how
     many chats Telegram has in all. Avatars and kind icons come as HTML, made on the server like the cards."""
     from kept.viewer import setup_page
+    from kept.store import chat_settings
     states = {c["chat_id"]: c for c in status_data(a)["chats"]}
+    hidden = chat_settings.hidden(a.db)
     chats = []
     for c in archive.archived_chats(a.db):
         state = states.get(c["chat_id"]) or {}
         chats.append({**c, "title": a.chat_title(c["chat_id"]) or str(c["chat_id"]), "avatar": a.avatar(c["chat_id"]),
                       "icon": a.kind_icon(c["chat_id"]), "from": render.when(c["first"])[:10],
                       "to": render.when(c["last"])[:10], "size": units.size(c["bytes"]) if c["bytes"] else "",
-                      "badge": chat_badge(a, states.get(c["chat_id"])), "progress": state.get("progress")})
+                      "badge": chat_badge(a, states.get(c["chat_id"])), "progress": state.get("progress"),
+                      "hidden": c["chat_id"] in hidden})
     timeline = None
     if len(chats) > 1:  # the Timeline: every chat in one, as the first row (a chat of chats)
         total = {k: sum(c[k] for c in chats) for k in ("messages", "images", "videos", "files", "bytes")}
@@ -1490,6 +1493,8 @@ def all_chats(a: Archive) -> bytes:
         place = 0 if r["chat_id"] in archived else 1 if "main" in lists else 2 if "archive" in lists else 3
         return place, -(archived.get(r["chat_id"], (0, 0))[1]), r["title"].lower()
 
+    from kept.store import chat_settings
+    hidden = chat_settings.hidden(a.db)
     lists_seen: dict[str, int] = {}
     known = []
     for r in sorted(rows, key=order):
@@ -1498,6 +1503,8 @@ def all_chats(a: Archive) -> bytes:
             lists_seen[name] = lists_seen.get(name, 0) + 1
         chips = "".join(f'<span class="list-chip">{esc(n)}</span>' for n in lists) or \
             '<span class="list-chip faint">seen as a forward source</span>'
+        if chat_id in hidden:
+            chips += '<span class="list-chip faint" title="hidden from the home page (the eye on its row there)">hidden</span>'
         if chat_id in archived:
             count, last = archived[chat_id]
             state = (f'<span class="archived-state">{count:,} message{"s" if count != 1 else ""} · last '
@@ -1850,7 +1857,8 @@ def timeline_list(a: Archive, params: dict[str, str]) -> dict[str, Any]:
     Every card names its chat. Pages by (date, chat, message); `older` and `newer` are the next pages' addresses."""
     limit = min(int(params["limit"]) if params.get("limit", "").isdigit() else PAGE_SIZE, 1000)
     date_sql, date_args, _ = _date_filter(params)
-    base = "FROM latest_versions l JOIN messages m USING (chat_id, message_id) WHERE 1 = 1" + date_sql
+    base = "FROM latest_versions l JOIN messages m USING (chat_id, message_id) WHERE 1 = 1" + date_sql + \
+        _without_hidden(params)
     select = "SELECT l.chat_id, l.message_id, l.version_no, l.raw, m.date " + base
     before, after = _timeline_cursor(params.get("before")), _timeline_cursor(params.get("after"))
     if after is not None:
@@ -1864,7 +1872,8 @@ def timeline_list(a: Archive, params: dict[str, str]) -> dict[str, Any]:
     place = lambda r: f'{r["date"]}_{r["chat_id"]}_{r["message_id"]}'
     exists = lambda op, r: a.db.execute(f"SELECT 1 {base} AND (m.date, l.chat_id, l.message_id) {op} (?, ?, ?) "
                                         f"LIMIT 1", [*date_args, r["date"], r["chat_id"], r["message_id"]]).fetchone()
-    keep = {"from": params.get("from"), "to": params.get("to"), "limit": limit if limit != PAGE_SIZE else None}
+    keep = {"from": params.get("from"), "to": params.get("to"), "limit": limit if limit != PAGE_SIZE else None,
+            "hidden": params.get("hidden")}
     older = _link("/api/list/all", {**keep, "before": place(rows[0])}) if rows and exists("<", rows[0]) else ""
     newer = _link("/api/list/all", {**keep, "after": place(rows[-1])}) if rows and exists(">", rows[-1]) else ""
     out: list[dict[str, Any]] = []
@@ -1884,16 +1893,31 @@ def timeline_list(a: Archive, params: dict[str, str]) -> dict[str, Any]:
     return {"items": [{"parts": out}], "older": older, "newer": newer, "mode": mode}
 
 
+def _without_hidden(params: dict[str, str]) -> str:
+    """The Timeline's ?hidden=0: the chats hidden from the home page left out (Q139: shown unless asked)."""
+    from kept.store import chat_settings
+    return f" AND l.chat_id NOT IN ({chat_settings.HIDDEN_SQL})" if params.get("hidden") == "0" else ""
+
+
 def timeline(a: Archive, params: dict[str, str]) -> bytes:
     """/all: the Timeline's header, and its list (D099), which loads timeline_list's pages."""
+    from kept.store import chat_settings
     date_sql, date_args, date_words = _date_filter(params)
+    without = _without_hidden(params)
     total = a.db.execute("SELECT count(*) FROM latest_versions l JOIN messages m USING (chat_id, message_id) "
-                         "WHERE 1 = 1" + date_sql, date_args).fetchone()[0]
-    chats = a.db.execute("SELECT count(DISTINCT chat_id) FROM messages").fetchone()[0]
+                         "WHERE 1 = 1" + date_sql + without, date_args).fetchone()[0]
+    chats = a.db.execute("SELECT count(DISTINCT chat_id) FROM messages l WHERE 1 = 1" + without).fetchone()[0]
+    hidden = len(chat_settings.hidden(a.db) & {r[0] for r in a.db.execute("SELECT DISTINCT chat_id FROM messages")})
+    switch = ""
+    if hidden:  # a link flipping ?hidden=0, the other parameters kept
+        out = without != ""
+        target = _link("/all", {**_query(params, "hidden"), **({} if out else {"hidden": "0"})})
+        switch = (f' · <a href="{esc(target)}" title="the chats hidden from the home page (the eye on their row)">'
+                  f'{"show the" if out else "leave out the"} {hidden} hidden chat{"s" if hidden != 1 else ""}</a>')
     body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a>'
             f'<h1 class="chat-title">{a.timeline_avatar(36)}Timeline</h1><div class="muted">{total:,} messages from {chats} chats by '
             f'date{" · " + esc(date_words) if date_words else ""}; each chat keeps its own groups; join and cut in '
-            f'the chat itself</div></div>'
+            f'the chat itself{switch}</div></div>'
             f'{message_list(_link("/api/list/all", _query(params)), "all")}')
     return page("Timeline", body)
 

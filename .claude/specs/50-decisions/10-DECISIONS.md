@@ -2,6 +2,15 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D120 Chats hidden from the home page (2026-12-18)
+
+The user: "hide or archive irrelevant chats so it will be hidden from main screen but still be accessible somehow and
+appear in search", "something like eye icon". A chat setting `hidden` (D080's overlay, so it survives a rebuild):
+the eye on a home row hides it (the covered eyes on a hidden one bring it back); hidden chats are listed folded under
+"Hidden chats (N)" at the end of the home page, marked "hidden" on All chats, and stay in search and in the Timeline,
+whose header link leaves them out (`/all?hidden=0`, Q139). *Why a setting:* not Telegram's own archive folder (a
+chat archived there is still one you follow, and Kept does not write to Telegram); not removal (the messages stay).
+
 ## D119 Every source read, heard and indexed as Telegram is (2026-12-18)
 
 The user: "all sources should be ocred transcribed and indexed". An X import (D115) wrote the word index itself, and

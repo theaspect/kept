@@ -43,6 +43,15 @@ a { color:var(--accent); }
 .chats .chat-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
 .chats .meta { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; }
 .chats .meta .span { white-space:nowrap; }
+/* the eye: hide a chat from the home page; it shows on the row under the pointer, and always on a hidden one */
+.chats .eye { flex:0 0 auto; padding:4px 6px; border-radius:6px; font-size:16px; opacity:0; cursor:pointer;
+              transition:opacity .12s; }
+.chats a:hover .eye, .chats a:focus-visible .eye, .chats .eye:focus-visible, .chats a.hidden-chat .eye { opacity:.7; }
+.chats .eye:hover { opacity:1; background:var(--line); }
+@media (hover: none) { .chats .eye { opacity:.6; } }  /* no pointer to hover with: always there */
+.chats a.hidden-chat { opacity:.75; }
+.hidden-toggle { border:0; background:none; color:var(--muted); font:inherit; font-size:14px; cursor:pointer;
+                 padding:8px 4px; } .hidden-toggle:hover { color:var(--accent); }
 .chats .chat-name { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .kind { font-size:.9em; }
 .avatar { display:inline-flex; align-items:center; justify-content:center; flex:none; border-radius:50%;
