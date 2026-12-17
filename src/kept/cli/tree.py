@@ -72,6 +72,9 @@ def _agent(rest: list[str]) -> int:
 
 
 def _version(rest: list[str]) -> int:
+    if rest[:1] == ["check"]:
+        from kept.core import updates
+        return updates.command(rest[1:])
     from kept.cli import data
     return data.version()
 
@@ -154,7 +157,8 @@ TOP: dict[str, Action] = {
                     "scheduled and queued jobs run while it runs", _serve(False)),
     "view": Action("[--port N] [--no-browser]", "only the viewer: the archive in your browser, nothing runs",
                    _serve(True)),
-    "version": Action("", "this build and the data formats it writes", _version),
+    "version": Action("[check]", "this build and the data formats it writes; check: ask GitHub whether a newer "
+                      "kept is published, and how to update", _version),
     "upgrade": Action("[--check]", "bring the data to this build's formats (every command does it first, after a "
                       "backup); --check says what would be done", _upgrade),
     "agent": Action("--parent PID", "the key agent, started by serve", _agent, hidden=True),

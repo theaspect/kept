@@ -35,6 +35,9 @@ def main(argv: list[str]) -> int:
         module_logging(log_settings)
     logfile.logger.info("%s [%s] %s", " ".join(argv[1:]) or "(no command)", config.environment_name(),
                         build.identity()["build"])
+    if command == "version" and argv[2:3] == ["check"]:  # asks GitHub, only when asked (D123)
+        from kept.core import updates
+        return updates.command(argv[3:])
     if command == "version":
         from kept.cli import data
         return data.version()

@@ -97,4 +97,5 @@ The user: "we will publish releases with versions and description". Releases go 
   and known problems. Written for someone who reads no code; no decision numbers.
 - A GitHub pre-release for `-rc` and `-beta` versions; the newest stable one is marked latest.
 - The first release is 1.0.0 (D121); Claude proposes each next number by the rules above.
-- Open: whether the app checks GitHub for a newer release (it does not today: nothing leaves the PC unasked).
+- **Checking for a newer release** (D123): only when asked (the Status page's button, `kept version check`), from
+  GitHub's API (`releases/latest`), compared by SemVer; the answer proposes the zip and how to put it in place.

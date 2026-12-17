@@ -1388,7 +1388,10 @@ def import_page(a: Archive) -> bytes:
 
 def status_page(a: Archive) -> bytes:
     """/status: the archive's numbers by chat, a component drawing /status.json (D095; `kept status` prints them)."""
-    return page("Status", '<kept-status></kept-status><script type="module" src="/static/components/status.js">'
+    return page("Status", f'<kept-status></kept-status><kept-update-check build="{esc(build.identity()["build"])}">'
+                          '</kept-update-check>'
+                          '<script type="module" src="/static/components/update-check.js"></script>'
+                          '<script type="module" src="/static/components/status.js">'
                           '</script>', components=True)
 
 
@@ -2259,6 +2262,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_tag()
         if urlsplit(self.path).path == "/api/chat-settings":
             return self._post_chat_setting()
+        if urlsplit(self.path).path == "/api/update-check":  # GitHub asked only on the button (D123)
+            from kept.core import updates
+            try:
+                found = updates.check()
+            except updates.CheckFailed as e:
+                return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 502)
+            return self.send_json(json.dumps({**found, "how": updates.HOW}).encode("utf-8"))
         if urlsplit(self.path).path in ("/api/setup/level", "/api/setup/done"):
             return self._post_setup(urlsplit(self.path).path.rsplit("/", 1)[1])
         if handler := registry.route("POST", urlsplit(self.path).path):  # a module's own (D101 step 5)

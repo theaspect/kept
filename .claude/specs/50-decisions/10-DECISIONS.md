@@ -2,6 +2,17 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D123 Check for a newer kept, when asked (2026-12-18)
+
+The user: "a button check version to check github and propose update, could be a separate command". The Status page
+shows this kept's build and a *Check for updates* button; `kept version check` does the same. It asks GitHub's API
+for the newest published release of theaspect/kept (drafts and pre-releases are not "latest"), compares the tags by
+Semantic Versioning, and proposes the update: what changed (the release's description), the
+`kept-<version>-<commit>-win64.zip` to download, how to put it in place. A failure is said in words (GitHub's hourly
+limit, no network). *Why only on request:* not a check at every start: nothing leaves the PC unasked, and the
+request tells GitHub this PC's address. *Why not installing it:* replacing the running program needs it stopped
+first; downloading and swapping folders could come later.
+
 ## D122 The name is lowercase: kept (2026-12-18)
 
 The user: "i propose to have lowercase kept everywhere". Every place the name is written says "kept": the pages and

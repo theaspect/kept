@@ -50,7 +50,8 @@ To build kept from source instead, see [BUILD.md](BUILD.md).
 
 `kept.com`, next to `kept.exe`, is the command line: `kept help` lists every command.
 
-To upgrade, stop kept from its tray icon and replace the program folder with the new release's. Your data is not in
+To upgrade, press *Check for updates* on the Status page (or run `kept version check`): it says whether a newer
+release is out, what changed and which zip to download. Then stop kept from its tray icon and replace the program folder with the new release's. Your data is not in
 the program folder. On its first start, the new version backs up the archive and brings it to its format
 (`kept upgrade --check` says beforehand what it would do). An older version refuses to open an archive a newer one
 has upgraded, and leaves it untouched.
@@ -98,7 +99,7 @@ kept is a small core with modules around it. Each module brings its own commands
 | [Compare a folder](src/kept/extensions/compare/README.md) | which files in a folder on this PC kept already keeps | `kept folder compare` |
 
 The core has a few commands of its own: `kept data show`, `kept data move TO` (the data folder), `kept media stats`
-and `kept media rebalance` (files inside the database or beside it), `kept health` (this PC's checks), `kept version`
+and `kept media rebalance` (files inside the database or beside it), `kept health` (this PC's checks), `kept version` (`kept version check`: is a newer kept published?)
 and `kept upgrade [--check]`.
 
 Every command answers `kept GROUP help` and `kept GROUP ACTION help`. Exit codes: 0 done, 1 failed or refused, 2 a
@@ -144,7 +145,8 @@ changes made on the settings page (kept in the archive). The files are optional,
 - **What leaves the PC:** requests to Telegram (through TDLib); [FxEmbed](https://github.com/FxEmbed/FxEmbed)'s API (`api.fxtwitter.com`) and X's video
   server, once per linked x.com post, for its thread and captions (both can be turned off); and [Hugging Face](https://huggingface.co/), when you
   download a model. Mirrors and Instant View pages are fetched by Telegram's servers, not by your PC. Each module's
-  page lists what it sends. kept does not check for updates.
+  page lists what it sends. GitHub, for the newest release, only when you press *Check for updates* (Status page)
+  or run `kept version check`.
 
 ## Development
 
