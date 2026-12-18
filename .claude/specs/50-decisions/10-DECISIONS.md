@@ -20,6 +20,20 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D140 Faster pages while the background run writes (2026-12-19)
+
+"Can we make the UI even faster?" Measured on the user's archive (197,000 messages) while the background run
+downloaded: the Timeline's first page 8.4 s cold, 2.2 s warm; the main page 0.4 to 2 s for its frame and 0.6 to 2 s
+for its list. Four causes, four changes:
+- **The Timeline's page** joined every version of every message, then sorted them, for 50 (0.65 s): the messages
+  are read in time order from a new index (`messages_in_time`, schema 37), then the latest version of those 50.
+- **Counts recounted on every download:** each stored file changed the files' stamp, so the status and the chat
+  list recounted every request (0.25 s). A file stored shows within 10 s; a new or failed file at once.
+- **The chat list's numbers** (`archived_chats`, 0.38 s) were never kept: now from the status's held aggregates.
+- **A chat's state looked at twice per request** (16 ms each, a dozen chats a Timeline page), and its stored
+  files listed anew (26 ms): once per request, and the files with the chat's other derived results.
+*Why not a background cache filler:* a thread recounting for pages nobody opens; the counts are kept where asked.
+
 ## D139 The Timeline has the date rail too (2026-12-18)
 
 "Where's the time machine on the global timeline?" The chat page's rail, over every chat the Timeline shows (the

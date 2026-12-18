@@ -23,7 +23,7 @@ from kept.core import config, units
 log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 3
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
-SCHEMA_VERSION = 36  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
+SCHEMA_VERSION = 37  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
 
 
 class ArchiveError(Exception):
@@ -335,6 +335,8 @@ CREATE TABLE "overlay_media_placement" (
     );
 
 CREATE INDEX messages_by_date ON messages (chat_id, date);
+
+CREATE INDEX messages_in_time ON messages (date, chat_id, message_id);
 
 CREATE INDEX message_states_by_message ON message_states (chat_id, message_id, id);
 

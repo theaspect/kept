@@ -80,6 +80,20 @@ def chat_stamp(db: sqlite3.Connection, chat_id: int) -> tuple[tuple, tuple]:
 
 
 NOISE_HOLD_SECONDS = 30.0  # a sync's downloads and captures recalculate a chat's derived results at most this often
+# a request's chat stamps (Archive sets it): each chat looked at once per request, not once per result
+_request_stamps: contextvars.ContextVar[dict | None] = contextvars.ContextVar("request_stamps", default=None)
+
+
+def _stamp_once(db: sqlite3.Connection, chat_id: int) -> tuple[tuple, tuple]:
+    """chat_stamp, looked at once per request: its results each asked it, and the Timeline's page asks for a dozen
+    chats (16 ms each, twice, 2026-12-19). Outside a request, every time."""
+    held = _request_stamps.get()
+    if held is None:
+        return chat_stamp(db, chat_id)
+    key = (id(db), chat_id)
+    if key not in held:
+        held[key] = chat_stamp(db, chat_id)
+    return held[key]
 SLOW_MS = 100              # anything slower is logged with its time
 # The code that computes derived results: a new version recalculates what a persisted cache holds
 
@@ -181,7 +195,7 @@ def remembered(db: sqlite3.Connection, chat_id: int, name: str, compute):
     otherwise make every page and scroll recalculate)."""
     where = str(archive.path())  # tests (and --test) use other archives with the same chat ids
     key = (name, where, chat_id)
-    firm, noise = chat_stamp(db, chat_id)
+    firm, noise = _stamp_once(db, chat_id)
     held = _memo.get(key) or _persisted(name, chat_id)
     if held is not None and held[0] == firm and (held[1] == noise or time.time() - held[2] < NOISE_HOLD_SECONDS):
         _memo[key] = held
@@ -831,7 +845,8 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
     copy_why: dict[int, str] = {}  # ... and why it counts as one
     part_why: dict[int, str] = {}  # why each part is in its block or group: the tooltip of its tab
     prints = picture.load(a.db, chat_id) if copies or dups else {}
-    stored = duplicates.stored_files(a.db, chat_id) if copies or dups else {}
+    stored = {m: set(s) for m, s in remembered(a.db, chat_id, "stored_files", lambda: {
+        m: sorted(s) for m, s in duplicates.stored_files(a.db, chat_id).items()}).items()} if copies or dups else {}
 
     def note_copies(ids_in: list[int]) -> list[str]:
         """Mark later copies among these parts; returns every reason found (for the group's bar)."""
@@ -1168,7 +1183,8 @@ def progress_html(key: str, view: dict[str, Any] | None) -> str:
             f'{"" if view else " hidden"}></kept-progress>')
 
 
-_aggregates: dict[tuple[str, str], tuple[tuple, list[tuple]]] = {}
+_aggregates: dict[tuple[str, str], tuple[tuple, list[tuple], float]] = {}
+AGGREGATE_HOLD_SECONDS = 10.0  # the numbers may be this old: the pages ask again every few seconds
 
 # What tells, cheaply, that an aggregate's table changed: the versions, captures and messages only grow; a file's
 # row changes its status and time when it is stored or fails.
@@ -1181,13 +1197,37 @@ def _aggregate(a: Archive, name: str, stamp_sql: str, sql: str) -> list[tuple]:
     """The rows of an aggregate query, made again only when its table changed (`stamp_sql`, a look of a millisecond
     or ten): every open page asks for the status every few seconds, and nothing changed most times (0.2 to 0.6 s
     each, 2026-12-17)."""
-    key, stamp = (str(archive.path()), name), tuple(a.db.execute(stamp_sql).fetchone())
+    key, now = (str(archive.path()), name), time.monotonic()
     held = _aggregates.get(key)
+    stamp = tuple(a.db.execute(stamp_sql).fetchone())
     if held is not None and held[0] == stamp:
         return held[1]
+    # While a sync runs, files are stored every second, and each recount took 0.25 s of every page: a file stored
+    # or its time shows within AGGREGATE_HOLD_SECONDS; a new file, or one that failed, at once
+    if (held is not None and stamp_sql is FILES_CHANGED and (held[0][0], held[0][2]) == (stamp[0], stamp[2])
+            and now - held[2] < AGGREGATE_HOLD_SECONDS):
+        return held[1]
     rows = [tuple(r) for r in a.db.execute(sql)]
-    _aggregates[key] = (stamp, rows)
+    _aggregates[key] = (stamp, rows, now)
     return rows
+
+
+CHAT_DATES = "SELECT chat_id, count(*), min(date), max(date) FROM messages GROUP BY chat_id ORDER BY max(date) DESC"
+STORED = ("SELECT f.chat_id, sum(m.mime LIKE 'image/%'), sum(m.mime LIKE 'video/%'), "
+          "sum(m.mime NOT LIKE 'image/%' AND m.mime NOT LIKE 'video/%'), sum(m.size) "
+          "FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' GROUP BY f.chat_id")
+
+
+def archived_chats(a: Archive) -> list[dict[str, Any]]:
+    """archive.archived_chats from the status's held aggregates: the main page asked for them anew every time (0.38 s,
+    2026-12-19)."""
+    files = {r[0]: r[1:] for r in _aggregate(a, "stored", FILES_CHANGED, STORED)}
+    found = []
+    for chat_id, count, first, last in _aggregate(a, "chat-dates", GROWS.format("messages"), CHAT_DATES):
+        images, videos, others, size = files.get(chat_id, (0, 0, 0, 0))
+        found.append({"chat_id": chat_id, "messages": count, "first": first, "last": last, "images": images or 0,
+                      "videos": videos or 0, "files": others or 0, "bytes": size or 0})
+    return found
 
 
 def status_data(a: Archive) -> dict[str, Any]:
@@ -1203,16 +1243,12 @@ def status_data(a: Archive) -> dict[str, Any]:
             "images": 0, "videos": 0, "files": 0, "stored_mb": 0.0, "pending": 0, "pending_mb": 0.0, "failed": 0,
             "captures_ok": 0, "captures_none": 0, "captures_error": 0, "last_change": ""})
 
-    for r in _aggregate(a, "messages", GROWS.format("messages"),
-                        "SELECT chat_id, count(*) FROM messages GROUP BY chat_id"):
+    for r in _aggregate(a, "chat-dates", GROWS.format("messages"), CHAT_DATES):
         chat(r[0])["messages"] = r[1]
     for r in _aggregate(a, "versions", GROWS.format("message_versions"),
                         "SELECT chat_id, count(*), max(captured_at) FROM message_versions GROUP BY chat_id"):
         c = chat(r[0]); c["versions"] = r[1]; c["last_change"] = max(c["last_change"], r[2] or "")
-    for r in _aggregate(a, "stored", FILES_CHANGED,
-                        "SELECT f.chat_id, sum(m.mime LIKE 'image/%'), sum(m.mime LIKE 'video/%'), "
-                        "sum(m.mime NOT LIKE 'image/%' AND m.mime NOT LIKE 'video/%'), sum(m.size) "
-                        "FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' GROUP BY f.chat_id"):
+    for r in _aggregate(a, "stored", FILES_CHANGED, STORED):
         c = chat(r[0]); c["images"], c["videos"], c["files"], c["stored_mb"] = r[1] or 0, r[2] or 0, r[3] or 0, (r[4] or 0) / 1e6
     for r in _aggregate(a, "files", FILES_CHANGED,
                         "SELECT chat_id, status, count(*), sum(size), max(updated_at) FROM message_files "
@@ -1534,7 +1570,7 @@ def home_data(a: Archive) -> dict[str, Any]:
     from kept.viewer import setup_page
     from kept.store import chat_settings
     states = {c["chat_id"]: c for c in status_data(a)["chats"]}
-    found = {c["chat_id"]: c for c in archive.archived_chats(a.db)}
+    found = {c["chat_id"]: c for c in archived_chats(a)}
     starred, hidden = chat_settings.home_lists(a.db, list(found))
     chats = []
     for chat_id in starred + hidden:
@@ -1972,20 +2008,22 @@ def timeline_list(a: Archive, params: dict[str, str]) -> dict[str, Any]:
     Every card names its chat. Pages by (date, chat, message); `older` and `newer` are the next pages' addresses."""
     limit = min(int(params["limit"]) if params.get("limit", "").isdigit() else PAGE_SIZE, 1000)
     date_sql, date_args, _ = _date_filter(params)
-    base = "FROM latest_versions l JOIN messages m USING (chat_id, message_id) WHERE 1 = 1" + date_sql + \
-        _without_hidden(params)
-    select = "SELECT l.chat_id, l.message_id, l.version_no, l.raw, m.date " + base
+    # The messages in time order first (their index, schema 37), then the latest version of those alone: joining
+    # every version before sorting read the whole archive for a page of 50 (0.65 s, 2026-12-19)
+    base = "FROM messages m WHERE 1 = 1" + date_sql + _without_hidden(params, "m.chat_id")
+    select = "SELECT m.chat_id, m.message_id, m.date " + base
     before, after = _timeline_cursor(params.get("before")), _timeline_cursor(params.get("after"))
     if after is not None:
-        rows = a.db.execute(select + " AND (m.date, l.chat_id, l.message_id) > (?, ?, ?) "
-                            "ORDER BY m.date, l.chat_id, l.message_id LIMIT ?", [*date_args, *after, limit]).fetchall()
+        places = a.db.execute(select + " AND (m.date, m.chat_id, m.message_id) > (?, ?, ?) "
+                              "ORDER BY m.date, m.chat_id, m.message_id LIMIT ?", [*date_args, *after, limit]).fetchall()
     else:
-        cursor = " AND (m.date, l.chat_id, l.message_id) < (?, ?, ?)" if before is not None else ""
-        rows = a.db.execute(select + cursor + " ORDER BY m.date DESC, l.chat_id DESC, l.message_id DESC LIMIT ?",
-                            [*date_args, *(before or ()), limit]).fetchall()
-        rows = list(reversed(rows))
+        cursor = " AND (m.date, m.chat_id, m.message_id) < (?, ?, ?)" if before is not None else ""
+        places = a.db.execute(select + cursor + " ORDER BY m.date DESC, m.chat_id DESC, m.message_id DESC LIMIT ?",
+                              [*date_args, *(before or ()), limit]).fetchall()
+        places = list(reversed(places))
+    rows = _latest_of(a, places)
     place = lambda r: f'{r["date"]}_{r["chat_id"]}_{r["message_id"]}'
-    exists = lambda op, r: a.db.execute(f"SELECT 1 {base} AND (m.date, l.chat_id, l.message_id) {op} (?, ?, ?) "
+    exists = lambda op, r: a.db.execute(f"SELECT 1 {base} AND (m.date, m.chat_id, m.message_id) {op} (?, ?, ?) "
                                         f"LIMIT 1", [*date_args, r["date"], r["chat_id"], r["message_id"]]).fetchone()
     keep = {"from": params.get("from"), "to": params.get("to"), "limit": limit if limit != PAGE_SIZE else None,
             "hidden": params.get("hidden")}
@@ -2008,6 +2046,24 @@ def timeline_list(a: Archive, params: dict[str, str]) -> dict[str, Any]:
     return {"items": [{"parts": out}], "older": older, "newer": newer, "mode": mode}
 
 
+def _latest_of(a: Archive, places: list[sqlite3.Row]) -> list[dict[str, Any]]:
+    """The latest version of each of these messages (chat, message, date), in their order: chat_id, message_id,
+    version_no, raw, date. A message with no version is left out (as the join with latest_versions did)."""
+    by_chat: dict[int, list[int]] = {}
+    for r in places:
+        by_chat.setdefault(r["chat_id"], []).append(r["message_id"])
+    latest: dict[tuple[int, int], sqlite3.Row] = {}
+    for chat_id, message_ids in by_chat.items():
+        marks = ",".join("?" * len(message_ids))
+        for v in a.db.execute(f"SELECT chat_id, message_id, version_no, raw FROM message_versions v WHERE chat_id = ? "
+                              f"AND message_id IN ({marks}) AND version_no = (SELECT max(version_no) FROM "
+                              f"message_versions WHERE chat_id = v.chat_id AND message_id = v.message_id)",
+                              [chat_id, *message_ids]):
+            latest[(v["chat_id"], v["message_id"])] = v
+    return [{"chat_id": r["chat_id"], "message_id": r["message_id"], "version_no": v["version_no"], "raw": v["raw"],
+             "date": r["date"]} for r in places if (v := latest.get((r["chat_id"], r["message_id"]))) is not None]
+
+
 def _without_hidden(params: dict[str, str], column: str = "l.chat_id") -> str:
     """The Timeline's ?hidden=0: the ★ chats only, those without ★ left out (Q139: shown unless asked; D130)."""
     from kept.store import chat_settings
@@ -2019,8 +2075,8 @@ def timeline(a: Archive, params: dict[str, str]) -> bytes:
     from kept.store import chat_settings
     date_sql, date_args, date_words = _date_filter(params)
     without = _without_hidden(params)
-    total = a.db.execute("SELECT count(*) FROM latest_versions l JOIN messages m USING (chat_id, message_id) "
-                         "WHERE 1 = 1" + date_sql + without, date_args).fetchone()[0]
+    total = a.db.execute("SELECT count(*) FROM messages m WHERE 1 = 1" + date_sql + _without_hidden(params, "m.chat_id"),
+                         date_args).fetchone()[0]
     chats = a.db.execute("SELECT count(DISTINCT chat_id) FROM messages l WHERE 1 = 1" + without).fetchone()[0]
     hidden = len(chat_settings.home_lists(a.db)[1])
     switch = ""
@@ -2744,6 +2800,7 @@ class Handler(BaseHTTPRequestHandler):
         a = Archive(self.archive_path)
         token = render.MEDIA_CAPTION.set(a.media_caption)
         _BOXES.set(a.box)  # this request's thread: chat_path() names containers
+        stamps = _request_stamps.set({})  # this request's chat stamps, each looked at once
         try:
             if url.path == "/":
                 return self.send_page(home(a))
@@ -2871,6 +2928,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_page(page("Not found", "<p class=muted>Not found.</p>"), 404)
         finally:
             render.MEDIA_CAPTION.reset(token)
+            _request_stamps.reset(stamps)
             a.close()
 
     def send_json(self, body: bytes, status: int = 200) -> None:
