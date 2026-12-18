@@ -20,6 +20,18 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D137 Remove kept from this PC (2026-12-18)
+
+The guide installs kept with shortcuts (D128); removing it took deleting them by hand. Settings ends with
+*Remove kept from this PC* (the installed app only): it says what goes (the program folder, the Start-menu and
+desktop shortcuts) and what stays (the data folder: the archive, the secret store, the Telegram login, found
+again by a later install), and waits for a tick. Then serve ends (its jobs stop and save, D127) and a script
+left in the temp folder waits for it, deletes the program folder (retried while its key agent and jobs end)
+and the shortcuts, then itself. Refused unless the folder is a kept program folder (kept.exe, app), or when
+it holds the data. The script calls Windows' `find.exe` by its path: Git's `find` on the PATH never matched,
+so nothing waited (caught by the test that runs the script). *Why not delete the data too:* the archive
+cannot be made again; the user deletes that folder knowingly.
+
 ## D136 A cheap look before the full count (2026-12-18)
 
 D134's look for work every minute ran the full count of what the archive lacks (doctor.check: 15 to 40 s at low

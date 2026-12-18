@@ -172,6 +172,69 @@ def pick_folder(start: str, title: str) -> str:
     return result.stdout.strip()
 
 
+# ---------------------------------------------------------------- removing kept (D137)
+
+REMOVE_SCRIPT = """@echo off
+chcp 65001 >nul
+rem kept removes itself (D137): waits for kept to end, deletes the program folder and the shortcuts, then this file.
+rem Windows' find.exe by its path: another find on the PATH (Git's) would never match, and nothing would wait.
+:wait
+tasklist /FI "PID eq {pid}" /NH | "%SystemRoot%\\System32\\find.exe" "{pid}" >nul
+if not errorlevel 1 (
+  ping -n 2 127.0.0.1 >nul
+  goto wait
+)
+set n=0
+:again
+rmdir /s /q "{program}" 2>nul
+if not exist "{program}" goto links
+set /a n+=1
+if %n% geq 90 goto links
+ping -n 2 127.0.0.1 >nul
+goto again
+:links
+{links}
+(goto) 2>nul & del "%~f0"
+"""
+
+
+def removal_state() -> dict:
+    """What Remove kept would delete and what stays: the program folder and the shortcuts; the data folder stays."""
+    why = possible() or ("" if _is_program(config.ROOT) else "this folder does not look like kept's program folder")
+    return {"possible": why, "program": shown(config.ROOT), "data": shown(config.DATA_DIR),
+            "shortcuts": shortcuts_state()}
+
+
+def removal_script(program: Path, pid: int, links: list[Path]) -> str:
+    """The script that removes kept once process `pid` (serve) has ended; the program folder retried for 3 minutes
+    (its jobs and key agent end with serve within seconds)."""
+    for path in (program, *links):
+        if any(c in str(path) for c in '%"^&|<>'):
+            raise InstallError(f"{path} has a character the removal cannot handle: delete it by hand")
+    lines = "\n".join(f'del /q "{link}" 2>nul' for link in links)
+    return REMOVE_SCRIPT.format(pid=pid, program=program, links=lines)
+
+
+def remove() -> Path:
+    """Remove kept from this PC (the user's choice in Settings): checked first, then a script left in the temp folder
+    deletes the program folder and the shortcuts once this process has ended. The data folder is never touched.
+    The caller ends serve next. Returns the program folder."""
+    why = removal_state()["possible"]
+    if why:
+        raise InstallError(why)
+    program = config.ROOT.resolve()
+    if program == config.DATA_DIR.resolve() or program.is_relative_to(config.DATA_DIR.resolve()):
+        raise InstallError("the program and the data share a folder: delete the program by hand")
+    links = [path for path in shortcut_paths().values() if path.exists()]
+    script = Path(os.environ.get("TEMP") or config._local() / "Temp") / f"kept-remove-{os.getpid()}.cmd"
+    script.write_text(removal_script(program, os.getpid(), links), encoding="utf-8")
+    flags = (getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+             | getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    subprocess.Popen(["cmd", "/c", str(script)], creationflags=flags, stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, cwd=str(script.parent))
+    return program
+
+
 def restart(program: Path) -> None:
     """Start the kept.exe in `program`, told to wait for this process to end (the caller ends it next)."""
     environment = {**os.environ, AFTER_ENV: str(os.getpid())}

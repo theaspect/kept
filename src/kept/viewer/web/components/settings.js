@@ -9,6 +9,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import { live } from 'lit/directives/live.js';
 import { getJSON, post } from '@kept/base.js';
 import '@kept/data-folder.js';
+import '@kept/uninstall.js';
 import '@kept/chat-list.js';
 import 'webawesome/components/switch/switch.js';
 import 'webawesome/components/radio-group/radio-group.js';
@@ -623,6 +624,7 @@ class KeptSettings extends LitElement {
         <kept-data-folder id="data"></kept-data-folder>
         <kept-chat-list id="chats"></kept-chat-list>
         ${this.data.sections.map(section => this.renderSection(section))}
+        <kept-uninstall></kept-uninstall>
       </div></div>
       ${this.toast ? html`<div class="toast ${this.toast.error ? 'error' : ''}" role="status">${this.toast.text}</div>` : nothing}`;
   }

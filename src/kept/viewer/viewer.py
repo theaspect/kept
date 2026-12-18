@@ -2324,6 +2324,20 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_chat_setting()
         if urlsplit(self.path).path in ("/api/home/star", "/api/home/order"):  # the main page's ★ and order (D130)
             return self._post_home(urlsplit(self.path).path.rsplit("/", 1)[1])
+        if urlsplit(self.path).path == "/api/uninstall":  # Remove kept from this PC (D137): then serve ends
+            from kept.core import install
+            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                asked = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 12 else {}
+                if asked.get("confirm") is not True:
+                    raise install.InstallError("not confirmed")
+                program = install.remove()
+            except (ValueError, install.InstallError) as e:
+                return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+            log.info("viewer: removing kept from %s (Settings): serve ends now", program)
+            sent = self.send_json(json.dumps({"removing": install.shown(program)}).encode("utf-8"))
+            threading.Thread(target=self.server.shutdown, name="remove", daemon=True).start()
+            return sent
         if urlsplit(self.path).path == "/api/background-level":  # the menu's levels, as the tray's (D132)
             from kept.runs import mend
             length = int(self.headers.get("Content-Length") or 0)
@@ -2747,6 +2761,9 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/setup":
                 from kept.viewer import setup_page
                 return self.send_json(json.dumps(setup_page.state_json(a.db), ensure_ascii=False).encode("utf-8"))
+            if url.path == "/api/uninstall":  # what Remove kept would delete, what stays (D137)
+                from kept.core import install
+                return self.send_json(json.dumps(install.removal_state(), ensure_ascii=False).encode("utf-8"))
             if url.path == "/doctor":
                 from kept.viewer import doctor_page
                 return self.send_page(page("Doctor", doctor_page.page_html(), components=True))

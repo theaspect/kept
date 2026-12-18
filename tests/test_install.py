@@ -84,6 +84,35 @@ class InstallTest(unittest.TestCase):
             self.assertEqual(install.shown(local + "Other"), local + "Other")  # only the folder itself, not a prefix
             self.assertEqual(install.shown("D:\\kept"), "D:\\kept")
 
+    def test_removing_kept_says_what_goes_and_refuses_what_is_not_kept(self):  # D137
+        with mock.patch.object(install, "possible", return_value=""), \
+                mock.patch.object(install, "shortcuts_state", return_value={"start_menu": True, "desktop": False}):
+            state = install.removal_state()
+            self.assertEqual(state["possible"], "")
+            config.ROOT = Path(self.tmp.name) / "Documents"                  # not a kept program folder
+            config.ROOT.mkdir()
+            self.assertIn("does not look like", install.removal_state()["possible"])
+            with self.assertRaises(install.InstallError):
+                install.remove()
+        with self.assertRaises(install.InstallError):
+            install.removal_script(Path("C:/100%/kept"), 4242, [])           # a path cmd would misread
+
+    @unittest.skipUnless(sys.platform == "win32", "the removal script is Windows' cmd")
+    def test_the_removal_script_waits_for_kept_then_deletes_the_program_and_the_shortcuts(self):
+        import subprocess
+        link = Path(self.tmp.name) / "menu" / "kept.lnk"
+        link.parent.mkdir()
+        link.write_text("a made-up shortcut", encoding="utf-8")
+        kept = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(2)"])  # stands in for serve
+        script = Path(self.tmp.name) / "remove.cmd"
+        script.write_text(install.removal_script(self.unzipped, kept.pid, [link]), encoding="utf-8")
+        subprocess.run(["cmd", "/c", str(script)], timeout=60, capture_output=True)
+        self.assertIsNotNone(kept.poll())                     # it waited for kept to end
+        self.assertFalse(self.unzipped.exists())              # the program: gone
+        self.assertFalse(link.exists())                       # the shortcut: gone
+        self.assertFalse(script.exists())                     # and the script itself
+        self.assertTrue((Path(self.tmp.name) / "Downloads").exists())  # nothing beside the program
+
     def test_a_restarted_kept_waits_for_the_one_before(self):
         with mock.patch.dict(os.environ, {install.AFTER_ENV: "4242"}), \
                 mock.patch("kept.core.processes.running", side_effect=[True, True, False]) as running, \
