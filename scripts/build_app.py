@@ -299,6 +299,8 @@ def install() -> Path:
     if target.exists():
         for name in ("python", "app", "bin", "LICENSES"):
             shutil.rmtree(target / name, ignore_errors=False) if (target / name).exists() else None
+        for name in ("kept.exe", "kept.com"):  # removed, not overwritten: Windows keeps an old name's case (Kept.exe)
+            (target / name).unlink(missing_ok=True)
     copy_tree(APP, target)
     menu = Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "kept.lnk"
     script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:KEPT_LINK); $s.TargetPath = $env:KEPT_EXE; "
