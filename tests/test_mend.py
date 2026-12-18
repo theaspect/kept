@@ -40,7 +40,9 @@ class MendTest(unittest.TestCase):
             "?, ?, ?)", (job, os.getpid() if alive else None, (finished or NOW).isoformat(),
                          finished.isoformat() if finished else None, 0 if finished else None)).lastrowid
 
-    def background(self, **given):
+    def background(self, look: bool = False, **given):
+        if not look:  # each call a first look, unless the test follows the fingerprint (D136)
+            scheduler._last_look = None
         with mock.patch.object(settings, "load", return_value=Settings(background=BackgroundSettings(**given))):
             started = []
             answer = scheduler.background(self.db, NOW, submit=lambda db, name, values, how: started.append(name)
@@ -58,6 +60,21 @@ class MendTest(unittest.TestCase):
         self.assertTrue(self.background(after_idle_minutes=1))                     # the default: a minute after
         self.run_row("sync", alive=True)
         self.assertFalse(self.background(after_idle_minutes=0))              # something runs
+
+    def test_nothing_new_since_the_last_run_means_no_new_run(self):  # the cheap look (D136)
+        self.addCleanup(setattr, scheduler, "_last_look", None)
+        scheduler._last_look = None
+        with mock.patch.object(mend, "telegram_open", return_value=False):
+            self.assertTrue(self.background(look=True))                          # the first look: a run
+            self.run_row("mend", NOW - timedelta(minutes=10))                    # it ended by itself
+            self.assertFalse(self.background(look=True))                         # nothing changed: no run
+            raw_messages.record(self.db, {"@type": "message", "id": 2 << 20, "chat_id": 7, "date": 1767225600,
+                                          "sender_id": {"@type": "messageSenderChat", "chat_id": 7},
+                                          "content": {"@type": "messageText", "text": {
+                                              "@type": "formattedText", "text": "made-up", "entities": []}}},
+                                "history")
+            self.db.commit()
+            self.assertTrue(self.background(look=True))                          # a new message: a run
 
     def test_unlocking_the_secret_store_starts_the_waiting_run_at_once(self):
         self.run_row("mend", NOW - timedelta(minutes=2))              # its Telegram part waited for the lock

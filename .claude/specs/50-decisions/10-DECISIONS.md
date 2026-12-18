@@ -20,6 +20,17 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D136 A cheap look before the full count (2026-12-18)
+
+D134's look for work every minute ran the full count of what the archive lacks (doctor.check: 15 to 40 s at low
+priority on the user's archive) each time: an idle kept counted half the time. Now the scheduler first takes a
+fingerprint in a few quick queries (the level and the background settings, the secret store open, how many
+chats are due for new messages, the newest message, the files by state, the newest link capture); unchanged
+since the last background run, which ended by itself, means nothing new to find, and no run starts. A run
+stopped or failed, an unlock, or any change in the fingerprint lets the next look run in full. *Why not count
+less often:* the user wants a minute's cadence; *why not keep a running count:* every writer would have to
+update it, the fingerprint needs no one's help.
+
 ## D135 The offline steps beside Telegram's passes, from the top chat (2026-12-18)
 
 The user switched to Full power while the background run was in its links pass and the models did not start:

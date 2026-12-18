@@ -102,6 +102,33 @@ def idle_since(db: sqlite3.Connection) -> datetime | None:
 
 
 
+_last_look: tuple | None = None  # the archive's fingerprint when the background run last started
+
+
+def fingerprint(db: sqlite3.Connection, settings=None) -> tuple:
+    """What decides whether a background run would find anything new, in a few quick queries (D136): the level and
+    the background settings, the secret store open or not, how many chats are due for new messages, the newest
+    message, the files by state, the newest link capture. The full count (doctor.check) takes seconds."""
+    from kept.core import power, settings as settings_file
+    from kept.runs import mend
+    from kept.store.chat_settings import loaded_chats
+    found = settings or settings_file.load()
+    b = found.background
+    one = lambda sql: tuple(db.execute(sql).fetchone())
+    return (power.level(found), repr(b), mend.telegram_open(),
+            len(mend.due_chats(db, b.sync_every_hours, loaded_chats(db))),
+            one("SELECT max(rowid) FROM messages"),
+            one("SELECT count(*), sum(status = 'stored'), sum(status = 'failed') FROM message_files"),
+            one("SELECT max(id) FROM link_captures"))
+
+
+def _ended_by_itself(db: sqlite3.Connection) -> bool:
+    """Whether the last background run ended by itself (not stopped, not failed): then what it left was all it could."""
+    row = db.execute("SELECT stop_requested, exit_code FROM job_runs WHERE job = 'mend' AND finished_at IS NOT NULL "
+                     "ORDER BY finished_at DESC LIMIT 1").fetchone()
+    return row is not None and not row[0] and row[1] == 0
+
+
 def background(db: sqlite3.Connection, now: datetime | None = None, submit=None,
                unlocked: bool = False) -> dict[str, Any] | None:
     """Start the background run (D106: the mend job) once nothing has run for [background] after_idle_minutes (after
@@ -118,6 +145,11 @@ def background(db: sqlite3.Connection, now: datetime | None = None, submit=None,
     pause = b.again_minutes if last and last[0] == "mend" else b.after_idle_minutes  # the user: "1 minute"
     if since is None or (not unlocked and (now or _now()) - since < timedelta(minutes=pause)):
         return None
+    global _last_look
+    look = fingerprint(db)
+    if not unlocked and look == _last_look and _ended_by_itself(db):  # nothing new since: no full count (D136)
+        return None
+    _last_look = look
     answer = (submit or jobs.submit)(db, "mend", {}, how="background")
     log.info("scheduler: idle since %s: the background run started (%s)", _iso(since),
              f"run {answer['run']}" if "run" in answer else answer.get("why", "queued"))
