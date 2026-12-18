@@ -59,30 +59,34 @@ def telegram_open() -> bool:
         return False
 
 
+PHASES = ("messages", "links", "downloads")  # the user: "messages > links > downloads", each over every chat
+
+
 def plan(db: sqlite3.Connection, settings, found: list, say: Callable[[str], None]) -> dict[str, list[int]]:
-    """What this run does with Telegram, by chat: {"sync": [...], "links": [...], "check": [...]}, each in the main
-    page's order (D130: the ★ chats from the top, then the hidden ones; the user: "higher priority chats will receive
-    updates first"), then the chats with the most to do."""
+    """What this run does with Telegram, in three passes over every chat (the user: "all chats download messages,
+    then check links from all chats and only then downloads"): {"messages": chats with history to read or not checked
+    for a while, "links": chats with links never asked about, "downloads": chats with files to fetch}. Each in the
+    main page's order (D130: the ★ chats from the top, then the hidden ones: "order inside each subgroup should be the
+    same as on the main screen"), then the chats with the most to do."""
     from kept.store.chat_settings import home_rank, loaded_chats
     rank = home_rank(db)
     last = len(rank)
     by_key = {f.key: f for f in found}
     b = settings.background
-    work: dict[str, list[int]] = {"sync": [], "links": [], "check": []}
-    if b.downloads:  # the chats with the most to do first
-        wanted: dict[int, int] = {}
-        for key in ("files_wrong", "downloads", "history"):
-            for chat, n in by_key[key].chats.items():
-                wanted[chat] = wanted.get(chat, 0) + n
-        work["sync"] = sorted(wanted, key=lambda chat: (rank.get(chat, last), -wanted[chat]))
-    if b.links:
-        work["links"] = [c for c in sorted(by_key["links"].chats,
-                                           key=lambda c: (rank.get(c, last), -by_key["links"].chats[c]))
-                         if c not in work["sync"]]  # a sync captures its links too
+
+    def ordered(counts: dict[int, int]) -> list[int]:
+        return sorted(counts, key=lambda chat: (rank.get(chat, last), -counts[chat]))
     due = due_chats(db, b.sync_every_hours, loaded_chats(db))
-    work["check"] = [c for c in sorted(due, key=lambda c: rank.get(c, last)) if c not in work["sync"]]
-    for name, words in (("sync", "to sync (files, history)"), ("links", "with links to capture"),
-                        ("check", f"not checked for {units.count(b.sync_every_hours, 'hour')}")):
+    messages = {**{c: 0 for c in due}, **(dict(by_key["history"].chats) if b.downloads else {})}
+    downloads: dict[int, int] = {}
+    if b.downloads:
+        for key in ("files_wrong", "downloads"):
+            for chat, n in by_key[key].chats.items():
+                downloads[chat] = downloads.get(chat, 0) + n
+    work = {"messages": ordered(messages), "links": ordered(dict(by_key["links"].chats)) if b.links else [],
+            "downloads": ordered(downloads)}
+    for name, words in (("messages", "to read (new history, or not checked for a while)"),
+                        ("links", "with links to capture"), ("downloads", "with files to download")):
         if work[name]:
             say(f"{units.count(len(work[name]), 'chat')} {words}")
     return work
@@ -108,7 +112,7 @@ def run(settings, say: Callable[[str], None] = print) -> int:
             note = _waiting_note("the secret store is locked: unlock it once in kept, and the files and history "
                                  "waiting here are fetched")
         if telegram:
-            _telegram(db, settings, work, say)
+            _telegram(db, settings, work, say, lambda: doctor.check(db, settings, say=lambda _: None))
         offline = b.offline and any(f.fix == doctor.WORK and f.total for f in doctor.check(db, settings, say=lambda _: None))
         if offline:
             _offline(settings, say)
@@ -145,11 +149,19 @@ def _waiting_note(why: str) -> Callable[[], None]:
     return done
 
 
-def _telegram(db: sqlite3.Connection, settings, work: dict[str, list[int]], say: Callable[[str], None]) -> None:
-    """The source's part: an incremental sync of each chat to sync or to check, then the links of the others."""
+def _telegram(db: sqlite3.Connection, settings, first: dict[str, list[int]], say: Callable[[str], None],
+              check: Callable[[], list]) -> None:
+    """The source's part, in three passes over every chat (PHASES): the messages, then the links, then the files.
+    The first pass's chats are the plan's; each later pass asks again, after the passes before it (new messages bring
+    new links and files)."""
     from kept.core import limits, registry
+
+    def chats_for(phase: str) -> list[int]:
+        if phase == PHASES[0]:
+            return first[phase]
+        return plan(db, settings, check(), lambda _: None)[phase]
     try:
-        registry.service("sync-and-capture")(db, settings, [*work["sync"], *work["check"]], work["links"], say)
+        registry.service("sync-and-capture")(db, settings, chats_for, say)
     except limits.Busy as e:  # Telegram's session stayed taken (D118): the offline part still runs
         say(f"Telegram's part skipped: {e}")
 

@@ -92,7 +92,7 @@ class MendTest(unittest.TestCase):
                 mock.patch("kept.sources.telegram.session.open_session", side_effect=AssertionError("asked")), \
                 mock.patch.object(mend, "lower_priority"):
             self.assertEqual(mend.run(Settings(background=BackgroundSettings(offline=False)), say=said.append), 0)
-        self.assertIn("1 chat to sync (files, history)", said)
+        self.assertIn("1 chat with files to download", said)
         self.assertTrue(any("secret store is locked" in line for line in said))
         from kept.viewer import viewer
         self.assertIsNone(viewer.live_progress().get(None))            # its note went with the run
@@ -127,12 +127,12 @@ class MendTest(unittest.TestCase):
                         (1 << 20,))
         self.db.commit()
         asked, real = [], registry.service
-        fake = lambda db, settings, chats, link_chats, say: asked.append((chats, link_chats))
+        fake = lambda db, settings, chats_for, say: asked.append(tuple(chats_for(p) for p in mend.PHASES))
         with mock.patch.object(mend, "telegram_open", return_value=True), mock.patch.object(mend, "lower_priority"), \
                 mock.patch.object(registry, "service", side_effect=lambda name, source=None: fake
                                   if name == "sync-and-capture" else real(name, source)):
             mend.run(Settings(background=BackgroundSettings(offline=False, sync_every_hours=0)), say=lambda _: None)
-        self.assertEqual(asked, [([7], [])])
+        self.assertEqual(asked, [([7], [], [7])])  # its history first (no sync yet), then its pending photo
 
     def test_the_tray_switch_keeps_the_setting_and_stops_a_run(self):
         background = self.run_row("mend", alive=True)
@@ -154,6 +154,21 @@ class MendTest(unittest.TestCase):
             settings.parse({"background": {"links": "yes"}})
 
 
+    def test_telegrams_part_reads_every_chat_then_links_then_files(self):  # "messages > links > downloads"
+        from types import SimpleNamespace
+        from kept.sources.telegram import background, session, sync
+        done = []
+        reading = lambda td, db, chat, title, since, until, settings, throttle, with_media=True, with_links=True: \
+            done.append(("files" if with_media else "messages", chat)) or SimpleNamespace(messages=1, files_stored=0)
+        linking = lambda td, db, chat, title, settings, throttle, with_media=True: \
+            done.append(("links", chat)) or SimpleNamespace(files_stored=0)
+        plan = {"messages": [2, 1], "links": [1, 2], "downloads": [2]}
+        with mock.patch.object(session, "open_session"), mock.patch.object(session, "close"), \
+                mock.patch.object(sync, "sync_chat", side_effect=reading), \
+                mock.patch.object(sync, "capture_links", side_effect=linking):
+            background.sync_and_capture(self.db, Settings(), plan.get, lambda _: None)
+        self.assertEqual(done, [("messages", 2), ("messages", 1), ("links", 1), ("links", 2), ("files", 2)])
+
     def test_it_works_through_the_chats_in_the_main_pages_order(self):  # "higher priority chats ... first"
         from types import SimpleNamespace
         from kept.store import chat_settings
@@ -169,7 +184,7 @@ class MendTest(unittest.TestCase):
         found = [SimpleNamespace(key="files_wrong", chats={}), SimpleNamespace(key="history", chats={}),
                  SimpleNamespace(key="downloads", chats={7: 500, 8: 3, 9: 900}), SimpleNamespace(key="links", chats={})]
         work = mend.plan(self.db, Settings(background=BackgroundSettings(sync_every_hours=0)), found, lambda _: None)
-        self.assertEqual(work["sync"], [8, 7, 9])  # the ★ list's order, then the hidden; not the most to do first
+        self.assertEqual(work["downloads"], [8, 7, 9])  # the ★ list's order, then the hidden; not the most to do first
 
 if __name__ == "__main__":
     unittest.main()

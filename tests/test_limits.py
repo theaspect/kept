@@ -147,7 +147,7 @@ class BusyTest(unittest.TestCase):
         said = []
         busy = mock.Mock(side_effect=limits.Busy("run 7 (Sync) holds source:telegram"))
         with mock.patch.object(registry, "service", return_value=busy):
-            mend._telegram(None, None, {"sync": [1], "check": [], "links": []}, said.append)
+            mend._telegram(None, None, {"messages": [1], "links": [], "downloads": []}, said.append, lambda: [])
         self.assertEqual(said, ["Telegram's part skipped: run 7 (Sync) holds source:telegram"])
 
     def test_a_command_says_who_holds_what_it_needs(self):

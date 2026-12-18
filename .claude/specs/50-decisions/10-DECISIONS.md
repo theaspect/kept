@@ -20,6 +20,18 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D133 The background mend: messages, then links, then downloads, each over every chat (2026-12-18)
+
+The user: "each job should also prioritize: getting messages should be higher priority than downloading
+videos", "messages > links > downloads", "in background mend I want all chats download messages, then check
+links from all chats and only then downloads", "and order inside each subgroup should be the same as order on
+the main screen". The mend's Telegram part is three passes in one session: every chat with history to read or
+not checked for a while, synced without its files and links; then every chat with links never asked about
+(their files left for later); then every chat with files to fetch. Each pass in the main page's order (D130),
+then the most to do first; the second and third passes are planned again after the ones before them (new
+messages bring links and files). Then the offline steps, as the power level allows (D132). *Why not one chat
+at a time (as before):* a big chat's videos held up every other chat's new messages for hours.
+
 ## D132 Three power levels: Off, Low power, Full power; every job and step marked (2026-12-18)
 
 The user: "three levels of background jobs both in tray and on the site: disabled, low power consumption, high
