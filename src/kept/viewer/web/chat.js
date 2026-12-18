@@ -861,3 +861,19 @@ document.addEventListener('click', e => document.querySelectorAll('header detail
   .forEach(menu => { if (!menu.contains(e.target)) menu.open = false; }));
 document.addEventListener('keydown', e => { if (e.key === 'Escape')
   document.querySelectorAll('header details.menu[open]').forEach(menu => { menu.open = false; }); });
+
+// The menu's background levels (D132): a click sets it, as the tray does; the marks follow the answer
+document.addEventListener('click', async e => {
+  const choice = e.target.closest?.('header .level-choice');
+  if (!choice) return;
+  const token = document.querySelector('meta[name="kept-token"]')?.content || '';
+  const response = await fetch('/api/background-level', {method: 'POST', body: JSON.stringify({level: choice.dataset.level}),
+    headers: {'Content-Type': 'application/json', 'X-Token': token}}).catch(() => null);
+  if (!response || !response.ok) { choice.title = 'kept did not answer: try again'; return; }
+  document.querySelectorAll('header .level-choice').forEach(b => {
+    const on = b === choice;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.textContent = (on ? '● ' : '○ ') + b.textContent.slice(2);
+  });
+});

@@ -1,7 +1,7 @@
 # Jobs, the background run and the Doctor
 
 Everything that takes a while in kept is a **job**: a sync, a link capture, the offline steps, an import, a model
-download. This module runs them the same way from the ▶ Jobs page and from the command line. It queues them when they
+download. This module runs them the same way from the 🏃 Jobs page and from the command line. It queues them when they
 need the same thing, runs them on a schedule, mends the archive by itself while the PC is idle, and the Doctor says
 what is missing.
 
@@ -9,7 +9,7 @@ what is missing.
 
 ## Jobs
 
-The ▶ Jobs page (`/jobs`) starts any job with a form, shows its live progress, and stops it. Stop is like Ctrl+C: the
+The 🏃 Jobs page (`/jobs`) starts any job with a form, shows its live progress, and stops it. Stop is like Ctrl+C: the
 run ends within seconds, what it kept stays, and the next run continues from there. Every run, from the page, a
 schedule or the command line, is listed with how it ended and its log.
 

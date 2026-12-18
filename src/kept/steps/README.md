@@ -10,7 +10,7 @@ kept downloads when you ask, and they never need Telegram.
 
 - After each Telegram sync and each X import, on what it brought in.
 - In the background, while kept runs and nothing else does (Settings > *In the background* > *Offline steps*).
-- When you start them: the *Offline steps*, *Read text in pictures* and *Transcribe* jobs on the ▶ Jobs page, or
+- When you start them: the *Offline steps*, *Read text in pictures* and *Transcribe* jobs on the 🏃 Jobs page, or
   `kept steps run`, `kept steps ocr` and `kept steps transcribe` (each takes `--chat ID`, repeatable).
 
 Each file is read once, by its content: a picture saved in ten messages is read once. A result is kept with the

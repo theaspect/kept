@@ -466,6 +466,23 @@ class ViewerTest(unittest.TestCase):
             db.commit()
             db.close()
 
+    def test_the_menu_sets_the_background_level(self):  # "both in the tray and on the site" (D132)
+        body = self.get("/")[2].decode()
+        self.assertIn('class="menu-levels"', body)
+        self.assertIn('data-level="low"', body)
+        request = urllib.request.Request(self.base + "/api/background-level", data=json.dumps({"level": "low"}).encode(),
+                                         headers={"Content-Type": "application/json", "X-Token": viewer.WRITE_TOKEN},
+                                         method="POST")
+        try:
+            with urllib.request.urlopen(request) as response:
+                self.assertEqual(json.loads(response.read()), {"level": "low"})
+            self.assertIn('class="level-choice on" data-level="low"', self.get("/")[2].decode())
+        finally:
+            db = archive.connect()
+            from kept.runs import mend
+            mend.switch(db, "full", how="test")
+            db.close()
+
     def test_home_shows_each_chats_state(self):
         home = self.home()
         self.assertIn(["unknown", "coverage unknown"], self.chat_on_home()["badge"])

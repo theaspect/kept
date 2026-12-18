@@ -51,7 +51,7 @@ kept telegram sync --loaded                        # every chat already in "all 
 - **Safe to interrupt** (Ctrl+C, or Stop on the Jobs page) and run again. It continues where it stopped and saves
   nothing twice.
 
-The ▶ Jobs page starts the same sync with a form, and can repeat it on a schedule. While kept runs, it also mends the
+The 🏃 Jobs page starts the same sync with a form, and can repeat it on a schedule. While kept runs, it also mends the
 archive in the background: it syncs chats with files or history still missing, and checks each chat every few hours
 ([jobs and background](../../runs/README.md)).
 

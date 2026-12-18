@@ -29,7 +29,7 @@ It opens at `http://localhost:8765/` by default (Settings > *Viewer*).
 | **Instant View** (`/iv/<number>`) | an article saved from Telegram's Instant View, readable offline |
 | **⚙ Settings** (`/settings`) | every setting by section, each with its default, when it takes effect, and where its value comes from. Changes save as you make them; Reset puts the file's value or the default back. *Chats*: each chat's own settings. *Data and models*: the data folder, its parts' sizes, the models. *This PC*: what is installed (Whisper, the graphics card, the models, Windows' OCR languages), and for anything missing, the commands that fix it |
 | **🔐 Secrets** (`/secrets`) | the [secret store](../keys/README.md) and the Telegram login |
-| **▶ Jobs** (`/jobs`) | start, follow, stop and schedule jobs ([jobs](../runs/README.md)) |
+| **🏃 Jobs** (`/jobs`) | start, follow, stop and schedule jobs ([jobs](../runs/README.md)) |
 | **🩺 Doctor** (`/doctor`) | what is missing in the archive, and what fixes it ([Doctor](../runs/README.md#doctor)) |
 | **⇪ Import** (`/import`) | import an X data export ([X](../sources/x/README.md)) |
 | **⇄ Compare** (`/compare`) | compare a folder on this PC with the archive ([Compare a folder](../extensions/compare/README.md)) |

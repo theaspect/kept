@@ -486,6 +486,25 @@ def _components_head() -> str:
             '<script type="module" src="/static/components/base.js"></script>')
 
 
+LEVEL_TIPS = {"off": "pause every job: running ones stop, saving their work, and wait in the queue",
+              "low": "reading Telegram and downloading go on; reading pictures, transcribing and the search index wait",
+              "full": "everything runs"}
+
+
+def _level_menu() -> str:
+    """The background work's three levels in the menu (D132: "both in the tray and on the site"), the one in force
+    marked; chat.js sets one with POST /api/background-level."""
+    from kept.core import power
+    try:
+        now = power.level()
+    except Exception:  # unreadable settings: the levels are still offered, none marked
+        now = ""
+    items = "".join(f'<button type="button" class="level-choice{" on" if level == now else ""}" data-level="{level}" '
+                    f'title="{esc(LEVEL_TIPS[level])}" aria-pressed="{"true" if level == now else "false"}">'
+                    f'{"●" if level == now else "○"} {esc(label)}</button>' for level, label in power.LEVELS.items())
+    return f'<div class="menu-levels" role="group" aria-label="Background work"><div class="menu-title">Background work</div>{items}</div>'
+
+
 def page(title: str, body: str, query: str = "", components: bool = True) -> bytes:
     root = ' data-webawesome="/static/vendor/webawesome"' if components else ""
     return f"""<!doctype html><html lang="en"{root}><head><meta charset="utf-8"><meta name="kept-token" content="{WRITE_TOKEN}">
@@ -494,7 +513,7 @@ def page(title: str, body: str, query: str = "", components: bool = True) -> byt
 <header><a class="home" href="/">kept</a>
 <form action="/search"><input name="q" value="{esc(query)}" placeholder="Search messages, captions, link previews"
  autocomplete="off" autofocus><button>Search</button><kept-search-tips></kept-search-tips></form>
-<details class="menu"><summary title="Settings, jobs and more" aria-label="Menu">☰</summary><nav><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a><a class="settings-link" href="/jobs" title="start, follow and stop jobs: sync, links, offline steps, verify">▶ Jobs</a><a class="settings-link" href="/doctor" title="what is missing in the archive, and fix it">🩺 Doctor</a><a class="settings-link" href="/import" title="bring in an export: X (Twitter) data archives">⇪ Import</a>{_module_links()}<a class="settings-link" href="/secrets" title="passwords, keys and cookies of the accounts kept uses, sealed">🔐 Secrets</a></nav></details></header>
+<details class="menu"><summary title="Settings, jobs and more" aria-label="Menu">☰</summary><nav><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a><a class="settings-link" href="/jobs" title="start, follow and stop jobs: sync, links, offline steps, verify">🏃 Jobs</a><a class="settings-link" href="/doctor" title="what is missing in the archive, and fix it">🩺 Doctor</a><a class="settings-link" href="/import" title="bring in an export: X (Twitter) data archives">⇪ Import</a>{_module_links()}<a class="settings-link" href="/secrets" title="passwords, keys and cookies of the accounts kept uses, sealed">🔐 Secrets</a>{_level_menu()}</nav></details></header>
 <main>{body}</main><script>const BADGE_TIPS = {json.dumps(BADGE_TIPS)};</script>
 <script src="/static/chat.js?v={ASSET_VERSION}"></script></body></html>""".encode("utf-8")
 
@@ -2305,6 +2324,19 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_chat_setting()
         if urlsplit(self.path).path in ("/api/home/star", "/api/home/order"):  # the main page's ★ and order (D130)
             return self._post_home(urlsplit(self.path).path.rsplit("/", 1)[1])
+        if urlsplit(self.path).path == "/api/background-level":  # the menu's levels, as the tray's (D132)
+            from kept.runs import mend
+            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                level = str(json.loads(self.rfile.read(length)).get("level", "")) if 0 < length <= 1 << 12 else ""
+                db = archive.connect()
+                try:
+                    mend.switch(db, level, how="viewer")
+                finally:
+                    db.close()
+            except (ValueError, AttributeError) as e:
+                return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+            return self.send_json(json.dumps({"level": level}).encode("utf-8"))
         if urlsplit(self.path).path == "/api/update-check":  # GitHub asked only on the button (D123)
             from kept.core import updates
             try:

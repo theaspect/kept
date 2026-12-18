@@ -141,7 +141,8 @@ a.copy-of:hover, a.similar-to:hover { text-decoration:underline; }
 .msg.hidden-part { display:none; } .block.show-hidden .msg.hidden-part { display:block; opacity:.55; }
 .block-hidden { font-size:11px; border:0; border-radius:10px; padding:1px 8px; background:var(--card);
                 color:var(--muted); cursor:pointer; box-shadow:0 0 0 1px var(--line); }
-.all-chats-link { font-size:14px; font-weight:400; margin-left:12px; }
+.all-chats-link { font-size:14px; font-weight:400; margin-left:auto; }  /* the heading's right end */
+h1:has(> .all-chats-link) { display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; }
 .chat-badge { display:flex; flex-wrap:wrap; gap:4px 10px; font-size:12px; margin-top:2px; }
 .chat-badge:empty { display:none; }
 .badge-part { white-space:nowrap; color:var(--muted); }
@@ -490,6 +491,11 @@ header details.menu > nav { position:absolute; right:0; top:calc(100% + 6px); z-
 header a.settings-link { color:var(--text); text-decoration:none; font-size:14px; white-space:nowrap;
                          padding:8px 10px; border-radius:6px; }
 header a.settings-link:hover { background:var(--bg); color:var(--accent); }
+header .menu-levels { border-top:1px solid var(--line); margin-top:6px; padding-top:6px; display:flex; flex-direction:column; }
+header .menu-title { font-size:12px; color:var(--muted); padding:4px 10px; text-transform:uppercase; letter-spacing:.04em; }
+header .level-choice { all:unset; cursor:pointer; font-size:14px; padding:7px 10px; border-radius:6px; color:var(--text); }
+header .level-choice:hover { background:var(--bg); }
+header .level-choice.on { color:var(--accent); font-weight:600; }
 /* A narrow screen (a phone): the links on the first lines, the search box on a row of its own under them */
 @media (max-width: 640px) { header { gap:6px 14px; } header form { order:4; flex-basis:100%; } }
 .msg-top a.in-chat { display:inline-flex; align-items:center; gap:5px; font-weight:600; text-decoration:none;
