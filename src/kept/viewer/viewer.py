@@ -501,7 +501,8 @@ def _level_menu() -> str:
         now = ""
     items = "".join(f'<button type="button" class="level-choice{" on" if level == now else ""}" data-level="{level}" '
                     f'title="{esc(LEVEL_TIPS[level])}" aria-pressed="{"true" if level == now else "false"}">'
-                    f'{"●" if level == now else "○"} {esc(label)}</button>' for level, label in power.LEVELS.items())
+                    f'<span class="menu-icon" aria-hidden="true">{"●" if level == now else "○"}</span>'
+                    f'<span class="menu-name">{esc(label)}</span></button>' for level, label in power.LEVELS.items())
     return f'<div class="menu-levels" role="group" aria-label="Background work"><div class="menu-title">Background work</div>{items}</div>'
 
 
@@ -513,7 +514,7 @@ def page(title: str, body: str, query: str = "", components: bool = True) -> byt
 <header><a class="home" href="/">kept</a>
 <form action="/search"><input name="q" value="{esc(query)}" placeholder="Search messages, captions, link previews"
  autocomplete="off" autofocus><button>Search</button><kept-search-tips></kept-search-tips></form>
-<details class="menu"><summary title="Settings, jobs and more" aria-label="Menu">☰</summary><nav><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a><a class="settings-link" href="/jobs" title="start, follow and stop jobs: sync, links, offline steps, verify">🏃 Jobs</a><a class="settings-link" href="/doctor" title="what is missing in the archive, and fix it">🩺 Doctor</a><a class="settings-link" href="/import" title="bring in an export: X (Twitter) data archives">⇪ Import</a>{_module_links()}<a class="settings-link" href="/secrets" title="passwords, keys and cookies of the accounts kept uses, sealed">🔐 Secrets</a>{_level_menu()}</nav></details></header>
+<details class="menu"><summary title="Settings, jobs and more" aria-label="Menu">☰</summary><nav>{_menu_link("/settings", "Settings", "⚙ Settings")}{_menu_link("/jobs", "start, follow and stop jobs: sync, links, offline steps, verify", "🏃 Jobs")}{_menu_link("/doctor", "what is missing in the archive, and fix it", "🩺 Doctor")}{_menu_link("/import", "bring in an export: X (Twitter) data archives", "📥 Import")}{_module_links()}{_menu_link("/secrets", "passwords, keys and cookies of the accounts kept uses, sealed", "🔐 Secrets")}{_level_menu()}</nav></details></header>
 <main>{body}</main><script>const BADGE_TIPS = {json.dumps(BADGE_TIPS)};</script>
 <script src="/static/chat.js?v={ASSET_VERSION}"></script></body></html>""".encode("utf-8")
 
@@ -1405,10 +1406,19 @@ def sync_buttons(chat_id: int) -> str:
     return f'<kept-sync-button chat="{chat_id}" label="⟳ Sync" full></kept-sync-button>'
 
 
+def _menu_link(href: str, tip: str, label: str) -> str:
+    """A link of the ☰ menu: its icon in a box of one width, then its name, so every name starts in one column
+    (emoji differ in width: the names stepped about, 2026-12-19)."""
+    icon, _, name = label.partition(" ")
+    if not name or icon[:1].isalnum():  # no icon of its own
+        icon, name = "", label
+    return (f'<a class="settings-link" href="{esc(href)}" title="{esc(tip)}"><span class="menu-icon" '
+            f'aria-hidden="true">{esc(icon)}</span><span class="menu-name">{esc(name)}</span></a>')
+
+
 def _module_links() -> str:
     """The header's links to the modules' own pages (D116)."""
-    return "".join(f'<a class="settings-link" href="{esc(path)}" title="{esc(p.tip)}">{esc(p.link)}</a>'
-                   for path, (_, p) in registry.pages().items())
+    return "".join(_menu_link(path, p.tip, p.link) for path, (_, p) in registry.pages().items())
 
 
 def module_page(module: str, spec) -> bytes:

@@ -8,7 +8,7 @@ Downloads or photo folder: you can see what is safe to remove because kept has i
 
 ## Using it
 
-Open **⇄ Compare** in the viewer's header (`/compare`), give it a folder, and compare. The comparison runs as a job
+Open **🔍 Compare** in the viewer's header (`/compare`), give it a folder, and compare. The comparison runs as a job
 (its progress is on the Jobs page). A big folder takes a while the first time; after that, only the files that changed
 are read again.
 

@@ -4,6 +4,9 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q160 | 2026-12-19 | Where a Telegram export's import starts: an Import page (drop or pick a folder or zip, a dry run, then a job) and the command line, or the command line first | "Import page + command" | Telegram export import |
+| Q159 | 2026-12-19 | An HTML export names senders without ids: the name as written, shown as a known person when exactly one has that name; or the name only | "Name, linked if unique" | Telegram export import |
+| Q158 | 2026-12-19 | An HTML export has no chat id ("Фотки людей", 19,473 messages, is not in kept at all): match by title else its own chat; always its own; always ask | "Always ask me": the import asks which chat, or a chat of its own | Telegram export import |
 | Q157 | 2026-12-18 | Where the liked posts' files come from: (a) X's file servers directly (a new outside site), (b) through Telegram's link previews only | "Try X and allow FX in configuration" | D138: X's servers, FxEmbed's copy as a setting (off by default) |
 | Q156 | 2026-12-18 | What to keep of each liked post: text and small images; also full pictures; everything, videos too; text only | "Everything, videos too" | D138 |
 | Q155 | 2026-12-18 | The default level for a new install: (a) Low power, (b) Full power | (b) | D132 |

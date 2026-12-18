@@ -874,6 +874,7 @@ document.addEventListener('click', async e => {
     const on = b === choice;
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    b.textContent = (on ? '● ' : '○ ') + b.textContent.slice(2);
+    const mark = b.querySelector('.menu-icon');
+    if (mark) mark.textContent = on ? '●' : '○';
   });
 });

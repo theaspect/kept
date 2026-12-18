@@ -31,8 +31,8 @@ It opens at `http://localhost:8765/` by default (Settings > *Viewer*).
 | **🔐 Secrets** (`/secrets`) | the [secret store](../keys/README.md) and the Telegram login |
 | **🏃 Jobs** (`/jobs`) | start, follow, stop and schedule jobs ([jobs](../runs/README.md)) |
 | **🩺 Doctor** (`/doctor`) | what is missing in the archive, and what fixes it ([Doctor](../runs/README.md#doctor)) |
-| **⇪ Import** (`/import`) | import an X data export ([X](../sources/x/README.md)) |
-| **⇄ Compare** (`/compare`) | compare a folder on this PC with the archive ([Compare a folder](../extensions/compare/README.md)) |
+| **📥 Import** (`/import`) | import an X data export ([X](../sources/x/README.md)) |
+| **🔍 Compare** (`/compare`) | compare a folder on this PC with the archive ([Compare a folder](../extensions/compare/README.md)) |
 | **Status** (`/status`) | totals and per-chat numbers: messages, files, pending and failed downloads, links |
 | **Errors** (`/errors`) | failed downloads and link captures with their error, and the log's recent warnings; *show all* also lists those that recovered |
 | **Setup guide** (`/setup`) | the first start's seven steps; the home page offers it until it is finished |

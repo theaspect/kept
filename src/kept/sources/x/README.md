@@ -14,7 +14,7 @@ The X module does two things:
 Ask X for your data (on X: Settings > Your account > Download an archive of your data). X sends a link to a
 `twitter-….zip` file a while later. Download it, then:
 
-- **In the viewer:** ⇪ Import in the header (`/import`). It lists the X exports in your Downloads folder. **Look into
+- **In the viewer:** 📥 Import in the header (`/import`). It lists the X exports in your Downloads folder. **Look into
   it** reads one without importing anything: the account, what it holds (posts, replies and reposts, likes, deleted
   and community posts, direct messages, pictures and videos, with their sizes), what is new against the archive, and
   the account's earlier imports. Then import it, with or without its pictures and videos. The import runs as a job,

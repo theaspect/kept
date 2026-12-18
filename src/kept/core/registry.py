@@ -59,7 +59,7 @@ class Page:
     """A module's page (D116): its title, its link in the viewer's header, and the component it draws (a script of
     its own `static` folder: /static/modules/<module>/<script>)."""
     title: str
-    link: str          # the header's words: "⇄ Compare"
+    link: str          # the header's words: "🔍 Compare"
     tip: str
     component: str     # its element: "kept-compare"
     script: str        # its file in the module's static folder: "compare.js"

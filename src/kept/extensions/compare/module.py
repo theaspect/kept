@@ -72,7 +72,7 @@ registry.register(registry.Manifest(
               "keeps already, which pictures look like one it keeps, which repeat in the folder (D116). Nothing is "
               "copied.", ("folder", "compare"), (Param("path", "Folder", "folder", "the folder to compare"),),
               holds=("folder-compare",)),),
-    pages={"/compare": registry.Page("Compare a folder", "⇄ Compare",
+    pages={"/compare": registry.Page("Compare a folder", "🔍 Compare",
                                      "a folder on this PC against the archive: what kept keeps already",
                                      "kept-compare", "compare.js")},
     static="web",
