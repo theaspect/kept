@@ -131,7 +131,9 @@ class KeptSetup extends LitElement {
     clearTimeout(this.timer);
     const state = await getJSON('/api/setup');
     if (state.error) { this.error = state.error; return; }
+    const arrived = this.state && !this.state.models_ready && state.models_ready;
     this.state = state;
+    if (arrived && this.step === 'check') this.runChecks();  // the downloads finished: the ⚠ they caused go
     const level = state.levels[state.level];
     if (level && level.models.some(m => m.state !== 'present')) this.timer = setTimeout(() => this.load(), 3000);
   }
@@ -322,8 +324,9 @@ class KeptSetup extends LitElement {
         <span class=${m.state === 'present' ? 'ok' : 'warn'}>${m.state === 'present' ? '✓' : '⬇'}</span>
         <span>${m.what}<br><span class="detail">${m.title} · ${m.state === 'present' ? size(m.bytes) :
           m.have ? `${size(m.have)} of ${size(m.bytes)}` : `${size(m.bytes)}, waiting its turn`}</span></span></li>`)}</ul>
-        ${chosen.models.some(m => m.state !== 'present') ? html`<p class="muted">The downloads go on in the
-          background; you can carry on meanwhile.</p>` : nothing}` : nothing}
+        ${chosen.models.some(m => m.state !== 'present') ? html`<wa-callout variant="primary"><b>Wait until the
+          downloads are done</b> before the last checks: until then the parts they bring show as missing. They go on
+          in the background, so you can carry on with the guide meanwhile.</wa-callout>` : nothing}` : nothing}
       ${chosen ? nothing : html`<p><b>Choose one</b> to set it up: its downloads start when you click.</p>`}
       <p class="muted">Every part can be changed later on the settings page.</p>`;
   }
@@ -356,8 +359,10 @@ class KeptSetup extends LitElement {
         videos first. <wa-button size="small" @click=${() => this.go('features')}>Choose</wa-button></wa-callout>`;
     }
     const left = level.models.filter(m => m.state !== 'present');
-    return html`<p class="muted">Still downloading: ${left.map(m => m.title).join(', ')}. Press Check again when they
-      are done (<a href="#" @click=${e => { e.preventDefault(); this.go('features'); }}>see the downloads</a>).</p>`;
+    return html`<wa-callout variant="primary"><b>Wait until the downloads are done:</b> ${left.map(m => m.title)
+      .join(', ')} ${left.length === 1 ? 'is' : 'are'} still downloading, so ${left.length === 1 ? 'it shows' :
+      'they show'} as missing (⚠). The checks run again by themselves when the downloads finish
+      (<a href="#" @click=${e => { e.preventDefault(); this.go('features'); }}>see the downloads</a>).</wa-callout>`;
   }
 
   start() {
