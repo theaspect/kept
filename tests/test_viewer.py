@@ -826,6 +826,18 @@ class ViewerTest(unittest.TestCase):
         self.assertIsNone(viewer._timeline_cursor("1_2"))
         self.assertEqual(viewer._timeline_cursor("1767225600_-1001_5"), (1767225600, -1001, 5))
 
+    def test_timeline_has_the_date_rail_and_a_tick_opens_its_first_message(self):
+        body = self.seen("/all")
+        self.assertIn('id="rail"', body)
+        self.assertIn('<a class="rail-now" href="/all"', body)
+        import html
+        first = html.unescape(re.search(r'class="rail-tick[^"]*" href="([^"]+)"', body).group(1))
+        self.assertRegex(first, rf"^/all\?after=-?[0-9]+_{viewer.TIMELINE_EVERY}_{viewer.TIMELINE_EVERY}$")
+        page = self.listed(first.replace("/all", "/api/list/all", 1))
+        oldest = self.listed("/api/list/all?after=0_0_0&limit=1")
+        self.assertEqual(flat(page["items"]).split('id="m', 1)[1][:8], flat(oldest["items"]).split('id="m', 1)[1][:8])
+        self.assertIn('href="/all?hidden=0&amp;after=', self.seen("/all?hidden=0"))  # the ★-only view keeps its choice
+
     def test_timeline_collapses_a_lone_forward_of_a_post_archived_elsewhere(self):
         db = archive.connect()
         made = lambda chat, mid, text, origin=None, album="0": {

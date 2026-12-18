@@ -20,6 +20,14 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D139 The Timeline has the date rail too (2026-12-18)
+
+"Where's the time machine on the global timeline?" The chat page's rail, over every chat the Timeline shows (the
+chats without a star left out with them): its ticks count every chat's messages and files per period, a tick opens
+the Timeline at that period's first message (`after=<second before>_<max>_<max>`, a place before every message of
+that second). Dragging and clicking work as on a chat's page. *Why not a date picker:* one way to move through time
+on every page.
+
 ## D138 Liked X posts previewed: FxEmbed's answer, the files from X (2026-12-18)
 
 Q127's plan, built (Q156: "everything, videos too"; Q157: "try X and allow FX in configuration"). Two

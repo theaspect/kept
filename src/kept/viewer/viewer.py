@@ -1673,27 +1673,35 @@ def filter_form(path: str, params: dict[str, str], with_limit: bool) -> str:
 RAIL_MAX_TICKS = 48
 
 
-def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], keep: dict[str, Any],
+# The Timeline's place before every message of a second: the next page starts at that second's first message
+TIMELINE_EVERY = 9223372036854775807
+
+
+def date_rail(a: Archive, chat_id: int | None, date_sql: str, date_args: list[Any], keep: dict[str, Any],
               tag_sql: str = "", tag_args: list[Any] | None = None) -> str:
     """Time-Machine-style timeline on the right edge: a tick per day with messages, oldest at the top, "Now" at the
     bottom; days merge into weeks, then months, when there are too many. A tick opens the chat at its first message,
-    reading downward."""
+    reading downward. With no chat, the Timeline's (every chat's messages; `tag_sql` then leaves chats out)."""
+    scope, scope_args = ("m.chat_id = ?", [chat_id]) if chat_id is not None else ("1 = 1", [])
+    first_of = "min(m.message_id)" if chat_id is not None else "min(m.date)"
+    # a chat's files are counted over the whole chat; the Timeline's over the chats it shows
+    files_sql, files_args = ("", []) if chat_id is not None else (tag_sql, tag_args or [])
     days = a.db.execute(f"SELECT date(m.date, 'unixepoch', 'localtime') AS day, count(*) AS n, "
-                        f"min(m.message_id) AS first FROM messages m WHERE m.chat_id = ?{date_sql}{tag_sql} "
-                        f"GROUP BY day ORDER BY day", [chat_id, *date_args, *(tag_args or [])]).fetchall()
+                        f"{first_of} AS first FROM messages m WHERE {scope}{date_sql}{tag_sql} "
+                        f"GROUP BY day ORDER BY day", [*scope_args, *date_args, *(tag_args or [])]).fetchall()
     if not days:
         return ""
     import datetime as _dt
     failed_names: dict[str, list[str]] = {}
     for r in a.db.execute(
             f"SELECT date(m.date, 'unixepoch', 'localtime') AS day, f.role, f.message_id FROM message_files f "
-            f"JOIN messages m USING (chat_id, message_id) WHERE f.chat_id = ? AND f.status = 'failed'{date_sql}",
-            [chat_id, *date_args]):
+            f"JOIN messages m USING (chat_id, message_id) WHERE {scope} AND f.status = 'failed'{date_sql}{files_sql}",
+            [*scope_args, *date_args, *files_args]):
         failed_names.setdefault(r[0], []).append(f"{items.file_role(r[1])} #{r[2] >> 20}")
     files_by_day = {r[0]: (r[1] or 0, r[2] or 0) for r in a.db.execute(
         f"SELECT date(m.date, 'unixepoch', 'localtime') AS day, sum(f.status = 'pending'), sum(f.status = 'failed') "
-        f"FROM message_files f JOIN messages m USING (chat_id, message_id) WHERE f.chat_id = ?{date_sql} "
-        f"GROUP BY day", [chat_id, *date_args])}
+        f"FROM message_files f JOIN messages m USING (chat_id, message_id) WHERE {scope}{date_sql}{files_sql} "
+        f"GROUP BY day", [*scope_args, *date_args, *files_args])}
 
     def week_of(day: str) -> str:
         d = _dt.date.fromisoformat(day)
@@ -1741,7 +1749,10 @@ def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], kee
             return f"{d.year}-01-01", f"{d.year}-12-31", str(d.year)
         return begin, begin, begin
 
-    path, ticks, month = chat_path(chat_id), [], None
+    path, ticks, month = chat_path(chat_id) if chat_id is not None else "/all", [], None
+
+    def place(first: int) -> Any:  # a chat's page opens after a message id; the Timeline's after a place in it
+        return first - 1 if chat_id is not None else f"{first - 1}_{TIMELINE_EVERY}_{TIMELINE_EVERY}"
     for begin, finish, n, first, pending, failed in periods:
         new_month = begin[:7] != month
         month = begin[:7]
@@ -1757,7 +1768,7 @@ def date_rail(a: Archive, chat_id: int, date_sql: str, date_args: list[Any], kee
         named = {"quarter": _dt.date.fromisoformat(begin).strftime("%b %Y"), "year": begin[:4]}.get(
             level, _dt.date.fromisoformat(active).strftime("%b %Y"))  # a quarter, a year: by its own start
         month_label = f'<span class="rail-month">{named}</span>' if new_month else ""
-        href = _link(path, {**keep, "after": first - 1})
+        href = _link(path, {**keep, "after": place(first)})
         ticks.append(f'<a class="rail-tick{" month-start" if new_month else ""}{state}" href="{esc(href)}" draggable="false" '
                      f'data-start="{begin}" data-end="{finish}" data-label="{esc(label)}" aria-label="{esc(label)}" '
                      f'data-when="{esc(when)}" data-n="{n}" data-pending="{pending}" data-failed="{failed}" '
@@ -1968,10 +1979,10 @@ def timeline_list(a: Archive, params: dict[str, str]) -> dict[str, Any]:
     return {"items": [{"parts": out}], "older": older, "newer": newer, "mode": mode}
 
 
-def _without_hidden(params: dict[str, str]) -> str:
+def _without_hidden(params: dict[str, str], column: str = "l.chat_id") -> str:
     """The Timeline's ?hidden=0: the ★ chats only, those without ★ left out (Q139: shown unless asked; D130)."""
     from kept.store import chat_settings
-    return f" AND l.chat_id NOT IN ({chat_settings.UNSTARRED_SQL})" if params.get("hidden") == "0" else ""
+    return f" AND {column} NOT IN ({chat_settings.UNSTARRED_SQL})" if params.get("hidden") == "0" else ""
 
 
 def timeline(a: Archive, params: dict[str, str]) -> bytes:
@@ -1993,6 +2004,7 @@ def timeline(a: Archive, params: dict[str, str]) -> bytes:
             f'<h1 class="chat-title">{a.timeline_avatar(36)}Timeline</h1><div class="muted">{total:,} messages from {chats} chats by '
             f'date{" · " + esc(date_words) if date_words else ""}; each chat keeps its own groups; join and cut in '
             f'the chat itself{switch}</div></div>'
+            f'{date_rail(a, None, date_sql, date_args, _query(params, "before", "after"), _without_hidden(params, "m.chat_id"))}'
             f'{message_list(_link("/api/list/all", _query(params)), "all")}')
     return page("Timeline", body)
 
