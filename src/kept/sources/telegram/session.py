@@ -20,6 +20,35 @@ class LoginRequired(registry.LoginRequired):
     """Not logged in on this PC: `kept telegram login`, or the Secrets page."""
 
 
+SIGNED_IN = "kept-signed-in.txt"  # beside TDLib's database: written when TDLib says the session is ready
+
+
+def mark_signed_in() -> None:
+    """Note that this PC's session reached "ready": a login under way leaves TDLib's files too, so they alone do not
+    say the account is signed in (the setup guide ticked Connect Telegram mid-login)."""
+    marker = config.TDLIB_DIR / SIGNED_IN
+    if not marker.exists():
+        marker.write_text("TDLib said the session is ready: kept is signed in here.\n", encoding="utf-8")
+
+
+def signed_in() -> bool:
+    """Whether this PC is signed in to Telegram, without opening TDLib: it said "ready" once (the marker), or the
+    archive has the chat list, which only a signed-in session fetches (an archive from before the marker)."""
+    if not (config.TDLIB_DIR / "td.binlog").exists():
+        return False
+    if (config.TDLIB_DIR / SIGNED_IN).exists():
+        return True
+    from kept.store import archive
+    try:
+        db = archive.connect_readonly()
+        try:
+            return db.execute("SELECT 1 FROM chats LIMIT 1").fetchone() is not None
+        finally:
+            db.close()
+    except Exception:  # no archive yet, or it cannot be read now: not known to be signed in
+        return False
+
+
 def _tdlib_parameters(secrets: vault.TelegramSecrets) -> dict[str, Any]:
     return {
         "@type": "setTdlibParameters",
@@ -62,11 +91,13 @@ def _handle_state(td: TdClient, state: dict[str, Any], secrets: vault.TelegramSe
         apply_proxy(td, settings.load().proxy, secrets.proxy_secret)  # before login: every connection goes through it
         return False
     if kind == "authorizationStateReady":
+        mark_signed_in()
         return True
     if kind in ("authorizationStateClosed", "authorizationStateClosing", "authorizationStateLoggingOut"):
         raise RuntimeError(f"TDLib session ended: {kind}")
     if not interactive:
-        raise LoginRequired("not logged in: run `kept telegram login`")
+        raise LoginRequired("not signed in to Telegram yet: connect it on the Secrets page (or in the setup "
+                            "guide), or run `kept telegram login`")
 
     if kind == "authorizationStateWaitPhoneNumber":
         if config.USE_TEST_DC:

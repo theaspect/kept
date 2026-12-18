@@ -970,9 +970,12 @@ class ViewerTest(unittest.TestCase):
             self.post({"action": "join", "chat_id": 7, "messages": [3], "target": 10})
             self.post({"action": "undo", "chat_id": 7})
             self.get("/api/search?q=cats")
-        self.assertIn("viewer: join #0 onto #0 (after) in chat 7 -> joined 1 message", logged.output[0])
-        self.assertIn("undo in chat 7 -> undone", logged.output[1])
-        self.assertIn("viewer: search 'cats': 1 result", logged.output[2])
+        text = "\n".join(logged.output)
+        self.assertIn("viewer: join #0 onto #0 (after) in chat 7 -> joined 1 message", text)
+        self.assertIn("undo in chat 7 -> undone", text)
+        self.assertIn("viewer: search 'cats': 1 result", text)
+        # every action is in the log however fast it was, not only the slow ones
+        self.assertEqual(len([line for line in logged.output if "viewer: POST /api/blocks -> 200" in line]), 2)
 
     def test_a_change_while_the_archive_is_locked_says_busy(self):
         self.server.RequestHandlerClass.write_wait_ms = 100

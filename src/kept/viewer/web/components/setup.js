@@ -1,9 +1,10 @@
-// <kept-setup>: the setup guide (D085). Seven steps in order, each saying what it is for in plain words: welcome, where
+// <kept-setup>: the setup guide (D085). Eight steps in order, each saying what it is for in plain words: welcome, where
 // the archive lives, a lock for the Telegram login (the secret store's essentials), connecting Telegram (its API keys
 // and the login), what to do with photos and videos (three levels: the settings and the models), the checks, and a
 // first chat. It reads /api/setup (again every 3 s while a model downloads), reuses <kept-secret-store essentials>
 // and <kept-telegram> (whose kept-vault and kept-telegram events tick the steps), and finishes with /api/setup/done.
 import { LitElement, html, css, nothing } from 'lit';
+import './chats-refresh.js';
 import { getJSON, post } from '@kept/base.js';
 import '@kept/secret-store.js';
 import '@kept/telegram.js';
@@ -17,6 +18,7 @@ const STEPS = [
   ['folder', 'Where your archive lives'],
   ['lock', 'A lock for your login'],
   ['telegram', 'Connect Telegram'],
+  ['chats', 'Your chat list'],
   ['features', 'Photos, videos and search'],
   ['check', 'Check everything'],
   ['start', 'Start archiving'],
@@ -75,6 +77,7 @@ class KeptSetup extends LitElement {
     p, li { line-height: 1.55; font-size: 15px; } .muted { color: var(--muted); }
     ol.how { padding-left: 22px; } ol.how li { margin: 4px 0; }
     .foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 22px; }
+    .foot .missing { color: var(--danger); font-size: 13.5px; max-width: 46ch; }
     .foot .skip { margin-left: auto; font-size: 13px; color: var(--muted); background: none; border: 0;
       cursor: pointer; text-decoration: underline; }
     .levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 14px 0; }
@@ -159,10 +162,29 @@ class KeptSetup extends LitElement {
       folder: this.seen.has('folder') || s.lock.exists,
       lock: s.lock.exists,
       telegram: s.telegram.keys && s.telegram.login_stored,
+      chats: s.chats > 0,
       features: Boolean(s.chosen) || (Boolean(s.level) && s.models_ready),
       check: this.health !== null && this.health.length > 0 && !this.relevant().some(h => h.state === 'warn'),
       start: s.messages > 0,
     }[key];
+  }
+
+  /** What the current step still lacks, in a few words, or '' (done, or nothing to do there). Next still goes on:
+   * the user may well come back later. */
+  missing(key) {
+    const s = this.state;
+    if (!s || this.done(key)) return '';
+    const level = s.levels[s.level];
+    return {
+      lock: s.lock.exists ? 'the lock is closed: open it' : 'the lock is not set up yet',
+      telegram: !s.telegram.keys ? "Telegram's API keys are not entered yet"
+        : !['idle', 'ready', 'failed', 'cancelled'].includes(s.telegram.login_step || 'idle')
+          ? 'the login waits for your answer above' : 'Telegram is not connected yet',
+      chats: 'no chat list yet',
+      features: !s.chosen ? 'nothing chosen yet: no downloads started'
+        : level && level.models.some(m => m.state !== 'present') ? 'the downloads are not done yet' : '',
+      check: this.health === null ? '' : 'some parts cannot run yet (⚠)',
+    }[key] || '';
   }
 
   firstOpen() {
@@ -286,7 +308,8 @@ class KeptSetup extends LitElement {
           <li>Choose <b>API development tools</b>.</li>
           <li>Fill in any app title and short name, for example "My archive" and "myarchive". The other fields can
             stay empty.</li>
-          <li>Copy <b>api_id</b> (a number) and <b>api_hash</b> (letters and digits) into the fields below.</li>
+          <li>Copy <b>api_id</b> (a number, like 1234567) and <b>api_hash</b> (32 letters and digits, like
+            0123456789abcdef0123456789abcdef) into the fields below, then press Save.</li>
         </ol>
         <p class="muted">They tell Telegram which program is asking. They are not your password, but keep them to
           yourself.</p>`}
@@ -294,6 +317,25 @@ class KeptSetup extends LitElement {
         Telegram sends to your app, and your two-step password if you set one.</p>` : nothing}
       ${s.telegram.login_stored ? html`<p class="ok">✓ Connected. kept can read your chats.</p>` : nothing}
       <kept-telegram></kept-telegram>`;
+  }
+
+  chats() {
+    const s = this.state;
+    if (!s.telegram.login_stored) {
+      return html`<h2>Your chat list</h2>
+        <wa-callout variant="warning">Connect Telegram first (the step before): the list comes from your account.
+        </wa-callout>
+        <wa-button @click=${() => this.go('telegram')}>Go to Connect Telegram</wa-button>`;
+    }
+    return html`
+      <h2>Your chat list</h2>
+      <p>kept asks Telegram which chats you have: chats, groups, channels and your folders. Only the list, no
+        messages yet. It takes a few seconds.</p>
+      ${s.chats ? html`<p class="ok">✓ ${s.chats.toLocaleString('en-US')} chats in your list. You pick which to
+        archive at the end of this guide, or later on <a href="/chats">All your chats</a>.</p>` : nothing}
+      <kept-chats-refresh label=${s.chats ? 'Get it again' : 'Get my chat list'}
+        @kept-chats-refreshed=${() => this.load()}></kept-chats-refresh>
+      <p class="muted">New chats, groups and folders: refresh it on <a href="/chats">All your chats</a>.</p>`;
   }
 
   features() {
@@ -370,6 +412,8 @@ class KeptSetup extends LitElement {
     return html`
       <h2>Start archiving</h2>
       ${!s.telegram.login_stored ? html`<wa-callout variant="warning">Connect Telegram first (step 4).</wa-callout>`
+        : !s.chats ? html`<wa-callout variant="warning">Get your chat list first (step 5): the chats to archive
+          come from it.</wa-callout><wa-button @click=${() => this.go('chats')}>Go to the chat list</wa-button>`
         : html`
         <p>Choose which chats to keep. A good first try is <b>Saved Messages</b>: it's usually small, and you'll see
           how an archived chat looks.</p>
@@ -398,7 +442,10 @@ class KeptSetup extends LitElement {
         <div class="foot">
           ${i > 0 ? html`<wa-button appearance="plain" @click=${() => this.back()}>‹ Back</wa-button>` : nothing}
           ${last ? html`<wa-button variant="brand" ?loading=${this.busy === 'done'} @click=${() => this.finish()}>
-            Finish</wa-button>` : html`<wa-button variant="brand" @click=${() => this.next()}>Next ›</wa-button>`}
+            Finish</wa-button>` : html`<wa-button variant=${this.missing(this.step) ? 'danger' : 'brand'}
+            @click=${() => this.next()}>Next ›</wa-button>`}
+          ${!last && this.missing(this.step) ? html`<span class="missing">⚠ Not done here: ${this.missing(this.step)}.
+            You can still go on and come back.</span>` : nothing}
           ${last || s.done ? nothing : html`<button class="skip" @click=${() => this.finish()}
             title="hide this guide; it stays on the settings page">Skip the guide</button>`}
         </div>

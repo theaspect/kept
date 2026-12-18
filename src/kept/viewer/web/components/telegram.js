@@ -11,6 +11,22 @@ import 'webawesome/components/spinner/spinner.js';
 
 const ASKING = new Set(['phone', 'code', 'email', 'email_code', 'password']);
 
+// Each login step: what goes in the field (its placeholder), and what to do then and what comes next
+const GUIDE = {
+  phone: ['Your phone number with its country code, like +1 555 010 0100',
+    'Press Send. Telegram then sends a login code to your Telegram app (on your phone or another computer).'],
+  code: ['Paste the code from the Telegram app here, like 12345',
+    'The code arrives in the Telegram app, in the chat named "Telegram". Paste it and press Send. If you set a '
+    + 'two-step password, Telegram asks for it next.'],
+  email: ['Your login email address',
+    'Press Send. Telegram then sends a code to that email.'],
+  email_code: ['Paste the code from the email here, like 123456',
+    'Press Send. If you set a two-step password, Telegram asks for it next.'],
+  password: ['Your Telegram two-step password',
+    'The password you set in Telegram (Settings, Privacy and Security, Two-Step Verification). Press Send: then '
+    + 'you are signed in and your name shows here.'],
+};
+
 class KeptTelegram extends LitElement {
   static properties = { data: { state: true }, error: { state: true }, editKeys: { state: true } };
 
@@ -23,6 +39,8 @@ class KeptTelegram extends LitElement {
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .row.end { align-items: end; } .row wa-input { flex: 1 1 260px; }
     code { font-family: ui-monospace, Consolas, monospace; }
+    .next { margin: 0; font-size: 13.5px; padding: 8px 12px; border-radius: 8px;
+      background: color-mix(in srgb, var(--accent, #3b5bdb) 10%, transparent); }
   `;
 
   constructor() {
@@ -88,12 +106,15 @@ class KeptTelegram extends LitElement {
         <a href="https://my.telegram.org" target="_blank" rel="noopener noreferrer">my.telegram.org</a> → API
         development tools.</p>
       <div class="row end">
-        <wa-input id="api-id" label="api_id" inputmode="numeric" autocomplete="off"></wa-input>
-        <wa-input id="api-hash" label="api_hash" type="password" password-toggle autocomplete="off"></wa-input>
+        <wa-input id="api-id" label="api_id" placeholder="Paste api_id here, like 1234567" inputmode="numeric"
+          autocomplete="off"></wa-input>
+        <wa-input id="api-hash" label="api_hash" type="password" password-toggle autocomplete="off"
+          placeholder="Paste api_hash here, like 0123456789abcdef0123456789abcdef"></wa-input>
         <wa-button variant="brand" @click=${this.saveKeys}>Save</wa-button>
         ${d.keys ? html`<wa-button appearance="plain" @click=${() => { this.editKeys = false; }}>Cancel</wa-button>`
           : nothing}
-      </div>`;
+      </div>
+      <p class="muted">Press Save. Then log in to Telegram with your phone number, here.</p>`;
   }
 
   renderLogin(d) {
@@ -107,11 +128,13 @@ class KeptTelegram extends LitElement {
           times.</p>` : nothing}
         <div class="row end">
           <wa-input id="answer" label=${login.prompt} hint=${login.hint ? `hint: ${login.hint}` : ''}
+            placeholder=${(GUIDE[step] || [''])[0]}
             type=${step === 'password' ? 'password' : 'text'} ?password-toggle=${step === 'password'}
             autocomplete="off" @keydown=${e => { if (e.key === 'Enter') this.send(); }}></wa-input>
           <wa-button variant="brand" ?loading=${login.working} @click=${this.send}>Send</wa-button>
           <wa-button appearance="plain" @click=${() => this.act('cancel')}>Cancel</wa-button>
         </div>
+        ${GUIDE[step] ? html`<p class="next">${GUIDE[step][1]}</p>` : nothing}
         ${login.error ? html`<wa-callout variant="danger">${login.error}</wa-callout>` : nothing}`;
     }
     const outcome = step === 'ready' ? html`<wa-badge variant="success">signed in as ${login.name}</wa-badge>`

@@ -118,6 +118,7 @@ class Login:
                     session.apply_proxy(td, settings.load().proxy, secrets.proxy_secret)
                     continue
                 if kind == "authorizationStateReady":
+                    session.mark_signed_in()
                     me = td.request({"@type": "getMe"})
                     name = f"{me.get('first_name', '')} {me.get('last_name', '')}".strip()
                     self._set(step="ready", name=name or "your account")

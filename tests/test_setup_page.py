@@ -59,6 +59,20 @@ class SetupPageTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             setup_page.choose_level(self.db, "everything")
 
+    def test_connected_means_the_login_finished_not_begun(self):
+        from kept.sources.telegram import session
+        config.TDLIB_DIR.mkdir(parents=True)
+        (config.TDLIB_DIR / "td.binlog").write_bytes(b"made-up")  # a login under way leaves TDLib's files
+        self.assertFalse(session.signed_in())
+        session.mark_signed_in()                                    # TDLib said "ready"
+        self.assertTrue(session.signed_in())
+        (config.TDLIB_DIR / session.SIGNED_IN).unlink()
+        self.db.execute("INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES "
+                        "(1111, 'private', 'someone', '[\"main\"]', '{}', '2026-01-01T00:00:00')")
+        self.db.commit()
+        self.assertTrue(session.signed_in())    # an archive from before the marker: its chat list says so
+        self.assertEqual(setup_page.state_json(self.db)["chats"], 1)
+
     def test_finished_stops_offering_the_guide(self):
         setup_page.finish(self.db)
         self.db.commit()

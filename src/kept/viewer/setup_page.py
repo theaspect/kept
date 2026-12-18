@@ -79,6 +79,7 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
     telegram = registry.service("sign-in-state")()  # the source's login (Telegram's pages.py)
     saved = db.execute("SELECT chat_id FROM chats WHERE kind = 'saved' LIMIT 1").fetchone()
     messages = db.execute("SELECT count(*) FROM messages").fetchone()[0]
+    chats = db.execute("SELECT count(*) FROM chats WHERE lists != '[]'").fetchone()[0]  # the user's own list
     level = _meta(db, "setup_level") or _level_now()
     states = {m["key"]: m for m in folder["models"]}
     wanted = LEVELS.get(level, {}).get("models", [])
@@ -86,7 +87,8 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
         "folder": {"path": folder["folder"], "free": _free(Path(folder["folder"])), "pending": folder["pending"]},
         "lock": {**lock, "hello": sys.platform == "win32"},
         "telegram": {"keys": telegram["keys"], "login_stored": telegram["login_stored"],
-                     "signed_in": telegram["login"].get("step") == "ready" or telegram["login_stored"]},
+                     "signed_in": telegram["login"].get("step") == "ready" or telegram["login_stored"],
+                     "login_step": telegram["login"].get("step", "idle")},  # a login under way: which step
         "level": level,
         "chosen": bool(_meta(db, "setup_level")),  # in the guide (the defaults match a level too: Best, D087)
         "levels": {key: {"models": [{"key": k, "title": states[k]["title"], "what": states[k]["what"],
@@ -98,6 +100,7 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
                    for key, value in LEVELS.items()},
         "models_ready": all(states.get(k, {}).get("state") == "present" for k in wanted),
         "saved_chat": saved[0] if saved else None,
+        "chats": chats,
         "messages": messages,
         "done": bool(_meta(db, "setup_done")),
         "checks_left_out": list(CHECKS_LEFT_OUT),

@@ -1580,13 +1580,15 @@ def all_chats(a: Archive) -> bytes:
                  '<button type="button" class="sort" data-sort="date">recent</button>'
                  '<button type="button" class="sort" data-sort="name">name</button></span>'
                  '<span id="chat-count" class="muted"></span></div>')
-    note = ('<p class="muted">From your chat list (refresh it with <code>kept telegram chats --refresh</code>) and '
-            'the chats messages were forwarded from. Archive starts the Sync job for a chat; press it on several: '
-            'one sync runs at a time, the others wait in the queue (Jobs) and start by themselves. On the '
-            'command line: <code>kept telegram sync --chat ID --chat ID</code>.</p>')
+    empty = ('<p><b>No chats yet:</b> kept has not asked Telegram for your chat list. Get it here (Telegram must be '
+             'connected).</p>' if not rows else '')
+    note = (f'{empty}<p class="muted">From your chat list and the chats messages were forwarded from. Archive starts '
+            'the Sync job for a chat; press it on several: one sync runs at a time, the others wait in the queue (Jobs) '
+            'and start by themselves.</p><p><kept-chats-refresh reload></kept-chats-refresh></p>')
     body = (f'<a class="back" href="/">← Archived chats</a><h1>All your chats ({len(rows):,})</h1>{note}{toggles}'
             f'<div id="all-chats">{"".join(known)}</div>'
-            f'<script type="module" src="/static/components/sync-button.js"></script>')
+            f'<script type="module" src="/static/components/sync-button.js"></script>'
+            f'<script type="module" src="/static/components/chats-refresh.js"></script>')
     return page("All chats", body)
 
 
@@ -2193,9 +2195,10 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def log_request_done(self, started: float, status: int, size: int) -> None:
-        """Every request at TRACE; one that took SLOW_MS or more to build at INFO, so slowness shows in the log."""
+        """Every request at TRACE; at INFO an action (anything but GET: what the user did, however fast) and a
+        request that took SLOW_MS or more to build, so slowness shows in the log."""
         took = (time.perf_counter() - started) * 1000
-        log.log(logging.INFO if took >= SLOW_MS else TRACE, "viewer: %s %s -> %d, %s, %.0f ms%s", self.command,
+        log.log(logging.INFO if took >= SLOW_MS or self.command != "GET" else TRACE, "viewer: %s %s -> %d, %s, %.0f ms%s", self.command,
                 self.path[:300], status, f"{size / 1024:.0f} KB" if size >= 1024 else f"{size} B", took,
                 " (slow)" if took >= SLOW_MS else "")
 

@@ -2,6 +2,27 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D126 The setup guide, from a fresh install (2026-12-18)
+
+The user ran a full install from nothing (the data folder renamed aside) and found what the guide got wrong:
+- **Connected means signed in.** The guide ticked Connect Telegram once TDLib's files existed, which a login
+  leaves as soon as it begins; the user went on while the login waited for its code, and it held Telegram's
+  session, so every Telegram job waited behind it. Now TDLib saying "ready" leaves a marker beside its database
+  (`kept-signed-in.txt`); an archive from before the marker counts as signed in when it has the chat list
+  (only a signed-in session fetches it). A job that needs a login says so in words for the page.
+- **A chat list step** ("Your chat list", after Connect Telegram): a fresh install knows no chats, so All chats
+  was empty and the guide's Archive Saved Messages had nothing to offer. The user: "it makes sense to have
+  another step to get list of chats". The same button (`<kept-chats-refresh>`) is on All chats, in place of the
+  command to type.
+- **Nothing looks done before it is:** no size of "Photos, videos and search" shows chosen until clicked (the
+  defaults match Best), no model says queued without a download; "wait until the downloads are done", and the
+  checks run again when they finish.
+- **Next turns red** with what is not done beside it, "but still allow to go next" (the user).
+- **Each field says what to paste, with a made-up example, and what comes next** ("paste code like 12345 from
+  telegram app here and click send").
+- **Every action is logged** (each POST, however fast; the user: "you should log important actions no matter
+  if it's less than 100ms"); reads stay at TRACE unless slow.
+
 ## D125 The program is one zip: app\kept.zip (2026-12-18)
 
 The user: "compile and zip a module" (Q143, Q144). The app's `app\` holds one file, `kept.zip`, instead of 973
