@@ -103,9 +103,12 @@ def idle_since(db: sqlite3.Connection) -> datetime | None:
 MEND_AGAIN_MINUTES = 30  # after a background run of its own, at least this long before the next
 
 
-def background(db: sqlite3.Connection, now: datetime | None = None, submit=None) -> dict[str, Any] | None:
+def background(db: sqlite3.Connection, now: datetime | None = None, submit=None,
+               unlocked: bool = False) -> dict[str, Any] | None:
     """Start the background run (D106: the mend job) once nothing has run for [background] after_idle_minutes (after
-    a background run that ended by itself, MEND_AGAIN_MINUTES at least); returns jobs.submit's answer, or None."""
+    a background run that ended by itself, MEND_AGAIN_MINUTES at least); `unlocked`: the secret store was just
+    unlocked, so Telegram's part, which waited for it, starts now if nothing runs. Returns jobs.submit's answer, or
+    None."""
     from kept.core import settings
     b = settings.load().background
     if not b.enabled:
@@ -114,7 +117,7 @@ def background(db: sqlite3.Connection, now: datetime | None = None, submit=None)
     last = db.execute("SELECT job FROM job_runs WHERE finished_at IS NOT NULL ORDER BY finished_at DESC "
                       "LIMIT 1").fetchone()
     pause = max(b.after_idle_minutes, MEND_AGAIN_MINUTES) if last and last[0] == "mend" else b.after_idle_minutes
-    if since is None or (now or _now()) - since < timedelta(minutes=pause):
+    if since is None or (not unlocked and (now or _now()) - since < timedelta(minutes=pause)):
         return None
     answer = (submit or jobs.submit)(db, "mend", {}, how="background")
     log.info("scheduler: idle since %s: the background run started (%s)", _iso(since),
@@ -136,6 +139,7 @@ class Scheduler(threading.Thread):
     def run(self) -> None:
         log.info("scheduler: started (schedules every %.0f s, the queue every %.0f s)", TICK, QUEUE_TICK)
         last_tick = float("-inf")
+        was_open = None  # the secret store's state at the last tick: an unlock starts the waiting Telegram part
         while not self._stop_event.is_set():
             try:
                 db = archive.connect()
@@ -146,7 +150,10 @@ class Scheduler(threading.Thread):
                     if time.monotonic() - last_tick >= TICK:
                         last_tick = time.monotonic()
                         tick(db)
-                        background(db)
+                        from kept.runs import mend
+                        is_open = mend.telegram_open()
+                        background(db, unlocked=bool(is_open and was_open is False))
+                        was_open = is_open
                     jobs.dispatch(db)
                 finally:
                     db.close()

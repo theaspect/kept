@@ -314,6 +314,8 @@ class Runner:
         state = self._states[step.name]
         try:
             while not self._stop.is_set():
+                if not self._power_allows(step):  # before it looks for work or asks for the card (D132)
+                    break
                 work = [w for w in step.pending(db) if w.key not in tried]
                 if not work:
                     if lease is not None and lease.others_waiting():
@@ -341,8 +343,6 @@ class Runner:
                     shared_at = self._share(step, db, progress, 0.0)
                 elif progress.done + len(work) > (progress.total or 0):
                     progress.total = progress.done + len(work)
-                if not self._power_allows(step):
-                    break
                 for start in range(0, len(work), step.batch):
                     if self._stop.is_set() or not self._power_allows(step):
                         break

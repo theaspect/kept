@@ -58,6 +58,15 @@ class MendTest(unittest.TestCase):
         self.run_row("sync", alive=True)
         self.assertFalse(self.background(after_idle_minutes=0))              # something runs
 
+    def test_unlocking_the_secret_store_starts_the_waiting_run_at_once(self):
+        self.run_row("mend", NOW - timedelta(minutes=2))              # its Telegram part waited for the lock
+        self.assertFalse(self.background(after_idle_minutes=5))      # half an hour after its own run, as before
+        with mock.patch.object(settings, "load", return_value=Settings(background=BackgroundSettings())):
+            started = []
+            scheduler.background(self.db, NOW, submit=lambda db, name, values, how: started.append(name) or {"run": 1},
+                                 unlocked=True)
+        self.assertEqual(started, ["mend"])                           # unlocked: at once
+
     def test_it_gives_way_to_a_job_needing_telegram(self):
         background = self.run_row("mend", alive=True)
         stopped = []
