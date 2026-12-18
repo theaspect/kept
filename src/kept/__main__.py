@@ -18,6 +18,9 @@ def main(argv: list[str]) -> int:
     test = "--test" in argv
     argv = [a for a in argv if a != "--test"]
     command = argv[1] if len(argv) > 1 else ""
+    from kept.core import install
+    if install.wait_for_previous() and command == "serve":  # restarted by the guide (D128): its page reloads itself
+        argv = [*argv, "--no-browser"]
     if config.pending_move() and command != "agent" and not os.environ.get("KEPT_JOB_RUN"):
         from kept.keys import agent
         from kept.store import datafolder

@@ -4,6 +4,8 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q147 | 2026-12-18 | Where in the guide the install step goes: (a) right after Welcome, so a restart interrupts nothing, (b) last, before Start archiving | (a) | D128 |
+| Q146 | 2026-12-18 | "Choose of the folder during guide": (a) the data folder in its step, (b) the program folder (kept copies itself there), (c) both | (c) | D128 |
 | Q145 | 2026-12-18 | Before a fresh install (the data folder renamed aside): "remove Windows Hello registers". Delete the Hello key `telegram-sync.vault.v1`? It cannot be undone; the real secret store would then open with its recovery key only, and a fresh install does not need it gone (it reuses the key with a salt of its own) | Keep the key | nothing deleted; the fresh install reuses the Hello key |
 | Q144 | 2026-12-18 | The `.py` sources in `app\kept.zip` beside the compiled `.pyc`: (a) yes, tracebacks show the failing line and the code stays readable, (b) `.pyc` only? Asked what the zip's difference is: 2.58 MB against 2.16 MB, 0.42 MB of the 64 MB release | "Ok put sources" | D125: the sources go in |
 | Q143 | 2026-12-18 | "Compile and zip a module": (a) everything in one `app\kept.zip`, the viewer's web files read from inside it, (b) the Python code only, the ~850 web files left loose | (a) | D125 |

@@ -1,11 +1,12 @@
-// <kept-setup>: the setup guide (D085). Eight steps in order, each saying what it is for in plain words: welcome, where
-// the archive lives, a lock for the Telegram login (the secret store's essentials), connecting Telegram (its API keys
+// <kept-setup>: the setup guide (D085). Nine steps in order, each saying what it is for in plain words: welcome,
+// installing kept on this PC (a program folder, Start menu and desktop shortcuts, D128), where the archive lives, a lock for the Telegram login (the secret store's essentials), connecting Telegram (its API keys
 // and the login), what to do with photos and videos (three levels: the settings and the models), the checks, and a
 // first chat. It reads /api/setup (again every 3 s while a model downloads), reuses <kept-secret-store essentials>
 // and <kept-telegram> (whose kept-vault and kept-telegram events tick the steps), and finishes with /api/setup/done.
 import { LitElement, html, css, nothing } from 'lit';
 import './chats-refresh.js';
 import { getJSON, post } from '@kept/base.js';
+import 'webawesome/components/input/input.js';
 import '@kept/secret-store.js';
 import '@kept/telegram.js';
 import 'webawesome/components/button/button.js';
@@ -15,6 +16,7 @@ import 'webawesome/components/spinner/spinner.js';
 
 const STEPS = [
   ['welcome', 'Welcome'],
+  ['install', 'Install on this PC'],
   ['folder', 'Where your archive lives'],
   ['lock', 'A lock for your login'],
   ['telegram', 'Connect Telegram'],
@@ -23,6 +25,8 @@ const STEPS = [
   ['check', 'Check everything'],
   ['start', 'Start archiving'],
 ];
+
+const STEP_VIEWS = { install: 'installStep' };  // a step whose view is named apart from its action
 
 const LEVELS = [
   ['light', 'Light', 'Just the archive. Text in pictures is read by Windows itself. Nothing to download.'],
@@ -56,7 +60,7 @@ const size = bytes => {
 class KeptSetup extends LitElement {
   static properties = {
     state: { state: true }, health: { state: true }, step: { state: true }, seen: { state: true },
-    busy: { state: true }, error: { state: true }, started: { state: true },
+    busy: { state: true }, error: { state: true }, started: { state: true }, restarting: { state: true },
   };
 
   static styles = css`
@@ -75,6 +79,9 @@ class KeptSetup extends LitElement {
     .card { background: var(--card); border-radius: 14px; padding: 22px 26px; }
     h1 { font-size: 26px; margin: 0 0 6px; } h2 { font-size: 21px; margin: 0 0 10px; }
     p, li { line-height: 1.55; font-size: 15px; } .muted { color: var(--muted); }
+    .field { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; margin: 10px 0; }
+    .field wa-input { flex: 1 1 320px; }
+    label.check { display: flex; gap: 8px; align-items: center; margin: 6px 0; cursor: pointer; }
     ol.how { padding-left: 22px; } ol.how li { margin: 4px 0; }
     .foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 22px; }
     .foot .missing { color: var(--danger); font-size: 13.5px; max-width: 46ch; }
@@ -111,6 +118,7 @@ class KeptSetup extends LitElement {
     this.busy = '';
     this.error = '';
     this.started = null;
+    this.restarting = '';
     this.timer = 0;
     this.addEventListener('kept-vault', () => this.load());
     this.addEventListener('kept-telegram', e => {
@@ -158,7 +166,8 @@ class KeptSetup extends LitElement {
     const s = this.state;
     if (!s) return false;
     return {
-      welcome: this.seen.has('welcome') || s.lock.exists,
+      welcome: this.seen.has('welcome') || s.lock.exists || s.install.done,
+      install: s.install.done || Boolean(s.install.possible),
       folder: this.seen.has('folder') || s.lock.exists,
       lock: s.lock.exists,
       telegram: s.telegram.keys && s.telegram.login_stored,
@@ -176,6 +185,7 @@ class KeptSetup extends LitElement {
     if (!s || this.done(key)) return '';
     const level = s.levels[s.level];
     return {
+      install: 'kept is not installed yet: it runs from where you unzipped it',
       lock: s.lock.exists ? 'the lock is closed: open it' : 'the lock is not set up yet',
       telegram: !s.telegram.keys ? "Telegram's API keys are not entered yet"
         : !['idle', 'ready', 'failed', 'cancelled'].includes(s.telegram.login_step || 'idle')
@@ -208,6 +218,53 @@ class KeptSetup extends LitElement {
   back() {
     const i = STEPS.findIndex(([key]) => key === this.step);
     if (i > 0) this.go(STEPS[i - 1][0]);
+  }
+
+  /** kept starts again (from its program folder, or to move its data): wait until it answers, then reload. */
+  async waitForRestart(where) {
+    this.restarting = where;
+    await new Promise(done => setTimeout(done, 3000));  // the old one ends first
+    for (let i = 0; i < 90; i++) {
+      try {
+        const response = await fetch('/api/setup', { cache: 'no-store' });
+        if (response.ok) { location.reload(); return; }
+      } catch (e) { /* not back yet */ }
+      await new Promise(done => setTimeout(done, 1000));
+    }
+    this.restarting = '';
+    this.error = 'kept did not start again by itself: start it from the Start menu (or its kept.exe).';
+  }
+
+  async browse(field, title) {
+    const input = this.renderRoot.querySelector(field);
+    const answer = await post('/api/setup/pick-folder', { start: input.value, title });
+    if (answer.error) { this.error = answer.error; return; }
+    if (answer.folder) input.value = answer.folder;
+  }
+
+  async install() {
+    const folder = this.renderRoot.querySelector('#program').value;
+    this.busy = 'install';
+    const answer = await post('/api/setup/install', {
+      folder, start_menu: this.renderRoot.querySelector('#start-menu').checked,
+      desktop: this.renderRoot.querySelector('#desktop').checked,
+    });
+    this.busy = '';
+    if (answer.error) { this.error = answer.error; return; }
+    this.error = '';
+    if (answer.restart) { this.waitForRestart(`kept is starting again from ${folder}`); return; }
+    this.state = answer.state;
+    this.go('folder');
+  }
+
+  async moveData() {
+    const folder = this.renderRoot.querySelector('#data').value;
+    this.busy = 'data';
+    const answer = await post('/api/setup/data-folder', { folder });
+    this.busy = '';
+    if (answer.error) { this.error = answer.error; return; }
+    this.error = '';
+    this.waitForRestart(`kept is starting again with its archive in ${folder}`);
   }
 
   async choose(level) {
@@ -259,6 +316,32 @@ class KeptSetup extends LitElement {
       </ul>`;
   }
 
+  installStep() {
+    const s = this.state;
+    const i = s.install;
+    if (i.possible) {
+      return html`<h2>Install on this PC</h2><p class="muted">Nothing to install here: ${i.possible}.</p>`;
+    }
+    const there = i.here.toLowerCase() === i.default.toLowerCase();
+    return html`
+      <h2>Install on this PC</h2>
+      <p>kept runs from <code class="path">${i.here}</code> now. Installing gives it a program folder of its own and a
+        shortcut to start it, then starts it again from there.${there ? '' : ' After that, the folder you unzipped can be deleted.'}</p>
+      <div class="field">
+        <wa-input id="program" label="Program folder" value=${i.default}
+          hint="Only the program: your archive has a folder of its own (the next step)."></wa-input>
+        <wa-button appearance="outlined" @click=${() => this.browse('#program', 'Where to install kept')}>Browse…</wa-button>
+      </div>
+      <label class="check"><input type="checkbox" id="start-menu" ?checked=${!i.done || i.shortcuts.start_menu}>
+        A shortcut in the Start menu</label>
+      <label class="check"><input type="checkbox" id="desktop" ?checked=${i.shortcuts.desktop}>
+        A shortcut on the desktop</label>
+      <p><wa-button variant="brand" ?loading=${this.busy === 'install'} @click=${() => this.install()}>
+        ${i.done ? 'Install again' : 'Install'}</wa-button></p>
+      ${i.done ? html`<p class="ok">✓ Installed${i.shortcuts.start_menu ? ': kept is in the Start menu' : ''}.</p>`
+        : nothing}`;
+  }
+
   folder() {
     const s = this.state;
     return html`
@@ -269,8 +352,16 @@ class KeptSetup extends LitElement {
         <b>rebuildable</b> and <b>downloadable</b> kept makes or fetches again by itself.</p>
       ${s.folder.pending ? html`<wa-callout variant="warning">A move to ${s.folder.pending} is waiting: it happens when
         kept starts next.</wa-callout>` : nothing}
-      <p class="muted">Another disk has more room? Change the folder on the <a href="/settings#data">settings page</a>
-        (Data and models): the archive moves there when kept starts next.</p>`;
+      ${s.lock.exists || s.messages ? html`<p class="muted">Another disk has more room? Change the folder on the
+        <a href="/settings#data">settings page</a> (Data and models): the archive moves there when kept starts next.</p>`
+        : html`<p>Another disk has more room? Choose the folder now, while the archive is still empty:</p>
+        <div class="field">
+          <wa-input id="data" label="The archive's folder" value=${s.folder.path}></wa-input>
+          <wa-button appearance="outlined" @click=${() => this.browse('#data', "Where kept keeps your archive")}>Browse…
+          </wa-button>
+        </div>
+        <p><wa-button ?loading=${this.busy === 'data'} @click=${() => this.moveData()}>Use this folder</wa-button>
+          <span class="muted">kept starts again with it.</span></p>`}`;
   }
 
   lock() {
@@ -411,8 +502,8 @@ class KeptSetup extends LitElement {
     const s = this.state;
     return html`
       <h2>Start archiving</h2>
-      ${!s.telegram.login_stored ? html`<wa-callout variant="warning">Connect Telegram first (step 4).</wa-callout>`
-        : !s.chats ? html`<wa-callout variant="warning">Get your chat list first (step 5): the chats to archive
+      ${!s.telegram.login_stored ? html`<wa-callout variant="warning">Connect Telegram first (the step of that name).</wa-callout>`
+        : !s.chats ? html`<wa-callout variant="warning">Get your chat list first (Your chat list): the chats to archive
           come from it.</wa-callout><wa-button @click=${() => this.go('chats')}>Go to the chat list</wa-button>`
         : html`
         <p>Choose which chats to keep. A good first try is <b>Saved Messages</b>: it's usually small, and you'll see
@@ -437,7 +528,8 @@ class KeptSetup extends LitElement {
           <span class="mark">${this.done(key) ? '✓' : n + 1}</span><span class="name">${name}</span></button></li>`)}
       </ol>
       <div class="card">
-        ${this[this.step || 'welcome']()}
+        ${this.restarting ? html`<p><wa-spinner></wa-spinner> ${this.restarting}: this page reloads by itself.</p>`
+          : this[STEP_VIEWS[this.step] || this.step || 'welcome']()}
         ${this.error ? html`<wa-callout variant="danger">${this.error}</wa-callout>` : nothing}
         <div class="foot">
           ${i > 0 ? html`<wa-button appearance="plain" @click=${() => this.back()}>‹ Back</wa-button>` : nothing}

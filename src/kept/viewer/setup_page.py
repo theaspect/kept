@@ -104,7 +104,42 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
         "messages": messages,
         "done": bool(_meta(db, "setup_done")),
         "checks_left_out": list(CHECKS_LEFT_OUT),
+        "install": install_state(db),
     }
+
+
+def install_state(db: sqlite3.Connection) -> dict[str, Any]:
+    """The install step (D128): where kept runs from, where it would go, its shortcuts, whether the step was done."""
+    from kept.core import install
+    return {"possible": install.possible(), "here": str(config.ROOT), "default": str(install.default_folder()),
+            "shortcuts": install.shortcuts_state(), "done": bool(_meta(db, "setup_install")),
+            "data_default": str(config.home())}
+
+
+def do_install(db: sqlite3.Connection, folder: str, start_menu: bool, desktop: bool) -> Path | None:
+    """Install as the step asks; the program folder kept must restart from, or None (it runs from there already).
+    The caller commits."""
+    from kept.core import install
+    if not folder.strip():
+        raise ValueError("a program folder, please")
+    try:
+        moved = install.install(Path(folder.strip().strip('"')), start_menu, desktop)
+    except install.InstallError as e:
+        raise ValueError(str(e)) from None
+    target = Path(folder.strip().strip('"')).resolve()
+    db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('setup_install', ?)", (str(target),))
+    return target if moved else None
+
+
+def choose_data_folder(folder: str) -> None:
+    """The archive's folder chosen in the guide: noted, and done when kept starts again (now, by the caller)."""
+    from kept.store import datafolder
+    if not folder.strip():
+        raise ValueError("a folder, please")
+    try:
+        datafolder.request_move(Path(folder.strip().strip('"')))
+    except datafolder.MoveError as e:
+        raise ValueError(str(e)) from None
 
 
 def choose_level(db: sqlite3.Connection, level: str) -> list[str]:

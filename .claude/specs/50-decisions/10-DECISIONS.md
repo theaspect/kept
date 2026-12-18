@@ -2,6 +2,20 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D128 The guide installs kept: a program folder, Start menu and desktop shortcuts (2026-12-18)
+
+The user: "have a step to install start menu, desktop link and choose of the folder during guide" (Q146: both
+folders; Q147: right after Welcome). A new step, *Install on this PC*: the program folder (default
+`%LOCALAPPDATA%\Programs\kept`, Browse... opens Windows' own folder picker), a Start-menu shortcut (ticked)
+and a desktop one. Install copies the unzipped program there (an older kept there is replaced, its own
+`settings.toml` kept), makes the shortcuts, and starts kept again from there: the running serve starts the new
+`kept.exe` with `KEPT_AFTER` and ends; the new one waits for it and its key agent to be gone, opens no second tab,
+and the page reloads itself when kept answers. The folder you unzipped can then be deleted. *Where your archive
+lives* lets a fresh install choose the archive's folder there (Browse..., *Use this folder*): the move is noted
+and kept restarts the same way, moving the still-empty data as it starts; once the lock exists, Settings does it.
+*Why right after Welcome:* a restart then interrupts nothing (no store unlocked, no download). *Why kept copies
+itself, not an installer (MSI):* no tool to add (CLAUDE.md), and the zip stays the one thing to download.
+
 ## D127 Stopping serve stops its jobs, after a grace period (2026-12-18)
 
 Q136, answered "b with some graceful period": twice the user stopped serve and found its jobs still running

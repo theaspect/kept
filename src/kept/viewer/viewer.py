@@ -985,31 +985,9 @@ def live_word(chat_id: int) -> str:
 
 
 def _running(pid: int) -> bool:
-    """Is this process still running? (Windows: OpenProcess and its exit code; elsewhere: signal 0.)"""
-    import os
-    if os.name != "nt":
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return False
-        except PermissionError:
-            return True
-        return True
-    import ctypes
-    from ctypes import wintypes
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.OpenProcess.restype = wintypes.HANDLE
-    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-    kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
-    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-    handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
-    if not handle:
-        return ctypes.get_last_error() == 5  # access denied: it exists
-    try:
-        code = wintypes.DWORD()
-        return bool(kernel32.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259  # STILL_ACTIVE
-    finally:
-        kernel32.CloseHandle(handle)
+    """Is this process still running? (kept.core.processes: jobs and a restart ask it too.)"""
+    from kept.core import processes
+    return processes.running(pid)
 
 
 def live_progress() -> dict[int | None, dict[str, Any]]:
@@ -2309,7 +2287,8 @@ class Handler(BaseHTTPRequestHandler):
             except updates.CheckFailed as e:
                 return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 502)
             return self.send_json(json.dumps({**found, "how": updates.HOW}).encode("utf-8"))
-        if urlsplit(self.path).path in ("/api/setup/level", "/api/setup/done"):
+        if urlsplit(self.path).path in ("/api/setup/level", "/api/setup/done", "/api/setup/install",
+                                        "/api/setup/data-folder", "/api/setup/pick-folder"):
             return self._post_setup(urlsplit(self.path).path.rsplit("/", 1)[1])
         if handler := registry.route("POST", urlsplit(self.path).path):  # a module's own (D101 step 5)
             return self._post_module(handler)
@@ -2444,21 +2423,46 @@ class Handler(BaseHTTPRequestHandler):
             request = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 12 else {}
         except ValueError:
             return self.send_json(b'{"error": "not JSON"}', 400)
+        if action == "pick-folder":  # Windows' folder picker, on this PC (the viewer is this PC's only)
+            from kept.core import install
+            try:
+                chosen = install.pick_folder(str(request.get("start") or ""), str(request.get("title") or "kept"))
+            except install.InstallError as e:
+                return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+            return self.send_json(json.dumps({"folder": chosen}, ensure_ascii=False).encode("utf-8"))
         db = archive.connect()
         db.execute(f"PRAGMA busy_timeout = {self.write_wait_ms}")
+        restart_from = None
         try:
             download = setup_page.choose_level(db, str(request.get("level", ""))) if action == "level" else []
             if action == "done":
                 setup_page.finish(db)
+            if action == "install":
+                restart_from = setup_page.do_install(db, str(request.get("folder") or ""),
+                                                     bool(request.get("start_menu")), bool(request.get("desktop")))
+            if action == "data-folder":
+                setup_page.choose_data_folder(str(request.get("folder") or ""))
+                restart_from = config.ROOT
             db.commit()
-            return self.send_json(json.dumps({"download": download, "state": setup_page.state_json(db)},
+            sent = self.send_json(json.dumps({"download": download, "restart": bool(restart_from),
+                                              "state": setup_page.state_json(db)},
                                              ensure_ascii=False).encode("utf-8"))
+            if restart_from is not None:  # kept again from there (D128): the page reloads when it answers
+                self._restart(restart_from)
+            return sent
         except ValueError as e:
             return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
         except sqlite3.OperationalError:
             return self.send_json(b'{"error": "the archive is busy (a sync is writing): try again in a moment"}', 503)
         finally:
             db.close()
+
+    def _restart(self, program: Path) -> None:
+        """Start kept from `program` once this one has ended, and end this one (its jobs stop with it, D127)."""
+        from kept.core import install
+        log.info("viewer: restarting from %s (the setup guide)", program)
+        install.restart(program)
+        threading.Thread(target=self.server.shutdown, name="restart", daemon=True).start()
 
     def _post_job(self, action: str) -> None:
         """Start a job (the same command as the command line, D065), or ask a run to stop."""
