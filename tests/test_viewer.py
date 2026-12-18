@@ -1094,6 +1094,7 @@ class ViewerTest(unittest.TestCase):
             self.assertIn("FILE_REFERENCE_EXPIRED", failed["error"])
             self.assertEqual((failed["number"], failed["file"]), (0, "photo"))  # the message number; the file in words
             self.assertEqual([c["error"] for c in data["captures"]], ["500 Internal"])
+            self.assertEqual(data["retry_chats"], [7])                        # Retry now: one sync of chat 7
             self.assertIn('↻ 2 to retry</a>', self.get("/")[2].decode())  # only what can still be fixed
             db2 = sqlite3.connect(_archive.path())
             db2.execute("INSERT INTO download_recoveries (chat_id, message_id, unique_id, role, error, failed_at, "

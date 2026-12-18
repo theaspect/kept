@@ -1367,7 +1367,8 @@ def errors_data(a: Archive, show_all: bool = False) -> dict[str, Any]:
                       "min(o.captured_at) AS recovered_at FROM link_captures e JOIN link_captures o ON o.url = e.url "
                       "AND o.kind = e.kind AND o.status IN ('ok', 'unavailable') AND o.id > e.id WHERE e.status = "
                       "'error' GROUP BY e.id ORDER BY recovered_at DESC LIMIT 200")]
-    return {"failed": failed, "captures": captures, "recovered_count": len(recovered),
+    retry = sorted({e["chat_id"] for e in failed + captures if from_telegram(e["chat_id"])})  # a sync retries them
+    return {"failed": failed, "captures": captures, "retry_chats": retry, "recovered_count": len(recovered),
             "recovered": recovered if show_all else [], "all": show_all,
             "log": [{"when": w, "level": level, "text": text} for w, level, text in log_problems()]}
 

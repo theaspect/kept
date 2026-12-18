@@ -1,7 +1,7 @@
 // <kept-errors>: what failed and is retried by the next sync, what recovered, and the log's recent warnings (/errors;
 // D095). It draws /api/errors, the same as `kept errors list` prints.
 import { LitElement, html, css, nothing } from 'lit';
-import { getJSON } from '@kept/base.js';
+import { getJSON, post } from '@kept/base.js';
 
 const size = bytes => {
   for (const [unit, n] of [['GB', 1e9], ['MB', 1e6], ['KB', 1e3]]) {
@@ -11,7 +11,8 @@ const size = bytes => {
 };
 
 class KeptErrors extends LitElement {
-  static properties = { data: { state: true }, all: { state: true }, error: { state: true } };
+  static properties = { data: { state: true }, all: { state: true }, error: { state: true },
+                        started: { state: true }, busy: { state: true } };
 
   static styles = css`
     :host { display: block; }
@@ -32,6 +33,10 @@ class KeptErrors extends LitElement {
     ul.log { list-style: none; padding: 0; margin: 0; font-size: 13px; }
     ul.log li { padding: 4px 0; border-bottom: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
     .lvl-warning { color: var(--warn); } .lvl-error, .lvl-critical { color: var(--danger); }
+    p.retry { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    p.retry button { font: inherit; font-size: 14px; border: 0; border-radius: 8px; padding: 7px 14px; cursor: pointer;
+      background: var(--accent); color: var(--on-accent); }
+    p.retry button[disabled] { opacity: .6; cursor: default; }
   `;
 
   constructor() {
@@ -51,6 +56,26 @@ class KeptErrors extends LitElement {
     } catch (e) {
       this.error = String(e);
     }
+  }
+
+  /** Retry now: one Sync job for the chats with failures (a sync retries their downloads and link captures). */
+  async retry() {
+    this.busy = true;
+    const answer = await post('/api/jobs/start', { job: 'sync', values: { chats: this.data.retry_chats.map(String) } });
+    this.busy = false;
+    this.started = answer;
+  }
+
+  retryBar(d) {
+    const chats = d.retry_chats.length;
+    if (!chats) return nothing;
+    const s = this.started;
+    const said = !s ? nothing : s.error ? html`<span class="err">${s.error}</span>`
+      : s.run ? html`<span>Started: <a href="/jobs">run ${s.run} on the Jobs page ›</a></span>`
+      : html`<span>Queued: ${s.why}. <a href="/jobs">Jobs ›</a></span>`;
+    return html`<p class="retry"><button type="button" ?disabled=${this.busy || (s && !s.error)}
+      @click=${() => this.retry()}>${this.busy ? 'Starting…' : `↻ Retry now (sync ${chats} chat${chats === 1 ? '' : 's'})`}
+      </button> ${said}</p>`;
   }
 
   show(all) {
@@ -73,6 +98,7 @@ class KeptErrors extends LitElement {
         <button class=${this.all ? 'on' : ''} @click=${() => this.show(true)}>All</button></div>
       <p class="muted">Failed downloads and link captures are retried on the next sync. The same list:
         <code>kept errors list${this.all ? ' --all' : ''}</code>.</p>
+      ${this.retryBar(d)}
       <h2>Failed downloads (${d.failed.length})</h2>
       ${d.failed.length ? html`<div class="wrap"><table>
         <tr><th>when</th><th>message</th><th>file</th><th>size</th><th>error</th></tr>
