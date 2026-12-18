@@ -38,6 +38,7 @@ const LEVELS = [
 ];
 
 const WHISPER = new Set(['Whisper on the GPU', 'Whisper on the CPU', 'Whisper model']);
+const MODEL_CHECKS = new Set([...WHISPER, 'Search by meaning']);  // left out when Light was chosen: no models wanted
 
 // The checks of the settings page, in plain words
 const CHECKS = {
@@ -161,7 +162,7 @@ class KeptSetup extends LitElement {
   /** The checks that matter for what was chosen: Light transcribes nothing, so Whisper's parts are not asked for. */
   relevant() {
     const light = this.state && this.state.level === 'light';
-    return (this.health || []).filter(h => !(light && WHISPER.has(h.what)));
+    return (this.health || []).filter(h => !(light && MODEL_CHECKS.has(h.what)));
   }
 
   /** Whether a step is done, from the state (welcome and the folder: once seen). */
@@ -176,7 +177,7 @@ class KeptSetup extends LitElement {
       lock: s.lock.exists,
       telegram: s.telegram.keys && s.telegram.login_stored,
       chats: s.chats > 0,
-      features: Boolean(s.chosen) || (Boolean(s.level) && s.models_ready),
+      features: Boolean(s.chosen),
       check: this.health !== null && this.health.length > 0 && !this.relevant().some(h => h.state === 'warn'),
       start: s.messages > 0,
     }[key];
@@ -187,7 +188,7 @@ class KeptSetup extends LitElement {
   missing(key) {
     const s = this.state;
     if (!s || this.done(key)) return '';
-    const level = s.levels[s.level];
+    const downloading = s.chosen && s.level !== 'light' && !s.models_ready;
     return {
       install: 'kept is not installed yet: it runs from where you unzipped it',
       hello: s.hello.exists ? 'choose: use the key found, or recreate it' : 'not confirmed yet',
@@ -196,9 +197,9 @@ class KeptSetup extends LitElement {
         : !['idle', 'ready', 'failed', 'cancelled'].includes(s.telegram.login_step || 'idle')
           ? 'the login waits for your answer above' : 'Telegram is not connected yet',
       chats: 'no chat list yet',
-      features: !s.chosen ? 'nothing chosen yet: no downloads started'
-        : level && level.models.some(m => m.state !== 'present') ? 'the downloads are not done yet' : '',
-      check: this.health === null ? '' : 'some parts cannot run yet (⚠)',
+      features: !s.chosen ? 'nothing chosen yet: no downloads started' : '',
+      check: this.health === null ? '' : downloading ? 'the downloads are not done yet'
+        : 'some parts cannot run yet (⚠)',
     }[key] || '';
   }
 
@@ -258,8 +259,7 @@ class KeptSetup extends LitElement {
     if (answer.error) { this.error = answer.error; return; }
     this.error = '';
     if (answer.restart) { this.waitForRestart(`kept is starting again from ${folder}`); return; }
-    this.state = answer.state;
-    this.go('folder');
+    this.state = answer.state;  // stays on the step, marked installed
   }
 
   async moveData() {
@@ -278,8 +278,7 @@ class KeptSetup extends LitElement {
     this.busy = '';
     if (answer.error) { this.error = answer.error; return; }
     this.error = '';
-    this.state = answer.state;
-    this.next();
+    this.state = answer.state;  // stays on the step: Next is no longer red
   }
 
   async choose(level) {
@@ -516,10 +515,7 @@ class KeptSetup extends LitElement {
             s.levels[key].models.length ? 'downloaded already' : 'nothing to download'}</span>
           ${this.busy === key ? html`<wa-spinner></wa-spinner>` : nothing}
         </button>`)}</div>
-      ${chosen && chosen.models.length ? html`<ul class="plain">${chosen.models.map(m => html`<li>
-        <span class=${m.state === 'present' ? 'ok' : 'warn'}>${m.state === 'present' ? '✓' : '⬇'}</span>
-        <span>${m.what}<br><span class="detail">${m.title} · ${m.state === 'present' ? size(m.bytes) :
-          m.have ? `${size(m.have)} of ${size(m.bytes)}` : `${size(m.bytes)}, waiting its turn`}</span></span></li>`)}</ul>
+      ${chosen && chosen.models.length ? html`${this.downloads(chosen)}
         ${chosen.models.some(m => m.state !== 'present') ? html`<wa-callout variant="primary"><b>Wait until the
           downloads are done</b> before the last checks: until then the parts they bring show as missing. They go on
           in the background, so you can carry on with the guide meanwhile.</wa-callout>` : nothing}` : nothing}
@@ -527,10 +523,22 @@ class KeptSetup extends LitElement {
       <p class="muted">Every part can be changed later on the settings page.</p>`;
   }
 
+  /** The chosen models, each with its download's progress: read again every 3 s while one is missing. */
+  downloads(level) {
+    return html`<ul class="plain">${level.models.map(m => html`<li>
+      <span class=${m.state === 'present' ? 'ok' : 'warn'}>${m.state === 'present' ? '✓' : '⬇'}</span>
+      <span>${m.what}<br><span class="detail">${m.title} · ${m.state === 'present' ? `${size(m.bytes)}, downloaded` :
+        m.have ? `${size(m.have)} of ${size(m.bytes)} (${Math.floor(100 * m.have / m.bytes)}%)`
+        : `${size(m.bytes)}, waiting its turn`}</span></span></li>`)}</ul>`;
+  }
+
   check() {
+    const s = this.state;
+    const level = s.chosen && s.level !== 'light' ? s.levels[s.level] : null;
     return html`
       <h2>Check everything</h2>
       <p>kept checks that each part works on this PC.</p>
+      ${level && !s.models_ready ? html`<h3>Downloads</h3>${this.downloads(level)}` : nothing}
       ${this.health === null ? html`<p><wa-spinner></wa-spinner> Checking…</p>` : html`
         <ul class="plain">${this.relevant().map(h => html`<li>
           <span class=${h.state === 'ok' ? 'ok' : h.state === 'warn' ? 'warn' : 'muted'}>${h.state === 'ok' ? '✓' :

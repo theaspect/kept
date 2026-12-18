@@ -52,7 +52,9 @@ The user ran a full install from nothing (the data folder renamed aside) and fou
 - **Nothing looks done before it is:** no size of "Photos, videos and search" shows chosen until clicked (the
   defaults match Best), no model says queued without a download; "wait until the downloads are done", and the
   checks run again when they finish.
-- **Next turns red** with what is not done beside it, "but still allow to go next" (the user).
+- **Next turns red** with what is not done beside it, "but still allow to go next" (the user). A choice (a size,
+  Windows Hello, Install) stays on its screen and turns Next back to normal; *Check everything* stays red until
+  each line is ✓, the model checks aside when Light was chosen, and shows the downloads live.
 - **Each field says what to paste, with a made-up example, and what comes next** ("paste code like 12345 from
   telegram app here and click send").
 - **Every action is logged** (each POST, however fast; the user: "you should log important actions no matter
