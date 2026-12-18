@@ -18,6 +18,7 @@ const STEPS = [
   ['welcome', 'Welcome'],
   ['install', 'Install on this PC'],
   ['folder', 'Where your archive lives'],
+  ['hello', 'Windows Hello'],
   ['lock', 'A lock for your login'],
   ['telegram', 'Connect Telegram'],
   ['chats', 'Your chat list'],
@@ -61,6 +62,7 @@ class KeptSetup extends LitElement {
   static properties = {
     state: { state: true }, health: { state: true }, step: { state: true }, seen: { state: true },
     busy: { state: true }, error: { state: true }, started: { state: true }, restarting: { state: true },
+    recreateOk: { state: true },
   };
 
   static styles = css`
@@ -170,6 +172,7 @@ class KeptSetup extends LitElement {
       welcome: this.seen.has('welcome') || s.lock.exists || s.install.done,
       install: s.install.done || Boolean(s.install.possible),
       folder: this.seen.has('folder') || s.lock.exists,
+      hello: Boolean(s.hello.choice) || s.lock.exists,
       lock: s.lock.exists,
       telegram: s.telegram.keys && s.telegram.login_stored,
       chats: s.chats > 0,
@@ -187,6 +190,7 @@ class KeptSetup extends LitElement {
     const level = s.levels[s.level];
     return {
       install: 'kept is not installed yet: it runs from where you unzipped it',
+      hello: s.hello.exists ? 'choose: use the key found, or recreate it' : 'not confirmed yet',
       lock: s.lock.exists ? 'the lock is closed: open it' : 'the lock is not set up yet',
       telegram: !s.telegram.keys ? "Telegram's API keys are not entered yet"
         : !['idle', 'ready', 'failed', 'cancelled'].includes(s.telegram.login_step || 'idle')
@@ -268,6 +272,16 @@ class KeptSetup extends LitElement {
     this.waitForRestart(`kept is starting again with its archive in ${folder}`);
   }
 
+  async chooseHello(choice) {
+    this.busy = `hello-${choice}`;
+    const answer = await post('/api/setup/hello', { choice });
+    this.busy = '';
+    if (answer.error) { this.error = answer.error; return; }
+    this.error = '';
+    this.state = answer.state;
+    this.next();
+  }
+
   async choose(level) {
     this.busy = level;
     const answer = await post('/api/setup/level', { level });
@@ -344,6 +358,51 @@ class KeptSetup extends LitElement {
         ${i.done ? 'Install again' : 'Install'}</wa-button></p>
       ${i.done ? html`<p class="ok">✓ Installed${i.shortcuts.start_menu ? ': kept is in the Start menu' : ''}.</p>`
         : nothing}`;
+  }
+
+  hello() {
+    const h = this.state.hello;
+    const chosen = { use: 'You chose to use the key found.', recreate: 'The old key was deleted: the lock makes a new one.',
+      create: 'kept makes its key at the next step.', passphrase: 'The lock uses a passphrase.' }[h.choice];
+    if (!h.available) {
+      return html`
+        <h2>Windows Hello</h2>
+        <p>Windows Hello (your fingerprint, face or PIN) is not set up on this PC${h.error ? html` (${h.error})` : ''}.
+          kept locks your Telegram login with a <b>passphrase</b> instead: you type it each time you unlock.</p>
+        <p class="muted">Rather use your fingerprint or a PIN? Set up Windows Hello in Windows Settings, Accounts,
+          Sign-in options, then start kept again.</p>
+        ${chosen ? html`<p class="ok">✓ ${chosen}</p>` : html`<wa-button variant="brand"
+          ?loading=${this.busy === 'hello-passphrase'} @click=${() => this.chooseHello('passphrase')}>Use a
+          passphrase</wa-button>`}`;
+    }
+    if (!h.exists) {
+      return html`
+        <h2>Windows Hello</h2>
+        <p>Windows Hello is set up on this PC. kept makes a key of its own in it at the next step: Windows asks for
+          your fingerprint, face or PIN, and from then on that is how you unlock kept.</p>
+        ${chosen ? html`<p class="ok">✓ ${chosen}</p>` : html`<wa-button variant="brand"
+          ?loading=${this.busy === 'hello-create'} @click=${() => this.chooseHello('create')}>Continue</wa-button>`}`;
+    }
+    return html`
+      <h2>Windows Hello</h2>
+      <p><b>We found a Windows Hello key for kept on this PC,</b> made by an earlier install. Do you want to use it, or
+        recreate it?</p>
+      <div class="levels">
+        <button class="level ${h.choice === 'use' ? 'chosen' : ''}" ?disabled=${Boolean(this.busy)}
+          @click=${() => this.chooseHello('use')}>
+          <span class="tag">recommended</span><b>Use it</b>
+          <span>Your fingerprint, face or PIN unlocks this kept too. An earlier kept's lock keeps working.</span>
+        </button>
+        <button class="level ${h.choice === 'recreate' ? 'chosen' : ''}"
+          ?disabled=${Boolean(this.busy) || !this.recreateOk} @click=${() => this.chooseHello('recreate')}>
+          <b>Recreate it</b>
+          <span>A new key. An earlier kept's lock that used the old one then opens with its recovery key only.</span>
+        </button>
+      </div>
+      <label class="check"><input type="checkbox" .checked=${Boolean(this.recreateOk)}
+        @change=${e => { this.recreateOk = e.target.checked; }}>I have the recovery key of any earlier kept on this
+        PC, or I don't need it (to recreate)</label>
+      ${chosen ? html`<p class="ok">✓ ${chosen}</p>` : nothing}`;
   }
 
   folder() {

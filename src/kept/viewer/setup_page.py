@@ -105,7 +105,49 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
         "done": bool(_meta(db, "setup_done")),
         "checks_left_out": list(CHECKS_LEFT_OUT),
         "install": install_state(db),
+        "hello": hello_state(db),
     }
+
+
+_hello_found: dict[str, Any] = {}  # asked of Windows once per serve (the guide reads the state every few seconds)
+
+
+def _hello() -> dict[str, Any]:
+    """Whether Windows Hello is set up here and whether kept's key is in it; no prompt."""
+    if not _hello_found:
+        if sys.platform != "win32":
+            _hello_found.update(available=False, exists=False, error="")
+        else:
+            from kept.keys import hello_key
+            try:
+                available = hello_key.is_supported()
+                _hello_found.update(available=available, exists=available and hello_key.exists(), error="")
+            except Exception as e:  # the DLL missing or Windows refusing: said, and the passphrase stays
+                _hello_found.update(available=False, exists=False, error=str(e))
+    return dict(_hello_found)
+
+
+def hello_state(db: sqlite3.Connection) -> dict[str, Any]:
+    """The Windows Hello step (D129): set up here or not, kept's key found from an earlier install or not, and what
+    the user chose ("use", "recreate", "create", "passphrase")."""
+    return {**_hello(), "choice": _meta(db, "setup_hello") or ""}
+
+
+def choose_hello(db: sqlite3.Connection, choice: str) -> None:
+    """The user's answer to the Windows Hello step. "recreate" deletes kept's key, so the lock made next creates a new
+    one; a store an earlier kept made with the old key then opens with its recovery key only. The caller commits."""
+    if choice not in ("use", "recreate", "create", "passphrase"):
+        raise ValueError(f"no choice {choice!r}")
+    if choice == "recreate":
+        from kept.keys import hello_key, vault
+        if vault.Vault.exists():
+            raise ValueError("this kept's own lock uses the key: recreate it from the lock's settings instead")
+        try:
+            hello_key.delete(hello_key.KEY_NAME)
+        except Exception as e:
+            raise ValueError(f"Windows did not delete the key: {e}") from None
+        _hello_found.clear()
+    db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('setup_hello', ?)", (choice,))
 
 
 def install_state(db: sqlite3.Connection) -> dict[str, Any]:

@@ -2,6 +2,16 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D129 A Windows Hello step in the guide, also when a key is there (2026-12-18)
+
+The user: "have a step for windows hello or whatever is instead even if we have it", "just say we detected
+a [key]", "do you want to recreate it or use it". A step before the lock says what this PC has: Windows Hello
+not set up (the lock uses a passphrase; how to set Hello up), set up with no kept key yet (the lock makes one),
+or **kept's key found from an earlier install**: *Use it* (recommended: an earlier kept's lock keeps working) or
+*Recreate it* (the key deleted, so the lock makes a new one; an earlier kept's lock then opens with its recovery
+key only, so the button waits for a tick saying the user has that key or does not need it). Refused once this
+kept's own lock exists. What Windows says is asked once per serve, never with a prompt.
+
 ## D128 The guide installs kept: a program folder, Start menu and desktop shortcuts (2026-12-18)
 
 The user: "have a step to install start menu, desktop link and choose of the folder during guide" (Q146: both

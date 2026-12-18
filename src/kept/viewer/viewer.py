@@ -2288,7 +2288,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 502)
             return self.send_json(json.dumps({**found, "how": updates.HOW}).encode("utf-8"))
         if urlsplit(self.path).path in ("/api/setup/level", "/api/setup/done", "/api/setup/install",
-                                        "/api/setup/data-folder", "/api/setup/pick-folder"):
+                                        "/api/setup/data-folder", "/api/setup/pick-folder", "/api/setup/hello"):
             return self._post_setup(urlsplit(self.path).path.rsplit("/", 1)[1])
         if handler := registry.route("POST", urlsplit(self.path).path):  # a module's own (D101 step 5)
             return self._post_module(handler)
@@ -2438,6 +2438,8 @@ class Handler(BaseHTTPRequestHandler):
             download = setup_page.choose_level(db, str(request.get("level", ""))) if action == "level" else []
             if action == "done":
                 setup_page.finish(db)
+            if action == "hello":
+                setup_page.choose_hello(db, str(request.get("choice") or ""))
             if action == "install":
                 restart_from = setup_page.do_install(db, str(request.get("folder") or ""),
                                                      bool(request.get("start_menu")), bool(request.get("desktop")))

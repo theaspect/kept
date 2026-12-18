@@ -73,6 +73,25 @@ class SetupPageTest(unittest.TestCase):
         self.assertTrue(session.signed_in())    # an archive from before the marker: its chat list says so
         self.assertEqual(setup_page.state_json(self.db)["chats"], 1)
 
+    def test_the_hello_step_finds_an_earlier_key_and_uses_or_recreates_it(self):
+        from unittest import mock
+        from kept.keys import hello_key
+        setup_page._hello_found.clear()
+        self.addCleanup(setup_page._hello_found.clear)
+        with mock.patch.object(setup_page.sys, "platform", "win32"), \
+                mock.patch.object(hello_key, "is_supported", return_value=True), \
+                mock.patch.object(hello_key, "exists", return_value=True), \
+                mock.patch.object(hello_key, "delete") as delete:
+            state = setup_page.state_json(self.db)["hello"]
+            self.assertEqual((state["available"], state["exists"], state["choice"]), (True, True, ""))
+            setup_page.choose_hello(self.db, "use")                  # nothing deleted
+            self.assertFalse(delete.called)
+            setup_page.choose_hello(self.db, "recreate")             # the lock made next creates a new key
+            delete.assert_called_once_with(hello_key.KEY_NAME)
+            self.assertEqual(setup_page.state_json(self.db)["hello"]["choice"], "recreate")
+            with self.assertRaises(ValueError):
+                setup_page.choose_hello(self.db, "everything")
+
     def test_finished_stops_offering_the_guide(self):
         setup_page.finish(self.db)
         self.db.commit()
