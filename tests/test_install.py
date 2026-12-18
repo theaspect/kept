@@ -74,6 +74,16 @@ class InstallTest(unittest.TestCase):
         with mock.patch.object(install.sys, "platform", "win32"):
             self.assertIn("source tree", install.possible())
 
+    def test_paths_are_shown_with_localappdata_and_read_back(self):
+        local = str(Path(self.tmp.name) / "Local")
+        with mock.patch.dict(os.environ, {"LOCALAPPDATA": local}), mock.patch.object(install.sys, "platform", "win32"):
+            shown = install.shown(Path(local) / "Programs" / "kept")
+            self.assertEqual(shown, "%LOCALAPPDATA%\\Programs\\kept")
+            self.assertEqual(install.expand(f'"{shown}"'), Path(local) / "Programs" / "kept")
+            self.assertEqual(install.shown(local), "%LOCALAPPDATA%")
+            self.assertEqual(install.shown(local + "Other"), local + "Other")  # only the folder itself, not a prefix
+            self.assertEqual(install.shown("D:\\kept"), "D:\\kept")
+
     def test_a_restarted_kept_waits_for_the_one_before(self):
         with mock.patch.dict(os.environ, {install.AFTER_ENV: "4242"}), \
                 mock.patch("kept.core.processes.running", side_effect=[True, True, False]) as running, \

@@ -81,6 +81,7 @@ class KeptSetup extends LitElement {
     p, li { line-height: 1.55; font-size: 15px; } .muted { color: var(--muted); }
     .field { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; margin: 10px 0; }
     .field wa-input { flex: 1 1 320px; }
+    p.hint { margin-top: -4px; font-size: 13px; }
     label.check { display: flex; gap: 8px; align-items: center; margin: 6px 0; cursor: pointer; }
     ol.how { padding-left: 22px; } ol.how li { margin: 4px 0; }
     .foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 22px; }
@@ -302,6 +303,9 @@ class KeptSetup extends LitElement {
     const s = this.state;
     return html`
       <h1>Welcome to kept</h1>
+      ${!s.lock.exists && !s.messages ? html`<wa-callout variant="primary"><b>This is kept's first run on this
+        PC.</b> Nothing is set up yet, so this guide walks you through it once, step by step. You can leave it and come
+        back: it opens again from the settings page.</wa-callout>` : nothing}
       <p>kept keeps a copy of your Telegram on this computer: your chats and channels, every edit, messages deleted
         later, photos, videos and files, and what the links in them pointed to. You read and search it here, in your
         browser, even offline.</p>
@@ -322,16 +326,16 @@ class KeptSetup extends LitElement {
     if (i.possible) {
       return html`<h2>Install on this PC</h2><p class="muted">Nothing to install here: ${i.possible}.</p>`;
     }
-    const there = i.here.toLowerCase() === i.default.toLowerCase();
+    const there = i.there;
     return html`
       <h2>Install on this PC</h2>
       <p>kept runs from <code class="path">${i.here}</code> now. Installing gives it a program folder of its own and a
         shortcut to start it, then starts it again from there.${there ? '' : ' After that, the folder you unzipped can be deleted.'}</p>
       <div class="field">
-        <wa-input id="program" label="Program folder" value=${i.default}
-          hint="Only the program: your archive has a folder of its own (the next step)."></wa-input>
+        <wa-input id="program" label="Program folder" value=${i.default}></wa-input>
         <wa-button appearance="outlined" @click=${() => this.browse('#program', 'Where to install kept')}>Browse…</wa-button>
       </div>
+      <p class="muted hint">Only the program: your archive has a folder of its own (the next step).</p>
       <label class="check"><input type="checkbox" id="start-menu" ?checked=${!i.done || i.shortcuts.start_menu}>
         A shortcut in the Start menu</label>
       <label class="check"><input type="checkbox" id="desktop" ?checked=${i.shortcuts.desktop}>
@@ -356,7 +360,7 @@ class KeptSetup extends LitElement {
         <a href="/settings#data">settings page</a> (Data and models): the archive moves there when kept starts next.</p>`
         : html`<p>Another disk has more room? Choose the folder now, while the archive is still empty:</p>
         <div class="field">
-          <wa-input id="data" label="The archive's folder" value=${s.folder.path}></wa-input>
+          <wa-input id="data" label="The archive's folder" value=${s.install.data_shown}></wa-input>
           <wa-button appearance="outlined" @click=${() => this.browse('#data', "Where kept keeps your archive")}>Browse…
           </wa-button>
         </div>

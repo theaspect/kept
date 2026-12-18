@@ -2426,7 +2426,8 @@ class Handler(BaseHTTPRequestHandler):
         if action == "pick-folder":  # Windows' folder picker, on this PC (the viewer is this PC's only)
             from kept.core import install
             try:
-                chosen = install.pick_folder(str(request.get("start") or ""), str(request.get("title") or "kept"))
+                chosen = install.shown(install.pick_folder(str(install.expand(str(request.get("start") or ""))),
+                                                           str(request.get("title") or "kept")))
             except install.InstallError as e:
                 return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
             return self.send_json(json.dumps({"folder": chosen}, ensure_ascii=False).encode("utf-8"))

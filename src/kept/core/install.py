@@ -30,6 +30,22 @@ def default_folder() -> Path:
     return config._local() / "Programs" / config.APP_NAME
 
 
+def shown(path: Path | str) -> str:
+    """A path as the guide shows it: the profile's local folder as %LOCALAPPDATA% (shorter, and the same words for
+    every user); `expand` reads it back."""
+    text = str(path)
+    local = os.environ.get("LOCALAPPDATA", "")
+    if sys.platform == "win32" and local and (text.lower() == local.lower()
+                                              or text.lower().startswith(local.lower().rstrip("\\") + "\\")):
+        return "%LOCALAPPDATA%" + text[len(local.rstrip("\\")):]
+    return text
+
+
+def expand(text: str) -> Path:
+    """A folder typed or shown in the guide: quotes dropped, %LOCALAPPDATA% and the like expanded."""
+    return Path(os.path.expandvars(text.strip().strip('"')))
+
+
 def possible() -> str:
     """Why installing is not offered here ("" when it is): the app on Windows only."""
     if sys.platform != "win32":

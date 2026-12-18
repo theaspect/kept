@@ -111,9 +111,11 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
 def install_state(db: sqlite3.Connection) -> dict[str, Any]:
     """The install step (D128): where kept runs from, where it would go, its shortcuts, whether the step was done."""
     from kept.core import install
-    return {"possible": install.possible(), "here": str(config.ROOT), "default": str(install.default_folder()),
+    return {"possible": install.possible(), "here": install.shown(config.ROOT),
+            "default": install.shown(install.default_folder()),
+            "there": config.ROOT.resolve() == install.default_folder().resolve(),
             "shortcuts": install.shortcuts_state(), "done": bool(_meta(db, "setup_install")),
-            "data_default": str(config.home())}
+            "data_shown": install.shown(config.DATA_DIR)}
 
 
 def do_install(db: sqlite3.Connection, folder: str, start_menu: bool, desktop: bool) -> Path | None:
@@ -122,22 +124,24 @@ def do_install(db: sqlite3.Connection, folder: str, start_menu: bool, desktop: b
     from kept.core import install
     if not folder.strip():
         raise ValueError("a program folder, please")
+    target = install.expand(folder)
     try:
-        moved = install.install(Path(folder.strip().strip('"')), start_menu, desktop)
+        moved = install.install(target, start_menu, desktop)
     except install.InstallError as e:
         raise ValueError(str(e)) from None
-    target = Path(folder.strip().strip('"')).resolve()
+    target = target.resolve()
     db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('setup_install', ?)", (str(target),))
     return target if moved else None
 
 
 def choose_data_folder(folder: str) -> None:
     """The archive's folder chosen in the guide: noted, and done when kept starts again (now, by the caller)."""
+    from kept.core import install
     from kept.store import datafolder
     if not folder.strip():
         raise ValueError("a folder, please")
     try:
-        datafolder.request_move(Path(folder.strip().strip('"')))
+        datafolder.request_move(install.expand(folder))
     except datafolder.MoveError as e:
         raise ValueError(str(e)) from None
 
