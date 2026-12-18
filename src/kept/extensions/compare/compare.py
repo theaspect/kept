@@ -200,7 +200,8 @@ def compare(db: sqlite3.Connection, folder: Path, files: list[dict[str, Any]], w
         twins = [files[j]["rel"] for j in same[f["sha256"]] if j != i]
         state = "kept" if f["sha256"] in kept else "looks" if i in looks else "repeat" if twins else "only"
         counts[state] += 1
-        out.append({"path": f["rel"], "size": f["size"], "state": state, "kept": kept.get(f["sha256"], [])[:5],
+        out.append({"path": f["rel"], "size": f["size"], "modified": f["mtime_ns"] // 1_000_000_000, "state": state,
+                    "kept": kept.get(f["sha256"], [])[:5],
                     "looks": sorted(looks.get(i, []), key=lambda x: x["distance"])[:5], "same_as": twins[:10]})
     return {"folder": str(folder), "compared_at": _now(), "counts": counts, "files": out,
             "bytes": {s: sum(f["size"] for f in out if f["state"] == s) for s in STATES}}

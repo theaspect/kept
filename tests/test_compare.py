@@ -82,6 +82,8 @@ class CompareTest(unittest.TestCase):
                                  "copy/c.txt": "repeat", "d.txt": "only"})
         self.assertEqual(found["counts"], {"kept": 1, "looks": 1, "repeat": 2, "only": 1})
         self.assertEqual(next(f for f in found["files"] if f["state"] == "looks")["looks"][0]["distance"], 2)
+        d = self.folder / "d.txt"  # its date, for the page's "Newest first" (and its size, for "Biggest first")
+        self.assertEqual(next(f for f in found["files"] if f["path"] == "d.txt")["modified"], int(d.stat().st_mtime))
         again = compare.scan(self.db, self.folder)                           # unchanged: read from the table
         self.assertEqual({f["rel"]: f["sha256"] for f in again}, sha)
 

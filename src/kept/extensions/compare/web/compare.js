@@ -19,6 +19,13 @@ const STATES = {
   only: ['•', 'only here', 'found nowhere else: kept in the folder'],
 };
 const SAVED = 'kept-compare-folder';
+const ORDER = 'kept-compare-order';
+// How the files are listed: in their folders, or one list across them, the biggest or the newest first (so the
+// biggest copies go to the Recycle Bin first, the user, 2026-12-19)
+const ORDERS = [['folders', 'Folders', 'in their folders, by name'],
+                ['size', 'Biggest first', 'every file in one list, the biggest first'],
+                ['date', 'Newest first', 'every file in one list, the most recently changed first']];
+const day = unix => unix ? new Date(unix * 1000).toISOString().slice(0, 10) : '';
 
 // The flat list as a tree: {name, files: [...], folders: {name: node}}
 function tree(files) {
@@ -48,7 +55,7 @@ function filesUnder(node) {
 class KeptCompare extends LitElement {
   static properties = { folder: { state: true }, found: { state: true }, ticked: { state: true },
                         open: { state: true }, shown: { state: true }, busy: { state: true }, note: { state: true },
-                        confirm: { state: true } };
+                        confirm: { state: true }, order: { state: true } };
 
   static styles = css`
     :host { display: block; max-width: 1100px; }
@@ -81,6 +88,14 @@ class KeptCompare extends LitElement {
     .why { color: var(--muted); font-family: system-ui, sans-serif; font-size: 12px; overflow: hidden;
       text-overflow: ellipsis; max-width: 45%; }
     .counts span { margin-left: 8px; font-weight: 400; font-size: 12px; }
+    .when { color: var(--muted); font-variant-numeric: tabular-nums; width: 7em; text-align: right; flex: none;
+      margin-left: auto; }  /* the date and the size: two columns at the right end, whatever the name's length */
+    .size { width: 6.5em; text-align: right; flex: none; margin-left: 0; }
+    .where { color: var(--muted); }
+    .order { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+    .order button { border: 0; border-radius: 0; border-left: 1px solid var(--line); }
+    .order button:first-child { border-left: 0; }
+    .order button.on { background: var(--accent); color: var(--on-accent); }
     .bar { position: sticky; top: var(--header-height, 57px); background: var(--bg); padding: 6px 0; z-index: 2; }
   `;
 
@@ -91,6 +106,13 @@ class KeptCompare extends LitElement {
     this.ticked = new Set();
     this.open = new Set(['']);
     this.shown = new Set(['kept', 'looks', 'repeat', 'only']);
+    this.order = 'folders';
+    try { this.order = localStorage.getItem(ORDER) || 'folders'; } catch (e) { /* no storage: folders */ }
+  }
+
+  setOrder(order) {
+    this.order = order;
+    try { localStorage.setItem(ORDER, order); } catch (e) { /* not remembered */ }
   }
 
   connectedCallback() {
@@ -176,12 +198,17 @@ class KeptCompare extends LitElement {
     const files = found.files;
     const ticked = files.filter(f => this.ticked.has(f.path));
     const tickedBytes = ticked.reduce((n, f) => n + f.size, 0);
-    const root = tree(files.filter(f => this.shown.has(f.state)));
+    const listed = files.filter(f => this.shown.has(f.state));
     return html`<div class="bar">
         <div class="row">${Object.entries(STATES).map(([key, [mark, label, tip]]) => html`<button
           class="chip ${this.shown.has(key) ? '' : 'off'}" title=${tip} @click=${() => {
             const next = new Set(this.shown); next.has(key) ? next.delete(key) : next.add(key); this.shown = next; }}>
           ${mark} ${count(found.counts[key])} ${label} · ${size(found.bytes[key])}</button>`)}</div>
+        <div class="row">
+          <span class="muted">Order</span><span class="order" role="group" aria-label="Order">${ORDERS.map(([key, label, tip]) =>
+            html`<button class=${this.order === key ? 'on' : ''} title=${tip} aria-pressed=${this.order === key}
+              @click=${() => this.setOrder(key)}>${label}</button>`)}</span>
+        </div>
         <div class="row">
           <button @click=${() => this.tick(files.filter(f => f.state === 'kept'), true)}>Tick everything in kept</button>
           <button @click=${() => this.tickRepeats()}>Tick repeats (one stays)</button>
@@ -191,7 +218,13 @@ class KeptCompare extends LitElement {
               : `Move ${count(ticked.length)} ticked (${size(tickedBytes)}) to the Recycle Bin`}</button>
         </div>
       </div>
-      <div class="tree">${this.node(root, 0)}</div>`;
+      <div class="tree">${this.order === 'folders' ? this.node(tree(listed), 0) : this.flat(listed)}</div>`;
+  }
+
+  flat(files) {  // one list across the folders: the biggest, or the newest, first; each with its folder
+    const key = this.order === 'size' ? f => f.size : f => f.modified || 0;
+    const sorted = [...files].sort((a, b) => key(b) - key(a) || a.path.localeCompare(b.path));
+    return sorted.map(f => this.file(f, 0, true));
   }
 
   node(n, depth) {
@@ -214,7 +247,7 @@ class KeptCompare extends LitElement {
       this.file(f, n.path ? depth + 1 : depth))}`;
   }
 
-  file(f, depth) {
+  file(f, depth, withFolder = false) {
     const [mark, label] = STATES[f.state];
     const why = f.state === 'kept' ? html`in ${f.kept.map((k, i) => html`${i ? ', ' : ''}<a href="/message/${k.item}"
         target="_blank">${k.chat}</a>`)}`
@@ -225,8 +258,10 @@ class KeptCompare extends LitElement {
     return html`<div class="line ${f.state}" style=${`padding-left:${10 + depth * 18}px`} title=${label}>
       <input type="checkbox" ?disabled=${f.state === 'only'} .checked=${this.ticked.has(f.path)}
         @change=${e => this.tick([f], e.target.checked)}>
-      <span class="mark">${mark}</span><span class="name">${f.path.split('/').pop()}</span>
-      <span class="why">${why}</span><span class="size">${size(f.size)}</span></div>`;
+      <span class="mark">${mark}</span><span class="name">${withFolder && f.path.includes('/')
+        ? html`<span class="where">${f.path.slice(0, f.path.lastIndexOf('/') + 1)}</span>` : nothing}${f.path.split('/').pop()}</span>
+      <span class="why">${why}</span><span class="when" title="last changed">${day(f.modified)}</span><span
+        class="size">${size(f.size)}</span></div>`;
   }
 }
 
