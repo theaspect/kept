@@ -17,7 +17,7 @@ import sqlite3
 import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlencode, urlsplit
 
@@ -82,7 +82,17 @@ def chat_stamp(db: sqlite3.Connection, chat_id: int) -> tuple[tuple, tuple]:
 NOISE_HOLD_SECONDS = 30.0  # a sync's downloads and captures recalculate a chat's derived results at most this often
 SLOW_MS = 100              # anything slower is logged with its time
 # The code that computes derived results: a new version recalculates what a persisted cache holds
-CODE_STAMP = max(p.stat().st_mtime_ns for p in Path(__file__).resolve().parents[1].rglob("*.py"))  # all of kept
+
+
+def _code_stamp() -> int:
+    """When kept's code last changed: the app's kept.zip (D125, written anew by every build), or the newest .py of the
+    source tree."""
+    if config.ARCHIVE:
+        return config.ARCHIVE.stat().st_mtime_ns
+    return max(p.stat().st_mtime_ns for p in config.PACKAGE.rglob("*.py"))
+
+
+CODE_STAMP = _code_stamp()
 
 
 def _cache_db() -> sqlite3.Connection:
@@ -417,8 +427,18 @@ WRITE_TOKEN = secrets.token_urlsafe(24)
 
 # The frontend's modules (60-FRONTEND, Q74): vendored Lit and Web Awesome and our components, served from the package
 # at /static/; one import map names them, so a component imports "lit" or "@kept/..." and every page reuses them.
-STATIC_DIR = Path(__file__).resolve().parent / "web"
+STATIC_DIR = config.package_file("viewer/web")  # a folder, or a place inside the app's kept.zip (D125)
 ASSET_VERSION = build.version()  # in the stylesheet's and script's address: a new build is fetched again
+def static_file(base, relative: str):
+    """The file `relative` (a/b.js) under `base`, or None: no step out of it ("..", a drive, a backslash), and only a
+    file. By name parts, not resolve(): `base` may be a place inside the app's kept.zip (D125)."""
+    parts = relative.split("/")
+    if any(part in ("", ".", "..") or "\\" in part or ":" in part for part in parts):
+        return None
+    target = base.joinpath(*parts)
+    return target if target.is_file() else None
+
+
 STATIC_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml",
                 ".woff2": "font/woff2", ".json": "application/json; charset=utf-8"}
 IMPORT_MAP = {"imports": {
@@ -2199,10 +2219,9 @@ class Handler(BaseHTTPRequestHandler):
             base = registry.static_dir(name)
             if base is None:
                 return self.send_json(b'{"error": "not found"}', 404)
-            base = base.resolve()
-        target = (base / relative).resolve()
-        kind = STATIC_TYPES.get(target.suffix)
-        if kind is None or not target.is_relative_to(base) or not target.is_file():
+        target = static_file(base, relative)
+        kind = STATIC_TYPES.get(PurePosixPath(relative).suffix)
+        if kind is None or target is None:
             return self.send_json(b'{"error": "not found"}', 404)
         body = target.read_bytes()
         self.log_request_done(getattr(self, "started", time.perf_counter()), 200, len(body))

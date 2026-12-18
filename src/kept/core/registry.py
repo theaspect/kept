@@ -50,7 +50,8 @@ class Manifest:
     jobs: tuple = ()                            # its runs.jobs.Job entries: started from the Jobs page, as the core's
     limits: dict = field(default_factory=dict)  # name -> core.limits.Limit: what its work shares, how many at once (D118)
     pages: dict = field(default_factory=dict)   # "/path" -> Page: its own page in the viewer, with its header link
-    static: str = ""                            # a folder of its own browser files, served at /static/modules/<name>/
+    static: str = ""                            # its own browser files: a folder beside the code registering it ("web"),
+                                                # served at /static/modules/<name>/
 
 
 @dataclass(frozen=True)
@@ -70,10 +71,13 @@ def pages() -> dict[str, tuple[Manifest, Page]]:
 
 
 def static_dir(name: str):
-    """The folder of a module's own browser files, or None."""
-    from pathlib import Path
+    """The folder of a module's own browser files (its `static`, beside the code that registered it) as an
+    importlib.resources Traversable, or None: a folder in the source tree, a place inside app\\kept.zip (D125)."""
+    from importlib import resources
     module = next((m for m in modules() if m.name == name and m.static), None)
-    return Path(module.static) if module else None
+    if module is None:
+        return None
+    return resources.files(_from[name]).joinpath(*module.static.split("/"))
 
 
 _modules: dict[str, Manifest] = {}

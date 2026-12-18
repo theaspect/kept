@@ -6,7 +6,7 @@
  *                         console of its own that stays hidden: jobs started from the viewer share it, so Stop can
  *                         send them Ctrl+Break, and no window shows. It returns at once.
  *
- * Python and the program are found beside the launcher: <here>\python\python.exe, <here>\app\kept. Nothing else
+ * Python and the program are found beside the launcher: <here>\python\python.exe, <here>\app\kept.zip. Nothing else
  * is read: no registry, no PATH, no environment (the embeddable Python's ._pth file isolates it).
  */
 #define WIN32_LEAN_AND_MEAN

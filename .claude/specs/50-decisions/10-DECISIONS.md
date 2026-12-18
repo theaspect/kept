@@ -2,6 +2,24 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D125 The program is one zip: app\kept.zip (2026-12-18)
+
+The user: "compile and zip a module" (Q143, Q144). The app's `app\` holds one file, `kept.zip`, instead of 973
+(121 modules, the viewer's ~850 web files). Python imports kept from it (`python314._pth` names it), as it does its
+own library from `python314.zip`:
+- **Compiled at build time** by `scripts/pack_kept.py`, run on the app's own Python so the code matches it; Python
+  never writes compiled code into a zip, so without it every start would compile kept again. Each `.pyc` is
+  *unchecked-hash* (PEP 552): no timestamp, loaded without checking the source; the zip's entries sorted and
+  stamped with the commit's time, so it keeps D124's same bytes.
+- **The source goes in too** (Q144): a traceback in a log or a bug report shows the line that failed, and anyone
+  can read what runs. 0.42 MB of a 64 MB release. *Why not .pyc alone:* it saves almost nothing and loses both.
+- **Everything in it** (Q143): `build.json`, the viewer's and the extensions' web files, read through
+  `importlib.resources` (`config.package_file`, `registry.static_dir`); static files are found by their name parts,
+  never stepping out of their folder. *Why not the web files loose beside it:* one file is the whole program.
+- `config.ARCHIVE` is the zip (None in the source tree); the program's folder is the zip's folder's parent. The
+  viewer's cache stamp is the zip's time. The build ends with a smoke check: the app's Python runs kept from the
+  zip, reads a file inside it, and shows a source line in a traceback.
+
 ## D124 A release builds again to the same bytes (2026-12-18)
 
 The user: "release should be binary reproducible, with the same hash from the specific tag". Building a release's

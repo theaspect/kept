@@ -4,6 +4,8 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q144 | 2026-12-18 | The `.py` sources in `app\kept.zip` beside the compiled `.pyc`: (a) yes, tracebacks show the failing line and the code stays readable, (b) `.pyc` only? Asked what the zip's difference is: 2.58 MB against 2.16 MB, 0.42 MB of the 64 MB release | "Ok put sources" | D125: the sources go in |
+| Q143 | 2026-12-18 | "Compile and zip a module": (a) everything in one `app\kept.zip`, the viewer's web files read from inside it, (b) the Python code only, the ~850 web files left loose | (a) | D125 |
 | Q142 | 2026-12-18 | Reproducible native parts (D124, layer 2) need every part rebuilt once, from a fixed drive: several hours of full processor use. (a) now, beside the running syncs, (b) overnight or when the syncs end, (c) publish 1.0.0 before that, reproducible from 1.0.1? | "It's night, you can run" | D124 built and proven that night: a new clone made the same zip |
 | Q141 | 2026-12-18 | The first release on GitHub: which version (0.1.0 as pyproject says, or a pre-release such as 0.1.0-rc.1), and now or later? | "Let's have 1.0.0-hash-win64 [...] you should propose version number yourself", "using semantic version" | D121: 1.0.0, the zip named Kept-1.0.0-<commit>-win64.zip; versions proposed by Claude |
 | Q140 | 2026-12-18 | "Rewrite history and push again", after the rewritten history (noreply author, real traces replaced) was pushed and its branch renamed to master: anything more to rewrite (squash, messages, the specs' counts about the archive)? | "You already have master, it's ok" | nothing more |

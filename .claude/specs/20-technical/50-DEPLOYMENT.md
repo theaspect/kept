@@ -63,10 +63,10 @@ how it ended. The scheduler (above) will start jobs the same way, recorded as "s
 **The program** (replaced whole on upgrade), `%LOCALAPPDATA%\Programs\kept\`:
 
 ```
-python\        python.org's embeddable Python 3.14.11 (ALLOWLIST), its ._pth pointing at ..\app
-app\kept\   the program (the package keeps its old name for now)
+python\        python.org's embeddable Python 3.14.11 (ALLOWLIST), its ._pth pointing at ..\app\kept.zip
+app\kept.zip   the program (D125): its code compiled for that Python, with the source, and the viewer's files
 bin\           tdjson.dll and its DLLs, hello_key, win_ocr, win_audio, vec1, whisper-cli, llama.cpp's tools
-kept.exe       the command: `kept sync`, `kept serve`... in a terminal
+kept.com       the command: `kept sync`, `kept serve`... in a terminal
 kept.exe       double-click: serve with its tray icon, the viewer in the browser, no console window
 README.txt, LICENSES\
 ```

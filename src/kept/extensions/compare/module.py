@@ -75,5 +75,5 @@ registry.register(registry.Manifest(
     pages={"/compare": registry.Page("Compare a folder", "⇄ Compare",
                                      "a folder on this PC against the archive: what kept keeps already",
                                      "kept-compare", "compare.js")},
-    static=str(Path(__file__).resolve().parent / "web"),
+    static="web",
 ))

@@ -6,9 +6,9 @@
                                              shortcut (the program only: the data folder is never touched)
 
 The app: python/ (python.org's embeddable Python, ALLOWLIST: checked by SHA-256 and its Authenticode signature),
-app/kept/ (the program), bin/ (tdjson.dll and the other native pieces, llama.cpp's tools in bin/llama/), kept.exe
-(double-click: serve and its tray icon) and kept.com (`kept <command>` in a terminal). No models (D074: the app
-downloads them).
+app/kept.zip (the program: its code compiled, with its source, and its web files; D125), bin/ (tdjson.dll and the
+other native pieces, llama.cpp's tools in bin/llama/), kept.exe (double-click: serve and its tray icon) and kept.com
+(`kept <command>` in a terminal). No models (D074: the app downloads them).
 """
 
 import hashlib
@@ -56,7 +56,7 @@ kept.exe     double-click: starts kept (the viewer opens in your browser; the ic
              again, locks the secrets, stops kept)
 kept.com     in a terminal: `kept telegram sync --chat ...`, `kept serve`, `kept help`
 python\\      Python {PYTHON_VERSION} from python.org (embeddable package), used by kept only
-app\\         kept itself
+app\\         kept itself: kept.zip, its code (compiled, with the source) and the viewer's files
 bin\\         kept's native parts (TDLib, Windows Hello, OCR, audio, search, llama.cpp, whisper.cpp)
 LICENSES\\    the licenses of what kept carries
 
@@ -184,12 +184,10 @@ def assemble(python_zip: Path) -> None:
     with zipfile.ZipFile(python_zip) as z:
         z.extractall(python)
     pth = python / PYTHON_PTH
-    pth.write_text("python314.zip\n.\n..\\app\n# no site: nothing but kept is imported\n", encoding="utf-8")
+    pth.write_text("python314.zip\n.\n..\\app\\kept.zip\n# no site: nothing but kept is imported\n", encoding="utf-8")
     check_signatures(python)
-    files = copy_committed("src/kept", APP / "app" / "kept")
-    made = release_build()
-    (APP / "app" / "kept" / "build.json").write_text(json.dumps(made, indent=1), encoding="utf-8")
-    say(f"Program: {files} files, build {made['build']}")
+    made = pack_program()
+    say(f"Program: app\\kept.zip, build {made['build']}")
     copied = copy_tree(config.ROOT / "build" / "bin", APP / "bin", SKIP_BIN)
     copied += copy_tree(ROOT / "build" / "llama" / "bin", APP / "bin" / "llama", SKIP_BIN)
     say(f"Native parts: {copied} files")
@@ -203,6 +201,44 @@ def assemble(python_zip: Path) -> None:
     for name, source in LICENSES.items():
         if source is not None and source.exists():
             shutil.copy2(source, licenses / name)
+
+
+def pack_program() -> dict:
+    """app\\kept.zip (D125): the package as the commit has it, with build.json, compiled and zipped by the bundled
+    Python itself (scripts/pack_kept.py), so the compiled code is the Python that runs it. Returns build.json."""
+    staging = DIST / "kept-package"
+    if staging.exists():
+        shutil.rmtree(staging)
+    copy_committed("src/kept", staging / "kept")
+    made = release_build()
+    (staging / "kept" / "build.json").write_text(json.dumps(made, indent=1), encoding="utf-8")
+    epoch = str(int(commit_time().timestamp()))
+    result = subprocess.run([str(APP / "python" / "python.exe"), "-I", "-X", "utf8",
+                             str(ROOT / "scripts" / "pack_kept.py"), str(staging / "kept"),
+                             str(APP / "app" / "kept.zip"), epoch], capture_output=True, text=True)
+    shutil.rmtree(staging)
+    if result.returncode:
+        raise SystemExit("app\\kept.zip was not made:\n" + result.stdout[-2000:] + result.stderr[-3000:])
+    say(result.stdout.strip())
+    return made
+
+
+def smoke(made: dict) -> None:
+    """The app's Python starts kept from app\\kept.zip: the program's folder found, build.json and a web file read
+    from inside the zip, a failure's traceback showing its source line. Nothing reads or writes the data folder."""
+    check = ("import traceback, kept.core.config as c, kept.core.build as b\n"
+             "assert c.ARCHIVE and c.INSTALLED and c.ARCHIVE.parent.parent == c.ROOT, (c.ARCHIVE, c.ROOT)\n"
+             "assert c.package_file('viewer/web/viewer.css').read_bytes()\n"
+             "try:\n"
+             "    b.parse('not a version')\n"
+             "except Exception:\n"
+             "    assert 'raise ValueError(' in traceback.format_exc(), traceback.format_exc()  # the source line\n"
+             "print(b.identity()['build'])\n")
+    result = subprocess.run([str(APP / "python" / "python.exe"), "-X", "utf8", "-c", check], cwd=APP,
+                            capture_output=True, text=True)
+    if result.returncode or result.stdout.strip() != made["build"]:
+        raise SystemExit("the app does not start from app\\kept.zip:\n" + result.stdout[-2000:] + result.stderr[-3000:])
+    say(f"Smoke check: the app's Python runs kept {made['build']} from app\\kept.zip")
 
 
 def release_build() -> dict:
@@ -279,6 +315,7 @@ def main(argv: list[str]) -> int:
     python_zip = fetch_python()
     build_launchers()
     assemble(python_zip)
+    smoke(release_build())
     if "--check" in argv:
         run_tests()
     make_zip()

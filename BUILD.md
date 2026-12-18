@@ -116,7 +116,10 @@ python scripts\build_app.py [--check] [--install]
 
 `build_app.py`: downloads the app's Python once (checked by SHA-256 and its Authenticode signature, Python Software
 Foundation), draws the icon and builds the launchers (`build-launcher.cmd`), assembles `dist\kept` (Python, the
-program, `bin\`, the launchers, licenses), writes `app\kept\build.json` (the version and build, below), zips it;
+program, `bin\`, the launchers, licenses), zips it; the program is `app\kept.zip` (D125), made by
+`pack_kept.py` on the app's own Python: each module's source with its compiled `.pyc`, the viewer's files and
+`build.json` (the version and build, below), the same bytes from the same commit; a smoke check then runs kept
+from it;
 `--check` runs the test suite on the app's Python; `--install` replaces the program in
 `%LOCALAPPDATA%\Programs\kept` and adds a Start-menu shortcut. The data folder is never touched.
 

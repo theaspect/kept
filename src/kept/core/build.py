@@ -11,12 +11,11 @@ import re
 import tomllib
 from datetime import date
 from functools import lru_cache
-from pathlib import Path
 from typing import Any
 
 from kept.core import config
 
-BUILD_FILE = Path(__file__).resolve().parents[1] / "build.json"  # kept/build.json, written by scripts/build_app.py
+BUILD_FILE = "build.json"  # kept/build.json, written by scripts/build_app.py (in the app: inside kept.zip, D125)
 # SemVer 2.0.0's own pattern (semver.org): MAJOR.MINOR.PATCH, an optional -pre-release, an optional +build.
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
                     r"(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?"
@@ -78,8 +77,9 @@ def formats() -> dict[str, Any]:
 @lru_cache(maxsize=1)
 def identity() -> dict[str, Any]:
     """{"version", "build", "commit", "built_at"} of this program."""
-    if config.INSTALLED and BUILD_FILE.exists():
-        return json.loads(BUILD_FILE.read_text(encoding="utf-8"))
+    made = config.package_file(BUILD_FILE)
+    if config.INSTALLED and made.is_file():
+        return json.loads(made.read_text(encoding="utf-8"))
     version = _source_version()
     commit, _ = _git_commit()
     return {"version": version, "build": f"{version}+dev.{commit}", "commit": commit, "built_at": ""}
