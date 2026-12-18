@@ -68,11 +68,12 @@ in a terminal is not paused. Settings (🩹 *In the background*):
 | Setting | Default |
 | --- | --- |
 | Background work (off: everything paused) | on |
-| Start after | 5 minutes idle |
+| Start after | 5 minutes after a job you started |
+| Look for work every (can it run: nothing else running) | 1 minute |
 | Files and history | on |
 | Links never asked about | on |
 | Offline steps | on |
-| Check every chat every | 6 hours (0: never) |
+| New messages: check each chat every | 1 hour (0: never) |
 
 Only chats in "all chats" are synced this way (each chat's own settings).
 

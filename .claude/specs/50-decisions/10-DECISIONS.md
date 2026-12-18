@@ -20,6 +20,16 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D134 Two cadences: can it run every minute, new messages every hour (2026-12-18)
+
+The user: "there's two different cadences: re-check for messages and re-check if you can run; for downloading
+new messages you check 1 hour, for can you run a job 1 minute", "both configurable", "if something is running
+now don't start". *Look for work every* (`background.again_minutes`, 1): after a background run of its own,
+the next starts this long after it ended (was a fixed 30 minutes), only when nothing runs; after a job the
+user started, *Start after* (5) still applies. *New messages: check each chat every* (`sync_every_hours`, 1;
+was 6). An unlock of the secret store starts the run at once (its Telegram part waited for it). Each look
+counts what the archive lacks (15 to 40 s at low priority on the user's archive): the setting says so.
+
 ## D133 The background mend: messages, then links, then downloads, each over every chat (2026-12-18)
 
 The user: "each job should also prioritize: getting messages should be higher priority than downloading

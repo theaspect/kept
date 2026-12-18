@@ -100,13 +100,12 @@ def idle_since(db: sqlite3.Connection) -> datetime | None:
     return datetime.fromisoformat(last) if last else datetime.min.replace(tzinfo=timezone.utc)
 
 
-MEND_AGAIN_MINUTES = 30  # after a background run of its own, at least this long before the next
 
 
 def background(db: sqlite3.Connection, now: datetime | None = None, submit=None,
                unlocked: bool = False) -> dict[str, Any] | None:
     """Start the background run (D106: the mend job) once nothing has run for [background] after_idle_minutes (after
-    a background run that ended by itself, MEND_AGAIN_MINUTES at least); `unlocked`: the secret store was just
+    a background run that ended by itself, [background] again_minutes); `unlocked`: the secret store was just
     unlocked, so Telegram's part, which waited for it, starts now if nothing runs. Returns jobs.submit's answer, or
     None."""
     from kept.core import settings
@@ -116,7 +115,7 @@ def background(db: sqlite3.Connection, now: datetime | None = None, submit=None,
     since = idle_since(db)
     last = db.execute("SELECT job FROM job_runs WHERE finished_at IS NOT NULL ORDER BY finished_at DESC "
                       "LIMIT 1").fetchone()
-    pause = max(b.after_idle_minutes, MEND_AGAIN_MINUTES) if last and last[0] == "mend" else b.after_idle_minutes
+    pause = b.again_minutes if last and last[0] == "mend" else b.after_idle_minutes  # the user: "1 minute"
     if since is None or (not unlocked and (now or _now()) - since < timedelta(minutes=pause)):
         return None
     answer = (submit or jobs.submit)(db, "mend", {}, how="background")

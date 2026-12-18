@@ -54,13 +54,14 @@ class MendTest(unittest.TestCase):
         self.assertTrue(self.background(after_idle_minutes=1))
         self.assertFalse(self.background(enabled=False))
         self.run_row("mend", NOW - timedelta(minutes=1, seconds=30))         # the last run was the background's
-        self.assertFalse(self.background(after_idle_minutes=1))              # after its own run: half an hour
+        self.assertFalse(self.background(after_idle_minutes=1, again_minutes=30))  # after its own run: as set
+        self.assertTrue(self.background(after_idle_minutes=1))                     # the default: a minute after
         self.run_row("sync", alive=True)
         self.assertFalse(self.background(after_idle_minutes=0))              # something runs
 
     def test_unlocking_the_secret_store_starts_the_waiting_run_at_once(self):
         self.run_row("mend", NOW - timedelta(minutes=2))              # its Telegram part waited for the lock
-        self.assertFalse(self.background(after_idle_minutes=5))      # half an hour after its own run, as before
+        self.assertFalse(self.background(again_minutes=30))          # half an hour after its own run, as set
         with mock.patch.object(settings, "load", return_value=Settings(background=BackgroundSettings())):
             started = []
             scheduler.background(self.db, NOW, submit=lambda db, name, values, how: started.append(name) or {"run": 1},

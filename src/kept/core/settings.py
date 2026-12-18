@@ -202,10 +202,11 @@ class BackgroundSettings:
     """What kept does by itself while serve runs and nothing else does (D106): the archive mends itself over time."""
     enabled: bool = True
     after_idle_minutes: int = 5   # starts once no job has run for this long
+    again_minutes: int = 1        # "can it run?": after a background run of its own, the next this long after
     downloads: bool = True        # files to download and history to read: an incremental sync of the chats having them
     links: bool = True            # links never asked about
     offline: bool = True          # text in pictures, transcripts, the search index
-    sync_every_hours: int = 6     # an incremental sync of each chat no sync has checked for this long; 0: never
+    sync_every_hours: int = 1     # new messages: each chat no sync has checked for this long; 0: never (D134)
     power: str = "full"           # "low": the high-power parts (pictures, transcripts, the search index) wait (D132)
     own_jobs: bool = True         # the jobs the user starts follow the power level too (Q154)
 

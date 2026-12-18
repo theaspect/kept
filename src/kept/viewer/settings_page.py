@@ -123,7 +123,12 @@ SETTINGS: dict[str, dict[str, Any]] = {
                                 help="On: a job you start (the Jobs page, a chat's Sync, a terminal) keeps to Low "
                                      "power too. Off: your own jobs always run at full power.", applies="now"),
     "background.after_idle_minutes": dict(label="Start after", kind="int", min=1, max=1440, unit="minutes idle",
-                                          help="Once no job has run for this long.", applies="now"),
+                                          help="Once no job you started has run for this long.", applies="now"),
+    "background.again_minutes": dict(label="Look for work every", kind="int", min=1, max=1440, unit="minutes",
+                                     help="How often kept checks whether it can run (nothing else running) and what "
+                                          "is missing. Each look counts what the archive lacks (seconds of the "
+                                          "processor, at low priority): raise it if that is too often.",
+                                     applies="now"),
     "background.downloads": dict(label="Files and history", kind="bool",
                                  help="An incremental sync of each chat with files to download or history to read "
                                       "(its files download while it reads).", applies="now"),
@@ -131,7 +136,8 @@ SETTINGS: dict[str, dict[str, Any]] = {
     "background.offline": dict(label="Offline steps", kind="bool",
                                help="Text in pictures, transcripts, the search index (as their own settings allow).",
                                applies="now"),
-    "background.sync_every_hours": dict(label="Check every chat every", kind="int", min=0, max=24 * 31, unit="hours",
+    "background.sync_every_hours": dict(label="New messages: check each chat every", kind="int", min=0,
+                                        max=24 * 31, unit="hours",
                                         help="An incremental sync of each archived chat no sync has checked for this "
                                              "long: new messages, edits, deletions. 0: never.", applies="now"),
     "sync.reread_days": dict(
