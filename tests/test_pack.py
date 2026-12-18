@@ -40,10 +40,12 @@ class PackTest(unittest.TestCase):
         shutil.rmtree(cls.temp, ignore_errors=True)
 
     def run_from_zip(self, code: str) -> dict:
-        """`code` on this Python with nothing on its path but the zip; it prints one JSON value."""
+        """`code` on this Python with the zip first on its path; it prints one JSON value. Put there by the code, not
+        PYTHONPATH: the app's own Python (the build's tests) ignores PYTHONPATH, its ._pth file decides."""
         env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
-        env.update(PYTHONPATH=str(self.archive), PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1")
-        result = subprocess.run([sys.executable, "-S", "-X", "utf8", "-c", code], cwd=self.temp, env=env,
+        env.update(PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1")
+        first = f"import sys\nsys.path.insert(0, {str(self.archive)!r})\n"
+        result = subprocess.run([sys.executable, "-S", "-X", "utf8", "-c", first + code], cwd=self.temp, env=env,
                                 capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
