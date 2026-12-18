@@ -15,7 +15,8 @@ never dragged comes after the dragged ones of its list, the most recently active
 (dragging within its own list, as messages in a chat, D023) and its ★; All chats has the ★ on every row, and its
 Archive stars the chat. The Timeline's switch shows the ★ chats only. The background run works through the
 chats in this order, the ★ list from the top first (the user: "higher priority chats will receive updates
-first"). Archive schema 36 turns each chat hidden with the eye into one not starred; nothing else moves. *Why
+first"). *Later the same day:* no star on the main page ("main page is favourite by definition"), and the
+messages' own drag handle on each row's right edge. Archive schema 36 turns each chat hidden with the eye into one not starred; nothing else moves. *Why
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 

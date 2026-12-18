@@ -1,13 +1,13 @@
 // <kept-home>: the main page's chats (/; D095, D130): the setup guide's invite while it is unfinished, the Timeline's
 // row, the ★ chats in the user's order, then Hidden chats (archived, without ★) folded, in the user's order too. Each
-// row has its numbers, dates, state and running work, a ⠿ handle to drag it within its list, and its ★. It draws
-// /api/home; `kept chats list` prints the same numbers.
+// row has its numbers, dates, state and running work, and the messages' drag handle on its right edge, to move it
+// within its list. No ★ here: the main page is the ★ chats; All chats stars and unstars. It draws /api/home; `kept
+// chats list` prints the same numbers.
 // Drawn into the page, not a shadow root: the status poll in chat.js updates each row's badge (.chat-badge) and bar
 // (<kept-progress>) while a sync runs, and the rows share the page's stylesheet.
 import { LitElement, html, nothing } from 'lit';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { getJSON, post } from '@kept/base.js';
-import './star-button.js';
 import './sync-button.js';
 
 const counted = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
@@ -91,21 +91,20 @@ class KeptHome extends LitElement {
 
   row(c) {
     const grip = html`<span class="handle" draggable="true" title="Drag to change its place in this list"
-      @dragstart=${e => this.dragStart(e, c)} @click=${e => { e.preventDefault(); e.stopPropagation(); }}>⠿</span>`;
-    const star = html`<kept-star chat=${c.chat_id} ?on=${c.favourite} @kept-star=${() => this.load()}></kept-star>`;
+      @dragstart=${e => this.dragStart(e, c)} @click=${e => { e.preventDefault(); e.stopPropagation(); }}></span>`;
     if (!c.archived) {  // starred in All chats, not archived yet: its Archive button
-      return html`<div class="home-row not-yet" data-chat=${c.chat_id}>${grip}${unsafeHTML(c.avatar)}<span class="chat-info">
+      return html`<div class="home-row not-yet" data-chat=${c.chat_id}>${unsafeHTML(c.avatar)}<span class="chat-info">
         <span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>
         <span class="meta"><span>not archived yet · <kept-sync-button chat=${c.chat_id}></kept-sync-button></span></span>
-        </span>${star}</div>`;
+        </span>${grip}</div>`;
     }
     return html`<a href="/chat/${c.container}" data-chat=${c.chat_id} draggable="false"
-      class=${c.favourite ? '' : 'hidden-chat'}>${grip}${unsafeHTML(c.avatar)}<span class="chat-info">
+      class=${c.favourite ? '' : 'hidden-chat'}>${unsafeHTML(c.avatar)}<span class="chat-info">
       <span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>
       <span class="meta"><span>${numbers(c)}</span><span class="span">${c.from} – ${c.to}</span></span>
       <span class="chat-badge" data-chat=${c.chat_id}>${this.badge(c)}</span>
       <kept-progress class="sync-progress" key=${c.chat_id} data-view=${JSON.stringify(c.progress ?? null)}
-        ?hidden=${!c.progress}></kept-progress></span>${star}</a>`;
+        ?hidden=${!c.progress}></kept-progress></span>${grip}</a>`;
   }
 
   timeline(t) {  // every chat in one, by date: a chat of chats
@@ -129,8 +128,8 @@ class KeptHome extends LitElement {
         @dragend=${() => { this.dragging = null; this.unmark(); }}>${d.timeline ? this.timeline(d.timeline) : nothing}
         ${shown.map(c => this.row(c))}
         ${d.chats.length ? nothing : html`<p class="muted">Nothing archived yet.</p>`}
-        ${d.chats.length && !shown.length ? html`<p class="muted">No ★ chats: star one under Hidden chats, or in
-          All your chats.</p>` : nothing}</div>
+        ${d.chats.length && !shown.length ? html`<p class="muted">No ★ chats: star one in All your chats.</p>`
+          : nothing}</div>
       ${hidden.length ? html`<button class="hidden-toggle" @click=${() => { this.showHidden = !this.showHidden; }}>
         ${this.showHidden ? '▾' : '▸'} Hidden chats (${hidden.length})</button>
         ${this.showHidden ? html`<div class="chats" @dragover=${e => this.dragOver(e)} @drop=${e => this.drop(e)}
