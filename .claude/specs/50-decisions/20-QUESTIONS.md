@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q145 | 2026-12-18 | Before a fresh install (the data folder renamed aside): "remove Windows Hello registers". Delete the Hello key `telegram-sync.vault.v1`? It cannot be undone; the real secret store would then open with its recovery key only, and a fresh install does not need it gone (it reuses the key with a salt of its own) | Keep the key | nothing deleted; the fresh install reuses the Hello key |
 | Q144 | 2026-12-18 | The `.py` sources in `app\kept.zip` beside the compiled `.pyc`: (a) yes, tracebacks show the failing line and the code stays readable, (b) `.pyc` only? Asked what the zip's difference is: 2.58 MB against 2.16 MB, 0.42 MB of the 64 MB release | "Ok put sources" | D125: the sources go in |
 | Q143 | 2026-12-18 | "Compile and zip a module": (a) everything in one `app\kept.zip`, the viewer's web files read from inside it, (b) the Python code only, the ~850 web files left loose | (a) | D125 |
 | Q142 | 2026-12-18 | Reproducible native parts (D124, layer 2) need every part rebuilt once, from a fixed drive: several hours of full processor use. (a) now, beside the running syncs, (b) overnight or when the syncs end, (c) publish 1.0.0 before that, reproducible from 1.0.1? | "It's night, you can run" | D124 built and proven that night: a new clone made the same zip |
