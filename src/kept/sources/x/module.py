@@ -5,7 +5,7 @@ captures it made."""
 
 from typing import Any
 
-from kept.sources.x import imports_page, posts
+from kept.sources.x import imports_page, posts, previews
 from kept.core import registry
 from kept.steps.modules import Limit, Module, web_check
 
@@ -94,6 +94,7 @@ registry.register(registry.Manifest(
     name="x", title="X (Twitter)",
     accepts=("link:",), produces=("capture:thread", "capture:captions", "text:captions"),
     consumes=("net:api.fxtwitter.com", "net:video.twimg.com"),
+    steps=previews.steps,  # liked posts' previews and their files, in the background (D138)
     engines=ENGINES,
     services={"capture-link": capture_link, "texts-of-message": texts_of_message,
               # its captures, as card parts (the browser draws each type); a thread's posts show inside the thread

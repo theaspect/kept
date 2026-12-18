@@ -95,6 +95,13 @@ SETTINGS: dict[str, dict[str, Any]] = {
     "links.x_threads": dict(
         label="X threads", kind="bool", help="Ask FxEmbed's API whether an x.com post continues in the author's "
         "replies (FxEmbed learns which posts are archived).", applies="sync"),
+    "links.x_previews": dict(
+        label="Previews of liked X posts", kind="bool", help="Your X export holds a liked post as its text and link "
+        "only: ask FxEmbed's API for its author, full text, pictures and videos, once each, slowly in the "
+        "background, and download the files from X's file servers (D138).", applies="now"),
+    "links.x_files_via_fxembed": dict(
+        label="Liked posts' files also through FxEmbed", kind="bool", help="When X's file servers refuse a picture "
+        "or video, fetch FxEmbed's copy of it instead (FxEmbed then learns which file was asked for).", applies="now"),
     "links.stories": dict(label="Stories", kind="bool", help="Load stories shared into a chat, once each.",
                           applies="sync"),
     "links.transcripts": dict(label="Telegram's voice transcripts", kind="bool",

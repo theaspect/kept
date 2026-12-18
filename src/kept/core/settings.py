@@ -164,6 +164,9 @@ class LinkSettings:
     stories: bool = True          # load the stories shared into a chat (getStory), once each
     # X threads through FxEmbed's API (threads.py): the one direct request to an outside site; once per post
     x_threads: bool = True        # spaced by throttle.web_min_delay_seconds; a busy answer ends them for the run
+    # Liked X posts previewed through FxEmbed's API, their files from X's file servers (D138: sources/x/previews.py)
+    x_previews: bool = True
+    x_files_via_fxembed: bool = False  # also FxEmbed's copy of a file X's servers refuse (Q157)
     # Sites whose pages are articles kept whole (D117): every link to one gets its Instant View (text, pictures,
     # videos), whatever the message shows; telegra.ph is Telegram's own, so asking tells no one else
     articles: tuple[str, ...] = ("telegra.ph",)
@@ -365,7 +368,8 @@ def parse(data: dict[str, Any]) -> Settings:
             articles=tuple(str(site).strip().lower() for site in data["links"]["articles"] if str(site).strip())
             if "articles" in data.get("links", {}) else LinkSettings.articles,
             **{name: bool(data.get("links", {}).get(name, getattr(LinkSettings(), name)))
-               for name in ("hidden_previews", "transcripts", "stories", "x_threads")}),
+               for name in ("hidden_previews", "transcripts", "stories", "x_threads", "x_previews",
+                            "x_files_via_fxembed")}),
         throttle=ThrottleSettings(**{
             name: type(getattr(throttle_defaults, name))(throttle.get(name, getattr(throttle_defaults, name)))
             for name in ThrottleSettings.__dataclass_fields__}),

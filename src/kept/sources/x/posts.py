@@ -140,7 +140,7 @@ def rich_text(raw: dict[str, Any]) -> dict[str, Any]:
                                                 if e["offset"] >= shift]}
         return found
     if raw.get("kind") == "like":
-        text = html.unescape(record.get("fullText") or "")
+        text = (raw.get("preview") or {}).get("text") or html.unescape(record.get("fullText") or "")
         return {"text": text, "entities": []}
     return _dm_text(record)
 
@@ -160,6 +160,10 @@ def item_of(raw: dict[str, Any]) -> items.Item:
     forward = None
     if name := _repost_of(raw):
         forward = items.Forward(key=f"hidden:{name.lower()}", kind="hidden", name=name)
+    author = ((raw.get("preview") or {}).get("author") or {}) if raw.get("kind") == "like" else {}
+    if author.get("screen_name"):  # a liked post: its author, from its preview (D138)
+        shown = f"{author.get('name') or author['screen_name']} (@{author['screen_name']})"
+        forward = items.Forward(key=f"hidden:@{author['screen_name'].lower()}", kind="hidden", name=shown)
     hashtags = tuple(dict.fromkeys(h.get("text", "").lower() for h in (record.get("entities") or {}).get("hashtags")
                                    or [] if h.get("text")))
     edited = len(((record.get("edit_info") or {}).get("initial") or {}).get("editTweetIds") or []) > 1
@@ -206,6 +210,8 @@ def index_text(raw: dict[str, Any]) -> tuple[str, str]:
 def version_change(this: dict[str, Any], before: dict[str, Any] | None) -> str:
     if before is None:
         return "as the export had it"
+    if this.get("preview") and not before.get("preview"):
+        return "with its author, full text, pictures and videos from X (FxEmbed)"
     if rich_text(this)["text"] != rich_text(before)["text"]:
         return "its text changed in a later export (edited on X)"
     return "changed in a later export"
@@ -238,7 +244,11 @@ STATE_FIELDS = ("favorite_count", "retweet_count", "favorited", "retweeted", "re
 def content_of(raw: dict[str, Any]) -> dict[str, Any]:
     """What defines a version: the raw item without its changing numbers."""
     record = {k: v for k, v in (raw.get("record") or {}).items() if k not in STATE_FIELDS}
-    return {**raw, "record": record}
+    found = {**raw, "record": record}
+    if raw.get("kind") == "like":  # what FxEmbed added (D138) is not the export's: the same export is "the same"
+        found.pop("preview", None)
+        found.pop("files", None)
+    return found
 
 
 def web_link(chat: int, message: int) -> str | None:

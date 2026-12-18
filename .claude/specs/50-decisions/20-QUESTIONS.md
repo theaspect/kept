@@ -4,6 +4,8 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q157 | 2026-12-18 | Where the liked posts' files come from: (a) X's file servers directly (a new outside site), (b) through Telegram's link previews only | "Try X and allow FX in configuration" | D138: X's servers, FxEmbed's copy as a setting (off by default) |
+| Q156 | 2026-12-18 | What to keep of each liked post: text and small images; also full pictures; everything, videos too; text only | "Everything, videos too" | D138 |
 | Q155 | 2026-12-18 | The default level for a new install: (a) Low power, (b) Full power | (b) | D132 |
 | Q154 | 2026-12-18 | Does the level apply to the jobs the user starts (the Jobs page, a chat's Sync, Retry now), or only to the background? | "Make it configurable and by default respect power settings" | D132: `background.own_jobs`, on by default |
 | Q153 | 2026-12-18 | The split: low = reading Telegram and downloading, links, chat list, verify, doctor, rebalance, model downloads, X import, compare; high = the graphics card or every core (pictures, transcripts, the search index); a job with both does its low part at Low power | "Yes, that split" | D132 |

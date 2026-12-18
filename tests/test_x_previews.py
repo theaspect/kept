@@ -1,0 +1,122 @@
+"""Liked X posts previewed (D138): FxEmbed's answer kept as a newer version of the like (author, full text, files to
+download), a later import of the same export seeing nothing new, deleted posts not asked again, errors asked again
+later, and the files downloaded from X's servers or FxEmbed's copy. Made-up exports and answers; no network."""
+
+import json
+import sqlite3
+import sys
+import tempfile
+import unittest
+import urllib.error
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from kept.core import config  # noqa: E402
+from kept.sources.x import importer, posts, previews  # noqa: E402
+from kept.store import archive  # noqa: E402
+import x_export as fx  # noqa: E402
+
+LIKED = fx.snowflake(1609502400 + 5)
+LIKES = [{"tweetId": LIKED, "fullText": "a liked made-up post, cut sho…",
+          "expandedUrl": "https://twitter.com/i/web/status/1"}]
+POST = {"type": "status", "id": LIKED, "url": f"https://x.com/someone/status/{LIKED}",
+        "text": "a liked made-up post, cut short in the export but whole here", "created_timestamp": 1609502405,
+        "author": {"name": "Some One", "screen_name": "someone"},
+        "media": {"photos": [{"type": "photo", "url": "https://pbs.twimg.com/media/made-up.jpg", "width": 800,
+                              "height": 600}],
+                  "videos": [{"type": "video", "url": "https://video.twimg.com/made-up/low.mp4", "width": 1280,
+                              "height": 720, "filesize": 1000,
+                              "formats": [{"container": "mp4", "bitrate": 100, "url": "https://video.twimg.com/a.mp4"},
+                                          {"container": "mp4", "bitrate": 900, "url": "https://video.twimg.com/b.mp4"},
+                                          {"container": "m3u8", "url": "https://video.twimg.com/c.m3u8"}]}]}}
+JPEG = b"\xff\xd8\xff\xe0" + b"made-up picture" * 20
+MP4 = b"\x00\x00\x00\x18ftypmp42" + b"made-up video" * 20
+
+
+class XPreviewsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = config.OUTPUT_DIR, config.DATA_DIR
+        config.OUTPUT_DIR = config.DATA_DIR = Path(self.tmp.name)
+        self.db = archive.connect()
+        self.zip = fx.make(Path(self.tmp.name) / "twitter-made-up.zip", 1767236400, [], LIKES, [], media={})
+        importer.run(self.zip, with_media=False, say=lambda _: None)
+        self.like = self.db.execute("SELECT chat_id, message_id FROM latest_versions WHERE "
+                                    "json_extract(raw, '$.kind') = 'like'").fetchone()
+
+    def tearDown(self):
+        self.db.close()
+        config.OUTPUT_DIR, config.DATA_DIR = self.saved
+        self.tmp.cleanup()
+
+    def latest(self) -> dict:
+        return json.loads(self.db.execute("SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ?",
+                                          self.like).fetchone()[0])
+
+    def test_a_liked_post_gets_its_author_full_text_and_files(self):
+        step = previews.PreviewStep()
+        self.assertEqual(len(step.pending(self.db)), 1)
+        with mock.patch.object(previews, "ask", return_value=("ok", "", POST)):
+            step.keep(self.db, step.process(self.db, step.pending(self.db)))
+        raw = self.latest()
+        self.assertEqual(posts.rich_text(raw)["text"], POST["text"])           # the whole text, not the export's cut
+        self.assertEqual(posts.item_of(raw).forward.name, "Some One (@someone)")  # its author, as the card's header
+        urls = [f["url"] for f in raw["files"]]
+        self.assertEqual(urls, ["https://pbs.twimg.com/media/made-up.jpg?name=orig", "https://video.twimg.com/b.mp4"])
+        pending = self.db.execute("SELECT count(*) FROM message_files WHERE status = 'pending'").fetchone()[0]
+        self.assertEqual(pending, 2)
+        self.assertEqual(step.pending(self.db), [])                            # asked once
+        self.assertEqual(importer.run(self.zip, with_media=False, say=lambda _: None).get("likes same"), 1)
+        self.assertEqual(self.latest().get("preview", {}).get("text"), POST["text"])  # the import kept it
+
+    def test_a_deleted_post_is_not_asked_again_and_an_error_is_asked_a_day_later(self):
+        step = previews.PreviewStep()
+        with mock.patch.object(previews, "ask", return_value=("error", "503 Service Unavailable", None)):
+            step.keep(self.db, step.process(self.db, step.pending(self.db)))
+        self.assertEqual(step.pending(self.db), [])                            # not again within a day
+        self.db.execute("UPDATE link_captures SET captured_at = '2020-01-01T00:00:00+00:00'")
+        self.assertEqual(len(step.pending(self.db)), 1)                        # a day later: again
+        with mock.patch.object(previews, "ask", return_value=("unavailable", "deleted: gone", None)):
+            step.keep(self.db, step.process(self.db, step.pending(self.db)))
+        self.db.execute("UPDATE link_captures SET captured_at = '2020-01-01T00:00:00+00:00'")
+        self.assertEqual(step.pending(self.db), [])                            # deleted: never again
+
+    def test_five_errors_in_a_row_end_the_step_for_the_run(self):
+        step = previews.PreviewStep()
+        step.errors = previews.IN_A_ROW
+        with self.assertRaises(RuntimeError):
+            step.process(self.db, step.pending(self.db))
+
+    def test_the_files_come_from_x_then_fxembed_when_allowed(self):
+        with mock.patch.object(previews, "ask", return_value=("ok", "", POST)):
+            step = previews.PreviewStep()
+            step.keep(self.db, step.process(self.db, step.pending(self.db)))
+        files = previews.FileStep(via_fxembed=True)
+        work = files.pending(self.db)
+        self.assertEqual(len(work), 2)
+        asked = []
+
+        def get(url, headers, site, timeout=20):
+            asked.append(url)
+            if "pbs.twimg.com" in url:
+                raise urllib.error.HTTPError(url, 403, "Forbidden", None, None)
+            return JPEG if "photo" in url else MP4
+        with mock.patch.object(previews.web, "get", side_effect=get):
+            files.keep(self.db, files.process(self.db, work))
+        self.assertIn(f"https://d.fxtwitter.com/i/status/{LIKED}/photo/1", asked)  # X refused: FxEmbed's copy
+        stored = self.db.execute("SELECT count(*) FROM message_files WHERE status = 'stored'").fetchone()[0]
+        self.assertEqual(stored, 2)
+        without = previews.FileStep(via_fxembed=False)
+        self.assertEqual(without.sources(self.db, *self.like, work[0].payload[2])[1:], [])  # off: X's servers only
+
+    def test_off_in_settings_no_steps(self):
+        from kept.core.settings import LinkSettings, Settings
+        self.assertEqual(previews.steps(Settings(links=LinkSettings(x_previews=False))), [])
+        self.assertEqual([s.name for s in previews.steps(Settings())], ["x-previews", "x-files"])
+
+
+if __name__ == "__main__":
+    unittest.main()

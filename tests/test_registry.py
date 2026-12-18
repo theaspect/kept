@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from kept.core import registry  # noqa: E402
-from kept.core.settings import Settings  # noqa: E402
+from kept.core.settings import LinkSettings, Settings  # noqa: E402
 from kept.steps.ocr import OcrSettings  # noqa: E402
 from kept.steps.speech import TranscriptSettings  # noqa: E402
 from kept.steps.vectors import SearchSettings  # noqa: E402
@@ -43,7 +43,7 @@ class RegistryTest(unittest.TestCase):
 
     def test_modules_turned_off_give_no_steps(self):
         off = Settings(ocr=OcrSettings(engines=()), transcripts=TranscriptSettings(sources=(), voice_sources=()),
-                       search=SearchSettings(meaning=False))
+                       search=SearchSettings(meaning=False), links=LinkSettings(x_previews=False))
         self.assertEqual(registry.steps(off), [])
 
 

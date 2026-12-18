@@ -20,6 +20,27 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D138 Liked X posts previewed: FxEmbed's answer, the files from X (2026-12-18)
+
+Q127's plan, built (Q156: "everything, videos too"; Q157: "try X and allow FX in configuration"). Two
+background steps of the X module (network: low power, D132; paced by its limits, one request at a time; a
+generic User-Agent): `x-previews` asks FxEmbed's API once per liked post (`/2/status/{id}`: author, time, full
+text, pictures, videos); the answer becomes a newer version of the like (append-only; `posts.content_of` leaves
+the preview out, so the same export imported again is "the same"), its author the card's header, its files
+pending in `message_files` (`xpost:<address>`); a deleted, private or suspended post (FxEmbed's tombstone, or
+404) is not asked again; an error is, a day later; five errors in a row end the step for the run. `x-files`
+downloads the files from X's file servers (a picture at its original size, a video's best MP4), then
+FxEmbed's copy (`d.fxtwitter.com/i/status/{id}/photo|video/{n}`) when *Liked posts' files also through
+FxEmbed* is on (off by default); a file that failed is tried again a day later. Every answer is a link capture
+(kind `x_post`). The doctor counts both, so the background run picks them up beside Telegram's passes (D135),
+whose syncs now take Telegram's chats only. Settings: *Previews of liked X posts* (on), the FxEmbed copy
+(off). The stored files go through text in pictures, transcripts and the search index like any other. FxEmbed's
+answer shape read in its documentation (docs.fxembed.com, 2026-12-18): `{code, status}`, `status` a post
+(`author.name`, `screen_name`, `media.photos[]` `url`/`width`/`height`, `media.videos[]` with `formats[]`
+`container`/`bitrate`/`url`, `filesize`) or a tombstone (`type: tombstone`, `reason`). *Why not Telegram's link
+preview first:* 70,000 requests on the user's Telegram account; *why not FxEmbed's copy first:* the user chose
+X first.
+
 ## D137 Remove kept from this PC (2026-12-18)
 
 The guide installs kept with shortcuts (D128); removing it took deleting them by hand. Settings ends with

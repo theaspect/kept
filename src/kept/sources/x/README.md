@@ -84,3 +84,11 @@ only time a Test asks an outside site.
   Turn off *X threads* and remove the two caption sources to send nothing.
 - Translations come through Telegram, which fetches FxEmbed's page, not your PC.
 - Importing an export sends nothing: it reads the zip file on your PC.
+
+## Liked posts, previewed (D138)
+
+An export holds a liked post as its text and link only. In the background, kept asks FxEmbed's API once per liked
+post for its author, full text, pictures and videos, keeps them as a newer version of the like (the export's stays),
+and downloads the files from X's file servers, slowly, one at a time. A post deleted since is marked so and not asked
+again. Settings, Links: *Previews of liked X posts* (on), *Liked posts' files also through FxEmbed* (off: when X's
+servers refuse a file, FxEmbed's copy).

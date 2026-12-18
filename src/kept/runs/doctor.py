@@ -126,6 +126,10 @@ def offline(db: sqlite3.Connection, settings) -> list[Finding]:
         keys = [w.key.split("|")[1] if "|" in w.key else w.key for w in work]  # vectors: "kind|ref|chunk"
         found.append(Finding(key, what, unit, WORK, _by_chat(keys, files), len(work)))
 
+    from kept.core import registry
+    for step in registry.steps(settings):  # the modules' own steps that say what they count (D138: X previews)
+        if getattr(step, "doctor", ""):
+            step_finding(step.name, step.doctor, step.unit.rstrip("s"), step, True, "")
     engine = ocr.engine_from(settings)
     step_finding("ocr", "pictures and videos whose text was never read", "file",
                  engine and ocr.OcrStep(engine, every_seconds=settings.ocr.video_every_seconds,

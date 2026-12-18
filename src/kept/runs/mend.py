@@ -74,8 +74,11 @@ def plan(db: sqlite3.Connection, settings, found: list, say: Callable[[str], Non
     by_key = {f.key: f for f in found}
     b = settings.background
 
-    def ordered(counts: dict[int, int]) -> list[int]:
-        return sorted(counts, key=lambda chat: (rank.get(chat, last), -counts[chat]))
+    from kept.store.items import source_of_chat
+
+    def ordered(counts: dict[int, int]) -> list[int]:  # Telegram's chats only: an export's files come otherwise
+        return sorted((c for c in counts if source_of_chat(c) == "telegram"),
+                      key=lambda chat: (rank.get(chat, last), -counts[chat]))
     due = due_chats(db, b.sync_every_hours, loaded_chats(db))
     messages = {**{c: 0 for c in due}, **(dict(by_key["history"].chats) if b.downloads else {})}
     downloads: dict[int, int] = {}
