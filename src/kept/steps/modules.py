@@ -83,5 +83,8 @@ def as_json(point: str, key: str, live: bool) -> bytes:
 def built(what: str, path, script: str) -> dict[str, Any]:
     from kept.steps.ocr import PROJECT_CMD
     if path.exists():
-        return {"what": what, "state": "ok", "detail": "built"}
+        return {"what": what, "state": "ok", "detail": "ready"}
+    from kept.core import config
+    if config.INSTALLED:  # a part of the app is missing: nothing to build here
+        return {"what": what, "state": "warn", "detail": f"{path.name} is missing from the app: reinstall kept"}
     return {"what": what, "state": "warn", "detail": "not built yet", "where": PROJECT_CMD, "commands": [script]}

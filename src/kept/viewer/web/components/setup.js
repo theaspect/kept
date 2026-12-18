@@ -298,7 +298,7 @@ class KeptSetup extends LitElement {
     const s = this.state;
     const gpu = (this.health || []).find(h => h.what === 'GPU');
     const suggested = gpu && gpu.state === 'ok' ? 'best' : 'recommended';
-    const chosen = s.levels[s.level];
+    const chosen = s.chosen ? s.levels[s.level] : null;  // the defaults match Best too: not a choice, nothing fetched
     return html`
       <h2>Photos, videos and search</h2>
       <p>kept can do more with what it keeps, here on this computer, with models it downloads once:</p>
@@ -310,8 +310,8 @@ class KeptSetup extends LitElement {
       ${gpu ? html`<p class="muted">${gpu.state === 'ok' ? `Graphics card: ${gpu.detail}.` :
         'No graphics card found: the models run on the processor, slower.'}</p>` : nothing}
       <div class="levels">${LEVELS.map(([key, title, what]) => html`
-        <button class="level ${s.level === key ? 'chosen' : ''}" @click=${() => this.choose(key)}
-          ?disabled=${Boolean(this.busy)} aria-pressed=${s.level === key ? 'true' : 'false'}>
+        <button class="level ${chosen && s.level === key ? 'chosen' : ''}" @click=${() => this.choose(key)}
+          ?disabled=${Boolean(this.busy)} aria-pressed=${chosen && s.level === key ? 'true' : 'false'}>
           ${key === suggested ? html`<span class="tag">suggested for this PC</span>` : nothing}
           <b>${title}</b><span>${what}</span>
           <span class="size">${s.levels[key].bytes ? `${size(s.levels[key].bytes)} to download` :
@@ -321,9 +321,10 @@ class KeptSetup extends LitElement {
       ${chosen && chosen.models.length ? html`<ul class="plain">${chosen.models.map(m => html`<li>
         <span class=${m.state === 'present' ? 'ok' : 'warn'}>${m.state === 'present' ? '✓' : '⬇'}</span>
         <span>${m.what}<br><span class="detail">${m.title} · ${m.state === 'present' ? size(m.bytes) :
-          m.have ? `${size(m.have)} of ${size(m.bytes)}` : `${size(m.bytes)}, queued`}</span></span></li>`)}</ul>
+          m.have ? `${size(m.have)} of ${size(m.bytes)}` : `${size(m.bytes)}, waiting its turn`}</span></span></li>`)}</ul>
         ${chosen.models.some(m => m.state !== 'present') ? html`<p class="muted">The downloads go on in the
           background; you can carry on meanwhile.</p>` : nothing}` : nothing}
+      ${chosen ? nothing : html`<p><b>Choose one</b> to set it up: its downloads start when you click.</p>`}
       <p class="muted">Every part can be changed later on the settings page.</p>`;
   }
 
@@ -341,7 +342,22 @@ class KeptSetup extends LitElement {
               </details>` : nothing}</span></li>`)}</ul>
         ${this.relevant().some(h => h.state === 'warn') ? html`<p class="muted">⚠ marks a part that cannot run yet. The
           rest works without it; what it would add is simply left out.</p>` : html`<p class="ok">✓ All good.</p>`}`}
+      ${this.modelsNote()}
       <wa-button appearance="outlined" @click=${() => this.runChecks()}>Check again</wa-button>`;
+  }
+
+  /** Why a model is missing on the checks step, with the way to fetch it: not chosen yet, or still downloading. */
+  modelsNote() {
+    const s = this.state;
+    const level = s.levels[s.level];
+    if (s.level === 'light' || !level || s.models_ready) return nothing;
+    if (!s.chosen) {
+      return html`<wa-callout variant="warning">The models are not downloaded: choose what kept does with photos and
+        videos first. <wa-button size="small" @click=${() => this.go('features')}>Choose</wa-button></wa-callout>`;
+    }
+    const left = level.models.filter(m => m.state !== 'present');
+    return html`<p class="muted">Still downloading: ${left.map(m => m.title).join(', ')}. Press Check again when they
+      are done (<a href="#" @click=${e => { e.preventDefault(); this.go('features'); }}>see the downloads</a>).</p>`;
   }
 
   start() {
