@@ -297,6 +297,12 @@ class OcrStep:
             (self.engine.name, self.engine.version, self.video_version,
              *([self.chat_id] if self.chat_id is not None else []))).fetchone()[0]
 
+    def chat_of(self, db: sqlite3.Connection):
+        """Each picture's or video's chat, for the main page's order (D135)."""
+        from kept.steps.pipeline import file_chats
+        files = file_chats(db)
+        return lambda work: files.get(work.key)
+
     def pending(self, db: sqlite3.Connection) -> list:
         from kept.steps.pipeline import Work
         from kept.store.chat_settings import off_sql

@@ -20,6 +20,18 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D135 The offline steps beside Telegram's passes, from the top chat (2026-12-18)
+
+The user switched to Full power while the background run was in its links pass and the models did not start:
+D133 ran the offline steps after all three passes (hours, with 24 GB to download), and each chat's sync ran its
+own steps inline (the messages pass even embedded the whole archive's texts in its first chat). Now the
+background run's syncs run no step (`sync_chat(with_steps=False)`); the run itself runs the offline steps
+beside its Telegram passes (they share nothing with Telegram), a round on what is there, then again every
+minute while the passes go on (new files, or Full power chosen meanwhile: the models start within a minute), and
+a last round when they end; Stop ends it at once. Each step's work goes in the main page's order ("the LLM
+track should also start from the top chat"): a step says each item's chat (`chat_of`), a file counting under
+the highest of its chats. A sync the user starts still runs its own chat's steps beside its downloads.
+
 ## D134 Two cadences: can it run every minute, new messages every hour (2026-12-18)
 
 The user: "there's two different cadences: re-check for messages and re-check if you can run; for downloading

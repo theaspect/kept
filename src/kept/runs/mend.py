@@ -111,11 +111,12 @@ def run(settings, say: Callable[[str], None] = print) -> int:
             telegram = False
             note = _waiting_note("the secret store is locked: unlock it once in kept, and the files and history "
                                  "waiting here are fetched")
-        if telegram:
+        offline = b.offline and any(f.fix == doctor.WORK and f.total for f in found)
+        beside = _Beside(settings, say) if offline else None  # the graphics card's work, beside Telegram's (D135)
+        if telegram:  # Stop ends the run here: the steps' thread ends with the process, no last round
             _telegram(db, settings, work, say, lambda: doctor.check(db, settings, say=lambda _: None))
-        offline = b.offline and any(f.fix == doctor.WORK and f.total for f in doctor.check(db, settings, say=lambda _: None))
-        if offline:
-            _offline(settings, say)
+        if beside is not None:
+            beside.finish()
         if not (made or telegram or offline):
             say("nothing to mend")
         log.info("mend: done in %.0f s", time.monotonic() - started)
@@ -164,6 +165,37 @@ def _telegram(db: sqlite3.Connection, settings, first: dict[str, list[int]], say
         registry.service("sync-and-capture")(db, settings, chats_for, say)
     except limits.Busy as e:  # Telegram's session stayed taken (D118): the offline part still runs
         say(f"Telegram's part skipped: {e}")
+
+
+OFFLINE_LOOK_SECONDS = 60.0  # beside Telegram's passes: how often the offline steps look again (new files, the level)
+
+
+class _Beside:
+    """The offline steps (text in pictures, transcripts, the search index) beside Telegram's passes (D135): they share
+    nothing with Telegram, so the graphics card works while the files download. A round runs every step on what is
+    there (a high step only while the power level allows it, D132); then, while Telegram's part goes on, it looks
+    again every OFFLINE_LOOK_SECONDS: new files, or Full power chosen meanwhile. `finish` waits for a last round."""
+
+    def __init__(self, settings, say: Callable[[str], None]):
+        import threading
+        self.settings, self.say = settings, say
+        self.done = threading.Event()
+        self.thread = threading.Thread(target=self._run, name="offline-beside", daemon=True)
+        self.thread.start()
+
+    def _run(self) -> None:
+        while True:
+            last = self.done.is_set()  # Telegram's part had ended before this round: nothing new comes after it
+            _offline(self.settings, self.say)
+            if last:
+                return
+            self.done.wait(OFFLINE_LOOK_SECONDS)
+
+    def finish(self) -> None:
+        """Telegram's part is over: one more round on what it brought, then the run may end."""
+        from kept.steps import pipeline
+        self.done.set()
+        pipeline.join(self.thread)  # in short waits: Stop reaches this thread (D089)
 
 
 def _offline(settings, say: Callable[[str], None]) -> None:

@@ -261,6 +261,12 @@ class SpeechStep:
             (self.engine.name, self.engine.version,
              *([self.chat_id] if self.chat_id is not None else []))).fetchone()[0]
 
+    def chat_of(self, db: sqlite3.Connection):
+        """Each video's or voice message's chat, for the main page's order (D135)."""
+        from kept.steps.pipeline import file_chats
+        files = file_chats(db)
+        return lambda work: files.get(work.key)
+
     def pending(self, db: sqlite3.Connection) -> list:
         from kept.steps.pipeline import Work
         query = VOICES.format(telegram=TELEGRAM_REFUSED if self.telegram_first else "") if self.voice else VIDEOS

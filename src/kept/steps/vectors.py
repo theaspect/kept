@@ -208,6 +208,19 @@ class EmbeddingStep:
         """Passages already embedded by this model: the bar counts them too."""
         return db.execute("SELECT count(*) FROM vector_docs WHERE model = ?", (self.engine.version,)).fetchone()[0]
 
+    def chat_of(self, db: sqlite3.Connection):
+        """Each passage's chat, for the main page's order (D135): a message's from its ref (chat:message), a text read
+        in a file from the file's chat."""
+        from kept.steps.pipeline import file_chats
+        files = file_chats(db)
+
+        def of(work) -> int | None:
+            kind, ref, _ = work.key.split("|", 2)
+            if kind == "message":
+                return int(ref.split(":", 1)[0])
+            return files.get(ref)
+        return of
+
     def pending(self, db: sqlite3.Connection) -> list:
         from kept.steps.pipeline import Work
         done = {(kind, ref, chunk): text_hash for kind, ref, chunk, text_hash in db.execute(

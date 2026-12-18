@@ -168,7 +168,7 @@ class MendTest(unittest.TestCase):
         from types import SimpleNamespace
         from kept.sources.telegram import background, session, sync
         done = []
-        reading = lambda td, db, chat, title, since, until, settings, throttle, with_media=True, with_links=True: \
+        reading = lambda td, db, chat, title, since, until, settings, throttle, with_media=True, with_links=True, with_steps=True: \
             done.append(("files" if with_media else "messages", chat)) or SimpleNamespace(messages=1, files_stored=0)
         linking = lambda td, db, chat, title, settings, throttle, with_media=True: \
             done.append(("links", chat)) or SimpleNamespace(files_stored=0)
@@ -178,6 +178,40 @@ class MendTest(unittest.TestCase):
                 mock.patch.object(sync, "capture_links", side_effect=linking):
             background.sync_and_capture(self.db, Settings(), plan.get, lambda _: None)
         self.assertEqual(done, [("messages", 2), ("messages", 1), ("links", 1), ("links", 2), ("files", 2)])
+
+    def test_the_offline_steps_run_beside_telegrams_part_and_look_again(self):  # D135
+        import threading
+        rounds, telegram_running = [], threading.Event()
+
+        def offline(settings, say):
+            rounds.append(telegram_running.is_set())
+        with mock.patch.object(mend, "_offline", side_effect=offline), mock.patch.object(mend, "OFFLINE_LOOK_SECONDS", 0.05):
+            beside = mend._Beside(Settings(), lambda _: None)
+            telegram_running.set()                       # Telegram's passes going on
+            import time
+            time.sleep(0.3)
+            telegram_running.clear()
+            beside.finish()
+        self.assertTrue(any(rounds))                     # rounds ran while Telegram's part ran: not after it only
+        self.assertGreater(len(rounds), 2)               # it looked again (new files, Full power chosen meanwhile)
+
+    def test_the_steps_go_through_the_chats_in_the_main_pages_order(self):  # "start from the top chat"
+        from kept.steps import pipeline
+        from kept.store import chat_settings
+        for chat in (7, 8):
+            raw_messages.record(self.db, {"@type": "message", "id": 1 << 20, "chat_id": chat, "date": 1767225600,
+                                          "sender_id": {"@type": "messageSenderChat", "chat_id": chat},
+                                          "content": {"@type": "messageText", "text": {
+                                              "@type": "formattedText", "text": "made-up", "entities": []}}},
+                                "history")
+        chat_settings.reorder(self.db, [8, 7])
+        self.db.commit()
+
+        class Step:
+            def chat_of(self, db):
+                return lambda work: int(work.key.split(":")[0])
+        work = [pipeline.Work("7:a"), pipeline.Work("9:b"), pipeline.Work("8:c"), pipeline.Work("7:d")]
+        self.assertEqual([w.key for w in pipeline.in_page_order(self.db, Step(), work)], ["8:c", "7:a", "7:d", "9:b"])
 
     def test_it_works_through_the_chats_in_the_main_pages_order(self):  # "higher priority chats ... first"
         from types import SimpleNamespace

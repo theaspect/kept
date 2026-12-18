@@ -61,6 +61,32 @@ def message_share(db: sqlite3.Connection, files_sql: str, done_sql: str, args: t
     return done / total if total else None
 
 
+def file_chats(db: sqlite3.Connection) -> dict[str, int]:
+    """Each stored file's chat: the highest on the main page of those it is in (a file in several chats counts there)."""
+    from kept.store.chat_settings import home_rank
+    rank = home_rank(db)
+    last = len(rank)
+    found: dict[str, int] = {}
+    for sha, chat in db.execute("SELECT sha256, chat_id FROM message_files WHERE status = 'stored'"):
+        if sha not in found or rank.get(chat, last) < rank.get(found[sha], last):
+            found[sha] = chat
+    return found
+
+
+def in_page_order(db: sqlite3.Connection, step, work: list) -> list:
+    """A step's work in the main page's order (D135, the user: "the LLM track should also start from the top chat"):
+    the items of the ★ chats from the top first, then the hidden ones', then the rest; a step says each item's chat
+    (`chat_of(db)` -> a function of a Work). Within a chat, as the step listed them."""
+    chat_of = getattr(step, "chat_of", None)
+    if chat_of is None or len(work) < 2:
+        return work
+    from kept.store.chat_settings import home_rank
+    rank = home_rank(db)
+    last = len(rank)
+    of = chat_of(db)
+    return sorted(work, key=lambda w: rank.get(of(w), last))
+
+
 class Resources:
     """The limiters: a semaphore per resource name, created on first use, sized by the limits the modules declare
     (modules.py, D068): slots at once, and seconds between two starts. Without a declaration: `cpu` allows
@@ -316,7 +342,7 @@ class Runner:
             while not self._stop.is_set():
                 if not self._power_allows(step):  # before it looks for work or asks for the card (D132)
                     break
-                work = [w for w in step.pending(db) if w.key not in tried]
+                work = in_page_order(db, step, [w for w in step.pending(db) if w.key not in tried])
                 if not work:
                     if lease is not None and lease.others_waiting():
                         # idle on a card another step waits for, maybe the very step whose results it waits for: the

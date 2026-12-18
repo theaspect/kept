@@ -846,9 +846,11 @@ def _history_page(td: TdClient, throttle: Throttle, label: str, request: dict[st
 
 def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None, until: int | None,
               settings: Settings, throttle: Throttle | None = None, with_media: bool = True,
-              skip: int = 0, limit: int | None = None, with_links: bool = True, full: bool = False) -> SyncResult:
+              skip: int = 0, limit: int | None = None, with_links: bool = True, full: bool = False,
+              with_steps: bool = True) -> SyncResult:
     """Sync one chat: its history (incremental unless `full`, the chat is set to full, or a range is given: D079),
-    then its files and the offline steps, as the chat's own settings allow (D080)."""
+    then its files and the offline steps, as the chat's own settings allow (D080). Without `with_steps` (the
+    background run, which runs the offline steps beside its passes over every chat: D135) no step runs here."""
     throttle = throttle or Throttle(settings.throttle)
     chosen = chat_settings.values(db, chat_id)
     asked = settings
@@ -875,7 +877,7 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
     program.plan(*_program(asked, chosen, no_files, "" if with_links else "off for this run (--no-links)"))
     try:
         _sync_steps(td, db, chat_id, label, since, until, settings, throttle, with_media, skip, limit, with_links,
-                    result, stop)
+                    result, stop, with_steps)
     finally:
         program.plan([])
     log.info("%s: done: %d messages (%d unchanged), %d new versions, %d files stored (%.1f MB), %d reused from the "
@@ -933,11 +935,12 @@ def _download_beside(td: TdClient, chat_id: int, label: str, throttle: Throttle,
 
 def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None,
                 until: int | None, settings: Settings, throttle: Throttle, with_media: bool, skip: int,
-                limit: int | None, with_links: bool, result: SyncResult, stop: Incremental | None = None) -> None:
+                limit: int | None, with_links: bool, result: SyncResult, stop: Incremental | None = None,
+                with_steps: bool = True) -> None:
     if not with_media:
         sync_history(td, db, chat_id, label, since, until, throttle, settings, result, skip, limit, with_links, stop)
         program.mark_done("reading messages")
-        if "making the search index" in program.STEPS:
+        if with_steps and "making the search index" in program.STEPS:
             _index_only(label, settings)
         refresh_chat(td, db, chat_id, throttle, settings)  # last: a small file, outside the run's byte budget
         return
@@ -948,11 +951,12 @@ def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, 
     # they share no resource with Telegram, so nothing waits for the download phase to end (D061)
     runner = pipeline.Runner(archive.connect, label=label, chat_id=chat_id)
     runner.producer("downloads", produces=("file:",))
-    steps = offline_steps(settings, chat_id, label)
+    steps = offline_steps(settings, chat_id, label) if with_steps else []
     offline = program.STAGES[program.STAGES.index("downloading files") + 1:]
-    for stage in offline:  # planned, but its engine cannot run here
+    for stage in offline:  # planned, but its engine cannot run here (or the background run does them beside)
         if not any(step.phase.startswith(stage) for step in steps):
-            program.drop(stage, "cannot run on this PC (Settings, This PC)")
+            program.drop(stage, "cannot run on this PC (Settings, This PC)" if with_steps
+                         else "the background run does them beside its passes")
     worker = threading.Thread(target=runner.run, args=(steps,), name="offline-steps", daemon=True)
     worker.start()
     # The files download beside the reading (the user, 2026-12-16: "don't waste time waiting if you have work to

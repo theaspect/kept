@@ -31,7 +31,7 @@ def sync_and_capture(db: sqlite3.Connection, settings, chats_for: Callable[[str]
                         say(f"{title}: links captured")
                         continue
                     result = sync.sync_chat(td, db, chat, title, None, None, settings, throttle,
-                                            with_media=phase == "downloads", with_links=False)
+                                            with_media=phase == "downloads", with_links=False, with_steps=False)
                 except sync.TimedChat as e:
                     say(f"{title}: skipped: {e}")
                     continue
