@@ -224,10 +224,10 @@ if (statusBar) {
       document.querySelectorAll('.chat-badge[data-chat]').forEach(el => {  // home: each chat's own state
         const c = data.chats.find(x => String(x.chat_id) === el.dataset.chat);
         if (!c || !c.badge) return;
-        el.replaceChildren(...c.badge.flatMap(([cls, text], i) => [
+        el.replaceChildren(...c.badge.flatMap(([cls, text, tip], i) => [  // a part's own tip: its last sync
           ...(i ? [document.createTextNode(' ')] : []),
           Object.assign(document.createElement('span'), {className: `badge-part ${cls}`, textContent: text},
-                        BADGE_TIPS[cls] ? {title: BADGE_TIPS[cls]} : {},
+                        tip || BADGE_TIPS[cls] ? {title: tip || BADGE_TIPS[cls]} : {},
                         cls === 'failed' ? {role: 'link', tabIndex: 0} : {}),
         ]));
         el.querySelectorAll('.badge-part.failed').forEach(s => { s.dataset.href = `/chat/${el.dataset.container}?tags=failed`; });

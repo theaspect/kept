@@ -1446,23 +1446,36 @@ def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, str]]:
     cov = coverage.summary(a.db, c["chat_id"])
     if not cov["tracked"]:
         parts.append(("unknown", "coverage unknown"))
-    elif cov["complete"]:
-        parts.append(("complete", "✓\u00a0all\u00a0messages"))
-    else:
-        if cov["gaps"]:
-            parts.append(("gaps", f'⚠\u00a0{cov["gaps"]}\u00a0gap{"s" if cov["gaps"] != 1 else ""}'))
-        if not cov["to_start"]:
-            parts.append(("partial", "older not loaded"))
+        return parts
+    synced = f"\n\nLast synced {_local_time(cov['checked_at'])}"  # on hover: when a sync last read the chat
+    if cov["complete"]:
+        parts.append(("complete", "✓\u00a0all\u00a0messages", BADGE_TIPS["complete"] + synced))
+        return parts
+    if cov["gaps"]:
+        parts.append(("gaps", f'⚠\u00a0{cov["gaps"]}\u00a0gap{"s" if cov["gaps"] != 1 else ""}',
+                      BADGE_TIPS["gaps"] + synced))
+    if not cov["to_start"]:
+        parts.append(("partial", "older not loaded", BADGE_TIPS["partial"] + synced))
     return parts
 
 
-def badge_html(chat_id: int, parts: list[tuple[str, str]]) -> str:
-    """The failed part opens the chat's failed messages: a span acting as a link, the row itself being one."""
-    def part(cls: str, text: str) -> str:
+def _local_time(stamp: str) -> str:
+    """An ISO time (UTC) as this PC's clock shows it: 2026-12-17 23:10."""
+    from datetime import datetime
+    try:
+        return datetime.fromisoformat(stamp).astimezone().strftime("%Y-%m-%d %H:%M")
+    except (TypeError, ValueError):
+        return stamp or "never"
+
+
+def badge_html(chat_id: int, parts: list[tuple]) -> str:
+    """The failed part opens the chat's failed messages: a span acting as a link, the row itself being one. A part may
+    carry its own tip (cls, text, tip): the chat's last sync on its coverage."""
+    def part(cls: str, text: str, own: str = "") -> str:
         link = f' role="link" tabindex="0" data-href="{chat_path(chat_id)}?tags=failed"' if cls == "failed" else ""
-        tip = f' title="{esc(BADGE_TIPS[cls])}"' if cls in BADGE_TIPS else ""
-        return f'<span class="badge-part {cls}"{link}{tip}>{esc(text)}</span>'
-    return " ".join(part(cls, text) for cls, text in parts)
+        tip = own or BADGE_TIPS.get(cls, "")
+        return f'<span class="badge-part {cls}"{link}{f" title={chr(34)}{esc(tip)}{chr(34)}" if tip else ""}>{esc(text)}</span>'
+    return " ".join(part(*p) for p in parts)
 
 
 def home_data(a: Archive) -> dict[str, Any]:

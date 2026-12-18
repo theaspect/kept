@@ -120,7 +120,7 @@ class KeptHome extends LitElement {
   }
 
   badge(c) {  // the chat's state; the failed part opens its failed messages (a link inside the row's link)
-    return c.badge.map(([cls, text], i) => html`${i ? ' ' : ''}<span class="badge-part ${cls}" title=${this.data.tips[cls] || nothing}
+    return c.badge.map(([cls, text, tip], i) => html`${i ? ' ' : ''}<span class="badge-part ${cls}" title=${tip || this.data.tips[cls] || nothing}
       role=${cls === 'failed' ? 'link' : nothing} tabindex=${cls === 'failed' ? '0' : nothing}
       data-href=${cls === 'failed' ? `/chat/${c.container}?tags=failed` : nothing}>${text}</span>`);
   }

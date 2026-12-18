@@ -451,6 +451,21 @@ class ViewerTest(unittest.TestCase):
             db.commit()
             db.close()
 
+    def test_all_messages_says_when_the_chat_was_last_synced(self):
+        db = archive.connect()
+        low, high = db.execute("SELECT min(message_id), max(message_id) FROM messages WHERE chat_id = 7").fetchone()
+        db.execute("INSERT INTO sync_coverage (chat_id, low_id, high_id, to_start, at_newest, finished, started_at, "
+                   "updated_at) VALUES (7, ?, ?, 1, 1, 1, '2026-12-17T20:00:00+00:00', '2026-12-17T20:10:00+00:00')",
+                   (low, high))
+        db.commit()
+        try:
+            part = next(p for p in self.chat_on_home()["badge"] if p[0] == "complete")
+            self.assertIn("Last synced 2026-12-1", part[2])          # on hover, in this PC's time
+        finally:
+            db.execute("DELETE FROM sync_coverage WHERE chat_id = 7")
+            db.commit()
+            db.close()
+
     def test_home_shows_each_chats_state(self):
         home = self.home()
         self.assertIn(["unknown", "coverage unknown"], self.chat_on_home()["badge"])
@@ -559,7 +574,7 @@ class ViewerTest(unittest.TestCase):
         db.commit()
         db.close()
         try:
-            self.assertIn("failed", [cls for cls, _ in self.chat_on_home()["badge"]])  # a link to them on the page
+            self.assertIn("failed", [part[0] for part in self.chat_on_home()["badge"]])  # a link to them on the page
             page = self.seen("/chat/7")
             self.assertIn(f'<a class="failed-link" href="/chat/{self.box(7)}?tags=failed"', page)  # by container
             line = page.split('id="status-line">')[1].split("<")[0]
