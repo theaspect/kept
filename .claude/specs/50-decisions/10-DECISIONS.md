@@ -2,6 +2,23 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D130 The main page: ★ chats in the user's order; the eye merged into the star (2026-12-18)
+
+The user: "in all chats a button like favourite to show chat on the main page", "on the main page I want to
+manually reorder chats like I have in chat messages" (Q148: the main page shows the ★ chats; Q149: every chat
+in the user's order, unstarring to the top of the other list, starring to the bottom of the ★ one; Q150: the
+star and the eye merged, the others folded under Hidden chats as before). One switch per chat, `favourite`: an
+archived chat is ★ unless unstarred (so an Archive, a sync or an import shows the chat without a second click),
+a chat not archived is ★ once starred (it shows with its Archive button). Its place in its list is
+`home_order`, a chat setting the page keeps (internal: not in the chat's dialog nor `kept chats set`); a chat
+never dragged comes after the dragged ones of its list, the most recently active first. Each row has a ⠿ handle
+(dragging within its own list, as messages in a chat, D023) and its ★; All chats has the ★ on every row, and its
+Archive stars the chat. The Timeline's switch shows the ★ chats only. The background run works through the
+chats in this order, the ★ list from the top first (the user: "higher priority chats will receive updates
+first"). Archive schema 36 turns each chat hidden with the eye into one not starred; nothing else moves. *Why
+not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
+default (archived means ★) needs no row for the many, and a new archive shows at once.
+
 ## D131 Background work off pauses every job (2026-12-18)
 
 Q151: the user unticked the background run in the tray and found a sync and llama still running (a job queued

@@ -138,5 +138,42 @@ class ChatSettingsTest(unittest.TestCase):
         self.assertIn(f'<kept-sync-button chat="{CHANNEL}" label="⟳ Sync" full>', body)  # Sync, and Full
 
 
+    def test_the_main_page_follows_the_star_and_the_users_order(self):
+        third = -1003333
+        add_chat(self.db, third, "Made-up third", 2)
+        self.db.commit()
+        try:
+            starred, hidden = chat_settings.home_lists(self.db)
+            self.assertEqual((set(starred), hidden), ({CHANNEL, GROUP, third}, []))  # archived: ★ unless unstarred
+            chat_settings.reorder(self.db, [GROUP, third, CHANNEL])                    # dragged into the user's order
+            self.assertEqual(chat_settings.home_lists(self.db), ([GROUP, third, CHANNEL], []))
+            chat_settings.star(self.db, CHANNEL, False)                               # unstarred: under Hidden chats
+            chat_settings.star(self.db, third, False)                                 # ... at the top of them (Q149)
+            self.assertEqual(chat_settings.home_lists(self.db), ([GROUP], [third, CHANNEL]))
+            chat_settings.star(self.db, CHANNEL, True)                                # starred: the bottom of ★
+            self.assertEqual(chat_settings.home_lists(self.db), ([GROUP, CHANNEL], [third]))
+            self.assertEqual(chat_settings.home_rank(self.db), {GROUP: 0, CHANNEL: 1, third: 2})  # the mend's order
+            self.assertNotIn("home_order", chat_settings.values(self.db, GROUP))     # not a setting to switch
+            self.assertNotIn("home_order", [d["name"] for d in chat_settings.declared_json()])
+        finally:
+            self.db.execute("DELETE FROM overlay_chat_settings WHERE name IN ('favourite', 'home_order')")
+            self.db.execute("DELETE FROM messages WHERE chat_id = ?", (third,))
+            self.db.execute("DELETE FROM chats WHERE chat_id = ?", (third,))
+            self.db.commit()
+
+    def test_the_upgrade_makes_a_hidden_chat_an_unstarred_one(self):
+        from kept import transitional
+        from kept.store import ids
+        transitional.load()
+        try:
+            for chat, value in ((CHANNEL, "1"), (GROUP, "1"), (GROUP, "0")):  # the group was hidden, then shown again
+                self.db.execute("INSERT INTO overlay_chat_settings (container_id, name, value, at, how) "
+                                "VALUES (?, 'hidden', ?, datetime('now'), 'test')", (ids.container(self.db, chat), value))
+            self.db.executescript(transitional.ARCHIVE[36])
+            self.assertEqual(chat_settings.home_lists(self.db), ([GROUP], [CHANNEL]))
+        finally:
+            self.db.execute("DELETE FROM overlay_chat_settings WHERE name IN ('hidden', 'favourite')")
+            self.db.commit()
+
 if __name__ == "__main__":
     unittest.main()

@@ -1471,21 +1471,28 @@ def home_data(a: Archive) -> dict[str, Any]:
     from kept.viewer import setup_page
     from kept.store import chat_settings
     states = {c["chat_id"]: c for c in status_data(a)["chats"]}
-    hidden = chat_settings.hidden(a.db)
+    found = {c["chat_id"]: c for c in archive.archived_chats(a.db)}
+    starred, hidden = chat_settings.home_lists(a.db, list(found))
     chats = []
-    for c in archive.archived_chats(a.db):
-        state = states.get(c["chat_id"]) or {}
-        chats.append({**c, "title": a.chat_title(c["chat_id"]) or str(c["chat_id"]), "avatar": a.avatar(c["chat_id"]),
-                      "icon": a.kind_icon(c["chat_id"]), "from": render.when(c["first"])[:10],
+    for chat_id in starred + hidden:
+        c = found.get(chat_id)
+        base = {"chat_id": chat_id, "title": a.chat_title(chat_id) or str(chat_id), "avatar": a.avatar(chat_id),
+                "icon": a.kind_icon(chat_id), "favourite": chat_id not in hidden, "archived": c is not None}
+        if c is None:  # starred in All chats before it was archived: its Archive button on the main page
+            chats.append({**base, "container": "", "messages": 0, "images": 0, "videos": 0, "files": 0, "bytes": 0,
+                          "from": "", "to": "", "size": "", "badge": [], "progress": None})
+            continue
+        state = states.get(chat_id) or {}
+        chats.append({**c, **base, "from": render.when(c["first"])[:10],
                       "to": render.when(c["last"])[:10], "size": units.size(c["bytes"]) if c["bytes"] else "",
-                      "badge": chat_badge(a, states.get(c["chat_id"])), "progress": state.get("progress"),
-                      "hidden": c["chat_id"] in hidden})
+                      "badge": chat_badge(a, states.get(chat_id)), "progress": state.get("progress")})
     timeline = None
-    if len(chats) > 1:  # the Timeline: every chat in one, as the first row (a chat of chats)
-        total = {k: sum(c[k] for c in chats) for k in ("messages", "images", "videos", "files", "bytes")}
-        timeline = {**total, "chats": len(chats), "avatar": a.timeline_avatar(),
+    kept_chats = [c for c in chats if c["archived"]]
+    if len(kept_chats) > 1:  # the Timeline: every chat in one, as the first row (a chat of chats)
+        total = {k: sum(c[k] for c in kept_chats) for k in ("messages", "images", "videos", "files", "bytes")}
+        timeline = {**total, "chats": len(kept_chats), "avatar": a.timeline_avatar(),
                     "size": units.size(total["bytes"]) if total["bytes"] else "",
-                    "from": min(c["from"] for c in chats), "to": max(c["to"] for c in chats)}
+                    "from": min(c["from"] for c in kept_chats), "to": max(c["to"] for c in kept_chats)}
     return {"chats": chats, "timeline": timeline, "setup_needed": setup_page.needed(), "tips": BADGE_TIPS,
             "known": a.db.execute("SELECT count(*) FROM chats").fetchone()[0]}
 
@@ -1516,7 +1523,7 @@ def all_chats(a: Archive) -> bytes:
         return place, -(archived.get(r["chat_id"], (0, 0))[1]), r["title"].lower()
 
     from kept.store import chat_settings
-    hidden = chat_settings.hidden(a.db)
+    starred = set(chat_settings.home_lists(a.db)[0])
     lists_seen: dict[str, int] = {}
     known = []
     for r in sorted(rows, key=order):
@@ -1525,8 +1532,6 @@ def all_chats(a: Archive) -> bytes:
             lists_seen[name] = lists_seen.get(name, 0) + 1
         chips = "".join(f'<span class="list-chip">{esc(n)}</span>' for n in lists) or \
             '<span class="list-chip faint">seen as a forward source</span>'
-        if chat_id in hidden:
-            chips += '<span class="list-chip faint" title="hidden from the home page (the eye on its row there)">hidden</span>'
         if chat_id in archived:
             count, last = archived[chat_id]
             state = (f'<span class="archived-state">{count:,} message{"s" if count != 1 else ""} · last '
@@ -1538,7 +1543,7 @@ def all_chats(a: Archive) -> bytes:
                      f'{esc(render.duration(r["timer"]))} · not archived</span>')
             href = ""
         else:
-            state = (f'<span class="not-archived">not archived · <kept-sync-button chat="{chat_id}">'
+            state = (f'<span class="not-archived">not archived · <kept-sync-button chat="{chat_id}" star>'
                      f'</kept-sync-button></span>')
             href = ""
         shown = r["title"] or ("Deleted account" if r["kind"] == "private" else str(chat_id))
@@ -1555,6 +1560,7 @@ def all_chats(a: Archive) -> bytes:
                      f'data-date="{active}" data-order="{len(known)}" '
                      f'data-lists="{esc("|".join(lists) or "-")}" data-archived="{int(chat_id in archived)}">'
                      f'{a.avatar(chat_id, 32)}<span class="chat-info"><span class="chat-line"><span class="chat-name">'
+                     f'<kept-star chat="{chat_id}"{" on" if chat_id in starred else ""}></kept-star>'
                      f'{name}</span>{when}</span><span class="meta"><span class="chips"><span class="kind-name">'
                      f'{esc(KIND_NAMES.get(r["kind"], r["kind"]))}</span>{chips}</span>{state}</span></span></div>')
     kinds = sorted({r["kind"] for r in rows}, key=lambda k: list(KIND_NAMES).index(k) if k in KIND_NAMES else 99)
@@ -1584,7 +1590,8 @@ def all_chats(a: Archive) -> bytes:
     body = (f'<a class="back" href="/">← Archived chats</a><h1>All your chats ({len(rows):,})</h1>{note}{toggles}'
             f'<div id="all-chats">{"".join(known)}</div>'
             f'<script type="module" src="/static/components/sync-button.js"></script>'
-            f'<script type="module" src="/static/components/chats-refresh.js"></script>')
+            f'<script type="module" src="/static/components/chats-refresh.js"></script>'
+            f'<script type="module" src="/static/components/star-button.js"></script>')
     return page("All chats", body)
 
 
@@ -1918,9 +1925,9 @@ def timeline_list(a: Archive, params: dict[str, str]) -> dict[str, Any]:
 
 
 def _without_hidden(params: dict[str, str]) -> str:
-    """The Timeline's ?hidden=0: the chats hidden from the home page left out (Q139: shown unless asked)."""
+    """The Timeline's ?hidden=0: the ★ chats only, those without ★ left out (Q139: shown unless asked; D130)."""
     from kept.store import chat_settings
-    return f" AND l.chat_id NOT IN ({chat_settings.HIDDEN_SQL})" if params.get("hidden") == "0" else ""
+    return f" AND l.chat_id NOT IN ({chat_settings.UNSTARRED_SQL})" if params.get("hidden") == "0" else ""
 
 
 def timeline(a: Archive, params: dict[str, str]) -> bytes:
@@ -1931,13 +1938,13 @@ def timeline(a: Archive, params: dict[str, str]) -> bytes:
     total = a.db.execute("SELECT count(*) FROM latest_versions l JOIN messages m USING (chat_id, message_id) "
                          "WHERE 1 = 1" + date_sql + without, date_args).fetchone()[0]
     chats = a.db.execute("SELECT count(DISTINCT chat_id) FROM messages l WHERE 1 = 1" + without).fetchone()[0]
-    hidden = len(chat_settings.hidden(a.db) & {r[0] for r in a.db.execute("SELECT DISTINCT chat_id FROM messages")})
+    hidden = len(chat_settings.home_lists(a.db)[1])
     switch = ""
     if hidden:  # a link flipping ?hidden=0, the other parameters kept
         out = without != ""
         target = _link("/all", {**_query(params, "hidden"), **({} if out else {"hidden": "0"})})
-        switch = (f' · <a href="{esc(target)}" title="the chats hidden from the home page (the eye on their row)">'
-                  f'{"show the" if out else "leave out the"} {hidden} hidden chat{"s" if hidden != 1 else ""}</a>')
+        switch = (f' · <a href="{esc(target)}" title="the chats without ★ (under Hidden chats on the main page)">'
+                  f'{"show the" if out else "leave out the"} {hidden} chat{"s" if hidden != 1 else ""} without ★</a>')
     body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a>'
             f'<h1 class="chat-title">{a.timeline_avatar(36)}Timeline</h1><div class="muted">{total:,} messages from {chats} chats by '
             f'date{" · " + esc(date_words) if date_words else ""}; each chat keeps its own groups; join and cut in '
@@ -2280,6 +2287,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_tag()
         if urlsplit(self.path).path == "/api/chat-settings":
             return self._post_chat_setting()
+        if urlsplit(self.path).path in ("/api/home/star", "/api/home/order"):  # the main page's ★ and order (D130)
+            return self._post_home(urlsplit(self.path).path.rsplit("/", 1)[1])
         if urlsplit(self.path).path == "/api/update-check":  # GitHub asked only on the button (D123)
             from kept.core import updates
             try:
@@ -2459,6 +2468,29 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(b'{"error": "the archive is busy (a sync is writing): try again in a moment"}', 503)
         finally:
             db.close()
+
+    def _post_home(self, action: str) -> None:
+        """★ on or off (to the end of the ★ list, or the top of the hidden one), or one list's new order."""
+        from kept.store import chat_settings
+        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            request = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 16 else {}
+            db = archive.connect()
+            db.execute(f"PRAGMA busy_timeout = {self.write_wait_ms}")
+            try:
+                if action == "star":
+                    chat_settings.star(db, int(request["chat_id"]), bool(request.get("on")))
+                else:
+                    chat_settings.reorder(db, [int(c) for c in request.get("chats") or []])
+                db.commit()
+            finally:
+                db.close()
+        except (ValueError, KeyError, TypeError) as e:
+            return self.send_json(json.dumps({"error": f"not understood: {e}"}).encode("utf-8"), 400)
+        except sqlite3.OperationalError:
+            return self.send_json(b'{"error": "the archive is busy (a sync is writing): try again in a moment"}', 503)
+        log.info("viewer: main page %s", action)
+        return self.send_json(b'{"ok": true}')
 
     def _restart(self, program: Path) -> None:
         """Start kept from `program` once this one has ended, and end this one (its jobs stop with it, D127)."""

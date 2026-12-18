@@ -60,8 +60,12 @@ def telegram_open() -> bool:
 
 
 def plan(db: sqlite3.Connection, settings, found: list, say: Callable[[str], None]) -> dict[str, list[int]]:
-    """What this run does with Telegram, by chat: {"sync": [...], "links": [...], "check": [...]}."""
-    from kept.store.chat_settings import loaded_chats
+    """What this run does with Telegram, by chat: {"sync": [...], "links": [...], "check": [...]}, each in the main
+    page's order (D130: the ★ chats from the top, then the hidden ones; the user: "higher priority chats will receive
+    updates first"), then the chats with the most to do."""
+    from kept.store.chat_settings import home_rank, loaded_chats
+    rank = home_rank(db)
+    last = len(rank)
     by_key = {f.key: f for f in found}
     b = settings.background
     work: dict[str, list[int]] = {"sync": [], "links": [], "check": []}
@@ -70,11 +74,13 @@ def plan(db: sqlite3.Connection, settings, found: list, say: Callable[[str], Non
         for key in ("files_wrong", "downloads", "history"):
             for chat, n in by_key[key].chats.items():
                 wanted[chat] = wanted.get(chat, 0) + n
-        work["sync"] = sorted(wanted, key=lambda chat: -wanted[chat])
+        work["sync"] = sorted(wanted, key=lambda chat: (rank.get(chat, last), -wanted[chat]))
     if b.links:
-        work["links"] = [c for c in sorted(by_key["links"].chats, key=lambda c: -by_key["links"].chats[c])
+        work["links"] = [c for c in sorted(by_key["links"].chats,
+                                           key=lambda c: (rank.get(c, last), -by_key["links"].chats[c]))
                          if c not in work["sync"]]  # a sync captures its links too
-    work["check"] = [c for c in due_chats(db, b.sync_every_hours, loaded_chats(db)) if c not in work["sync"]]
+    due = due_chats(db, b.sync_every_hours, loaded_chats(db))
+    work["check"] = [c for c in sorted(due, key=lambda c: rank.get(c, last)) if c not in work["sync"]]
     for name, words in (("sync", "to sync (files, history)"), ("links", "with links to capture"),
                         ("check", f"not checked for {units.count(b.sync_every_hours, 'hour')}")):
         if work[name]:

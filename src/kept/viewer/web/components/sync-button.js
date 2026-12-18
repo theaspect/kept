@@ -2,13 +2,14 @@
 // `kept telegram sync --chat id`), then links to the run on the Jobs page. On the all-chats page it reads "Archive" (a first
 // sync reads the whole history); in a chat's header "⟳ Sync" (incremental unless the chat is set to full, D079) with
 // `full`: a second button reads every message again (`--full`). While another run holds Telegram's session the
-// job is queued (D081) and the button says its place; a refusal is said beside the buttons.
+// job is queued (D081) and the button says its place; a refusal is said beside the buttons. With `star` (All chats),
+// archiving a chat also stars it, so it shows on the main page (D130).
 import { LitElement, html, css, nothing } from 'lit';
 import { post } from '@kept/base.js';
 
 class KeptSyncButton extends LitElement {
   static properties = {
-    chat: {}, label: {}, full: { type: Boolean },
+    chat: {}, label: {}, full: { type: Boolean }, star: { type: Boolean },
     run: { state: true }, queued: { state: true }, error: { state: true }, busy: { state: true },
   };
 
@@ -42,6 +43,11 @@ class KeptSyncButton extends LitElement {
     this.error = answer.error || '';
     if (answer.run) this.run = answer.run;
     if (answer.queued) this.queued = answer;
+    if (this.star && (answer.run || answer.queued)) {  // archived from All chats: on the main page too
+      await post('/api/home/star', { chat_id: Number(this.chat), on: true });
+      const star = this.closest('.known-chat')?.querySelector('kept-star');
+      if (star) star.on = true;
+    }
   }
 
   render() {

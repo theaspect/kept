@@ -1,6 +1,6 @@
 [project]
 name = "kept"
-version = "1.0.0"
+version = "1.1.0"
 description = "Your messages, links, pictures and notes from Telegram and other sources, archived and searchable on your own PC"
 requires-python = ">=3.12"
 license = "Apache-2.0"

@@ -20,7 +20,7 @@ It opens at `http://localhost:8765/` by default (Settings > *Viewer*).
 
 | Page | What it shows |
 | --- | --- |
-| **Home** (`/`) | every archived chat with its photo, counts, date span and state (syncing, pending, failed, *✓ all messages*), refreshed live, with a progress bar for what is running. The eye on a row hides the chat from the list (under *Hidden chats*); *N failed* opens that chat's failed messages |
+| **Home** (`/`) | every archived chat with its photo, counts, date span and state (syncing, pending, failed, *✓ all messages*), refreshed live, with a progress bar for what is running. The ★ chats come first, in your order (drag a row by its ⠿); a chat without ★ is folded under *Hidden chats*, in your order too. ☆/★ on a row (or in *All your chats*) moves it: off to the top of *Hidden chats*, on to the bottom of the ★ list. A chat you archive is ★ until you unstar it. The background run works through the chats in this order; *N failed* opens that chat's failed messages |
 | **All your chats** (`/chats`) | every chat the archive knows: your chat list and the chats messages were forwarded from, archived or not. Filter by name, by kind, by folder, archived or not; sort by name or date. **Archive** starts a sync of a chat that is not archived yet. A chat with an auto-delete timer is marked ⏱ and never synced |
 | **Chat** (`/chat/<id>`) | the chat's timeline, below |
 | **Timeline** (`/all`) | every archived message from every chat by date, each card naming its chat. A forward of a post archived in another chat starts collapsed, with *↪ original in …*. Read-only: join and cut in the chat itself |

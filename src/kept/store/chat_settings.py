@@ -30,9 +30,12 @@ DECLARED: dict[str, dict[str, Any]] = {
                 help="Read the text in this chat's pictures and video frames."),
     "transcripts": dict(label="Transcripts", kind="bool", default=True,
                         help="Transcribe this chat's videos and voice messages (Telegram, X captions, Whisper)."),
-    "hidden": dict(label="Hidden from the home page", kind="bool", default=False,
-                   help="Left out of the home page's list (shown under Hidden chats there); still in All chats, in "
-                        "search and in the Timeline, which can leave hidden chats out."),
+    "favourite": dict(label="★ On the main page", kind="bool", default=False,
+                      help="A chat you archive is ★ until you unstar it; one not archived yet is ★ once you star it "
+                           "(D130). Without ★ it is under Hidden chats there; still in All chats, in search and in "
+                           "the Timeline, which can show the ★ chats only."),
+    "home_order": dict(label="Place on the main page", kind="int", default=0, min=-(10 ** 9), max=10 ** 9, unit="",
+                       internal=True, help="Its place in its list there: dragged by the user (D130)."),
 }
 
 
@@ -46,7 +49,7 @@ def _decode(spec: dict[str, Any], raw: str | None) -> Any:
     if spec["kind"] == "bool":
         return raw == "1"
     if spec["kind"] == "int":
-        return int(raw) if raw.isdigit() else spec["default"]
+        return int(raw) if raw.removeprefix("-").isdigit() else spec["default"]
     return raw if raw in spec["choices"] else spec["default"]
 
 
@@ -73,7 +76,7 @@ def _check(name: str, value: Any) -> str:
 def values(db: sqlite3.Connection, chat_id: int) -> dict[str, Any]:
     """The chat's settings, defaults filled in."""
     kept = dict(db.execute("SELECT name, value FROM chat_settings WHERE chat_id = ?", (chat_id,)).fetchall())
-    return {name: _decode(spec, kept.get(name)) for name, spec in DECLARED.items()}
+    return {name: _decode(spec, kept.get(name)) for name, spec in _switchable()}
 
 
 def all_values(db: sqlite3.Connection) -> dict[int, dict[str, Any]]:
@@ -81,12 +84,18 @@ def all_values(db: sqlite3.Connection) -> dict[int, dict[str, Any]]:
     kept: dict[int, dict[str, str]] = {}
     for chat_id, name, value in db.execute("SELECT chat_id, name, value FROM chat_settings"):
         kept.setdefault(chat_id, {})[name] = value
-    return {chat_id: {name: _decode(spec, found.get(name)) for name, spec in DECLARED.items()}
+    return {chat_id: {name: _decode(spec, found.get(name)) for name, spec in _switchable()}
             for chat_id, found in kept.items()}
 
 
 def defaults() -> dict[str, Any]:
-    return {name: spec["default"] for name, spec in DECLARED.items()}
+    return {name: spec["default"] for name, spec in _switchable()}
+
+
+def _switchable() -> list[tuple[str, dict[str, Any]]]:
+    """The settings a user switches (the chat's dialog, `kept chats set`): not those a page keeps by itself (the main
+    page's order, read by its own queries)."""
+    return [(name, spec) for name, spec in DECLARED.items() if not spec.get("internal")]
 
 
 def change(db: sqlite3.Connection, chat_id: int, name: str, value: Any, how: str = "viewer") -> dict[str, Any]:
@@ -98,12 +107,62 @@ def change(db: sqlite3.Connection, chat_id: int, name: str, value: Any, how: str
     return values(db, chat_id)
 
 
-def hidden(db: sqlite3.Connection) -> set[int]:
-    """The chats hidden from the home page (the eye on their row)."""
-    return {r[0] for r in db.execute("SELECT chat_id FROM chat_settings WHERE name = 'hidden' AND value = '1'")}
+UNSTARRED_SQL = "SELECT chat_id FROM chat_settings WHERE name = 'favourite' AND value = '0'"
 
 
-HIDDEN_SQL = "SELECT chat_id FROM chat_settings WHERE name = 'hidden' AND value = '1'"
+def archived_order(db: sqlite3.Connection) -> list[int]:
+    """The chats with messages here, the most recently active first."""
+    return [r[0] for r in db.execute("SELECT chat_id FROM messages GROUP BY chat_id ORDER BY max(date) DESC")]
+
+
+def home_lists(db: sqlite3.Connection, archived: list[int] | None = None) -> tuple[list[int], list[int]]:
+    """The main page's two lists (D130), each in the user's order: the ★ chats (an archived chat unless unstarred,
+    and any chat starred), then the hidden ones (archived, unstarred). A chat never dragged comes after the dragged
+    ones of its list, the most recently active first."""
+    archived = archived_order(db) if archived is None else archived
+    stars = dict(db.execute("SELECT chat_id, value FROM chat_settings WHERE name = 'favourite'").fetchall())
+    orders = {c: int(v) for c, v in db.execute("SELECT chat_id, value FROM chat_settings WHERE name = 'home_order'")
+              if v.removeprefix("-").isdigit()}
+    place = {c: i for i, c in enumerate(archived)}
+
+    def key(chat: int) -> tuple:
+        return (0, orders[chat], 0) if chat in orders else (1, 0, place.get(chat, len(place)))
+    starred = [c for c in archived if stars.get(c) != "0"] + [c for c, v in stars.items() if v == "1" and c not in place]
+    hidden = [c for c in archived if stars.get(c) == "0"]
+    return sorted(starred, key=key), sorted(hidden, key=key)
+
+
+def home_rank(db: sqlite3.Connection) -> dict[int, int]:
+    """chat id -> its place on the main page, the ★ list first, then the hidden one: the order the background run
+    works in (the user: "higher priority chats will receive updates first")."""
+    starred, hidden = home_lists(db)
+    return {chat: i for i, chat in enumerate(starred + hidden)}
+
+
+def star(db: sqlite3.Connection, chat_id: int, on: bool, how: str = "viewer") -> None:
+    """★ on: at the bottom of the ★ list; off: at the top of the hidden one (Q149). The caller commits."""
+    starred, hidden = home_lists(db)
+    orders = dict(db.execute("SELECT chat_id, value FROM chat_settings WHERE name = 'home_order'").fetchall())
+    others = [c for c in (starred if on else hidden) if c != chat_id]
+    known = [int(orders[c]) for c in others if c in orders]
+    if on:
+        place = max(known, default=0) + 1 if len(known) == len(others) else None
+    else:
+        place = min(known, default=1) - 1
+    change(db, chat_id, "favourite", on, how)
+    if place is None:  # the list was never dragged: it keeps its order, and this one goes to its end
+        reorder(db, others + [chat_id], how)
+    else:
+        change(db, chat_id, "home_order", place, how)
+
+
+def reorder(db: sqlite3.Connection, chat_ids: list[int], how: str = "viewer") -> None:
+    """One list of the main page in the order the user dragged it into: places 1, 2, 3...; only the changed ones
+    are written (the overlay keeps each change). The caller commits."""
+    orders = dict(db.execute("SELECT chat_id, value FROM chat_settings WHERE name = 'home_order'").fetchall())
+    for place, chat_id in enumerate(chat_ids, 1):
+        if orders.get(chat_id) != str(place):
+            change(db, chat_id, "home_order", place, how)
 
 
 def left_out_of_all(db: sqlite3.Connection) -> set[int]:
@@ -150,6 +209,8 @@ def declared_json() -> list[dict[str, Any]]:
     """The declarations as the pages draw them (choices as [key, label] pairs)."""
     found = []
     for name, spec in DECLARED.items():
+        if spec.get("internal"):  # kept by its own page (the main page's order), not a setting to switch
+            continue
         item = {"name": name, **{k: v for k, v in spec.items() if k != "choices"}}
         if "choices" in spec:
             item["choices"] = [[key, label] for key, label in spec["choices"].items()]

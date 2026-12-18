@@ -366,7 +366,7 @@ class ViewerTest(unittest.TestCase):
             self.assertGreaterEqual(self.home()["known"], 2)               # "All your chats (N)"
             body = self.get("/chats")[2].decode()
             self.assertIn("Made-up channel", body)
-            self.assertIn('not archived · <kept-sync-button chat="-1005550001">', body)  # starts the Sync job
+            self.assertIn('not archived · <kept-sync-button chat="-1005550001" star>', body)  # Sync, and ★ it
             self.assertIn('data-list="News">News (1)</button>', body)
             self.assertLess(body.index("Saved Messages"), body.index("Made-up channel"))  # archived chats first
             self.assertIn('data-sort="date">recent</button>', body)
@@ -392,25 +392,47 @@ class ViewerTest(unittest.TestCase):
             db.commit()
             db.close()
 
-    def test_a_hidden_chat_leaves_the_home_list_and_stays_everywhere_else(self):
-        from kept.store import chat_settings
-        db = archive.connect()
-        chat_settings.change(db, 7, "hidden", True)
-        db.commit()
+    def post_home(self, action: str, body: dict) -> dict:
+        request = urllib.request.Request(self.base + f"/api/home/{action}", data=json.dumps(body).encode(),
+                                         headers={"Content-Type": "application/json", "X-Token": viewer.WRITE_TOKEN},
+                                         method="POST")
+        with urllib.request.urlopen(request) as response:
+            return json.loads(response.read())
+
+    def test_an_unstarred_chat_goes_under_hidden_and_stays_everywhere_else(self):
+        self.assertTrue(self.chat_on_home()["favourite"])                  # archived: ★ unless unstarred (D130)
+        self.assertIn('<kept-star chat="7" on>', self.get("/chats")[2].decode())
+        self.post_home("star", {"chat_id": 7, "on": False})
         try:
-            self.assertTrue(self.chat_on_home()["hidden"])                  # the page lists it under Hidden chats
-            self.assertIn('class="list-chip faint" title="hidden from the home page', self.get("/chats")[2].decode())
-            self.assertIn("leave out the 1 hidden chat", self.get("/all")[2].decode())  # still in the Timeline (Q139)
+            self.assertFalse(self.chat_on_home()["favourite"])            # the page lists it under Hidden chats
+            self.assertIn('<kept-star chat="7">', self.get("/chats")[2].decode())
+            self.assertIn("leave out the 1 chat without ★", self.get("/all")[2].decode())  # still in the Timeline
             listed = json.loads(self.get("/api/list/all")[2])["items"]
             left_out = json.loads(self.get("/api/list/all?hidden=0")[2])["items"]
             self.assertTrue(listed[0]["parts"])
             self.assertEqual(sum(len(i["parts"]) for i in left_out), 0)    # chat 7 is the only one with messages
-            self.assertIn("show the 1 hidden chat", self.get("/all?hidden=0")[2].decode())
+            self.assertIn("show the 1 chat without ★", self.get("/all?hidden=0")[2].decode())
         finally:
-            chat_settings.change(db, 7, "hidden", False)
+            self.post_home("star", {"chat_id": 7, "on": True})
+        self.assertTrue(self.chat_on_home()["favourite"])
+
+    def test_a_chat_starred_before_it_is_archived_is_on_the_main_page(self):
+        db = archive.connect()
+        db.execute("INSERT INTO chats VALUES (-1005550003, 'channel', 'Made-up starred channel', '[\"main\"]', '{}', "
+                   "'now')")
+        db.commit()
+        try:
+            self.post_home("star", {"chat_id": -1005550003, "on": True})
+            home = self.home()
+            row = next(c for c in home["chats"] if c["chat_id"] == -1005550003)
+            self.assertEqual((row["favourite"], row["archived"], row["messages"]), (True, False, 0))
+            self.assertEqual(home["chats"][-1]["chat_id"], -1005550003)  # at the bottom of the ★ list
+            self.assertEqual(home["timeline"], None)                     # it adds no chat to the Timeline
+        finally:
+            self.post_home("star", {"chat_id": -1005550003, "on": False})
+            db.execute("DELETE FROM chats WHERE chat_id = -1005550003")
             db.commit()
             db.close()
-        self.assertFalse(self.chat_on_home()["hidden"])
 
     def test_chats_with_an_auto_delete_timer_are_marked_not_offered(self):
         from kept.viewer import render

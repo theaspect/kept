@@ -153,5 +153,22 @@ class MendTest(unittest.TestCase):
             settings.parse({"background": {"links": "yes"}})
 
 
+    def test_it_works_through_the_chats_in_the_main_pages_order(self):  # "higher priority chats ... first"
+        from types import SimpleNamespace
+        from kept.store import chat_settings
+        for chat in (7, 8, 9):
+            raw_messages.record(self.db, {"@type": "message", "id": 1 << 20, "chat_id": chat, "date": 1767225600,
+                                          "sender_id": {"@type": "messageSenderChat", "chat_id": chat},
+                                          "content": {"@type": "messageText", "text": {
+                                              "@type": "formattedText", "text": "made-up", "entities": []}}},
+                                "history")
+        chat_settings.reorder(self.db, [9, 8, 7])
+        chat_settings.star(self.db, 9, False)  # unstarred: after every ★ chat
+        self.db.commit()
+        found = [SimpleNamespace(key="files_wrong", chats={}), SimpleNamespace(key="history", chats={}),
+                 SimpleNamespace(key="downloads", chats={7: 500, 8: 3, 9: 900}), SimpleNamespace(key="links", chats={})]
+        work = mend.plan(self.db, Settings(background=BackgroundSettings(sync_every_hours=0)), found, lambda _: None)
+        self.assertEqual(work["sync"], [8, 7, 9])  # the ★ list's order, then the hidden; not the most to do first
+
 if __name__ == "__main__":
     unittest.main()
