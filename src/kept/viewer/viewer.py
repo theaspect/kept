@@ -225,6 +225,16 @@ def with_containers(a: "Archive", found: Any) -> Any:
     return found
 
 
+# A chat's source, marked on its picture (Archive.avatar_marked): (class, words, the mark drawn)
+_PLANE = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M4.6 11.4 18.3 6.1c.6-.2 1.2.2 1 1l-2.3 '
+          '10.9c-.2.8-.7 1-1.4.6l-3.5-2.6-1.7 1.6c-.2.2-.4.3-.7.3l.2-3.6 6.5-5.9c.3-.3-.1-.4-.4-.2l-8 5-3.5-1.1c-.8-.2-.8-.8.1-1.1z"/>'
+          '</svg>')
+_X = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M15.9 5.5h2.2l-4.8 5.5 5.6 7.5h-4.4l-3.5-4.5-4 '
+      '4.5H4.8l5.2-5.9-5.4-7.1h4.5l3.1 4.1zm-.8 11.7h1.2L8.5 6.7H7.2z"/></svg>')
+SOURCE_MARKS = {"telegram": ("source-telegram", "Telegram", _PLANE), "x": ("source-x", "X (Twitter): an import of your data export", _X),
+                "telegram-export": ("source-telegram", "Telegram: imported from an export", _PLANE)}
+
+
 class Archive:
     """Read-only queries for one request."""
 
@@ -270,6 +280,15 @@ class Archive:
         colour = AVATAR_COLOURS[(accent if isinstance(accent, int) else abs(chat_id)) % len(AVATAR_COLOURS)]
         initials = "".join(w[0] for w in [w for w in title.split() if w[0].isalnum()][:2]).upper() or "?"
         return f'<span class="avatar" style="{style};background:{colour}">{esc(initials)}</span>'
+
+    def avatar_marked(self, chat_id: int, size: int = 40) -> str:
+        """The chat's picture with its source's mark in the corner: where its messages come from (Telegram, X, a
+        Telegram export), so a list of chats from several sources tells them apart (the user, 2026-12-19)."""
+        source = items.source_of_chat(chat_id)
+        mark = SOURCE_MARKS.get(source, SOURCE_MARKS[items.TELEGRAM])
+        return (f'<span class="avatar-marked" style="width:{size}px;height:{size}px">{self.avatar(chat_id, size)}'
+                f'<span class="source-mark {mark[0]}" title="{esc(mark[1])}" aria-label="{esc(mark[1])}">{mark[2]}'
+                f'</span></span>')
 
     @staticmethod
     def timeline_avatar(size: int = 40) -> str:
@@ -1520,7 +1539,7 @@ def home_data(a: Archive) -> dict[str, Any]:
     chats = []
     for chat_id in starred + hidden:
         c = found.get(chat_id)
-        base = {"chat_id": chat_id, "title": a.chat_title(chat_id) or str(chat_id), "avatar": a.avatar(chat_id),
+        base = {"chat_id": chat_id, "title": a.chat_title(chat_id) or str(chat_id), "avatar": a.avatar_marked(chat_id),
                 "icon": a.kind_icon(chat_id), "favourite": chat_id not in hidden, "archived": c is not None}
         if c is None:  # starred in All chats before it was archived: its Archive button on the main page
             chats.append({**base, "container": "", "messages": 0, "images": 0, "videos": 0, "files": 0, "bytes": 0,
@@ -1613,7 +1632,7 @@ def all_chats(a: Archive) -> bytes:
                      f'data-yours="{yours}" '
                      f'data-date="{active}" data-order="{len(known)}" '
                      f'data-lists="{esc("|".join(lists) or "-")}" data-archived="{int(chat_id in archived)}">'
-                     f'{a.avatar(chat_id, 32)}<span class="chat-info"><span class="chat-line"><span class="chat-name">'
+                     f'{a.avatar_marked(chat_id, 32)}<span class="chat-info"><span class="chat-line"><span class="chat-name">'
                      f'<kept-star chat="{chat_id}"{" on" if chat_id in starred else ""}></kept-star>'
                      f'{name}</span>{when}</span><span class="meta"><span class="chips"><span class="kind-name">'
                      f'{esc(KIND_NAMES.get(r["kind"], r["kind"]))}</span>{chips}</span>{state}</span></span></div>')
@@ -2092,7 +2111,7 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
         return (date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, "m.message_id")[0],
                           tag_args) + coverage_line(a, chat_id)).encode("utf-8")  # the script picks #rail and .coverage
     # No filter form: the date rail navigates; ?from=, ?to= and ?limit= still work in the URL.
-    body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a><h1 class="chat-title">{a.avatar(chat_id, 36)}<span class="title-text" title="{esc(title)}">'
+    body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a><h1 class="chat-title">{a.avatar_marked(chat_id, 36)}<span class="title-text" title="{esc(title)}">'
             f'{a.kind_icon(chat_id)}{esc(title)}</span><span class="head-actions">'
             f'{sync_buttons(chat_id)}'
             f'<kept-chat-settings chat="{chat_id}"></kept-chat-settings>'
