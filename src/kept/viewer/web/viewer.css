@@ -42,7 +42,8 @@ a { color:var(--accent); }
                                          box-shadow:0 0 0 1px var(--accent); outline:none; }
 .chats .chat-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
 .chats .meta { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; }
-.chats .meta .span { white-space:nowrap; }
+.chats .name-line { display:flex; justify-content:space-between; align-items:baseline; gap:12px; min-width:0; }
+.chats .name-line .span { flex:none; white-space:nowrap; color:var(--muted); font-size:13px; }
 /* the eye: hide a chat from the home page; it shows on the row under the pointer, and always on a hidden one */
 /* the messages' drag handle (.handle, below): a bar on the row's right edge, wider under the pointer */
 .chats a, .chats .home-row { position:relative; }

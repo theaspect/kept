@@ -19,6 +19,10 @@ const numbers = c => [
   ...(c.size ? [c.size] : []),
 ].join(' · ');
 
+// The dates a chat spans, on its name's line, right: one date when only one is known (an export of likes has none)
+const span = c => c.from || c.to ? html`<span class="span">${[c.from, c.to].filter(Boolean)
+  .filter((d, i, all) => all.indexOf(d) === i).join(' – ')}</span>` : nothing;
+
 class KeptHome extends LitElement {
   static properties = { data: { state: true }, error: { state: true }, showHidden: { state: true } };
 
@@ -132,8 +136,8 @@ class KeptHome extends LitElement {
     }
     return html`<a href="/chat/${c.container}" data-row=${c.chat_id} draggable="false"
       class=${c.favourite ? '' : 'hidden-chat'}>${unsafeHTML(c.avatar)}<span class="chat-info">
-      <span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>
-      <span class="meta"><span>${numbers(c)}</span><span class="span">${c.from} – ${c.to}</span></span>
+      <span class="name-line"><span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>${span(c)}</span>
+      <span class="meta"><span>${numbers(c)}</span></span>
       <span class="chat-badge" data-chat=${c.chat_id}>${this.badge(c)}</span>
       <kept-progress class="sync-progress" key=${c.chat_id} data-view=${JSON.stringify(c.progress ?? null)}
         ?hidden=${!c.progress}></kept-progress></span>${grip}</a>`;
@@ -141,8 +145,8 @@ class KeptHome extends LitElement {
 
   timeline(t) {  // every chat in one, by date: a chat of chats
     return html`<a href="/all" class="timeline-row" title="every archived message by date, from every chat">
-      ${unsafeHTML(t.avatar)}<span class="chat-info"><span class="chat-name">Timeline</span>
-      <span class="meta"><span>${numbers(t)} · ${t.chats} chats</span><span class="span">${t.from} – ${t.to}</span></span>
+      ${unsafeHTML(t.avatar)}<span class="chat-info"><span class="name-line"><span class="chat-name">Timeline</span>${span(t)}</span>
+      <span class="meta"><span>${numbers(t)} · ${t.chats} chats</span></span>
       <span class="chat-badge muted">every chat in one, by date</span></span></a>`;
   }
 

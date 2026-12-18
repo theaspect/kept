@@ -1494,7 +1494,8 @@ def home_data(a: Archive) -> dict[str, Any]:
         total = {k: sum(c[k] for c in kept_chats) for k in ("messages", "images", "videos", "files", "bytes")}
         timeline = {**total, "chats": len(kept_chats), "avatar": a.timeline_avatar(),
                     "size": units.size(total["bytes"]) if total["bytes"] else "",
-                    "from": min(c["from"] for c in kept_chats), "to": max(c["to"] for c in kept_chats)}
+                    "from": min((c["from"] for c in kept_chats if c["from"]), default=""),  # not a chat with no date
+                    "to": max((c["to"] for c in kept_chats if c["to"]), default="")}
     return {"chats": chats, "timeline": timeline, "setup_needed": setup_page.needed(), "tips": BADGE_TIPS,
             "known": a.db.execute("SELECT count(*) FROM chats").fetchone()[0]}
 
