@@ -477,10 +477,10 @@ mark { background:var(--mark); color:inherit; }
 .capture.gone { font-size:12px; color:var(--muted); margin-top:6px; }
 .capture.none { font-size:12px; color:var(--muted); margin-top:6px; }
 .dead-post { white-space:nowrap; cursor:help; }
-/* the ⋮ menu: the pages beside the archive (Settings, Jobs, Doctor, Import, the modules', Secrets) */
+/* the ☰ menu: the pages beside the archive (Settings, Jobs, Doctor, Import, the modules', Secrets) */
 header details.menu { position:relative; margin-left:auto; }  /* the right end, on a phone too */
-header details.menu > summary { list-style:none; cursor:pointer; font-size:20px; line-height:1; padding:6px 10px;
-                                border-radius:8px; color:var(--muted); user-select:none; }
+header details.menu > summary { list-style:none; cursor:pointer; font-size:22px; line-height:1; padding:5px 10px;
+                                border-radius:8px; color:var(--text); user-select:none; }
 header details.menu > summary::-webkit-details-marker { display:none; }
 header details.menu > summary:hover, header details.menu[open] > summary { background:var(--bg); color:var(--text); }
 header details.menu > nav { position:absolute; right:0; top:calc(100% + 6px); z-index:20; display:flex;

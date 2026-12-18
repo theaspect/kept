@@ -856,7 +856,7 @@ document.addEventListener('kept-list-ready', e => {
   }, true);
 })();
 
-// The header's ⋮ menu closes on a click elsewhere, and on Escape
+// The header's ☰ menu closes on a click elsewhere, and on Escape
 document.addEventListener('click', e => document.querySelectorAll('header details.menu[open]')
   .forEach(menu => { if (!menu.contains(e.target)) menu.open = false; }));
 document.addEventListener('keydown', e => { if (e.key === 'Escape')
