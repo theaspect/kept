@@ -491,9 +491,10 @@ def page(title: str, body: str, query: str = "", components: bool = True) -> byt
     return f"""<!doctype html><html lang="en"{root}><head><meta charset="utf-8"><meta name="kept-token" content="{WRITE_TOKEN}">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · kept</title>
 {_components_head() if components else ""}<link rel="stylesheet" href="/static/viewer.css?v={ASSET_VERSION}"></head><body>
-<header><a class="home" href="/">kept</a><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a><a class="settings-link" href="/jobs" title="start, follow and stop jobs: sync, links, offline steps, verify">▶ Jobs</a><a class="settings-link" href="/doctor" title="what is missing in the archive, and fix it">🩺 Doctor</a><a class="settings-link" href="/import" title="bring in an export: X (Twitter) data archives">⇪ Import</a>{_module_links()}<a class="settings-link" href="/secrets" title="passwords, keys and cookies of the accounts kept uses, sealed">🔐 Secrets</a>
+<header><a class="home" href="/">kept</a>
 <form action="/search"><input name="q" value="{esc(query)}" placeholder="Search messages, captions, link previews"
- autocomplete="off" autofocus><button>Search</button><kept-search-tips></kept-search-tips></form></header>
+ autocomplete="off" autofocus><button>Search</button><kept-search-tips></kept-search-tips></form>
+<details class="menu"><summary title="Settings, jobs and more" aria-label="Menu">⋮</summary><nav><a class="settings-link" href="/settings" title="Settings">⚙ Settings</a><a class="settings-link" href="/jobs" title="start, follow and stop jobs: sync, links, offline steps, verify">▶ Jobs</a><a class="settings-link" href="/doctor" title="what is missing in the archive, and fix it">🩺 Doctor</a><a class="settings-link" href="/import" title="bring in an export: X (Twitter) data archives">⇪ Import</a>{_module_links()}<a class="settings-link" href="/secrets" title="passwords, keys and cookies of the accounts kept uses, sealed">🔐 Secrets</a></nav></details></header>
 <main>{body}</main><script>const BADGE_TIPS = {json.dumps(BADGE_TIPS)};</script>
 <script src="/static/chat.js?v={ASSET_VERSION}"></script></body></html>""".encode("utf-8")
 
