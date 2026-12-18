@@ -2,6 +2,16 @@
 
 Decisions deliberately postponed. Each has what is known so far; pick it up when it starts to matter.
 
+## Messages in a chat in the user's own order (2026-12-18, the user)
+
+"For future we could add manual reorder to chat messages too, but we should think how to anchor it." The main
+page's chats are ordered by dragging now (D130); a chat's messages follow time (and a block's members its own
+order, D023). To decide: what a moved message is anchored to, so the order survives what comes later: new
+messages arriving below, older history read above it, an edit, a deletion in Telegram, a block joined or cut,
+the day separators and the date rail (whose day does a moved message show under?), and the Timeline (does a
+chat's own order show there?). Candidates: anchored after a given message (moves with it; what if that one is
+deleted), or a sort key of its own between its neighbours' (stable, but blind to new neighbours).
+
 ## Articles looked at again by the mend (2026-12-17, Q133)
 
 D117 looks at an article again when the user asks. The user: "if Instant View has a concept of a version, the mend
