@@ -2,6 +2,7 @@
 
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -115,12 +116,15 @@ class SetupTest(unittest.TestCase):
         import logging
         import tempfile
         from kept.core import log
-        saved = (log.LOG_DIR, log.LOG_FILE, list(log.logger.handlers))
+        saved = (log.LOG_DIR, log.LOG_FILE, list(log.logger.handlers), log.TDLIB_LOG_FILE)
         with tempfile.TemporaryDirectory() as tmp:
-            log.LOG_DIR, log.LOG_FILE = Path(tmp), Path(tmp) / "t.log"
+            # the folder as the data folder says when setup runs (a data move at the start came after the import)
+            moved = mock.patch.object(log.config, "logs_dir", return_value=Path(tmp))
+            moved.start()
             log.logger.handlers = [logging.NullHandler()]
             try:
                 log.setup("DEBUG", "CRITICAL")
+                self.assertEqual((log.LOG_DIR, log.LOG_FILE), (Path(tmp), Path(tmp) / "kept.log"))
                 log.logger.info("hello")
                 import threading
 
@@ -148,7 +152,8 @@ class SetupTest(unittest.TestCase):
                     log._crash_file = None
                 for h in log.logger.handlers:
                     h.close()
-                log.LOG_DIR, log.LOG_FILE = saved[0], saved[1]
+                moved.stop()
+                log.LOG_DIR, log.LOG_FILE, log.TDLIB_LOG_FILE = saved[0], saved[1], saved[3]
                 log.logger.handlers = saved[2]
 
 

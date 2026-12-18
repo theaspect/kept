@@ -60,6 +60,9 @@ def setup(level: str = "DEBUG", console_level: str = "INFO", max_file_mb: int = 
     # Checking `logger.handlers` alone made every command silent, with no log file (2026-12-14).
     if any(not isinstance(h, logging.NullHandler) for h in logger.handlers):
         return
+    global LOG_DIR, LOG_FILE, TDLIB_LOG_FILE  # where the data is now: a data move at the start came after the import
+    LOG_DIR = config.logs_dir()
+    LOG_FILE, TDLIB_LOG_FILE = LOG_DIR / "kept.log", LOG_DIR / "tdlib.log"
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     file_handler = _SharedRotatingFileHandler(LOG_FILE, maxBytes=max_file_mb << 20, backupCount=keep_files,
                                               encoding="utf-8")
