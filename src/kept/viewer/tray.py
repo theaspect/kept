@@ -1,5 +1,6 @@
 """The notification-area icon of `kept serve` on Windows (D073): left click opens the viewer; right click gives
-the viewer, the background run on or off (D106), locking the secret store and stopping serve. Windows' own Shell_NotifyIcon through ctypes, on a thread of
+the viewer, the app's and the backup folder, the background run on or off (D106), locking the secret store and
+stopping serve. Windows' own Shell_NotifyIcon through ctypes, on a thread of
 its own with a hidden window; no dependency. The icon is drawn here (no image file) and comes back when Explorer
 restarts. Elsewhere (Linux, Docker) there is no tray: `start` returns None.
 """
@@ -13,7 +14,7 @@ from typing import Callable
 
 log = logging.getLogger("kept.tray")
 
-OPEN, LOCK, STOP, BACKGROUND = 1, 2, 3, 4
+OPEN, LOCK, STOP, BACKGROUND, APP_FOLDER, BACKUP_FOLDER = 1, 2, 3, 4, 5, 6
 CALLBACK = 0x8000 + 1  # WM_APP + 1: what the icon sends its window
 WM_DESTROY, WM_CLOSE, WM_NULL, WM_COMMAND = 0x0002, 0x0010, 0x0000, 0x0111
 WM_LBUTTONUP, WM_RBUTTONUP, WM_CONTEXTMENU = 0x0202, 0x0205, 0x007B
@@ -27,7 +28,10 @@ SIZE = 32
 def menu_items(store_open: bool, background: bool | None = None) -> list[tuple[int, str, bool, bool]]:
     """(command, label, enabled, checked) of the right-click menu, 0 for a separator; the background item only when
     serve runs its scheduler (`background` is not None)."""
-    items = [(OPEN, "Open the viewer", True, False)]
+    items = [(OPEN, "Open the viewer", True, False),
+             (APP_FOLDER, "Open the app folder", True, False),
+             (BACKUP_FOLDER, "Open the backup folder", True, False),
+             (0, "", False, False)]
     if background is not None:
         items.append((BACKGROUND, "Mend the archive in the background", True, background))
     return items + [(LOCK, "Lock the secret store" if store_open else "Secret store: locked", store_open, False),
@@ -60,8 +64,10 @@ class Tray:
 
     def __init__(self, url: str, on_open: Callable[[], None], on_lock: Callable[[], None],
                  on_stop: Callable[[], None], is_open: Callable[[], bool],
-                 background: Callable[[], bool] | None = None, on_background: Callable[[bool], None] | None = None):
+                 background: Callable[[], bool] | None = None, on_background: Callable[[bool], None] | None = None,
+                 on_app_folder: Callable[[], None] | None = None, on_backup_folder: Callable[[], None] | None = None):
         self.url, self.on_open, self.on_lock, self.on_stop, self.is_open = url, on_open, on_lock, on_stop, is_open
+        self.on_app_folder, self.on_backup_folder = on_app_folder, on_backup_folder
         self.background, self.on_background = background, on_background  # is it on; switch it (D106)
         self.hwnd = None
         self.ready = threading.Event()
@@ -148,7 +154,8 @@ class Tray:
             return None
 
     def _do(self, command: int, background: bool | None = None) -> None:
-        actions = {OPEN: self.on_open, LOCK: self.on_lock, STOP: self.on_stop}
+        actions = {OPEN: self.on_open, LOCK: self.on_lock, STOP: self.on_stop,
+                   APP_FOLDER: self.on_app_folder, BACKUP_FOLDER: self.on_backup_folder}
         if background is not None:
             actions[BACKGROUND] = lambda: self.on_background(not background)  # the check item flips it
         action = actions.get(command)
@@ -158,7 +165,8 @@ class Tray:
             action()
         except Exception as e:  # a tray click never takes serve down
             log.warning("tray: %s failed: %s", {OPEN: "open", LOCK: "lock", STOP: "stop",
-                                                BACKGROUND: "the background switch"}[command], e)
+                                                BACKGROUND: "the background switch", APP_FOLDER: "the app folder",
+                                                BACKUP_FOLDER: "the backup folder"}[command], e)
 
     def _proc(self, hwnd, message, wparam, lparam):
         if message == CALLBACK:
@@ -210,11 +218,13 @@ class Tray:
             self.user32.PostMessageW(self.hwnd, WM_CLOSE, 0, 0)
 
 
-def start(url: str, on_open, on_lock, on_stop, is_open, background=None, on_background=None) -> Tray | None:
+def start(url: str, on_open, on_lock, on_stop, is_open, background=None, on_background=None,
+          on_app_folder=None, on_backup_folder=None) -> Tray | None:
     """The icon on its own thread, or None where there is no tray (not Windows) or it could not be made."""
     if sys.platform != "win32":
         return None
-    tray = Tray(url, on_open, on_lock, on_stop, is_open, background, on_background)
+    tray = Tray(url, on_open, on_lock, on_stop, is_open, background, on_background, on_app_folder,
+                on_backup_folder)
     thread = threading.Thread(target=tray.run, name="tray", daemon=True)
     thread.start()
     if not tray.ready.wait(5):

@@ -14,9 +14,21 @@ from kept.viewer import tray  # noqa: E402
 class TrayTest(unittest.TestCase):
     def test_the_menu_offers_lock_only_while_the_store_is_open(self):
         self.assertEqual([(c, enabled) for c, _, enabled, _ in tray.menu_items(True)],
-                         [(tray.OPEN, True), (tray.LOCK, True), (0, False), (tray.STOP, True)])
+                         [(tray.OPEN, True), (tray.APP_FOLDER, True), (tray.BACKUP_FOLDER, True), (0, False),
+                          (tray.LOCK, True), (0, False), (tray.STOP, True)])
         locked = dict((c, (label, enabled)) for c, label, enabled, _ in tray.menu_items(False))
         self.assertEqual(locked[tray.LOCK], ("Secret store: locked", False))
+
+    def test_the_folder_items_open_the_app_and_the_backup_folder(self):
+        labels = {c: label for c, label, _, _ in tray.menu_items(True)}
+        self.assertEqual((labels[tray.APP_FOLDER], labels[tray.BACKUP_FOLDER]),
+                         ("Open the app folder", "Open the backup folder"))
+        opened = []
+        icon = tray.Tray("http://localhost:8766/", on_open=None, on_lock=None, on_stop=None, is_open=lambda: True,
+                         on_app_folder=lambda: opened.append("app"), on_backup_folder=lambda: opened.append("backup"))
+        icon._do(tray.BACKUP_FOLDER)
+        icon._do(tray.APP_FOLDER)
+        self.assertEqual(opened, ["backup", "app"])
 
     def test_the_background_run_is_a_check_item_when_serve_has_a_scheduler(self):
         checked = {c: on for c, _, _, on in tray.menu_items(True, background=True)}

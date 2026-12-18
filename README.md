@@ -42,8 +42,8 @@ To build kept from source instead, see [BUILD.md](BUILD.md).
    [Releases page](https://github.com/theaspect/kept/releases). Each release lists what changed and the zip's
    SHA-256.
 2. Unzip it anywhere and run **`kept.exe`**. The viewer opens in your browser at `http://localhost:8765/`, and an
-   icon appears in the notification area. Click the icon to open the viewer again. Right-click it to lock the secret
-   store or stop kept.
+   icon appears in the notification area. Click the icon to open the viewer again. Right-click it to open the app folder or
+   the backup folder, lock the secret store or stop kept.
 3. The first start opens the **setup guide** (`/setup`). It walks you through where the archive lives, a lock for
    your Telegram login, connecting Telegram, what to do with photos and videos (which models to download), a check
    of this PC, and your first chat.

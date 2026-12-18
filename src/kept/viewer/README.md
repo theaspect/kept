@@ -10,8 +10,8 @@ touched.
 ## Starting it
 
 - **`kept.exe`**, or `kept serve`: the viewer, plus the scheduler, the background run and the icon in the
-  notification area. Click the icon to open the viewer; right-click it to turn the background run on or off, lock the
-  secret store, or stop kept. Options: `--port N`, `--no-browser`, `--no-tray`.
+  notification area. Click the icon to open the viewer; right-click it to open the app folder or the backup folder,
+  turn the background run on or off, lock the secret store, or stop kept. Options: `--port N`, `--no-browser`, `--no-tray`.
 - `kept view`: only the viewer, with nothing running behind it (`--port N`, `--no-browser`).
 
 It opens at `http://localhost:8765/` by default (Settings > *Viewer*).

@@ -131,13 +131,14 @@ def move_pending(say=print) -> bool:
     return True
 
 
-def open_folder() -> None:
-    """The data folder in Explorer (the file manager elsewhere)."""
-    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+def open_folder(folder: Path | None = None) -> None:
+    """A folder in Explorer (the file manager elsewhere): the data folder unless another is given."""
+    folder = folder or config.DATA_DIR
+    folder.mkdir(parents=True, exist_ok=True)
     if sys.platform == "win32":
-        os.startfile(config.DATA_DIR)  # noqa: S606 (a folder: Explorer opens it)
+        os.startfile(folder)  # noqa: S606 (a folder: Explorer opens it)
     else:
-        subprocess.Popen(["xdg-open", str(config.DATA_DIR)])
+        subprocess.Popen(["xdg-open", str(folder)])
 
 
 def open_terminal() -> None:

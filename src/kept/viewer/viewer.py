@@ -2793,6 +2793,7 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
         print("Scheduler: on (the Jobs page lists the schedules)")
     icon = None
     if with_tray:
+        from kept.store import datafolder
         from kept.viewer import tray
 
         def stop_serve() -> None:
@@ -2815,9 +2816,12 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
         icon = tray.start(url, on_open=lambda: webbrowser.open(url), on_lock=lambda: vault.VAULT.lock(),
                           on_stop=stop_serve, is_open=lambda: vault.VAULT.is_open(),
                           background=background_on if with_scheduler else None,
-                          on_background=switch_background if with_scheduler else None)
+                          on_background=switch_background if with_scheduler else None,
+                          on_app_folder=lambda: datafolder.open_folder(config.ROOT),
+                          on_backup_folder=lambda: datafolder.open_folder(config.backup_dir()))
         if icon is not None:
-            print("Tray: the icon opens the viewer; right-click it to lock the secrets or stop")
+            print("Tray: the icon opens the viewer; right-click it for the app and backup folders, to lock the "
+                  "secrets or stop")
     if open_browser:
         from kept.viewer import setup_page
         webbrowser.open(url + ("setup" if setup_page.needed() else ""))  # the first start: the setup guide (D085)

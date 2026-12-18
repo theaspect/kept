@@ -795,7 +795,8 @@ On Windows, `tg-sync serve` puts an icon in the notification area: a left click 
 menu opens it, locks the secret store (shown only while it is open) and stops serve. Windows' own
 `Shell_NotifyIconW` through ctypes, a hidden window and its message loop on a thread of their own; the icon is drawn in
 code; it comes back when Explorer restarts (`TaskbarCreated`). `--no-tray` leaves it out; there is none on Linux or in
-Docker. A failing click is logged and never takes serve down.
+Docker. A failing click is logged and never takes serve down. *Later (2026-12-18):* the menu also opens the app
+folder (where kept is installed) and the backup folder (what to copy to back up) in Explorer.
 *Why:* the user: "on Windows I want a small icon in the tray". Rejected: pystray or another package (a dependency for
 about 200 lines of ctypes); a separate tray program (one more process to start and stop).
 
