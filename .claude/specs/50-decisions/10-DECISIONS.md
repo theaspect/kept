@@ -2,6 +2,17 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D127 Stopping serve stops its jobs, after a grace period (2026-12-18)
+
+Q136, answered "b with some graceful period": twice the user stopped serve and found its jobs still running
+(a sync, llama-embedding, a model download). When serve stops (the tray's Stop serve, Ctrl+C), each run it
+started (the page, a schedule, the background run, a queued job it dispatched: `jobs.started_here`) is asked to
+stop as the Jobs page's Stop does (its log says kept was stopped); serve waits up to 30 s (`GRACE_SECONDS`), then
+ends what still runs by force with its children (`taskkill /T`), recording the run as ended by force. Queued jobs
+stay queued for the next start. A run typed in a terminal is the user's, so it goes on. The jobs stop before the key
+agent, which a stopping job may still ask. *Why not (a), the jobs going on:* the user expects Stop to leave
+nothing running; *why not (c), the tray asking:* the user chose (b).
+
 ## D126 The setup guide, from a fresh install (2026-12-18)
 
 The user ran a full install from nothing (the data folder renamed aside) and found what the guide got wrong:

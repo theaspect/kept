@@ -84,6 +84,24 @@ SLOW_MS = 100              # anything slower is logged with its time
 # The code that computes derived results: a new version recalculates what a persisted cache holds
 
 
+def _stop_own_jobs() -> None:
+    """The jobs this viewer started stop with it (Q136), each saving what it did; never a reason to hang."""
+    from kept.runs import jobs
+    if not jobs.started_here:
+        return
+    try:
+        db = archive.connect()
+        try:
+            asked = jobs.stop_with_serve(db)
+        finally:
+            db.close()
+    except Exception as e:  # the archive gone or locked: the jobs see no flag, but serve still ends
+        log.warning("viewer: its jobs could not be asked to stop: %s", e)
+        return
+    if asked:
+        print(f"Stopped with kept: run {', '.join(map(str, asked))} (each continues where it stopped next time)")
+
+
 def _code_stamp() -> int:
     """When kept's code last changed: the app's kept.zip (D125, written anew by every build), or the newest .py of the
     source tree."""
@@ -2857,5 +2875,6 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
         if ticker is not None:
             ticker.stop()
         server.server_close()
+        _stop_own_jobs()  # before the agent goes: a stopping job may still ask it for a key
         agent.stop(keeper)
 

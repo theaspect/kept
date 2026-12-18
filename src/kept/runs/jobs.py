@@ -307,8 +307,51 @@ def start(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str = 
                                  creationflags=flags, start_new_session=sys.platform != "win32")
     db.execute("UPDATE job_runs SET pid = ?, log = ? WHERE id = ?", (child.pid, str(out), run))
     db.commit()
+    started_here.add(run)
     log.info("jobs: %s started from the %s (run %d, process %d): %s", job.name, how, run, child.pid, " ".join(argv))
     return run
+
+
+started_here: set[int] = set()  # the runs this process started (serve: the page, the schedules, the background run)
+
+
+GRACE_SECONDS = 30.0  # serve stopping: how long its jobs get to save what they did before they are ended
+
+
+def stop_with_serve(db: sqlite3.Connection, wait: float = GRACE_SECONDS, sleep=None, kill=None) -> list[int]:
+    """Serve is stopping (Q136: "why don't you stop it when I clicked Stop serve?", "b with some graceful period"):
+    each run it started is asked to stop as Stop on the Jobs page would, saving what it did, and given `wait` seconds to
+    end; one still running then is ended by force, with what it started (llama.cpp, Whisper), so nothing is left over.
+    A run typed in a terminal is left alone (serve did not start it); queued jobs stay queued and start when kept
+    starts again. Returns the runs asked."""
+    import time
+    sleep = sleep or time.sleep
+    asked = [row["id"] for row in running(db) if row["id"] in started_here]
+    for run in asked:
+        stop(db, run, STOP_SERVE)
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline and any(row["id"] in asked for row in running(db)):
+        sleep(0.5)
+    for row in [row for row in running(db) if row["id"] in asked]:
+        log.warning("jobs: run %d (%s) did not end within %g s of the stop: ended by force", row["id"], row["job"],
+                    wait)
+        (kill or _kill_tree)(row["pid"])
+        record_finish(db, row["id"], EXIT_FORCED)
+    return asked
+
+
+EXIT_FORCED = -9  # a run ended by force when serve stopped and it did not end in its grace period
+
+
+def _kill_tree(pid: int) -> None:
+    """End a process and every process it started (Windows: taskkill /T; elsewhere its process group)."""
+    try:
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=30)
+        else:
+            os.killpg(pid, signal.SIGKILL)
+    except (OSError, subprocess.SubprocessError) as e:
+        log.warning("jobs: process %d could not be ended: %s", pid, e)
 
 
 # ---------------------------------------------------------------- the queue (D081)
@@ -454,14 +497,15 @@ def dispatch(db: sqlite3.Connection, start_job=None) -> list[int]:
     return started
 
 
-def stop(db: sqlite3.Connection, run: int) -> str:
-    """Ask a run to stop as Ctrl+C would: it ends within seconds; what it kept stays (D089)."""
+def stop(db: sqlite3.Connection, run: int, why: int = 1) -> str:
+    """Ask a run to stop as Ctrl+C would: it ends within seconds; what it kept stays (D089). `why` is what its log
+    says (STOP_REASONS): the Jobs page or `kept jobs stop`, or serve stopping."""
     row = db.execute("SELECT * FROM job_runs WHERE id = ?", (run,)).fetchone()
     if row is None or row["finished_at"] or not alive(row["pid"]):
         return "not running"
     # the flag reaches it always (the run watches it: watch_stop); the signal is quicker, but on Windows only a
     # process of the same console gets it: not a run started before serve was restarted
-    db.execute("UPDATE job_runs SET stop_requested = 1 WHERE id = ?", (run,))
+    db.execute("UPDATE job_runs SET stop_requested = ? WHERE id = ?", (why, run))
     db.commit()
     try:
         if sys.platform == "win32":
@@ -476,6 +520,8 @@ def stop(db: sqlite3.Connection, run: int) -> str:
 
 STOP_POLL = 2.0  # seconds between a run's looks at its stop flag
 STOP_ASKED = "asked to stop (the Jobs page or kept jobs stop)"
+STOP_SERVE = 2  # stop_requested when serve stops: its jobs stop with it (Q136)
+STOP_REASONS = {1: STOP_ASKED, STOP_SERVE: "kept was stopped, and its jobs with it; it continues when kept starts again"}
 stopped_by = ""  # in a job's process: why it was interrupted, when it was asked to stop rather than Ctrl+C
 
 
@@ -500,8 +546,8 @@ def watch_stop(run: int) -> None:
                 continue  # busy or moved: look again
             if row and row[0]:
                 global stopped_by
-                stopped_by = STOP_ASKED
-                log.info("jobs: run %d: asked to stop (the Jobs page or kept jobs stop)", run)
+                stopped_by = STOP_REASONS.get(row[0], STOP_ASKED)
+                log.info("jobs: run %d: %s", run, stopped_by)
                 _thread.interrupt_main()
                 return
 

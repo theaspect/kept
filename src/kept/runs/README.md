@@ -37,6 +37,12 @@ graphics card as they need.
 **Schedules.** Give a job an interval on the Jobs page and press Schedule: it runs every so often while kept runs. A
 run missed while the PC was off runs once at the next start.
 
+**Stopping kept stops its jobs.** *Stop serve* in the tray (or Ctrl+C) asks each job kept started (from the page, a
+schedule, the background run) to stop, as Stop on the Jobs page does: each saves what it did and continues from there
+next time. A job still running 30 seconds later is ended by force, with what it started (llama.cpp, Whisper), so
+nothing is left running. Queued jobs stay queued and start when kept starts again. A command you typed in a terminal
+is yours: it goes on.
+
 ## In the background
 
 While kept runs and no job has run for 5 minutes, it mends the archive by itself, at low priority:

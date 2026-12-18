@@ -122,6 +122,26 @@ class JobsTest(unittest.TestCase):
         with mock.patch.object(jobs, "alive", return_value=False):
             self.assertEqual(jobs.stop(self.db, run), "not running")
 
+    def test_serve_stopping_stops_its_own_jobs_with_a_grace_period(self):
+        mine = jobs.record_start(self.db, jobs.JOBS["work"], ["kept", "work"], "web page", pid=4242)
+        stubborn = jobs.record_start(self.db, jobs.JOBS["ocr"], ["kept", "steps", "ocr"], "schedule", pid=4343)
+        typed = jobs.record_start(self.db, jobs.JOBS["verify"], ["kept", "telegram", "verify-files"], "command line",
+                                  pid=4444)
+        ended, killed = set(), []  # the first ends when asked; the second ignores the stop
+        self.addCleanup(jobs.started_here.clear)
+        jobs.started_here.update({mine, stubborn})  # serve started these two, not the one typed in a terminal
+        signal = lambda pid, sig: ended.add(pid) if pid == 4242 else None
+        with mock.patch.object(jobs, "alive", side_effect=lambda pid: pid not in ended and pid not in killed), \
+                mock.patch("os.kill", side_effect=signal), mock.patch("os.killpg", side_effect=signal, create=True):
+            asked = jobs.stop_with_serve(self.db, wait=0.2, sleep=lambda s: None, kill=killed.append)
+        self.assertEqual(asked, [mine, stubborn])
+        self.assertEqual(killed, [4343])                                     # only the one still running after it
+        stop_of = dict(self.db.execute("SELECT id, stop_requested FROM job_runs").fetchall())
+        self.assertEqual(stop_of[mine], jobs.STOP_SERVE)                     # its log says kept was stopped
+        self.assertEqual(stop_of[typed], 0)                                  # a terminal's run goes on
+        forced = self.db.execute("SELECT exit_code FROM job_runs WHERE id = ?", (stubborn,)).fetchone()[0]
+        self.assertEqual(forced, jobs.EXIT_FORCED)
+
 
 if __name__ == "__main__":
     unittest.main()
