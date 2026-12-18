@@ -47,8 +47,13 @@ a { color:var(--accent); }
 /* the messages' drag handle (.handle, below): a bar on the row's right edge, wider under the pointer */
 .chats a, .chats .home-row { position:relative; }
 .chats a:hover > .handle, .chats .home-row:hover > .handle { width:14px; right:-19px; opacity:1; background:var(--muted); }
-.chats .drop-before { box-shadow:0 -3px 0 var(--accent); }
-.chats .drop-after { box-shadow:0 3px 0 var(--accent); }
+/* where a dragged row lands: a bar in the gap under the row it would follow (not an outline: that reads as a join) */
+.chats .drop-after::after, .chats .drop-before::before { content:""; position:absolute; left:10px; right:10px;
+                                                         height:3px; border-radius:2px; background:var(--accent);
+                                                         pointer-events:none; }
+.chats .drop-after::after { bottom:-5px; }
+.chats .drop-before::before { top:-5px; }
+.chats .dragging { opacity:.45; }
 .chats .home-row { display:flex; align-items:center; gap:12px; padding:10px 14px; margin-bottom:6px;
                    border-radius:12px; background:var(--card); }
 .chats a.hidden-chat { opacity:.75; }

@@ -38,45 +38,77 @@ class KeptHome extends LitElement {
     return this.data.chats.filter(c => c.favourite === favourite);
   }
 
-  // ---- dragging a row by its handle within its own list (as messages in a chat)
+  // ---- dragging a row by its handle within its own list (as messages in a chat). The place is where the line shows:
+  // under the row it would follow (under the Timeline for the top of the ★ list), kept while the pointer crosses the
+  // gaps between rows, so a release on the line itself lands there.
   dragStart(e, c) {
     e.stopPropagation();
     this.dragging = c;
+    this.place = null;
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', String(c.chat_id));
+    requestAnimationFrame(() => this.querySelector(`[data-chat="${c.chat_id}"]`)?.classList.add('dragging'));
   }
 
-  /** Where the pointer is over a row of the dragged chat's list: before or after it; null elsewhere. */
-  dropSpot(e) {
+  /** The place in the dragged chat's list (0 = the top) where the pointer is, or null when over no row of it. */
+  placeAt(e) {
     const row = e.target.closest?.('[data-chat]');
     if (!this.dragging || !row) return null;
     const over = this.data.chats.find(c => String(c.chat_id) === row.dataset.chat);
-    if (!over || over.favourite !== this.dragging.favourite || over === this.dragging) return null;
+    if (!over || over.favourite !== this.dragging.favourite) return null;
+    const rest = this.list(this.dragging.favourite).filter(c => c !== this.dragging);
+    if (over === this.dragging) {  // over itself: where it is now
+      return this.list(this.dragging.favourite).indexOf(this.dragging);
+    }
     const box = row.getBoundingClientRect();
-    return { row, over, after: e.clientY > box.top + box.height / 2 };
+    return rest.indexOf(over) + (e.clientY > box.top + box.height / 2 ? 1 : 0);
   }
 
   unmark() {
     this.querySelectorAll('.drop-before, .drop-after').forEach(r => r.classList.remove('drop-before', 'drop-after'));
   }
 
-  dragOver(e) {
-    const spot = this.dropSpot(e);
+  /** The line for a place: under the row before it; at the top, under the Timeline (★) or over the first row. */
+  mark(place) {
     this.unmark();
-    if (!spot) return;
-    e.preventDefault();
-    spot.row.classList.add(spot.after ? 'drop-after' : 'drop-before');
+    const rest = this.list(this.dragging.favourite).filter(c => c !== this.dragging);
+    if (place > 0) {
+      this.querySelector(`[data-chat="${rest[place - 1].chat_id}"]`)?.classList.add('drop-after');
+      return;
+    }
+    const timeline = this.dragging.favourite && this.querySelector('.timeline-row');
+    if (timeline) { timeline.classList.add('drop-after'); return; }
+    const first = rest[0] && this.querySelector(`[data-chat="${rest[0].chat_id}"]`);
+    first?.classList.add('drop-before');
+  }
+
+  dragOver(e) {
+    if (!this.dragging) return;
+    const place = this.placeAt(e);
+    if (place !== null) {
+      this.place = place;
+      this.mark(place);
+    }
+    if (this.place !== null) e.preventDefault();  // a release anywhere in the list lands on the line shown
+    if (e.clientY < 80) window.scrollBy(0, -20);  // towards an edge to scroll, as in a chat
+    else if (e.clientY > window.innerHeight - 60) window.scrollBy(0, 20);
+  }
+
+  endDrag() {
+    this.unmark();
+    this.querySelectorAll('.dragging').forEach(r => r.classList.remove('dragging'));
+    this.dragging = null;
+    this.place = null;
   }
 
   async drop(e) {
-    const spot = this.dropSpot(e);
-    this.unmark();
-    const moved = this.dragging;
-    this.dragging = null;
-    if (!spot) return;
+    const moved = this.dragging, place = this.place;
+    this.endDrag();
+    if (!moved || place === null) return;
     e.preventDefault();
+    e.stopPropagation();  // not a message join (chat.js listens on the document)
     const order = this.list(moved.favourite).filter(c => c !== moved);
-    order.splice(order.indexOf(spot.over) + (spot.after ? 1 : 0), 0, moved);
+    order.splice(place, 0, moved);
     const others = this.list(!moved.favourite);
     this.data = { ...this.data, chats: moved.favourite ? [...order, ...others] : [...others, ...order] };
     const answer = await post('/api/home/order', { chats: order.map(c => c.chat_id) });
@@ -125,7 +157,7 @@ class KeptHome extends LitElement {
         videos. About ten minutes.</span><span class="go">Open the setup guide ›</span></a>` : nothing}
       <h1>Archived chats <a class="all-chats-link" href="/chats">All your chats (${d.known.toLocaleString('en-US')}) →</a></h1>
       <div class="chats" @dragover=${e => this.dragOver(e)} @drop=${e => this.drop(e)}
-        @dragend=${() => { this.dragging = null; this.unmark(); }}>${d.timeline ? this.timeline(d.timeline) : nothing}
+        @dragend=${() => this.endDrag()}>${d.timeline ? this.timeline(d.timeline) : nothing}
         ${shown.map(c => this.row(c))}
         ${d.chats.length ? nothing : html`<p class="muted">Nothing archived yet.</p>`}
         ${d.chats.length && !shown.length ? html`<p class="muted">No ★ chats: star one in All your chats.</p>`
@@ -133,7 +165,7 @@ class KeptHome extends LitElement {
       ${hidden.length ? html`<button class="hidden-toggle" @click=${() => { this.showHidden = !this.showHidden; }}>
         ${this.showHidden ? '▾' : '▸'} Hidden chats (${hidden.length})</button>
         ${this.showHidden ? html`<div class="chats" @dragover=${e => this.dragOver(e)} @drop=${e => this.drop(e)}
-          @dragend=${() => { this.dragging = null; this.unmark(); }}>${hidden.map(c => this.row(c))}</div>`
+          @dragend=${() => this.endDrag()}>${hidden.map(c => this.row(c))}</div>`
           : nothing}` : nothing}`;
   }
 }
