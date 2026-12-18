@@ -1559,6 +1559,11 @@ def all_chats(a: Archive) -> bytes:
 
     from kept.store import chat_settings
     starred = set(chat_settings.home_lists(a.db)[0])
+    # two chats with one name (the same person's two accounts, two contacts saved alike): each says which it is
+    names: dict[str, int] = {}
+    for r in rows:
+        names[(r["title"] or "").casefold()] = names.get((r["title"] or "").casefold(), 0) + 1
+    usernames = dict(a.db.execute("SELECT user_id, username FROM users WHERE username != ''").fetchall())
     lists_seen: dict[str, int] = {}
     known = []
     for r in sorted(rows, key=order):
@@ -1586,6 +1591,10 @@ def all_chats(a: Archive) -> bytes:
         if not r["title"] and r["kind"] == "private":  # Telegram gives a deleted account's chat no title
             title = (f'<span class="faint-name" title="Telegram gives this chat no name: its account was deleted '
                      f'(chat {chat_id})">{title}</span>')
+        if r["title"] and names.get(r["title"].casefold(), 0) > 1:
+            who = f"@{usernames[chat_id]}" if chat_id in usernames else f"id {chat_id}"
+            title += (f' <span class="same-name" title="another chat has this name too: this one is {esc(who)}">'
+                      f'{esc(who)}</span>')
         name = f'<a href="{href}">{title}</a>' if href else title
         active = max(r["last"] or 0, archived.get(chat_id, (0, 0))[1] or 0)  # newest message, archived or not
         when = f'<span class="last-active">{esc(render.when(active)[:10])}</span>' if active else ""

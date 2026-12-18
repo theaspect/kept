@@ -399,6 +399,24 @@ class ViewerTest(unittest.TestCase):
         with urllib.request.urlopen(request) as response:
             return json.loads(response.read())
 
+    def test_two_chats_with_one_name_say_which_is_which(self):
+        db = archive.connect()
+        db.executemany("INSERT INTO chats VALUES (?, 'private', 'Made-up twin', '[\"main\"]', '{}', 'now')",
+                       [(1111111,), (2222222,)])
+        db.execute("INSERT INTO users (user_id, first_name, last_name, username, raw, fetched_at) VALUES "
+                   "(1111111, 'Made-up', 'twin', 'someone', '{}', 'now')")
+        db.commit()
+        try:
+            body = self.get("/chats")[2].decode()
+            self.assertIn('>@someone</span>', body)          # its username, when kept knows it
+            self.assertIn('>id 2222222</span>', body)        # its id otherwise
+            self.assertNotIn('same-name">', body.split("Saved Messages")[1].split("</div>")[0])  # a unique name: as is
+        finally:
+            db.execute("DELETE FROM chats WHERE chat_id IN (1111111, 2222222)")
+            db.execute("DELETE FROM users WHERE user_id = 1111111")
+            db.commit()
+            db.close()
+
     def test_an_unstarred_chat_goes_under_hidden_and_stays_everywhere_else(self):
         self.assertTrue(self.chat_on_home()["favourite"])                  # archived: ★ unless unstarred (D130)
         self.assertIn('<kept-star chat="7" on>', self.get("/chats")[2].decode())
