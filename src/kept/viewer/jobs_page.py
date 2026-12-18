@@ -127,7 +127,7 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
         queue.append({"id": row["id"], "position": position, "title": job.title if job else row["job"],
                       "argv": argv, "how": row["how"], "queued": _when(row["queued_at"]),
                       "waits_for": ", ".join(jobs.describe(h) for h in job.holds) if job else ""})
-    return {"runs": runs, "schedules": schedules, "queue": queue,
+    return {"runs": runs, "schedules": schedules, "queue": queue, "paused": jobs.paused(),
             "running": bool(queue) or any(r["state"] in ("running", "stopping") for r in runs)}
 
 

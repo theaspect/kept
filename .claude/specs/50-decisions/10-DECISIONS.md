@@ -2,6 +2,18 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D131 Background work off pauses every job (2026-12-18)
+
+Q151: the user unticked the background run in the tray and found a sync and llama still running (a job queued
+from the page, not the mend): "you should pause processes", choosing "background off pauses all". The
+switch (`background.enabled`, now *Background work*) is the pause: off, serve's scheduler stops each running job
+it started as Stop would (its log says it was paused) and puts it back at the front of the queue with the same
+values (the background run itself is not queued: it restarts by itself); the queue and the schedules hold, and a
+job started from a page joins the queue, saying it is paused. On again: the queue runs in order, the paused jobs
+first, each continuing where it stopped. A command typed in a terminal is not paused. *Why not freezing the
+processes:* a frozen llama keeps its 3.5 GB on the graphics card, and Telegram drops a frozen connection; *why
+not a separate Pause button:* the user chose the one switch.
+
 ## D129 A Windows Hello step in the guide, also when a key is there (2026-12-18)
 
 The user: "have a step for windows hello or whatever is instead even if we have it", "just say we detected

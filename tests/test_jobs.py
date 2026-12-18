@@ -142,6 +142,28 @@ class JobsTest(unittest.TestCase):
         forced = self.db.execute("SELECT exit_code FROM job_runs WHERE id = ?", (stubborn,)).fetchone()[0]
         self.assertEqual(forced, jobs.EXIT_FORCED)
 
+    def test_turning_the_background_work_off_pauses_every_job_and_queues_it_first(self):
+        waiting = jobs.enqueue(self.db, "ocr", {"chats": ["1111"]}, "web page")["queued"]
+        sync = jobs.record_start(self.db, jobs.JOBS["sync"], ["kept", "telegram", "sync"], "web page", pid=4242)
+        mend = jobs.record_start(self.db, jobs.JOBS["mend"], ["kept", "doctor", "mend"], "background", pid=4343)
+        self.addCleanup(jobs.started_here.clear)
+        self.addCleanup(jobs.started_with.clear)
+        jobs.started_here.update({sync, mend})
+        jobs.started_with.update({sync: ("sync", {"chats": ["1111"]}, "web page"), mend: ("mend", {}, "background")})
+        with mock.patch.object(jobs, "alive", return_value=True), mock.patch("os.kill"):
+            self.assertEqual(jobs.pause(self.db), [sync, mend])
+            self.assertEqual(jobs.pause(self.db), [])                       # asked once: not again each tick
+        stop_of = dict(self.db.execute("SELECT id, stop_requested FROM job_runs").fetchall())
+        self.assertEqual((stop_of[sync], stop_of[mend]), (jobs.STOP_PAUSED, jobs.STOP_PAUSED))
+        queue = [(row["job"], row["params"]) for row in jobs.queued(self.db)]
+        self.assertEqual(queue[0], ("sync", '{"chats": ["1111"]}'))         # first, with its values
+        self.assertEqual([row["id"] for row in jobs.queued(self.db)][1], waiting)
+        self.assertNotIn("mend", [job for job, _ in queue])                 # it starts again by itself
+        with mock.patch.object(jobs, "paused", return_value=True), mock.patch.object(jobs, "start") as start:
+            answer = jobs.submit(self.db, "verify", {}, "web page")
+        self.assertFalse(start.called)                                      # a job from a page waits while paused
+        self.assertIn("paused", answer["why"])
+
 
 if __name__ == "__main__":
     unittest.main()

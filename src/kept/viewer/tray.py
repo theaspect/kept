@@ -33,7 +33,7 @@ def menu_items(store_open: bool, background: bool | None = None) -> list[tuple[i
              (BACKUP_FOLDER, "Open the backup folder", True, False),
              (0, "", False, False)]
     if background is not None:
-        items.append((BACKGROUND, "Mend the archive in the background", True, background))
+        items.append((BACKGROUND, "Background work (untick to pause every job)", True, background))
     return items + [(LOCK, "Lock the secret store" if store_open else "Secret store: locked", store_open, False),
                     (0, "", False, False),
                     (STOP, "Stop serve", True, False)]

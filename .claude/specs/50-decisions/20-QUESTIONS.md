@@ -4,6 +4,11 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q152 | 2026-12-18 | Right now: stop run 33 (a sync queued at 00:13, not the mend) and the queued one? | "Stop both now" (serve was being stopped: it ended run 33 itself, D127) | the queued sync cancelled |
+| Q151 | 2026-12-18 | "I unchecked mend but jobs still running", "you should pause processes": (a) a Pause that stops and holds the jobs, (b) freeze the processes in place, (c) the background switch off pauses all | (c) | D131 |
+| Q150 | 2026-12-18 | The main page with ★ on top in your order, the other archived chats folded, hidden ones last; or two open lists; or ★ and 👁 merged | "Merge star and eye but allow to expand hidden on the main page like we have now" | D130 |
+| Q149 | 2026-12-18 | Dragging chats into your own order: (a) the ★ section only, (b) every chat on the page | "Every chat; [...] when you unfavourite it goes into the top of archived and unarchiving goes to the bottom of favourites"; then "when you start mend job you go from the top chat to bottom, so higher priority chats will receive updates first" | D130 |
+| Q148 | 2026-12-18 | "A button like favourite to show chat on the main page": (a) ★ chats in a section on top, (b) the main page shows ★ chats only, (c) ★ only adds a not-yet-archived chat | (b) | D130 |
 | Q147 | 2026-12-18 | Where in the guide the install step goes: (a) right after Welcome, so a restart interrupts nothing, (b) last, before Start archiving | (a) | D128 |
 | Q146 | 2026-12-18 | "Choose of the folder during guide": (a) the data folder in its step, (b) the program folder (kept copies itself there), (c) both | (c) | D128 |
 | Q145 | 2026-12-18 | Before a fresh install (the data folder renamed aside): "remove Windows Hello registers". Delete the Hello key `telegram-sync.vault.v1`? It cannot be undone; the real secret store would then open with its recovery key only, and a fresh install does not need it gone (it reuses the key with a salt of its own) | Keep the key | nothing deleted; the fresh install reuses the Hello key |

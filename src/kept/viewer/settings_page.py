@@ -109,8 +109,10 @@ SETTINGS: dict[str, dict[str, Any]] = {
         help="For a link matching the pattern, Telegram is also asked about the mirror URL (the named groups filled "
         "in): its preview becomes a tab.", applies="sync"),
     # sync (D079)
-    "background.enabled": dict(label="Mend the archive in the background", kind="bool",
-                               help="kept works through what is missing by itself while nothing else runs.",
+    "background.enabled": dict(label="Background work", kind="bool",
+                               help="On: kept works through what is missing by itself while nothing else runs, and "
+                                    "queued jobs start in turn. Off: everything pauses: running jobs stop, saving "
+                                    "their work, and wait in the queue with the rest until it is on again (Q151).",
                                applies="now"),
     "background.after_idle_minutes": dict(label="Start after", kind="int", min=1, max=1440, unit="minutes idle",
                                           help="Once no job has run for this long.", applies="now"),

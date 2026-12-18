@@ -53,12 +53,16 @@ While kept runs and no job has run for 5 minutes, it mends the archive by itself
    checked for 6 hours;
 3. the offline steps left: text in pictures, transcripts, the search index.
 
-A job you start that needs Telegram makes it stop at once, and it comes back later; what it did stays. The tray icon
-turns it on or off. Settings (🩹 *In the background*):
+A job you start that needs Telegram makes it stop at once, and it comes back later; what it did stays.
+
+**Off pauses everything.** Untick *Background work* (the tray icon, or Settings) and every job kept started stops
+within seconds, saving its work, and goes back to the front of the queue; the queue and the schedules hold, and a job
+started from a page waits there too. Tick it again: the paused jobs continue first, where they stopped. A command typed
+in a terminal is not paused. Settings (🩹 *In the background*):
 
 | Setting | Default |
 | --- | --- |
-| Mend the archive in the background | on |
+| Background work (off: everything paused) | on |
 | Start after | 5 minutes idle |
 | Files and history | on |
 | Links never asked about | on |

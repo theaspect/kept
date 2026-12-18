@@ -308,11 +308,42 @@ def start(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str = 
     db.execute("UPDATE job_runs SET pid = ?, log = ? WHERE id = ?", (child.pid, str(out), run))
     db.commit()
     started_here.add(run)
+    started_with[run] = (name, dict(values), how.removesuffix(", queued"))
     log.info("jobs: %s started from the %s (run %d, process %d): %s", job.name, how, run, child.pid, " ".join(argv))
     return run
 
 
 started_here: set[int] = set()  # the runs this process started (serve: the page, the schedules, the background run)
+started_with: dict[int, tuple[str, dict[str, Any], str]] = {}  # run -> (job, values, how): a paused run is queued again
+
+
+def paused() -> bool:
+    """Everything is paused while the background work is off (Q151: unticking it pauses every job, ticking it again
+    resumes them): the queue and the schedules hold, and a job started from a page joins the queue."""
+    from kept.core import settings
+    return not settings.load().background.enabled
+
+
+def pause(db: sqlite3.Connection) -> list[int]:
+    """The background work was turned off: each running job this serve started stops as Stop would, saving what it
+    did, and goes back to the front of the queue with the same values, to continue first when it is turned on again
+    (the background run itself is not queued: it starts again by itself). Returns the runs paused."""
+    asked = []
+    for row in reversed(running(db)):  # the newest first, each put in front: the queue keeps their order
+        if row["id"] not in started_here or row["stop_requested"]:
+            continue
+        stop(db, row["id"], STOP_PAUSED)
+        asked.append(row["id"])
+        name, values, how = started_with.get(row["id"], (row["job"], None, "web page"))
+        if values is None or how == "background":
+            continue
+        first = db.execute("SELECT coalesce(min(id), 1) FROM job_queue").fetchone()[0]
+        db.execute("INSERT INTO job_queue (id, job, params, how, queued_at) VALUES (?, ?, ?, ?, ?)",
+                   (first - 1, name, json.dumps(values, sort_keys=True), how, _now()))
+        db.commit()
+        log.info("jobs: run %d (%s) paused: queued first, to continue when the background work is on", row["id"],
+                 name)
+    return list(reversed(asked))
 
 
 GRACE_SECONDS = 30.0  # serve stopping: how long its jobs get to save what they did before they are ended
@@ -401,6 +432,9 @@ def submit(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str =
     if job is None:
         raise ValueError(f"no job {name!r}")
     job.argv(values)  # malformed values are refused now, not when their turn comes
+    if paused():
+        answer = enqueue(db, name, values, how)
+        return {**answer, "why": "paused: the background work is off (the tray, or Settings); it starts when it is on"}
     make_way(db, job)  # a background run holding what it needs stops; this one starts as soon as it has
     if not _busy(db, job) and not _ahead(db, job):
         return {"run": start(db, name, values, how)}
@@ -521,7 +555,9 @@ def stop(db: sqlite3.Connection, run: int, why: int = 1) -> str:
 STOP_POLL = 2.0  # seconds between a run's looks at its stop flag
 STOP_ASKED = "asked to stop (the Jobs page or kept jobs stop)"
 STOP_SERVE = 2  # stop_requested when serve stops: its jobs stop with it (Q136)
-STOP_REASONS = {1: STOP_ASKED, STOP_SERVE: "kept was stopped, and its jobs with it; it continues when kept starts again"}
+STOP_PAUSED = 3  # stop_requested when the background work is turned off: paused, queued again (Q151)
+STOP_REASONS = {1: STOP_ASKED, STOP_SERVE: "kept was stopped, and its jobs with it; it continues when kept starts again",
+                STOP_PAUSED: "paused (the background work was turned off); it continues when it is turned on again"}
 stopped_by = ""  # in a job's process: why it was interrupted, when it was asked to stop rather than Ctrl+C
 
 
