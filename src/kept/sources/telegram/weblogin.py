@@ -25,6 +25,12 @@ from kept.core import log as logfile
 log = logging.getLogger("kept.weblogin")
 IDLE_SECONDS = 600
 RESOURCE = "source:telegram"
+# TDLib's connection states while it cannot talk to Telegram: what the page says meanwhile
+UNREACHABLE = {
+    "connectionStateWaitingForNetwork": "this PC has no internet connection",
+    "connectionStateConnectingToProxy": "kept cannot reach the proxy set in Settings",
+    "connectionStateConnecting": "kept cannot reach Telegram's servers yet",
+}
 
 # authorization state -> (the step the page shows, what it asks, the request its answer makes)
 STEPS = {
@@ -53,12 +59,22 @@ class Login:
         self._lock = threading.Lock()
         self._answers: queue.Queue[str | None] = queue.Queue()
         self._thread: threading.Thread | None = None
+        self._td = None            # the login's TDLib client while it runs: Cancel closes it to end a wait
+        self._cancelling = False
         self.state: dict[str, Any] = {"step": "idle"}
         self.wait = limits.ACTION_WAIT  # seconds the page waits for Telegram's session before saying who holds it
 
     def status(self) -> dict[str, Any]:
         with self._lock:
-            return dict(self.state)
+            found = dict(self.state)
+        td = self._td
+        if found.get("working") and td is not None:  # waiting for Telegram: say why when it cannot be reached
+            latest = getattr(td, "latest", {})  # never a reason for the page's poll to fail
+            state = (latest.get("updateConnectionState") or {}).get("state", {}).get("@type", "")
+            if state in UNREACHABLE:
+                found["connection"] = (f"{UNREACHABLE[state]}: check your internet connection or VPN. kept goes on "
+                                       "trying; Cancel stops it.")
+        return found
 
     def _set(self, **state: Any) -> None:
         with self._lock:
@@ -81,6 +97,7 @@ class Login:
         except limits.Busy as e:
             raise LoginError(f"{e}: wait for it, or stop it") from None
         self._answers = queue.Queue()
+        self._cancelling = False
         self._set(step="starting")
         self._thread = threading.Thread(target=self._run, args=(secrets, hold), name="web-login", daemon=True)
         self._thread.start()
@@ -94,7 +111,15 @@ class Login:
         self._answers.put(value.strip())
 
     def cancel(self) -> None:
+        """Stop the login now, also while it waits for Telegram's answer (TDLib closed: the wait ends at once)."""
         self._answers.put(None)
+        td = self._td
+        if self.status().get("working") and td is not None:
+            self._cancelling = True
+            try:
+                td.send({"@type": "close"})
+            except Exception as e:
+                log.warning("web login: cancel could not close TDLib: %s", type(e).__name__)
 
     def _run(self, secrets: vault.TelegramSecrets, hold: limits.Hold) -> None:
         td = None
@@ -102,6 +127,7 @@ class Login:
             config.TDLIB_DIR.mkdir(parents=True, exist_ok=True)
             tdjson.configure_logging(str(logfile.TDLIB_LOG_FILE), settings.load().logging.tdlib_verbosity)
             td = session.TdClient()
+            self._td = td
             td.send({"@type": "getOption", "name": "version"})
             handled = None
             while True:
@@ -137,6 +163,7 @@ class Login:
             log.warning("web login failed: %s", type(e).__name__)
             self._set(step="failed", error=str(e))
         finally:
+            self._td = None
             if td is not None:
                 try:
                     session.close(td)
@@ -161,7 +188,14 @@ class Login:
             try:
                 td.request(request(value))
                 return True
+            except tdjson.TdTimeout:
+                if self._cancelling:
+                    return False
+                raise LoginError("Telegram did not answer for 2 minutes: kept could not reach its servers. Check "
+                                 "your internet connection or VPN, then log in again") from None
             except session.TdError as e:
+                if self._cancelling:  # Cancel closed TDLib: the wait ended with it
+                    return False
                 log.info("web login: an answer was rejected (%s)", e.code)
                 error = e.message
 

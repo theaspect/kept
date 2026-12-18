@@ -94,7 +94,7 @@ def configure_logging(path: str, verbosity: int = 2) -> None:
 
 # Updates whose latest value is kept whichever loop happened to receive them (e.g. the chat folders, sent once at
 # start while the session is still logging in).
-REMEMBERED_UPDATES = {"updateChatFolders"}
+REMEMBERED_UPDATES = {"updateChatFolders", "updateConnectionState"}  # the login says when Telegram is unreachable
 
 
 class TdClient:

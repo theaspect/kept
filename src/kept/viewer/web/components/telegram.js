@@ -130,11 +130,14 @@ class KeptTelegram extends LitElement {
           <wa-input id="answer" label=${login.prompt} hint=${login.hint ? `hint: ${login.hint}` : ''}
             placeholder=${(GUIDE[step] || [''])[0]}
             type=${step === 'password' ? 'password' : 'text'} ?password-toggle=${step === 'password'}
+            ?disabled=${login.working}
             autocomplete="off" @keydown=${e => { if (e.key === 'Enter') this.send(); }}></wa-input>
           <wa-button variant="brand" ?loading=${login.working} @click=${this.send}>Send</wa-button>
           <wa-button appearance="plain" @click=${() => this.act('cancel')}>Cancel</wa-button>
         </div>
-        ${GUIDE[step] ? html`<p class="next">${GUIDE[step][1]}</p>` : nothing}
+        ${login.working ? html`<p class="next">Sent: waiting for Telegram's answer…</p>`
+          : GUIDE[step] ? html`<p class="next">${GUIDE[step][1]}</p>` : nothing}
+        ${login.connection ? html`<wa-callout variant="warning">${login.connection}</wa-callout>` : nothing}
         ${login.error ? html`<wa-callout variant="danger">${login.error}</wa-callout>` : nothing}`;
     }
     const outcome = step === 'ready' ? html`<wa-badge variant="success">signed in as ${login.name}</wa-badge>`

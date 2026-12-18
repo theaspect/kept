@@ -145,6 +145,39 @@ class WebLoginTest(unittest.TestCase):
             time.sleep(0.05)
         self.assertFalse(self.held())
 
+    def test_unreachable_telegram_is_said_and_cancel_ends_the_wait_at_once(self):
+        import threading
+        closed = threading.Event()
+        td = self.td
+        td.latest = {"updateConnectionState": {"state": {"@type": "connectionStateConnecting"}}}
+        plain_send, plain_request = td.send, td.request
+
+        def send(request):
+            if request["@type"] == "close":
+                closed.set()
+            return plain_send(request)
+
+        def request(request, timeout=120.0):
+            if request["@type"] == "setAuthenticationPhoneNumber":  # Telegram never answers: it cannot be reached
+                if not closed.wait(10):
+                    raise AssertionError("Cancel did not end the wait")
+                raise TdError(500, "Request aborted")
+            return plain_request(request, timeout)
+        td.send, td.request = send, request
+        vault.put_telegram_keys(vault.VAULT, 1111, "0" * 32)
+        self.login.start()
+        self.wait_for("phone")
+        self.login.answer("+10000000000")
+        for _ in range(100):
+            if self.login.status().get("connection"):
+                break
+            time.sleep(0.05)
+        self.assertIn("cannot reach Telegram", self.login.status()["connection"])  # why it waits, not a bare spinner
+        started = time.monotonic()
+        self.login.cancel()
+        self.wait_for("cancelled")
+        self.assertLess(time.monotonic() - started, 5)                            # at once, not after 2 minutes
+
     def test_nothing_is_answered_when_nothing_is_asked(self):
         with self.assertRaises(weblogin.LoginError):
             self.login.answer("12345")
