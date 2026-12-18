@@ -1,5 +1,6 @@
 """The notification-area icon of `kept serve` on Windows (D073): left click opens the viewer; right click gives
-the viewer, the app's and the backup folder, the background run on or off (D106), locking the secret store and
+the viewer, the app's and the backup folder, the background work's level (Off, Low or Full power: D106, D132),
+locking the secret store and
 stopping serve. Windows' own Shell_NotifyIcon through ctypes, on a thread of
 its own with a hidden window; no dependency. The icon is drawn here (no image file) and comes back when Explorer
 restarts. Elsewhere (Linux, Docker) there is no tray: `start` returns None.
@@ -14,7 +15,10 @@ from typing import Callable
 
 log = logging.getLogger("kept.tray")
 
-OPEN, LOCK, STOP, BACKGROUND, APP_FOLDER, BACKUP_FOLDER = 1, 2, 3, 4, 5, 6
+OPEN, LOCK, STOP, APP_FOLDER, BACKUP_FOLDER = 1, 2, 3, 5, 6
+LEVEL_ITEMS = {7: "off", 8: "low", 9: "full"}  # the background work's levels, one menu item each (D132)
+LEVEL_LABELS = {"off": "Off: pause everything", "low": "Low power", "full": "Full power"}
+HEADING = 10  # "Background work:", greyed
 CALLBACK = 0x8000 + 1  # WM_APP + 1: what the icon sends its window
 WM_DESTROY, WM_CLOSE, WM_NULL, WM_COMMAND = 0x0002, 0x0010, 0x0000, 0x0111
 WM_LBUTTONUP, WM_RBUTTONUP, WM_CONTEXTMENU = 0x0202, 0x0205, 0x007B
@@ -25,15 +29,18 @@ TPM_RIGHTBUTTON, TPM_RETURNCMD, TPM_NONOTIFY = 0x2, 0x100, 0x80
 SIZE = 32
 
 
-def menu_items(store_open: bool, background: bool | None = None) -> list[tuple[int, str, bool, bool]]:
-    """(command, label, enabled, checked) of the right-click menu, 0 for a separator; the background item only when
-    serve runs its scheduler (`background` is not None)."""
+def menu_items(store_open: bool, background: str | None = None) -> list[tuple[int, str, bool, bool]]:
+    """(command, label, enabled, checked) of the right-click menu, 0 for a separator; the background work's three
+    levels, the one in force ticked, only when serve runs its scheduler (`background` is the level, not None)."""
     items = [(OPEN, "Open the viewer", True, False),
              (APP_FOLDER, "Open the app folder", True, False),
              (BACKUP_FOLDER, "Open the backup folder", True, False),
              (0, "", False, False)]
     if background is not None:
-        items.append((BACKGROUND, "Background work (untick to pause every job)", True, background))
+        items.append((HEADING, "Background work:", False, False))
+        items += [(command, "    " + LEVEL_LABELS[level], True, background == level)
+                  for command, level in LEVEL_ITEMS.items()]
+        items.append((0, "", False, False))
     return items + [(LOCK, "Lock the secret store" if store_open else "Secret store: locked", store_open, False),
                     (0, "", False, False),
                     (STOP, "Stop serve", True, False)]
@@ -64,11 +71,11 @@ class Tray:
 
     def __init__(self, url: str, on_open: Callable[[], None], on_lock: Callable[[], None],
                  on_stop: Callable[[], None], is_open: Callable[[], bool],
-                 background: Callable[[], bool] | None = None, on_background: Callable[[bool], None] | None = None,
+                 background: Callable[[], str] | None = None, on_background: Callable[[str], None] | None = None,
                  on_app_folder: Callable[[], None] | None = None, on_backup_folder: Callable[[], None] | None = None):
         self.url, self.on_open, self.on_lock, self.on_stop, self.is_open = url, on_open, on_lock, on_stop, is_open
         self.on_app_folder, self.on_backup_folder = on_app_folder, on_backup_folder
-        self.background, self.on_background = background, on_background  # is it on; switch it (D106)
+        self.background, self.on_background = background, on_background  # its level; set it (D106, D132)
         self.hwnd = None
         self.ready = threading.Event()
         self._icon = None
@@ -143,21 +150,23 @@ class Tray:
         self.user32.DestroyMenu(menu)
         self._do(chosen, background)
 
-    def _background_on(self) -> bool | None:
-        """Whether the background run is on; None when there is none to switch (no scheduler) or it can't be read."""
+    def _background_on(self) -> str | None:
+        """The background work's level ("off", "low", "full"); None when there is none to set (no scheduler) or it
+        cannot be read."""
         if self.background is None or self.on_background is None:
             return None
         try:
-            return bool(self.background())
+            return str(self.background())
         except Exception as e:  # the archive busy or gone: the item is left out this time
             log.warning("tray: the background setting could not be read: %s", e)
             return None
 
-    def _do(self, command: int, background: bool | None = None) -> None:
+    def _do(self, command: int, background: str | None = None) -> None:
         actions = {OPEN: self.on_open, LOCK: self.on_lock, STOP: self.on_stop,
                    APP_FOLDER: self.on_app_folder, BACKUP_FOLDER: self.on_backup_folder}
         if background is not None:
-            actions[BACKGROUND] = lambda: self.on_background(not background)  # the check item flips it
+            for item, level in LEVEL_ITEMS.items():  # each level's item sets it
+                actions[item] = lambda level=level: self.on_background(level)
         action = actions.get(command)
         if action is None:
             return
@@ -165,7 +174,8 @@ class Tray:
             action()
         except Exception as e:  # a tray click never takes serve down
             log.warning("tray: %s failed: %s", {OPEN: "open", LOCK: "lock", STOP: "stop",
-                                                BACKGROUND: "the background switch", APP_FOLDER: "the app folder",
+                                                **{c: "the background level" for c in LEVEL_ITEMS},
+                                                APP_FOLDER: "the app folder",
                                                 BACKUP_FOLDER: "the backup folder"}[command], e)
 
     def _proc(self, hwnd, message, wparam, lparam):

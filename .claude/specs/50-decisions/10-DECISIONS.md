@@ -20,6 +20,23 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D132 Three power levels: Off, Low power, Full power; every job and step marked (2026-12-18)
+
+The user: "three levels of background jobs both in tray and on the site: disabled, low power consumption, high
+power consumption", "you should mark all jobs with power consumption level" (Q153: the split below; Q154:
+"make it configurable and by default respect power settings"; Q155: Full power by default). The background
+work is Off (D131: everything paused), Low power or Full power: the tray's three items, Settings' switch and
+its *Power* choice (`background.power`). Every job is marked (`Job.power`): low (reading Telegram and
+downloading, links, the chat list, verify, the doctor, rebalance, model downloads, compare), high (the offline
+steps, OCR, transcribe: the graphics card or every core), or low then high (sync, the X import, the mend: a
+high part after a low one). Every step too: reading pictures, transcribing and the search index are high
+(`step.power`). At Low power a high step waits inside its run (the runner asks again before each batch, so a
+change reaches a run going now, and says so once in its log); a job that is only high waits in the queue, and
+one running is paused as D131's are. The jobs the user starts follow the level too, unless *Jobs you start
+follow the power level* is off (`background.own_jobs`). The Jobs page marks each job (⚡ / ⚡⚡) and says why a
+queued one waits. *Why steps, not only jobs:* a sync's reading of what arrived is the heavy part, and the
+user's split keeps the sync itself going at Low power.
+
 ## D131 Background work off pauses every job (2026-12-18)
 
 Q151: the user unticked the background run in the tray and found a sync and llama still running (a job queued

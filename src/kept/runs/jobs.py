@@ -51,6 +51,7 @@ class Job:
     extra: dict[str, str] = field(default_factory=dict)  # flag parameter -> its command-line option (or action)
     fallback: tuple[str, ...] = ()      # the action when no parameter names one ("doctor" -> "doctor check")
     yields: bool = False                # a background job: asked to stop when another needs what it holds (D106)
+    power: str = "low"                  # "low", "high", or "low+high": a high part after a low one (D132)
 
     def argv(self, values: dict[str, Any]) -> list[str]:
         """The command line for these parameter values (checked: unknown or malformed values are refused)."""
@@ -141,7 +142,7 @@ JOBS: dict[str, Job] = _Jobs({job.name: job for job in (
         "is dropped (D115).", ("x", "import"),
         (Param("path", "Export", "path", "the export's .zip file"),
          Param("no_media", "Without pictures and videos", "flag", "the text now, the files with a later run")),
-        holds=("x-import",)),
+        holds=("x-import",), power="low+high"),
     Job("sync", "Sync", "Read new and changed messages from Telegram, download their files, capture their links, "
         "then read and transcribe what arrived.", ("telegram", "sync"),
         (Param("chats", "Chats", "chats", "the chats to sync, or all archived chats"),
@@ -150,15 +151,15 @@ JOBS: dict[str, Job] = _Jobs({job.name: job for job in (
          Param("full", "Full: the whole history", "flag", "read every message again, not only the new ones and "
                "the last days (Settings, Sync); finds deletions anywhere"),
          Param("no-media", "No downloads", "flag"), Param("no-links", "No link captures", "flag")),
-        holds=("source:telegram",), chats_required=True),
+        holds=("source:telegram",), chats_required=True, power="low+high"),
     Job("links", "Capture links", "Ask Telegram about the links of archived messages not captured yet, without "
         "reading the history again.", ("telegram", "capture-links"),
         (Param("chats", "Chats", "chats", "the chats, or all archived chats"), Param("no-media", "No downloads", "flag")),
         holds=("source:telegram",), chats_required=True),
     Job("work", "Offline steps", "Text in pictures and videos, speech, the search index: every offline step at once, "
-        "each within its limits. No Telegram.", ("steps", "run"), (CHATS,)),
-    Job("ocr", "Read text in pictures", "Only the OCR step. No Telegram.", ("steps", "ocr"), (CHATS,)),
-    Job("transcribe", "Transcribe", "Only Whisper. No Telegram.", ("steps", "transcribe"), (CHATS,)),
+        "each within its limits. No Telegram.", ("steps", "run"), (CHATS,), power="high"),
+    Job("ocr", "Read text in pictures", "Only the OCR step. No Telegram.", ("steps", "ocr"), (CHATS,), power="high"),
+    Job("transcribe", "Transcribe", "Only Whisper. No Telegram.", ("steps", "transcribe"), (CHATS,), power="high"),
     Job("verify", "Verify files", "Check stored files against Telegram's sizes and their roles.", ("telegram", "verify-files"),
         (Param("deep", "Hash every file again", "flag"), Param("repair", "Queue suspicious files again", "flag"))),
     Job("doctor", "Doctor", "Count what is missing in the archive, by kind and by chat: text not read in pictures, "
@@ -170,7 +171,7 @@ JOBS: dict[str, Job] = _Jobs({job.name: job for job in (
     Job("mend", "Mend the archive", "What kept does by itself while nothing else runs (Settings, In the background): "
         "the files and history still missing, links never asked about, the offline steps, then a quick sync of each "
         "chat not checked for a while. Low priority; a job you start makes it stop.", ("doctor", "mend"),
-        holds=("source:telegram",), yields=True),
+        holds=("source:telegram",), yields=True, power="low+high"),
     Job("rebalance", "Rebalance media", "Move media between the database and files as the settings say.",
         ("media", "rebalance")),
     Job("chats", "Refresh the chat list", "Ask Telegram for the list of chats and folders again.", ("telegram", "chats"),
@@ -324,17 +325,34 @@ def paused() -> bool:
     return not settings.load().background.enabled
 
 
+def held(job: "Job", how: str) -> str:
+    """Why a job started `how` may not run now ("" when it may): everything while the background work is off (D131);
+    a job that is only high power while the level is Low (D132), unless the user started it and Settings lets their
+    own jobs run at full power. A job with a low part runs it; its high part waits inside the run (the runner)."""
+    from kept.core import power, settings
+    found = settings.load()
+    if power.level(found) == "off":
+        return "paused: the background work is off (the tray, or Settings); it starts when it is on"
+    if job.power == "high" and not power.high_allowed(how, found):
+        return power.WAITS
+    return ""
+
+
 def pause(db: sqlite3.Connection) -> list[int]:
-    """The background work was turned off: each running job this serve started stops as Stop would, saving what it
-    did, and goes back to the front of the queue with the same values, to continue first when it is turned on again
-    (the background run itself is not queued: it starts again by itself). Returns the runs paused."""
+    """The background work was turned off, or to Low power (D132): each running job this serve started that may not
+    run now stops as Stop would, saving what it did, and goes back to the front of the queue with the same values, to
+    continue first when it may (the background run itself is not queued: it starts again by itself). Returns the
+    runs paused."""
     asked = []
     for row in reversed(running(db)):  # the newest first, each put in front: the queue keeps their order
         if row["id"] not in started_here or row["stop_requested"]:
             continue
+        name, values, how = started_with.get(row["id"], (row["job"], None, "web page"))
+        job = JOBS.get(name)
+        if job is None or not held(job, how):  # Low power holds only the jobs that are high power and nothing else
+            continue
         stop(db, row["id"], STOP_PAUSED)
         asked.append(row["id"])
-        name, values, how = started_with.get(row["id"], (row["job"], None, "web page"))
         if values is None or how == "background":
             continue
         first = db.execute("SELECT coalesce(min(id), 1) FROM job_queue").fetchone()[0]
@@ -432,9 +450,9 @@ def submit(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str =
     if job is None:
         raise ValueError(f"no job {name!r}")
     job.argv(values)  # malformed values are refused now, not when their turn comes
-    if paused():
+    if why_held := held(job, how):
         answer = enqueue(db, name, values, how)
-        return {**answer, "why": "paused: the background work is off (the tray, or Settings); it starts when it is on"}
+        return {**answer, "why": why_held}
     make_way(db, job)  # a background run holding what it needs stops; this one starts as soon as it has
     if not _busy(db, job) and not _ahead(db, job):
         return {"run": start(db, name, values, how)}
@@ -518,6 +536,8 @@ def dispatch(db: sqlite3.Connection, start_job=None) -> list[int]:
         if job is None:  # a job this kept no longer has
             cancel(db, row["id"])
             continue
+        if held(job, row["how"]):  # Off, or Low power for a job that is only high: it stays queued
+            continue
         if set(job.holds) & waiting or _busy(db, job):
             make_way(db, job)
             waiting |= set(job.holds)
@@ -557,7 +577,7 @@ STOP_ASKED = "asked to stop (the Jobs page or kept jobs stop)"
 STOP_SERVE = 2  # stop_requested when serve stops: its jobs stop with it (Q136)
 STOP_PAUSED = 3  # stop_requested when the background work is turned off: paused, queued again (Q151)
 STOP_REASONS = {1: STOP_ASKED, STOP_SERVE: "kept was stopped, and its jobs with it; it continues when kept starts again",
-                STOP_PAUSED: "paused (the background work was turned off); it continues when it is turned on again"}
+                STOP_PAUSED: "paused (the background work was turned off, or to Low power); it continues when it may"}
 stopped_by = ""  # in a job's process: why it was interrupted, when it was asked to stop rather than Ctrl+C
 
 

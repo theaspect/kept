@@ -166,15 +166,21 @@ def _offline(settings, say: Callable[[str], None]) -> None:
         say(f"the {name} step stopped: {why}")
 
 
-def switch(db: sqlite3.Connection, on: bool, how: str = "tray") -> None:
-    """The background run on or off, kept as the settings page keeps a change (background.enabled); off also asks a
-    run going now to stop (what it did stays)."""
+def switch(db: sqlite3.Connection, level: str, how: str = "tray") -> None:
+    """The background work's level (D132): "off", "low" or "full", kept as the settings page keeps a change
+    (background.enabled, background.power); off also asks a background run going now to stop (what it did stays).
+    The scheduler pauses what the level holds within seconds."""
+    from kept.core import power
     from kept.runs import jobs
     from kept.viewer import settings_page
-    settings_page.change(db, "background.enabled", on, how=how)
+    if level not in power.LEVELS:
+        raise ValueError(f"no level {level!r}: off, low or full")
+    settings_page.change(db, "background.enabled", level != "off", how=how)
+    if level != "off":
+        settings_page.change(db, "background.power", level, how=how)
     db.commit()
-    log.info("mend: the background run switched %s (%s)", "on" if on else "off", how)
-    if on:
+    log.info("mend: the background work set to %s (%s)", power.LEVELS[level], how)
+    if level != "off":
         return
     for row in jobs.running(db):
         if row["job"] == "mend" and not row["stop_requested"]:

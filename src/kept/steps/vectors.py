@@ -184,6 +184,7 @@ def engine_from(settings, for_query: bool = False):
 class EmbeddingStep:
     """Vectors for every text not embedded yet by this model (or changed since): GPU, after the steps that make text."""
     name, phase, unit = "embeddings", "making the search index", "passages"
+    power = "high"  # an embedding model on the graphics card (D132)
     accepts, produces = ("text:",), ()  # every text; its vectors are its own (D101), reached by search
     seconds_each = 0.05  # a passage, until this run measures its own pace
     batch = 32

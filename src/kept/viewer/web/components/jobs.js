@@ -10,6 +10,14 @@ import 'webawesome/components/select/select.js';
 import 'webawesome/components/option/option.js';
 import 'webawesome/components/checkbox/checkbox.js';
 import 'webawesome/components/badge/badge.js';
+
+// What a job's power mark means (D132): which background level lets it run
+const POWER_TIPS = {
+  low: 'Runs at Low power and Full power.',
+  high: 'Runs at Full power only: at Low power it waits in the queue.',
+  'low+high': 'At Low power it does its first part (reading, downloading); reading pictures, transcribing and the '
+    + 'search index wait for Full power.',
+};
 import 'webawesome/components/callout/callout.js';
 import '@kept/progress.js';
 
@@ -160,7 +168,8 @@ class KeptJobs extends LitElement {
     const error = this.errors[job.name];
     return html`<section class="card" data-job=${job.name}>
       <h3>${job.title}${job.holds.map(h => html`<wa-badge variant="warning" appearance="outlined"
-        title="one run at a time holds it">${h}</wa-badge>`)}</h3>
+        title="one run at a time holds it">${h}</wa-badge>`)}<wa-badge appearance="outlined"
+        variant=${job.power === 'low' ? 'success' : 'neutral'} title=${POWER_TIPS[job.power]}>${job.power_mark}</wa-badge></h3>
       <p class="help">${job.help}</p>
       <div class="fields">${job.params.map(p => this.renderField(job, p))}</div>
       <p class="muted">same as <code>kept ${job.command} …</code></p>

@@ -76,9 +76,13 @@ def _state(row: sqlite3.Row, live: bool) -> str:
 
 
 def catalog_json(db: sqlite3.Connection) -> dict[str, Any]:
-    """Every job the page can start: its parameters (a chat list for the chats ones), what it holds, its command."""
+    """Every job the page can start: its parameters (a chat list for the chats ones), what it holds, its power (D132),
+    its command; and the background work's level in force."""
+    from kept.core import power
     return {
+        "level": power.LEVELS[power.level()],
         "jobs": [{"name": job.name, "title": job.title, "help": job.help, "command": " ".join(job.command),
+                  "power": job.power, "power_mark": power.mark(job.power),
                   "holds": [jobs.describe(r) for r in job.holds], "chats_required": job.chats_required,
                   "params": [{"name": p.name, "label": p.label, "kind": p.kind, "help": p.help,
                               "options": [list(o) for o in p.options]} for p in job.params]}
@@ -126,7 +130,8 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
             argv = row["job"]
         queue.append({"id": row["id"], "position": position, "title": job.title if job else row["job"],
                       "argv": argv, "how": row["how"], "queued": _when(row["queued_at"]),
-                      "waits_for": ", ".join(jobs.describe(h) for h in job.holds) if job else ""})
+                      "waits_for": (jobs.held(job, row["how"]) or ", ".join(jobs.describe(h) for h in job.holds))
+                      if job else ""})
     return {"runs": runs, "schedules": schedules, "queue": queue, "paused": jobs.paused(),
             "running": bool(queue) or any(r["state"] in ("running", "stopping") for r in runs)}
 

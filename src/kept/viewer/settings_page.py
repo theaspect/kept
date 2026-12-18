@@ -114,6 +114,14 @@ SETTINGS: dict[str, dict[str, Any]] = {
                                     "queued jobs start in turn. Off: everything pauses: running jobs stop, saving "
                                     "their work, and wait in the queue with the rest until it is on again (Q151).",
                                applies="now"),
+    "background.power": dict(label="Power", kind="choice", choices={"low": "Low power", "full": "Full power"},
+                             help="Full power: everything runs. Low power: reading Telegram and downloading go on, "
+                                  "while reading pictures, transcribing and the search index (the graphics card, "
+                                  "every core) wait for Full power; a job that is only those waits in the queue "
+                                  "(D132).", applies="now"),
+    "background.own_jobs": dict(label="Jobs you start follow the power level", kind="bool",
+                                help="On: a job you start (the Jobs page, a chat's Sync, a terminal) keeps to Low "
+                                     "power too. Off: your own jobs always run at full power.", applies="now"),
     "background.after_idle_minutes": dict(label="Start after", kind="int", min=1, max=1440, unit="minutes idle",
                                           help="Once no job has run for this long.", applies="now"),
     "background.downloads": dict(label="Files and history", kind="bool",

@@ -206,6 +206,8 @@ class BackgroundSettings:
     links: bool = True            # links never asked about
     offline: bool = True          # text in pictures, transcripts, the search index
     sync_every_hours: int = 6     # an incremental sync of each chat no sync has checked for this long; 0: never
+    power: str = "full"           # "low": the high-power parts (pictures, transcripts, the search index) wait (D132)
+    own_jobs: bool = True         # the jobs the user starts follow the power level too (Q154)
 
 
 @dataclass(frozen=True, init=False)
@@ -384,6 +386,11 @@ def _background(values: dict[str, Any]) -> BackgroundSettings:
         value, default = values.get(name, getattr(defaults, name)), getattr(defaults, name)
         if isinstance(default, bool) and not isinstance(value, bool):
             raise ValueError(f"background.{name} must be true or false")
+        if isinstance(default, str):
+            if value not in ("low", "full"):
+                raise ValueError(f"background.{name} must be low or full")
+            found[name] = value
+            continue
         found[name] = value if isinstance(default, bool) else max(0, int(value))
     return BackgroundSettings(**found)
 

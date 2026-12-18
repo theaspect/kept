@@ -139,12 +139,13 @@ class MendTest(unittest.TestCase):
         stopped = []
         with mock.patch.object(jobs, "stop", side_effect=lambda db, run: stopped.append(run)), \
                 mock.patch.object(settings, "file_values", return_value={}):
-            mend.switch(self.db, False)
+            mend.switch(self.db, "off")
             self.assertFalse(settings.parse(settings.merged({}, {n: v for n, (v, _) in
                                                                  settings.page_changes(self.db).items()})).background.enabled)
-            mend.switch(self.db, True)
+            mend.switch(self.db, "low")
         self.assertEqual(stopped, [background])                              # off stops it; on starts nothing
         self.assertTrue(settings.page_changes(self.db)["background.enabled"][0])
+        self.assertEqual(settings.page_changes(self.db)["background.power"][0], "low")
 
     def test_its_settings(self):
         parsed = settings.parse({"background": {"enabled": False, "sync_every_hours": 12}}).background

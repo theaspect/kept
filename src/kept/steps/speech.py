@@ -223,6 +223,7 @@ class SpeechStep:
     """What is said in videos (or voice messages), heard by Whisper (D046), as a runner step (D061): the GPU when
     Whisper runs there, else the CPU; after downloads. A batch is one whisper-cli run per worker."""
     unit = "videos"
+    power = "high"  # Whisper on the graphics card, or every core (D132)
     produces = ("text:transcript",)
     seconds_each = 10.0  # a video heard by Whisper on the GPU, until this run measures its own pace
 

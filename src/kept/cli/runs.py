@@ -175,7 +175,7 @@ def _list(db) -> int:
         job = jobs.JOBS.get(row["job"])
         why = jobs._busy(db, job) if job else ""
         print(f"  {row['id']}. {job.title if job else row['job']}  since {_when(row['queued_at'])}  ({row['how']})"
-              + ("  paused: the background work is off (it starts when it is on)" if jobs.paused()
+              + (f"  {jobs.held(job, row['how'])}" if job and jobs.held(job, row["how"])
                  else f"  waits: {why}" if why else "  starts when serve runs (its scheduler starts the queue)"))
     from kept.core import limits
     taken = limits.users()

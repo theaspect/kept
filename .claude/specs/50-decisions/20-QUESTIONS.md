@@ -4,6 +4,9 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q155 | 2026-12-18 | The default level for a new install: (a) Low power, (b) Full power | (b) | D132 |
+| Q154 | 2026-12-18 | Does the level apply to the jobs the user starts (the Jobs page, a chat's Sync, Retry now), or only to the background? | "Make it configurable and by default respect power settings" | D132: `background.own_jobs`, on by default |
+| Q153 | 2026-12-18 | The split: low = reading Telegram and downloading, links, chat list, verify, doctor, rebalance, model downloads, X import, compare; high = the graphics card or every core (pictures, transcripts, the search index); a job with both does its low part at Low power | "Yes, that split" | D132 |
 | Q152 | 2026-12-18 | Right now: stop run 33 (a sync queued at 00:13, not the mend) and the queued one? | "Stop both now" (serve was being stopped: it ended run 33 itself, D127) | the queued sync cancelled |
 | Q151 | 2026-12-18 | "I unchecked mend but jobs still running", "you should pause processes": (a) a Pause that stops and holds the jobs, (b) freeze the processes in place, (c) the background switch off pauses all | (c) | D131 |
 | Q150 | 2026-12-18 | The main page with ★ on top in your order, the other archived chats folded, hidden ones last; or two open lists; or ★ and 👁 merged | "Merge star and eye but allow to expand hidden on the main page like we have now" | D130 |

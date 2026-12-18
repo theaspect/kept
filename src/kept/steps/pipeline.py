@@ -174,6 +174,7 @@ class Runner:
         self._after: dict[str, tuple[str, ...]] = {}     # each step's upstream: whose results it waits for
         self._changed = threading.Condition()
         self._stop = threading.Event()
+        self._power_said: set[str] = set()  # the high steps that said they wait for Full power
         self.report = Report()
 
     def stop(self) -> None:
@@ -289,6 +290,20 @@ class Runner:
             log.debug("%s: its share in messages not counted: %s", step.name, e)
         return time.monotonic()
 
+    def _power_allows(self, step: Step) -> bool:
+        """A high-power step (D132) runs only while the power level allows it: asked again before each batch, so Low
+        power reaches a run already going. Said once in the run's log when it waits."""
+        if getattr(step, "power", "low") != "high":
+            return True
+        from kept.core import power
+        if power.high_allowed():
+            return True
+        if step.name not in self._power_said:
+            self._power_said.add(step.name)
+            log.info("%s %s", getattr(step, "phase", step.name), power.WAITS)
+            print(f"{getattr(step, 'phase', step.name).capitalize()}: {power.WAITS}", flush=True)
+        return False
+
     def _loop(self, step: Step) -> None:
         from kept.core.progress import Progress
         db = self.connect()
@@ -326,8 +341,10 @@ class Runner:
                     shared_at = self._share(step, db, progress, 0.0)
                 elif progress.done + len(work) > (progress.total or 0):
                     progress.total = progress.done + len(work)
+                if not self._power_allows(step):
+                    break
                 for start in range(0, len(work), step.batch):
-                    if self._stop.is_set():
+                    if self._stop.is_set() or not self._power_allows(step):
                         break
                     batch = work[start:start + step.batch]
                     tried.update(w.key for w in batch)

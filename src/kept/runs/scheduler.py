@@ -140,8 +140,8 @@ class Scheduler(threading.Thread):
             try:
                 db = archive.connect()
                 try:
+                    jobs.pause(db)  # the running jobs the power level now holds (Off: all; Low: the high ones)
                     if jobs.paused():  # background work off: everything holds (Q151)
-                        jobs.pause(db)
                         continue
                     if time.monotonic() - last_tick >= TICK:
                         last_tick = time.monotonic()

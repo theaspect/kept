@@ -150,7 +150,8 @@ class JobsTest(unittest.TestCase):
         self.addCleanup(jobs.started_with.clear)
         jobs.started_here.update({sync, mend})
         jobs.started_with.update({sync: ("sync", {"chats": ["1111"]}, "web page"), mend: ("mend", {}, "background")})
-        with mock.patch.object(jobs, "alive", return_value=True), mock.patch("os.kill"):
+        off = mock.patch.object(jobs, "held", return_value="paused: the background work is off")  # Off: all held
+        with mock.patch.object(jobs, "alive", return_value=True), mock.patch("os.kill"), off:
             self.assertEqual(jobs.pause(self.db), [sync, mend])
             self.assertEqual(jobs.pause(self.db), [])                       # asked once: not again each tick
         stop_of = dict(self.db.execute("SELECT id, stop_requested FROM job_runs").fetchall())
@@ -159,7 +160,7 @@ class JobsTest(unittest.TestCase):
         self.assertEqual(queue[0], ("sync", '{"chats": ["1111"]}'))         # first, with its values
         self.assertEqual([row["id"] for row in jobs.queued(self.db)][1], waiting)
         self.assertNotIn("mend", [job for job, _ in queue])                 # it starts again by itself
-        with mock.patch.object(jobs, "paused", return_value=True), mock.patch.object(jobs, "start") as start:
+        with off, mock.patch.object(jobs, "start") as start:
             answer = jobs.submit(self.db, "verify", {}, "web page")
         self.assertFalse(start.called)                                      # a job from a page waits while paused
         self.assertIn("paused", answer["why"])

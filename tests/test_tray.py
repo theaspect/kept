@@ -30,17 +30,18 @@ class TrayTest(unittest.TestCase):
         icon._do(tray.APP_FOLDER)
         self.assertEqual(opened, ["backup", "app"])
 
-    def test_the_background_run_is_a_check_item_when_serve_has_a_scheduler(self):
-        checked = {c: on for c, _, _, on in tray.menu_items(True, background=True)}
-        self.assertTrue(checked[tray.BACKGROUND])
-        self.assertFalse({c: on for c, _, _, on in tray.menu_items(True, background=False)}[tray.BACKGROUND])
+    def test_the_background_work_has_three_levels_when_serve_has_a_scheduler(self):
+        checked = {c: on for c, _, _, on in tray.menu_items(True, background="low")}
+        self.assertEqual([tray.LEVEL_ITEMS[c] for c in tray.LEVEL_ITEMS if checked[c]], ["low"])  # the one in force
+        self.assertNotIn(7, {c for c, *_ in tray.menu_items(True)})                    # no scheduler: no levels
         switched = []
         icon = tray.Tray("http://localhost:8766/", on_open=None, on_lock=None, on_stop=None, is_open=lambda: True,
-                         background=lambda: True, on_background=switched.append)
-        icon._do(tray.BACKGROUND, icon._background_on())
-        self.assertEqual(switched, [False])                    # on: the click turns it off
-        icon._do(tray.BACKGROUND, None)                        # no item shown: nothing
-        self.assertEqual(switched, [False])
+                         background=lambda: "low", on_background=switched.append)
+        icon._do(9, icon._background_on())                    # Full power chosen
+        icon._do(7, icon._background_on())                    # Off chosen
+        self.assertEqual(switched, ["full", "off"])
+        icon._do(8, None)                                      # no levels shown: nothing
+        self.assertEqual(switched, ["full", "off"])
 
     def test_the_icon_is_a_disc_with_clear_corners(self):
         size = 32

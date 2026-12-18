@@ -2894,19 +2894,20 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
         def stop_serve() -> None:
             print("Stopping (from the tray icon)...")
             threading.Thread(target=server.shutdown, name="tray-stop", daemon=True).start()
-        def background_on() -> bool:
-            from kept.core import settings
-            return settings.load().background.enabled
+        def background_on() -> str:
+            from kept.core import power
+            return power.level()
 
-        def switch_background(on: bool) -> None:
+        def switch_background(level: str) -> None:
+            from kept.core import power
             from kept.runs import mend
             from kept.store import archive
             db = archive.connect()
             try:
-                mend.switch(db, on)
+                mend.switch(db, level)
             finally:
                 db.close()
-            print(f"Background run: {'on' if on else 'off'} (from the tray icon)")
+            print(f"Background work: {power.LEVELS[level]} (from the tray icon)")
 
         icon = tray.start(url, on_open=lambda: webbrowser.open(url), on_lock=lambda: vault.VAULT.lock(),
                           on_stop=stop_serve, is_open=lambda: vault.VAULT.is_open(),
