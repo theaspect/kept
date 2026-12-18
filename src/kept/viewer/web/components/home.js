@@ -47,14 +47,14 @@ class KeptHome extends LitElement {
     this.place = null;
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', String(c.chat_id));
-    requestAnimationFrame(() => this.querySelector(`[data-chat="${c.chat_id}"]`)?.classList.add('dragging'));
+    requestAnimationFrame(() => this.querySelector(`[data-row="${c.chat_id}"]`)?.classList.add('dragging'));
   }
 
   /** The place in the dragged chat's list (0 = the top) where the pointer is, or null when over no row of it. */
   placeAt(e) {
-    const row = e.target.closest?.('[data-chat]');
+    const row = e.target.closest?.('[data-row]');  // the row, not its badge (which names the chat too)
     if (!this.dragging || !row) return null;
-    const over = this.data.chats.find(c => String(c.chat_id) === row.dataset.chat);
+    const over = this.data.chats.find(c => String(c.chat_id) === row.dataset.row);
     if (!over || over.favourite !== this.dragging.favourite) return null;
     const rest = this.list(this.dragging.favourite).filter(c => c !== this.dragging);
     if (over === this.dragging) {  // over itself: where it is now
@@ -73,12 +73,12 @@ class KeptHome extends LitElement {
     this.unmark();
     const rest = this.list(this.dragging.favourite).filter(c => c !== this.dragging);
     if (place > 0) {
-      this.querySelector(`[data-chat="${rest[place - 1].chat_id}"]`)?.classList.add('drop-after');
+      this.querySelector(`[data-row="${rest[place - 1].chat_id}"]`)?.classList.add('drop-after');
       return;
     }
     const timeline = this.dragging.favourite && this.querySelector('.timeline-row');
     if (timeline) { timeline.classList.add('drop-after'); return; }
-    const first = rest[0] && this.querySelector(`[data-chat="${rest[0].chat_id}"]`);
+    const first = rest[0] && this.querySelector(`[data-row="${rest[0].chat_id}"]`);
     first?.classList.add('drop-before');
   }
 
@@ -125,12 +125,12 @@ class KeptHome extends LitElement {
     const grip = html`<span class="handle" draggable="true" title="Drag to change its place in this list"
       @dragstart=${e => this.dragStart(e, c)} @click=${e => { e.preventDefault(); e.stopPropagation(); }}></span>`;
     if (!c.archived) {  // starred in All chats, not archived yet: its Archive button
-      return html`<div class="home-row not-yet" data-chat=${c.chat_id}>${unsafeHTML(c.avatar)}<span class="chat-info">
+      return html`<div class="home-row not-yet" data-row=${c.chat_id}>${unsafeHTML(c.avatar)}<span class="chat-info">
         <span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>
         <span class="meta"><span>not archived yet · <kept-sync-button chat=${c.chat_id}></kept-sync-button></span></span>
         </span>${grip}</div>`;
     }
-    return html`<a href="/chat/${c.container}" data-chat=${c.chat_id} draggable="false"
+    return html`<a href="/chat/${c.container}" data-row=${c.chat_id} draggable="false"
       class=${c.favourite ? '' : 'hidden-chat'}>${unsafeHTML(c.avatar)}<span class="chat-info">
       <span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>
       <span class="meta"><span>${numbers(c)}</span><span class="span">${c.from} – ${c.to}</span></span>
