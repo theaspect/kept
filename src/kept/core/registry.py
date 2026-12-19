@@ -151,6 +151,16 @@ def service(name: str, source: str | None = None) -> Callable:
     return providers[0]
 
 
+def ask(name: str, *args: Any, missing: Any = None) -> Any:
+    """The answer of the one function published under `name`, or `missing` when no module publishes it (a module
+    not in this build: nothing read, nothing heard)."""
+    try:
+        provider = service(name)
+    except Unavailable:
+        return missing
+    return provider(*args)
+
+
 def commands() -> dict[str, tuple[str, dict]]:
     """Every module's command groups (`kept telegram ...`), in the build's order; the first module naming a group
     wins."""

@@ -87,6 +87,14 @@ class OcrTest(unittest.TestCase):
         newer.version = "2"
         self.assertEqual(ocr.read_pending(self.db, newer, 7), 1)   # a new engine version reads it again
 
+    def test_kept_messages_get_shows_the_text_through_the_registry(self):  # lean core item 4: no import of OCR
+        from kept.cli import archive_view
+        self.stored(1 << 20, b"\x01\x02\x03")
+        ocr.read_pending(self.db, FakeEngine({b"\x01\x02\x03": "Made-up sign"}), 7)
+        found = archive_view.Reader(self.db).message(7, 1 << 20)
+        self.assertEqual(found["text_in_media"], [{"in": "picture", "text": "Made-up sign"}])
+        self.assertNotIn("transcripts", found)  # nothing heard
+
     def test_every_engines_reading_is_kept_and_the_best_one_counts(self):  # D090
         from kept.steps import vectors
         from kept.store import readings

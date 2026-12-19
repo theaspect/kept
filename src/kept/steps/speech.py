@@ -543,5 +543,5 @@ registry.register(registry.Manifest(
     produces=SpeechStep.produces, publishes=("text-in-file", "card-part:heard"), consumes=("gpu",),
     settings="transcripts", section=SECTION, declares=DECLARES, settings_type=TranscriptSettings,
     parse=parse_settings, health=health, engines=ENGINES,
-    services={"documents": documents, "texts-of-message": texts_of_message}, tables=("media_speech",),
+    services={"documents": documents, "transcripts-of": texts_of, "texts-of-message": texts_of_message}, tables=("media_speech",),
     schema=SCHEMA, steps=_steps))

@@ -10,8 +10,8 @@ import sqlite3
 from datetime import datetime
 from typing import Any, Callable
 
+from kept.core import registry
 from kept.store import archive, blocks, ids, items, tags
-from kept.steps import ocr, speech
 from kept.viewer import smart
 
 MAX_TEXT = 4000  # characters of one message's text given at most (an Instant View can be long)
@@ -107,10 +107,10 @@ class Reader:
             found["link_preview"] = {k: v for k, v in {
                 "url": preview.get("url"), "site": preview.get("site"), "title": preview.get("title"),
                 "description": _short((preview.get("description") or {}).get("text", ""), 1500)}.items() if v}
-        read = ocr.texts_of(self.db, chat_id, [message_id]).get(message_id) or []
+        read = registry.ask("texts-in-files", self.db, chat_id, [message_id], missing={}).get(message_id) or []
         if read:
             found["text_in_media"] = [{"in": where, "text": _short(t, 1500)} for where, t in read]
-        heard = speech.texts_of(self.db, chat_id, [message_id]).get(message_id) or []
+        heard = registry.ask("transcripts-of", self.db, chat_id, [message_id], missing={}).get(message_id) or []
         if heard:
             found["transcripts"] = [{"language": lang, "text": _short(t, MAX_TEXT if full else 1500)} for lang, t in heard]
         if spoken := items.search_text(raw)[1]:  # its source's own transcript

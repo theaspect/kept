@@ -411,28 +411,13 @@ def texts_of(db: sqlite3.Connection, chat_id: int, message_ids: list[int],
     ("video"), each file once: its best reading (D090, readings.py), when it has text. with_engine: (where, text,
     the engine's short name, the other engines' readings [(short name, text)]); the best reading may then be empty
     ("" text) when an other engine found text, so the page can show what it holds back."""
-    from kept.store import readings
-    if not message_ids:
-        return {}
-    engines = readings.order()
-    marks = ",".join("?" * len(message_ids))
-    by_file: dict[tuple[int, str], list[tuple[str, str, str]]] = {}
-    for message_id, sha, mime, text, engine in db.execute(
-            f"SELECT DISTINCT f.message_id, f.sha256, m.mime, t.text, t.engine FROM message_files f JOIN media_text t "
-            f"USING (sha256) JOIN media m USING (sha256) WHERE f.chat_id = ? AND f.message_id IN ({marks}) "
-            f"AND f.status = 'stored'", (chat_id, *message_ids)):
-        by_file.setdefault((message_id, sha), []).append(("video" if mime.startswith("video/") else "picture",
-                                                          text.strip(), engine))
     found: dict[int, list[tuple]] = {}
-    for (message_id, _), read in by_file.items():
-        read.sort(key=lambda r: (readings.rank(r[2], engines), r[2]))
-        (where, text, engine), others = read[0], [(ENGINE_NAMES.get(e, e), t) for _, t, e in read[1:] if t]
-        if not with_engine:
-            if text:
+    for message_id, files in texts_by_file(db, chat_id, message_ids).items():
+        for where, text, engine, others in files.values():
+            if with_engine:
+                found.setdefault(message_id, []).append((where, text, engine, others))
+            elif text:
                 found.setdefault(message_id, []).append((where, text))
-            continue
-        if text or others:
-            found.setdefault(message_id, []).append((where, text, ENGINE_NAMES.get(engine, engine), others))
     return found
 
 
@@ -658,6 +643,7 @@ registry.register(registry.Manifest(
     "ocr", "Text in pictures", accepts=OcrStep.accepts, produces=OcrStep.produces,
     publishes=("text-in-file", "card-part:file-text"), consumes=("gpu",), settings="ocr", section=SECTION, declares=DECLARES, settings_type=OcrSettings,
     parse=parse_settings, health=health, engines=ENGINES,
-    services={"documents": documents, "texts-of-message": texts_of_message},
+    services={"documents": documents, "texts-of-message": texts_of_message,
+              "texts-by-file": texts_by_file, "texts-in-files": texts_of},
     tables=("media_text", "media_description"),
     schema=SCHEMA, steps=_steps))

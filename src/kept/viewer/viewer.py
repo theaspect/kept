@@ -22,7 +22,6 @@ from typing import Any, Callable
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from kept.store import archive, blocks, captures, coverage, duplicates, facts, ids, items, media, picture, probe, tags
-from kept.steps import ocr, speech
 from kept.viewer import message_data, settings_page, render, smart
 from kept.core import build, config, dates, registry, units, settings as settings_file
 from kept.core.urls import clean_url
@@ -883,9 +882,9 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
     for key, error in a.failures(chat_id, message_ids).items():  # failed or gone files: why, where the media would be
         urls.setdefault(key, error)
     histories, states, downloads = a.histories(chat_id, message_ids), a.states(chat_id, message_ids), a.downloads(chat_id, message_ids)
-    read_texts = ocr.texts_by_file(a.db, chat_id, message_ids)  # text found in each picture, and by what
+    read_texts = registry.ask("texts-by-file", a.db, chat_id, message_ids, missing={})  # each picture's text, and by what
     tagged = remembered(a.db, chat_id, "message_tags", lambda: tags.of_messages(a.db, chat_id))
-    heard = speech.texts_of(a.db, chat_id, message_ids)  # what is said in the videos
+    heard = registry.ask("transcripts-of", a.db, chat_id, message_ids, missing={})  # what is said in the videos
     # The timeline: forwards of posts archived in another chat (the originals are on the timeline too), and the groups
     # made only of such forwards whose originals are one group there as well (the same, or a part of it)
     elsewhere = archived_originals(a, list(by_id.values())) if timeline else {}
