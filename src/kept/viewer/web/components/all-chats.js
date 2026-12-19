@@ -27,7 +27,7 @@ class KeptAllChats extends LitElement {
     this.words = '';
     this.picked = {yours: true};  // the page opens on your own chats, not the channels seen in forwards
     this.sort = 'order';
-    getJSON('/api/chats/all').then(d => { if (d.error) this.error = d.error; else this.data = d; });
+    getJSON('/api/chats/all', 'All your chats').then(d => { if (d.error) this.error = d.error; else this.data = d; });
   }
 
   pick(key, value) {

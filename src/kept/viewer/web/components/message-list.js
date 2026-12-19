@@ -9,6 +9,7 @@
 // and block editing drive it through its methods once it says `kept-list-ready`.
 import { draw } from '@kept/message-parts.js';  // the cards, blocks, placeholders, gap notes (D100)
 import { editBlocks } from '@kept/block-edit.js';
+import { track } from '@kept/activity.js';  // the bottom line: what loads, and how long it took
 
 const TEXT = {
   older: {more: 'scroll up for older messages', end: 'beginning of the archive', loading: 'loading older messages…'},
@@ -49,8 +50,14 @@ class KeptMessageList extends HTMLElement {
 
   // ---- pages
 
-  async fetchPage(link, signal) {
-    const response = await fetch(link, {signal});
+  // what the list is, for the bottom line (<kept-activity>): "Timeline: older messages"
+  where() {
+    return this.kind === 'all' ? 'Timeline' : this.kind === 'search' ? 'Search' : 'Chat';
+  }
+
+  async fetchPage(link, signal, what = '') {  // `what`: shown on the bottom line while it loads (none: quiet)
+    const asked = fetch(link, {signal});
+    const response = await (what ? track(`${this.where()}: ${what}`, asked) : asked);
     if (!response.ok) {
       const said = await response.json().catch(() => ({}));
       throw new Error(said.error || `the viewer answered ${response.status}`);
@@ -124,7 +131,7 @@ class KeptMessageList extends HTMLElement {
   async open() {
     let page;
     try {
-      page = await this.fetchPage(this.src);
+      page = await this.fetchPage(this.src, undefined, 'opening');
     } catch (e) {
       this.list.replaceChildren(element('p', 'muted', `Cannot load the messages: ${e.message}`));
       return;
@@ -220,7 +227,7 @@ class KeptMessageList extends HTMLElement {
     this.loading.add(sentinel);
     sentinel.textContent = (this.kind === 'search' ? TEXT.search : older ? TEXT.older : TEXT.newer).loading;
     try {
-      const page = await this.fetchPage(link);
+      const page = await this.fetchPage(link, undefined, older ? 'older messages' : 'newer messages');
       const items = this.nodes(page);
       if (older) this.prependKeepingView(items);
       else this.list.append(...items);
@@ -307,7 +314,7 @@ class KeptMessageList extends HTMLElement {
     const url = this.pageLink(href);
     url.searchParams.set('limit', limit);
     let page;
-    try { page = await this.fetchPage(url.pathname + url.search, signal); } catch (e) { return false; }
+    try { page = await this.fetchPage(url.pathname + url.search, signal, 'the day chosen'); } catch (e) { return false; }
     if (!still()) return false;
     this.list.replaceChildren(...this.nodes(page));
     this.setEnd(this.olderEnd, page.older);
@@ -319,7 +326,7 @@ class KeptMessageList extends HTMLElement {
   async refreshRange(first, last) {
     const url = new URL(this.cursorLink('first', first), location.origin);
     url.searchParams.set('last', last);
-    const page = await this.fetchPage(url.pathname + url.search);
+    const page = await this.fetchPage(url.pathname + url.search, undefined, 'drawing the change');
     this.list.replaceChildren(...this.nodes(page));
   }
 
@@ -385,7 +392,8 @@ class KeptMessageList extends HTMLElement {
     const edge = older ? Math.min(...shown) : Math.max(...shown);
     this.loading.add(sentinel);
     try {  // the page reaching past the edge, the edge included (its note on what is not loaded is about it)
-      const page = await this.fetchPage(this.cursorLink(older ? 'before' : 'after', older ? edge + 1 : edge - 1));
+      const page = await this.fetchPage(this.cursorLink(older ? 'before' : 'after', older ? edge + 1 : edge - 1),
+                                        undefined, older ? 'older messages' : 'newer messages');
       const have = new Set(shown);
       const items = this.nodes(page).filter(el => {
         // a gap note names the message below it, shown already at the top: kept, it replaces the old one there

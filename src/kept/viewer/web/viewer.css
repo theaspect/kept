@@ -409,6 +409,11 @@ html:has(#rail)::-webkit-scrollbar { display:none; }
 .lb-close:hover { background:rgba(255, 255, 255, .3); }
 html.lightbox-open { overflow:hidden; }
 a.zoom { cursor:zoom-in; }
+/* the bottom line: what loads and for how long, then how long it took (<kept-activity>); faint, never in the way */
+kept-activity { position:fixed; left:8px; bottom:4px; z-index:90; pointer-events:none; font-size:11px;
+                color:var(--muted); opacity:.75; max-width:60vw; overflow:hidden; white-space:nowrap;
+                text-overflow:ellipsis; background:var(--bg); padding:1px 6px; border-radius:6px; }
+kept-activity .busy { opacity:1; color:var(--text); } kept-activity .failed { color:var(--danger, #c33); }
 #tags { position:fixed; left:0; top:64px; bottom:10px; width:210px; overflow-y:auto; padding:8px 10px;
         font-size:13px; z-index:4; scrollbar-width:thin; scrollbar-color:var(--line) transparent; }
 #tags::-webkit-scrollbar { width:6px; } #tags::-webkit-scrollbar-thumb { background:var(--line); border-radius:3px; }

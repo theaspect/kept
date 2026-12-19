@@ -61,7 +61,7 @@ class KeptHome extends LitElement {
   }
 
   load() {
-    getJSON('/api/home').then(d => { this.data = d; }, e => { this.error = String(e); });
+    getJSON('/api/home', 'Archived chats').then(d => { this.data = d; }, e => { this.error = String(e); });
   }
 
   /** The chats of one list, as shown: ★ or hidden. */

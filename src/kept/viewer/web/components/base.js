@@ -14,6 +14,8 @@ import '@kept/chat-head.js';  // a chat page's head (<kept-chat-head>)
 import '@kept/tags.js';  // a chat page's tag sidebar (<kept-tags>)
 import '@kept/message.js';   // a message's card (<kept-message>, D100), wherever one is drawn
 import '@kept/search-help.js';  // the search's filters under the top bar's box
+import { track } from '@kept/activity.js';  // the faint line at the bottom: what loads, and how long it took
+export { track };
 
 const dark = matchMedia('(prefers-color-scheme: dark)');
 const followTheme = () => document.documentElement.classList.toggle('wa-dark', dark.matches);
@@ -22,10 +24,12 @@ dark.addEventListener('change', followTheme);
 
 export const token = document.querySelector('meta[name="kept-token"]')?.content || '';
 
-/** GET a JSON answer; {error} when the viewer refused or could not be reached. */
-export async function getJSON(path) {
+/** GET a JSON answer; {error} when the viewer refused or could not be reached. `what`, in words: shown on the
+ * bottom line while it loads, then with its time (none: a poll or a background refresh, not shown). */
+export async function getJSON(path, what = '') {
   try {
-    const response = await fetch(path, { headers: { Accept: 'application/json' } });
+    const asked = fetch(path, { headers: { Accept: 'application/json' } });
+    const response = await (what ? track(what, asked) : asked);
     const data = await response.json().catch(() => ({}));
     return response.ok ? data : { error: data.error || `the viewer answered ${response.status}` };
   } catch (err) {

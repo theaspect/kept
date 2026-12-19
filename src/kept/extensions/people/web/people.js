@@ -72,12 +72,12 @@ class KeptPeople extends LitElement {
   async route() {
     const key = this.key();
     if (key) {
-      const found = await getJSON(`/api/people/person?key=${encodeURIComponent(key)}`);
+      const found = await getJSON(`/api/people/person?key=${encodeURIComponent(key)}`, 'People: one person');
       this.person = found;
       return;
     }
     this.person = null;
-    this.data = await getJSON('/api/people');
+    this.data = await getJSON('/api/people', 'People');
   }
 
   go(key) {

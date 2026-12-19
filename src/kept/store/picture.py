@@ -217,11 +217,20 @@ def fill_missing(db: sqlite3.Connection, chat_id: int | None = None) -> int:
     return done
 
 
-def load(db: sqlite3.Connection, chat_id: int) -> dict[int, tuple[int, float]]:
-    """message id -> (fingerprint, aspect ratio) for the chat's pictures that have one."""
-    return {m: (f + (1 << 63), a) for m, f, a in db.execute(
-        "SELECT message_id, fingerprint, aspect FROM picture_fingerprints WHERE chat_id = ? AND fingerprint IS NOT NULL",
-        (chat_id,))}
+def load(db: sqlite3.Connection, chat_id: int, message_ids: list[int] | None = None) -> dict[int, tuple[int, float]]:
+    """message id -> (fingerprint, aspect ratio) for the chat's pictures that have one; `message_ids`: of those
+    alone (a page's: the whole chat's took 34 ms a chat, 2026-12-20)."""
+    if message_ids is None:
+        return {m: (f + (1 << 63), a) for m, f, a in db.execute(
+            "SELECT message_id, fingerprint, aspect FROM picture_fingerprints WHERE chat_id = ? AND fingerprint IS NOT "
+            "NULL", (chat_id,))}
+    found: dict[int, tuple[int, float]] = {}
+    for start in range(0, len(message_ids), 500):
+        part = message_ids[start:start + 500]
+        found |= {m: (f + (1 << 63), a) for m, f, a in db.execute(
+            f"SELECT message_id, fingerprint, aspect FROM picture_fingerprints WHERE chat_id = ? AND message_id IN "
+            f"({','.join('?' * len(part))}) AND fingerprint IS NOT NULL", (chat_id, *part))}
+    return found
 
 
 _pairs: dict[tuple, tuple[tuple, list[tuple[int, int, int]]]] = {}

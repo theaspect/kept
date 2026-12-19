@@ -20,6 +20,24 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D149 A faster Timeline, and a bottom line saying what loads (2026-12-20)
+
+The user: "timeline open is really slow, can we make it faster? also when we're loading something I want some
+signal that content is loading", "a status line in the bottom ... showing what exactly is loading and how much time
+it took; after load don't remove it". Its pages took 5 to 19 s in the log while the background run stored pictures
+(one page of 50 profiled: 34 s cold, 23 s warm). Now 0.65 to 0.76 s for a page whose chats were seen in the last
+10 minutes:
+- a duplicate group's reply check was quadratic (a list searched per member): 8.5 s; now a set;
+- the Timeline uses a chat's derived results (groups, tags, files) as they are when younger than 10 minutes, without
+  looking at the chat's state (seven aggregates, 0.1 s a big chat) or recalculating (every stored picture changed it:
+  a duplicate scan, 2 s); a chat's own page stays exact;
+- the fingerprints and the edit histories are read for the page's messages, not the whole chat's.
+A first visit to chats changed meanwhile still takes seconds (6 to 9 s while the background run writes): 30-TODO.
+`<kept-activity>`, on every page: "⏳ Timeline: older messages… 1.4 s" while loading, then "Timeline: older messages
+· 340 ms · 60 KB", kept until the next; an error stays with its reason. The list's pages, the main page, All chats
+and People report themselves (`track`); polls and background refreshes stay quiet.
+*Why not caching the Timeline's page itself:* new messages and the user's own changes would wait for it to expire.
+
 ## D148 Each module's commands go by its own name (2026-12-20)
 
 Q165: a module's command group is named after the module, and only it uses that name: `kept ocr read` (was `kept

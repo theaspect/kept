@@ -80,6 +80,12 @@ def chat_stamp(db: sqlite3.Connection, chat_id: int) -> tuple[tuple, tuple]:
 
 
 NOISE_HOLD_SECONDS = 30.0  # a sync's downloads and captures recalculate a chat's derived results at most this often
+# The Timeline, an overview of every chat: a chat's derived results younger than this are used as they are, without
+# looking at the chat's state (0.1 s a big chat) nor recalculating (a duplicate scan: 2 s). While the background run
+# stores pictures, every chat's state changes, and a page of 30 chats took 5 to 19 s (2026-12-20). A chat's own page
+# stays exact.
+TIMELINE_HOLD_SECONDS = 600.0
+_hold: contextvars.ContextVar[float] = contextvars.ContextVar("hold", default=0.0)
 # a request's chat stamps (Archive sets it): each chat looked at once per request, not once per result
 _request_stamps: contextvars.ContextVar[dict | None] = contextvars.ContextVar("request_stamps", default=None)
 
@@ -195,8 +201,11 @@ def remembered(db: sqlite3.Connection, chat_id: int, name: str, compute):
     otherwise make every page and scroll recalculate)."""
     where = str(archive.path())  # tests (and --test) use other archives with the same chat ids
     key = (name, where, chat_id)
-    firm, noise = _stamp_once(db, chat_id)
     held = _memo.get(key) or _persisted(name, chat_id)
+    if held is not None and time.time() - held[2] < _hold.get():  # the Timeline: recent enough as it is
+        _memo[key] = held
+        return held[3]
+    firm, noise = _stamp_once(db, chat_id)
     if held is not None and held[0] == firm and (held[1] == noise or time.time() - held[2] < NOISE_HOLD_SECONDS):
         _memo[key] = held
         return held[3]
@@ -412,18 +421,16 @@ class Archive:
         return {r[0]: (render.raw_json(r[1]), r[2]) for r in rows}
 
     def histories(self, chat_id: int, message_ids: list[int]) -> dict[int, list[sqlite3.Row]]:
-        """Every version of those messages that have more than one, oldest first."""
+        """Every version of those messages that have more than one, oldest first. Those messages' versions alone: a
+        count over the whole chat's took 29 ms a chat (2026-12-20)."""
         if not message_ids:
             return {}
         marks = ",".join("?" * len(message_ids))
-        rows = self.db.execute(
-            f"SELECT * FROM message_versions WHERE chat_id = ? AND message_id IN ({marks}) AND message_id IN "
-            f"(SELECT message_id FROM message_versions WHERE chat_id = ? GROUP BY message_id HAVING count(*) > 1) "
-            f"ORDER BY message_id, version_no", (chat_id, *message_ids, chat_id))
         found: dict[int, list[sqlite3.Row]] = {}
-        for row in rows:
+        for row in self.db.execute(f"SELECT * FROM message_versions WHERE chat_id = ? AND message_id IN ({marks}) "
+                                   f"ORDER BY message_id, version_no", (chat_id, *message_ids)):
             found.setdefault(row["message_id"], []).append(row)
-        return found
+        return {m: rows for m, rows in found.items() if len(rows) > 1}
 
     def preview_score(self, preview: dict[str, Any] | None, media_url) -> tuple[int, int]:
         """(has a playable video, largest pixel count) over the stored media of a link preview."""
@@ -842,14 +849,14 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
     members = blocks.member_of(state)
     replies = replies or {}
     for group in dups or []:  # duplicate groups stand at their oldest copy, like manual blocks at their anchor
-        kind = "reply" if any(replies.get(m) in group for m in group) else "dup"  # a reply keeps a group open
+        inside = set(group)  # a set: a list made this quadratic, 8.5 s of a Timeline page on big groups (2026-12-20)
+        kind = "reply" if any(replies.get(m) in inside for m in group) else "dup"  # a reply keeps a group open
         members.update((m, {"anchor": group[0], "members": group, "kind": kind}) for m in group if m not in members)
     choices, hidden_ids = state.get("collapsed", {}), set(state.get("hidden", []))
     separated_ids = blocks.separated_by_user(state)
     copy_of: dict[int, int] = {}  # a later copy inside a block or group -> its first copy there
     copy_why: dict[int, str] = {}  # ... and why it counts as one
     part_why: dict[int, str] = {}  # why each part is in its block or group: the tooltip of its tab
-    prints = picture.load(a.db, chat_id) if copies or dups else {}
     stored = {m: set(s) for m, s in remembered(a.db, chat_id, "stored_files", lambda: {
         m: sorted(s) for m, s in duplicates.stored_files(a.db, chat_id).items()}).items()} if copies or dups else {}
 
@@ -879,6 +886,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
                               f"AND message_id IN ({marks})", (chat_id, *wanted)):
             by_id[r["message_id"]] = r
     message_ids = list(by_id)
+    prints = picture.load(a.db, chat_id, message_ids) if copies or dups else {}  # the page's own: `why` asks no other
     urls, deleted, caps = a.media_urls(chat_id, message_ids), a.deleted(chat_id, message_ids), a.captures(chat_id, message_ids)
     for key, error in a.failures(chat_id, message_ids).items():  # failed or gone files: why, where the media would be
         urls.setdefault(key, error)
@@ -1977,6 +1985,14 @@ def timeline_list(a: Archive, params: dict[str, str]) -> dict[str, Any]:
     """One page of the Timeline (D099): every archived message by date, across chats (Q38), each chat's own groups
     kept (blocks, copies, replies), never across chats (Q26); read-only, joining and cutting stay on the chat's page.
     Every card names its chat. Pages by (date, chat, message); `older` and `newer` are the next pages' addresses."""
+    hold = _hold.set(TIMELINE_HOLD_SECONDS)  # its chats' derived results as they are, when recent (see there)
+    try:
+        return _timeline_page(a, params)
+    finally:
+        _hold.reset(hold)
+
+
+def _timeline_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
     limit = min(int(params["limit"]) if params.get("limit", "").isdigit() else PAGE_SIZE, 1000)
     date_sql, date_args, _ = _date_filter(params)
     # The messages in time order first (their index, schema 37), then the latest version of those alone: joining
