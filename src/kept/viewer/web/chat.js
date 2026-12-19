@@ -233,24 +233,8 @@ if (statusBar) {
         ]));
         el.querySelectorAll('.badge-part.failed').forEach(s => { s.dataset.href = `/chat/${el.dataset.container}?tags=failed`; });
       });
-      const shownCards = document.getElementById('messages');
-      if (chatId && shownCards) {  // card tints follow downloads as they finish or fail
-        const cardsNow = [...shownCards.querySelectorAll('.msg[id^="m"]')].slice(0, 1000);
-        if (cardsNow.length) {
-          const ids = cardsNow.map(c => c.id.slice(1)).join(',');
-          const states = await (await fetch(`/downloads.json?chat=${chatId}&ids=${ids}`)).json();
-          cardsNow.forEach(c => {
-            const s = states[c.id.slice(1)];
-            if (c.classList.contains('download-pending') && s !== 'pending') c.dataset.redraw = '1';  // its file came
-            c.classList.toggle('download-pending', s === 'pending');
-            c.classList.toggle('download-failed', s === 'failed');
-            if (s) c.title = s === 'failed' ? 'a file of this message failed to download'
-                                            : 'a file of this message is waiting to download';
-            else c.removeAttribute('title');
-          });
-        }
-      }
-      document.dispatchEvent(new CustomEvent('kept-status', {detail: data}));  // the bars of running work
+      // the bars of running work, the main page's rows, the list's ends and its cards' tints: each takes its own
+      document.dispatchEvent(new CustomEvent('kept-status', {detail: data}));
       setTimeout(refresh, (own && own.syncing) || data.totals.syncing ? 2000 : 15000);
     } catch (e) { setTimeout(refresh, 15000); }
   };

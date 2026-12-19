@@ -345,11 +345,13 @@ class KeptMessageList extends HTMLElement {
 
   // While a sync runs (the status poll's kept-status event), every 10 s and once more when it ends: an end of the list
   // that is shown takes what the sync has read beyond it; cards whose file arrived are drawn again. Scrolling and
-  // dragging go first: nothing changes while a page loads or the rail is dragged.
+  // dragging go first: nothing changes while a page loads or the rail is dragged. At every reading, the cards' tints
+  // follow their downloads (tint).
   followSync() {
     const chat = this.getAttribute('chat');
     let at = 0, syncing = false, busy = false;
     document.addEventListener('kept-status', async e => {
+      this.tint();
       if (busy) return;
       const own = (e.detail.chats || []).find(c => String(c.chat_id) === chat);
       const now = Boolean(own && own.syncing), ended = syncing && !now;
@@ -397,6 +399,32 @@ class KeptMessageList extends HTMLElement {
       this.setEnd(sentinel, older ? page.older : page.newer);
     } finally {
       this.loading.delete(sentinel);
+    }
+  }
+
+  // The cards' tints follow their downloads as they finish or fail (a card whose file came is marked to be drawn
+  // again): the list's own cards, once per status reading, the first 1,000 shown
+  async tint() {
+    if (this.tinting) return;
+    const cards = [...this.list.querySelectorAll('.msg[id^="m"]')].slice(0, 1000);
+    if (!cards.length) return;
+    this.tinting = true;
+    try {
+      const ids = cards.map(c => c.id.slice(1)).join(',');
+      const states = await (await fetch(`/downloads.json?chat=${this.getAttribute('chat')}&ids=${ids}`)).json();
+      cards.forEach(c => {
+        const s = states[c.id.slice(1)];
+        if (c.classList.contains('download-pending') && s !== 'pending') c.dataset.redraw = '1';  // its file came
+        c.classList.toggle('download-pending', s === 'pending');
+        c.classList.toggle('download-failed', s === 'failed');
+        if (s) c.title = s === 'failed' ? 'a file of this message failed to download'
+                                        : 'a file of this message is waiting to download';
+        else c.removeAttribute('title');
+      });
+    } catch (err) {
+      // the viewer busy or gone: the next reading tries again
+    } finally {
+      this.tinting = false;
     }
   }
 
