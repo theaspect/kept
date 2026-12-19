@@ -134,8 +134,11 @@ class ChatSettingsTest(unittest.TestCase):
             db.close()
         with urllib.request.urlopen(self.base + f"/chat/{box}") as response:
             body = response.read().decode()
-        self.assertIn(f'<kept-chat-settings chat="{CHANNEL}">', body)
-        self.assertIn(f'<kept-sync-button chat="{CHANNEL}" label="⟳ Sync" full>', body)  # Sync, and Full
+        import html as _html
+        import re as _re
+        head = json.loads(_html.unescape(_re.search(r'<kept-chat-head[^>]* data-view="([^"]*)"', body).group(1)))
+        self.assertEqual((head["chat"], head["sync"]), (CHANNEL, True))  # its settings, Sync and Full (chat-head.js)
+        self.assertNotIn(f'<kept-sync-button chat="{CHANNEL}" label="⟳ Sync" full>', body)  # Sync, and Full
 
 
     def test_the_main_page_follows_the_star_and_the_users_order(self):

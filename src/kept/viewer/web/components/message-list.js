@@ -8,6 +8,7 @@
 // Drawn into the page, not a shadow root: the cards need the page's stylesheet and chat.js's handlers. chat.js's rail
 // and block editing drive it through its methods once it says `kept-list-ready`.
 import { draw } from '@kept/message-parts.js';  // the cards, blocks, placeholders, gap notes (D100)
+import { editBlocks } from '@kept/block-edit.js';
 
 const TEXT = {
   older: {more: 'scroll up for older messages', end: 'beginning of the archive', loading: 'loading older messages…'},
@@ -141,6 +142,7 @@ class KeptMessageList extends HTMLElement {
     this.watchEnds();
     this.markStuckHeaders();
     if (this.kind === 'chat') { this.followAddress(); this.followSync(); }
+    if (this.kind === 'chat') editBlocks(this);  // joining and cutting blocks (block-edit.js)
     this.ready = true;  // for whoever comes later than the event (the rail's script may load after it)
     this.dispatchEvent(new CustomEvent('kept-list-ready', {bubbles: true}));
   }
