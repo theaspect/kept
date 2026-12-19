@@ -84,6 +84,19 @@ Tests passed because they exercised the common shapes.
   the Timeline.
 - A branch reached only by real data (captured threads, albums, forwards from hidden users) gets a made-up test.
 
+## 5c. A page made a component, its old script still writing into it
+
+The main page became `<kept-home>` (Lit, D095), but chat.js's status poll, written for the server-drawn rows, went
+on rewriting each row's badge with `replaceChildren`. That removed Lit's markers inside it; moving a row then made
+the next render stop halfway: a chat shown twice, a stray drop line (fde603c, 2026-12-19).
+
+**Check:**
+- A component's DOM is written by the component alone. Shared data reaches it as an event or a property (the
+  status poll's `kept-status`), and it redraws itself.
+- When a page becomes a component, grep chat.js (and every other script) for its classes and ids
+  (`.chat-badge`, `[data-row]`), and move each writer into the component.
+- A list whose rows move is keyed (`repeat`), so a row's element and state go with its item.
+
 ## 5b. A refactor's new meaning reaches one side only
 
 Page addresses started naming container ids (D111); the block-editing script still read the chat from the address
