@@ -3,9 +3,13 @@
 // row has its numbers, dates, state and running work, and the messages' drag handle on its right edge, to move it
 // within its list. No ★ here: the main page is the ★ chats; All chats stars and unstars. It draws /api/home; `kept
 // chats list` prints the same numbers.
-// Drawn into the page, not a shadow root: the status poll in chat.js updates each row's badge (.chat-badge) and bar
-// (<kept-progress>) while a sync runs, and the rows share the page's stylesheet.
+// Drawn into the page, not a shadow root (the rows share the page's stylesheet). While a sync runs, the status poll
+// in chat.js sends its readings (the `kept-status` event): each row's badge is redrawn here from them, and its bar
+// (<kept-progress>) takes its own. Nothing else writes into these rows: chat.js rewriting a badge removed Lit's
+// markers in it, and the next render (a row moved) stopped halfway, a chat shown twice (2026-12-19).
+// The rows are keyed by chat (repeat): a moved row is the same element, its bar and state with it.
 import { LitElement, html, nothing } from 'lit';
+import { repeat } from 'lit/directives/repeat.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { getJSON, post } from '@kept/base.js';
 import './sync-button.js';
@@ -30,7 +34,28 @@ class KeptHome extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    this.onStatus = e => this.takeStatus(e.detail);
+    document.addEventListener('kept-status', this.onStatus);
     this.load();
+  }
+
+  disconnectedCallback() {
+    document.removeEventListener('kept-status', this.onStatus);
+    super.disconnectedCallback();
+  }
+
+  /** The status poll's reading: each chat's badge (its state, what is pending or failed), drawn by this component. */
+  takeStatus(status) {
+    if (!this.data || !status || !status.chats) return;
+    const badges = new Map(status.chats.filter(c => c.badge).map(c => [String(c.chat_id), c.badge]));
+    let changed = false;
+    const chats = this.data.chats.map(c => {
+      const badge = badges.get(String(c.chat_id));
+      if (!badge || JSON.stringify(badge) === JSON.stringify(c.badge)) return c;
+      changed = true;
+      return { ...c, badge };
+    });
+    if (changed) this.data = { ...this.data, chats };
   }
 
   load() {
@@ -162,14 +187,14 @@ class KeptHome extends LitElement {
       <h1>Archived chats <a class="all-chats-link" href="/chats">All your chats (${d.known.toLocaleString('en-US')}) →</a></h1>
       <div class="chats" @dragover=${e => this.dragOver(e)} @drop=${e => this.drop(e)}
         @dragend=${() => this.endDrag()}>${d.timeline ? this.timeline(d.timeline) : nothing}
-        ${shown.map(c => this.row(c))}
+        ${repeat(shown, c => c.chat_id, c => this.row(c))}
         ${d.chats.length ? nothing : html`<p class="muted">Nothing archived yet.</p>`}
         ${d.chats.length && !shown.length ? html`<p class="muted">No ★ chats: star one in All your chats.</p>`
           : nothing}</div>
       ${hidden.length ? html`<button class="hidden-toggle" @click=${() => { this.showHidden = !this.showHidden; }}>
         ${this.showHidden ? '▾' : '▸'} Hidden chats (${hidden.length})</button>
         ${this.showHidden ? html`<div class="chats" @dragover=${e => this.dragOver(e)} @drop=${e => this.drop(e)}
-          @dragend=${() => this.endDrag()}>${hidden.map(c => this.row(c))}</div>`
+          @dragend=${() => this.endDrag()}>${repeat(hidden, c => c.chat_id, c => this.row(c))}</div>`
           : nothing}` : nothing}`;
   }
 }

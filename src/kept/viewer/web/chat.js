@@ -221,7 +221,8 @@ if (statusBar) {
           }
         }
       }
-      document.querySelectorAll('.chat-badge[data-chat]').forEach(el => {  // home: each chat's own state
+      document.querySelectorAll('.chat-badge[data-chat]').forEach(el => {  // a server-drawn chat row's own state
+        if (el.closest('kept-home')) return;  // the main page's rows draw their own (the kept-status event below)
         const c = data.chats.find(x => String(x.chat_id) === el.dataset.chat);
         if (!c || !c.badge) return;
         el.replaceChildren(...c.badge.flatMap(([cls, text, tip], i) => [  // a part's own tip: its last sync
