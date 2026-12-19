@@ -2600,7 +2600,8 @@ class Handler(BaseHTTPRequestHandler):
             db.close()
 
     def _post_home(self, action: str) -> None:
-        """★ on or off (to the end of the ★ list, or the top of the hidden one), or one list's new order."""
+        """★ on or off (to the end of the ★ list, or the top of the hidden one), or one list's new order; with
+        `moved` and `on`, a chat dragged into that list (★ or hidden) first, in the same transaction (D147)."""
         from kept.store import chat_settings
         length = int(self.headers.get("Content-Length") or 0)
         try:
@@ -2611,6 +2612,8 @@ class Handler(BaseHTTPRequestHandler):
                 if action == "star":
                     chat_settings.star(db, int(request["chat_id"]), bool(request.get("on")))
                 else:
+                    if request.get("moved") is not None:  # dragged from the other list: ★ on or off, then its place
+                        chat_settings.change(db, int(request["moved"]), "favourite", bool(request.get("on")))
                     chat_settings.reorder(db, [int(c) for c in request.get("chats") or []])
                 db.commit()
             finally:

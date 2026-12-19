@@ -164,6 +164,22 @@ class ChatSettingsTest(unittest.TestCase):
             self.db.execute("DELETE FROM chats WHERE chat_id = ?", (third,))
             self.db.commit()
 
+    def test_a_chat_dragged_into_the_other_list_changes_its_star_and_place(self):  # D147
+        def order(body):
+            request = urllib.request.Request(self.base + "/api/home/order", data=json.dumps(body).encode(),
+                                             method="POST", headers={"Content-Type": "application/json",
+                                                                     "X-Token": viewer.WRITE_TOKEN})
+            with urllib.request.urlopen(request) as response:
+                return json.loads(response.read())
+        try:
+            self.assertEqual(order({"chats": [GROUP], "moved": GROUP, "on": False}), {"ok": True})  # into Hidden
+            self.assertEqual(chat_settings.home_lists(self.db), ([CHANNEL], [GROUP]))
+            self.assertEqual(order({"chats": [GROUP, CHANNEL], "moved": GROUP, "on": True}), {"ok": True})  # back,
+            self.assertEqual(chat_settings.home_lists(self.db), ([GROUP, CHANNEL], []))  # above the channel
+        finally:
+            self.db.execute("DELETE FROM overlay_chat_settings WHERE name IN ('favourite', 'home_order')")
+            self.db.commit()
+
     def test_the_upgrade_makes_a_hidden_chat_an_unstarred_one(self):
         from kept import transitional
         from kept.store import ids

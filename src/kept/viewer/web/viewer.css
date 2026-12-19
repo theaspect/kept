@@ -60,6 +60,9 @@ a { color:var(--accent); }
 .chats a.hidden-chat { opacity:.75; }
 .hidden-toggle { border:0; background:none; color:var(--muted); font:inherit; font-size:14px; cursor:pointer;
                  padding:8px 4px; } .hidden-toggle:hover { color:var(--accent); }
+/* a dragged chat over Hidden chats: dropped there, it leaves the ★ list for the top of the hidden one (D147) */
+.hidden-toggle.drop-into { color:var(--accent); outline:2px dashed var(--accent); outline-offset:2px; border-radius:8px; }
+.chats .no-stars { position:relative; }
 .chats .chat-name { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .kind { font-size:.9em; }
 /* a chat's picture with its source's mark in the lower right corner (Telegram, X) */

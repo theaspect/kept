@@ -20,6 +20,16 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D147 A chat dragged between the ★ list and Hidden chats (2026-12-20)
+
+The user: "I want to be able to drag chat into archived and back". The main page's handle now drops on either list:
+a ★ chat dragged into Hidden chats loses its ★ and lands where it is dropped; a hidden one dragged up gets its ★
+back, at its place among the ★. The folded Hidden chats button takes a drop (the top of that list) and unfolds
+under the pointer; during a drag it shows even with none hidden. A chat starred but not archived yet stays among
+the ★ (hidden, it would leave the page). `/api/home/order` takes `moved` and `on` with the list's order: the star
+and the place in one transaction.
+*Why not a ★ button on each row again:* the user dragged; D130 left the star to All chats.
+
 ## D146 The secret store stays open 24 hours unused, a setting (2026-12-20)
 
 It locked itself after 15 unused minutes, silently: the background run then waited all night for an unlock (the
