@@ -244,7 +244,14 @@ export function body(b, card) {
   if (b.kind === 'SelfDestructing') {
     return html`<div class="text self-destructing">⏱ Self-destructing ${b.was}: its content is not archived (Telegram's API terms).</div>`;
   }
-  const text = html`<div class="text">${formatted(b.text, card.hashtag)}</div>`;
+  const own = html`<div class="text">${formatted(b.text, card.hashtag)}</div>`;
+  // its translations (an X post's, D141): tabs beside the text, the original open
+  const text = b.translations && b.translations.length
+    ? tabs([{name: 'Original', tip: 'as it was written', panel: own},
+            ...b.translations.map(t => ({name: t.name, tip: t.tip,
+              panel: html`<div class="text">${formatted({text: t.text, entities: []}, card.hashtag)}</div>`}))],
+           0, 'translation-tabs')
+    : own;
   if (b.kind === 'Text') {
     const preview = previewPart(b, card);
     return b.above ? html`${preview}${text}` : html`${text}${preview}`;

@@ -82,8 +82,24 @@ only time a Test asks an outside site.
 - Both are spaced at least 3 seconds apart per site. A "too many requests" answer, or a server error, ends the calls
   for that run. They go through the proxy for other sites, with a generic User-Agent that says nothing about you.
   Turn off *X threads* and remove the two caption sources to send nothing.
-- Translations come through Telegram, which fetches FxEmbed's page, not your PC.
+- Translations of linked posts come through Telegram, which fetches FxEmbed's page, not your PC. Translations
+  of your own posts and likes come from FxEmbed's API (`api.fxtwitter.com`), once per post and language.
 - Importing an export sends nothing: it reads the zip file on your PC.
+
+## Your posts and likes, translated (D141)
+
+Every post of yours and every liked post that is not in a language of Settings > *Links* > *Translation tabs* (🇷🇺
+Russian by default) gets a tab beside its text with its translation: X's own (Grok) when X has one, through
+FxEmbed's API. "Original" stays open; the tab's tip says from which language and who translated it. A search finds
+a post by its translation too.
+
+- A liked post gets its translation in the same request as its preview: nothing more is asked.
+- Your own posts and the likes previewed earlier are asked in the background (`x-translations`, low power), once
+  per post and language, at FxEmbed's pace (one request every 3 seconds): about a day for 30,000 posts.
+- Which posts: X's language for the post; when X gave none, its text not reading as Russian. Posts with no text,
+  or only a link, are left out.
+- FxEmbed learns which posts are translated, as it learns which are previewed. Remove the languages from
+  *Translation tabs* to ask nothing.
 
 ## Liked posts, previewed (D138)
 

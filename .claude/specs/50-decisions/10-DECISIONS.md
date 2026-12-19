@@ -20,6 +20,25 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D141 X posts and likes translated, as tabs beside their text (2026-12-19)
+
+"I want translation for this, twitter definitely supports it" (a German liked post), Q161: "every non-ru post like
+should get one". FxEmbed's post API takes the target language (`/2/status/{id}?lang=ru`, docs.fxembed.com, read
+2026-12-19) and answers `translation: {text, source_lang, source_lang_en, target_lang, provider}`: X's own (Grok)
+translation when X has one, else FxEmbed's translation service (checked live on post 20: provider `grok`).
+- **Which:** every own post and liked post whose language is not a language of *Translation tabs*: X's language
+  for it (the export's `lang`, FxEmbed's `lang`, now kept in the like's preview), else, for Russian, its text does
+  not read as Russian; no language (`zxx`, `und`, mentions, media) and no text: none.
+- **How:** a like not previewed yet gets the first language's translation in its preview's request (no request
+  more); the step `x-translations` (low power, FxEmbed's pace) asks for the rest, once per post and language. Each
+  answer is a link capture (kind `x_translation`); no translation in the answer is kept as `unavailable`, never
+  asked again; an error is, a day later. The list of posts to translate is looked for once, then every 10 minutes
+  (1.5 s over the archive's 133,000 X items; the pipeline asks after every post).
+- **Shown:** tabs over the post's text, "Original" open, one per language, the tip saying from which language and
+  by whom. The translation joins the word index (the X module's `captions` column), so a Russian search finds it.
+*Why not a Translate button only:* the user chose every post; *why not Telegram's preview of FxEmbed's `/ru`
+page* (D040, for linked posts): a Telegram request per post, on the user's account, for 30,000 posts.
+
 ## D140 Faster pages while the background run writes (2026-12-19)
 
 "Can we make the UI even faster?" Measured on the user's archive (197,000 messages) while the background run

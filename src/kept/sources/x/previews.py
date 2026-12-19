@@ -40,12 +40,13 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def ask(x_id: str) -> tuple[str, str, dict[str, Any] | None]:
+def ask(x_id: str, language: str = "") -> tuple[str, str, dict[str, Any] | None]:
     """(status, detail, post) of one API call: "ok" with the post, "unavailable" (deleted, private, suspended: never
-    asked again) or "error" (asked again a day later)."""
+    asked again) or "error" (asked again a day later). With a `language`, the post comes with its translation into
+    it (`translation`, D141)."""
+    url = API.format(id=x_id) + (f"?lang={language}" if language else "")
     try:
-        found = json.loads(web.get(API.format(id=x_id), {"User-Agent": USER_AGENT, "Accept": "application/json"},
-                                   "FxEmbed"))
+        found = json.loads(web.get(url, {"User-Agent": USER_AGENT, "Accept": "application/json"}, "FxEmbed"))
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return "unavailable", "404: FxEmbed has no such post", None
@@ -84,11 +85,11 @@ def files_of(post: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def preview_of(post: dict[str, Any]) -> dict[str, Any]:
-    """What the like keeps of the post: its author, time, full text and address."""
+    """What the like keeps of the post: its author, time, full text, X's language for it and address."""
     author = post.get("author") or {}
     return {"text": post.get("text") or "", "created": int(post.get("created_timestamp") or 0),
-            "url": post.get("url") or "", "author": {"name": author.get("name") or "",
-                                                     "screen_name": author.get("screen_name") or ""}}
+            "url": post.get("url") or "", "lang": post.get("lang") or "",
+            "author": {"name": author.get("name") or "", "screen_name": author.get("screen_name") or ""}}
 
 
 def _versioned(db: sqlite3.Connection, chat: int, message: int, raw: dict[str, Any]) -> None:
@@ -106,9 +107,10 @@ def _versioned(db: sqlite3.Connection, chat: int, message: int, raw: dict[str, A
 
 
 def keep_answer(db: sqlite3.Connection, chat: int, message: int, raw: dict[str, Any], status: str, detail: str,
-                post: dict[str, Any] | None) -> None:
+                post: dict[str, Any] | None, language=None) -> None:
     """One answer kept: the capture always (an error too: asked again a day later); for a post, the like's newer
-    version and its files to download. The caller commits."""
+    version and its files to download, and its translation when asked with a `language` (D141). The caller
+    commits."""
     x_id = str(raw.get("x_id") or "")
     db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, detail, raw) "
                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -123,6 +125,10 @@ def keep_answer(db: sqlite3.Connection, chat: int, message: int, raw: dict[str, 
                    (chat, message, f["key"], f"x.{f['type']}", f["size"], f["mime"], _now()))
     shown = [{k: f[k] for k in ("key", "type", "width", "height", "url", "fx") if f.get(k)} for f in files]
     _versioned(db, chat, message, {**raw, "preview": preview_of(post), "files": shown})
+    if language is not None:
+        from kept.sources.x import post_translations
+        if post_translations.needs(post.get("lang"), post.get("text") or "", language.language):
+            post_translations.keep_with_preview(db, chat, message, x_id, post, language)
 
 
 LIKES = ("SELECT l.chat_id, l.message_id, l.raw FROM latest_versions l WHERE l.source IN ('x export', 'FxEmbed') "
@@ -144,8 +150,9 @@ class PreviewStep:
     doctor = "liked X posts without their preview (author, pictures, videos)"
     accepts, produces = (), ("capture:x_post",)
 
-    def __init__(self, chat_id: int | None = None):
-        self.chat_id, self.errors = chat_id, 0
+    def __init__(self, chat_id: int | None = None, language=None):
+        # language: the first of Settings' translation tabs, asked in the same request (D141)
+        self.chat_id, self.language, self.errors = chat_id, language, 0
 
     def chat_of(self, db: sqlite3.Connection):
         return _key_chat
@@ -163,9 +170,9 @@ class PreviewStep:
         found = []
         for work in batch:
             chat, message, raw = work.payload
-            status, detail, post = ask(str(raw.get("x_id") or ""))
+            status, detail, post = ask(str(raw.get("x_id") or ""), self.language.language if self.language else "")
             self.errors = self.errors + 1 if status == "error" else 0
-            found.append(Done(work.key, (chat, message, raw, status, detail, post)))
+            found.append(Done(work.key, (chat, message, raw, status, detail, post, self.language)))
         return found
 
     def keep(self, db: sqlite3.Connection, done: list) -> None:
@@ -244,7 +251,14 @@ class FileStep:
 
 
 def steps(settings, chat_id: int | None = None, label: str = "") -> list:
-    """The module's runner steps (D101): previews of liked posts, then their files, when Settings allow them."""
-    if not settings.links.x_previews:
-        return []
-    return [PreviewStep(chat_id), FileStep(settings.links.x_files_via_fxembed, chat_id)]
+    """The module's runner steps (D101): previews of liked posts, then their files, when Settings allow them; the
+    translations of posts and liked posts into each language of the translation tabs (D141)."""
+    from kept.sources.x import post_translations
+    languages = settings.links.translations
+    found = []
+    if settings.links.x_previews:
+        found += [PreviewStep(chat_id, languages[0] if languages else None),
+                  FileStep(settings.links.x_files_via_fxembed, chat_id)]
+    if languages:
+        found.append(post_translations.TranslationStep(languages, chat_id))
+    return found

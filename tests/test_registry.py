@@ -43,7 +43,7 @@ class RegistryTest(unittest.TestCase):
 
     def test_modules_turned_off_give_no_steps(self):
         off = Settings(ocr=OcrSettings(engines=()), transcripts=TranscriptSettings(sources=(), voice_sources=()),
-                       search=SearchSettings(meaning=False), links=LinkSettings(x_previews=False))
+                       search=SearchSettings(meaning=False), links=LinkSettings(x_previews=False, translations=()))
         self.assertEqual(registry.steps(off), [])
 
 

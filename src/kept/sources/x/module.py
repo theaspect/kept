@@ -5,7 +5,7 @@ captures it made."""
 
 from typing import Any
 
-from kept.sources.x import imports_page, posts, previews
+from kept.sources.x import imports_page, post_translations, posts, previews
 from kept.core import registry
 from kept.steps.modules import Limit, Module, web_check
 
@@ -80,9 +80,10 @@ def captions_part(capture, card=None) -> dict[str, Any] | None:
 
 
 def texts_of_message(db, chat_id: int, message_id: int) -> list[str]:
-    """The captions of the linked posts' videos (a service: the word index's `captions`), each track once."""
+    """The captions of the linked posts' videos (a service: the word index's `captions`), each track once; an X
+    post's translations (D141)."""
     import json
-    found: list[str] = []
+    found: list[str] = post_translations.texts_of(db, chat_id, message_id)
     for (raw,) in db.execute("SELECT raw FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
                              "kind = 'captions' AND status = 'ok' AND raw IS NOT NULL", (chat_id, message_id)):
         for video in json.loads(raw).get("videos") or []:
@@ -92,9 +93,9 @@ def texts_of_message(db, chat_id: int, message_id: int) -> list[str]:
 
 registry.register(registry.Manifest(
     name="x", title="X (Twitter)",
-    accepts=("link:",), produces=("capture:thread", "capture:captions", "text:captions"),
+    accepts=("link:",), produces=("capture:thread", "capture:captions", "capture:x_translation", "text:captions"),
     consumes=("net:api.fxtwitter.com", "net:video.twimg.com"),
-    steps=previews.steps,  # liked posts' previews and their files, in the background (D138)
+    steps=previews.steps,  # liked posts' previews and their files (D138), posts' translations (D141), in the background
     engines=ENGINES,
     services={"capture-link": capture_link, "texts-of-message": texts_of_message,
               # its captures, as card parts (the browser draws each type); a thread's posts show inside the thread
@@ -103,7 +104,7 @@ registry.register(registry.Manifest(
               "item-of-message": posts.item_of, "card-body": posts.body, "links-of-message": posts.links_of,
               "index-text": posts.index_text, "version-change": posts.version_change,
               "state-numbers": posts.numbers, "web-link": posts.web_link, "message-link": posts.message_link, "file-role": posts.file_role,
-              "files-of-message": posts.files_of},
+              "files-of-message": posts.files_of, "capture-parts": post_translations.capture_parts},
     commands=imports_page.GROUPS,
     routes=imports_page.ROUTES,
 ))

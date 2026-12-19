@@ -114,8 +114,8 @@ class XPreviewsTest(unittest.TestCase):
 
     def test_off_in_settings_no_steps(self):
         from kept.core.settings import LinkSettings, Settings
-        self.assertEqual(previews.steps(Settings(links=LinkSettings(x_previews=False))), [])
-        self.assertEqual([s.name for s in previews.steps(Settings())], ["x-previews", "x-files"])
+        self.assertEqual(previews.steps(Settings(links=LinkSettings(x_previews=False, translations=()))), [])
+        self.assertEqual([s.name for s in previews.steps(Settings())], ["x-previews", "x-files", "x-translations"])
 
 
 if __name__ == "__main__":

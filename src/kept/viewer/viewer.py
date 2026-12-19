@@ -634,6 +634,8 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         "SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?", (chat, number)).fetchone() else None
     iv_href, variants, notes, best, more = items.capture_parts(message, caps or [], media_url, a.preview_score,
                                                                archived)
+    translated = [n for n in notes if n.get("type") == "capture:translation"]  # tabs beside its text (D141)
+    notes = [n for n in notes if n.get("type") != "capture:translation"]
 
     def shaped(m: dict[str, Any]) -> dict[str, Any]:  # what the message holds (message_data, as the command line has it)
         found = items.body(m, media_url)
@@ -642,6 +644,8 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         if found["kind"] == "Text" and variants:  # the link's other renderings: tabs beside Telegram's preview
             found["variants"] = [{"name": n, "preview": v, "tip": t} for n, v, t in variants]
             found["best"] = best
+        if translated and (found.get("text") or {}).get("text"):
+            found["translations"] = [{k: t[k] for k in ("name", "text", "tip")} for t in translated]
         return found
     shown_versions, body = None, None
     if history and len(history) > 1:  # every version as a tab, the newest selected

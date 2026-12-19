@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q161 | 2026-12-19 | Which X posts get a translation tab: in the background (the previewed likes and own posts not in Russian, about 30,000 requests) plus a button; a button and new previews only; the background only | "every non-ru post like should get one" | D141: every post and like not in a tab's language, in the background |
 | Q160 | 2026-12-19 | Where a Telegram export's import starts: an Import page (drop or pick a folder or zip, a dry run, then a job) and the command line, or the command line first | "Import page + command" | Telegram export import |
 | Q159 | 2026-12-19 | An HTML export names senders without ids: the name as written, shown as a known person when exactly one has that name; or the name only | "Name, linked if unique" | Telegram export import |
 | Q158 | 2026-12-19 | An HTML export has no chat id ("Фотки людей", 19,473 messages, is not in kept at all): match by title else its own chat; always its own; always ask | "Always ask me": the import asks which chat, or a chat of its own | Telegram export import |

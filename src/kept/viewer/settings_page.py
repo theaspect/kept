@@ -109,7 +109,8 @@ SETTINGS: dict[str, dict[str, Any]] = {
                               applies="sync"),
     "links.translations": dict(
         label="Translation tabs", kind="translations",
-        help="FxEmbed translates an x.com post when a two-letter language code ends its URL: one tab per language.",
+        help="FxEmbed translates an x.com post when a two-letter language code ends its URL: one tab per language, "
+        "for the x.com links in messages and for your X posts and likes not in that language.",
         applies="sync"),
     "links.mirrors": dict(
         label="Mirrors", kind="mirrors",
