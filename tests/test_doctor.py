@@ -73,7 +73,7 @@ class DoctorTest(unittest.TestCase):
         found = self.check()
         self.assertEqual(found["search"].chats, {B: 1})
         self.assertEqual(found["facts"].total, 0)  # written with each version
-        self.assertEqual(found["meaning"].chats, {A: 2, B: 1})  # nothing embedded yet
+        self.assertEqual(found["embeddings"].chats, {A: 2, B: 1})  # nothing embedded yet
         self.assertEqual(found["downloads"].chats, {A: 1, B: 1})
         self.assertEqual(found["history"].chats, {B: 1})  # never read back to its start
         self.assertEqual(found["links"].chats, {A: 1})  # a link without a preview, never asked about

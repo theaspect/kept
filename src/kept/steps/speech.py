@@ -221,6 +221,7 @@ class SpeechStep:
         self.accepts = ("file:audio",) if voice else ("file:video",)
         self.phase = "transcribing voice messages" if voice else "transcribing videos"
         self.unit = "voice messages" if voice else "videos"
+        self.doctor = "voice messages never transcribed" if voice else "videos never transcribed"  # the Doctor's line
         self.uses = ("gpu",) if "GPU" in getattr(engine, "runs_on", "") else ("cpu",)
         self.batch = engine.batch * max(1, engine.workers)
         self._announced = False

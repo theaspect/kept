@@ -154,6 +154,7 @@ class FacesStep:
     accepts, produces = ("file:image",), ("face:fingerprint",)
     seconds_each = 0.05
     phase = "finding faces in pictures"
+    doctor = "pictures not looked at for faces yet"
 
     def __init__(self, engine, threshold: float, chat_id: int | None = None):
         self.engine, self.threshold, self.chat_id = engine, threshold, chat_id

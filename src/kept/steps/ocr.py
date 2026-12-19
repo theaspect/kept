@@ -256,6 +256,7 @@ class OcrStep:
     accepts, produces = ("file:image", "file:video"), ("text:ocr",)
     seconds_each = 4.0  # a picture by the 4B vision model on a 4 GB card, until this run measures its own pace
     phase = "reading text in pictures"
+    doctor = "pictures and videos whose text was never read"  # the Doctor's line for what is pending (D138)
 
     def __init__(self, engine: Engine, chat_id: int | None = None, frames: FrameGrabber | None = None,
                  every_seconds: float = 0, frame_count: int = 1):

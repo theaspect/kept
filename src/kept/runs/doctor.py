@@ -111,8 +111,8 @@ def _by_chat(keys: list[str], files: dict[str, set[int]]) -> dict[int, int]:
 
 
 def offline(db: sqlite3.Connection, settings) -> list[Finding]:
-    """What the Offline steps job would do now: each step's own pending work, as the settings enable it."""
-    from kept.steps import ocr, speech, vectors
+    """What the Offline steps job would do now: each module's step that says what it counts (its `doctor` line),
+    as the settings enable it; a step on in Settings that cannot run here is said, not counted."""
     files = _files_by_chat(db)
     found = []
 
@@ -127,25 +127,24 @@ def offline(db: sqlite3.Connection, settings) -> list[Finding]:
         found.append(Finding(key, what, unit, WORK, _by_chat(keys, files), len(work)))
 
     from kept.core import registry
-    for step in registry.steps(settings):  # the modules' own steps that say what they count (D138: X previews)
+    running = set()
+    for step in registry.steps(settings):  # the modules' own steps that say what they count (D138)
         if getattr(step, "doctor", ""):
+            running.add(step.name)
             step_finding(step.name, step.doctor, step.unit.rstrip("s"), step, True, "")
-    engine = ocr.engine_from(settings)
-    step_finding("ocr", "pictures and videos whose text was never read", "file",
-                 engine and ocr.OcrStep(engine, every_seconds=settings.ocr.video_every_seconds,
-                                        frame_count=settings.ocr.video_frames),
-                 bool(settings.ocr.engines), "no OCR engine can run on this PC (Settings, Text in pictures)")
+    # On in Settings, yet no step came: it cannot run here (lean core item 18 decides where this lives)
     t = settings.transcripts
-    engine = speech.engine_from(settings)
-    step_finding("speech", "videos never transcribed", "video", engine and speech.SpeechStep(engine),
-                 "whisper" in t.sources, "Whisper cannot run on this PC (Settings, Transcripts; Models)")
-    engine = speech.engine_from(settings, for_voice=True)
-    step_finding("voice", "voice messages never transcribed", "voice message",
-                 engine and speech.SpeechStep(engine, voice=True, telegram_first="telegram" in t.voice_sources),
-                 "whisper" in t.voice_sources, "Whisper cannot run on this PC (Settings, Transcripts; Models)")
-    engine = vectors.engine_from(settings)
-    step_finding("meaning", "texts not in the search by meaning", "passage", engine and vectors.EmbeddingStep(engine),
-                 settings.search.meaning, "llama.cpp or its model is missing (Models)")
+    for name, what, unit, wanted, cannot in (
+            ("ocr", "pictures and videos whose text was never read", "picture", bool(settings.ocr.engines),
+             "no OCR engine can run on this PC (Settings, Text in pictures)"),
+            ("speech", "videos never transcribed", "video", "whisper" in t.sources,
+             "Whisper cannot run on this PC (Settings, Transcripts; Models)"),
+            ("voice", "voice messages never transcribed", "voice message", "whisper" in t.voice_sources,
+             "Whisper cannot run on this PC (Settings, Transcripts; Models)"),
+            ("embeddings", "texts not in the search by meaning", "passage", settings.search.meaning,
+             "llama.cpp or its model is missing (Models)")):
+        if name not in running:
+            step_finding(name, what, unit, None, wanted, cannot)
     return found
 
 
