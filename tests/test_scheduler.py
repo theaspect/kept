@@ -113,5 +113,35 @@ class SchedulerTest(unittest.TestCase):
         self.assertEqual([(s["enabled"], s["next"], s["every"]) for s in listed], [(False, "off", "every 1 h")])
 
 
+
+class SchedulerLoopTest(unittest.TestCase):
+    def test_every_turn_waits_also_with_background_work_off(self):
+        """Background work off made the loop `continue` past its wait: serve spun a whole core (2026-12-19)."""
+        loop = scheduler.Scheduler()
+        opened, waits = [], []
+
+        class Db:
+            def close(self):
+                pass
+
+        def wait(seconds):
+            waits.append(seconds)
+            if len(waits) == 3:
+                loop.stop()
+            return False
+        def connect():
+            opened.append(1)
+            if len(opened) > 10:  # the old loop never waited: stopped here, so the test fails instead of hanging
+                loop.stop()
+            return Db()
+        with mock.patch.object(scheduler.archive, "connect", side_effect=connect), \
+                mock.patch.object(scheduler.jobs, "pause"), mock.patch.object(scheduler.jobs, "paused", return_value=True), \
+                mock.patch.object(scheduler.jobs, "dispatch") as dispatch, \
+                mock.patch.object(loop._stop_event, "wait", side_effect=wait):
+            loop.run()
+        self.assertEqual((len(opened), waits), (3, [scheduler.QUEUE_TICK] * 3))  # one look per wait, no spinning
+        dispatch.assert_not_called()                                              # off: nothing started
+
+
 if __name__ == "__main__":
     unittest.main()

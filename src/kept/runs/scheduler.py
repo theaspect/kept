@@ -163,31 +163,38 @@ class Scheduler(threading.Thread):
     def __init__(self):
         super().__init__(name="scheduler", daemon=True)
         self._stop_event = threading.Event()
+        self.last_tick = float("-inf")
+        self.was_open = None  # the secret store's state at the last tick: an unlock starts the waiting Telegram part
 
     def stop(self) -> None:
         self._stop_event.set()
 
     def run(self) -> None:
         log.info("scheduler: started (schedules every %.0f s, the queue every %.0f s)", TICK, QUEUE_TICK)
-        last_tick = float("-inf")
-        was_open = None  # the secret store's state at the last tick: an unlock starts the waiting Telegram part
         while not self._stop_event.is_set():
             try:
                 db = archive.connect()
                 try:
-                    jobs.pause(db)  # the running jobs the power level now holds (Off: all; Low: the high ones)
-                    if jobs.paused():  # background work off: everything holds (Q151)
-                        continue
-                    if time.monotonic() - last_tick >= TICK:
-                        last_tick = time.monotonic()
-                        tick(db)
-                        from kept.runs import mend
-                        is_open = mend.telegram_open()
-                        background(db, unlocked=bool(is_open and was_open is False))
-                        was_open = is_open
-                    jobs.dispatch(db)
+                    self.turn(db)
                 finally:
                     db.close()
             except Exception:  # a bad tick must not end the scheduler
                 log.exception("scheduler: tick failed")
+            # every turn ends here, whatever it did: a `continue` past this wait (background work off) spun a whole
+            # core reopening the archive (2026-12-19)
             self._stop_event.wait(QUEUE_TICK)
+
+    def turn(self, db) -> None:
+        """One look: the power level's holds, then (unless background work is off) the schedules every TICK, the
+        background run, and the queue."""
+        jobs.pause(db)  # the running jobs the power level now holds (Off: all; Low: the high ones)
+        if jobs.paused():  # background work off: everything holds (Q151)
+            return
+        if time.monotonic() - self.last_tick >= TICK:
+            self.last_tick = time.monotonic()
+            tick(db)
+            from kept.runs import mend
+            is_open = mend.telegram_open()
+            background(db, unlocked=bool(is_open and self.was_open is False))
+            self.was_open = is_open
+        jobs.dispatch(db)

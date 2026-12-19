@@ -32,9 +32,13 @@ The worst bugs did not fail loudly; they vanished. Each one took longer to find 
 - A deferred SQLite transaction read a stale snapshot and failed at once when another job had written. The sync of
   Saved Messages died that way (2026-12-16, `archive.connect`'s IMMEDIATE).
 - Resource slots and the GPU record's lock file could wait forever.
+- The opposite: a loop that never waits. The scheduler's `continue` while background work was off jumped past the
+  loop's `wait` at its bottom, and serve spun a whole core reopening the archive (2026-12-19).
 
 **Check (D110):**
 - Every wait has an end, and the pause between two looks is `waiting.jittered`.
+- A polling loop waits on every path: no `continue` (nor early `return` into the loop) before its wait; the body in
+  a method of its own, the wait in the loop.
 - A holder that has nothing to do gives the lock up when someone waits.
 - Every path into a shared native resource (TDLib's `td_receive`) goes through one guard; grep for direct calls.
 
