@@ -131,37 +131,6 @@ class WhisperEngine:
         return [r if r is not None else RuntimeError("not heard") for r in results]
 
 
-def discrete_gpu(devices: list[dict[str, str]] | None = None) -> int:
-    """The first dedicated GPU in Vulkan's device order, else -1. ggml's own choice is device 0, which on a laptop is
-    the integrated GPU (checked 2026-12-14: Intel UHD before the RTX)."""
-    found = gpu_devices() if devices is None else devices
-    return next((i for i, d in enumerate(found) if d["type"] == "dedicated"), -1)
-
-
-def gpu_devices() -> list[dict[str, str]]:
-    """The Vulkan devices in their order (vulkaninfo, part of the graphics drivers): name, and "dedicated" or
-    "built-in"; [] without vulkaninfo."""
-    started = time.monotonic()
-    try:
-        listing = subprocess.run(["vulkaninfo", "--summary"], capture_output=True, timeout=30,
-                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.decode("utf-8", "replace")
-    except (OSError, subprocess.TimeoutExpired) as e:
-        log.debug("vulkaninfo: cannot run (%s): no GPU list", e)
-        return []
-    devices: list[dict[str, str]] = []
-    for line in listing.splitlines():
-        key, _, value = line.strip().partition("=")
-        if key.strip() == "deviceType":
-            kind = value.strip()
-            devices.append({"name": "", "type": "dedicated" if kind.endswith("DISCRETE_GPU") else
-                            "built-in" if kind.endswith("INTEGRATED_GPU") else kind.removeprefix("PHYSICAL_DEVICE_TYPE_").lower()})
-        elif key.strip() == "deviceName" and devices and not devices[-1]["name"]:
-            devices[-1]["name"] = value.strip()
-    log.debug("vulkaninfo: %s in %.0f ms", "; ".join(f"{i}: {d['name']} ({d['type']})" for i, d in enumerate(devices))
-              or "no GPU", (time.monotonic() - started) * 1000)
-    return devices
-
-
 def engine_from(settings, for_voice: bool = False) -> WhisperEngine | None:
     """Whisper as configured, or None (not among the sources, or it cannot run here: logged once). A missing Vulkan
     build falls back to the CPU one."""
@@ -175,9 +144,11 @@ def engine_from(settings, for_voice: bool = False) -> WhisperEngine | None:
         backend, cli = "cpu", config.BIN_DIR / CLI["cpu"]
     device, devices = t.whisper_gpu_device, []
     if backend == "vulkan" and cli.exists():
-        devices = gpu_devices()
-        if device < 0:
-            device = discrete_gpu(devices)  # the dedicated card, not the integrated one ggml takes by default
+        from kept.steps import gpu
+        devices = gpu.devices()
+        if device < 0:  # the dedicated card, not the integrated one ggml takes by default
+            device = gpu.dedicated()
+            device = -1 if device is None else device
     try:
         engine = WhisperEngine(cli, config.model_path(t.whisper_model), t.whisper_threads, t.max_minutes,
                                t.whisper_workers, t.whisper_priority, t.whisper_batch, device, backend)
@@ -435,10 +406,12 @@ def health(current) -> list[dict]:
     found.append({"what": "Whisper model", "state": "ok" if model.exists() else "warn",
                   "detail": f"{model.name}, {units.size(model.stat().st_size)}" if model.exists() else
                   f"{model.name} missing: Download it under Data and models"})
-    devices = gpu_devices()
+    from kept.steps import gpu
+    devices = gpu.devices()
     chosen = current.transcripts.whisper_gpu_device
     if chosen < 0:
-        chosen = discrete_gpu()
+        chosen = gpu.dedicated()
+        chosen = -1 if chosen is None else chosen
     found.append({"what": "GPU", "state": "ok" if devices else "warn",
                   "detail": (devices[chosen]["name"] + " (used)") if 0 <= chosen < len(devices) else
                   ("none found by vulkaninfo" if not devices else "automatic: no dedicated card found")})

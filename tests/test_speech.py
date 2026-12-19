@@ -111,15 +111,20 @@ class SpeechTest(unittest.TestCase):
         self.assertEqual(speech.read_pending(self.db, voices, 7, voice=True), 1)   # no Premium: Whisper hears it
         self.assertEqual(voices.heard, [f"{'v' * 64}.ogg"])
 
-    def test_the_discrete_gpu_is_picked_not_the_integrated_one(self):
+    def test_the_dedicated_card_is_picked_not_the_integrated_one(self):  # through gpu.py's one list (item 6)
         from unittest import mock
-        listing = ("GPU0:\n\tdeviceType = PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU\n\tdeviceName = Made-up iGPU\n"
-                   "GPU1:\n\tdeviceType = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU\n\tdeviceName = Made-up dGPU\n")
-        done = mock.Mock(stdout=listing.encode())
-        with mock.patch.object(speech.subprocess, "run", return_value=done):
-            self.assertEqual(speech.discrete_gpu(), 1)
-        with mock.patch.object(speech.subprocess, "run", side_effect=OSError("no vulkaninfo")):
-            self.assertEqual(speech.discrete_gpu(), -1)
+        from kept.core.settings import Settings
+        from kept.steps import gpu
+        cards = [{"name": "Made-up iGPU", "type": "built-in", "bytes": None},
+                 {"name": "Made-up dGPU", "type": "dedicated", "bytes": None}]
+        model = Path(self.tmp.name) / "model.bin"
+        model.write_bytes(b"made-up")
+        cli = Path(self.tmp.name) / "whisper-cli-vulkan.exe"
+        cli.write_bytes(b"made-up")
+        (Path(self.tmp.name) / "win_audio.dll").write_bytes(b"made-up")
+        with mock.patch.object(gpu, "devices", return_value=cards),                 mock.patch.object(speech.config, "model_path", return_value=model),                 mock.patch.object(speech.config, "BIN_DIR", Path(self.tmp.name)):
+            engine = speech.engine_from(Settings())
+        self.assertEqual((engine.gpu_device, engine.runs_on), (1, "Made-up dGPU"))
 
     def test_whisper_is_a_source_to_choose(self):
         from kept.core.settings import Settings

@@ -454,8 +454,8 @@ def known_mirrors() -> list[dict[str, Any]]:
 def catalog_json(db: sqlite3.Connection) -> dict[str, Any]:
     """GET /api/settings: the sections and their settings (declaration, default, state), the files under the page's
     changes (Q83), and the words for when a change applies."""
-    from kept.steps import speech
-    devices = speech.gpu_devices()
+    from kept.steps import gpu
+    devices = gpu.devices()
     sections = []
     for key, (icon, title, about, advanced) in SECTIONS.items():
         sections.append({"key": key, "icon": icon, "title": title, "about": about, "advanced": advanced,
