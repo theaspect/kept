@@ -2,6 +2,40 @@
 
 Decisions deliberately postponed. Each has what is known so far; pick it up when it starts to matter.
 
+## What is not a component yet (2026-12-19, the user: "identify all places that weren't yet migrated")
+
+Inventory after fde603c (the main page's badges, bug pattern 5c). Components already: the main page's list, the
+message list and cards, Search, Status, Errors, Import, Compare, Settings, Jobs, Doctor, Setup, Secrets, the chat's
+settings, the sync and star buttons, the progress bars.
+
+**chat.js writing into what a component drew** (pattern 5c: the same kind of bug as the main page's badges):
+1. **A card's own tags** (`+ tag`, ×): chat.js inserts its input and chips into `<kept-message>`'s `.msg-tags`
+   and removes chips from it. A card redrawn later (a sync's `dataset.redraw`, a page reloaded around it) can
+   stop halfway or show a tag twice. First to move: `message.js` owns the row, the sidebar hears an event.
+2. **"Open it right here"** on a moved message's placeholder: fetches the card as server HTML
+   (`/message/<chat>/<id>/card`) and appends it inside the Lit-drawn `.moved`; it should draw a `<kept-message>`
+   from the list's JSON.
+3. **The status poll's card tints** (`download-pending`, `download-failed`, the title): classes set on the cards
+   by chat.js; `<kept-message-list>` could take them from the `kept-status` event as the main page now does.
+4. **Videos sized** from their real dimensions: chat.js sets `style` on a `<video>` whose `style` Lit binds (it
+   holds until a redraw sends another value): small; `message-body.js` could do it on `loadedmetadata`.
+
+**Pages, or parts of pages, still drawn on the server** (with chat.js handlers over them):
+5. The **header** on every page: search box, ☰ menu (links, background levels, the store's lock), the 🔒 button.
+6. The **status bar** (main page, a chat's head): its line, failed link and syncing flag, rewritten by the poll.
+7. A **chat's page** around its list: the head (title, avatar, state, coverage line, active filter, fold), the
+   **tag sidebar** (its filter, its width; "My tags" entries added by chat.js), the **date rail** (refetched as
+   HTML, `?part=rail`, and swapped in; its ticks, magnification and tooltip in chat.js), block editing over the
+   list (selection, drop marks, flashes: classes only, driven through the list's methods).
+8. The **Timeline**'s head and rail (the same rail code).
+9. **All chats** (`/chats`): the rows, the filter box and toggles (chat.js), stars and sync buttons inside.
+10. A **message's own page** (`/message/<id>`: the card is a component, the page around it not), its **history**
+    (versions and the numbers over time), an **Instant View** page, a **run's log** (`/jobs/<id>/log`, an inline
+    script follows a running run).
+
+Suggested order: 1 to 4 first (they can break as the badges did), then the chat page's head, sidebar and rail (the
+most handlers), then the header and status bar, then the rest.
+
 ## People: faces found and grouped, as Synology Photos does (2026-12-19, the user)
 
 "Can you identify person faces like Synology does? So I could merge photos into one person or extract. It's for
