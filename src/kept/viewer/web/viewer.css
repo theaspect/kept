@@ -399,7 +399,9 @@ html:has(#rail)::-webkit-scrollbar { display:none; }
 #lightbox { position:fixed; inset:0; z-index:100; display:flex; align-items:center; justify-content:center;
             background:rgba(0, 0, 0, .88); cursor:zoom-out; }
 #lightbox[hidden] { display:none; }
-#lightbox img { max-width:96vw; max-height:96vh; object-fit:contain; cursor:default; box-shadow:0 4px 30px #000; }
+#lightbox img { max-width:96vw; max-height:96vh; object-fit:contain; cursor:zoom-in; box-shadow:0 4px 30px #000;
+                transform-origin:0 0; user-select:none; touch-action:none; }
+#lightbox.zoomed img { cursor:grab; } #lightbox.panning img { cursor:grabbing; }
 .lb-close { position:absolute; top:14px; right:18px; width:40px; height:40px; border:0; border-radius:50%;
             background:rgba(255, 255, 255, .16); color:#fff; font-size:20px; cursor:pointer; opacity:0;
             transition:opacity .15s; }

@@ -1,23 +1,81 @@
 // The server-drawn pages' script (chat, Timeline, search...): moved out of viewer.py (D095).
 // Images enlarge on the page instead of opening their file: Esc, the close button (shown on hover) or a click
 // outside the image closes it. Ctrl, Shift or middle click still open the file in a new tab.
+// Zoom past the window (the user: "why can't I zoom deeper? only till the fullscreen"): the wheel zooms around the
+// pointer (to 4x the picture's own pixels, at least 8x the fitted size), a drag moves it, a double click switches
+// between fitted and actual size, + - 0 on the keyboard. The page's own zoom cannot do it: the picture is fitted to
+// the window, whatever the zoom.
 const lightbox = (() => {
   const box = document.createElement('div');
   box.id = 'lightbox';
   box.hidden = true;
-  box.innerHTML = '<img alt=""><button type="button" class="lb-close" aria-label="Close" title="Close (Esc)">✕</button>';
+  box.innerHTML = '<img alt="" draggable="false" title="Scroll to zoom, drag to move, double-click: actual size">' +
+    '<button type="button" class="lb-close" aria-label="Close" title="Close (Esc)">✕</button>';
   document.body.append(box);
   const img = box.querySelector('img');
+  let scale = 1, x = 0, y = 0, panned = false, grab = null, corner = null;
+  const draw = () => {
+    img.style.transform = scale === 1 ? '' : `translate(${x}px, ${y}px) scale(${scale})`;
+    box.classList.toggle('zoomed', scale > 1);
+  };
+  const reset = () => { scale = 1; x = 0; y = 0; draw(); };
+  const most = () => Math.max(8, 4 * (img.naturalWidth || 1) / (img.offsetWidth || 1));
+  // to `next` around a point of the window: the spot under it stays under it
+  const zoomTo = (next, px, py) => {
+    next = Math.min(most(), Math.max(1, next));
+    if (scale === 1) corner = img.getBoundingClientRect();  // measured unzoomed: the drawn box snaps to pixels
+    const cx = px - corner.left, cy = py - corner.top;   // the pointer from the picture's laid-out corner
+    x = cx - (next / scale) * (cx - x);                    // the spot under it stays under it
+    y = cy - (next / scale) * (cy - y);
+    scale = next;
+    if (scale === 1) { x = 0; y = 0; }
+    draw();
+  };
   const close = () => {
     if (box.hidden) return;
     box.hidden = true;
     img.removeAttribute('src');
+    reset();
     document.documentElement.classList.remove('lightbox-open');
   };
-  box.addEventListener('click', e => { if (e.target !== img) close(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  box.addEventListener('click', e => {
+    if (panned) { panned = false; return; }  // the end of a drag, not a click
+    if (e.target !== img) close();
+  });
+  box.addEventListener('wheel', e => {
+    e.preventDefault();  // the page's own zoom and scroll stay as they are
+    zoomTo(scale * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
+  }, { passive: false });
+  img.addEventListener('dblclick', e => {
+    if (scale > 1) { reset(); return; }
+    zoomTo(Math.max(2, (img.naturalWidth || 0) / (img.offsetWidth || 1)), e.clientX, e.clientY);
+  });
+  img.addEventListener('pointerdown', e => {
+    if (scale === 1 || e.button !== 0) return;
+    grab = { px: e.clientX, py: e.clientY, x, y };
+    img.setPointerCapture(e.pointerId);
+    box.classList.add('panning');
+  });
+  img.addEventListener('pointermove', e => {
+    if (!grab) return;
+    x = grab.x + e.clientX - grab.px;
+    y = grab.y + e.clientY - grab.py;
+    panned = panned || Math.abs(e.clientX - grab.px) + Math.abs(e.clientY - grab.py) > 3;
+    draw();
+  });
+  const release = () => { grab = null; box.classList.remove('panning'); };
+  img.addEventListener('pointerup', release);
+  img.addEventListener('pointercancel', release);
+  document.addEventListener('keydown', e => {
+    if (box.hidden) return;
+    if (e.key === 'Escape') close();
+    else if (e.key === '+' || e.key === '=') zoomTo(scale * 1.25, window.innerWidth / 2, window.innerHeight / 2);
+    else if (e.key === '-') zoomTo(scale / 1.25, window.innerWidth / 2, window.innerHeight / 2);
+    else if (e.key === '0') reset();
+  });
   return {
     open(src, alt) {
+      reset();
       img.src = src;
       img.alt = alt || '';
       box.hidden = false;
