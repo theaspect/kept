@@ -2076,16 +2076,14 @@ def timeline(a: Archive, params: dict[str, str]) -> bytes:
                          date_args).fetchone()[0]
     chats = a.db.execute("SELECT count(DISTINCT chat_id) FROM messages l WHERE 1 = 1" + without).fetchone()[0]
     hidden = len(chat_settings.home_lists(a.db)[1])
-    switch = ""
+    switch = None
     if hidden:  # a link flipping ?hidden=0, the other parameters kept
         out = without != ""
-        target = _link("/all", {**_query(params, "hidden"), **({} if out else {"hidden": "0"})})
-        switch = (f' · <a href="{esc(target)}" title="the chats without ★ (under Hidden chats on the main page)">'
-                  f'{"show the" if out else "leave out the"} {hidden} chat{"s" if hidden != 1 else ""} without ★</a>')
-    body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a>'
-            f'<h1 class="chat-title">{a.timeline_avatar(36)}Timeline</h1><div class="muted">{total:,} messages from {chats} chats by '
-            f'date{" · " + esc(date_words) if date_words else ""}; each chat keeps its own groups; join and cut in '
-            f'the chat itself{switch}</div></div>'
+        switch = {"href": _link("/all", {**_query(params, "hidden"), **({} if out else {"hidden": "0"})}),
+                  "text": f'{"show the" if out else "leave out the"} {hidden} chat{"s" if hidden != 1 else ""} without ★'}
+    view = {"avatar": a.timeline_avatar(36), "total": total, "chats": chats, "dates": date_words, "switch": switch}
+    body = (f'<kept-timeline-head class="chat-head" data-view="{esc(json.dumps(view, ensure_ascii=False))}">'
+            f'</kept-timeline-head>'
             f'{date_rail(a, None, date_sql, date_args, _query(params, "before", "after"), _without_hidden(params, "m.chat_id"))}'
             f'{message_list(_link("/api/list/all", _query(params)), "all")}')
     return page("Timeline", body)

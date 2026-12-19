@@ -52,3 +52,28 @@ class KeptChatHead extends LitElement {
 }
 
 customElements.define('kept-chat-head', KeptChatHead);
+
+// <kept-timeline-head class="chat-head" data-view={avatar, total, chats, dates, switch}>: the Timeline's head: how
+// many messages from how many chats, the dates in force, and the chats without ★ shown or left out (a link flipping
+// ?hidden=0)
+class KeptTimelineHead extends LitElement {
+  static properties = { view: { state: true } };
+
+  createRenderRoot() { return this; }
+
+  connectedCallback() {
+    super.connectedCallback();
+    try { this.view = JSON.parse(this.dataset.view || '{}'); } catch (err) { this.view = {}; }
+  }
+
+  render() {
+    const v = this.view || {};
+    return html`<a class="back" href="/" title="the list of all archived chats">← All chats</a><h1 class="chat-title">${
+      unsafeHTML(v.avatar || '')}Timeline</h1><div class="muted">${(v.total || 0).toLocaleString('en-US')} messages from ${
+      v.chats || 0} chats by date${v.dates ? ` · ${v.dates}` : ''}; each chat keeps its own groups; join and cut in the
+      chat itself${v.switch ? html` · <a href=${v.switch.href}
+        title="the chats without ★ (under Hidden chats on the main page)">${v.switch.text}</a>` : nothing}</div>`;
+  }
+}
+
+customElements.define('kept-timeline-head', KeptTimelineHead);

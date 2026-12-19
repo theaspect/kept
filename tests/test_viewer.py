@@ -856,7 +856,9 @@ class ViewerTest(unittest.TestCase):
 
     def test_all_chats_timeline_reads_every_chat_by_date(self):
         body = self.seen("/all")
-        self.assertIn('Σ</span>Timeline</h1>', body)
+        head = self.view_of(body, "kept-timeline-head")                       # its head (chat-head.js)
+        self.assertIn("Σ</span>", head["avatar"])
+        self.assertEqual((head["total"], head["chats"]), (9, 1))
         self.assertTrue(all(c["head"][0]["t"] == "in_chat" for c in self.cards_in("/all").values()))  # names its chat
         self.assertIn('<kept-message-list kind="all" src="/api/list/all">', body)
         self.assertNotIn('class="handle"', body)                               # read-only: no handles
