@@ -20,6 +20,24 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D143 What a component drew, only it writes; pages drawn from data (2026-12-19)
+
+The main page's rows broke when a syncing chat was moved: chat.js rewrote a row's badge inside `<kept-home>` and the
+next render stopped halfway (fde603c, bug pattern 5c). The user: "why it rewrites? isn't it reactive?", then
+"identify all places that weren't yet migrated" and "implement it". Each part now draws itself from data and
+owns its changes; shared news travels as events, never as writes into another's part:
+- `kept-status` (each reading of `<kept-status-bar>`, which owns the status poll): the main page's rows, the
+  progress bars, the message list's ends and its cards' tints, a chat's rail;
+- `kept-tag` (a card's own tag added or removed, by `<kept-message>`): the sidebar's "My tags";
+- `kept-coverage` (the rail's refresh while a sync runs): the head's coverage line.
+New components: `<kept-status-bar>`, `<kept-menu>`, `<kept-rail>`, `<kept-chat-head>`, `<kept-timeline-head>`,
+`<kept-tags>`, `<kept-all-chats>` (`/api/chats/all`), `<kept-moved>` (`/api/card/<chat>/<id>`, JSON),
+`<kept-run-log>`; block editing is `block-edit.js`, started by the list. `?part=rail` answers JSON. Lists whose
+rows move are keyed (`repeat`). chat.js went from 937 lines to 110: page-wide helpers only. Left on the server:
+a message's history and an Instant View, plain pages no script writes into (30-TODO).
+*Why not keep chat.js and guard each write:* two owners of one element is the bug itself; a guard per write
+would be needed again for every new one.
+
 ## D142 The locked store shows itself: a padlock on the tray icon and in the header (2026-12-19)
 
 After an install restarted kept, the background run said "Telegram waits: the secret store is locked" and the tray's

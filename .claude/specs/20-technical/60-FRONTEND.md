@@ -105,6 +105,13 @@ has `autocomplete="off"`, so the browser's history of boxes named `q` (other sit
 Checked in headless Edge (1100 and 600 px; its headless window is never narrower than 540 px, so a 420 px shot is a
 crop). On a screen up to 640 px the top bar puts its links first and the search box on a row of its own.
 
+**What a component drew, only it writes (D143, 2026-12-19):** every live part of the pages is a component
+drawn from data: the top bar's menu, the status line (which owns the status poll), a chat's head, tag sidebar and
+date rail, the Timeline's head, All chats, a run's log, the cards and the list. News between them travels as
+events (`kept-status`, `kept-tag`, `kept-coverage`), never as one script writing into another's part (bug pattern
+5c). chat.js keeps page-wide helpers only (the picture viewer, tabs, spoilers, a link inside a link, videos
+pausing, the sticky offsets). A message's history and an Instant View stay server-drawn: plain pages.
+
 **One message list (D099, 2026-12-16):** `<kept-message-list kind="chat|all|search" src>` (`message-list.js`) holds
 the cards of a chat's page, the Timeline and search; the pages around it stay server-drawn for now (the chat head,
 tag sidebar and rail). It loads JSON pages (`/api/list/chat/<id>`, `/api/list/all`, `/api/search`: `items`, each
