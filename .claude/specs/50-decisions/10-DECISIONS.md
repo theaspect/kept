@@ -31,7 +31,8 @@ icon that user will see, and in the tray".
   window), so the padlock goes when the store is unlocked anywhere, and comes back when it locks itself.
 - **Header:** every page has a **🔒 Unlock** button beside the menu, shown while the store is locked (`GET
   /api/vault/open`: exists, open, has a Hello unlock; nothing more), looked at every 10 s while the page is in view.
-  A click unlocks with Windows Hello in place; cancelled or refused, it opens the Secrets page.
+  A click unlocks with Windows Hello in place; cancelled or refused, it opens the Secrets page. The ☰ menu has a
+  row under Secrets that unlocks (🔒) or locks (🔓) the store, as it stands (the user: "put here lock unlock too").
 *Why not unlock at start, unasked:* a Hello prompt popping up at every boot, before the user asked for anything;
 *why not keep the key across restarts:* it would be on disk (D072 keeps it in the agent's memory only).
 

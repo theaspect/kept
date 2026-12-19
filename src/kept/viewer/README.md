@@ -16,7 +16,8 @@ touched.
 - **While the secret store is locked** (after every start of kept, or 15 idle minutes), Telegram's syncs and
   downloads wait. The tray icon carries a padlock, and every page shows **🔒 Unlock** beside the menu: a click
   unlocks it with Windows Hello (or opens the Secrets page when the store has no Windows Hello unlock). Right-click
-  the icon > *Unlock the secret store…* does the same from the tray.
+  the icon > *Unlock the secret store…* does the same from the tray, and the ☰ menu has *Unlock the secret store*
+  or, while it is open, *Lock the secret store*.
 - `kept view`: only the viewer, with nothing running behind it (`--port N`, `--no-browser`).
 
 It opens at `http://localhost:8765/` by default (Settings > *Viewer*).

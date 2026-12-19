@@ -879,32 +879,55 @@ document.addEventListener('click', async e => {
   });
 });
 
-// The secret store's padlock in the header (D142): shown while the store is locked (Telegram's syncs and downloads
-// wait for it); a click unlocks it here with Windows Hello, or opens the Secrets page when it has no Hello unlock
-const lockMark = document.getElementById('lock-mark');
-if (lockMark) {
+// The secret store in the header (D142): a padlock button while the store is locked (Telegram's syncs and
+// downloads wait for it), and a row of the ☰ menu that unlocks or locks it. Unlocking is Windows Hello in place, or
+// the Secrets page when the store has no Hello unlock (or Hello was cancelled).
+const lockMark = document.getElementById('lock-mark'), menuLock = document.getElementById('menu-lock');
+if (lockMark || menuLock) {
+  const store = { exists: false, open: false, hello: false };
+  const token = document.querySelector('meta[name="kept-token"]')?.content || '';
+  const send = async action => {
+    try {
+      const response = await fetch(`/api/vault/${action}`, { method: 'POST', body: '{}',
+        headers: { 'Content-Type': 'application/json', 'X-Token': token } });
+      return response.ok;
+    } catch (e) { return false; }
+  };
+  const show = () => {
+    if (lockMark) lockMark.hidden = !(store.exists && !store.open);
+    if (!menuLock) return;
+    menuLock.hidden = !store.exists;
+    menuLock.querySelector('.menu-icon').textContent = store.open ? '🔓' : '🔒';
+    menuLock.querySelector('.menu-name').textContent = store.open ? 'Lock the secret store' : 'Unlock the secret store';
+    menuLock.title = store.open ? 'forget the key now: Telegram\'s syncs and downloads wait until it is unlocked again'
+      : 'Telegram\'s syncs and downloads wait for it: unlock it with Windows Hello';
+  };
   const look = async () => {
     try {
       const response = await fetch('/api/vault/open', { headers: { Accept: 'application/json' } });
-      const s = await response.json();
-      lockMark.hidden = !(s.exists && !s.open);
-      lockMark.dataset.hello = s.hello ? '1' : '';
+      Object.assign(store, await response.json());
+      show();
     } catch (e) { /* serve gone: left as it was */ }
   };
-  lockMark.addEventListener('click', async () => {
-    if (!lockMark.dataset.hello) { location.href = '/secrets'; return; }
-    lockMark.disabled = true;
-    lockMark.textContent = '🔒 Waiting for Windows Hello…';
-    const token = document.querySelector('meta[name="kept-token"]')?.content || '';
-    let ok = false;
-    try {
-      const response = await fetch('/api/vault/unlock', { method: 'POST', body: '{}',
-        headers: { 'Content-Type': 'application/json', 'X-Token': token } });
-      ok = response.ok;
-    } catch (e) { /* below */ }
-    lockMark.disabled = false;
-    lockMark.textContent = '🔒 Unlock';
+  const busy = (on, words) => {
+    for (const b of [lockMark, menuLock]) if (b) b.disabled = on;
+    if (lockMark) lockMark.textContent = on ? words : '🔒 Unlock';
+    if (menuLock && on) menuLock.querySelector('.menu-name').textContent = words.replace(/^🔒 /, '');
+  };
+  const unlock = async () => {
+    if (!store.hello) { location.href = '/secrets'; return; }
+    busy(true, '🔒 Waiting for Windows Hello…');
+    const ok = await send('unlock');
+    busy(false);
     if (!ok) { location.href = '/secrets'; return; }  // cancelled or refused: the page says why, with other ways in
+    look();
+  };
+  lockMark?.addEventListener('click', unlock);
+  menuLock?.addEventListener('click', async () => {
+    if (!store.open) return unlock();
+    busy(true, 'Locking…');
+    await send('lock');
+    busy(false);
     look();
   });
   look();

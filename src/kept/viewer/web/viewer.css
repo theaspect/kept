@@ -518,6 +518,13 @@ header .menu-icon { flex:0 0 20px; width:20px; height:20px; display:inline-flex;
                     font-family:"Segoe UI Emoji","Segoe UI Symbol","Apple Color Emoji","Noto Color Emoji",sans-serif; }
 header .menu-name { flex:1; }
 header .level-choice:hover { background:var(--bg); }
+/* lock or unlock the secret store from the menu (D142), a row like the others */
+header .menu-lock { all:unset; cursor:pointer; font-size:14px; padding:0 10px; border-radius:6px; color:var(--text);
+                    display:flex; align-items:center; gap:10px; height:34px; line-height:20px; box-sizing:border-box;
+                    white-space:nowrap; }
+header .menu-lock[hidden] { display:none; }
+header .menu-lock:hover { background:var(--bg); color:var(--accent); }
+header .menu-lock:disabled { cursor:wait; opacity:.7; }
 header .level-choice.on { color:var(--accent); font-weight:600; }
 /* A narrow screen (a phone): the links on the first lines, the search box on a row of its own under them */
 @media (max-width: 640px) { header { gap:6px 14px; } header form { order:4; flex-basis:100%; } }
