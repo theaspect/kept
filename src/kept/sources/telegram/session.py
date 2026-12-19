@@ -257,10 +257,28 @@ def reset() -> None:
         store.remove(vault.TELEGRAM_DB_KEY)
 
 
+def telegram_proxy(rules, secret: str = "") -> dict[str, Any] | None:
+    """TDLib's `proxy` object for the settings (D058), or None when Telegram connects directly."""
+    proxy.check_settings(rules, secret)
+    if rules.telegram == "none":
+        return None
+    if rules.telegram == "socks5":
+        kind = {"@type": "proxyTypeSocks5", "username": rules.telegram_user, "password": secret}
+    elif rules.telegram == "http":
+        kind = {"@type": "proxyTypeHttp", "username": rules.telegram_user, "password": secret, "http_only": False}
+    else:
+        kind = {"@type": "proxyTypeMtproto", "secret": secret}
+    return {"@type": "proxy", "server": rules.telegram_host, "port": rules.telegram_port, "type": kind}
+
+
+def _same_proxy(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    return (a.get("server"), a.get("port"), a.get("type")) == (b.get("server"), b.get("port"), b.get("type"))
+
+
 def apply_proxy(td: TdClient, rules, secret: str = "") -> None:
     """Make TDLib's enabled proxy match the settings: enable the matching entry (added if missing), or disable any
     proxy for a direct connection. Called right after setTdlibParameters, before anything goes to Telegram."""
-    wanted = proxy.telegram_proxy(rules, secret)
+    wanted = telegram_proxy(rules, secret)
     try:
         added = td.request({"@type": "getProxies"}).get("proxies") or []
     except TdError as e:
@@ -271,7 +289,7 @@ def apply_proxy(td: TdClient, rules, secret: str = "") -> None:
             td.request({"@type": "disableProxy"})
             log.info("Telegram: proxy turned off, connecting directly")
         return
-    match = next((p for p in added if proxy.same_proxy(p.get("proxy") or {}, wanted)), None)
+    match = next((p for p in added if _same_proxy(p.get("proxy") or {}, wanted)), None)
     if match is None:
         td.request({"@type": "addProxy", "proxy": wanted, "enable": True, "comment": "kept settings"})
     elif not match.get("is_enabled"):

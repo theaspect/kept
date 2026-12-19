@@ -10,7 +10,6 @@ import logging
 import socket
 import struct
 import urllib.request
-from typing import Any
 
 log = logging.getLogger("kept.proxy")
 
@@ -19,23 +18,17 @@ KINDS = ("none", "socks5", "http", "mtproto")
 TELEGRAM_DC = ("149.154.167.51", 443)
 
 
-def telegram_proxy(rules, secret: str = "") -> dict[str, Any] | None:
-    """TDLib's `proxy` object for the settings, or None when Telegram connects directly."""
+def check_settings(rules, secret: str = "") -> None:
+    """Whether the settings make a Telegram proxy at all (a kind, a host and a port; an MTProto one its secret);
+    ValueError says what is missing. TDLib's own object for it is Telegram's (sources/telegram/session.py)."""
     if rules.telegram == "none":
-        return None
+        return
     if not rules.telegram_host or not 0 < rules.telegram_port < 65536:
         raise ValueError("the Telegram proxy needs a host and a port")
-    if rules.telegram == "socks5":
-        kind = {"@type": "proxyTypeSocks5", "username": rules.telegram_user, "password": secret}
-    elif rules.telegram == "http":
-        kind = {"@type": "proxyTypeHttp", "username": rules.telegram_user, "password": secret, "http_only": False}
-    elif rules.telegram == "mtproto":
-        if not secret:
-            raise ValueError("an MTProto proxy needs its secret: kept telegram proxy-secret")
-        kind = {"@type": "proxyTypeMtproto", "secret": secret}
-    else:
+    if rules.telegram not in KINDS:
         raise ValueError(f"unknown proxy kind {rules.telegram!r} (known: {', '.join(KINDS)})")
-    return {"@type": "proxy", "server": rules.telegram_host, "port": rules.telegram_port, "type": kind}
+    if rules.telegram == "mtproto" and not secret:
+        raise ValueError("an MTProto proxy needs its secret: kept telegram proxy-secret")
 
 
 def describe(rules) -> str:
@@ -44,10 +37,6 @@ def describe(rules) -> str:
         return "none (direct)"
     who = f"{rules.telegram_user}@" if rules.telegram_user else ""
     return f"{rules.telegram.upper() if rules.telegram != 'mtproto' else 'MTProto'} {who}{rules.telegram_host}:{rules.telegram_port}"
-
-
-def same_proxy(a: dict[str, Any], b: dict[str, Any]) -> bool:
-    return (a.get("server"), a.get("port"), a.get("type")) == (b.get("server"), b.get("port"), b.get("type"))
 
 
 def _socks5_connect(sock: socket.socket, host: str, port: int, user: str, password: str) -> None:
@@ -80,7 +69,7 @@ def check_telegram(rules, secret: str = "", timeout: float = 15) -> str:
     if rules.telegram == "none":
         with socket.create_connection(TELEGRAM_DC, timeout):
             return "Telegram's servers answer directly"
-    telegram_proxy(rules, secret)  # the settings make a proxy at all
+    check_settings(rules, secret)  # the settings make a proxy at all
     with socket.create_connection((rules.telegram_host, rules.telegram_port), timeout) as sock:
         sock.settimeout(timeout)
         if rules.telegram == "socks5":

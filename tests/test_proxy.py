@@ -30,14 +30,14 @@ SOCKS = ProxySettings(telegram="socks5", telegram_host="127.0.0.1", telegram_por
 
 class ProxyTest(unittest.TestCase):
     def test_telegram_proxy_objects(self):
-        self.assertIsNone(proxy.telegram_proxy(ProxySettings()))
-        made = proxy.telegram_proxy(SOCKS, "pw")
+        self.assertIsNone(session.telegram_proxy(ProxySettings()))
+        made = session.telegram_proxy(SOCKS, "pw")
         self.assertEqual(made, {"@type": "proxy", "server": "127.0.0.1", "port": 1080, "type": {
             "@type": "proxyTypeSocks5", "username": "", "password": "pw"}})
         with self.assertRaises(ValueError):
-            proxy.telegram_proxy(ProxySettings(telegram="socks5"))            # no host or port
+            session.telegram_proxy(ProxySettings(telegram="socks5"))            # no host or port
         with self.assertRaises(ValueError):
-            proxy.telegram_proxy(ProxySettings(telegram="mtproto", telegram_host="example.com", telegram_port=443))
+            session.telegram_proxy(ProxySettings(telegram="mtproto", telegram_host="example.com", telegram_port=443))
         self.assertEqual(proxy.describe(SOCKS), "SOCKS5 127.0.0.1:1080")
 
     def test_apply_adds_the_proxy_once_then_enables_it(self):
@@ -46,14 +46,14 @@ class ProxyTest(unittest.TestCase):
         added = [c for c in td.calls if c["@type"] == "addProxy"]
         self.assertEqual(len(added), 1)
         self.assertTrue(added[0]["enable"])
-        known = {"id": 3, "is_enabled": False, "proxy": proxy.telegram_proxy(SOCKS)}
+        known = {"id": 3, "is_enabled": False, "proxy": session.telegram_proxy(SOCKS)}
         td = FakeTd([known])
         session.apply_proxy(td, SOCKS)
         self.assertEqual([c["@type"] for c in td.calls], ["getProxies", "enableProxy"])
         self.assertEqual(td.calls[1]["proxy_id"], 3)
 
     def test_no_proxy_turns_an_enabled_one_off(self):
-        td = FakeTd([{"id": 3, "is_enabled": True, "proxy": proxy.telegram_proxy(SOCKS)}])
+        td = FakeTd([{"id": 3, "is_enabled": True, "proxy": session.telegram_proxy(SOCKS)}])
         session.apply_proxy(td, ProxySettings())
         self.assertEqual([c["@type"] for c in td.calls], ["getProxies", "disableProxy"])
         td = FakeTd()
