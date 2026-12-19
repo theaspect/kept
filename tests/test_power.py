@@ -46,7 +46,7 @@ class PowerTest(unittest.TestCase):
 
     def test_every_job_is_marked(self):
         self.assertEqual({j.power for j in jobs.JOBS.values()} - {"low", "high", "low+high"}, set())
-        self.assertEqual([j.name for j in jobs.JOBS.values() if j.power == "high"], ["work", "ocr", "transcribe"])
+        self.assertEqual({j.name for j in jobs.JOBS.values() if j.power == "high"}, {"work", "ocr", "transcribe"})
         self.assertEqual(jobs.JOBS["sync"].power, "low+high")
         self.assertEqual(power.mark("low+high"), "⚡ low, then ⚡⚡ high power")
 

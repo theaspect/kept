@@ -56,6 +56,12 @@ class RegistryTest(unittest.TestCase):
                 registry._modules.pop(manifest.name, None)
             registry._ordered = None
 
+    def test_a_modules_commands_go_by_its_own_name(self):  # Q165: "each module have the same name between cli and module"
+        from kept.cli import tree
+        for module in registry.modules():
+            self.assertLessEqual(set(module.commands), {module.name}, module.name)
+            self.assertNotIn(module.name, tree.GROUPS, f"{module.name}: a core group of that name")
+
     def test_modules_turned_off_give_no_steps(self):
         off = Settings(ocr=OcrSettings(engines=()), transcripts=TranscriptSettings(sources=(), voice_sources=()),
                        search=SearchSettings(meaning=False), links=LinkSettings(x_previews=False, translations=()))
@@ -124,7 +130,10 @@ class RegistryTest(unittest.TestCase):
             self.assertIn("made-up   a made-up group: go", out.getvalue())
             self.assertIn("kept made-up go [--far]", out.getvalue())
             self.assertEqual(ran, [["--far"]])
-            self.assertTrue({"telegram", "x"} <= set(list(tree.groups())[:2]))  # the sources' own, first
+            names = list(tree.groups())  # the modules' own groups first, in the build's order, then the core's
+            modules = [g for m in registry.modules() for g in m.commands]
+            self.assertEqual(names[:len(modules)], modules)
+            self.assertTrue({"telegram", "x", "ocr", "whisper", "compare", "people"} <= set(modules))
         finally:
             registry._modules.pop(fake.name, None)
             registry._ordered = None

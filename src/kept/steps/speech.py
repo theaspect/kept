@@ -512,10 +512,47 @@ DECLARES = {
         applies="sync"),
 }
 
+def transcribe_command(argv: list[str]) -> int:
+    """`kept whisper transcribe [--chat ID ...]`: videos and voice messages not heard yet, by Whisper."""
+    from kept.cli import options
+    from kept.core import settings
+    from kept.store import archive
+    rules = settings.load()
+    engine = engine_from(rules) or engine_from(rules, for_voice=True)
+    if engine is None:
+        print("Whisper is off: not among [transcripts] sources, or it cannot run here (see logs/kept.log).")
+        return 1
+    db = archive.connect()
+    try:
+        chats = [int(c) for c in options.options(argv, "--chat") if c.lstrip("-").isdigit()] or [None]
+        for chat_id in chats:
+            done = read_all(db, rules, chat_id, str(chat_id) if chat_id else "all chats")
+            print(f"{chat_id or 'All chats'}: {done} files heard ({engine.version}, {engine.backend}, "
+                  f"{engine.threads} threads, batches of {engine.batch}).")
+    finally:
+        db.close()
+    return 0
+
+
+def _command_tree() -> dict:
+    """Its command group, named after the module (`kept whisper`, Q165)."""
+    from kept.cli.tree import Action
+    return {"whisper": ("what is said in videos and voice messages: Whisper on this PC", {
+        "transcribe": Action("[--chat ID ...]", "hear the videos and voice messages not heard yet",
+                             transcribe_command)})}
+
+
+def _jobs() -> tuple:
+    from kept.runs.jobs import CHATS, Job
+    return (Job("transcribe", "Transcribe", "Only Whisper. No Telegram.", ("whisper", "transcribe"), (CHATS,),
+                power="high"),)
+
+
 registry.register(registry.Manifest(
     "whisper", "What is said in videos and voice messages", accepts=("file:video", "file:audio"),
     produces=SpeechStep.produces, publishes=("text-in-file", "card-part:heard"), consumes=("gpu",),
     settings="transcripts", section=SECTION, declares=DECLARES, settings_type=TranscriptSettings,
     parse=parse_settings, health=health, engines=ENGINES,
     services={"documents": documents, "transcripts-of": texts_of, "texts-of-message": texts_of_message}, tables=("media_speech",),
+    commands=_command_tree(), jobs=_jobs(),
     schema=SCHEMA, steps=_steps))

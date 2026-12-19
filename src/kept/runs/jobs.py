@@ -158,8 +158,6 @@ JOBS: dict[str, Job] = _Jobs({job.name: job for job in (
         holds=("source:telegram",), chats_required=True),
     Job("work", "Offline steps", "Text in pictures and videos, speech, the search index: every offline step at once, "
         "each within its limits. No Telegram.", ("steps", "run"), (CHATS,), power="high"),
-    Job("ocr", "Read text in pictures", "Only the OCR step. No Telegram.", ("steps", "ocr"), (CHATS,), power="high"),
-    Job("transcribe", "Transcribe", "Only Whisper. No Telegram.", ("steps", "transcribe"), (CHATS,), power="high"),
     Job("verify", "Verify files", "Check stored files against Telegram's sizes and their roles.", ("telegram", "verify-files"),
         (Param("deep", "Hash every file again", "flag"), Param("repair", "Queue suspicious files again", "flag"))),
     Job("doctor", "Doctor", "Count what is missing in the archive, by kind and by chat: text not read in pictures, "

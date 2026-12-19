@@ -1,5 +1,5 @@
 """The folder comparison as a module of its own (D116; the user: "an extension that we could keep separately"): its
-command (`kept folder compare`), its job, its page (/compare, with its header link), its routes, its table
+command (`kept compare folder`), its job, its page (/compare, with its header link), its routes, its table
 (`folder_files` in derived.sqlite) and its browser file, all in this folder. The core knows none of it by name."""
 
 import json
@@ -46,7 +46,7 @@ def recycle(db, request: dict[str, Any]) -> dict[str, Any]:
 
 def command(rest: list[str]) -> int:
     if not rest or rest[0].startswith("--"):
-        print("kept folder compare PATH [--output json]: the folder to compare with the archive", file=sys.stderr)
+        print("kept compare folder PATH [--output json]: the folder to compare with the archive", file=sys.stderr)
         return 2
     try:
         found = compare.run(rest[0])
@@ -61,8 +61,8 @@ def command(rest: list[str]) -> int:
 registry.register(registry.Manifest(
     name="compare", title="Compare a folder",
     schema=compare.TABLE,
-    commands={"folder": ("a folder on this PC compared with the archive", {
-        "compare": Action("PATH [--output json]", "which of the folder's files kept keeps already (the same bytes), "
+    commands={"compare": ("a folder on this PC compared with the archive", {
+        "folder": Action("PATH [--output json]", "which of the folder's files kept keeps already (the same bytes), "
                           "which pictures look like one it keeps, which repeat in the folder; nothing is copied or "
                           "removed (the Compare page moves what you tick to the Recycle Bin)", command),
     })},
@@ -70,7 +70,7 @@ registry.register(registry.Manifest(
             "POST /api/compare/recycle": recycle},
     jobs=(Job("folder-compare", "Compare a folder", "A folder on this PC against the archive: which files kept "
               "keeps already, which pictures look like one it keeps, which repeat in the folder (D116). Nothing is "
-              "copied.", ("folder", "compare"), (Param("path", "Folder", "folder", "the folder to compare"),),
+              "copied.", ("compare", "folder"), (Param("path", "Folder", "folder", "the folder to compare"),),
               holds=("folder-compare",)),),
     pages={"/compare": registry.Page("Compare a folder", "🔍 Compare",
                                      "a folder on this PC against the archive: what kept keeps already",

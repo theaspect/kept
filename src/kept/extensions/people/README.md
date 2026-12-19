@@ -31,6 +31,15 @@ seen once are counted below the list.
 
 Your names, merges and moves are kept in the archive (backed up), so they stay when the faces are grouped again.
 
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `kept people list` | the people seen in two pictures or more, the most seen first, with their keys |
+| `kept people name KEY NAME` | name a person |
+| `kept people merge KEY KEY...` | several people as one; the first one's name is kept |
+| `kept people hide KEY`, `kept people show KEY` | list a person under *Hidden*, or with the others again |
+
 ## How it works
 
 | Part | What it does |

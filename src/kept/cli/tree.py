@@ -108,11 +108,10 @@ GROUPS: dict[str, tuple[str, dict[str, Action]]] = {
         "remove-unlock": Action("ID", "remove a way in, by the id `status` shows (never the last one)",
                                 _secret_store("remove_unlock")),
     }),
-    "steps": ("the offline steps over the archive: text in pictures, transcripts, the search index; no Telegram", {
+    "steps": ("the offline steps over the archive, every module's at once (one module's: kept ocr read, kept "
+              "whisper transcribe); no Telegram", {
         "run": Action("[--chat ID ...]", "every offline step at once, each within its limits (GPU, CPU)",
                       _steps("work")),
-        "ocr": Action("[--chat ID ...]", "only the text in pictures ([ocr] engines)", _steps("ocr")),
-        "transcribe": Action("[--chat ID ...]", "only Whisper, for videos and voice messages", _steps("transcribe")),
     }),
     "jobs": ("what runs, what is queued, which steps hold a graphics card", {
         "list": Action("", "the runs (from the Jobs page, a schedule or the command line), the queue, the steps' "

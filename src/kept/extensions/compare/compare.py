@@ -230,7 +230,7 @@ def result(folder: Path) -> dict[str, Any] | None:
 
 
 def run(folder: Path, say: Callable[[str], None] = print) -> dict[str, Any]:
-    """`kept folder compare PATH`: the scan (with a live bar), the comparison, the result kept for the page."""
+    """`kept compare folder PATH`: the scan (with a live bar), the comparison, the result kept for the page."""
     from kept.core import settings
     from kept.core.progress import Progress
     from kept.store import archive

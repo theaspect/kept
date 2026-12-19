@@ -9,11 +9,8 @@ import cycle across 12 packages. The twelve agreed items are done, one commit ea
 is gone (a module-level import scan finds none), and the core no longer imports OCR, Whisper or the embedding model.
 What stays is below: each needs the user's choice first. My recommendation is the first option of each.
 
-13. **`kept steps ocr` and `kept steps transcribe`** live in the core's `steps` group (cli/steps.py, cli/tree.py); a
-    module cannot add an action to a core group (registry.commands: the first module naming a group wins).
-    - *Recommended:* the registry merges a module's actions into a group of the same name, the core's own actions
-      first; OCR and Whisper then declare `steps ocr` and `steps transcribe`; the commands keep their names.
-    - Or: the modules publish groups of their own (`kept ocr read`, `kept whisper transcribe`): new names.
+13. **Done (D148, Q165):** each module's commands go by its own name (`kept ocr read`, `kept whisper transcribe`,
+    `kept compare folder`, `kept people`). Several modules sharing one name: the user evaluates later.
 14. **A module left out of installed.py still registers when imported** (module-level `registry.register`).
     - *Recommended:* `registry.modules()` keeps only the manifests registered from the packages installed.py names,
       and a test (like `REACHING_INTO_TELEGRAM`) keeps the step modules' imports out of the core.

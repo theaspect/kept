@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q165 | 2026-12-20 | Lean core item 13: `kept steps ocr` and `kept steps transcribe` stay in the core's group with module actions merged into it, or each module publishes a group of its own | "let all modules register own name, it will be much cleaner; later several modules could register into one name but I need to evaluate it", then "for now let's each module have the same name between cli and module name" | D148 |
 | Q164 | 2026-12-20 | The secret store locks itself after 15 unused minutes ("telegram locked again without restart"): no idle lock, a longer one, or 15 minutes | "configure default key for a reasonable time, without it I could not run it for the night. Make it configurable and set to 24 hours by default, otherwise mend job is unusable" | D146: `[secrets] forget_after_hours`, 24 |
 | Q163 | 2026-12-20 | Approve ONNX Runtime `[1.32.0, 1.33)` (Microsoft's CPU zip) and the OpenCV zoo's YuNet 2026may and SFace 2021dec, pinned by SHA-256, for finding and grouping faces | "approve", then "start implementation and testing" | ALLOWLIST: ONNX Runtime, Face models; D144 |
 | — | 2026-12-20 | Write the agreed items of the structure analysis (the lean core against today's imports) as to-dos | "write agree items as todo" | 30-TODO, "The lean core: what still ties the core to the modules" |

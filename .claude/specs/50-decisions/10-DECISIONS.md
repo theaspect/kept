@@ -20,6 +20,16 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D148 Each module's commands go by its own name (2026-12-20)
+
+Q165: a module's command group is named after the module, and only it uses that name: `kept ocr read` (was `kept
+steps ocr`), `kept whisper transcribe` (was `kept steps transcribe`), `kept compare folder` (was `kept folder
+compare`), `kept people list | name | merge | hide | show` (new), as `kept telegram` and `kept x` were. The core
+keeps `kept steps run` (every module's steps at once) and `kept models`. The Read text in pictures and Transcribe
+jobs moved into their modules under the same job names (saved schedules keep working). A test checks every
+module's groups against its name. Several modules sharing one name is the user's to evaluate later.
+*Why not merging module actions into a core group:* the user: "much cleaner" with one name per module.
+
 ## D147 A chat dragged between the ★ list and Hidden chats (2026-12-20)
 
 The user: "I want to be able to drag chat into archived and back". The main page's handle now drops on either list:

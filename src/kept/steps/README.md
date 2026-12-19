@@ -11,7 +11,7 @@ kept downloads when you ask, and they never need Telegram.
 - After each Telegram sync and each X import, on what it brought in.
 - In the background, while kept runs and nothing else does (Settings > *In the background* > *Offline steps*).
 - When you start them: the *Offline steps*, *Read text in pictures* and *Transcribe* jobs on the 🏃 Jobs page, or
-  `kept steps run`, `kept steps ocr` and `kept steps transcribe` (each takes `--chat ID`, repeatable).
+  `kept steps run`, `kept ocr read` and `kept whisper transcribe` (each takes `--chat ID`, repeatable).
 
 Each file is read once, by its content: a picture saved in ten messages is read once. A result is kept with the
 engine and model that made it, so switching to a better engine reads the files again and keeps both results. Each
@@ -135,8 +135,8 @@ download runs as a job). `kept setup level light|recommended|best` sets the same
 | Command | What it does |
 | --- | --- |
 | `kept steps run [--chat ID ...]` | every offline step at once, each within its limits |
-| `kept steps ocr [--chat ID ...]` | only text in pictures |
-| `kept steps transcribe [--chat ID ...]` | only Whisper, for videos and voice messages |
+| `kept ocr read [--chat ID ...]` | only text in pictures |
+| `kept whisper transcribe [--chat ID ...]` | only Whisper, for videos and voice messages |
 | `kept models list` | each model: here or missing, and what needs it |
 | `kept models download NAME` | download one (resumes; checked by SHA-256) |
 | `kept models check` | hash every present model file again |

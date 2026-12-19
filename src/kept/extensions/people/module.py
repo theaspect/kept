@@ -107,6 +107,68 @@ def move(db, request: dict[str, Any]) -> dict[str, Any]:
     return {"key": people.move(db, sha, n, _key(request, "to") if to else None)}
 
 
+# ---- `kept people` (its command group, named after the module: Q165)
+
+def _cli(action):
+    """A command's words -> its exit code: the archive opened for it, a refusal said plainly."""
+    def run(rest: list[str]) -> int:
+        import sys
+        from kept.store import archive
+        db = archive.connect()
+        try:
+            return action(db, rest)
+        except registry.Refused as e:
+            print(f"Not done: {e}", file=sys.stderr)
+            return 1
+        finally:
+            db.close()
+    return run
+
+
+def _list(db, rest: list[str]) -> int:
+    found = people.overview(db, _settings())
+    for p in found["people"]:
+        print(f"{p['key']:16} {p['name'] or '(unnamed)':30} {p['pictures']:>6,} pictures"
+              + ("  hidden" if p["hidden"] else ""))
+    print(f"{found['faces']:,} faces in {found['pictures_read']:,} pictures looked at; {found['once']:,} seen once "
+          f"(not listed)" + ("" if found["enabled"] else "; finding people is off (Settings > People)"))
+    return 0
+
+
+def _name(db, rest: list[str]) -> int:
+    if len(rest) < 2:
+        raise registry.Refused("kept people name KEY NAME...")
+    print(people.name(db, _key({"key": rest[0]}), " ".join(rest[1:]), how="command line"))
+    return 0
+
+
+def _merge(db, rest: list[str]) -> int:
+    if len(rest) < 2:
+        raise registry.Refused("kept people merge KEY KEY...: the first keeps its name")
+    print(merge(db, {"keys": rest, "into": rest[0]})["key"])
+    return 0
+
+
+def _hide(hidden: bool):
+    def run(db, rest: list[str]) -> int:
+        if len(rest) != 1:
+            raise registry.Refused(f"kept people {'hide' if hidden else 'show'} KEY")
+        print(people.hide(db, _key({"key": rest[0]}), hidden, how="command line"))
+        return 0
+    return run
+
+
+def _command_tree() -> dict:
+    from kept.cli.tree import Action
+    return {"people": ("faces in the pictures, grouped into people", {
+        "list": Action("", "the people seen in two pictures or more, the most seen first, with their keys", _cli(_list)),
+        "name": Action("KEY NAME...", "name a person (its key from list); prints its lasting key", _cli(_name)),
+        "merge": Action("KEY KEY...", "several people as one, the first's name kept", _cli(_merge)),
+        "hide": Action("KEY", "list a person under Hidden", _cli(_hide(True))),
+        "show": Action("KEY", "list a hidden person again", _cli(_hide(False))),
+    })}
+
+
 SECTION = ("🧑", "People", "Faces in the stored pictures, grouped into people you can name, merge and split. "
                            "Everything stays on this PC.", True)
 DECLARES = {
@@ -131,7 +193,7 @@ registry.register(registry.Manifest(
     name="people", title="People", accepts=people.FacesStep.accepts, produces=people.FacesStep.produces,
     settings="faces", section=SECTION, declares=DECLARES, settings_type=FacesSettings, parse=parse_settings,
     health=health, tables=("faces", "faces_read", "faces_meta", "overlay_people", "overlay_face_people"),
-    schema=people.SCHEMA, steps=_steps,
+    schema=people.SCHEMA, steps=_steps, commands=_command_tree(),
     routes={"GET /api/people": overview, "GET /api/people/person": person, "POST /api/people/name": rename,
             "POST /api/people/hide": hide, "POST /api/people/merge": merge, "POST /api/people/move": move},
     pages={"/people": registry.Page("People", "🧑 People", "faces in the pictures, grouped into people",

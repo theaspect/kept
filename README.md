@@ -89,15 +89,15 @@ kept is a small core with modules around it. Each module brings its own commands
 | --- | --- | --- |
 | [Telegram](src/kept/sources/telegram/README.md) | logs in, lists your chats, syncs messages, files and links | `kept telegram`, `kept links` |
 | [X (Twitter)](src/kept/sources/x/README.md) | imports X data exports; threads, captions and translations of linked x.com posts | `kept x` |
-| [Text in pictures](src/kept/steps/README.md#text-in-pictures) | reads the text in pictures and video frames, describes pictures | `kept steps ocr` |
-| [Transcripts](src/kept/steps/README.md#transcripts) | what is said in videos and voice messages | `kept steps transcribe` |
+| [Text in pictures](src/kept/steps/README.md#text-in-pictures) | reads the text in pictures and video frames, describes pictures | `kept ocr` |
+| [Transcripts](src/kept/steps/README.md#transcripts) | what is said in videos and voice messages | `kept whisper` |
 | [Search by meaning](src/kept/steps/README.md#search-by-meaning) | a search index by meaning, merged with search by words | `kept steps run` |
 | [Models](src/kept/steps/README.md#models) | the speech, vision and embedding models, downloaded on request | `kept models` |
 | [Viewer](src/kept/viewer/README.md) | the archive in your browser: chats, timeline, search, settings, setup guide | `kept serve`, `kept view`, `kept chats`, `kept messages`, `kept files`, `kept tags`, `kept settings`, `kept setup`, `kept status`, `kept errors` |
 | [Jobs, background and Doctor](src/kept/runs/README.md) | runs jobs, queues and schedules them, mends the archive in the background, finds what is missing | `kept jobs`, `kept doctor` |
 | [Secret store](src/kept/keys/README.md) | keeps API keys, the Telegram database key and passwords, sealed; Windows Hello, passkeys, passphrase | `kept secrets` |
-| [Compare a folder](src/kept/extensions/compare/README.md) | which files in a folder on this PC kept already keeps | `kept folder compare` |
-| [People](src/kept/extensions/people/README.md) | faces in the pictures grouped into people you name, merge and split; off until turned on | `kept steps run` |
+| [Compare a folder](src/kept/extensions/compare/README.md) | which files in a folder on this PC kept already keeps | `kept compare` |
+| [People](src/kept/extensions/people/README.md) | faces in the pictures grouped into people you name, merge and split; off until turned on | `kept people` |
 
 The core has a few commands of its own: `kept data show`, `kept data move TO` (the data folder), `kept media stats`
 and `kept media rebalance` (files inside the database or beside it), `kept health` (this PC's checks), `kept version` (`kept version check`: is a newer kept published?)

@@ -602,6 +602,43 @@ CREATE TABLE derived.media_description (  -- the rebuildable file may have it al
 
 from kept.core import registry  # noqa: E402
 
+
+def read_command(argv: list[str]) -> int:
+    """`kept ocr read [--chat ID ...]`: the text in pictures not read yet, by the first engine that runs here."""
+    from kept.cli import options
+    from kept.core import settings
+    from kept.store import archive
+    rules = settings.load()
+    engine = engine_from(rules)
+    if engine is None:
+        print(f"OCR is off: none of {', '.join(rules.ocr.engines) or 'no engine'} can run here (see logs/kept.log).")
+        return 1
+    db = archive.connect()
+    try:
+        chats = [int(c) for c in options.options(argv, "--chat") if c.lstrip("-").isdigit()] or [None]
+        for chat_id in chats:
+            done = read_pending(db, engine, chat_id, str(chat_id) if chat_id else "all chats",
+                                every_seconds=rules.ocr.video_every_seconds, frame_count=rules.ocr.video_frames)
+            print(f"{chat_id or 'All chats'}: {done} pictures read ({engine.name}, "
+                  f"{', '.join(getattr(engine, 'languages', ())) or engine.version}).")
+    finally:
+        db.close()
+    return 0
+
+
+def _command_tree() -> dict:
+    """Its command group, named after the module (`kept ocr`, Q165), and its job."""
+    from kept.cli.tree import Action
+    return {"ocr": ("text in pictures and video frames: read what is not read yet", {
+        "read": Action("[--chat ID ...]", "read the text in pictures and videos not read yet ([ocr] engines)",
+                       read_command)})}
+
+
+def _jobs() -> tuple:
+    from kept.runs.jobs import CHATS, Job
+    return (Job("ocr", "Read text in pictures", "Only the OCR step. No Telegram.", ("ocr", "read"), (CHATS,),
+                power="high"),)
+
 # Its settings, as the settings page and `kept settings` show them (D101: published by the module)
 SECTION = ("📝", "Text in pictures", "Reading the text in stored pictures, so it can be searched.", False)
 DECLARES = {
@@ -646,5 +683,6 @@ registry.register(registry.Manifest(
     parse=parse_settings, health=health, engines=ENGINES,
     services={"documents": documents, "texts-of-message": texts_of_message,
               "texts-by-file": texts_by_file, "texts-in-files": texts_of},
+    commands=_command_tree(), jobs=_jobs(),
     tables=("media_text", "media_description"),
     schema=SCHEMA, steps=_steps))
