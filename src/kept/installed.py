@@ -3,7 +3,7 @@ registers its manifest when imported (kept.core.registry). Order: as the setting
 
 MODULES = (
     "kept.steps.speech",    # what is said in videos and voice messages: Whisper
-    "kept.steps.ocr",       # text in pictures and video frames: the vision model, Windows OCR
+    "kept.steps.ocr.ocr",   # text in pictures and video frames: the vision model, Windows OCR
     "kept.steps.vectors",   # the search index by meaning: the embedding model
     "kept.sources.x.module",         # X: a linked post's thread and its video's captions (FxEmbed, X)
     "kept.sources.telegram.module",  # Telegram: the messages and their files; its own voice transcripts

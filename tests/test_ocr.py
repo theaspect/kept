@@ -11,11 +11,11 @@ from cards import cards, flat, unfold  # noqa: E402
 
 from kept.store import archive, versions
 from kept.sources.telegram import raw_messages  # noqa: E402
-from kept.steps import ocr
+from kept.steps.ocr import ocr
 from kept.viewer import viewer
 from kept.core import config  # noqa: E402
 from kept.core.settings import Settings  # noqa: E402
-from kept.steps.ocr import OcrSettings  # noqa: E402
+from kept.steps.ocr.ocr import OcrSettings  # noqa: E402
 
 
 class FakeEngine:
@@ -97,7 +97,7 @@ class OcrTest(unittest.TestCase):
 
     def test_every_engines_reading_is_kept_and_the_best_one_counts(self):  # D090
         from kept.steps import vectors
-        from kept.store import readings
+        from kept.steps.ocr import readings
         readings._cache = (1e18, ("vision-4b", "vision-0.8b", "windows"))  # the user's order, as the settings say
         try:
             self.stored(1 << 20, b"\x01\x02\x03")

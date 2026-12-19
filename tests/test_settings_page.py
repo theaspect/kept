@@ -125,7 +125,7 @@ class SettingsPageTest(unittest.TestCase):
         self.assertEqual(settings.load().viewer.host, "127.0.0.2")
 
     def test_the_vision_questions_are_shown_and_edited_here(self):
-        from kept.steps import ocr, vision
+        from kept.steps.ocr import ocr, vision
         with mock.patch("kept.steps.gpu.devices", return_value=[]):
             found = settings_page.catalog_json(self.db)
         prompt = next(s for section in found["sections"] for s in section["settings"]
@@ -145,12 +145,12 @@ class SettingsPageTest(unittest.TestCase):
         self.assertEqual(engine.prompts["text"], "Read every made-up word into \"text\".")  # what the engine asks
 
     def test_this_pc_gives_the_commands_that_fix_a_problem(self):
-        from kept.steps import ocr
+        from kept.steps.ocr import ocr
         missing = ocr.Unavailable("Windows has no OCR language installed", ocr.ADMIN_POWERSHELL,
                                   ocr.install_commands(("ru", "en-US")))
         with mock.patch.object(config, "BIN_DIR", Path(self.tmp.name) / "bin"), \
                 mock.patch("kept.steps.gpu.devices", return_value=[]), \
-                mock.patch("kept.steps.ocr.WindowsEngine", side_effect=missing):
+                mock.patch("kept.steps.ocr.ocr.WindowsEngine", side_effect=missing):
             items = {item["what"]: item for item in settings_page.health()}
         self.assertEqual(items["Whisper on the GPU"]["commands"], ["scripts\\build-whisper.cmd vulkan"])
         self.assertEqual(items["Whisper on the GPU"]["where"], ocr.PROJECT_CMD)

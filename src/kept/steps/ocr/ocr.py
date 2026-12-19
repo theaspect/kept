@@ -144,7 +144,7 @@ def make_engine(name: str, settings) -> Engine:
     if name == "windows":
         return WindowsEngine(settings.ocr.languages)
     if name.startswith("vision-"):
-        from kept.steps import vision
+        from kept.steps.ocr import vision
         try:
             return vision.VisionEngine(name, vision.prompts_of(settings.ocr))
         except vision.Unavailable as e:
@@ -385,7 +385,7 @@ ENGINE_NAMES = {"windows": "Windows OCR", "vision-4b": "Qwen 4B", "vision-0.8b":
 def texts_by_file(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) -> dict[int, dict[str, tuple]]:
     """message id -> {file's sha256: (where, text, the engine's short name, the other engines' readings)}: each file's
     best reading, for the chat page to draw under the file itself, in whichever tab shows it (D094)."""
-    from kept.store import readings
+    from kept.steps.ocr import readings
     if not message_ids:
         return {}
     engines = readings.order()
@@ -427,7 +427,7 @@ def texts_of(db: sqlite3.Connection, chat_id: int, message_ids: list[int],
 from dataclasses import dataclass  # noqa: E402
 from typing import Any  # noqa: E402
 
-from kept.steps.vision import VISION_DESCRIPTION_PROMPT, VISION_TEXT_PROMPT  # noqa: E402
+from kept.steps.ocr.vision import VISION_DESCRIPTION_PROMPT, VISION_TEXT_PROMPT  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -555,7 +555,7 @@ ENGINES = (  # the engines of ocr.engines (D068): each with its check and Test, 
 def documents(db: sqlite3.Connection) -> list[tuple[str, str, str]]:
     """Its texts for the search index (a service, D101): each file's best reading (D090) and each picture's
     description (Q72: search by meaning finds pictures by what they show)."""
-    from kept.store import readings
+    from kept.steps.ocr import readings
     found = [("picture_text", sha, text) for sha, text in db.execute(
         "SELECT t.sha256, t.text FROM media_text t WHERE trim(t.text) != '' AND " + readings.best_sql("t"))]
     try:
@@ -569,7 +569,7 @@ def documents(db: sqlite3.Connection) -> list[tuple[str, str, str]]:
 
 def texts_of_message(db: sqlite3.Connection, chat_id: int, message_id: int) -> list[str]:
     """What it read in a message's stored files (a service): each file's best reading, once."""
-    from kept.store import readings
+    from kept.steps.ocr import readings
     return [r[0] for r in db.execute(
         "SELECT DISTINCT t.text FROM message_files f JOIN media_text t USING (sha256) WHERE f.chat_id = ? AND "
         "f.message_id = ? AND f.status = 'stored' AND trim(t.text) != '' AND " + readings.best_sql("t"),

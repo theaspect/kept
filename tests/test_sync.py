@@ -13,7 +13,7 @@ from kept.store import archive, coverage
 from kept.sources.telegram import sync
 from kept.core import config  # noqa: E402
 from kept.core.settings import LinkSettings, MediaSettings, Settings, ThrottleSettings
-from kept.steps.ocr import OcrSettings
+from kept.steps.ocr.ocr import OcrSettings
 from kept.steps.speech import TranscriptSettings
 from kept.sources.telegram.tdjson import TdError  # noqa: E402
 from kept.core.throttle import Throttle  # noqa: E402

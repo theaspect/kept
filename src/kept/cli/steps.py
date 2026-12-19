@@ -5,7 +5,7 @@ from kept.cli import options
 
 def ocr(argv: list[str]) -> int:
     from kept.store import archive
-    from kept.steps import ocr
+    from kept.steps.ocr import ocr
     from kept.core import settings
     rules = settings.load()
     engine = ocr.engine_from(rules)

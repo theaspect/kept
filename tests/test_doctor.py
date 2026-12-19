@@ -12,7 +12,8 @@ from kept.core import config, urls  # noqa: E402
 from kept.core.settings import Settings  # noqa: E402
 from kept.runs import doctor, jobs  # noqa: E402
 from kept.sources.telegram import links  # noqa: E402
-from kept.steps import ocr, speech, vectors  # noqa: E402
+from kept.steps import speech, vectors  # noqa: E402
+from kept.steps.ocr import ocr  # noqa: E402
 from kept.store import archive, chat_settings  # noqa: E402
 from kept.sources.telegram import raw_messages  # noqa: E402
 

@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from kept.core import registry  # noqa: E402
 from kept.core.settings import LinkSettings, Settings  # noqa: E402
-from kept.steps.ocr import OcrSettings  # noqa: E402
+from kept.steps.ocr.ocr import OcrSettings  # noqa: E402
 from kept.steps.speech import TranscriptSettings  # noqa: E402
 from kept.steps.vectors import SearchSettings  # noqa: E402
 from kept.steps import pipeline  # noqa: E402
@@ -63,7 +63,8 @@ class RegistryTest(unittest.TestCase):
 
 
     def test_modules_publish_their_settings_and_the_page_gathers_them(self):
-        from kept.steps import ocr, speech, vectors
+        from kept.steps import speech, vectors
+        from kept.steps.ocr import ocr
         from kept.viewer import settings_page
         self.assertIs(settings_page.SETTINGS["ocr.engines"], ocr.DECLARES["ocr.engines"])  # declared by the module
         self.assertIs(settings_page.SETTINGS["transcripts.sources"], speech.DECLARES["transcripts.sources"])
@@ -78,7 +79,7 @@ class RegistryTest(unittest.TestCase):
         import re
         src = Path(__file__).resolve().parents[1] / "src" / "kept"
         allowed = {"store/archive.py"}  # the schema
-        owners = {"ocr": {"steps/ocr.py", "store/readings.py", "steps/vision.py"}, "whisper": {"steps/speech.py"},
+        owners = {"ocr": {"steps/ocr/ocr.py", "steps/ocr/readings.py", "steps/ocr/vision.py"}, "whisper": {"steps/speech.py"},
                   "embeddings": {"steps/vectors.py"}, "people": {"extensions/people/people.py"}}
         for module in registry.modules():
             for table in module.tables:
