@@ -1,0 +1,95 @@
+// <kept-menu data-view={links, levels, level}>: the top bar's right end on every page (2026-12-19, from chat.js and
+// viewer.page): the 🔒 Unlock button while the secret store is locked (D142), and the ☰ menu: the pages (each icon
+// in a box of one width, so the names start in one column), unlocking or locking the store, and the background
+// work's three levels (D132, as the tray sets them). It looks at the store every 10 s while the page is in view;
+// unlocking is Windows Hello in place, or the Secrets page when the store has no Hello unlock (or Hello was
+// cancelled). The menu closes on a click elsewhere and on Escape.
+import { LitElement, html, nothing } from 'lit';
+import { post } from '@kept/base.js';
+
+const LOCKED_TIP = "The secret store is locked: Telegram's syncs and downloads wait. Click to unlock it";
+
+class KeptMenu extends LitElement {
+  static properties = { view: { state: true }, store: { state: true }, busy: { state: true }, said: { state: true } };
+
+  createRenderRoot() { return this; }
+
+  connectedCallback() {
+    super.connectedCallback();
+    try { this.view = JSON.parse(this.dataset.view || '{}'); } catch (err) { this.view = {}; }
+    this.store = {exists: false, open: false, hello: false};
+    this.onClick = e => { const menu = this.querySelector('details.menu'); if (menu && !menu.contains(e.target)) menu.open = false; };
+    this.onKey = e => { if (e.key === 'Escape') { const menu = this.querySelector('details.menu'); if (menu) menu.open = false; } };
+    this.onShown = () => { if (!document.hidden) this.look(); };
+    document.addEventListener('click', this.onClick);
+    document.addEventListener('keydown', this.onKey);
+    document.addEventListener('visibilitychange', this.onShown);
+    this.timer = setInterval(this.onShown, 10000);
+    this.look();
+  }
+
+  disconnectedCallback() {
+    document.removeEventListener('click', this.onClick);
+    document.removeEventListener('keydown', this.onKey);
+    document.removeEventListener('visibilitychange', this.onShown);
+    clearInterval(this.timer);
+    super.disconnectedCallback();
+  }
+
+  async look() {
+    try {
+      const response = await fetch('/api/vault/open', {headers: {Accept: 'application/json'}});
+      this.store = {...this.store, ...await response.json()};
+    } catch (err) { /* serve gone: left as it was */ }
+  }
+
+  async unlock() {
+    if (!this.store.hello) { location.href = '/secrets'; return; }
+    this.busy = 'unlock';
+    const answer = await post('/api/vault/unlock', {});
+    this.busy = null;
+    if (answer.error) { location.href = '/secrets'; return; }  // cancelled or refused: the page says why
+    this.look();
+  }
+
+  async lock() {
+    this.busy = 'lock';
+    await post('/api/vault/lock', {});
+    this.busy = null;
+    this.look();
+  }
+
+  async setLevel(level) {
+    const answer = await post('/api/background-level', {level});
+    if (answer.error) { this.said = {level, text: 'kept did not answer: try again'}; return; }
+    this.said = null;
+    this.view = {...this.view, level};
+  }
+
+  render() {
+    const v = this.view || {}, s = this.store;
+    const locked = s.exists && !s.open;
+    const unlockButton = locked ? html`<button type="button" class="lock-mark" title=${LOCKED_TIP}
+      ?disabled=${this.busy === 'unlock'} @click=${() => this.unlock()}>${
+      this.busy === 'unlock' ? '🔒 Waiting for Windows Hello…' : '🔒 Unlock'}</button>` : nothing;
+    const lockRow = s.exists ? html`<button type="button" class="menu-lock" ?disabled=${Boolean(this.busy)}
+      title=${s.open ? "forget the key now: Telegram's syncs and downloads wait until it is unlocked again"
+                     : "Telegram's syncs and downloads wait for it: unlock it with Windows Hello"}
+      @click=${() => s.open ? this.lock() : this.unlock()}><span class="menu-icon" aria-hidden="true">${s.open ? '🔓' : '🔒'}</span><span
+      class="menu-name">${this.busy === 'lock' ? 'Locking…' : this.busy === 'unlock' ? 'Waiting for Windows Hello…'
+        : s.open ? 'Lock the secret store' : 'Unlock the secret store'}</span></button>` : nothing;
+    const levels = (v.levels || []).length ? html`<div class="menu-levels" role="group" aria-label="Background work"><div
+      class="menu-title">Background work</div>${v.levels.map(l => {
+        const on = l.level === v.level;
+        return html`<button type="button" class="level-choice ${on ? 'on' : ''}" data-level=${l.level}
+          title=${this.said && this.said.level === l.level ? this.said.text : l.tip} aria-pressed=${on ? 'true' : 'false'}
+          @click=${() => this.setLevel(l.level)}><span class="menu-icon" aria-hidden="true">${on ? '●' : '○'}</span><span
+          class="menu-name">${l.label}</span></button>`;
+      })}</div>` : nothing;
+    return html`${unlockButton}<details class="menu"><summary title="Settings, jobs and more" aria-label="Menu">☰</summary><nav>${
+      (v.links || []).map(l => html`<a class="settings-link" href=${l.href} title=${l.tip}><span class="menu-icon"
+        aria-hidden="true">${l.icon}</span><span class="menu-name">${l.name}</span></a>`)}${lockRow}${levels}</nav></details>`;
+  }
+}
+
+customElements.define('kept-menu', KeptMenu);

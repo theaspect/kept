@@ -524,19 +524,22 @@ LEVEL_TIPS = {"off": "pause every job: running ones stop, saving their work, and
               "full": "everything runs"}
 
 
-def _level_menu() -> str:
-    """The background work's three levels in the menu (D132: "both in the tray and on the site"), the one in force
-    marked; chat.js sets one with POST /api/background-level."""
+def menu_view() -> dict[str, Any]:
+    """What <kept-menu> draws (web/components/menu.js): the pages, the modules' among them (D116), each its icon and
+    name; the background work's three levels (D132: "both in the tray and on the site") and the one in force."""
     from kept.core import power
     try:
         now = power.level()
     except Exception:  # unreadable settings: the levels are still offered, none marked
         now = ""
-    items = "".join(f'<button type="button" class="level-choice{" on" if level == now else ""}" data-level="{level}" '
-                    f'title="{esc(LEVEL_TIPS[level])}" aria-pressed="{"true" if level == now else "false"}">'
-                    f'<span class="menu-icon" aria-hidden="true">{"●" if level == now else "○"}</span>'
-                    f'<span class="menu-name">{esc(label)}</span></button>' for level, label in power.LEVELS.items())
-    return f'<div class="menu-levels" role="group" aria-label="Background work"><div class="menu-title">Background work</div>{items}</div>'
+    links = [_menu_link("/settings", "Settings", "⚙ Settings"),
+             _menu_link("/jobs", "start, follow and stop jobs: sync, links, offline steps, verify", "🏃 Jobs"),
+             _menu_link("/doctor", "what is missing in the archive, and fix it", "🩺 Doctor"),
+             _menu_link("/import", "bring in an export: X (Twitter) data archives", "📥 Import"),
+             *(_menu_link(path, p.tip, p.link) for path, (_, p) in registry.pages().items()),
+             _menu_link("/secrets", "passwords, keys and cookies of the accounts kept uses, sealed", "🔐 Secrets")]
+    return {"links": links, "level": now,
+            "levels": [{"level": level, "label": label, "tip": LEVEL_TIPS[level]} for level, label in power.LEVELS.items()]}
 
 
 def page(title: str, body: str, query: str = "", components: bool = True) -> bytes:
@@ -547,8 +550,7 @@ def page(title: str, body: str, query: str = "", components: bool = True) -> byt
 <header><a class="home" href="/">kept</a>
 <form action="/search"><input name="q" value="{esc(query)}" placeholder="Search messages, captions, link previews"
  autocomplete="off" autofocus><button>Search</button><kept-search-tips></kept-search-tips></form>
-<button type="button" id="lock-mark" class="lock-mark" hidden title="The secret store is locked: Telegram's syncs and downloads wait. Click to unlock it">🔒 Unlock</button>
-<details class="menu"><summary title="Settings, jobs and more" aria-label="Menu">☰</summary><nav>{_menu_link("/settings", "Settings", "⚙ Settings")}{_menu_link("/jobs", "start, follow and stop jobs: sync, links, offline steps, verify", "🏃 Jobs")}{_menu_link("/doctor", "what is missing in the archive, and fix it", "🩺 Doctor")}{_menu_link("/import", "bring in an export: X (Twitter) data archives", "📥 Import")}{_module_links()}{_menu_link("/secrets", "passwords, keys and cookies of the accounts kept uses, sealed", "🔐 Secrets")}<button type="button" id="menu-lock" class="menu-lock" hidden><span class="menu-icon" aria-hidden="true">🔒</span><span class="menu-name">Unlock the secret store</span></button>{_level_menu()}</nav></details></header>
+<kept-menu data-view="{esc(json.dumps(menu_view(), ensure_ascii=False))}"></kept-menu></header>
 <main>{body}</main><script>const BADGE_TIPS = {json.dumps(BADGE_TIPS)};</script>
 <script src="/static/chat.js?v={ASSET_VERSION}"></script></body></html>""".encode("utf-8")
 
@@ -1465,19 +1467,13 @@ def sync_buttons(chat_id: int) -> str:
     return f'<kept-sync-button chat="{chat_id}" label="⟳ Sync" full></kept-sync-button>'
 
 
-def _menu_link(href: str, tip: str, label: str) -> str:
-    """A link of the ☰ menu: its icon in a box of one width, then its name, so every name starts in one column
-    (emoji differ in width: the names stepped about, 2026-12-19)."""
+def _menu_link(href: str, tip: str, label: str) -> dict[str, str]:
+    """A link of the ☰ menu: its icon apart from its name (drawn in a box of one width, so every name starts in one
+    column: emoji differ in width, the names stepped about, 2026-12-19)."""
     icon, _, name = label.partition(" ")
     if not name or icon[:1].isalnum():  # no icon of its own
         icon, name = "", label
-    return (f'<a class="settings-link" href="{esc(href)}" title="{esc(tip)}"><span class="menu-icon" '
-            f'aria-hidden="true">{esc(icon)}</span><span class="menu-name">{esc(name)}</span></a>')
-
-
-def _module_links() -> str:
-    """The header's links to the modules' own pages (D116)."""
-    return "".join(_menu_link(path, p.tip, p.link) for path, (_, p) in registry.pages().items())
+    return {"href": href, "tip": tip, "icon": icon, "name": name}
 
 
 def module_page(module: str, spec) -> bytes:

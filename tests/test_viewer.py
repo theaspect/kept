@@ -201,6 +201,13 @@ class ViewerTest(unittest.TestCase):
         return [h for c in self.cards_in(path).values() for h in c["head"]]
 
     @staticmethod
+    def menu(page: str) -> dict:
+        """What a page's <kept-menu> draws (menu.js): its links, the background levels and the one in force."""
+        import html as _html
+        import re as _re
+        return json.loads(_html.unescape(_re.search(r'<kept-menu data-view="([^"]*)"', page).group(1)))
+
+    @staticmethod
     def bar(page: str, chat: int | None = None) -> dict:
         """What a page's <kept-status-bar> starts from (its first reading; status-bar.js draws it)."""
         import html as _html
@@ -494,16 +501,16 @@ class ViewerTest(unittest.TestCase):
             db.close()
 
     def test_the_menu_sets_the_background_level(self):  # "both in the tray and on the site" (D132)
-        body = self.get("/")[2].decode()
-        self.assertIn('class="menu-levels"', body)
-        self.assertIn('data-level="low"', body)
+        menu = self.menu(self.get("/")[2].decode())
+        self.assertEqual([l["level"] for l in menu["levels"]], ["off", "low", "full"])
+        self.assertIn("/secrets", [l["href"] for l in menu["links"]])
         request = urllib.request.Request(self.base + "/api/background-level", data=json.dumps({"level": "low"}).encode(),
                                          headers={"Content-Type": "application/json", "X-Token": viewer.WRITE_TOKEN},
                                          method="POST")
         try:
             with urllib.request.urlopen(request) as response:
                 self.assertEqual(json.loads(response.read()), {"level": "low"})
-            self.assertIn('class="level-choice on" data-level="low"', self.get("/")[2].decode())
+            self.assertEqual(self.menu(self.get("/")[2].decode())["level"], "low")
         finally:
             db = archive.connect()
             from kept.runs import mend

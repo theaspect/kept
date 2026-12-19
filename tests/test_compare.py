@@ -135,7 +135,7 @@ class ExtensionTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn('<kept-compare></kept-compare>', body)
         self.assertIn('src="/static/modules/compare/compare.js"', body)
-        self.assertIn('href="/compare"', self.get("/")[1])                  # its header link on every page
+        self.assertIn('&quot;href&quot;: &quot;/compare&quot;', self.get("/")[1])  # its menu link on every page
         status, source = self.get("/static/modules/compare/compare.js")
         self.assertEqual(status, 200)
         self.assertIn("kept-compare", source)
