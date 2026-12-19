@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 log = logging.getLogger("kept.modules")
+PROJECT_CMD = "a Command Prompt in the project folder"  # where a part not built yet is built (scripts\build-*.cmd)
 
 
 from kept.core.limits import Limit  # noqa: E402  (declared here by the engines; one registry: core/limits.py, D118)
@@ -81,7 +82,6 @@ def as_json(point: str, key: str, live: bool) -> bytes:
 
 
 def built(what: str, path, script: str) -> dict[str, Any]:
-    from kept.steps.ocr import PROJECT_CMD
     if path.exists():
         return {"what": what, "state": "ok", "detail": "ready"}
     from kept.core import config

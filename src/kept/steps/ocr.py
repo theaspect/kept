@@ -19,6 +19,7 @@ from typing import Protocol
 
 from kept.core import config, units
 from kept.store import media, versions
+from kept.steps.modules import PROJECT_CMD
 
 log = logging.getLogger("kept.ocr")
 
@@ -42,7 +43,6 @@ class Unavailable(Exception):
 
 
 ADMIN_POWERSHELL = "a terminal opened as administrator (right-click Start, then Terminal (Admin))"
-PROJECT_CMD = "a Command Prompt in the project folder"
 # Windows names its OCR components by a full language tag; a bare language gets its usual region
 REGIONS = {"en": "en-US", "uk": "uk-UA", "ja": "ja-JP", "zh": "zh-CN", "ko": "ko-KR", "cs": "cs-CZ", "da": "da-DK",
            "el": "el-GR", "sv": "sv-SE", "nb": "nb-NO", "sr": "sr-Latn-RS", "pt": "pt-PT", "ar": "ar-SA"}
