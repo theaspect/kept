@@ -128,13 +128,26 @@ export function image(f, alt, extras, cls = 'media') {
     cls === 'media' ? under(f.url, extras) : nothing}`;
 }
 
+// A video is sized from Telegram's dimensions up front; once the browser knows the real ones, it takes those
+// (Telegram can report wrong sizes, e.g. 320x320 for a portrait clip), keeping the same height cap
+export function fitVideo(e) {
+  const v = e.target;
+  if (!v.classList.contains('media') || !v.videoWidth || !v.videoHeight) return;
+  const shown = v.getAttribute('width') && v.getAttribute('height') ? v.getAttribute('width') / v.getAttribute('height') : 0;
+  const real = v.videoWidth / v.videoHeight;
+  if (shown && Math.abs(shown - real) < 0.02) return;
+  v.style.aspectRatio = `${v.videoWidth} / ${v.videoHeight}`;
+  v.style.width = `min(100%, ${Math.round(520 * real)}px)`;
+  v.style.height = 'auto';
+}
+
 export function video(f, extras, loop = false, cls = 'media') {
   const absent = missing(f, 'video');
   if (absent) return absent;
   const s = sized(f);
   return html`${loop
-    ? html`<video class=${cls} src=${f.url} width=${s.width ?? nothing} height=${s.height ?? nothing} style=${s.style ?? nothing} autoplay muted loop playsinline></video>`
-    : html`<video class=${cls} src=${f.url} width=${s.width ?? nothing} height=${s.height ?? nothing} style=${s.style ?? nothing} controls preload="metadata"></video>`}${
+    ? html`<video class=${cls} src=${f.url} width=${s.width ?? nothing} height=${s.height ?? nothing} style=${s.style ?? nothing} autoplay muted loop playsinline @loadedmetadata=${fitVideo}></video>`
+    : html`<video class=${cls} src=${f.url} width=${s.width ?? nothing} height=${s.height ?? nothing} style=${s.style ?? nothing} controls preload="metadata" @loadedmetadata=${fitVideo}></video>`}${
     under(f.url, extras)}`;
 }
 

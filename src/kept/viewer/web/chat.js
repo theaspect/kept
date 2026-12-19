@@ -97,10 +97,12 @@ if (known) {
 // Chat pages: read top-down, newest at the bottom. Opens at the newest message, at a #m... message from search,
 // or at the top of a day chosen on the rail. Pages load while scrolling near either end.
 // Videos are sized from Telegram's dimensions up front; once the browser knows the real ones, use those (Telegram
-// can report wrong sizes, e.g. 320x320 for a portrait clip), keeping the same height cap.
+// can report wrong sizes, e.g. 320x320 for a portrait clip), keeping the same height cap. A card's videos size
+// themselves (message-body.js, fitVideo); this serves the pages still drawn on the server (an Instant View).
 document.addEventListener('loadedmetadata', e => {
   const v = e.target;
-  if (!(v instanceof HTMLVideoElement) || !v.classList.contains('media') || !v.videoWidth || !v.videoHeight) return;
+  if (!(v instanceof HTMLVideoElement) || v.closest('kept-message')) return;
+  if (!v.classList.contains('media') || !v.videoWidth || !v.videoHeight) return;
   const shown = v.getAttribute('width') && v.getAttribute('height') ? v.getAttribute('width') / v.getAttribute('height') : 0;
   const real = v.videoWidth / v.videoHeight;
   if (shown && Math.abs(shown - real) < 0.02) return;
