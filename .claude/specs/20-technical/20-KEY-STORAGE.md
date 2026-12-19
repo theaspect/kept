@@ -83,7 +83,7 @@ signatures (RSA-2048), `deterministic: True`.
 **Built (2026-12-15):** `vault.py` and the "Accounts and secrets" page (🔐 in the header). The store is
 `secrets/vault.json` (git-ignored): names, kinds, accounts and sealed values. It unlocks with Windows Hello (signing
 the store's own salt) or a passphrase (scrypt, n = 2^15); a check value tells a wrong key from damage; a long value is
-sealed in numbered chunks bound to its name; the viewer forgets the key after 15 idle minutes; a tool that needs a
+sealed in numbered chunks bound to its name; the store forgets the key after `[secrets] forget_after_hours` unused (24; 0: never, D146); a tool that needs a
 file gets a temporary one, removed after use. Telegram's API keys and the proxy secret stay in the login vault for
 now; they move in when accounts become several.
 

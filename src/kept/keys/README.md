@@ -36,7 +36,7 @@ When kept runs (`kept.exe` or `kept serve`), a small helper process holds the op
 viewer, scheduled jobs, the background run and commands typed in other terminals. It hands out one named secret at a
 time, logs who asked, and never hands out the store's key. It stops when kept stops.
 
-The store **locks itself after 15 minutes** without use. Lock it at once from the tray icon, the Secrets page, or with
+The store **locks itself after 24 hours** without use (Settings > *Secret store*: *Locks itself after*; 0 hours: only when kept stops or you lock it). Lock it at once from the tray icon, the Secrets page, or with
 `kept secrets lock`. The background run uses Telegram only while the store is already open: it never asks you to
 unlock it.
 

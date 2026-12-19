@@ -20,6 +20,15 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D146 The secret store stays open 24 hours unused, a setting (2026-12-20)
+
+It locked itself after 15 unused minutes, silently: the background run then waited all night for an unlock (the
+user: "without it I could not run it for the night ... otherwise mend job is unusable", Q164). Now `[secrets]
+forget_after_hours` (24; 0: only kept stopping or Lock), on the settings page (Secret store), read again at most once
+a minute, so a change applies without a restart. The store keeps its last use and compares at each check. Every
+change to the store is logged with who asked, the idle lock too (469e335, D124).
+*Why not no limit by default:* a PC left unlocked for days still forgets the key; a night of work fits in 24 hours.
+
 ## D145 The lean core, first part: items 1 to 12 of the structure analysis (2026-12-20)
 
 The user: "remodularizator wrote few recommendations into todo, analyze it and implement". The twelve agreed items

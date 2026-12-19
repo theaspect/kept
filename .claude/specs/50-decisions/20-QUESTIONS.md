@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q164 | 2026-12-20 | The secret store locks itself after 15 unused minutes ("telegram locked again without restart"): no idle lock, a longer one, or 15 minutes | "configure default key for a reasonable time, without it I could not run it for the night. Make it configurable and set to 24 hours by default, otherwise mend job is unusable" | D146: `[secrets] forget_after_hours`, 24 |
 | Q163 | 2026-12-20 | Approve ONNX Runtime `[1.32.0, 1.33)` (Microsoft's CPU zip) and the OpenCV zoo's YuNet 2026may and SFace 2021dec, pinned by SHA-256, for finding and grouping faces | "approve", then "start implementation and testing" | ALLOWLIST: ONNX Runtime, Face models; D144 |
 | — | 2026-12-20 | Write the agreed items of the structure analysis (the lean core against today's imports) as to-dos | "write agree items as todo" | 30-TODO, "The lean core: what still ties the core to the modules" |
 | Q162 | 2026-12-19 | An install restarts kept and locks the secret store: should the key agent hand the key to the new serve (outliving the old one up to two minutes), or stay a child of serve as now (one unlock after every install) | "let's postpone it for now" | none yet: 30-TODO, "The key across an install" |

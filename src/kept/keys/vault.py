@@ -7,8 +7,8 @@ Hello signing the unlocker's own salt (the TPM; one fingerprint), a passphrase t
 a browser passkey's PRF secret (WebAuthn). A check value tells a wrong passphrase or a changed Hello key from damage. A
 long value (a cookie file) is sealed in numbered chunks, checked for order and completeness when opened.
 
-The viewer keeps the vault open for IDLE_SECONDS after the last use, then forgets the key; nothing writes the key or a
-value to a file, a log or a page. Secrets: telegram/<account>/api, proxy/<name>, google/<account>/cookies (yt-dlp),
+The store stays open for `[secrets] forget_after_hours` (24) after its last use, then forgets the key (D146; 0: until
+kept stops or Lock); nothing writes the key or a value to a file, a log or a page. Secrets: telegram/<account>/api, proxy/<name>, google/<account>/cookies (yt-dlp),
 mail/<account>/password, openrouter/api_key, worker/<name>/token...
 """
 
@@ -35,7 +35,8 @@ from kept.keys import secretbox
 
 FORMAT = 2  # 2: a random master key wrapped per unlocker (1 derived it from a single unlocker)
 CHUNK = 8000                      # bytes per sealed box (secretbox's limit is 8160)
-IDLE_SECONDS = 15 * 60
+IDLE_READ_SECONDS = 60  # how often the setting is read again: a change applies within a minute
+_idle = {"read": -1e9, "seconds": 24 * 3600}
 SCRYPT = {"n": 2 ** 15, "r": 8, "p": 1}
 KINDS = {"telegram-api": "Telegram API keys", "proxy": "proxy password or secret",
          "google-cookies": "Google cookies (yt-dlp)", "mail-password": "mail password", "api-key": "API key",
@@ -187,12 +188,27 @@ def _pin(ctypes, address: int, size: int) -> bool:
         return False
 
 
+def idle_seconds() -> int:
+    """How long the store stays open unused (`[secrets] forget_after_hours`; 0: no limit), read again at most once a
+    minute; a settings file that cannot be read keeps the last value (logged)."""
+    now = time.monotonic()
+    if now - _idle["read"] >= IDLE_READ_SECONDS:
+        _idle["read"] = now
+        try:
+            from kept.core import settings
+            _idle["seconds"] = settings.load().secrets.forget_after_hours * 3600
+        except Exception as e:  # never lock or crash for an unreadable setting
+            logging.getLogger("kept.vault").warning("secret store: its time unused could not be read (%s): %s kept",
+                                                    type(e).__name__, _idle["seconds"])
+    return _idle["seconds"]
+
+
 class Vault:
     """One open (or closed) secret store; thread-safe, so the viewer's requests can share it."""
 
     def __init__(self):
         self._key = _KeyCell()
-        self._until = 0.0
+        self._used = 0.0  # the last use (time.time()): idle_seconds() later, the key is forgotten
         self._guard = threading.Lock()
 
     # ---- state
@@ -201,12 +217,14 @@ class Vault:
         return path().exists()
 
     def is_open(self) -> bool:
+        idle = idle_seconds()
         with self._guard:
-            if self._key.full and time.time() > self._until:
+            if self._key.full and idle and time.time() - self._used > idle:
                 self._key.wipe()  # idle too long: forgotten
+                from kept.core.render import duration
                 logging.getLogger("kept.vault").info(
-                    "secret store: locked, unused for %d minutes; unlock it again from the tray, the 🔒 button or the "
-                    "menu", IDLE_SECONDS // 60)
+                    "secret store: locked, unused for %s (Settings, Secret store); unlock it again from the tray, the "
+                    "🔒 button or the menu", duration(idle))
             return self._key.full
 
     def status(self) -> dict[str, Any]:
@@ -294,13 +312,13 @@ class Vault:
     def _remember(self, key: bytes) -> None:
         with self._guard:
             self._key.put(key)
-            self._until = time.time() + IDLE_SECONDS
+            self._used = time.time()
 
     def _open_key(self) -> bytes:
         if not self.is_open():
             raise Locked("the secret store is locked: unlock it first")
         with self._guard:
-            self._until = time.time() + IDLE_SECONDS  # in use: the idle time starts again
+            self._used = time.time()  # in use: the idle time starts again
             return self._key.get()
 
     # ---- secrets

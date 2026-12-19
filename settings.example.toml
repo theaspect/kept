@@ -189,6 +189,11 @@ label = "🇷🇺 Russian"
 # match = 'https?://bsky\.app/(?P<path>profile/[^/]+/post/[A-Za-z0-9]+)'
 # mirror = "https://fxbsky.app/{path}"
 
+[secrets]
+# Unused this long, the secret store forgets its key and locks (Telegram's syncs and the background run then wait
+# for an unlock). 0: it locks only when kept stops or you press Lock.
+forget_after_hours = 24
+
 [duplicates]
 # Pictures that look alike, from a 64-bit fingerprint of Telegram's tiny preview of each photo or video. Re-saved or
 # resized copies differ by 0-2 bits; unrelated pictures by about 32; screenshots of one app can come close.

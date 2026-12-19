@@ -97,10 +97,18 @@ class AgentTest(unittest.TestCase):
 
     def test_the_idle_lock_is_logged(self):  # the user: "telegram locked again without restart"
         self.client.create("passphrase", PASS)
-        self.server.store._until = 0.0  # its idle time is up
+        self.server.store._used -= 25 * 3600  # unused for a day and an hour: past the default 24 hours (D146)
         with self.assertLogs("kept.vault", "INFO") as logged:
             self.assertFalse(self.client.is_open())
-        self.assertIn("locked, unused for 15 minutes", "\n".join(logged.output))
+        self.assertIn("locked, unused for 1 day", "\n".join(logged.output))
+
+    def test_it_stays_open_as_long_as_the_setting_says(self):  # the user: "otherwise mend job is unusable"
+        self.client.create("passphrase", PASS)
+        self.server.store._used -= 23 * 3600
+        self.assertTrue(self.client.is_open())  # a night of background work: still open
+        with mock.patch.object(vault, "idle_seconds", return_value=0):  # 0: no limit
+            self.server.store._used -= 10 ** 6
+            self.assertTrue(self.client.is_open())
 
     def test_an_unknown_operation_is_an_error_not_a_crash(self):
         with self.assertRaises(vault.VaultError):

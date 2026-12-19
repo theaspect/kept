@@ -70,7 +70,7 @@ class VaultTest(unittest.TestCase):
             self.v.get("api/b")
 
     def test_the_store_forgets_its_key_when_idle(self):
-        with mock.patch("time.time", return_value=10 ** 10):        # far later than IDLE_SECONDS
+        with mock.patch("time.time", return_value=10 ** 10):        # far later than [secrets] forget_after_hours
             self.assertFalse(self.v.is_open())
 
     def test_names_and_kinds_are_checked(self):

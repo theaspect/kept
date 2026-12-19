@@ -201,6 +201,12 @@ class SyncSettings:
 
 
 @dataclass(frozen=True)
+class SecretsSettings:
+    """The secret store (D063, D146)."""
+    forget_after_hours: int = 24  # unused this long, it forgets its key (locks); 0: only kept stopping or Lock does
+
+
+@dataclass(frozen=True)
 class BackgroundSettings:
     """What kept does by itself while serve runs and nothing else does (D106): the archive mends itself over time."""
     enabled: bool = True
@@ -228,6 +234,7 @@ class Settings:
     viewer: ViewerSettings = field(default_factory=ViewerSettings)
     sync: SyncSettings = field(default_factory=SyncSettings)
     background: BackgroundSettings = field(default_factory=BackgroundSettings)
+    secrets: SecretsSettings = field(default_factory=SecretsSettings)
     sections: dict[str, Any] = field(default_factory=dict)
 
     def __init__(self, sections: dict[str, Any] | None = None, **given: Any):
@@ -381,6 +388,8 @@ def parse(data: dict[str, Any]) -> Settings:
         viewer=_viewer(data.get("viewer", {})),
         sync=SyncSettings(reread_days=max(0, int(data.get("sync", {}).get("reread_days", SyncSettings.reread_days)))),
         background=_background(data.get("background", {})),
+        secrets=SecretsSettings(forget_after_hours=max(0, int(data.get("secrets", {}).get(
+            "forget_after_hours", SecretsSettings.forget_after_hours)))),
     )
 
 

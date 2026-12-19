@@ -35,6 +35,8 @@ SECTIONS = {  # key: (icon, title, what it is about, advanced: folded by default
                  "may flag, accounts that read too fast: raise these with care.", True),
     "logging": ("📜", "Logging", "What goes into logs/kept.log and the terminal.", True),
     "viewer": ("🖥", "Viewer", "Where the viewer is reached. On this PC only, until it has a login.", True),
+    "secrets": ("🔐", "Secret store", "How long the secret store stays open after its last use. Locked, Telegram's "
+                "syncs and the background run wait until you unlock it again.", False),
 }
 
 
@@ -148,6 +150,11 @@ SETTINGS: dict[str, dict[str, Any]] = {
                                         max=24 * 31, unit="hours",
                                         help="An incremental sync of each archived chat no sync has checked for this "
                                              "long: new messages, edits, deletions. 0: never.", applies="now"),
+    "secrets.forget_after_hours": dict(
+        label="Locks itself after", kind="int", min=0, max=8760, unit="hours unused",
+        help="Unused this long, the store forgets its key and locks; unlock it again from the tray, the 🔒 button or "
+             "the menu. Long enough for a night of background work (24 hours). 0: it locks only when kept stops or "
+             "you press Lock.", applies="now"),
     "sync.reread_days": dict(
         label="Read again", kind="int", min=0, max=3650, unit="days",
         help="An incremental sync reads the new messages, then these last days again for edits and deletions, and "
