@@ -1180,13 +1180,6 @@ def stage_shares(pipeline: list[dict[str, Any]] | None, state: dict[str, Any]) -
     return shown
 
 
-def progress_html(key: str, view: dict[str, Any] | None) -> str:
-    """The bar and its sentence (<kept-progress>, web/components/progress.js): the server's view for the first paint,
-    then each status poll's; hidden while nothing runs. `key`: a chat id, or "all". Without a measure (percent None)
-    the sentence shows alone: no bar sliding back and forth."""
-    return (f'<kept-progress class="sync-progress" key="{key}" data-view="{esc(json.dumps(view, ensure_ascii=False))}"'
-            f'{"" if view else " hidden"}></kept-progress>')
-
 
 _aggregates: dict[tuple[str, str], tuple[tuple, list[tuple], float]] = {}
 AGGREGATE_HOLD_SECONDS = 10.0  # the numbers may be this old: the pages ask again every few seconds
@@ -1292,7 +1285,7 @@ def status_data(a: Archive) -> dict[str, Any]:
 
 
 def status_line(t: dict[str, Any], failed: bool = True, counts: bool = True) -> str:
-    """`failed=False` for a chat's own line: there the failed count is a link of its own (failed_link). `counts=False`
+    """`failed=False` for a chat's own line: there the failed count is a link of its own (status-bar.js). `counts=False`
     for the home page's bar: only what is under way or to retry (the chats and the Timeline row show the counts)."""
     parts = [_counted(t["messages"], "message"), _counted(t["images"], "image"), _counted(t["videos"], "video"),
              _counted(t["files"], "file"), f'{units.size(t["stored_mb"] * 1e6)} stored'] if counts else []
@@ -1306,51 +1299,57 @@ def status_line(t: dict[str, Any], failed: bool = True, counts: bool = True) -> 
     return " · ".join(part.replace(" ", " ") for part in parts)
 
 
-def status_bar(a: Archive) -> str:
-    t = status_data(a)["totals"]
-    live = '<span class="syncing">● syncing now</span>' if t["syncing"] else ""
-    problems = t["failed"] + t["captures_error"]  # only what can still be fixed: retried by the next sync
-    errors = (f' <a class="errors-link" href="/errors" title="downloads and links the next sync tries again">'
-              f'↻ {units.count(problems)} to retry</a>' if problems else "")
-    short = status_line(t, counts=False) or "nothing pending"
-    logs = run_logs(a)
-    return (f'<div class="status-bar" data-live="{int(t["syncing"])}" data-short="1"><a href="/status" '
-            f'class="status-link" title="every number, by chat"><span id="status-line">{esc(short)}</span></a> '
-            f'{live}{errors}{logs}{progress_html("all", t["progress"])}</div>')
+def status_json(a: Archive) -> dict[str, Any]:
+    """/status.json: the archive's numbers, all and by chat (status_data), each with its line as the pages show it,
+    what can still be retried, and the running jobs working on it (their logs' links): what <kept-status-bar> draws
+    and says to the page each reading."""
+    data = status_data(a)
+    t, running = data["totals"], running_jobs(a)
+    t["line"] = status_line(t)
+    t["short"] = status_line(t, counts=False) or "nothing pending"
+    t["problems"] = t["failed"] + t["captures_error"]  # only what can still be fixed: retried by the next sync
+    t["runs"] = [{"run": r["run"], "title": r["title"]} for r in running]
+    for c in data["chats"]:
+        c["line"] = status_line(c, failed=False)  # a chat page shows its failed count as a link
+        c["badge"] = chat_badge(a, c)
+        c["runs"] = [{"run": r["run"], "title": r["title"]} for r in running
+                     if r["chats"] is None or c["chat_id"] in r["chats"]]
+    return with_containers(a, data)
 
 
-def run_logs(a: Archive, chat_id: int | None = None) -> str:
-    """A link to the log of each running job (followed live there); with `chat_id`, the jobs working on that chat:
-    those naming it, and those for every chat (no --chat)."""
+def running_jobs(a: Archive) -> list[dict[str, Any]]:
+    """Each running job with a log: its run, title, and the chats it works on (None: every chat, no --chat)."""
     from kept.runs import jobs
     found = []
     for run, job, argv, pid in a.db.execute("SELECT id, job, argv, pid FROM job_runs WHERE finished_at IS NULL AND "
                                             "log IS NOT NULL ORDER BY id").fetchall():
-        words = json.loads(argv or "[]")
-        if chat_id is not None and "--chat" in words and str(chat_id) not in words:
-            continue
         if not jobs.alive(pid):
             continue
-        found.append(f' <a class="run-log" href="/jobs/{run}/log" title="what run {run} is doing, as it writes">'
-                     f'{esc(jobs.JOBS[job].title if job in jobs.JOBS else job)}: log</a>')
-    return "".join(found)
+        words = json.loads(argv or "[]")
+        chats = {int(words[i + 1]) for i, w in enumerate(words[:-1])
+                 if w == "--chat" and words[i + 1].lstrip("-").isdigit()} if "--chat" in words else None
+        found.append({"run": run, "title": jobs.JOBS[job].title if job in jobs.JOBS else job, "chats": chats})
+    return found
+
+
+def _status_tag(view: dict[str, Any], attrs: str = "", cls: str = "status-bar") -> str:
+    """<kept-status-bar> with the server's reading for its first paint (web/components/status-bar.js)."""
+    return (f'<kept-status-bar class="{cls}"{attrs} data-view="{esc(json.dumps(view, ensure_ascii=False))}">'
+            f'</kept-status-bar>')
+
+
+def status_bar(a: Archive) -> str:
+    """The main page's line: the archive's numbers, what syncs, what to retry, the running jobs, the bar."""
+    return _status_tag(status_json(a)["totals"])
 
 
 def chat_status(a: Archive, chat_id: int) -> str:
     """The chat's own numbers under its title, refreshed live while a sync writes to it."""
-    c = next((c for c in status_data(a)["chats"] if c["chat_id"] == chat_id), None)
+    c = next((c for c in status_json(a)["chats"] if c["chat_id"] == chat_id), None)
     if c is None:
         return '<div class="muted">0 messages</div>'
-    live = f'<span class="syncing">{live_word(chat_id) if c["syncing"] else ""}</span>'
-    return (f'<div class="muted status-bar chat-status" data-chat="{chat_id}" data-container="{a.box(chat_id)}" data-live="{int(c["syncing"])}">'
-            f'<span id="status-line">{esc(status_line(c, failed=False))}</span> {failed_link(chat_id, c["failed"])}'
-            f' {live}{run_logs(a, chat_id)}{progress_html(str(chat_id), c["progress"])}</div>')
+    return _status_tag(c, f' chat="{chat_id}" container="{a.box(chat_id)}"', "muted status-bar chat-status")
 
-
-def failed_link(chat_id: int, failed: int) -> str:
-    """'⚠ 4 failed', opening the chat filtered to the messages whose files failed (hidden at 0, kept for live use)."""
-    return (f'<a class="failed-link" href="{chat_path(chat_id)}?tags=failed" title="show the messages whose files failed '
-            f'to download"{"" if failed else " hidden"}>⚠\u00a0{failed:,}\u00a0failed</a>')
 
 
 def coverage_line(a: Archive, chat_id: int) -> str:
@@ -2827,13 +2826,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/chats":
                 return self.send_page(all_chats(a))
             if url.path == "/status.json":
-                data = status_data(a)
-                data["totals"]["line"] = status_line(data["totals"])
-                data["totals"]["short"] = status_line(data["totals"], counts=False) or "nothing pending"
-                for c in data["chats"]:
-                    c["line"] = status_line(c, failed=False)  # a chat page shows its failed count as a link
-                    c["badge"] = chat_badge(a, c)
-                return self.send_json(json.dumps(with_containers(a, data), ensure_ascii=False).encode("utf-8"))
+                return self.send_json(json.dumps(status_json(a), ensure_ascii=False).encode("utf-8"))
             if url.path == "/downloads.json":  # live card tints while a sync runs
                 chat_id = int(params["chat"]) if params.get("chat", "").lstrip("-").isdigit() else 0
                 wanted = [int(x) for x in params.get("ids", "").split(",") if x.isdigit()][:1000]

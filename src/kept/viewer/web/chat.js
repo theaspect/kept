@@ -171,76 +171,51 @@ document.addEventListener('keydown', e => {
   location.href = link.dataset.href;
 });
 
-// Status (home and a chat's header): while a sync runs, refresh the numbers every 2 s (/status is a component).
-const statusBar = document.querySelector('.status-bar');
-if (statusBar) {
-  let railFetched = 0, wasSyncing = statusBar.dataset.live === '1';
-  const refresh = async () => {
+// A chat's rail and its coverage line follow a running sync (each reading of <kept-status-bar>, the kept-status
+// event): the rail only (?part=rail), at most every 10 s and once more when the sync ends; fetching the whole page
+// every 2 s cost 100-870 ms of the viewer's time each (2026-12-14)
+const chatBar = document.querySelector('kept-status-bar[chat]');
+if (chatBar) {
+  let railFetched = 0, wasSyncing = JSON.parse(chatBar.dataset.view || '{}').syncing === true, busy = false;
+  document.addEventListener('kept-status', async e => {
+    const own = e.detail.chats.find(c => String(c.chat_id) === chatBar.getAttribute('chat'));
+    const ended = wasSyncing && own && !own.syncing;  // one last refresh when the sync ends
+    wasSyncing = Boolean(own && own.syncing);
+    const rail = document.getElementById('rail');
+    if (busy || !rail || !own || !(own.syncing || ended) || rail.matches(':hover')) return;
+    if (!ended && Date.now() - railFetched <= 10000) return;
+    busy = true;
+    railFetched = Date.now();
     try {
-      const data = await (await fetch('/status.json')).json();
-      const chatId = statusBar.dataset.chat;
-      const own = chatId ? data.chats.find(c => String(c.chat_id) === chatId) : data.totals;
-      if (own) {
-        document.getElementById('status-line').textContent = statusBar.dataset.short && own.short ? own.short : own.line;
-        const failedLink = statusBar.querySelector('.failed-link');
-        if (failedLink) {
-          failedLink.hidden = !own.failed;
-          failedLink.textContent = `⚠ ${own.failed.toLocaleString('en')} failed`;
-        }
-        const flag = statusBar.querySelector('.syncing');
-        if (flag) flag.textContent = own.syncing ? (own.live_word || '● syncing now') : '';
+      const railUrl = new URL(location.href);
+      railUrl.searchParams.set('part', 'rail');
+      const railDoc = new DOMParser().parseFromString(await (await fetch(railUrl.pathname + railUrl.search)).text(),
+                                                      'text/html');
+      const fresh = railDoc.getElementById('rail');
+      const history = railDoc.querySelector('.coverage'), shownHistory = document.querySelector('.chat-head .coverage');
+      if (history && shownHistory) shownHistory.replaceWith(history);  // "older than ... not loaded" follows the sync
+      if (!fresh) return;
+      const old = [...rail.querySelectorAll('.rail-tick')], updated = [...fresh.querySelectorAll('.rail-tick')];
+      const same = old.length === updated.length && old.every((t, i) => t.dataset.start === updated[i].dataset.start);
+      if (same) {  // update colours and tooltips in place: the magnification and highlight stay untouched
+        updated.forEach((u, i) => {
+          ['pending', 'failed'].forEach(c => old[i].classList.toggle(c, u.classList.contains(c)));
+          Object.assign(old[i].dataset, u.dataset);
+          old[i].setAttribute('aria-label', u.dataset.label);
+        });
+        window.dispatchEvent(new Event('rail-counts'));  // the tooltip may need room for a bigger number
+      } else {  // new days appeared: rebuild, keeping the highlight of the period being read
+        const current = rail.querySelector('.rail-tick.current');
+        rail.innerHTML = fresh.innerHTML;
+        if (current) rail.querySelector(`.rail-tick[data-start="${current.dataset.start}"]`)?.classList.add('current');
+        window.dispatchEvent(new Event('rail-redrawn'));
       }
-      const rail = document.getElementById('rail');
-      // The rail's colours while a sync runs: only the rail (?part=rail), at most every 10 s; fetching the whole page
-      // every 2 s cost 100-870 ms of the viewer's time each (2026-12-14)
-      const ended = wasSyncing && own && !own.syncing;  // one last refresh when the sync ends
-      wasSyncing = Boolean(own && own.syncing);
-      if (chatId && rail && own && (own.syncing || ended) && !rail.matches(':hover') &&
-          (ended || Date.now() - railFetched > 10000)) {
-        railFetched = Date.now();
-        const railUrl = new URL(location.href);
-        railUrl.searchParams.set('part', 'rail');
-        const railDoc = new DOMParser().parseFromString(await (await fetch(railUrl.pathname + railUrl.search)).text(),
-                                                        'text/html');
-        const fresh = railDoc.getElementById('rail');
-        const history = railDoc.querySelector('.coverage'), shownHistory = document.querySelector('.chat-head .coverage');
-        if (history && shownHistory) shownHistory.replaceWith(history);  // "older than ... not loaded" follows the sync
-        if (fresh) {
-          const old = [...rail.querySelectorAll('.rail-tick')], updated = [...fresh.querySelectorAll('.rail-tick')];
-          const same = old.length === updated.length && old.every((t, i) => t.dataset.start === updated[i].dataset.start);
-          if (same) {  // update colours and tooltips in place: the magnification and highlight stay untouched
-            updated.forEach((u, i) => {
-              ['pending', 'failed'].forEach(c => old[i].classList.toggle(c, u.classList.contains(c)));
-              Object.assign(old[i].dataset, u.dataset);
-              old[i].setAttribute('aria-label', u.dataset.label);
-            });
-            window.dispatchEvent(new Event('rail-counts'));  // the tooltip may need room for a bigger number
-          } else {  // new days appeared: rebuild, keeping the highlight of the period being read
-            const current = rail.querySelector('.rail-tick.current');
-            rail.innerHTML = fresh.innerHTML;
-            if (current) rail.querySelector(`.rail-tick[data-start="${current.dataset.start}"]`)?.classList.add('current');
-            window.dispatchEvent(new Event('rail-redrawn'));
-          }
-        }
-      }
-      document.querySelectorAll('.chat-badge[data-chat]').forEach(el => {  // a server-drawn chat row's own state
-        if (el.closest('kept-home')) return;  // the main page's rows draw their own (the kept-status event below)
-        const c = data.chats.find(x => String(x.chat_id) === el.dataset.chat);
-        if (!c || !c.badge) return;
-        el.replaceChildren(...c.badge.flatMap(([cls, text, tip], i) => [  // a part's own tip: its last sync
-          ...(i ? [document.createTextNode(' ')] : []),
-          Object.assign(document.createElement('span'), {className: `badge-part ${cls}`, textContent: text},
-                        tip || BADGE_TIPS[cls] ? {title: tip || BADGE_TIPS[cls]} : {},
-                        cls === 'failed' ? {role: 'link', tabIndex: 0} : {}),
-        ]));
-        el.querySelectorAll('.badge-part.failed').forEach(s => { s.dataset.href = `/chat/${el.dataset.container}?tags=failed`; });
-      });
-      // the bars of running work, the main page's rows, the list's ends and its cards' tints: each takes its own
-      document.dispatchEvent(new CustomEvent('kept-status', {detail: data}));
-      setTimeout(refresh, (own && own.syncing) || data.totals.syncing ? 2000 : 15000);
-    } catch (e) { setTimeout(refresh, 15000); }
-  };
-  setTimeout(refresh, statusBar.dataset.live === '1' ? 2000 : 15000);
+    } catch (err) {
+      // the viewer busy or gone: the next reading tries again
+    } finally {
+      busy = false;
+    }
+  });
 }
 
 // The chat header folds to one line (its button; remembered in this browser, restored before the first paint).

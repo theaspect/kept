@@ -200,6 +200,15 @@ class ViewerTest(unittest.TestCase):
         """Every mark in the headers of those cards."""
         return [h for c in self.cards_in(path).values() for h in c["head"]]
 
+    @staticmethod
+    def bar(page: str, chat: int | None = None) -> dict:
+        """What a page's <kept-status-bar> starts from (its first reading; status-bar.js draws it)."""
+        import html as _html
+        import re as _re
+        found = _re.search(r'<kept-status-bar [^>]*' + (f'chat="{chat}" ' if chat is not None else "") +
+                           r'[^>]*data-view="([^"]*)"', page)
+        return json.loads(_html.unescape(found.group(1)))
+
     def seen(self, path: str) -> str:
         """A chat page or the Timeline as the browser shows it (D099): the page, with its list's first page in place."""
         body = self.get(path)[2].decode()
@@ -597,7 +606,7 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(view["text"], "Reading messages: 1,102 of about 3,073 messages (36%)")
         view = viewer.progress_view({**base, "steps": 1})                    # no measure, a lone step
         self.assertEqual((view["percent"], view["text"]), (None, "Reading messages: 1,102 messages so far"))
-        self.assertIn('&quot;percent&quot;: null', viewer.progress_html("7", view))  # no bar: the sentence alone
+        self.assertIsNone(view["percent"])                                   # no bar: the sentence alone
 
     def test_failed_count_opens_the_failed_messages(self):
         import sqlite3
@@ -611,9 +620,10 @@ class ViewerTest(unittest.TestCase):
         try:
             self.assertIn("failed", [part[0] for part in self.chat_on_home()["badge"]])  # a link to them on the page
             page = self.seen("/chat/7")
-            self.assertIn(f'<a class="failed-link" href="/chat/{self.box(7)}?tags=failed"', page)  # by container
-            line = page.split('id="status-line">')[1].split("<")[0]
-            self.assertNotIn("failed", line)               # the count is the link, not in the plain line too
+            self.assertIn(f'chat="7" container="{self.box(7)}"', page)  # the link to them, by container
+            bar = self.bar(page, 7)
+            self.assertEqual(bar["failed"], 1)
+            self.assertNotIn("failed", bar["line"])        # the count is the link, not in the plain line too
         finally:
             db = sqlite3.connect(_archive.path())
             db.execute("DELETE FROM message_files WHERE unique_id = 'FAILEDLINK'")
@@ -935,8 +945,7 @@ class ViewerTest(unittest.TestCase):
     def test_status_bar_page_and_json(self):
         import json as _json
         home = self.get("/")[2].decode()
-        bar = home.split('id="status-line">')[1].split("<")[0]
-        self.assertNotIn("messages", bar)  # the counts are in the chat rows and the Timeline row, not here too
+        self.assertNotIn("messages", self.bar(home)["short"])  # the counts are in the rows and the Timeline row
         status = self.get("/status")[2].decode()  # a component drawing /status.json (D095)
         self.assertIn("<kept-status></kept-status>", status)
         self.assertIn("/static/components/status.js", status)
@@ -1134,8 +1143,8 @@ class ViewerTest(unittest.TestCase):
 
     def test_chat_page_has_its_own_status_line(self):
         body = self.seen("/chat/7")
-        self.assertIn('class="muted status-bar chat-status" data-chat="7"', body)
-        self.assertIn("9 messages · 0 images · 1 video", body)
+        self.assertIn('<kept-status-bar class="muted status-bar chat-status" chat="7"', body)
+        self.assertIn("9 messages · 0 images · 1 video", self.bar(body, 7)["line"])
 
     def test_errors_page_lists_failed_downloads_and_capture_errors(self):
         import sqlite3
@@ -1159,7 +1168,7 @@ class ViewerTest(unittest.TestCase):
             self.assertEqual((failed["number"], failed["file"]), (0, "photo"))  # the message number; the file in words
             self.assertEqual([c["error"] for c in data["captures"]], ["500 Internal"])
             self.assertEqual(data["retry_chats"], [7])                        # Retry now: one sync of chat 7
-            self.assertIn('↻ 2 to retry</a>', self.get("/")[2].decode())  # only what can still be fixed
+            self.assertEqual(self.bar(self.get("/")[2].decode())["problems"], 2)  # only what can still be fixed
             db2 = sqlite3.connect(_archive.path())
             db2.execute("INSERT INTO download_recoveries (chat_id, message_id, unique_id, role, error, failed_at, "
                         "recovered_at) VALUES (7, 2, 'HEALED', 'photo', 'File download has failed or was canceled', "
