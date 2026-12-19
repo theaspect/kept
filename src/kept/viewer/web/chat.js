@@ -46,54 +46,6 @@ document.addEventListener('click', e => {
     group.querySelectorAll('video').forEach(v => { if (!v.closest('.tab-panel.active')) v.pause(); });
   } });
 
-// All chats: filter by name as you type; toggles narrow by archived, type and list (one pick per row of toggles).
-const known = document.getElementById('all-chats');
-if (known) {
-  const box = document.getElementById('chat-filter'), counter = document.getElementById('chat-count');
-  const rows = [...known.querySelectorAll('.known-chat')];
-  const picked = { yours: '1' };  // the page opens on your own chats, not the channels seen in forwards
-  const apply = () => {
-    const words = box.value.trim().toLowerCase();
-    let shown = 0;
-    rows.forEach(r => {
-      const ok = (!words || r.dataset.title.includes(words))
-        && (picked.yours === undefined || r.dataset.yours === picked.yours)
-        && (picked.archived === undefined || r.dataset.archived === picked.archived)
-        && (picked.kind === undefined || r.dataset.kind === picked.kind)
-        && (picked.list === undefined || r.dataset.lists.split('|').includes(picked.list));
-      r.hidden = !ok;
-      shown += ok;
-    });
-    counter.textContent = `${shown.toLocaleString()} shown`;
-  };
-  box.addEventListener('input', apply);
-  document.querySelector('.chat-filters').addEventListener('click', e => {
-    const b = e.target.closest('button.pick');
-    if (!b) return;
-    const key = Object.keys(b.dataset)[0], value = b.dataset[key];
-    const on = picked[key] === value;
-    b.parentElement.querySelectorAll('button.pick').forEach(x => x.classList.remove('on'));
-    if (on) delete picked[key]; else { picked[key] = value; b.classList.add('on'); }
-    apply();
-  });
-  document.querySelector('.sort-group').addEventListener('click', e => {  // reorder the rows in place
-    const b = e.target.closest('button.sort');
-    if (!b) return;
-    b.parentElement.querySelectorAll('button.sort').forEach(x => x.classList.toggle('on', x === b));
-    const by = {
-      order: (x, y) => x.dataset.order - y.dataset.order,
-      date: (x, y) => y.dataset.date - x.dataset.date || x.dataset.title.localeCompare(y.dataset.title),
-      name: (x, y) => x.dataset.title.localeCompare(y.dataset.title),
-    }[b.dataset.sort];
-    known.append(...rows.slice().sort(by));
-  });
-  known.addEventListener('click', e => {  // a click on the command selects it, ready to copy
-    const command = e.target.closest('code.command');
-    if (command) getSelection().selectAllChildren(command);
-  });
-  apply();
-}
-
 // Chat pages: read top-down, newest at the bottom. Opens at the newest message, at a #m... message from search,
 // or at the top of a day chosen on the rail. Pages load while scrolling near either end.
 // Videos are sized from Telegram's dimensions up front; once the browser knows the real ones, use those (Telegram

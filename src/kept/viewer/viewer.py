@@ -1604,9 +1604,10 @@ KIND_NAMES = {"saved": "Saved Messages", "private": "private", "group": "group",
               "channel": "channel", "secret": "secret chat"}
 
 
-def all_chats(a: Archive) -> bytes:
-    """Every chat the archive knows (the chat list from `chats --refresh`, plus chats seen as forward sources):
-    archived ones with their numbers, the rest with the command that starts them. Filtered in the page."""
+def all_chats_data(a: Archive) -> dict[str, Any]:
+    """Every chat the archive knows (the chat list from `chats --refresh`, plus chats seen as forward sources), as
+    <kept-all-chats> draws them (/api/chats/all): archived ones with their numbers, archived first, then your main
+    list, the archive, the rest; the kinds and folders to filter by."""
     archived = {r[0]: (r[1], r[2]) for r in a.db.execute("SELECT chat_id, count(*), max(date) FROM messages "
                                                           "GROUP BY chat_id")}
     rows = a.db.execute("SELECT chat_id, kind, title, lists, coalesce(json_extract(raw, '$.last_message.date'), 0) "
@@ -1626,27 +1627,11 @@ def all_chats(a: Archive) -> bytes:
         names[(r["title"] or "").casefold()] = names.get((r["title"] or "").casefold(), 0) + 1
     usernames = dict(a.db.execute("SELECT user_id, username FROM users WHERE username != ''").fetchall())
     lists_seen: dict[str, int] = {}
-    known = []
+    chats = []
     for r in sorted(rows, key=order):
         chat_id, lists = r["chat_id"], json.loads(r["lists"] or "[]")
         for name in lists:
             lists_seen[name] = lists_seen.get(name, 0) + 1
-        chips = "".join(f'<span class="list-chip">{esc(n)}</span>' for n in lists) or \
-            '<span class="list-chip faint">seen as a forward source</span>'
-        if chat_id in archived:
-            count, last = archived[chat_id]
-            state = (f'<span class="archived-state">{count:,} message{"s" if count != 1 else ""} · last '
-                     f'{esc(render.when(last)[:10])}</span>')
-            href = chat_path(chat_id)
-        elif r["timer"]:  # Telegram deletes its messages after a while: not to be kept (API terms 1.4)
-            state = (f'<span class="not-archived timed" title="Telegram\'s API terms forbid keeping messages from '
-                     f'disappearing, so a sync skips this chat">⏱ messages disappear after '
-                     f'{esc(render.duration(r["timer"]))} · not archived</span>')
-            href = ""
-        else:
-            state = (f'<span class="not-archived">not archived · <kept-sync-button chat="{chat_id}" star>'
-                     f'</kept-sync-button></span>')
-            href = ""
         shown = r["title"] or ("Deleted account" if r["kind"] == "private" else str(chat_id))
         title = f'{a.kind_icon(chat_id)}{esc(shown)}'
         if not r["title"] and r["kind"] == "private":  # Telegram gives a deleted account's chat no title
@@ -1656,47 +1641,36 @@ def all_chats(a: Archive) -> bytes:
             who = f"@{usernames[chat_id]}" if chat_id in usernames else f"id {chat_id}"
             title += (f' <span class="same-name" title="another chat has this name too: this one is {esc(who)}">'
                       f'{esc(who)}</span>')
-        name = f'<a href="{href}">{title}</a>' if href else title
-        active = max(r["last"] or 0, archived.get(chat_id, (0, 0))[1] or 0)  # newest message, archived or not
-        when = f'<span class="last-active">{esc(render.when(active)[:10])}</span>' if active else ""
-        yours = int(bool(lists) or chat_id in archived)  # in your chat list (a folder, main, archive), or archived
-        known.append(f'<div class="known-chat" data-title="{esc(shown.lower())}" data-kind="{esc(r["kind"])}" '
-                     f'data-yours="{yours}" '
-                     f'data-date="{active}" data-order="{len(known)}" '
-                     f'data-lists="{esc("|".join(lists) or "-")}" data-archived="{int(chat_id in archived)}">'
-                     f'{a.avatar_marked(chat_id, 32)}<span class="chat-info"><span class="chat-line"><span class="chat-name">'
-                     f'<kept-star chat="{chat_id}"{" on" if chat_id in starred else ""}></kept-star>'
-                     f'{name}</span>{when}</span><span class="meta"><span class="chips"><span class="kind-name">'
-                     f'{esc(KIND_NAMES.get(r["kind"], r["kind"]))}</span>{chips}</span>{state}</span></span></div>')
+        count, last = archived.get(chat_id, (0, 0))
+        active = max(r["last"] or 0, last or 0)  # newest message, archived or not
+        chats.append({
+            "chat_id": chat_id, "title": shown.lower(), "name_html": title, "avatar": a.avatar_marked(chat_id, 32),
+            "href": chat_path(chat_id) if chat_id in archived else "", "starred": chat_id in starred,
+            "kind": r["kind"], "kind_name": KIND_NAMES.get(r["kind"], r["kind"]), "lists": lists,
+            "archived": chat_id in archived, "count": count, "last": render.when(last)[:10] if last else "",
+            # Telegram deletes its messages after a while: not to be kept (API terms 1.4)
+            "timer": render.duration(r["timer"]) if r["timer"] and chat_id not in archived else "",
+            "active": active, "active_day": render.when(active)[:10] if active else "",
+            "yours": bool(lists) or chat_id in archived,  # in your chat list (a folder, main, archive), or archived
+            "order": len(chats)})
     kinds = sorted({r["kind"] for r in rows}, key=lambda k: list(KIND_NAMES).index(k) if k in KIND_NAMES else 99)
-    toggles = ('<div class="chat-filters"><input id="chat-filter" type="search" placeholder="Filter by name" '
-               'autocomplete="off">'
-               '<span class="filter-group"><button type="button" class="pick on" data-yours="1" title="the chats '
-               'in your chat list (any folder, the archive too) and the archived ones">in your chats</button>'
-               '<button type="button" class="pick" data-yours="0" title="channels and groups you are not in: kept saw '
-               'them only as the origin of forwarded messages">only seen in forwards</button></span>'
-               '<span class="filter-group"><button type="button" class="pick" data-archived="1">archived</button>'
-               '<button type="button" class="pick" data-archived="0">not archived</button></span>'
-               '<span class="filter-group">' + "".join(
-                   f'<button type="button" class="pick" data-kind="{esc(k)}">{esc(KIND_NAMES.get(k, k))}</button>'
-                   for k in kinds) + '</span><span class="filter-group">' + "".join(
-                   f'<button type="button" class="pick" data-list="{esc(n)}">{esc(n)} ({c})</button>'
-                   for n, c in sorted(lists_seen.items(), key=lambda i: (i[0] not in ("main", "archive"), i[0])))
-               + '</span><span class="filter-group sort-group">sort: '
-                 '<button type="button" class="sort on" data-sort="order">archived first</button>'
-                 '<button type="button" class="sort" data-sort="date">recent</button>'
-                 '<button type="button" class="sort" data-sort="name">name</button></span>'
-                 '<span id="chat-count" class="muted"></span></div>')
+    return {"chats": chats, "kinds": [{"kind": k, "name": KIND_NAMES.get(k, k)} for k in kinds],
+            "lists": [{"name": n, "count": c} for n, c in
+                      sorted(lists_seen.items(), key=lambda i: (i[0] not in ("main", "archive"), i[0]))]}
+
+
+def all_chats(a: Archive) -> bytes:
+    """/chats: every chat kept knows (<kept-all-chats>, drawing /api/chats/all), filtered and sorted in the page."""
+    known = a.db.execute("SELECT count(*) FROM chats").fetchone()[0]
     empty = ('<p><b>No chats yet:</b> kept has not asked Telegram for your chat list. Get it here (Telegram must be '
-             'connected).</p>' if not rows else '')
+             'connected).</p>' if not known else '')
     note = (f'{empty}<p class="muted">From your chat list and the chats messages were forwarded from. Archive starts '
             'the Sync job for a chat; press it on several: one sync runs at a time, the others wait in the queue (Jobs) '
             'and start by themselves.</p><p><kept-chats-refresh reload></kept-chats-refresh></p>')
-    body = (f'<a class="back" href="/">← Archived chats</a><h1>All your chats ({len(rows):,})</h1>{note}{toggles}'
-            f'<div id="all-chats">{"".join(known)}</div>'
-            f'<script type="module" src="/static/components/sync-button.js"></script>'
+    body = (f'<a class="back" href="/">← Archived chats</a><h1>All your chats ({known:,})</h1>{note}'
+            f'<kept-all-chats></kept-all-chats>'
             f'<script type="module" src="/static/components/chats-refresh.js"></script>'
-            f'<script type="module" src="/static/components/star-button.js"></script>')
+            f'<script type="module" src="/static/components/all-chats.js"></script>')
     return page("All chats", body)
 
 
@@ -2816,6 +2790,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(json.dumps(a.downloads(chat_id, wanted)).encode("utf-8"))
             if url.path == "/search":
                 return self.send_page(search(a, params))
+            if url.path == "/api/chats/all":  # every chat kept knows, as the All chats page draws them
+                return self.send_json(json.dumps(all_chats_data(a), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/home":  # the home page's chats (D095); kept chats list prints the same numbers
                 return self.send_json(json.dumps(with_containers(a, home_data(a)), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/search":  # the Search page's data (D095): the same search as kept messages search

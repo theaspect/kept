@@ -200,6 +200,13 @@ class ViewerTest(unittest.TestCase):
         """Every mark in the headers of those cards."""
         return [h for c in self.cards_in(path).values() for h in c["head"]]
 
+    def all_chats(self) -> dict:
+        """What the All chats page draws (all-chats.js): /api/chats/all."""
+        return json.loads(self.get("/api/chats/all")[2])
+
+    def known_chat(self, chat_id: int) -> dict:
+        return next(c for c in self.all_chats()["chats"] if c["chat_id"] == chat_id)
+
     @staticmethod
     def view_of(page: str, tag: str) -> dict:
         """What a page's component <tag> draws: its data-view, read back."""
@@ -403,13 +410,15 @@ class ViewerTest(unittest.TestCase):
         db.commit()
         try:
             self.assertGreaterEqual(self.home()["known"], 2)               # "All your chats (N)"
-            body = self.get("/chats")[2].decode()
-            self.assertIn("Made-up channel", body)
-            self.assertIn('not archived · <kept-sync-button chat="-1005550001" star>', body)  # Sync, and ★ it
-            self.assertIn('data-list="News">News (1)</button>', body)
-            self.assertLess(body.index("Saved Messages"), body.index("Made-up channel"))  # archived chats first
-            self.assertIn('data-sort="date">recent</button>', body)
-            self.assertIn('data-sort="name">name</button>', body)
+            self.assertIn("<kept-all-chats>", self.get("/chats")[2].decode())  # drawn from /api/chats/all
+            found = self.all_chats()
+            channel = self.known_chat(-1005550001)
+            self.assertEqual((channel["title"], channel["archived"], channel["timer"]),
+                             ("made-up channel", False, ""))                # not archived: Sync, and ★ it
+            self.assertIn({"name": "News", "count": 1}, found["lists"])
+            order = [c["chat_id"] for c in found["chats"]]
+            self.assertLess(order.index(7), order.index(-1005550001))       # archived chats first
+            self.assertTrue(all(c["active"] >= 0 and c["order"] == i for i, c in enumerate(found["chats"])))  # sorts
         finally:
             db.execute("DELETE FROM chats WHERE chat_id = -1005550001")
             db.commit()
@@ -421,11 +430,10 @@ class ViewerTest(unittest.TestCase):
         db.execute("INSERT INTO chats VALUES (-1005550003, 'channel', 'Made-up forwarded channel', '[]', '{}', 'now')")
         db.commit()
         try:
-            body = self.get("/chats")[2].decode()
-            self.assertIn('data-title="deleted account"', body)               # not its id: Telegram gives no name
-            self.assertIn('data-kind="private" data-yours="1"', body)
-            self.assertIn('data-kind="channel" data-yours="0"', body)         # only seen as a forward's origin
-            self.assertIn('class="pick on" data-yours="1"', body)             # the page opens on your chats
+            deleted, forwarded = self.known_chat(1111), self.known_chat(-1005550003)
+            self.assertEqual(deleted["title"], "deleted account")              # not its id: Telegram gives no name
+            self.assertEqual((deleted["kind"], deleted["yours"]), ("private", True))
+            self.assertEqual((forwarded["kind"], forwarded["yours"]), ("channel", False))  # only a forward's origin
         finally:
             db.execute("DELETE FROM chats WHERE chat_id IN (1111, -1005550003)")
             db.commit()
@@ -446,10 +454,9 @@ class ViewerTest(unittest.TestCase):
                    "(1111111, 'Made-up', 'twin', 'someone', '{}', 'now')")
         db.commit()
         try:
-            body = self.get("/chats")[2].decode()
-            self.assertIn('>@someone</span>', body)          # its username, when kept knows it
-            self.assertIn('>id 2222222</span>', body)        # its id otherwise
-            self.assertNotIn('same-name">', body.split("Saved Messages")[1].split("</div>")[0])  # a unique name: as is
+            self.assertIn('>@someone</span>', self.known_chat(1111111)["name_html"])  # its username, when known
+            self.assertIn('>id 2222222</span>', self.known_chat(2222222)["name_html"])  # its id otherwise
+            self.assertNotIn('same-name', self.known_chat(7)["name_html"])               # a unique name: as is
         finally:
             db.execute("DELETE FROM chats WHERE chat_id IN (1111111, 2222222)")
             db.execute("DELETE FROM users WHERE user_id = 1111111")
@@ -458,11 +465,11 @@ class ViewerTest(unittest.TestCase):
 
     def test_an_unstarred_chat_goes_under_hidden_and_stays_everywhere_else(self):
         self.assertTrue(self.chat_on_home()["favourite"])                  # archived: ★ unless unstarred (D130)
-        self.assertIn('<kept-star chat="7" on>', self.get("/chats")[2].decode())
+        self.assertTrue(self.known_chat(7)["starred"])
         self.post_home("star", {"chat_id": 7, "on": False})
         try:
             self.assertFalse(self.chat_on_home()["favourite"])            # the page lists it under Hidden chats
-            self.assertIn('<kept-star chat="7">', self.get("/chats")[2].decode())
+            self.assertFalse(self.known_chat(7)["starred"])
             self.assertIn("leave out the 1 chat without ★", self.get("/all")[2].decode())  # still in the Timeline
             listed = json.loads(self.get("/api/list/all")[2])["items"]
             left_out = json.loads(self.get("/api/list/all?hidden=0")[2])["items"]
@@ -500,9 +507,8 @@ class ViewerTest(unittest.TestCase):
                    "'{\"message_auto_delete_time\": 604800}', 'now')")
         db.commit()
         try:
-            body = self.get("/chats")[2].decode()
-            self.assertIn("⏱ messages disappear after 7 days · not archived", body)
-            self.assertNotIn('<kept-sync-button chat="-1005550002">', body)  # no Archive offered for it
+            timed = self.known_chat(-1005550002)
+            self.assertEqual((timed["timer"], timed["archived"]), ("7 days", False))  # said; no Archive offered
         finally:
             db.execute("DELETE FROM chats WHERE chat_id = -1005550002")
             db.commit()
