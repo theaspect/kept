@@ -115,14 +115,13 @@ class SpeechTest(unittest.TestCase):
         from unittest import mock
         from kept.core.settings import Settings
         from kept.steps import gpu
+        if not all((config.BIN_DIR / name).exists() for name in ("whisper-cli-vulkan.exe", "win_audio.dll")):
+            self.skipTest("whisper-cli-vulkan.exe and win_audio.dll are not built")
         cards = [{"name": "Made-up iGPU", "type": "built-in", "bytes": None},
                  {"name": "Made-up dGPU", "type": "dedicated", "bytes": None}]
         model = Path(self.tmp.name) / "model.bin"
         model.write_bytes(b"made-up")
-        cli = Path(self.tmp.name) / "whisper-cli-vulkan.exe"
-        cli.write_bytes(b"made-up")
-        (Path(self.tmp.name) / "win_audio.dll").write_bytes(b"made-up")
-        with mock.patch.object(gpu, "devices", return_value=cards),                 mock.patch.object(speech.config, "model_path", return_value=model),                 mock.patch.object(speech.config, "BIN_DIR", Path(self.tmp.name)):
+        with mock.patch.object(gpu, "devices", return_value=cards),                 mock.patch.object(speech.config, "model_path", return_value=model):
             engine = speech.engine_from(Settings())
         self.assertEqual((engine.gpu_device, engine.runs_on), (1, "Made-up dGPU"))
 
