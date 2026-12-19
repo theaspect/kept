@@ -49,9 +49,18 @@ def _b64(data: bytes) -> str:
     return base64.b64encode(data).decode()
 
 
+# What each change to the store is called in the log (D124: every action logged, however fast; never a value)
+LOGGED = {"create": "created", "unlock": "unlocked", "lock": "locked", "put": "secret {name} stored",
+          "remove": "secret {name} removed", "add_unlocker": "a way in ({kind}) added",
+          "remove_unlocker": "a way in removed"}
+
+
 def dispatch(store: vault.Vault, request: dict[str, Any]) -> Any:
     """One operation on the store held here."""
     op = request.get("op")
+    if op in LOGGED:
+        what = LOGGED[op].format(name=request.get("name", "?"), kind=request.get("kind", "?"))
+        log.info("agent: secret store %s, asked by %s", what, request.get("who") or "an unnamed caller")
     if op == "status":
         return store.status()
     if op == "is_open":

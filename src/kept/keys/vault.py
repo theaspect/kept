@@ -16,6 +16,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import secrets
@@ -203,6 +204,9 @@ class Vault:
         with self._guard:
             if self._key.full and time.time() > self._until:
                 self._key.wipe()  # idle too long: forgotten
+                logging.getLogger("kept.vault").info(
+                    "secret store: locked, unused for %d minutes; unlock it again from the tray, the 🔒 button or the "
+                    "menu", IDLE_SECONDS // 60)
             return self._key.full
 
     def status(self) -> dict[str, Any]:

@@ -3040,7 +3040,7 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
                     log.info("tray: Windows Hello did not unlock the store: %s", type(e).__name__)
             threading.Thread(target=run, name="tray-unlock", daemon=True).start()
 
-        icon = tray.start(url, on_open=lambda: webbrowser.open(url), on_lock=lambda: vault.VAULT.lock(),
+        icon = tray.start(url, on_open=lambda: webbrowser.open(url), on_lock=lambda: (log.info("tray: secret store lock"), vault.VAULT.lock()),
                           on_stop=stop_serve, is_open=lambda: vault.VAULT.is_open(), on_unlock=unlock,
                           background=background_on if with_scheduler else None,
                           on_background=switch_background if with_scheduler else None,
