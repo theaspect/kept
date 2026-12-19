@@ -163,16 +163,6 @@ def engine_from(settings) -> Engine | None:
     return None
 
 
-def _bytes_of(db: sqlite3.Connection, sha256: str) -> bytes | None:
-    row = db.execute("SELECT storage, data, extension FROM media WHERE sha256 = ?", (sha256,)).fetchone()
-    if row is None:
-        return None
-    if row[0] == "inline":
-        return bytes(row[1])
-    path: Path = media.external_path(sha256, row[2])
-    return path.read_bytes() if path.exists() else None
-
-
 # Pictures worth reading: photos and preview pictures, not stickers, avatars or thumbnails
 NOT_READ = "AND NOT EXISTS (SELECT 1 FROM media_text t WHERE t.sha256 = f.sha256 AND t.engine = ? AND t.version = ?)"
 PICTURES = ("SELECT DISTINCT f.sha256 FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' "
@@ -320,14 +310,13 @@ class OcrStep:
     def process(self, db: sqlite3.Connection, batch: list) -> list:
         import tempfile
         from kept.steps.pipeline import Done
-        from kept.steps.speech import _path_of
         found = []
         with tempfile.TemporaryDirectory(dir=config.temp_dir(), prefix=".ocr-") as work:
             for item in batch:
                 started = time.monotonic()
                 try:
                     if item.payload is None:
-                        data = _bytes_of(db, item.key)
+                        data = media.bytes_of(db, item.key)
                         if data is None:
                             found.append(Done(item.key, error="missing from the media store"))
                             continue
@@ -344,7 +333,7 @@ class OcrStep:
                         found.append(Done(item.key, (text, language, self.engine.version, description)))
                         continue
                     extension, storage = item.payload
-                    path = _path_of(db, item.key, extension, storage, Path(work))
+                    path = media.path_on_disk(db, item.key, extension, storage, Path(work))
                     if path is None:
                         found.append(Done(item.key, error="missing from the media store"))
                         continue
@@ -545,7 +534,7 @@ def _ocr_engine(key: str):
             picked = random.sample(shas, min(SAMPLE_PICTURES, len(shas)))
             samples, started = [], time.monotonic()
             for sha in picked:
-                data = _bytes_of(db, sha)
+                data = media.bytes_of(db, sha)
                 if data is None:
                     continue
                 began = time.monotonic()

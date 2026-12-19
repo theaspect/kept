@@ -56,6 +56,31 @@ def external_path(sha256: str, extension: str) -> Path:
     return media_dir() / sha256[:2] / sha256[2:4] / f"{sha256}{extension.lower()}"
 
 
+def bytes_of(db: sqlite3.Connection, sha256: str) -> bytes | None:
+    """A stored file's bytes, inside the database or beside it; None when it is not (or no longer) there."""
+    row = db.execute("SELECT storage, data, extension FROM media WHERE sha256 = ?", (sha256,)).fetchone()
+    if row is None:
+        return None
+    if row[0] == "inline":
+        return bytes(row[1])
+    path = external_path(sha256, row[2])
+    return path.read_bytes() if path.exists() else None
+
+
+def path_on_disk(db: sqlite3.Connection, sha256: str, extension: str, storage: str, work: Path) -> Path | None:
+    """A stored file as a file on disk, for a tool that reads files: one beside the database as it is, one inside it
+    written to `work` (deleted with that folder); None when it is not there."""
+    if storage == "file":
+        path = external_path(sha256, extension)
+        return path if path.exists() else None
+    row = db.execute("SELECT data FROM media WHERE sha256 = ?", (sha256,)).fetchone()
+    if row is None or row[0] is None:
+        return None
+    path = work / f"{sha256}{extension}"
+    path.write_bytes(bytes(row[0]))
+    return path
+
+
 def store(db: sqlite3.Connection, source: Path, rules: MediaSettings, mime: str = "") -> Stored:
     """Store the file at `source` (TDLib's download), unless the same content is already stored."""
     sha256, size = _hash_file(source)

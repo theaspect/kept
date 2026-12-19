@@ -196,12 +196,12 @@ class FacesStep:
                                                                        else [])))]
 
     def process(self, db: sqlite3.Connection, batch: list) -> list:
-        from kept.steps.ocr import _bytes_of
+        from kept.store import media
         from kept.steps.pipeline import Done
         found = []
         for item in batch:
             started = time.monotonic()
-            data = _bytes_of(db, item.key)
+            data = media.bytes_of(db, item.key)
             if data is None:
                 found.append(Done(item.key, error="missing from the media store"))
                 continue

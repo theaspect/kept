@@ -206,19 +206,6 @@ TELEGRAM_REFUSED = ("AND EXISTS (SELECT 1 FROM link_captures c WHERE c.chat_id =
                     "c.message_id = f.message_id AND c.kind = 'transcript' AND c.status = 'unavailable')")
 
 
-def _path_of(db: sqlite3.Connection, sha256: str, extension: str, storage: str, work: Path) -> Path | None:
-    """The file on disk: a stored file as it is, an inline one written to the work folder (deleted with it)."""
-    if storage == "file":
-        path = media.external_path(sha256, extension)
-        return path if path.exists() else None
-    row = db.execute("SELECT data FROM media WHERE sha256 = ?", (sha256,)).fetchone()
-    if row is None or row[0] is None:
-        return None
-    path = work / f"{sha256}{extension}"
-    path.write_bytes(bytes(row[0]))
-    return path
-
-
 class SpeechStep:
     """What is said in videos (or voice messages), heard by Whisper (D046), as a runner step (D061): the GPU when
     Whisper runs there, else the CPU; after downloads. A batch is one whisper-cli run per worker."""
@@ -297,7 +284,7 @@ class SpeechStep:
         runs.append(run)
         found = []
         with tempfile.TemporaryDirectory(dir=config.temp_dir(), prefix=".speech-in-") as inline:
-            paths = {i.key: _path_of(db, i.key, i.payload[0], i.payload[1], Path(inline)) for i in batch}
+            paths = {i.key: media.path_on_disk(db, i.key, i.payload[0], i.payload[1], Path(inline)) for i in batch}
 
             def hear(items: list) -> list:
                 """Runs in a worker: only the engine, never the database."""
