@@ -12,7 +12,6 @@ from datetime import datetime
 from typing import Any
 
 from kept.runs import jobs
-from kept.core import units
 from kept.viewer.render import esc
 
 CSS = """
@@ -148,21 +147,12 @@ def log_html(db: sqlite3.Connection, run: int) -> str | None:
     row = db.execute("SELECT * FROM job_runs WHERE id = ?", (run,)).fetchone()
     if row is None:
         return None
-    text = jobs.tail(row["log"]) if row["log"] else ""
-    size = units.size(len(text.encode("utf-8")))
-    running = not row["finished_at"]
-    # while the run goes on, the page follows its log (every 3 s; scrolled to the end when it was there)
-    follow = ('<script>(() => { const pre = document.querySelector("pre.job-log"), state = document.getElementById('
-              '"log-state"); const look = async () => { try { const r = await (await fetch(location.pathname + '
-              '".json")).json(); const atEnd = innerHeight + scrollY >= document.body.scrollHeight - 40; '
-              'pre.textContent = r.text || "(empty)"; state.textContent = r.running ? "● running: follows the log" : '
-              '"ended"; if (atEnd) scrollTo(0, document.body.scrollHeight); if (r.running) setTimeout(look, 3000); } '
-              'catch (e) { setTimeout(look, 5000); } }; scrollTo(0, document.body.scrollHeight); '
-              'setTimeout(look, 3000); })();</script>' if running else "")
+    view = {"text": jobs.tail(row["log"]) if row["log"] else "", "running": not row["finished_at"]}
+    # while the run goes on, the page follows its log (<kept-run-log>: every 3 s, at its end when the reader was)
     return (f'<style>{CSS}</style><a class="back" href="/jobs">← Jobs</a><h1>Run {run}: {esc(row["job"])}</h1>'
-            f'<p class="muted">{esc(_when(row["started_at"]))} · the last 200 lines ({size}) · '
-            f'<span id="log-state" class="{"live-state" if running else ""}">{"● running: follows the log" if running else "ended"}'
-            f'</span></p><pre class="job-log">{esc(text) or "(empty)"}</pre>{follow}')
+            f'<kept-run-log run="{run}" started="{esc(_when(row["started_at"]))}" '
+            f'data-view="{esc(json.dumps(view, ensure_ascii=False))}"></kept-run-log>'
+            f'<script type="module" src="/static/components/run-log.js"></script>')
 
 
 def log_json(db: sqlite3.Connection, run: int) -> dict[str, Any] | None:

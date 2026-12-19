@@ -64,12 +64,12 @@ class JobsCliTest(unittest.TestCase):
             db.execute("UPDATE job_runs SET log = ? WHERE id = ?", (str(log), self.run))
             db.commit()
             page = jobs_page.log_html(db, self.run)
-            self.assertIn("● running: follows the log", page)
-            self.assertIn('fetch(location.pathname + ".json")', page)
+            self.assertIn(f'<kept-run-log run="{self.run}"', page)          # it follows the log (run-log.js)
+            self.assertIn("&quot;running&quot;: true", page)
             self.assertEqual(jobs_page.log_json(db, self.run),
                              {"text": "10:09:13 work\n10:09:14 all chats: made-up line", "running": True})
             jobs.record_finish(db, self.run, 0)
-            self.assertNotIn("<script>", jobs_page.log_html(db, self.run))  # ended: a plain page
+            self.assertIn("&quot;running&quot;: false", jobs_page.log_html(db, self.run))  # ended: it stays
             self.assertFalse(jobs_page.log_json(db, self.run)["running"])
         finally:
             db.close()
