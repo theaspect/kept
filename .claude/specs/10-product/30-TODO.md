@@ -2,6 +2,14 @@
 
 Decisions deliberately postponed. Each has what is known so far; pick it up when it starts to matter.
 
+## The key across an install (2026-12-19, Q162: "let's postpone it for now")
+
+Every install restarts serve, and the key agent (a child of serve, D072) ends with it: the store is locked until
+the user unlocks it again (the tray, the 🔒 button or the menu: D142). The option: the agent hands the key to the
+new serve, outliving the old one up to two minutes while it starts (the program folder's Python replaced under a
+running agent is to be checked); a reboot or "Stop serve" still locks. Against it: the user's own rule that the
+agent runs only while serve does ("agent should be subprocess of serve, I don't want it run constantly", Q76).
+
 ## What is not a component yet (2026-12-19; mostly done: D143)
 
 The user: "identify all places that weren't yet migrated", then "implement it". Done (D143): a card's own tags,
