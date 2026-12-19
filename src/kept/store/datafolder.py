@@ -1,5 +1,6 @@
 """The data folder as the settings page shows it (D074, Q78): where it is, how much each part holds (backup,
-rebuildable, downloadable), the models, and two ways in: Explorer, and a terminal there with `kept` on its PATH."""
+rebuildable, downloadable), and two ways in: Explorer, and a terminal there with `kept` on its PATH. The models
+beside it are the page's to ask for (steps/models.py `listing`)."""
 
 import os
 import shutil
@@ -8,8 +9,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from kept.core import config, settings
-from kept.steps import models
+from kept.core import config
 
 PARTS = (("backup", "copy it to back up: it cannot be made again"),
          ("rebuildable", "kept makes it again on its own"),
@@ -28,15 +28,12 @@ def _size(folder: Path) -> int:
 
 
 def summary() -> dict[str, Any]:
-    """The folder, each part's size, and each model's state and whether the settings need it."""
-    need = models.needed(settings.load())
+    """The folder and each part's size."""
     return {
         "folder": str(config.DATA_DIR),
         "chosen": bool(config.chosen_data_folder()),
         "pending": config.pending_move(),
         "parts": [{"name": name, "about": about, "bytes": _size(config.DATA_DIR / name)} for name, about in PARTS],
-        "models": [{"key": key, "title": m.title, "what": m.what, "bytes_total": m.size(), **models.state(m),
-                    "needed": need.get(key, "")} for key, m in models.MODELS.items()],
     }
 
 

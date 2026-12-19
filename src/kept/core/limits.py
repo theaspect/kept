@@ -111,10 +111,8 @@ def _locked():
 
 
 def _alive(pid: int) -> bool:
-    if pid == os.getpid():
-        return True
-    from kept.runs import jobs
-    return jobs.alive(pid)
+    from kept.core import processes
+    return pid == os.getpid() or processes.running(pid)
 
 
 def _load() -> list[dict[str, Any]]:

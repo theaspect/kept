@@ -88,7 +88,7 @@ class LimitsTest(unittest.TestCase):
         path.parent.mkdir(parents=True)
         path.write_text(json.dumps([{"id": "x", "pid": 999_999_999, "run": None, "name": "one", "what": "a dead one",
                                      "state": "holds", "since": 0}]), encoding="utf-8")
-        with mock.patch.object(jobs, "alive", return_value=False):
+        with mock.patch("kept.core.processes.running", return_value=False):  # what limits asks (lean core 9)
             limits.take("one", "the living", wait=0).release()
 
     def test_running_jobs_hold_their_names_once_and_not_against_themselves(self):

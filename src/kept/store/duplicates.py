@@ -27,8 +27,9 @@ import sqlite3
 from typing import Any
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit
 
-from kept.store import blocks, items, picture, tags
+from kept.store import blocks, items, picture
 from kept.core.settings import DuplicateSettings
+from kept.core.urls import SITES
 
 MIN_TEXT = 16  # characters of own text (hashtags and links removed) that make a text alone a duplicate key
 MEDIA_ROLES = ("photo", "video", "animation", "document", "audio", "voice", "video_note")
@@ -44,7 +45,7 @@ def canonical(url: str) -> str:
     host = (parts.hostname or "").lower()
     for prefix in ("www.", "m.", "mobile.", "music."):
         host = host.removeprefix(prefix)
-    if host in tags.SITES["twitter"]:
+    if host in SITES["twitter"]:
         status = re.match(r"/[^/]+/status(?:es)?/(\d+)", parts.path)
         if status:
             return f"twitter:{status.group(1)}"

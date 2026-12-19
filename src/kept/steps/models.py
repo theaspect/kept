@@ -124,6 +124,15 @@ def needed(settings) -> dict[str, str]:
     return found
 
 
+def listing() -> list[dict]:
+    """Each model as the settings page and the setup guide show it: its state, its size, and why the settings need
+    it ("" when they do not)."""
+    from kept.core import settings
+    need = needed(settings.load())
+    return [{"key": key, "title": m.title, "what": m.what, "bytes_total": m.size(), **state(m),
+             "needed": need.get(key, "")} for key, m in MODELS.items()]
+
+
 def _part(f: File) -> Path:
     return f.path().with_name(f.path().name + (".zip.part" if f.member else ".part"))
 

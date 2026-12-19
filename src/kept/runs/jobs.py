@@ -227,16 +227,9 @@ def record_finish(db: sqlite3.Connection, run: int, exit_code: int) -> None:
 
 
 def alive(pid: int | None) -> bool:
-    if not pid:
-        return False
-    if sys.platform == "win32":
-        from kept.viewer.viewer import _running
-        return _running(pid)
-    try:
-        os.kill(pid, 0)
-        return True
-    except OSError:
-        return False
+    """Is a job's process still running (core/processes.py)."""
+    from kept.core import processes
+    return bool(pid) and processes.running(pid)
 
 
 def running(db: sqlite3.Connection) -> list[sqlite3.Row]:

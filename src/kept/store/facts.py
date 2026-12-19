@@ -12,6 +12,7 @@ import json
 import sqlite3
 from typing import Any
 
+from kept.core.urls import SITES
 from kept.store import items
 
 # Bump when what is derived changes: rows written by an older derivation are recomputed by fill_missing
@@ -24,7 +25,7 @@ def of(message: dict[str, Any]) -> dict[str, Any]:
     item = items.item(message)
     links = " ".join(items.links_of(message))
     named = f"{item.text} {links}"  # a site named in the text counts, even unmarked (x.com/a); a link must be one
-    sites = (["link"] if links else []) + [s for s in tags.SITES if tags.links_to(named, s)]
+    sites = (["link"] if links else []) + [s for s in SITES if tags.links_to(named, s)]
     origin, reply = item.forward, item.reply
     return {
         "time": item.time, "kind": item.kind, "album": item.group,

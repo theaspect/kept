@@ -144,8 +144,8 @@ def _locked():
 
 
 def _alive(pid: int) -> bool:
-    from kept.runs import jobs
-    return pid == os.getpid() or jobs.alive(pid)
+    from kept.core import processes
+    return pid == os.getpid() or processes.running(pid)
 
 
 def _load() -> list[dict[str, Any]]:
@@ -221,8 +221,8 @@ def take(need: Need, scope: str = "all", stop: threading.Event | None = None,
          on_wait: Callable[[str], None] | None = None) -> Lease | None:
     """Wait for the lease; None when stopped, when `leave` says the holder does the work, or when `nothing_left`.
     `expected`: how many seconds the pending work should take (the shortest goes first)."""
-    from kept.runs import jobs
-    run = os.environ.get(jobs.JOB_RUN_ENV, "")
+    from kept.core import limits
+    run = os.environ.get(limits.RUN_ENV, "")
     me = {"id": uuid.uuid4().hex, "pid": os.getpid(), "run": int(run) if run.isdigit() else None, "key": need.key,
           "what": need.what, "device": need.device, "bytes": need.bytes, "scope": scope, "state": "waits",
           "since": time.time(), "expected": expected}

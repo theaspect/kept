@@ -119,8 +119,8 @@ class _Server(socketserver.ThreadingTCPServer):
 
 
 def _alive(pid: int) -> bool:
-    from kept.runs import jobs
-    return jobs.alive(pid)
+    from kept.core import processes
+    return processes.running(pid)
 
 
 def make_server(store: vault.Vault | None = None) -> _Server:

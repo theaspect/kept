@@ -21,9 +21,10 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from kept.core import registry, web
-from kept.store import captures, tags
+from kept.store import captures
 from kept.core.settings import LinkSettings
 from kept.core.throttle import Client, Throttle
+from kept.core.urls import SITES
 
 log = logging.getLogger("kept.threads")
 
@@ -45,7 +46,7 @@ def post_id(url: str) -> str | None:
         found = THREAD_READER.search(urlsplit(url).path)
         return found.group(1) if found else None
     found = STATUS.search(urlsplit(url).path)
-    return found.group(1) if host in tags.SITES["twitter"] and found else None
+    return found.group(1) if host in SITES["twitter"] and found else None
 
 
 def _get_json(url: str) -> Any:

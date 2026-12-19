@@ -7,9 +7,15 @@ import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from kept.core.settings import DEFAULT_MIRRORS, MirrorRule
-from kept.store import tags
 
 log = logging.getLogger("kept.links")
+
+# Sites recognised in links, by host (any subdomain: www., m., mobile., music.).
+SITES: dict[str, tuple[str, ...]] = {
+    "twitter": ("x.com", "twitter.com", "fixupx.com", "fxtwitter.com", "vxtwitter.com", "fixvx.com", "twittpr.com",
+                "xcancel.com", "nitter.net"),
+    "youtube": ("youtube.com", "youtu.be", "youtube-nocookie.com"),
+}
 
 
 # Query parameters that only say who shared a link and where from; anywhere.
@@ -18,7 +24,7 @@ TRACKERS = re.compile(r"^(utm_\w+|fbclid|gclid|yclid|dclid|msclkid|mc_cid|mc_eid
 # Hosts whose post links need no query at all: x.com's ?s=…&t=… are share trackers too, and Instagram's share tag
 # takes a new name every so often (igsh, then bqrl=…, fqnt=…).
 INSTAGRAM_HOSTS = ("instagram.com", "uuinstagram.com", "kkinstagram.com", "vxinstagram.com", "ddinstagram.com")
-NO_QUERY_HOSTS = tags.SITES["twitter"] + INSTAGRAM_HOSTS
+NO_QUERY_HOSTS = SITES["twitter"] + INSTAGRAM_HOSTS
 
 
 def clean_url(url: str) -> str:

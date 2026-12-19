@@ -2805,8 +2805,10 @@ class Handler(BaseHTTPRequestHandler):
                 from kept.viewer import vault_page
                 return self.send_page(page("Accounts and secrets", vault_page.page_html(), components=True))
             if url.path == "/api/data":  # the data folder: its parts' sizes and the models (D074)
+                from kept.steps import models
                 from kept.store import datafolder
-                return self.send_json(json.dumps(datafolder.summary(), ensure_ascii=False).encode("utf-8"))
+                found = {**datafolder.summary(), "models": models.listing()}
+                return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/vault/status":  # names, kinds and ways in; never a value
                 from kept.viewer import vault_page
                 return self.send_json(json.dumps(vault_page.status_json(), ensure_ascii=False).encode("utf-8"))

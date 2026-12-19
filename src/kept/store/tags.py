@@ -11,12 +11,8 @@ import re
 import sqlite3
 from typing import Any
 
-# Sites recognised in links, by host (any subdomain: www., m., mobile., music.).
-SITES: dict[str, tuple[str, ...]] = {
-    "twitter": ("x.com", "twitter.com", "fixupx.com", "fxtwitter.com", "vxtwitter.com", "fixvx.com", "twittpr.com",
-                "xcancel.com", "nitter.net"),
-    "youtube": ("youtube.com", "youtu.be", "youtube-nocookie.com"),
-}
+from kept.core.urls import SITES  # the sites recognised in links (core/urls.py: the home of addresses)
+
 _SITE_PATTERNS = {
     site: re.compile(r"(?<![\w.-])(?:[\w-]+\.)*(?:" + "|".join(re.escape(h) for h in hosts) + r")(?![\w-]|\.\w)",
                      re.IGNORECASE)
