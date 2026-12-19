@@ -127,8 +127,9 @@ def import_command(argv: list[str]) -> int:
 def _processed() -> int:
     """Every source is read, heard and indexed as Telegram is (the user, 2026-12-18): the offline steps (text in
     pictures and videos, speech, the search index) for the X chats, as a sync runs them for the chat it syncs. What
-    was done before is skipped by each step."""
-    from kept.cli import steps
+    was done before is skipped by each step. The registry's steps on the runner, as `kept steps run` does."""
+    from kept.core import progress, registry, settings, units
+    from kept.steps import pipeline
     from kept.store import archive, items
     low, high = items.CHAT_BANDS["x"]
     db = archive.connect_readonly()
@@ -137,9 +138,24 @@ def _processed() -> int:
             "SELECT chat_id, title FROM chats WHERE chat_id BETWEEN ? AND ? ORDER BY chat_id DESC", (low, high))}
     finally:
         db.close()
-    if not titles:
-        return 0
-    return steps.work([word for chat in titles for word in ("--chat", str(chat))], titles)
+    rules = settings.load()
+    for chat_id, title in titles.items():
+        steps = registry.steps(rules, chat_id, title)
+        if not steps:
+            print("Nothing to run: OCR and Whisper are both off or cannot run here (see logs/kept.log).")
+            return 1
+        runner = pipeline.Runner(archive.connect, label=title, chat_id=chat_id)
+        progress.plan([stage for stage in progress.STAGES if any(s.phase.startswith(stage) for s in steps)])
+        try:
+            report = runner.run(steps)
+        except KeyboardInterrupt:
+            runner.stop()
+            raise
+        finally:
+            progress.plan([])
+        done = ", ".join(f"{name} {units.count(n, 'item')}" for name, n in report.kept.items())
+        print(f"{title}: {done}." + "".join(f" {name} stopped: {why}." for name, why in report.errors.items()))
+    return 0
 
 
 GROUPS = {"x": ("X (Twitter): import its data exports", {
