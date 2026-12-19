@@ -2,7 +2,8 @@
 // (<kept-message>, which draws itself from its view model), an album, a block of messages (yours, copies, replies, or
 // joined automatically) under its bar, the placeholder where a message moved into a block used to stand, and the
 // note where the archive has a hole. The markup is what chat.js's handlers look for (.block-handle, .block-break,
-// .block-hidden, .moved .open-here, .gap) and what the stylesheet draws.
+// .block-hidden, .moved's jump, .gap) and what the stylesheet draws. The placeholder is an element of its own
+// (<kept-moved>): its "open it right here" draws the message's card under it from /api/card (JSON), itself.
 import { html, render, nothing } from 'lit';
 import '@kept/message.js';  // <kept-message> defined before any card lands
 
@@ -32,11 +33,54 @@ const block = b => html`<div class="block ${b.kind}" data-members=${b.members.jo
   b.members.length}</span><button type="button" class="block-break" title="break into single messages (you can undo it)">✂</button></div>${
   b.parts.map(one)}</div>`;
 
-const moved = m => html`<div class="moved" id="p${m.id}" data-first=${m.id} data-last=${m.id} data-day=${m.when.slice(0, 10)}><button
-  type="button" class="open-here" data-chat=${m.chat} data-message=${m.id} aria-expanded="false"
-  title="open it right here; again to close"><span class="arrow">▸</span> #${number(m.id)} · ${m.when} · ${
-  MOVED_TO[m.kind] || 'moved into the block at'} ${m.there}</button> <a class="jump" data-target="m${m.anchor}"
-  href="/chat/${m.container}?before=${m.anchor + 1}#m${m.anchor}" title="go to it where it is shown">go there ↪</a></div>`;
+// The card opened under a placeholder: a copy, without its id (the message is on the page in its block: one id,
+// one place)
+const openedCard = part => html`<kept-message class="${part.attrs.class} opened-copy" data-day=${part.attrs['data-day'] ?? nothing}
+  .card=${part.card}></kept-message>`;
+
+const movedInside = (m, el) => html`<button type="button" class="open-here" aria-expanded=${el.open ? 'true' : 'false'}
+  title="open it right here; again to close" @click=${e => el.toggle(e)}><span class="arrow">${el.open ? '▾' : '▸'}</span> #${
+  number(m.id)} · ${m.when} · ${MOVED_TO[m.kind] || 'moved into the block at'} ${m.there}</button> <a class="jump"
+  data-target="m${m.anchor}" href="/chat/${m.container}?before=${m.anchor + 1}#m${m.anchor}"
+  title="go to it where it is shown">go there ↪</a>${el.open ? html`<div class="opened">${
+  !el.found ? 'loading…' : el.found.error ? el.found.error : openedCard(el.found)}</div>` : nothing}`;
+
+// The placeholder where a message moved into a block used to stand; the element is the .moved itself
+class KeptMoved extends HTMLElement {
+  connectedCallback() {
+    if (this.drawn || !this.data) return;
+    this.drawn = true;
+    this.draw();
+  }
+
+  draw() { render(movedInside(this.data, this), this); }
+
+  async toggle(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    this.open = !this.open;
+    this.draw();
+    if (!this.open || this.found) return;
+    try {
+      const response = await fetch(`/api/card/${this.data.chat}/${this.data.id}`);
+      this.found = response.ok ? await response.json() : {error: 'not in the archive'};
+    } catch (err) {
+      this.found = {error: 'the viewer cannot be reached'};
+    }
+    this.draw();
+  }
+}
+
+customElements.define('kept-moved', KeptMoved);
+
+function moved(m) {
+  const el = document.createElement('kept-moved');
+  el.className = 'moved';
+  el.id = `p${m.id}`;
+  Object.assign(el.dataset, {first: m.id, last: m.id, day: m.when.slice(0, 10)});
+  el.data = m;
+  return el;
+}
 
 const gap = g => html`<div class="gap" data-first=${g.first} data-last=${g.first}>${g.from === null
   ? html`⋯ Older messages were never loaded: the archive starts at ${g.to}. To load them:
@@ -55,7 +99,7 @@ const DRAW = {
   message,
   album: a => element(html`<div class="album">${a.parts.map(one)}</div>`),
   block: b => element(block(b)),
-  moved: m => element(moved(m)),
+  moved,
   gap: g => element(gap(g)),
 };
 

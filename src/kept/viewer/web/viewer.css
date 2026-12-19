@@ -205,7 +205,7 @@ code.command { font-size:12px; background:var(--bg); border-radius:4px; padding:
                color:var(--text); cursor:pointer; box-shadow:0 0 0 1px var(--line); opacity:0;
                transition:opacity .12s; }
 .block:hover .block-break, .block-break:focus-visible { opacity:1; }
-.moved { margin:4px 0 4px 14px; font-size:12px; }
+.moved { display:block; margin:4px 0 4px 14px; font-size:12px; }  /* <kept-moved> is the placeholder itself */
 .moved a, .moved .open-here { color:var(--muted); text-decoration:none; border-bottom:1px dashed; }
 .moved a:hover, .moved .open-here:hover { color:var(--accent); }
 .moved .open-here { font:inherit; background:none; border-width:0 0 1px; padding:0; cursor:pointer; text-align:left; }

@@ -1085,9 +1085,11 @@ class ViewerTest(unittest.TestCase):
             self.assertIn('data-pos="10"', body)                    # the member's card knows where its block stands
             self.assertEqual(body.count('id="m3"'), 1)              # shown once, inside the block
             # or opened right here (the placeholder's button, message-parts.js):
-            card = self.get("/message/7/3/card")[2].decode()      # its card, fetched by the toggle
-            self.assertIn('class="msg', card)
-            self.assertIn('id="m3"', card)
+            card = json.loads(self.get("/api/card/7/3")[2])       # its card's data, fetched by the toggle
+            self.assertIn("msg", card["attrs"]["class"])
+            self.assertEqual(card["attrs"]["id"], "m3")
+            with self.assertRaises(urllib.error.HTTPError):       # not in the archive: 404
+                self.get("/api/card/7/999")
         finally:
             self.post({"action": "undo", "chat_id": 7})
         body = self.seen("/chat/7")

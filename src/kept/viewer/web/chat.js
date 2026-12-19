@@ -681,26 +681,6 @@ document.addEventListener('kept-list-ready', e => {
         const automatic = ['auto', 'dup', 'reply'].some(k => block.classList.contains(k));
         return post({action: automatic ? 'break' : 'detach', messages: members});
       }
-      const opener = e.target.closest('.moved .open-here');  // a placeholder: its message opened right here
-      if (opener) {
-        e.preventDefault();
-        const box = opener.closest('.moved');
-        const shown = box.querySelector('.opened');
-        const open = !(shown && !shown.hidden);
-        opener.setAttribute('aria-expanded', String(open));
-        opener.querySelector('.arrow').textContent = open ? '▾' : '▸';
-        if (shown) { shown.hidden = !open; return; }
-        const holder = Object.assign(document.createElement('div'), {className: 'opened', textContent: 'loading…'});
-        box.append(holder);
-        fetch(`/message/${opener.dataset.chat}/${opener.dataset.message}/card`).then(r => r.text()).then(text => {
-          const card = new DOMParser().parseFromString(text, 'text/html').querySelector('.msg');
-          if (!card) { holder.textContent = 'not in the archive'; return; }
-          card.removeAttribute('id');  // the same message may be on the page in its block: one id, one place
-          card.classList.add('opened-copy');
-          holder.replaceChildren(card);
-        }).catch(() => { holder.textContent = 'the viewer cannot be reached'; });
-        return;
-      }
       const jump = e.target.closest('a.jump');  // a placeholder: go to its block, right here when it is loaded
       const there = jump && document.getElementById(jump.dataset.target);
       if (there) {

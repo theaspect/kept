@@ -2244,15 +2244,16 @@ def search(a: Archive, params: dict[str, str]) -> bytes:
                 + message_list(_link("/api/search", _query(params, "page")), "search"), text)
 
 
-def one_card(a: Archive, chat_id: int, message_id: int) -> bytes:
-    """The newest version of one message as its card: a placeholder opened in place."""
+def one_card(a: Archive, chat_id: int, message_id: int) -> dict[str, Any] | None:
+    """The newest version of one message as its card's part ({t, attrs, card}): a placeholder opened in place
+    (<kept-moved>, /api/card); None when it is not in the archive."""
     row = a.db.execute("SELECT * FROM latest_versions WHERE chat_id = ? AND message_id = ?",
                        (chat_id, message_id)).fetchone()
     if row is None:
-        return page("Not found", "<p class=muted>No such message in the archive.</p>")
+        return None
     urls, deleted = a.media_urls(chat_id, [message_id]), a.deleted(chat_id, [message_id])
     caps = a.captures(chat_id, [message_id]).get(message_id)
-    return page("Message", message_card(a, row, urls, deleted, caps, chat_id=chat_id))
+    return message_part(a, row, urls, deleted, caps, chat_id=chat_id)
 
 
 def message_history(a: Archive, chat_id: int, message_id: int) -> bytes:
@@ -2925,8 +2926,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(json.dumps(chat_list(a, chat_id, params), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/list/all":  # a page of the Timeline's list (D099)
                 return self.send_json(json.dumps(timeline_list(a, params), ensure_ascii=False).encode("utf-8"))
-            if m := re.fullmatch(r"/message/(-?\d+)/(\d+)/card", url.path):
-                return self.send_page(one_card(a, int(m.group(1)), int(m.group(2))))
+            if m := re.fullmatch(r"/api/card/(-?\d+)/(\d+)", url.path):  # a placeholder opened in place
+                found = one_card(a, int(m.group(1)), int(m.group(2)))
+                return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8") if found else
+                                      b'{"error": "not in the archive"}', 200 if found else 404)
             if (m := re.fullmatch(r"/message/(\d+)", url.path)) and (found := ids.item_of(a.db, int(m.group(1)))):
                 return self.send_page(message_history(a, *found))  # by its item id (D111)
             if m := re.fullmatch(r"/iv/(\d+)", url.path):

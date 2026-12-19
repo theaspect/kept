@@ -96,6 +96,9 @@ the next render stop halfway: a chat shown twice, a stray drop line (fde603c, 20
 - When a page becomes a component, grep chat.js (and every other script) for its classes and ids
   (`.chat-badge`, `[data-row]`), and move each writer into the component.
 - A list whose rows move is keyed (`repeat`), so a row's element and state go with its item.
+- A custom element's own fields never take a name its HTMLElement already has: `<kept-moved>` kept its fetched card
+  in `this.part`, which every element has (CSS shadow parts, a token list, always truthy), and drew "loaded" before
+  anything came. Not `part`, `title`, `hidden`, `id`, `slot`, `style`, `lang`, `dir`, `role`, `dataset`.
 
 ## 5b. A refactor's new meaning reaches one side only
 
