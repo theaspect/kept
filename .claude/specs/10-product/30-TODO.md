@@ -103,30 +103,18 @@ Left drawn on the server, as plain pages no script writes into (bug pattern 5c d
 chat.js keeps the page-wide helpers: the picture viewer, tab switching, spoilers, a link inside a link, videos
 pausing out of view, an Instant View's videos sized, the sticky offsets.
 
-## People: faces found and grouped, as Synology Photos does (2026-12-19, the user)
+## People: what is left (2026-12-20; the first part done: D144)
 
-"Can you identify person faces like Synology does? So I could merge photos into one person or extract. It's for
-todo." What it would be: every face in the stored pictures (and video frames) found, its crop and an embedding of
-it kept; faces close enough grouped as one person, unnamed until the user names it; a People page of the groups,
-each with its pictures; the user merges two people into one, takes a wrongly grouped face out of one (into
-another, or alone), and hides a person; `person:` in the search; a person's pictures across every chat and source
-(Telegram, X), as a chat of their own like the Timeline.
-
-Known so far, to decide when it is picked up:
-- **Finding faces:** a detection model on the GPU, not Windows' own detector (the user, 2026-12-19: "we should use
-  model, not windows one"; Windows' `FaceDetector` gives boxes only, and works on Windows alone). The detector and
-  the embedding model run in one runtime, a step of its own.
-- **Telling people apart** needs a face-embedding model (ArcFace-like). Nothing in the stack runs one today:
-  llama.cpp runs text and vision-language models, not these; ONNX Runtime would, but it is a new dependency
-  (its trust analysis and the user's yes first). A vision-language model asked "is this the same person" would be
-  slow and poor at it.
-- **Grouping:** cosine distance over the embeddings, clustered incrementally (a new face joins the nearest person
-  within a threshold, else starts one); the user's merges and splits are an overlay kept by stable ids (D111) and
-  never undone by a later run.
-- **Cost:** a step of its own beside OCR (`file:image` in, GPU, low priority), its results in derived.sqlite
-  (rebuildable); the crops small JPEGs.
-- **Privacy:** faces are biometric data: everything stays on this PC, nothing is sent out, and the step is off
-  until the user turns it on.
+Done: faces found and grouped on the processor, the People page (name, merge, hide, "Not them", Move to), the
+user's word backed up (D144). Left, to decide when picked up:
+- **Video frames:** faces in videos (OCR's frame grabber gives the frames).
+- **`person:` in the search**, and a person's pictures across every chat and source as a chat of its own, like the
+  Timeline.
+- **People seen once** are counted, not listed: a page of them, to name or put with someone.
+- **Suggestions:** "is this Someone?" for groups close to a named person (the average fingerprints' likeness).
+- **Each group's centroid** still counts a face taken out of it; a regrouping (a change of the setting) clears that.
+- **A new detector version** finds the faces again and numbers them anew: the user's placed faces would then need
+  matching by box, not by place.
 
 ## Messages in a chat in the user's own order (2026-12-18, the user)
 

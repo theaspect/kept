@@ -20,6 +20,33 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D144 People: faces found by YuNet, told apart by SFace, on ONNX Runtime, grouped on this PC (2026-12-20)
+
+The user: "can you identify person faces like Synology does? So I could merge photos into one person or extract",
+"we should use model, not windows one", then Q163 ("approve", "start implementation and testing"). A module of its
+own, `kept.extensions.people`, off until the user turns it on (Settings > People): faces are biometric data.
+- **Finding and telling apart:** OpenCV zoo's YuNet (faces and five points) and SFace (a 128-number fingerprint of
+  the face turned upright on those points), run by Microsoft's ONNX Runtime 1.32.0 through its C interface with
+  ctypes (`steps/onnx.py`), on the processor, two threads, low power: 0.047 s a picture, so 35,152 pictures in
+  about half an hour. The three files download as the "faces" model (59 MB stored), pinned by SHA-256; the
+  runtime's DLL is taken out of its checked zip and checked by its own hash.
+- **No outside decoder:** pictures are decoded by Windows (win_ocr.dll's new `wo_pixels`, EXIF orientation
+  applied, the longer side at most 1280), and the models' inputs made by two plain loops beside it (`wo_planes`,
+  `wo_warp`: 0.16 s in Python, 3 ms there). The arithmetic follows OpenCV's FaceDetectorYN and FaceRecognizerSF.
+- **Telemetry off:** ONNX Runtime's official build reports to Microsoft by default; `ORT_DISABLE_TELEMETRY=1`
+  before the DLL loads and `DisableTelemetryEvents` keep it quiet (no connection seen in a 25 s run).
+- **Grouping:** a new face joins the group whose average fingerprint is most alike, from 0.45 (a setting; SFace's
+  own "one person" line is 0.363: fewer wrong faces, more groups to merge by hand); a change groups all again.
+- **The user's word is backed up:** `overlay_people` (name, hidden, merged into) and `overlay_face_people` (a face
+  placed with a person, or taken out), archive schema 38. A face is its picture and its place left to right, so
+  names, merges and moves outlive derived.sqlite and a regrouping; the faces themselves are derived.
+- **The page:** /people (🧑 People in the menu): people seen in two pictures or more, ticked ones merged; a person's
+  faces (its name, Hide, "Not them", Move to a named person), each linking to its message. A face is cut out of its
+  picture by CSS, so no crops are stored.
+*Why not the GPU (30-TODO had it):* these models are small; the processor keeps the graphics card for the vision
+and Whisper models, and the CPU build has no CUDA or DirectML to fetch. *Why not InsightFace's stronger models:*
+non-commercial only (Q163). *Why not Windows' FaceDetector:* the user: a model; it gives boxes only, no fingerprint.
+
 ## D143 What a component drew, only it writes; pages drawn from data (2026-12-19)
 
 The main page's rows broke when a syncing chat was moved: chat.js rewrote a row's badge inside `<kept-home>` and the

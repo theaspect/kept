@@ -1,7 +1,9 @@
 """The models kept can use (D074: never packed with the app; downloaded on demand into the data folder's
 downloadable/models/, ALLOWLIST.md: each approved and pinned by SHA-256).
 
-A model is one or more files (a vision model: its weights and its projector). A download resumes a partial file,
+A model is one or more files (a vision model: its weights and its projector). A file may come inside a zip (ONNX
+Runtime's DLL, Q163): the zip is checked by its own SHA-256, the one file taken out and checked by its own, the zip
+deleted. A download resumes a partial file,
 goes through the web proxy settings, is checked by SHA-256 and only then moved into place; a file that does not match
 is deleted, never used. `kept models` lists them with what needs each; the settings page has a Download button per
 model (the `models` job, so it runs like any job, with its progress and its log).
@@ -20,15 +22,20 @@ from kept.core import config, units
 
 log = logging.getLogger("kept.models")
 HF = "https://huggingface.co"
+OPENCV_ZOO = "https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models"
+ORT_ZIP = "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-win-x64-1.32.0.zip"
 CHUNK = 1 << 20
 
 
 @dataclass(frozen=True)
 class File:
-    name: str      # in the models folder
+    name: str      # in the models folder (a subfolder allowed: "onnxruntime-1.32.0/onnxruntime.dll")
     url: str
     size: int
     sha256: str
+    member: str = ""       # the file's path inside the zip at `url`, when it comes in one
+    zip_size: int = 0
+    zip_sha256: str = ""
 
     def path(self) -> Path:
         return config.models_dir() / self.name
@@ -67,6 +74,16 @@ MODELS: dict[str, Model] = {m.key: m for m in (
                 811843840, "0ad885ffd4bb022fc4f0d33a3308fa108ef8613159d3b3a67e23abca056b7a6c"),
            File("Qwen3.5-0.8B-mmproj-F16.gguf", f"{HF}/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/mmproj-F16.gguf",
                 204987232, "56e4c6cfe73b0c82e3e82bc518d7591997e61d81f723fc41a586f4fa69ea2453"))),
+    Model("faces", "Faces: YuNet, SFace and ONNX Runtime", "finding faces in pictures and grouping them into people",
+          (File("face_detection_yunet_2026may.onnx", f"{OPENCV_ZOO}/face_detection_yunet/face_detection_yunet_2026may.onnx",
+                229738, "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0"),
+           File("face_recognition_sface_2021dec.onnx",
+                f"{OPENCV_ZOO}/face_recognition_sface/face_recognition_sface_2021dec.onnx",
+                38696353, "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79"),
+           File("onnxruntime-1.32.0/onnxruntime.dll", ORT_ZIP, 20602168,
+                "348c3d29d6995eee37e3451825eaddb7ea7400be3afda6ca2286b12bc775f042",
+                member="onnxruntime-win-x64-1.32.0/lib/onnxruntime.dll", zip_size=96945131,
+                zip_sha256="aaa1d04fcf86bd31e84b90bc0cbde80e632bd0720dcc5d8ba05c4fe45c09d127"))),
 )}
 
 
@@ -101,11 +118,14 @@ def needed(settings) -> dict[str, str]:
     for engine in settings.ocr.engines:
         if engine in MODELS:
             found[engine] = f"{engine} is among the OCR engines"
+    faces = getattr(settings, "faces", None)
+    if faces is not None and faces.enabled:
+        found["faces"] = "finding people is on"
     return found
 
 
 def _part(f: File) -> Path:
-    return f.path().with_name(f.name + ".part")
+    return f.path().with_name(f.path().name + (".zip.part" if f.member else ".part"))
 
 
 def _sha256(path: Path) -> str:
@@ -117,15 +137,17 @@ def _sha256(path: Path) -> str:
 
 
 def _fetch(f: File, progress) -> None:
-    """One file: resumed from its .part, checked by SHA-256, then moved into place."""
+    """One file: resumed from its .part, checked by SHA-256, then moved into place. A file inside a zip: the zip so,
+    then the file taken out of it and checked by its own SHA-256."""
     from kept.core import web
     part = _part(f)
     part.parent.mkdir(parents=True, exist_ok=True)
+    size, sha256 = (f.zip_size, f.zip_sha256) if f.member else (f.size, f.sha256)
     have = part.stat().st_size if part.exists() else 0
-    if have > f.size:
+    if have > size:
         part.unlink()
         have = 0
-    if have < f.size:
+    if have < size:
         headers = {"User-Agent": "kept models"} | ({"Range": f"bytes={have}-"} if have else {})
         with web.stream(f.url, headers, timeout=60) as response:
             if have and response.status != 206:  # the server ignored the range: start again
@@ -135,18 +157,40 @@ def _fetch(f: File, progress) -> None:
                 for block in iter(lambda: response.read(CHUNK), b""):
                     out.write(block)
                     got += len(block)
-                    progress.current_file(f.name, got, f.size)
+                    progress.current_file(f.name, got, size)
                     progress.publish()
-    if part.stat().st_size != f.size:
-        raise ModelError(f"{f.name}: {units.size(part.stat().st_size)} arrived, {units.size(f.size)} expected; run "
+    if part.stat().st_size != size:
+        raise ModelError(f"{f.name}: {units.size(part.stat().st_size)} arrived, {units.size(size)} expected; run "
                          f"the download again to resume")
     progress.doing(f"checking {f.name}")
     found = _sha256(part)
-    if found != f.sha256:
+    if found != sha256:
         part.unlink()
         raise ModelError(f"{f.name}: its SHA-256 is not the approved one: deleted, not used")
+    if f.member:
+        _take_out(f, part)
+        return
     part.replace(f.path())
     log.info("models: %s stored (%s, SHA-256 checked)", f.name, units.size(f.size))
+
+
+def _take_out(f: File, zipped: Path) -> None:
+    """The one file of a checked zip, checked by its own SHA-256 and moved into place; the zip deleted."""
+    import zipfile
+    out = f.path().with_name(f.path().name + ".part")
+    try:
+        with zipfile.ZipFile(zipped) as z, z.open(f.member) as inside, open(out, "wb") as target:
+            for block in iter(lambda: inside.read(CHUNK), b""):
+                target.write(block)
+        if out.stat().st_size != f.size or _sha256(out) != f.sha256:
+            out.unlink()
+            raise ModelError(f"{f.name}: the file inside the zip is not the approved one: deleted, not used")
+        out.replace(f.path())
+    except KeyError:
+        raise ModelError(f"{f.name}: the zip has no {f.member}") from None
+    finally:
+        zipped.unlink(missing_ok=True)
+    log.info("models: %s stored (%s, taken out of its zip, SHA-256 checked)", f.name, units.size(f.size))
 
 
 def download(key: str, say=print) -> None:
@@ -160,7 +204,7 @@ def download(key: str, say=print) -> None:
         say(f"{model.title}: already here")
         return
     progress = Progress(f"Downloading {model.title}", total=len(files), unit="files",
-                        total_bytes=sum(f.size for f in files))
+                        total_bytes=sum(f.zip_size or f.size for f in files))
     here = [f for f in model.files if f not in files]  # against the whole model: its files already here count too
     if here:
         progress.earlier = {"done": len(here), "bytes": sum(f.size for f in here), "of": "the model"}

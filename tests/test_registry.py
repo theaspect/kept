@@ -64,7 +64,7 @@ class RegistryTest(unittest.TestCase):
         src = Path(__file__).resolve().parents[1] / "src" / "kept"
         allowed = {"store/archive.py"}  # the schema
         owners = {"ocr": {"steps/ocr.py", "store/readings.py", "steps/vision.py"}, "whisper": {"steps/speech.py"},
-                  "embeddings": {"steps/vectors.py"}}
+                  "embeddings": {"steps/vectors.py"}, "people": {"extensions/people/people.py"}}
         for module in registry.modules():
             for table in module.tables:
                 pattern = re.compile(rf"\b(FROM|JOIN|INTO|UPDATE|TABLE)\s+(derived\.)?{table}\b", re.IGNORECASE)

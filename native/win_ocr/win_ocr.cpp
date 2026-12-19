@@ -17,6 +17,7 @@
 #include <combaseapi.h>
 
 #include <cstdint>
+#include <cmath>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -218,6 +219,103 @@ __declspec(dllexport) int32_t wo_to_bmp(const uint8_t* data, uint32_t size, uint
         fclose(file);
         return ok ? WO_OK : WO_FAILED;
     });
+}
+
+// Decodes the picture `data` as wo_to_bmp does (EXIF orientation, longer side at most `max_side`, 0: as it is) into
+// `out`: its pixels top-down, 3 bytes each in B, G, R order, rows tightly packed (no padding). `*width` and `*height`
+// get its size; WO_BUFFER_TOO_SMALL when `out_size` is under width * height * 3. For the faces step: a model's input is
+// made from these, so no image decoder of its own ever parses a file from a chat.
+__declspec(dllexport) int32_t wo_pixels(const uint8_t* data, uint32_t size, uint32_t max_side, uint8_t* out,
+                                        uint32_t out_size, uint32_t* width, uint32_t* height) {
+    if (!data || !size || !width || !height) return WO_FAILED;
+    return run_mta([&]() -> int32_t {
+        InMemoryRandomAccessStream stream;
+        DataWriter writer{stream};
+        writer.WriteBytes(array_view<uint8_t const>{data, data + size});
+        writer.StoreAsync().get();
+        writer.DetachStream();
+        stream.Seek(0);
+        BitmapDecoder decoder = BitmapDecoder::CreateAsync(stream).get();
+        BitmapTransform transform;
+        uint32_t w = decoder.OrientedPixelWidth(), h = decoder.OrientedPixelHeight();
+        if (max_side && (w > max_side || h > max_side)) {
+            double scale = static_cast<double>(max_side) / (w > h ? w : h);
+            w = static_cast<uint32_t>(w * scale);
+            h = static_cast<uint32_t>(h * scale);
+            if (!w) w = 1;
+            if (!h) h = 1;
+            transform.ScaledWidth(w);
+            transform.ScaledHeight(h);
+            transform.InterpolationMode(BitmapInterpolationMode::Fant);
+        }
+        *width = w;
+        *height = h;
+        if (!out || static_cast<uint64_t>(out_size) < static_cast<uint64_t>(w) * h * 3) return WO_BUFFER_TOO_SMALL;
+        auto pixels = decoder.GetPixelDataAsync(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Ignore, transform,
+                                                ExifOrientationMode::RespectExifOrientation,
+                                                ColorManagementMode::DoNotColorManage).get();
+        auto bytes = pixels.DetachPixelData();
+        if (static_cast<uint64_t>(w) * h * 4 != bytes.size()) return WO_FAILED;
+        const uint8_t* from = bytes.data();
+        size_t count = static_cast<size_t>(w) * h;
+        for (size_t i = 0; i < count; ++i) {
+            out[i * 3] = from[i * 4];
+            out[i * 3 + 1] = from[i * 4 + 1];
+            out[i * 3 + 2] = from[i * 4 + 2];
+        }
+        return WO_OK;
+    });
+}
+
+// A face detector's input from wo_pixels' B G R bytes: three float32 planes (B, G, R, values 0-255), each
+// `pad_width` x `pad_height` with zeros right of and below the picture. `out` holds 3 * pad_width * pad_height floats.
+__declspec(dllexport) int32_t wo_planes(const uint8_t* bgr, uint32_t width, uint32_t height, uint32_t pad_width,
+                                        uint32_t pad_height, float* out) {
+    if (!bgr || !out || pad_width < width || pad_height < height) return WO_FAILED;
+    size_t plane = static_cast<size_t>(pad_width) * pad_height;
+    std::memset(out, 0, plane * 3 * sizeof(float));
+    for (uint32_t y = 0; y < height; ++y) {
+        const uint8_t* row = bgr + static_cast<size_t>(y) * width * 3;
+        size_t at = static_cast<size_t>(y) * pad_width;
+        for (uint32_t x = 0; x < width; ++x) {
+            out[at + x] = row[x * 3];
+            out[plane + at + x] = row[x * 3 + 1];
+            out[2 * plane + at + x] = row[x * 3 + 2];
+        }
+    }
+    return WO_OK;
+}
+
+// A face recognizer's input: the `side` x `side` square whose pixel (u, v) is the picture's at
+// x = a u + b v + c, y = d u + e v + f (`m` = a b c d e f: the alignment's inverse), sampled bilinearly, black outside
+// the picture; three float32 planes in R, G, B order (OpenCV's FaceRecognizerSF swaps B and R), values 0-255.
+__declspec(dllexport) int32_t wo_warp(const uint8_t* bgr, uint32_t width, uint32_t height, const double* m,
+                                      uint32_t side, float* out) {
+    if (!bgr || !m || !out || !side) return WO_FAILED;
+    size_t plane = static_cast<size_t>(side) * side;
+    for (uint32_t v = 0; v < side; ++v) {
+        for (uint32_t u = 0; u < side; ++u) {
+            double x = m[0] * u + m[1] * v + m[2], y = m[3] * u + m[4] * v + m[5];
+            double fx0 = std::floor(x), fy0 = std::floor(y);
+            double fx = x - fx0, fy = y - fy0;
+            long long x0 = static_cast<long long>(fx0), y0 = static_cast<long long>(fy0);
+            double sum[3] = {0, 0, 0};
+            const double weights[4] = {(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy};
+            const long long xs[4] = {x0, x0 + 1, x0, x0 + 1}, ys[4] = {y0, y0, y0 + 1, y0 + 1};
+            for (int k = 0; k < 4; ++k) {
+                if (weights[k] == 0 || xs[k] < 0 || ys[k] < 0 || xs[k] >= width || ys[k] >= height) continue;
+                const uint8_t* px = bgr + (static_cast<size_t>(ys[k]) * width + static_cast<size_t>(xs[k])) * 3;
+                sum[0] += weights[k] * px[2];
+                sum[1] += weights[k] * px[1];
+                sum[2] += weights[k] * px[0];
+            }
+            size_t at = static_cast<size_t>(v) * side + u;
+            out[at] = static_cast<float>(sum[0]);
+            out[plane + at] = static_cast<float>(sum[1]);
+            out[2 * plane + at] = static_cast<float>(sum[2]);
+        }
+    }
+    return WO_OK;
 }
 
 } // extern "C"

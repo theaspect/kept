@@ -119,6 +119,7 @@ before use. A file that does not match is deleted.
 | Qwen3-Embedding 0.6B (Q8_0) | 639 MB | search by meaning (smaller, faster) |
 | Qwen3.5 4B (Q4_K_M) and its projector | 3.4 GB | text and descriptions of pictures (better) |
 | Qwen3.5 0.8B (Q8_0) and its projector | 1.0 GB | text and descriptions of pictures (faster) |
+| Faces: YuNet, SFace and ONNX Runtime | 59 MB | finding people in pictures ([People](../extensions/people/README.md)) |
 
 The setup guide's *Photos, videos and search* step chooses a level for you:
 
@@ -146,6 +147,6 @@ download runs as a job). `kept setup level light|recommended|best` sets the same
 
 Nothing while the steps run: Whisper, the vision models, Windows OCR and the embedding model all work on your PC.
 
-- **Hugging Face** (`huggingface.co`), only when you download a model.
+- **Hugging Face** (`huggingface.co`), only when you download a model; GitHub for the Faces model.
 - The captions of X videos come from FxEmbed and X's video server, as the [X module](../sources/x/README.md) explains,
   and Telegram's voice transcripts from Telegram.

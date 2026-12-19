@@ -31,6 +31,8 @@ developer machine during the build).
 | [Lit](#lit) (`lit` 3.3.3, `lit-html` 3.3.3, `lit-element` 4.2.2, `@lit/reactive-element` 2.1.2) | exact versions, by npm integrity | build (vendored) | approved 2026-12-15 (Q74) | BSD-3-Clause |
 | [Web Awesome](#web-awesome) (`@awesome.me/webawesome` 3.15.0, `dist-cdn/` only) | exact version, by npm integrity | build (vendored) | approved 2026-12-15 (Q74) | MIT |
 | [Python, embeddable](#python-embeddable) (python.org `embed-amd64` zip) | `[3.14.11, 3.15)`, pick 3.14.11 | build (shipped in the Windows app) | approved 2026-12-15, the two-week rule waived (Q82) | PSF-2.0 |
+| [ONNX Runtime](#onnx-runtime) (`onnxruntime.dll` from Microsoft's CPU zip) | `[1.32.0, 1.33)`, pick: `v1.32.0` | tool (downloaded on demand) | approved 2026-12-20 (Q163) | MIT |
+| [Face models](#face-models) (YuNet `face_detection_yunet_2026may.onnx`, SFace `face_recognition_sface_2021dec.onnx`) | as pinned by SHA-256 | tool (downloaded on demand) | approved 2026-12-20 (Q163) | MIT / Apache-2.0 |
 | [Vulkan build pieces](#vulkan-build-pieces) (vcpkg ports: vulkan-headers, vulkan-loader, shaderc, glslang, spirv-tools, spirv-headers) | as the vcpkg commit pins them (1.4.363.0 set, shaderc 2026.2) | tool | approved 2026-12-14 (Q44) | Apache-2.0 / BSD / MIT |
 
 **Licenses read from the license file at the picked version (2026-12-14):** TDLib `LICENSE_1_0.txt` (Boost 1.0),
@@ -385,6 +387,53 @@ components; combobox, date and file inputs, rich-text editor, video and the Pro 
   `Content-Security-Policy: default-src 'self'` (the inline import map allowed by its hash), so any missed outside URL
   is refused by the browser.
 - A SHA-256 manifest of every vendored file, checked by a test.
+
+## ONNX Runtime
+
+Runs the face models (the People feature, 30-TODO; D144) on the processor, called through its C interface with
+`ctypes` like TDLib. Only `onnxruntime.dll` is used; it is downloaded on demand like a model (D074), never packed.
+
+**Trust analysis (2026-12-20, Q163, approved: "approve"):**
+- **Publisher:** Microsoft. Repository https://github.com/microsoft/onnxruntime; packages
+  https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime, https://pypi.org/project/onnxruntime (not used: no pip).
+- **Project:** since 2018-11, active (pushed 2026-12-19), about 1,060 contributors. GitHub's API reported 227 stars
+  and 141 forks, which cannot be right for it: treated as unreliable. NuGet: 23.7 million downloads in all.
+- **Pick: v1.32.0**, released 2026-11-13 (37 days old). `onnxruntime-win-x64-1.32.0.zip`, 96,945,131 bytes,
+  SHA-256 `aaa1d04fcf86bd31e84b90bc0cbde80e632bd0720dcc5d8ba05c4fe45c09d127` (GitHub's own digest of the asset,
+  matched by the download). Inside: `lib/onnxruntime.dll`, 20,602,168 bytes, SHA-256
+  `348c3d29d6995eee37e3451825eaddb7ea7400be3afda6ca2286b12bc775f042`, Authenticode Valid, signed by Microsoft
+  Corporation. MIT (`LICENSE` in the zip).
+- **OSV (2026-12-20):** none for onnxruntime 1.32.0 (PyPI, NuGet); ONNX Runtime has never had one. Bundled inside
+  the DLL: ONNX 1.23.2, protobuf 33.6, flatbuffers 23.5.26, re2 2024-07-02: none. ONNX has 30 older advisories, all
+  fixed by 1.22.0, several about malicious model files: only the two pinned models below are ever loaded. Abseil
+  20250814.0, Eigen, XNNPACK, cpuinfo, pthreadpool, nlohmann/json 3.11.3, GSL 4.2.1, SafeInt 3.0.28, date 3.0.1,
+  mimalloc 2.1.1: no OSV ecosystem to query.
+- **Pulls in:** nothing fetched. Imports Windows' DLLs and the Visual C++ runtime (MSVCP140, MSVCP140_1,
+  VCRUNTIME140, VCRUNTIME140_1), which Windows usually has; a PC without it gets a health warning.
+- **Telemetry, found at the download:** Microsoft's official builds send usage events to Microsoft (the 1DS SDK,
+  over HTTPS), on by default (`Privacy.md` in the zip). kept sets `ORT_DISABLE_TELEMETRY=1` before the DLL loads
+  (the uploader is then never made) and calls `DisableTelemetryEvents` as well (`steps/onnx.py`).
+- **Range:** `[1.32.0, 1.33)`; a later patch gets the age, OSV and telemetry checks; its C API table keeps the
+  places used here (it only grows).
+
+## Face models
+
+From OpenCV's model zoo (https://github.com/opencv/opencv_zoo: since 2021-07, 1,187 stars, Apache-2.0), fetched by
+commit `48b10fa505aeb51fbd127fc60a5c660040e823b7` (main on 2026-10-20) through GitHub's LFS host
+`media.githubusercontent.com`, each checked by SHA-256.
+
+**Trust analysis (2026-12-20, Q163, approved):**
+- **YuNet** (finds faces, with five landmarks): `face_detection_yunet_2026may.onnx`, 229,738 bytes, SHA-256
+  `ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0`, 2026-05-22 (7 months old). MIT (Shiqi Yu).
+  WIDER Face AP 0.884 / 0.866 / 0.750; faces of about 10 to 300 px.
+- **SFace** (a 128-number fingerprint of a face, for telling people apart): `face_recognition_sface_2021dec.onnx`,
+  38,696,353 bytes, SHA-256 `0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79`, 2022-01-06.
+  Apache-2.0 (Yaoyao Zhong; MobileFaceNet). Trained on public celebrity face sets; which one is not confirmed.
+- **OSV:** model files have no entries. Their risk is a malicious model file (the ONNX advisories above): pinned by
+  hash, never another.
+- **Rejected:** InsightFace's models (SCRFD, ArcFace "buffalo"): "ALL models are available for non-commercial
+  research purposes only". AuraFace (fal, Apache-2.0) ships InsightFace's SCRFD detector beside its own
+  recognizer: mixed licences.
 
 ## Python, embeddable
 

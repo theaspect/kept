@@ -8,4 +8,5 @@ MODULES = (
     "kept.sources.x.module",         # X: a linked post's thread and its video's captions (FxEmbed, X)
     "kept.sources.telegram.module",  # Telegram: the messages and their files; its own voice transcripts
     "kept.extensions.compare.module",  # a folder on this PC against the archive (D116)
+    "kept.extensions.people.module",   # faces in the pictures, grouped into people (D144)
 )
