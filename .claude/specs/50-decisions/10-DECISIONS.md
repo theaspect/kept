@@ -20,6 +20,28 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D145 The lean core, first part: items 1 to 12 of the structure analysis (2026-12-20)
+
+The user: "remodularizator wrote few recommendations into todo, analyze it and implement". The twelve agreed items
+of 30-TODO's lean core, one commit each, the suite passing after each:
+- Telegram's sync names no offline module: its "index only" run asks `registry.steps(..., accepting="text:")`,
+  which asks only the modules taking text (the others' engines are not even made) (1, 2).
+- A stored file's bytes and path come from the store (`media.bytes_of`, `media.path_on_disk`): OCR no longer
+  borrows Whisper's helper, nor People OCR's (3).
+- The card and `kept messages get` ask the registry: OCR publishes `texts-by-file` and `texts-in-files`, Whisper
+  `transcripts-of`; `registry.ask` answers nothing when no module publishes them (4).
+- The Doctor counts pending work through each module's step and its `doctor` line (5); one list of graphics cards,
+  gpu.py's (6); the engines' phrase lives in steps/modules.py (7).
+- OCR is a package, `kept/steps/ocr/`, with vision.py and readings.py beside it (8).
+- No package cycle at import time: `SITES` in core/urls.py, the models asked for by the page, processes checked
+  through core/processes.py (9).
+- The card's helpers are the core's: core/render.py, core/message_data.py (10).
+- X's import runs its steps through the registry, not a command line (11); TDLib's proxy object is Telegram's (12).
+Checked on a copy of the real archive, upgraded to schema 38: the main page, the biggest chat's newest page, a
+search, the Timeline, People and Settings draw with no script error; `kept messages get` shows the texts read and
+heard (bug pattern 5). Items 13 to 19 wait for the user's choice (Q165-Q167).
+*Why one commit per item:* each is a small change of its own, as the analysis asked; a regression points at one.
+
 ## D144 People: faces found by YuNet, told apart by SFace, on ONNX Runtime, grouped on this PC (2026-12-20)
 
 The user: "can you identify person faces like Synology does? So I could merge photos into one person or extract",
