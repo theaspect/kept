@@ -12,12 +12,34 @@ from kept.viewer import tray  # noqa: E402
 
 
 class TrayTest(unittest.TestCase):
-    def test_the_menu_offers_lock_only_while_the_store_is_open(self):
+    def test_the_menu_locks_an_open_store_and_unlocks_a_locked_one(self):
         self.assertEqual([(c, enabled) for c, _, enabled, _ in tray.menu_items(True)],
                          [(tray.OPEN, True), (tray.APP_FOLDER, True), (tray.BACKUP_FOLDER, True), (0, False),
                           (tray.LOCK, True), (0, False), (tray.STOP, True)])
         locked = dict((c, (label, enabled)) for c, label, enabled, _ in tray.menu_items(False))
-        self.assertEqual(locked[tray.LOCK], ("Secret store: locked", False))
+        self.assertNotIn(tray.LOCK, locked)
+        self.assertEqual(locked[tray.UNLOCK], ("🔒 Unlock the secret store…", True))  # D142: from the tray itself
+        unlocked = []
+        icon = tray.Tray("http://localhost:8766/", on_open=None, on_lock=None, on_stop=None, is_open=lambda: False,
+                         on_unlock=lambda: unlocked.append(True))
+        icon._do(tray.UNLOCK)
+        self.assertEqual(unlocked, [True])
+
+    def test_the_padlock_follows_the_store(self):
+        state = {"open": False}
+        icon = tray.Tray("http://localhost:8766/", on_open=None, on_lock=None, on_stop=None,
+                         is_open=lambda: state["open"])
+        icon._icons, icon.locked = {False: 1, True: 2}, True
+        told = []
+        icon._notify = told.append
+        icon._look()
+        self.assertEqual(told, [])                           # still locked: nothing to change
+        state["open"] = True
+        icon._look()
+        self.assertEqual((icon.locked, icon._icon, told), (False, 1, [tray.NIM_MODIFY]))
+        icon.is_open = lambda: (_ for _ in ()).throw(OSError("the agent is gone"))
+        icon._look()
+        self.assertEqual((icon.locked, icon._icon), (True, 2))  # unknown: shown as locked
 
     def test_the_folder_items_open_the_app_and_the_backup_folder(self):
         labels = {c: label for c, label, _, _ in tray.menu_items(True)}
@@ -50,6 +72,11 @@ class TrayTest(unittest.TestCase):
         alpha = lambda x, y: picture[(y * size + x) * 4 + 3]
         self.assertEqual(alpha(0, 0), 0)                   # a corner: clear
         self.assertEqual(alpha(size // 2, size // 2), 255)  # the middle: drawn
+        locked = tray.pixels(size, locked=True)
+        self.assertNotEqual(locked, picture)                 # the padlock, over the lower right
+        self.assertEqual(locked[:size * 4 * (size // 4)], picture[:size * 4 * (size // 4)])  # its top: the same
+        corner = ((size - 2) * size + size - 3) * 4
+        self.assertEqual(locked[corner + 3], 255)            # drawn where the disc left the corner clear
 
     def test_a_failing_action_is_logged_not_raised(self):
         def broken():

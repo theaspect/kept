@@ -23,6 +23,16 @@ def status_json() -> dict[str, Any]:
     return status
 
 
+def open_json() -> dict[str, bool]:
+    """The header's padlock (D142): whether a store exists, whether it is open, whether Windows Hello opens it."""
+    try:
+        status = vault.VAULT.status()
+    except Exception:  # the agent gone, the store unreadable: no padlock rather than a wrong one
+        return {"exists": False, "open": False, "hello": False}
+    return {"exists": bool(status.get("exists")), "open": bool(status.get("open")),
+            "hello": any(u.get("kind") == "hello" for u in status.get("unlockers") or [])}
+
+
 def page_html() -> str:
     """The page: one component (web/components/secret-store.js, 60-FRONTEND) that reads /api/vault/status and posts
     to /api/vault/<action>."""

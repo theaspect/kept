@@ -878,3 +878,36 @@ document.addEventListener('click', async e => {
     if (mark) mark.textContent = on ? '●' : '○';
   });
 });
+
+// The secret store's padlock in the header (D142): shown while the store is locked (Telegram's syncs and downloads
+// wait for it); a click unlocks it here with Windows Hello, or opens the Secrets page when it has no Hello unlock
+const lockMark = document.getElementById('lock-mark');
+if (lockMark) {
+  const look = async () => {
+    try {
+      const response = await fetch('/api/vault/open', { headers: { Accept: 'application/json' } });
+      const s = await response.json();
+      lockMark.hidden = !(s.exists && !s.open);
+      lockMark.dataset.hello = s.hello ? '1' : '';
+    } catch (e) { /* serve gone: left as it was */ }
+  };
+  lockMark.addEventListener('click', async () => {
+    if (!lockMark.dataset.hello) { location.href = '/secrets'; return; }
+    lockMark.disabled = true;
+    lockMark.textContent = '🔒 Waiting for Windows Hello…';
+    const token = document.querySelector('meta[name="kept-token"]')?.content || '';
+    let ok = false;
+    try {
+      const response = await fetch('/api/vault/unlock', { method: 'POST', body: '{}',
+        headers: { 'Content-Type': 'application/json', 'X-Token': token } });
+      ok = response.ok;
+    } catch (e) { /* below */ }
+    lockMark.disabled = false;
+    lockMark.textContent = '🔒 Unlock';
+    if (!ok) { location.href = '/secrets'; return; }  // cancelled or refused: the page says why, with other ways in
+    look();
+  });
+  look();
+  setInterval(() => { if (!document.hidden) look(); }, 10000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
+}

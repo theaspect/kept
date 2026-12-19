@@ -547,6 +547,7 @@ def page(title: str, body: str, query: str = "", components: bool = True) -> byt
 <header><a class="home" href="/">kept</a>
 <form action="/search"><input name="q" value="{esc(query)}" placeholder="Search messages, captions, link previews"
  autocomplete="off" autofocus><button>Search</button><kept-search-tips></kept-search-tips></form>
+<button type="button" id="lock-mark" class="lock-mark" hidden title="The secret store is locked: Telegram's syncs and downloads wait. Click to unlock it">🔒 Unlock</button>
 <details class="menu"><summary title="Settings, jobs and more" aria-label="Menu">☰</summary><nav>{_menu_link("/settings", "Settings", "⚙ Settings")}{_menu_link("/jobs", "start, follow and stop jobs: sync, links, offline steps, verify", "🏃 Jobs")}{_menu_link("/doctor", "what is missing in the archive, and fix it", "🩺 Doctor")}{_menu_link("/import", "bring in an export: X (Twitter) data archives", "📥 Import")}{_module_links()}{_menu_link("/secrets", "passwords, keys and cookies of the accounts kept uses, sealed", "🔐 Secrets")}{_level_menu()}</nav></details></header>
 <main>{body}</main><script>const BADGE_TIPS = {json.dumps(BADGE_TIPS)};</script>
 <script src="/static/chat.js?v={ASSET_VERSION}"></script></body></html>""".encode("utf-8")
@@ -2857,6 +2858,9 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/vault/status":  # names, kinds and ways in; never a value
                 from kept.viewer import vault_page
                 return self.send_json(json.dumps(vault_page.status_json(), ensure_ascii=False).encode("utf-8"))
+            if url.path == "/api/vault/open":  # the header's padlock (D142): whether it is locked, nothing more
+                from kept.viewer import vault_page
+                return self.send_json(json.dumps(vault_page.open_json()).encode("utf-8"))
             if url.path == "/jobs":
                 from kept.viewer import jobs_page
                 return self.send_page(page("Jobs", jobs_page.page_html(a.db), components=True))
@@ -3070,15 +3074,26 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
                 db.close()
             print(f"Background work: {power.LEVELS[level]} (from the tray icon)")
 
+        def unlock() -> None:  # Windows Hello's dialog, off the tray's thread; no Hello unlock: the Secrets page
+            def run() -> None:
+                try:
+                    vault.VAULT.unlock(kind="hello")
+                    print("Secret store: unlocked (from the tray icon)")
+                except vault.VaultError:
+                    webbrowser.open(url + "secrets")
+                except Exception as e:  # cancelled, and the like: a short reason, no secret in it
+                    log.info("tray: Windows Hello did not unlock the store: %s", type(e).__name__)
+            threading.Thread(target=run, name="tray-unlock", daemon=True).start()
+
         icon = tray.start(url, on_open=lambda: webbrowser.open(url), on_lock=lambda: vault.VAULT.lock(),
-                          on_stop=stop_serve, is_open=lambda: vault.VAULT.is_open(),
+                          on_stop=stop_serve, is_open=lambda: vault.VAULT.is_open(), on_unlock=unlock,
                           background=background_on if with_scheduler else None,
                           on_background=switch_background if with_scheduler else None,
                           on_app_folder=lambda: datafolder.open_folder(config.ROOT),
                           on_backup_folder=lambda: datafolder.open_folder(config.backup_dir()))
         if icon is not None:
-            print("Tray: the icon opens the viewer; right-click it for the app and backup folders, to lock the "
-                  "secrets or stop")
+            print("Tray: the icon opens the viewer; right-click it for the app and backup folders, to lock or "
+                  "unlock the secrets (a padlock on it while locked) or stop")
     if open_browser:
         from kept.viewer import setup_page
         webbrowser.open(url + ("setup" if setup_page.needed() else ""))  # the first start: the setup guide (D085)

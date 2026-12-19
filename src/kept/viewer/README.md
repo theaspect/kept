@@ -11,7 +11,12 @@ touched.
 
 - **`kept.exe`**, or `kept serve`: the viewer, plus the scheduler, the background run and the icon in the
   notification area. Click the icon to open the viewer; right-click it to open the app folder or the backup folder,
-  turn the background run on or off, lock the secret store, or stop kept. Options: `--port N`, `--no-browser`, `--no-tray`.
+  turn the background run on or off, lock or unlock the secret store, or stop kept. Options: `--port N`,
+  `--no-browser`, `--no-tray`.
+- **While the secret store is locked** (after every start of kept, or 15 idle minutes), Telegram's syncs and
+  downloads wait. The tray icon carries a padlock, and every page shows **🔒 Unlock** beside the menu: a click
+  unlocks it with Windows Hello (or opens the Secrets page when the store has no Windows Hello unlock). Right-click
+  the icon > *Unlock the secret store…* does the same from the tray.
 - `kept view`: only the viewer, with nothing running behind it (`--port N`, `--no-browser`).
 
 It opens at `http://localhost:8765/` by default (Settings > *Viewer*).

@@ -20,6 +20,21 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D142 The locked store shows itself: a padlock on the tray icon and in the header (2026-12-19)
+
+After an install restarted kept, the background run said "Telegram waits: the secret store is locked" and the tray's
+item was a greyed "Secret store: locked". The user: "I want to be able to unlock via UI, have some kind of lock
+icon that user will see, and in the tray".
+- **Tray:** while the store is locked, the icon carries an amber padlock (drawn with the icon, no image file) and
+  its tip says Telegram waits; the menu offers *🔒 Unlock the secret store…*: Windows Hello's dialog, off the tray's
+  thread; a store without a Hello unlock opens the Secrets page instead. The icon looks every 3 s (a timer of its
+  window), so the padlock goes when the store is unlocked anywhere, and comes back when it locks itself.
+- **Header:** every page has a **🔒 Unlock** button beside the menu, shown while the store is locked (`GET
+  /api/vault/open`: exists, open, has a Hello unlock; nothing more), looked at every 10 s while the page is in view.
+  A click unlocks with Windows Hello in place; cancelled or refused, it opens the Secrets page.
+*Why not unlock at start, unasked:* a Hello prompt popping up at every boot, before the user asked for anything;
+*why not keep the key across restarts:* it would be on disk (D072 keeps it in the agent's memory only).
+
 ## D141 X posts and likes translated, as tabs beside their text (2026-12-19)
 
 "I want translation for this, twitter definitely supports it" (a German liked post), Q161: "every non-ru post like
