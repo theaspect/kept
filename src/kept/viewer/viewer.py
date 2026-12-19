@@ -502,10 +502,8 @@ IMPORT_MAP = {"imports": {
 # Pages load nothing from elsewhere: scripts, styles, pictures, fonts and requests stay on this viewer (data: for the
 # icons Web Awesome draws inline; inline scripts and styles because the older pages are built that way).
 # The chat header folded (its button, remembered in this browser): set before the first paint, so it never jumps
-HEAD_FOLD = ("<script>try{if(localStorage.getItem('kept.headFolded')==='1'){const h=document.currentScript"
-             ".previousElementSibling;h.classList.add('folded');h.querySelector('.head-fold').setAttribute("
-             "'aria-expanded','false');h.querySelectorAll('kept-progress').forEach(p=>p.setAttribute('compact',''))}}"
-             "catch(e){}</script>")
+HEAD_FOLD = ("<script>try{if(localStorage.getItem('kept.headFolded')==='1')document.currentScript"
+             ".previousElementSibling.classList.add('folded')}catch(e){}</script>")  # <kept-chat-head> reads it
 
 CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
        "img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' data:; "
@@ -1345,12 +1343,17 @@ def status_bar(a: Archive) -> str:
     return _status_tag(status_json(a)["totals"])
 
 
-def chat_status(a: Archive, chat_id: int) -> str:
-    """The chat's own numbers under its title, refreshed live while a sync writes to it."""
-    c = next((c for c in status_json(a)["chats"] if c["chat_id"] == chat_id), None)
-    if c is None:
-        return '<div class="muted">0 messages</div>'
-    return _status_tag(c, f' chat="{chat_id}" container="{a.box(chat_id)}"', "muted status-bar chat-status")
+def chat_head(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any]) -> str:
+    """A chat page's head (<kept-chat-head>, web/components/chat-head.js) with what it draws: its picture and name,
+    whether it syncs from Telegram (an X export's chats come by import, D115), its own status line's first reading
+    (refreshed live while a sync writes to it), the coverage line and the filter in force."""
+    status = next((c for c in status_json(a)["chats"] if c["chat_id"] == chat_id), None)
+    view = {"chat": chat_id, "container": a.box(chat_id), "title": a.chat_title(chat_id) or str(chat_id),
+            "avatar": a.avatar_marked(chat_id, 36), "icon": a.kind_icon(chat_id),
+            "sync": items.source_of_chat(chat_id) == items.TELEGRAM, "status": status,
+            "coverage": coverage_line(a, chat_id), "filter": active_filter(a, chat_id, active, keep)}
+    return (f'<kept-chat-head class="chat-head" data-view="{esc(json.dumps(view, ensure_ascii=False))}">'
+            f'</kept-chat-head>{HEAD_FOLD}')
 
 
 
@@ -1458,13 +1461,6 @@ def errors_page(a: Archive) -> bytes:
     """/errors: a component drawing /api/errors (D095; `kept errors list` prints the same)."""
     return page("Errors", '<kept-errors></kept-errors><script type="module" src="/static/components/errors.js">'
                           '</script>', components=True)
-
-
-def sync_buttons(chat_id: int) -> str:
-    """Sync and Full sync for a Telegram chat; none for another source's (an X export's chats come by import, D115)."""
-    if items.source_of_chat(chat_id) != items.TELEGRAM:
-        return ""
-    return f'<kept-sync-button chat="{chat_id}" label="⟳ Sync" full></kept-sync-button>'
 
 
 def _menu_link(href: str, tip: str, label: str) -> dict[str, str]:
@@ -1901,30 +1897,22 @@ def search_term(a: Archive, key: str) -> str:
 def tag_sidebar(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any]) -> str:
     """Generated tags as quick filters, with counts within the current filter; click to add or remove one."""
     path = chat_path(chat_id)
-    sections: dict[str, list[str]] = {}
+    sections: dict[str, list[dict[str, Any]]] = {}
     for tag in remembered(a.db, chat_id, "counts", lambda: tags.counts(a.db, chat_id, [])):  # whole chat: stays put
         on = tag["key"] in active
         if not tag["count"]:
             continue
         chosen = [] if on else [tag["key"]]  # one tag at a time: a click switches, a second click clears
-        href = _link(path, {**keep, "tags": ",".join(chosen) or None})
-        tip = f'{_tag_text(a, tag)} · {tag["count"]:,} · {"remove" if on else "add"} this filter'
-        sections.setdefault(tag["section"], []).append(
-            f'<a class="tag{" on" if on else ""}" href="{esc(href)}" title="{esc(tip)}" data-key="{esc(tag["key"])}" '
-            f'data-name="{esc(_tag_text(a, tag).lower())}">'
-            f'<span class="tag-name">{_tag_label(a, tag)}</span><span class="tag-count">{tag["count"]:,}</span></a>')
-    body = "".join(f'<div class="tag-section"><div class="tag-title">{esc(name)}</div>{"".join(items)}</div>'
-                   for name, items in sections.items())
-    clear = (f'<a class="tag-clear" href="{esc(_link(path, {**keep, "tags": None}))}" title="clear filters">✕'
-             f'<span class="tag-clear-text"> clear filters</span></a>' if active else "")
+        sections.setdefault(tag["section"], []).append({
+            "key": tag["key"], "href": _link(path, {**keep, "tags": ",".join(chosen) or None}),
+            "tip": f'{_tag_text(a, tag)} · {tag["count"]:,} · {"remove" if on else "add"} this filter',
+            "name": _tag_text(a, tag).lower(), "label": _tag_label(a, tag), "count": tag["count"], "on": on})
+    view = {"sections": [{"title": name, "tags": found} for name, found in sections.items()],
+            "clear": _link(path, {**keep, "tags": None}) if active else ""}
     # Collapsed to icons or not, remembered in this browser; set before the sidebar is drawn, so it never jumps
     early = ("<script>try{if(localStorage.getItem('kept-tags-narrow')==='1')"
              "document.documentElement.classList.add('tags-narrow')}catch(e){}</script>")
-    toggle = ('<button type="button" class="tags-toggle" title="show only the icons, or the names too">'
-              '«</button>')
-    finder = ('<input type="search" class="tags-filter" placeholder="Filter tags" aria-label="filter the tags by name" '
-              'title="type part of a name; Enter opens the first match, Esc clears">')
-    return f'{early}<nav id="tags" aria-label="Filters"><div class="tags-top">{finder}{toggle}</div>{clear}{body}</nav>'
+    return f'{early}<kept-tags data-view="{esc(json.dumps(view, ensure_ascii=False))}"></kept-tags>'
 
 
 def active_filter(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any]) -> str:
@@ -2177,16 +2165,7 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
                                              tags.filter_sql(active, chat_id, "m.message_id")[0], tag_args),
                            "coverage": coverage_line(a, chat_id)}, ensure_ascii=False).encode("utf-8")
     # No filter form: the date rail navigates; ?from=, ?to= and ?limit= still work in the URL.
-    body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a><h1 class="chat-title">{a.avatar_marked(chat_id, 36)}<span class="title-text" title="{esc(title)}">'
-            f'{a.kind_icon(chat_id)}{esc(title)}</span><span class="head-actions">'
-            f'{sync_buttons(chat_id)}'
-            f'<kept-chat-settings chat="{chat_id}"></kept-chat-settings>'
-            f'<script type="module" src="/static/components/sync-button.js"></script>'
-            f'<script type="module" src="/static/components/chat-settings.js"></script>'
-            f'<button type="button" class="head-fold" aria-expanded="true" title="fold the header to one line (the '
-            f'numbers and the run\'s stages in its tip); again to unfold">▴</button></span></h1>'
-            f'{chat_status(a, chat_id)}{coverage_line(a, chat_id)}{active_filter(a, chat_id, active, keep)}</div>'
-            f'{HEAD_FOLD}'
+    body = (f'{chat_head(a, chat_id, active, keep)}'
             f'{tag_sidebar(a, chat_id, active, keep)}'
             f'{date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, "m.message_id")[0], tag_args)}'
             f'{message_list(_link("/api/list" + chat_path(chat_id), _query(params, "part")), "chat", chat_id)}')

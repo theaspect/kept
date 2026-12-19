@@ -201,6 +201,19 @@ class ViewerTest(unittest.TestCase):
         return [h for c in self.cards_in(path).values() for h in c["head"]]
 
     @staticmethod
+    def view_of(page: str, tag: str) -> dict:
+        """What a page's component <tag> draws: its data-view, read back."""
+        import html as _html
+        import re as _re
+        return json.loads(_html.unescape(_re.search(rf'<{tag}[^>]* data-view="([^"]*)"', page).group(1)))
+
+    def head(self, page: str) -> dict:
+        return self.view_of(page, "kept-chat-head")
+
+    def tags_view(self, page: str) -> dict:
+        return self.view_of(page, "kept-tags")
+
+    @staticmethod
     def rail(page: str) -> dict:
         """What a page's <kept-rail> draws (rail.js): its ticks and the newest messages' address."""
         import html as _html
@@ -637,8 +650,8 @@ class ViewerTest(unittest.TestCase):
         try:
             self.assertIn("failed", [part[0] for part in self.chat_on_home()["badge"]])  # a link to them on the page
             page = self.seen("/chat/7")
-            self.assertIn(f'chat="7" container="{self.box(7)}"', page)  # the link to them, by container
-            bar = self.bar(page, 7)
+            self.assertEqual(self.head(page)["container"], self.box(7))  # the link to them, by container
+            bar = self.head(page)["status"]
             self.assertEqual(bar["failed"], 1)
             self.assertNotIn("failed", bar["line"])        # the count is the link, not in the plain line too
         finally:
@@ -833,9 +846,8 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(thread["posts"][1]["preview"]["title"], "Someone's second post")  # Telegram's preview of it
 
     def test_tag_sidebar_has_a_filter_and_names_to_match(self):
-        body = self.seen("/chat/7")
-        self.assertIn('class="tags-filter"', body)
-        self.assertRegex(body, r'class="tag[^"]*" href="[^"]*" title="[^"]*" data-key="[^"]+" data-name="[^"]+"')
+        found = [t for s in self.tags_view(self.seen("/chat/7"))["sections"] for t in s["tags"]]
+        self.assertTrue(found and all(t["key"] and t["name"] and t["href"] and t["tip"] for t in found))  # to match
 
     def test_live_refresh_asks_for_the_rail_only(self):
         found = json.loads(self.get("/chat/7?part=rail")[2])                  # not the whole page: its data
@@ -1048,7 +1060,7 @@ class ViewerTest(unittest.TestCase):
             body = self.seen("/chat/7")
             self.assertIn({"key": "tag:read_later", "label": "🏷 read_later", "href": f"/chat/{self.box(7)}?tags=tag%3Aread_later",
                            "kind": "custom"}, self.cards_in("/chat/7")[1]["tags"])  # on the card, removable
-            self.assertIn('<div class="tag-title">My tags</div>', body)                   # and in the sidebar
+            self.assertIn("My tags", [s["title"] for s in self.tags_view(body)["sections"]])  # and in the sidebar
             filtered = self.seen("/chat/7?tags=tag:read_later")
             self.assertIn("first cats", filtered)
             self.assertNotIn("final about dogs", filtered)
@@ -1136,15 +1148,14 @@ class ViewerTest(unittest.TestCase):
             db.close()
 
     def test_tag_sidebar_and_filters(self):
-        body = self.seen("/chat/7")
-        self.assertIn('id="tags"', body)
-        self.assertIn('<span class="tag-icon">🎬</span><span class="tag-text">video</span>', body)  # icons in a column
-        self.assertIn('<span class="tag-icon">✏️</span><span class="tag-text">edited</span>', body)
-        self.assertIn('<span class="tag-icon">✍️</span><span class="tag-text">written directly</span>', body)
+        labels = [t["label"] for s in self.tags_view(self.seen("/chat/7"))["sections"] for t in s["tags"]]
+        self.assertIn('<span class="tag-icon">🎬</span><span class="tag-text">video</span>', labels)  # icons in a column
+        self.assertIn('<span class="tag-icon">✏️</span><span class="tag-text">edited</span>', labels)
+        self.assertIn('<span class="tag-icon">✍️</span><span class="tag-text">written directly</span>', labels)
         video = self.seen("/chat/7?tags=video")
         self.assertIn("a clip", video)
         self.assertNotIn("final about dogs", video)
-        self.assertIn('class="active-filter"', video)
+        self.assertIn('class="active-filter"', self.head(video)["filter"])
         edited = self.seen("/chat/7?tags=edited")
         self.assertIn("final about dogs", edited)
         self.assertNotIn("a clip", edited)
@@ -1152,13 +1163,14 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("lost repost", source)
         self.assertNotIn("popular post", source)
         self.assertIn("lost repost", self.seen("/chat/7?tags=from:-1009,deleted"))  # one tag: the first
-        self.assertIn(f'href="/chat/{self.box(7)}?tags=edited"', video)     # another tag switches, not adds
+        self.assertIn(f"/chat/{self.box(7)}?tags=edited",                    # another tag switches, not adds
+                      [t["href"] for s in self.tags_view(video)["sections"] for t in s["tags"]])
         self.assertIn("tags=from%3A-1009", source)                         # sentinels and rail keep the filter
 
     def test_chat_page_has_its_own_status_line(self):
-        body = self.seen("/chat/7")
-        self.assertIn('<kept-status-bar class="muted status-bar chat-status" chat="7"', body)
-        self.assertIn("9 messages · 0 images · 1 video", self.bar(body, 7)["line"])
+        head = self.head(self.seen("/chat/7"))                               # its head draws it (chat-head.js)
+        self.assertEqual(head["chat"], 7)
+        self.assertIn("9 messages · 0 images · 1 video", head["status"]["line"])
 
     def test_errors_page_lists_failed_downloads_and_capture_errors(self):
         import sqlite3
@@ -1222,7 +1234,8 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("Traceback", problems[0][2])
 
     def test_pages_link_back_to_all_chats(self):
-        for path in ("/chat/7", "/message/7/2", f"/iv/{self.iv_id}"):
+        self.assertIn("<kept-chat-head", self.get("/chat/7")[2].decode())  # its head draws the link (chat-head.js)
+        for path in ("/message/7/2", f"/iv/{self.iv_id}"):
             self.assertIn('class="back" href="/"', self.get(path)[2].decode(), path)
 
     def test_the_status_follows_each_change_though_its_totals_are_kept(self):  # D113

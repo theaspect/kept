@@ -333,6 +333,7 @@ kept-rail { display:contents; }  /* the rail and its tip are fixed: the element 
 #rail { position:fixed; right:0; top:64px; bottom:10px; width:124px; z-index:4; display:flex; flex-direction:column;
         justify-content:flex-end; align-items:flex-end; padding:6px 8px 4px 0; }
 /* 32px wider on the right than the cards: the drag handles stick out up to 28px and must slide under it, not beside */
+kept-chat-head, kept-tags { display:block; }
 .chat-head { position:sticky; top:var(--header-height, 57px); z-index:3; background:var(--bg);
              margin:0 -32px 0 -16px; padding:8px 32px 6px 16px; border-bottom:1px solid var(--line); }
 .chat-head h1 { margin:0 0 2px; }

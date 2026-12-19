@@ -124,38 +124,6 @@ document.addEventListener('pause', e => {
   if (e.target instanceof HTMLVideoElement) offscreen.unobserve(e.target);
 }, true);
 
-// The tag sidebar's filter: tags whose name holds the typed text, sections with none hidden; Enter opens the first
-// match, Esc clears.
-document.addEventListener('input', e => {
-  if (!e.target.matches('.tags-filter')) return;
-  const wanted = e.target.value.trim().toLowerCase();
-  const nav = e.target.closest('#tags');
-  nav.querySelectorAll('a.tag').forEach(t => { t.hidden = Boolean(wanted) && !t.dataset.name.includes(wanted); });
-  nav.querySelectorAll('.tag-section').forEach(s => { s.hidden = !s.querySelector('a.tag:not([hidden])'); });
-});
-document.addEventListener('keydown', e => {
-  if (!e.target.matches || !e.target.matches('.tags-filter')) return;
-  if (e.key === 'Escape') {
-    e.target.value = '';
-    e.target.dispatchEvent(new Event('input', {bubbles: true}));
-  } else if (e.key === 'Enter') {
-    const first = e.target.closest('#tags').querySelector('a.tag:not([hidden])');
-    if (first) location.href = first.href;
-  }
-});
-
-// The tag sidebar: only its icons, or the names too (remembered in this browser).
-document.addEventListener('click', e => {
-  const toggle = e.target.closest('.tags-toggle');
-  if (!toggle) return;
-  const narrow = document.documentElement.classList.toggle('tags-narrow');
-  toggle.textContent = narrow ? '»' : '«';
-  try { localStorage.setItem('kept-tags-narrow', narrow ? '1' : '0'); } catch (err) { /* private window */ }
-});
-document.querySelectorAll('.tags-toggle').forEach(t => {
-  t.textContent = document.documentElement.classList.contains('tags-narrow') ? '»' : '«';
-});
-
 // A span acting as a link inside a link (the failed count on a home row): go to its own page, not the row's.
 document.addEventListener('click', e => {
   const link = e.target.closest('[data-href]');
@@ -169,26 +137,6 @@ document.addEventListener('keydown', e => {
   if (!link || e.key !== 'Enter') return;
   e.preventDefault();
   location.href = link.dataset.href;
-});
-
-// A chat's coverage line ("older than ... not loaded") follows a running sync: the rail asks for it with its ticks
-// (<kept-rail>) and says it
-document.addEventListener('kept-coverage', e => {
-  const shown = document.querySelector('.chat-head .coverage');
-  if (!shown || !e.detail) return;
-  const fresh = new DOMParser().parseFromString(e.detail, 'text/html').querySelector('.coverage');
-  if (fresh) shown.replaceWith(fresh);
-});
-
-// The chat header folds to one line (its button; remembered in this browser, restored before the first paint).
-document.addEventListener('click', e => {
-  const button = e.target.closest('.head-fold');
-  if (!button) return;
-  const head = button.closest('.chat-head');
-  const folded = head.classList.toggle('folded');
-  button.setAttribute('aria-expanded', String(!folded));
-  head.querySelectorAll('kept-progress').forEach(p => { p.compact = folded; });
-  try { localStorage.setItem('kept.headFolded', folded ? '1' : '0'); } catch (err) { /* private window */ }
 });
 
 // The chat title bar sticks right under the top bar, whatever height the top bar has.
@@ -404,30 +352,4 @@ document.addEventListener('kept-list-ready', e => {
     });
     document.addEventListener('dragend', () => { dragging = null; unmark(); });
   }
-});
-// The tag sidebar's "My tags" follows the cards' own tags (D056) without a reload: each card adds and removes its tags
-// itself and says so (`kept-tag`, with the tag's new count across the chat)
-document.addEventListener('kept-tag', e => {
-  const data = e.detail, nav = document.getElementById('tags');
-  if (!nav || !data) return;
-  let link = [...nav.querySelectorAll('a.tag')].find(a => a.dataset.key === data.key);
-  if (!data.count) { if (link) link.remove(); return; }
-  if (!link) {
-    let section = [...nav.querySelectorAll('.tag-section')].find(s => (s.querySelector('.tag-title') || {}).textContent === 'My tags');
-    if (!section) {
-      section = Object.assign(document.createElement('div'), {className: 'tag-section'});
-      section.append(Object.assign(document.createElement('div'), {className: 'tag-title', textContent: 'My tags'}));
-      const first = nav.querySelector('.tag-section');
-      if (first) nav.insertBefore(section, first); else nav.append(section);
-    }
-    link = Object.assign(document.createElement('a'), {className: 'tag', href: data.href, title: data.label});
-    link.dataset.key = data.key;
-    link.dataset.name = data.name;
-    const name = Object.assign(document.createElement('span'), {className: 'tag-name'});
-    name.append(Object.assign(document.createElement('span'), {className: 'tag-icon', textContent: '🏷'}),
-                Object.assign(document.createElement('span'), {className: 'tag-text', textContent: data.name}));
-    link.append(name, Object.assign(document.createElement('span'), {className: 'tag-count'}));
-    section.append(link);
-  }
-  link.querySelector('.tag-count').textContent = data.count.toLocaleString('en-US');
 });
