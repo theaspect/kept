@@ -22,11 +22,12 @@ from typing import Any, Callable
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from kept.store import archive, blocks, captures, coverage, duplicates, facts, ids, items, media, picture, probe, tags
-from kept.viewer import message_data, settings_page, render, smart
+from kept.core import message_data, render
+from kept.viewer import settings_page, smart
 from kept.core import build, config, dates, registry, units, settings as settings_file
 from kept.core.urls import clean_url
 from kept.core.log import TRACE
-from kept.viewer.render import esc
+from kept.core.render import esc
 
 log = logging.getLogger("kept.viewer")
 

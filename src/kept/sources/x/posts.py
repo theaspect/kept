@@ -16,7 +16,7 @@ import html
 from typing import Any
 
 from kept.store import items
-from kept.viewer.message_data import MediaUrl, where
+from kept.core.message_data import MediaUrl, where
 
 SNOWFLAKE_EPOCH_MS = 1288834974657  # X's ids count milliseconds from here (2010-11-04)
 SNOWFLAKE_MIN = 10 ** 15            # an id this big has its time in it; older ids are smaller

@@ -4,8 +4,8 @@ headings, media, quotes, lists, tables, embeds, related articles. Every string i
 
 from typing import Any
 
-from kept.viewer.message_data import FAILED, GONE, MediaUrl
-from kept.viewer.render import MEDIA_CAPTION, esc, safe_url, when
+from kept.core.message_data import FAILED, GONE, MediaUrl
+from kept.core.render import MEDIA_CAPTION, esc, safe_url, when
 
 MAX_MEDIA_HEIGHT = 520  # px; the same cap as .media in the viewer's CSS
 

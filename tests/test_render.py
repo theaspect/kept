@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.sources.telegram import links  # noqa: E402
 from kept.store import items  # noqa: E402
-from kept.viewer import render  # noqa: E402
+from kept.core import render  # noqa: E402
 from kept.viewer.viewer import fts_query  # noqa: E402
 
 

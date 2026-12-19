@@ -8,7 +8,7 @@ from typing import Any
 
 from kept.store import items
 from kept.sources.telegram import raw_messages
-from kept.viewer.message_data import MediaUrl, where
+from kept.core.message_data import MediaUrl, where
 
 KINDS = {"messageText": "text", "messagePhoto": "photo", "messageVideo": "video", "messageAnimation": "animation",
          "messageVideoNote": "round", "messageAudio": "audio", "messageVoiceNote": "voice",

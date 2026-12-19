@@ -100,7 +100,7 @@ class Reader:
         found["kind"] = item.kind or "unknown"
         if item.text:
             found["text"] = _short(item.text, MAX_TEXT if full else 1500)
-        from kept.viewer import message_data  # what the message holds, as its card in the viewer draws it (D100)
+        from kept.core import message_data  # what the message holds, as its card in the viewer draws it (D100)
         urls = message_data.file_urls(self.db, chat_id, [message_id])
         body = items.body(raw, lambda unique_id: urls.get((message_id, unique_id)))
         if preview := body.get("preview"):

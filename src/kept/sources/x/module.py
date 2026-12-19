@@ -47,7 +47,7 @@ def thread_part(capture, card) -> dict[str, Any] | None:
     media) when one was captured, else its text from FxEmbed; the linked post itself only marked."""
     from kept.sources.x import threads
     from kept.store import items
-    from kept.viewer import render
+    from kept.core import render
     posts = render.raw_json(capture["raw"]).get("posts") or []
     if len(posts) < 2:
         return None
@@ -71,7 +71,7 @@ def thread_part(capture, card) -> dict[str, Any] | None:
 
 def captions_part(capture, card=None) -> dict[str, Any] | None:
     """X's captions of the linked post's video: what is said in it, searchable (folded on the card)."""
-    from kept.viewer import render
+    from kept.core import render
     captured = render.raw_json(capture["raw"])
     tracks = [{"label": track.get("label") or track.get("language") or "captions", "text": track["text"]}
               for video in captured.get("videos") or [] for track in video.get("tracks") or []

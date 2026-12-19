@@ -1,5 +1,5 @@
-"""Small helpers for the viewer's pages and data: escaping, safe links, dates, durations, a message's numbers in
-words. The message card is drawn in the browser from its data (D100: web/components/message.js, message-body.js);
+"""Small helpers for the pages and the card parts the modules draw (in the core: lean core item 10): escaping, safe
+links, dates, durations, a message's numbers in words. The message card is drawn in the browser from its data (D100: web/components/message.js, message-body.js);
 an archived Instant View page is its source's to draw (Telegram's instant_view.py)."""
 
 import contextvars

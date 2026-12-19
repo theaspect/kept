@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Any
 
 from kept.runs import jobs
-from kept.viewer.render import esc
+from kept.core.render import esc
 
 CSS = """
 .live-state { color:var(--ok, #2e7d32); }

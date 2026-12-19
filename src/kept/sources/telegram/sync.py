@@ -861,7 +861,7 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
     ranged = since is not None or until is not None or skip or limit is not None
     stop = None if full or chosen["sync_mode"] == "full" or ranged else incremental(db, chat_id, settings)
     if timer := auto_delete_time(td, chat_id, throttle):  # its messages could only be kept as placeholders
-        from kept.viewer.render import duration
+        from kept.core.render import duration
         raise TimedChat(f"its messages disappear after {duration(timer)} (Telegram's auto-delete timer); "
                         f"Telegram's API terms forbid keeping them, so it is not synced")
     result = SyncResult()

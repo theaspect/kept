@@ -499,7 +499,7 @@ class ViewerTest(unittest.TestCase):
             db.close()
 
     def test_chats_with_an_auto_delete_timer_are_marked_not_offered(self):
-        from kept.viewer import render
+        from kept.core import render
         self.assertEqual([render.duration(s) for s in (604800, 2678400, 86400, 43200, 1800)],
                          ["7 days", "31 days", "1 day", "12 hours", "30 minutes"])
         db = archive.connect()
