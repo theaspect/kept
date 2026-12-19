@@ -761,101 +761,32 @@ document.addEventListener('kept-list-ready', e => {
     document.addEventListener('dragend', () => { dragging = null; unmark(); });
   }
 });
-// Tags of your own on a card (D056): "+ tag" opens a field suggesting the tags already used (yours first, then
-// hashtags), Enter adds, Esc cancels; × removes one. The sidebar's "My tags" follows without a reload.
-(() => {
-  const token = (document.querySelector('meta[name="kept-token"]') || {}).content || '';
-  let names = null;
-  const datalist = () => document.getElementById('tag-options') ||
-    document.body.appendChild(Object.assign(document.createElement('datalist'), {id: 'tag-options'}));
-  const fill = () => datalist().replaceChildren(...(names || []).map(n => Object.assign(document.createElement('option'), {value: n})));
-  const suggest = async () => {
-    if (names) return;
-    try { names = (await (await fetch('/api/tag-names')).json()).names || []; } catch (err) { names = []; }
-    fill();
-  };
-  const send = async (box, tag, add) => {
-    try {
-      const response = await fetch('/api/tags', {method: 'POST',
-        headers: {'Content-Type': 'application/json', 'X-Token': token},
-        body: JSON.stringify({chat_id: +box.dataset.chat, message_id: +box.dataset.id, tag, add})});
-      const data = await response.json();
-      return response.ok ? data : {error: data.error || String(response.status)};
-    } catch (err) { return {error: 'the viewer did not answer'}; }
-  };
-  const sidebar = data => {
-    const nav = document.getElementById('tags');
-    if (!nav) return;
-    let link = [...nav.querySelectorAll('a.tag')].find(a => a.dataset.key === data.key);
-    if (!data.count) { if (link) link.remove(); return; }
-    if (!link) {
-      let section = [...nav.querySelectorAll('.tag-section')].find(s => (s.querySelector('.tag-title') || {}).textContent === 'My tags');
-      if (!section) {
-        section = Object.assign(document.createElement('div'), {className: 'tag-section'});
-        section.append(Object.assign(document.createElement('div'), {className: 'tag-title', textContent: 'My tags'}));
-        const first = nav.querySelector('.tag-section');
-        if (first) nav.insertBefore(section, first); else nav.append(section);
-      }
-      link = Object.assign(document.createElement('a'), {className: 'tag', href: data.href, title: data.label});
-      link.dataset.key = data.key;
-      link.dataset.name = data.name;
-      const name = Object.assign(document.createElement('span'), {className: 'tag-name'});
-      name.append(Object.assign(document.createElement('span'), {className: 'tag-icon', textContent: '🏷'}),
-                  Object.assign(document.createElement('span'), {className: 'tag-text', textContent: data.name}));
-      link.append(name, Object.assign(document.createElement('span'), {className: 'tag-count'}));
-      section.append(link);
+// The tag sidebar's "My tags" follows the cards' own tags (D056) without a reload: each card adds and removes its tags
+// itself and says so (`kept-tag`, with the tag's new count across the chat)
+document.addEventListener('kept-tag', e => {
+  const data = e.detail, nav = document.getElementById('tags');
+  if (!nav || !data) return;
+  let link = [...nav.querySelectorAll('a.tag')].find(a => a.dataset.key === data.key);
+  if (!data.count) { if (link) link.remove(); return; }
+  if (!link) {
+    let section = [...nav.querySelectorAll('.tag-section')].find(s => (s.querySelector('.tag-title') || {}).textContent === 'My tags');
+    if (!section) {
+      section = Object.assign(document.createElement('div'), {className: 'tag-section'});
+      section.append(Object.assign(document.createElement('div'), {className: 'tag-title', textContent: 'My tags'}));
+      const first = nav.querySelector('.tag-section');
+      if (first) nav.insertBefore(section, first); else nav.append(section);
     }
-    link.querySelector('.tag-count').textContent = data.count.toLocaleString('en-US');
-  };
-  const chip = data => {
-    const span = Object.assign(document.createElement('span'), {className: 'mtag custom'});
-    span.dataset.key = data.key;
-    span.append(Object.assign(document.createElement('a'), {className: 'mtag-link', href: data.href,
-                                                            textContent: data.label, title: 'show only the messages tagged ' + data.label}),
-                Object.assign(document.createElement('button'), {type: 'button', className: 'mtag-remove',
-                                                                 textContent: '×', title: 'remove the tag ' + data.name}));
-    return span;
-  };
-  document.addEventListener('click', async e => {
-    const add = e.target.closest && e.target.closest('.mtag-add');
-    const remove = e.target.closest && e.target.closest('.mtag-remove');
-    if (!add && !remove) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const box = (add || remove).closest('.msg-tags');
-    if (remove) {
-      const span = remove.closest('.mtag');
-      const data = await send(box, span.dataset.key.slice(4), false);
-      if (data.error) { remove.title = '⚠ ' + data.error; return; }
-      span.remove();
-      sidebar(data);
-      return;
-    }
-    const input = Object.assign(document.createElement('input'), {type: 'text', className: 'mtag-input',
-                                                                  placeholder: 'new or existing tag'});
-    input.setAttribute('list', 'tag-options');
-    input.setAttribute('aria-label', 'a tag for this message');
-    add.hidden = true;
-    box.append(input);
-    input.focus();
-    suggest();
-    const close = () => { input.remove(); add.hidden = false; };
-    input.addEventListener('input', () => input.setCustomValidity(''));
-    input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) close(); }, 200));
-    input.addEventListener('keydown', async k => {
-      if (k.key === 'Escape') { k.preventDefault(); close(); return; }
-      if (k.key !== 'Enter' || !input.value.trim()) return;
-      k.preventDefault();
-      const data = await send(box, input.value, true);
-      if (data.error) { input.setCustomValidity(data.error); input.reportValidity(); return; }
-      if (!box.querySelector(`.mtag[data-key="${CSS.escape(data.key)}"]`))
-        box.insertBefore(chip(data), box.querySelector('.mtag:not(.custom)') || add);
-      sidebar(data);
-      if (names && !names.includes(data.name)) { names.unshift(data.name); fill(); }
-      close();
-    });
-  }, true);
-})();
+    link = Object.assign(document.createElement('a'), {className: 'tag', href: data.href, title: data.label});
+    link.dataset.key = data.key;
+    link.dataset.name = data.name;
+    const name = Object.assign(document.createElement('span'), {className: 'tag-name'});
+    name.append(Object.assign(document.createElement('span'), {className: 'tag-icon', textContent: '🏷'}),
+                Object.assign(document.createElement('span'), {className: 'tag-text', textContent: data.name}));
+    link.append(name, Object.assign(document.createElement('span'), {className: 'tag-count'}));
+    section.append(link);
+  }
+  link.querySelector('.tag-count').textContent = data.count.toLocaleString('en-US');
+});
 
 // The header's ☰ menu closes on a click elsewhere, and on Escape
 document.addEventListener('click', e => document.querySelectorAll('header details.menu[open]')

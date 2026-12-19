@@ -3,8 +3,11 @@
 // a page made on the server. It draws the header and its marks, the handle and tools of a chat's page, the footer's
 // numbers and tags, and every part of the message between.
 // The element is the card itself (class "msg", the message's id), so the stylesheet, chat.js and the message list find
-// it as before. Drawn once, synchronously when it lands on the page (lit-html's render), so the list measures real
-// heights; a card moved in the page is not drawn again (chat.js adds tags to it in place).
+// it as before. Drawn synchronously when it lands on the page (lit-html's render), so the list measures real
+// heights; a card moved in the page is not drawn again. Its own tags (D056) are its own: "+ tag" opens a field
+// suggesting the tags already used, Enter adds, Esc cancels, × removes; the card draws itself again with the change
+// and says it (`kept-tag`, the tag's new count) for the chat's sidebar. Nothing else writes into a card (bug pattern
+// 5c: chat.js used to insert and remove its chips).
 import { html, render, nothing } from 'lit';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { body, versions, moreLinks, parts, forward, quote, heard, pictureText } from '@kept/message-body.js';
@@ -51,17 +54,44 @@ const deletion = ([event, at]) => event === 'deleted_by_cleanup'
   ? html`<div class="deletion cleanup">📦 Removed from Telegram by archive cleanup on ${at.slice(0, 10)}. The archived copy is kept.</div>`
   : html`<div class="deletion elsewhere">🗑 Deleted in Telegram, not by this archive. Noticed on ${at.slice(0, 10)} while syncing. The archived copy is kept.</div>`;
 
-const tags = (list, c) => html`<div class="msg-tags" data-chat=${c.chat} data-id=${c.id}>${list.map(t => html`<span class="mtag ${t.kind}" data-key=${t.key}><a class="mtag-link" href=${t.href} title="show only the messages tagged ${t.label}">${t.label}</a>${
-  t.kind === 'custom' ? html`<button type="button" class="mtag-remove" title="remove the tag ${t.key.slice(4)}">×</button>` : nothing}</span>`)}<button type="button" class="mtag-add" title="add a tag of your own: existing tags are suggested, a new one is made as you type it">+ tag</button></div>`;
+// ---- a card's own tags (D056): the names to suggest, asked once per page and shared by every card
+let tagNames = null;
+const tagOptions = () => document.getElementById('tag-options') ||
+  document.body.appendChild(Object.assign(document.createElement('datalist'), {id: 'tag-options'}));
+const fillOptions = () => tagOptions().replaceChildren(
+  ...(tagNames || []).map(n => Object.assign(document.createElement('option'), {value: n})));
+async function suggestTags() {
+  if (tagNames) return;
+  try { tagNames = (await (await fetch('/api/tag-names')).json()).names || []; } catch (err) { tagNames = []; }
+  fillOptions();
+}
+async function sendTag(c, tag, add) {
+  const token = document.querySelector('meta[name="kept-token"]')?.content || '';
+  try {
+    const response = await fetch('/api/tags', {method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-Token': token},
+      body: JSON.stringify({chat_id: +c.chat, message_id: +c.id, tag, add})});
+    const data = await response.json();
+    return response.ok ? data : {error: data.error || String(response.status)};
+  } catch (err) { return {error: 'the viewer did not answer'}; }
+}
 
-const foot = c => c.stats || c.tags
+const tags = (list, c, el) => html`<div class="msg-tags" data-chat=${c.chat} data-id=${c.id}>${list.map(t => html`<span class="mtag ${t.kind}" data-key=${t.key}><a class="mtag-link" href=${t.href} title="show only the messages tagged ${t.label}">${t.label}</a>${
+  t.kind === 'custom' ? html`<button type="button" class="mtag-remove" title=${el?.tagErrors?.[t.key] ? `⚠ ${el.tagErrors[t.key]}` : `remove the tag ${t.key.slice(4)}`}
+    @click=${e => el?.removeTag(e, t)}>×</button>` : nothing}</span>`)}<button type="button" class="mtag-add" ?hidden=${Boolean(el?.tagging)}
+    title="add a tag of your own: existing tags are suggested, a new one is made as you type it" @click=${e => el?.startTag(e)}>+ tag</button>${
+  el?.tagging ? html`<input type="text" class="mtag-input" placeholder="new or existing tag" list="tag-options"
+    aria-label="a tag for this message" @input=${e => e.target.setCustomValidity('')} @keydown=${e => el.tagKey(e)}
+    @blur=${() => el.tagBlur()}>` : nothing}</div>`;
+
+const foot = (c, el) => c.stats || c.tags
   ? html`<div class="msg-foot">${c.stats ? html`<div class="stats" title=${c.stats.at ? `as of ${c.stats.at.slice(0, 16).replace('T', ' ')}` : nothing}>${c.stats.parts.join(' · ')}</div>` : nothing}${
-    c.tags ? tags(c.tags, c) : nothing}</div>`
+    c.tags ? tags(c.tags, c, el) : nothing}</div>`
   : nothing;
 
-export const card = c => {
+export const card = (c, el) => {
   const shown = c.versions ? versions(c.versions, c) : c.body ? body(c.body, c) : nothing;
-  const rest = html`${shown}${(c.read || []).map(pictureText)}${heard(c.heard)}${parts(c.notes, c)}${moreLinks(c.more, c)}${foot(c)}`;
+  const rest = html`${shown}${(c.read || []).map(pictureText)}${heard(c.heard)}${parts(c.notes, c)}${moreLinks(c.more, c)}${foot(c, el)}`;
   return html`${c.grip ? grip(c.grip, c.id) : nothing}<div class="msg-top"><div class="msg-head">${
     c.head.map(h => HEAD[h.t] ? HEAD[h.t](h, c) : nothing)}${c.tools ? tools(c.tools, c.id) : nothing}</div>${
     c.deletion ? deletion(c.deletion) : nothing}${quote(c.quote, c)}${forward(c.forward)}</div>${
@@ -74,7 +104,62 @@ class KeptMessage extends HTMLElement {
     const data = this.card || (this.dataset.card && JSON.parse(this.dataset.card));  // the list's, or the tag's
     if (this.drawn || !data) return;
     this.drawn = true;
-    render(card(data), this);
+    this.data = data;
+    this.draw();
+  }
+
+  draw() { render(card(this.data, this), this); }
+
+  startTag(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    this.tagging = true;
+    this.draw();
+    this.querySelector('.mtag-input')?.focus();
+    suggestTags();
+  }
+
+  stopTag() {
+    if (!this.tagging) return;
+    this.tagging = false;
+    this.draw();
+  }
+
+  tagBlur() {  // a pick from the suggestions blurs the field first: closed only if the focus did not come back
+    setTimeout(() => { if (document.activeElement !== this.querySelector('.mtag-input')) this.stopTag(); }, 200);
+  }
+
+  async tagKey(e) {
+    const input = e.target;
+    if (e.key === 'Escape') { e.preventDefault(); this.stopTag(); return; }
+    if (e.key !== 'Enter' || !input.value.trim()) return;
+    e.preventDefault();
+    const data = await sendTag(this.data, input.value, true);
+    if (data.error) { input.setCustomValidity(data.error); input.reportValidity(); return; }
+    const list = this.data.tags || [];
+    if (!list.some(t => t.key === data.key)) {  // yours before the hashtags, as the server orders them
+      const at = list.findIndex(t => t.kind !== 'custom');
+      const chip = {kind: 'custom', key: data.key, href: data.href, label: data.label};
+      this.data = {...this.data, tags: at < 0 ? [...list, chip] : [...list.slice(0, at), chip, ...list.slice(at)]};
+    }
+    if (tagNames && !tagNames.includes(data.name)) { tagNames.unshift(data.name); fillOptions(); }
+    this.tagging = false;
+    this.draw();
+    document.dispatchEvent(new CustomEvent('kept-tag', {detail: data}));
+  }
+
+  async removeTag(e, t) {
+    e.preventDefault();
+    e.stopPropagation();
+    const data = await sendTag(this.data, t.key.slice(4), false);
+    if (data.error) {
+      this.tagErrors = {...this.tagErrors, [t.key]: data.error};
+      this.draw();
+      return;
+    }
+    this.data = {...this.data, tags: (this.data.tags || []).filter(x => x.key !== t.key)};
+    this.draw();
+    document.dispatchEvent(new CustomEvent('kept-tag', {detail: data}));
   }
 }
 
