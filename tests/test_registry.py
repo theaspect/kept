@@ -41,6 +41,21 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(found["x"].engines[0].key, "fxembed")  # the sources' engines are theirs too (step 4)
         self.assertEqual(found["telegram"].engines[0].point, "transcripts.voice_sources")
 
+    def test_steps_accepting_a_type_ask_only_those_modules(self):  # Telegram's "index only" run (lean core, item 2)
+        def refuse(*_):
+            raise AssertionError("a module not taking text was asked for its steps")
+        made = [registry.Manifest("made-up-text", "Made-up", accepts=("text:",), steps=lambda *_: ["indexing"]),
+                registry.Manifest("made-up-files", "Made-up", accepts=("file:image",), steps=refuse)]
+        try:
+            for manifest in made:
+                registry.register(manifest)
+            self.assertEqual(registry.steps(Settings(search=SearchSettings(meaning=False)), accepting="text:"),
+                             ["indexing"])
+        finally:
+            for manifest in made:
+                registry._modules.pop(manifest.name, None)
+            registry._ordered = None
+
     def test_modules_turned_off_give_no_steps(self):
         off = Settings(ocr=OcrSettings(engines=()), transcripts=TranscriptSettings(sources=(), voice_sources=()),
                        search=SearchSettings(meaning=False), links=LinkSettings(x_previews=False, translations=()))

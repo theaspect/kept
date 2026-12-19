@@ -197,10 +197,14 @@ def upstream(accepts: tuple[str, ...], producers: dict[str, tuple[str, ...]], ow
                  if name != own and any(matches(p, a) for p in made for a in accepts))
 
 
-def steps(settings: Any, chat_id: int | None = None, label: str = "") -> list:
-    """Every module's runner steps that can run here, as the settings enable them."""
+def steps(settings: Any, chat_id: int | None = None, label: str = "", accepting: str = "") -> list:
+    """Every module's runner steps that can run here, as the settings enable them; `accepting` ("text:"): only the
+    modules that accept that type are asked (the others' engines are not even made)."""
     found: list = []
     for manifest in modules():
-        if manifest.steps is not None:
-            found += manifest.steps(settings, chat_id, label)
+        if manifest.steps is None:
+            continue
+        if accepting and not any(matches(a, accepting) for a in manifest.accepts):
+            continue
+        found += manifest.steps(settings, chat_id, label)
     return found

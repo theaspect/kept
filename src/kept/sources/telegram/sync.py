@@ -22,7 +22,7 @@ from typing import Any
 from kept.store import archive, chat_settings, coverage, facts, media, picture, versions
 from kept.sources.telegram import raw_messages
 from kept.sources.telegram import extras, files, links, origins, people
-from kept.steps import ocr, pipeline, speech
+from kept.steps import pipeline
 from kept.core import units
 from kept.core import progress as program
 from kept.core.progress import Progress
@@ -1002,13 +1002,14 @@ def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, 
 
 
 def _index_only(label: str, settings: Settings) -> None:
-    """No files this run: the messages' texts still go into the search by meaning (D053)."""
-    from kept.steps import vectors
-    engine = vectors.engine_from(settings)
-    if engine is None:
+    """No files this run: the messages' texts still go into the search by meaning (D053), through the steps of the
+    modules that take text (the core names none)."""
+    from kept.core import registry
+    steps = registry.steps(settings, None, label, accepting="text:")
+    if not steps:
         program.drop("making the search index", "cannot run on this PC (Settings, This PC)")
         return
-    report = pipeline.Runner(archive.connect, label=label).run([vectors.EmbeddingStep(engine)])
+    report = pipeline.Runner(archive.connect, label=label).run(steps)
     for name, why in report.errors.items():
         log.warning("%s: the %s step stopped: %s", label, name, why)
 
