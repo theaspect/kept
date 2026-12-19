@@ -12,8 +12,9 @@ another, or alone), and hides a person; `person:` in the search; a person's pict
 (Telegram, X), as a chat of their own like the Timeline.
 
 Known so far, to decide when it is picked up:
-- **Finding faces:** Windows has a face detector of its own (`Windows.Media.FaceAnalysis.FaceDetector`, boxes only,
-  no identity), reachable as Windows OCR is (our small native DLL); or a detection model on the GPU.
+- **Finding faces:** a detection model on the GPU, not Windows' own detector (the user, 2026-12-19: "we should use
+  model, not windows one"; Windows' `FaceDetector` gives boxes only, and works on Windows alone). The detector and
+  the embedding model run in one runtime, a step of its own.
 - **Telling people apart** needs a face-embedding model (ArcFace-like). Nothing in the stack runs one today:
   llama.cpp runs text and vision-language models, not these; ONNX Runtime would, but it is a new dependency
   (its trust analysis and the user's yes first). A vision-language model asked "is this the same person" would be
