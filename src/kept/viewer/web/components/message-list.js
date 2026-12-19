@@ -141,6 +141,7 @@ class KeptMessageList extends HTMLElement {
     this.watchEnds();
     this.markStuckHeaders();
     if (this.kind === 'chat') { this.followAddress(); this.followSync(); }
+    this.ready = true;  // for whoever comes later than the event (the rail's script may load after it)
     this.dispatchEvent(new CustomEvent('kept-list-ready', {bubbles: true}));
   }
 

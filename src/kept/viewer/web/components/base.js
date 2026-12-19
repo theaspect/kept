@@ -9,6 +9,7 @@ registerIconLibrary('default', { resolver: system.resolver, mutator: system.muta
 import '@kept/progress.js';  // the older pages' live bars (<kept-progress>) are components too
 import '@kept/status-bar.js';  // the status line and its poll (<kept-status-bar>), on the main page and a chat's
 import '@kept/menu.js';  // the top bar's ☰ menu, the background levels and the store's lock (<kept-menu>)
+import '@kept/rail.js';  // the date rail of a chat's page and the Timeline (<kept-rail>)
 import '@kept/message.js';   // a message's card (<kept-message>, D100), wherever one is drawn
 import '@kept/search-help.js';  // the search's filters under the top bar's box
 

@@ -1744,9 +1744,22 @@ TIMELINE_EVERY = 9223372036854775807
 
 def date_rail(a: Archive, chat_id: int | None, date_sql: str, date_args: list[Any], keep: dict[str, Any],
               tag_sql: str = "", tag_args: list[Any] | None = None) -> str:
+    """The date rail (<kept-rail>, web/components/rail.js) with its ticks for the first paint; "" when there are no
+    messages."""
+    view = rail_view(a, chat_id, date_sql, date_args, keep, tag_sql, tag_args)
+    if view is None:
+        return ""
+    chat = f' chat="{chat_id}"' if chat_id is not None else ""
+    return f'<kept-rail{chat} data-view="{esc(json.dumps(view, ensure_ascii=False))}"></kept-rail>'
+
+
+def rail_view(a: Archive, chat_id: int | None, date_sql: str, date_args: list[Any], keep: dict[str, Any],
+              tag_sql: str = "", tag_args: list[Any] | None = None) -> dict[str, Any] | None:
     """Time-Machine-style timeline on the right edge: a tick per day with messages, oldest at the top, "Now" at the
     bottom; days merge into weeks, then months, when there are too many. A tick opens the chat at its first message,
-    reading downward. With no chat, the Timeline's (every chat's messages; `tag_sql` then leaves chats out)."""
+    reading downward. With no chat, the Timeline's (every chat's messages; `tag_sql` then leaves chats out).
+    {ticks: [{start, end, when, label, n, pending, failed, failed_names, month (its label at a month's first tick),
+    href}], now: the newest messages' address}; None when there are no messages."""
     scope, scope_args = ("m.chat_id = ?", [chat_id]) if chat_id is not None else ("1 = 1", [])
     first_of = "min(m.message_id)" if chat_id is not None else "min(m.date)"
     # a chat's files are counted over the whole chat; the Timeline's over the chats it shows
@@ -1755,7 +1768,7 @@ def date_rail(a: Archive, chat_id: int | None, date_sql: str, date_args: list[An
                         f"{first_of} AS first FROM messages m WHERE {scope}{date_sql}{tag_sql} "
                         f"GROUP BY day ORDER BY day", [*scope_args, *date_args, *(tag_args or [])]).fetchall()
     if not days:
-        return ""
+        return None
     import datetime as _dt
     failed_names: dict[str, list[str]] = {}
     for r in a.db.execute(
@@ -1829,18 +1842,14 @@ def date_rail(a: Archive, chat_id: int | None, date_sql: str, date_args: list[An
         if failed:
             names = [n for day, ns in failed_names.items() if begin <= day <= finish for n in ns]
             label += f" · {failed} failed: " + ", ".join(names[:3]) + (" …" if len(names) > 3 else "")
-        state = " failed" if failed else (" pending" if pending else "")
         named = {"quarter": _dt.date.fromisoformat(begin).strftime("%b %Y"), "year": begin[:4]}.get(
             level, _dt.date.fromisoformat(active).strftime("%b %Y"))  # a quarter, a year: by its own start
-        month_label = f'<span class="rail-month">{named}</span>' if new_month else ""
         href = _link(path, {**keep, "after": place(first)})
-        ticks.append(f'<a class="rail-tick{" month-start" if new_month else ""}{state}" href="{esc(href)}" draggable="false" '
-                     f'data-start="{begin}" data-end="{finish}" data-label="{esc(label)}" aria-label="{esc(label)}" '
-                     f'data-when="{esc(when)}" data-n="{n}" data-pending="{pending}" data-failed="{failed}" '
-                     f'data-failed-names="{esc(", ".join(names[:3]) + (" …" if len(names) > 3 else "")) if failed else ""}">'
-                     f'{month_label}<span class="rail-line"></span></a>')
-    now = f'<a class="rail-now" href="{esc(_link(path, keep))}" title="the newest messages">Now</a>'
-    return f'<nav id="rail" aria-label="Timeline">{"".join(ticks)}{now}</nav><div id="rail-tip" hidden></div>'
+        shown_names = ", ".join(names[:3]) + (" …" if len(names) > 3 else "") if failed else ""
+        ticks.append({"start": begin, "end": finish, "when": when, "label": label, "n": n, "pending": pending,
+                      "failed": failed, "failed_names": shown_names, "month": named if new_month else "",
+                      "href": href})
+    return {"ticks": ticks, "now": _link(path, keep)}
 
 
 def _tag_text(a: Archive, tag: dict[str, Any]) -> str:
@@ -2163,9 +2172,10 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     base, args, date_words, active, keep, _ = _chat_filters(a, chat_id, params)
     date_sql, date_args, _ = _date_filter(params)
     tag_args = args[1 + len(date_args):]
-    if params.get("part") == "rail":  # the live refresh while a sync runs: the rail only, not the whole page
-        return (date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, "m.message_id")[0],
-                          tag_args) + coverage_line(a, chat_id)).encode("utf-8")  # the script picks #rail and .coverage
+    if params.get("part") == "rail":  # the live refresh while a sync runs: the rail's ticks and the coverage line
+        return json.dumps({"rail": rail_view(a, chat_id, date_sql, date_args, keep,
+                                             tags.filter_sql(active, chat_id, "m.message_id")[0], tag_args),
+                           "coverage": coverage_line(a, chat_id)}, ensure_ascii=False).encode("utf-8")
     # No filter form: the date rail navigates; ?from=, ?to= and ?limit= still work in the URL.
     body = (f'<div class="chat-head"><a class="back" href="/" title="the list of all archived chats">← All chats</a><h1 class="chat-title">{a.avatar_marked(chat_id, 36)}<span class="title-text" title="{esc(title)}">'
             f'{a.kind_icon(chat_id)}{esc(title)}</span><span class="head-actions">'

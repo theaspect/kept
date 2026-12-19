@@ -201,6 +201,13 @@ class ViewerTest(unittest.TestCase):
         return [h for c in self.cards_in(path).values() for h in c["head"]]
 
     @staticmethod
+    def rail(page: str) -> dict:
+        """What a page's <kept-rail> draws (rail.js): its ticks and the newest messages' address."""
+        import html as _html
+        import re as _re
+        return json.loads(_html.unescape(_re.search(r'<kept-rail[^>]* data-view="([^"]*)"', page).group(1)))
+
+    @staticmethod
     def menu(page: str) -> dict:
         """What a page's <kept-menu> draws (menu.js): its links, the background levels and the one in force."""
         import html as _html
@@ -363,15 +370,18 @@ class ViewerTest(unittest.TestCase):
             body = self.seen("/chat/7")
         finally:
             viewer.RAIL_MAX_TICKS = saved
-        self.assertIn('data-start="2025-12-29" data-end="2026-01-04" data-label="week of 2025-12-29 · 9 messages', body)
-        self.assertIn('<span class="rail-month">Jan 2026</span>', body)  # named by its first day with messages
+        tick = self.rail(body)["ticks"][0]
+        self.assertEqual((tick["start"], tick["end"]), ("2025-12-29", "2026-01-04"))
+        self.assertTrue(tick["label"].startswith("week of 2025-12-29 · 9 messages"))
+        self.assertEqual(tick["month"], "Jan 2026")                    # named by its first day with messages
         viewer.RAIL_MAX_TICKS = 0  # force every level: weeks, months, quarters, then years (2026-12-17)
         try:
             body = self.seen("/chat/7")
         finally:
             viewer.RAIL_MAX_TICKS = saved
-        self.assertIn('data-start="2026-01-01" data-end="2026-12-31" data-label="2026 · 9 messages', body)
-        self.assertIn('<span class="rail-month">2026</span>', body)
+        tick = self.rail(body)["ticks"][0]
+        self.assertEqual((tick["start"], tick["end"], tick["month"]), ("2026-01-01", "2026-12-31", "2026"))
+        self.assertTrue(tick["label"].startswith("2026 · 9 messages"))
 
     def test_all_chats_page_lists_known_chats_with_the_command_to_archive(self):
         db = archive.connect()
@@ -689,11 +699,11 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("final about dogs", self.seen("/chat/7?skip=7&limit=1"))
 
     def test_date_rail_lists_days_oldest_first(self):
-        body = self.seen("/chat/7")
-        self.assertIn('id="rail"', body)
-        self.assertIn('class="rail-tick month-start"', body)
-        self.assertIn('class="rail-now"', body)
-        self.assertIn(f'href="/chat/{self.box(7)}?after=0"', body)  # the first day starts at message 1
+        rail = self.rail(self.seen("/chat/7"))
+        self.assertEqual([t["start"] for t in rail["ticks"]], sorted(t["start"] for t in rail["ticks"]))
+        self.assertTrue(rail["ticks"][0]["month"])                     # a month's first tick names it
+        self.assertEqual(rail["now"], f"/chat/{self.box(7)}")
+        self.assertEqual(rail["ticks"][0]["href"], f"/chat/{self.box(7)}?after=0")  # the first day starts at message 1
 
     def test_dates_are_optional_filters(self):
         empty = self.listed("/api/list/chat/7?from=2030-01-01")  # nothing in that window: the page, no messages
@@ -828,10 +838,9 @@ class ViewerTest(unittest.TestCase):
         self.assertRegex(body, r'class="tag[^"]*" href="[^"]*" title="[^"]*" data-key="[^"]+" data-name="[^"]+"')
 
     def test_live_refresh_asks_for_the_rail_only(self):
-        body = self.get("/chat/7?part=rail")[2].decode()
-        self.assertIn('id="rail"', body)
-        self.assertNotIn("<style>", body)                                       # not the whole page
-        self.assertNotIn('id="messages"', body)
+        found = json.loads(self.get("/chat/7?part=rail")[2])                  # not the whole page: its data
+        self.assertTrue(found["rail"]["ticks"])
+        self.assertIn('class="coverage', found["coverage"])
 
     def test_all_chats_timeline_reads_every_chat_by_date(self):
         body = self.seen("/all")
@@ -844,16 +853,14 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(viewer._timeline_cursor("1767225600_-1001_5"), (1767225600, -1001, 5))
 
     def test_timeline_has_the_date_rail_and_a_tick_opens_its_first_message(self):
-        body = self.seen("/all")
-        self.assertIn('id="rail"', body)
-        self.assertIn('<a class="rail-now" href="/all"', body)
-        import html
-        first = html.unescape(re.search(r'class="rail-tick[^"]*" href="([^"]+)"', body).group(1))
+        rail = self.rail(self.seen("/all"))
+        self.assertEqual(rail["now"], "/all")
+        first = rail["ticks"][0]["href"]
         self.assertRegex(first, rf"^/all\?after=-?[0-9]+_{viewer.TIMELINE_EVERY}_{viewer.TIMELINE_EVERY}$")
         page = self.listed(first.replace("/all", "/api/list/all", 1))
         oldest = self.listed("/api/list/all?after=0_0_0&limit=1")
         self.assertEqual(flat(page["items"]).split('id="m', 1)[1][:8], flat(oldest["items"]).split('id="m', 1)[1][:8])
-        self.assertIn('href="/all?hidden=0&amp;after=', self.seen("/all?hidden=0"))  # the ★-only view keeps its choice
+        self.assertTrue(self.rail(self.seen("/all?hidden=0"))["ticks"][0]["href"].startswith("/all?hidden=0&after="))
 
     def test_timeline_collapses_a_lone_forward_of_a_post_archived_elsewhere(self):
         db = archive.connect()
@@ -975,9 +982,9 @@ class ViewerTest(unittest.TestCase):
         db.commit()
         db.close()
         try:
-            body = self.seen("/chat/7")
-            self.assertIn('class="rail-tick pending"', body)
-            self.assertIn("1 file to download", body)
+            tick = self.rail(self.seen("/chat/7"))["ticks"][-1]
+            self.assertEqual((tick["pending"], tick["failed"]), (1, 0))   # drawn as pending (rail.js)
+            self.assertIn("1 file to download", tick["label"])
         finally:
             db = sqlite3.connect(_archive.path())
             db.execute("DELETE FROM message_files WHERE unique_id = 'WAITING'")

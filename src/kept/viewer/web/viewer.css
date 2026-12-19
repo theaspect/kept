@@ -329,6 +329,7 @@ img.media, video.media { height:auto; }
 kept-message-list, kept-message { display:block; }
 mark.hit { border-radius:3px; padding:0 1px; }
 .sentinel { text-align:center; padding:8px; color:var(--muted); font-size:13px; }
+kept-rail { display:contents; }  /* the rail and its tip are fixed: the element is only their holder */
 #rail { position:fixed; right:0; top:64px; bottom:10px; width:124px; z-index:4; display:flex; flex-direction:column;
         justify-content:flex-end; align-items:flex-end; padding:6px 8px 4px 0; }
 /* 32px wider on the right than the cards: the drag handles stick out up to 28px and must slide under it, not beside */
