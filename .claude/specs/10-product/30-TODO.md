@@ -2,6 +2,84 @@
 
 Decisions deliberately postponed. Each has what is known so far; pick it up when it starts to matter.
 
+## The lean core: what still ties the core to the modules (2026-12-20, a structure analysis)
+
+The user: "write agree items as todo". A structure analysis of the imports (at `a0a9650`) measured today's code against
+90-MODULES: 12 dependencies it forbids (8 of a core package on a module: OCR, Whisper, the embedding model; 4 of a
+module on another), and one import cycle across 12 packages, of which only `core`, `store` and `steps` reach each other at import time.
+Every item below was checked against the sources (path:line under `src/kept/`, tests under `tests/`, at `a0a9650`); each is a small pull request of its own.
+Done together, items 1 to 7 and 13 remove all 12 of those dependencies, and OCR and Whisper stop being registered by
+processes that never asked for them (item 14).
+
+**Agreed, ready:**
+
+1. **Telegram's sync imports OCR and Whisper and uses neither.** `sources/telegram/sync.py:25`
+   `from kept.steps import ocr, pipeline, speech`: `ocr` appears only as a settings key (:898), `speech` only in
+   comments (:950, :1018); nothing patches them. Import `pipeline` alone.
+2. **Telegram's "index only" run names the embedding model.** `sync.py:1004-1013` `_index_only` imports
+   `kept.steps.vectors` and builds `EmbeddingStep`. Run the registry's steps that accept `text:` instead
+   (`registry.steps` + `registry.matches`, as `offline_steps` beside it does, :1016-1020).
+3. **OCR borrows Whisper's file helper.** `steps/ocr.py:323` imports `speech._path_of` (speech.py:209-219), which uses
+   only the core's media table. Move it to `store/media.py` beside `external_path` as a public function.
+4. **The card and `kept messages get` read OCR's and Whisper's results by implementation** (move step 1, still open).
+   `viewer/viewer.py:25` and `cli/archive_view.py:14` import both (used viewer.py:886, :888; archive_view.py:110,
+   :113). OCR publishes its `texts_by_file`, Whisper its `texts_of` as services (the existing `texts-of-message`
+   returns bare strings, without the file, engine and language the card shows); `registry.Unavailable` means
+   nothing read. On the way: `ocr.texts_by_file` (:395-416) and `ocr.texts_of` (:419-449) repeat one query.
+5. **The Doctor's offline findings name three modules.** `runs/doctor.py:115-147` builds `OcrStep`, `SpeechStep` and
+   `EmbeddingStep` itself; the loop at :129-131 already asks `registry.steps` for steps with a `doctor` line (D138, as
+   X's do). OCR's, Whisper's and the index's steps declare `doctor` and `unit`; :133-147 go. The "wanted but cannot
+   run here" finding needs a module hook (see *to decide*).
+6. **The settings page lists GPUs through Whisper, and the list exists twice.** `viewer/settings_page.py:457-458`
+   calls `speech.gpu_devices()` (speech.py:141-162, vulkaninfo into a pipe on each call); `steps/gpu.py:83-103`
+   `devices()` does it once per process, through a file because a pipe never ends without a console (gpu.py:89).
+   Use `gpu.devices()` in the page and in Whisper (`engine_from` :178, health :450); drop `speech.gpu_devices` and
+   its three mocks (tests/test_settings_page.py:89, :129, :152). Check first: `speech.discrete_gpu` falls back to -1,
+   `gpu.dedicated` to 0 (speech.py:134-138, gpu.py:106-109).
+7. **The engines' machinery imports OCR for a phrase.** `steps/modules.py:84` imports `ocr.PROJECT_CMD` (ocr.py:45).
+   Define it in steps/modules.py; ocr.py imports it from there.
+8. **OCR is three files, two of them in the core.** `steps/vision.py` and `store/readings.py` have one user,
+   steps/ocr.py (the owner's own test says so: tests/test_registry.py:66). Make OCR a package
+   (`kept/steps/ocr/`), as Telegram and X are; installed.py names the package; tests/test_ocr.py:92,
+   tests/test_vision.py:10 and tests/test_settings_page.py:128 follow.
+9. **The cycle's two import-time back edges and a detour.**
+   - `core/urls.py:10` imports `store.tags` for one table, `SITES` (tags.py:15-19): move it into core/urls.py (step 4
+     makes it the home of addresses); tags.py, store/duplicates.py:47, store/facts.py:27, sources/x/threads.py:48
+     read it there.
+   - `store/datafolder.py:12` imports `steps.models` only for `summary()` (:30-40): the page asks for the models.
+   - `jobs.alive` (runs/jobs.py:229-234) goes through `viewer.viewer._running` to `core.processes.running`;
+     core/limits.py:113-117, keys/agent.py:112-114 and steps/gpu.py:146-148 call `processes.running` directly, and
+     gpu.py:224-225 reads `limits.RUN_ENV` rather than `jobs.JOB_RUN_ENV`.
+   After these, no cycle at import time remains; the rest is deferred imports, most of them items 3 to 7.
+10. **The card's helpers into the core** (agreed: `viewer/render.py` and `viewer/message_data.py`). Telegram (65 uses)
+    and X (12) draw their card parts with them; `CardContext` is the card-part contract (message_data.py:16).
+11. **X's import runs the offline steps through a command.** `sources/x/imports_page.py:127-142` builds argv for
+    `cli.steps.work`. Ask `registry.steps` and `pipeline.Runner` directly, as cli/steps.py:48-74 does.
+12. **Telegram's proxy object is built in the core.** `core/proxy.py:22-38` `telegram_proxy` (TDLib's JSON) has
+    Telegram's session (:263) and `check_telegram` as users: move it to Telegram's session (step 4); core/proxy.py
+    leaves `READING_TDLIB_JSON` (tests/test_registry.py:180-181).
+
+**To decide first:**
+
+13. **`kept steps ocr` and `kept steps transcribe`** live in the core's `steps` group (cli/steps.py:6-45,
+    cli/tree.py:114-115); a module cannot add an action to a core group (core/registry.py:154-161). Either the
+    modules publish groups of their own (`kept ocr read`, `kept whisper transcribe`: new command names), or the
+    registry merges module actions into a core group.
+14. **A module left out of installed.py still registers when imported** (module-level `registry.register` in
+    ocr.py:668, speech.py:554, vectors.py:459; `registry.modules()` keeps every manifest, core/registry.py:117-122).
+    Items 1, 4 and 13 remove the imports; a test like `REACHING_INTO_TELEGRAM` for the step modules keeps them out.
+15. **The model catalog names every module's models** (steps/models.py:47-70, `needed()` :90-104). A `models` part
+    in the manifest; models.py keeps the download machinery and gathers entries from the registry.
+16. **The manifest's shapes live in the frames** (`cli.tree.Action`, `runs.jobs.Job`/`Param`,
+    `viewer.message_data`, `viewer.render`, `cli.options`; core/registry.py:48-51 names them): a shapes module beside
+    the registry, so a module depends on the registry and its shapes alone. Item 10 is its card share.
+17. **The settings' catalog and layering live in the viewer** (viewer/settings_page.py:333 `change`, used by
+    cli/manage.py 11 times and runs/mend.py:222-227); 90-MODULES puts the layering in the core: move it to
+    core/settings.py, the page draws it. Large.
+18. **The Doctor's "cannot run here" finding** (item 5): a module's own finding hook, or its `health` check.
+19. **The core reads the store's and the vault's formats** (core/build.py:68-73) and the key agent's client
+    (core/install.py:256): the store and the vault give their `formats` as modules do.
+
 ## The key across an install (2026-12-19, Q162: "let's postpone it for now")
 
 Every install restarts serve, and the key agent (a child of serve, D072) ends with it: the store is locked until

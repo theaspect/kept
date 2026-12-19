@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| — | 2026-12-20 | Write the agreed items of the structure analysis (the lean core against today's imports) as to-dos | "write agree items as todo" | 30-TODO, "The lean core: what still ties the core to the modules" |
 | Q162 | 2026-12-19 | An install restarts kept and locks the secret store: should the key agent hand the key to the new serve (outliving the old one up to two minutes), or stay a child of serve as now (one unlock after every install) | "let's postpone it for now" | none yet: 30-TODO, "The key across an install" |
 | Q161 | 2026-12-19 | Which X posts get a translation tab: in the background (the previewed likes and own posts not in Russian, about 30,000 requests) plus a button; a button and new previews only; the background only | "every non-ru post like should get one" | D141: every post and like not in a tab's language, in the background |
 | Q160 | 2026-12-19 | Where a Telegram export's import starts: an Import page (drop or pick a folder or zip, a dry run, then a job) and the command line, or the command line first | "Import page + command" | Telegram export import |
