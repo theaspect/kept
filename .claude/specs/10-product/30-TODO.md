@@ -2,6 +2,30 @@
 
 Decisions deliberately postponed. Each has what is known so far; pick it up when it starts to matter.
 
+## People: faces found and grouped, as Synology Photos does (2026-12-19, the user)
+
+"Can you identify person faces like Synology does? So I could merge photos into one person or extract. It's for
+todo." What it would be: every face in the stored pictures (and video frames) found, its crop and an embedding of
+it kept; faces close enough grouped as one person, unnamed until the user names it; a People page of the groups,
+each with its pictures; the user merges two people into one, takes a wrongly grouped face out of one (into
+another, or alone), and hides a person; `person:` in the search; a person's pictures across every chat and source
+(Telegram, X), as a chat of their own like the Timeline.
+
+Known so far, to decide when it is picked up:
+- **Finding faces:** Windows has a face detector of its own (`Windows.Media.FaceAnalysis.FaceDetector`, boxes only,
+  no identity), reachable as Windows OCR is (our small native DLL); or a detection model on the GPU.
+- **Telling people apart** needs a face-embedding model (ArcFace-like). Nothing in the stack runs one today:
+  llama.cpp runs text and vision-language models, not these; ONNX Runtime would, but it is a new dependency
+  (its trust analysis and the user's yes first). A vision-language model asked "is this the same person" would be
+  slow and poor at it.
+- **Grouping:** cosine distance over the embeddings, clustered incrementally (a new face joins the nearest person
+  within a threshold, else starts one); the user's merges and splits are an overlay kept by stable ids (D111) and
+  never undone by a later run.
+- **Cost:** a step of its own beside OCR (`file:image` in, GPU, low priority), its results in derived.sqlite
+  (rebuildable); the crops small JPEGs.
+- **Privacy:** faces are biometric data: everything stays on this PC, nothing is sent out, and the step is off
+  until the user turns it on.
+
 ## Messages in a chat in the user's own order (2026-12-18, the user)
 
 "For future we could add manual reorder to chat messages too, but we should think how to anchor it." The main
