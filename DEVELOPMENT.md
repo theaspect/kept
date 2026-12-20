@@ -334,3 +334,7 @@ stateDiagram-v2
 - Code that only upgrades older data: `src/kept/transitional/`, one module per transition
   ([70-RELEASES](.claude/specs/20-technical/70-RELEASES.md)).
 - Test fixtures use made-up content only: `example.com`, `someone`, ids like `1111…`.
+- Speed: `python scripts/benchmark.py --data %LOCALAPPDATA%\kept [--analyze]` times what a user waits for (chat pages,
+  the rail, the Timeline, search, tags, duplicates) on a copy of a real data folder, read as serve reads it
+  (D166); `--analyze` compares with and without SQLite's statistics, rounds in turn, and lists the query plans that
+  changed. The copy is deleted after; the data folder is only read.
