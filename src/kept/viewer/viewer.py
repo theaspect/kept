@@ -1299,8 +1299,9 @@ def stopping_with_serve(a: Archive) -> dict[str, Any]:
     """What Stop kept ends (D160): the runs this serve started (each saves what it did, Q136), and how many queued jobs
     wait for the next start. A run typed in a terminal goes on."""
     from kept.runs import jobs
-    runs = [{"run": r["run"], "title": r["title"], "what": r["what"]} for r in running_jobs(a)
-            if r["run"] in jobs.started_here]
+    pid = lambda run: (a.db.execute("SELECT pid FROM job_runs WHERE id = ?", (run,)).fetchone() or (None,))[0]  # noqa: E731
+    runs = [{"run": r["run"], "title": r["title"], "what": r["what"], "pid": pid(r["run"])} for r in running_jobs(a)
+            if r["run"] in jobs.started_here]  # each run's process: `kept stop` waits for it to end too
     queued = a.db.execute("SELECT count(*) FROM job_queue").fetchone()[0]
     return {"runs": runs, "queued": queued}
 
@@ -3052,11 +3053,26 @@ def _answers(url: str) -> bool:
         return False
 
 
+def _first_connect(tries: int = 10, pause: float = 2.0, sleep=time.sleep) -> sqlite3.Connection:
+    """The archive opened as serve starts: a run of the kept that stopped just before may still be ending (its steps
+    finishing a batch); SQLite then said "disk I/O error" and kept did not start (2026-12-21). Tried again for a
+    while, saying why; another error, or the last try's, is raised."""
+    for attempt in range(1, tries + 1):
+        try:
+            return archive.connect()
+        except sqlite3.OperationalError as e:
+            if attempt == tries or not any(word in str(e) for word in ("disk I/O", "locked", "busy")):
+                raise
+            log.warning("serve: the archive is still in use (%s): a moment, then again (%d of %d)", e, attempt, tries)
+            sleep(pause)
+    raise AssertionError("unreachable")
+
+
 def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bool = False,
           with_tray: bool = False) -> None:
     """The viewer; with the scheduler (`kept serve`, D069), scheduled jobs start by themselves while it runs; with
     the tray (D073), an icon in Windows' notification area opens it, locks the secrets and stops it."""
-    db = archive.connect()  # create and migrate before serving read-only
+    db = _first_connect()  # create and migrate before serving read-only
     # what rebuildable/derived.sqlite holds is made again here when it is missing (deleted, or a new derivation)
     indexed = archive.rebuild_search(db) if archive.search_missing(db) else 0
     if indexed:

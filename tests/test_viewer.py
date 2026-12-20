@@ -1445,5 +1445,20 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("Traceback", logged.output[0])
 
 
+
+class FirstConnectTest(unittest.TestCase):  # 2026-12-21: a run still ending as kept starts again
+    def test_a_transient_error_is_tried_again_another_is_raised(self):
+        import sqlite3
+        busy = sqlite3.OperationalError("disk I/O error")
+        made = object()
+        with _mock.patch.object(archive, "connect", side_effect=[busy, busy, made]):
+            self.assertIs(viewer._first_connect(sleep=lambda _: None), made)
+        other = sqlite3.OperationalError("no such table: x")
+        with _mock.patch.object(archive, "connect", side_effect=other), self.assertRaises(sqlite3.OperationalError):
+            viewer._first_connect(sleep=lambda _: None)
+        with _mock.patch.object(archive, "connect", side_effect=[busy] * 3), self.assertRaises(sqlite3.OperationalError):
+            viewer._first_connect(tries=3, sleep=lambda _: None)
+
+
 if __name__ == "__main__":
     unittest.main()

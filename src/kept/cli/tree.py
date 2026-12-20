@@ -129,10 +129,13 @@ def _stop(rest: list[str]) -> int:
     except (OSError, ValueError) as e:
         print(f"Not stopped: {e}", file=sys.stderr)
         return 1
-    deadline = time.monotonic() + 60  # its runs get a grace period to save (Q136)
-    while time.monotonic() < deadline and processes.running(int(found["pid"])):
+    # serve, and the runs it started: a run said it stopped and still wrote for five seconds, and kept started again
+    # meanwhile failed to open the archive (2026-12-21); its runs get a grace period to save (Q136)
+    pids = [int(found["pid"]), *(int(r["pid"]) for r in ending["runs"] if r.get("pid"))]
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline and any(processes.running(pid) for pid in pids):
         time.sleep(0.5)
-    if processes.running(int(found["pid"])):
+    if any(processes.running(pid) for pid in pids):
         print("kept was asked to stop and is still ending its runs.")
         return 0
     print("kept stopped.")

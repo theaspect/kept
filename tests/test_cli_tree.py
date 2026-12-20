@@ -197,5 +197,23 @@ class TreeTest(unittest.TestCase):
         self.assertNotIn("made-up", self.kept("messages", "get", "7", str(1 << 20))[1])
 
 
+
+class StopTest(unittest.TestCase):  # D160; 2026-12-21: kept stop waits for serve's runs to end, not serve alone
+    def test_stop_waits_for_the_runs_it_ends(self):
+        from kept.core import processes, runfiles
+        serve = {"pid": 1111, "url": "http://127.0.0.1:8765/"}
+        ending = {"runs": [{"run": 7, "title": "Mend the archive", "what": "", "pid": 2222}], "queued": 0}
+        alive = {1111: 2, 2222: 5}  # how many more looks each process stays alive for
+
+        def running(pid):
+            alive[pid] = alive.get(pid, 0) - 1
+            return alive[pid] >= 0
+        out = io.StringIO()
+        with mock.patch.object(runfiles, "serve", return_value=serve),                 mock.patch.object(runfiles, "ask_serve", return_value=ending),                 mock.patch.object(processes, "running", side_effect=running),                 mock.patch("time.sleep"), contextlib.redirect_stdout(out):
+            self.assertEqual(tree._stop(["--yes"]), 0)
+        self.assertIn("kept stopped.", out.getvalue())
+        self.assertLess(alive[2222], 0)  # it was waited for until it ended, after serve had
+
+
 if __name__ == "__main__":
     unittest.main()
