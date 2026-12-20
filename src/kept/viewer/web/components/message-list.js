@@ -15,7 +15,7 @@ import { fold } from '@kept/quiet.js';  // each card says only what changed sinc
 const TEXT = {
   older: {more: 'scroll up for older messages', end: 'beginning of the archive', loading: 'loading older messages…'},
   newer: {more: 'scroll down for newer messages', end: 'newest message', loading: 'loading newer messages…'},
-  search: {more: 'more results', end: '', loading: 'loading more results…'},
+  search: {more: 'more results', end: 'no more results', loading: 'loading more results…'},
 };
 const HOW = {
   words: ['words', 'matched by its words'],
@@ -126,7 +126,8 @@ class KeptMessageList extends HTMLElement {
     sentinel.dataset.href = link || '';
     const words = this.kind === 'search' ? TEXT.search : sentinel === this.olderEnd ? TEXT.older : TEXT.newer;
     sentinel.textContent = link ? words.more : words.end;
-    sentinel.hidden = this.kind === 'search' && (sentinel === this.olderEnd || !link);
+    // a search's end says so (the user, 2026-12-21: "should be no more results"), unless it found nothing at all
+    sentinel.hidden = this.kind === 'search' && (sentinel === this.olderEnd || (!link && !this.list.children.length));
   }
 
   async open() {
@@ -229,7 +230,8 @@ class KeptMessageList extends HTMLElement {
     this.loading.add(sentinel);
     sentinel.textContent = (this.kind === 'search' ? TEXT.search : older ? TEXT.older : TEXT.newer).loading;
     try {
-      const page = await this.fetchPage(link, undefined, older ? 'older messages' : 'newer messages');
+      const page = await this.fetchPage(link, undefined, this.kind === 'search' ? 'more results'
+        : older ? 'older messages' : 'newer messages');
       const items = this.nodes(page);
       if (older) this.prependKeepingView(items);
       else { this.list.append(...items); fold(this.list); }
