@@ -1,8 +1,9 @@
 """The notification-area icon of `kept serve` on Windows (D073): left click opens the viewer; right click gives
 the viewer, the app's and the backup folder, the background work's level (Off, Low or Full power: D106, D132),
-locking or unlocking the secret store (D142: a padlock on the icon while it is locked) and stopping serve. Windows' own Shell_NotifyIcon through ctypes, on a thread of
-its own with a hidden window; no dependency. The icon is drawn here (no image file) and comes back when Explorer
-restarts. Elsewhere (Linux, Docker) there is no tray: `start` returns None.
+locking or unlocking the secret store and stopping serve. The icon says the level, whether a job runs and whether
+the store is locked (icon.py, D172; the tab's icon is the same), its tooltip the same in words. Windows' own
+Shell_NotifyIcon through ctypes, on a thread of its own with a hidden window; no dependency. The icon comes back
+when Explorer restarts. Elsewhere (Linux, Docker) there is no tray: `start` returns None.
 """
 
 import ctypes
@@ -11,6 +12,8 @@ import sys
 import threading
 from ctypes import wintypes
 from typing import Callable
+
+from kept.viewer import icon
 
 log = logging.getLogger("kept.tray")
 
@@ -26,8 +29,8 @@ NIF_MESSAGE, NIF_ICON, NIF_TIP = 1, 2, 4
 MF_STRING, MF_SEPARATOR, MF_GRAYED, MF_CHECKED = 0x0, 0x800, 0x1, 0x8
 TPM_RIGHTBUTTON, TPM_RETURNCMD, TPM_NONOTIFY = 0x2, 0x100, 0x80
 SIZE = 32
-LOOK_MS = 3000  # how often the icon looks whether the store is open (its padlock follows)
-LOCKED_TIP = "kept: the secret store is locked, Telegram waits. Right-click to unlock"
+LOOK_MS = 3000  # how often the icon looks at what it shows (the level, a job running, the padlock)
+LOCKED_HINT = ": Telegram waits. Right-click to unlock"
 
 
 def menu_items(store_open: bool, background: str | None = None) -> list[tuple[int, str, bool, bool]]:
@@ -48,44 +51,6 @@ def menu_items(store_open: bool, background: str | None = None) -> list[tuple[in
                     (STOP, "Stop serve", True, False)]
 
 
-def _padlock(x: float, y: float) -> bytes | None:
-    """The padlock's pixel at (x, y), both 0..1 over the icon (its lower right), or None outside it: an amber body
-    with a dark edge and keyhole, a dark shackle over it."""
-    if 0.46 <= x <= 0.98 and 0.56 <= y <= 0.99:
-        edge = x < 0.52 or x > 0.92 or y < 0.62 or y > 0.93
-        keyhole = 0.68 <= x <= 0.76 and 0.68 <= y <= 0.85
-        return bytes((0x1f, 0x1f, 0x1f, 0xff)) if edge or keyhole else bytes((0x0b, 0x9e, 0xf5, 0xff))
-    distance = ((x - 0.72) ** 2 + (y - 0.56) ** 2) ** 0.5
-    if y < 0.56 and 0.12 <= distance <= 0.21:
-        return bytes((0x1f, 0x1f, 0x1f, 0xff))
-    return None
-
-
-def pixels(size: int = SIZE, locked: bool = False) -> bytes:
-    """The icon, BGRA top to bottom: a teal disc with a white page on it (an archive), the corners clear; `locked`:
-    a padlock over its lower right (D142)."""
-    out = bytearray()
-    middle, radius = (size - 1) / 2, size / 2 - 0.5
-    for y in range(size):
-        for x in range(size):
-            lock = _padlock((x + 0.5) / size, (y + 0.5) / size) if locked else None
-            if lock is not None:
-                out += lock
-                continue
-            inside = (x - middle) ** 2 + (y - middle) ** 2 <= radius ** 2
-            page = size * 0.30 <= x <= size * 0.70 and size * 0.22 <= y <= size * 0.78
-            line = page and size * 0.36 <= x <= size * 0.64 and int(y - size * 0.32) % 5 == 0 and y < size * 0.72
-            if not inside:
-                out += bytes((0, 0, 0, 0))
-            elif line:
-                out += bytes((0x8a, 0x7a, 0x1f, 0xff))  # teal ink lines on the page
-            elif page:
-                out += bytes((0xff, 0xff, 0xff, 0xff))
-            else:
-                out += bytes((0x8a, 0x7a, 0x1f, 0xff))  # teal (B, G, R)
-    return bytes(out)
-
-
 class Tray:
     """The icon and its window, run by `start` on a thread; `stop` removes it."""
 
@@ -93,7 +58,7 @@ class Tray:
                  on_stop: Callable[[], None], is_open: Callable[[], bool],
                  background: Callable[[], str] | None = None, on_background: Callable[[str], None] | None = None,
                  on_app_folder: Callable[[], None] | None = None, on_backup_folder: Callable[[], None] | None = None,
-                 on_unlock: Callable[[], None] | None = None):
+                 on_unlock: Callable[[], None] | None = None, state: Callable[[], icon.State] | None = None):
         self.url, self.on_open, self.on_lock, self.on_stop, self.is_open = url, on_open, on_lock, on_stop, is_open
         self.on_unlock = on_unlock
         self.on_app_folder, self.on_backup_folder = on_app_folder, on_backup_folder
@@ -101,8 +66,9 @@ class Tray:
         self.hwnd = None
         self.ready = threading.Event()
         self._icon = None
-        self._icons: dict[bool, int] = {}  # locked or not -> its icon
-        self.locked = False
+        self.state = state  # what the icon shows (D172); None: only the padlock, from is_open
+        self._icons: dict[icon.State, int] = {}  # each state shown so far -> its icon (made when first needed)
+        self.shown = icon.State()
 
     # ---- the Win32 side
     def _api(self):
@@ -146,7 +112,7 @@ class Tray:
         data.hWnd, data.uID = self.hwnd, 1
         data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
         data.uCallbackMessage, data.hIcon = CALLBACK, self._icon
-        data.szTip = (LOCKED_TIP if self.locked else f"kept: {self.url}")[:127]
+        data.szTip = (self.shown.words() + (LOCKED_HINT if self.shown.locked else ""))[:127]
         done = bool(self.shell32.Shell_NotifyIconW(action, ctypes.byref(data)))
         if not done and action == NIM_ADD:
             log.warning("tray: Windows did not add the icon")
@@ -158,13 +124,29 @@ class Tray:
         except Exception:  # the agent gone: shown as locked
             return False
 
+    def _now(self) -> icon.State:
+        """What the icon shows now; the store as is_open says when there is no `state` (or it failed)."""
+        if self.state is not None:
+            try:
+                return self.state()
+            except Exception as e:  # the archive busy: the padlock at least
+                log.debug("tray: the state could not be read: %s", e)
+        return icon.State(locked=not self._store_open())
+
+    def _picture(self, state: icon.State) -> int:
+        if state not in self._icons:
+            mask = bytes(SIZE * SIZE // 8)  # the alpha of the colour bits decides what shows
+            self._icons[state] = self.user32.CreateIcon(self.instance, SIZE, SIZE, 1, 32, mask,
+                                                        icon.pixels(SIZE, state))
+        return self._icons[state]
+
     def _look(self) -> None:
-        """The padlock follows the store: shown while it is locked, gone once it is open (from here, the viewer or
-        its idle minutes)."""
-        locked = not self._store_open()
-        if locked == self.locked:
+        """The icon follows what it shows: the level, a job starting or ending, the store locked or unlocked (from
+        here, the viewer or its idle hours)."""
+        state = self._now()
+        if state == self.shown:
             return
-        self.locked, self._icon = locked, self._icons[locked]
+        self.shown, self._icon = state, self._picture(state)
         self._notify(NIM_MODIFY)
 
     def _menu(self) -> None:
@@ -240,7 +222,7 @@ class Tray:
     def run(self) -> None:
         """The thread's body: the window, the icon, the message loop until `stop`."""
         self.user32, self.shell32, kernel32 = self._api()
-        instance = kernel32.GetModuleHandleW(None)
+        self.instance = instance = kernel32.GetModuleHandleW(None)
 
         class WNDCLASSW(ctypes.Structure):
             _fields_ = [("style", wintypes.UINT), ("lpfnWndProc", self.WNDPROC), ("cbClsExtra", ctypes.c_int),
@@ -252,11 +234,8 @@ class Tray:
         self.user32.RegisterClassW(ctypes.byref(window_class))
         self.taskbar_created = self.user32.RegisterWindowMessageW("TaskbarCreated")
         self.hwnd = self.user32.CreateWindowExW(0, "kept-tray", "kept", 0, 0, 0, 0, 0, None, None, instance, None)
-        mask = bytes(SIZE * SIZE // 8)  # the alpha of the colour bits decides what shows
-        self._icons = {locked: self.user32.CreateIcon(instance, SIZE, SIZE, 1, 32, mask, pixels(locked=locked))
-                       for locked in (False, True)}
-        self.locked = not self._store_open()
-        self._icon = self._icons[self.locked]
+        self.shown = self._now()
+        self._icon = self._picture(self.shown)
         self._notify(NIM_ADD)
         self.user32.SetTimer(self.hwnd, 1, LOOK_MS, None)
         self.ready.set()
@@ -273,12 +252,12 @@ class Tray:
 
 
 def start(url: str, on_open, on_lock, on_stop, is_open, background=None, on_background=None,
-          on_app_folder=None, on_backup_folder=None, on_unlock=None) -> Tray | None:
+          on_app_folder=None, on_backup_folder=None, on_unlock=None, state=None) -> Tray | None:
     """The icon on its own thread, or None where there is no tray (not Windows) or it could not be made."""
     if sys.platform != "win32":
         return None
     tray = Tray(url, on_open, on_lock, on_stop, is_open, background, on_background, on_app_folder,
-                on_backup_folder, on_unlock)
+                on_backup_folder, on_unlock, state)
     thread = threading.Thread(target=tray.run, name="tray", daemon=True)
     thread.start()
     if not tray.ready.wait(5):

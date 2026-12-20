@@ -572,10 +572,57 @@ def menu_view() -> dict[str, Any]:
                                  "GitHub (a new tab)", "🐙 kept on GitHub")}
 
 
+def icon_state(db: sqlite3.Connection | None = None):
+    """What kept's icon shows now (D172, viewer/icon.py): the background work's level, whether a job runs, whether
+    the secret store is locked. Read only: a run whose process died is closed by jobs.running, not here."""
+    from kept.core import power
+    from kept.runs import jobs
+    from kept.viewer import icon, vault_page
+    try:
+        level = power.level()
+    except Exception:  # unreadable settings: drawn as Full power
+        level = "full"
+    store = vault_page.open_json()
+    own = db is None
+    try:
+        db = archive.connect_readonly() if own else db
+        pids = [r[0] for r in db.execute("SELECT pid FROM job_runs WHERE finished_at IS NULL")]
+    except sqlite3.Error:
+        pids = []
+    finally:
+        if own and db is not None:
+            db.close()
+    return icon.State(level, any(jobs.alive(pid) for pid in pids), store["exists"] and not store["open"])
+
+
+def _page_icon() -> str:
+    """The tab's icon a page starts with: as things are now (menu.js follows the changes); the plain one if that
+    cannot be read."""
+    try:
+        return icon_href(icon_state())
+    except Exception:
+        return "/favicon.png?level=full&running=0&locked=0"
+
+
+def icon_href(state) -> str:
+    """The tab's icon for a state: /favicon.png with the state in its query (each state cached as its own file)."""
+    return f"/favicon.png?level={state.level}&running={int(state.running)}&locked={int(state.locked)}"
+
+
+def glance_json(db: sqlite3.Connection) -> dict[str, Any]:
+    """/api/glance, what the header looks at every 10 s (menu.js): the store (its padlock, D142), the level, a job
+    running, and the tab's icon for them (D172)."""
+    from kept.viewer import vault_page
+    state = icon_state(db)
+    return {"store": vault_page.open_json(), "level": state.level, "running": state.running,
+            "icon": icon_href(state), "words": state.words()}
+
+
 def page(title: str, body: str, query: str = "", components: bool = True) -> bytes:
     root = ' data-webawesome="/static/vendor/webawesome"' if components else ""
     return f"""<!doctype html><html lang="en"{root}><head><meta charset="utf-8"><meta name="kept-token" content="{WRITE_TOKEN}">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · kept</title>
+<link rel="icon" type="image/png" href="{esc(_page_icon())}">
 {_components_head() if components else ""}<link rel="stylesheet" href="/static/viewer.css?v={ASSET_VERSION}"></head><body>
 <header><a class="home" href="/">kept</a>
 <form action="/search"><input name="q" value="{esc(query)}" placeholder="Search messages, captions, link previews"
@@ -2721,6 +2768,8 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         if url.path.startswith("/static/"):  # the frontend's files: no archive needed
             return self.send_static(url.path)
+        if url.path in ("/favicon.png", "/favicon.ico"):  # kept's icon, with what it shows (D172)
+            return self.send_icon(url)
         params = {k: v[-1] for k, v in parse_qs(url.query).items()}
         a = Archive(self.archive_path)
         token = render.MEDIA_CAPTION.set(a.media_caption)
@@ -2785,6 +2834,8 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/vault/status":  # names, kinds and ways in; never a value
                 from kept.viewer import vault_page
                 return self.send_json(json.dumps(vault_page.status_json(), ensure_ascii=False).encode("utf-8"))
+            if url.path == "/api/glance":  # the header's look every 10 s: the padlock, the level, the tab's icon
+                return self.send_json(json.dumps(glance_json(a.db), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/vault/open":  # the header's padlock (D142): whether it is locked, nothing more
                 from kept.viewer import vault_page
                 return self.send_json(json.dumps(vault_page.open_json()).encode("utf-8"))
@@ -2869,6 +2920,21 @@ class Handler(BaseHTTPRequestHandler):
             render.MEDIA_CAPTION.reset(token)
             _request_stamps.reset(stamps)
             a.close()
+
+    def send_icon(self, url) -> None:
+        """/favicon.png?level=&running=&locked= (the page names its state: each a file of its own, cached a day);
+        /favicon.ico, or no query: the icon as things are now, never cached."""
+        from kept.viewer import icon
+        asked = {k: v[-1] for k, v in parse_qs(url.query).items()}
+        state = icon.parse(asked) if asked else icon_state()
+        body = icon.ico(32, state) if url.path.endswith(".ico") else icon.png(32, state)
+        self.log_request_done(getattr(self, "started", time.perf_counter()), 200, len(body))
+        self.send_response(200)
+        self.send_header("Content-Type", "image/x-icon" if url.path.endswith(".ico") else "image/png")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "private, max-age=86400" if asked else "no-store")
+        self.end_headers()
+        self.wfile.write(body)
 
     def send_json(self, body: bytes, status: int = 200) -> None:
         self.log_request_done(getattr(self, "started", time.perf_counter()), status, len(body))
@@ -3028,10 +3094,11 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
                           background=background_on if with_scheduler else None,
                           on_background=switch_background if with_scheduler else None,
                           on_app_folder=lambda: datafolder.open_folder(config.ROOT),
-                          on_backup_folder=lambda: datafolder.open_folder(config.backup_dir()))
+                          on_backup_folder=lambda: datafolder.open_folder(config.backup_dir()), state=icon_state)
         if icon is not None:
             print("Tray: the icon opens the viewer; right-click it for the app and backup folders, to lock or "
-                  "unlock the secrets (a padlock on it while locked) or stop")
+                  "unlock the secrets or stop. It shows the level (teal: Full power, half: Low, grey: Off), a "
+                  "green dot while a job runs, a padlock while the secrets are locked")
     if open_browser:
         from kept import guide
         webbrowser.open(url + ("setup" if guide.needed() else ""))  # the first start: the setup guide (D085)

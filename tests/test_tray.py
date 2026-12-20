@@ -25,21 +25,28 @@ class TrayTest(unittest.TestCase):
         icon._do(tray.UNLOCK)
         self.assertEqual(unlocked, [True])
 
-    def test_the_padlock_follows_the_store(self):
-        state = {"open": False}
+    def test_the_icon_follows_what_it_shows(self):  # D142, D172
+        from kept.viewer.icon import State
+        store = {"open": False}
+        now = {"state": State(locked=True)}
         icon = tray.Tray("http://localhost:8766/", on_open=None, on_lock=None, on_stop=None,
-                         is_open=lambda: state["open"])
-        icon._icons, icon.locked = {False: 1, True: 2}, True
+                         is_open=lambda: store["open"], state=lambda: now["state"])
+        icon._picture = lambda state: hash(state)               # no Windows here: the state stands for its icon
+        icon.shown = State(locked=True)
         told = []
         icon._notify = told.append
         icon._look()
-        self.assertEqual(told, [])                           # still locked: nothing to change
-        state["open"] = True
+        self.assertEqual(told, [])                              # the same: nothing to change
+        now["state"] = State("low", running=True)
         icon._look()
-        self.assertEqual((icon.locked, icon._icon, told), (False, 1, [tray.NIM_MODIFY]))
-        icon.is_open = lambda: (_ for _ in ()).throw(OSError("the agent is gone"))
+        self.assertEqual((icon.shown, icon._icon, told), (now["state"], hash(now["state"]), [tray.NIM_MODIFY]))
+        now["state"] = None
+        icon.state = lambda: (_ for _ in ()).throw(OSError("the archive is busy"))
         icon._look()
-        self.assertEqual((icon.locked, icon._icon), (True, 2))  # unknown: shown as locked
+        self.assertEqual(icon.shown, State(locked=True))         # unknown: the padlock as the store says
+        icon.state, store["open"] = None, True
+        icon._look()
+        self.assertEqual(icon.shown, State())
 
     def test_the_folder_items_open_the_app_and_the_backup_folder(self):
         labels = {c: label for c, label, _, _ in tray.menu_items(True)}
@@ -65,18 +72,29 @@ class TrayTest(unittest.TestCase):
         icon._do(8, None)                                      # no levels shown: nothing
         self.assertEqual(switched, ["full", "off"])
 
-    def test_the_icon_is_a_disc_with_clear_corners(self):
+    def test_the_icon_says_the_level_a_run_and_the_lock(self):  # D172
+        from kept.viewer import icon
         size = 32
-        picture = tray.pixels(size)
-        self.assertEqual(len(picture), size * size * 4)
-        alpha = lambda x, y: picture[(y * size + x) * 4 + 3]
-        self.assertEqual(alpha(0, 0), 0)                   # a corner: clear
-        self.assertEqual(alpha(size // 2, size // 2), 255)  # the middle: drawn
-        locked = tray.pixels(size, locked=True)
-        self.assertNotEqual(locked, picture)                 # the padlock, over the lower right
-        self.assertEqual(locked[:size * 4 * (size // 4)], picture[:size * 4 * (size // 4)])  # its top: the same
-        corner = ((size - 2) * size + size - 3) * 4
-        self.assertEqual(locked[corner + 3], 255)            # drawn where the disc left the corner clear
+        plain = icon.pixels(size)
+        self.assertEqual(len(plain), size * size * 4)
+        at = lambda picture, x, y: picture[(y * size + x) * 4:(y * size + x) * 4 + 4]
+        self.assertEqual(at(plain, 0, 0)[3], 0)                       # a corner: clear
+        self.assertEqual(at(plain, 3, 16)[:3], bytes(icon.TEAL))       # Full power: teal
+        off, low = icon.pixels(size, icon.State("off")), icon.pixels(size, icon.State("low"))
+        self.assertEqual(at(off, 3, 16)[:3], bytes(icon.GREY))         # Off: grey
+        self.assertEqual(at(low, 4, 10)[:3], bytes(icon.GREY))         # Low: its upper half grey,
+        self.assertEqual(at(low, 4, 22)[:3], bytes(icon.TEAL))         # its lower half teal
+        running = icon.pixels(size, icon.State(running=True))
+        self.assertEqual(at(running, 25, 6)[:3], bytes(icon.GREEN))    # a job running: the dot at the upper right
+        locked = icon.pixels(size, icon.State(locked=True))
+        self.assertEqual(locked[:size * 4 * (size // 4)], plain[:size * 4 * (size // 4)])  # the padlock: lower right
+        self.assertEqual(at(locked, size - 3, size - 2)[3], 255)       # drawn where the disc left the corner clear
+        both = icon.State("low", running=True, locked=True)
+        self.assertEqual(both.words(), "kept · Low power · a job running · the secret store locked")
+        self.assertEqual(icon.parse({"level": "low", "running": "1", "locked": "1"}), both)
+        self.assertEqual(icon.parse({"level": "made-up"}), icon.State())
+        self.assertTrue(icon.png(size, both).startswith(b"\x89PNG\r\n"))
+        self.assertEqual(icon.ico(size, both)[22:], icon.png(size, both))  # the .ico holds the PNG
 
     def test_a_failing_action_is_logged_not_raised(self):
         def broken():

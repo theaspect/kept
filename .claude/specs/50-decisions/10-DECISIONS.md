@@ -2,6 +2,18 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D172 kept's icon says the level, a run and the lock, in the tab and the tray (2026-12-20)
+
+The user: "кстати почему то фавиконки нет", "в заголовке хорошо быть иконку сделать динамическую", "чтобы видно было
+залочено или нет", "запущено что-то или нет", "в трее тоже", "залочено запущено и уровень". One drawing
+(`viewer/icon.py`, the tray's disc and page of D073): its fill is the background work's level, like a gauge (Full
+power all teal, Low its lower half, Off grey); a green dot at the upper right while a job runs; the padlock of D142
+over the lower right while the secret store is locked. The tray checks every 3 s (its tooltip says the same in
+words); the page starts with the icon of the moment (`/favicon.png?level=&running=&locked=`, each state its own
+cached file, made as a PNG here) and the header's ☰ menu looks every 10 s, in view or not (`/api/glance`, which
+replaces `/api/vault/open` for it), so a tab in the background shows it too. *Why the level as a fill, not a
+colour per level:* three colours mean nothing until learned, and amber is the padlock's; a gauge reads at once.
+
 ## D171 Each chat's change counters, kept by triggers (2026-12-20)
 
 The user: "fix it" (the speed tests' first finding, D170). Whether a chat's derived results are still good was told

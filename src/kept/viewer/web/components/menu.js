@@ -1,8 +1,9 @@
 // <kept-menu data-view={links, levels, level}>: the top bar's right end on every page (2026-12-19, from chat.js and
 // viewer.page): the 🔒 Unlock button while the secret store is locked (D142), and the ☰ menu: the pages (each icon
 // in a box of one width, so the names start in one column), unlocking or locking the store, and the background
-// work's three levels (D132, as the tray sets them), then kept on GitHub (a new tab). It looks at the store every
-// 10 s while the page is in view;
+// work's three levels (D132, as the tray sets them), then kept on GitHub (a new tab). Every 10 s it looks at the
+// store, the level and whether a job runs (/api/glance), and the tab's icon follows them (D172): in view or not, as
+// the tab is what shows when the page is not;
 // unlocking is Windows Hello in place, or the Secrets page when the store has no Hello unlock (or Hello was
 // cancelled). The menu closes on a click elsewhere and on Escape.
 import { LitElement, html, nothing } from 'lit';
@@ -21,7 +22,7 @@ class KeptMenu extends LitElement {
     this.store = {exists: false, open: false, hello: false};
     this.onClick = e => { const menu = this.querySelector('details.menu'); if (menu && !menu.contains(e.target)) menu.open = false; };
     this.onKey = e => { if (e.key === 'Escape') { const menu = this.querySelector('details.menu'); if (menu) menu.open = false; } };
-    this.onShown = () => { if (!document.hidden) this.look(); };
+    this.onShown = () => this.look();
     document.addEventListener('click', this.onClick);
     document.addEventListener('keydown', this.onKey);
     document.addEventListener('visibilitychange', this.onShown);
@@ -39,8 +40,12 @@ class KeptMenu extends LitElement {
 
   async look() {
     try {
-      const response = await fetch('/api/vault/open', {headers: {Accept: 'application/json'}});
-      this.store = {...this.store, ...await response.json()};
+      const response = await fetch('/api/glance', {headers: {Accept: 'application/json'}});
+      const glance = await response.json();
+      this.store = {...this.store, ...glance.store};
+      if (glance.level && glance.level !== this.view.level) this.view = {...this.view, level: glance.level};  // the tray's
+      const icon = document.querySelector('link[rel="icon"]');
+      if (icon && icon.getAttribute('href') !== glance.icon) { icon.setAttribute('href', glance.icon); icon.title = glance.words; }
     } catch (err) { /* serve gone: left as it was */ }
   }
 
@@ -65,6 +70,7 @@ class KeptMenu extends LitElement {
     if (answer.error) { this.said = {level, text: 'kept did not answer: try again'}; return; }
     this.said = null;
     this.view = {...this.view, level};
+    this.look();  // the tab's icon at once
   }
 
   render() {
