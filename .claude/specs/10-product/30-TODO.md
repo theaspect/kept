@@ -129,6 +129,29 @@ on, set by the user or by kept itself. Offline is the first; the power level, th
 whether the models' local engines (llama.cpp, Whisper) count as offline (they do: they never reach out); off by
 default.
 
+## Copies joined in search results (2026-12-21, the user: "two messages one is forwarded make sense to join somhow")
+
+A search by meaning showed the same post twice, one under the other: forwarded into a channel and kept in Saved
+Messages, the same text, picture and link preview. The Timeline already folds copies (duplicates' groups, D113,
+D165); search should too: results that are copies of each other (the same `dup_keys`, or the same forward origin)
+shown as one card with "also in: Saved Messages, Made-up channel" and the others a click away, ranked by the best of them.
+To decide: whether a filter (`in:chat`) that matches only one copy still shows the group.
+
+## Search by picture (2026-12-21, the user: "search by image. i paste image and it searche for similar and semantically similar images")
+
+Paste (or drop) a picture into the search box: results are pictures like it, in two ways.
+- **The same picture, resized or recompressed:** its fingerprint (D032's difference hash, already kept for every
+  picture: `picture_fingerprints`) against all of them: near copies first. Needs nothing new.
+- **Pictures about the same thing:** the pasted picture described by the vision model (as text in pictures does
+  now: its description), that description searched by meaning against what is indexed (the descriptions of the
+  archive's pictures are indexed already). Needs nothing new either, but it is slow (the vision model for one
+  picture: seconds) and only as good as the descriptions.
+- **Later, better:** an image embedding model (a picture and a text in one space: CLIP, SigLIP, or a multimodal
+  Qwen3 embedding) would find similar pictures directly and let text find pictures without descriptions. A new
+  model: its own trust analysis and download (Settings, Data and models).
+To decide: the first version's scope (the fingerprint alone, or with the description), and where the pasted picture
+goes (kept nowhere: read in memory, not stored).
+
 ## What the speed tests found (2026-12-20, D170, tests/test_speed.py)
 
 On the made-up archive (40,000 messages; the costs as tests/speed_baseline.json has them):

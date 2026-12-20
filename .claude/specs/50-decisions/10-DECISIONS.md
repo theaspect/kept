@@ -2,6 +2,17 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D178 A release is published by CI from its tag (2026-12-21)
+
+The user: "yes you can buidl every commit but release should be on tag". CI builds every push (D175); a pushed tag
+vX.Y.Z also runs a release job, the only one that may write to the repository: it takes the zip this run built and
+runs `publish.py --ci-release`, which checks the tag is this version's and the zip this commit's, then makes the
+release as the script did (title, notes from releases/<version>.md, the SHA-256 section, read back). `publish.py
+--publish` now checks, builds and tests here, then tags and pushes the tag only; `--draft` stays local. Pushing a
+tag remains the user's word (publish only when told). *Why the release from CI's zip, not the one built here:* it
+is built from the tagged commit on a clean machine, from the pinned sources; the build is reproducible (D124), so
+it is the same bytes a user can make.
+
 ## D177 A search's model kept loaded (2026-12-21)
 
 The user: "prtty slow" ("Search: opening... 10 s"). The log said why: a search started `llama-embedding`, which loaded

@@ -66,5 +66,18 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(publish.zip_name("1.0.0", "abc1234"), "kept-1.0.0-abc1234-win64.zip")
 
 
+    def test_ci_publishes_only_this_versions_tag_and_this_commits_zip(self):  # D178: "release should be on tag"
+        version = publish.build.version()
+        good = Path(publish.zip_name(version, "abc1234"))
+        made = []
+        with mock.patch.object(publish, "check_notes", return_value="What changed."),                 mock.patch.object(publish, "sha256", return_value="0" * 64),                 mock.patch.object(publish, "release", side_effect=lambda *a, **k: made.append(a) or "https://example.com"),                 mock.patch.object(publish, "say"):
+            self.assertEqual(publish.ci_release(good, "v0.0.0-made-up", "abc1234ffff"), 1)  # another version's tag
+            self.assertEqual(publish.ci_release(Path("kept-x.zip"), f"v{version}", "abc1234ffff"), 1)  # not its zip
+            self.assertEqual(made, [])
+            self.assertEqual(publish.ci_release(good, f"v{version}", "abc1234ffff"), 0)
+        self.assertEqual(made[0][0], version)
+        self.assertIn("SHA-256: `" + "0" * 64, made[0][2])  # the description as from here
+
+
 if __name__ == "__main__":
     unittest.main()

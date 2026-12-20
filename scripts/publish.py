@@ -2,8 +2,10 @@
 
     python scripts/publish.py             check and build, then say what would be published: nothing leaves the PC
     python scripts/publish.py --draft     ... and make a draft release with the zip (only you see it, to review)
-    python scripts/publish.py --publish   ... and tag vX.Y.Z, push the tag, publish the release
+    python scripts/publish.py --publish   ... and tag vX.Y.Z and push the tag: GitHub's CI builds that commit and
+                                          publishes the release (D178: "release should be on tag")
     --no-build                            use the zip already in dist/ (it must be this commit's)
+    python scripts/publish.py --ci-release ZIP    in CI, for a pushed tag: the release from the zip it built
 
 Checks first, all of them, and stops at the first that fails, saying why:
 - on master, nothing uncommitted, and master is pushed (the release's commit is the one on GitHub);
@@ -144,9 +146,18 @@ def push_tag(tag: str, env: dict) -> None:
         env=env)
 
 
-def release(version: str, zip_path: Path, text: str, draft: bool) -> str:
+def tag_and_push(version: str) -> str:
+    """--publish (D178): the annotated tag on this commit, pushed as the owner; CI builds and publishes from it."""
     tag = tag_of(version)
-    env = owner_env()
+    git("tag", "-a", tag, "-m", f"kept {version}")
+    push_tag(tag, owner_env())
+    return f"https://github.com/{updates.REPOSITORY}/actions"
+
+
+def release(version: str, zip_path: Path, text: str, draft: bool, env: dict | None = None) -> str:
+    """The GitHub release: a draft from here (to review), or, in CI, the published one for the tag pushed."""
+    tag = tag_of(version)
+    env = env if env is not None else owner_env()
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as notes:
         notes.write(text)
     try:
@@ -155,8 +166,6 @@ def release(version: str, zip_path: Path, text: str, draft: bool) -> str:
         if draft:  # GitHub makes the tag when the draft is published, on this commit
             args += ["--draft", "--target", git("rev-parse", "HEAD")]
         else:
-            git("tag", "-a", tag, "-m", f"kept {version}")
-            push_tag(tag, env)
             args += ["--verify-tag"]
         args += ["--prerelease"] if is_prerelease(version) else ["--latest"]
         url = run(*args, env=env)
@@ -168,7 +177,31 @@ def release(version: str, zip_path: Path, text: str, draft: bool) -> str:
     return url
 
 
+def ci_release(zip_path: Path, tag: str, commit: str) -> int:
+    """In CI, for a pushed tag (D178): the tag is this version's, the zip this commit's, the notes written; then the
+    release, with GitHub's token for this run (GH_TOKEN), the same title and description as from here."""
+    version = build.version()
+    if tag != tag_of(version):
+        say(f"Not published: the tag {tag} is not this version's ({tag_of(version)}).")
+        return 1
+    if zip_path.name != zip_name(version, commit[:7]):
+        say(f"Not published: {zip_path.name} is not {zip_name(version, commit[:7])}.")
+        return 1
+    try:
+        notes = check_notes(version)
+        url = release(version, zip_path, description(notes, zip_path.name, sha256(zip_path)), draft=False,
+                      env=dict(os.environ))
+    except Refused as e:
+        say(f"Not published: {e}.")
+        return 1
+    say(f"Published: {url}")
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    if "--ci-release" in argv:
+        return ci_release(Path(argv[argv.index("--ci-release") + 1]), os.environ.get("GITHUB_REF_NAME", ""),
+                          os.environ.get("GITHUB_SHA", ""))
     draft, publish = "--draft" in argv, "--publish" in argv
     if draft and publish:
         say("--draft or --publish, not both")
@@ -190,12 +223,16 @@ def main(argv: list[str]) -> int:
     if not (draft or publish):
         say("Checked and built; nothing sent. --draft makes a draft to review on GitHub; --publish publishes it.")
         return 0
+    if publish:  # CI builds the tag's commit and publishes the release (D178)
+        say(f"Tagged {tag_of(version)} and pushed: GitHub's CI builds it and publishes the release; follow it at "
+            f"{tag_and_push(version)}")
+        return 0
     try:
-        url = release(version, zip_path, text, draft)
+        url = release(version, zip_path, text, draft=True)
     except Refused as e:
         say(f"Not published: {e}.")
         return 1
-    say(f"{'Draft made' if draft else 'Published'}: {url}")
+    say(f"Draft made: {url}")
     return 0
 
 
