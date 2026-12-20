@@ -10,3 +10,6 @@ set(VCPKG_C_FLAGS "/Brepro")
 set(VCPKG_CXX_FLAGS "/Brepro")
 set(VCPKG_LINKER_FLAGS "/Brepro")
 set(VCPKG_ENV_PASSTHROUGH SOURCE_DATE_EPOCH)
+# Release builds only: kept links nothing of a debug build, and building both doubled every cold build (the
+# Vulkan pieces' compile most of all; D185).
+set(VCPKG_BUILD_TYPE release)

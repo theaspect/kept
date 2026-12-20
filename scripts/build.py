@@ -263,7 +263,7 @@ PARTS = [
         cmd("build-tdlib.cmd"),
         ["build/bin/tdjson.dll"],
         [TD, VCPKG, VCPKG_TOOL],
-        ["scripts/build-tdlib.cmd", "patches"],
+        ["scripts/build-tdlib.cmd", "patches", "scripts/triplets"],
         ensure_vcpkg,
     ),
     Part(
@@ -309,7 +309,7 @@ PARTS = [
         cmd("build-whisper.cmd", "vulkan"),
         ["build/bin/whisper-cli-vulkan.exe"],
         [WHISPER, VCPKG, VCPKG_TOOL],
-        ["scripts/build-whisper.cmd", "scripts/ports"],
+        ["scripts/build-whisper.cmd", "scripts/ports", "scripts/triplets"],
         ensure_vcpkg,
     ),
     Part(
@@ -318,7 +318,7 @@ PARTS = [
         cmd("build-llama.cmd"),
         ["build/llama/bin/llama-server.exe", "build/llama/bin/llama-embedding.exe"],
         [LLAMA, VCPKG, VCPKG_TOOL],
-        ["scripts/build-llama.cmd", "scripts/ports"],
+        ["scripts/build-llama.cmd", "scripts/ports", "scripts/triplets"],
         ensure_vcpkg,
     ),
 ]

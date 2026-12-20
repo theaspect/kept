@@ -2,6 +2,16 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D185 vcpkg builds release only (2026-12-21)
+
+The user, on CI's log of a cold build ("Building x64-windows-dbg", then "-rel", for SPIRV-Tools, then shaderc):
+"build is here", "same here". vcpkg built every package twice, debug and release; kept links release alone. Our
+triplet (`scripts/triplets/x64-windows.cmake`) now sets `VCPKG_BUILD_TYPE release`, and the three parts built
+through vcpkg (TDLib, whisper on Vulkan, llama.cpp) read the triplet in their stamps, so a change to it builds them
+again (before, it would have been missed). Rebuilt here from it: the 21 DLLs and programs are the same bytes as
+before (D124). *Why not keep debug for later debugging:* nothing of kept's is debugged through vcpkg's packages, and
+a cold build (CI's first, a new PC's) took about twice as long for it.
+
 ## D184 Words found in their other forms; a result by meaning shows the passage it came by (2026-12-21)
 
 The user: "кстати хорошая идея подсвечивать то что найдено", then "188 both". (a) A searched word loses a common
