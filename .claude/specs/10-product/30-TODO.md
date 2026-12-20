@@ -116,6 +116,14 @@ on, set by the user or by kept itself. Offline is the first; the power level, th
   `power_source` (mains, battery), `network` (Windows' own connectivity, then kept's failures as above). A rule
   never overrides a permanent choice made after it; the menu says which one is in force and why ("Low power: on
   battery").
+- **Both ways, one channel (Q178, the user: "module could signal state change for network failure and back if
+  wifi turned off direction to module"):** a module may signal a change itself (Telegram: the network failed;
+  later: it is back), beside the core's own rule over the reports; and this PC's events (Wi-Fi off or on, the
+  charger, the lid) are passed to the modules, each acting on what concerns it. Kept's own state stays apart from
+  the settings (Q179: "a ok").
+- **The secret store's lock as a condition (Q180: "lock on lid close. but don't lock on scre lock so it could
+  work through the night"):** the store locks when the laptop's lid closes (Windows' lid switch notification),
+  never when the screen locks: a night's work goes on behind a locked screen.
 
 **To decide when picked up:** whether going offline stops a running sync at once (as Off does) or after its batch;
 whether the models' local engines (llama.cpp, Whisper) count as offline (they do: they never reach out); off by
