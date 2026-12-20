@@ -193,11 +193,11 @@ def choose_level(db: sqlite3.Connection, level: str) -> list[str]:
     """Set what kept does with files as the level says (as the settings page would); returns the models it needs
     that are not here yet, for the page to queue their downloads. The caller commits."""
     from kept.steps import models
-    from kept.viewer import settings_page
+    from kept.core import catalog
     if level not in LEVELS:
         raise ValueError(f"no level {level!r}")
     for name, value in LEVELS[level]["settings"].items():
-        settings_page.change(db, name, value)
+        catalog.change(db, name, value)
     db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('setup_level', ?)", (level,))
     states = {m["key"]: m["state"] for m in models.listing()}
     return [k for k in LEVELS[level]["models"] if states.get(k) != "present"]

@@ -20,6 +20,17 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D158 The settings' catalog and layering in the core (2026-12-20, lean core item 17a)
+
+The settings' declarations (SECTIONS, SETTINGS), their checks, `change` (kept in `overlay_settings`), `state`, this
+PC's `health` and the known mirrors lived in viewer/settings_page.py, which the command line, the background run and
+the setup guide imported to change a setting. They are now core/catalog.py; settings_page.py only shapes them for the
+page (and names them again for the viewer's own callers). The background run imports nothing from the viewer.
+*Why core/catalog.py, not core/settings.py (the to-do's place):* settings.py reads and layers the files (436
+lines); the catalog is the page's and the command line's description of them, another 400. *Left (17b, 30-TODO):*
+cli/manage.py still takes the Status and Errors data (viewer.Archive, status_data, errors_data) and the setup
+guide's state from the viewer.
+
 ## D157 The build and the install know no store, vault or agent (2026-12-20, lean core item 19)
 
 core/build.py read the archive's and the vault's formats, core/install.py asked the key agent's client whether it

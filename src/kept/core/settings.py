@@ -2,7 +2,7 @@
 folder) < settings.toml in the data folder's backup/ < the changes made in the settings page (`overlay_settings` in
 the archive: the newest row per name wins, a NULL value puts the lower layers back). Every file may hold every
 setting; [data] folder (where the data is) counts only in the program's. The files are only ever read by kept.
-settings_page.py describes each setting for the page.
+core/catalog.py describes each setting for the page and the command line (D158).
 
 No secrets ever go here: those live in the secret store (vault.py).
 """

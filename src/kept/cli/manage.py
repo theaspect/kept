@@ -12,26 +12,26 @@ from kept.cli.answers import COMMANDS, Command, Opt, Refused, _chat
 # ---------------------------------------------------------------- settings
 
 def _setting(name: str) -> dict[str, Any]:
-    from kept.viewer import settings_page
-    spec = settings_page.SETTINGS.get(name)
+    from kept.core import catalog
+    spec = catalog.SETTINGS.get(name)
     if spec is None:
         raise Refused(f"no setting {name!r} (kept settings list)")
     return spec
 
 
 def _row(db, name: str) -> dict[str, Any]:
-    from kept.viewer import settings_page
-    spec, state = _setting(name), settings_page.state(db, name)
+    from kept.core import catalog
+    spec, state = _setting(name), catalog.state(db, name)
     return {"name": name, "value": state["value"], "default": state["default"], "from": state["source"],
-            "applies": settings_page.APPLIES[spec["applies"]], "label": spec["label"]}
+            "applies": catalog.APPLIES[spec["applies"]], "label": spec["label"]}
 
 
 def settings_list(r, a: dict[str, Any]) -> dict[str, Any]:
-    from kept.viewer import settings_page
+    from kept.core import catalog
     section = a.get("section") or ""
-    if section and section not in settings_page.SECTIONS:
-        raise Refused(f"no section {section!r}: {', '.join(settings_page.SECTIONS)}")
-    return {"settings": [_row(r.db, n) for n in settings_page.SETTINGS if not section or n.startswith(section + ".")]}
+    if section and section not in catalog.SECTIONS:
+        raise Refused(f"no section {section!r}: {', '.join(catalog.SECTIONS)}")
+    return {"settings": [_row(r.db, n) for n in catalog.SETTINGS if not section or n.startswith(section + ".")]}
 
 
 def settings_get(r, a: dict[str, Any]) -> dict[str, Any]:
@@ -57,12 +57,12 @@ def _parse_value(spec: dict[str, Any], text: str) -> Any:
 
 def _change(reset: bool):
     def change(r, a: dict[str, Any]) -> dict[str, Any]:
-        from kept.viewer import settings_page
+        from kept.core import catalog
         spec = _setting(a["name"])
         value = None if reset else _parse_value(spec, a["value"])
         try:
-            settings_page.change(r.db, a["name"], value, reset=reset, how="command line")
-        except settings_page.Invalid as e:
+            catalog.change(r.db, a["name"], value, reset=reset, how="command line")
+        except catalog.Invalid as e:
             raise Refused(f"{a['name']}: {e}") from None
         return {"setting": _row(r.db, a["name"])}
     return change
@@ -87,9 +87,9 @@ def _settings_text(answer: dict[str, Any]) -> str:
 # ---------------------------------------------------------------- health, and a model's Test
 
 def health(r, a: dict[str, Any]) -> dict[str, Any]:
-    from kept.viewer import settings_page
+    from kept.core import catalog
     return {"checks": [{"what": h["what"], "state": h["state"], "detail": h.get("detail", ""),
-                        **({"commands": h["commands"]} if h.get("commands") else {})} for h in settings_page.health()]}
+                        **({"commands": h["commands"]} if h.get("commands") else {})} for h in catalog.health()]}
 
 
 def _health_text(answer: dict[str, Any]) -> str:
@@ -150,17 +150,17 @@ def links_list(r, a: dict[str, Any]) -> dict[str, Any]:
 
 def links_expand(r, a: dict[str, Any]) -> dict[str, Any]:
     from kept.core import urls
-    from kept.viewer import settings_page
+    from kept.core import catalog
     clean = urls.clean_url(a["url"])
-    return {"url": a["url"], "clean": clean, "mirrors": settings_page.mirror_test(a["url"])}
+    return {"url": a["url"], "clean": clean, "mirrors": catalog.mirror_test(a["url"])}
 
 
 def links_mirrors(r, a: dict[str, Any]) -> dict[str, Any]:
     from kept.core import settings
-    from kept.viewer import settings_page
+    from kept.core import catalog
     rules = settings.load().links.mirrors
     in_use = {rule.mirror for rule in rules}
-    known = [{**k, "in_use": k["mirror"] in in_use} for k in settings_page.known_mirrors()]
+    known = [{**k, "in_use": k["mirror"] in in_use} for k in catalog.known_mirrors()]
     own = [{"name": rule.name, "mirror": rule.mirror, "match": rule.match, "site": "", "gives": "your own rule",
             "works": None, "checked": "", "in_use": True}
            for rule in rules if rule.mirror not in {k["mirror"] for k in known}]

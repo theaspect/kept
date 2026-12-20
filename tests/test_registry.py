@@ -111,6 +111,17 @@ class RegistryTest(unittest.TestCase):
                  for f in (src / part).rglob("*.py") if frames.search(f.read_text(encoding="utf-8"))}
         self.assertEqual(found, set(), "a module's Action, Job, Param and options come from kept.core.shapes")
 
+    def test_the_settings_catalog_is_the_cores(self):  # lean core item 17a (D158)
+        import re
+        src = Path(__file__).resolve().parents[1] / "src" / "kept"
+        mend = (src / "runs" / "mend.py").read_text(encoding="utf-8")
+        self.assertIsNone(re.search(r"from kept\.viewer|import kept\.viewer", mend))  # the background run
+        for name in ("cli/manage.py", "viewer/setup_page.py"):
+            self.assertNotIn("settings_page", (src / name).read_text(encoding="utf-8"), name)
+        from kept.core import catalog
+        from kept.viewer import settings_page
+        self.assertIs(settings_page.change, catalog.change)  # the page draws the core's catalog
+
     def test_only_the_installed_modules_count(self):  # lean core item 14 (D152)
         before = [m.name for m in registry.modules()]
         stray = registry.register(registry.Manifest("stray-module", "Made up, not in installed.py",

@@ -89,7 +89,7 @@ class ManageTest(unittest.TestCase):
     def test_tests_and_health_answer_as_the_page(self):
         from kept.sources.telegram import mirror_check
         from kept.steps import modules
-        from kept.viewer import settings_page
+        from kept.core import catalog
         answer = {"state": "ok", "detail": "read 1 of your pictures", "samples": [
             {"url": "/media/abc", "text": "made-up words", "description": "a made-up sign", "seconds": 1.2}]}
         with mock.patch.object(modules, "check", return_value=answer) as check:
@@ -102,7 +102,7 @@ class ManageTest(unittest.TestCase):
                                                                     "samples": []}) as test:
             self.kept("links", "test", "InstaFix", "--url", "https://www.instagram.com/p/AbC/")
         self.assertEqual(test.call_args.args[1:], ("InstaFix", "https://www.instagram.com/p/AbC/"))
-        with mock.patch.object(settings_page, "health", return_value=[
+        with mock.patch.object(catalog, "health", return_value=[
                 {"what": "GPU", "state": "ok", "detail": "a made-up card"}]):
             code, out, _ = self.kept("health")
         self.assertEqual((code, out.strip()), (0, "✓ GPU: a made-up card"))

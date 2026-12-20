@@ -219,12 +219,12 @@ def switch(db: sqlite3.Connection, level: str, how: str = "tray") -> None:
     The scheduler pauses what the level holds within seconds."""
     from kept.core import power
     from kept.runs import jobs
-    from kept.viewer import settings_page
+    from kept.core import catalog
     if level not in power.LEVELS:
         raise ValueError(f"no level {level!r}: off, low or full")
-    settings_page.change(db, "background.enabled", level != "off", how=how)
+    catalog.change(db, "background.enabled", level != "off", how=how)
     if level != "off":
-        settings_page.change(db, "background.power", level, how=how)
+        catalog.change(db, "background.power", level, how=how)
     db.commit()
     log.info("mend: the background work set to %s (%s)", power.LEVELS[level], how)
     if level != "off":

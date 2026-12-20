@@ -43,12 +43,15 @@ ends with the check that says it is done.
   - The store and the vault give their `formats` as modules do.
   - install asks the agent through a small core function.
   - Done when: core/build.py and core/install.py import none of the store's, the vault's or the agent's modules.
-- [ ] **17. The settings' catalog and layering into the core.** They live in the viewer today
-  (viewer/settings_page.py `change`, used by cli/manage.py and runs/mend.py); 90-MODULES puts the layering in the
-  core.
-  - Move the catalog and `change` to core/settings.py; the page only draws them.
-  - Large: its own pull request.
-  - Done when: cli/manage.py and runs/mend.py import nothing from the viewer.
+- [x] **17a. The settings' catalog and layering into the core** (D158: core/catalog.py; runs/mend.py imports
+  nothing from the viewer).
+- [ ] **17b. What the command line still takes from the viewer.** cli/manage.py's `kept status` and `kept errors
+  list` read viewer.Archive, `status_data`, `status_line` and `errors_data`; `kept setup show|level|install|hello|done`
+  read viewer/setup_page.py.
+  - The Status and Errors data (and the Archive reader they use) to the store or a core reading module, the viewer
+    drawing them; the setup guide's state and choices to the core, its page drawing them.
+  - Large (viewer.py's Archive is its reading core): its own series of commits.
+  - Done when: cli/manage.py imports nothing from the viewer.
 
 ## Stop serve from the page and the command line (2026-12-20, after D153)
 
