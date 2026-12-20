@@ -16,7 +16,12 @@ def login(argv: list[str]) -> int:
         if input("Type 'reset' to continue: ").strip() != "reset":
             print("cancelled")
             return 1
-        session.reset()
+        from kept.core import limits
+        try:
+            session.log_out("kept telegram login --reset")
+        except limits.Busy as e:
+            print(f"Not reset: {e}: wait for it, or stop it")
+            return 1
     td = session.open_session(interactive=True)
     me = td.request({"@type": "getMe"})
     print(f"Logged in as {me.get('first_name', '')} {me.get('last_name', '')}".rstrip() + ".")
@@ -30,7 +35,12 @@ def logout(argv: list[str]) -> int:
     if input("Type 'logout' to continue: ").strip() != "logout":
         print("cancelled")
         return 1
-    session.reset()
+    from kept.core import limits
+    try:
+        session.log_out("kept telegram logout")
+    except limits.Busy as e:
+        print(f"Not logged out: {e}: wait for it, or stop it")
+        return 1
     print("Logged out on this PC.")
     return 0
 

@@ -1,5 +1,6 @@
 // <kept-telegram>: Telegram on the Secrets page (D078): its API keys into the secret store, and the login, one step at a
-// time (phone number, code, email, two-step password), answered here instead of in a terminal. It reads
+// time (phone number, code, email, two-step password), answered here instead of in a terminal; and Log out on this
+// PC (as `kept telegram logout`: the login deleted, the API keys and the archive kept), confirmed first. It reads
 // /api/telegram, and again every 1.5 s while a login is under way. What is typed goes to this PC's viewer only.
 import { LitElement, html, css, nothing } from 'lit';
 import { getJSON, post } from '@kept/base.js';
@@ -28,7 +29,8 @@ const GUIDE = {
 };
 
 class KeptTelegram extends LitElement {
-  static properties = { data: { state: true }, error: { state: true }, editKeys: { state: true } };
+  static properties = { data: { state: true }, error: { state: true }, editKeys: { state: true },
+                        leaving: { state: true } };
 
   static styles = css`
     :host { display: block; }
@@ -48,6 +50,7 @@ class KeptTelegram extends LitElement {
     this.data = null;
     this.error = '';
     this.editKeys = false;
+    this.leaving = false;
   }
 
   connectedCallback() {
@@ -148,7 +151,14 @@ class KeptTelegram extends LitElement {
       <wa-button ?disabled=${!d.keys} variant=${d.login_stored ? 'neutral' : 'brand'}
         appearance=${d.login_stored ? 'outlined' : 'accent'} @click=${() => this.act('start')}>
         ${d.login_stored ? 'Check the login' : 'Log in'}</wa-button>
-      ${outcome}</div>`;
+      ${d.login_stored && !this.leaving ? html`<wa-button appearance="plain" @click=${() => { this.leaving = true; }}
+        title="delete the login on this PC; the API keys and the archive stay">Log out…</wa-button>` : nothing}
+      ${outcome}</div>
+      ${this.leaving ? html`<div class="row"><span>Log out on this PC? The login is deleted (Telegram lists this
+        device until then); the API keys and the archive stay. Log in again here any time.</span>
+        <wa-button variant="danger" @click=${async () => { if (await this.act('logout', { confirm: true })) this.leaving = false; }}>
+          Log out</wa-button>
+        <wa-button appearance="plain" @click=${() => { this.leaving = false; }}>Cancel</wa-button></div>` : nothing}`;
   }
 
   render() {

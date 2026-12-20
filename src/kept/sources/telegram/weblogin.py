@@ -110,6 +110,13 @@ class Login:
         self._set(**{**self.status(), "working": True, "error": ""})
         self._answers.put(value.strip())
 
+    def forget(self) -> None:
+        """Back to no login under way (a logout): refused while one runs."""
+        with self._lock:
+            if self._thread is not None and self._thread.is_alive():
+                raise LoginError("a login is under way: cancel it first")
+            self.state = {"step": "idle"}
+
     def cancel(self) -> None:
         """Stop the login now, also while it waits for Telegram's answer (TDLib closed: the wait ends at once)."""
         self._answers.put(None)

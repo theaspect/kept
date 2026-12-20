@@ -55,6 +55,23 @@ def _login_step(action: str):
     return run
 
 
+def logout(db, request: dict[str, Any]) -> dict[str, Any]:
+    """Log out on this PC, as `kept telegram logout`: the login deleted, the API keys and the archive kept; never
+    while Telegram's session is open."""
+    from kept.core import limits
+    from kept.sources.telegram import session, weblogin
+    if request.get("confirm") is not True:
+        raise registry.Refused("not confirmed")
+    try:
+        weblogin.LOGIN.forget()
+        session.log_out("the logout on the Secrets page")
+    except limits.Busy as e:
+        raise registry.Refused(f"{e}: wait for it, or stop it") from None
+    except (weblogin.LoginError, vault.VaultError, OSError) as e:
+        raise registry.Refused(str(e)) from None
+    return sign_in_state()
+
+
 def mirror_test(db, request: dict[str, Any]) -> dict[str, Any]:
     from kept.sources.telegram import mirror_check
     return mirror_check.check(db, request.get("name", ""), request.get("url", ""))
@@ -63,5 +80,6 @@ def mirror_test(db, request: dict[str, Any]) -> dict[str, Any]:
 ROUTES = {
     "GET /api/telegram": lambda db, request: sign_in_state(),
     **{f"POST /api/telegram/{action}": _login_step(action) for action in ("keys", "start", "answer", "cancel")},
+    "POST /api/telegram/logout": logout,
     "GET /api/mirror-check": mirror_test,
 }

@@ -244,9 +244,17 @@ def close(td: TdClient) -> None:
             hold.release()
 
 
+def log_out(who: str) -> None:
+    """Forget the login on this PC (`reset`), never while Telegram's session is open (a sync, a login): TDLib's
+    database is in use then; limits.Busy says who holds it."""
+    from kept.core import limits
+    with limits.take(RESOURCE, who, wait=0):
+        reset()
+
+
 def reset() -> None:
     """Forget the login: delete TDLib's database (the account's auth key) and its key in the secret store. The API
-    keys stay in the store; the archive is not touched."""
+    keys stay in the store; the archive is not touched. Call `log_out`, which waits for no open session."""
     if config.TDLIB_DIR.exists():
         shutil.rmtree(config.TDLIB_DIR)
     if vault.Vault.exists():

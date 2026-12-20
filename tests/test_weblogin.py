@@ -133,6 +133,24 @@ class WebLoginTest(unittest.TestCase):
         self.assertFalse(self.held())                                     # released: syncs may run again
         self.assertIn({"@type": "close"}, self.td.sent)                 # TDLib closed
 
+    def test_log_out_never_while_the_session_is_open(self):  # the Secrets page's Log out, as `kept telegram logout`
+        from kept.core import limits, registry
+        from kept.sources.telegram import pages, session
+        with self.assertRaises(registry.Refused):
+            pages.logout(None, {})                                    # not confirmed
+        with mock.patch.object(session, "reset") as reset:
+            with limits.take(session.RESOURCE, "run 7 (Sync)", wait=0):
+                with self.assertRaises(registry.Refused) as caught:
+                    pages.logout(None, {"confirm": True})
+                self.assertIn("run 7 (Sync) holds", str(caught.exception))
+                reset.assert_not_called()
+            with mock.patch.object(weblogin, "LOGIN", self.login):
+                self.login.state = {"step": "ready", "name": "Someone"}
+                found = pages.logout(None, {"confirm": True})
+            reset.assert_called_once()
+        self.assertEqual(self.login.state, {"step": "idle"})        # no "signed in as" left on the page
+        self.assertIn("login_stored", found)
+
     def test_cancel_ends_it_and_releases_the_session(self):
         vault.put_telegram_keys(vault.VAULT, 1111, "0" * 32)
         self.login.start()
