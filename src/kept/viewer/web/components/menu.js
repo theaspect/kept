@@ -1,7 +1,8 @@
 // <kept-menu data-view={links, levels, level}>: the top bar's right end on every page (2026-12-19, from chat.js and
 // viewer.page): the 🔒 Unlock button while the secret store is locked (D142), and the ☰ menu: the pages (each icon
 // in a box of one width, so the names start in one column), unlocking or locking the store, and the background
-// work's three levels (D132, as the tray sets them). It looks at the store every 10 s while the page is in view;
+// work's three levels (D132, as the tray sets them), then kept on GitHub (a new tab). It looks at the store every
+// 10 s while the page is in view;
 // unlocking is Windows Hello in place, or the Secrets page when the store has no Hello unlock (or Hello was
 // cancelled). The menu closes on a click elsewhere and on Escape.
 import { LitElement, html, nothing } from 'lit';
@@ -86,9 +87,13 @@ class KeptMenu extends LitElement {
           @click=${() => this.setLevel(l.level)}><span class="menu-icon" aria-hidden="true">${on ? '●' : '○'}</span><span
           class="menu-name">${l.label}</span></button>`;
       })}</div>` : nothing;
+    const source = v.source ? html`<div class="menu-source"><a class="settings-link" href=${v.source.href}
+      title=${v.source.tip} target="_blank" rel="noopener noreferrer"><span class="menu-icon"
+      aria-hidden="true">${v.source.icon}</span><span class="menu-name">${v.source.name}</span></a></div>` : nothing;
     return html`${unlockButton}<details class="menu"><summary title="Settings, jobs and more" aria-label="Menu">☰</summary><nav>${
       (v.links || []).map(l => html`<a class="settings-link" href=${l.href} title=${l.tip}><span class="menu-icon"
-        aria-hidden="true">${l.icon}</span><span class="menu-name">${l.name}</span></a>`)}${lockRow}${levels}</nav></details>`;
+        aria-hidden="true">${l.icon}</span><span class="menu-name">${l.name}</span></a>`)}${lockRow}${levels}${
+      source}</nav></details>`;
   }
 }
 

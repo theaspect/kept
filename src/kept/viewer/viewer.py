@@ -531,8 +531,9 @@ LEVEL_TIPS = {"off": "pause every job: running ones stop, saving their work, and
 
 def menu_view() -> dict[str, Any]:
     """What <kept-menu> draws (web/components/menu.js): the pages, the modules' among them (D116), each its icon and
-    name; the background work's three levels (D132: "both in the tray and on the site") and the one in force."""
-    from kept.core import power
+    name; the background work's three levels (D132: "both in the tray and on the site") and the one in force; last,
+    kept's repository on GitHub (the user, 2026-12-20: "I want here a link to GitHub")."""
+    from kept.core import power, updates
     try:
         now = power.level()
     except Exception:  # unreadable settings: the levels are still offered, none marked
@@ -544,7 +545,9 @@ def menu_view() -> dict[str, Any]:
              *(_menu_link(path, p.tip, p.link) for path, (_, p) in registry.pages().items()),
              _menu_link("/secrets", "passwords, keys and cookies of the accounts kept uses, sealed", "🔐 Secrets")]
     return {"links": links, "level": now,
-            "levels": [{"level": level, "label": label, "tip": LEVEL_TIPS[level]} for level, label in power.LEVELS.items()]}
+            "levels": [{"level": level, "label": label, "tip": LEVEL_TIPS[level]} for level, label in power.LEVELS.items()],
+            "source": _menu_link(f"https://github.com/{updates.REPOSITORY}", "kept's code, releases and issues on "
+                                 "GitHub (a new tab)", "🐙 kept on GitHub")}
 
 
 def page(title: str, body: str, query: str = "", components: bool = True) -> bytes:

@@ -533,6 +533,7 @@ class ViewerTest(unittest.TestCase):
         menu = self.menu(self.get("/")[2].decode())
         self.assertEqual([l["level"] for l in menu["levels"]], ["off", "low", "full"])
         self.assertIn("/secrets", [l["href"] for l in menu["links"]])
+        self.assertEqual(menu["source"]["href"], "https://github.com/theaspect/kept")  # "a link to GitHub" (2026-12-20)
         request = urllib.request.Request(self.base + "/api/background-level", data=json.dumps({"level": "low"}).encode(),
                                          headers={"Content-Type": "application/json", "X-Token": viewer.WRITE_TOKEN},
                                          method="POST")

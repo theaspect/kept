@@ -63,6 +63,9 @@ a { color:var(--accent); }
 /* a dragged chat over Hidden chats: dropped there, it leaves the ★ list for the top of the hidden one (D147) */
 .hidden-toggle.drop-into { color:var(--accent); outline:2px dashed var(--accent); outline-offset:2px; border-radius:8px; }
 .chats .no-stars { position:relative; }
+/* a chat not archived yet dropped into Hidden chats: it left the page, and where it still is (D151) */
+.home-note { margin:0 0 10px; } .home-note button { border:0; background:none; color:var(--muted); cursor:pointer;
+                                                  font:inherit; padding:0 4px; } .home-note button:hover { color:var(--accent); }
 .chats .chat-name { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .kind { font-size:.9em; }
 /* a chat's picture with its source's mark in the lower right corner (Telegram, X) */
@@ -520,6 +523,7 @@ header a.settings-link { color:var(--text); text-decoration:none; font-size:14px
                          padding:0 10px; border-radius:6px; }
 header a.settings-link:hover { background:var(--bg); color:var(--accent); }
 header .menu-levels { border-top:1px solid var(--line); margin-top:6px; padding-top:6px; display:flex; flex-direction:column; }
+header .menu-source { border-top:1px solid var(--line); margin-top:6px; padding-top:6px; display:flex; flex-direction:column; }
 header .menu-title { font-size:12px; color:var(--muted); padding:4px 10px; text-transform:uppercase; letter-spacing:.04em; }
 header .level-choice { all:unset; cursor:pointer; font-size:14px; padding:0 10px; border-radius:6px; color:var(--text); }
 /* every row of the ☰ menu one height, its icon in a box of one width: the names in one column, no row taller for

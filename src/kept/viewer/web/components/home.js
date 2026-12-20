@@ -2,8 +2,9 @@
 // row, the ★ chats in the user's order, then Hidden chats (archived, without ★) folded, in the user's order too. Each
 // row has its numbers, dates, state and running work, and the messages' drag handle on its right edge, to move it
 // within its list, or across into the other one (D147: dragged into Hidden chats it loses its ★, dragged out it
-// gets it back; the folded Hidden chats opens under the pointer, and takes a drop at its top). All chats stars and
-// unstars too. It draws /api/home; `kept chats list` prints the same numbers.
+// gets it back; the folded Hidden chats opens under the pointer, and takes a drop at its top). A chat starred but
+// not archived yet dropped there loses its ★ and leaves the page, back in All chats alone, a note saying so (D151).
+// All chats stars and unstars too. It draws /api/home; `kept chats list` prints the same numbers.
 // Drawn into the page, not a shadow root (the rows share the page's stylesheet). While a sync runs, the status poll
 // in chat.js sends its readings (the `kept-status` event): each row's badge is redrawn here from them, and its bar
 // (<kept-progress>) takes its own. Nothing else writes into these rows: chat.js rewriting a badge removed Lit's
@@ -30,7 +31,7 @@ const span = c => c.from || c.to ? html`<span class="span">${[c.from, c.to].filt
 
 class KeptHome extends LitElement {
   static properties = { data: { state: true }, error: { state: true }, showHidden: { state: true },
-                        dragOn: { state: true } };
+                        dragOn: { state: true }, note: { state: true } };
 
   createRenderRoot() { return this; }
 
@@ -85,16 +86,16 @@ class KeptHome extends LitElement {
   }
 
   /** Where the pointer is: [the list (true ★, false hidden), the place in it (0 = the top)], or null when over no
-   * row. A chat not archived yet stays among the ★ (hidden, it would leave the page). */
+   * row. A chat not archived yet may go into Hidden chats too: it leaves the page then (D151). */
   placeAt(e) {
     if (!this.dragging) return null;
     if (e.target.closest?.('.timeline-row')) return [true, 0];
-    if (e.target.closest?.('.hidden-toggle')) return this.dragging.archived ? [false, 0] : null;
+    if (e.target.closest?.('.hidden-toggle')) return [false, 0];
     if (e.target.closest?.('.no-stars')) return [true, 0];
     const row = e.target.closest?.('[data-row]');  // the row, not its badge (which names the chat too)
     if (!row) return null;
     const over = this.data.chats.find(c => String(c.chat_id) === row.dataset.row);
-    if (!over || (!over.favourite && !this.dragging.archived)) return null;
+    if (!over) return null;
     const rest = this.list(over.favourite).filter(c => c !== this.dragging);
     if (over === this.dragging) {  // over itself: where it is now
       return [over.favourite, this.list(over.favourite).indexOf(this.dragging)];
@@ -150,6 +151,8 @@ class KeptHome extends LitElement {
     if (!dragged || place === null) return;
     e.preventDefault();
     e.stopPropagation();  // not a message join (chat.js listens on the document)
+    if (!dragged.archived && !target) return this.unstar(dragged);
+    this.note = '';
     const moved = { ...dragged, favourite: target };
     const order = this.list(target).filter(c => c.chat_id !== moved.chat_id);
     order.splice(place, 0, moved);
@@ -160,6 +163,15 @@ class KeptHome extends LitElement {
     if (answer.error) { this.error = answer.error; this.load(); }
   }
 
+  /** A chat not archived yet dropped into Hidden chats (D151): Hidden chats lists archived chats alone, so it loses
+   * its ★ and leaves the page; All chats still has it, where ★ brings it back. */
+  async unstar(c) {
+    this.data = { ...this.data, chats: this.data.chats.filter(other => other.chat_id !== c.chat_id) };
+    this.note = c.title;
+    const answer = await post('/api/home/star', { chat_id: c.chat_id, on: false });
+    if (answer.error) { this.error = answer.error; this.note = ''; this.load(); }
+  }
+
   badge(c) {  // the chat's state; the failed part opens its failed messages (a link inside the row's link)
     return c.badge.map(([cls, text, tip], i) => html`${i ? ' ' : ''}<span class="badge-part ${cls}" title=${tip || this.data.tips[cls] || nothing}
       role=${cls === 'failed' ? 'link' : nothing} tabindex=${cls === 'failed' ? '0' : nothing}
@@ -168,7 +180,8 @@ class KeptHome extends LitElement {
 
   row(c) {
     const grip = html`<span class="handle" draggable="true"
-      title=${c.archived ? 'Drag to change its place, or into Hidden chats and back' : 'Drag to change its place'}
+      title=${c.archived ? 'Drag to change its place, or into Hidden chats and back'
+        : 'Drag to change its place, or into Hidden chats to take it off this page (not archived yet)'}
       @dragstart=${e => this.dragStart(e, c)} @click=${e => { e.preventDefault(); e.stopPropagation(); }}></span>`;
     if (!c.archived) {  // starred in All chats, not archived yet: its Archive button
       return html`<div class="home-row not-yet" data-row=${c.chat_id}>${unsafeHTML(c.avatar)}<span class="chat-info">
@@ -202,6 +215,9 @@ class KeptHome extends LitElement {
         questions, each explained: a lock for your Telegram login, connecting Telegram, what to do with photos and
         videos. About ten minutes.</span><span class="go">Open the setup guide ›</span></a>` : nothing}
       <h1>Archived chats <a class="all-chats-link" href="/chats">All your chats (${d.known.toLocaleString('en-US')}) →</a></h1>
+      ${this.note ? html`<p class="muted home-note">${this.note} left this page: it was not archived yet, and Hidden
+        chats lists archived chats. It is still in <a href="/chats">All your chats</a>, where ★ brings it back.
+        <button class="link" @click=${() => { this.note = ''; }} title="hide this note">✕</button></p>` : nothing}
       <div class="chats" @dragover=${e => this.dragOver(e)} @drop=${e => this.drop(e)}
         @dragend=${() => this.endDrag()}>${d.timeline ? this.timeline(d.timeline) : nothing}
         ${repeat(shown, c => c.chat_id, c => this.row(c))}

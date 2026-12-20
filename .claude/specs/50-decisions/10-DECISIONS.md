@@ -20,6 +20,15 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D151 A chat not archived yet dropped into Hidden chats leaves the page (2026-12-20)
+
+The user, dragging a ★ chat not archived yet: "I can't drag into archived" (D147 kept such a chat among the ★,
+silently). Q170 (a): dropped on Hidden chats (the button or its rows) it loses its ★ and leaves the main page, a
+note saying it is still in All your chats, where ★ brings it back; nothing is downloaded. Hidden chats stays the
+archived chats without ★; a hidden chat dragged up gets its ★ back as before (the user: "backward move should also
+work"). *Why not archive it on the drop (b):* a drop that starts a download surprises; *nor refuse with a reason
+(c):* the user asked for the drop.
+
 ## D150 Read and write locks, held only while used (2026-12-20)
 
 A sync of one chat (16,779 messages, started 02:57) read Telegram for 49 minutes and downloaded until 06:00, then
