@@ -129,6 +129,13 @@ on, set by the user or by kept itself. Offline is the first; the power level, th
 whether the models' local engines (llama.cpp, Whisper) count as offline (they do: they never reach out); off by
 default.
 
+## Search inside a chat (2026-12-21, the user: "кстати не нашел поиск в чате")
+
+The search language has it (`in:"Saved Messages"`), but a chat's page offers no way in. A search box in the chat's
+header (or ☰ beside its title) that searches that chat only: the search page with `in:"<chat>"` filled in, or
+results shown in the chat's own list with each hit's place (Telegram's arrows up and down). To decide: which of the
+two.
+
 ## Copies joined in search results (2026-12-21, the user: "two messages one is forwarded make sense to join somhow")
 
 A search by meaning showed the same post twice, one under the other: forwarded into a channel and kept in Saved

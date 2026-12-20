@@ -99,14 +99,18 @@ def state_of(message: dict[str, Any]) -> dict[str, Any]:
 
 
 def plain_text(message: dict[str, Any], with_transcript: bool = True) -> str:
-    """Text and caption, plus the link preview's title and description (and Telegram's transcript of a voice
-    message), for search."""
+    """Text and caption, the part of another message a reply quotes, the link preview's title and description (and
+    Telegram's transcript of a voice message), for search. The quote as Telegram finds it too (D183: a post replying
+    with a quote was not found by its quoted words)."""
     content = message.get("content") or {}
     parts = []
     for key in ("text", "caption"):
         formatted = content.get(key)
         if isinstance(formatted, dict) and formatted.get("text"):
             parts.append(formatted["text"])
+    quote = ((message.get("reply_to") or {}).get("quote") or {}).get("text") or {}
+    if isinstance(quote, dict) and quote.get("text"):
+        parts.append(quote["text"])
     preview = content.get("link_preview") or {}
     for key in ("site_name", "title", "author"):
         if preview.get(key):

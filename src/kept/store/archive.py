@@ -656,6 +656,34 @@ def _ensure_facts_index(db: sqlite3.Connection) -> None:
     db.commit()
 
 
+INDEX_TEXT = 1  # what a message's words in the index are (derived.sqlite's user_version): 1, with a reply's quote
+
+
+def _ensure_index_text(db: sqlite3.Connection) -> None:
+    """The word index of the messages whose searchable text grew since it was made, made again once (D183: a reply's
+    quote, 141 messages of 316,967 on the user's archive); a derived.sqlite made at this version has it already."""
+    if db.execute("PRAGMA derived.user_version").fetchone()[0] >= INDEX_TEXT:
+        return
+    from kept.store import versions
+
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        if db.execute("PRAGMA derived.user_version").fetchone()[0] < INDEX_TEXT:  # not done meanwhile
+            quoted = db.execute(
+                "SELECT chat_id, message_id FROM latest_versions "
+                "WHERE json_extract(raw, '$.reply_to.quote.text.text') IS NOT NULL"
+            ).fetchall()
+            for chat_id, message_id in quoted:
+                versions.reindex(db, chat_id, message_id)
+            db.execute(f"PRAGMA derived.user_version = {INDEX_TEXT}")
+            if quoted:
+                log.info("archive: %d replies made findable by the words they quote", len(quoted))
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+
+
 def _ensure_change_counters(db: sqlite3.Connection) -> None:
     """derived.sqlite's fingerprint counter and its triggers (D171), in a file made before them: made when missing."""
     if db.execute("SELECT 1 FROM derived.sqlite_master WHERE name = 'fingerprint_dropped'").fetchone():
@@ -701,6 +729,7 @@ def _create(db: sqlite3.Connection) -> None:
                 for statement in _statements(script):
                     db.execute(statement)
             db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            db.execute(f"PRAGMA derived.user_version = {INDEX_TEXT}")
         db.commit()
     except BaseException:
         db.rollback()
@@ -718,6 +747,7 @@ def _ensure_derived(db: sqlite3.Connection) -> None:
         if db.execute("SELECT 1 FROM derived.sqlite_master LIMIT 1").fetchone() is None:  # not made meanwhile
             for statement in (st for script in derived_scripts() for st in _statements(script)):
                 db.execute(statement)
+            db.execute(f"PRAGMA derived.user_version = {INDEX_TEXT}")  # its index is made with today's text
             log.info("archive: derived.sqlite made again (empty); it fills as kept runs")
         db.commit()
     except BaseException:
@@ -757,6 +787,7 @@ def connect() -> sqlite3.Connection:
         _ensure_facts_columns(db)
         _ensure_facts_index(db)
         _ensure_change_counters(db)
+        _ensure_index_text(db)
     except BaseException:
         db.close()  # never leave the files locked behind a refused or failed upgrade
         raise

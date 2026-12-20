@@ -2,6 +2,16 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D183 A reply is found by the words it quotes (2026-12-21)
+
+The user, beside Telegram's results for "проект дизайн": "а телеграм нашел". The post Telegram found was in
+the archive, but its words were in the part of another message it quotes (`reply_to.quote`), which the word index
+left out. A reply's quote is now part of its searchable text (`raw_messages.plain_text`); the card shows it already.
+The index's text has a version, derived.sqlite's user_version (`archive.INDEX_TEXT`, 1): an index made before is
+brought to it once when kept opens, re-indexing only the messages with a quote (141 on the user's archive, 2 s to
+find); a derived.sqlite made new carries it. *Why a version, not rebuilding the whole index:* the 141 rows change,
+the other 316,826 do not, and a full rebuild takes minutes.
+
 ## D182 Times that sync wrote as Unix seconds, made ISO again (2026-12-21)
 
 Found by the type checker (D181): sync.py defined `_now` twice, and the later one (Unix seconds, for the incremental
