@@ -48,8 +48,6 @@ jobs:
     needs: check
     runs-on: windows-2025-vs2026
     timeout-minutes: 360
-    env:
-      VCPKG_DEFAULT_BINARY_CACHE: ${{ runner.temp }}\vcpkg-archives
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -64,7 +62,10 @@ jobs:
           $all = [System.Text.Encoding]::UTF8.GetBytes($pins + ($files -join "`n"))
           $hash = [System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData($all)).Replace('-', '').Substring(0, 16)
           "hash=$hash" >> $env:GITHUB_OUTPUT
-          New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
+          # vcpkg's binary archives, for this step's followers (a job's env cannot name the runner's temp folder)
+          $archives = Join-Path $env:RUNNER_TEMP vcpkg-archives
+          New-Item -ItemType Directory -Force $archives | Out-Null
+          "VCPKG_DEFAULT_BINARY_CACHE=$archives" >> $env:GITHUB_ENV
       - name: Restore the native parts
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
