@@ -132,13 +132,6 @@ default.
 ## What the speed tests found (2026-12-20, D170, tests/test_speed.py)
 
 On the made-up archive (40,000 messages; the costs as tests/speed_baseline.json has them):
-- **A chat's page costs as its chat is big:** `chat_stamp` (is a chat's derived result still good?) counts the
-  chat's events, its pictures' fingerprints and its files by status: 823 of a page's 887 thousand SQLite steps in a
-  chat of 20,000, half that in one of 10,000; run 3 times a page outside a request's memo. Per-chat change
-  counters kept by triggers (`chat_changes`: firm, noise; bumped on each insert, update of status or fingerprint,
-  delete) make it one row read; the derived database's tables need their own (a trigger reads its own database
-  only). Done when `test_a_chats_page_costs_the_same_in_a_big_chat_as_in_a_smaller_one` passes (its
-  expectedFailure removed).
 - **Search for a word runs a statement per match:** 43,012 statements, 0.9 s, on 40,000 messages; batched, it
   would be a few dozen.
 - **A Timeline page:** about 1,100 statements (item ids, avatars, names one by one); and Saved Messages' page 1.4

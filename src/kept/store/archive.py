@@ -19,12 +19,12 @@ import sqlite3
 from datetime import datetime
 
 from kept.core import config, units
-from kept.store import places
+from kept.store import changes, places
 
 log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 3
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
-SCHEMA_VERSION = 39  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
+SCHEMA_VERSION = 40  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
 
 
 class ArchiveError(Exception):
@@ -430,7 +430,8 @@ CREATE VIEW chat_settings AS
 {places.INDEXES}
 
 {places.TRIGGER}
-"""
+
+{changes.MAIN}"""
 
 # media.sqlite: small media files inline, keyed by SHA-256 (D013, D066).
 MEDIA_SCHEMA = """
@@ -586,7 +587,7 @@ def derived_scripts() -> list[str]:
     """derived.sqlite's tables: the core's, the word index, then each registered module's own (D101, Q117: in the
     shared files)."""
     from kept.core import registry
-    return [DERIVED_SCHEMA, search_schema(), *(m.schema for m in registry.modules() if m.schema)]
+    return [DERIVED_SCHEMA, changes.DERIVED, search_schema(), *(m.schema for m in registry.modules() if m.schema)]
 
 
 def search_columns() -> list[str]:
@@ -636,6 +637,20 @@ def _ensure_facts_index(db: sqlite3.Connection) -> None:
     db.execute(f"CREATE INDEX IF NOT EXISTS derived.{FACTS_INDEX} ON message_facts (chat_id, kind, has_preview, "
                f"forwarded, sites, message_id)")
     db.commit()
+
+
+def _ensure_change_counters(db: sqlite3.Connection) -> None:
+    """derived.sqlite's fingerprint counter and its triggers (D171), in a file made before them: made when missing."""
+    if db.execute("SELECT 1 FROM derived.sqlite_master WHERE name = 'fingerprint_dropped'").fetchone():
+        return
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        for statement in _statements(changes.DERIVED):
+            db.execute(statement)
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
 
 
 def _ensure_search_columns(db: sqlite3.Connection) -> None:
@@ -718,6 +733,7 @@ def connect() -> sqlite3.Connection:
         _ensure_search_columns(db)
         _ensure_facts_columns(db)
         _ensure_facts_index(db)
+        _ensure_change_counters(db)
     except BaseException:
         db.close()  # never leave the files locked behind a refused or failed upgrade
         raise

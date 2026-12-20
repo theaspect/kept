@@ -121,8 +121,6 @@ class SpeedTest(unittest.TestCase):
         self.assertFalse(missing, f"operations gone from the benchmark: {sorted(missing)}")
         self.assertFalse(grew, "costlier than the baseline:\n" + "\n".join(grew))
 
-    @unittest.expectedFailure  # chat_stamp counts the chat's events, fingerprints and files: 30-TODO, "What the
-    # speed tests found" (D170). Fixed, this test passes and unittest says so: remove this line then.
     def test_a_chats_page_costs_the_same_in_a_big_chat_as_in_a_smaller_one(self):
         """A page is 50 messages whatever the chat's size: 20,000 messages may not cost much more than 10,000."""
         for what in ("newest page", "a page in the middle"):

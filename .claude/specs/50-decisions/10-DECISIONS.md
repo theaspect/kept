@@ -2,6 +2,20 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D171 Each chat's change counters, kept by triggers (2026-12-20)
+
+The user: "fix it" (the speed tests' first finding, D170). Whether a chat's derived results are still good was told
+by counting the chat's rows (its events, its pictures' fingerprints, its files by status) and reading the newest
+version's rowid through an index of the chat: 823 of a chat page's 887 thousand SQLite steps in a chat of 20,000
+messages, some 60 ms a page in the biggest real chat. Now triggers count each change as it is written
+(`store/changes.py`): `chat_changes` in the archive (firm: a version, an event, a tag of the user's; noise: a file's
+status, a link capture) and `derived.fingerprint_changes` (a trigger writes in its own database only); the stamp is
+a few one-row reads. A counter starts at the clock (ms) and counts up, so derived.sqlite made again never gives back
+a number a result kept on disk was stamped with. Archive schema 40 (`archive_0040_change_counters`). The newest page
+of that chat: 887 -> 65 thousand steps; the size test passes. *Why triggers, not a stamp kept by the code that
+writes:* every writer (sync, the steps, the importer, the overlays, the doctor) would have to remember it; a
+trigger cannot be forgotten.
+
 ## D170 Speed in the tests: costs that are the same on every PC (2026-12-20)
 
 The user: "also i want benchmarks to be in tests to catch performance degradation early". `tests/test_speed.py` runs

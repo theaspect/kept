@@ -61,20 +61,14 @@ _memo: dict[tuple, Any] = {}
 
 
 def chat_stamp(db: sqlite3.Connection, chat_id: int) -> tuple[tuple, tuple]:
-    """Everything a chat's derived results depend on, in a few small queries, as (firm, sync noise). Firm: new or
-    edited messages, deletions, fingerprints, block changes (the user's own), settings. Sync noise: downloads
-    finishing and link captures, which change every second or so while a sync runs."""
-    from kept.store import ids
-    found = db.execute(
-        "SELECT (SELECT max(rowid) FROM message_versions WHERE chat_id = ?1), "
-        "(SELECT count(*) FROM message_events WHERE chat_id = ?1), "
-        "(SELECT count(*) FROM picture_fingerprints WHERE chat_id = ?1 AND fingerprint IS NOT NULL), "
-        "(SELECT max(id) FROM overlay_block_log WHERE container_id = ?2), "
-        "(SELECT max(o.id) FROM overlay_message_tags o JOIN registry_items i USING (item_id) "
-        "WHERE i.container_id = ?2), "
-        "(SELECT count(*) || ':' || total(status = 'stored') || ':' || total(status = 'failed') FROM message_files "
-        "WHERE chat_id = ?1), (SELECT max(id) FROM link_captures WHERE chat_id = ?1)",
-        (chat_id, ids.container_of(db, chat_id))).fetchone()
+    """Everything a chat's derived results depend on, as (firm, sync noise), in a few one-row reads (D171: the
+    triggers of store/changes.py count each change as it is written; counting the chat's rows here cost as the chat
+    is big). Firm: new or edited messages, deletions, the user's tags, fingerprints, block changes (the user's own),
+    settings. Sync noise: downloads finishing and link captures, which change every second or so while a sync runs."""
+    from kept.store import changes, ids
+    firm, noise, fingerprints = changes.of(db, chat_id)
+    blocks = db.execute("SELECT max(id) FROM overlay_block_log WHERE container_id = ?",
+                        (ids.container_of(db, chat_id),)).fetchone()[0]
     try:
         settings_changed = settings_file.SETTINGS_FILE.stat().st_mtime_ns
     except OSError:
@@ -83,7 +77,7 @@ def chat_stamp(db: sqlite3.Connection, chat_id: int) -> tuple[tuple, tuple]:
         page_changed = db.execute("SELECT max(id) FROM overlay_settings").fetchone()[0]
     except sqlite3.Error:
         page_changed = None
-    return (*found[:5], settings_changed, page_changed), tuple(found[5:])
+    return (firm, fingerprints, blocks, settings_changed, page_changed), (noise,)
 
 
 NOISE_HOLD_SECONDS = 30.0  # a sync's downloads and captures recalculate a chat's derived results at most this often
