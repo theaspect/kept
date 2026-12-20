@@ -44,28 +44,39 @@ class RegistryTest(unittest.TestCase):
     def test_steps_accepting_a_type_ask_only_those_modules(self):  # Telegram's "index only" run (lean core, item 2)
         def refuse(*_):
             raise AssertionError("a module not taking text was asked for its steps")
-        made = [registry.Manifest("made-up-text", "Made-up", accepts=("text:",), steps=lambda *_: ["indexing"]),
-                registry.Manifest("made-up-files", "Made-up", accepts=("file:image",), steps=refuse)]
-        with registry.trial(*made):
-            self.assertEqual(registry.steps(Settings(search=SearchSettings(meaning=False)), accepting="text:"),
-                             ["indexing"])
 
-    def test_a_modules_commands_go_by_its_own_name(self):  # Q165: "each module have the same name between cli and module"
+        made = [
+            registry.Manifest("made-up-text", "Made-up", accepts=("text:",), steps=lambda *_: ["indexing"]),
+            registry.Manifest("made-up-files", "Made-up", accepts=("file:image",), steps=refuse),
+        ]
+        with registry.trial(*made):
+            self.assertEqual(
+                registry.steps(Settings(search=SearchSettings(meaning=False)), accepting="text:"), ["indexing"]
+            )
+
+    def test_a_modules_commands_go_by_its_own_name(
+        self,
+    ):  # Q165: "each module have the same name between cli and module"
         from kept.cli import tree
+
         for module in registry.modules():
             self.assertLessEqual(set(module.commands), {module.name}, module.name)
             self.assertNotIn(module.name, tree.GROUPS, f"{module.name}: a core group of that name")
 
     def test_modules_turned_off_give_no_steps(self):
-        off = Settings(ocr=OcrSettings(engines=()), transcripts=TranscriptSettings(sources=(), voice_sources=()),
-                       search=SearchSettings(meaning=False), links=LinkSettings(x_previews=False, translations=()))
+        off = Settings(
+            ocr=OcrSettings(engines=()),
+            transcripts=TranscriptSettings(sources=(), voice_sources=()),
+            search=SearchSettings(meaning=False),
+            links=LinkSettings(x_previews=False, translations=()),
+        )
         self.assertEqual(registry.steps(off), [])
-
 
     def test_modules_publish_their_settings_and_the_page_gathers_them(self):
         from kept.steps import speech, vectors
         from kept.steps.ocr import ocr
         from kept.viewer import settings_page
+
         self.assertIs(settings_page.SETTINGS["ocr.engines"], ocr.DECLARES["ocr.engines"])  # declared by the module
         self.assertIs(settings_page.SETTINGS["transcripts.sources"], speech.DECLARES["transcripts.sources"])
         self.assertIs(settings_page.SETTINGS["search.meaning"], vectors.DECLARES["search.meaning"])
@@ -77,15 +88,23 @@ class RegistryTest(unittest.TestCase):
 
     def test_a_modules_tables_are_read_only_by_the_module(self):  # Q117: through its services, never its tables
         import re
+
         src = Path(__file__).resolve().parents[1] / "src" / "kept"
         allowed = {"store/archive.py"}  # the schema
-        owners = {"ocr": {"steps/ocr/ocr.py", "steps/ocr/readings.py", "steps/ocr/vision.py"}, "whisper": {"steps/speech.py"},
-                  "embeddings": {"steps/vectors.py"}, "people": {"extensions/people/people.py"}}
+        owners = {
+            "ocr": {"steps/ocr/ocr.py", "steps/ocr/readings.py", "steps/ocr/vision.py"},
+            "whisper": {"steps/speech.py"},
+            "embeddings": {"steps/vectors.py"},
+            "people": {"extensions/people/people.py"},
+        }
         for module in registry.modules():
             for table in module.tables:
                 pattern = re.compile(rf"\b(FROM|JOIN|INTO|UPDATE|TABLE)\s+(derived\.)?{table}\b", re.IGNORECASE)
-                readers = {str(f.relative_to(src)).replace("\\", "/") for f in src.rglob("*.py")
-                           if pattern.search(f.read_text(encoding="utf-8"))}
+                readers = {
+                    str(f.relative_to(src)).replace("\\", "/")
+                    for f in src.rglob("*.py")
+                    if pattern.search(f.read_text(encoding="utf-8"))
+                }
                 self.assertLessEqual(readers, allowed | owners.get(module.name, set()), (module.name, table))
 
     # D101 step 4: who still reaches into Telegram's package past its manifest; the list only shrinks
@@ -93,6 +112,7 @@ class RegistryTest(unittest.TestCase):
 
     def test_a_messages_services_have_one_provider(self):  # store/items.py asks the source module (Telegram today)
         from kept.store import items
+
         message = {"content": {"@type": "messageText", "text": {"text": "see https://example.com/a", "entities": []}}}
         self.assertEqual(items.links_of(message), ["https://example.com/a"])
         with self.assertRaises(registry.Unavailable):
@@ -104,15 +124,23 @@ class RegistryTest(unittest.TestCase):
 
     def test_a_module_takes_its_shapes_from_beside_the_registry(self):  # lean core item 16 (D155)
         import re
+
         src = Path(__file__).resolve().parents[1] / "src" / "kept"
-        frames = re.compile(r"from kept\.cli\.tree import|from kept\.cli import (tree|options)\b|"
-                            r"from kept\.runs\.jobs import|from kept\.cli\.options import")
-        found = {str(f.relative_to(src)).replace("\\", "/") for part in ("steps", "extensions", "sources")
-                 for f in (src / part).rglob("*.py") if frames.search(f.read_text(encoding="utf-8"))}
+        frames = re.compile(
+            r"from kept\.cli\.tree import|from kept\.cli import (tree|options)\b|"
+            r"from kept\.runs\.jobs import|from kept\.cli\.options import"
+        )
+        found = {
+            str(f.relative_to(src)).replace("\\", "/")
+            for part in ("steps", "extensions", "sources")
+            for f in (src / part).rglob("*.py")
+            if frames.search(f.read_text(encoding="utf-8"))
+        }
         self.assertEqual(found, set(), "a module's Action, Job, Param and options come from kept.core.shapes")
 
     def test_the_settings_catalog_is_the_cores(self):  # lean core item 17a (D158)
         import re
+
         src = Path(__file__).resolve().parents[1] / "src" / "kept"
         mend = (src / "runs" / "mend.py").read_text(encoding="utf-8")
         self.assertIsNone(re.search(r"from kept\.viewer|import kept\.viewer", mend))  # the background run
@@ -120,25 +148,32 @@ class RegistryTest(unittest.TestCase):
             self.assertNotIn("settings_page", (src / name).read_text(encoding="utf-8"), name)
         from kept.core import catalog
         from kept.viewer import settings_page
+
         self.assertIs(settings_page.change, catalog.change)  # the page draws the core's catalog
 
     def test_the_command_line_takes_nothing_from_the_viewer(self):  # lean core item 17b (D162)
         import re
+
         src = Path(__file__).resolve().parents[1] / "src" / "kept"
-        found = [(path.name, line.strip()) for path in sorted((src / "cli").glob("*.py"))
-                 for line in path.read_text(encoding="utf-8").splitlines()
-                 if re.search(r"from kept\.viewer|import kept\.viewer", line)]
+        found = [
+            (path.name, line.strip())
+            for path in sorted((src / "cli").glob("*.py"))
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if re.search(r"from kept\.viewer|import kept\.viewer", line)
+        ]
         self.assertEqual(found, [("tree.py", "from kept.viewer import viewer")])  # `kept serve` starts it, nothing more
         for below in ("store", "core", "runs", "steps"):  # nor does anything beneath the surfaces
             for path in sorted((src / below).rglob("*.py")):
                 text = path.read_text(encoding="utf-8")
-                self.assertIsNone(re.search(r"^\s*(from kept\.viewer|import kept\.viewer)", text, re.M),
-                                  path.relative_to(src))
+                self.assertIsNone(
+                    re.search(r"^\s*(from kept\.viewer|import kept\.viewer)", text, re.M), path.relative_to(src)
+                )
 
     def test_only_the_installed_modules_count(self):  # lean core item 14 (D152)
         before = [m.name for m in registry.modules()]
-        stray = registry.register(registry.Manifest("stray-module", "Made up, not in installed.py",
-                                                    services={"made-up-stray": lambda: 1}))
+        stray = registry.register(
+            registry.Manifest("stray-module", "Made up, not in installed.py", services={"made-up-stray": lambda: 1})
+        )
         try:
             self.assertEqual([m.name for m in registry.modules()], before)  # imported, yet it counts for nothing
             with self.assertRaises(registry.Unavailable):
@@ -152,6 +187,7 @@ class RegistryTest(unittest.TestCase):
         import re
 
         from kept import installed
+
         src = Path(__file__).resolve().parents[1] / "src" / "kept"
         packages = []
         for name in installed.MODULES:  # each module's package: "kept.steps.ocr.ocr" -> kept.steps.ocr
@@ -166,8 +202,11 @@ class RegistryTest(unittest.TestCase):
                 rel = str(f.relative_to(src)).replace("\\", "/")
                 if rel == "installed.py" or rel == inside + ".py" or rel.startswith(inside + "/"):
                     continue
-                if any(rel == other.removeprefix("kept.").replace(".", "/") + ".py"
-                       or rel.startswith(other.removeprefix("kept.").replace(".", "/") + "/") for other in packages):
+                if any(
+                    rel == other.removeprefix("kept.").replace(".", "/") + ".py"
+                    or rel.startswith(other.removeprefix("kept.").replace(".", "/") + "/")
+                    for other in packages
+                ):
                     continue  # one module calling another goes through services; its own test is Telegram's
                 if pattern.search(f.read_text(encoding="utf-8")):
                     found.add((rel, package))
@@ -178,10 +217,20 @@ class RegistryTest(unittest.TestCase):
         import io
 
         from kept.cli import tree
+
         ran = []
-        with registry.trial(registry.Manifest("fake-commands", "Made up", commands={
-                "made-up": ("a made-up group", {"go": tree.Action("[--far]", "go somewhere made up",
-                                                                  lambda rest: ran.append(rest) or 0)})})):
+        with registry.trial(
+            registry.Manifest(
+                "fake-commands",
+                "Made up",
+                commands={
+                    "made-up": (
+                        "a made-up group",
+                        {"go": tree.Action("[--far]", "go somewhere made up", lambda rest: ran.append(rest) or 0)},
+                    )
+                },
+            )
+        ):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 self.assertEqual(tree.dispatch(["help"]), 0)
@@ -192,7 +241,7 @@ class RegistryTest(unittest.TestCase):
             self.assertEqual(ran, [["--far"]])
             names = list(tree.groups())  # the modules' own groups first, in the build's order, then the core's
             modules = [g for m in registry.modules() for g in m.commands]
-            self.assertEqual(names[:len(modules)], modules)
+            self.assertEqual(names[: len(modules)], modules)
             self.assertTrue({"telegram", "x", "ocr", "whisper", "compare", "people"} <= set(modules))
 
     def test_a_modules_routes_answer_in_the_viewer(self):  # D101 step 5
@@ -209,11 +258,20 @@ class RegistryTest(unittest.TestCase):
         def refuse(db, request):
             raise registry.Refused("a made-up reason")
 
-        fake = registry.trial(registry.Manifest("fake-pages", "Made up", routes={
-            "GET /api/made-up": lambda db, request: {"asked": request.get("q"), "chats": db.execute(
-                "SELECT count(*) FROM chats").fetchone()[0]},
-            "POST /api/made-up/echo": lambda db, request: {"echo": request.get("value")},
-            "POST /api/made-up/refuse": refuse}))
+        fake = registry.trial(
+            registry.Manifest(
+                "fake-pages",
+                "Made up",
+                routes={
+                    "GET /api/made-up": lambda db, request: {
+                        "asked": request.get("q"),
+                        "chats": db.execute("SELECT count(*) FROM chats").fetchone()[0],
+                    },
+                    "POST /api/made-up/echo": lambda db, request: {"echo": request.get("value")},
+                    "POST /api/made-up/refuse": refuse,
+                },
+            )
+        )
         fake.__enter__()
         tmp = tempfile.TemporaryDirectory()
         saved = config.OUTPUT_DIR, config.DATA_DIR
@@ -224,13 +282,18 @@ class RegistryTest(unittest.TestCase):
         base = f"http://127.0.0.1:{server.server_address[1]}"
 
         def ask(path, body=None, token=viewer.WRITE_TOKEN):
-            request = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(),
-                                             method="GET" if body is None else "POST", headers={"X-Token": token})
+            request = urllib.request.Request(
+                base + path,
+                data=None if body is None else json.dumps(body).encode(),
+                method="GET" if body is None else "POST",
+                headers={"X-Token": token},
+            )
             try:
                 with urllib.request.urlopen(request) as response:
                     return response.status, json.loads(response.read())
             except urllib.error.HTTPError as e:
                 return e.code, json.loads(e.read())
+
         try:
             self.assertEqual(ask("/api/made-up?q=words"), (200, {"asked": "words", "chats": 0}))
             self.assertEqual(ask("/api/made-up/echo", {"value": "made-up"}), (200, {"echo": "made-up"}))
@@ -248,10 +311,14 @@ class RegistryTest(unittest.TestCase):
 
     def test_only_the_listed_files_import_telegrams_code(self):
         import re
+
         src = Path(__file__).resolve().parents[1] / "src" / "kept"
         pattern = re.compile(r"kept\.sources\.telegram\b|from kept\.sources import telegram\b")
-        found = {str(f.relative_to(src)).replace("\\", "/") for f in src.rglob("*.py")
-                 if pattern.search(f.read_text(encoding="utf-8"))}
+        found = {
+            str(f.relative_to(src)).replace("\\", "/")
+            for f in src.rglob("*.py")
+            if pattern.search(f.read_text(encoding="utf-8"))
+        }
         outside = {f for f in found if not f.startswith("sources/telegram/")} - {"installed.py"}  # the build's list
         self.assertEqual(outside - self.REACHING_INTO_TELEGRAM, set(), "new: call Telegram's services instead")
         self.assertEqual(self.REACHING_INTO_TELEGRAM - outside, set(), "no longer importing it: take it off the list")
@@ -259,77 +326,139 @@ class RegistryTest(unittest.TestCase):
     # Files outside Telegram's package that still read TDLib's message format (D060: the core reads Items, its source
     # reads its own JSON). A new one fails; one that stops is taken off, so the list only shrinks.
     READING_TDLIB_JSON = {
-        "core/throttle.py", "store/archive.py",
-        "transitional/archive_0039_places.py"}  # a migration's frozen SQL: the forwards' original times (D165)
+        "core/throttle.py",
+        "store/archive.py",
+        "transitional/archive_0039_places.py",
+    }  # a migration's frozen SQL: the forwards' original times (D165)
 
     def test_only_the_listed_files_read_tdlibs_json(self):
         import re
+
         src = Path(__file__).resolve().parents[1] / "src" / "kept"
-        pattern = re.compile(r'"@type"|forward_info|media_album_id|interaction_info|"message(?!Create")[A-Z][A-Za-z]+"|'
-                             r'"linkPreviewType|"textEntityType|get\("content"\) or \{\}\)\.get\(')
-        found = {str(f.relative_to(src)).replace("\\", "/") for f in src.rglob("*.py")
-                 if not str(f.relative_to(src)).replace("\\", "/").startswith("sources/telegram/")
-                 and pattern.search(f.read_text(encoding="utf-8"))}
+        pattern = re.compile(
+            r'"@type"|forward_info|media_album_id|interaction_info|"message(?!Create")[A-Z][A-Za-z]+"|'
+            r'"linkPreviewType|"textEntityType|get\("content"\) or \{\}\)\.get\('
+        )
+        found = {
+            str(f.relative_to(src)).replace("\\", "/")
+            for f in src.rglob("*.py")
+            if not str(f.relative_to(src)).replace("\\", "/").startswith("sources/telegram/")
+            and pattern.search(f.read_text(encoding="utf-8"))
+        }
         self.assertEqual(found - self.READING_TDLIB_JSON, set(), "new: read an Item (store/items.py) instead")
         self.assertEqual(self.READING_TDLIB_JSON - found, set(), "no longer reading it: take it off the list")
 
     def test_telegrams_messages_read_as_items(self):  # D060: the core's view of a message, whatever its source
         from kept.store import items
-        forwarded = {"chat_id": 7, "id": 3 << 20, "date": 1767225600, "edit_date": 1767225660, "media_album_id": "99",
-                     "forward_info": {"date": 1767200000, "origin": {"@type": "messageOriginChannel", "chat_id": -1001111,
-                                                                     "message_id": 5 << 20, "author_signature": "someone"}},
-                     "reply_to": {"@type": "messageReplyToMessage", "chat_id": -1002222, "message_id": 1 << 20,
-                                  "quote": {"text": {"@type": "formattedText", "text": "made-up", "entities": []}}},
-                     "content": {"@type": "messageVideoNote", "video_note": {}}}
+
+        forwarded = {
+            "chat_id": 7,
+            "id": 3 << 20,
+            "date": 1767225600,
+            "edit_date": 1767225660,
+            "media_album_id": "99",
+            "forward_info": {
+                "date": 1767200000,
+                "origin": {
+                    "@type": "messageOriginChannel",
+                    "chat_id": -1001111,
+                    "message_id": 5 << 20,
+                    "author_signature": "someone",
+                },
+            },
+            "reply_to": {
+                "@type": "messageReplyToMessage",
+                "chat_id": -1002222,
+                "message_id": 1 << 20,
+                "quote": {"text": {"@type": "formattedText", "text": "made-up", "entities": []}},
+            },
+            "content": {"@type": "messageVideoNote", "video_note": {}},
+        }
         item = items.item(forwarded)
-        self.assertEqual((item.chat, item.id, item.time, item.edited, item.kind, item.group),
-                         (7, 3 << 20, 1767225600, 1767225660, "round", 99))
-        self.assertEqual(item.forward, items.Forward(key="chat:-1001111:someone", kind="chat", chat=-1001111,
-                                                     signature="someone", time=1767200000,
-                                                     original=(-1001111, 5 << 20)))
-        self.assertEqual(item.reply, items.Reply(chat=-1002222, id=1 << 20,
-                                                 quote={"text": "made-up", "entities": []}))
-        text = items.item({"chat_id": 7, "id": 1, "content": {"@type": "messageText", "text": {
-            "@type": "formattedText", "text": "see https://example.com", "entities": []},
-            "link_preview": {"url": "https://example.com", "title": "A made-up page"}}})
-        self.assertEqual((text.kind, text.text, text.title, text.previewed, text.forward, text.reply),
-                         ("text", "see https://example.com", "A made-up page", True, None, None))
-        hidden = items.item({"forward_info": {"origin": {"@type": "messageOriginHiddenUser", "sender_name": "Someone"}}})
+        self.assertEqual(
+            (item.chat, item.id, item.time, item.edited, item.kind, item.group),
+            (7, 3 << 20, 1767225600, 1767225660, "round", 99),
+        )
+        self.assertEqual(
+            item.forward,
+            items.Forward(
+                key="chat:-1001111:someone",
+                kind="chat",
+                chat=-1001111,
+                signature="someone",
+                time=1767200000,
+                original=(-1001111, 5 << 20),
+            ),
+        )
+        self.assertEqual(item.reply, items.Reply(chat=-1002222, id=1 << 20, quote={"text": "made-up", "entities": []}))
+        text = items.item(
+            {
+                "chat_id": 7,
+                "id": 1,
+                "content": {
+                    "@type": "messageText",
+                    "text": {"@type": "formattedText", "text": "see https://example.com", "entities": []},
+                    "link_preview": {"url": "https://example.com", "title": "A made-up page"},
+                },
+            }
+        )
+        self.assertEqual(
+            (text.kind, text.text, text.title, text.previewed, text.forward, text.reply),
+            ("text", "see https://example.com", "A made-up page", True, None, None),
+        )
+        hidden = items.item(
+            {"forward_info": {"origin": {"@type": "messageOriginHiddenUser", "sender_name": "Someone"}}}
+        )
         self.assertEqual((hidden.forward.key, hidden.forward.name, hidden.time), ("hidden:Someone", "Someone", 0))
 
     def test_search_fuses_every_provider_with_the_words(self):  # D101 step 3: providers behind one `search` service
         import sqlite3
 
         from kept.store import smart
+
         db = sqlite3.connect(":memory:")
         from kept.store import archive
-        db.executescript("CREATE TABLE messages (chat_id, message_id, date); "
-                         + archive.search_schema().replace("derived.", "") +  # the word index's own columns
-                         "INSERT INTO messages VALUES (7, 1, 1), (7, 2, 2), (7, 3, 3);"
-                         "INSERT INTO message_search (rowid, text, chat_id, message_id) VALUES (1, 'made-up words', 7, 1)")
-        smart_hits = registry.Manifest("fake-search", "A made-up search", publishes=("search:sound",),
-                                       services={"search": lambda *a: [(7, 2), (7, 1)]})
-        off = registry.Manifest("off-search", "Off", publishes=("search:smell",), services={
-            "search": lambda *a: (_ for _ in ()).throw(registry.Unavailable("switched off here"))})
+
+        db.executescript(
+            "CREATE TABLE messages (chat_id, message_id, date); "
+            + archive.search_schema().replace("derived.", "")  # the word index's own columns
+            + "INSERT INTO messages VALUES (7, 1, 1), (7, 2, 2), (7, 3, 3);"
+            "INSERT INTO message_search (rowid, text, chat_id, message_id) VALUES (1, 'made-up words', 7, 1)"
+        )
+        smart_hits = registry.Manifest(
+            "fake-search",
+            "A made-up search",
+            publishes=("search:sound",),
+            services={"search": lambda *a: [(7, 2), (7, 1)]},
+        )
+        off = registry.Manifest(
+            "off-search",
+            "Off",
+            publishes=("search:smell",),
+            services={"search": lambda *a: (_ for _ in ()).throw(registry.Unavailable("switched off here"))},
+        )
         with registry.trial(smart_hits, off):
             found = smart.find(db, smart.parse("words"))
-        self.assertEqual(found.keys[0], (7, 1))                      # by words and by the provider: first
+        self.assertEqual(found.keys[0], (7, 1))  # by words and by the provider: first
         self.assertEqual(found.how[(7, 1)], "both")
-        self.assertEqual(found.how[(7, 2)], "sound")                 # the provider's own label
-        self.assertIn("switched off here", found.meaning_note)       # one that cannot run says why
+        self.assertEqual(found.how[(7, 2)], "sound")  # the provider's own label
+        self.assertIn("switched off here", found.meaning_note)  # one that cannot run says why
+
 
 class TypedOrderTest(unittest.TestCase):
     def test_a_step_waits_for_whoever_makes_what_it_accepts(self):
         runner = pipeline.Runner(memory)
         runner.IDLE_WAIT = 0.05
         runner.producer("downloads", produces=("file:",))
-        reader = FakeStep("reader", [])            # accepts files, makes text
+        reader = FakeStep("reader", [])  # accepts files, makes text
         reader.accepts, reader.produces = ("file:image",), ("text:ocr",)
+
         class Index(FakeStep):  # its work is what the reader kept, as a real step reads it from the archive
             def pending(self, db):
                 with reader.lock, self.lock:
                     return [pipeline.Work(f"text of {k}") for k in reader.kept if f"text of {k}" not in self.kept]
-        index = Index("index", [])                 # accepts any text, waits for the reader (not for downloads)
+
+        index = Index("index", [])  # accepts any text, waits for the reader (not for downloads)
         index.accepts, index.produces = ("text:",), ()
 
         def produce():
@@ -339,6 +468,7 @@ class TypedOrderTest(unittest.TestCase):
                     reader.items.append(key)
                 runner.produced("downloads")
             runner.finished("downloads")
+
         threading.Thread(target=produce).start()
         report = runner.run([reader, index])
         self.assertEqual(runner._after, {"reader": ("downloads",), "index": ("reader",)})

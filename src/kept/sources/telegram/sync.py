@@ -37,15 +37,15 @@ DOWNLOAD_TIMEOUT = 6 * 3600  # one file; big videos on a slow line
 class SyncResult:
     messages: int = 0
     new_versions: int = 0
-    unchanged: int = 0          # already archived with the same content: nothing written
-    deleted_noticed: int = 0    # archived messages Telegram no longer has (complete reads only)
+    unchanged: int = 0  # already archived with the same content: nothing written
+    deleted_noticed: int = 0  # archived messages Telegram no longer has (complete reads only)
     protected_skipped: int = 0
-    self_destructing: int = 0   # archived as placeholders only (Telegram's API terms)
+    self_destructing: int = 0  # archived as placeholders only (Telegram's API terms)
     files_stored: int = 0
-    files_reused: int = 0       # already in the archive from another message or chat: not downloaded again
+    files_reused: int = 0  # already in the archive from another message or chat: not downloaded again
     files_failed: int = 0
-    files_gone: int = 0         # Telegram no longer has them: for good, never retried
-    files_replaced: int = 0     # Telegram rebuilt the link preview: a new copy queued in their place (D054)
+    files_gone: int = 0  # Telegram no longer has them: for good, never retried
+    files_replaced: int = 0  # Telegram rebuilt the link preview: a new copy queued in their place (D054)
 
 
 def _now() -> str:
@@ -100,7 +100,18 @@ def _register_files(db: sqlite3.Connection, message: dict) -> int:
             "ON CONFLICT (chat_id, message_id, unique_id) DO UPDATE SET tdlib_file_id = excluded.tdlib_file_id, "
             "remote_id = excluded.remote_id "
             "WHERE message_files.status != 'stored'",
-            (message["chat_id"], message["id"], ref.unique_id, ref.role, ref.size, ref.mime, ref.file_id, _now(), ref.remote_id))
+            (
+                message["chat_id"],
+                message["id"],
+                ref.unique_id,
+                ref.role,
+                ref.size,
+                ref.mime,
+                ref.file_id,
+                _now(),
+                ref.remote_id,
+            ),
+        )
         added += cursor.rowcount
     return added
 
@@ -108,8 +119,9 @@ def _register_files(db: sqlite3.Connection, message: dict) -> int:
 @dataclass
 class Incremental:
     """What an incremental read passes over (D079): the stretches earlier runs read, below a date."""
+
     spans: list[coverage.Span]
-    before: int   # messages older than this (Unix time) inside a read stretch are not read again
+    before: int  # messages older than this (Unix time) inside a read stretch are not read again
 
     @property
     def top(self) -> int:
@@ -128,10 +140,21 @@ def incremental(db: sqlite3.Connection, chat_id: int, settings: Settings) -> Inc
     return Incremental(found, _now() - settings.sync.reread_days * 86400)
 
 
-def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None,
-                 until: int | None, throttle: Throttle, settings: Settings, result: SyncResult,
-                 skip: int = 0, limit: int | None = None, with_links: bool = True,
-                 stop: Incremental | None = None) -> None:
+def sync_history(
+    td: TdClient,
+    db: sqlite3.Connection,
+    chat_id: int,
+    label: str,
+    since: int | None,
+    until: int | None,
+    throttle: Throttle,
+    settings: Settings,
+    result: SyncResult,
+    skip: int = 0,
+    limit: int | None = None,
+    with_links: bool = True,
+    stop: Incremental | None = None,
+) -> None:
     """Record the messages of the chat dated within [since, until] (Unix times; None = open). Counting newest
     first within those dates, the first `skip` are passed over and at most `limit` are recorded (OFFSET/LIMIT).
     `stop` (incremental, D079): a message older than its date inside a stretch an earlier run read ends the read
@@ -140,8 +163,11 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
     from_id = 0
     if until is not None:
         try:
-            from_id = throttle.request(td, {"@type": "getChatMessageByDate", "chat_id": chat_id, "date": until},
-                                       expected_errors=frozenset({404}))["id"]
+            from_id = throttle.request(
+                td,
+                {"@type": "getChatMessageByDate", "chat_id": chat_id, "date": until},
+                expected_errors=frozenset({404}),
+            )["id"]
         except TdError as e:
             if e.code == 404:
                 log.info("%s: no messages before the end of the range", label)
@@ -154,7 +180,8 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
     progress.estimate = db.execute(
         "SELECT count(*) FROM messages WHERE chat_id = ? AND (? IS NULL OR date >= ?) AND (? IS NULL OR date <= ?)"
         + (" AND (message_id > ? OR date >= ?)" if stop else ""),
-        (chat_id, since, since, until, until, *((stop.top, stop.before) if stop else ()))).fetchone()[0]
+        (chat_id, since, since, until, until, *((stop.top, stop.before) if stop else ())),
+    ).fetchone()[0]
     boundary = None  # incremental: the first message met that was read before (deletions are concluded above it)
     jumped: set[int] = set()  # incremental: the stretches passed over (their low ids)
     newest_id, newest_date, first_date = 0, 0, None  # for the bar: where the reading began, where the chat begins
@@ -165,17 +192,28 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
     # these (1 request per second) run.
     # the links of each page are asked about right after it is read: a stage of its own beside the reading (Q103),
     # counted against every message read so far
-    links_progress = Progress(f"{label} checking links", total=0, unit="messages checked", phase="checking links",
-                              chat_id=chat_id)
+    links_progress = Progress(
+        f"{label} checking links", total=0, unit="messages checked", phase="checking links", chat_id=chat_id
+    )
     seen: set[int] = set()
     in_range = 0  # messages within the dates met so far, newest first (what skip and limit count)
     present: set[int] = set()  # ids Telegram still returns within the dates (deletion detection)
     complete = skip == 0 and limit is None  # only a full read of the range can tell what is gone
     run_id, run_low, run_high, history_ended = None, 0, 0, False  # the span this run reads (coverage)
     while True:
-        page = _history_page(td, throttle, label, {"@type": "getChatHistory", "chat_id": chat_id,
-                                                   "from_message_id": from_id, "offset": 0,
-                                                   "limit": settings.throttle.history_batch_size, "only_local": False})
+        page = _history_page(
+            td,
+            throttle,
+            label,
+            {
+                "@type": "getChatHistory",
+                "chat_id": chat_id,
+                "from_message_id": from_id,
+                "offset": 0,
+                "limit": settings.throttle.history_batch_size,
+                "only_local": False,
+            },
+        )
         batch = [m for m in page.get("messages") or [] if m and m["id"] not in seen]
         if not batch:
             history_ended = True  # past the chat's first message
@@ -222,8 +260,10 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
                 result.self_destructing += 1
                 progress.update(0, self_destructing=1)
             (_, added), pending = archive.writing(  # the page's first write waits for other jobs' (logged)
-                db, lambda m=message: (raw_messages.record(db, m, "history"), _register_files(db, m)),
-                f"{label}: recording message #{message['id'] >> 20}")
+                db,
+                lambda m=message: (raw_messages.record(db, m, "history"), _register_files(db, m)),
+                f"{label}: recording message #{message['id'] >> 20}",
+            )
             _given_in(td, message)  # its files' ids are this session's: the downloads may use them
             recorded.append(message)
             result.messages += 1
@@ -239,18 +279,27 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
             # reading expects in all, not only what it has read (the bar read 100% throughout, 2026-12-16)
             progress.doing("waiting while this page's links are checked (Links)")
             for _number, message in enumerate(recorded, 1):
+
                 def capture(m=message) -> dict:  # a capture asked again is skipped once settled (captures.settled)
-                    found = links.capture(td, db, m, throttle, settings.links.mirrors, settings.links,
-                                          settings.transcripts.sources)
+                    found = links.capture(
+                        td, db, m, throttle, settings.links.mirrors, settings.links, settings.transcripts.sources
+                    )
                     found.update(extras.capture(td, db, m, throttle, settings.links))  # stories, transcripts
                     db.commit()  # message by message: never hold the archive's write lock across Telegram requests
                     return found
-                counts = archive.writing(db, capture, f"{label}: checking the links of #{message['id'] >> 20}",
-                                         timed=False)  # Telegram is asked in there: its time is not a lock's
+
+                counts = archive.writing(
+                    db, capture, f"{label}: checking the links of #{message['id'] >> 20}", timed=False
+                )  # Telegram is asked in there: its time is not a lock's
                 links_progress.update(1, **counts)
         progress.doing("names and pictures of the people in this page")
-        named = people.refresh(td, db, recorded, throttle,  # names and avatars for senders and forward origins
-                               lambda f: store_small_photo(td, db, f, throttle, settings))
+        named = people.refresh(
+            td,
+            db,
+            recorded,
+            throttle,  # names and avatars for senders and forward origins
+            lambda f: store_small_photo(td, db, f, throttle, settings),
+        )
         if named:
             links_progress.update(0, **named)
         progress.doing("checking that forwarded originals still exist")
@@ -270,8 +319,11 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
             if progress.fraction is not None and progress.fraction_from is None:
                 progress.fraction_from = progress.fraction
             links_progress.estimate = 0
-            links_progress.fraction = (progress.fraction * min(1.0, links_progress.done / max(1, progress.done))
-                                       if progress.fraction is not None else None)
+            links_progress.fraction = (
+                progress.fraction * min(1.0, links_progress.done / max(1, progress.done))
+                if progress.fraction is not None
+                else None
+            )
             links_progress.reached = progress.reached
         elif not progress.estimate or progress.done > progress.estimate:  # the archive's count no longer fits
             progress.estimate = 0
@@ -281,18 +333,26 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
             if reached_start:  # this page ends the reading: no need to know how far back the chat goes
                 pass
             elif stop and not jumped:  # incremental, still above what was read before: by ids, down to it
-                progress.fraction = min(0.99, max(0.0, 1 - (oldest["id"] - floor) / (newest_id - floor))) if floor else None
+                progress.fraction = (
+                    min(0.99, max(0.0, 1 - (oldest["id"] - floor) / (newest_id - floor))) if floor else None
+                )
             else:  # history no run read (the ids say nothing there, and are the account's in Saved Messages):
                 # by time, back to the chat's first message, asked for once; not after a short page (TDLib gives
                 # fewer when the history is near its start: the next page will say so)
                 if first_date is None and len(page.get("messages") or []) >= settings.throttle.history_batch_size:
                     first_date = first_message_date(td, chat_id, throttle) or 0
-                progress.fraction = (min(0.99, max(0.0, (newest_date - oldest["date"]) / (newest_date - first_date)))
-                                     if first_date and newest_date > first_date else None)
+                progress.fraction = (
+                    min(0.99, max(0.0, (newest_date - oldest["date"]) / (newest_date - first_date)))
+                    if first_date and newest_date > first_date
+                    else None
+                )
             # the links follow the reading: its share, as much of it as they have checked, and how far back
             links_progress.estimate = 0
-            links_progress.fraction = (progress.fraction * min(1.0, links_progress.done / max(1, progress.done))
-                                       if progress.fraction is not None else None)
+            links_progress.fraction = (
+                progress.fraction * min(1.0, links_progress.done / max(1, progress.done))
+                if progress.fraction is not None
+                else None
+            )
             links_progress.reached = progress.reached
         progress.doing("")
         if reached_start:
@@ -314,27 +374,55 @@ def first_message_date(td: TdClient, chat_id: int, throttle: Throttle) -> int | 
     (offset -2, limit 2): the two oldest (checked 2026-12-16; offset -1 and limit 1, or from id 1, give the newest).
     None when Telegram does not answer so."""
     try:
-        found = throttle.request(td, {"@type": "getChatHistory", "chat_id": chat_id, "from_message_id": 1 << 20,
-                                      "offset": -2, "limit": 2, "only_local": False})
+        found = throttle.request(
+            td,
+            {
+                "@type": "getChatHistory",
+                "chat_id": chat_id,
+                "from_message_id": 1 << 20,
+                "offset": -2,
+                "limit": 2,
+                "only_local": False,
+            },
+        )
     except TdError as e:
-        log.info("chat %s: its first message's date not found (%s): the bar says how far back, not a share", chat_id,
-                 e.message)
+        log.info(
+            "chat %s: its first message's date not found (%s): the bar says how far back, not a share",
+            chat_id,
+            e.message,
+        )
         return None
     dates = [m["date"] for m in found.get("messages") or [] if m.get("date")]
     return min(dates) if dates else None
 
 
-def _detect_deletions(db: sqlite3.Connection, chat_id: int, label: str, since: int | None, until: int | None,
-                      present: set[int], result: "SyncResult", above: int | None = None) -> None:
+def _detect_deletions(
+    db: sqlite3.Connection,
+    chat_id: int,
+    label: str,
+    since: int | None,
+    until: int | None,
+    present: set[int],
+    result: "SyncResult",
+    above: int | None = None,
+) -> None:
     """After a complete read of [since, until] (down to the message `above`, for an incremental read): archived
     messages in it that Telegram no longer returns were deleted. Recorded once as an event; the archived copy
     stays."""
-    query = ("SELECT message_id FROM messages m WHERE chat_id = ?" + (" AND date >= ?" if since is not None else "") +
-             (" AND date <= ?" if until is not None else "") + (" AND message_id > ?" if above is not None else "") +
-             " AND NOT EXISTS (SELECT 1 FROM message_events e WHERE e.chat_id = m.chat_id AND "
-             "e.message_id = m.message_id AND e.event IN ('deleted', 'deleted_by_cleanup'))")
-    args = ([chat_id] + ([since] if since is not None else []) + ([until] if until is not None else [])
-            + ([above] if above is not None else []))
+    query = (
+        "SELECT message_id FROM messages m WHERE chat_id = ?"
+        + (" AND date >= ?" if since is not None else "")
+        + (" AND date <= ?" if until is not None else "")
+        + (" AND message_id > ?" if above is not None else "")
+        + " AND NOT EXISTS (SELECT 1 FROM message_events e WHERE e.chat_id = m.chat_id AND "
+        "e.message_id = m.message_id AND e.event IN ('deleted', 'deleted_by_cleanup'))"
+    )
+    args = (
+        [chat_id]
+        + ([since] if since is not None else [])
+        + ([until] if until is not None else [])
+        + ([above] if above is not None else [])
+    )
     gone = [r[0] for r in db.execute(query, args) if r[0] not in present]
     if gone:
         versions.record_deletion(db, chat_id, gone, details={"noticed_by": "sync: missing from history"})
@@ -343,16 +431,14 @@ def _detect_deletions(db: sqlite3.Connection, chat_id: int, label: str, since: i
         log.info("%s: %d archived messages are no longer in Telegram (kept in the archive)", label, len(gone))
 
 
-BIG_FILE = 1 << 20         # files at least this big get a progress line while downloading
-UNCAPPED_CHUNK = 8 << 20   # with no speed cap, big files still come in parts of this size, for progress
-FIRST_PART = 64 << 10      # an id that may name another file: this much is asked first, then the file is checked
-PROGRESS_EVERY = 1.0       # seconds between progress lines of one file
+BIG_FILE = 1 << 20  # files at least this big get a progress line while downloading
+UNCAPPED_CHUNK = 8 << 20  # with no speed cap, big files still come in parts of this size, for progress
+FIRST_PART = 64 << 10  # an id that may name another file: this much is asked first, then the file is checked
+PROGRESS_EVERY = 1.0  # seconds between progress lines of one file
 
 
-
-
-TRANSIENT_RETRIES = 3      # "download has failed or was canceled": tries before counting a file as failed
-TRANSIENT_PAUSE = 2.0      # seconds between those tries
+TRANSIENT_RETRIES = 3  # "download has failed or was canceled": tries before counting a file as failed
+TRANSIENT_PAUSE = 2.0  # seconds between those tries
 
 
 def _transient(e: TdError) -> bool:
@@ -361,9 +447,17 @@ def _transient(e: TdError) -> bool:
     return e.code == 400 and "failed or was canceled" in e.message
 
 
-def download_file(td: TdClient, file_id: int, throttle: Throttle, settings: Settings, size: int = 0,
-                  what: str = "", unique_id: str = "", on_part: Callable[[int, int], None] | None = None,
-                  unsure: bool = False) -> dict:
+def download_file(
+    td: TdClient,
+    file_id: int,
+    throttle: Throttle,
+    settings: Settings,
+    size: int = 0,
+    what: str = "",
+    unique_id: str = "",
+    on_part: Callable[[int, int], None] | None = None,
+    unsure: bool = False,
+) -> dict:
     """download_file_once, retried TRANSIENT_RETRIES times on a transient local failure."""
     for attempt in range(1, TRANSIENT_RETRIES + 1):
         try:
@@ -371,15 +465,29 @@ def download_file(td: TdClient, file_id: int, throttle: Throttle, settings: Sett
         except TdError as e:
             if not _transient(e) or attempt == TRANSIENT_RETRIES:
                 raise
-            log.info("%s: download broke locally (%s); trying again in %.0f s (%d/%d)", what or "file", e.message,
-                     TRANSIENT_PAUSE, attempt, TRANSIENT_RETRIES - 1)
+            log.info(
+                "%s: download broke locally (%s); trying again in %.0f s (%d/%d)",
+                what or "file",
+                e.message,
+                TRANSIENT_PAUSE,
+                attempt,
+                TRANSIENT_RETRIES - 1,
+            )
             throttle._wait_until(throttle.clock() + TRANSIENT_PAUSE, "transient download failure")
     raise AssertionError("unreachable")
 
 
-def download_file_once(td: TdClient, file_id: int, throttle: Throttle, settings: Settings, size: int = 0,
-                       what: str = "", unique_id: str = "",
-                       on_part: Callable[[int, int], None] | None = None, unsure: bool = False) -> dict:
+def download_file_once(
+    td: TdClient,
+    file_id: int,
+    throttle: Throttle,
+    settings: Settings,
+    size: int = 0,
+    what: str = "",
+    unique_id: str = "",
+    on_part: Callable[[int, int], None] | None = None,
+    unsure: bool = False,
+) -> dict:
     """Download one file in parts (download_chunk_bytes under the speed cap, UNCAPPED_CHUNK without it), pausing
     between parts to hold the cap. TDLib keeps the parts; the last call reports the file complete. A file of
     BIG_FILE or more reports its progress every PROGRESS_EVERY seconds. `unsure`: the id may be from an earlier
@@ -395,9 +503,20 @@ def download_file_once(td: TdClient, file_id: int, throttle: Throttle, settings:
     throttle.before_telegram()  # starting a file counts as one of our requests
     while True:
         limit = FIRST_PART if unsure and offset == 0 and (chunk == 0 or chunk > FIRST_PART) else chunk
-        file = throttle.request(td, {"@type": "downloadFile", "file_id": file_id, "priority": 1, "offset": offset,
-                                     "limit": limit, "synchronous": True}, timeout=DOWNLOAD_TIMEOUT, paced=False,
-                                expected_errors=frozenset({400}))  # stale id: renewed by the caller
+        file = throttle.request(
+            td,
+            {
+                "@type": "downloadFile",
+                "file_id": file_id,
+                "priority": 1,
+                "offset": offset,
+                "limit": limit,
+                "synchronous": True,
+            },
+            timeout=DOWNLOAD_TIMEOUT,
+            paced=False,
+            expected_errors=frozenset({400}),
+        )  # stale id: renewed by the caller
         if offset == 0 and unique_id and _unique_id(file) not in ("", unique_id):
             # a reused id naming another file: stop now, not after downloading all of it (a preview video declared
             # at 6 MB was 237 MB and counting, 2026-12-14); the caller renews the id
@@ -424,9 +543,17 @@ def download_file_once(td: TdClient, file_id: int, throttle: Throttle, settings:
             rate = offset / max(now - started, 1e-9)
             left = max(total - offset, 0) / rate if rate else 0
             minutes, seconds = divmod(int(left), 60)
-            log.info("%s · %s of %s (%d%%) · %s/s · about %d:%02d left", what or "downloading", units.size(offset),
-                     units.size(total), 100 * offset / total if total else 0, units.size(rate), minutes, seconds,
-                     extra={"live": True})
+            log.info(
+                "%s · %s of %s (%d%%) · %s/s · about %d:%02d left",
+                what or "downloading",
+                units.size(offset),
+                units.size(total),
+                100 * offset / total if total else 0,
+                units.size(rate),
+                minutes,
+                seconds,
+                extra={"live": True},
+            )
 
 
 class WrongFile(Exception):
@@ -451,18 +578,26 @@ def repair_mismatched(db: sqlite3.Connection, chat_id: int) -> int:
     rows = db.execute(
         "SELECT f.message_id, f.unique_id FROM message_files f JOIN media_info i USING (sha256) "
         "WHERE f.chat_id = ? AND f.status = 'stored' AND ((f.role LIKE '%video%' AND i.format IN ('JPEG', 'PNG', "
-        "'WebP', 'GIF')) OR (f.role LIKE '%photo' AND i.format IN ('MP4', 'MOV', 'WebM')))", (chat_id,)).fetchall()
+        "'WebP', 'GIF')) OR (f.role LIKE '%photo' AND i.format IN ('MP4', 'MOV', 'WebM')))",
+        (chat_id,),
+    ).fetchall()
     for message_id, unique_id in rows:
-        db.execute("UPDATE message_files SET status = 'pending', sha256 = NULL, tdlib_file_id = 0, "
-                   "error = 'repair: stored file did not match its role', updated_at = ? "
-                   "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (_now(), chat_id, message_id, unique_id))
+        db.execute(
+            "UPDATE message_files SET status = 'pending', sha256 = NULL, tdlib_file_id = 0, "
+            "error = 'repair: stored file did not match its role', updated_at = ? "
+            "WHERE chat_id = ? AND message_id = ? AND unique_id = ?",
+            (_now(), chat_id, message_id, unique_id),
+        )
     db.commit()
     return len(rows)
 
 
 def _save_file_id(db: sqlite3.Connection, chat_id: int, row: sqlite3.Row, file_id: int, remote_id: str) -> None:
-    db.execute("UPDATE message_files SET tdlib_file_id = ?, remote_id = ? WHERE chat_id = ? AND message_id = ? "
-               "AND unique_id = ?", (file_id, remote_id, chat_id, row["message_id"], row["unique_id"]))
+    db.execute(
+        "UPDATE message_files SET tdlib_file_id = ?, remote_id = ? WHERE chat_id = ? AND message_id = ? "
+        "AND unique_id = ?",
+        (file_id, remote_id, chat_id, row["message_id"], row["unique_id"]),
+    )
     db.commit()  # before the download: an open write would lock the viewer out for the whole file (2026-12-14)
     log.debug("renewed file id for %s: %s -> %s", row["unique_id"], row["tdlib_file_id"], file_id)
 
@@ -478,8 +613,15 @@ def _record_fresh(db: sqlite3.Connection, fresh: dict) -> int | None:
     return version_no
 
 
-def _missing(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, old: dict, fresh: dict,
-             version_no: int | None, throttle: Throttle) -> Exception:
+def _missing(
+    td: TdClient,
+    db: sqlite3.Connection,
+    row: sqlite3.Row,
+    old: dict,
+    fresh: dict,
+    version_no: int | None,
+    throttle: Throttle,
+) -> Exception:
     """What became of a file the fresh message no longer holds (D054). Telegram rebuilds a link preview now and then
     (one preview is shared by every message linking there), and a rebuilt preview carries new copies of its files
     under new ids: FileReplaced when the fresh message has one of the same kind, or else Telegram's preview of the
@@ -491,26 +633,33 @@ def _missing(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, old: dict, 
     if row["role"].startswith("link_preview") and url:
         preview = links.refresh_preview(td, throttle, db, fresh, url)
         if preview and any(files.describe_role(f.role) == kind for f in files.files_in(preview, "link_preview")):
-            return FileReplaced("Telegram rebuilt the link preview without it; a fresh preview of the link brought "
-                                "a new copy")
-    return FileGone("Telegram no longer has this file in the message (its link preview was replaced, or the "
-                    "message was edited)")
+            return FileReplaced(
+                "Telegram rebuilt the link preview without it; a fresh preview of the link brought a new copy"
+            )
+    return FileGone(
+        "Telegram no longer has this file in the message (its link preview was replaced, or the message was edited)"
+    )
 
 
-def renew_from_message(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, chat_id: int,
-                       throttle: Throttle) -> int | None:
+def renew_from_message(
+    td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, chat_id: int, throttle: Throttle
+) -> int | None:
     """The file's id in the message as Telegram has it now. Unlike getRemoteFile's, this id knows its source, so
     TDLib can refresh an expired file reference (getRemoteFile's ids fail with "File source is not found" in
     tdlib.log). The fresh message is kept as a version when it changed. None if the message cannot be had;
     FileReplaced or FileGone if it no longer holds the file (_missing). Files of link captures (mirrors, linked
     posts, previews built later) were never in the message: None."""
-    stored = db.execute("SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ?",
-                        (chat_id, row["message_id"])).fetchone()
+    stored = db.execute(
+        "SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ?", (chat_id, row["message_id"])
+    ).fetchone()
     if stored is None or files.find_file(json.loads(stored[0]), row["unique_id"]) is None:
         return None
     try:
-        fresh = throttle.request(td, {"@type": "getMessage", "chat_id": chat_id, "message_id": row["message_id"]},
-                                 expected_errors=frozenset({400, 404}))
+        fresh = throttle.request(
+            td,
+            {"@type": "getMessage", "chat_id": chat_id, "message_id": row["message_id"]},
+            expected_errors=frozenset({400, 404}),
+        )
     except TdError as e:
         log.debug("getMessage %s for its file %s: %s", row["message_id"], row["unique_id"], e.message)
         return None
@@ -523,8 +672,9 @@ def renew_from_message(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, c
     return file["id"]
 
 
-def renew_file_id(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, chat_id: int,
-                  throttle: Throttle) -> int | None:
+def renew_file_id(
+    td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, chat_id: int, throttle: Throttle
+) -> int | None:
     """A fresh TDLib file id for a queued file whose id is from an earlier session ("File not found") or whose
     file reference expired: from the message itself first (renew_from_message), else via its permanent remote id:
     from the row, or found again in the stored message or link capture. None if impossible."""
@@ -533,11 +683,17 @@ def renew_file_id(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, chat_i
         return file_id
     remote_id = row["remote_id"]
     if not remote_id:
-        sources = [r[0] for r in db.execute(
-            "SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ? UNION ALL "
-            "SELECT raw FROM link_captures WHERE chat_id = ? AND message_id = ? AND raw IS NOT NULL",
-            (chat_id, row["message_id"], chat_id, row["message_id"]))]
-        remote_id = next((found for raw in sources if (found := files.find_remote_id(json.loads(raw), row["unique_id"]))), "")
+        sources = [
+            r[0]
+            for r in db.execute(
+                "SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ? UNION ALL "
+                "SELECT raw FROM link_captures WHERE chat_id = ? AND message_id = ? AND raw IS NOT NULL",
+                (chat_id, row["message_id"], chat_id, row["message_id"]),
+            )
+        ]
+        remote_id = next(
+            (found for raw in sources if (found := files.find_remote_id(json.loads(raw), row["unique_id"]))), ""
+        )
     if not remote_id:
         return None
     try:
@@ -551,15 +707,20 @@ def renew_file_id(td: TdClient, db: sqlite3.Connection, row: sqlite3.Row, chat_i
 
 
 def mirror_name(db: sqlite3.Connection, chat_id: int, message_id: int) -> str:
-    rule = db.execute("SELECT detail FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
-                      "kind = 'mirror_preview' AND status = 'ok' ORDER BY id DESC LIMIT 1", (chat_id, message_id)).fetchone()
+    rule = db.execute(
+        "SELECT detail FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
+        "kind = 'mirror_preview' AND status = 'ok' ORDER BY id DESC LIMIT 1",
+        (chat_id, message_id),
+    ).fetchone()
     return rule[0] if rule and rule[0] else ""
 
 
 def describe_file(db: sqlite3.Connection, chat_id: int, message_id: int, role: str) -> str:
     """'FixupX video · message of 2026-11-30 00:39' from a file's role and its message."""
     what = files.describe_role(role, mirror_name(db, chat_id, message_id))
-    sent = db.execute("SELECT date FROM messages WHERE chat_id = ? AND message_id = ?", (chat_id, message_id)).fetchone()
+    sent = db.execute(
+        "SELECT date FROM messages WHERE chat_id = ? AND message_id = ?", (chat_id, message_id)
+    ).fetchone()
     when = datetime.fromtimestamp(sent[0]).strftime("%Y-%m-%d %H:%M") if sent else f"message {message_id >> 20}"
     return f"{what} · message of {when}"
 
@@ -569,20 +730,27 @@ def _reuse_stored(db: sqlite3.Connection, chat_id: int, row: sqlite3.Row) -> boo
     the same in every chat). Media is content-addressed, so it was never stored twice; this saves the download."""
     if not row["unique_id"]:
         return False
-    found = db.execute("SELECT f.sha256 FROM message_files f JOIN media USING (sha256) WHERE f.unique_id = ? AND "
-                       "f.status = 'stored' LIMIT 1", (row["unique_id"],)).fetchone()
+    found = db.execute(
+        "SELECT f.sha256 FROM message_files f JOIN media USING (sha256) WHERE f.unique_id = ? AND "
+        "f.status = 'stored' LIMIT 1",
+        (row["unique_id"],),
+    ).fetchone()
     if found is None:
         return False
     key = (chat_id, row["message_id"], row["unique_id"])
     if row["status"] == "failed":  # it had failed before: keep a record that it recovered
-        db.execute("INSERT INTO download_recoveries (chat_id, message_id, unique_id, role, error, failed_at, "
-                   "recovered_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                   (*key, row["role"], row["error"] or "", row["updated_at"], _now()))
-    db.execute("UPDATE message_files SET status = 'stored', sha256 = ?, error = NULL, updated_at = ? "
-               "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (found[0], _now(), *key))
+        db.execute(
+            "INSERT INTO download_recoveries (chat_id, message_id, unique_id, role, error, failed_at, "
+            "recovered_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (*key, row["role"], row["error"] or "", row["updated_at"], _now()),
+        )
+    db.execute(
+        "UPDATE message_files SET status = 'stored', sha256 = ?, error = NULL, updated_at = ? "
+        "WHERE chat_id = ? AND message_id = ? AND unique_id = ?",
+        (found[0], _now(), *key),
+    )
     db.commit()
-    log.debug("file %s of message %s: already stored from another message, reused", row["unique_id"],
-              row["message_id"])
+    log.debug("file %s of message %s: already stored from another message, reused", row["unique_id"], row["message_id"])
     return True
 
 
@@ -591,16 +759,28 @@ def _files_share(db: sqlite3.Connection, chat_id: int, progress: Progress, last:
     counted again at most every 30 seconds. Returns when it was."""
     if last and time.monotonic() - last < 30:
         return last
-    total, done = db.execute("SELECT count(*), coalesce(sum(done), 0) FROM (SELECT min(status = 'stored') AS done "
-                             "FROM message_files WHERE chat_id = ? GROUP BY message_id)", (chat_id,)).fetchone()
+    total, done = db.execute(
+        "SELECT count(*), coalesce(sum(done), 0) FROM (SELECT min(status = 'stored') AS done "
+        "FROM message_files WHERE chat_id = ? GROUP BY message_id)",
+        (chat_id,),
+    ).fetchone()
     progress.share = done / total if total else None
     return time.monotonic()
 
 
-def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, throttle: Throttle,
-                     settings: Settings, result: SyncResult, only: set[int] | None = None,
-                     on_stored: Callable[[], None] | None = None, again: bool = False,
-                     stop: threading.Event | None = None) -> None:
+def download_pending(
+    td: TdClient,
+    db: sqlite3.Connection,
+    chat_id: int,
+    label: str,
+    throttle: Throttle,
+    settings: Settings,
+    result: SyncResult,
+    only: set[int] | None = None,
+    on_stored: Callable[[], None] | None = None,
+    again: bool = False,
+    stop: threading.Event | None = None,
+) -> None:
     """Download the chat's pending and failed files. `only`: the new copies queued for these messages in this run
     (files Telegram replaced), downloaded in a second pass. `on_stored`: called after each file is kept (the runner's
     steps wake up for it). `again`: a later pass of the same run, for the files the reading found since: the pending
@@ -611,32 +791,50 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
         if not again:
             log.info("%s: files are off in this chat's settings: none downloaded", label)
         return
-    columns = ("SELECT message_id, unique_id, role, size, mime, tdlib_file_id, remote_id, status, error, updated_at "
-               "FROM message_files WHERE chat_id = ? ")
+    columns = (
+        "SELECT message_id, unique_id, role, size, mime, tdlib_file_id, remote_id, status, error, updated_at "
+        "FROM message_files WHERE chat_id = ? "
+    )
     if only is None:
         wanted = "('pending')" if again else "('pending', 'failed')"
         rows = db.execute(columns + f"AND status IN {wanted} ORDER BY message_id DESC", (chat_id,)).fetchall()
     else:
         marks = ",".join("?" * len(only))
-        rows = db.execute(columns + f"AND status = 'pending' AND message_id IN ({marks}) ORDER BY message_id DESC",
-                          (chat_id, *sorted(only))).fetchall()
+        rows = db.execute(
+            columns + f"AND status = 'pending' AND message_id IN ({marks}) ORDER BY message_id DESC",
+            (chat_id, *sorted(only)),
+        ).fetchall()
     if cap is not None:
         bigger = [r for r in rows if (r["size"] or 0) > cap]
         if bigger and not again:
-            log.info("%s: %s over %s left for later (this chat's settings)", label,
-                     units.count(len(bigger), "file"), units.size(cap))
+            log.info(
+                "%s: %s over %s left for later (this chat's settings)",
+                label,
+                units.count(len(bigger), "file"),
+                units.size(cap),
+            )
             rows = [r for r in rows if (r["size"] or 0) <= cap]
     if not rows:
         return
     replaced: set[int] = set()
     if settings.throttle.parallel_downloads > 1:
-        log.warning("parallel_downloads = %d is not implemented yet; downloading one file at a time",
-                    settings.throttle.parallel_downloads)
-    progress = Progress(f"{label} media", total=len(rows), unit="files", phase="downloading files", chat_id=chat_id,
-                        total_bytes=sum(r["size"] or 0 for r in rows))
+        log.warning(
+            "parallel_downloads = %d is not implemented yet; downloading one file at a time",
+            settings.throttle.parallel_downloads,
+        )
+    progress = Progress(
+        f"{label} media",
+        total=len(rows),
+        unit="files",
+        phase="downloading files",
+        chat_id=chat_id,
+        total_bytes=sum(r["size"] or 0 for r in rows),
+    )
     if only is None:  # the bar against the whole chat (the user, 2026-12-16): its files stored before this run
-        stored, stored_bytes = db.execute("SELECT count(*), coalesce(sum(size), 0) FROM message_files WHERE "
-                                          "chat_id = ? AND status = 'stored'", (chat_id,)).fetchone()
+        stored, stored_bytes = db.execute(
+            "SELECT count(*), coalesce(sum(size), 0) FROM message_files WHERE chat_id = ? AND status = 'stored'",
+            (chat_id,),
+        ).fetchone()
         progress.earlier = {"done": stored, "bytes": stored_bytes}
     shared_at = _files_share(db, chat_id, progress, 0.0)
     for index, row in enumerate(rows):
@@ -649,17 +847,17 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
                 on_stored()
             continue
         if not throttle.download_budget_left():
-            log.info("%s: max_download_bytes_per_run reached; %d files left for the next run", label,
-                     len(rows) - index)
+            log.info("%s: max_download_bytes_per_run reached; %d files left for the next run", label, len(rows) - index)
             break
         if index:
             throttle.between_files()
         key = (chat_id, row["message_id"], row["unique_id"])
-        described = describe_file(db, chat_id, row['message_id'], row['role'])
+        described = describe_file(db, chat_id, row["message_id"], row["role"])
         what = f"{label}: file {index + 1}/{len(rows)} · {described}"
 
         def on_part(got: int, of: int, described: str = described) -> None:
             progress.current_file(described, got, of)
+
         file_id = _session_id(td, db, row, chat_id)  # never an id an earlier session gave: it may name another file
         unsure = file_id is None  # no id of this session to be had: the old one, its first part checked first
         file_id = file_id or row["tdlib_file_id"]
@@ -667,8 +865,9 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
             # TDLib's file ids last one session and get reused: an old id can fail ("File not found") or, worse,
             # name a different file. Either way, renew it from the permanent remote id and try again.
             try:
-                file = download_file(td, file_id, throttle, settings, row["size"], what, row["unique_id"], on_part,
-                                     unsure)
+                file = download_file(
+                    td, file_id, throttle, settings, row["size"], what, row["unique_id"], on_part, unsure
+                )
                 if _unique_id(file) not in ("", row["unique_id"]):
                     raise WrongFile(f"file id {file_id} is now {_unique_id(file)}, not {row['unique_id']}")
             except (TdError, WrongFile) as e:
@@ -684,16 +883,23 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
             local = file.get("local") or {}
             if not local.get("is_downloading_completed") or not local.get("path"):
                 raise RuntimeError("download did not complete")
+
             def keep(path=Path(local["path"]), row=row, key=key):
                 kept = media.store(db, path, settings.media, row["mime"])
                 if row["status"] == "failed":  # it had failed before: keep a record that it recovered
-                    db.execute("INSERT INTO download_recoveries (chat_id, message_id, unique_id, role, error, "
-                               "failed_at, recovered_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                               (*key, row["role"], row["error"] or "", row["updated_at"], _now()))
-                db.execute("UPDATE message_files SET status = 'stored', sha256 = ?, error = NULL, updated_at = ? "
-                           "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (kept.sha256, _now(), *key))
+                    db.execute(
+                        "INSERT INTO download_recoveries (chat_id, message_id, unique_id, role, error, "
+                        "failed_at, recovered_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (*key, row["role"], row["error"] or "", row["updated_at"], _now()),
+                    )
+                db.execute(
+                    "UPDATE message_files SET status = 'stored', sha256 = ?, error = NULL, updated_at = ? "
+                    "WHERE chat_id = ? AND message_id = ? AND unique_id = ?",
+                    (kept.sha256, _now(), *key),
+                )
                 db.commit()
                 return kept
+
             stored = archive.writing(db, keep, f"{label}: keeping {described}", timed=False)  # a big file's copying
             result.files_stored += 1
             progress.update(1, stored=1, bytes=stored.size)
@@ -705,23 +911,32 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
             except TdError as e:
                 log.debug("deleteFile %s: %s", file_id, e.message)
         except FileReplaced as e:  # this copy is gone; the new one is queued and downloaded below
-            db.execute("UPDATE message_files SET status = 'gone', error = ?, updated_at = ? "
-                       "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (str(e), _now(), *key))
+            db.execute(
+                "UPDATE message_files SET status = 'gone', error = ?, updated_at = ? "
+                "WHERE chat_id = ? AND message_id = ? AND unique_id = ?",
+                (str(e), _now(), *key),
+            )
             db.commit()
             result.files_replaced += 1
             replaced.add(row["message_id"])
             log.info("%s: file %s of message %s was replaced: %s", label, row["role"], row["message_id"], e)
             progress.update(1, replaced=1)
         except FileGone as e:  # not a failure: nothing left to retry
-            db.execute("UPDATE message_files SET status = 'gone', error = ?, updated_at = ? "
-                       "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (str(e), _now(), *key))
+            db.execute(
+                "UPDATE message_files SET status = 'gone', error = ?, updated_at = ? "
+                "WHERE chat_id = ? AND message_id = ? AND unique_id = ?",
+                (str(e), _now(), *key),
+            )
             db.commit()
             result.files_gone += 1
             log.info("%s: file %s of message %s is gone: %s", label, row["role"], row["message_id"], e)
             progress.update(1, gone=1)
         except (TdError, RuntimeError, OSError, WrongFile) as e:
-            db.execute("UPDATE message_files SET status = 'failed', error = ?, updated_at = ? "
-                       "WHERE chat_id = ? AND message_id = ? AND unique_id = ?", (str(e), _now(), *key))
+            db.execute(
+                "UPDATE message_files SET status = 'failed', error = ?, updated_at = ? "
+                "WHERE chat_id = ? AND message_id = ? AND unique_id = ?",
+                (str(e), _now(), *key),
+            )
             db.commit()
             result.files_failed += 1
             log.warning("%s: file %s of message %s failed: %s", label, row["role"], row["message_id"], e)
@@ -731,8 +946,9 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
         download_pending(td, db, chat_id, label, throttle, settings, result, only=replaced, on_stored=on_stored)
 
 
-def store_small_photo(td: TdClient, db: sqlite3.Connection, file_obj: dict, throttle: Throttle,
-                      settings: Settings) -> str | None:
+def store_small_photo(
+    td: TdClient, db: sqlite3.Connection, file_obj: dict, throttle: Throttle, settings: Settings
+) -> str | None:
     """Download a small profile photo into the media store; returns its sha256, or None if it cannot be had.
     The file id may be from an earlier TDLib session (a chat or a person saved before the login was made again) and
     name another file now: what comes back is checked against the photo's unique id, and the id renewed from the
@@ -746,8 +962,9 @@ def store_small_photo(td: TdClient, db: sqlite3.Connection, file_obj: dict, thro
             if isinstance(e, TdError) and e.code != 400 or not remote_id:
                 raise
             log.debug("small photo %s: renewing its file id: %s", unique_id, e)
-            file_id = throttle.request(td, {"@type": "getRemoteFile", "remote_file_id": remote_id,
-                                            "file_type": None})["id"]
+            file_id = throttle.request(td, {"@type": "getRemoteFile", "remote_file_id": remote_id, "file_type": None})[
+                "id"
+            ]
             file = _small_photo(td, file_id, unique_id, throttle, settings)
         stored = media.store(db, Path(file["local"]["path"]), settings.media, "image/jpeg")
         td.request({"@type": "deleteFile", "file_id": file_id})
@@ -768,14 +985,18 @@ def _small_photo(td: TdClient, file_id: int, unique_id: str, throttle: Throttle,
 def refresh_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, throttle: Throttle, settings: Settings) -> None:
     """Update the chat's row in the chat list (title, kind) and its avatar, fetched only when Telegram's changed."""
     from kept.sources.telegram import chats
+
     chat = throttle.request(td, {"@type": "getChat", "chat_id": chat_id})
     my_id = throttle.request(td, {"@type": "getMe"})["id"]
     kind = chats._kind(chat, my_id)
     title = "Saved Messages" if kind == "saved" else chat.get("title", str(chat_id))
-    db.execute("INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, ?, ?, '[]', ?, ?) "
-               "ON CONFLICT (chat_id) DO UPDATE SET kind = excluded.kind, title = excluded.title, raw = excluded.raw",
-               (chat_id, kind, title, json.dumps(chat, ensure_ascii=False), _now()))
+    db.execute(
+        "INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, ?, ?, '[]', ?, ?) "
+        "ON CONFLICT (chat_id) DO UPDATE SET kind = excluded.kind, title = excluded.title, raw = excluded.raw",
+        (chat_id, kind, title, json.dumps(chat, ensure_ascii=False), _now()),
+    )
     from kept.store import ids
+
     ids.container(db, chat_id)  # its stable id (D111)
     db.commit()  # before the avatar download
     small = (chat.get("photo") or {}).get("small")
@@ -789,26 +1010,40 @@ def refresh_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, throttle: T
         return
     sha = store_small_photo(td, db, small, throttle, settings)
     if sha:
-        db.execute("INSERT INTO chat_photos (chat_id, unique_id, sha256, updated_at) VALUES (?, ?, ?, ?) "
-                   "ON CONFLICT (chat_id) DO UPDATE SET unique_id = excluded.unique_id, sha256 = excluded.sha256, "
-                   "updated_at = excluded.updated_at", (chat_id, unique_id, sha, _now()))
+        db.execute(
+            "INSERT INTO chat_photos (chat_id, unique_id, sha256, updated_at) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT (chat_id) DO UPDATE SET unique_id = excluded.unique_id, sha256 = excluded.sha256, "
+            "updated_at = excluded.updated_at",
+            (chat_id, unique_id, sha, _now()),
+        )
     else:
         log.warning("chat %s: avatar not saved", chat_id)
     db.commit()
 
 
-def capture_links(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, settings: Settings,
-                  throttle: Throttle, with_media: bool = True) -> SyncResult:
+def capture_links(
+    td: TdClient,
+    db: sqlite3.Connection,
+    chat_id: int,
+    label: str,
+    settings: Settings,
+    throttle: Throttle,
+    with_media: bool = True,
+) -> SyncResult:
     """The links of every message already archived, without reading the history again: only links not yet
     captured (or failed) reach Telegram. Then the files found are downloaded, unless with_media is False."""
     result = SyncResult()
     rows = db.execute("SELECT raw FROM latest_versions WHERE chat_id = ? ORDER BY message_id DESC", (chat_id,))
     found = rows.fetchall()
-    program.plan(["checking links", *(["downloading files"] if with_media else [])],
-                 {} if with_media else {"downloading files": "off for this run (--no-media)"})
-    progress = Progress(f"{label} links", total=len(found), unit="messages checked", phase="checking links",
-                        chat_id=chat_id)
+    program.plan(
+        ["checking links", *(["downloading files"] if with_media else [])],
+        {} if with_media else {"downloading files": "off for this run (--no-media)"},
+    )
+    progress = Progress(
+        f"{label} links", total=len(found), unit="messages checked", phase="checking links", chat_id=chat_id
+    )
     from kept.core import limits
+
     try:
         with limits.take(f"chat:{chat_id}", f"{limits.who()} (capturing the links of {label})"):  # D150
             return _capture(td, db, found, chat_id, label, settings, throttle, with_media, result, progress)
@@ -819,8 +1054,9 @@ def capture_links(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str
 def _capture(td, db, found, chat_id, label, settings, throttle, with_media, result, progress) -> SyncResult:
     for (raw,) in found:
         message = json.loads(raw)
-        counts = links.capture(td, db, message, throttle, settings.links.mirrors, settings.links,
-                               settings.transcripts.sources)
+        counts = links.capture(
+            td, db, message, throttle, settings.links.mirrors, settings.links, settings.transcripts.sources
+        )
         counts.update(extras.capture(td, db, message, throttle, settings.links))
         db.commit()  # message by message: never hold the archive's write lock across Telegram requests
         progress.update(1, **counts)
@@ -851,16 +1087,30 @@ def _history_page(td: TdClient, throttle: Throttle, label: str, request: dict[st
         return throttle.request(td, request)
     except TdTimeout:
         from kept.core import waiting
+
         pause = waiting.jittered(HISTORY_RETRY_PAUSE)
         log.warning("%s: Telegram did not answer a page of history in time; asking again in %.0f s", label, pause)
         throttle._wait_until(throttle.clock() + pause, "a page of history timed out")
         return throttle.request(td, request)
 
 
-def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None, until: int | None,
-              settings: Settings, throttle: Throttle | None = None, with_media: bool = True,
-              skip: int = 0, limit: int | None = None, with_links: bool = True, full: bool = False,
-              with_steps: bool = True, leftover: list | None = None) -> SyncResult:
+def sync_chat(
+    td: TdClient,
+    db: sqlite3.Connection,
+    chat_id: int,
+    label: str,
+    since: int | None,
+    until: int | None,
+    settings: Settings,
+    throttle: Throttle | None = None,
+    with_media: bool = True,
+    skip: int = 0,
+    limit: int | None = None,
+    with_links: bool = True,
+    full: bool = False,
+    with_steps: bool = True,
+    leftover: list | None = None,
+) -> SyncResult:
     """Sync one chat: its history (incremental unless `full`, the chat is set to full, or a range is given: D079),
     then its files and the offline steps, as the chat's own settings allow (D080). Without `with_steps` (the
     background run, which runs the offline steps beside its passes over every chat: D135) no step runs here.
@@ -871,44 +1121,88 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
     chosen = chat_settings.values(db, chat_id)
     asked = settings
     settings = chat_settings.applied(settings, chosen)
-    no_files = ("no downloads asked for this run" if not with_media else
-                "files are off in this chat's settings" if chosen["files"] == "none" else "")
+    no_files = (
+        "no downloads asked for this run"
+        if not with_media
+        else "files are off in this chat's settings"
+        if chosen["files"] == "none"
+        else ""
+    )
     with_media = with_media and not no_files
     ranged = since is not None or until is not None or skip or limit is not None
     stop = None if full or chosen["sync_mode"] == "full" or ranged else incremental(db, chat_id, settings)
     if timer := auto_delete_time(td, chat_id, throttle):  # its messages could only be kept as placeholders
         from kept.core.render import duration
-        raise TimedChat(f"its messages disappear after {duration(timer)} (Telegram's auto-delete timer); "
-                        f"Telegram's API terms forbid keeping them, so it is not synced")
+
+        raise TimedChat(
+            f"its messages disappear after {duration(timer)} (Telegram's auto-delete timer); "
+            f"Telegram's API terms forbid keeping them, so it is not synced"
+        )
     result = SyncResult()
     window = (f", skipping the newest {skip}" if skip else "") + (f", at most {limit}" if limit is not None else "")
     # a plain sentence: "Made-up chat: syncing messages from the chat's first message to its newest" (no --from/--to)
     if stop:
-        log.info("%s: incremental sync: the new messages, then the last %s again (Settings, Sync)", label,
-                 units.count(settings.sync.reread_days, "day"))
+        log.info(
+            "%s: incremental sync: the new messages, then the last %s again (Settings, Sync)",
+            label,
+            units.count(settings.sync.reread_days, "day"),
+        )
     else:
-        log.info("%s: syncing messages from %s to %s%s", label, _fmt(since, "the chat's first message"),
-                 _fmt(until, "its newest" if since is None else "the newest"), window)
+        log.info(
+            "%s: syncing messages from %s to %s%s",
+            label,
+            _fmt(since, "the chat's first message"),
+            _fmt(until, "its newest" if since is None else "the newest"),
+            window,
+        )
     facts.fill_missing(db, chat_id)  # facts missing (derived.sqlite remade), or from an older derivation
     if moved := places.refresh(db, asked.duplicates):  # the forwards' rules changed in settings.toml (D165)
         log.info("placed %s again by the settings' rules for forwards", units.count(moved, "message"))
     db.commit()
     program.plan(*_program(asked, chosen, no_files, "" if with_links else "off for this run (--no-links)"))
     from kept.core import limits
+
     rest = None
     try:
         with limits.take(f"chat:{chat_id}", f"{limits.who()} (syncing {label})"):
-            rest = _sync_steps(td, db, chat_id, label, since, until, settings, throttle, with_media, skip, limit,
-                               with_links, result, stop, with_steps)
+            rest = _sync_steps(
+                td,
+                db,
+                chat_id,
+                label,
+                since,
+                until,
+                settings,
+                throttle,
+                with_media,
+                skip,
+                limit,
+                with_links,
+                result,
+                stop,
+                with_steps,
+            )
     finally:
         if rest is None:  # failed or stopped: no steps go on
             program.plan([])
-    log.info("%s: Telegram's part done: %d messages (%d unchanged), %d new versions, %d files stored (%.1f MB), %d "
-             "reused from the archive, %d failed, %d gone, %d replaced by new copies, %d protected skipped, %d "
-             "self-destructing kept as placeholders, %.0f s spent waiting on the throttle", label, result.messages, result.unchanged,
-             result.new_versions, result.files_stored, throttle.downloaded_bytes / 1e6, result.files_reused,
-             result.files_failed, result.files_gone, result.files_replaced, result.protected_skipped,
-             result.self_destructing, throttle.total_waited)
+    log.info(
+        "%s: Telegram's part done: %d messages (%d unchanged), %d new versions, %d files stored (%.1f MB), %d "
+        "reused from the archive, %d failed, %d gone, %d replaced by new copies, %d protected skipped, %d "
+        "self-destructing kept as placeholders, %.0f s spent waiting on the throttle",
+        label,
+        result.messages,
+        result.unchanged,
+        result.new_versions,
+        result.files_stored,
+        throttle.downloaded_bytes / 1e6,
+        result.files_reused,
+        result.files_failed,
+        result.files_gone,
+        result.files_replaced,
+        result.protected_skipped,
+        result.self_destructing,
+        throttle.total_waited,
+    )
     if leftover is not None:
         leftover.append(rest)
     else:
@@ -921,13 +1215,25 @@ class Leftover:
     resource you are not writing"): finished once Telegram's session is closed, or stopped after their batch for the
     next chat's turn at Telegram and run again after it (`again`)."""
 
-    def __init__(self, runner: pipeline.Runner, worker: threading.Thread, label: str, chat_id: int | None,
-                 make: Callable[[], list]):
+    def __init__(
+        self,
+        runner: pipeline.Runner,
+        worker: threading.Thread,
+        label: str,
+        chat_id: int | None,
+        make: Callable[[], list],
+    ):
         self.runner, self.worker, self.label, self.chat_id, self.make = runner, worker, label, chat_id, make
 
     @classmethod
-    def start(cls, steps: list, label: str, chat_id: int | None, make: Callable[[], list],
-              runner: pipeline.Runner | None = None) -> "Leftover":
+    def start(
+        cls,
+        steps: list,
+        label: str,
+        chat_id: int | None,
+        make: Callable[[], list],
+        runner: pipeline.Runner | None = None,
+    ) -> "Leftover":
         runner = runner or pipeline.Runner(archive.connect, label=label, chat_id=chat_id)
         worker = threading.Thread(target=runner.run, args=(steps,), name="offline-steps", daemon=True)
         worker.start()
@@ -962,14 +1268,25 @@ def _program(asked: Settings, chosen: dict, no_files: str, no_links: str = "") -
     t = asked.transcripts
     wanted = {
         "downloading files": no_files,
-        "reading text in pictures": "no files this run" if no_files else
-        "off in this chat's settings" if not chosen["ocr"] else "off in Settings" if not asked.ocr.engines else "",
-        "transcribing": "no files this run" if no_files else
-        "off in this chat's settings" if not chosen["transcripts"] else
-        "Whisper is off in Settings" if "whisper" not in (*t.sources, *t.voice_sources) else "",
+        "reading text in pictures": "no files this run"
+        if no_files
+        else "off in this chat's settings"
+        if not chosen["ocr"]
+        else "off in Settings"
+        if not asked.ocr.engines
+        else "",
+        "transcribing": "no files this run"
+        if no_files
+        else "off in this chat's settings"
+        if not chosen["transcripts"]
+        else "Whisper is off in Settings"
+        if "whisper" not in (*t.sources, *t.voice_sources)
+        else "",
         "making the search index": "off in Settings" if not asked.search.meaning else "",  # texts need no files
     }
-    steps = ["reading messages", *(["checking links"] if not no_links else [])] +         [stage for stage, why in wanted.items() if not why]
+    steps = ["reading messages", *(["checking links"] if not no_links else [])] + [
+        stage for stage, why in wanted.items() if not why
+    ]
     off = {stage: why for stage, why in wanted.items() if why}
     if no_links:
         off["checking links"] = no_links
@@ -979,9 +1296,18 @@ def _program(asked: Settings, chosen: dict, no_files: str, no_links: str = "") -
 PENDING_EVERY = 20.0  # seconds between two looks for files the reading found, while it goes on
 
 
-def _download_beside(td: TdClient, chat_id: int, label: str, throttle: Throttle, settings: Settings,
-                     result: SyncResult, on_stored: Callable[[], None], reading: threading.Event,
-                     halt: threading.Event, failed: list[BaseException]) -> None:
+def _download_beside(
+    td: TdClient,
+    chat_id: int,
+    label: str,
+    throttle: Throttle,
+    settings: Settings,
+    result: SyncResult,
+    on_stored: Callable[[], None],
+    reading: threading.Event,
+    halt: threading.Event,
+    failed: list[BaseException],
+) -> None:
     """The downloads' thread of a sync (its own connection): the pending files, again and again while the reading goes
     on, once more after it ends. An error is handed to the sync in `failed`."""
     db = archive.connect()
@@ -989,8 +1315,9 @@ def _download_beside(td: TdClient, chat_id: int, label: str, throttle: Throttle,
         again = False
         while not halt.is_set():
             last = reading.is_set()  # the reading had ended before this pass began: nothing new comes after it
-            download_pending(td, db, chat_id, label, throttle, settings, result, on_stored=on_stored, again=again,
-                             stop=halt)
+            download_pending(
+                td, db, chat_id, label, throttle, settings, result, on_stored=on_stored, again=again, stop=halt
+            )
             if last:
                 return
             again = True
@@ -1001,10 +1328,23 @@ def _download_beside(td: TdClient, chat_id: int, label: str, throttle: Throttle,
         db.close()
 
 
-def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None,
-                until: int | None, settings: Settings, throttle: Throttle, with_media: bool, skip: int,
-                limit: int | None, with_links: bool, result: SyncResult, stop: Incremental | None = None,
-                with_steps: bool = True) -> Leftover:
+def _sync_steps(
+    td: TdClient,
+    db: sqlite3.Connection,
+    chat_id: int,
+    label: str,
+    since: int | None,
+    until: int | None,
+    settings: Settings,
+    throttle: Throttle,
+    with_media: bool,
+    skip: int,
+    limit: int | None,
+    with_links: bool,
+    result: SyncResult,
+    stop: Incremental | None = None,
+    with_steps: bool = True,
+) -> Leftover:
     """The chat's Telegram part, with the offline steps beside its downloads; returns those steps, still going."""
     if not with_media:
         sync_history(td, db, chat_id, label, since, until, throttle, settings, result, skip, limit, with_links, stop)
@@ -1014,6 +1354,7 @@ def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, 
 
         def index() -> list:
             return _index_steps(label, settings) if indexing else []
+
         return Leftover.start(index(), label, None, index)
     repaired = repair_mismatched(db, chat_id)
     if repaired:
@@ -1025,25 +1366,45 @@ def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, 
 
     def make() -> list:
         return offline_steps(settings, chat_id, label) if with_steps else []
+
     steps = make()
-    offline = program.STAGES[program.STAGES.index("downloading files") + 1:]
+    offline = program.STAGES[program.STAGES.index("downloading files") + 1 :]
     for stage in offline:  # planned, but its engine cannot run here (or the background run does them beside)
         if not any(step.phase.startswith(stage) for step in steps):
-            program.drop(stage, "cannot run on this PC (Settings, This PC)" if with_steps
-                         else "the background run does them beside its passes")
+            program.drop(
+                stage,
+                "cannot run on this PC (Settings, This PC)"
+                if with_steps
+                else "the background run does them beside its passes",
+            )
     rest = Leftover.start(steps, label, chat_id, make, runner)
     # The files download beside the reading (the user, 2026-12-16: "don't waste time waiting if you have work to
     # do"): the ones pending from earlier runs at once, then those the reading finds, pass after pass. Both share
     # the throttle, so Telegram sees the same pace of requests.
     reading, halt, failed = threading.Event(), threading.Event(), []
-    downloads = threading.Thread(target=_download_beside, name="downloads", daemon=True, args=(
-        td, chat_id, label, throttle, settings, result, lambda: runner.produced("downloads"), reading, halt,
-        failed))
+    downloads = threading.Thread(
+        target=_download_beside,
+        name="downloads",
+        daemon=True,
+        args=(
+            td,
+            chat_id,
+            label,
+            throttle,
+            settings,
+            result,
+            lambda: runner.produced("downloads"),
+            reading,
+            halt,
+            failed,
+        ),
+    )
     downloads.start()
     try:
         try:
-            sync_history(td, db, chat_id, label, since, until, throttle, settings, result, skip, limit,
-                         with_links, stop)
+            sync_history(
+                td, db, chat_id, label, since, until, throttle, settings, result, skip, limit, with_links, stop
+            )
         finally:
             program.mark_done("reading messages")
             reading.set()
@@ -1069,6 +1430,7 @@ def _index_steps(label: str, settings: Settings) -> list:
     """No files this run: the messages' texts still go into the search by meaning (D053), through the steps of the
     modules that take text (the core names none)."""
     from kept.core import registry
+
     steps = registry.steps(settings, None, label, accepting="text:")
     if not steps:
         program.drop("making the search index", "cannot run on this PC (Settings, This PC)")
@@ -1079,6 +1441,7 @@ def offline_steps(settings: Settings, chat_id: int | None = None, label: str = "
     """The steps that need no Telegram: every registered module's that can run here, as the settings enable them
     (D101; text in pictures, speech, the search index). The runner orders them by what they accept and produce."""
     from kept.core import registry
+
     return registry.steps(settings, chat_id, label)
 
 

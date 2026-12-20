@@ -17,13 +17,20 @@ from kept.store import (
 
 
 def message(message_id, text):
-    return {"@type": "message", "id": message_id, "chat_id": 7, "date": 1767225600 + message_id, "is_outgoing": True,
-            "sender_id": {"@type": "messageSenderUser", "user_id": 1},
-            "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": text, "entities": []}}}
+    return {
+        "@type": "message",
+        "id": message_id,
+        "chat_id": 7,
+        "date": 1767225600 + message_id,
+        "is_outgoing": True,
+        "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+        "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": text, "entities": []}},
+    }
 
 
 class FakeEngine:
     """Words to vectors by topic: cats, dogs and soup each own a direction; a query lands on its topic."""
+
     version, uses_gpu = "fake:1024", False
     TOPICS = ("cat", "dog", "soup")
 
@@ -65,7 +72,7 @@ class VectorTest(unittest.TestCase):
     def test_every_text_is_embedded_once_and_found_by_meaning(self):
         engine = FakeEngine()
         self.assertEqual(self.index(engine), 3)
-        self.assertEqual(self.index(engine), 0)                       # nothing changed: nothing embedded again
+        self.assertEqual(self.index(engine), 0)  # nothing changed: nothing embedded again
         db = archive.connect()
         try:
             hits = vectors.search(db, engine, "a kitten, a cat")
@@ -87,7 +94,7 @@ class VectorTest(unittest.TestCase):
         parts = vectors.passages(words)
         self.assertGreater(len(parts), 1)
         self.assertTrue(all(len(p) <= vectors.PASSAGE_CHARS for p in parts))
-        self.assertIn(parts[0][-50:].split()[-1], parts[1])             # they overlap
+        self.assertIn(parts[0][-50:].split()[-1], parts[1])  # they overlap
         self.assertEqual(vectors.passages("  short  text "), ["short text"])
         self.assertEqual(vectors.passages(""), [])
 
@@ -97,15 +104,15 @@ class FuseTest(unittest.TestCase):
         words = [(7, 1), (7, 2), (7, 3)]
         meaning = [(7, 3), (7, 9)]
         fused = smart.fuse(words, meaning)
-        self.assertEqual(fused[0], (7, 3))                              # in both lists
+        self.assertEqual(fused[0], (7, 3))  # in both lists
         self.assertEqual(set(fused), {(7, 1), (7, 2), (7, 3), (7, 9)})
-
 
 
 class EngineTest(unittest.TestCase):  # D177: serve's searches through a model kept loaded
     def test_serves_queries_use_the_kept_loaded_model_the_index_a_process(self):
         from types import SimpleNamespace
         from unittest import mock
+
         with tempfile.TemporaryDirectory() as folder:
             bin_dir = Path(folder)
             for exe in ("llama-server.exe", "llama-embedding.exe"):
@@ -113,15 +120,16 @@ class EngineTest(unittest.TestCase):  # D177: serve's searches through a model k
             model = bin_dir / "model.gguf"
             model.write_bytes(b"made-up")
             rules = lambda mode: SimpleNamespace(  # noqa: E731 (engine_from is a stand-in in the full run: test_links)
-                meaning=True, embedding_model=str(model), embedding_mode=mode, embedding_device="cpu")
+                meaning=True, embedding_model=str(model), embedding_mode=mode, embedding_device="cpu"
+            )
             with mock.patch.object(vectors, "LLAMA_BIN", bin_dir), mock.patch.object(vectors, "_resident", {}):
                 pick = lambda mode, query: type(vectors.engine_for(rules(mode), for_query=query))  # noqa: E731
                 with mock.patch.object(vectors, "RESIDENT_QUERIES", False):  # a command: no server
                     self.assertIs(pick("load", True), vectors.LlamaCli)
-                with mock.patch.object(vectors, "RESIDENT_QUERIES", True):   # serve
+                with mock.patch.object(vectors, "RESIDENT_QUERIES", True):  # serve
                     self.assertIs(pick("load", True), vectors.LlamaServer)
-                    self.assertIs(pick("load", False), vectors.LlamaCli)     # the index: a process per batch
-                    self.assertIs(pick("cli", True), vectors.LlamaCli)       # as the setting says
+                    self.assertIs(pick("load", False), vectors.LlamaCli)  # the index: a process per batch
+                    self.assertIs(pick("cli", True), vectors.LlamaCli)  # as the setting says
                     one = vectors.engine_for(rules("load"), for_query=True)
                     self.assertIs(vectors.engine_for(rules("server"), for_query=True), one)  # one per model
                     self.assertEqual(one.version, vectors.LlamaCli(model).version)  # the same vectors: one index

@@ -30,8 +30,10 @@ def copy_data(data: Path, into: Path) -> None:
     them out."""
     (into / "backup").mkdir(parents=True)
     (into / "rebuildable").mkdir(parents=True)
-    for source, target in ((data / "backup" / "archive.sqlite", into / "backup" / "archive.sqlite"),
-                           (data / "rebuildable" / "derived.sqlite", into / "rebuildable" / "derived.sqlite")):
+    for source, target in (
+        (data / "backup" / "archive.sqlite", into / "backup" / "archive.sqlite"),
+        (data / "rebuildable" / "derived.sqlite", into / "rebuildable" / "derived.sqlite"),
+    ):
         if not source.exists():
             continue
         started = time.perf_counter()
@@ -55,6 +57,7 @@ def operations(a) -> list[tuple[str, object]]:
     from kept.steps import vectors
     from kept.store import duplicates, tags
     from kept.viewer import viewer
+
     big = [r[0] for r in a.db.execute("SELECT chat_id FROM messages GROUP BY chat_id ORDER BY count(*) DESC LIMIT 2")]
     found: list[tuple[str, object]] = [
         ("home page", lambda a: viewer.home_data(a)),
@@ -62,15 +65,19 @@ def operations(a) -> list[tuple[str, object]]:
         ("status numbers", lambda a: viewer.status_json(a)),
         ("timeline: newest page", lambda a: viewer.timeline_list(a, {})),
     ]
-    year_back = a.db.execute("SELECT place, chat_id, message_id FROM messages ORDER BY place DESC LIMIT 1 "
-                             "OFFSET (SELECT count(*) / 4 FROM messages)").fetchone()
+    year_back = a.db.execute(
+        "SELECT place, chat_id, message_id FROM messages ORDER BY place DESC LIMIT 1 "
+        "OFFSET (SELECT count(*) / 4 FROM messages)"
+    ).fetchone()
     if year_back:
         cursor = f"{year_back[0]}_{year_back[1]}_{year_back[2]}"
         found.append(("timeline: a page further back", lambda a: viewer.timeline_list(a, {"before": cursor})))
     for n, chat in enumerate(big, 1):
         count = a.db.execute("SELECT count(*) FROM messages WHERE chat_id = ?", (chat,)).fetchone()[0]
-        middle = a.db.execute("SELECT message_id FROM messages WHERE chat_id = ? ORDER BY place, message_id LIMIT 1 "
-                              "OFFSET ?", (chat, count // 2)).fetchone()[0]
+        middle = a.db.execute(
+            "SELECT message_id FROM messages WHERE chat_id = ? ORDER BY place, message_id LIMIT 1 OFFSET ?",
+            (chat, count // 2),
+        ).fetchone()[0]
         name = f"chat {n} ({count:,} messages)"
         found += [
             (f"{name}: its page (HTML)", lambda a, c=chat: viewer.chat(a, c, {})),
@@ -96,6 +103,7 @@ def measure(ops, runs: int, statements: set[str] | None = None) -> dict[str, tup
     collects the SQL run (for the plans)."""
     from kept.store import archive
     from kept.viewer import viewer
+
     found = {}
     for name, fn in ops:
         times = []
@@ -124,6 +132,7 @@ def timings(ops, runs: int) -> dict[str, list[float]]:
     """name -> the times in ms of `runs` runs, after one to warm up."""
     from kept.store import archive
     from kept.viewer import viewer
+
     found: dict[str, list[float]] = {}
     for name, fn in ops:
         times = []
@@ -152,29 +161,38 @@ def _writer(work: Path) -> sqlite3.Connection:
 
 def _with_statistics(db: sqlite3.Connection) -> list[str]:
     """The copies' databases that have statistics (kept gathers the archive's: archive.optimize)."""
-    return [schema for schema in ("main", "derived")
-            if db.execute(f"SELECT 1 FROM {schema}.sqlite_master WHERE name = 'sqlite_stat1'").fetchone()]
+    return [
+        schema
+        for schema in ("main", "derived")
+        if db.execute(f"SELECT 1 FROM {schema}.sqlite_master WHERE name = 'sqlite_stat1'").fetchone()
+    ]
 
 
 def gather_statistics(work: Path) -> dict[str, list[tuple]]:
     """SQLite's statistics gathered on the copy as kept does (archive.optimize); returned, to switch them off and on."""
     from kept.store import archive, reader
+
     reader.close_all()
     started = time.perf_counter()
     db = _writer(work)
     archive.optimize(db)
     db.commit()
-    saved = {schema: db.execute(f"SELECT tbl, idx, stat FROM {schema}.sqlite_stat1").fetchall()
-             for schema in _with_statistics(db)}
+    saved = {
+        schema: db.execute(f"SELECT tbl, idx, stat FROM {schema}.sqlite_stat1").fetchall()
+        for schema in _with_statistics(db)
+    }
     db.close()
-    print(f"statistics gathered in {time.perf_counter() - started:.1f} s "
-          f"({sum(len(rows) for rows in saved.values())} indexes)")
+    print(
+        f"statistics gathered in {time.perf_counter() - started:.1f} s "
+        f"({sum(len(rows) for rows in saved.values())} indexes)"
+    )
     return saved
 
 
 def use_statistics(work: Path, saved: dict[str, list[tuple]] | None) -> None:
     """The statistics in force on the copy: `saved`, or none; connections opened after read them."""
     from kept.store import reader
+
     reader.close_all()
     db = _writer(work)
     for schema in _with_statistics(db):
@@ -189,6 +207,7 @@ def plans(statements: set[str]) -> dict[str, str]:
     """Each statement's query plan, on a fresh reader (statements that are not reads are left out)."""
     from kept.store import archive
     from kept.viewer import viewer
+
     a = viewer.Archive(archive.path())
     found = {}
     try:
@@ -213,6 +232,7 @@ def main() -> int:
     parser.add_argument("--keep", action="store_true", help="keep the copy (its folder is printed)")
     given = parser.parse_args()
     from kept.core import config
+
     if given.data:
         config.DATA_DIR = given.data
     config.use_environment(True)
@@ -223,14 +243,18 @@ def main() -> int:
         copy_data(data, work)
         config.OUTPUT_DIR = work  # reading the copy; settings and models stay the data folder's (DATA_DIR)
         from kept.store import archive
+
         copied = sqlite3.connect(archive.path())
         schema = copied.execute("PRAGMA user_version").fetchone()[0]
         copied.close()
         if schema != archive.SCHEMA_VERSION:
-            print(f"the archive is at schema {schema}, this code reads {archive.SCHEMA_VERSION}: benchmark a data "
-                  f"folder this build has upgraded (kept upgrade), or pass --data")
+            print(
+                f"the archive is at schema {schema}, this code reads {archive.SCHEMA_VERSION}: benchmark a data "
+                f"folder this build has upgraded (kept upgrade), or pass --data"
+            )
             return 1
         from kept.store import reader
+
         reader.POOLED = True
         first = _reader()
         ops = operations(first)
@@ -252,8 +276,10 @@ def main() -> int:
                 print(f"round {round_no}, {'with' if on else 'without'} statistics", flush=True)
                 for name, times in timings(ops, given.runs).items():
                     found[on].setdefault(name, []).extend(times)
-        print(f"\n{'operation (median of ' + str(given.rounds * given.runs) + ' runs each)':<52} {'without':>10} "
-              f"{'with':>10}")
+        print(
+            f"\n{'operation (median of ' + str(given.rounds * given.runs) + ' runs each)':<52} {'without':>10} "
+            f"{'with':>10}"
+        )
         for name, without in found[False].items():
             if name in found[True]:
                 b, a_ = statistics.median(without), statistics.median(found[True][name])
@@ -270,6 +296,7 @@ def main() -> int:
         return 0
     finally:
         from kept.store import reader
+
         reader.close_all()
         if given.keep:
             print(f"kept: {work}")
@@ -280,6 +307,7 @@ def main() -> int:
 def _shape(text: str) -> str:
     """A statement or plan with its literals as ? (one line): the same query asked of other messages reads as one."""
     import re
+
     one_line = " ".join(text.split())
     return re.sub(r"\?(, ?\?)+", "?", re.sub(r"'[^']*'|-?\b\d+\b", "?", one_line))
 
@@ -287,6 +315,7 @@ def _shape(text: str) -> str:
 def _reader():
     from kept.store import archive
     from kept.viewer import viewer
+
     return viewer.Archive(archive.path())
 
 

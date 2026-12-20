@@ -9,6 +9,7 @@ def work(argv: list[str], titles: dict[int, str] | None = None) -> int:
     from kept.core import registry, settings, units
     from kept.steps import pipeline
     from kept.store import archive
+
     rules = settings.load()
     chats = [int(c) for c in options.options(argv, "--chat") if c.lstrip("-").isdigit()] or [None]
     for chat_id in chats:
@@ -19,6 +20,7 @@ def work(argv: list[str], titles: dict[int, str] | None = None) -> int:
             return 1
         runner = pipeline.Runner(archive.connect, label=label, chat_id=chat_id)
         from kept.core import progress
+
         progress.plan([stage for stage in progress.STAGES if any(s.phase.startswith(stage) for s in steps)])
         try:
             report = runner.run(steps)
@@ -28,6 +30,5 @@ def work(argv: list[str], titles: dict[int, str] | None = None) -> int:
         finally:
             progress.plan([])
         done = ", ".join(f"{name} {units.count(n, 'item')}" for name, n in report.kept.items())
-        print(f"{label}: {done}." + "".join(f" {name} stopped: {why}."
-                                                             for name, why in report.errors.items()))
+        print(f"{label}: {done}." + "".join(f" {name} stopped: {why}." for name, why in report.errors.items()))
     return 0

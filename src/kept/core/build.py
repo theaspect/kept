@@ -17,9 +17,11 @@ from kept.core import config
 
 BUILD_FILE = "build.json"  # kept/build.json, written by scripts/build_app.py (in the app: inside kept.zip, D125)
 # SemVer 2.0.0's own pattern (semver.org): MAJOR.MINOR.PATCH, an optional -pre-release, an optional +build.
-SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
-                    r"(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?"
-                    r"(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$")
+SEMVER = re.compile(
+    r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
+    r"(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?"
+    r"(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$"
+)
 
 
 def parse(version: str) -> tuple[int, int, int, tuple]:
@@ -88,5 +90,4 @@ def for_release(version_text: str, commit: str, dirty: bool, when: date, formats
     parse(version_text)
     build = f"{version_text}+{when:%Y%m%d}.{commit}" + (".dirty" if dirty else "")
     parse(build)
-    return {"version": version_text, "build": build, "commit": commit, "built_at": when.isoformat(),
-            "formats": formats}
+    return {"version": version_text, "build": build, "commit": commit, "built_at": when.isoformat(), "formats": formats}

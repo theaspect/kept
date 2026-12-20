@@ -53,17 +53,30 @@ Heard = tuple[str, str]  # (text, language)
 class WhisperEngine:
     name, title = "whisper", "Whisper"
 
-    def __init__(self, cli: Path, model: Path, threads: int = 0, max_minutes: int = 30, workers: int = 1,
-                 priority: str = "below_normal", batch: int = 16, gpu_device: int = -1, backend: str = "cpu"):
+    def __init__(
+        self,
+        cli: Path,
+        model: Path,
+        threads: int = 0,
+        max_minutes: int = 30,
+        workers: int = 1,
+        priority: str = "below_normal",
+        batch: int = 16,
+        gpu_device: int = -1,
+        backend: str = "cpu",
+    ):
         helper = config.BIN_DIR / "win_audio.dll"
-        for path, how in ((cli, "scripts\\build-whisper.cmd"), (model, "the model in ALLOWLIST.md"),
-                          (helper, "scripts\\build-win-audio.cmd")):
+        for path, how in (
+            (cli, "scripts\\build-whisper.cmd"),
+            (model, "the model in ALLOWLIST.md"),
+            (helper, "scripts\\build-win-audio.cmd"),
+        ):
             if not path.exists():
                 raise Unavailable(f"{path} missing: {how}")
         self.cli, self.model, self.max_minutes, self.backend = cli, model, max_minutes, backend
         self.workers, self.batch = max(1, workers), max(1, batch)
         total = threads or max(1, (os.cpu_count() or 4) - 2)  # leave the machine some room
-        self.threads = max(1, total // self.workers)          # per worker
+        self.threads = max(1, total // self.workers)  # per worker
         if priority not in PRIORITIES:
             raise Unavailable(f"whisper_priority {priority!r}: one of {', '.join(PRIORITIES)}")
         self.priority, self.priority_name = PRIORITIES[priority], priority
@@ -97,34 +110,54 @@ class WhisperEngine:
                     no_decoder = path.suffix.lower() in (".ogg", ".oga", ".opus")
                     results[i] = Undecodable(f"no decoder for {path.suffix}") if no_decoder else ("", "")
                 else:
-                    results[i] = RuntimeError(f"no sound: code {code}, "
-                                              f"HRESULT {self.audio.wa_last_hresult() & 0xffffffff:#x}")
+                    results[i] = RuntimeError(
+                        f"no sound: code {code}, HRESULT {self.audio.wa_last_hresult() & 0xFFFFFFFF:#x}"
+                    )
             if wavs:
                 command = [str(self.cli), "-m", str(self.model), "-l", "auto", "-oj", "-np", "-t", str(self.threads)]
                 for wav in wavs.values():
                     command += ["-f", str(wav)]  # each result lands beside its input: <i>.wav.json
                 sound = sum(max(0, w.stat().st_size - 44) for w in wavs.values()) / WAV_BYTES_PER_SECOND
-                log.debug("whisper-cli: %s, %s of sound (decoded in %s): %s", units.count(len(wavs), "file"),
-                          _duration(sound), _duration(time.monotonic() - started), subprocess.list2cmdline(command))
+                log.debug(
+                    "whisper-cli: %s, %s of sound (decoded in %s): %s",
+                    units.count(len(wavs), "file"),
+                    _duration(sound),
+                    _duration(time.monotonic() - started),
+                    subprocess.list2cmdline(command),
+                )
                 ran = time.monotonic()
-                done = subprocess.run(command, capture_output=True, env=self.env,
-                                      timeout=max(600, self.max_minutes * 60 * 4) * len(wavs),
-                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | self.priority)
+                done = subprocess.run(
+                    command,
+                    capture_output=True,
+                    env=self.env,
+                    timeout=max(600, self.max_minutes * 60 * 4) * len(wavs),
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | self.priority,
+                )
                 took = time.monotonic() - ran
                 stderr = done.stderr.decode("utf-8", "replace")
                 for line in [out for out in stderr.splitlines() if "ggml_vulkan:" in out and "=" in out][:2]:
                     log.debug("whisper-cli: %s", line.strip())  # the GPU it ran on
                 if done.returncode:
-                    log.warning("whisper-cli stopped with exit code %d after %s: %s", done.returncode, _duration(took),
-                                " ".join(stderr[-500:].split()))
+                    log.warning(
+                        "whisper-cli stopped with exit code %d after %s: %s",
+                        done.returncode,
+                        _duration(took),
+                        " ".join(stderr[-500:].split()),
+                    )
                 else:
-                    log.debug("whisper-cli: %s heard in %s (%.1fx real time)", units.count(len(wavs), "file"),
-                              _duration(took), sound / took if took > 0 else 0)
+                    log.debug(
+                        "whisper-cli: %s heard in %s (%.1fx real time)",
+                        units.count(len(wavs), "file"),
+                        _duration(took),
+                        sound / took if took > 0 else 0,
+                    )
                 for i, wav in wavs.items():
                     out = wav.with_name(wav.name + ".json")
                     if not out.exists():
-                        results[i] = RuntimeError(f"whisper-cli gave no result ({done.returncode}): "
-                                                  f"{done.stderr.decode('utf-8', 'replace')[-300:]}")
+                        results[i] = RuntimeError(
+                            f"whisper-cli gave no result ({done.returncode}): "
+                            f"{done.stderr.decode('utf-8', 'replace')[-300:]}"
+                        )
                         continue
                     found = json.loads(out.read_text(encoding="utf-8", errors="replace"))
                     text = "\n".join(" ".join((s.get("text") or "").split()) for s in found.get("transcription") or [])
@@ -146,13 +179,23 @@ def engine_from(settings, for_voice: bool = False) -> WhisperEngine | None:
     device, devices = t.whisper_gpu_device, []
     if backend == "vulkan" and cli.exists():
         from kept.steps import gpu
+
         devices = gpu.devices()
         if device < 0:  # the dedicated card, not the integrated one ggml takes by default
             device = gpu.dedicated()
             device = -1 if device is None else device
     try:
-        engine = WhisperEngine(cli, config.model_path(t.whisper_model), t.whisper_threads, t.max_minutes,
-                               t.whisper_workers, t.whisper_priority, t.whisper_batch, device, backend)
+        engine = WhisperEngine(
+            cli,
+            config.model_path(t.whisper_model),
+            t.whisper_threads,
+            t.max_minutes,
+            t.whisper_workers,
+            t.whisper_priority,
+            t.whisper_batch,
+            device,
+            backend,
+        )
     except (Unavailable, OSError) as e:
         log.warning("Whisper off: %s", e)
         return None
@@ -162,33 +205,52 @@ def engine_from(settings, for_voice: bool = False) -> WhisperEngine | None:
 
 
 # Videos worth hearing: stored, with sound (not GIFs), of messages without X's captions, not heard by this model
-VIDEOS = ("SELECT DISTINCT f.sha256, m.extension, m.storage, coalesce(i.seconds, 0) FROM message_files f "
-          "JOIN media m USING (sha256) LEFT JOIN media_info i USING (sha256) WHERE f.status = 'stored' "
-          "AND m.mime LIKE 'video/%' AND f.role NOT LIKE '%animation%' AND f.role NOT LIKE '%thumbnail%' "
-          "AND NOT EXISTS (SELECT 1 FROM link_captures c WHERE c.chat_id = f.chat_id AND c.message_id = f.message_id "
-          "AND c.kind = 'captions' AND c.status = 'ok') "
-          "AND NOT EXISTS (SELECT 1 FROM media_speech s WHERE s.sha256 = f.sha256 AND s.engine = ? AND s.version = ?)")
+VIDEOS = (
+    "SELECT DISTINCT f.sha256, m.extension, m.storage, coalesce(i.seconds, 0) FROM message_files f "
+    "JOIN media m USING (sha256) LEFT JOIN media_info i USING (sha256) WHERE f.status = 'stored' "
+    "AND m.mime LIKE 'video/%' AND f.role NOT LIKE '%animation%' AND f.role NOT LIKE '%thumbnail%' "
+    "AND NOT EXISTS (SELECT 1 FROM link_captures c WHERE c.chat_id = f.chat_id AND c.message_id = f.message_id "
+    "AND c.kind = 'captions' AND c.status = 'ok') "
+    "AND NOT EXISTS (SELECT 1 FROM media_speech s WHERE s.sha256 = f.sha256 AND s.engine = ? AND s.version = ?)"
+)
 
 # Voice messages worth hearing: no transcript in the message, and Telegram refused one (or is not asked: {telegram})
-VOICES = ("SELECT DISTINCT f.sha256, m.extension, m.storage, 0 FROM message_files f JOIN media m USING (sha256) "
-          "JOIN message_facts x ON x.chat_id = f.chat_id AND x.message_id = f.message_id WHERE f.status = 'stored' "
-          "AND x.kind = 'voice' AND f.role LIKE '%voice%' AND x.transcribed = 0 {telegram} "
-          "AND NOT EXISTS (SELECT 1 FROM media_speech s WHERE s.sha256 = f.sha256 AND s.engine = ? AND s.version = ?)")
-TELEGRAM_REFUSED = ("AND EXISTS (SELECT 1 FROM link_captures c WHERE c.chat_id = f.chat_id AND "
-                    "c.message_id = f.message_id AND c.kind = 'transcript' AND c.status = 'unavailable')")
+VOICES = (
+    "SELECT DISTINCT f.sha256, m.extension, m.storage, 0 FROM message_files f JOIN media m USING (sha256) "
+    "JOIN message_facts x ON x.chat_id = f.chat_id AND x.message_id = f.message_id WHERE f.status = 'stored' "
+    "AND x.kind = 'voice' AND f.role LIKE '%voice%' AND x.transcribed = 0 {telegram} "
+    "AND NOT EXISTS (SELECT 1 FROM media_speech s WHERE s.sha256 = f.sha256 AND s.engine = ? AND s.version = ?)"
+)
+TELEGRAM_REFUSED = (
+    "AND EXISTS (SELECT 1 FROM link_captures c WHERE c.chat_id = f.chat_id AND "
+    "c.message_id = f.message_id AND c.kind = 'transcript' AND c.status = 'unavailable')"
+)
 
 
 class SpeechStep:
     """What is said in videos (or voice messages), heard by Whisper (D046), as a runner step (D061): the GPU when
     Whisper runs there, else the CPU; after downloads. A batch is one whisper-cli run per worker."""
+
     unit = "videos"
     power = "high"  # Whisper on the graphics card, or every core (D132)
     produces = ("text:transcript",)
     seconds_each = 10.0  # a video heard by Whisper on the GPU, until this run measures its own pace
 
-    def __init__(self, engine: WhisperEngine, chat_id: int | None = None, voice: bool = False,
-                 telegram_first: bool = True, label: str = ""):
-        self.engine, self.chat_id, self.voice, self.telegram_first, self.label = engine, chat_id, voice, telegram_first, label
+    def __init__(
+        self,
+        engine: WhisperEngine,
+        chat_id: int | None = None,
+        voice: bool = False,
+        telegram_first: bool = True,
+        label: str = "",
+    ):
+        self.engine, self.chat_id, self.voice, self.telegram_first, self.label = (
+            engine,
+            chat_id,
+            voice,
+            telegram_first,
+            label,
+        )
         self.name = "voice" if voice else "speech"
         self.accepts = ("file:audio",) if voice else ("file:video",)
         self.phase = "transcribing voice messages" if voice else "transcribing videos"
@@ -205,11 +267,19 @@ class SpeechStep:
     def message_share(self, db: sqlite3.Connection) -> float | None:
         """Of the messages with videos (or voice messages), those whose every one is heard by this model (Q118)."""
         from kept.steps.pipeline import message_share
-        kind = "f.role LIKE '%voice%'" if self.voice else ("m.mime LIKE 'video/%' AND f.role NOT LIKE '%animation%' "
-                                                          "AND f.role NOT LIKE '%thumbnail%'")
-        return message_share(db, kind, "EXISTS (SELECT 1 FROM media_speech s WHERE s.sha256 = f.sha256 AND "
-                                       "s.engine = ? AND s.version = ?)", (self.engine.name, self.engine.version),
-                             self.chat_id)
+
+        kind = (
+            "f.role LIKE '%voice%'"
+            if self.voice
+            else ("m.mime LIKE 'video/%' AND f.role NOT LIKE '%animation%' AND f.role NOT LIKE '%thumbnail%'")
+        )
+        return message_share(
+            db,
+            kind,
+            "EXISTS (SELECT 1 FROM media_speech s WHERE s.sha256 = f.sha256 AND s.engine = ? AND s.version = ?)",
+            (self.engine.name, self.engine.version),
+            self.chat_id,
+        )
 
     def done_count(self, db: sqlite3.Connection) -> int:
         """Videos (or voice messages) already heard by this model: the bar counts them too."""
@@ -218,34 +288,44 @@ class SpeechStep:
         return db.execute(
             "SELECT count(DISTINCT f.sha256) FROM message_files f JOIN media m USING (sha256) JOIN media_speech s "
             f"USING (sha256) WHERE f.status = 'stored' AND {kind} AND s.engine = ? AND s.version = ?" + chat,
-            (self.engine.name, self.engine.version,
-             *([self.chat_id] if self.chat_id is not None else []))).fetchone()[0]
+            (self.engine.name, self.engine.version, *([self.chat_id] if self.chat_id is not None else [])),
+        ).fetchone()[0]
 
     def chat_of(self, db: sqlite3.Connection):
         """Each video's or voice message's chat, for the main page's order (D135)."""
         from kept.steps.pipeline import file_chats
+
         files = file_chats(db)
         return lambda work: files.get(work.key)
 
     def pending(self, db: sqlite3.Connection) -> list:
         from kept.steps.pipeline import Work
+
         query = VOICES.format(telegram=TELEGRAM_REFUSED if self.telegram_first else "") if self.voice else VIDEOS
         from kept.store.chat_settings import off_sql
-        rows = db.execute(query + off_sql("transcripts") + (" AND f.chat_id = ?" if self.chat_id is not None else ""),
-                          (self.engine.name, self.engine.version,
-                           *([self.chat_id] if self.chat_id is not None else []))).fetchall()
+
+        rows = db.execute(
+            query + off_sql("transcripts") + (" AND f.chat_id = ?" if self.chat_id is not None else ""),
+            (self.engine.name, self.engine.version, *([self.chat_id] if self.chat_id is not None else [])),
+        ).fetchall()
         rows = [r for r in rows if not r[3] or r[3] <= self.engine.max_minutes * 60]  # longer ones wait for a setting
         if rows and not self._announced:
             self._announced = True
-            log.info("%s: Whisper will hear %s on %s (model %s, batches of %d, %s, %s priority)",
-                     self.label or "all chats", units.count(len(rows), "voice message" if self.voice else "video"),
-                     getattr(self.engine, "runs_on", "the CPU"), self.engine.version, self.engine.batch,
-                     units.count(self.engine.workers, "worker"),
-                     getattr(self.engine, "priority_name", "normal").replace("_", " "))
+            log.info(
+                "%s: Whisper will hear %s on %s (model %s, batches of %d, %s, %s priority)",
+                self.label or "all chats",
+                units.count(len(rows), "voice message" if self.voice else "video"),
+                getattr(self.engine, "runs_on", "the CPU"),
+                self.engine.version,
+                self.engine.batch,
+                units.count(self.engine.workers, "worker"),
+                getattr(self.engine, "priority_name", "normal").replace("_", " "),
+            )
         return [Work(r[0], (r[1], r[2], r[3])) for r in rows]
 
     def process(self, db: sqlite3.Connection, batch: list) -> list:
         from kept.steps.pipeline import Done
+
         runs, run, seconds = [], [], 0.0
         for item in batch:  # by count and by total sound: the WAVs of one run are on disk together
             length = item.payload[2] or 60
@@ -271,8 +351,12 @@ class SpeechStep:
                     try:
                         results = future.result()
                     except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError) as e:
-                        log.warning("%s: a Whisper batch of %s failed: %s", self.label or "all chats",
-                                    units.count(len(futures[future]), "file"), e)
+                        log.warning(
+                            "%s: a Whisper batch of %s failed: %s",
+                            self.label or "all chats",
+                            units.count(len(futures[future]), "file"),
+                            e,
+                        )
                         found += [Done(i.key, error=str(e)) for i in futures[future]]
                         continue
                     for key, result in results:
@@ -292,23 +376,34 @@ class SpeechStep:
             _keep(db, self.engine, item.key, *item.result)
 
 
-def read_pending(db: sqlite3.Connection, engine: WhisperEngine, chat_id: int | None = None, label: str = "",
-                 voice: bool = False, telegram_first: bool = True) -> int:
+def read_pending(
+    db: sqlite3.Connection,
+    engine: WhisperEngine,
+    chat_id: int | None = None,
+    label: str = "",
+    voice: bool = False,
+    telegram_first: bool = True,
+) -> int:
     """Hear every stored video (or voice message) of one chat, or all, not heard yet; returns how many. The speech
     step alone on the runner; `db` names the archive (each step opens its own connection)."""
     from kept.steps import pipeline
     from kept.store import archive
+
     step = SpeechStep(engine, chat_id, voice, telegram_first, label)
     return pipeline.Runner(archive.connect, label=label, chat_id=chat_id).run([step]).kept.get(step.name, 0)
 
 
 def _keep(db: sqlite3.Connection, engine, sha256: str, text: str, language: str) -> None:
     """Store what was heard and refresh the search text of every message holding the file."""
-    db.execute("INSERT OR REPLACE INTO media_speech (sha256, engine, version, language, text, read_at) "
-               "VALUES (?, ?, ?, ?, ?, datetime('now'))", (sha256, engine.name, engine.version, language, text))
+    db.execute(
+        "INSERT OR REPLACE INTO media_speech (sha256, engine, version, language, text, read_at) "
+        "VALUES (?, ?, ?, ?, ?, datetime('now'))",
+        (sha256, engine.name, engine.version, language, text),
+    )
     if text:
-        for chat, message in db.execute("SELECT DISTINCT chat_id, message_id FROM message_files WHERE sha256 = ?",
-                                        (sha256,)).fetchall():
+        for chat, message in db.execute(
+            "SELECT DISTINCT chat_id, message_id FROM message_files WHERE sha256 = ?", (sha256,)
+        ).fetchall():
             versions.reindex(db, chat, message)
     db.commit()
 
@@ -331,9 +426,10 @@ def texts_of(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) -> di
     marks = ",".join("?" * len(message_ids))
     found: dict[int, list[tuple[str, str]]] = {}
     for message_id, language, text in db.execute(
-            f"SELECT DISTINCT f.message_id, s.language, s.text FROM message_files f JOIN media_speech s USING (sha256) "
-            f"WHERE f.chat_id = ? AND f.message_id IN ({marks}) AND f.status = 'stored' AND trim(s.text) != ''",
-            (chat_id, *message_ids)):
+        f"SELECT DISTINCT f.message_id, s.language, s.text FROM message_files f JOIN media_speech s USING (sha256) "
+        f"WHERE f.chat_id = ? AND f.message_id IN ({marks}) AND f.status = 'stored' AND trim(s.text) != ''",
+        (chat_id, *message_ids),
+    ):
         found.setdefault(message_id, []).append((language, text))
     return found
 
@@ -349,41 +445,43 @@ class TranscriptSettings:
     """Where a video's transcript comes from, tried in order: "fxembed" (X's captions as FxEmbed lists them,
     FxEmbed#2858: two fewer requests to X per video), "x" (X's own captions, from X's video server), "whisper"
     (local)."""
+
     sources: tuple[str, ...] = ("fxembed", "x", "whisper")
     # Voice messages: Telegram's own transcript (Premium), then Whisper when Telegram refused (no Premium)
     voice_sources: tuple[str, ...] = ("telegram", "whisper")
     whisper_backend: str = "vulkan"  # "vulkan" (the GPU) or "cpu"; a missing Vulkan build falls back to the CPU one
-    whisper_cli: str = ""            # an explicit whisper-cli path (from the project folder); "" picks by backend
-    whisper_gpu_device: int = -1     # Vulkan device index (vulkaninfo's order); -1: the first discrete GPU
-    whisper_batch: int = 16          # files per whisper-cli run: the model loads once per run
+    whisper_cli: str = ""  # an explicit whisper-cli path (from the project folder); "" picks by backend
+    whisper_gpu_device: int = -1  # Vulkan device index (vulkaninfo's order); -1: the first discrete GPU
+    whisper_batch: int = 16  # files per whisper-cli run: the model loads once per run
     whisper_model: str = "ggml-large-v3-turbo-q5_0.bin"  # in the models folder (config.model_path)
-    whisper_threads: int = 0      # 0: the CPU's cores minus two; split between the workers
-    whisper_workers: int = 1      # videos heard at once (helps with many short clips: the model loads per video)
+    whisper_threads: int = 0  # 0: the CPU's cores minus two; split between the workers
+    whisper_workers: int = 1  # videos heard at once (helps with many short clips: the model loads per video)
     whisper_priority: str = "below_normal"  # "normal", "below_normal" or "idle": Whisper yields to other work
-    max_minutes: int = 30         # longer videos are not heard (they would take long on the CPU)
-
+    max_minutes: int = 30  # longer videos are not heard (they would take long on the CPU)
 
 
 def parse_settings(values: dict[str, Any]) -> TranscriptSettings:
     """[transcripts] of the layered settings (a missing value: its default)."""
     data = {"transcripts": values}
     return TranscriptSettings(
-        sources=tuple(str(s).lower() for s in data.get("transcripts", {}).get("sources",
-                                                                          TranscriptSettings.sources)),
-        voice_sources=tuple(str(s).lower() for s in data.get("transcripts", {}).get(
-            "voice_sources", TranscriptSettings.voice_sources)),
-        whisper_backend=str(data.get("transcripts", {}).get("whisper_backend",
-                                                            TranscriptSettings.whisper_backend)).lower(),
+        sources=tuple(str(s).lower() for s in data.get("transcripts", {}).get("sources", TranscriptSettings.sources)),
+        voice_sources=tuple(
+            str(s).lower() for s in data.get("transcripts", {}).get("voice_sources", TranscriptSettings.voice_sources)
+        ),
+        whisper_backend=str(
+            data.get("transcripts", {}).get("whisper_backend", TranscriptSettings.whisper_backend)
+        ).lower(),
         whisper_cli=str(data.get("transcripts", {}).get("whisper_cli", TranscriptSettings.whisper_cli)),
         whisper_gpu_device=int(data.get("transcripts", {}).get("whisper_gpu_device", -1)),
         whisper_batch=max(1, int(data.get("transcripts", {}).get("whisper_batch", TranscriptSettings.whisper_batch))),
         whisper_model=str(data.get("transcripts", {}).get("whisper_model", TranscriptSettings.whisper_model)),
         whisper_threads=int(data.get("transcripts", {}).get("whisper_threads", 0)),
         whisper_workers=max(1, int(data.get("transcripts", {}).get("whisper_workers", 1))),
-        whisper_priority=str(data.get("transcripts", {}).get("whisper_priority",
-                                                             TranscriptSettings.whisper_priority)).lower(),
-        max_minutes=int(data.get("transcripts", {}).get("max_minutes", TranscriptSettings.max_minutes)))
-
+        whisper_priority=str(
+            data.get("transcripts", {}).get("whisper_priority", TranscriptSettings.whisper_priority)
+        ).lower(),
+        max_minutes=int(data.get("transcripts", {}).get("max_minutes", TranscriptSettings.max_minutes)),
+    )
 
 
 def _steps(settings, chat_id: int | None = None, label: str = "") -> list:
@@ -391,8 +489,15 @@ def _steps(settings, chat_id: int | None = None, label: str = "") -> list:
     if engine := engine_from(settings):
         found.append(SpeechStep(engine, chat_id, label=label))
     if engine := engine_from(settings, for_voice=True):
-        found.append(SpeechStep(engine, chat_id, voice=True, label=label,
-                                telegram_first="telegram" in settings.transcripts.voice_sources))
+        found.append(
+            SpeechStep(
+                engine,
+                chat_id,
+                voice=True,
+                label=label,
+                telegram_first="telegram" in settings.transcripts.voice_sources,
+            )
+        )
     return found
 
 
@@ -400,24 +505,41 @@ def health(current) -> list[dict]:
     """This PC, for Whisper: its two builds, its model, the GPU it would use, the sound from videos."""
     from kept.core import config, units
     from kept.steps.modules import built
+
     bin_dir = config.BIN_DIR
-    found = [built("Whisper on the GPU", bin_dir / "whisper-cli-vulkan.exe", "scripts\\build-whisper.cmd vulkan"),
-             built("Whisper on the CPU", bin_dir / "whisper-cli.exe", "scripts\\build-whisper.cmd")]
+    found = [
+        built("Whisper on the GPU", bin_dir / "whisper-cli-vulkan.exe", "scripts\\build-whisper.cmd vulkan"),
+        built("Whisper on the CPU", bin_dir / "whisper-cli.exe", "scripts\\build-whisper.cmd"),
+    ]
     model = config.model_path(current.transcripts.whisper_model)
-    found.append({"what": "Whisper model", "state": "ok" if model.exists() else "warn",
-                  "detail": f"{model.name}, {units.size(model.stat().st_size)}" if model.exists() else
-                  f"{model.name} missing: Download it under Data and models"})
+    found.append(
+        {
+            "what": "Whisper model",
+            "state": "ok" if model.exists() else "warn",
+            "detail": f"{model.name}, {units.size(model.stat().st_size)}"
+            if model.exists()
+            else f"{model.name} missing: Download it under Data and models",
+        }
+    )
     from kept.steps import gpu
+
     devices = gpu.devices()
     chosen = current.transcripts.whisper_gpu_device
     if chosen < 0:
         chosen = gpu.dedicated()
         chosen = -1 if chosen is None else chosen
-    found.append({"what": "GPU", "state": "ok" if devices else "warn",
-                  "detail": (devices[chosen]["name"] + " (used)") if 0 <= chosen < len(devices) else
-                  ("none found by vulkaninfo" if not devices else "automatic: no dedicated card found")})
+    found.append(
+        {
+            "what": "GPU",
+            "state": "ok" if devices else "warn",
+            "detail": (devices[chosen]["name"] + " (used)")
+            if 0 <= chosen < len(devices)
+            else ("none found by vulkaninfo" if not devices else "automatic: no dedicated card found"),
+        }
+    )
     found.append(built("Sound from videos", bin_dir / "win_audio.dll", "scripts\\build-win-audio.cmd"))
     return found
+
 
 from kept.steps.modules import Limit, Module  # noqa: E402
 
@@ -425,30 +547,47 @@ from kept.steps.modules import Limit, Module  # noqa: E402
 def _whisper(settings, live: bool, voice: bool = False) -> dict[str, Any]:
     engine = engine_from(settings, for_voice=voice)
     if engine is None:
-        return {"state": "warn", "detail": "whisper-cli or its model is missing", "where": "a Command Prompt in the "
-                "project folder", "commands": ["scripts\\build-whisper.cmd vulkan", "scripts\\build-whisper.cmd"]}
+        return {
+            "state": "warn",
+            "detail": "whisper-cli or its model is missing",
+            "where": "a Command Prompt in the project folder",
+            "commands": ["scripts\\build-whisper.cmd vulkan", "scripts\\build-whisper.cmd"],
+        }
     return {"state": "ok", "detail": f"runs on {getattr(engine, 'runs_on', 'the CPU')}, model {engine.version}"}
-
 
 
 ENGINES = (  # Whisper among the transcript sources (D068): for videos and for voice messages
     Module("transcripts.sources", "whisper", "Whisper", lambda s, live: _whisper(s, live), {"gpu": Limit(1)}),
-    Module("transcripts.voice_sources", "whisper", "Whisper", lambda s, live: _whisper(s, live, voice=True),
-           {"gpu": Limit(1)}),
+    Module(
+        "transcripts.voice_sources",
+        "whisper",
+        "Whisper",
+        lambda s, live: _whisper(s, live, voice=True),
+        {"gpu": Limit(1)},
+    ),
 )
 
 
 def documents(db: sqlite3.Connection) -> list[tuple[str, str, str]]:
     """Its texts for the search index (a service, D101): each file's transcript."""
-    return [("transcript", sha, text) for sha, text in db.execute(
-        "SELECT sha256, group_concat(text, char(10)) FROM media_speech WHERE trim(text) != '' GROUP BY sha256")]
+    return [
+        ("transcript", sha, text)
+        for sha, text in db.execute(
+            "SELECT sha256, group_concat(text, char(10)) FROM media_speech WHERE trim(text) != '' GROUP BY sha256"
+        )
+    ]
 
 
 def texts_of_message(db: sqlite3.Connection, chat_id: int, message_id: int) -> list[str]:
     """What is said in a message's stored videos and voice messages (a service), once each."""
-    return [r[0] for r in db.execute(
-        "SELECT DISTINCT s.text FROM message_files f JOIN media_speech s USING (sha256) WHERE f.chat_id = ? AND "
-        "f.message_id = ? AND f.status = 'stored' AND trim(s.text) != ''", (chat_id, message_id))]
+    return [
+        r[0]
+        for r in db.execute(
+            "SELECT DISTINCT s.text FROM message_files f JOIN media_speech s USING (sha256) WHERE f.chat_id = ? AND "
+            "f.message_id = ? AND f.status = 'stored' AND trim(s.text) != ''",
+            (chat_id, message_id),
+        )
+    ]
 
 
 # Its tables in derived.sqlite (D101: declared here; archive.derived_scripts makes them in a new or lost file;
@@ -469,55 +608,110 @@ CREATE TABLE derived.media_speech (
 from kept.core import registry  # noqa: E402
 
 # Its settings, as the settings page and `kept settings` show them (D101: published by the module)
-SECTION = ("🗣", "Transcripts", "What is said in videos and voice messages: X's own captions, Telegram's "
-                    "transcripts, Whisper on this PC.", False)
+SECTION = (
+    "🗣",
+    "Transcripts",
+    "What is said in videos and voice messages: X's own captions, Telegram's transcripts, Whisper on this PC.",
+    False,
+)
 DECLARES = {
     "transcripts.sources": dict(
-        label="Video transcripts, in order", kind="order", options={
+        label="Video transcripts, in order",
+        kind="order",
+        options={
             "x": ("X captions", "the captions X shows on a linked post's video (asks X's video server, once per post)"),
             "fxembed": ("FxEmbed captions", "X's captions as FxEmbed lists them: two fewer requests to X per video"),
-            "whisper": ("Whisper", "speech-to-text on this PC, for every other video")},
-        help="Tried from the top; drag to reorder, switch a source off to skip it.", applies="sync"),
+            "whisper": ("Whisper", "speech-to-text on this PC, for every other video"),
+        },
+        help="Tried from the top; drag to reorder, switch a source off to skip it.",
+        applies="sync",
+    ),
     "transcripts.voice_sources": dict(
-        label="Voice messages, in order", kind="order", options={
+        label="Voice messages, in order",
+        kind="order",
+        options={
             "telegram": ("Telegram", "Telegram's own transcript (Premium, or the weekly free tries)"),
-            "whisper": ("Whisper", "speech-to-text on this PC, for the ones Telegram refused")},
-        help="Without Telegram, Whisper hears every voice message.", applies="sync"),
+            "whisper": ("Whisper", "speech-to-text on this PC, for the ones Telegram refused"),
+        },
+        help="Without Telegram, Whisper hears every voice message.",
+        applies="sync",
+    ),
     "transcripts.whisper_backend": dict(
-        label="Whisper runs on", kind="choice", choices={"vulkan": "GPU (Vulkan)", "cpu": "CPU"},
-        help="The GPU is about ten times faster here; a missing GPU build falls back to the CPU one.", applies="sync"),
+        label="Whisper runs on",
+        kind="choice",
+        choices={"vulkan": "GPU (Vulkan)", "cpu": "CPU"},
+        help="The GPU is about ten times faster here; a missing GPU build falls back to the CPU one.",
+        applies="sync",
+    ),
     "transcripts.whisper_gpu_device": dict(
-        label="GPU", kind="gpu", help="Which graphics card Whisper uses. Automatic picks the first dedicated card "
-        "(the built-in Intel one is slower than the CPU).", applies="sync"),
+        label="GPU",
+        kind="gpu",
+        help="Which graphics card Whisper uses. Automatic picks the first dedicated card "
+        "(the built-in Intel one is slower than the CPU).",
+        applies="sync",
+    ),
     "transcripts.whisper_batch": dict(
-        label="Files per run", kind="int", min=1, max=64, unit="files",
-        help="Whisper loads its model once per run: bigger batches spend less time loading.", applies="sync"),
+        label="Files per run",
+        kind="int",
+        min=1,
+        max=64,
+        unit="files",
+        help="Whisper loads its model once per run: bigger batches spend less time loading.",
+        applies="sync",
+    ),
     "transcripts.whisper_workers": dict(
-        label="Runs at once", kind="int", min=1, max=4, unit="runs",
-        help="Several runs share the threads; helps with many short clips on the CPU.", applies="sync"),
+        label="Runs at once",
+        kind="int",
+        min=1,
+        max=4,
+        unit="runs",
+        help="Several runs share the threads; helps with many short clips on the CPU.",
+        applies="sync",
+    ),
     "transcripts.whisper_threads": dict(
-        label="CPU threads", kind="int", min=0, max=64, unit="threads", help="0: the CPU's cores minus two.",
-        applies="sync"),
+        label="CPU threads",
+        kind="int",
+        min=0,
+        max=64,
+        unit="threads",
+        help="0: the CPU's cores minus two.",
+        applies="sync",
+    ),
     "transcripts.whisper_priority": dict(
-        label="Priority", kind="choice", choices={"below_normal": "Below normal", "idle": "Only when idle",
-                                                   "normal": "Normal"},
-        help="How much Whisper yields to whatever else the PC is doing.", applies="sync"),
+        label="Priority",
+        kind="choice",
+        choices={"below_normal": "Below normal", "idle": "Only when idle", "normal": "Normal"},
+        help="How much Whisper yields to whatever else the PC is doing.",
+        applies="sync",
+    ),
     "transcripts.max_minutes": dict(
-        label="Longest video heard", kind="int", min=1, max=600, unit="minutes", help="Longer videos are skipped.",
-        applies="sync"),
+        label="Longest video heard",
+        kind="int",
+        min=1,
+        max=600,
+        unit="minutes",
+        help="Longer videos are skipped.",
+        applies="sync",
+    ),
     "transcripts.whisper_model": dict(
-        label="Model file", kind="text", advanced=True, help="From the project folder (ALLOWLIST.md lists the "
-        "approved one).", applies="sync"),
+        label="Model file",
+        kind="text",
+        advanced=True,
+        help="From the project folder (ALLOWLIST.md lists the approved one).",
+        applies="sync",
+    ),
     "transcripts.whisper_cli": dict(
-        label="whisper-cli path", kind="text", advanced=True, help="Empty: picked by \"Whisper runs on\".",
-        applies="sync"),
+        label="whisper-cli path", kind="text", advanced=True, help='Empty: picked by "Whisper runs on".', applies="sync"
+    ),
 }
+
 
 def transcribe_command(argv: list[str]) -> int:
     """`kept whisper transcribe [--chat ID ...]`: videos and voice messages not heard yet, by Whisper."""
     from kept.core import settings
     from kept.core import shapes as options
     from kept.store import archive
+
     rules = settings.load()
     engine = engine_from(rules) or engine_from(rules, for_voice=True)
     if engine is None:
@@ -528,8 +722,10 @@ def transcribe_command(argv: list[str]) -> int:
         chats = [int(c) for c in options.options(argv, "--chat") if c.lstrip("-").isdigit()] or [None]
         for chat_id in chats:
             done = read_all(db, rules, chat_id, str(chat_id) if chat_id else "all chats")
-            print(f"{chat_id or 'All chats'}: {done} files heard ({engine.version}, {engine.backend}, "
-                  f"{engine.threads} threads, batches of {engine.batch}).")
+            print(
+                f"{chat_id or 'All chats'}: {done} files heard ({engine.version}, {engine.backend}, "
+                f"{engine.threads} threads, batches of {engine.batch})."
+            )
     finally:
         db.close()
     return 0
@@ -538,15 +734,27 @@ def transcribe_command(argv: list[str]) -> int:
 def _command_tree() -> dict:
     """Its command group, named after the module (`kept whisper`, Q165)."""
     from kept.core.shapes import Action
-    return {"whisper": ("what is said in videos and voice messages: Whisper on this PC", {
-        "transcribe": Action("[--chat ID ...]", "hear the videos and voice messages not heard yet",
-                             transcribe_command)})}
+
+    return {
+        "whisper": (
+            "what is said in videos and voice messages: Whisper on this PC",
+            {
+                "transcribe": Action(
+                    "[--chat ID ...]", "hear the videos and voice messages not heard yet", transcribe_command
+                )
+            },
+        )
+    }
 
 
 def _jobs() -> tuple:
     from kept.core.shapes import CHATS, Job
-    return (Job("transcribe", "Transcribe", "Only Whisper. No Telegram.", ("whisper", "transcribe"), (CHATS,),
-                power="high"),)
+
+    return (
+        Job(
+            "transcribe", "Transcribe", "Only Whisper. No Telegram.", ("whisper", "transcribe"), (CHATS,), power="high"
+        ),
+    )
 
 
 def _whisper_needed(settings) -> str:
@@ -559,24 +767,56 @@ def _whisper_needed(settings) -> str:
 def _cannot_run(settings, running: set[str]) -> list[tuple[str, str, str, str]]:
     """The Doctor's lines when Whisper is on in Settings (for videos, for voice messages) but cannot run here."""
     t, why = settings.transcripts, "Whisper cannot run on this PC (Settings, Transcripts; Models)"
-    return [(name, what, unit, why) for name, what, unit, wanted in (
-        ("speech", "videos never transcribed", "video", "whisper" in t.sources),
-        ("voice", "voice messages never transcribed", "voice message", "whisper" in t.voice_sources))
-        if wanted and name not in running]
+    return [
+        (name, what, unit, why)
+        for name, what, unit, wanted in (
+            ("speech", "videos never transcribed", "video", "whisper" in t.sources),
+            ("voice", "voice messages never transcribed", "voice message", "whisper" in t.voice_sources),
+        )
+        if wanted and name not in running
+    ]
 
 
 WHISPER_FILE = "ggml-large-v3-turbo-q5_0.bin"
-DOWNLOADS = (models_catalog.Model(
-    "whisper", "Whisper large-v3-turbo (q5_0)", "speech to text: video and voice transcripts",
-    (models_catalog.File(WHISPER_FILE, f"{models_catalog.HF}/ggerganov/whisper.cpp/resolve/main/{WHISPER_FILE}",
-                         574041195, "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"),),
-    needed=_whisper_needed),)
+DOWNLOADS = (
+    models_catalog.Model(
+        "whisper",
+        "Whisper large-v3-turbo (q5_0)",
+        "speech to text: video and voice transcripts",
+        (
+            models_catalog.File(
+                WHISPER_FILE,
+                f"{models_catalog.HF}/ggerganov/whisper.cpp/resolve/main/{WHISPER_FILE}",
+                574041195,
+                "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
+            ),
+        ),
+        needed=_whisper_needed,
+    ),
+)
 
-registry.register(registry.Manifest(
-    "whisper", "What is said in videos and voice messages", accepts=("file:video", "file:audio"),
-    produces=SpeechStep.produces, publishes=("text-in-file", "card-part:heard"), consumes=("gpu",),
-    settings="transcripts", section=SECTION, declares=DECLARES, settings_type=TranscriptSettings,
-    parse=parse_settings, health=health, engines=ENGINES,
-    services={"documents": documents, "transcripts-of": texts_of, "texts-of-message": texts_of_message}, tables=("media_speech",),
-    commands=_command_tree(), jobs=_jobs(), models=DOWNLOADS, doctor=_cannot_run,
-    schema=SCHEMA, steps=_steps))
+registry.register(
+    registry.Manifest(
+        "whisper",
+        "What is said in videos and voice messages",
+        accepts=("file:video", "file:audio"),
+        produces=SpeechStep.produces,
+        publishes=("text-in-file", "card-part:heard"),
+        consumes=("gpu",),
+        settings="transcripts",
+        section=SECTION,
+        declares=DECLARES,
+        settings_type=TranscriptSettings,
+        parse=parse_settings,
+        health=health,
+        engines=ENGINES,
+        services={"documents": documents, "transcripts-of": texts_of, "texts-of-message": texts_of_message},
+        tables=("media_speech",),
+        commands=_command_tree(),
+        jobs=_jobs(),
+        models=DOWNLOADS,
+        doctor=_cannot_run,
+        schema=SCHEMA,
+        steps=_steps,
+    )
+)

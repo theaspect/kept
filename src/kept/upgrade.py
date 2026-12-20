@@ -35,9 +35,9 @@ class UpgradeRefused(Exception):
 @dataclass(frozen=True)
 class Step:
     format: str
-    have: Any        # the data's version (None: there is no such data yet)
-    want: Any        # this build's
-    action: str      # "none", "create", "migrate", "note", "refuse"
+    have: Any  # the data's version (None: there is no such data yet)
+    want: Any  # this build's
+    action: str  # "none", "create", "migrate", "note", "refuse"
     detail: str
 
     def line(self) -> str:
@@ -81,8 +81,14 @@ def _numbered(name: str, have: int | None, want: int, steps: dict[int, Any], wha
         return Step(name, have, want, "refuse", f"{have} is newer than this kept's {want}: update kept to open it")
     missing = [n for n in range(have + 1, want + 1) if n not in steps]
     if missing:
-        return Step(name, have, want, "refuse", f"{have} cannot be upgraded to {want} by this version (no "
-                                                f"transition to {missing[0]}): upgrade through an earlier kept first")
+        return Step(
+            name,
+            have,
+            want,
+            "refuse",
+            f"{have} cannot be upgraded to {want} by this version (no "
+            f"transition to {missing[0]}): upgrade through an earlier kept first",
+        )
     return Step(name, have, want, "migrate", f"{have} -> {want}: {what}")
 
 
@@ -93,6 +99,7 @@ def formats() -> dict[str, Any]:
     from kept.core import registry
     from kept.keys import vault
     from kept.store import archive
+
     found: dict[str, Any] = {"archive": archive.SCHEMA_VERSION, "vault": vault.FORMAT}
     for own in registry.services("formats"):
         found.update(own())
@@ -103,13 +110,27 @@ def plan() -> list[Step]:
     """One step per data format, from what the data folder holds now (read only)."""
     transitional.load()
     wanted = formats()
-    steps = [_numbered("archive", _archive_version(), wanted["archive"], transitional.ARCHIVE,
-                       "the archive is copied to rebuildable/before-upgrade first"),
-             _numbered("vault", _vault_version(), wanted["vault"], transitional.VAULT, "the secret store's format")]
+    steps = [
+        _numbered(
+            "archive",
+            _archive_version(),
+            wanted["archive"],
+            transitional.ARCHIVE,
+            "the archive is copied to rebuildable/before-upgrade first",
+        ),
+        _numbered("vault", _vault_version(), wanted["vault"], transitional.VAULT, "the secret store's format"),
+    ]
     had = read_record().get("formats", {}).get("tdlib")
     if had and wanted["tdlib"] and had != wanted["tdlib"] and config.TDLIB_DIR.exists():
-        steps.append(Step("tdlib", had, wanted["tdlib"], "note", f"{had} -> {wanted['tdlib']}: TDLib upgrades its "
-                                                                 f"database itself when it opens it (one way)"))
+        steps.append(
+            Step(
+                "tdlib",
+                had,
+                wanted["tdlib"],
+                "note",
+                f"{had} -> {wanted['tdlib']}: TDLib upgrades its database itself when it opens it (one way)",
+            )
+        )
     else:
         steps.append(Step("tdlib", had, wanted["tdlib"], "none", wanted["tdlib"] or "not loaded here"))
     return steps

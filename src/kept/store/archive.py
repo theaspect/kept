@@ -32,7 +32,8 @@ class ArchiveError(Exception):
 
 
 # The archive file: the sources' raw data (append-only: D009, D015), the user's overlay, settings, job runs.
-MAIN_SCHEMA = """
+MAIN_SCHEMA = (
+    """
 CREATE TABLE chats (
         chat_id     INTEGER PRIMARY KEY,
         kind        TEXT NOT NULL,          -- saved, private, group, supergroup, channel, secret
@@ -424,7 +425,8 @@ CREATE VIEW chat_settings AS
         SELECT k.chat_id, o.name, o.value FROM overlay_chat_settings o JOIN container_keys k USING (container_id)
         WHERE o.id = (SELECT max(id) FROM overlay_chat_settings WHERE container_id = o.container_id
                       AND name = o.name);
-""" + f"""
+"""
+    + f"""
 {places.TABLE}
 
 {places.INDEXES}
@@ -432,6 +434,7 @@ CREATE VIEW chat_settings AS
 {places.TRIGGER}
 
 {changes.MAIN}"""
+)
 
 # media.sqlite: small media files inline, keyed by SHA-256 (D013, D066).
 MEDIA_SCHEMA = """
@@ -496,7 +499,6 @@ CREATE TABLE derived.picture_fingerprints (
 """
 
 
-
 def path():
     return config.backup_dir() / "archive.sqlite"
 
@@ -515,12 +517,16 @@ def backup(db: sqlite3.Connection, reason: str):
     oldest copies beyond BACKUPS_KEPT are removed. Refuses when the disk cannot hold it. Media files beside the
     archive are content-addressed and never changed by a migration: they are not copied."""
     from kept.core import units
-    size = path().stat().st_size + (path().with_name(path().name + "-wal").stat().st_size
-                                    if path().with_name(path().name + "-wal").exists() else 0)
+
+    size = path().stat().st_size + (
+        path().with_name(path().name + "-wal").stat().st_size if path().with_name(path().name + "-wal").exists() else 0
+    )
     free = shutil.disk_usage(path().parent).free
     if free < size * 1.2 + (100 << 20):
-        raise ArchiveError(f"the archive ({units.size(size)}) is not backed up before {reason}: only "
-                           f"{units.size(free)} free on its disk; free some space and start again")
+        raise ArchiveError(
+            f"the archive ({units.size(size)}) is not backed up before {reason}: only "
+            f"{units.size(free)} free on its disk; free some space and start again"
+        )
     folder = backup_dir()
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / f"archive-schema{_schema(db)}-{datetime.now():%Y%m%d-%H%M%S-%f}.sqlite"
@@ -587,6 +593,7 @@ def derived_scripts() -> list[str]:
     """derived.sqlite's tables: the core's, the word index, then each registered module's own (D101, Q117: in the
     shared files)."""
     from kept.core import registry
+
     return [DERIVED_SCHEMA, changes.DERIVED, search_schema(), *(m.schema for m in registry.modules() if m.schema)]
 
 
@@ -594,12 +601,15 @@ def search_columns() -> list[str]:
     """The word index's columns (D105): the message's own text (its text, caption, link preview), then each kind of
     text a module adds to it (text read in pictures, transcripts, captions), so a search can ask where (`seen:`)."""
     from kept.core import registry
+
     return ["text", *(kind for kind, _ in registry.text_kinds())]
 
 
 def search_schema() -> str:
-    return (f"CREATE VIRTUAL TABLE derived.message_search USING fts5({', '.join(search_columns())}, "
-            "chat_id UNINDEXED, message_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2');\n")
+    return (
+        f"CREATE VIRTUAL TABLE derived.message_search USING fts5({', '.join(search_columns())}, "
+        "chat_id UNINDEXED, message_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2');\n"
+    )
 
 
 def _ensure_facts_columns(db: sqlite3.Connection) -> None:
@@ -610,11 +620,14 @@ def _ensure_facts_columns(db: sqlite3.Connection) -> None:
     if [r[1] for r in db.execute("PRAGMA derived.table_info(message_facts)")] == wanted:
         return
     from kept.store import facts
+
     db.execute("BEGIN IMMEDIATE")
     try:
         if [r[1] for r in db.execute("PRAGMA derived.table_info(message_facts)")] != wanted:  # not made meanwhile
-            log.info("archive: each message's facts get this build's columns (time, kind, album, links, forwards): "
-                     "made again from every message, a minute or so")
+            log.info(
+                "archive: each message's facts get this build's columns (time, kind, album, links, forwards): "
+                "made again from every message, a minute or so"
+            )
             db.execute("DROP TABLE IF EXISTS derived.message_facts")
             db.execute(statement)
             log.info("archive: the facts of %s made again", units.count(facts.fill_missing(db), "message"))  # commits
@@ -634,8 +647,10 @@ def _ensure_facts_index(db: sqlite3.Connection) -> None:
     18 filters of a chat of 43,570 messages (D113). In derived.sqlite: made when missing, at once."""
     if db.execute("SELECT 1 FROM derived.sqlite_master WHERE name = ?", (FACTS_INDEX,)).fetchone():
         return
-    db.execute(f"CREATE INDEX IF NOT EXISTS derived.{FACTS_INDEX} ON message_facts (chat_id, kind, has_preview, "
-               f"forwarded, sites, message_id)")
+    db.execute(
+        f"CREATE INDEX IF NOT EXISTS derived.{FACTS_INDEX} ON message_facts (chat_id, kind, has_preview, "
+        f"forwarded, sites, message_id)"
+    )
     db.commit()
 
 
@@ -662,8 +677,10 @@ def _ensure_search_columns(db: sqlite3.Connection) -> None:
     db.execute("BEGIN IMMEDIATE")
     try:
         if [r[1] for r in db.execute("PRAGMA derived.table_info(message_search)")] != wanted:  # not made meanwhile
-            log.info("archive: the word index gets a column per kind of text (%s): made again, a minute or so",
-                     ", ".join(search_columns()))
+            log.info(
+                "archive: the word index gets a column per kind of text (%s): made again, a minute or so",
+                ", ".join(search_columns()),
+            )
             db.execute("DROP TABLE IF EXISTS derived.message_search")
             db.execute(search_schema())
             log.info("archive: the word index holds %s again", units.count(rebuild_search(db), "message"))
@@ -722,11 +739,15 @@ def connect() -> sqlite3.Connection:
     try:
         version = _schema(db)
         if version > SCHEMA_VERSION:
-            raise ArchiveError(f"the archive was upgraded by a newer kept (schema {version}; this version knows "
-                               f"{SCHEMA_VERSION}): update kept to open it. Nothing was changed.")
+            raise ArchiveError(
+                f"the archive was upgraded by a newer kept (schema {version}; this version knows "
+                f"{SCHEMA_VERSION}): update kept to open it. Nothing was changed."
+            )
         if 0 < version < SCHEMA_VERSION:
-            raise ArchiveError(f"the archive is at schema {version}, this kept's is {SCHEMA_VERSION}: run `kept "
-                               f"upgrade` (it backs it up first). Nothing was changed.")
+            raise ArchiveError(
+                f"the archive is at schema {version}, this kept's is {SCHEMA_VERSION}: run `kept "
+                f"upgrade` (it backs it up first). Nothing was changed."
+            )
         if version == 0:
             _create(db)
         _ensure_derived(db)
@@ -744,8 +765,8 @@ def connect() -> sqlite3.Connection:
     return db
 
 
-LOCK_TRIES = 6           # a write that finds the archive locked after busy_timeout: tried again this many times
-SLOW_LOCK = 2.0          # seconds: a write that waited longer for the lock is logged (contention between jobs)
+LOCK_TRIES = 6  # a write that finds the archive locked after busy_timeout: tried again this many times
+SLOW_LOCK = 2.0  # seconds: a write that waited longer for the lock is logged (contention between jobs)
 
 
 def writing(db: sqlite3.Connection, fn, what: str, sleep=None, clock=None, timed: bool = True):
@@ -755,6 +776,7 @@ def writing(db: sqlite3.Connection, fn, what: str, sleep=None, clock=None, timed
     so it is raised. A write that waited long for the lock is logged too, unless `timed` is False: `fn` asks Telegram
     as well (its time is mostly the network's, not a wait for the lock)."""
     import time
+
     sleep, clock = sleep or time.sleep, clock or time.monotonic
     for attempt in range(1, LOCK_TRIES + 1):
         fresh, started = not db.in_transaction, clock()
@@ -769,9 +791,15 @@ def writing(db: sqlite3.Connection, fn, what: str, sleep=None, clock=None, timed
             if db.in_transaction:
                 db.rollback()  # nothing of ours in it yet: it began with the write that failed
             from kept.core import waiting
-            pause = waiting.jittered(min(30.0, 2.0 ** attempt), 0.25)  # two jobs locked out together: not in step
-            log.warning("archive locked by another job's write: %s waits %.0f s and tries again (try %d of %d)",
-                        what, pause, attempt + 1, LOCK_TRIES)
+
+            pause = waiting.jittered(min(30.0, 2.0**attempt), 0.25)  # two jobs locked out together: not in step
+            log.warning(
+                "archive locked by another job's write: %s waits %.0f s and tries again (try %d of %d)",
+                what,
+                pause,
+                attempt + 1,
+                LOCK_TRIES,
+            )
             sleep(pause)
             continue
         waited = clock() - started
@@ -784,6 +812,7 @@ def rebuild_search(db: sqlite3.Connection) -> int:
     """The full-text index made again from the newest versions and the text in their pictures (derived.sqlite is
     rebuildable: deleted, it comes back empty); returns how many messages were indexed. The caller commits."""
     from kept.store import versions
+
     db.execute("DELETE FROM message_search")
     rows = db.execute("SELECT chat_id, message_id FROM latest_versions").fetchall()
     for chat_id, message_id in rows:
@@ -794,23 +823,40 @@ def rebuild_search(db: sqlite3.Connection) -> int:
 def archived_chats(db: sqlite3.Connection) -> list[dict]:
     """Every archived chat, the most recently active first: its messages, first and last dates (Unix time), and its
     stored files (pictures, videos, other files, bytes). The home page and `kept chats list` both show these (D095)."""
-    files = {r[0]: r[1:] for r in db.execute(
-        "SELECT f.chat_id, sum(m.mime LIKE 'image/%'), sum(m.mime LIKE 'video/%'), "
-        "sum(m.mime NOT LIKE 'image/%' AND m.mime NOT LIKE 'video/%'), sum(m.size) "
-        "FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' GROUP BY f.chat_id")}
+    files = {
+        r[0]: r[1:]
+        for r in db.execute(
+            "SELECT f.chat_id, sum(m.mime LIKE 'image/%'), sum(m.mime LIKE 'video/%'), "
+            "sum(m.mime NOT LIKE 'image/%' AND m.mime NOT LIKE 'video/%'), sum(m.size) "
+            "FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' GROUP BY f.chat_id"
+        )
+    }
     found = []
-    for chat_id, count, first, last in db.execute("SELECT chat_id, count(*), min(date), max(date) FROM messages "
-                                                  "GROUP BY chat_id ORDER BY max(date) DESC"):
+    for chat_id, count, first, last in db.execute(
+        "SELECT chat_id, count(*), min(date), max(date) FROM messages GROUP BY chat_id ORDER BY max(date) DESC"
+    ):
         images, videos, others, size = files.get(chat_id, (0, 0, 0, 0))
-        found.append({"chat_id": chat_id, "messages": count, "first": first, "last": last, "images": images or 0,
-                      "videos": videos or 0, "files": others or 0, "bytes": size or 0})
+        found.append(
+            {
+                "chat_id": chat_id,
+                "messages": count,
+                "first": first,
+                "last": last,
+                "images": images or 0,
+                "videos": videos or 0,
+                "files": others or 0,
+                "bytes": size or 0,
+            }
+        )
     return found
 
 
 def search_missing(db: sqlite3.Connection) -> bool:
     """Whether the full-text index is empty while there are messages: derived.sqlite was deleted or is new."""
-    return (db.execute("SELECT 1 FROM message_search LIMIT 1").fetchone() is None
-            and db.execute("SELECT 1 FROM messages LIMIT 1").fetchone() is not None)
+    return (
+        db.execute("SELECT 1 FROM message_search LIMIT 1").fetchone() is None
+        and db.execute("SELECT 1 FROM messages LIMIT 1").fetchone() is not None
+    )
 
 
 def exists() -> bool:

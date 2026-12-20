@@ -41,13 +41,15 @@ def when(unix: int) -> str:
 
 
 # Set per request by the viewer: media URL -> "H.264 · 720×1280 · 2:10 · 11.8 MB" (or "").
-MEDIA_CAPTION: contextvars.ContextVar[Callable[[str], str]] = contextvars.ContextVar("media_caption",
-                                                                                    default=lambda url: "")
+MEDIA_CAPTION: contextvars.ContextVar[Callable[[str], str]] = contextvars.ContextVar(
+    "media_caption", default=lambda url: ""
+)
 
 
 # Set by the chat page: hashtag -> the link that filters this chat by it. Elsewhere: a search for it.
 HASHTAG_LINK: contextvars.ContextVar[Callable[[str], str]] = contextvars.ContextVar(
-    "hashtag_link", default=lambda tag: "/search?q=" + quote("#" + tag))
+    "hashtag_link", default=lambda tag: "/search?q=" + quote("#" + tag)
+)
 
 
 def duration(seconds: int) -> str:
@@ -72,8 +74,11 @@ def compact(n: int | None) -> str:
 def stats_parts(numbers: dict[str, Any] | None) -> list[str]:
     """['👁 3', '↪ 1', '💬 2', '👍 5', ...] from a message's numbers (store/items.numbers); empty when all are zero."""
     numbers = numbers or {}
-    parts = [f"{mark} {compact(numbers[key])}" for key, mark in (("views", "👁"), ("forwards", "↪"), ("replies", "💬"))
-             if numbers.get(key)]
+    parts = [
+        f"{mark} {compact(numbers[key])}"
+        for key, mark in (("views", "👁"), ("forwards", "↪"), ("replies", "💬"))
+        if numbers.get(key)
+    ]
     return parts + [f"{label} {compact(count)}" for label, count in numbers.get("reactions") or [] if count]
 
 

@@ -12,12 +12,14 @@ ask = getpass.getpass  # tests answer it
 
 def _agent():
     from kept.keys import agent
+
     return agent.client("command line")
 
 
 def _store():
     """serve's key agent when it runs, else this process's own store."""
     from kept.keys import vault
+
     found = _agent()
     return found if found is not None else vault.VAULT
 
@@ -38,13 +40,16 @@ def _option(rest: list[str], name: str) -> str:
 
 def create(rest: list[str]) -> int:
     from kept.keys import vault
+
     if vault.Vault.exists():
         print("A secret store exists already: `kept secrets status` shows it.")
         return 1
     hello = "--hello" in rest
     if hello:
-        print("Windows Hello opens it on this PC. A recovery key opens it if Hello is ever lost (a new PC, a Hello "
-              "reset): choose one and save it in a password manager or on paper.")
+        print(
+            "Windows Hello opens it on this PC. A recovery key opens it if Hello is ever lost (a new PC, a Hello "
+            "reset): choose one and save it in a password manager or on paper."
+        )
     key = _new_key("Recovery key" if hello else "Passphrase")
     if key is None:
         return 1
@@ -66,6 +71,7 @@ def create(rest: list[str]) -> int:
 def _opened():
     """The store, open (Windows Hello, or the passphrase typed hidden); None when it cannot be."""
     from kept.keys import vault
+
     store = _store()
     try:
         vault.open_store(store, lambda: ask("Passphrase to open the store (hidden): "))
@@ -77,6 +83,7 @@ def _opened():
 
 def add_unlock(rest: list[str]) -> int:
     from kept.keys import vault
+
     kind = "hello" if "--hello" in rest else "passphrase" if "--passphrase" in rest else ""
     if not kind:
         print("Which way in: --passphrase, or --hello (this PC's Windows Hello). Passkeys: on the Secrets page.")
@@ -98,6 +105,7 @@ def add_unlock(rest: list[str]) -> int:
 
 def remove_unlock(rest: list[str]) -> int:
     from kept.keys import vault
+
     wanted = next((word for word in rest if not word.startswith("--")), "")
     if not wanted:
         print("Which one: its id, as `kept secrets status` shows it.")
@@ -117,8 +125,15 @@ def remove_unlock(rest: list[str]) -> int:
 def put(rest: list[str]) -> int:
     """A secret saved under NAME (as the Secrets page's form): its value typed hidden, never shown again."""
     from kept.keys import vault
-    name = next((word for word in rest if not word.startswith("--") and word not in (
-        _option(rest, "--kind"), _option(rest, "--account"))), "")
+
+    name = next(
+        (
+            word
+            for word in rest
+            if not word.startswith("--") and word not in (_option(rest, "--kind"), _option(rest, "--account"))
+        ),
+        "",
+    )
     if not name:
         print("Which name: lower case letters, digits and . _ @ + -, up to four parts joined by / (proxy/home).")
         return 2
@@ -142,6 +157,7 @@ def put(rest: list[str]) -> int:
 def remove(rest: list[str]) -> int:
     """A secret removed by name (as the Secrets page's Remove), after a yes."""
     from kept.keys import vault
+
     name = next((word for word in rest if not word.startswith("--")), "")
     if not name:
         print("Which one: its name, as `kept secrets status` shows it.")
@@ -166,6 +182,7 @@ def remove(rest: list[str]) -> int:
 
 def status(rest: list[str]) -> int:
     from kept.keys import vault
+
     found = _agent()
     store = found if found is not None else vault.VAULT
     if not vault.Vault.exists():
@@ -184,10 +201,13 @@ def status(rest: list[str]) -> int:
 
 def unlock(rest: list[str]) -> int:
     from kept.keys import vault
+
     found = _agent()
     if found is None:
-        print("kept serve is not running: a command that needs a secret opens the store itself (Windows Hello or the "
-              "passphrase). Start kept to keep it open for every command.")
+        print(
+            "kept serve is not running: a command that needs a secret opens the store itself (Windows Hello or the "
+            "passphrase). Start kept to keep it open for every command."
+        )
         return 1
     if found.is_open():
         print("The secret store is already open.")

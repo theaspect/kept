@@ -61,20 +61,42 @@ def outcome(post: dict[str, Any], language: str, label: str) -> tuple[str, str, 
     return "ok", "", {"language": language, "label": label, "translation": kept}
 
 
-def keep(db: sqlite3.Connection, chat: int, message: int, x_id: str, language: str, label: str, status: str,
-         detail: str, kept: dict[str, Any] | None) -> None:
+def keep(
+    db: sqlite3.Connection,
+    chat: int,
+    message: int,
+    x_id: str,
+    language: str,
+    label: str,
+    status: str,
+    detail: str,
+    kept: dict[str, Any] | None,
+) -> None:
     """One answer kept as a capture; a translation joins the post's search text. The caller commits."""
     from kept.store import versions
-    db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, detail, raw) "
-               "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-               (chat, message, url_of(x_id, language), CAPTURE, f"https://x.com/i/web/status/{x_id}", _now(), status,
-                detail or "", json.dumps(kept, ensure_ascii=False) if kept else None))
+
+    db.execute(
+        "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, detail, raw) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            chat,
+            message,
+            url_of(x_id, language),
+            CAPTURE,
+            f"https://x.com/i/web/status/{x_id}",
+            _now(),
+            status,
+            detail or "",
+            json.dumps(kept, ensure_ascii=False) if kept else None,
+        ),
+    )
     if status == "ok":
         versions.reindex(db, chat, message)
 
 
-def keep_with_preview(db: sqlite3.Connection, chat: int, message: int, x_id: str, post: dict[str, Any],
-                      language) -> None:
+def keep_with_preview(
+    db: sqlite3.Connection, chat: int, message: int, x_id: str, post: dict[str, Any], language
+) -> None:
     """A liked post's translation, from the answer that previewed it (asked with `?lang=`)."""
     status, detail, kept = outcome(post, language.language, language.label)
     keep(db, chat, message, x_id, language.language, language.label, status, detail, kept)
@@ -90,11 +112,13 @@ CANDIDATES = (
     "AND json_extract(l.raw, '$.preview') IS NOT NULL)) "
     "AND NOT EXISTS (SELECT 1 FROM link_captures c WHERE c.chat_id = l.chat_id AND c.message_id = l.message_id "
     "AND c.kind = 'x_translation' AND c.url = ? || json_extract(l.raw, '$.x_id') || ? "
-    f"AND (c.status IN ('ok', 'unavailable') OR julianday(c.captured_at) > julianday('now', '{previews.RETRY_AFTER}')))")
+    f"AND (c.status IN ('ok', 'unavailable') OR julianday(c.captured_at) > julianday('now', '{previews.RETRY_AFTER}')))"
+)
 
 
 class TranslationStep:
     """Each X post and previewed like not in a language of the settings, translated into it once (D141)."""
+
     name, phase, unit, batch = "x-translations", "translating X posts", "posts", 1
     uses = ("net:api.fxtwitter.com",)
     power = "low"
@@ -114,12 +138,14 @@ class TranslationStep:
 
     def _look(self, db: sqlite3.Connection) -> list:
         from kept.steps.pipeline import Work
+
         chat = " AND l.chat_id = ?" if self.chat_id is not None else ""
         found = []
         for language in self.languages:
             prefix, suffix = previews.API.format(id=""), f"?lang={language.language}"
-            for c, m, x_id, said, text in db.execute(CANDIDATES + chat, (prefix, suffix, *(
-                    [self.chat_id] if self.chat_id is not None else []))):
+            for c, m, x_id, said, text in db.execute(
+                CANDIDATES + chat, (prefix, suffix, *([self.chat_id] if self.chat_id is not None else []))
+            ):
                 if needs(said, text or "", language.language):
                     found.append(Work(f"xtr|{c}:{m}|{language.language}", (c, m, str(x_id), language)))
         return found
@@ -132,6 +158,7 @@ class TranslationStep:
 
     def process(self, db: sqlite3.Connection, batch: list) -> list:
         from kept.steps.pipeline import Done
+
         if self.errors >= previews.IN_A_ROW:
             raise RuntimeError(f"FxEmbed did not answer {previews.IN_A_ROW} times in a row: asked again on a later run")
         found = []
@@ -143,8 +170,7 @@ class TranslationStep:
                 status, detail, kept = outcome(post, language.language, language.label)
             else:
                 kept = None
-            found.append(Done(work.key, (chat, message, x_id, language.language, language.label, status, detail,
-                                         kept)))
+            found.append(Done(work.key, (chat, message, x_id, language.language, language.label, status, detail, kept)))
         return found
 
     def keep(self, db: sqlite3.Connection, done: list) -> None:
@@ -167,17 +193,22 @@ def capture_parts(message: dict[str, Any], caps: list, media_url, score=None, ar
         provider = said.get("provider") or ""
         by = f" by {PROVIDERS.get(provider.lower(), provider)}" if provider else ""
         newest[kept.get("language") or ""] = {
-            "type": "capture:translation", "name": kept.get("label") or kept.get("language") or "translation",
+            "type": "capture:translation",
+            "name": kept.get("label") or kept.get("language") or "translation",
             "text": said.get("text") or "",
-            "tip": f"translated from {source}{by}, through FxEmbed · {c['captured_at'][:10]}"}
+            "tip": f"translated from {source}{by}, through FxEmbed · {c['captured_at'][:10]}",
+        }
     return None, [], list(newest.values()), 0, []
 
 
 def texts_of(db: sqlite3.Connection, chat_id: int, message_id: int) -> list[str]:
     """The post's translations, for the word index: a search in Russian finds a German post."""
     found = []
-    for (raw,) in db.execute("SELECT raw FROM link_captures WHERE chat_id = ? AND message_id = ? AND kind = ? AND "
-                             "status = 'ok' AND raw IS NOT NULL", (chat_id, message_id, CAPTURE)):
+    for (raw,) in db.execute(
+        "SELECT raw FROM link_captures WHERE chat_id = ? AND message_id = ? AND kind = ? AND "
+        "status = 'ok' AND raw IS NOT NULL",
+        (chat_id, message_id, CAPTURE),
+    ):
         text = ((json.loads(raw).get("translation") or {}).get("text") or "").strip()
         if text and text not in found:
             found.append(text)

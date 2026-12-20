@@ -12,9 +12,11 @@ from typing import Any
 
 from kept.core import config
 
-PARTS = (("backup", "copy it to back up: it cannot be made again"),
-         ("rebuildable", "kept makes it again on its own"),
-         ("downloadable", "fetched again when needed"))
+PARTS = (
+    ("backup", "copy it to back up: it cannot be made again"),
+    ("rebuildable", "kept makes it again on its own"),
+    ("downloadable", "fetched again when needed"),
+)
 
 
 def _size(folder: Path) -> int:
@@ -149,7 +151,11 @@ def open_terminal() -> None:
         env["PYTHONPATH"] = str(config.PACKAGE_PARENT)
         hint = "python -m kept help"
     if sys.platform == "win32":
-        subprocess.Popen(["cmd", "/k", f"title kept data & echo kept's data folder. Try: {hint}"],
-                         cwd=str(config.DATA_DIR), env=env, creationflags=subprocess.CREATE_NEW_CONSOLE)
+        subprocess.Popen(
+            ["cmd", "/k", f"title kept data & echo kept's data folder. Try: {hint}"],
+            cwd=str(config.DATA_DIR),
+            env=env,
+            creationflags=subprocess.CREATE_NEW_CONSOLE,
+        )
     else:
         subprocess.Popen(["x-terminal-emulator"], cwd=str(config.DATA_DIR), env=env)

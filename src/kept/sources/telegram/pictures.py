@@ -20,8 +20,10 @@ from kept.sources.telegram.tdjson import TdClient, TdError
 log = logging.getLogger("kept.pictures")
 STARTED = "pictures_check_from"
 # (table, its key, TDLib's request for the owner, the request's id field, where the owner object keeps its photo)
-OWNERS = (("chat_photos", "chat_id", "getChat", "chat_id", "photo"),
-          ("user_photos", "user_id", "getUser", "user_id", "profile_photo"))
+OWNERS = (
+    ("chat_photos", "chat_id", "getChat", "chat_id", "photo"),
+    ("user_photos", "user_id", "getUser", "user_id", "profile_photo"),
+)
 
 
 def _now() -> str:
@@ -43,10 +45,11 @@ def check(td: TdClient, db: sqlite3.Connection, throttle: Throttle, settings: Se
     """Every stored picture of a chat or a person, downloaded again and replaced when it differs. Returns how many
     were checked, replaced, and could not be checked (the chat or person, or its picture, out of reach)."""
     began = _started(db)
-    left = [(table, key, request, field, where, owner, sha)
-            for table, key, request, field, where in OWNERS
-            for owner, sha in db.execute(f"SELECT {key}, sha256 FROM {table} WHERE updated_at < ? ORDER BY {key}",
-                                         (began,))]
+    left = [
+        (table, key, request, field, where, owner, sha)
+        for table, key, request, field, where in OWNERS
+        for owner, sha in db.execute(f"SELECT {key}, sha256 FROM {table} WHERE updated_at < ? ORDER BY {key}", (began,))
+    ]
     counts = {"checked": 0, "replaced": 0, "unreachable": 0}
     progress = Progress("pictures of chats and people", total=len(left), unit="pictures", phase="checking pictures")
     for table, key, request, field, where, owner, sha in left:
@@ -60,8 +63,10 @@ def check(td: TdClient, db: sqlite3.Connection, throttle: Throttle, settings: Se
             if new_sha != sha:
                 counts["replaced"] += 1
                 log.info("%s %s: its picture was another file's; replaced", key.removesuffix("_id"), owner)
-            db.execute(f"UPDATE {table} SET unique_id = ?, sha256 = ?, updated_at = ? WHERE {key} = ?",
-                       (unique_id, new_sha, _now(), owner))
+            db.execute(
+                f"UPDATE {table} SET unique_id = ?, sha256 = ?, updated_at = ? WHERE {key} = ?",
+                (unique_id, new_sha, _now(), owner),
+            )
         db.commit()
         progress.update(1, replaced=int(found is not None and found[1] != sha))
     progress.finish()
@@ -70,12 +75,21 @@ def check(td: TdClient, db: sqlite3.Connection, throttle: Throttle, settings: Se
     return counts
 
 
-def _picture(td: TdClient, db: sqlite3.Connection, throttle: Throttle, settings: Settings, request: str, field: str,
-             where: str, owner: int) -> tuple[str, str] | None:
+def _picture(
+    td: TdClient,
+    db: sqlite3.Connection,
+    throttle: Throttle,
+    settings: Settings,
+    request: str,
+    field: str,
+    where: str,
+    owner: int,
+) -> tuple[str, str] | None:
     """(unique id, sha256) of the owner's small picture as Telegram has it now, stored; None if out of reach."""
     try:
-        found: dict[str, Any] = throttle.request(td, {"@type": request, field: owner},
-                                                 expected_errors=frozenset({400, 404}))
+        found: dict[str, Any] = throttle.request(
+            td, {"@type": request, field: owner}, expected_errors=frozenset({400, 404})
+        )
     except TdError as e:
         log.debug("%s %s: %s", field, owner, e.message)
         return None

@@ -22,13 +22,16 @@ DERIVED = 2  # 2: from the Item (D109): time, kind, album, links, the forward's 
 def of(message: dict[str, Any]) -> dict[str, Any]:
     """The facts of one message, from its Item (store/items.py: its source reads its own format)."""
     from kept.store import duplicates, tags  # lazily: duplicates and tags import modules that import versions
+
     item = items.item(message)
     links = " ".join(items.links_of(message))
     named = f"{item.text} {links}"  # a site named in the text counts, even unmarked (x.com/a); a link must be one
     sites = (["link"] if links else []) + [s for s in SITES if tags.links_to(named, s)]
     origin, reply = item.forward, item.reply
     return {
-        "time": item.time, "kind": item.kind, "album": item.group,
+        "time": item.time,
+        "kind": item.kind,
+        "album": item.group,
         "has_preview": int(item.previewed),
         "links": links,
         "sites": "," + ",".join(sites) + "," if sites else "",
@@ -42,31 +45,53 @@ def of(message: dict[str, Any]) -> dict[str, Any]:
         "reply_to": reply.id if reply and reply.id and reply.chat in (0, item.chat) and reply.id != item.id else None,
         "transcribed": int(item.transcribed),
         "own_text": duplicates.own_text(message),
-        "dup_keys": None if item.kind == "self-destructing" else json.dumps(duplicates.keys(message),
-                                                                            ensure_ascii=False),
+        "dup_keys": None
+        if item.kind == "self-destructing"
+        else json.dumps(duplicates.keys(message), ensure_ascii=False),
     }
 
 
-COLUMNS = ("time", "kind", "album", "has_preview", "links", "sites", "forwarded", "forward_key", "forward_time",
-           "origin_chat", "origin_user", "origin_name", "hashtags", "reply_to", "transcribed", "own_text", "dup_keys")
+COLUMNS = (
+    "time",
+    "kind",
+    "album",
+    "has_preview",
+    "links",
+    "sites",
+    "forwarded",
+    "forward_key",
+    "forward_time",
+    "origin_chat",
+    "origin_user",
+    "origin_name",
+    "hashtags",
+    "reply_to",
+    "transcribed",
+    "own_text",
+    "dup_keys",
+)
 
 
 def store(db: sqlite3.Connection, message: dict[str, Any], version_no: int) -> None:
     """Write (or replace) the facts of the message's newest version. The caller commits."""
     found = of(message)
-    db.execute(f"INSERT OR REPLACE INTO message_facts (chat_id, message_id, version_no, derived, {', '.join(COLUMNS)}) "
-               f"VALUES (?, ?, ?, ?, {', '.join('?' * len(COLUMNS))})",
-               (message["chat_id"], message["id"], version_no, DERIVED, *(found[c] for c in COLUMNS)))
+    db.execute(
+        f"INSERT OR REPLACE INTO message_facts (chat_id, message_id, version_no, derived, {', '.join(COLUMNS)}) "
+        f"VALUES (?, ?, ?, ?, {', '.join('?' * len(COLUMNS))})",
+        (message["chat_id"], message["id"], version_no, DERIVED, *(found[c] for c in COLUMNS)),
+    )
 
 
 def fill_missing(db: sqlite3.Connection, chat_id: int | None = None) -> int:
     """Facts for newest versions that have none, an older version's, or an older derivation's. Returns how many
     were written; commits."""
     where = " AND l.chat_id = ?" if chat_id is not None else ""
-    rows = db.execute("SELECT l.version_no, l.raw FROM latest_versions l LEFT JOIN message_facts f ON "
-                      "f.chat_id = l.chat_id AND f.message_id = l.message_id WHERE (f.message_id IS NULL OR "
-                      f"f.version_no != l.version_no OR f.derived != ?){where}",
-                      (DERIVED, *([chat_id] if chat_id is not None else []))).fetchall()
+    rows = db.execute(
+        "SELECT l.version_no, l.raw FROM latest_versions l LEFT JOIN message_facts f ON "
+        "f.chat_id = l.chat_id AND f.message_id = l.message_id WHERE (f.message_id IS NULL OR "
+        f"f.version_no != l.version_no OR f.derived != ?){where}",
+        (DERIVED, *([chat_id] if chat_id is not None else [])),
+    ).fetchall()
     for version_no, raw in rows:
         store(db, json.loads(raw), version_no)
     db.commit()

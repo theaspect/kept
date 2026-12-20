@@ -60,9 +60,11 @@ CREATE TABLE IF NOT EXISTS derived.faces_meta (name TEXT PRIMARY KEY, value TEXT
 """
 
 # Pictures whose faces are looked for: photos and preview pictures, not stickers, avatars or thumbnails (as OCR's)
-PICTURES = ("SELECT DISTINCT f.sha256 FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' "
-            "AND m.mime LIKE 'image/%' AND f.role NOT LIKE '%sticker%' AND f.role NOT LIKE '%thumbnail%' "
-            "AND NOT EXISTS (SELECT 1 FROM faces_read r WHERE r.sha256 = f.sha256 AND r.version = ?)")
+PICTURES = (
+    "SELECT DISTINCT f.sha256 FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' "
+    "AND m.mime LIKE 'image/%' AND f.role NOT LIKE '%sticker%' AND f.role NOT LIKE '%thumbnail%' "
+    "AND NOT EXISTS (SELECT 1 FROM faces_read r WHERE r.sha256 = f.sha256 AND r.version = ?)"
+)
 
 
 def ensure(db: sqlite3.Connection) -> None:
@@ -136,17 +138,30 @@ def regroup(db: sqlite3.Connection, threshold: float) -> int:
     return len(groups.sums)
 
 
-def keep_faces(db: sqlite3.Connection, groups: Groups, sha256: str, version: str, width: int, height: int,
-               found: list, problem: str = "") -> None:
+def keep_faces(
+    db: sqlite3.Connection,
+    groups: Groups,
+    sha256: str,
+    version: str,
+    width: int,
+    height: int,
+    found: list,
+    problem: str = "",
+) -> None:
     """One picture's faces (faces.Face), left to right, each placed in a group; the picture marked as read."""
     db.execute("DELETE FROM faces WHERE sha256 = ?", (sha256,))
     for n, face in enumerate(sorted(found, key=lambda f: (f.box[0], f.box[1]))):
         grp = groups.place(_vector(face.fingerprint))
-        db.execute("INSERT INTO faces (sha256, n, x, y, w, h, points, score, fingerprint, grp) VALUES "
-                   "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (sha256, n, *face.box, json.dumps([round(p, 5) for p in face.points]),
-                                                       face.score, face.fingerprint, grp))
-    db.execute("INSERT OR REPLACE INTO faces_read (sha256, version, width, height, faces, problem, read_at) VALUES "
-               "(?, ?, ?, ?, ?, ?, datetime('now'))", (sha256, version, width, height, len(found), problem))
+        db.execute(
+            "INSERT INTO faces (sha256, n, x, y, w, h, points, score, fingerprint, grp) VALUES "
+            "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (sha256, n, *face.box, json.dumps([round(p, 5) for p in face.points]), face.score, face.fingerprint, grp),
+        )
+    db.execute(
+        "INSERT OR REPLACE INTO faces_read (sha256, version, width, height, faces, problem, read_at) VALUES "
+        "(?, ?, ?, ?, ?, ?, datetime('now'))",
+        (sha256, version, width, height, len(found), problem),
+    )
 
 
 # ---------------------------------------------------------------- the step
@@ -154,6 +169,7 @@ def keep_faces(db: sqlite3.Connection, groups: Groups, sha256: str, version: str
 
 class FacesStep:
     """Faces in the stored pictures (D144), as a runner step: the processor, after downloads."""
+
     name, unit, uses, batch = "faces", "pictures", ("cpu",), 8
     power = "low"  # two threads by default: the PC stays usable
     rank = 1  # after the search index and transcripts (D176)
@@ -172,25 +188,34 @@ class FacesStep:
 
     def message_share(self, db: sqlite3.Connection) -> float | None:
         from kept.steps.pipeline import message_share
+
         ensure(db)
-        return message_share(db, "m.mime LIKE 'image/%' AND f.role NOT LIKE '%sticker%' AND f.role NOT LIKE "
-                                 "'%thumbnail%'", "EXISTS (SELECT 1 FROM faces_read r WHERE r.sha256 = f.sha256 AND "
-                                 "r.version = ?)", (self.engine.version,), self.chat_id)
+        return message_share(
+            db,
+            "m.mime LIKE 'image/%' AND f.role NOT LIKE '%sticker%' AND f.role NOT LIKE '%thumbnail%'",
+            "EXISTS (SELECT 1 FROM faces_read r WHERE r.sha256 = f.sha256 AND r.version = ?)",
+            (self.engine.version,),
+            self.chat_id,
+        )
 
     def done_count(self, db: sqlite3.Connection) -> int:
         chat = " AND f.chat_id = ?" if self.chat_id is not None else ""
         ensure(db)
-        return db.execute("SELECT count(DISTINCT f.sha256) FROM message_files f JOIN faces_read r USING (sha256) "
-                          "WHERE f.status = 'stored' AND r.version = ?" + chat,
-                          (self.engine.version, *([self.chat_id] if self.chat_id is not None else []))).fetchone()[0]
+        return db.execute(
+            "SELECT count(DISTINCT f.sha256) FROM message_files f JOIN faces_read r USING (sha256) "
+            "WHERE f.status = 'stored' AND r.version = ?" + chat,
+            (self.engine.version, *([self.chat_id] if self.chat_id is not None else [])),
+        ).fetchone()[0]
 
     def chat_of(self, db: sqlite3.Connection):
         from kept.steps.pipeline import file_chats
+
         files = file_chats(db)
         return lambda work: files.get(work.key)
 
     def pending(self, db: sqlite3.Connection) -> list:
         from kept.steps.pipeline import Work
+
         ensure(db)
         grouped = db.execute("SELECT value FROM faces_meta WHERE name = 'same_person'").fetchone()
         if grouped is not None and float(grouped[0]) != self.threshold:
@@ -198,13 +223,17 @@ class FacesStep:
             db.commit()
             log.info("faces: grouped again at likeness %s: %s", self.threshold, units.count(count, "group"))
         chat = " AND f.chat_id = ?" if self.chat_id is not None else ""
-        return [Work(sha) for (sha,) in db.execute(PICTURES + chat, (self.engine.version,
-                                                                     *([self.chat_id] if self.chat_id is not None
-                                                                       else [])))]
+        return [
+            Work(sha)
+            for (sha,) in db.execute(
+                PICTURES + chat, (self.engine.version, *([self.chat_id] if self.chat_id is not None else []))
+            )
+        ]
 
     def process(self, db: sqlite3.Connection, batch: list) -> list:
         from kept.steps.pipeline import Done
         from kept.store import media
+
         found = []
         for item in batch:
             started = time.monotonic()
@@ -217,8 +246,12 @@ class FacesStep:
             except ValueError as e:  # not a picture Windows decodes: marked, not tried again
                 found.append(Done(item.key, (0, 0, [], str(e))))
                 continue
-            log.debug("faces of picture %s: %s in %.0f ms", item.key[:12], units.count(len(faces), "face"),
-                      (time.monotonic() - started) * 1000)
+            log.debug(
+                "faces of picture %s: %s in %.0f ms",
+                item.key[:12],
+                units.count(len(faces), "face"),
+                (time.monotonic() - started) * 1000,
+            )
             found.append(Done(item.key, (width, height, faces, "")))
         return found
 
@@ -252,16 +285,24 @@ class Person:
 
 def _latest_people(db: sqlite3.Connection) -> dict[str, tuple[str, bool, str | None]]:
     """person -> (name, hidden, merged into), from each person's latest row."""
-    return {r[0]: (r[1], bool(r[2]), r[3]) for r in db.execute(
-        "SELECT person, name, hidden, merged_into FROM overlay_people o WHERE id = "
-        "(SELECT max(id) FROM overlay_people WHERE person = o.person)")}
+    return {
+        r[0]: (r[1], bool(r[2]), r[3])
+        for r in db.execute(
+            "SELECT person, name, hidden, merged_into FROM overlay_people o WHERE id = "
+            "(SELECT max(id) FROM overlay_people WHERE person = o.person)"
+        )
+    }
 
 
 def _placed(db: sqlite3.Connection) -> dict[tuple[str, int], str | None]:
     """(sha256, n) -> the person the user put the face with (None: taken out of every one)."""
-    return {(r[0], r[1]): r[2] for r in db.execute(
-        "SELECT sha256, n, person FROM overlay_face_people o WHERE id = "
-        "(SELECT max(id) FROM overlay_face_people WHERE sha256 = o.sha256 AND n = o.n)")}
+    return {
+        (r[0], r[1]): r[2]
+        for r in db.execute(
+            "SELECT sha256, n, person FROM overlay_face_people o WHERE id = "
+            "(SELECT max(id) FROM overlay_face_people WHERE sha256 = o.sha256 AND n = o.n)"
+        )
+    }
 
 
 def _final(key: str | None, latest: dict) -> str | None:
@@ -301,9 +342,11 @@ def everyone(db: sqlite3.Connection) -> dict[str, Person]:
 def _write_person(db: sqlite3.Connection, key: str, how: str, **change) -> None:
     name, hidden, merged = _latest_people(db).get(key, ("", False, None))
     values = {"name": name, "hidden": hidden, "merged_into": merged, **change}
-    db.execute("INSERT INTO overlay_people (person, name, hidden, merged_into, at, how) VALUES "
-               "(?, ?, ?, ?, datetime('now'), ?)", (key, values["name"], int(values["hidden"]), values["merged_into"],
-                                                    how))
+    db.execute(
+        "INSERT INTO overlay_people (person, name, hidden, merged_into, at, how) VALUES "
+        "(?, ?, ?, ?, datetime('now'), ?)",
+        (key, values["name"], int(values["hidden"]), values["merged_into"], how),
+    )
 
 
 def lasting(db: sqlite3.Connection, key: str, how: str) -> str:
@@ -314,11 +357,14 @@ def lasting(db: sqlite3.Connection, key: str, how: str) -> str:
     person = everyone(db).get(key)
     if person is None:
         from kept.core import registry
+
         raise registry.Refused("no such person: the faces were grouped again; reload the page")
     new = "p" + secrets.token_hex(6)
     _write_person(db, new, how)
-    db.executemany("INSERT INTO overlay_face_people (sha256, n, person, at, how) VALUES (?, ?, ?, datetime('now'), ?)",
-                   [(sha, n, new, how) for _, sha, n, *_ in person.faces])
+    db.executemany(
+        "INSERT INTO overlay_face_people (sha256, n, person, at, how) VALUES (?, ?, ?, datetime('now'), ?)",
+        [(sha, n, new, how) for _, sha, n, *_ in person.faces],
+    )
     return new
 
 
@@ -370,8 +416,10 @@ def move(db: sqlite3.Connection, sha256: str, n: int, to: str | None, how: str =
     try:
         if to is not None:
             to = lasting(db, to, how)
-        db.execute("INSERT INTO overlay_face_people (sha256, n, person, at, how) VALUES (?, ?, ?, datetime('now'), ?)",
-                   (sha256, n, to, how))
+        db.execute(
+            "INSERT INTO overlay_face_people (sha256, n, person, at, how) VALUES (?, ?, ?, datetime('now'), ?)",
+            (sha256, n, to, how),
+        )
         db.commit()
     except BaseException:
         db.rollback()
@@ -389,17 +437,26 @@ def crop(db_sizes: dict[str, tuple[int, int]], sha: str, x: float, y: float, w: 
     side = min(max(w * width, h * height) * 1.6, width, height)
     cw, ch = side / width, side / height
     cx, cy = x + w / 2 - cw / 2, y + h / 2 - ch / 2
-    return {"sha": sha, "x": round(min(max(cx, 0.0), 1 - cw), 4), "y": round(min(max(cy, 0.0), 1 - ch), 4),
-            "w": round(cw, 4), "h": round(ch, 4)}
+    return {
+        "sha": sha,
+        "x": round(min(max(cx, 0.0), 1 - cw), 4),
+        "y": round(min(max(cy, 0.0), 1 - ch), 4),
+        "w": round(cw, 4),
+        "h": round(ch, 4),
+    }
 
 
 def _sizes(db: sqlite3.Connection, shas) -> dict[str, tuple[int, int]]:
     shas = list(set(shas))
     found = {}
     for start in range(0, len(shas), 500):
-        part = shas[start:start + 500]
-        found |= {r[0]: (r[1], r[2]) for r in db.execute(
-            f"SELECT sha256, width, height FROM faces_read WHERE sha256 IN ({','.join('?' * len(part))})", part)}
+        part = shas[start : start + 500]
+        found |= {
+            r[0]: (r[1], r[2])
+            for r in db.execute(
+                f"SELECT sha256, width, height FROM faces_read WHERE sha256 IN ({','.join('?' * len(part))})", part
+            )
+        }
     return found
 
 
@@ -413,39 +470,73 @@ def overview(db: sqlite3.Connection, settings) -> dict:
     listed = []
     for p in sorted(shown, key=lambda p: (not p.name, -len({f[1] for f in p.faces}))):
         cover = covers[p.key]
-        listed.append({"key": p.key, "name": p.name, "hidden": p.hidden, "faces": len(p.faces),
-                       "pictures": len({f[1] for f in p.faces}), "cover": crop(sizes, *cover[1:2], *cover[3:])})
+        listed.append(
+            {
+                "key": p.key,
+                "name": p.name,
+                "hidden": p.hidden,
+                "faces": len(p.faces),
+                "pictures": len({f[1] for f in p.faces}),
+                "cover": crop(sizes, *cover[1:2], *cover[3:]),
+            }
+        )
     read = db.execute("SELECT count(*), coalesce(sum(faces), 0) FROM faces_read").fetchone() if made(db) else (0, 0)
-    return {"people": listed, "once": len(people) - len(shown), "pictures_read": read[0], "faces": read[1],
-            "enabled": bool(settings.faces.enabled), "same_person": settings.faces.same_person}
+    return {
+        "people": listed,
+        "once": len(people) - len(shown),
+        "pictures_read": read[0],
+        "faces": read[1],
+        "enabled": bool(settings.faces.enabled),
+        "same_person": settings.faces.same_person,
+    }
 
 
 def person_view(db: sqlite3.Connection, key: str, limit: int = 300) -> dict:
     """One person's faces (the largest first), each with its message's link."""
     from kept.store import ids
+
     people = everyone(db)
     person = people.get(key)
     if person is None:
         from kept.core import registry
+
         raise registry.Refused("no such person: the faces were grouped again; go back to People")
     faces = sorted(person.faces, key=lambda f: -(f[5] * f[6]))[:limit]
     sizes = _sizes(db, [f[1] for f in faces])
     where: dict[str, tuple[int, int, str]] = {}
     shas = list({f[1] for f in faces})
     for start in range(0, len(shas), 500):
-        part = shas[start:start + 500]
+        part = shas[start : start + 500]
         for sha, chat, message, date in db.execute(
-                f"SELECT f.sha256, f.chat_id, f.message_id, m.date FROM message_files f JOIN messages m "
-                f"USING (chat_id, message_id) WHERE f.status = 'stored' AND f.sha256 IN ({','.join('?' * len(part))}) "
-                f"ORDER BY m.date", part):
+            f"SELECT f.sha256, f.chat_id, f.message_id, m.date FROM message_files f JOIN messages m "
+            f"USING (chat_id, message_id) WHERE f.status = 'stored' AND f.sha256 IN ({','.join('?' * len(part))}) "
+            f"ORDER BY m.date",
+            part,
+        ):
             where.setdefault(sha, (chat, message, date))
     listed = []
     for _face_id, sha, n, x, y, w, h in faces:
         chat, message, date = where.get(sha, (None, None, ""))
         box = ids.container_of(db, chat) if chat is not None else None
         href = f"/chat/{box}?before={message + 1}#m{message}" if box is not None else f"/media/{sha}"
-        listed.append({"sha": sha, "n": n, "crop": crop(sizes, sha, x, y, w, h), "href": href, "date": date[:10],
-                       "chat": chat, "message": message})
+        listed.append(
+            {
+                "sha": sha,
+                "n": n,
+                "crop": crop(sizes, sha, x, y, w, h),
+                "href": href,
+                "date": date[:10],
+                "chat": chat,
+                "message": message,
+            }
+        )
     others = [{"key": p.key, "name": p.name} for p in people.values() if p.name and p.key != key]
-    return {"key": key, "name": person.name, "hidden": person.hidden, "faces": listed, "total": len(person.faces),
-            "pictures": len({f[1] for f in person.faces}), "named": sorted(others, key=lambda o: o["name"].lower())}
+    return {
+        "key": key,
+        "name": person.name,
+        "hidden": person.hidden,
+        "faces": listed,
+        "total": len(person.faces),
+        "pictures": len({f[1] for f in person.faces}),
+        "named": sorted(others, key=lambda o: o["name"].lower()),
+    }

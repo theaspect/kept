@@ -88,8 +88,12 @@ def configure_logging(path: str, verbosity: int = 2) -> None:
     """Send TDLib's own log to a file. 1 errors, 2 warnings, 3 info, 4+ debug (very large)."""
     log.debug("TDLib log: %s at verbosity %d", path, verbosity)
     execute({"@type": "setLogVerbosityLevel", "new_verbosity_level": verbosity})
-    execute({"@type": "setLogStream",
-             "log_stream": {"@type": "logStreamFile", "path": path, "max_file_size": 10 << 20, "redirect_stderr": False}})
+    execute(
+        {
+            "@type": "setLogStream",
+            "log_stream": {"@type": "logStreamFile", "path": path, "max_file_size": 10 << 20, "redirect_stderr": False},
+        }
+    )
 
 
 # Updates whose latest value is kept whichever loop happened to receive them (e.g. the chat folders, sent once at
@@ -105,8 +109,8 @@ class TdClient:
         self._backlog: deque[dict[str, Any]] = deque()
         self.latest: dict[str, dict[str, Any]] = {}
         self._turn = threading.Condition()  # guards the fields below; notified when an answer is handed over
-        self._receiving = False             # a thread is in td_receive (only one may be)
-        self._waiting: set[str] = set()     # requests whose threads wait for their answer
+        self._receiving = False  # a thread is in td_receive (only one may be)
+        self._waiting: set[str] = set()  # requests whose threads wait for their answer
         self._answers: dict[str, dict[str, Any]] = {}  # answers one thread received for another
 
     def send(self, request: dict[str, Any], awaited: bool = False) -> str:
@@ -179,8 +183,9 @@ class TdClient:
                             self._backlog.append(event)
                     self._turn.notify_all()
 
-    def request(self, request: dict[str, Any], timeout: float = 120.0,
-                expected_errors: frozenset[int] = frozenset()) -> dict[str, Any]:
+    def request(
+        self, request: dict[str, Any], timeout: float = 120.0, expected_errors: frozenset[int] = frozenset()
+    ) -> dict[str, Any]:
         """Send and wait for the answer; raise TdError on an "error" answer. Error codes in `expected_errors` are
         normal answers for this call (loadChats' 404 = everything loaded) and are logged quietly. Thread-safe."""
         started = time.monotonic()
@@ -197,9 +202,22 @@ class TdClient:
         elapsed_ms = (time.monotonic() - started) * 1000
         if event.get("@type") == "error":
             level = logging.DEBUG if event.get("code") in expected_errors else logging.WARNING
-            log.log(level, "answer %s %s -> error %s %s (%.0f ms)", extra, request.get("@type"),
-                    event.get("code"), event.get("message"), elapsed_ms)
+            log.log(
+                level,
+                "answer %s %s -> error %s %s (%.0f ms)",
+                extra,
+                request.get("@type"),
+                event.get("code"),
+                event.get("message"),
+                elapsed_ms,
+            )
             raise TdError(event.get("code", 0), event.get("message", ""))
-        log.debug("answer %s %s -> %s (%.0f ms) %s", extra, request.get("@type"), event.get("@type"),
-                  elapsed_ms, _payload(event))
+        log.debug(
+            "answer %s %s -> %s (%.0f ms) %s",
+            extra,
+            request.get("@type"),
+            event.get("@type"),
+            elapsed_ms,
+            _payload(event),
+        )
         return event

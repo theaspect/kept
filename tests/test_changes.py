@@ -17,9 +17,16 @@ CHAT, OTHER = -1005550001, -1005550002
 
 
 def message(chat_id: int, number: int, text: str = "made-up") -> dict:
-    return {"@type": "message", "id": number << 20, "chat_id": chat_id, "date": 1767225600 + number, "edit_date": 0,
-            "is_outgoing": False, "sender_id": {"@type": "messageSenderUser", "user_id": 1111},
-            "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": text, "entities": []}}}
+    return {
+        "@type": "message",
+        "id": number << 20,
+        "chat_id": chat_id,
+        "date": 1767225600 + number,
+        "edit_date": 0,
+        "is_outgoing": False,
+        "sender_id": {"@type": "messageSenderUser", "user_id": 1111},
+        "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": text, "entities": []}},
+    }
 
 
 class ChangesTest(unittest.TestCase):
@@ -49,37 +56,66 @@ class ChangesTest(unittest.TestCase):
 
     def test_each_change_moves_its_counter(self):
         db = self.db
+
         def file(status):
             return db.execute(
-                    "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
-                    "updated_at) VALUES (?, ?, 'u1', 'photo', 1, 'image/jpeg', 1, ?, 'now')", (CHAT, 1 << 20, status))
+                "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
+                "updated_at) VALUES (?, ?, 'u1', 'photo', 1, 'image/jpeg', 1, ?, 'now')",
+                (CHAT, 1 << 20, status),
+            )
+
         def fingerprint(value):
             return db.execute(
-                    "INSERT OR REPLACE INTO derived.picture_fingerprints VALUES (?, ?, 1, ?, 1.0)", (CHAT, 1 << 20, value))
+                "INSERT OR REPLACE INTO derived.picture_fingerprints VALUES (?, ?, 1, ?, 1.0)", (CHAT, 1 << 20, value)
+            )
+
         cases = [
             ("a new message", lambda: raw_messages.record(db, message(CHAT, 2), "history"), (True, False, False)),
             ("an edit", lambda: raw_messages.record(db, message(CHAT, 2, "edited"), "history"), (True, False, False)),
-            ("the same again", lambda: raw_messages.record(db, message(CHAT, 2, "edited"), "history"),
-             (False, False, False)),
-            ("a deletion", lambda: db.execute("INSERT INTO message_events (chat_id, message_id, event, at) "
-                                              "VALUES (?, ?, 'deleted', 'now')", (CHAT, 2 << 20)),
-             (True, False, False)),
+            (
+                "the same again",
+                lambda: raw_messages.record(db, message(CHAT, 2, "edited"), "history"),
+                (False, False, False),
+            ),
+            (
+                "a deletion",
+                lambda: db.execute(
+                    "INSERT INTO message_events (chat_id, message_id, event, at) VALUES (?, ?, 'deleted', 'now')",
+                    (CHAT, 2 << 20),
+                ),
+                (True, False, False),
+            ),
             ("a tag", lambda: tags.set_custom(db, CHAT, 1 << 20, "made-up", True), (True, False, False)),
             ("a file waiting", lambda: file("pending"), (False, True, False)),
-            ("a file stored", lambda: db.execute("UPDATE message_files SET status = 'stored' WHERE chat_id = ?",
-                                                 (CHAT,)), (False, True, False)),
-            ("a file touched, its status the same", lambda: db.execute(
-                "UPDATE message_files SET status = 'stored', updated_at = 'later' WHERE chat_id = ?", (CHAT,)),
-             (False, False, False)),
-            ("a link captured", lambda: db.execute(
-                "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status) "
-                "VALUES (?, ?, 'https://example.com', 'link_preview', 'https://example.com', 'now', 'ok')",
-                (CHAT, 1 << 20)), (False, True, False)),
+            (
+                "a file stored",
+                lambda: db.execute("UPDATE message_files SET status = 'stored' WHERE chat_id = ?", (CHAT,)),
+                (False, True, False),
+            ),
+            (
+                "a file touched, its status the same",
+                lambda: db.execute(
+                    "UPDATE message_files SET status = 'stored', updated_at = 'later' WHERE chat_id = ?", (CHAT,)
+                ),
+                (False, False, False),
+            ),
+            (
+                "a link captured",
+                lambda: db.execute(
+                    "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status) "
+                    "VALUES (?, ?, 'https://example.com', 'link_preview', 'https://example.com', 'now', 'ok')",
+                    (CHAT, 1 << 20),
+                ),
+                (False, True, False),
+            ),
             ("no readable preview", lambda: fingerprint(None), (False, False, False)),
             ("a fingerprint", lambda: fingerprint(-5), (False, False, True)),
             ("another", lambda: fingerprint(7), (False, False, True)),
-            ("a file gone", lambda: db.execute("DELETE FROM message_files WHERE chat_id = ?", (CHAT,)),
-             (False, True, False)),
+            (
+                "a file gone",
+                lambda: db.execute("DELETE FROM message_files WHERE chat_id = ?", (CHAT,)),
+                (False, True, False),
+            ),
         ]
         for what, change, expected in cases:
             with self.subTest(what):
@@ -87,6 +123,7 @@ class ChangesTest(unittest.TestCase):
 
     def test_a_pages_stamp_follows_them(self):
         from kept.viewer import viewer
+
         before = viewer.chat_stamp(self.db, CHAT)
         raw_messages.record(self.db, message(CHAT, 3), "history")
         self.db.commit()
@@ -108,9 +145,12 @@ class ChangesTest(unittest.TestCase):
 
     def test_an_older_archive_gets_them_from_its_upgrade(self):
         from kept import upgrade
+
         db = self.db  # this archive taken back to schema 39, its derived file made before the counters
-        for name in [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'trigger' AND "
-                                              "name LIKE 'chat_changed_%'")]:
+        for name in [
+            r[0]
+            for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'chat_changed_%'")
+        ]:
             db.execute(f"DROP TRIGGER {name}")
         for name in ("fingerprint_taken", "fingerprint_changed", "fingerprint_dropped"):
             db.execute(f"DROP TRIGGER derived.{name}")
@@ -122,11 +162,17 @@ class ChangesTest(unittest.TestCase):
         upgrade.prepare(say=lambda *_: None)
         self.db = archive.connect()
         self.assertEqual(self.db.execute("PRAGMA user_version").fetchone()[0], archive.SCHEMA_VERSION)
-        self.assertEqual(self.moved(lambda: raw_messages.record(self.db, message(CHAT, 4), "history")),
-                         (True, False, False))
-        self.assertEqual(self.moved(lambda: self.db.execute(
-            "INSERT INTO derived.picture_fingerprints VALUES (?, ?, 1, 5, 1.0)", (CHAT, 4 << 20))),
-            (False, False, True))
+        self.assertEqual(
+            self.moved(lambda: raw_messages.record(self.db, message(CHAT, 4), "history")), (True, False, False)
+        )
+        self.assertEqual(
+            self.moved(
+                lambda: self.db.execute(
+                    "INSERT INTO derived.picture_fingerprints VALUES (?, ?, 1, 5, 1.0)", (CHAT, 4 << 20)
+                )
+            ),
+            (False, False, True),
+        )
 
 
 if __name__ == "__main__":

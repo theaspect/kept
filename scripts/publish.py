@@ -68,8 +68,10 @@ def is_prerelease(version: str) -> bool:
 
 def description(notes: str, zip_file: str, digest: str) -> str:
     """The release's description: the notes as written, then the zip's SHA-256 and how to check a download."""
-    return (f"{notes.rstrip()}\n\n## Checksum\n\n`{zip_file}`\n\nSHA-256: `{digest}`\n\n"
-            f"To check a download, in PowerShell: `(Get-FileHash {zip_file}).Hash` prints the same, in capitals.\n")
+    return (
+        f"{notes.rstrip()}\n\n## Checksum\n\n`{zip_file}`\n\nSHA-256: `{digest}`\n\n"
+        f"To check a download, in PowerShell: `(Get-FileHash {zip_file}).Hash` prints the same, in capitals.\n"
+    )
 
 
 def digest_of(text: str) -> str:
@@ -141,9 +143,19 @@ def owner_env() -> dict:
 
 
 def push_tag(tag: str, env: dict) -> None:
-    helper = "!f() { echo username=" + OWNER + "; echo \"password=$GH_TOKEN\"; }; f"
-    run("git", "-c", "credential.helper=", "-c", f"credential.helper={helper}", "push", "--quiet", "origin", tag,
-        env=env)
+    helper = "!f() { echo username=" + OWNER + '; echo "password=$GH_TOKEN"; }; f'
+    run(
+        "git",
+        "-c",
+        "credential.helper=",
+        "-c",
+        f"credential.helper={helper}",
+        "push",
+        "--quiet",
+        "origin",
+        tag,
+        env=env,
+    )
 
 
 def tag_and_push(version: str) -> str:
@@ -161,8 +173,19 @@ def release(version: str, zip_path: Path, text: str, draft: bool, env: dict | No
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as notes:
         notes.write(text)
     try:
-        args = ["gh", "release", "create", tag, str(zip_path), "--repo", updates.REPOSITORY,
-                "--title", f"kept {version}", "--notes-file", notes.name]
+        args = [
+            "gh",
+            "release",
+            "create",
+            tag,
+            str(zip_path),
+            "--repo",
+            updates.REPOSITORY,
+            "--title",
+            f"kept {version}",
+            "--notes-file",
+            notes.name,
+        ]
         if draft:  # GitHub makes the tag when the draft is published, on this commit
             args += ["--draft", "--target", git("rev-parse", "HEAD")]
         else:
@@ -189,8 +212,9 @@ def ci_release(zip_path: Path, tag: str, commit: str) -> int:
         return 1
     try:
         notes = check_notes(version)
-        url = release(version, zip_path, description(notes, zip_path.name, sha256(zip_path)), draft=False,
-                      env=dict(os.environ))
+        url = release(
+            version, zip_path, description(notes, zip_path.name, sha256(zip_path)), draft=False, env=dict(os.environ)
+        )
     except Refused as e:
         say(f"Not published: {e}.")
         return 1
@@ -200,8 +224,11 @@ def ci_release(zip_path: Path, tag: str, commit: str) -> int:
 
 def main(argv: list[str]) -> int:
     if "--ci-release" in argv:
-        return ci_release(Path(argv[argv.index("--ci-release") + 1]), os.environ.get("GITHUB_REF_NAME", ""),
-                          os.environ.get("GITHUB_SHA", ""))
+        return ci_release(
+            Path(argv[argv.index("--ci-release") + 1]),
+            os.environ.get("GITHUB_REF_NAME", ""),
+            os.environ.get("GITHUB_SHA", ""),
+        )
     draft, publish = "--draft" in argv, "--publish" in argv
     if draft and publish:
         say("--draft or --publish, not both")
@@ -218,14 +245,18 @@ def main(argv: list[str]) -> int:
     digest = sha256(zip_path)
     text = description(notes, zip_path.name, digest)
     kind = "a pre-release" if is_prerelease(version) else "the latest release"
-    say(f"kept {version} from {commit}: {zip_path.name} ({zip_path.stat().st_size / 1e6:.0f} MB), SHA-256 {digest}, "
-        f"as {kind}.")
+    say(
+        f"kept {version} from {commit}: {zip_path.name} ({zip_path.stat().st_size / 1e6:.0f} MB), SHA-256 {digest}, "
+        f"as {kind}."
+    )
     if not (draft or publish):
         say("Checked and built; nothing sent. --draft makes a draft to review on GitHub; --publish publishes it.")
         return 0
     if publish:  # CI builds the tag's commit and publishes the release (D178)
-        say(f"Tagged {tag_of(version)} and pushed: GitHub's CI builds it and publishes the release; follow it at "
-            f"{tag_and_push(version)}")
+        say(
+            f"Tagged {tag_of(version)} and pushed: GitHub's CI builds it and publishes the release; follow it at "
+            f"{tag_and_push(version)}"
+        )
         return 0
     try:
         url = release(version, zip_path, text, draft=True)

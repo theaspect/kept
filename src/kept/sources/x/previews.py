@@ -68,74 +68,133 @@ def files_of(post: dict[str, Any]) -> list[dict[str, Any]]:
     found = []
     for n, photo in enumerate(media.get("photos") or [], 1):
         if photo.get("url"):
-            found.append({"key": FILE_KEY + photo["url"], "type": "animation" if photo.get("type") == "gif" else "photo",
-                          "width": photo.get("width"), "height": photo.get("height"),
-                          "url": photo["url"] + ("&" if "?" in photo["url"] else "?") + "name=orig",
-                          "fx": FX_FILE.format(id=post.get("id"), kind="photo", n=n), "mime": "image/jpeg", "size": 0})
+            found.append(
+                {
+                    "key": FILE_KEY + photo["url"],
+                    "type": "animation" if photo.get("type") == "gif" else "photo",
+                    "width": photo.get("width"),
+                    "height": photo.get("height"),
+                    "url": photo["url"] + ("&" if "?" in photo["url"] else "?") + "name=orig",
+                    "fx": FX_FILE.format(id=post.get("id"), kind="photo", n=n),
+                    "mime": "image/jpeg",
+                    "size": 0,
+                }
+            )
     for n, video in enumerate(media.get("videos") or [], 1):
         mp4 = [f for f in video.get("formats") or [] if f.get("container") == "mp4" and f.get("url")]
         best = max(mp4, key=lambda f: f.get("bitrate") or 0)["url"] if mp4 else video.get("url")
         if best:
-            found.append({"key": FILE_KEY + (video.get("url") or best),
-                          "type": "animation" if video.get("type") == "gif" else "video",
-                          "width": video.get("width"), "height": video.get("height"), "url": best,
-                          "fx": FX_FILE.format(id=post.get("id"), kind="video", n=n), "mime": "video/mp4",
-                          "size": int(video.get("filesize") or 0)})
+            found.append(
+                {
+                    "key": FILE_KEY + (video.get("url") or best),
+                    "type": "animation" if video.get("type") == "gif" else "video",
+                    "width": video.get("width"),
+                    "height": video.get("height"),
+                    "url": best,
+                    "fx": FX_FILE.format(id=post.get("id"), kind="video", n=n),
+                    "mime": "video/mp4",
+                    "size": int(video.get("filesize") or 0),
+                }
+            )
     return found
 
 
 def preview_of(post: dict[str, Any]) -> dict[str, Any]:
     """What the like keeps of the post: its author, time, full text, X's language for it and address."""
     author = post.get("author") or {}
-    return {"text": post.get("text") or "", "created": int(post.get("created_timestamp") or 0),
-            "url": post.get("url") or "", "lang": post.get("lang") or "",
-            "author": {"name": author.get("name") or "", "screen_name": author.get("screen_name") or ""}}
+    return {
+        "text": post.get("text") or "",
+        "created": int(post.get("created_timestamp") or 0),
+        "url": post.get("url") or "",
+        "lang": post.get("lang") or "",
+        "author": {"name": author.get("name") or "", "screen_name": author.get("screen_name") or ""},
+    }
 
 
 def _versioned(db: sqlite3.Connection, chat: int, message: int, raw: dict[str, Any]) -> None:
     """The like with its preview, as a newer version (append-only, D009)."""
     from kept.sources.x import importer
     from kept.store import facts, versions
-    latest = db.execute("SELECT max(version_no) FROM message_versions WHERE chat_id = ? AND message_id = ?",
-                        (chat, message)).fetchone()[0] or 0
-    db.execute("INSERT INTO message_versions (chat_id, message_id, version_no, captured_at, edit_date, content_type, "
-               "content_hash, text, source, raw) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)",
-               (chat, message, latest + 1, _now(), f"x{raw.get('kind', '')}", importer._digest(posts.content_of(raw)),
-                posts.index_text(raw)[0], "FxEmbed", json.dumps(raw, ensure_ascii=False)))
+
+    latest = (
+        db.execute(
+            "SELECT max(version_no) FROM message_versions WHERE chat_id = ? AND message_id = ?", (chat, message)
+        ).fetchone()[0]
+        or 0
+    )
+    db.execute(
+        "INSERT INTO message_versions (chat_id, message_id, version_no, captured_at, edit_date, content_type, "
+        "content_hash, text, source, raw) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)",
+        (
+            chat,
+            message,
+            latest + 1,
+            _now(),
+            f"x{raw.get('kind', '')}",
+            importer._digest(posts.content_of(raw)),
+            posts.index_text(raw)[0],
+            "FxEmbed",
+            json.dumps(raw, ensure_ascii=False),
+        ),
+    )
     versions.index(db, chat, message, raw)
     facts.store(db, raw, latest + 1)
 
 
-def keep_answer(db: sqlite3.Connection, chat: int, message: int, raw: dict[str, Any], status: str, detail: str,
-                post: dict[str, Any] | None, language=None) -> None:
+def keep_answer(
+    db: sqlite3.Connection,
+    chat: int,
+    message: int,
+    raw: dict[str, Any],
+    status: str,
+    detail: str,
+    post: dict[str, Any] | None,
+    language=None,
+) -> None:
     """One answer kept: the capture always (an error too: asked again a day later); for a post, the like's newer
     version and its files to download, and its translation when asked with a `language` (D141). The caller
     commits."""
     x_id = str(raw.get("x_id") or "")
-    db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, detail, raw) "
-               "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-               (chat, message, API.format(id=x_id), CAPTURE, f"https://x.com/i/web/status/{x_id}", _now(), status,
-                detail or "", json.dumps({"post": preview_of(post)}, ensure_ascii=False) if post else None))
+    db.execute(
+        "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, detail, raw) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            chat,
+            message,
+            API.format(id=x_id),
+            CAPTURE,
+            f"https://x.com/i/web/status/{x_id}",
+            _now(),
+            status,
+            detail or "",
+            json.dumps({"post": preview_of(post)}, ensure_ascii=False) if post else None,
+        ),
+    )
     if post is None:
         return
     files = files_of(post)
     for f in files:
-        db.execute("INSERT OR IGNORE INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
-                   "status, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, 'pending', ?)",
-                   (chat, message, f["key"], f"x.{f['type']}", f["size"], f["mime"], _now()))
+        db.execute(
+            "INSERT OR IGNORE INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+            "status, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, 'pending', ?)",
+            (chat, message, f["key"], f"x.{f['type']}", f["size"], f["mime"], _now()),
+        )
     shown = [{k: f[k] for k in ("key", "type", "width", "height", "url", "fx") if f.get(k)} for f in files]
     _versioned(db, chat, message, {**raw, "preview": preview_of(post), "files": shown})
     if language is not None:
         from kept.sources.x import post_translations
+
         if post_translations.needs(post.get("lang"), post.get("text") or "", language.language):
             post_translations.keep_with_preview(db, chat, message, x_id, post, language)
 
 
-LIKES = ("SELECT l.chat_id, l.message_id, l.raw FROM latest_versions l WHERE l.source IN ('x export', 'FxEmbed') "
-         "AND json_extract(l.raw, '$.kind') = 'like' AND json_extract(l.raw, '$.preview') IS NULL "
-         "AND NOT EXISTS (SELECT 1 FROM link_captures c WHERE c.chat_id = l.chat_id AND c.message_id = l.message_id "
-         "AND c.kind = 'x_post' AND (c.status IN ('ok', 'unavailable') "
-         f"OR julianday(c.captured_at) > julianday('now', '{RETRY_AFTER}')))")
+LIKES = (
+    "SELECT l.chat_id, l.message_id, l.raw FROM latest_versions l WHERE l.source IN ('x export', 'FxEmbed') "
+    "AND json_extract(l.raw, '$.kind') = 'like' AND json_extract(l.raw, '$.preview') IS NULL "
+    "AND NOT EXISTS (SELECT 1 FROM link_captures c WHERE c.chat_id = l.chat_id AND c.message_id = l.message_id "
+    "AND c.kind = 'x_post' AND (c.status IN ('ok', 'unavailable') "
+    f"OR julianday(c.captured_at) > julianday('now', '{RETRY_AFTER}')))"
+)
 
 
 def _key_chat(work) -> int:
@@ -144,6 +203,7 @@ def _key_chat(work) -> int:
 
 class PreviewStep:
     """Each liked post without its preview, asked of FxEmbed once (D138)."""
+
     name, phase, unit, batch = "x-previews", "previewing liked X posts", "posts", 1
     uses = ("net:api.fxtwitter.com",)
     power = "low"
@@ -159,12 +219,16 @@ class PreviewStep:
 
     def pending(self, db: sqlite3.Connection) -> list:
         from kept.steps.pipeline import Work
+
         chat = " AND l.chat_id = ?" if self.chat_id is not None else ""
-        return [Work(f"x|{c}:{m}", (c, m, json.loads(r)))
-                for c, m, r in db.execute(LIKES + chat, (self.chat_id,) if self.chat_id is not None else ())]
+        return [
+            Work(f"x|{c}:{m}", (c, m, json.loads(r)))
+            for c, m, r in db.execute(LIKES + chat, (self.chat_id,) if self.chat_id is not None else ())
+        ]
 
     def process(self, db: sqlite3.Connection, batch: list) -> list:
         from kept.steps.pipeline import Done
+
         if self.errors >= IN_A_ROW:
             raise RuntimeError(f"FxEmbed did not answer {IN_A_ROW} times in a row: asked again on a later run")
         found = []
@@ -184,6 +248,7 @@ class PreviewStep:
 class FileStep:
     """The previewed posts' pictures and videos, downloaded (D138): X's file servers first, then FxEmbed's copy when
     Settings allow it."""
+
     name, phase, unit, batch = "x-files", "downloading liked posts' pictures and videos", "files", 1
     uses = ("net:video.twimg.com",)
     power = "low"
@@ -198,21 +263,27 @@ class FileStep:
 
     def pending(self, db: sqlite3.Connection) -> list:
         from kept.steps.pipeline import Work
+
         chat = " AND chat_id = ?" if self.chat_id is not None else ""
-        rows = db.execute("SELECT chat_id, message_id, unique_id FROM message_files WHERE unique_id LIKE ? AND "
-                          f"(status = 'pending' OR (status = 'failed' AND julianday(updated_at) <= julianday('now', "
-                          f"'{RETRY_AFTER}')))" + chat,
-                          (FILE_KEY + "%", *([self.chat_id] if self.chat_id is not None else [])))
+        rows = db.execute(
+            "SELECT chat_id, message_id, unique_id FROM message_files WHERE unique_id LIKE ? AND "
+            f"(status = 'pending' OR (status = 'failed' AND julianday(updated_at) <= julianday('now', "
+            f"'{RETRY_AFTER}')))" + chat,
+            (FILE_KEY + "%", *([self.chat_id] if self.chat_id is not None else [])),
+        )
         return [Work(f"xfile|{c}:{m}|{u}", (c, m, u)) for c, m, u in rows]
 
     def sources(self, db: sqlite3.Connection, chat: int, message: int, key: str) -> list[str]:
         """Where to fetch a file, in order: X's file server, then FxEmbed's copy when Settings allow it."""
-        row = db.execute("SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ?", (chat, message)).fetchone()
+        row = db.execute(
+            "SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ?", (chat, message)
+        ).fetchone()
         entry = next((f for f in (json.loads(row[0]).get("files") or []) if f.get("key") == key), {}) if row else {}
         return [u for u in (entry.get("url"), entry.get("fx") if self.via_fxembed else None) if u]
 
     def process(self, db: sqlite3.Connection, batch: list) -> list:
         from kept.steps.pipeline import Done
+
         if self.errors >= IN_A_ROW:
             raise RuntimeError(f"X's file servers refused {IN_A_ROW} files in a row: tried again on a later run")
         found = []
@@ -232,21 +303,27 @@ class FileStep:
     def keep(self, db: sqlite3.Connection, done: list) -> None:
         from kept.core import settings
         from kept.store import media
+
         rules = settings.load().media
         for d in done:
             chat, message, key, body, error = d.result
             if body is None:  # tried again a day later
-                db.execute("UPDATE message_files SET status = 'failed', error = ?, updated_at = ? WHERE chat_id = ? AND "
-                           "message_id = ? AND unique_id = ?", (error, _now(), chat, message, key))
+                db.execute(
+                    "UPDATE message_files SET status = 'failed', error = ?, updated_at = ? WHERE chat_id = ? AND "
+                    "message_id = ? AND unique_id = ?",
+                    (error, _now(), chat, message, key),
+                )
                 continue
             suffix = ".mp4" if b"ftyp" in body[:16] else ".jpg"
             with tempfile.TemporaryDirectory(dir=config.temp_dir(), prefix=".xfile-") as folder:
                 target = Path(folder) / (hashlib.sha256(key.encode()).hexdigest()[:16] + suffix)
                 target.write_bytes(body)
                 stored = media.store(db, target, rules)
-            db.execute("UPDATE message_files SET status = 'stored', sha256 = ?, size = ?, error = NULL, updated_at = ? "
-                       "WHERE chat_id = ? AND message_id = ? AND unique_id = ?",
-                       (stored.sha256, len(body), _now(), chat, message, key))
+            db.execute(
+                "UPDATE message_files SET status = 'stored', sha256 = ?, size = ?, error = NULL, updated_at = ? "
+                "WHERE chat_id = ? AND message_id = ? AND unique_id = ?",
+                (stored.sha256, len(body), _now(), chat, message, key),
+            )
         db.commit()
 
 
@@ -254,11 +331,14 @@ def steps(settings, chat_id: int | None = None, label: str = "") -> list:
     """The module's runner steps (D101): previews of liked posts, then their files, when Settings allow them; the
     translations of posts and liked posts into each language of the translation tabs (D141)."""
     from kept.sources.x import post_translations
+
     languages = settings.links.translations
     found = []
     if settings.links.x_previews:
-        found += [PreviewStep(chat_id, languages[0] if languages else None),
-                  FileStep(settings.links.x_files_via_fxembed, chat_id)]
+        found += [
+            PreviewStep(chat_id, languages[0] if languages else None),
+            FileStep(settings.links.x_files_via_fxembed, chat_id),
+        ]
     if languages:
         found.append(post_translations.TranslationStep(languages, chat_id))
     return found

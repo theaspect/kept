@@ -21,12 +21,13 @@ from kept.store import captures
 
 log = logging.getLogger("kept.extras")
 
-TRANSCRIPT_WAIT_SECONDS = 30   # Telegram usually answers within a few seconds
+TRANSCRIPT_WAIT_SECONDS = 30  # Telegram usually answers within a few seconds
 TRANSCRIPT_POLL_SECONDS = 2
 
 
-def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throttle: Throttle,
-            options: LinkSettings) -> dict[str, int]:
+def capture(
+    td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throttle: Throttle, options: LinkSettings
+) -> dict[str, int]:
     """Counters for progress. Caller commits."""
     kind = (message.get("content") or {}).get("@type")
     if kind == "messageStory" and options.stories:
@@ -47,8 +48,9 @@ def story(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throttl
         title = throttle.request(td, {"@type": "getChat", "chat_id": poster}).get("title", "")
     except TdError as e:
         log.debug("getChat %s for a story: %s", poster, e.message)
-    status, detail, found = links._ask(td, throttle, {"@type": "getStory", "story_poster_chat_id": poster,
-                                                      "story_id": story_id, "only_local": False})
+    status, detail, found = links._ask(
+        td, throttle, {"@type": "getStory", "story_poster_chat_id": poster, "story_id": story_id, "only_local": False}
+    )
     if status == "error" and detail.startswith("400"):  # "Story not found": expired or deleted, for good
         status = "unavailable"
     if found:
@@ -73,15 +75,20 @@ def transcript(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], th
     if captures.settled(db, key, "transcript"):
         return {}
     try:
-        throttle.request(td, {"@type": "recognizeSpeech", "chat_id": chat_id, "message_id": message_id},
-                         expected_errors=frozenset({400}))
+        throttle.request(
+            td,
+            {"@type": "recognizeSpeech", "chat_id": chat_id, "message_id": message_id},
+            expected_errors=frozenset({400}),
+        )
     except TdError as e:  # no Premium and no free trial left, or not allowed here: not retried
         captures.record(db, message, key, "transcript", key, "unavailable", f"{e.code} {e.message}")
         db.commit()
         return {"transcript_unavailable": 1}
     fresh, waited = message, 0.0
-    while waited < TRANSCRIPT_WAIT_SECONDS and _speech(fresh) not in ("speechRecognitionResultText",
-                                                                      "speechRecognitionResultError"):
+    while waited < TRANSCRIPT_WAIT_SECONDS and _speech(fresh) not in (
+        "speechRecognitionResultText",
+        "speechRecognitionResultError",
+    ):
         time.sleep(TRANSCRIPT_POLL_SECONDS)
         waited += TRANSCRIPT_POLL_SECONDS
         try:

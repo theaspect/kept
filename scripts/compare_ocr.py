@@ -41,7 +41,8 @@ def sample(db: sqlite3.Connection, count: int, seed: int) -> list[tuple[str, str
     rows = db.execute(
         "SELECT DISTINCT m.sha256, m.mime, coalesce(t.text, '') FROM media m JOIN message_files f USING (sha256) "
         "LEFT JOIN media_text t ON t.sha256 = m.sha256 WHERE m.mime LIKE 'image/%' AND m.size > 20000 "
-        "AND f.status = 'stored' AND f.role NOT LIKE '%sticker%' AND f.role NOT LIKE '%thumbnail%'").fetchall()
+        "AND f.status = 'stored' AND f.role NOT LIKE '%sticker%' AND f.role NOT LIKE '%thumbnail%'"
+    ).fetchall()
     rng = random.Random(seed)
     with_text = [r for r in rows if sum(ch.isalpha() for ch in r[2]) >= 20]
     rest = [r for r in rows if r not in with_text]
@@ -56,11 +57,16 @@ def to_bmp(sources: list[Path], folder: Path) -> list[Path | None]:
     targets = [folder / f"{i}.bmp" for i in range(len(sources))]
     lines = ["Add-Type -AssemblyName System.Drawing"]
     for source, target in zip(sources, targets, strict=True):
-        lines.append(f"try {{ $i = [System.Drawing.Image]::FromFile('{source}'); $i.Save('{target}', "
-                     f"[System.Drawing.Imaging.ImageFormat]::Bmp); $i.Dispose() }} catch {{ }}")
+        lines.append(
+            f"try {{ $i = [System.Drawing.Image]::FromFile('{source}'); $i.Save('{target}', "
+            f"[System.Drawing.Imaging.ImageFormat]::Bmp); $i.Dispose() }} catch {{ }}"
+        )
     script.write_text("\n".join(lines), encoding="utf-8")
-    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)],
-                   capture_output=True, timeout=600)
+    subprocess.run(
+        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)],
+        capture_output=True,
+        timeout=600,
+    )
     return [t if t.exists() else None for t in targets]
 
 
@@ -75,13 +81,32 @@ def read_with(model: tuple[str, str, str], pictures: list[Path | None]) -> list[
     name, weights, projector = model
     models = config.models_dir()
     port, key = free_port(), secrets.token_urlsafe(16)
-    command = [str(SERVER), "-m", str(models / weights), "--mmproj", str(models / projector), "--host", "127.0.0.1",
-               "--port", str(port), "--api-key", key, "--no-webui", "--offline", "--jinja", "-c", "4096",
-               "--image-max-tokens", "3072",  # layers placed by llama.cpp to fit the GPU (4 GB)  # a phone screenshot is ~2,550: never shrunk (llama.cpp#33969)
-               "--chat-template-kwargs", json.dumps({"enable_thinking": False})]
+    command = [
+        str(SERVER),
+        "-m",
+        str(models / weights),
+        "--mmproj",
+        str(models / projector),
+        "--host",
+        "127.0.0.1",
+        "--port",
+        str(port),
+        "--api-key",
+        key,
+        "--no-webui",
+        "--offline",
+        "--jinja",
+        "-c",
+        "4096",
+        "--image-max-tokens",
+        "3072",  # layers placed by llama.cpp to fit the GPU (4 GB)  # a phone screenshot is ~2,550: never shrunk (llama.cpp#33969)
+        "--chat-template-kwargs",
+        json.dumps({"enable_thinking": False}),
+    ]
     log = open(config.rebuild_dir() / "ocr-compare" / f"{name}.server.log", "wb")  # noqa: SIM115 (the server's)
-    server = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
-                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    server = subprocess.Popen(
+        command, stdout=log, stderr=subprocess.STDOUT, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    )
     found = []
     try:
         base = f"http://127.0.0.1:{port}"
@@ -89,8 +114,9 @@ def read_with(model: tuple[str, str, str], pictures: list[Path | None]) -> list[
         prompts = vision.prompts_of(settings.load().ocr)  # the questions as the settings page words them
         for _ in range(240):  # the model loads
             try:
-                opener.open(urllib.request.Request(base + "/health", headers={"Authorization": f"Bearer {key}"}),
-                            timeout=2)
+                opener.open(
+                    urllib.request.Request(base + "/health", headers={"Authorization": f"Bearer {key}"}), timeout=2
+                )
                 break
             except OSError:
                 if server.poll() is not None:
@@ -103,8 +129,11 @@ def read_with(model: tuple[str, str, str], pictures: list[Path | None]) -> list[
             started = time.monotonic()
             try:
                 text, description, cut = vision.read_picture(opener, base, key, picture.read_bytes(), prompts)
-                text = (text or "(no text)") + (f"\n\nDescription: {description}" if description else "") + \
-                    ("\n\n[loop cut]" if cut else "")
+                text = (
+                    (text or "(no text)")
+                    + (f"\n\nDescription: {description}" if description else "")
+                    + ("\n\n[loop cut]" if cut else "")
+                )
             except (OSError, KeyError, ValueError) as e:
                 text = f"(failed: {e})"
             took = time.monotonic() - started
@@ -124,8 +153,8 @@ def page(rows: list[dict], names: list[str]) -> str:
         cells = [f'<td><img src="data:{row["mime"]};base64,{row["picture"]}" loading="lazy"></td>']
         for engine, (text, took) in row["readings"].items():
             box = f'<label><input type="checkbox" data-engine="{html.escape(engine)}" data-row="{i}"> right</label>'
-            when = f' · {took:.1f} s' if took else ""
-            cells.append(f'<td><pre>{html.escape(text) or "<i>(nothing)</i>"}</pre>{box}<small>{when}</small></td>')
+            when = f" · {took:.1f} s" if took else ""
+            cells.append(f"<td><pre>{html.escape(text) or '<i>(nothing)</i>'}</pre>{box}<small>{when}</small></td>")
         body.append(f"<tr>{''.join(cells)}</tr>")
     return f"""<!doctype html><meta charset="utf-8"><title>OCR comparison</title>
 <style>body{{font:14px system-ui;margin:16px}} table{{border-collapse:collapse}} td,th{{border:1px solid #ccc;
@@ -134,7 +163,7 @@ font:13px/1.35 system-ui;margin:0 0 6px}} #totals{{position:sticky;top:0;backgro
 <h1>OCR comparison: {len(rows)} pictures of the archive</h1>
 <p>Tick <b>right</b> where a reading has the picture's text (small slips are fine; invented or missing lines are
 not). The totals count as you tick; ticks stay in this browser only.</p><div id="totals"></div>
-<table><tr>{head}</tr>{''.join(body)}</table>
+<table><tr>{head}</tr>{"".join(body)}</table>
 <script>
 const key = 'ocr-compare-ticks-' + document.title + {len(rows)} + '-v2';
 const saved = JSON.parse(localStorage.getItem(key) || '{{}}');
@@ -175,9 +204,13 @@ def main() -> int:
             readings = {model[0]: read_with(model, pictures) for model in models}
             rows = []
             for i, (_sha, mime, windows) in enumerate(chosen):
-                rows.append({"mime": mime, "picture": base64.b64encode(sources[i].read_bytes()).decode(),
-                             "readings": {"Windows OCR": (windows, 0.0),
-                                          **{name: readings[name][i] for name in readings}}})
+                rows.append(
+                    {
+                        "mime": mime,
+                        "picture": base64.b64encode(sources[i].read_bytes()).decode(),
+                        "readings": {"Windows OCR": (windows, 0.0), **{name: readings[name][i] for name in readings}},
+                    }
+                )
     finally:
         db.close()
     temp = out / "index.html.tmp"  # a failed run never wipes the last page

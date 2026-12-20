@@ -12,6 +12,7 @@ from kept.core import registry
 class Reply:
     """The message an item answers: its chat (another chat's, for a comment) and id, and the part it quotes (rich
     text: {text, entities})."""
+
     chat: int
     id: int
     quote: dict | None = None
@@ -21,13 +22,14 @@ class Reply:
 class Forward:
     """Where a forwarded item came from. `key` is the same for every item from that chat or person (a run of them
     says it once); `original` is (chat, id) of the post, when the source names it."""
+
     key: str
-    kind: str               # chat, user, hidden (a person who hides their account), unknown
+    kind: str  # chat, user, hidden (a person who hides their account), unknown
     chat: int = 0
     user: int = 0
-    name: str = ""          # a hidden person's name
-    signature: str = ""     # the author's signature in a channel
-    time: int = 0           # when it was first posted there (Unix time; 0 unknown)
+    name: str = ""  # a hidden person's name
+    signature: str = ""  # the author's signature in a channel
+    time: int = 0  # when it was first posted there (Unix time; 0 unknown)
     original: tuple[int, int] | None = None
 
 
@@ -36,20 +38,21 @@ class Item:
     """A message (D060's item) as the core reads it, whatever its source: its place, times, kind, text (or
     caption), the title of the link preview it shows (`previewed`), its album (`group`, 0 none), what it answers,
     where it was forwarded from, who sent it (`sender`: "user:ID" or "chat:ID", "" unknown)."""
+
     chat: int
     id: int
-    time: int               # sent (Unix time; 0 unknown)
-    edited: int             # last edited (0 never)
-    kind: str               # text, photo, video, animation, round, audio, voice, document, sticker,
-    text: str               # self-destructing, or the source's own (poll, contact...)
+    time: int  # sent (Unix time; 0 unknown)
+    edited: int  # last edited (0 never)
+    kind: str  # text, photo, video, animation, round, audio, voice, document, sticker,
+    text: str  # self-destructing, or the source's own (poll, contact...)
     title: str = ""
     previewed: bool = False
     group: int = 0
     reply: Reply | None = None
     forward: Forward | None = None
-    hashtags: tuple[str, ...] = ()   # marked by the source in its own text, lowercase, without '#'
-    transcribed: bool = False        # the source gave its own transcript of it (Telegram's of a voice message)
-    sender: str = ""                 # "user:ID" (a person) or "chat:ID" (a channel or group posting as itself)
+    hashtags: tuple[str, ...] = ()  # marked by the source in its own text, lowercase, without '#'
+    transcribed: bool = False  # the source gave its own transcript of it (Telegram's of a voice message)
+    sender: str = ""  # "user:ID" (a person) or "chat:ID" (a channel or group posting as itself)
 
 
 TELEGRAM = "telegram"
@@ -95,8 +98,9 @@ def body(message: dict[str, Any], media_url) -> dict[str, Any]:
     return _of("card-body", message)(message, media_url)
 
 
-def preview(found: dict[str, Any] | None, media_url, shown: set[str] | frozenset[str] = frozenset()
-            ) -> dict[str, Any] | None:
+def preview(
+    found: dict[str, Any] | None, media_url, shown: set[str] | frozenset[str] = frozenset()
+) -> dict[str, Any] | None:
     """A link preview, as its source built it, in the card's format (`shown`: the files the message shows itself)."""
     return registry.service("card-preview")(found, media_url, shown)
 

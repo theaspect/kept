@@ -92,16 +92,22 @@ def store(db: sqlite3.Connection, source: Path, rules: MediaSettings, mime: str 
     mime = mime or mimetypes.guess_type(source.name)[0] or ""
     now = datetime.now(UTC).isoformat(timespec="seconds")
     if not is_external(size, extension, mime, rules):
-        db.execute("INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) "
-                   "VALUES (?, ?, ?, ?, 'inline', ?, ?)", (sha256, size, mime, extension, source.read_bytes(), now))
+        db.execute(
+            "INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) "
+            "VALUES (?, ?, ?, ?, 'inline', ?, ?)",
+            (sha256, size, mime, extension, source.read_bytes(), now),
+        )
         probe_stored(db, sha256)
         return Stored(sha256, size, "inline")
 
     target = external_path(sha256, extension)
     if not target.exists():
         _write_external(target, source=source)
-    db.execute("INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) "
-               "VALUES (?, ?, ?, ?, 'file', NULL, ?)", (sha256, size, mime, extension, now))
+    db.execute(
+        "INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) "
+        "VALUES (?, ?, ?, ?, 'file', NULL, ?)",
+        (sha256, size, mime, extension, now),
+    )
     probe_stored(db, sha256)
     return Stored(sha256, size, "file")
 
@@ -126,14 +132,17 @@ def _write_external(path: Path, data: bytes | None = None, source: Path | None =
 
 
 def manual_placement(db: sqlite3.Connection, sha256: str) -> str | None:
-    row = db.execute("SELECT placement FROM overlay_media_placement WHERE sha256 = ? ORDER BY id DESC LIMIT 1",
-                     (sha256,)).fetchone()
+    row = db.execute(
+        "SELECT placement FROM overlay_media_placement WHERE sha256 = ? ORDER BY id DESC LIMIT 1", (sha256,)
+    ).fetchone()
     return row["placement"] if row else None
 
 
 def _record_manual(db: sqlite3.Connection, sha256: str, placement: str, how: str) -> None:
-    db.execute("INSERT INTO overlay_media_placement (sha256, placement, decided_at, how) VALUES (?, ?, ?, ?)",
-               (sha256, placement, datetime.now(UTC).isoformat(timespec="seconds"), how))
+    db.execute(
+        "INSERT INTO overlay_media_placement (sha256, placement, decided_at, how) VALUES (?, ?, ?, ?)",
+        (sha256, placement, datetime.now(UTC).isoformat(timespec="seconds"), how),
+    )
 
 
 def move_out(db: sqlite3.Connection, sha256: str, how: str | None = None) -> bool:
@@ -193,12 +202,18 @@ def rebalance(db: sqlite3.Connection, rules: MediaSettings) -> tuple[int, int]:
 
 def stats(db: sqlite3.Connection) -> list[tuple[str, int, int]]:
     """(storage, count, total bytes) per storage kind."""
-    return [(r[0], r[1], r[2] or 0) for r in
-            db.execute("SELECT storage, count(*), sum(size) FROM media GROUP BY storage ORDER BY storage")]
+    return [
+        (r[0], r[1], r[2] or 0)
+        for r in db.execute("SELECT storage, count(*), sum(size) FROM media GROUP BY storage ORDER BY storage")
+    ]
 
 
-def select(db: sqlite3.Connection, extensions: list[str] | None = None, min_size: int | None = None,
-           max_size: int | None = None) -> list[str]:
+def select(
+    db: sqlite3.Connection,
+    extensions: list[str] | None = None,
+    min_size: int | None = None,
+    max_size: int | None = None,
+) -> list[str]:
     """sha256 of the items matching every given filter."""
     query, params = "SELECT sha256 FROM media WHERE 1 = 1", []
     if extensions:
@@ -220,6 +235,7 @@ def probe_stored(db: sqlite3.Connection, sha256: str) -> probe.Info | None:
         return None
     if row["storage"] == "inline":
         import io
+
         info = probe.probe_file(io.BytesIO(row["data"]), row["size"])
     else:
         path = external_path(sha256, row["extension"])
@@ -227,9 +243,19 @@ def probe_stored(db: sqlite3.Connection, sha256: str) -> probe.Info | None:
             return None
         with path.open("rb") as f:
             info = probe.probe_file(f, row["size"])
-    db.execute("INSERT OR REPLACE INTO media_info (sha256, format, codec, width, height, seconds, probed_at) "
-               "VALUES (?, ?, ?, ?, ?, ?, ?)", (sha256, info.format, info.codec, info.width, info.height,
-                                               info.seconds, datetime.now(UTC).isoformat(timespec="seconds")))
+    db.execute(
+        "INSERT OR REPLACE INTO media_info (sha256, format, codec, width, height, seconds, probed_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            sha256,
+            info.format,
+            info.codec,
+            info.width,
+            info.height,
+            info.seconds,
+            datetime.now(UTC).isoformat(timespec="seconds"),
+        ),
+    )
     return info
 
 

@@ -39,13 +39,20 @@ class LimitsTest(unittest.TestCase):
         reader = limits.take("index", "making the search index", wait=0, mode=limits.READ)
         try:
             found = [(t["state"], t["name"], t["mode"], t["what"]) for t in jobs.turns({-1005550001: "Made-up"}.get)]
-            self.assertEqual(found, [("holds", "the chat Made-up", "writes", "syncing Made-up"),
-                                     ("holds", "the search index", "reads", "making the search index")])
+            self.assertEqual(
+                found,
+                [
+                    ("holds", "the chat Made-up", "writes", "syncing Made-up"),
+                    ("holds", "the search index", "reads", "making the search index"),
+                ],
+            )
             from kept.cli import runs
+
             db = archive.connect()
             try:
                 import contextlib
                 import io
+
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out):
                     runs._list(db)
@@ -63,22 +70,27 @@ class LimitsTest(unittest.TestCase):
     def test_slots_come_from_the_declaration_the_setting_and_the_cap(self):
         rules = mock.Mock()
         rules.ocr.windows_at_once = 5
-        with self.declaring(**{"net:a": limits.Limit(2), "cpu": limits.Limit(2, setting="ocr.windows_at_once"),
-                               "session": limits.Limit(1, most=1, setting="ocr.windows_at_once")}):
+        with self.declaring(
+            **{
+                "net:a": limits.Limit(2),
+                "cpu": limits.Limit(2, setting="ocr.windows_at_once"),
+                "session": limits.Limit(1, most=1, setting="ocr.windows_at_once"),
+            }
+        ):
             self.assertEqual(limits.slots("net:a", rules), 2)
-            self.assertEqual(limits.slots("cpu", rules), 5)        # the module's setting (Q135)
-            self.assertEqual(limits.slots("session", rules), 1)    # no setting passes the cap
+            self.assertEqual(limits.slots("cpu", rules), 5)  # the module's setting (Q135)
+            self.assertEqual(limits.slots("session", rules), 1)  # no setting passes the cap
             self.assertEqual(limits.slots("nobody-declares-it", rules), 1)
             self.assertEqual(limits.sized(rules)["cpu"].slots, 5)
 
     def test_a_turn_is_given_back_and_a_full_limit_refuses_naming_the_holder(self):
         with self.declaring(**{"net:a": limits.Limit(2)}):
             first = limits.take("net:a", "the first", wait=0)
-            second = limits.take("net:a", "the second", wait=0)    # two slots
+            second = limits.take("net:a", "the second", wait=0)  # two slots
             with self.assertRaises(limits.Busy) as caught:
                 limits.take("net:a", "the third", wait=0.05)
             self.assertIn("the first holds net:a", str(caught.exception))
-            self.assertEqual(len(limits.users()), 2)              # the refused one left no waiting entry
+            self.assertEqual(len(limits.users()), 2)  # the refused one left no waiting entry
             first.release()
             with limits.take("net:a", "the third", wait=0):
                 self.assertEqual(sorted(e["what"] for e in limits.holders("net:a")), ["the second", "the third"])
@@ -94,8 +106,11 @@ class LimitsTest(unittest.TestCase):
             with limits.take("one", name, wait=5):
                 order.append(name)
                 threading.Event().wait(0.05)
-        threads = [threading.Thread(target=later, args=("early", 0.0)),
-                   threading.Thread(target=later, args=("late", 0.1))]
+
+        threads = [
+            threading.Thread(target=later, args=("early", 0.0)),
+            threading.Thread(target=later, args=("late", 0.1)),
+        ]
         for t in threads:
             t.start()
         threading.Event().wait(0.3)
@@ -108,8 +123,22 @@ class LimitsTest(unittest.TestCase):
     def test_a_holder_whose_process_is_gone_is_dropped(self):
         path = config.DATA_DIR / "rebuildable" / "limits.json"
         path.parent.mkdir(parents=True)
-        path.write_text(json.dumps([{"id": "x", "pid": 999_999_999, "run": None, "name": "one", "what": "a dead one",
-                                     "state": "holds", "since": 0}]), encoding="utf-8")
+        path.write_text(
+            json.dumps(
+                [
+                    {
+                        "id": "x",
+                        "pid": 999_999_999,
+                        "run": None,
+                        "name": "one",
+                        "what": "a dead one",
+                        "state": "holds",
+                        "since": 0,
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
         with mock.patch("kept.core.processes.running", return_value=False):  # what limits asks (lean core 9)
             limits.take("one", "the living", wait=0).release()
 
@@ -204,6 +233,7 @@ class LimitsTest(unittest.TestCase):
 
             def receive(self, timeout=0):
                 return None
+
         with mock.patch.object(session, "_open", return_value=Td()):
             td = session.open_session(secrets=object(), who="a test")
             self.assertEqual([e["what"] for e in limits.users()], ["a test"])
@@ -214,12 +244,13 @@ class LimitsTest(unittest.TestCase):
         with mock.patch.object(session, "_open", side_effect=RuntimeError("no network")):
             with self.assertRaises(RuntimeError):
                 session.open_session(secrets=object(), who="a failing one")
-            self.assertEqual(limits.users(), [])                  # a session that did not open holds nothing
+            self.assertEqual(limits.users(), [])  # a session that did not open holds nothing
 
 
 class BusyTest(unittest.TestCase):
     def test_the_background_run_skips_telegram_when_its_session_stays_taken(self):
         from kept.runs import mend
+
         said = []
         busy = mock.Mock(side_effect=limits.Busy("run 7 (Sync) holds source:telegram"))
         with mock.patch.object(registry, "service", return_value=busy):
@@ -232,9 +263,12 @@ class BusyTest(unittest.TestCase):
 
         import kept.__main__ as entry
         from kept.cli import tree
+
         out = io.StringIO()
-        with mock.patch.object(tree, "dispatch", side_effect=limits.Busy("run 7 (Sync) holds source:telegram")), \
-                redirect_stdout(out):
+        with (
+            mock.patch.object(tree, "dispatch", side_effect=limits.Busy("run 7 (Sync) holds source:telegram")),
+            redirect_stdout(out),
+        ):
             self.assertEqual(entry._dispatch(["kept", "telegram", "whoami"]), 5)
         self.assertIn("Not started: run 7 (Sync) holds source:telegram", out.getvalue())
 

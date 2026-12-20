@@ -16,6 +16,9 @@ target-version = "py312"
 src = ["src", "tests", "scripts"]
 extend-exclude = ["third_party", "build", "dist", "dev-data"]
 
+[tool.ruff.format]  # Black's style, once over everything (Q185); the specs' code examples are prose, left as written
+exclude = ["*.md"]
+
 [tool.ruff.lint]
 # pycodestyle, pyflakes, import order, today's idioms, likely bugs, simpler forms
 select = ["E", "W", "F", "I", "UP", "B", "SIM"]

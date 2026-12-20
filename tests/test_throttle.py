@@ -50,7 +50,7 @@ class ThrottleTest(unittest.TestCase):
     def test_web_delay_is_per_host(self):
         t = self.make(web_min_delay_seconds=3.0)
         t.before_web("https://api.fxtwitter.com/status/1")
-        t.before_web("https://example.com/page")          # another host: no wait
+        t.before_web("https://example.com/page")  # another host: no wait
         self.assertEqual(self.fake.now, 0.0)
         t.before_web("https://api.fxtwitter.com/status/2")
         self.assertAlmostEqual(self.fake.now, 3.0)
@@ -72,10 +72,13 @@ class ThrottleTest(unittest.TestCase):
 
     def test_example_settings_match_the_defaults(self):
         from kept.core import settings
+
         saved = settings.SETTINGS_FILE
         settings.SETTINGS_FILE = Path(__file__).resolve().parents[1] / "settings.example.toml"
         try:
-            self.assertEqual(settings.load(with_page=False), settings.Settings())  # the file alone, not this PC's archive
+            self.assertEqual(
+                settings.load(with_page=False), settings.Settings()
+            )  # the file alone, not this PC's archive
         finally:
             settings.SETTINGS_FILE = saved
 

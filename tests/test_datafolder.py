@@ -18,15 +18,22 @@ class MoveTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         base = Path(self.tmp.name)
         self.home, self.target = base / "home", base / "elsewhere" / "kept"
-        for name, text in {"backup/archive.sqlite": "archive", "backup/telegram/td.binlog": "login",
-                           "rebuildable/derived.sqlite": "index", "downloadable/models/m.gguf": "weights",
-                           "README.txt": "kept's data", "run/agent.json": "{}"}.items():
+        for name, text in {
+            "backup/archive.sqlite": "archive",
+            "backup/telegram/td.binlog": "login",
+            "rebuildable/derived.sqlite": "index",
+            "downloadable/models/m.gguf": "weights",
+            "README.txt": "kept's data",
+            "run/agent.json": "{}",
+        }.items():
             (self.home / name).parent.mkdir(parents=True, exist_ok=True)
             (self.home / name).write_text(text, encoding="utf-8")
-        self.patches = [mock.patch.object(config, "DATA_DIR", self.home),
-                        mock.patch.object(config, "home", return_value=self.home),
-                        mock.patch.object(config, "INSTALLED", True),
-                        mock.patch.object(config, "program_settings_file", return_value=base / "settings.toml")]
+        self.patches = [
+            mock.patch.object(config, "DATA_DIR", self.home),
+            mock.patch.object(config, "home", return_value=self.home),
+            mock.patch.object(config, "INSTALLED", True),
+            mock.patch.object(config, "program_settings_file", return_value=base / "settings.toml"),
+        ]
         for patch in self.patches:
             patch.start()
 
@@ -49,11 +56,15 @@ class MoveTest(unittest.TestCase):
         self.assertEqual(config.pending_move(), str(self.target.resolve()))
         self.assertTrue((self.home / "backup" / "archive.sqlite").exists())  # nothing moves yet
         self.assertTrue(datafolder.move_pending(say=lambda *_: None))
-        for name, text in {"backup/archive.sqlite": "archive", "backup/telegram/td.binlog": "login",
-                           "rebuildable/derived.sqlite": "index", "downloadable/models/m.gguf": "weights"}.items():
+        for name, text in {
+            "backup/archive.sqlite": "archive",
+            "backup/telegram/td.binlog": "login",
+            "rebuildable/derived.sqlite": "index",
+            "downloadable/models/m.gguf": "weights",
+        }.items():
             self.assertEqual((self.target / name).read_text(encoding="utf-8"), text, name)
-        self.assertFalse((self.home / "backup").exists())                      # moved, never copied
-        self.assertTrue((self.home / "run" / "agent.json").exists())           # kept's own, stays
+        self.assertFalse((self.home / "backup").exists())  # moved, never copied
+        self.assertTrue((self.home / "run" / "agent.json").exists())  # kept's own, stays
         self.assertEqual(config.chosen_data_folder(), str(self.target.resolve()))
         self.assertEqual(config.pending_move(), "")
         self.assertEqual(config.DATA_DIR, self.target.resolve())
@@ -72,12 +83,13 @@ class MoveTest(unittest.TestCase):
             if source.name == "downloadable":
                 raise OSError("made-up disk error")
             real(source, target, say)
+
         with mock.patch.object(datafolder, "_move", side_effect=failing):
             self.assertFalse(datafolder.move_pending(say=lambda *_: None))
         self.assertEqual((self.home / "backup" / "archive.sqlite").read_text(encoding="utf-8"), "archive")
         self.assertEqual((self.home / "rebuildable" / "derived.sqlite").read_text(encoding="utf-8"), "index")
-        self.assertEqual(config.chosen_data_folder(), "")                      # still the default
-        self.assertEqual(config.pending_move(), str(self.target.resolve()))    # the request stays, said why
+        self.assertEqual(config.chosen_data_folder(), "")  # still the default
+        self.assertEqual(config.pending_move(), str(self.target.resolve()))  # the request stays, said why
 
 
 if __name__ == "__main__":

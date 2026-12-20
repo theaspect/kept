@@ -70,8 +70,10 @@ class WebLoginTest(unittest.TestCase):
         config.OUTPUT_DIR = config.DATA_DIR = Path(self.tmp.name)
         config.use_environment(True)
         archive.connect().close()
-        self.patches = [mock.patch.dict(vault.SCRYPT, {"n": 2 ** 10}),
-                        mock.patch.object(weblogin.session, "apply_proxy", lambda *a: None)]
+        self.patches = [
+            mock.patch.dict(vault.SCRYPT, {"n": 2**10}),
+            mock.patch.object(weblogin.session, "apply_proxy", lambda *a: None),
+        ]
         for patch in self.patches:
             patch.start()
         vault.VAULT = vault.Vault()
@@ -92,6 +94,7 @@ class WebLoginTest(unittest.TestCase):
 
     def held(self) -> list:
         from kept.core import limits
+
         return [e for e in limits.users() if e["name"] == "source:telegram" and e["state"] == "holds"]
 
     def wait_for(self, step: str) -> dict:
@@ -111,7 +114,7 @@ class WebLoginTest(unittest.TestCase):
         vault.put_telegram_keys(vault.VAULT, 1111, "0" * 32)
         self.login.start()
         self.assertEqual(self.wait_for("phone")["prompt"][:12], "Phone number")
-        self.assertTrue(self.held())                                      # Telegram's session is the login's now
+        self.assertTrue(self.held())  # Telegram's session is the login's now
         db = archive.connect()
         try:
             with self.assertRaises(ValueError) as caught:
@@ -123,21 +126,22 @@ class WebLoginTest(unittest.TestCase):
         self.wait_for("code")
         self.login.answer("99999")
         found = self.wait_for("code")
-        self.assertEqual(found["error"], "PHONE_CODE_INVALID")           # said, and asked again
+        self.assertEqual(found["error"], "PHONE_CODE_INVALID")  # said, and asked again
         self.login.answer("12345")
         self.assertEqual(self.wait_for("ready")["name"], "Someone")
         for _ in range(40):
             if not self.held():
                 break
             time.sleep(0.05)
-        self.assertFalse(self.held())                                     # released: syncs may run again
-        self.assertIn({"@type": "close"}, self.td.sent)                 # TDLib closed
+        self.assertFalse(self.held())  # released: syncs may run again
+        self.assertIn({"@type": "close"}, self.td.sent)  # TDLib closed
 
     def test_log_out_never_while_the_session_is_open(self):  # the Secrets page's Log out, as `kept telegram logout`
         from kept.core import limits, registry
         from kept.sources.telegram import pages, session
+
         with self.assertRaises(registry.Refused):
-            pages.logout(None, {})                                    # not confirmed
+            pages.logout(None, {})  # not confirmed
         with mock.patch.object(session, "reset") as reset:
             with limits.take(session.RESOURCE, "run 7 (Sync)", wait=0):
                 with self.assertRaises(registry.Refused) as caught:
@@ -148,7 +152,7 @@ class WebLoginTest(unittest.TestCase):
                 self.login.state = {"step": "ready", "name": "Someone"}
                 found = pages.logout(None, {"confirm": True})
             reset.assert_called_once()
-        self.assertEqual(self.login.state, {"step": "idle"})        # no "signed in as" left on the page
+        self.assertEqual(self.login.state, {"step": "idle"})  # no "signed in as" left on the page
         self.assertIn("login_stored", found)
 
     def test_cancel_ends_it_and_releases_the_session(self):
@@ -165,6 +169,7 @@ class WebLoginTest(unittest.TestCase):
 
     def test_unreachable_telegram_is_said_and_cancel_ends_the_wait_at_once(self):
         import threading
+
         closed = threading.Event()
         td = self.td
         td.latest = {"updateConnectionState": {"state": {"@type": "connectionStateConnecting"}}}
@@ -181,6 +186,7 @@ class WebLoginTest(unittest.TestCase):
                     raise AssertionError("Cancel did not end the wait")
                 raise TdError(500, "Request aborted")
             return plain_request(request, timeout)
+
         td.send, td.request = send, request
         vault.put_telegram_keys(vault.VAULT, 1111, "0" * 32)
         self.login.start()
@@ -194,7 +200,7 @@ class WebLoginTest(unittest.TestCase):
         started = time.monotonic()
         self.login.cancel()
         self.wait_for("cancelled")
-        self.assertLess(time.monotonic() - started, 5)                            # at once, not after 2 minutes
+        self.assertLess(time.monotonic() - started, 5)  # at once, not after 2 minutes
 
     def test_nothing_is_answered_when_nothing_is_asked(self):
         with self.assertRaises(weblogin.LoginError):

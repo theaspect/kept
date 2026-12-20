@@ -32,11 +32,11 @@ CHUNK = 1 << 20
 
 @dataclass(frozen=True)
 class File:
-    name: str      # in the models folder (a subfolder allowed: "onnxruntime-1.32.0/onnxruntime.dll")
+    name: str  # in the models folder (a subfolder allowed: "onnxruntime-1.32.0/onnxruntime.dll")
     url: str
     size: int
     sha256: str
-    member: str = ""       # the file's path inside the zip at `url`, when it comes in one
+    member: str = ""  # the file's path inside the zip at `url`, when it comes in one
     zip_size: int = 0
     zip_sha256: str = ""
 
@@ -48,7 +48,7 @@ class File:
 class Model:
     key: str
     title: str
-    what: str              # what it does, for the page
+    what: str  # what it does, for the page
     files: tuple[File, ...]
     needed: Callable[[Any], str] | None = field(default=None, compare=False, repr=False)  # (settings) -> why, or ""
 
@@ -64,6 +64,7 @@ class _Catalog(dict):
         if not getattr(self, "_done", False):
             self._done = True
             from kept.core import registry
+
             for module in registry.modules():
                 for model in module.models:
                     self.setdefault(model.key, model)
@@ -131,9 +132,12 @@ def listing() -> list[dict]:
     """Each model as the settings page and the setup guide show it: its state, its size, and why the settings need
     it ("" when they do not)."""
     from kept.core import settings
+
     need = needed(settings.load())
-    return [{"key": key, "title": m.title, "what": m.what, "bytes_total": m.size(), **state(m),
-             "needed": need.get(key, "")} for key, m in MODELS.items()]
+    return [
+        {"key": key, "title": m.title, "what": m.what, "bytes_total": m.size(), **state(m), "needed": need.get(key, "")}
+        for key, m in MODELS.items()
+    ]
 
 
 def _part(f: File) -> Path:
@@ -152,6 +156,7 @@ def _fetch(f: File, progress) -> None:
     """One file: resumed from its .part, checked by SHA-256, then moved into place. A file inside a zip: the zip so,
     then the file taken out of it and checked by its own SHA-256."""
     from kept.core import web
+
     part = _part(f)
     part.parent.mkdir(parents=True, exist_ok=True)
     size, sha256 = (f.zip_size, f.zip_sha256) if f.member else (f.size, f.sha256)
@@ -172,8 +177,10 @@ def _fetch(f: File, progress) -> None:
                     progress.current_file(f.name, got, size)
                     progress.publish()
     if part.stat().st_size != size:
-        raise ModelError(f"{f.name}: {units.size(part.stat().st_size)} arrived, {units.size(size)} expected; run "
-                         f"the download again to resume")
+        raise ModelError(
+            f"{f.name}: {units.size(part.stat().st_size)} arrived, {units.size(size)} expected; run "
+            f"the download again to resume"
+        )
     progress.doing(f"checking {f.name}")
     found = _sha256(part)
     if found != sha256:
@@ -189,6 +196,7 @@ def _fetch(f: File, progress) -> None:
 def _take_out(f: File, zipped: Path) -> None:
     """The one file of a checked zip, checked by its own SHA-256 and moved into place; the zip deleted."""
     import zipfile
+
     out = f.path().with_name(f.path().name + ".part")
     try:
         with zipfile.ZipFile(zipped) as z, z.open(f.member) as inside, open(out, "wb") as target:
@@ -208,6 +216,7 @@ def _take_out(f: File, zipped: Path) -> None:
 def download(key: str, say=print) -> None:
     """Fetch every missing file of a model."""
     from kept.core.progress import Progress
+
     model = MODELS.get(key)
     if model is None:
         raise ModelError(f"no model {key!r} (known: {', '.join(MODELS)})")
@@ -215,8 +224,12 @@ def download(key: str, say=print) -> None:
     if not files:
         say(f"{model.title}: already here")
         return
-    progress = Progress(f"Downloading {model.title}", total=len(files), unit="files",
-                        total_bytes=sum(f.zip_size or f.size for f in files))
+    progress = Progress(
+        f"Downloading {model.title}",
+        total=len(files),
+        unit="files",
+        total_bytes=sum(f.zip_size or f.size for f in files),
+    )
     here = [f for f in model.files if f not in files]  # against the whole model: its files already here count too
     if here:
         progress.earlier = {"done": len(here), "bytes": sum(f.size for f in here), "of": "the model"}

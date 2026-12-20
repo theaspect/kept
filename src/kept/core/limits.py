@@ -41,17 +41,17 @@ log = logging.getLogger("kept.limits")
 
 RUN_ENV = "KEPT_JOB_RUN"  # set by the jobs for their child process: its run's id (runs/jobs.py)
 READ, WRITE = "read", "write"  # how a name is taken (D150)
-ACTION_WAIT = 30.0        # seconds a page action or a command waits for its turn, then is refused (Q134)
-JOB_WAIT = 600.0          # a job's process: the queue started it when the name was free; a page action may hold it
-POLL = 1.0                # seconds between two looks while waiting (varied)
+ACTION_WAIT = 30.0  # seconds a page action or a command waits for its turn, then is refused (Q134)
+JOB_WAIT = 600.0  # a job's process: the queue started it when the name was free; a page action may hold it
+POLL = 1.0  # seconds between two looks while waiting (varied)
 
 
 @dataclass(frozen=True)
 class Limit:
-    slots: int = 1          # at once
-    every: float = 0.0      # seconds between two starts
-    most: int = 0           # no setting passes this (0: no cap)
-    setting: str = ""       # "section.field": the module's setting giving `slots` (Q135)
+    slots: int = 1  # at once
+    every: float = 0.0  # seconds between two starts
+    most: int = 0  # no setting passes this (0: no cap)
+    setting: str = ""  # "section.field": the module's setting giving `slots` (Q135)
 
 
 class Busy(Exception):
@@ -60,20 +60,28 @@ class Busy(Exception):
 
 # ---------------------------------------------------------------- what the modules declare
 
+
 def declared() -> dict[str, Limit]:
     """Every limit the modules declare, by name: their manifests' and their engines' (the strictest when two declare
     one; a setting or a cap is kept from whichever names it)."""
     from kept.core import registry
+
     found: dict[str, Limit] = {}
     for module in registry.modules():
         given = [module.limits] + [getattr(engine, "limits", {}) for engine in module.engines]
         for limits_of in given:
             for name, limit in limits_of.items():
                 old = found.get(name)
-                found[name] = limit if old is None else Limit(
-                    min(old.slots, limit.slots), max(old.every, limit.every),
-                    min(m for m in (old.most, limit.most) if m) if old.most or limit.most else 0,
-                    old.setting or limit.setting)
+                found[name] = (
+                    limit
+                    if old is None
+                    else Limit(
+                        min(old.slots, limit.slots),
+                        max(old.every, limit.every),
+                        min(m for m in (old.most, limit.most) if m) if old.most or limit.most else 0,
+                        old.setting or limit.setting,
+                    )
+                )
     return found
 
 
@@ -89,6 +97,7 @@ def slots(name: str, rules=None) -> int:
         try:
             if rules is None:
                 from kept.core import settings
+
                 rules = settings.load()
             count = int(getattr(getattr(rules, section), key))
         except (AttributeError, TypeError, ValueError) as e:
@@ -121,6 +130,7 @@ def _locked():
 
 def _alive(pid: int) -> bool:
     from kept.core import processes
+
     return pid == os.getpid() or processes.running(pid)
 
 
@@ -147,6 +157,7 @@ def _run() -> int | None:
 def who() -> str:
     """This process as the others' messages name it: its job's run, or the command typed."""
     import sys
+
     run = _run()
     return f"run {run}" if run is not None else "kept " + " ".join(sys.argv[1:3]).strip()
 
@@ -161,8 +172,9 @@ def _elsewhere(name: str) -> list[dict[str, Any]]:
     return found
 
 
-def _holders(name: str, entries: list[dict[str, Any]], others: list[dict[str, Any]],
-             me: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+def _holders(
+    name: str, entries: list[dict[str, Any]], others: list[dict[str, Any]], me: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
     """The holders of `name`, each once: the record's, then the running jobs not in it. A job whose process is in the
     record for the name (holding, waiting, or done with it) is the record's alone: once it let go, it holds nothing
     (D150). Never `me`, nor `me`'s own run's declaration."""
@@ -203,13 +215,21 @@ def _blocks(me: dict[str, Any], other: dict[str, Any]) -> bool:
     return me.get("mode", WRITE) == WRITE or other.get("mode", WRITE) == WRITE
 
 
-def _blocker(entries: list[dict[str, Any]], others: list[dict[str, Any]], me: dict[str, Any],
-             count: int) -> dict | None:
+def _blocker(
+    entries: list[dict[str, Any]], others: list[dict[str, Any]], me: dict[str, Any], count: int
+) -> dict | None:
     """Why `me` cannot hold now, naming the first in its way: for a reader, a writer holding or waiting ahead; for a
     writer, any reader holding, or the `count` slots full (or filled by those waiting ahead)."""
     held = [h for h in _holders(me["name"], entries, others, me) if _blocks(me, h)]
-    ahead = [e for e in entries if e["name"] == me["name"] and e["state"] == "waits" and e["id"] != me["id"]
-             and (e["since"], e["id"]) < (me["since"], me["id"]) and _blocks(me, e)]
+    ahead = [
+        e
+        for e in entries
+        if e["name"] == me["name"]
+        and e["state"] == "waits"
+        and e["id"] != me["id"]
+        and (e["since"], e["id"]) < (me["since"], me["id"])
+        and _blocks(me, e)
+    ]
     if me.get("mode", WRITE) == READ:
         return next(iter(held + ahead), None)
     readers = [h for h in held if h.get("mode", WRITE) == READ]
@@ -235,8 +255,12 @@ class Hold:
         self._released = True
         me = self.entry
         with _locked():
-            kept = [e for e in _load() if e["id"] != me["id"] and not (
-                e["state"] == "done" and e["name"] == me["name"] and e.get("run") == me.get("run"))]
+            kept = [
+                e
+                for e in _load()
+                if e["id"] != me["id"]
+                and not (e["state"] == "done" and e["name"] == me["name"] and e.get("run") == me.get("run"))
+            ]
             if me.get("run") is not None:
                 kept.append({**me, "id": uuid.uuid4().hex, "state": "done", "since": time.time()})
             _save(kept)
@@ -248,8 +272,9 @@ class Hold:
         self.release()
 
 
-def take(name: str, what: str, wait: float | None = None, stop: threading.Event | None = None,
-         mode: str = WRITE) -> Hold:
+def take(
+    name: str, what: str, wait: float | None = None, stop: threading.Event | None = None, mode: str = WRITE
+) -> Hold:
     """Wait for a turn at `name` (`what` says who asks, for the others' messages), to read or to write it (D150);
     Busy after `wait` seconds (by default JOB_WAIT in a job's process, else ACTION_WAIT; 0: only if free now) or
     when `stop` is set, naming who holds it."""
@@ -257,8 +282,16 @@ def take(name: str, what: str, wait: float | None = None, stop: threading.Event 
         raise ValueError(f"a limit is taken to read or to write, not {mode!r}")
     run = _run()
     wait = wait if wait is not None else (JOB_WAIT if run is not None else ACTION_WAIT)
-    me = {"id": uuid.uuid4().hex, "pid": os.getpid(), "run": run, "name": name, "what": what, "state": "waits",
-          "since": time.time(), "mode": mode}
+    me = {
+        "id": uuid.uuid4().hex,
+        "pid": os.getpid(),
+        "run": run,
+        "name": name,
+        "what": what,
+        "state": "waits",
+        "since": time.time(),
+        "mode": mode,
+    }
     deadline = time.monotonic() + wait
     said = ""
     try:
@@ -277,8 +310,10 @@ def take(name: str, what: str, wait: float | None = None, stop: threading.Event 
                         log.info("%s: its turn came", what)
                     return Hold(me)
                 _save(entries)
-            why = (f"{blocker['what']} {'holds' if blocker.get('state', 'holds') == 'holds' else 'is ahead for'} "
-                   f"{name}{' (reading it)' if blocker.get('mode', WRITE) == READ else ''}")
+            why = (
+                f"{blocker['what']} {'holds' if blocker.get('state', 'holds') == 'holds' else 'is ahead for'} "
+                f"{name}{' (reading it)' if blocker.get('mode', WRITE) == READ else ''}"
+            )
             if time.monotonic() >= deadline or (stop is not None and stop.is_set()):
                 raise Busy(why)
             if why != said:

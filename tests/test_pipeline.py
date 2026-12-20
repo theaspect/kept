@@ -61,14 +61,19 @@ class FakeStep:
 
 
 class RunnerTest(unittest.TestCase):
-    def setUp(self):  # the steps' live progress files and the limits' record: a temporary data folder, never the real one
+    def setUp(
+        self,
+    ):  # the steps' live progress files and the limits' record: a temporary data folder, never the real one
         import tempfile
         from unittest import mock
 
         from kept.core import config
+
         self.tmp = tempfile.TemporaryDirectory()
-        self.data = [mock.patch.object(config, "OUTPUT_DIR", Path(self.tmp.name)),
-                     mock.patch.object(config, "DATA_DIR", Path(self.tmp.name))]
+        self.data = [
+            mock.patch.object(config, "OUTPUT_DIR", Path(self.tmp.name)),
+            mock.patch.object(config, "DATA_DIR", Path(self.tmp.name)),
+        ]
         for patch in self.data:
             patch.start()
 
@@ -79,12 +84,14 @@ class RunnerTest(unittest.TestCase):
 
     def test_steps_run_at_once_but_the_gpu_takes_one(self):
         seen = Recorder()
-        steps = [FakeStep("whisper", "abcd", uses=("gpu",), recorder=seen),
-                 FakeStep("embeddings", "efgh", uses=("gpu",), recorder=seen),
-                 FakeStep("ocr", "ijklmnop", uses=("cpu",), recorder=seen)]
+        steps = [
+            FakeStep("whisper", "abcd", uses=("gpu",), recorder=seen),
+            FakeStep("embeddings", "efgh", uses=("gpu",), recorder=seen),
+            FakeStep("ocr", "ijklmnop", uses=("cpu",), recorder=seen),
+        ]
         report = pipeline.Runner(memory, pipeline.Resources(cpu_slots=2)).run(steps)
         self.assertEqual(report.kept, {"whisper": 4, "embeddings": 4, "ocr": 8})
-        self.assertEqual(seen.most["gpu"], 1)                # never two GPU batches together
+        self.assertEqual(seen.most["gpu"], 1)  # never two GPU batches together
         self.assertLessEqual(seen.most["cpu"], 2)
 
     def test_a_lower_rank_goes_first(self):  # D176: the search index before text in pictures and faces
@@ -94,6 +101,7 @@ class RunnerTest(unittest.TestCase):
             def process(self, db, batch):
                 order.append(self.name)
                 return super().process(db, batch)
+
         index, pictures = Ranked("index", "abcdef", batch=1, seconds=0.03), Ranked("ocr", "uvwxyz", batch=1)
         pictures.rank = 1
         report = pipeline.Runner(memory, pipeline.Resources(cpu_slots=2)).run([pictures, index])
@@ -104,7 +112,8 @@ class RunnerTest(unittest.TestCase):
 
     def test_the_card_goes_to_the_lower_rank_first(self):  # D176, across kept's processes
         from kept.steps import gpu
-        index = {"rank": 0, "expected": 3600.0, "since": 2.0}   # hours of indexing, asked later
+
+        index = {"rank": 0, "expected": 3600.0, "since": 2.0}  # hours of indexing, asked later
         pictures = {"rank": 1, "expected": 60.0, "since": 1.0}  # a minute of pictures, asked first
         self.assertTrue(gpu._ahead(index, pictures))
         self.assertFalse(gpu._ahead(pictures, index))
@@ -123,6 +132,7 @@ class RunnerTest(unittest.TestCase):
                     step.items.append(key)
                 runner.produced("downloads")
             runner.finished("downloads")
+
         threading.Thread(target=produce).start()
         report = runner.run([step])
         self.assertEqual(sorted(step.kept), ["x", "y", "z"])  # it waited until the producer finished
@@ -137,6 +147,7 @@ class RunnerTest(unittest.TestCase):
             def __init__(self, *a, **k):
                 super().__init__(*a, **k)
                 made.append(self)
+
         step = FakeStep("ocr", "abc")
         step.done_count, step.scope = (lambda db: 40), "this chat"
         with mock.patch.object(progress, "Progress", Seen):
@@ -153,6 +164,7 @@ class RunnerTest(unittest.TestCase):
 
     def test_a_step_leaves_what_another_run_writes_to_it(self):  # D150: one run makes the search index
         from kept.core import limits
+
         runner = self.leased()
         step = FakeStep("embeddings", "abc")
         step.locks = (("index", "write"),)
@@ -169,6 +181,7 @@ class RunnerTest(unittest.TestCase):
 
     def test_a_step_of_one_chat_reads_it_and_leaves_it_to_a_sync_writing_it(self):  # D150
         from kept.core import limits
+
         step = FakeStep("ocr", "abc")
         step.scope = "this chat"
         with mock.patch.dict("os.environ", {limits.RUN_ENV: "54"}):
@@ -191,6 +204,7 @@ class RunnerTest(unittest.TestCase):
         class Crash(FakeStep):
             def process(self, db, batch):
                 raise RuntimeError("boom")
+
         steps = [Crash("bad", "ab"), FakeStep("good", "cd")]
         report = pipeline.Runner(memory).run(steps)
         self.assertEqual(report.errors, {"bad": "boom"})
@@ -212,6 +226,7 @@ class RunnerTest(unittest.TestCase):
             with resources.hold(["gpu"]):
                 held.set()
                 time.sleep(2)
+
         threading.Thread(target=stuck, daemon=True).start()
         held.wait(5)
         started = time.monotonic()

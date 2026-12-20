@@ -20,6 +20,7 @@ class OptionsTest(unittest.TestCase):
 
     def test_loaded_chats_are_the_archived_ones(self):
         import sqlite3
+
         db = sqlite3.connect(":memory:")
         db.execute("CREATE TABLE messages (chat_id, message_id)")
         db.execute("CREATE TABLE chat_settings (chat_id, name, value)")
@@ -37,20 +38,41 @@ class OptionsTest(unittest.TestCase):
         import sqlite3
         from types import SimpleNamespace
         from unittest import mock
-        counts = dict.fromkeys(("messages", "new_versions", "unchanged", "files_stored", "files_reused", "files_failed",
-                                "files_gone", "files_replaced", "protected_skipped", "self_destructing"), 0)
+
+        counts = dict.fromkeys(
+            (
+                "messages",
+                "new_versions",
+                "unchanged",
+                "files_stored",
+                "files_reused",
+                "files_failed",
+                "files_gone",
+                "files_replaced",
+                "protected_skipped",
+                "self_destructing",
+            ),
+            0,
+        )
         done = []
-        with mock.patch("kept.sources.telegram.session.open_session"), \
-                mock.patch("kept.sources.telegram.session.close"), \
-                mock.patch("kept.store.archive.connect", side_effect=lambda: sqlite3.connect(":memory:")), \
-                mock.patch("kept.core.settings.load"), mock.patch("kept.core.throttle.Throttle"), \
-                mock.patch("kept.sources.telegram.chats.load_cache", return_value=None), \
-                mock.patch("kept.sources.telegram.chats.resolve", return_value=-1001111), \
-                mock.patch("kept.sources.telegram.sync.sync_chat",
-                           side_effect=lambda td, db, chat_id, *a, **k: done.append(chat_id) or SimpleNamespace(**counts)), \
-                mock.patch("kept.sources.telegram.sync.capture_links",
-                           side_effect=lambda td, db, chat_id, *a, **k: done.append(chat_id) or SimpleNamespace(**counts)), \
-                contextlib.redirect_stdout(io.StringIO()):
+        with (
+            mock.patch("kept.sources.telegram.session.open_session"),
+            mock.patch("kept.sources.telegram.session.close"),
+            mock.patch("kept.store.archive.connect", side_effect=lambda: sqlite3.connect(":memory:")),
+            mock.patch("kept.core.settings.load"),
+            mock.patch("kept.core.throttle.Throttle"),
+            mock.patch("kept.sources.telegram.chats.load_cache", return_value=None),
+            mock.patch("kept.sources.telegram.chats.resolve", return_value=-1001111),
+            mock.patch(
+                "kept.sources.telegram.sync.sync_chat",
+                side_effect=lambda td, db, chat_id, *a, **k: done.append(chat_id) or SimpleNamespace(**counts),
+            ),
+            mock.patch(
+                "kept.sources.telegram.sync.capture_links",
+                side_effect=lambda td, db, chat_id, *a, **k: done.append(chat_id) or SimpleNamespace(**counts),
+            ),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             self.assertEqual(telegram.sync(["--chat", "-1001111"]), 0)
             self.assertEqual(telegram.links(["--chat", "-1001111"]), 0)
         self.assertEqual(done, [-1001111, -1001111])
@@ -63,8 +85,22 @@ class OptionsTest(unittest.TestCase):
         import sqlite3
         from types import SimpleNamespace
         from unittest import mock
-        counts = dict.fromkeys(("messages", "new_versions", "unchanged", "files_stored", "files_reused", "files_failed",
-                                "files_gone", "files_replaced", "protected_skipped", "self_destructing"), 0)
+
+        counts = dict.fromkeys(
+            (
+                "messages",
+                "new_versions",
+                "unchanged",
+                "files_stored",
+                "files_reused",
+                "files_failed",
+                "files_gone",
+                "files_replaced",
+                "protected_skipped",
+                "self_destructing",
+            ),
+            0,
+        )
         order = []
 
         class Steps:
@@ -84,18 +120,23 @@ class OptionsTest(unittest.TestCase):
             order.append(f"sync {chat_id}")
             leftover.append(Steps(chat_id))
             return SimpleNamespace(**counts)
+
         chats = iter([-1001111, -1002222])
-        with mock.patch("kept.sources.telegram.session.open_session"), \
-                mock.patch("kept.sources.telegram.session.close", side_effect=lambda td: order.append("close")), \
-                mock.patch("kept.store.archive.connect", side_effect=lambda: sqlite3.connect(":memory:")), \
-                mock.patch("kept.core.settings.load"), mock.patch("kept.core.throttle.Throttle"), \
-                mock.patch("kept.sources.telegram.chats.load_cache", return_value=None), \
-                mock.patch("kept.sources.telegram.chats.resolve", side_effect=lambda td, spec: next(chats)), \
-                mock.patch("kept.sources.telegram.sync.sync_chat", side_effect=sync_chat), \
-                contextlib.redirect_stdout(io.StringIO()):
+        with (
+            mock.patch("kept.sources.telegram.session.open_session"),
+            mock.patch("kept.sources.telegram.session.close", side_effect=lambda td: order.append("close")),
+            mock.patch("kept.store.archive.connect", side_effect=lambda: sqlite3.connect(":memory:")),
+            mock.patch("kept.core.settings.load"),
+            mock.patch("kept.core.throttle.Throttle"),
+            mock.patch("kept.sources.telegram.chats.load_cache", return_value=None),
+            mock.patch("kept.sources.telegram.chats.resolve", side_effect=lambda td, spec: next(chats)),
+            mock.patch("kept.sources.telegram.sync.sync_chat", side_effect=sync_chat),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             self.assertEqual(telegram.sync(["--chat", "one", "--chat", "two"]), 0)
-        self.assertEqual(order, ["sync -1001111", "stop -1001111", "sync -1002222", "close", "finish -1002222",
-                                 "again -1001111"])
+        self.assertEqual(
+            order, ["sync -1001111", "stop -1001111", "sync -1002222", "close", "finish -1002222", "again -1001111"]
+        )
 
 
 if __name__ == "__main__":

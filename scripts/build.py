@@ -53,9 +53,11 @@ class Stop(Exception):
 
 # ---------------------------------------------------------------- sources (ALLOWLIST.md: approved, pinned)
 
+
 @dataclass(frozen=True)
 class GitSource:
     """A git submodule under third_party/: the repository records its commit (the pin)."""
+
     folder: str
 
     @property
@@ -85,13 +87,16 @@ class GitSource:
             git("submodule", "update", "--init", "--depth", "1", "--", self.relative, cwd=ROOT)
         found = git("rev-parse", "HEAD", cwd=self.path)
         if found != pinned:
-            raise Stop(f"{self.relative} is at {found[:8]}, the repository pins {pinned[:8]}: run `git submodule update "
-                       f"{self.relative}` (or commit the new pin) and run again")
+            raise Stop(
+                f"{self.relative} is at {found[:8]}, the repository pins {pinned[:8]}: run `git submodule update "
+                f"{self.relative}` (or commit the new pin) and run again"
+            )
 
 
 @dataclass(frozen=True)
 class FileSource:
     """Files fetched by URL (or out of a fetched zip), each checked by SHA-256."""
+
     folder: str
     files: dict[str, tuple[str, str, str]]  # name -> (url, member of a zip or "", SHA-256)
     signer: str = ""  # an Authenticode signer every file must carry (Windows' own check)
@@ -110,8 +115,9 @@ class FileSource:
             target = self.path / name
             if target.exists():
                 if sha256(target) != digest:
-                    raise Stop(f"{target} is not the pinned file (SHA-256 {digest[:12]}...): move it away and run "
-                               f"again")
+                    raise Stop(
+                        f"{target} is not the pinned file (SHA-256 {digest[:12]}...): move it away and run again"
+                    )
                 continue
             say(f"Fetching {self.folder}/{name}")
             if url not in downloads:
@@ -120,6 +126,7 @@ class FileSource:
             data = downloads[url]
             if member:
                 import io
+
                 with zipfile.ZipFile(io.BytesIO(data)) as z:
                     data = z.read(member)
             if hashlib.sha256(data).hexdigest() != digest:
@@ -132,33 +139,59 @@ class FileSource:
 
 
 def check_signature(path: Path, signer: str) -> None:
-    script = ("$ErrorActionPreference='Stop'; $s = Get-AuthenticodeSignature -LiteralPath $env:KEPT_FILE; "
-              "Write-Output ($s.Status.ToString() + '|' + $s.SignerCertificate.Subject)")
-    line = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-                          env={**os.environ, "KEPT_FILE": str(path)}, capture_output=True, text=True,
-                          check=True).stdout.strip()
+    script = (
+        "$ErrorActionPreference='Stop'; $s = Get-AuthenticodeSignature -LiteralPath $env:KEPT_FILE; "
+        "Write-Output ($s.Status.ToString() + '|' + $s.SignerCertificate.Subject)"
+    )
+    line = subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+        env={**os.environ, "KEPT_FILE": str(path)},
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
     status, _, subject = line.partition("|")
     if status != "Valid" or signer not in subject:
         path.unlink(missing_ok=True)
         raise Stop(f"{path.name}: signature {status!r} by {subject!r}, not a valid {signer} one: removed, not used")
 
 
-TD = GitSource("td")                # tag v1.8.71
-VCPKG = GitSource("vcpkg")          # the registry at d7174ea7
-VCPKG_TOOL = FileSource("vcpkg", {"vcpkg.exe": (
-    "https://github.com/microsoft/vcpkg-tool/releases/download/2026-11-30/vcpkg.exe", "",
-    "7c4019759e715731e068fe689b91e3c95c0dd2d3e64da80300c0e90cc3ca565b")}, signer="Microsoft Corporation")
+TD = GitSource("td")  # tag v1.8.71
+VCPKG = GitSource("vcpkg")  # the registry at d7174ea7
+VCPKG_TOOL = FileSource(
+    "vcpkg",
+    {
+        "vcpkg.exe": (
+            "https://github.com/microsoft/vcpkg-tool/releases/download/2026-11-30/vcpkg.exe",
+            "",
+            "7c4019759e715731e068fe689b91e3c95c0dd2d3e64da80300c0e90cc3ca565b",
+        )
+    },
+    signer="Microsoft Corporation",
+)
 WHISPER = GitSource("whisper.cpp")  # tag v1.9.6
-LLAMA = GitSource("llama.cpp")      # tag b12870
+LLAMA = GitSource("llama.cpp")  # tag b12870
 AMALGAMATION = "https://sqlite.org/2026/sqlite-amalgamation-3540100.zip"
-VEC1 = FileSource("vec1", {
-    "vec1.c": ("https://raw.githubusercontent.com/sqlite/sqlite/version-3.54.1/ext/vec1/vec1.c", "",
-               "a38c62274093bec34631831371ad433703d6dde7fa9ecd6088da4ed33d4a61f9"),
-    "sqlite3.h": (AMALGAMATION, "sqlite-amalgamation-3540100/sqlite3.h",
-                  "d6c84557261893439b341d2e6c35187ae3ea24fbfd843ad94616f72d89242b8c"),
-    "sqlite3ext.h": (AMALGAMATION, "sqlite-amalgamation-3540100/sqlite3ext.h",
-                     "48963abfefb41ac329ef9d706acb5eadba952a99a748285c9ded6b5e0942721b"),
-})
+VEC1 = FileSource(
+    "vec1",
+    {
+        "vec1.c": (
+            "https://raw.githubusercontent.com/sqlite/sqlite/version-3.54.1/ext/vec1/vec1.c",
+            "",
+            "a38c62274093bec34631831371ad433703d6dde7fa9ecd6088da4ed33d4a61f9",
+        ),
+        "sqlite3.h": (
+            AMALGAMATION,
+            "sqlite-amalgamation-3540100/sqlite3.h",
+            "d6c84557261893439b341d2e6c35187ae3ea24fbfd843ad94616f72d89242b8c",
+        ),
+        "sqlite3ext.h": (
+            AMALGAMATION,
+            "sqlite-amalgamation-3540100/sqlite3ext.h",
+            "48963abfefb41ac329ef9d706acb5eadba952a99a748285c9ded6b5e0942721b",
+        ),
+    },
+)
 
 
 def ensure_vcpkg() -> None:
@@ -168,6 +201,7 @@ def ensure_vcpkg() -> None:
 
 
 # ---------------------------------------------------------------- parts
+
 
 def _files_key(*paths: Path) -> str:
     """A fingerprint of files (our own sources, a build script, patches): their names and contents."""
@@ -187,9 +221,9 @@ class Part:
     what: str
     command: list[str]
     outputs: list[str]
-    sources: list = field(default_factory=list)       # GitSource / FileSource it needs (fetched first)
-    inputs: list[str] = field(default_factory=list)   # files and folders whose contents decide a rebuild
-    setup: object = None                              # a function run before the sources' checks (vcpkg)
+    sources: list = field(default_factory=list)  # GitSource / FileSource it needs (fetched first)
+    inputs: list[str] = field(default_factory=list)  # files and folders whose contents decide a rebuild
+    setup: object = None  # a function run before the sources' checks (vcpkg)
 
     def key(self) -> str:
         own = _files_key(*(ROOT / i for i in [*self.inputs, *EVERY_PART_READS])) if self.inputs else ""
@@ -217,24 +251,70 @@ def cmd(script: str, *args: str) -> list[str]:
 
 
 PARTS = [
-    Part("tdlib", "TDLib: talking to Telegram (OpenSSL, zlib, gperf through vcpkg)", cmd("build-tdlib.cmd"),
-         ["build/bin/tdjson.dll"], [TD, VCPKG, VCPKG_TOOL], ["scripts/build-tdlib.cmd", "patches"], ensure_vcpkg),
-    Part("hello-key", "Windows Hello unlock (our code)", cmd("build-hello-key.cmd"), ["build/bin/hello_key.dll"],
-         inputs=["scripts/build-hello-key.cmd", "native/hello_key"]),
-    Part("win-ocr", "Windows OCR and picture conversion (our code)", cmd("build-win-ocr.cmd"),
-         ["build/bin/win_ocr.dll"], inputs=["scripts/build-win-ocr.cmd", "native/win_ocr"]),
-    Part("win-audio", "video sound and frames, Media Foundation (our code)", cmd("build-win-audio.cmd"),
-         ["build/bin/win_audio.dll"], inputs=["scripts/build-win-audio.cmd", "native/win_audio"]),
-    Part("vec1", "SQLite's vector search", cmd("build-vec1.cmd"), ["build/bin/vec1.dll"], [VEC1],
-         ["scripts/build-vec1.cmd"]),
-    Part("whisper", "speech to text, CPU", cmd("build-whisper.cmd"), ["build/bin/whisper-cli.exe"], [WHISPER],
-         ["scripts/build-whisper.cmd"]),
-    Part("whisper-vulkan", "speech to text, GPU (Vulkan pieces through vcpkg)", cmd("build-whisper.cmd", "vulkan"),
-         ["build/bin/whisper-cli-vulkan.exe"], [WHISPER, VCPKG, VCPKG_TOOL], ["scripts/build-whisper.cmd", "scripts/ports"],
-         ensure_vcpkg),
-    Part("llama", "embeddings and vision models (llama.cpp)", cmd("build-llama.cmd"),
-         ["build/llama/bin/llama-server.exe", "build/llama/bin/llama-embedding.exe"], [LLAMA, VCPKG, VCPKG_TOOL],
-         ["scripts/build-llama.cmd", "scripts/ports"], ensure_vcpkg),
+    Part(
+        "tdlib",
+        "TDLib: talking to Telegram (OpenSSL, zlib, gperf through vcpkg)",
+        cmd("build-tdlib.cmd"),
+        ["build/bin/tdjson.dll"],
+        [TD, VCPKG, VCPKG_TOOL],
+        ["scripts/build-tdlib.cmd", "patches"],
+        ensure_vcpkg,
+    ),
+    Part(
+        "hello-key",
+        "Windows Hello unlock (our code)",
+        cmd("build-hello-key.cmd"),
+        ["build/bin/hello_key.dll"],
+        inputs=["scripts/build-hello-key.cmd", "native/hello_key"],
+    ),
+    Part(
+        "win-ocr",
+        "Windows OCR and picture conversion (our code)",
+        cmd("build-win-ocr.cmd"),
+        ["build/bin/win_ocr.dll"],
+        inputs=["scripts/build-win-ocr.cmd", "native/win_ocr"],
+    ),
+    Part(
+        "win-audio",
+        "video sound and frames, Media Foundation (our code)",
+        cmd("build-win-audio.cmd"),
+        ["build/bin/win_audio.dll"],
+        inputs=["scripts/build-win-audio.cmd", "native/win_audio"],
+    ),
+    Part(
+        "vec1",
+        "SQLite's vector search",
+        cmd("build-vec1.cmd"),
+        ["build/bin/vec1.dll"],
+        [VEC1],
+        ["scripts/build-vec1.cmd"],
+    ),
+    Part(
+        "whisper",
+        "speech to text, CPU",
+        cmd("build-whisper.cmd"),
+        ["build/bin/whisper-cli.exe"],
+        [WHISPER],
+        ["scripts/build-whisper.cmd"],
+    ),
+    Part(
+        "whisper-vulkan",
+        "speech to text, GPU (Vulkan pieces through vcpkg)",
+        cmd("build-whisper.cmd", "vulkan"),
+        ["build/bin/whisper-cli-vulkan.exe"],
+        [WHISPER, VCPKG, VCPKG_TOOL],
+        ["scripts/build-whisper.cmd", "scripts/ports"],
+        ensure_vcpkg,
+    ),
+    Part(
+        "llama",
+        "embeddings and vision models (llama.cpp)",
+        cmd("build-llama.cmd"),
+        ["build/llama/bin/llama-server.exe", "build/llama/bin/llama-embedding.exe"],
+        [LLAMA, VCPKG, VCPKG_TOOL],
+        ["scripts/build-llama.cmd", "scripts/ports"],
+        ensure_vcpkg,
+    ),
 ]
 
 
@@ -262,7 +342,7 @@ def build_part(part: Part, force: bool) -> str:
 # ---------------------------------------------------------------- the same bytes from the same commit (D124)
 
 RECIPE = "reproducible-1"  # in every part's stamp: a change of how parts are built rebuilds them all
-DRIVE = "K:"               # every part is built from here: the paths compiled into the binaries read K:\...
+DRIVE = "K:"  # every part is built from here: the paths compiled into the binaries read K:\...
 
 
 def parts_epoch() -> str:
@@ -277,9 +357,16 @@ def reproducible_env() -> None:
     """For every compiler and linker the parts run: no time stamps (/Brepro, read by cl and link from CL and LINK),
     a fixed date for tools that write one (parts_epoch), and vcpkg's packages built the same way (an overlay
     triplet; glslang patched where it read uninitialized bytes: scripts/ports)."""
-    os.environ.update({"CL": "/Brepro", "LINK": "/Brepro", "SOURCE_DATE_EPOCH": parts_epoch(),
-                       "VCPKG_OVERLAY_TRIPLETS": str(ROOT / "scripts" / "triplets"),
-                       "VCPKG_OVERLAY_PORTS": str(ROOT / "scripts" / "ports"), "VCPKG_DISABLE_METRICS": "1"})
+    os.environ.update(
+        {
+            "CL": "/Brepro",
+            "LINK": "/Brepro",
+            "SOURCE_DATE_EPOCH": parts_epoch(),
+            "VCPKG_OVERLAY_TRIPLETS": str(ROOT / "scripts" / "triplets"),
+            "VCPKG_OVERLAY_PORTS": str(ROOT / "scripts" / "ports"),
+            "VCPKG_DISABLE_METRICS": "1",
+        }
+    )
 
 
 def mapped_drive() -> str:
@@ -297,7 +384,9 @@ def on_fixed_drive(argv: list[str]) -> int | None:
         return None
     current = mapped_drive()
     if current and Path(current).resolve() != ROOT.resolve():
-        say(f"Stopped: {DRIVE} is mapped to {current}: the build needs it for this checkout (subst {DRIVE} /D frees it)")
+        say(
+            f"Stopped: {DRIVE} is mapped to {current}: the build needs it for this checkout (subst {DRIVE} /D frees it)"
+        )
         return 1
     if not current and Path(DRIVE + "\\").exists():
         say(f"Stopped: {DRIVE} is a drive of this PC: the build maps the checkout there (D124); free it first")
@@ -317,12 +406,18 @@ def main(argv: list[str]) -> int:
     reproducible_env()
     if "--list" in argv:
         for part in PARTS:
-            state = ("built, up to date" if part.built() and part.recorded() == part.key() else
-                     "built, not stamped" if part.built() and part.recorded() is None else
-                     "built from other inputs" if part.built() else "not built")
+            state = (
+                "built, up to date"
+                if part.built() and part.recorded() == part.key()
+                else "built, not stamped"
+                if part.built() and part.recorded() is None
+                else "built from other inputs"
+                if part.built()
+                else "not built"
+            )
             say(f"{part.name:<15} {state:<24} {part.what}")
         return 0
-    forced = set(argv[argv.index("--force") + 1:]) if "--force" in argv else set()
+    forced = set(argv[argv.index("--force") + 1 :]) if "--force" in argv else set()
     unknown = forced - {p.name for p in PARTS} - {"--install", "--no-app"}
     if unknown:
         say(f"Unknown parts: {', '.join(sorted(unknown))} (known: {', '.join(p.name for p in PARTS)})")
@@ -336,8 +431,9 @@ def main(argv: list[str]) -> int:
     if "--no-app" in argv:
         return 0
     say("== the app: launchers, Python, the program; the tests run on the app's own Python")
-    args = [sys.executable, str(ROOT / "scripts" / "build_app.py"), "--check"] + (["--install"] if "--install" in argv
-                                                                               else [])
+    args = [sys.executable, str(ROOT / "scripts" / "build_app.py"), "--check"] + (
+        ["--install"] if "--install" in argv else []
+    )
     app_env = {k: v for k, v in os.environ.items() if k != "SOURCE_DATE_EPOCH"}  # the app: this commit's time
     return subprocess.run(args, cwd=ROOT, env=app_env).returncode
 

@@ -34,8 +34,8 @@ from kept.store import captures, items, versions
 log = logging.getLogger("kept.xcaptions")
 
 HOST = "video.twimg.com"
-MAX_SEGMENTS = 60          # WebVTT segments read per track at most (one for most videos)
-MAX_VIDEOS = 4             # videos of one post looked at
+MAX_SEGMENTS = 60  # WebVTT segments read per track at most (one for most videos)
+MAX_VIDEOS = 4  # videos of one post looked at
 _ATTRIBUTE = re.compile(r'([A-Z0-9-]+)=("([^"]*)"|[^,]*)')
 _TAG = re.compile(r"<[^>]+>")
 
@@ -50,19 +50,29 @@ def parse_tracks(master: str, master_url: str) -> list[dict[str, Any]]:
     for line in master.splitlines():
         if not line.startswith("#EXT-X-MEDIA:"):
             continue
-        found = {m.group(1): (m.group(3) if m.group(3) is not None else m.group(2))
-                 for m in _ATTRIBUTE.finditer(line[len("#EXT-X-MEDIA:"):])}
+        found = {
+            m.group(1): (m.group(3) if m.group(3) is not None else m.group(2))
+            for m in _ATTRIBUTE.finditer(line[len("#EXT-X-MEDIA:") :])
+        }
         if found.get("TYPE") != "SUBTITLES" or not found.get("URI"):
             continue
-        tracks.append({"language": found.get("LANGUAGE", ""), "label": found.get("NAME", found.get("LANGUAGE", "")),
-                       "auto_generated": "twitter.auto-generated" in found.get("CHARACTERISTICS", "").split(","),
-                       "playlist": urljoin(master_url, found["URI"])})
+        tracks.append(
+            {
+                "language": found.get("LANGUAGE", ""),
+                "label": found.get("NAME", found.get("LANGUAGE", "")),
+                "auto_generated": "twitter.auto-generated" in found.get("CHARACTERISTICS", "").split(","),
+                "playlist": urljoin(master_url, found["URI"]),
+            }
+        )
     return tracks
 
 
 def parse_segments(playlist: str, playlist_url: str) -> list[str]:
-    return [urljoin(playlist_url, line.strip()) for line in playlist.splitlines()
-            if line.strip() and not line.startswith("#")]
+    return [
+        urljoin(playlist_url, line.strip())
+        for line in playlist.splitlines()
+        if line.strip() and not line.startswith("#")
+    ]
 
 
 def vtt_text(vtt: str) -> str:
@@ -127,8 +137,14 @@ def read_tracks(master_url: str, throttle: Throttle) -> list[dict[str, Any]] | N
             if vtt is None:
                 return None
             texts.append(vtt_text(vtt))
-        tracks.append({"language": track["language"], "label": track["label"],
-                       "auto_generated": track["auto_generated"], "text": "\n".join(t for t in texts if t)})
+        tracks.append(
+            {
+                "language": track["language"],
+                "label": track["label"],
+                "auto_generated": track["auto_generated"],
+                "text": "\n".join(t for t in texts if t),
+            }
+        )
     return tracks
 
 
@@ -137,7 +153,11 @@ def _videos_of(answer: Any) -> list[dict[str, Any]]:
     media = (status or {}).get("media") or {}
     found, seen = [], set()
     for video in [*(media.get("videos") or []), *(media.get("all") or [])]:
-        if isinstance(video, dict) and video.get("type") == "video" and (video.get("id") or video.get("url")) not in seen:
+        if (
+            isinstance(video, dict)
+            and video.get("type") == "video"
+            and (video.get("id") or video.get("url")) not in seen
+        ):
             seen.add(video.get("id") or video.get("url"))
             found.append(video)
     return found[:MAX_VIDEOS]
@@ -161,9 +181,14 @@ def read_fxembed(answer: Any, throttle: Throttle) -> list[dict[str, Any]] | None
                 if vtt is None:
                     return None
                 texts.append(vtt_text(vtt))
-            tracks.append({"language": caption.get("language", ""), "label": caption.get("label", ""),
-                           "auto_generated": bool(caption.get("auto_generated")),
-                           "text": "\n".join(t for t in texts if t)})
+            tracks.append(
+                {
+                    "language": caption.get("language", ""),
+                    "label": caption.get("label", ""),
+                    "auto_generated": bool(caption.get("auto_generated")),
+                    "text": "\n".join(t for t in texts if t),
+                }
+            )
         found.append({"playlist": "", "via": "FxEmbed", "tracks": tracks})
     return found
 
@@ -171,14 +196,25 @@ def read_fxembed(answer: Any, throttle: Throttle) -> list[dict[str, Any]] | None
 def has_video(db: sqlite3.Connection, message: dict[str, Any], url: str) -> bool:
     """Whether Telegram's preview of the post (its own, or a capture of it) shows a video."""
     previews = [items.body(message, lambda unique_id: None).get("preview") or {}]  # as the card has them
-    previews += [items.preview(json.loads(r[0]), lambda unique_id: None) or {} for r in db.execute(
-        "SELECT raw FROM link_captures WHERE source_url = ? AND kind IN ('mirror_preview', 'link_preview') AND "
-        "status = 'ok' AND raw IS NOT NULL", (url,))]
+    previews += [
+        items.preview(json.loads(r[0]), lambda unique_id: None) or {}
+        for r in db.execute(
+            "SELECT raw FROM link_captures WHERE source_url = ? AND kind IN ('mirror_preview', 'link_preview') AND "
+            "status = 'ok' AND raw IS NOT NULL",
+            (url,),
+        )
+    ]
     return any("Video" in (p.get("type") or "") for p in previews)  # Video, EmbeddedVideoPlayer...
 
 
-def capture(db: sqlite3.Connection, message: dict[str, Any], url: str, throttle: Throttle,
-            answer: Any = None, order: tuple[str, ...] = ("x",)) -> dict[str, int]:
+def capture(
+    db: sqlite3.Connection,
+    message: dict[str, Any],
+    url: str,
+    throttle: Throttle,
+    answer: Any = None,
+    order: tuple[str, ...] = ("x",),
+) -> dict[str, int]:
     """X's captions of the linked post's videos, once, by the sources in the user's `order` ("fxembed", "x").
     `answer`: FxEmbed's status answer when the thread question just fetched it; otherwise it is asked here, only for
     a post Telegram shows a video for."""
@@ -217,10 +253,17 @@ def capture(db: sqlite3.Connection, message: dict[str, Any], url: str, throttle:
         db.commit()
         return {"captions_error": 1}
     spoken = any(t["text"].strip() for v in videos for t in v["tracks"])
-    captures.record(db, message, key, "captions", url, "ok" if spoken else "unavailable",
-                  f"captions (via {via})" if spoken else "no captions on X", {"videos": videos} if spoken else None)
+    captures.record(
+        db,
+        message,
+        key,
+        "captions",
+        url,
+        "ok" if spoken else "unavailable",
+        f"captions (via {via})" if spoken else "no captions on X",
+        {"videos": videos} if spoken else None,
+    )
     if spoken:
         versions.reindex(db, message["chat_id"], message["id"])  # the captions join the message's search
     db.commit()
     return {f"captions_{'ok' if spoken else 'none'}": 1}
-

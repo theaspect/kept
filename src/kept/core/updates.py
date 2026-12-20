@@ -24,8 +24,9 @@ class CheckFailed(RuntimeError):
 
 def _ask(url: str = LATEST, timeout: float = WAIT) -> dict[str, Any] | None:
     """GitHub's answer about the newest release, or None when nothing is published yet."""
-    request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
-                                                   "User-Agent": "kept-update-check"})
+    request = urllib.request.Request(
+        url, headers={"Accept": "application/vnd.github+json", "User-Agent": "kept-update-check"}
+    )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return json.loads(response.read())
@@ -33,8 +34,9 @@ def _ask(url: str = LATEST, timeout: float = WAIT) -> dict[str, Any] | None:
         if e.code == 404:
             return None
         if e.code in (403, 429):
-            raise CheckFailed("GitHub asks to wait before the next question (its limit for this address): try again "
-                              "in an hour") from None
+            raise CheckFailed(
+                "GitHub asks to wait before the next question (its limit for this address): try again in an hour"
+            ) from None
         raise CheckFailed(f"GitHub answered {e.code}") from None
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise CheckFailed(f"GitHub could not be reached: {getattr(e, 'reason', e)}") from None
@@ -47,8 +49,16 @@ def check(ask=None) -> dict[str, Any]:
     current = build.version()
     found = (ask or _ask)()  # looked up when called: a test replaces _ask
     if found is None:
-        return {"current": current, "latest": None, "newer": False, "url": RELEASES, "published": "", "notes": "",
-                "asset": None, "said": f"no release is published yet; this is kept {current}"}
+        return {
+            "current": current,
+            "latest": None,
+            "newer": False,
+            "url": RELEASES,
+            "published": "",
+            "notes": "",
+            "asset": None,
+            "said": f"no release is published yet; this is kept {current}",
+        }
     tag = str(found.get("tag_name") or "")
     latest = tag.removeprefix("v")
     try:
@@ -56,23 +66,43 @@ def check(ask=None) -> dict[str, Any]:
     except ValueError:
         raise CheckFailed(f"the newest release's tag ({tag!r}) is not a version") from None
     zips = [a for a in found.get("assets") or [] if str(a.get("name", "")).endswith("-win64.zip")]
-    asset = ({"name": zips[0]["name"], "url": zips[0].get("browser_download_url", ""),
-              "bytes": int(zips[0].get("size") or 0)} if zips else None)
-    said = (f"kept {latest} is available (you have {current})" if newer else
-            f"kept {current} is the newest" + (f" (the newest published is {latest})" if latest != current else ""))
-    return {"current": current, "latest": latest, "newer": newer, "url": found.get("html_url") or RELEASES,
-            "published": str(found.get("published_at") or "")[:10], "notes": str(found.get("body") or ""),
-            "asset": asset, "said": said}
+    asset = (
+        {
+            "name": zips[0]["name"],
+            "url": zips[0].get("browser_download_url", ""),
+            "bytes": int(zips[0].get("size") or 0),
+        }
+        if zips
+        else None
+    )
+    said = (
+        f"kept {latest} is available (you have {current})"
+        if newer
+        else f"kept {current} is the newest" + (f" (the newest published is {latest})" if latest != current else "")
+    )
+    return {
+        "current": current,
+        "latest": latest,
+        "newer": newer,
+        "url": found.get("html_url") or RELEASES,
+        "published": str(found.get("published_at") or "")[:10],
+        "notes": str(found.get("body") or ""),
+        "asset": asset,
+        "said": said,
+    }
 
 
-HOW = ("To update: download the zip, stop kept from its tray icon (right-click, Stop serve), unzip it, and replace the "
-       "program folder with the new one. Your data is elsewhere and stays; the new version upgrades it on its first "
-       "start, after a backup.")
+HOW = (
+    "To update: download the zip, stop kept from its tray icon (right-click, Stop serve), unzip it, and replace the "
+    "program folder with the new one. Your data is elsewhere and stays; the new version upgrades it on its first "
+    "start, after a backup."
+)
 
 
 def command(rest: list[str]) -> int:
     """`kept version check`."""
     from kept.core import units
+
     try:
         found = check()
     except CheckFailed as e:

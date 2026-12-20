@@ -34,12 +34,12 @@ from typing import Any
 from kept.core import config, units, waiting
 
 log = logging.getLogger("kept.gpu")
-HEADROOM = 0.92        # of a card's own memory that models may take together
+HEADROOM = 0.92  # of a card's own memory that models may take together
 ROOM_TO_RUN = 512 << 20  # beside the model files: the context, the work buffers
-POLL = 2.0             # seconds between two looks while waiting
-YIELD_AFTER = 600.0    # seconds a holder keeps a card others wait for, at most, before its turn ends
-GIVE_UP_LOOK = 30.0    # seconds between two looks at whether the waiting step still has work
-RECORD_WAIT = 30.0     # seconds to wait for the record's lock file: it is held only to read or write a small file
+POLL = 2.0  # seconds between two looks while waiting
+YIELD_AFTER = 600.0  # seconds a holder keeps a card others wait for, at most, before its turn ends
+GIVE_UP_LOOK = 30.0  # seconds between two looks at whether the waiting step still has work
+RECORD_WAIT = 30.0  # seconds to wait for the record's lock file: it is held only to read or write a small file
 
 _devices: list[dict[str, Any]] | None = None
 _devices_guard = threading.Lock()
@@ -47,14 +47,15 @@ _devices_guard = threading.Lock()
 
 @dataclass(frozen=True)
 class Need:
-    key: str                  # the step and its engine: one holder at a time
-    what: str                 # for people: "Qwen3.5-4B (reading text in pictures)"
+    key: str  # the step and its engine: one holder at a time
+    what: str  # for people: "Qwen3.5-4B (reading text in pictures)"
     device: int | None = None  # the Vulkan device index (vulkaninfo's order); None: no graphics card
-    bytes: int = 0            # memory on that card
-    rank: int = 0             # its step's rank (D176): a lower one goes first, before the shortest work
+    bytes: int = 0  # memory on that card
+    rank: int = 0  # its step's rank (D176): a lower one goes first, before the shortest work
 
 
 # ---------------------------------------------------------------- the cards
+
 
 def parse_vulkaninfo(listing: str) -> list[dict[str, Any]]:
     """[{name, type, bytes}] in Vulkan's device order: bytes is the card's first device-local memory heap."""
@@ -65,9 +66,17 @@ def parse_vulkaninfo(listing: str) -> list[dict[str, Any]]:
         key = key.strip()
         if key == "deviceType":
             kind = value.strip()
-            found.append({"name": "", "bytes": None, "type": "dedicated" if kind.endswith("DISCRETE_GPU") else
-                          "built-in" if kind.endswith("INTEGRATED_GPU") else kind.removeprefix(
-                              "PHYSICAL_DEVICE_TYPE_").lower()})
+            found.append(
+                {
+                    "name": "",
+                    "bytes": None,
+                    "type": "dedicated"
+                    if kind.endswith("DISCRETE_GPU")
+                    else "built-in"
+                    if kind.endswith("INTEGRATED_GPU")
+                    else kind.removeprefix("PHYSICAL_DEVICE_TYPE_").lower(),
+                }
+            )
         elif key == "deviceName" and found and not found[-1]["name"]:
             found[-1]["name"] = value.strip()
         elif key.startswith("memoryHeaps["):
@@ -87,18 +96,29 @@ def devices() -> list[dict[str, Any]]:
             listing = ""
             try:  # into a file: started without a console (a job), vulkaninfo printing to a pipe never ends
                 import tempfile
+
                 with tempfile.TemporaryDirectory(dir=config.temp_dir(), prefix=".vulkan-") as work:
                     out = Path(work) / "vulkaninfo.txt"
-                    subprocess.run(["vulkaninfo", "--text", "-o", str(out)], capture_output=True, timeout=30,
-                                   stdin=subprocess.DEVNULL, cwd=work,
-                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                    subprocess.run(
+                        ["vulkaninfo", "--text", "-o", str(out)],
+                        capture_output=True,
+                        timeout=30,
+                        stdin=subprocess.DEVNULL,
+                        cwd=work,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    )
                     listing = out.read_text(encoding="utf-8", errors="replace") if out.exists() else ""
             except (OSError, subprocess.TimeoutExpired) as e:
                 log.warning("vulkaninfo: cannot run (%s): each card takes one model at a time", e)
             _devices = parse_vulkaninfo(listing)
-            log.debug("cards: %s", "; ".join(f"{i}: {d['name']} ({d['type']}, "
-                                              f"{units.size(d['bytes']) if d['bytes'] else 'memory unknown'})"
-                                              for i, d in enumerate(_devices)) or "none")
+            log.debug(
+                "cards: %s",
+                "; ".join(
+                    f"{i}: {d['name']} ({d['type']}, {units.size(d['bytes']) if d['bytes'] else 'memory unknown'})"
+                    for i, d in enumerate(_devices)
+                )
+                or "none",
+            )
         return _devices
 
 
@@ -125,13 +145,17 @@ def need_of(step) -> Need:
         return Need(key, what, rank=rank)
     device = getattr(engine, "gpu_device", -1)
     device = device if isinstance(device, int) and device >= 0 else dedicated()
-    files = sum(p.stat().st_size for p in (getattr(engine, name, None) for name in ("weights", "projector", "model"))
-                if isinstance(p, Path) and p.exists())
+    files = sum(
+        p.stat().st_size
+        for p in (getattr(engine, name, None) for name in ("weights", "projector", "model"))
+        if isinstance(p, Path) and p.exists()
+    )
     copies = max(1, int(getattr(engine, "workers", 1) or 1))
     return Need(key, what, device, int(files * 1.2 + ROOM_TO_RUN) * copies, rank)
 
 
 # ---------------------------------------------------------------- the record
+
 
 def _path() -> Path:
     return config.DATA_DIR / "rebuildable" / "users.json"
@@ -140,11 +164,13 @@ def _path() -> Path:
 def _locked():
     """The record, read and written by one process at a time (a lock file beside it)."""
     from kept.core import filelock
+
     return filelock.locked(_path().parent / "users.lock", "the GPU record", RECORD_WAIT)
 
 
 def _alive(pid: int) -> bool:
     from kept.core import processes
+
     return pid == os.getpid() or processes.running(pid)
 
 
@@ -176,8 +202,12 @@ def _blocker(entries: list[dict[str, Any]], me: dict[str, Any]) -> dict[str, Any
         if e["key"] == me["key"]:
             return e
     for e in entries:
-        if e["state"] == "waits" and e["id"] != me["id"] and _ahead(e, me) and (
-                e["key"] == me["key"] or (me["device"] is not None and e["device"] == me["device"])):
+        if (
+            e["state"] == "waits"
+            and e["id"] != me["id"]
+            and _ahead(e, me)
+            and (e["key"] == me["key"] or (me["device"] is not None and e["device"] == me["device"]))
+        ):
             return e
     if me["device"] is None:
         return None
@@ -193,8 +223,11 @@ def _blocker(entries: list[dict[str, Any]], me: dict[str, Any]) -> dict[str, Any
 def _ahead(one: dict[str, Any], other: dict[str, Any]) -> bool:
     """Whether a waiter goes before another: the lower rank first (D176: the search index and transcripts before
     text in pictures and faces), then the shorter expected work, then the one that came first."""
-    return ((one.get("rank") or 0, one.get("expected") or 0.0, one["since"])
-            < (other.get("rank") or 0, other.get("expected") or 0.0, other["since"]))
+    return (one.get("rank") or 0, one.get("expected") or 0.0, one["since"]) < (
+        other.get("rank") or 0,
+        other.get("expected") or 0.0,
+        other["since"],
+    )
 
 
 class Lease:
@@ -205,8 +238,14 @@ class Lease:
     def others_waiting(self) -> bool:
         """Someone waits for this lease's key or card."""
         with _locked():
-            return any(e["state"] == "waits" and (e["key"] == self.entry["key"] or (
-                self.entry["device"] is not None and e["device"] == self.entry["device"])) for e in _load())
+            return any(
+                e["state"] == "waits"
+                and (
+                    e["key"] == self.entry["key"]
+                    or (self.entry["device"] is not None and e["device"] == self.entry["device"])
+                )
+                for e in _load()
+            )
 
     def turn_over(self) -> bool:
         """Held YIELD_AFTER seconds while another waits: time to give it up."""
@@ -217,18 +256,34 @@ class Lease:
             _save([e for e in _load() if e["id"] != self.entry["id"]])
 
 
-def take(need: Need, scope: str = "all", stop: threading.Event | None = None,
-         leave: Callable[[dict[str, Any]], bool] | None = None,
-         nothing_left: Callable[[], bool] | None = None, expected: float = 0.0,
-         on_wait: Callable[[str], None] | None = None) -> Lease | None:
+def take(
+    need: Need,
+    scope: str = "all",
+    stop: threading.Event | None = None,
+    leave: Callable[[dict[str, Any]], bool] | None = None,
+    nothing_left: Callable[[], bool] | None = None,
+    expected: float = 0.0,
+    on_wait: Callable[[str], None] | None = None,
+) -> Lease | None:
     """Wait for the lease; None when stopped, when `leave` says the holder does the work, or when `nothing_left`.
     `expected`: how many seconds the pending work should take (the shortest goes first)."""
     from kept.core import limits
+
     run = os.environ.get(limits.RUN_ENV, "")
-    me = {"id": uuid.uuid4().hex, "pid": os.getpid(), "run": int(run) if run.isdigit() else None, "key": need.key,
-          "what": need.what, "device": need.device, "bytes": need.bytes, "rank": need.rank, "scope": scope,
-          "state": "waits",
-          "since": time.time(), "expected": expected}
+    me = {
+        "id": uuid.uuid4().hex,
+        "pid": os.getpid(),
+        "run": int(run) if run.isdigit() else None,
+        "key": need.key,
+        "what": need.what,
+        "device": need.device,
+        "bytes": need.bytes,
+        "rank": need.rank,
+        "scope": scope,
+        "state": "waits",
+        "since": time.time(),
+        "expected": expected,
+    }
     said = ""
     looked = time.monotonic()
     try:
@@ -253,9 +308,17 @@ def take(need: Need, scope: str = "all", stop: threading.Event | None = None,
                 with _locked():
                     _save([e for e in _load() if e["id"] != me["id"]])
                 return None
-            why = (f"{blocker['what']}" + (f" (run {blocker['run']})" if blocker.get("run") else "")
-                   + (" holds the card" if blocker["key"] != me["key"] and blocker["state"] == "holds" else
-                      " does it now" if blocker["state"] == "holds" else " is ahead in the queue"))
+            why = (
+                f"{blocker['what']}"
+                + (f" (run {blocker['run']})" if blocker.get("run") else "")
+                + (
+                    " holds the card"
+                    if blocker["key"] != me["key"] and blocker["state"] == "holds"
+                    else " does it now"
+                    if blocker["state"] == "holds"
+                    else " is ahead in the queue"
+                )
+            )
             if why != said:
                 log.info("%s waits: %s", need.what, why)
                 said = why

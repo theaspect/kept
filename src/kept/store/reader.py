@@ -68,6 +68,7 @@ def close_all() -> None:
 
 def _memory_mb() -> int:
     from kept.core import settings
+
     try:
         return max(0, int(settings.load().viewer.read_memory_mb))
     except Exception:  # settings unreadable: SQLite's own small cache, as before
@@ -102,6 +103,7 @@ class Reader:
         return self._titles.get(chat_id) if chat_id is not None else None
 
     def user_name(self, user_id: int | None) -> str | None:
-        row = self.db.execute("SELECT first_name, last_name, username FROM users WHERE user_id = ?",
-                              (user_id,)).fetchone()
+        row = self.db.execute(
+            "SELECT first_name, last_name, username FROM users WHERE user_id = ?", (user_id,)
+        ).fetchone()
         return items.person_name(row["first_name"], row["last_name"], row["username"]) if row else None

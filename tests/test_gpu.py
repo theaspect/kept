@@ -42,8 +42,10 @@ GB = 1 << 30
 class CardsTest(unittest.TestCase):
     def test_each_cards_own_memory(self):
         found = gpu.parse_vulkaninfo(LISTING)
-        self.assertEqual([(d["name"], d["type"], d["bytes"]) for d in found],
-                         [("Made-up Graphics", "built-in", 34212845568), ("Made-up Card 4 GB", "dedicated", 4157603840)])
+        self.assertEqual(
+            [(d["name"], d["type"], d["bytes"]) for d in found],
+            [("Made-up Graphics", "built-in", 34212845568), ("Made-up Card 4 GB", "dedicated", 4157603840)],
+        )
 
 
 class LeaseTest(unittest.TestCase):
@@ -89,10 +91,10 @@ class LeaseTest(unittest.TestCase):
     def test_the_shortest_work_waiting_goes_first(self):  # "transcripts much faster and could go first", 2026-12-16
         long = {"id": "a", "key": "ocr:vision-4b", "device": 1, "state": "waits", "since": 1.0, "expected": 25000.0}
         short = {"id": "b", "key": "speech:whisper", "device": 1, "state": "waits", "since": 2.0, "expected": 300.0}
-        self.assertEqual(gpu._blocker([long, short], short), None)    # came later, but its work is shorter
+        self.assertEqual(gpu._blocker([long, short], short), None)  # came later, but its work is shorter
         self.assertEqual(gpu._blocker([long, short], long), short)
         tie = {**short, "id": "c", "since": 3.0}
-        self.assertEqual(gpu._blocker([short, tie], tie), short)       # the same length: first come, first served
+        self.assertEqual(gpu._blocker([short, tie], tie), short)  # the same length: first come, first served
 
     def test_a_card_whose_memory_is_unknown_takes_one_model(self):
         gpu._devices = []
@@ -102,8 +104,11 @@ class LeaseTest(unittest.TestCase):
     def test_a_step_of_one_chat_leaves_its_work_to_a_run_of_every_chat(self):
         gpu.take(gpu.Need("ocr:vision-4b", "Qwen3.5-4B", 1, GB), scope="all")
         seen = []
-        left = gpu.take(gpu.Need("ocr:vision-4b", "Qwen3.5-4B", 1, GB), scope="-1001111",
-                        leave=lambda holder: seen.append(holder["scope"]) or True)
+        left = gpu.take(
+            gpu.Need("ocr:vision-4b", "Qwen3.5-4B", 1, GB),
+            scope="-1001111",
+            leave=lambda holder: seen.append(holder["scope"]) or True,
+        )
         self.assertIsNone(left)
         self.assertEqual(seen, ["all"])
         self.assertEqual([e["state"] for e in gpu.users()], ["holds"])  # the one that left is not in the record
@@ -116,9 +121,11 @@ class LeaseTest(unittest.TestCase):
             other.seek(0)
             if sys.platform == "win32":
                 import msvcrt
+
                 msvcrt.locking(other.fileno(), msvcrt.LK_NBLCK, 1)
             else:
                 import fcntl
+
                 fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             started = time.monotonic()
             with self.assertRaises(TimeoutError), gpu._locked():
@@ -142,6 +149,7 @@ class LeaseTest(unittest.TestCase):
 
 class Step:
     """One step whose items are shared by two runners, as two processes share the archive."""
+
     name, phase, unit, uses, after, batch = "ocr", "reading text in pictures", "pictures", ("cpu",), (), 2
 
     def __init__(self, done: set, calls: list):
@@ -173,8 +181,14 @@ class RunnersTest(unittest.TestCase):
 
     def test_two_runners_of_one_step_do_each_item_once(self):
         done, calls = set(), []
-        runners = [pipeline.Runner(lambda: sqlite3.connect(":memory:", check_same_thread=False),
-                                   pipeline.Resources(cpu_slots=2), label=f"run {i}") for i in range(2)]
+        runners = [
+            pipeline.Runner(
+                lambda: sqlite3.connect(":memory:", check_same_thread=False),
+                pipeline.Resources(cpu_slots=2),
+                label=f"run {i}",
+            )
+            for i in range(2)
+        ]
         threads = [threading.Thread(target=r.run, args=([Step(done, calls)],)) for r in runners]
         for thread in threads:
             thread.start()
@@ -187,6 +201,7 @@ class RunnersTest(unittest.TestCase):
         """The search index, done with what it had, waited for the picture reader's text holding the card the
         reader needed: neither moved for 46 minutes (2026-12-17)."""
         from types import SimpleNamespace
+
         saved, gpu._devices = gpu._devices, []  # a card whose memory is unknown: one model at a time
         self.addCleanup(setattr, gpu, "_devices", saved)
         read, indexed = [], []
@@ -211,8 +226,14 @@ class RunnersTest(unittest.TestCase):
                 read.extend(d.key for d in done)
 
         class Index:
-            name, phase, unit, uses, after, batch = "embeddings", "making the search index", "passages", ("gpu",), \
-                ("ocr",), 4
+            name, phase, unit, uses, after, batch = (
+                "embeddings",
+                "making the search index",
+                "passages",
+                ("gpu",),
+                ("ocr",),
+                4,
+            )
             engine = SimpleNamespace(name="embedding", gpu_device=1)
 
             def pending(self, db):
@@ -224,8 +245,9 @@ class RunnersTest(unittest.TestCase):
             def keep(self, db, done):
                 indexed.extend(d.key for d in done)
 
-        runner = pipeline.Runner(lambda: sqlite3.connect(":memory:", check_same_thread=False),
-                                 pipeline.Resources(cpu_slots=2))
+        runner = pipeline.Runner(
+            lambda: sqlite3.connect(":memory:", check_same_thread=False), pipeline.Resources(cpu_slots=2)
+        )
         thread = threading.Thread(target=runner.run, args=([Reader(), Index()],), daemon=True)
         thread.start()
         thread.join(15)
@@ -239,6 +261,7 @@ class RunnersTest(unittest.TestCase):
 
         from kept.core import progress
         from kept.viewer import viewer
+
         saved, gpu._devices = gpu._devices, []  # a card whose memory is unknown: one model at a time
         self.addCleanup(setattr, gpu, "_devices", saved)
         holder = gpu.take(gpu.Need("speech:whisper", "Whisper", 1, 1))
@@ -247,8 +270,12 @@ class RunnersTest(unittest.TestCase):
         class OnCard(Step):
             uses = ("gpu",)
             engine = SimpleNamespace(name="vision", gpu_device=1)
-        runner = pipeline.Runner(lambda: sqlite3.connect(":memory:", check_same_thread=False),
-                                 pipeline.Resources(cpu_slots=2), label="background")
+
+        runner = pipeline.Runner(
+            lambda: sqlite3.connect(":memory:", check_same_thread=False),
+            pipeline.Resources(cpu_slots=2),
+            label="background",
+        )
         thread = threading.Thread(target=runner.run, args=([OnCard(done, calls)],), daemon=True)
         thread.start()
         said = ""
@@ -261,7 +288,7 @@ class RunnersTest(unittest.TestCase):
         self.assertIn("now waits for the card: Whisper holds the card", said)
         holder.release()
         thread.join(15)
-        self.assertEqual(sorted(done), [str(i) for i in range(6)])   # its turn came: the work done
+        self.assertEqual(sorted(done), [str(i) for i in range(6)])  # its turn came: the work done
         self.assertEqual(gpu.users(), [])
 
     def test_a_failing_wait_leaves_no_entry(self):
@@ -271,6 +298,7 @@ class RunnersTest(unittest.TestCase):
 
         def broken(why):
             raise RuntimeError("made-up")
+
         with self.assertRaises(RuntimeError):
             gpu.take(gpu.Need("ocr:vision", "Qwen", 1, 1), on_wait=broken)
         self.assertEqual([e["key"] for e in gpu.users()], ["speech:whisper"])  # only the holder's
@@ -283,8 +311,10 @@ class RunnersTest(unittest.TestCase):
             def process(self, db, batch):
                 time.sleep(30)  # a vision model on a busy card
                 return []
-        runner = pipeline.Runner(lambda: sqlite3.connect(":memory:", check_same_thread=False),
-                                 pipeline.Resources(cpu_slots=2))
+
+        runner = pipeline.Runner(
+            lambda: sqlite3.connect(":memory:", check_same_thread=False), pipeline.Resources(cpu_slots=2)
+        )
         threading.Timer(0.5, _thread.interrupt_main).start()  # what jobs.watch_stop does on Stop
         started = time.monotonic()
         with self.assertRaises(KeyboardInterrupt):
@@ -296,16 +326,28 @@ class RunnersTest(unittest.TestCase):
 class ChildrenTest(unittest.TestCase):
     def test_a_jobs_helper_ends_with_it(self):
         import subprocess
+
         src = Path(__file__).resolve().parents[1] / "src"
-        parent = subprocess.Popen([sys.executable, "-c", (
-            "import sys, subprocess, time; sys.path.insert(0, sys.argv[1])\n"
-            "from kept.core import children\n"
-            "assert children.tie_to_this_process()\n"
-            "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
-            "print(child.pid, flush=True)\n"
-            "time.sleep(60)"), str(src)], stdout=subprocess.PIPE, text=True)
+        parent = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                (
+                    "import sys, subprocess, time; sys.path.insert(0, sys.argv[1])\n"
+                    "from kept.core import children\n"
+                    "assert children.tie_to_this_process()\n"
+                    "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+                    "print(child.pid, flush=True)\n"
+                    "time.sleep(60)"
+                ),
+                str(src),
+            ],
+            stdout=subprocess.PIPE,
+            text=True,
+        )
         helper = int(parent.stdout.readline())
         from kept.core.processes import running as _running
+
         self.assertTrue(_running(helper))
         parent.kill()  # as Task Manager would: no clean-up code runs
         parent.wait(10)

@@ -42,9 +42,12 @@ def serve() -> dict[str, Any] | None:
 
 def ask_serve(found: dict[str, Any], method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
     """One request to the running serve, as its page makes it (its write token; this PC, never through a proxy)."""
-    request = urllib.request.Request(found["url"].rstrip("/") + path, method=method,
-                                     data=json.dumps(body).encode("utf-8") if body is not None else None,
-                                     headers={"X-Token": found["token"], "Content-Type": "application/json"})
+    request = urllib.request.Request(
+        found["url"].rstrip("/") + path,
+        method=method,
+        data=json.dumps(body).encode("utf-8") if body is not None else None,
+        headers={"X-Token": found["token"], "Content-Type": "application/json"},
+    )
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with opener.open(request, timeout=10) as answer:
         return json.loads(answer.read())

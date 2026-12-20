@@ -35,8 +35,9 @@ AGGREGATE_HOLD_SECONDS = 10.0  # the numbers may be this old: the pages ask agai
 GROWS = "SELECT max(rowid) FROM {}"
 
 
-FILES_CHANGED = ("SELECT count(*), total(status = 'stored'), total(status = 'failed'), max(updated_at) "
-                 "FROM message_files")
+FILES_CHANGED = (
+    "SELECT count(*), total(status = 'stored'), total(status = 'failed'), max(updated_at) FROM message_files"
+)
 
 
 def _aggregate(a: Reader, name: str, stamp_sql: str, sql: str) -> list[tuple]:
@@ -50,8 +51,12 @@ def _aggregate(a: Reader, name: str, stamp_sql: str, sql: str) -> list[tuple]:
         return held[1]
     # While a sync runs, files are stored every second, and each recount took 0.25 s of every page: a file stored
     # or its time shows within AGGREGATE_HOLD_SECONDS; a new file, or one that failed, at once
-    if (held is not None and stamp_sql is FILES_CHANGED and (held[0][0], held[0][2]) == (stamp[0], stamp[2])
-            and now - held[2] < AGGREGATE_HOLD_SECONDS):
+    if (
+        held is not None
+        and stamp_sql is FILES_CHANGED
+        and (held[0][0], held[0][2]) == (stamp[0], stamp[2])
+        and now - held[2] < AGGREGATE_HOLD_SECONDS
+    ):
         return held[1]
     rows = [tuple(r) for r in a.db.execute(sql)]
     _aggregates[key] = (stamp, rows, now)
@@ -61,9 +66,11 @@ def _aggregate(a: Reader, name: str, stamp_sql: str, sql: str) -> list[tuple]:
 CHAT_DATES = "SELECT chat_id, count(*), min(date), max(date) FROM messages GROUP BY chat_id ORDER BY max(date) DESC"
 
 
-STORED = ("SELECT f.chat_id, sum(m.mime LIKE 'image/%'), sum(m.mime LIKE 'video/%'), "
-          "sum(m.mime NOT LIKE 'image/%' AND m.mime NOT LIKE 'video/%'), sum(m.size) "
-          "FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' GROUP BY f.chat_id")
+STORED = (
+    "SELECT f.chat_id, sum(m.mime LIKE 'image/%'), sum(m.mime LIKE 'video/%'), "
+    "sum(m.mime NOT LIKE 'image/%' AND m.mime NOT LIKE 'video/%'), sum(m.size) "
+    "FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' GROUP BY f.chat_id"
+)
 
 
 def archived_chats(a: Reader) -> list[dict[str, Any]]:
@@ -73,8 +80,18 @@ def archived_chats(a: Reader) -> list[dict[str, Any]]:
     found = []
     for chat_id, count, first, last in _aggregate(a, "chat-dates", GROWS.format("messages"), CHAT_DATES):
         images, videos, others, size = files.get(chat_id, (0, 0, 0, 0))
-        found.append({"chat_id": chat_id, "messages": count, "first": first, "last": last, "images": images or 0,
-                      "videos": videos or 0, "files": others or 0, "bytes": size or 0})
+        found.append(
+            {
+                "chat_id": chat_id,
+                "messages": count,
+                "first": first,
+                "last": last,
+                "images": images or 0,
+                "videos": videos or 0,
+                "files": others or 0,
+                "bytes": size or 0,
+            }
+        )
     return found
 
 
@@ -86,40 +103,83 @@ def status_data(a: Reader, live: dict[int | None, dict[str, Any]] | None = None)
     per_chat: dict[int, dict[str, Any]] = {}
 
     def chat(chat_id: int) -> dict[str, Any]:
-        return per_chat.setdefault(chat_id, {
-            "chat_id": chat_id, "title": a.chat_title(chat_id) or str(chat_id), "messages": 0, "versions": 0,
-            "images": 0, "videos": 0, "files": 0, "stored_mb": 0.0, "pending": 0, "pending_mb": 0.0, "failed": 0,
-            "captures_ok": 0, "captures_none": 0, "captures_error": 0, "last_change": ""})
+        return per_chat.setdefault(
+            chat_id,
+            {
+                "chat_id": chat_id,
+                "title": a.chat_title(chat_id) or str(chat_id),
+                "messages": 0,
+                "versions": 0,
+                "images": 0,
+                "videos": 0,
+                "files": 0,
+                "stored_mb": 0.0,
+                "pending": 0,
+                "pending_mb": 0.0,
+                "failed": 0,
+                "captures_ok": 0,
+                "captures_none": 0,
+                "captures_error": 0,
+                "last_change": "",
+            },
+        )
 
     for r in _aggregate(a, "chat-dates", GROWS.format("messages"), CHAT_DATES):
         chat(r[0])["messages"] = r[1]
-    for r in _aggregate(a, "versions", GROWS.format("message_versions"),
-                        "SELECT chat_id, count(*), max(captured_at) FROM message_versions GROUP BY chat_id"):
+    for r in _aggregate(
+        a,
+        "versions",
+        GROWS.format("message_versions"),
+        "SELECT chat_id, count(*), max(captured_at) FROM message_versions GROUP BY chat_id",
+    ):
         c = chat(r[0])
         c["versions"] = r[1]
         c["last_change"] = max(c["last_change"], r[2] or "")
     for r in _aggregate(a, "stored", FILES_CHANGED, STORED):
         c = chat(r[0])
         c["images"], c["videos"], c["files"], c["stored_mb"] = r[1] or 0, r[2] or 0, r[3] or 0, (r[4] or 0) / 1e6
-    for r in _aggregate(a, "files", FILES_CHANGED,
-                        "SELECT chat_id, status, count(*), sum(size), max(updated_at) FROM message_files "
-                        "WHERE status IN ('pending', 'failed') OR updated_at IS NOT NULL GROUP BY chat_id, status"):
+    for r in _aggregate(
+        a,
+        "files",
+        FILES_CHANGED,
+        "SELECT chat_id, status, count(*), sum(size), max(updated_at) FROM message_files "
+        "WHERE status IN ('pending', 'failed') OR updated_at IS NOT NULL GROUP BY chat_id, status",
+    ):
         c = chat(r[0])
         if r[1] == "pending":
             c["pending"], c["pending_mb"] = r[2], (r[3] or 0) / 1e6
         elif r[1] == "failed":
             c["failed"] = r[2]
         c["last_change"] = max(c["last_change"], r[4] or "")
-    for r in _aggregate(a, "captures", GROWS.format("link_captures"),
-                        "SELECT chat_id, status, count(*), max(captured_at) FROM link_captures c WHERE id = (SELECT "
-                        "max(id) FROM link_captures x WHERE x.url = c.url AND x.kind = c.kind) GROUP BY chat_id, "
-                        "status"):  # each link by its newest attempt: an error since fixed or settled is not one
+    for r in _aggregate(
+        a,
+        "captures",
+        GROWS.format("link_captures"),
+        "SELECT chat_id, status, count(*), max(captured_at) FROM link_captures c WHERE id = (SELECT "
+        "max(id) FROM link_captures x WHERE x.url = c.url AND x.kind = c.kind) GROUP BY chat_id, "
+        "status",
+    ):  # each link by its newest attempt: an error since fixed or settled is not one
         c = chat(r[0])
         c[{"ok": "captures_ok", "unavailable": "captures_none"}.get(r[1], "captures_error")] += r[2]
         c["last_change"] = max(c["last_change"], r[3] or "")
-    totals = {k: sum(c[k] for c in per_chat.values()) for k in
-              ("messages", "versions", "images", "videos", "files", "stored_mb", "pending", "pending_mb", "failed",
-               "captures_ok", "captures_none", "captures_error")}
+    totals = {
+        k: sum(c[k] for c in per_chat.values())
+        for k in (
+            "messages",
+            "versions",
+            "images",
+            "videos",
+            "files",
+            "stored_mb",
+            "pending",
+            "pending_mb",
+            "failed",
+            "captures_ok",
+            "captures_none",
+            "captures_error",
+        )
+    }
+
     def recent(stamp: str) -> bool:
         try:
             return time.time() - datetime.fromisoformat(stamp).timestamp() < SYNCING_WINDOW
@@ -127,7 +187,7 @@ def status_data(a: Reader, live: dict[int | None, dict[str, Any]] | None = None)
             return False
 
     live = progress.live_states() if live is None else live  # a long Whisper batch writes nothing for minutes: its
-    for c in per_chat.values():                                  # running process still counts
+    for c in per_chat.values():  # running process still counts
         c["syncing"] = recent(c["last_change"]) or c["chat_id"] in live
         c["live_word"] = live_word(c["chat_id"])
     totals["last_change"] = max((c["last_change"] for c in per_chat.values()), default="")
@@ -138,12 +198,21 @@ def status_data(a: Reader, live: dict[int | None, dict[str, Any]] | None = None)
 def status_line(t: dict[str, Any], failed: bool = True, counts: bool = True) -> str:
     """`failed=False` for a chat's own line: there the failed count is a link of its own (status-bar.js). `counts=False`
     for the home page's bar: only what is under way or to retry (the chats and the Timeline row show the counts)."""
-    parts = [_counted(t["messages"], "message"), _counted(t["images"], "image"), _counted(t["videos"], "video"),
-             _counted(t["files"], "file"), f'{units.size(t["stored_mb"] * 1e6)} stored'] if counts else []
+    parts = (
+        [
+            _counted(t["messages"], "message"),
+            _counted(t["images"], "image"),
+            _counted(t["videos"], "video"),
+            _counted(t["files"], "file"),
+            f"{units.size(t['stored_mb'] * 1e6)} stored",
+        ]
+        if counts
+        else []
+    )
     if t["pending"]:
-        parts.append(f'{units.count(t["pending"], "file")} to download ({units.size(t["pending_mb"] * 1e6)})')
+        parts.append(f"{units.count(t['pending'], 'file')} to download ({units.size(t['pending_mb'] * 1e6)})")
     if t["failed"] and failed:
-        parts.append(f'{units.count(t["failed"])} failed')
+        parts.append(f"{units.count(t['failed'])} failed")
     if t["captures_error"]:
         parts.append(units.count(t["captures_error"], "link to retry", "links to retry"))
     # Each figure stays on one line ("1 failed", not "1" and "failed"); lines break only between figures.
@@ -158,49 +227,100 @@ def errors_data(a: Reader, show_all: bool = False) -> dict[str, Any]:
     """What /errors shows (D095), for its component and `kept errors list`: the failed downloads and link captures
     (retried by the next sync), with show_all also what failed earlier and has since recovered, and the log's recent
     warnings and errors."""
+
     def message(chat_id: int, message_id: int) -> dict[str, Any]:
         """The message as a reader recognizes it: chat, date and time, number, the start of its text."""
-        row = a.db.execute("SELECT m.date, l.text FROM messages m LEFT JOIN latest_versions l USING (chat_id, "
-                           "message_id) WHERE m.chat_id = ? AND m.message_id = ?", (chat_id, message_id)).fetchone()
+        row = a.db.execute(
+            "SELECT m.date, l.text FROM messages m LEFT JOIN latest_versions l USING (chat_id, "
+            "message_id) WHERE m.chat_id = ? AND m.message_id = ?",
+            (chat_id, message_id),
+        ).fetchone()
         text = " ".join((row["text"] or "").split()) if row else ""
-        return {"chat_id": chat_id, "message_id": message_id, "number": message_id >> 20,
-                "chat": a.chat_title(chat_id) or str(chat_id), "date": render.when(row["date"]) if row else "",
-                "snippet": (text[:60] + "…") if len(text) > 60 else text}
+        return {
+            "chat_id": chat_id,
+            "message_id": message_id,
+            "number": message_id >> 20,
+            "chat": a.chat_title(chat_id) or str(chat_id),
+            "date": render.when(row["date"]) if row else "",
+            "snippet": (text[:60] + "…") if len(text) > 60 else text,
+        }
 
     def mirror_of(chat_id: int, message_id: int) -> str:
-        row = a.db.execute("SELECT detail FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
-                           "kind = 'mirror_preview' AND status = 'ok' ORDER BY id DESC LIMIT 1",
-                           (chat_id, message_id)).fetchone()
+        row = a.db.execute(
+            "SELECT detail FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
+            "kind = 'mirror_preview' AND status = 'ok' ORDER BY id DESC LIMIT 1",
+            (chat_id, message_id),
+        ).fetchone()
         return row["detail"] if row and row["detail"] else ""
 
     def when(stamp):
         return (stamp or "")[:19].replace("T", " ")
-    failed = [{**message(r["chat_id"], r["message_id"]), "at": when(r["updated_at"]), "role": r["role"],
-               "file": items.file_role(r["role"], mirror_of(r["chat_id"], r["message_id"])),
-               "bytes": r["size"] or 0, "error": r["error"] or ""}
-              for r in a.db.execute("SELECT chat_id, message_id, role, error, updated_at, size FROM message_files "
-                                    "WHERE status = 'failed' ORDER BY updated_at DESC")]
-    captures = [{**message(r["chat_id"], r["message_id"]), "at": when(r["captured_at"]), "kind": r["kind"],
-                 "url": r["url"], "error": r["detail"] or ""}
-                for r in a.db.execute(
-                    "SELECT c.chat_id, c.message_id, c.kind, c.url, c.detail, c.captured_at FROM link_captures c "
-                    "WHERE c.status = 'error' AND c.id = (SELECT max(id) FROM link_captures x WHERE x.url = c.url "
-                    "AND x.kind = c.kind) ORDER BY c.captured_at DESC")]
-    recovered = [{**message(r["chat_id"], r["message_id"]), "recovered": when(r["recovered_at"]),
-                  "failed": when(r["failed_at"]), "what": items.file_role(r["role"], mirror_of(r["chat_id"],
-                                                                                                r["message_id"])),
-                  "url": "", "was": r["error"] or ""}
-                 for r in a.db.execute("SELECT chat_id, message_id, role, error, failed_at, recovered_at FROM "
-                                       "download_recoveries ORDER BY recovered_at DESC LIMIT 200")]
-    recovered += [{**message(r["chat_id"], r["message_id"]), "recovered": when(r["recovered_at"]),
-                   "failed": when(r["failed_at"]), "what": r["kind"].replace("_", " "), "url": r["url"],
-                   "was": r["detail"] or ""}
-                  for r in a.db.execute(
-                      "SELECT e.chat_id, e.message_id, e.kind, e.url, e.detail, e.captured_at AS failed_at, "
-                      "min(o.captured_at) AS recovered_at FROM link_captures e JOIN link_captures o ON o.url = e.url "
-                      "AND o.kind = e.kind AND o.status IN ('ok', 'unavailable') AND o.id > e.id WHERE e.status = "
-                      "'error' GROUP BY e.id ORDER BY recovered_at DESC LIMIT 200")]
+
+    failed = [
+        {
+            **message(r["chat_id"], r["message_id"]),
+            "at": when(r["updated_at"]),
+            "role": r["role"],
+            "file": items.file_role(r["role"], mirror_of(r["chat_id"], r["message_id"])),
+            "bytes": r["size"] or 0,
+            "error": r["error"] or "",
+        }
+        for r in a.db.execute(
+            "SELECT chat_id, message_id, role, error, updated_at, size FROM message_files "
+            "WHERE status = 'failed' ORDER BY updated_at DESC"
+        )
+    ]
+    captures = [
+        {
+            **message(r["chat_id"], r["message_id"]),
+            "at": when(r["captured_at"]),
+            "kind": r["kind"],
+            "url": r["url"],
+            "error": r["detail"] or "",
+        }
+        for r in a.db.execute(
+            "SELECT c.chat_id, c.message_id, c.kind, c.url, c.detail, c.captured_at FROM link_captures c "
+            "WHERE c.status = 'error' AND c.id = (SELECT max(id) FROM link_captures x WHERE x.url = c.url "
+            "AND x.kind = c.kind) ORDER BY c.captured_at DESC"
+        )
+    ]
+    recovered = [
+        {
+            **message(r["chat_id"], r["message_id"]),
+            "recovered": when(r["recovered_at"]),
+            "failed": when(r["failed_at"]),
+            "what": items.file_role(r["role"], mirror_of(r["chat_id"], r["message_id"])),
+            "url": "",
+            "was": r["error"] or "",
+        }
+        for r in a.db.execute(
+            "SELECT chat_id, message_id, role, error, failed_at, recovered_at FROM "
+            "download_recoveries ORDER BY recovered_at DESC LIMIT 200"
+        )
+    ]
+    recovered += [
+        {
+            **message(r["chat_id"], r["message_id"]),
+            "recovered": when(r["recovered_at"]),
+            "failed": when(r["failed_at"]),
+            "what": r["kind"].replace("_", " "),
+            "url": r["url"],
+            "was": r["detail"] or "",
+        }
+        for r in a.db.execute(
+            "SELECT e.chat_id, e.message_id, e.kind, e.url, e.detail, e.captured_at AS failed_at, "
+            "min(o.captured_at) AS recovered_at FROM link_captures e JOIN link_captures o ON o.url = e.url "
+            "AND o.kind = e.kind AND o.status IN ('ok', 'unavailable') AND o.id > e.id WHERE e.status = "
+            "'error' GROUP BY e.id ORDER BY recovered_at DESC LIMIT 200"
+        )
+    ]
     retry = sorted({e["chat_id"] for e in failed + captures if from_telegram(e["chat_id"])})  # a sync retries them
-    return {"failed": failed, "captures": captures, "retry_chats": retry, "recovered_count": len(recovered),
-            "recovered": recovered if show_all else [], "all": show_all,
-            "log": [{"when": w, "level": level, "text": text} for w, level, text in log.problems()]}
+    return {
+        "failed": failed,
+        "captures": captures,
+        "retry_chats": retry,
+        "recovered_count": len(recovered),
+        "recovered": recovered if show_all else [],
+        "all": show_all,
+        "log": [{"when": w, "level": level, "text": text} for w, level, text in log.problems()],
+    }

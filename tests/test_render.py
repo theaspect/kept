@@ -14,16 +14,24 @@ from kept.viewer.viewer import fts_query
 
 
 def ft(text, *entities):
-    return {"@type": "formattedText", "text": text,
-            "entities": [{"@type": "textEntity", "offset": o, "length": n, "type": {"@type": t, **extra}}
-                         for o, n, t, extra in entities]}
+    return {
+        "@type": "formattedText",
+        "text": text,
+        "entities": [
+            {"@type": "textEntity", "offset": o, "length": n, "type": {"@type": t, **extra}}
+            for o, n, t, extra in entities
+        ],
+    }
 
 
 class ImageTest(unittest.TestCase):
     def test_image_enlarges_on_the_page(self):
         from kept.sources.telegram import instant_view
+
         html = instant_view._image("/media/abc", "photo")
-        self.assertIn('<a class="zoom" href="/media/abc"', html)  # the script opens it in place; the link is the fallback
+        self.assertIn(
+            '<a class="zoom" href="/media/abc"', html
+        )  # the script opens it in place; the link is the fallback
 
 
 class BareUrlTest(unittest.TestCase):
@@ -31,8 +39,10 @@ class BareUrlTest(unittest.TestCase):
         text = "see https://example.com/a/1, and 🙂 http://example.org."
         found = links.bare_url_entities(text, [])
         utf16 = text.encode("utf-16-le")
-        self.assertEqual([utf16[2 * e["offset"]:2 * (e["offset"] + e["length"])].decode("utf-16-le") for e in found],
-                         ["https://example.com/a/1", "http://example.org"])  # the full stop is not part of it
+        self.assertEqual(
+            [utf16[2 * e["offset"] : 2 * (e["offset"] + e["length"])].decode("utf-16-le") for e in found],
+            ["https://example.com/a/1", "http://example.org"],
+        )  # the full stop is not part of it
 
     def test_marked_links_are_left_alone(self):
         text = "go https://example.com now"
@@ -41,7 +51,10 @@ class BareUrlTest(unittest.TestCase):
 
     def test_the_link_rules_see_them(self):
         from kept.sources.telegram import links
-        message = {"content": {"@type": "messageText", "text": {"text": "https://x.com/someone/status/1", "entities": []}}}
+
+        message = {
+            "content": {"@type": "messageText", "text": {"text": "https://x.com/someone/status/1", "entities": []}}
+        }
         self.assertEqual(links.urls_of(message), ["https://x.com/someone/status/1"])
 
     def test_unsafe_addresses_are_refused(self):
@@ -52,58 +65,104 @@ class BareUrlTest(unittest.TestCase):
 
 class CardDataTest(unittest.TestCase):  # what Telegram gives the card (D100); test_browser checks what it draws
     def test_a_link_preview_with_its_photo(self):
-        photo = {"@type": "photo", "sizes": [
-            {"@type": "photoSize", "width": 90, "height": 90, "photo": {"remote": {"unique_id": "small"}}},
-            {"@type": "photoSize", "width": 800, "height": 600, "photo": {"remote": {"unique_id": "big"}}}]}
-        message = {"content": {"@type": "messageText", "text": ft("look https://x.org"), "link_preview": {
-            "url": "https://x.org", "site_name": "X <Org>", "title": "Title", "has_large_media": True,
-            "show_large_media": True, "description": ft("desc"),
-            "type": {"@type": "linkPreviewTypeArticle", "photo": photo}}}}
+        photo = {
+            "@type": "photo",
+            "sizes": [
+                {"@type": "photoSize", "width": 90, "height": 90, "photo": {"remote": {"unique_id": "small"}}},
+                {"@type": "photoSize", "width": 800, "height": 600, "photo": {"remote": {"unique_id": "big"}}},
+            ],
+        }
+        message = {
+            "content": {
+                "@type": "messageText",
+                "text": ft("look https://x.org"),
+                "link_preview": {
+                    "url": "https://x.org",
+                    "site_name": "X <Org>",
+                    "title": "Title",
+                    "has_large_media": True,
+                    "show_large_media": True,
+                    "description": ft("desc"),
+                    "type": {"@type": "linkPreviewTypeArticle", "photo": photo},
+                },
+            }
+        }
         found = items.body(message, lambda unique_id: {"big": "/media/abc"}.get(unique_id))
-        self.assertEqual(found["preview"]["site"], "X <Org>")         # escaped where it is drawn
+        self.assertEqual(found["preview"]["site"], "X <Org>")  # escaped where it is drawn
         self.assertEqual(found["preview"]["file"], {"type": "photo", "url": "/media/abc", "width": 800, "height": 600})
         self.assertTrue(found["preview"]["large"])
-        self.assertNotIn("above", found)                              # the card under the text by default
+        self.assertNotIn("above", found)  # the card under the text by default
 
     def test_a_link_to_a_file_shows_the_file_telegram_kept(self):
-        document = {"@type": "document", "file_name": "made-up-paper.pdf", "mime_type": "application/pdf",
-                    "document": {"@type": "file", "id": 1, "size": 448916, "remote": {"unique_id": "pdf"}}}
-        preview = {"url": "https://example.com/made-up-paper.pdf", "title": "made-up-paper.pdf",
-                   "type": {"@type": "linkPreviewTypeDocument", "document": document}}
+        document = {
+            "@type": "document",
+            "file_name": "made-up-paper.pdf",
+            "mime_type": "application/pdf",
+            "document": {"@type": "file", "id": 1, "size": 448916, "remote": {"unique_id": "pdf"}},
+        }
+        preview = {
+            "url": "https://example.com/made-up-paper.pdf",
+            "title": "made-up-paper.pdf",
+            "type": {"@type": "linkPreviewTypeDocument", "document": document},
+        }
         found = items.preview(preview, lambda unique_id: "/media/pdf" if unique_id == "pdf" else None)
-        self.assertEqual(found["file"], {"type": "document", "url": "/media/pdf", "name": "made-up-paper.pdf",
-                                         "size": 448916})
+        self.assertEqual(
+            found["file"], {"type": "document", "url": "/media/pdf", "name": "made-up-paper.pdf", "size": 448916}
+        )
         self.assertNotIn("url", items.preview(preview, lambda unique_id: None)["file"])  # not downloaded
 
     def test_a_picture_sent_as_a_file_is_a_picture(self):  # InstaFix sends a post's picture as a JPEG file
-        document = {"@type": "document", "file_name": "post.jpg", "mime_type": "image/jpeg",
-                    "document": {"@type": "file", "id": 1, "size": 2089380, "remote": {"unique_id": "jpg"}}}
-        preview = {"url": "https://uuinstagram.com/p/AbC/", "title": "someone", "site_name": "InstaFix",
-                   "type": {"@type": "linkPreviewTypeDocument", "document": document}}
+        document = {
+            "@type": "document",
+            "file_name": "post.jpg",
+            "mime_type": "image/jpeg",
+            "document": {"@type": "file", "id": 1, "size": 2089380, "remote": {"unique_id": "jpg"}},
+        }
+        preview = {
+            "url": "https://uuinstagram.com/p/AbC/",
+            "title": "someone",
+            "site_name": "InstaFix",
+            "type": {"@type": "linkPreviewTypeDocument", "document": document},
+        }
         found = items.preview(preview, lambda unique_id: "/media/jpg" if unique_id == "jpg" else None)
         self.assertEqual(found["file"], {"type": "picture", "url": "/media/jpg"})
         same = items.preview(preview, lambda unique_id: "/media/jpg", shown={"/media/jpg"})
-        self.assertTrue(same["file"]["same"])                         # the message's own picture again: said once
+        self.assertTrue(same["file"]["same"])  # the message's own picture again: said once
 
     def test_a_channels_preview_is_compact(self):
-        photo = {"@type": "chatPhoto", "sizes": [
-            {"@type": "photoSize", "width": 640, "height": 640, "photo": {"remote": {"unique_id": "face"}}}]}
-        preview = {"url": "https://t.me/example_channel", "site_name": "Telegram", "title": "Example channel",
-                   "description": ft("a made-up channel"), "type": {"@type": "linkPreviewTypeChat", "photo": photo}}
+        photo = {
+            "@type": "chatPhoto",
+            "sizes": [{"@type": "photoSize", "width": 640, "height": 640, "photo": {"remote": {"unique_id": "face"}}}],
+        }
+        preview = {
+            "url": "https://t.me/example_channel",
+            "site_name": "Telegram",
+            "title": "Example channel",
+            "description": ft("a made-up channel"),
+            "type": {"@type": "linkPreviewTypeChat", "photo": photo},
+        }
         found = items.preview(preview, lambda unique_id: "/media/face")
         self.assertEqual(found["compact"], "channel or group")
         self.assertEqual(found["description"]["text"], "a made-up channel")
 
     def test_a_portrait_video_keeps_its_shape_and_a_missing_one_says_so(self):
-        message = {"content": {"@type": "messageVideo", "video": {
-            "width": 480, "height": 852, "video": {"remote": {"unique_id": "v"}}}}}
-        self.assertEqual(items.body(message, lambda _: "/media/v")["file"],
-                         {"type": "video", "url": "/media/v", "width": 480, "height": 852})
+        message = {
+            "content": {
+                "@type": "messageVideo",
+                "video": {"width": 480, "height": 852, "video": {"remote": {"unique_id": "v"}}},
+            }
+        }
+        self.assertEqual(
+            items.body(message, lambda _: "/media/v")["file"],
+            {"type": "video", "url": "/media/v", "width": 480, "height": 852},
+        )
         self.assertNotIn("url", items.body(message, lambda _: None)["file"])
 
     def test_telegrams_transcript_of_a_voice_message(self):
-        note = {"@type": "voiceNote", "speech_recognition_result": {"@type": "speechRecognitionResultText",
-                                                                    "text": "made-up words"}}
+        note = {
+            "@type": "voiceNote",
+            "speech_recognition_result": {"@type": "speechRecognitionResultText", "text": "made-up words"},
+        }
         found = items.body({"content": {"@type": "messageVoiceNote", "voice_note": note}}, lambda u: None)
         self.assertEqual(found["transcript"], {"text": "made-up words"})
 
@@ -114,14 +173,25 @@ class CardDataTest(unittest.TestCase):  # what Telegram gives the card (D100); t
 
 class StatsTest(unittest.TestCase):
     def test_compact_numbers(self):
-        self.assertEqual([render.compact(n) for n in (0, 999, 1000, 1234, 15600, 123456, 1_250_000)],
-                         ["0", "999", "1K", "1.2K", "15.6K", "123K", "1.2M"])
+        self.assertEqual(
+            [render.compact(n) for n in (0, 999, 1000, 1234, 15600, 123456, 1_250_000)],
+            ["0", "999", "1K", "1.2K", "15.6K", "123K", "1.2M"],
+        )
 
     def test_stats_parts(self):
-        state = {"interaction_info": {"view_count": 1234, "forward_count": 3, "reply_info": {"reply_count": 2},
-                                      "reactions": {"reactions": [
-                                          {"type": {"@type": "reactionTypeEmoji", "emoji": "👍"}, "total_count": 5},
-                                          {"type": {"@type": "reactionTypePaid"}, "total_count": 1}]}}}
+        state = {
+            "interaction_info": {
+                "view_count": 1234,
+                "forward_count": 3,
+                "reply_info": {"reply_count": 2},
+                "reactions": {
+                    "reactions": [
+                        {"type": {"@type": "reactionTypeEmoji", "emoji": "👍"}, "total_count": 5},
+                        {"type": {"@type": "reactionTypePaid"}, "total_count": 1},
+                    ]
+                },
+            }
+        }
         self.assertEqual(render.stats_parts(items.numbers(state)), ["👁 1.2K", "↪ 3", "💬 2", "👍 5", "⭐ 1"])
         self.assertEqual(render.stats_parts(items.numbers({"interaction_info": None})), [])
         self.assertEqual(render.stats_parts(items.numbers({})), [])

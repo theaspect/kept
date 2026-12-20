@@ -72,8 +72,12 @@ def published_hash(ref: str) -> str | None:
     sys.path.insert(0, str(ROOT / "scripts"))
     sys.path.insert(0, str(ROOT / "src"))
     import publish
-    done = subprocess.run(["gh", "release", "view", ref, "--repo", publish.updates.REPOSITORY, "--json", "body",
-                           "--jq", ".body"], capture_output=True, text=True)
+
+    done = subprocess.run(
+        ["gh", "release", "view", ref, "--repo", publish.updates.REPOSITORY, "--json", "body", "--jq", ".body"],
+        capture_output=True,
+        text=True,
+    )
     if done.returncode or "SHA-256: `" not in done.stdout:
         return None
     return publish.digest_of(done.stdout)
@@ -81,9 +85,11 @@ def published_hash(ref: str) -> str | None:
 
 def differences(made: Path, other: Path) -> list[str]:
     """The entries of two zips that differ: their names, and whether one side lacks them."""
+
     def entries(path: Path) -> dict[str, tuple[int, str]]:
         with zipfile.ZipFile(path) as z:
             return {i.filename: (i.CRC, f"{i.date_time}") for i in z.infolist()}
+
     a, b = entries(made), entries(other)
     out = [f"only in the new build: {n}" for n in sorted(a.keys() - b.keys())]
     out += [f"only in {other.name}: {n}" for n in sorted(b.keys() - a.keys())]

@@ -28,22 +28,57 @@ from kept.store import tags
 log = logging.getLogger("kept.search")
 
 TAG_TERMS: dict[tuple[str, str], str] = {
-    ("has", "video"): "video", ("has", "photo"): "photo", ("has", "voice"): "voice", ("has", "link"): "link", ("has", "preview"): "preview",
-    ("has", "document"): "document", ("has", "audio"): "audio", ("has", "file"): "file",
-    ("has", "iv"): "iv", ("site", "twitter"): "twitter", ("site", "x"): "twitter", ("site", "youtube"): "youtube",
-    ("site", "yt"): "youtube", ("is", "edited"): "edited", ("is", "deleted"): "deleted", ("is", "failed"): "failed", ("is", "gone"): "gone",
-    ("is", "pending"): "pending", ("is", "broken"): "broken", ("is", "direct"): "direct",
+    ("has", "video"): "video",
+    ("has", "photo"): "photo",
+    ("has", "voice"): "voice",
+    ("has", "link"): "link",
+    ("has", "preview"): "preview",
+    ("has", "document"): "document",
+    ("has", "audio"): "audio",
+    ("has", "file"): "file",
+    ("has", "iv"): "iv",
+    ("site", "twitter"): "twitter",
+    ("site", "x"): "twitter",
+    ("site", "youtube"): "youtube",
+    ("site", "yt"): "youtube",
+    ("is", "edited"): "edited",
+    ("is", "deleted"): "deleted",
+    ("is", "failed"): "failed",
+    ("is", "gone"): "gone",
+    ("is", "pending"): "pending",
+    ("is", "broken"): "broken",
+    ("is", "direct"): "direct",
 }
 # The term the sidebar's tag stands for, shown in the search box.
-TERM_OF_TAG = {key: f"{kind}:{value}" for (kind, value), key in TAG_TERMS.items()
-               if (kind, value) not in (("site", "x"), ("site", "yt"))}
+TERM_OF_TAG = {
+    key: f"{kind}:{value}"
+    for (kind, value), key in TAG_TERMS.items()
+    if (kind, value) not in (("site", "x"), ("site", "yt"))
+}
 
 # A file's type by its extension, where the type's own name says otherwise (Telegram gives every file a MIME type;
 # only stored ones have an extension). Any other: the MIME type ends in it, or holds it ("zip": x-zip-compressed).
-MIME_OF = {"mp3": "audio/mpeg", "jpg": "image/jpeg", "jpeg": "image/jpeg", "txt": "text/plain", "doc": "/msword",
-           "docx": "wordprocessingml", "xls": "ms-excel", "xlsx": "spreadsheetml", "ppt": "ms-powerpoint",
-           "pptx": "presentationml", "mkv": "matroska", "mov": "quicktime", "m4a": "audio/mp4", "apk": "android.package",
-           "7z": "7z-compressed", "gz": "gzip", "tgs": "x-tgsticker", "webm": "/webm", "ogg": "/ogg"}
+MIME_OF = {
+    "mp3": "audio/mpeg",
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "txt": "text/plain",
+    "doc": "/msword",
+    "docx": "wordprocessingml",
+    "xls": "ms-excel",
+    "xlsx": "spreadsheetml",
+    "ppt": "ms-powerpoint",
+    "pptx": "presentationml",
+    "mkv": "matroska",
+    "mov": "quicktime",
+    "m4a": "audio/mp4",
+    "apk": "android.package",
+    "7z": "7z-compressed",
+    "gz": "gzip",
+    "tgs": "x-tgsticker",
+    "webm": "/webm",
+    "ogg": "/ogg",
+}
 
 TOKEN = re.compile(r'(-?)(?:([A-Za-z]+):)?(?:"([^"]*)"?|(\S+))')
 
@@ -52,20 +87,28 @@ TOKEN = re.compile(r'(-?)(?:([A-Za-z]+):)?(?:"([^"]*)"?|(\S+))')
 class Query:
     words: list[str] = field(default_factory=list)
     not_words: list[str] = field(default_factory=list)
-    tags: list[tuple[str, bool]] = field(default_factory=list)       # (tag key, excluded)
-    sources: list[tuple[str, bool]] = field(default_factory=list)    # from: name or id
-    chats: list[tuple[str, bool]] = field(default_factory=list)      # in: name or id
-    hosts: list[tuple[str, bool]] = field(default_factory=list)      # site: any other site, part of its host name
-    types: list[tuple[str, bool]] = field(default_factory=list)      # type: a file's extension ("pdf")
-    seen: list[tuple[str, bool]] = field(default_factory=list)       # seen: where the words are (an index column)
+    tags: list[tuple[str, bool]] = field(default_factory=list)  # (tag key, excluded)
+    sources: list[tuple[str, bool]] = field(default_factory=list)  # from: name or id
+    chats: list[tuple[str, bool]] = field(default_factory=list)  # in: name or id
+    hosts: list[tuple[str, bool]] = field(default_factory=list)  # site: any other site, part of its host name
+    types: list[tuple[str, bool]] = field(default_factory=list)  # type: a file's extension ("pdf")
+    seen: list[tuple[str, bool]] = field(default_factory=list)  # seen: where the words are (an index column)
     after: str | None = None
     before: str | None = None
     problems: list[str] = field(default_factory=list)
 
     @property
     def filtered(self) -> bool:
-        return bool(self.tags or self.sources or self.chats or self.hosts or self.types or self.after or self.before
-                    or self.not_words)
+        return bool(
+            self.tags
+            or self.sources
+            or self.chats
+            or self.hosts
+            or self.types
+            or self.after
+            or self.before
+            or self.not_words
+        )
 
     @property
     def empty(self) -> bool:
@@ -125,14 +168,26 @@ def parse(text: str) -> Query:
     return q
 
 
-SEEN_ALIASES = {"speech": "transcript", "said": "transcript", "transcripts": "transcript", "picture": "ocr",
-                "pictures": "ocr", "caption": "captions", "own": "text"}
-SEEN_LABELS = {"text": "its text", "ocr": "text in a picture", "transcript": "what is said",
-               "captions": "a post's captions"}
+SEEN_ALIASES = {
+    "speech": "transcript",
+    "said": "transcript",
+    "transcripts": "transcript",
+    "picture": "ocr",
+    "pictures": "ocr",
+    "caption": "captions",
+    "own": "text",
+}
+SEEN_LABELS = {
+    "text": "its text",
+    "ocr": "text in a picture",
+    "transcript": "what is said",
+    "captions": "a post's captions",
+}
 
 
 def _columns() -> list[str]:
     from kept.store import archive
+
     return archive.search_columns()
 
 
@@ -163,8 +218,10 @@ def _named(column_sql: str, name: str) -> tuple[str, list[Any]]:
     if name.lstrip("-").isdigit():
         return f"{column_sql} = ?", [int(name)]
     like = f"%{name}%"
-    return (f"({column_sql} IN (SELECT chat_id FROM chats WHERE title LIKE ?) OR {column_sql} IN (SELECT user_id "
-            f"FROM users WHERE trim(first_name || ' ' || last_name) LIKE ? OR username LIKE ?))"), [like, like, like]
+    return (
+        f"({column_sql} IN (SELECT chat_id FROM chats WHERE title LIKE ?) OR {column_sql} IN (SELECT user_id "
+        f"FROM users WHERE trim(first_name || ' ' || last_name) LIKE ? OR username LIKE ?))"
+    ), [like, like, like]
 
 
 def conditions(q: Query) -> tuple[str, list[Any]]:
@@ -176,8 +233,10 @@ def conditions(q: Query) -> tuple[str, list[Any]]:
     for name, excluded in q.sources:
         chat_cond, chat_args = _named("origin_chat", name)
         user_cond, user_args = _named("origin_user", name)
-        sql += (f" AND {pair} {'NOT ' if excluded else ''}IN (SELECT chat_id, message_id FROM message_facts WHERE "
-                f"forwarded = 1 AND ({chat_cond} OR {user_cond} OR origin_name LIKE ?))")
+        sql += (
+            f" AND {pair} {'NOT ' if excluded else ''}IN (SELECT chat_id, message_id FROM message_facts WHERE "
+            f"forwarded = 1 AND ({chat_cond} OR {user_cond} OR origin_name LIKE ?))"
+        )
         args += [*chat_args, *user_args, f"%{name}%"]
     for name, excluded in q.chats:
         if name.lstrip("-").isdigit():
@@ -187,12 +246,16 @@ def conditions(q: Query) -> tuple[str, list[Any]]:
             sql += f" AND m.chat_id {'NOT ' if excluded else ''}IN (SELECT chat_id FROM chats WHERE title LIKE ?)"
             args.append(f"%{name}%")
     for part, excluded in q.hosts:
-        sql += (f" AND {pair} {'NOT ' if excluded else ''}IN (SELECT chat_id, message_id FROM message_facts WHERE "
-                f"link_site(links, ?) = 1)")
+        sql += (
+            f" AND {pair} {'NOT ' if excluded else ''}IN (SELECT chat_id, message_id FROM message_facts WHERE "
+            f"link_site(links, ?) = 1)"
+        )
         args.append(f"host:{part}")
     for extension, excluded in q.types:
-        sql += (f" AND {pair} {'NOT ' if excluded else ''}IN (SELECT f.chat_id, f.message_id FROM message_files f "
-                "LEFT JOIN media x ON x.sha256 = f.sha256 WHERE x.extension = ? OR instr(lower(f.mime), ?) > 0)")
+        sql += (
+            f" AND {pair} {'NOT ' if excluded else ''}IN (SELECT f.chat_id, f.message_id FROM message_files f "
+            "LEFT JOIN media x ON x.sha256 = f.sha256 WHERE x.extension = ? OR instr(lower(f.mime), ?) > 0)"
+        )
         args += [f".{extension}", MIME_OF.get(extension, extension)]
     if q.after:  # by place: the dates the pages show (a forward at its original's time, D165, Q177)
         sql += " AND m.place >= ?"
@@ -214,6 +277,7 @@ class Found:
     """What a search found, best first: (chat, message) keys, the word matches' snippets (matched words between
     MARK_START and MARK_END), how each matched when meaning took part, why meaning did not, and where each one's words
     were found (D105: its text, text in a picture, a transcript, captions)."""
+
     keys: list[tuple[int, int]]
     snippets: dict[tuple[int, int], str]
     how: dict[tuple[int, int], str]
@@ -224,8 +288,15 @@ class Found:
 ORDERS = ("relevance", "newest", "oldest")  # how results come: the best match first, or by date (the user, 2026-12-17)
 
 
-def find(db, q: Query, where_sql: str = "", args: list[Any] | tuple = (), limit: int = 200,
-         meaning_limit: int | None = None, order: str = "relevance") -> Found:
+def find(
+    db,
+    q: Query,
+    where_sql: str = "",
+    args: list[Any] | tuple = (),
+    limit: int = 200,
+    meaning_limit: int | None = None,
+    order: str = "relevance",
+) -> Found:
     """Messages matching the query within `where_sql` (more conditions on `m`, with `args`): by words, merged with
     matches by meaning (D053) and each labelled words, meaning or both. `order`: "relevance" (the best first; newest
     first without words), or "newest" / "oldest": the word matches taken by date (the newest of all of them, not of
@@ -237,18 +308,23 @@ def find(db, q: Query, where_sql: str = "", args: list[Any] | tuple = (), limit:
     where, every = where_sql + cond, [*args, *cond_args]
     by_date = "ASC" if order == "oldest" else "DESC"
     if not q.words:
-        rows = db.execute(f"SELECT m.chat_id, m.message_id FROM messages m WHERE 1 = 1{where} "
-                          f"ORDER BY m.place {by_date}, m.chat_id {by_date}, m.message_id {by_date} LIMIT ?", (*every, limit)).fetchall()
+        rows = db.execute(
+            f"SELECT m.chat_id, m.message_id FROM messages m WHERE 1 = 1{where} "
+            f"ORDER BY m.place {by_date}, m.chat_id {by_date}, m.message_id {by_date} LIMIT ?",
+            (*every, limit),
+        ).fetchall()
         return Found([(r[0], r[1]) for r in rows], {}, {})
     ranked = "rank" if order == "relevance" else f"m.place {by_date}, m.chat_id {by_date}, m.message_id {by_date}"
     rows = db.execute(
         "SELECT m.chat_id, m.message_id, snippet(message_search, -1, ?, ?, '…', 18), s.rowid FROM message_search s "
         f"JOIN messages m ON m.rowid = s.rowid WHERE message_search MATCH ?{where} ORDER BY {ranked} LIMIT ?",
-        (MARK_START, MARK_END, matching(q), *every, limit)).fetchall()
+        (MARK_START, MARK_END, matching(q), *every, limit),
+    ).fetchall()
     snippets = {(r[0], r[1]): r[2] for r in rows}
     words = list(snippets)
     seen = _seen_in(db, q, {r[3]: (r[0], r[1]) for r in rows})
     from kept.core import registry
+
     rankings, found_by, notes = [words], {}, []
     for module in registry.publishing("search"):  # every other way to search (D101): by meaning, today
         label = next((p.partition(":")[2] for p in module.publishes if p.startswith("search:")), module.name)
@@ -277,11 +353,15 @@ def find(db, q: Query, where_sql: str = "", args: list[Any] | tuple = (), limit:
 def _by_date(db, keys: list[tuple[int, int]], newest: bool) -> list[tuple[int, int]]:
     dates: dict[tuple[int, int], int] = {}
     for start in range(0, len(keys), 400):
-        chunk = keys[start:start + 400]
+        chunk = keys[start : start + 400]
         marks = ",".join("(?, ?)" for _ in chunk)
-        dates.update(((c, m), d) for c, m, d in db.execute(
-            f"SELECT chat_id, message_id, place FROM messages WHERE (chat_id, message_id) IN (VALUES {marks})",
-            [v for key in chunk for v in key]))
+        dates.update(
+            ((c, m), d)
+            for c, m, d in db.execute(
+                f"SELECT chat_id, message_id, place FROM messages WHERE (chat_id, message_id) IN (VALUES {marks})",
+                [v for key in chunk for v in key],
+            )
+        )
     return sorted(keys, key=lambda k: (dates.get(k, 0), k), reverse=newest)
 
 
@@ -293,8 +373,10 @@ def _seen_in(db, q: Query, keys: dict[int, tuple[int, int]]) -> dict[tuple[int, 
     found: dict[tuple[int, int], list[str]] = {}
     marks = ",".join("?" * len(keys))
     for column in columns:
-        for (rowid,) in db.execute(f"SELECT rowid FROM message_search WHERE message_search MATCH ? AND rowid IN "
-                                   f"({marks})", (f"{{{column}}} : ({fts(q.words)})", *keys)):
+        for (rowid,) in db.execute(
+            f"SELECT rowid FROM message_search WHERE message_search MATCH ? AND rowid IN ({marks})",
+            (f"{{{column}}} : ({fts(q.words)})", *keys),
+        ):
             found.setdefault(keys[rowid], []).append(column)
     return found
 

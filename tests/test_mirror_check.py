@@ -15,11 +15,23 @@ from kept.sources.telegram import mirror_check
 from kept.store import archive
 from kept.viewer import settings_page
 
-VIDEO = {"@type": "linkPreview", "url": "https://uuinstagram.com/reel/AbC/", "site_name": "InstaFix",
-         "title": "someone", "description": {"@type": "formattedText", "text": "A made-up caption."},
-         "type": {"@type": "linkPreviewTypeVideo", "video": {
-             "duration": 91, "width": 720, "height": 1280, "minithumbnail": {"data": "AAAA"},
-             "video": {"@type": "file", "size": 16_266_559}}}}
+VIDEO = {
+    "@type": "linkPreview",
+    "url": "https://uuinstagram.com/reel/AbC/",
+    "site_name": "InstaFix",
+    "title": "someone",
+    "description": {"@type": "formattedText", "text": "A made-up caption."},
+    "type": {
+        "@type": "linkPreviewTypeVideo",
+        "video": {
+            "duration": 91,
+            "width": 720,
+            "height": 1280,
+            "minithumbnail": {"data": "AAAA"},
+            "video": {"@type": "file", "size": 16_266_559},
+        },
+    },
+}
 
 
 class Refused(Exception):
@@ -36,10 +48,19 @@ class MirrorCheckTest(unittest.TestCase):
         config.TDLIB_DIR = Path(self.tmp.name) / "telegram"
         self.db = archive.connect()
         self.db.execute("PRAGMA foreign_keys = OFF")
-        for i, url in enumerate(("https://www.instagram.com/reel/AbC/?bqrl=MTExMQ==", "https://example.com/a",
-                                 "https://www.instagram.com/p/DeF/", "https://www.instagram.com/reel/AbC/")):
-            self.db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, "
-                            "status) VALUES (-1001111, ?, ?, 'link_preview', ?, '2026-12-16', 'ok')", (i + 1, url, url))
+        for i, url in enumerate(
+            (
+                "https://www.instagram.com/reel/AbC/?bqrl=MTExMQ==",
+                "https://example.com/a",
+                "https://www.instagram.com/p/DeF/",
+                "https://www.instagram.com/reel/AbC/",
+            )
+        ):
+            self.db.execute(
+                "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, "
+                "status) VALUES (-1001111, ?, ?, 'link_preview', ?, '2026-12-16', 'ok')",
+                (i + 1, url, url),
+            )
         self.db.commit()
 
     def tearDown(self):
@@ -49,8 +70,10 @@ class MirrorCheckTest(unittest.TestCase):
 
     def test_links_come_from_the_archive_clean_and_once(self):
         rule = mirror_check.rule_named("InstaFix")
-        self.assertEqual(mirror_check.sample_links(self.db, rule),
-                         ["https://www.instagram.com/reel/AbC/", "https://www.instagram.com/p/DeF/"])  # newest first
+        self.assertEqual(
+            mirror_check.sample_links(self.db, rule),
+            ["https://www.instagram.com/reel/AbC/", "https://www.instagram.com/p/DeF/"],
+        )  # newest first
 
     def test_each_answer_is_described(self):
         asked = []
@@ -65,13 +88,18 @@ class MirrorCheckTest(unittest.TestCase):
 
     def test_a_pasted_link_is_asked_about_instead(self):
         asked = []
-        mirror_check.check(self.db, "kkinstagram", "https://www.instagram.com/p/GhI/?fqnt=MTExMQ==",
-                           ask=lambda mirror: asked.append(mirror) or VIDEO)
+        mirror_check.check(
+            self.db,
+            "kkinstagram",
+            "https://www.instagram.com/p/GhI/?fqnt=MTExMQ==",
+            ask=lambda mirror: asked.append(mirror) or VIDEO,
+        )
         self.assertEqual(asked, ["https://kkinstagram.com/p/GhI/"])
 
     def test_a_site_that_does_not_answer_is_tried_once(self):
         def ask(mirror):
             raise Refused("Request timeout exceeded")
+
         found = mirror_check.check(self.db, "ddinstagram", ask=ask)
         self.assertEqual(found["state"], "warn")
         self.assertEqual(len(found["samples"]), 1)

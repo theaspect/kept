@@ -15,8 +15,8 @@ from collections import defaultdict
 from itertools import pairwise
 from typing import Any
 
-LENGTH_SLACK = 1.0     # seconds
-FINGERPRINT_BITS = 2   # of the preview's 64-bit fingerprint
+LENGTH_SLACK = 1.0  # seconds
+FINGERPRINT_BITS = 2  # of the preview's 64-bit fingerprint
 OWN_ROLES = ("video.video", "animation.animation", "video")
 
 
@@ -25,7 +25,8 @@ def _videos(db: sqlite3.Connection) -> list[tuple]:
     return db.execute(
         "SELECT f.chat_id, f.message_id, f.sha256, f.role, m.size, i.width * i.height, i.seconds FROM message_files f "
         "JOIN media m USING (sha256) JOIN media_info i USING (sha256) WHERE f.status = 'stored' AND "
-        "m.mime LIKE 'video/%' AND i.seconds > 0").fetchall()
+        "m.mime LIKE 'video/%' AND i.seconds > 0"
+    ).fetchall()
 
 
 def groups(db: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -51,8 +52,12 @@ def groups(db: sqlite3.Connection) -> list[dict[str, Any]]:
         for a, b in pairwise(shas):
             if info[b][2] - info[a][2] <= LENGTH_SLACK:
                 join(a, b)
-    prints = {(c, m): fp + (1 << 63) for c, m, fp in db.execute(
-        "SELECT chat_id, message_id, fingerprint FROM picture_fingerprints WHERE fingerprint IS NOT NULL")}
+    prints = {
+        (c, m): fp + (1 << 63)
+        for c, m, fp in db.execute(
+            "SELECT chat_id, message_id, fingerprint FROM picture_fingerprints WHERE fingerprint IS NOT NULL"
+        )
+    }
     by_second: dict[int, list[tuple[str, int]]] = defaultdict(list)
     for chat, message, sha, role, *_ in rows:  # across messages: a post's own video, by its preview and length
         if role in OWN_ROLES and (chat, message) in prints:
@@ -61,8 +66,11 @@ def groups(db: sqlite3.Connection) -> list[dict[str, Any]]:
         candidates = near + by_second.get(second + 1, [])
         for sha, fp in near:
             for other, other_fp in candidates:
-                if other != sha and bin(fp ^ other_fp).count("1") <= FINGERPRINT_BITS \
-                        and abs(info[sha][2] - info[other][2]) <= LENGTH_SLACK:
+                if (
+                    other != sha
+                    and bin(fp ^ other_fp).count("1") <= FINGERPRINT_BITS
+                    and abs(info[sha][2] - info[other][2]) <= LENGTH_SLACK
+                ):
                     join(sha, other)
     clips: dict[str, dict[str, Any]] = {}
     for chat, _message, sha, *_ in rows:
@@ -91,5 +99,10 @@ def summary(db: sqlite3.Connection) -> dict[str, Any]:
         resolutions += len({pixels for _, pixels, _ in clip["files"].values()}) > 1
         for chat, shas in clip["chats"].items():
             by_chat[chat] += len(shas & set(extra))
-    return {"clips": len(found), "extra_files": extra_files, "extra_bytes": extra_bytes,
-            "at_other_resolutions": resolutions, "by_chat": {c: n for c, n in by_chat.items() if n}}
+    return {
+        "clips": len(found),
+        "extra_files": extra_files,
+        "extra_bytes": extra_bytes,
+        "at_other_resolutions": resolutions,
+        "by_chat": {c: n for c, n in by_chat.items() if n},
+    }

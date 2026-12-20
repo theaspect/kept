@@ -24,11 +24,20 @@ A, B = -1001111, -1002222
 
 def message(chat_id: int, message_id: int, text: str, url: bool = False) -> dict:
     entities = [{"@type": "textEntity", "offset": 0, "length": len(text), "type": {"@type": "textEntityTypeUrl"}}]
-    content = {"@type": "messageText", "text": {"@type": "formattedText", "text": text,
-                                                "entities": entities if url else []}}
-    return {"@type": "message", "id": message_id, "chat_id": chat_id, "date": 1767225600 + message_id,
-            "edit_date": 0, "is_outgoing": False, "sender_id": {"@type": "messageSenderUser", "user_id": 1111},
-            "content": content}
+    content = {
+        "@type": "messageText",
+        "text": {"@type": "formattedText", "text": text, "entities": entities if url else []},
+    }
+    return {
+        "@type": "message",
+        "id": message_id,
+        "chat_id": chat_id,
+        "date": 1767225600 + message_id,
+        "edit_date": 0,
+        "is_outgoing": False,
+        "sender_id": {"@type": "messageSenderUser", "user_id": 1111},
+        "content": content,
+    }
 
 
 class FakeEmbedder:
@@ -42,23 +51,33 @@ class DoctorTest(unittest.TestCase):
         config.OUTPUT_DIR = Path(self.tmp.name)
         self.db = archive.connect()
         for chat, title in ((A, "Channel A"), (B, "Channel B")):
-            self.db.execute("INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES "
-                            "(?, 'channel', ?, '[]', '{}', '2026-12-15')", (chat, title))
+            self.db.execute(
+                "INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES "
+                "(?, 'channel', ?, '[]', '{}', '2026-12-15')",
+                (chat, title),
+            )
         raw_messages.record(self.db, message(A, 1, "a cat in the garden"), "history")
         raw_messages.record(self.db, message(A, 2, "https://example.com/post", url=True), "history")
         raw_messages.record(self.db, message(B, 1, "nothing to see"), "history")
         # chat A was read to its start in one run; B only its newest part
-        self.db.execute("INSERT INTO sync_coverage (chat_id, low_id, high_id, to_start, at_newest, finished, "
-                        "started_at, updated_at) VALUES (?, 1, 2, 1, 1, 1, 'x', 'x'), (?, 1, 1, 0, 1, 1, 'x', 'x')",
-                        (A, B))
-        self.db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
-                        "status, updated_at) VALUES (?, 1, 'u1', 'photo', 2000000, 'image/jpeg', 1, 'pending', 'x'), "
-                        "(?, 1, 'u2', 'video', 90000000, 'video/mp4', 2, 'failed', 'x')", (A, B))
+        self.db.execute(
+            "INSERT INTO sync_coverage (chat_id, low_id, high_id, to_start, at_newest, finished, "
+            "started_at, updated_at) VALUES (?, 1, 2, 1, 1, 1, 'x', 'x'), (?, 1, 1, 0, 1, 1, 'x', 'x')",
+            (A, B),
+        )
+        self.db.execute(
+            "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+            "status, updated_at) VALUES (?, 1, 'u1', 'photo', 2000000, 'image/jpeg', 1, 'pending', 'x'), "
+            "(?, 1, 'u2', 'video', 90000000, 'video/mp4', 2, 'failed', 'x')",
+            (A, B),
+        )
         self.db.execute("DELETE FROM message_search WHERE chat_id = ?", (B,))  # B's entry lost
         self.db.commit()
-        self.engines = [mock.patch.object(ocr, "engine_from", return_value=None),
-                        mock.patch.object(speech, "engine_from", return_value=None),
-                        mock.patch.object(vectors, "engine_from", return_value=FakeEmbedder())]
+        self.engines = [
+            mock.patch.object(ocr, "engine_from", return_value=None),
+            mock.patch.object(speech, "engine_from", return_value=None),
+            mock.patch.object(vectors, "engine_from", return_value=FakeEmbedder()),
+        ]
         for patch in self.engines:
             patch.start()
 
@@ -88,6 +107,7 @@ class DoctorTest(unittest.TestCase):
         import re
 
         from kept.core import registry
+
         hooks = {m.name for m in registry.modules() if m.doctor is not None}
         self.assertEqual(hooks, {"ocr", "whisper", "embeddings", "people"})
         source = Path(doctor.__file__).read_text(encoding="utf-8")
@@ -103,9 +123,12 @@ class DoctorTest(unittest.TestCase):
         self.assertEqual(found["links"].chats, {})
 
     def test_a_link_asked_about_is_not_missing(self):
-        self.db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status) "
-                        "VALUES (?, 2, 'https://example.com/post', 'link_preview', 'https://example.com/post', 'x', "
-                        "'unavailable')", (A,))
+        self.db.execute(
+            "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status) "
+            "VALUES (?, 2, 'https://example.com/post', 'link_preview', 'https://example.com/post', 'x', "
+            "'unavailable')",
+            (A,),
+        )
         self.assertEqual(self.check()["links"].chats, {})
 
     def test_a_second_link_beside_the_shown_preview_is_missing_until_asked(self):
@@ -114,21 +137,30 @@ class DoctorTest(unittest.TestCase):
         m = message(B, 2, text)
         m["content"]["text"]["entities"] = [
             {"@type": "textEntity", "offset": text.index(u), "length": len(u), "type": {"@type": "textEntityTypeUrl"}}
-            for u in (first, second)]
+            for u in (first, second)
+        ]
         m["content"]["link_preview"] = {"url": first, "title": "shown by Telegram"}
         raw_messages.record(self.db, m, "history")
         self.db.commit()
         self.assertEqual(self.check()["links"].chats, {A: 1, B: 1})
-        self.db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status) "
-                        "VALUES (?, 2, ?, 'link_preview', ?, 'x', 'ok')", (B, second, second))
+        self.db.execute(
+            "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status) "
+            "VALUES (?, 2, ?, 'link_preview', ?, 'x', 'ok')",
+            (B, second, second),
+        )
         self.assertEqual(self.check()["links"].chats, {A: 1})
 
     def test_a_new_mirror_makes_older_links_missing_until_asked(self):  # the Thread Reader template (D098)
         page = "https://threadreaderapp.com/thread/1111111111111111111.html"
         raw_messages.record(self.db, message(B, 3, page, url=True), "history")
+
         def asked(url, kind, status):
-            self.db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, "
-                            "status) VALUES (?, 3, ?, ?, ?, 'x', ?)", (B, url, kind, page, status))
+            self.db.execute(
+                "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, "
+                "status) VALUES (?, 3, ?, ?, ?, 'x', ?)",
+                (B, url, kind, page, status),
+            )
+
         asked(page, "link_preview", "ok")
         asked("https://fixupx.com/i/status/1111111111111111111", "mirror_preview", "error")  # retried later
         self.db.commit()

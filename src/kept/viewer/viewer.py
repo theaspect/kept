@@ -81,9 +81,11 @@ def chat_stamp(db: sqlite3.Connection, chat_id: int) -> tuple[tuple, tuple]:
     is big). Firm: new or edited messages, deletions, the user's tags, fingerprints, block changes (the user's own),
     settings. Sync noise: downloads finishing and link captures, which change every second or so while a sync runs."""
     from kept.store import changes, ids
+
     firm, noise, fingerprints = changes.of(db, chat_id)
-    blocks = db.execute("SELECT max(id) FROM overlay_block_log WHERE container_id = ?",
-                        (ids.container_of(db, chat_id),)).fetchone()[0]
+    blocks = db.execute(
+        "SELECT max(id) FROM overlay_block_log WHERE container_id = ?", (ids.container_of(db, chat_id),)
+    ).fetchone()[0]
     try:
         settings_changed = settings_file.SETTINGS_FILE.stat().st_mtime_ns
     except OSError:
@@ -116,13 +118,16 @@ def _stamp_once(db: sqlite3.Connection, chat_id: int) -> tuple[tuple, tuple]:
     if key not in held:
         held[key] = chat_stamp(db, chat_id)
     return held[key]
-SLOW_MS = 100              # anything slower is logged with its time
+
+
+SLOW_MS = 100  # anything slower is logged with its time
 # The code that computes derived results: a new version recalculates what a persisted cache holds
 
 
 def _stop_own_jobs() -> None:
     """The jobs this viewer started stop with it (Q136), each saving what it did; never a reason to hang."""
     from kept.runs import jobs
+
     if not jobs.started_here:
         return
     try:
@@ -152,9 +157,11 @@ CODE_STAMP = _code_stamp()
 def _cache_db() -> sqlite3.Connection:
     """rebuildable/viewer-cache.sqlite: derived results only (rebuilt if deleted)."""
     db = sqlite3.connect(config.rebuild_dir() / "viewer-cache.sqlite", timeout=5)
-    db.execute("CREATE TABLE IF NOT EXISTS memo (name TEXT NOT NULL, chat_id INTEGER NOT NULL, code INTEGER NOT NULL, "
-               "firm TEXT NOT NULL, noise TEXT NOT NULL, value TEXT NOT NULL, computed_at REAL NOT NULL, "
-               "PRIMARY KEY (name, chat_id))")
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS memo (name TEXT NOT NULL, chat_id INTEGER NOT NULL, code INTEGER NOT NULL, "
+        "firm TEXT NOT NULL, noise TEXT NOT NULL, value TEXT NOT NULL, computed_at REAL NOT NULL, "
+        "PRIMARY KEY (name, chat_id))"
+    )
     return db
 
 
@@ -184,8 +191,10 @@ def _persisted(name: str, chat_id: int) -> tuple | None:
     try:
         db = _cache_db()
         try:
-            row = db.execute("SELECT firm, noise, computed_at, value FROM memo WHERE name = ? AND chat_id = ? AND "
-                             "code = ?", (name, chat_id, CODE_STAMP)).fetchone()
+            row = db.execute(
+                "SELECT firm, noise, computed_at, value FROM memo WHERE name = ? AND chat_id = ? AND code = ?",
+                (name, chat_id, CODE_STAMP),
+            ).fetchone()
         finally:
             db.close()
     except sqlite3.Error as e:
@@ -202,9 +211,11 @@ def _persist(name: str, chat_id: int, held: tuple) -> None:
         db = _cache_db()
         try:
             with db:
-                db.execute("INSERT OR REPLACE INTO memo (name, chat_id, code, firm, noise, value, computed_at) "
-                           "VALUES (?, ?, ?, ?, ?, ?, ?)", (name, chat_id, CODE_STAMP, json.dumps(firm),
-                                                            json.dumps(noise), json.dumps(_encode(value)), at))
+                db.execute(
+                    "INSERT OR REPLACE INTO memo (name, chat_id, code, firm, noise, value, computed_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (name, chat_id, CODE_STAMP, json.dumps(firm), json.dumps(noise), json.dumps(_encode(value)), at),
+                )
         finally:
             db.close()
     except sqlite3.Error as e:  # a cache: the page is served all the same
@@ -261,8 +272,13 @@ def _compute(chat_id: int, name: str, key: tuple, stamp: Callable[[], tuple], co
     value = compute()
     took = (time.perf_counter() - started) * 1000
     if took >= SLOW_MS:
-        why = ("first time" if held is None else "messages, blocks or settings changed" if held[0] != firm
-               else "downloads or link captures changed")
+        why = (
+            "first time"
+            if held is None
+            else "messages, blocks or settings changed"
+            if held[0] != firm
+            else "downloads or link captures changed"
+        )
         log.info("viewer: %s of chat %s recalculated in %.0f ms (%s)", name, chat_id, took, why)
     _memo[key] = (firm, noise, time.time(), value)
     _persist(name, chat_id, _memo[key])
@@ -270,8 +286,9 @@ def _compute(chat_id: int, name: str, key: tuple, stamp: Callable[[], tuple], co
 
 
 # Set per request: chat id -> its container id (D111), for chat_path() anywhere in the request.
-_BOXES: contextvars.ContextVar[Callable[[int], int | None]] = contextvars.ContextVar("boxes",
-                                                                                     default=lambda chat_id: None)
+_BOXES: contextvars.ContextVar[Callable[[int], int | None]] = contextvars.ContextVar(
+    "boxes", default=lambda chat_id: None
+)
 
 
 def chat_path(chat_id: int) -> str:
@@ -297,14 +314,21 @@ def with_containers(a: "Archive", found: Any) -> Any:
 
 
 # A chat's source, marked on its picture (Archive.avatar_marked): (class, words, the mark drawn)
-_PLANE = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M4.6 11.4 18.3 6.1c.6-.2 1.2.2 1 1l-2.3 '
-          '10.9c-.2.8-.7 1-1.4.6l-3.5-2.6-1.7 1.6c-.2.2-.4.3-.7.3l.2-3.6 6.5-5.9c.3-.3-.1-.4-.4-.2l-8 5-3.5-1.1c-.8-.2-.8-.8.1-1.1z"/>'
-          '</svg>')
-_X = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M15.9 5.5h2.2l-4.8 5.5 5.6 7.5h-4.4l-3.5-4.5-4 '
-      '4.5H4.8l5.2-5.9-5.4-7.1h4.5l3.1 4.1zm-.8 11.7h1.2L8.5 6.7H7.2z"/></svg>')
+_PLANE = (
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M4.6 11.4 18.3 6.1c.6-.2 1.2.2 1 1l-2.3 '
+    '10.9c-.2.8-.7 1-1.4.6l-3.5-2.6-1.7 1.6c-.2.2-.4.3-.7.3l.2-3.6 6.5-5.9c.3-.3-.1-.4-.4-.2l-8 5-3.5-1.1c-.8-.2-.8-.8.1-1.1z"/>'
+    "</svg>"
+)
+_X = (
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M15.9 5.5h2.2l-4.8 5.5 5.6 7.5h-4.4l-3.5-4.5-4 '
+    '4.5H4.8l5.2-5.9-5.4-7.1h4.5l3.1 4.1zm-.8 11.7h1.2L8.5 6.7H7.2z"/></svg>'
+)
 SHOWS_SENDER = ("private", "group", "supergroup", "secret")  # chats where a card names who sent it (D163)
-SOURCE_MARKS = {"telegram": ("source-telegram", "Telegram", _PLANE), "x": ("source-x", "X (Twitter): an import of your data export", _X),
-                "telegram-export": ("source-telegram", "Telegram: imported from an export", _PLANE)}
+SOURCE_MARKS = {
+    "telegram": ("source-telegram", "Telegram", _PLANE),
+    "x": ("source-x", "X (Twitter): an import of your data export", _X),
+    "telegram-export": ("source-telegram", "Telegram: imported from an export", _PLANE),
+}
 
 
 class Archive(Reader):
@@ -316,11 +340,14 @@ class Archive(Reader):
 
     def avatar(self, chat_id: int, size: int = 40) -> str:
         """The chat's photo in a circle, or Telegram-style initials on the chat's accent colour."""
-        row = self.db.execute("SELECT c.title, c.kind, json_extract(c.raw, '$.accent_color_id') AS accent, "
-                              "p.sha256 FROM chats c LEFT JOIN chat_photos p USING (chat_id) WHERE c.chat_id = ?",
-                              (chat_id,)).fetchone()
-        title, kind, accent, sha = (row["title"], row["kind"], row["accent"], row["sha256"]) if row else \
-            (str(chat_id), "", None, None)
+        row = self.db.execute(
+            "SELECT c.title, c.kind, json_extract(c.raw, '$.accent_color_id') AS accent, "
+            "p.sha256 FROM chats c LEFT JOIN chat_photos p USING (chat_id) WHERE c.chat_id = ?",
+            (chat_id,),
+        ).fetchone()
+        title, kind, accent, sha = (
+            (row["title"], row["kind"], row["accent"], row["sha256"]) if row else (str(chat_id), "", None, None)
+        )
         style = f"width:{size}px;height:{size}px;font-size:{size * 0.42:.0f}px"
         if sha:
             return f'<img class="avatar" src="/media/{sha}" alt="" style="{style}">'
@@ -335,28 +362,36 @@ class Archive(Reader):
         Telegram export), so a list of chats from several sources tells them apart (the user, 2026-12-19)."""
         source = items.source_of_chat(chat_id)
         mark = SOURCE_MARKS.get(source, SOURCE_MARKS[items.TELEGRAM])
-        return (f'<span class="avatar-marked" style="width:{size}px;height:{size}px">{self.avatar(chat_id, size)}'
-                f'<span class="source-mark {mark[0]}" title="{esc(mark[1])}" aria-label="{esc(mark[1])}">{mark[2]}'
-                f'</span></span>')
+        return (
+            f'<span class="avatar-marked" style="width:{size}px;height:{size}px">{self.avatar(chat_id, size)}'
+            f'<span class="source-mark {mark[0]}" title="{esc(mark[1])}" aria-label="{esc(mark[1])}">{mark[2]}'
+            f"</span></span>"
+        )
 
     @staticmethod
     def timeline_avatar(size: int = 40) -> str:
         """The Timeline's picture: Σ, the sum of every chat, on the accent colour."""
-        return (f'<span class="avatar timeline-avatar" style="width:{size}px;height:{size}px;'
-                f'font-size:{size * 0.55:.0f}px">Σ</span>')
+        return (
+            f'<span class="avatar timeline-avatar" style="width:{size}px;height:{size}px;'
+            f'font-size:{size * 0.55:.0f}px">Σ</span>'
+        )
 
     def user_avatar(self, user_id: int, size: int = 20) -> str:
-        row = self.db.execute("SELECT u.first_name, u.last_name, json_extract(u.raw, '$.accent_color_id') AS accent, "
-                              "p.sha256 FROM users u LEFT JOIN user_photos p USING (user_id) WHERE u.user_id = ?",
-                              (user_id,)).fetchone()
+        row = self.db.execute(
+            "SELECT u.first_name, u.last_name, json_extract(u.raw, '$.accent_color_id') AS accent, "
+            "p.sha256 FROM users u LEFT JOIN user_photos p USING (user_id) WHERE u.user_id = ?",
+            (user_id,),
+        ).fetchone()
         style = f"width:{size}px;height:{size}px;font-size:{size * 0.45:.0f}px"
         if row and row["sha256"]:
             return f'<img class="avatar" src="/media/{row["sha256"]}" alt="" style="{style}">'
-        name = f'{row["first_name"]} {row["last_name"]}' if row else "?"
+        name = f"{row['first_name']} {row['last_name']}" if row else "?"
         accent = row["accent"] if row and isinstance(row["accent"], int) else abs(user_id or 0)
         initials = "".join(w[0] for w in name.split()[:2] if w).upper() or "?"
-        return (f'<span class="avatar" style="{style};background:{AVATAR_COLOURS[accent % len(AVATAR_COLOURS)]}">'
-                f'{esc(initials)}</span>')
+        return (
+            f'<span class="avatar" style="{style};background:{AVATAR_COLOURS[accent % len(AVATAR_COLOURS)]}">'
+            f"{esc(initials)}</span>"
+        )
 
     def original(self, message: dict[str, Any]) -> dict[str, Any]:
         """The original of a forwarded message: `local` (its place in the archive, when archived), `telegram` (its
@@ -366,20 +401,29 @@ class Archive(Reader):
         if not found:
             return {}
         chat_id, message_id = found
-        archived = self.db.execute("SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?",
-                                   (chat_id, message_id)).fetchone()
+        archived = self.db.execute(
+            "SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?", (chat_id, message_id)
+        ).fetchone()
         local = f"{chat_path(chat_id)}?before={message_id + 1}#m{message_id}" if archived else ""
-        check = self.db.execute("SELECT status, link, checked_at, state FROM forward_origins WHERE origin_chat_id = ? AND "
-                                "origin_message_id = ? ORDER BY id DESC LIMIT 1", (chat_id, message_id)).fetchone()
+        check = self.db.execute(
+            "SELECT status, link, checked_at, state FROM forward_origins WHERE origin_chat_id = ? AND "
+            "origin_message_id = ? ORDER BY id DESC LIMIT 1",
+            (chat_id, message_id),
+        ).fetchone()
         if check and check["status"] == "deleted":
-            return {"local": local, "deleted": {"source": self.chat_title(chat_id) or "the source chat",
-                                                "day": check["checked_at"][:10]}}
+            return {
+                "local": local,
+                "deleted": {"source": self.chat_title(chat_id) or "the source chat", "day": check["checked_at"][:10]},
+            }
         if check and check["status"] == "inaccessible":
             return {"local": local}
         telegram = (check["link"] if check else "") or items.web_link(chat_id, message_id) or ""
         numbers = render.stats_parts(items.numbers(render.raw_json(check["state"]))) if check else []
-        return {"local": local, "telegram": telegram,
-                "stats": {"parts": numbers, "day": check["checked_at"][:10]} if numbers else None}
+        return {
+            "local": local,
+            "telegram": telegram,
+            "stats": {"parts": numbers, "day": check["checked_at"][:10]} if numbers else None,
+        }
 
     def origin_avatar(self, kind: str, owner_id: int) -> str:
         return self.user_avatar(owner_id) if kind == "user" else self.avatar(owner_id, 20)
@@ -398,12 +442,20 @@ class Archive(Reader):
         kind, _, number = item.sender.partition(":")
         owner = int(number)
         if kind == "user":
-            return {"t": "sender", "key": item.sender, "name": self.user_name(owner) or f"user {owner}",
-                    "avatar": self.user_avatar(owner, 16)}
+            return {
+                "t": "sender",
+                "key": item.sender,
+                "name": self.user_name(owner) or f"user {owner}",
+                "avatar": self.user_avatar(owner, 16),
+            }
         if owner == item.chat:  # an admin posting as the group itself
             return {"t": "sender", "key": item.sender, "name": self.chat_title(owner) or str(owner), "avatar": ""}
-        return {"t": "sender", "key": item.sender, "name": self.chat_title(owner) or f"chat {owner}",
-                "avatar": self.avatar(owner, 16)}
+        return {
+            "t": "sender",
+            "key": item.sender,
+            "name": self.chat_title(owner) or f"chat {owner}",
+            "avatar": self.avatar(owner, 16),
+        }
 
     def kind_icon(self, chat_id: int) -> str:
         row = self.db.execute("SELECT kind FROM chats WHERE chat_id = ?", (chat_id,)).fetchone()
@@ -414,8 +466,11 @@ class Archive(Reader):
         if not message_ids:
             return {}
         marks = ",".join("?" * len(message_ids))
-        rows = self.db.execute(f"SELECT message_id, unique_id, sha256 FROM message_files WHERE chat_id = ? AND "
-                               f"message_id IN ({marks}) AND status = 'stored'", (chat_id, *message_ids))
+        rows = self.db.execute(
+            f"SELECT message_id, unique_id, sha256 FROM message_files WHERE chat_id = ? AND "
+            f"message_id IN ({marks}) AND status = 'stored'",
+            (chat_id, *message_ids),
+        )
         return {(r["message_id"], r["unique_id"]): f"/media/{r['sha256']}" for r in rows}
 
     def failures(self, chat_id: int, message_ids: list[int]) -> dict[tuple[int, str], str]:
@@ -424,19 +479,27 @@ class Archive(Reader):
         if not message_ids:
             return {}
         marks = ",".join("?" * len(message_ids))
-        rows = self.db.execute(f"SELECT message_id, unique_id, status, error FROM message_files WHERE chat_id = ? AND "
-                               f"message_id IN ({marks}) AND status IN ('failed', 'gone')", (chat_id, *message_ids))
-        return {(r[0], r[1]): (message_data.GONE if r[2] == "gone" else message_data.FAILED)
-                + (r[3] or "unknown error").removeprefix("TDLib error ") for r in rows}
+        rows = self.db.execute(
+            f"SELECT message_id, unique_id, status, error FROM message_files WHERE chat_id = ? AND "
+            f"message_id IN ({marks}) AND status IN ('failed', 'gone')",
+            (chat_id, *message_ids),
+        )
+        return {
+            (r[0], r[1]): (message_data.GONE if r[2] == "gone" else message_data.FAILED)
+            + (r[3] or "unknown error").removeprefix("TDLib error ")
+            for r in rows
+        }
 
     def downloads(self, chat_id: int, message_ids: list[int]) -> dict[int, str]:
         """message id -> 'failed' or 'pending' for messages with such a file; a failure outweighs a pending one."""
         if not message_ids:
             return {}
         marks = ",".join("?" * len(message_ids))
-        rows = self.db.execute(f"SELECT message_id, max(status = 'failed') FROM message_files WHERE chat_id = ? AND "
-                               f"message_id IN ({marks}) AND status IN ('pending', 'failed') GROUP BY message_id",
-                               (chat_id, *message_ids))
+        rows = self.db.execute(
+            f"SELECT message_id, max(status = 'failed') FROM message_files WHERE chat_id = ? AND "
+            f"message_id IN ({marks}) AND status IN ('pending', 'failed') GROUP BY message_id",
+            (chat_id, *message_ids),
+        )
         return {r[0]: "failed" if r[1] else "pending" for r in rows}
 
     def captures(self, chat_id: int, message_ids: list[int]) -> dict[int, list[sqlite3.Row]]:
@@ -446,7 +509,9 @@ class Archive(Reader):
         marks = ",".join("?" * len(message_ids))
         rows = self.db.execute(
             f"SELECT * FROM link_captures WHERE id IN (SELECT max(id) FROM link_captures WHERE chat_id = ? AND "
-            f"message_id IN ({marks}) GROUP BY message_id, kind, url) ORDER BY id", (chat_id, *message_ids))
+            f"message_id IN ({marks}) GROUP BY message_id, kind, url) ORDER BY id",
+            (chat_id, *message_ids),
+        )
         found: dict[int, list[sqlite3.Row]] = {}
         for row in rows:
             found.setdefault(row["message_id"], []).append(row)
@@ -459,7 +524,9 @@ class Archive(Reader):
         marks = ",".join("?" * len(message_ids))
         rows = self.db.execute(
             f"SELECT message_id, state, captured_at FROM message_states WHERE id IN (SELECT max(id) FROM message_states "
-            f"WHERE chat_id = ? AND message_id IN ({marks}) GROUP BY message_id)", (chat_id, *message_ids))
+            f"WHERE chat_id = ? AND message_id IN ({marks}) GROUP BY message_id)",
+            (chat_id, *message_ids),
+        )
         return {r[0]: (render.raw_json(r[1]), r[2]) for r in rows}
 
     def histories(self, chat_id: int, message_ids: list[int]) -> dict[int, list[sqlite3.Row]]:
@@ -469,8 +536,11 @@ class Archive(Reader):
             return {}
         marks = ",".join("?" * len(message_ids))
         found: dict[int, list[sqlite3.Row]] = {}
-        for row in self.db.execute(f"SELECT * FROM message_versions WHERE chat_id = ? AND message_id IN ({marks}) "
-                                   f"ORDER BY message_id, version_no", (chat_id, *message_ids)):
+        for row in self.db.execute(
+            f"SELECT * FROM message_versions WHERE chat_id = ? AND message_id IN ({marks}) "
+            f"ORDER BY message_id, version_no",
+            (chat_id, *message_ids),
+        ):
             found.setdefault(row["message_id"], []).append(row)
         return {m: rows for m, rows in found.items() if len(rows) > 1}
 
@@ -481,8 +551,9 @@ class Archive(Reader):
             url = media_url(ref.unique_id)
             if not url:
                 continue
-            row = self.db.execute("SELECT format, codec, width, height FROM media_info WHERE sha256 = ?",
-                                  (url.rsplit("/", 1)[-1],)).fetchone()
+            row = self.db.execute(
+                "SELECT format, codec, width, height FROM media_info WHERE sha256 = ?", (url.rsplit("/", 1)[-1],)
+            ).fetchone()
             if row is None:
                 continue
             is_video = int(row["format"] in ("MP4", "MOV", "WebM") or bool(row["codec"]))
@@ -492,12 +563,20 @@ class Archive(Reader):
     def media_caption(self, url: str) -> str:
         """'H.264 · 720×1280 · 2:10 · 11.8 MB' for a /media/<sha256> URL."""
         sha = url.rsplit("/", 1)[-1]
-        row = self.db.execute("SELECT m.size, i.format, i.codec, i.width, i.height, i.seconds FROM media m "
-                              "LEFT JOIN media_info i USING (sha256) WHERE m.sha256 = ?", (sha,)).fetchone()
+        row = self.db.execute(
+            "SELECT m.size, i.format, i.codec, i.width, i.height, i.seconds FROM media m "
+            "LEFT JOIN media_info i USING (sha256) WHERE m.sha256 = ?",
+            (sha,),
+        ).fetchone()
         if row is None:
             return ""
-        info = probe.Info(row["format"] or "", row["codec"] or "", row["width"] or 0, row["height"] or 0,
-                          row["seconds"] or 0.0) if row["format"] is not None else None
+        info = (
+            probe.Info(
+                row["format"] or "", row["codec"] or "", row["width"] or 0, row["height"] or 0, row["seconds"] or 0.0
+            )
+            if row["format"] is not None
+            else None
+        )
         return probe.caption(info, row["size"])
 
     def deleted(self, chat_id: int, message_ids: list[int]) -> dict[int, tuple[str, str]]:
@@ -508,8 +587,10 @@ class Archive(Reader):
         marks = ",".join("?" * len(message_ids))
         found: dict[int, tuple[str, str]] = {}
         for message_id, event, at in self.db.execute(
-                f"SELECT message_id, event, min(at) FROM message_events WHERE chat_id = ? AND message_id IN ({marks}) "
-                f"AND event IN ('deleted', 'deleted_by_cleanup') GROUP BY message_id, event", (chat_id, *message_ids)):
+            f"SELECT message_id, event, min(at) FROM message_events WHERE chat_id = ? AND message_id IN ({marks}) "
+            f"AND event IN ('deleted', 'deleted_by_cleanup') GROUP BY message_id, event",
+            (chat_id, *message_ids),
+        ):
             if message_id not in found or event == "deleted_by_cleanup":
                 found[message_id] = (event, at)
         return found
@@ -529,6 +610,8 @@ WRITE_TOKEN = secrets.token_urlsafe(24)
 # at /static/; one import map names them, so a component imports "lit" or "@kept/..." and every page reuses them.
 STATIC_DIR = config.package_file("viewer/web")  # a folder, or a place inside the app's kept.zip (D125)
 ASSET_VERSION = build.version()  # in the stylesheet's and script's address: a new build is fetched again
+
+
 def static_file(base, relative: str):
     """The file `relative` (a/b.js) under `base`, or None: no step out of it ("..", a drive, a backslash), and only a
     file. By name parts, not resolve(): `base` may be a place inside the app's kept.zip (D125)."""
@@ -539,31 +622,48 @@ def static_file(base, relative: str):
     return target if target.is_file() else None
 
 
-STATIC_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml",
-                ".woff2": "font/woff2", ".json": "application/json; charset=utf-8"}
-IMPORT_MAP = {"imports": {
-    "lit": "/static/vendor/lit/index.js", "lit/": "/static/vendor/lit/",
-    "lit-html": "/static/vendor/lit-html/lit-html.js", "lit-html/": "/static/vendor/lit-html/",
-    "lit-element/": "/static/vendor/lit-element/",
-    "@lit/reactive-element": "/static/vendor/@lit/reactive-element/reactive-element.js",
-    "@lit/reactive-element/": "/static/vendor/@lit/reactive-element/",
-    "webawesome/": "/static/vendor/webawesome/", "@kept/": "/static/components/"}}
+STATIC_TYPES = {
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".woff2": "font/woff2",
+    ".json": "application/json; charset=utf-8",
+}
+IMPORT_MAP = {
+    "imports": {
+        "lit": "/static/vendor/lit/index.js",
+        "lit/": "/static/vendor/lit/",
+        "lit-html": "/static/vendor/lit-html/lit-html.js",
+        "lit-html/": "/static/vendor/lit-html/",
+        "lit-element/": "/static/vendor/lit-element/",
+        "@lit/reactive-element": "/static/vendor/@lit/reactive-element/reactive-element.js",
+        "@lit/reactive-element/": "/static/vendor/@lit/reactive-element/",
+        "webawesome/": "/static/vendor/webawesome/",
+        "@kept/": "/static/components/",
+    }
+}
 # Pages load nothing from elsewhere: scripts, styles, pictures, fonts and requests stay on this viewer (data: for the
 # icons Web Awesome draws inline; inline scripts and styles because the older pages are built that way).
 # The chat header folded (its button, remembered in this browser): set before the first paint, so it never jumps
-HEAD_FOLD = ("<script>try{if(localStorage.getItem('kept.headFolded')==='1')document.currentScript"
-             ".previousElementSibling.classList.add('folded')}catch(e){}</script>")  # <kept-chat-head> reads it
+HEAD_FOLD = (
+    "<script>try{if(localStorage.getItem('kept.headFolded')==='1')document.currentScript"
+    ".previousElementSibling.classList.add('folded')}catch(e){}</script>"
+)  # <kept-chat-head> reads it
 
-CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
-       "img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' data:; "
-       "frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+CSP = (
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' data:; "
+    "frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+)
 
 
 def _components_head() -> str:
     """What a page built from components needs in its head: the import map, Web Awesome's theme, the shared setup."""
-    return (f'<script type="importmap">{json.dumps(IMPORT_MAP)}</script>'
-            '<link rel="stylesheet" href="/static/vendor/webawesome/styles/themes/default.css">'
-            '<script type="module" src="/static/components/base.js"></script>')
+    return (
+        f'<script type="importmap">{json.dumps(IMPORT_MAP)}</script>'
+        '<link rel="stylesheet" href="/static/vendor/webawesome/styles/themes/default.css">'
+        '<script type="module" src="/static/components/base.js"></script>'
+    )
 
 
 def menu_view() -> dict[str, Any]:
@@ -571,20 +671,29 @@ def menu_view() -> dict[str, Any]:
     name; the background work's three levels (D132: "both in the tray and on the site") and the one in force; last,
     kept's repository on GitHub (the user, 2026-12-20: "I want here a link to GitHub")."""
     from kept.core import power, updates
+
     try:
         now = power.level()
     except Exception:  # unreadable settings: the levels are still offered, none marked
         now = ""
-    links = [_menu_link("/settings", "Settings", "⚙ Settings"),
-             _menu_link("/jobs", "start, follow and stop jobs: sync, links, offline steps, verify", "🏃 Jobs"),
-             _menu_link("/doctor", "what is missing in the archive, and fix it", "🩺 Doctor"),
-             _menu_link("/import", "bring in an export: X (Twitter) data archives", "📥 Import"),
-             *(_menu_link(path, p.tip, p.link) for path, (_, p) in registry.pages().items()),
-             _menu_link("/secrets", "passwords, keys and cookies of the accounts kept uses, sealed", "🔐 Secrets")]
-    return {"links": links, "level": now,
-            "levels": [{"level": level, "label": label, "tip": power.TIPS[level]} for level, label in power.LEVELS.items()],
-            "source": _menu_link(f"https://github.com/{updates.REPOSITORY}", "kept's code, releases and issues on "
-                                 "GitHub (a new tab)", "🐙 kept on GitHub")}
+    links = [
+        _menu_link("/settings", "Settings", "⚙ Settings"),
+        _menu_link("/jobs", "start, follow and stop jobs: sync, links, offline steps, verify", "🏃 Jobs"),
+        _menu_link("/doctor", "what is missing in the archive, and fix it", "🩺 Doctor"),
+        _menu_link("/import", "bring in an export: X (Twitter) data archives", "📥 Import"),
+        *(_menu_link(path, p.tip, p.link) for path, (_, p) in registry.pages().items()),
+        _menu_link("/secrets", "passwords, keys and cookies of the accounts kept uses, sealed", "🔐 Secrets"),
+    ]
+    return {
+        "links": links,
+        "level": now,
+        "levels": [{"level": level, "label": label, "tip": power.TIPS[level]} for level, label in power.LEVELS.items()],
+        "source": _menu_link(
+            f"https://github.com/{updates.REPOSITORY}",
+            "kept's code, releases and issues on GitHub (a new tab)",
+            "🐙 kept on GitHub",
+        ),
+    }
 
 
 def _warm_search() -> None:
@@ -602,6 +711,7 @@ def icon_state(db: sqlite3.Connection | None = None):
     from kept.core import power
     from kept.runs import jobs
     from kept.viewer import icon, vault_page
+
     try:
         level = power.level()
     except Exception:  # unreadable settings: drawn as Full power
@@ -637,9 +747,15 @@ def glance_json(db: sqlite3.Connection) -> dict[str, Any]:
     """/api/glance, what the header looks at every 10 s (menu.js): the store (its padlock, D142), the level, a job
     running, and the tab's icon for them (D172)."""
     from kept.viewer import vault_page
+
     state = icon_state(db)
-    return {"store": vault_page.open_json(), "level": state.level, "running": state.running,
-            "icon": icon_href(state), "words": state.words()}
+    return {
+        "store": vault_page.open_json(),
+        "level": state.level,
+        "running": state.running,
+        "icon": icon_href(state),
+        "words": state.words(),
+    }
 
 
 def page(title: str, body: str, query: str = "", components: bool = True) -> bytes:
@@ -658,8 +774,11 @@ def page(title: str, body: str, query: str = "", components: bool = True) -> byt
 
 def dead_mark(dead: dict[str, tuple[str, str]]) -> dict[str, Any]:
     """The header's mark on a message linking to deleted posts: its words, and the why for its tooltip."""
-    return {"t": "dead", "n": len(dead),
-            "posts": [{"post": post, "host": host, "day": day} for post, (host, day) in dead.items()]}
+    return {
+        "t": "dead",
+        "n": len(dead),
+        "posts": [{"post": post, "host": host, "day": day} for post, (host, day) in dead.items()],
+    }
 
 
 def nothing_left(message: dict[str, Any], caps: list[sqlite3.Row]) -> bool:
@@ -707,16 +826,34 @@ def card_html(part: dict[str, Any]) -> str:
     return f'<kept-message{attrs} data-card="{esc(json.dumps(part["card"], ensure_ascii=False))}"></kept-message>'
 
 
-def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str], deleted: dict[int, tuple[str, str]],
-                 caps: list[sqlite3.Row] | None = None, history: list[sqlite3.Row] | None = None,
-                 state: tuple[dict[str, Any], str] | None = None, download: str | None = None,
-                 handle: bool = False, day: str | None = None, pos: int | None = None, collapsed: bool = False,
-                 in_group: bool = False, hidden: bool = False, separated: bool = False,
-                 copy_of: int | None = None, reply_to: int | None = None, similar_to: int | None = None,
-                 chat_id: int | None = None,
-                 copy_why: str = "", why_here: str = "", original: tuple[int, int] | None = None,
-                 in_chat: bool = False, picture_texts: dict[str, tuple] | None = None,
-                 speech_texts: list[tuple[str, str]] | None = None, tag_keys: list[str] | None = None) -> dict[str, Any]:
+def message_part(
+    a: Archive,
+    row: sqlite3.Row,
+    urls: dict[tuple[int, str], str],
+    deleted: dict[int, tuple[str, str]],
+    caps: list[sqlite3.Row] | None = None,
+    history: list[sqlite3.Row] | None = None,
+    state: tuple[dict[str, Any], str] | None = None,
+    download: str | None = None,
+    handle: bool = False,
+    day: str | None = None,
+    pos: int | None = None,
+    collapsed: bool = False,
+    in_group: bool = False,
+    hidden: bool = False,
+    separated: bool = False,
+    copy_of: int | None = None,
+    reply_to: int | None = None,
+    similar_to: int | None = None,
+    chat_id: int | None = None,
+    copy_why: str = "",
+    why_here: str = "",
+    original: tuple[int, int] | None = None,
+    in_chat: bool = False,
+    picture_texts: dict[str, tuple] | None = None,
+    speech_texts: list[tuple[str, str]] | None = None,
+    tag_keys: list[str] | None = None,
+) -> dict[str, Any]:
     """One message, as the list draws it: {"t": "message", "attrs": the card element's (class, id, its day, its
     block's place, a download's tip), "card": its view model}. With `history` (all its versions), the body becomes version tabs, the newest selected.
     `tag_keys`: its tags, shown as chips at the bottom right with a way to add one (None: no tag row).
@@ -725,8 +862,10 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     message = render.raw_json(row["raw"])
     item = items.item(message)
     message_id = row["message_id"]
+
     def media_url(unique_id):
         return urls.get((message_id, unique_id))
+
     texts, drawn = picture_texts or {}, set()  # sha256 -> what was read in it; the files drawn with their text
 
     def text_under(url: str) -> str:  # each file's text under it, in the tab that shows it (D094)
@@ -735,15 +874,25 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
             return ""
         drawn.add(sha)
         return picture_text(*texts[sha])
+
     def archived(chat, number):
-        return a.box(chat) if a.db.execute(  # its container: the "go to it" link (D111)
-            "SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?", (chat, number)).fetchone() else None
-    iv_href, variants, notes, best, more = items.capture_parts(message, caps or [], media_url, a.preview_score,
-                                                               archived)
+        return (
+            a.box(chat)
+            if a.db.execute(  # its container: the "go to it" link (D111)
+                "SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?", (chat, number)
+            ).fetchone()
+            else None
+        )
+
+    iv_href, variants, notes, best, more = items.capture_parts(
+        message, caps or [], media_url, a.preview_score, archived
+    )
     translated = [n for n in notes if n.get("type") == "capture:translation"]  # tabs beside its text (D141)
     notes = [n for n in notes if n.get("type") != "capture:translation"]
 
-    def shaped(m: dict[str, Any]) -> dict[str, Any]:  # what the message holds (message_data, as the command line has it)
+    def shaped(
+        m: dict[str, Any],
+    ) -> dict[str, Any]:  # what the message holds (message_data, as the command line has it)
         found = items.body(m, media_url)
         if found["kind"] == "Text" and found.get("preview") and iv_href:
             found["preview"]["iv_href"] = iv_href  # its Instant View, archived here
@@ -753,14 +902,19 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
         if translated and (found.get("text") or {}).get("text"):
             found["translations"] = [{k: t[k] for k in ("name", "text", "tip")} for t in translated]
         return found
+
     shown_versions, body = None, None
     if history and len(history) > 1:  # every version as a tab, the newest selected
         shown_versions = []
         for i, v in enumerate(history):
             this, before = render.raw_json(v["raw"]), render.raw_json(history[i - 1]["raw"]) if i else None
-            shown_versions.append({"label": f"v{v['version_no']}", "body": shaped(this),
-                                   "tip": f"captured {v['captured_at'][:16].replace('T', ' ')} · "
-                                          f"{items.change(this, before)}"})
+            shown_versions.append(
+                {
+                    "label": f"v{v['version_no']}",
+                    "body": shaped(this),
+                    "tip": f"captured {v['captured_at'][:16].replace('T', ' ')} · {items.change(this, before)}",
+                }
+            )
     else:
         body = shaped(message)
     files: dict[str, dict[str, str]] = {}  # under each file the card draws: its codec line, the text read in it
@@ -770,13 +924,27 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
             if any(extra.values()):
                 files[url] = {k: v for k, v in extra.items() if v}
     chat = row["chat_id"]
-    head: list[dict[str, Any]] = [{"t": "date", "href": f"/message/{a.item_id(chat, message_id)}",
-                                   "when": render.when(item.time), "moved": places.moved(row)}]
+    head: list[dict[str, Any]] = [
+        {
+            "t": "date",
+            "href": f"/message/{a.item_id(chat, message_id)}",
+            "when": render.when(item.time),
+            "moved": places.moved(row),
+        }
+    ]
     if (sender := a.sender(item)) is not None:  # who said it, in a group or a private chat (D163)
         head.insert(0, sender)
     if in_chat:  # the timeline: which chat this message is in, a link to it there
-        head.insert(0, {"t": "in_chat", "chat": chat, "container": a.box(chat), "where": a.chat_title(chat) or str(chat),
-                        "avatar": a.avatar(chat, 16)})
+        head.insert(
+            0,
+            {
+                "t": "in_chat",
+                "chat": chat,
+                "container": a.box(chat),
+                "where": a.chat_title(chat) or str(chat),
+                "avatar": a.avatar(chat, 16),
+            },
+        )
     own = items.message_link(message) or {"number": "", "href": "", "site": ""}  # each source its own target
     href = own["href"] if message_id not in deleted else ""  # gone from its source: nothing to open there
     head[-1].update(no=own["number"], no_href=href, site=own["site"])
@@ -791,8 +959,15 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     if row["version_no"] > 1:
         head.append({"t": "versions", "n": row["version_no"]})
     if original is not None:  # forwarded from a post archived in another chat (the timeline)
-        head.append({"t": "original", "chat": original[0], "container": a.box(original[0]), "id": original[1],
-                     "where": a.chat_title(original[0]) or str(original[0])})
+        head.append(
+            {
+                "t": "original",
+                "chat": original[0],
+                "container": a.box(original[0]),
+                "id": original[1],
+                "where": a.chat_title(original[0]) or str(original[0]),
+            }
+        )
     if reply_to is not None:  # a reply within this chat: it stands with the message it answers
         head.append({"t": "reply_to", "id": reply_to})
     elif (answered := reply_elsewhere(a, item)) is not None:
@@ -808,24 +983,36 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     attrs: dict[str, Any] = {"class": classes, "id": f"m{message_id}", "data-day": day}
     if download:
         attrs["class"] += f" download-{download}"
-        attrs["title"] = ("a file of this message failed to download" if download == "failed"
-                          else "a file of this message is waiting to download")
+        attrs["title"] = (
+            "a file of this message failed to download"
+            if download == "failed"
+            else "a file of this message is waiting to download"
+        )
     if pos is not None:  # a block member: the block's place, for the address bar
         attrs["data-pos"] = pos
     read = [picture_text(*found) for sha, found in texts.items() if sha not in drawn]  # files the card does not show
     card = {  # what <kept-message> (web/components/message.js) draws (D100)
-        "id": message_id, "chat": chat, "container": a.box(chat), "item": a.item_id(chat, message_id), "head": head,
+        "id": message_id,
+        "chat": chat,
+        "container": a.box(chat),
+        "item": a.item_id(chat, message_id),
+        "head": head,
         "tools": {"collapsed": collapsed, "in_group": in_group, "hidden": hidden, "separated": separated}
-        if handle else None,
+        if handle
+        else None,
         "grip": {"why": why_here} if handle else None,
         "deletion": list(gone) if gone else None,
         "collapsed": collapsed_summary(item) if collapsed else None,
-        "stats": {"parts": render.stats_parts(items.numbers(state[0])), "at": state[1]} if state and render.stats_parts(items.numbers(state[0]))
+        "stats": {"parts": render.stats_parts(items.numbers(state[0])), "at": state[1]}
+        if state and render.stats_parts(items.numbers(state[0]))
         else None,
         "tags": tag_chips(chat, tag_keys) if tag_keys is not None else None,
         # still HTML, until their slices: the reply's quote and the forward line, the body, what was read and noted
-        "quote": item.reply.quote if item.reply else None, "forward": forward(a, message),
-        "body": body, "versions": shown_versions, "files": files,
+        "quote": item.reply.quote if item.reply else None,
+        "forward": forward(a, message),
+        "body": body,
+        "versions": shown_versions,
+        "files": files,
         "hashtag": render.HASHTAG_LINK.get()(""),  # a hashtag's link, the tag to be added at its end
         "more": more,  # the post's further links, each with its tabs
         "notes": notes,  # what was captured about its links, typed parts (D101)
@@ -837,9 +1024,15 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
 
 def tag_chips(chat_id: int, keys: list[str]) -> list[dict[str, str]]:
     """A card's tags (D056): each filters the chat by itself; the user's own (kind "custom") can be removed."""
-    return [{"key": key, "label": tags.label_of(key), "href": _link(chat_path(chat_id), {"tags": key}),
-             "kind": {"tag": "custom", "hashtag": "hashtag"}.get(key.partition(":")[0] if ":" in key else "", "fixed")}
-            for key in keys]
+    return [
+        {
+            "key": key,
+            "label": tags.label_of(key),
+            "href": _link(chat_path(chat_id), {"tags": key}),
+            "kind": {"tag": "custom", "hashtag": "hashtag"}.get(key.partition(":")[0] if ":" in key else "", "fixed"),
+        }
+        for key in keys
+    ]
 
 
 def reply_elsewhere(a: Archive, item: items.Item) -> str | None:
@@ -853,8 +1046,12 @@ def picture_text(where: str, text: str, by: str = "", others: list[tuple[str, st
     """The text read in a picture or a video's frames: its best reading (`by` which engine), and the other engines'
     folded inside (D090: kept, not shown by default). Drawn under the file it was read in, in whichever tab shows it
     (D094); at the card's bottom only for a file the card does not show."""
-    return {"where": "video" if where == "video" else "picture", "text": text, "by": by,
-            "others": [{"by": name, "text": other} for name, other in others or []]}
+    return {
+        "where": "video" if where == "video" else "picture",
+        "text": text,
+        "by": by,
+        "others": [{"by": name, "text": other} for name, other in others or []],
+    }
 
 
 def forward(a: Archive, message: dict[str, Any]) -> dict[str, Any] | None:
@@ -883,16 +1080,33 @@ def collapsed_summary(item: items.Item) -> str:
     return text if len(text) <= 160 else text[:157] + "…"
 
 
-def block_part(kind: str, parts: list[dict[str, Any]], member_ids: list[int], first: int, last: int,
-               hashtags: list[str] | None = None, hidden: int = 0, why: str | tuple[str, str] = "") -> dict[str, Any]:
+def block_part(
+    kind: str,
+    parts: list[dict[str, Any]],
+    member_ids: list[int],
+    first: int,
+    last: int,
+    hashtags: list[str] | None = None,
+    hidden: int = 0,
+    why: str | tuple[str, str] = "",
+) -> dict[str, Any]:
     """A block (web/components/message-parts.js draws it): its parts stacked under a bar with why it was made (a
     short label, the whole of it in the tip), its parts' hashtags together (each with its link), how many parts are
     hidden. first/last: the timeline positions it occupies (for paging)."""
     label, full = why if isinstance(why, tuple) else (why, why)
     link = render.HASHTAG_LINK.get()
-    return {"t": "block", "kind": kind, "members": member_ids, "first": first, "last": last, "why": label,
-            "full": full, "tags": [{"tag": t, "href": link(t)} for t in hashtags or []], "hidden": hidden,
-            "parts": parts}
+    return {
+        "t": "block",
+        "kind": kind,
+        "members": member_ids,
+        "first": first,
+        "last": last,
+        "why": label,
+        "full": full,
+        "tags": [{"tag": t, "href": link(t)} for t in hashtags or []],
+        "hidden": hidden,
+        "parts": parts,
+    }
 
 
 def joined_hashtags(seq: list[sqlite3.Row]) -> list[str]:
@@ -904,10 +1118,16 @@ def placeholder(a: Archive, chat_id: int, row: sqlite3.Row, anchor: int, kind: s
     """Where a message moved into a block used to stand (`kind`: the block's): the line opens the message right here
     (and closes it); the link beside it goes to the block, at `anchor`, shown `there` (its date)."""
     found = a.db.execute("SELECT date FROM messages WHERE chat_id = ? AND message_id = ?", (chat_id, anchor)).fetchone()
-    return {"t": "moved", "id": row["message_id"], "chat": chat_id, "container": a.box(chat_id), "kind": kind,
-            "anchor": anchor,
-            "when": render.when(items.item(render.raw_json(row["raw"])).time),
-            "there": render.when(found[0]) if found else "?"}
+    return {
+        "t": "moved",
+        "id": row["message_id"],
+        "chat": chat_id,
+        "container": a.box(chat_id),
+        "kind": kind,
+        "anchor": anchor,
+        "when": render.when(items.item(render.raw_json(row["raw"])).time),
+        "there": render.when(found[0]) if found else "?",
+    }
 
 
 def similar_pictures(a: Archive, chat_id: int, rules, copies: list[list[int]]) -> dict[int, int]:
@@ -928,21 +1148,35 @@ def similar_pictures(a: Archive, chat_id: int, rules, copies: list[list[int]]) -
 def gap_note(a: Archive, chat_id: int, older: int | None, newer: int, oldest: bool = False) -> dict[str, Any]:
     """A marker where the archive has a hole: a sync stopped before reading what lies between two messages (`from`
     and `to`, their dates), or before reaching the chat's first message (`from` None)."""
+
     def when(m):
-        return a.db.execute("SELECT date FROM messages WHERE chat_id = ? AND message_id = ?",
-                                      (chat_id, m)).fetchone()
+        return a.db.execute("SELECT date FROM messages WHERE chat_id = ? AND message_id = ?", (chat_id, m)).fetchone()
+
     upper = when(newer)
     lower = None if oldest or older is None else when(older)
-    return {"t": "gap", "first": newer, "chat": chat_id,
-            "from": None if oldest or older is None else (render.when(lower[0]) if lower else "?"),
-            "to": render.when(upper[0]) if upper else "?"}
+    return {
+        "t": "gap",
+        "first": newer,
+        "chat": chat_id,
+        "from": None if oldest or older is None else (render.when(lower[0]) if lower else "?"),
+        "to": render.when(upper[0]) if upper else "?",
+    }
 
 
-def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State | None = None,
-          groups: list[list[int]] | None = None, spans: list[coverage.Span] | None = None,
-          dups: list[list[int]] | None = None, copies: list[list[int]] | None = None,
-          similar: dict[int, int] | None = None, replies: dict[int, int] | None = None,
-          editable: bool = True, timeline: bool = False) -> list[dict[str, Any]]:
+def cards(
+    a: Archive,
+    chat_id: int,
+    rows: list[sqlite3.Row],
+    state: blocks.State | None = None,
+    groups: list[list[int]] | None = None,
+    spans: list[coverage.Span] | None = None,
+    dups: list[list[int]] | None = None,
+    copies: list[list[int]] | None = None,
+    similar: dict[int, int] | None = None,
+    replies: dict[int, int] | None = None,
+    editable: bool = True,
+    timeline: bool = False,
+) -> list[dict[str, Any]]:
     """Messages in order, as the list's parts (D100 slice 7): consecutive album members grouped; manual blocks at
     their anchors, with placeholders at their members' own places; automatic groups (`groups`) joined; a gap note
     where the archive has a hole."""
@@ -971,31 +1205,55 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
             inside = [m for m in ids_in if m in group]
             for m in inside[1:]:
                 copy_of[m] = inside[0]
-                found = duplicates.why(render.raw_json(by_id[inside[0]]["raw"]), render.raw_json(by_id[m]["raw"]),
-                                       prints, stored) if inside[0] in by_id and m in by_id else []
+                found = (
+                    duplicates.why(
+                        render.raw_json(by_id[inside[0]]["raw"]), render.raw_json(by_id[m]["raw"]), prints, stored
+                    )
+                    if inside[0] in by_id and m in by_id
+                    else []
+                )
                 copy_why[m] = ", ".join(found)
                 reasons += found
         return list(dict.fromkeys(reasons))
+
     by_id = {r["message_id"]: r for r in rows}
     group_by_id: dict[int, list[int]] = {}
     for group in groups or []:
         shown = [m for m in group if m in by_id and m not in members]
         if len(shown) > 1:
             group_by_id.update((m, shown) for m in shown)
-    wanted = [m for r in rows if (b := members.get(r["message_id"])) and b["anchor"] == r["message_id"]
-              for m in b["members"] if m not in by_id]
+    wanted = [
+        m
+        for r in rows
+        if (b := members.get(r["message_id"])) and b["anchor"] == r["message_id"]
+        for m in b["members"]
+        if m not in by_id
+    ]
     if wanted:
         marks = ",".join("?" * len(wanted))
-        for r in a.db.execute(f"SELECT chat_id, message_id, version_no, raw FROM latest_versions WHERE chat_id = ? "
-                              f"AND message_id IN ({marks})", (chat_id, *wanted)):
+        for r in a.db.execute(
+            f"SELECT chat_id, message_id, version_no, raw FROM latest_versions WHERE chat_id = ? "
+            f"AND message_id IN ({marks})",
+            (chat_id, *wanted),
+        ):
             by_id[r["message_id"]] = r
     message_ids = list(by_id)
     prints = picture.load(a.db, chat_id, message_ids) if copies or dups else {}  # the page's own: `why` asks no other
-    urls, deleted, caps = a.media_urls(chat_id, message_ids), a.deleted(chat_id, message_ids), a.captures(chat_id, message_ids)
+    urls, deleted, caps = (
+        a.media_urls(chat_id, message_ids),
+        a.deleted(chat_id, message_ids),
+        a.captures(chat_id, message_ids),
+    )
     for key, error in a.failures(chat_id, message_ids).items():  # failed or gone files: why, where the media would be
         urls.setdefault(key, error)
-    histories, states, downloads = a.histories(chat_id, message_ids), a.states(chat_id, message_ids), a.downloads(chat_id, message_ids)
-    read_texts = registry.ask("texts-by-file", a.db, chat_id, message_ids, missing={})  # each picture's text, and by what
+    histories, states, downloads = (
+        a.histories(chat_id, message_ids),
+        a.states(chat_id, message_ids),
+        a.downloads(chat_id, message_ids),
+    )
+    read_texts = registry.ask(
+        "texts-by-file", a.db, chat_id, message_ids, missing={}
+    )  # each picture's text, and by what
     tagged = message_tags(a, chat_id)
     heard = registry.ask("transcripts-of", a.db, chat_id, message_ids, missing={})  # what is said in the videos
     # The timeline: forwards of posts archived in another chat (the originals are on the timeline too), and the groups
@@ -1007,8 +1265,11 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
         for m, r in by_id.items():
             if album := items.item(render.raw_json(r["raw"])).group:
                 albums.setdefault(album, []).append(m)
-        candidates = ({tuple(b["members"]) for b in members.values()} | {tuple(g) for g in group_by_id.values()}
-                      | {tuple(g) for g in albums.values() if len(g) > 1})
+        candidates = (
+            {tuple(b["members"]) for b in members.values()}
+            | {tuple(g) for g in group_by_id.values()}
+            | {tuple(g) for g in albums.values() if len(g) > 1}
+        )
         for group in candidates:
             if all(m in elsewhere for m in group) and originals_together(a, [elsewhere[m] for m in group]):
                 hidden_parts.update(group)
@@ -1020,21 +1281,46 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
         # timeline) a lone forward of a post archived in another chat: the original is on the timeline too
         message = render.raw_json(row["raw"])
         alone = kind is None and not items.item(message).group
-        default = ((kind == "dup" and mid != pos) or mid in copy_of
-                   or nothing_left(message, caps.get(mid) or [])
-                   or (alone and mid in elsewhere) or mid in hidden_parts)
+        default = (
+            (kind == "dup" and mid != pos)
+            or mid in copy_of
+            or nothing_left(message, caps.get(mid) or [])
+            or (alone and mid in elsewhere)
+            or mid in hidden_parts
+        )
         collapsed = choices.get(str(mid), default)
-        return message_part(a, row, urls, deleted, caps.get(mid), histories.get(mid), states.get(mid),
-                            downloads.get(mid), handle=editable, day=day, pos=pos, collapsed=collapsed,
-                            in_group=kind is not None, hidden=kind is not None and mid in hidden_ids,
-                            separated=mid in separated_ids, copy_of=copy_of.get(mid), reply_to=replies.get(mid),
-                            similar_to=(similar or {}).get(mid), chat_id=chat_id, copy_why=copy_why.get(mid, ""),
-                            why_here=part_why.get(mid, ""), original=elsewhere.get(mid), in_chat=timeline,
-                            picture_texts=read_texts.get(mid), speech_texts=heard.get(mid),
-                            tag_keys=tagged.get(mid, []))
+        return message_part(
+            a,
+            row,
+            urls,
+            deleted,
+            caps.get(mid),
+            histories.get(mid),
+            states.get(mid),
+            downloads.get(mid),
+            handle=editable,
+            day=day,
+            pos=pos,
+            collapsed=collapsed,
+            in_group=kind is not None,
+            hidden=kind is not None and mid in hidden_ids,
+            separated=mid in separated_ids,
+            copy_of=copy_of.get(mid),
+            reply_to=replies.get(mid),
+            similar_to=(similar or {}).get(mid),
+            chat_id=chat_id,
+            copy_why=copy_why.get(mid, ""),
+            why_here=part_why.get(mid, ""),
+            original=elsewhere.get(mid),
+            in_chat=timeline,
+            picture_texts=read_texts.get(mid),
+            speech_texts=heard.get(mid),
+            tag_keys=tagged.get(mid, []),
+        )
 
-    def plain(seq: list[sqlite3.Row], day: str | None = None, pos: int | None = None,
-              kind: str | None = None) -> list[dict[str, Any]]:
+    def plain(
+        seq: list[sqlite3.Row], day: str | None = None, pos: int | None = None, kind: str | None = None
+    ) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
         album: list[dict[str, Any]] = []
         album_id = 0
@@ -1084,27 +1370,54 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
             ids_in = [r["message_id"] for r in seq]
             reasons = note_copies(ids_in)
             answers = [m for m in ids_in if replies.get(m) in ids_in]
-            why = ("copies: " + ", ".join(reasons) if kind == "dup" else
-                   "replies: " + ", ".join(f"#{m >> 20} answers #{replies[m] >> 20}" for m in answers)
-                   + ("; copies: " + ", ".join(reasons) if reasons else "") if kind == "reply" else "joined by you")
+            why = (
+                "copies: " + ", ".join(reasons)
+                if kind == "dup"
+                else "replies: "
+                + ", ".join(f"#{m >> 20} answers #{replies[m] >> 20}" for m in answers)
+                + ("; copies: " + ", ".join(reasons) if reasons else "")
+                if kind == "reply"
+                else "joined by you"
+            )
             if kind == "reply":  # the label says how many answer what; the tip lists each (8 replies ran off the card)
                 answered = sorted({replies[m] for m in answers})
-                short = (f"{units.count(len(answers), 'reply', 'replies')} to "
-                         + ", ".join(f"#{m >> 20}" for m in answered[:3]) + (" …" if len(answered) > 3 else ""))
+                short = (
+                    f"{units.count(len(answers), 'reply', 'replies')} to "
+                    + ", ".join(f"#{m >> 20}" for m in answered[:3])
+                    + (" …" if len(answered) > 3 else "")
+                )
                 why = (short + (f" · {units.count(len(reasons), 'copy', 'copies')}" if reasons else ""), why)
             for m in ids_in:
                 if kind == "reply":
-                    part_why[m] = (f"Why here: it answers #{replies[m] >> 20}" if m in answers else
-                                   f"Why here: a copy of #{copy_of[m] >> 20}: {copy_why.get(m)}" if m in copy_of
-                                   else "Why here: the message the replies answer")
+                    part_why[m] = (
+                        f"Why here: it answers #{replies[m] >> 20}"
+                        if m in answers
+                        else f"Why here: a copy of #{copy_of[m] >> 20}: {copy_why.get(m)}"
+                        if m in copy_of
+                        else "Why here: the message the replies answer"
+                    )
                 elif kind == "dup":
-                    part_why[m] = ("Why here: the first copy" if m == mid else
-                                   f"Why here: a copy of #{mid >> 20}: {copy_why.get(m) or 'the same content'}")
+                    part_why[m] = (
+                        "Why here: the first copy"
+                        if m == mid
+                        else f"Why here: a copy of #{mid >> 20}: {copy_why.get(m) or 'the same content'}"
+                    )
                 else:
                     part_why[m] = "Why here: you joined it" + (
-                        f" (and it is a copy of #{copy_of[m] >> 20}: {copy_why.get(m)})" if m in copy_of else "")
-            out.append(block_part(kind, plain(seq, day, mid, kind), ids_in, mid, mid, joined_hashtags(seq),
-                                 sum(m in hidden_ids for m in ids_in), why))
+                        f" (and it is a copy of #{copy_of[m] >> 20}: {copy_why.get(m)})" if m in copy_of else ""
+                    )
+            out.append(
+                block_part(
+                    kind,
+                    plain(seq, day, mid, kind),
+                    ids_in,
+                    mid,
+                    mid,
+                    joined_hashtags(seq),
+                    sum(m in hidden_ids for m in ids_in),
+                    why,
+                )
+            )
             i += 1
         elif block:
             out.append(placeholder(a, chat_id, row, block["anchor"], block.get("kind", "manual")))
@@ -1117,17 +1430,32 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
             note_copies(ids_in)
             first, end = items.item(render.raw_json(seq[0]["raw"])), items.item(render.raw_json(seq[-1]["raw"]))
             together = first.time == end.time
-            why = (f"sent together at {render.when(first.time)[11:]} · same sender" if together else
-                   f"forwarded one by one, {render.when(first.time)[11:16]}–"
-                   f"{render.when(end.time)[11:16]} · same sender, same source")
+            why = (
+                f"sent together at {render.when(first.time)[11:]} · same sender"
+                if together
+                else f"forwarded one by one, {render.when(first.time)[11:16]}–"
+                f"{render.when(end.time)[11:16]} · same sender, same source"
+            )
             for m in ids_in:
-                part_why[m] = (f"Why here: {why} (automatic: consecutive messages sent in the same second by the "
-                               f"same sender, such as a batch forwarded at once)" if together else
-                               f"Why here: {why} (automatic: consecutive forwards from the same source, close in time "
-                               f"both when forwarded and when first posted; Settings, Copies)")
-            out.append(block_part("auto", plain(seq, kind="auto"), ids_in, seq[0]["message_id"],
-                                 seq[-1]["message_id"], joined_hashtags(seq), sum(m in hidden_ids for m in ids_in),
-                                 why))
+                part_why[m] = (
+                    f"Why here: {why} (automatic: consecutive messages sent in the same second by the "
+                    f"same sender, such as a batch forwarded at once)"
+                    if together
+                    else f"Why here: {why} (automatic: consecutive forwards from the same source, close in time "
+                    f"both when forwarded and when first posted; Settings, Copies)"
+                )
+            out.append(
+                block_part(
+                    "auto",
+                    plain(seq, kind="auto"),
+                    ids_in,
+                    seq[0]["message_id"],
+                    seq[-1]["message_id"],
+                    joined_hashtags(seq),
+                    sum(m in hidden_ids for m in ids_in),
+                    why,
+                )
+            )
     out += plain(loose)
     return out
 
@@ -1138,8 +1466,15 @@ def day_of(row: Any) -> str | None:
     return render.when(row["place"])[:10] if "place" in row and row["place"] else None
 
 
-def whole_groups(a: Archive, chat_id: int, rows: list[sqlite3.Row], select: str, args: list[Any],
-                 state: blocks.State, exclude: set[int] | None = None) -> tuple[list[sqlite3.Row], list[list[int]]]:
+def whole_groups(
+    a: Archive,
+    chat_id: int,
+    rows: list[sqlite3.Row],
+    select: str,
+    args: list[Any],
+    state: blocks.State,
+    exclude: set[int] | None = None,
+) -> tuple[list[sqlite3.Row], list[list[int]]]:
     """The page's automatic groups, with the page widened so a group at either end is not cut in two."""
     if not rows:
         return rows, []
@@ -1182,8 +1517,10 @@ def progress_view(state: dict[str, Any] | None, archived: int = 0) -> dict[str, 
     percent = None
     if total_bytes:
         percent = min(100.0, 100 * got / total_bytes)
-        parts = [f"{step}{phase}: {done:,} of {total:,} {unit}".strip(),
-                 f"{units.size(got)} of {units.size(total_bytes)} ({percent:.0f}%)"]
+        parts = [
+            f"{step}{phase}: {done:,} of {total:,} {unit}".strip(),
+            f"{units.size(got)} of {units.size(total_bytes)} ({percent:.0f}%)",
+        ]
     elif total:
         percent = min(100.0, 100 * done / total)
         parts = [f"{step}{phase}: {done:,} of {total:,} {unit} ({percent:.0f}%)"]
@@ -1202,8 +1539,9 @@ def progress_view(state: dict[str, Any] | None, archived: int = 0) -> dict[str, 
     if state.get("left_seconds") is not None and done:
         parts.append(f"about {_clock(state['left_seconds'])} left")
     if current.get("of"):
-        parts.append(f"now {current.get('what', 'a file')}: {units.size(current.get('got') or 0)} of "
-                     f"{units.size(current['of'])}")
+        parts.append(
+            f"now {current.get('what', 'a file')}: {units.size(current.get('got') or 0)} of {units.size(current['of'])}"
+        )
     if state.get("activity") and (done or total or estimate or fraction is not None):
         parts.append(f"now {state['activity']}")
     # the whole program, as a washing machine shows it: from the state written last (steps run at once)
@@ -1213,8 +1551,9 @@ def progress_view(state: dict[str, Any] | None, archived: int = 0) -> dict[str, 
             parts.append(f"also {other.get('phase') or 'working'}: {other['activity']}")
             continue
         earlier = (other.get("earlier") or {}).get("done", 0) if other.get("total") else 0  # the whole, as above
-        count = f"{(other.get('done') or 0) + earlier:,}" + (f" of {other['total'] + earlier:,}" if other.get("total")
-                                                             else "")
+        count = f"{(other.get('done') or 0) + earlier:,}" + (
+            f" of {other['total'] + earlier:,}" if other.get("total") else ""
+        )
         scope = f" of {(other.get('earlier') or {}).get('of', 'this chat')}" if earlier else ""
         parts.append(f"also {(other.get('phase') or 'working')}: {count} {other.get('unit', '')}{scope}".strip())
     return {"percent": percent, "text": " · ".join(parts), "pipeline": stage_shares(latest.get("pipeline"), state)}
@@ -1266,8 +1605,11 @@ def status_json(a: Archive) -> dict[str, Any]:
     for c in data["chats"]:
         c["line"] = status_line(c, failed=False)  # a chat page shows its failed count as a link
         c["badge"] = chat_badge(a, c)
-        c["runs"] = [{"run": r["run"], "title": r["title"], "what": r["what"]} for r in running
-                     if r["chats"] is None or c["chat_id"] in r["chats"]]
+        c["runs"] = [
+            {"run": r["run"], "title": r["title"], "what": r["what"]}
+            for r in running
+            if r["chats"] is None or c["chat_id"] in r["chats"]
+        ]
     return with_containers(a, data)
 
 
@@ -1277,21 +1619,31 @@ def running_jobs(a: Archive) -> list[dict[str, Any]]:
     finishes its offline steps."""
     from kept.core import limits
     from kept.runs import jobs
+
     asking = {e.get("run") for e in limits.users() if e["name"] == "source:telegram" and e["state"] == "holds"}
     found = []
-    for run, job, argv, pid in a.db.execute("SELECT id, job, argv, pid FROM job_runs WHERE finished_at IS NULL AND "
-                                            "log IS NOT NULL ORDER BY id").fetchall():
+    for run, job, argv, pid in a.db.execute(
+        "SELECT id, job, argv, pid FROM job_runs WHERE finished_at IS NULL AND log IS NOT NULL ORDER BY id"
+    ).fetchall():
         if not jobs.alive(pid):
             continue
         words = json.loads(argv or "[]")
-        chats = {int(words[i + 1]) for i, w in enumerate(words[:-1])
-                 if w == "--chat" and words[i + 1].lstrip("-").isdigit()} if "--chat" in words else None
+        chats = (
+            {
+                int(words[i + 1])
+                for i, w in enumerate(words[:-1])
+                if w == "--chat" and words[i + 1].lstrip("-").isdigit()
+            }
+            if "--chat" in words
+            else None
+        )
         names = [a.chat_title(c) or str(c) for c in sorted(chats)][:2] if chats else []
         what = ", ".join(names) + (f" and {len(chats) - 2} more" if chats and len(chats) > 2 else "")
         if job in ("sync", "links"):  # a Telegram job: asking Telegram, or its offline steps after (D150)
             what += (" · " if what else "") + ("asking Telegram" if run in asking else "offline steps")
-        found.append({"run": run, "title": jobs.JOBS[job].title if job in jobs.JOBS else job, "chats": chats,
-                      "what": what})
+        found.append(
+            {"run": run, "title": jobs.JOBS[job].title if job in jobs.JOBS else job, "chats": chats, "what": what}
+        )
     return found
 
 
@@ -1299,17 +1651,23 @@ def stopping_with_serve(a: Archive) -> dict[str, Any]:
     """What Stop kept ends (D160): the runs this serve started (each saves what it did, Q136), and how many queued jobs
     wait for the next start. A run typed in a terminal goes on."""
     from kept.runs import jobs
+
     pid = lambda run: (a.db.execute("SELECT pid FROM job_runs WHERE id = ?", (run,)).fetchone() or (None,))[0]  # noqa: E731
-    runs = [{"run": r["run"], "title": r["title"], "what": r["what"], "pid": pid(r["run"])} for r in running_jobs(a)
-            if r["run"] in jobs.started_here]  # each run's process: `kept stop` waits for it to end too
+    runs = [
+        {"run": r["run"], "title": r["title"], "what": r["what"], "pid": pid(r["run"])}
+        for r in running_jobs(a)
+        if r["run"] in jobs.started_here
+    ]  # each run's process: `kept stop` waits for it to end too
     queued = a.db.execute("SELECT count(*) FROM job_queue").fetchone()[0]
     return {"runs": runs, "queued": queued}
 
 
 def _status_tag(view: dict[str, Any], attrs: str = "", cls: str = "status-bar") -> str:
     """<kept-status-bar> with the server's reading for its first paint (web/components/status-bar.js)."""
-    return (f'<kept-status-bar class="{cls}"{attrs} data-view="{esc(json.dumps(view, ensure_ascii=False))}">'
-            f'</kept-status-bar>')
+    return (
+        f'<kept-status-bar class="{cls}"{attrs} data-view="{esc(json.dumps(view, ensure_ascii=False))}">'
+        f"</kept-status-bar>"
+    )
 
 
 def status_bar(a: Archive) -> str:
@@ -1322,12 +1680,21 @@ def chat_head(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any])
     whether it syncs from Telegram (an X export's chats come by import, D115), its own status line's first reading
     (refreshed live while a sync writes to it), the coverage line and the filter in force."""
     status = next((c for c in status_json(a)["chats"] if c["chat_id"] == chat_id), None)
-    view = {"chat": chat_id, "container": a.box(chat_id), "title": a.chat_title(chat_id) or str(chat_id),
-            "avatar": a.avatar_marked(chat_id, 36), "icon": a.kind_icon(chat_id),
-            "sync": items.source_of_chat(chat_id) == items.TELEGRAM, "status": status,
-            "coverage": coverage_line(a, chat_id), "filter": active_filter(a, chat_id, active, keep)}
-    return (f'<kept-chat-head class="chat-head" data-view="{esc(json.dumps(view, ensure_ascii=False))}">'
-            f'</kept-chat-head>{HEAD_FOLD}')
+    view = {
+        "chat": chat_id,
+        "container": a.box(chat_id),
+        "title": a.chat_title(chat_id) or str(chat_id),
+        "avatar": a.avatar_marked(chat_id, 36),
+        "icon": a.kind_icon(chat_id),
+        "sync": items.source_of_chat(chat_id) == items.TELEGRAM,
+        "status": status,
+        "coverage": coverage_line(a, chat_id),
+        "filter": active_filter(a, chat_id, active, keep),
+    }
+    return (
+        f'<kept-chat-head class="chat-head" data-view="{esc(json.dumps(view, ensure_ascii=False))}">'
+        f"</kept-chat-head>{HEAD_FOLD}"
+    )
 
 
 def coverage_line(a: Archive, chat_id: int) -> str:
@@ -1336,26 +1703,32 @@ def coverage_line(a: Archive, chat_id: int) -> str:
         return '<div class="coverage"></div>'
     c = coverage.summary(a.db, chat_id)
     if not c["tracked"]:
-        return ('<div class="coverage muted">History coverage unknown: synced before it was tracked; the next sync '
-                'records it.</div>')
+        return (
+            '<div class="coverage muted">History coverage unknown: synced before it was tracked; the next sync '
+            "records it.</div>"
+        )
     if c["complete"]:
         return f'<div class="coverage ok">✓ Complete history, checked {esc(c["checked_at"][:10])}</div>'
     parts = []
     if c["gaps"]:
-        parts.append(f'⚠ {c["gaps"]} gap{"s" if c["gaps"] != 1 else ""} (marked in the timeline)')
+        parts.append(f"⚠ {c['gaps']} gap{'s' if c['gaps'] != 1 else ''} (marked in the timeline)")
     if not c["to_start"]:
-        found = a.db.execute("SELECT date FROM messages WHERE chat_id = ? AND message_id = ?",
-                             (chat_id, c["low"])).fetchone()
+        found = a.db.execute(
+            "SELECT date FROM messages WHERE chat_id = ? AND message_id = ?", (chat_id, c["low"])
+        ).fetchone()
         parts.append(f"older than {esc(render.when(found[0])[:10]) if found else '?'} not loaded")
     if c["untracked"]:
-        parts.append(f'{c["untracked"]} message{"s" if c["untracked"] != 1 else ""} from before tracking')
+        parts.append(f"{c['untracked']} message{'s' if c['untracked'] != 1 else ''} from before tracking")
     return f'<div class="coverage warn">{" · ".join(parts)}</div>'
 
 
 def errors_page(a: Archive) -> bytes:
     """/errors: a component drawing /api/errors (D095; `kept errors list` prints the same)."""
-    return page("Errors", '<kept-errors></kept-errors><script type="module" src="/static/components/errors.js">'
-                          '</script>', components=True)
+    return page(
+        "Errors",
+        '<kept-errors></kept-errors><script type="module" src="/static/components/errors.js"></script>',
+        components=True,
+    )
 
 
 def _menu_link(href: str, tip: str, label: str) -> dict[str, str]:
@@ -1369,32 +1742,43 @@ def _menu_link(href: str, tip: str, label: str) -> dict[str, str]:
 
 def module_page(module: str, spec) -> bytes:
     """A module's page: its component, from its own static folder."""
-    return page(spec.title, f'<{spec.component}></{spec.component}><script type="module" '
-                            f'src="/static/modules/{esc(module)}/{esc(spec.script)}"></script>', components=True)
+    return page(
+        spec.title,
+        f'<{spec.component}></{spec.component}><script type="module" '
+        f'src="/static/modules/{esc(module)}/{esc(spec.script)}"></script>',
+        components=True,
+    )
 
 
 def import_page(a: Archive) -> bytes:
     """/import: bring in exports (D115): a component drawing /api/x/exports and /api/x/preview."""
-    return page("Import", '<kept-import></kept-import><script type="module" src="/static/components/import.js">'
-                          '</script>', components=True)
+    return page(
+        "Import",
+        '<kept-import></kept-import><script type="module" src="/static/components/import.js"></script>',
+        components=True,
+    )
 
 
 def status_page(a: Archive) -> bytes:
     """/status: the archive's numbers by chat, a component drawing /status.json (D095; `kept status` prints them)."""
-    return page("Status", f'<kept-status></kept-status><kept-update-check build="{esc(build.identity()["build"])}">'
-                          '</kept-update-check>'
-                          '<script type="module" src="/static/components/update-check.js"></script>'
-                          '<script type="module" src="/static/components/status.js">'
-                          '</script>', components=True)
+    return page(
+        "Status",
+        f'<kept-status></kept-status><kept-update-check build="{esc(build.identity()["build"])}">'
+        "</kept-update-check>"
+        '<script type="module" src="/static/components/update-check.js"></script>'
+        '<script type="module" src="/static/components/status.js">'
+        "</script>",
+        components=True,
+    )
 
 
 BADGE_TIPS = {  # what each part of a home row's state means
     "syncing": "kept is adding to this chat right now: a sync reading its messages or downloading its files, or an "
-               "import",
+    "import",
     "pending": "files found in messages and not downloaded yet; the next sync (or the running one) gets them",
     "failed": "show the messages whose files failed to download (retried on every sync)",
     "complete": "every message from the chat's first to its newest is archived, without gaps; files may still be "
-                "downloading",
+    "downloading",
     "gaps": "stretches of the history no sync has read yet (marked in the chat's timeline)",
     "partial": "messages older than the oldest archived one were never read",
     "unknown": "synced before history coverage was recorded; the next sync records it",
@@ -1409,9 +1793,14 @@ def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, str]]:
     if c.get("syncing"):
         parts.append(("syncing", live_word(c["chat_id"])))
     if c.get("pending"):
-        parts.append(("pending", f'{c["pending"]:,}\u00a0to\u00a0download ({units.size(c["pending_mb"] * 1e6)})'.replace(" ", "\u00a0")))
+        parts.append(
+            (
+                "pending",
+                f"{c['pending']:,}\u00a0to\u00a0download ({units.size(c['pending_mb'] * 1e6)})".replace(" ", "\u00a0"),
+            )
+        )
     if c.get("failed"):
-        parts.append(("failed", f'{c["failed"]:,}\u00a0failed'))
+        parts.append(("failed", f"{c['failed']:,}\u00a0failed"))
     if not from_telegram(c["chat_id"]):  # an export holds what it holds: no history to read, no coverage
         return parts
     cov = coverage.summary(a.db, c["chat_id"])
@@ -1424,8 +1813,9 @@ def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, str]]:
         parts.append(("complete", "✓\u00a0all\u00a0messages", BADGE_TIPS["complete"] + synced))
         return parts + read
     if cov["gaps"]:
-        parts.append(("gaps", f'⚠\u00a0{cov["gaps"]}\u00a0gap{"s" if cov["gaps"] != 1 else ""}',
-                      BADGE_TIPS["gaps"] + synced))
+        parts.append(
+            ("gaps", f"⚠\u00a0{cov['gaps']}\u00a0gap{'s' if cov['gaps'] != 1 else ''}", BADGE_TIPS["gaps"] + synced)
+        )
     if not cov["to_start"]:
         parts.append(("partial", "older not loaded", BADGE_TIPS["partial"] + synced))
     return parts + read
@@ -1434,6 +1824,7 @@ def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, str]]:
 def _read_ago(stamp: str) -> list[tuple[str, str, str]]:
     """The badge's last part: how long ago a sync last read the chat ('read 2d ago'), the time itself on hover."""
     from datetime import datetime
+
     try:
         then = datetime.fromisoformat(stamp)
     except (TypeError, ValueError):
@@ -1441,13 +1832,19 @@ def _read_ago(stamp: str) -> list[tuple[str, str, str]]:
     if then.tzinfo is None:
         then = then.replace(tzinfo=UTC)
     seconds = (datetime.now(UTC) - then).total_seconds()
-    return [("read", "read" + chr(0xa0) + units.ago(seconds).replace(" ", chr(0xa0)),
-             f"Last synced {_local_time(stamp)}: when a sync last read this chat from Telegram")]
+    return [
+        (
+            "read",
+            "read" + chr(0xA0) + units.ago(seconds).replace(" ", chr(0xA0)),
+            f"Last synced {_local_time(stamp)}: when a sync last read this chat from Telegram",
+        )
+    ]
 
 
 def _local_time(stamp: str) -> str:
     """An ISO time (UTC) as this PC's clock shows it: 2026-12-17 23:10."""
     from datetime import datetime
+
     try:
         return datetime.fromisoformat(stamp).astimezone().strftime("%Y-%m-%d %H:%M")
     except (TypeError, ValueError):
@@ -1457,10 +1854,12 @@ def _local_time(stamp: str) -> str:
 def badge_html(chat_id: int, parts: list[tuple]) -> str:
     """The failed part opens the chat's failed messages: a span acting as a link, the row itself being one. A part may
     carry its own tip (cls, text, tip): the chat's last sync on its coverage."""
+
     def part(cls: str, text: str, own: str = "") -> str:
         link = f' role="link" tabindex="0" data-href="{chat_path(chat_id)}?tags=failed"' if cls == "failed" else ""
         tip = own or BADGE_TIPS.get(cls, "")
         return f'<span class="badge-part {cls}"{link}{f" title={chr(34)}{esc(tip)}{chr(34)}" if tip else ""}>{esc(text)}</span>'
+
     return " ".join(part(*p) for p in parts)
 
 
@@ -1471,55 +1870,104 @@ def home_data(a: Archive) -> dict[str, Any]:
     many chats Telegram has in all. Avatars and kind icons come as HTML, made on the server like the cards."""
     from kept import guide
     from kept.store import chat_settings
+
     states = {c["chat_id"]: c for c in status_data(a)["chats"]}
     found = {c["chat_id"]: c for c in archived_chats(a)}
     starred, hidden = chat_settings.home_lists(a.db, list(found))
     chats = []
     for chat_id in starred + hidden:
         c = found.get(chat_id)
-        base = {"chat_id": chat_id, "title": a.chat_title(chat_id) or str(chat_id), "avatar": a.avatar_marked(chat_id),
-                "icon": a.kind_icon(chat_id), "favourite": chat_id not in hidden, "archived": c is not None}
+        base = {
+            "chat_id": chat_id,
+            "title": a.chat_title(chat_id) or str(chat_id),
+            "avatar": a.avatar_marked(chat_id),
+            "icon": a.kind_icon(chat_id),
+            "favourite": chat_id not in hidden,
+            "archived": c is not None,
+        }
         if c is None:  # starred in All chats before it was archived: its Archive button on the main page
-            chats.append({**base, "container": "", "messages": 0, "images": 0, "videos": 0, "files": 0, "bytes": 0,
-                          "from": "", "to": "", "size": "", "badge": [], "progress": None})
+            chats.append(
+                {
+                    **base,
+                    "container": "",
+                    "messages": 0,
+                    "images": 0,
+                    "videos": 0,
+                    "files": 0,
+                    "bytes": 0,
+                    "from": "",
+                    "to": "",
+                    "size": "",
+                    "badge": [],
+                    "progress": None,
+                }
+            )
             continue
         state = states.get(chat_id) or {}
-        chats.append({**c, **base, "from": render.when(c["first"])[:10],
-                      "to": render.when(c["last"])[:10], "size": units.size(c["bytes"]) if c["bytes"] else "",
-                      "badge": chat_badge(a, states.get(chat_id)), "progress": state.get("progress"),
-                      "app_link": items.chat_link(a.db, chat_id)})
+        chats.append(
+            {
+                **c,
+                **base,
+                "from": render.when(c["first"])[:10],
+                "to": render.when(c["last"])[:10],
+                "size": units.size(c["bytes"]) if c["bytes"] else "",
+                "badge": chat_badge(a, states.get(chat_id)),
+                "progress": state.get("progress"),
+                "app_link": items.chat_link(a.db, chat_id),
+            }
+        )
     timeline = None
     kept_chats = [c for c in chats if c["archived"]]
     if len(kept_chats) > 1:  # the Timeline: every chat in one, as the first row (a chat of chats)
         total = {k: sum(c[k] for c in kept_chats) for k in ("messages", "images", "videos", "files", "bytes")}
-        timeline = {**total, "chats": len(kept_chats), "avatar": a.timeline_avatar(),
-                    "size": units.size(total["bytes"]) if total["bytes"] else "",
-                    "from": min((c["from"] for c in kept_chats if c["from"]), default=""),  # not a chat with no date
-                    "to": max((c["to"] for c in kept_chats if c["to"]), default="")}
-    return {"chats": chats, "timeline": timeline, "setup_needed": guide.needed(), "tips": BADGE_TIPS,
-            "known": a.db.execute("SELECT count(*) FROM chats").fetchone()[0]}
+        timeline = {
+            **total,
+            "chats": len(kept_chats),
+            "avatar": a.timeline_avatar(),
+            "size": units.size(total["bytes"]) if total["bytes"] else "",
+            "from": min((c["from"] for c in kept_chats if c["from"]), default=""),  # not a chat with no date
+            "to": max((c["to"] for c in kept_chats if c["to"]), default=""),
+        }
+    return {
+        "chats": chats,
+        "timeline": timeline,
+        "setup_needed": guide.needed(),
+        "tips": BADGE_TIPS,
+        "known": a.db.execute("SELECT count(*) FROM chats").fetchone()[0],
+    }
 
 
 def home(a: Archive) -> bytes:
     """/: the status bar (live while a sync runs, as on a chat's page), then the archived chats (<kept-home>, drawing
     /api/home; D095)."""
-    return page("Archive", f'{status_bar(a)}<kept-home></kept-home>'
-                           '<script type="module" src="/static/components/home.js"></script>')
+    return page(
+        "Archive",
+        f'{status_bar(a)}<kept-home></kept-home><script type="module" src="/static/components/home.js"></script>',
+    )
 
 
-KIND_NAMES = {"saved": "Saved Messages", "private": "private", "group": "group", "supergroup": "supergroup",
-              "channel": "channel", "secret": "secret chat"}
+KIND_NAMES = {
+    "saved": "Saved Messages",
+    "private": "private",
+    "group": "group",
+    "supergroup": "supergroup",
+    "channel": "channel",
+    "secret": "secret chat",
+}
 
 
 def all_chats_data(a: Archive) -> dict[str, Any]:
     """Every chat the archive knows (the chat list from `chats --refresh`, plus chats seen as forward sources), as
     <kept-all-chats> draws them (/api/chats/all): archived ones with their numbers, archived first, then your main
     list, the archive, the rest; the kinds and folders to filter by."""
-    archived = {r[0]: (r[1], r[2]) for r in a.db.execute("SELECT chat_id, count(*), max(date) FROM messages "
-                                                          "GROUP BY chat_id")}
-    rows = a.db.execute("SELECT chat_id, kind, title, lists, coalesce(json_extract(raw, '$.last_message.date'), 0) "
-                        "AS last, coalesce(json_extract(raw, '$.message_auto_delete_time'), 0) AS timer "
-                        "FROM chats").fetchall()
+    archived = {
+        r[0]: (r[1], r[2]) for r in a.db.execute("SELECT chat_id, count(*), max(date) FROM messages GROUP BY chat_id")
+    }
+    rows = a.db.execute(
+        "SELECT chat_id, kind, title, lists, coalesce(json_extract(raw, '$.last_message.date'), 0) "
+        "AS last, coalesce(json_extract(raw, '$.message_auto_delete_time'), 0) AS timer "
+        "FROM chats"
+    ).fetchall()
 
     def order(r: sqlite3.Row) -> tuple:
         lists = json.loads(r["lists"] or "[]")
@@ -1527,6 +1975,7 @@ def all_chats_data(a: Archive) -> dict[str, Any]:
         return place, -(archived.get(r["chat_id"], (0, 0))[1]), r["title"].lower()
 
     from kept.store import chat_settings
+
     starred = set(chat_settings.home_lists(a.db)[0])
     # two chats with one name (the same person's two accounts, two contacts saved alike): each says which it is
     names: dict[str, int] = {}
@@ -1540,44 +1989,73 @@ def all_chats_data(a: Archive) -> dict[str, Any]:
         for name in lists:
             lists_seen[name] = lists_seen.get(name, 0) + 1
         shown = r["title"] or ("Deleted account" if r["kind"] == "private" else str(chat_id))
-        title = f'{a.kind_icon(chat_id)}{esc(shown)}'
+        title = f"{a.kind_icon(chat_id)}{esc(shown)}"
         if not r["title"] and r["kind"] == "private":  # Telegram gives a deleted account's chat no title
-            title = (f'<span class="faint-name" title="Telegram gives this chat no name: its account was deleted '
-                     f'(chat {chat_id})">{title}</span>')
+            title = (
+                f'<span class="faint-name" title="Telegram gives this chat no name: its account was deleted '
+                f'(chat {chat_id})">{title}</span>'
+            )
         if r["title"] and names.get(r["title"].casefold(), 0) > 1:
             who = f"@{usernames[chat_id]}" if chat_id in usernames else f"id {chat_id}"
-            title += (f' <span class="same-name" title="another chat has this name too: this one is {esc(who)}">'
-                      f'{esc(who)}</span>')
+            title += (
+                f' <span class="same-name" title="another chat has this name too: this one is {esc(who)}">'
+                f"{esc(who)}</span>"
+            )
         count, last = archived.get(chat_id, (0, 0))
         active = max(r["last"] or 0, last or 0)  # newest message, archived or not
-        chats.append({
-            "chat_id": chat_id, "title": shown.lower(), "name_html": title, "avatar": a.avatar_marked(chat_id, 32),
-            "href": chat_path(chat_id) if chat_id in archived else "", "starred": chat_id in starred,
-            "kind": r["kind"], "kind_name": KIND_NAMES.get(r["kind"], r["kind"]), "lists": lists,
-            "archived": chat_id in archived, "count": count, "last": render.when(last)[:10] if last else "",
-            # Telegram deletes its messages after a while: not to be kept (API terms 1.4)
-            "timer": render.duration(r["timer"]) if r["timer"] and chat_id not in archived else "",
-            "active": active, "active_day": render.when(active)[:10] if active else "",
-            "yours": bool(lists) or chat_id in archived,  # in your chat list (a folder, main, archive), or archived
-            "order": len(chats)})
+        chats.append(
+            {
+                "chat_id": chat_id,
+                "title": shown.lower(),
+                "name_html": title,
+                "avatar": a.avatar_marked(chat_id, 32),
+                "href": chat_path(chat_id) if chat_id in archived else "",
+                "starred": chat_id in starred,
+                "kind": r["kind"],
+                "kind_name": KIND_NAMES.get(r["kind"], r["kind"]),
+                "lists": lists,
+                "archived": chat_id in archived,
+                "count": count,
+                "last": render.when(last)[:10] if last else "",
+                # Telegram deletes its messages after a while: not to be kept (API terms 1.4)
+                "timer": render.duration(r["timer"]) if r["timer"] and chat_id not in archived else "",
+                "active": active,
+                "active_day": render.when(active)[:10] if active else "",
+                "yours": bool(lists) or chat_id in archived,  # in your chat list (a folder, main, archive), or archived
+                "order": len(chats),
+            }
+        )
     kinds = sorted({r["kind"] for r in rows}, key=lambda k: list(KIND_NAMES).index(k) if k in KIND_NAMES else 99)
-    return {"chats": chats, "kinds": [{"kind": k, "name": KIND_NAMES.get(k, k)} for k in kinds],
-            "lists": [{"name": n, "count": c} for n, c in
-                      sorted(lists_seen.items(), key=lambda i: (i[0] not in ("main", "archive"), i[0]))]}
+    return {
+        "chats": chats,
+        "kinds": [{"kind": k, "name": KIND_NAMES.get(k, k)} for k in kinds],
+        "lists": [
+            {"name": n, "count": c}
+            for n, c in sorted(lists_seen.items(), key=lambda i: (i[0] not in ("main", "archive"), i[0]))
+        ],
+    }
 
 
 def all_chats(a: Archive) -> bytes:
     """/chats: every chat kept knows (<kept-all-chats>, drawing /api/chats/all), filtered and sorted in the page."""
     known = a.db.execute("SELECT count(*) FROM chats").fetchone()[0]
-    empty = ('<p><b>No chats yet:</b> kept has not asked Telegram for your chat list. Get it here (Telegram must be '
-             'connected).</p>' if not known else '')
-    note = (f'{empty}<p class="muted">From your chat list and the chats messages were forwarded from. Archive starts '
-            'the Sync job for a chat; press it on several: one sync runs at a time, the others wait in the queue (Jobs) '
-            'and start by themselves.</p><p><kept-chats-refresh reload></kept-chats-refresh></p>')
-    body = (f'<a class="back" href="/">← Archived chats</a><h1>All your chats ({known:,})</h1>{note}'
-            f'<kept-all-chats></kept-all-chats>'
-            f'<script type="module" src="/static/components/chats-refresh.js"></script>'
-            f'<script type="module" src="/static/components/all-chats.js"></script>')
+    empty = (
+        "<p><b>No chats yet:</b> kept has not asked Telegram for your chat list. Get it here (Telegram must be "
+        "connected).</p>"
+        if not known
+        else ""
+    )
+    note = (
+        f'{empty}<p class="muted">From your chat list and the chats messages were forwarded from. Archive starts '
+        "the Sync job for a chat; press it on several: one sync runs at a time, the others wait in the queue (Jobs) "
+        "and start by themselves.</p><p><kept-chats-refresh reload></kept-chats-refresh></p>"
+    )
+    body = (
+        f'<a class="back" href="/">← Archived chats</a><h1>All your chats ({known:,})</h1>{note}'
+        f"<kept-all-chats></kept-all-chats>"
+        f'<script type="module" src="/static/components/chats-refresh.js"></script>'
+        f'<script type="module" src="/static/components/all-chats.js"></script>'
+    )
     return page("All chats", body)
 
 
@@ -1603,12 +2081,20 @@ def _link(path: str, params: dict[str, Any]) -> str:
 
 def filter_form(path: str, params: dict[str, str], with_limit: bool) -> str:
     hidden = f'<input type="hidden" name="q" value="{esc(params["q"])}">' if "q" in params else ""
-    limit = (f'<label>show <input type="number" name="limit" min="1" max="1000" value="{esc(params.get("limit", ""))}"'
-             f' placeholder="{PAGE_SIZE}"></label>') if with_limit else ""
-    return (f'<form class="filters" action="{esc(path)}">{hidden}'
-            f'<label>from <input type="date" name="from" value="{esc(params.get("from", ""))}"></label>'
-            f'<label>to <input type="date" name="to" value="{esc(params.get("to", ""))}"></label>{limit}'
-            f'<button>Apply</button> <a href="{esc(_link(path, {"q": params.get("q")}))}">clear</a></form>')
+    limit = (
+        (
+            f'<label>show <input type="number" name="limit" min="1" max="1000" value="{esc(params.get("limit", ""))}"'
+            f' placeholder="{PAGE_SIZE}"></label>'
+        )
+        if with_limit
+        else ""
+    )
+    return (
+        f'<form class="filters" action="{esc(path)}">{hidden}'
+        f'<label>from <input type="date" name="from" value="{esc(params.get("from", ""))}"></label>'
+        f'<label>to <input type="date" name="to" value="{esc(params.get("to", ""))}"></label>{limit}'
+        f'<button>Apply</button> <a href="{esc(_link(path, {"q": params.get("q")}))}">clear</a></form>'
+    )
 
 
 # More periods than this are merged: days into weeks, then months, quarters, years. Each tick keeps some 12 px or
@@ -1620,8 +2106,15 @@ RAIL_MAX_TICKS = 48
 TIMELINE_EVERY = 9223372036854775807
 
 
-def date_rail(a: Archive, chat_id: int | None, date_sql: str, date_args: list[Any], keep: dict[str, Any],
-              tag_sql: str = "", tag_args: list[Any] | None = None) -> str:
+def date_rail(
+    a: Archive,
+    chat_id: int | None,
+    date_sql: str,
+    date_args: list[Any],
+    keep: dict[str, Any],
+    tag_sql: str = "",
+    tag_args: list[Any] | None = None,
+) -> str:
     """The date rail (<kept-rail>, web/components/rail.js) with its ticks for the first paint; "" when there are no
     messages."""
     view = rail_view(a, chat_id, date_sql, date_args, keep, tag_sql, tag_args)
@@ -1631,8 +2124,15 @@ def date_rail(a: Archive, chat_id: int | None, date_sql: str, date_args: list[An
     return f'<kept-rail{chat} data-view="{esc(json.dumps(view, ensure_ascii=False))}"></kept-rail>'
 
 
-def rail_view(a: Archive, chat_id: int | None, date_sql: str, date_args: list[Any], keep: dict[str, Any],
-              tag_sql: str = "", tag_args: list[Any] | None = None) -> dict[str, Any] | None:
+def rail_view(
+    a: Archive,
+    chat_id: int | None,
+    date_sql: str,
+    date_args: list[Any],
+    keep: dict[str, Any],
+    tag_sql: str = "",
+    tag_args: list[Any] | None = None,
+) -> dict[str, Any] | None:
     """Time-Machine-style timeline on the right edge: a tick per day with messages, oldest at the top, "Now" at the
     bottom; days merge into weeks, then months, when there are too many. A tick opens the chat at its first message,
     reading downward. With no chat, the Timeline's (every chat's messages; `tag_sql` then leaves chats out).
@@ -1644,25 +2144,38 @@ def rail_view(a: Archive, chat_id: int | None, date_sql: str, date_args: list[An
     first_of = "min(m.place) AS first_place, m.message_id" if chat_id is not None else "min(m.place)"
     # a chat's files are counted over the whole chat; the Timeline's over the chats it shows
     files_sql, files_args = ("", []) if chat_id is not None else (tag_sql, tag_args or [])
-    days = a.db.execute(f"SELECT date(m.place, 'unixepoch', 'localtime') AS day, count(*) AS n, "
-                        f"{first_of} AS first FROM messages m WHERE {scope}{date_sql}{tag_sql} "
-                        f"GROUP BY day ORDER BY day", [*scope_args, *date_args, *(tag_args or [])]).fetchall()
+    days = a.db.execute(
+        f"SELECT date(m.place, 'unixepoch', 'localtime') AS day, count(*) AS n, "
+        f"{first_of} AS first FROM messages m WHERE {scope}{date_sql}{tag_sql} "
+        f"GROUP BY day ORDER BY day",
+        [*scope_args, *date_args, *(tag_args or [])],
+    ).fetchall()
     if not days:
         return None
     import datetime as _dt
+
     # Only the files waiting or failed, read from their own index (`message_files_pending`) and then their messages
     # (CROSS JOIN: that order): every file of the chat was read and summed, and with SQLite's statistics it started from
     # the chat's every message instead (0.2 to 0.5 s a big chat, scripts/benchmark.py, 2026-12-20)
-    files = (f"FROM message_files f CROSS JOIN messages m ON m.chat_id = f.chat_id AND m.message_id = f.message_id "
-             f"WHERE {scope.replace('m.chat_id', 'f.chat_id')}")
+    files = (
+        f"FROM message_files f CROSS JOIN messages m ON m.chat_id = f.chat_id AND m.message_id = f.message_id "
+        f"WHERE {scope.replace('m.chat_id', 'f.chat_id')}"
+    )
     failed_names: dict[str, list[str]] = {}
-    for r in a.db.execute(f"SELECT date(m.place, 'unixepoch', 'localtime') AS day, f.role, f.message_id {files} "
-                          f"AND f.status = 'failed'{date_sql}{files_sql}", [*scope_args, *date_args, *files_args]):
+    for r in a.db.execute(
+        f"SELECT date(m.place, 'unixepoch', 'localtime') AS day, f.role, f.message_id {files} "
+        f"AND f.status = 'failed'{date_sql}{files_sql}",
+        [*scope_args, *date_args, *files_args],
+    ):
         failed_names.setdefault(r[0], []).append(f"{items.file_role(r[1])} #{r[2] >> 20}")
-    files_by_day = {r[0]: (r[1] or 0, r[2] or 0) for r in a.db.execute(
-        f"SELECT date(m.place, 'unixepoch', 'localtime') AS day, sum(f.status = 'pending'), sum(f.status = 'failed') "
-        f"{files} AND f.status IN ('pending', 'failed'){date_sql}{files_sql} GROUP BY day",
-        [*scope_args, *date_args, *files_args])}
+    files_by_day = {
+        r[0]: (r[1] or 0, r[2] or 0)
+        for r in a.db.execute(
+            f"SELECT date(m.place, 'unixepoch', 'localtime') AS day, sum(f.status = 'pending'), sum(f.status = 'failed') "
+            f"{files} AND f.status IN ('pending', 'failed'){date_sql}{files_sql} GROUP BY day",
+            [*scope_args, *date_args, *files_args],
+        )
+    }
 
     def week_of(day: str) -> str:
         d = _dt.date.fromisoformat(day)
@@ -1672,11 +2185,16 @@ def rail_view(a: Archive, chat_id: int | None, date_sql: str, date_args: list[An
     first = (lambda d: (d["first_place"], d["first"])) if chat_id is not None else (lambda d: d["first"])
     periods = [(d["day"], d["day"], d["n"], first(d), *files_by_day.get(d["day"], (0, 0))) for d in days]
     level = "day"
+
     def quarter_of(day: str) -> str:
         return f"{day[:4]}-{(int(day[5:7]) - 1) // 3 * 3 + 1:02d}-01"
 
-    for level_name, key in (("week", week_of), ("month", lambda day: day[:7] + "-01"), ("quarter", quarter_of),
-                            ("year", lambda day: day[:4] + "-01-01")):
+    for level_name, key in (
+        ("week", week_of),
+        ("month", lambda day: day[:7] + "-01"),
+        ("quarter", quarter_of),
+        ("year", lambda day: day[:4] + "-01-01"),
+    ):
         if len(periods) <= RAIL_MAX_TICKS:
             break
         level = level_name
@@ -1705,8 +2223,11 @@ def rail_view(a: Archive, chat_id: int | None, date_sql: str, date_args: list[An
             first_day = _dt.date(d.year, (d.month - 1) // 3 * 3 + 1, 1)
             after = _dt.date(d.year + (first_day.month == 10), (first_day.month + 2) % 12 + 1, 1)
             last_day = after - _dt.timedelta(days=1)
-            return (first_day.isoformat(), last_day.isoformat(),
-                    f"{first_day.strftime('%B')} to {last_day.strftime('%B %Y')}")
+            return (
+                first_day.isoformat(),
+                last_day.isoformat(),
+                f"{first_day.strftime('%B')} to {last_day.strftime('%B %Y')}",
+            )
         if level == "year":
             return f"{d.year}-01-01", f"{d.year}-12-31", str(d.year)
         return begin, begin, begin
@@ -1715,6 +2236,7 @@ def rail_view(a: Archive, chat_id: int | None, date_sql: str, date_args: list[An
 
     def place(first: int) -> Any:  # a chat's page opens after a message id; the Timeline's after a place in it
         return first[1] - 1 if chat_id is not None else f"{first - 1}_{TIMELINE_EVERY}_{TIMELINE_EVERY}"
+
     for begin, finish, n, first, pending, failed in periods:
         new_month = begin[:7] != month
         month = begin[:7]
@@ -1727,12 +2249,24 @@ def rail_view(a: Archive, chat_id: int | None, date_sql: str, date_args: list[An
             names = [n for day, ns in failed_names.items() if begin <= day <= finish for n in ns]
             label += f" · {failed} failed: " + ", ".join(names[:3]) + (" …" if len(names) > 3 else "")
         named = {"quarter": _dt.date.fromisoformat(begin).strftime("%b %Y"), "year": begin[:4]}.get(
-            level, _dt.date.fromisoformat(active).strftime("%b %Y"))  # a quarter, a year: by its own start
+            level, _dt.date.fromisoformat(active).strftime("%b %Y")
+        )  # a quarter, a year: by its own start
         href = _link(path, {**keep, "after": place(first)})
         shown_names = ", ".join(names[:3]) + (" …" if len(names) > 3 else "") if failed else ""
-        ticks.append({"start": begin, "end": finish, "when": when, "label": label, "n": n, "pending": pending,
-                      "failed": failed, "failed_names": shown_names, "month": named if new_month else "",
-                      "href": href})
+        ticks.append(
+            {
+                "start": begin,
+                "end": finish,
+                "when": when,
+                "label": label,
+                "n": n,
+                "pending": pending,
+                "failed": failed,
+                "failed_names": shown_names,
+                "month": named if new_month else "",
+                "href": href,
+            }
+        )
     return {"ticks": ticks, "now": _link(path, keep)}
 
 
@@ -1750,8 +2284,10 @@ def _tag_text(a: Archive, tag: dict[str, Any]) -> str:
 
 def _tag_label(a: Archive, tag: dict[str, Any]) -> str:
     """An icon in a fixed-width box, then the name: emoji differ in width, and the names should line up."""
+
     def icon(inner):
         return f'<span class="tag-icon">{inner}</span>'
+
     if tag["label"]:
         first, _, rest = tag["label"].partition(" ")
         if rest and not first[:1].isalnum() and not first.startswith("#"):  # "🎬 video": the emoji is the icon
@@ -1792,15 +2328,26 @@ def tag_sidebar(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any
         if not tag["count"]:
             continue
         chosen = [] if on else [tag["key"]]  # one tag at a time: a click switches, a second click clears
-        sections.setdefault(tag["section"], []).append({
-            "key": tag["key"], "href": _link(path, {**keep, "tags": ",".join(chosen) or None}),
-            "tip": f'{_tag_text(a, tag)} · {tag["count"]:,} · {"remove" if on else "add"} this filter',
-            "name": _tag_text(a, tag).lower(), "label": _tag_label(a, tag), "count": tag["count"], "on": on})
-    view = {"sections": [{"title": name, "tags": found} for name, found in sections.items()],
-            "clear": _link(path, {**keep, "tags": None}) if active else ""}
+        sections.setdefault(tag["section"], []).append(
+            {
+                "key": tag["key"],
+                "href": _link(path, {**keep, "tags": ",".join(chosen) or None}),
+                "tip": f"{_tag_text(a, tag)} · {tag['count']:,} · {'remove' if on else 'add'} this filter",
+                "name": _tag_text(a, tag).lower(),
+                "label": _tag_label(a, tag),
+                "count": tag["count"],
+                "on": on,
+            }
+        )
+    view = {
+        "sections": [{"title": name, "tags": found} for name, found in sections.items()],
+        "clear": _link(path, {**keep, "tags": None}) if active else "",
+    }
     # Collapsed to icons or not, remembered in this browser; set before the sidebar is drawn, so it never jumps
-    early = ("<script>try{if(localStorage.getItem('kept-tags-narrow')==='1')"
-             "document.documentElement.classList.add('tags-narrow')}catch(e){}</script>")
+    early = (
+        "<script>try{if(localStorage.getItem('kept-tags-narrow')==='1')"
+        "document.documentElement.classList.add('tags-narrow')}catch(e){}</script>"
+    )
     return f'{early}<kept-tags data-view="{esc(json.dumps(view, ensure_ascii=False))}"></kept-tags>'
 
 
@@ -1809,14 +2356,17 @@ def active_filter(a: Archive, chat_id: int, active: list[str], keep: dict[str, A
         return ""
     labels = {t["key"]: _tag_label(a, t) for t in tag_counts(a, chat_id)}
     chips = " ".join(f'<span class="chip">{labels.get(k, esc(k))}</span>' for k in active)
-    return (f'<div class="active-filter">filtered: {chips} <a href="{esc(_link(chat_path(chat_id), {**keep, "tags": None}))}">'
-            f'clear</a></div>')
+    return (
+        f'<div class="active-filter">filtered: {chips} <a href="{esc(_link(chat_path(chat_id), {**keep, "tags": None}))}">'
+        f"clear</a></div>"
+    )
 
 
 def stored_files(a: Archive, chat_id: int) -> dict[int, list]:
     """message id -> its stored files' hashes (copies are told by them), remembered per the chat's state."""
-    return remembered(a.db, chat_id, "stored_files", lambda: {
-        m: sorted(s) for m, s in duplicates.stored_files(a.db, chat_id).items()})
+    return remembered(
+        a.db, chat_id, "stored_files", lambda: {m: sorted(s) for m, s in duplicates.stored_files(a.db, chat_id).items()}
+    )
 
 
 def message_tags(a: Archive, chat_id: int) -> Any:
@@ -1873,6 +2423,7 @@ class Warmer:
     def round(self) -> int:
         """One pass over the chats, the most recent first; returns how many had results to make."""
         from kept.core import power
+
         if power.level() == "off":
             return 0
         a = Archive(archive.path())
@@ -1888,9 +2439,11 @@ class Warmer:
         finally:
             a.close()
         if made:
-            log.info("viewer: made %s ahead of their visit in %.1f s", units.count(made, "chat's results",
-                                                                             "chats' results"),
-                     time.perf_counter() - started)
+            log.info(
+                "viewer: made %s ahead of their visit in %.1f s",
+                units.count(made, "chat's results", "chats' results"),
+                time.perf_counter() - started,
+            )
         return made
 
 
@@ -1902,9 +2455,11 @@ def chat_grouping(a: Archive, chat_id: int, state: blocks.State) -> tuple:
         scanned, prints = duplicates.scan(a.db, chat_id), picture.load(a.db, chat_id)  # read once, used twice
         replies = duplicates.reply_links(a.db, chat_id)
         dups = duplicates.groups(a.db, chat_id, state, rules=rules, scanned=scanned, prints=prints, replies=replies)
-        copies = duplicates.groups(a.db, chat_id, state, include_manual=True, rules=rules, scanned=scanned,
-                                   prints=prints, with_replies=False)  # also inside blocks, for "copy of #N"
+        copies = duplicates.groups(
+            a.db, chat_id, state, include_manual=True, rules=rules, scanned=scanned, prints=prints, with_replies=False
+        )  # also inside blocks, for "copy of #N"
         return dups, copies, similar_pictures(a, chat_id, rules, copies), replies
+
     return tuple(remembered(a.db, chat_id, "grouping", grouping))
 
 
@@ -1920,10 +2475,14 @@ def archived_originals(a: Archive, rows: list[sqlite3.Row]) -> dict[int, tuple[i
     keys = sorted(set(wanted.values()))
     found = set()
     for i in range(0, len(keys), 400):  # SQLite's parameter limit
-        part = keys[i:i + 400]
+        part = keys[i : i + 400]
         marks = " OR ".join("(chat_id = ? AND message_id = ?)" for _ in part)
-        found |= {(r[0], r[1]) for r in a.db.execute(f"SELECT chat_id, message_id FROM messages WHERE {marks}",
-                                                     [x for k in part for x in k])}
+        found |= {
+            (r[0], r[1])
+            for r in a.db.execute(
+                f"SELECT chat_id, message_id FROM messages WHERE {marks}", [x for k in part for x in k]
+            )
+        }
     return {m: origin for m, origin in wanted.items() if origin in found}
 
 
@@ -1937,8 +2496,12 @@ def originals_together(a: Archive, originals: list[tuple[int, int]]) -> bool:
         return True
     chat_id = chats.pop()
     marks = ",".join("?" * len(numbers))
-    albums = {items.item(render.raw_json(r[0])).group for r in a.db.execute(
-        f"SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id IN ({marks})", (chat_id, *numbers))}
+    albums = {
+        items.item(render.raw_json(r[0])).group
+        for r in a.db.execute(
+            f"SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id IN ({marks})", (chat_id, *numbers)
+        )
+    }
     if len(albums) == 1 and 0 not in albums:
         return True
     state = blocks.load(a.db, chat_id)
@@ -1960,8 +2523,10 @@ def message_list(src: str, kind: str, chat_id: int | None = None) -> str:
     """The list of cards on a page (D099): <kept-message-list> loads its pages from `src` (JSON) and more while
     scrolling."""
     chat = f' chat="{chat_id}"' if chat_id is not None else ""
-    return (f'<kept-message-list kind="{kind}"{chat} src="{esc(src)}"></kept-message-list>'
-            '<script type="module" src="/static/components/message-list.js"></script>')
+    return (
+        f'<kept-message-list kind="{kind}"{chat} src="{esc(src)}"></kept-message-list>'
+        '<script type="module" src="/static/components/message-list.js"></script>'
+    )
 
 
 def _query(params: dict[str, str], *drop: str) -> dict[str, str]:
@@ -1989,21 +2554,35 @@ def _timeline_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
     select = "SELECT m.chat_id, m.message_id, m.place, m.date " + base  # by place (D165)
     before, after = _timeline_cursor(params.get("before")), _timeline_cursor(params.get("after"))
     if after is not None:
-        found = a.db.execute(select + " AND (m.place, m.chat_id, m.message_id) > (?, ?, ?) "
-                             "ORDER BY m.place, m.chat_id, m.message_id LIMIT ?", [*date_args, *after, limit]).fetchall()
+        found = a.db.execute(
+            select + " AND (m.place, m.chat_id, m.message_id) > (?, ?, ?) "
+            "ORDER BY m.place, m.chat_id, m.message_id LIMIT ?",
+            [*date_args, *after, limit],
+        ).fetchall()
     else:
         cursor = " AND (m.place, m.chat_id, m.message_id) < (?, ?, ?)" if before is not None else ""
-        found = a.db.execute(select + cursor + " ORDER BY m.place DESC, m.chat_id DESC, m.message_id DESC LIMIT ?",
-                             [*date_args, *(before or ()), limit]).fetchall()
+        found = a.db.execute(
+            select + cursor + " ORDER BY m.place DESC, m.chat_id DESC, m.message_id DESC LIMIT ?",
+            [*date_args, *(before or ()), limit],
+        ).fetchall()
         found = list(reversed(found))
     rows = _latest_of(a, found)
+
     def place(r):
-        return f'{r["place"]}_{r["chat_id"]}_{r["message_id"]}'
+        return f"{r['place']}_{r['chat_id']}_{r['message_id']}"
+
     def exists(op, r):
-        return a.db.execute(f"SELECT 1 {base} AND (m.place, m.chat_id, m.message_id) {op} (?, ?, ?) "
-                                            f"LIMIT 1", [*date_args, r["place"], r["chat_id"], r["message_id"]]).fetchone()
-    keep = {"from": params.get("from"), "to": params.get("to"), "limit": limit if limit != PAGE_SIZE else None,
-            "hidden": params.get("hidden")}
+        return a.db.execute(
+            f"SELECT 1 {base} AND (m.place, m.chat_id, m.message_id) {op} (?, ?, ?) LIMIT 1",
+            [*date_args, r["place"], r["chat_id"], r["message_id"]],
+        ).fetchone()
+
+    keep = {
+        "from": params.get("from"),
+        "to": params.get("to"),
+        "limit": limit if limit != PAGE_SIZE else None,
+        "hidden": params.get("hidden"),
+    }
     older = _link("/api/list/all", {**keep, "before": place(rows[0])}) if rows and exists("<", rows[0]) else ""
     newer = _link("/api/list/all", {**keep, "after": place(rows[-1])}) if rows and exists(">", rows[-1]) else ""
     out: list[dict[str, Any]] = []
@@ -2014,10 +2593,12 @@ def _timeline_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
         run, chat_id = rows[start:i], rows[start]["chat_id"]
         state = blocks.load(a.db, chat_id)
         dups, copies, similar, replies = chat_grouping(a, chat_id, state)
-        groups = blocks.runs(blocks.around(a.db, chat_id, [r["message_id"] for r in run]), state,
-                             exclude={m for g in dups for m in g})
-        out += cards(a, chat_id, run, state, groups, None, dups, copies, similar, replies, editable=False,
-                     timeline=True)
+        groups = blocks.runs(
+            blocks.around(a.db, chat_id, [r["message_id"] for r in run]), state, exclude={m for g in dups for m in g}
+        )
+        out += cards(
+            a, chat_id, run, state, groups, None, dups, copies, similar, replies, editable=False, timeline=True
+        )
         start = i
     mode = "after" if after is not None else ("jump" if before is not None else "newest")
     return {"items": [{"parts": out}], "older": older, "newer": newer, "mode": mode}
@@ -2032,41 +2613,59 @@ def _latest_of(a: Archive, found: list[sqlite3.Row]) -> list[dict[str, Any]]:
     latest: dict[tuple[int, int], sqlite3.Row] = {}
     for chat_id, message_ids in by_chat.items():
         marks = ",".join("?" * len(message_ids))
-        for v in a.db.execute(f"SELECT chat_id, message_id, version_no, raw FROM message_versions v WHERE chat_id = ? "
-                              f"AND message_id IN ({marks}) AND version_no = (SELECT max(version_no) FROM "
-                              f"message_versions WHERE chat_id = v.chat_id AND message_id = v.message_id)",
-                              [chat_id, *message_ids]):
+        for v in a.db.execute(
+            f"SELECT chat_id, message_id, version_no, raw FROM message_versions v WHERE chat_id = ? "
+            f"AND message_id IN ({marks}) AND version_no = (SELECT max(version_no) FROM "
+            f"message_versions WHERE chat_id = v.chat_id AND message_id = v.message_id)",
+            [chat_id, *message_ids],
+        ):
             latest[(v["chat_id"], v["message_id"])] = v
-    return [{"chat_id": r["chat_id"], "message_id": r["message_id"], "version_no": v["version_no"], "raw": v["raw"],
-             "date": r["date"], "place": r["place"]}
-            for r in found if (v := latest.get((r["chat_id"], r["message_id"]))) is not None]
+    return [
+        {
+            "chat_id": r["chat_id"],
+            "message_id": r["message_id"],
+            "version_no": v["version_no"],
+            "raw": v["raw"],
+            "date": r["date"],
+            "place": r["place"],
+        }
+        for r in found
+        if (v := latest.get((r["chat_id"], r["message_id"]))) is not None
+    ]
 
 
 def _without_hidden(params: dict[str, str], column: str = "l.chat_id") -> str:
     """The Timeline's ?hidden=0: the ★ chats only, those without ★ left out (Q139: shown unless asked; D130)."""
     from kept.store import chat_settings
+
     return f" AND {column} NOT IN ({chat_settings.UNSTARRED_SQL})" if params.get("hidden") == "0" else ""
 
 
 def timeline(a: Archive, params: dict[str, str]) -> bytes:
     """/all: the Timeline's header, and its list (D099), which loads timeline_list's pages."""
     from kept.store import chat_settings
+
     date_sql, date_args, date_words = _date_filter(params)
     without = _without_hidden(params)
-    total = a.db.execute("SELECT count(*) FROM messages m WHERE 1 = 1" + date_sql + _without_hidden(params, "m.chat_id"),
-                         date_args).fetchone()[0]
+    total = a.db.execute(
+        "SELECT count(*) FROM messages m WHERE 1 = 1" + date_sql + _without_hidden(params, "m.chat_id"), date_args
+    ).fetchone()[0]
     chats = a.db.execute("SELECT count(DISTINCT chat_id) FROM messages l WHERE 1 = 1" + without).fetchone()[0]
     hidden = len(chat_settings.home_lists(a.db)[1])
     switch = None
     if hidden:  # a link flipping ?hidden=0, the other parameters kept
         out = without != ""
-        switch = {"href": _link("/all", {**_query(params, "hidden"), **({} if out else {"hidden": "0"})}),
-                  "text": f'{"show the" if out else "leave out the"} {hidden} chat{"s" if hidden != 1 else ""} without ★'}
+        switch = {
+            "href": _link("/all", {**_query(params, "hidden"), **({} if out else {"hidden": "0"})}),
+            "text": f"{'show the' if out else 'leave out the'} {hidden} chat{'s' if hidden != 1 else ''} without ★",
+        }
     view = {"avatar": a.timeline_avatar(36), "total": total, "chats": chats, "dates": date_words, "switch": switch}
-    body = (f'<kept-timeline-head class="chat-head" data-view="{esc(json.dumps(view, ensure_ascii=False))}">'
-            f'</kept-timeline-head>'
-            f'{date_rail(a, None, date_sql, date_args, _query(params, "before", "after"), _without_hidden(params, "m.chat_id"))}'
-            f'{message_list(_link("/api/list/all", _query(params)), "all")}')
+    body = (
+        f'<kept-timeline-head class="chat-head" data-view="{esc(json.dumps(view, ensure_ascii=False))}">'
+        f"</kept-timeline-head>"
+        f"{date_rail(a, None, date_sql, date_args, _query(params, 'before', 'after'), _without_hidden(params, 'm.chat_id'))}"
+        f"{message_list(_link('/api/list/all', _query(params)), 'all')}"
+    )
     return page("Timeline", body)
 
 
@@ -2079,10 +2678,16 @@ def _chat_filters(a: Archive, chat_id: int, params: dict[str, str]):
     tag_filter, tag_args = tags.filter_sql(active, chat_id)
     # from the messages in place order (their index), each joined to its newest version: SQLite otherwise read the
     # whole chat's versions and sorted them for a page of 50 (0.4 s on 58,000 messages, 0.3 ms this way; D165)
-    base = ("FROM messages m CROSS JOIN latest_versions l ON l.chat_id = m.chat_id AND l.message_id = m.message_id "
-            "WHERE m.chat_id = ?" + date_sql + tag_filter)
-    keep = {"from": params.get("from"), "to": params.get("to"), "limit": limit if limit != PAGE_SIZE else None,
-            "tags": ",".join(active) or None}
+    base = (
+        "FROM messages m CROSS JOIN latest_versions l ON l.chat_id = m.chat_id AND l.message_id = m.message_id "
+        "WHERE m.chat_id = ?" + date_sql + tag_filter
+    )
+    keep = {
+        "from": params.get("from"),
+        "to": params.get("to"),
+        "limit": limit if limit != PAGE_SIZE else None,
+        "tags": ",".join(active) or None,
+    }
     return base, [chat_id, *date_args, *tag_args], date_words, active, keep, limit
 
 
@@ -2090,12 +2695,16 @@ def _cursor(a: Archive, chat_id: int, message_id: int, older: bool) -> tuple[tup
     """Where a page reaches from (D165): ((place, number) of the message, True: itself left out). A number that is no
     message (links open "before" a message's number + 1) stands for its neighbour by number on that side, kept in
     (False); None when there is none."""
-    row = a.db.execute("SELECT place, message_id FROM messages WHERE chat_id = ? AND message_id = ?",
-                       (chat_id, message_id)).fetchone()
+    row = a.db.execute(
+        "SELECT place, message_id FROM messages WHERE chat_id = ? AND message_id = ?", (chat_id, message_id)
+    ).fetchone()
     if row is not None:
         return (row[0], row[1]), True
-    row = a.db.execute(f"SELECT place, message_id FROM messages WHERE chat_id = ? AND message_id {'<' if older else '>'} "
-                       f"? ORDER BY message_id {'DESC' if older else 'ASC'} LIMIT 1", (chat_id, message_id)).fetchone()
+    row = a.db.execute(
+        f"SELECT place, message_id FROM messages WHERE chat_id = ? AND message_id {'<' if older else '>'} "
+        f"? ORDER BY message_id {'DESC' if older else 'ASC'} LIMIT 1",
+        (chat_id, message_id),
+    ).fetchone()
     return ((row[0], row[1]), False) if row is not None else None
 
 
@@ -2104,8 +2713,10 @@ def chat_list(a: Archive, chat_id: int, params: dict[str, str]) -> dict[str, Any
     a tag: the newest by default; `before=<id>` the page just older than that message; `after=<id>` the page just
     newer; `skip` = OFFSET counted newest first; `first` and `last` the stretch already shown, after a block change.
     `older` and `newer` are the next pages' addresses ("" at an end)."""
+
     def number(key):
         return int(params[key]) if params.get(key, "").isdigit() else None
+
     skip, before, after = number("skip") or 0, number("before"), number("after")
     base, args, _, _, keep, limit = _chat_filters(a, chat_id, params)
     select = "SELECT l.chat_id, l.message_id, l.version_no, l.raw, m.place, m.date " + base
@@ -2113,18 +2724,31 @@ def chat_list(a: Archive, chat_id: int, params: dict[str, str]) -> dict[str, Any
     at = "(m.place, m.message_id)"  # the order: where each message stands (D165), then its number
     if first is not None and last is not None:  # the stretch already on the page, after a block change
         low, high = sorted(c[0] for c in (_cursor(a, chat_id, first, True), _cursor(a, chat_id, last, True)) if c)
-        rows = a.db.execute(select + f" AND {at} >= (?, ?) AND {at} <= (?, ?) ORDER BY m.place, m.message_id "
-                                     f"LIMIT 3000", [*args, *low, *high]).fetchall()
+        rows = a.db.execute(
+            select + f" AND {at} >= (?, ?) AND {at} <= (?, ?) ORDER BY m.place, m.message_id LIMIT 3000",
+            [*args, *low, *high],
+        ).fetchall()
     elif after is not None:
         found = _cursor(a, chat_id, after, False)
-        rows = a.db.execute(select + f" AND {at} {'>' if found[1] else '>='} (?, ?) ORDER BY m.place, m.message_id "
-                                     f"LIMIT ?", [*args, *found[0], limit]).fetchall() if found else []
+        rows = (
+            a.db.execute(
+                select + f" AND {at} {'>' if found[1] else '>='} (?, ?) ORDER BY m.place, m.message_id LIMIT ?",
+                [*args, *found[0], limit],
+            ).fetchall()
+            if found
+            else []
+        )
     else:
         found = _cursor(a, chat_id, before, True) if before is not None else None
         cursor = f" AND {at} {'<' if found[1] else '<='} (?, ?)" if found else ""
-        rows = [] if before is not None and found is None else a.db.execute(
-            select + cursor + " ORDER BY m.place DESC, m.message_id DESC LIMIT ? OFFSET ?",
-            [*args, *(found[0] if found else ()), limit, skip]).fetchall()
+        rows = (
+            []
+            if before is not None and found is None
+            else a.db.execute(
+                select + cursor + " ORDER BY m.place DESC, m.message_id DESC LIMIT ? OFFSET ?",
+                [*args, *(found[0] if found else ()), limit, skip],
+            ).fetchall()
+        )
         rows = list(reversed(rows))
     state = blocks.load(a.db, chat_id)
     dups, copies, similar, replies = chat_grouping(a, chat_id, state)
@@ -2134,20 +2758,30 @@ def chat_list(a: Archive, chat_id: int, params: dict[str, str]) -> dict[str, Any
     if rows and spans and not places.moved(rows[0]):  # the hole may sit right above this page: between its first
         # message and the one before (by number: a forward at its original's time has no such neighbour, D165)
         first_id = rows[0]["message_id"]
-        previous = a.db.execute("SELECT max(message_id) FROM messages WHERE chat_id = ? AND message_id < ?",
-                                (chat_id, first_id)).fetchone()[0]
+        previous = a.db.execute(
+            "SELECT max(message_id) FROM messages WHERE chat_id = ? AND message_id < ?", (chat_id, first_id)
+        ).fetchone()[0]
         if previous is not None and coverage.gap_between(spans, previous, first_id):
             lead = [gap_note(a, chat_id, previous, first_id)]
         elif previous is None and (span := coverage.span_of(spans, first_id)) and not span.to_start:
             lead = [gap_note(a, chat_id, None, first_id, oldest=True)]
     path = "/api/list" + chat_path(chat_id)
+
     def exists(op, row):
-        return a.db.execute(f"SELECT 1 {base} AND {at} {op} (?, ?) LIMIT 1",
-                                              [*args, row["place"], row["message_id"]]).fetchone() is not None
+        return (
+            a.db.execute(
+                f"SELECT 1 {base} AND {at} {op} (?, ?) LIMIT 1", [*args, row["place"], row["message_id"]]
+            ).fetchone()
+            is not None
+        )
+
     older = _link(path, {**keep, "before": rows[0]["message_id"]}) if rows and exists("<", rows[0]) else ""
     newer = _link(path, {**keep, "after": rows[-1]["message_id"]}) if rows and exists(">", rows[-1]) else ""
-    hashtag_link = render.HASHTAG_LINK.set(lambda tag: _link(chat_path(chat_id), {
-        "from": params.get("from"), "to": params.get("to"), "tags": f"hashtag:{tag}"}))
+    hashtag_link = render.HASHTAG_LINK.set(
+        lambda tag: _link(
+            chat_path(chat_id), {"from": params.get("from"), "to": params.get("to"), "tags": f"hashtag:{tag}"}
+        )
+    )
     try:
         parts = lead + cards(a, chat_id, rows, state, groups, spans, dups, copies, similar, replies)
     finally:
@@ -2161,16 +2795,24 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
     title = a.chat_title(chat_id) or str(chat_id)
     base, args, date_words, active, keep, _ = _chat_filters(a, chat_id, params)
     date_sql, date_args, _ = _date_filter(params)
-    tag_args = args[1 + len(date_args):]
+    tag_args = args[1 + len(date_args) :]
     if params.get("part") == "rail":  # the live refresh while a sync runs: the rail's ticks and the coverage line
-        return json.dumps({"rail": rail_view(a, chat_id, date_sql, date_args, keep,
-                                             tags.filter_sql(active, chat_id, "m.message_id")[0], tag_args),
-                           "coverage": coverage_line(a, chat_id)}, ensure_ascii=False).encode("utf-8")
+        return json.dumps(
+            {
+                "rail": rail_view(
+                    a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, "m.message_id")[0], tag_args
+                ),
+                "coverage": coverage_line(a, chat_id),
+            },
+            ensure_ascii=False,
+        ).encode("utf-8")
     # No filter form: the date rail navigates; ?from=, ?to= and ?limit= still work in the URL.
-    body = (f'{chat_head(a, chat_id, active, keep)}'
-            f'{tag_sidebar(a, chat_id, active, keep)}'
-            f'{date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, "m.message_id")[0], tag_args)}'
-            f'{message_list(_link("/api/list" + chat_path(chat_id), _query(params, "part")), "chat", chat_id)}')
+    body = (
+        f"{chat_head(a, chat_id, active, keep)}"
+        f"{tag_sidebar(a, chat_id, active, keep)}"
+        f"{date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, 'm.message_id')[0], tag_args)}"
+        f"{message_list(_link('/api/list' + chat_path(chat_id), _query(params, 'part')), 'chat', chat_id)}"
+    )
     query = (f"in:{smart.quote(title)} " + " ".join(search_term(a, k) for k in active)) if active else ""
     return page(title, body, query)
 
@@ -2196,11 +2838,25 @@ def search_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
     text = params.get("q", "")
     q = smart.parse(text)
     page_no = int(params["page"]) if params.get("page", "").isdigit() else 0
-    found: dict[str, Any] = {"query": text, "problems": q.problems, "empty": q.empty, "error": "", "date_words": "",
-                             "count": 0, "capped": False, "words": bool(q.words), "meaning_note": "",
-                             "page": page_no, "page_size": SEARCH_PAGE, "items": [], "older": "", "newer": "", "mode": "top",
-                             "sort": params.get("sort") if params.get("sort") in smart.ORDERS else "relevance",
-                             "highlight": [w.strip('"') for w in q.words]}
+    found: dict[str, Any] = {
+        "query": text,
+        "problems": q.problems,
+        "empty": q.empty,
+        "error": "",
+        "date_words": "",
+        "count": 0,
+        "capped": False,
+        "words": bool(q.words),
+        "meaning_note": "",
+        "page": page_no,
+        "page_size": SEARCH_PAGE,
+        "items": [],
+        "older": "",
+        "newer": "",
+        "mode": "top",
+        "sort": params.get("sort") if params.get("sort") in smart.ORDERS else "relevance",
+        "highlight": [w.strip('"') for w in q.words],
+    }
     if q.empty:  # nothing to search for: what was wrong with the query, if anything
         return found
     date_sql, date_args, found["date_words"] = _date_filter(params)  # ?from= and ?to= still work
@@ -2211,21 +2867,35 @@ def search_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
         found["error"] = str(e)
         return found
     count = len(hits.keys)
-    log.info("viewer: search %r: %s result%s", text, f"{count}+" if count == SEARCH_LIMIT else count,
-             "" if count == 1 else "s")
+    log.info(
+        "viewer: search %r: %s result%s",
+        text,
+        f"{count}+" if count == SEARCH_LIMIT else count,
+        "" if count == 1 else "s",
+    )
     found.update(count=count, capped=count == SEARCH_LIMIT, meaning_note=hits.meaning_note)
-    for chat_id, message_id in hits.keys[page_no * SEARCH_PAGE:(page_no + 1) * SEARCH_PAGE]:
-        row = a.db.execute("SELECT l.chat_id, l.message_id, l.version_no, l.raw, m.date FROM latest_versions l "
-                           "JOIN messages m USING (chat_id, message_id) WHERE l.chat_id = ? AND l.message_id = ?",
-                           (chat_id, message_id)).fetchone()
+    for chat_id, message_id in hits.keys[page_no * SEARCH_PAGE : (page_no + 1) * SEARCH_PAGE]:
+        row = a.db.execute(
+            "SELECT l.chat_id, l.message_id, l.version_no, l.raw, m.date FROM latest_versions l "
+            "JOIN messages m USING (chat_id, message_id) WHERE l.chat_id = ? AND l.message_id = ?",
+            (chat_id, message_id),
+        ).fetchone()
         snip = hits.snippets.get((chat_id, message_id)) or ""
-        found["items"].append({
-            "chat_id": chat_id, "message_id": message_id, "how": hits.how.get((chat_id, message_id), ""),
-            "seen": [smart.SEEN_LABELS.get(k, k) for k in hits.seen.get((chat_id, message_id), [])],
-            # the snippet as (text, matched) parts: the page marks the matched words
-            "snippet": [[part, i % 2 == 1] for i, part in enumerate(re.split(f"[{smart.MARK_START}{smart.MARK_END}]",
-                                                                             snip)) if part],
-            "parts": cards(a, chat_id, [row], blocks.empty(), editable=False, timeline=True) if row else []})
+        found["items"].append(
+            {
+                "chat_id": chat_id,
+                "message_id": message_id,
+                "how": hits.how.get((chat_id, message_id), ""),
+                "seen": [smart.SEEN_LABELS.get(k, k) for k in hits.seen.get((chat_id, message_id), [])],
+                # the snippet as (text, matched) parts: the page marks the matched words
+                "snippet": [
+                    [part, i % 2 == 1]
+                    for i, part in enumerate(re.split(f"[{smart.MARK_START}{smart.MARK_END}]", snip))
+                    if part
+                ],
+                "parts": cards(a, chat_id, [row], blocks.empty(), editable=False, timeline=True) if row else [],
+            }
+        )
     if (page_no + 1) * SEARCH_PAGE < count:
         found["newer"] = _link("/api/search", {**_query(params, "page"), "page": page_no + 1})
     return found
@@ -2235,16 +2905,20 @@ def search(a: Archive, params: dict[str, str]) -> bytes:
     """/search: the results' heading (<kept-search>) over their list (D099), which loads search_data's pages; the
     query stays in the top bar's box."""
     text = params.get("q", "")
-    return page(f"Search: {text}" if text else "Search",
-                '<kept-search></kept-search><script type="module" src="/static/components/search.js"></script>'
-                + message_list(_link("/api/search", _query(params, "page")), "search"), text)
+    return page(
+        f"Search: {text}" if text else "Search",
+        '<kept-search></kept-search><script type="module" src="/static/components/search.js"></script>'
+        + message_list(_link("/api/search", _query(params, "page")), "search"),
+        text,
+    )
 
 
 def one_card(a: Archive, chat_id: int, message_id: int) -> dict[str, Any] | None:
     """The newest version of one message as its card's part ({t, attrs, card}): a placeholder opened in place
     (<kept-moved>, /api/card); None when it is not in the archive."""
-    row = a.db.execute("SELECT * FROM latest_versions WHERE chat_id = ? AND message_id = ?",
-                       (chat_id, message_id)).fetchone()
+    row = a.db.execute(
+        "SELECT * FROM latest_versions WHERE chat_id = ? AND message_id = ?", (chat_id, message_id)
+    ).fetchone()
     if row is None:
         return None
     urls, deleted = a.media_urls(chat_id, [message_id]), a.deleted(chat_id, [message_id])
@@ -2253,8 +2927,9 @@ def one_card(a: Archive, chat_id: int, message_id: int) -> dict[str, Any] | None
 
 
 def message_history(a: Archive, chat_id: int, message_id: int) -> bytes:
-    rows = a.db.execute("SELECT * FROM message_versions WHERE chat_id = ? AND message_id = ? ORDER BY version_no",
-                        (chat_id, message_id)).fetchall()
+    rows = a.db.execute(
+        "SELECT * FROM message_versions WHERE chat_id = ? AND message_id = ? ORDER BY version_no", (chat_id, message_id)
+    ).fetchall()
     if not rows:
         return page("Not found", "<p class=muted>No such message in the archive.</p>")
     urls, deleted = a.media_urls(chat_id, [message_id]), a.deleted(chat_id, [message_id])
@@ -2263,72 +2938,110 @@ def message_history(a: Archive, chat_id: int, message_id: int) -> bytes:
     for v in rows:
         before = render.raw_json(rows[v["version_no"] - 2]["raw"]) if v["version_no"] > 1 else None
         kind = items.change(render.raw_json(v["raw"]), before)
-        parts.append(f'<div class="version"><div class="muted">Version {v["version_no"]} · captured '
-                     f'{esc(v["captured_at"])} · {kind} · from {esc(v["source"])}</div>'
-                     f'{message_card(a, v, urls, deleted, caps)}</div>')
-    snapshots = a.db.execute("SELECT captured_at, state FROM message_states WHERE chat_id = ? AND message_id = ? "
-                             "ORDER BY id", (chat_id, message_id)).fetchall()
+        parts.append(
+            f'<div class="version"><div class="muted">Version {v["version_no"]} · captured '
+            f"{esc(v['captured_at'])} · {kind} · from {esc(v['source'])}</div>"
+            f"{message_card(a, v, urls, deleted, caps)}</div>"
+        )
+    snapshots = a.db.execute(
+        "SELECT captured_at, state FROM message_states WHERE chat_id = ? AND message_id = ? ORDER BY id",
+        (chat_id, message_id),
+    ).fetchall()
     rows_html = []
     for snap in snapshots:
         numbers = items.numbers(render.raw_json(snap["state"]))
         reactions = " ".join(render.stats_parts({"reactions": numbers["reactions"]}))
-        rows_html.append(f"<tr><td>{esc(snap['captured_at'][:16].replace('T', ' '))}</td>"
-                         f"<td>{numbers['views']}</td><td>{numbers['forwards']}</td>"
-                         f"<td>{numbers['replies']}</td><td>{esc(reactions)}</td>"
-                         f"<td>{'📌' if numbers['pinned'] else ''}</td></tr>")
-    stats_html = (f'<h2>Views, forwards and reactions over time</h2><table class="stats-table"><tr><th>captured</th>'
-                  f'<th>👁 views</th><th>↪ forwards</th><th>💬 replies</th><th>reactions</th><th>pinned</th></tr>'
-                  f'{"".join(rows_html)}</table>') if snapshots else ""
-    events = a.db.execute("SELECT event, at FROM message_events WHERE chat_id = ? AND message_id = ? ORDER BY id",
-                          (chat_id, message_id)).fetchall()
+        rows_html.append(
+            f"<tr><td>{esc(snap['captured_at'][:16].replace('T', ' '))}</td>"
+            f"<td>{numbers['views']}</td><td>{numbers['forwards']}</td>"
+            f"<td>{numbers['replies']}</td><td>{esc(reactions)}</td>"
+            f"<td>{'📌' if numbers['pinned'] else ''}</td></tr>"
+        )
+    stats_html = (
+        (
+            f'<h2>Views, forwards and reactions over time</h2><table class="stats-table"><tr><th>captured</th>'
+            f"<th>👁 views</th><th>↪ forwards</th><th>💬 replies</th><th>reactions</th><th>pinned</th></tr>"
+            f"{''.join(rows_html)}</table>"
+        )
+        if snapshots
+        else ""
+    )
+    events = a.db.execute(
+        "SELECT event, at FROM message_events WHERE chat_id = ? AND message_id = ? ORDER BY id", (chat_id, message_id)
+    ).fetchall()
     event_html = "".join(f"<li>{esc(e['event'])} · {esc(e['at'])}</li>" for e in events)
     title = a.chat_title(chat_id) or str(chat_id)
-    body = (f'<a class="back" href="/" title="the list of all archived chats">← All chats</a><h1><a href="{chat_path(chat_id)}?before={message_id + 1}#m{message_id}">{esc(title)}</a> · message '
-            f'{message_id}</h1>{"".join(parts)}{stats_html}' + (f"<h2>Events</h2><ul>{event_html}</ul>" if events else ""))
+    body = (
+        f'<a class="back" href="/" title="the list of all archived chats">← All chats</a><h1><a href="{chat_path(chat_id)}?before={message_id + 1}#m{message_id}">{esc(title)}</a> · message '
+        f"{message_id}</h1>{''.join(parts)}{stats_html}" + (f"<h2>Events</h2><ul>{event_html}</ul>" if events else "")
+    )
     return page(f"Message {message_id}", body)
 
 
 def instant_view(a: Archive, capture_id: int) -> bytes:
-    c = a.db.execute("SELECT * FROM link_captures WHERE id = ? AND kind = 'instant_view' AND status = 'ok'",
-                     (capture_id,)).fetchone()
+    c = a.db.execute(
+        "SELECT * FROM link_captures WHERE id = ? AND kind = 'instant_view' AND status = 'ok'", (capture_id,)
+    ).fetchone()
     if c is None:
         return page("Not found", "<p class=muted>No archived Instant View with that number.</p>")
     urls = a.media_urls(c["chat_id"], [c["message_id"]])
+
     def media_url(unique_id):
         return urls.get((c["message_id"], unique_id))
+
     original = render.safe_url(c["source_url"]) or ""
-    back = f'{chat_path(c["chat_id"])}?before={c["message_id"] + 1}#m{c["message_id"]}'
-    head = (f'<div class="back-row"><a class="back" href="/" title="the list of all archived chats">← All chats</a>'
-            f'<a class="back" href="{back}" title="the message this article came from">← Back to the message</a></div>'
-            f'<div class="muted">Instant View of <a href="{esc(original)}" target="_blank" rel="noopener noreferrer">'
-            f'{esc(c["url"])}</a> · archived {esc(c["captured_at"][:10])}</div>')
-    versions = a.db.execute("SELECT id, captured_at FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
-                            "url = ? AND kind = 'instant_view' AND status = 'ok' ORDER BY id",
-                            (c["chat_id"], c["message_id"], c["url"])).fetchall()
+    back = f"{chat_path(c['chat_id'])}?before={c['message_id'] + 1}#m{c['message_id']}"
+    head = (
+        f'<div class="back-row"><a class="back" href="/" title="the list of all archived chats">← All chats</a>'
+        f'<a class="back" href="{back}" title="the message this article came from">← Back to the message</a></div>'
+        f'<div class="muted">Instant View of <a href="{esc(original)}" target="_blank" rel="noopener noreferrer">'
+        f"{esc(c['url'])}</a> · archived {esc(c['captured_at'][:10])}</div>"
+    )
+    versions = a.db.execute(
+        "SELECT id, captured_at FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
+        "url = ? AND kind = 'instant_view' AND status = 'ok' ORDER BY id",
+        (c["chat_id"], c["message_id"], c["url"]),
+    ).fetchall()
     if len(versions) > 1:  # the article looked at again and changed (Q133): every version stays
-        head += '<div class="muted">Versions: ' + " · ".join(
-            esc(v["captured_at"][:10]) if v["id"] == capture_id else
-            f'<a href="/iv/{v["id"]}">{esc(v["captured_at"][:10])}</a>' for v in versions) + "</div>"
+        head += (
+            '<div class="muted">Versions: '
+            + " · ".join(
+                esc(v["captured_at"][:10])
+                if v["id"] == capture_id
+                else f'<a href="/iv/{v["id"]}">{esc(v["captured_at"][:10])}</a>'
+                for v in versions
+            )
+            + "</div>"
+        )
     from kept.runs import jobs
+
     if "article-again" in jobs.JOBS:  # the source's job (Telegram's): asked for again when the user wants
         values = esc(json.dumps({"capture": versions[-1]["id"] if versions else capture_id}))
-        head += (f'<kept-job-button job="article-again" values="{values}" label="Look again" tip="ask Telegram for '
-                 f'this article again: if its author edited it, the new version is kept beside this one">'
-                 f'</kept-job-button><script type="module" src="/static/components/job-button.js"></script>')
-    return page("Instant View", head + f'<article class="iv">'
-                                       f'{items.instant_view_html(render.raw_json(c["raw"]), media_url)}</article>',
-                components=True)
+        head += (
+            f'<kept-job-button job="article-again" values="{values}" label="Look again" tip="ask Telegram for '
+            f'this article again: if its author edited it, the new version is kept beside this one">'
+            f'</kept-job-button><script type="module" src="/static/components/job-button.js"></script>'
+        )
+    return page(
+        "Instant View",
+        head + f'<article class="iv">{items.instant_view_html(render.raw_json(c["raw"]), media_url)}</article>',
+        components=True,
+    )
 
 
 def _describe_change(request: Any) -> str:
     """A block change for the log: 'join #12, #13 onto #40 (after) in chat -100…' (message numbers as in Telegram)."""
     if not isinstance(request, dict):
         return "a malformed request"
+
     def number(m):
         return f"#{int(m) >> 20}" if str(m).lstrip("-").isdigit() else repr(m)
+
     words = [str(request.get("action"))]
     if request.get("messages"):
-        words.append(", ".join(number(m) for m in request["messages"][:20]) + (" …" if len(request["messages"]) > 20 else ""))
+        words.append(
+            ", ".join(number(m) for m in request["messages"][:20]) + (" …" if len(request["messages"]) > 20 else "")
+        )
     if request.get("target") is not None:
         words.append(f"onto {number(request['target'])} ({request.get('place', 'after')})")
     words.append(f"in chat {request.get('chat_id')}")
@@ -2346,9 +3059,16 @@ class Handler(BaseHTTPRequestHandler):
         """Every request at TRACE; at INFO an action (anything but GET: what the user did, however fast) and a
         request that took SLOW_MS or more to build, so slowness shows in the log."""
         took = (time.perf_counter() - started) * 1000
-        log.log(logging.INFO if took >= SLOW_MS or self.command != "GET" else TRACE, "viewer: %s %s -> %d, %s, %.0f ms%s", self.command,
-                self.path[:300], status, f"{size / 1024:.0f} KB" if size >= 1024 else f"{size} B", took,
-                " (slow)" if took >= SLOW_MS else "")
+        log.log(
+            logging.INFO if took >= SLOW_MS or self.command != "GET" else TRACE,
+            "viewer: %s %s -> %d, %s, %.0f ms%s",
+            self.command,
+            self.path[:300],
+            status,
+            f"{size / 1024:.0f} KB" if size >= 1024 else f"{size} B",
+            took,
+            " (slow)" if took >= SLOW_MS else "",
+        )
 
     def send_page(self, body: bytes, status: int = 200) -> None:
         self.log_request_done(getattr(self, "started", time.perf_counter()), status, len(body))
@@ -2363,10 +3083,10 @@ class Handler(BaseHTTPRequestHandler):
     def send_static(self, path: str) -> None:
         """A file of the frontend (/static/...): only inside the package's web folder, only the types it serves. The
         vendored libraries are pinned (cached a week); our components change with the code (checked each time)."""
-        relative = path[len("/static/"):]
+        relative = path[len("/static/") :]
         base = STATIC_DIR
         if relative.startswith("modules/"):  # a module's own files (D116): /static/modules/<name>/<file>
-            name, _, relative = relative[len("modules/"):].partition("/")
+            name, _, relative = relative[len("modules/") :].partition("/")
             base = registry.static_dir(name)
             if base is None:
                 return self.send_json(b'{"error": "not found"}', 404)
@@ -2451,6 +3171,7 @@ class Handler(BaseHTTPRequestHandler):
             return sent
         if urlsplit(self.path).path == "/api/uninstall":  # Remove kept from this PC (D137): then serve ends
             from kept.core import install
+
             length = int(self.headers.get("Content-Length") or 0)
             try:
                 asked = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 12 else {}
@@ -2465,6 +3186,7 @@ class Handler(BaseHTTPRequestHandler):
             return sent
         if urlsplit(self.path).path == "/api/background-level":  # the menu's levels, as the tray's (D132)
             from kept.runs import mend
+
             length = int(self.headers.get("Content-Length") or 0)
             try:
                 level = str(json.loads(self.rfile.read(length)).get("level", "")) if 0 < length <= 1 << 12 else ""
@@ -2478,18 +3200,27 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(json.dumps({"level": level}).encode("utf-8"))
         if urlsplit(self.path).path == "/api/update-check":  # GitHub asked only on the button (D123)
             from kept.core import updates
+
             try:
                 found = updates.check()
             except updates.CheckFailed as e:
                 return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 502)
             return self.send_json(json.dumps({**found, "how": updates.HOW}).encode("utf-8"))
-        if urlsplit(self.path).path in ("/api/setup/level", "/api/setup/offer", "/api/setup/done", "/api/setup/install",
-                                        "/api/setup/data-folder", "/api/setup/pick-folder", "/api/setup/hello"):
+        if urlsplit(self.path).path in (
+            "/api/setup/level",
+            "/api/setup/offer",
+            "/api/setup/done",
+            "/api/setup/install",
+            "/api/setup/data-folder",
+            "/api/setup/pick-folder",
+            "/api/setup/hello",
+        ):
             return self._post_setup(urlsplit(self.path).path.rsplit("/", 1)[1])
         if handler := registry.route("POST", urlsplit(self.path).path):  # a module's own (D101 step 5)
             return self._post_module(handler)
         if urlsplit(self.path).path in ("/api/data/move", "/api/data/move-cancel"):
             from kept.store import datafolder
+
             try:
                 length = int(self.headers.get("Content-Length") or 0)
                 request = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 16 else {}
@@ -2502,6 +3233,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(b'{"ok": true}')
         if urlsplit(self.path).path in ("/api/data/open", "/api/data/terminal"):
             from kept.store import datafolder
+
             try:
                 (datafolder.open_folder if self.path.endswith("/open") else datafolder.open_terminal)()
             except OSError as e:
@@ -2535,10 +3267,15 @@ class Handler(BaseHTTPRequestHandler):
             db.rollback()
             if "locked" not in str(e) and "busy" not in str(e):
                 raise
-            log.warning("viewer: block change waited %d ms for a sync's write and gave up: %s", self.write_wait_ms,
-                        _describe_change(request))
-            return self.send_json(json.dumps({"error": "the archive is busy (a sync is writing): try again in a "
-                                                       "moment"}).encode("utf-8"), 503)
+            log.warning(
+                "viewer: block change waited %d ms for a sync's write and gave up: %s",
+                self.write_wait_ms,
+                _describe_change(request),
+            )
+            return self.send_json(
+                json.dumps({"error": "the archive is busy (a sync is writing): try again in a moment"}).encode("utf-8"),
+                503,
+            )
         finally:
             db.close()
         log.info("viewer: %s -> %s", _describe_change(request), result.get("message"))
@@ -2548,6 +3285,7 @@ class Handler(BaseHTTPRequestHandler):
         """The secret store's changes (D063). The value is never logged, and the answer never carries one."""
         from kept.keys import vault
         from kept.viewer import vault_page
+
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= 1 << 20:
             return self.send_json(b'{"error": "bad request"}', 400)
@@ -2586,6 +3324,7 @@ class Handler(BaseHTTPRequestHandler):
     def _post_schedule(self, action: str) -> None:
         """Add a schedule, turn one on or off, or remove one (D069)."""
         from kept.runs import scheduler
+
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= 1 << 16:
             return self.send_json(b'{"error": "bad request"}', 400)
@@ -2593,10 +3332,18 @@ class Handler(BaseHTTPRequestHandler):
         try:
             request = json.loads(self.rfile.read(length))
             if action == "add":
-                found = scheduler.add(db, str(request.get("job") or ""), request.get("values") or {},
-                                      int(request.get("every_minutes") or 0))
-                log.info("viewer: schedule %d added: %s every %s min", found, request.get("job"),
-                         request.get("every_minutes"))
+                found = scheduler.add(
+                    db,
+                    str(request.get("job") or ""),
+                    request.get("values") or {},
+                    int(request.get("every_minutes") or 0),
+                )
+                log.info(
+                    "viewer: schedule %d added: %s every %s min",
+                    found,
+                    request.get("job"),
+                    request.get("every_minutes"),
+                )
             elif action == "toggle":
                 row = db.execute("SELECT enabled FROM job_schedules WHERE id = ?", (int(request["id"]),)).fetchone()
                 if row is None:
@@ -2614,6 +3361,7 @@ class Handler(BaseHTTPRequestHandler):
         """The setup guide (D085): what kept does with files (a level: the settings, then the models to fetch), or
         finished. Answers the guide's state, and for a level the models whose downloads the page queues."""
         from kept import guide
+
         length = int(self.headers.get("Content-Length") or 0)
         try:
             request = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 12 else {}
@@ -2621,9 +3369,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(b'{"error": "not JSON"}', 400)
         if action == "pick-folder":  # Windows' folder picker, on this PC (the viewer is this PC's only)
             from kept.core import install
+
             try:
-                chosen = install.shown(install.pick_folder(str(install.expand(str(request.get("start") or ""))),
-                                                           str(request.get("title") or "kept")))
+                chosen = install.shown(
+                    install.pick_folder(
+                        str(install.expand(str(request.get("start") or ""))), str(request.get("title") or "kept")
+                    )
+                )
             except install.InstallError as e:
                 return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
             return self.send_json(json.dumps({"folder": chosen}, ensure_ascii=False).encode("utf-8"))
@@ -2639,15 +3391,19 @@ class Handler(BaseHTTPRequestHandler):
             if action == "hello":
                 guide.choose_hello(db, str(request.get("choice") or ""))
             if action == "install":
-                restart_from = guide.do_install(db, str(request.get("folder") or ""),
-                                                     bool(request.get("start_menu")), bool(request.get("desktop")))
+                restart_from = guide.do_install(
+                    db, str(request.get("folder") or ""), bool(request.get("start_menu")), bool(request.get("desktop"))
+                )
             if action == "data-folder":
                 guide.choose_data_folder(str(request.get("folder") or ""))
                 restart_from = config.ROOT
             db.commit()
-            sent = self.send_json(json.dumps({"download": download, "restart": bool(restart_from),
-                                              "state": guide.state_json(db)},
-                                             ensure_ascii=False).encode("utf-8"))
+            sent = self.send_json(
+                json.dumps(
+                    {"download": download, "restart": bool(restart_from), "state": guide.state_json(db)},
+                    ensure_ascii=False,
+                ).encode("utf-8")
+            )
             if restart_from is not None:  # kept again from there (D128): the page reloads when it answers
                 self._restart(restart_from)
             return sent
@@ -2662,6 +3418,7 @@ class Handler(BaseHTTPRequestHandler):
         """★ on or off (to the end of the ★ list, or the top of the hidden one), or one list's new order; with
         `moved` and `on`, a chat dragged into that list (★ or hidden) first, in the same transaction (D147)."""
         from kept.store import chat_settings
+
         length = int(self.headers.get("Content-Length") or 0)
         try:
             request = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 16 else {}
@@ -2687,6 +3444,7 @@ class Handler(BaseHTTPRequestHandler):
     def _restart(self, program: Path) -> None:
         """Start kept from `program` once this one has ended, and end this one (its jobs stop with it, D127)."""
         from kept.core import install
+
         log.info("viewer: restarting from %s (the setup guide)", program)
         install.restart(program)
         threading.Thread(target=self.server.shutdown, name="restart", daemon=True).start()
@@ -2695,6 +3453,7 @@ class Handler(BaseHTTPRequestHandler):
         """Start a job (the same command as the command line, D065), or ask a run to stop."""
         from kept.runs import jobs
         from kept.viewer import jobs_page
+
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= 1 << 16:
             return self.send_json(b'{"error": "bad request"}', 400)
@@ -2721,6 +3480,7 @@ class Handler(BaseHTTPRequestHandler):
     def _post_chat_setting(self) -> None:
         """One of a chat's own settings (D080): {chat_id, name, value}; answers with the chat's settings."""
         from kept.store import chat_settings
+
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= 1 << 12:
             return self.send_json(b'{"error": "bad request"}', 400)
@@ -2765,8 +3525,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             tag = tags.set_custom(db, chat_id, message_id, name, add)
             db.commit()
-            count = db.execute("SELECT count(*) FROM message_tags WHERE chat_id = ? AND tag = ?",
-                               (chat_id, tag)).fetchone()[0]
+            count = db.execute(
+                "SELECT count(*) FROM message_tags WHERE chat_id = ? AND tag = ?", (chat_id, tag)
+            ).fetchone()[0]
             box = ids.container_of(db, chat_id)  # the chat's page (D111)
         except ValueError as e:
             db.rollback()
@@ -2778,11 +3539,26 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(b'{"error": "the archive is busy (a sync is writing): try again in a moment"}', 503)
         finally:
             db.close()
-        log.info("viewer: tag %r %s message #%s of chat %s", tag, "added to" if add else "removed from",
-                 message_id >> 20, chat_id)
+        log.info(
+            "viewer: tag %r %s message #%s of chat %s",
+            tag,
+            "added to" if add else "removed from",
+            message_id >> 20,
+            chat_id,
+        )
         key = f"tag:{tag}"
-        self.send_json(json.dumps({"key": key, "name": tag, "label": tags.label_of(key), "count": count,
-                                   "href": _link(f"/chat/{box}", {"tags": key})}, ensure_ascii=False).encode("utf-8"))
+        self.send_json(
+            json.dumps(
+                {
+                    "key": key,
+                    "name": tag,
+                    "label": tags.label_of(key),
+                    "count": count,
+                    "href": _link(f"/chat/{box}", {"tags": key}),
+                },
+                ensure_ascii=False,
+            ).encode("utf-8")
+        )
 
     def _post_setting(self) -> None:
         """A change made in the settings page: validated, kept in the archive (settings.toml is never written)."""
@@ -2799,6 +3575,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             result = settings_page.change(db, name, request.get("value"), reset=bool(request.get("reset")))
             from kept.store import places
+
             places.refresh(db)  # the forwards' rules (D165): every message placed again when they changed
             db.commit()
         except settings_page.Invalid as e:
@@ -2817,8 +3594,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def _get(self) -> None:
         if not self.host_ok():
-            return self.send_page(page("Forbidden", "<p class=muted>Open the viewer at its own address: "
-                                       f"{esc(settings_file.load().viewer.url())}</p>"), 403)
+            return self.send_page(
+                page(
+                    "Forbidden",
+                    f"<p class=muted>Open the viewer at its own address: {esc(settings_file.load().viewer.url())}</p>",
+                ),
+                403,
+            )
         url = urlsplit(self.path)
         if url.path.startswith("/static/"):  # the frontend's files: no archive needed
             return self.send_static(url.path)
@@ -2870,10 +3652,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(json.dumps(settings_page.catalog_json(a.db), ensure_ascii=False).encode("utf-8"))
             if url.path == "/secrets":
                 from kept.viewer import vault_page
+
                 return self.send_page(page("Accounts and secrets", vault_page.page_html(), components=True))
             if url.path == "/api/data":  # the data folder: its parts' sizes and the models (D074)
                 from kept.steps import models
                 from kept.store import datafolder, media
+
                 try:
                     db = archive.connect_readonly()
                     try:
@@ -2886,57 +3670,77 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/vault/status":  # names, kinds and ways in; never a value
                 from kept.viewer import vault_page
+
                 return self.send_json(json.dumps(vault_page.status_json(), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/glance":  # the header's look every 10 s: the padlock, the level, the tab's icon
                 return self.send_json(json.dumps(glance_json(a.db), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/vault/open":  # the header's padlock (D142): whether it is locked, nothing more
                 from kept.viewer import vault_page
+
                 return self.send_json(json.dumps(vault_page.open_json()).encode("utf-8"))
             if url.path == "/jobs":
                 from kept.viewer import jobs_page
+
                 return self.send_page(page("Jobs", jobs_page.page_html(a.db), components=True))
             if url.path == "/api/jobs":  # the jobs, their parameters, the chats to pick from
                 from kept.viewer import jobs_page
+
                 return self.send_json(json.dumps(jobs_page.catalog_json(a.db), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/jobs/state":  # the runs and the schedules, polled while a run is under way
                 from kept.viewer import jobs_page
+
                 return self.send_json(json.dumps(jobs_page.state_json(a.db), ensure_ascii=False).encode("utf-8"))
             if url.path == "/setup":
                 from kept.viewer import setup_page
+
                 return self.send_page(page("Set up kept", setup_page.page_html(), components=True))
             if url.path == "/api/setup":
                 from kept import guide
+
                 return self.send_json(json.dumps(guide.state_json(a.db), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/serve/stop":  # what Stop kept ends (D160)
                 return self.send_json(json.dumps(stopping_with_serve(a), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/uninstall":  # what Remove kept would delete, what stays (D137)
                 from kept.core import install
+
                 return self.send_json(json.dumps(install.removal_state(), ensure_ascii=False).encode("utf-8"))
             if url.path == "/doctor":
                 from kept.viewer import doctor_page
+
                 return self.send_page(page("Doctor", doctor_page.page_html(), components=True))
             if url.path == "/api/doctor":
                 from kept.viewer import doctor_page
-                return self.send_json(json.dumps(with_containers(a, doctor_page.state_json(a.db)),
-                                                 ensure_ascii=False).encode("utf-8"))
+
+                return self.send_json(
+                    json.dumps(with_containers(a, doctor_page.state_json(a.db)), ensure_ascii=False).encode("utf-8")
+                )
             if m := re.fullmatch(r"/jobs/(\d+)/log\.json", url.path):  # the log page follows a running run
                 from kept.viewer import jobs_page
+
                 found = jobs_page.log_json(a.db, int(m.group(1)))
-                return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8") if found else
-                                      b'{"error": "no such run"}', 200 if found else 404)
+                return self.send_json(
+                    json.dumps(found, ensure_ascii=False).encode("utf-8") if found else b'{"error": "no such run"}',
+                    200 if found else 404,
+                )
             if m := re.fullmatch(r"/jobs/(\d+)/log", url.path):
                 from kept.viewer import jobs_page
+
                 found = jobs_page.log_html(a.db, int(m.group(1)))
-                return self.send_page(page("Run log", found) if found else
-                                      page("Not found", "<p class=muted>No such run.</p>"), 200 if found else 404)
+                return self.send_page(
+                    page("Run log", found) if found else page("Not found", "<p class=muted>No such run.</p>"),
+                    200 if found else 404,
+                )
             if url.path == "/api/tag-names":
                 return self.send_json(json.dumps({"names": tags.names(a.db)}, ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/modules/test":  # a module's check (D068); live: it may ask its site now
                 from kept.steps import modules
-                return self.send_json(modules.as_json(params.get("point", ""), params.get("key", ""),
-                                                      params.get("live") == "1"))
+
+                return self.send_json(
+                    modules.as_json(params.get("point", ""), params.get("key", ""), params.get("live") == "1")
+                )
             if url.path == "/api/chat-settings":  # each chat's own settings (D080); ?chat= for one
                 from kept.store import chat_settings
+
                 asked = params.get("chat", "")  # not "chat": that is the chat page's function
                 found = chat_settings.catalog_json(a.db, int(asked) if asked.lstrip("-").isdigit() else None)
                 return self.send_json(json.dumps(with_containers(a, found), ensure_ascii=False).encode("utf-8"))
@@ -2954,14 +3758,19 @@ class Handler(BaseHTTPRequestHandler):
             if (m := re.fullmatch(r"/chat/(\d+)", url.path)) and (chat_id := ids.chat_of(a.db, int(m.group(1)))):
                 return self.send_page(chat(a, chat_id, params))  # by its container id (D111)
             if (m := re.fullmatch(r"/api/list/chat/(\d+)", url.path)) and (
-                    chat_id := ids.chat_of(a.db, int(m.group(1)))):  # a page of a chat's list (D099)
+                chat_id := ids.chat_of(a.db, int(m.group(1)))
+            ):  # a page of a chat's list (D099)
                 return self.send_json(json.dumps(chat_list(a, chat_id, params), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/list/all":  # a page of the Timeline's list (D099)
                 return self.send_json(json.dumps(timeline_list(a, params), ensure_ascii=False).encode("utf-8"))
             if m := re.fullmatch(r"/api/card/(-?\d+)/(\d+)", url.path):  # a placeholder opened in place
                 found = one_card(a, int(m.group(1)), int(m.group(2)))
-                return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8") if found else
-                                      b'{"error": "not in the archive"}', 200 if found else 404)
+                return self.send_json(
+                    json.dumps(found, ensure_ascii=False).encode("utf-8")
+                    if found
+                    else b'{"error": "not in the archive"}',
+                    200 if found else 404,
+                )
             if (m := re.fullmatch(r"/message/(\d+)", url.path)) and (found := ids.item_of(a.db, int(m.group(1)))):
                 return self.send_page(message_history(a, *found))  # by its item id (D111)
             if m := re.fullmatch(r"/iv/(\d+)", url.path):
@@ -2978,6 +3787,7 @@ class Handler(BaseHTTPRequestHandler):
         """/favicon.png?level=&running=&locked= (the page names its state: each a file of its own, cached a day);
         /favicon.ico, or no query: the icon as things are now, never cached."""
         from kept.viewer import icon
+
         asked = {k: v[-1] for k, v in parse_qs(url.query).items()}
         state = icon.parse(asked) if asked else icon_state()
         body = icon.ico(32, state) if url.path.endswith(".ico") else icon.png(32, state)
@@ -2999,8 +3809,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def send_media(self, a: Archive, sha256: str) -> None:
-        row = a.db.execute("SELECT size, mime, extension, storage, data FROM media WHERE sha256 = ?",
-                           (sha256,)).fetchone()
+        row = a.db.execute(
+            "SELECT size, mime, extension, storage, data FROM media WHERE sha256 = ?", (sha256,)
+        ).fetchone()
         if row is None:
             return self.send_page(page("Not found", "<p class=muted>Not in the archive.</p>"), 404)
         mime = row["mime"] or mimetypes.guess_type("x" + row["extension"])[0] or "application/octet-stream"
@@ -3018,8 +3829,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Range", f"bytes */{size}")
                 self.end_headers()
                 return
-        self.log_request_done(getattr(self, "started", time.perf_counter()),
-                              206 if ranged else 200, end - start + 1)
+        self.log_request_done(getattr(self, "started", time.perf_counter()), 206 if ranged else 200, end - start + 1)
         self.send_response(HTTPStatus.PARTIAL_CONTENT if ranged else HTTPStatus.OK)
         self.send_header("Content-Type", mime)
         self.send_header("Accept-Ranges", "bytes")
@@ -3029,7 +3839,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
         self.end_headers()
         if row["storage"] == "inline":
-            self.wfile.write(row["data"][start:end + 1])
+            self.wfile.write(row["data"][start : end + 1])
             return
         with media.external_path(sha256, row["extension"]).open("rb") as f:
             f.seek(start)
@@ -3045,6 +3855,7 @@ class Handler(BaseHTTPRequestHandler):
 def _answers(url: str) -> bool:
     """Whether a viewer already answers at this address (this PC only, never through a proxy)."""
     import urllib.request
+
     try:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         with opener.open(url + "status.json", timeout=3) as response:
@@ -3068,8 +3879,9 @@ def _first_connect(tries: int = 10, pause: float = 2.0, sleep=time.sleep) -> sql
     raise AssertionError("unreachable")
 
 
-def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bool = False,
-          with_tray: bool = False) -> None:
+def serve(
+    port: int | None = None, open_browser: bool = True, with_scheduler: bool = False, with_tray: bool = False
+) -> None:
     """The viewer; with the scheduler (`kept serve`, D069), scheduled jobs start by themselves while it runs; with
     the tray (D073), an icon in Windows' notification area opens it, locks the secrets and stops it."""
     db = _first_connect()  # create and migrate before serving read-only
@@ -3091,8 +3903,11 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
         print(f"Read the headers of {probed} media files.")
     address = settings_file.load().viewer  # [viewer] host, port, name (Q83); --port over it
     port = address.port if port is None else port
-    handler = type("ArchiveHandler", (Handler,), {"archive_path": archive.path(),
-                                                  "host_names": (address.host, address.name, "127.0.0.1", "localhost")})
+    handler = type(
+        "ArchiveHandler",
+        (Handler,),
+        {"archive_path": archive.path(), "host_names": (address.host, address.name, "127.0.0.1", "localhost")},
+    )
     try:
         server = ThreadingHTTPServer((address.host, port), handler)
     except OSError:  # the port is taken: kept started twice (a second double-click) opens the running one
@@ -3105,8 +3920,10 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
     url = f"http://{address.name}:{server.server_address[1]}/"  # a name, as passkeys need (D070)
     print(f"Viewer: {url}  (this PC only; Ctrl+C to stop)")
     from kept.core import runfiles
+
     runfiles.write_private(config.serve_info(), {"pid": os.getpid(), "url": url, "token": WRITE_TOKEN})  # `kept stop`
     from kept.keys import agent, vault
+
     keeper, held = agent.start()
     if held is None:
         print("Key agent: did not start; the viewer keeps the secret store itself (commands unlock on their own)")
@@ -3114,6 +3931,7 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
         vault.VAULT = held  # unlocked once here, the store serves jobs and terminal commands too (D072)
         print("Key agent: on (unlock the secret store once; jobs and commands use it while serve runs)")
     from kept.store import reader
+
     reader.POOLED = True  # its pages read through connections kept open (D166)
     for keep_loaded in registry.services("search-keep-loaded"):  # its searches through a model kept loaded (D177)
         keep_loaded()
@@ -3122,6 +3940,7 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
     ticker = None
     if with_scheduler:
         from kept.runs import scheduler
+
         ticker = scheduler.Scheduler()
         ticker.start()
         print("Scheduler: on (the Jobs page lists the schedules)")
@@ -3133,14 +3952,17 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
         def stop_serve() -> None:
             print("Stopping (from the tray icon)...")
             threading.Thread(target=server.shutdown, name="tray-stop", daemon=True).start()
+
         def background_on() -> str:
             from kept.core import power
+
             return power.level()
 
         def switch_background(level: str) -> None:
             from kept.core import power
             from kept.runs import mend
             from kept.store import archive
+
             db = archive.connect()
             try:
                 mend.switch(db, level)
@@ -3157,20 +3979,31 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
                     webbrowser.open(url + "secrets")
                 except Exception as e:  # cancelled, and the like: a short reason, no secret in it
                     log.info("tray: Windows Hello did not unlock the store: %s", type(e).__name__)
+
             threading.Thread(target=run, name="tray-unlock", daemon=True).start()
 
-        icon = tray.start(url, on_open=lambda: webbrowser.open(url), on_lock=lambda: (log.info("tray: secret store lock"), vault.VAULT.lock()),
-                          on_stop=stop_serve, is_open=lambda: vault.VAULT.is_open(), on_unlock=unlock,
-                          background=background_on if with_scheduler else None,
-                          on_background=switch_background if with_scheduler else None,
-                          on_app_folder=lambda: datafolder.open_folder(config.ROOT),
-                          on_backup_folder=lambda: datafolder.open_folder(config.backup_dir()), state=icon_state)
+        icon = tray.start(
+            url,
+            on_open=lambda: webbrowser.open(url),
+            on_lock=lambda: (log.info("tray: secret store lock"), vault.VAULT.lock()),
+            on_stop=stop_serve,
+            is_open=lambda: vault.VAULT.is_open(),
+            on_unlock=unlock,
+            background=background_on if with_scheduler else None,
+            on_background=switch_background if with_scheduler else None,
+            on_app_folder=lambda: datafolder.open_folder(config.ROOT),
+            on_backup_folder=lambda: datafolder.open_folder(config.backup_dir()),
+            state=icon_state,
+        )
         if icon is not None:
-            print("Tray: the icon opens the viewer; right-click it for the app and backup folders, to lock or "
-                  "unlock the secrets or stop. It shows the level (teal: Full power, half: Low, grey: Off), a "
-                  "green dot while a job runs, a padlock while the secrets are locked")
+            print(
+                "Tray: the icon opens the viewer; right-click it for the app and backup folders, to lock or "
+                "unlock the secrets or stop. It shows the level (teal: Full power, half: Low, grey: Off), a "
+                "green dot while a job runs, a padlock while the secrets are locked"
+            )
     if open_browser:
         from kept import guide
+
         webbrowser.open(url + ("setup" if guide.needed() else ""))  # the first start: the setup guide (D085)
     try:
         server.serve_forever()
@@ -3187,4 +4020,3 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
         runfiles.remove_own(config.serve_info())
         _stop_own_jobs()  # before the agent goes: a stopping job may still ask it for a key
         agent.stop(keeper)
-

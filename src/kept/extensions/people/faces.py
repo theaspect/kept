@@ -19,9 +19,9 @@ from pathlib import Path
 from kept.core import config
 
 STRIDES = (8, 16, 32)
-SCORE = 0.9         # OpenCV's default: a face the detector is this sure of
-OVERLAP = 0.3       # two boxes overlapping more than this are one face (non-maximum suppression)
-SIDE = 112          # SFace's input: a face 112 px square
+SCORE = 0.9  # OpenCV's default: a face the detector is this sure of
+OVERLAP = 0.3  # two boxes overlapping more than this are one face (non-maximum suppression)
+SIDE = 112  # SFace's input: a face 112 px square
 # Where SFace wants the right eye, the left eye, the nose tip and the mouth's corners, in its 112 px square
 REFERENCE = ((38.2946, 51.6963), (73.5318, 51.5014), (56.0252, 71.7366), (41.5493, 92.3655), (70.7299, 92.2041))
 WO_OK, WO_BUFFER_TOO_SMALL = 0, -4
@@ -33,14 +33,15 @@ class Unavailable(Exception):
 
 @dataclass(frozen=True)
 class Face:
-    box: tuple[float, float, float, float]   # x, y, width, height: fractions of the picture
-    points: tuple[float, ...]                # the five points, x and y each: fractions of the picture
+    box: tuple[float, float, float, float]  # x, y, width, height: fractions of the picture
+    points: tuple[float, ...]  # the five points, x and y each: fractions of the picture
     score: float
-    fingerprint: bytes                       # 128 float32 of length one
+    fingerprint: bytes  # 128 float32 of length one
 
 
 class Decoder:
     """Pictures to pixels through win_ocr.dll (Windows' decoders, EXIF orientation applied)."""
+
     DLL_PATH = config.BIN_DIR / "win_ocr.dll"
 
     def __init__(self):
@@ -48,15 +49,35 @@ class Decoder:
             raise Unavailable(f"the picture decoder {self.DLL_PATH.name} is not built (scripts\\build-win-ocr.cmd)")
         self.dll = ctypes.CDLL(str(self.DLL_PATH))
         if not hasattr(self.dll, "wo_pixels"):
-            raise Unavailable(f"{self.DLL_PATH.name} is older than the faces step: build it again "
-                              f"(scripts\\build-win-ocr.cmd)")
+            raise Unavailable(
+                f"{self.DLL_PATH.name} is older than the faces step: build it again (scripts\\build-win-ocr.cmd)"
+            )
         self.dll.wo_pixels.restype = self.dll.wo_planes.restype = self.dll.wo_warp.restype = ctypes.c_int32
-        self.dll.wo_pixels.argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
-                                       ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32), ctypes.POINTER(ctypes.c_uint32)]
-        self.dll.wo_planes.argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32,
-                                       ctypes.c_uint32, ctypes.c_void_p]
-        self.dll.wo_warp.argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.c_uint32,
-                                     ctypes.POINTER(ctypes.c_double), ctypes.c_uint32, ctypes.c_void_p]
+        self.dll.wo_pixels.argtypes = [
+            ctypes.c_char_p,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.POINTER(ctypes.c_uint32),
+            ctypes.POINTER(ctypes.c_uint32),
+        ]
+        self.dll.wo_planes.argtypes = [
+            ctypes.c_char_p,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_void_p,
+        ]
+        self.dll.wo_warp.argtypes = [
+            ctypes.c_char_p,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.POINTER(ctypes.c_double),
+            ctypes.c_uint32,
+            ctypes.c_void_p,
+        ]
 
     def pixels(self, data: bytes, max_side: int) -> tuple[int, int, bytes]:
         """(width, height, B G R bytes top-down) of a picture, its longer side at most `max_side`."""
@@ -65,7 +86,7 @@ class Decoder:
         code = self.dll.wo_pixels(data, len(data), max_side, out, len(out), ctypes.byref(width), ctypes.byref(height))
         if code != WO_OK:
             raise ValueError(f"Windows cannot decode this picture (code {code})")
-        return width.value, height.value, out.raw[:width.value * height.value * 3]
+        return width.value, height.value, out.raw[: width.value * height.value * 3]
 
     def planes(self, bgr: bytes, width: int, height: int, pad_width: int, pad_height: int) -> array:
         """The detector's input: B, G and R planes of float32 (0-255), each padded with zeros right and below."""
@@ -158,12 +179,21 @@ def unit(values) -> array:
 
 class Engine:
     """YuNet and SFace on ONNX Runtime; `faces(data)` for one picture."""
+
     name = "yunet-sface"
     version = "1"  # the models, the decoded size and the thresholds: a change finds the faces again
 
-    def __init__(self, runtime_dll: Path, detector: Path, recognizer: Path, threads: int = 0, max_side: int = 1280,
-                 min_face: int = 40):
+    def __init__(
+        self,
+        runtime_dll: Path,
+        detector: Path,
+        recognizer: Path,
+        threads: int = 0,
+        max_side: int = 1280,
+        min_face: int = 40,
+    ):
         from kept.steps import onnx
+
         for path in (runtime_dll, detector, recognizer):
             if not path.exists():
                 raise Unavailable(f"{path.name} is not downloaded (Settings > Data and models: Faces)")
@@ -173,16 +203,19 @@ class Engine:
             self.detector = onnx.Session(runtime, detector, threads)
             self.recognizer = onnx.Session(runtime, recognizer, threads)
         except (OSError, onnx.OnnxError) as e:
-            raise Unavailable(f"ONNX Runtime cannot start: {e} (it needs the Visual C++ runtime, "
-                              f"https://aka.ms/vs/17/release/vc_redist.x64.exe)") from None
+            raise Unavailable(
+                f"ONNX Runtime cannot start: {e} (it needs the Visual C++ runtime, "
+                f"https://aka.ms/vs/17/release/vc_redist.x64.exe)"
+            ) from None
         self.max_side, self.min_face = max_side, min_face
 
     def faces(self, data: bytes) -> tuple[int, int, list[Face]]:
         """(width, height as decoded, the faces) of one picture."""
         width, height, bgr = self.decoder.pixels(data, self.max_side)
         pad_width, pad_height = -(-width // 32) * 32, -(-height // 32) * 32
-        outputs = self.detector.run(self.decoder.planes(bgr, width, height, pad_width, pad_height),
-                                    (1, 3, pad_height, pad_width))
+        outputs = self.detector.run(
+            self.decoder.planes(bgr, width, height, pad_width, pad_height), (1, 3, pad_height, pad_width)
+        )
         found = []
         for score, x, y, w, h, points in decode(outputs, pad_width, pad_height):
             if min(w, h) < self.min_face:
@@ -191,9 +224,14 @@ class Engine:
             vector = unit(next(iter(fingerprint.values()))[1])
             x, y = max(0.0, x), max(0.0, y)
             w, h = min(w, width - x), min(h, height - y)
-            found.append(Face((x / width, y / height, w / width, h / height),
-                              tuple(v / (width if i % 2 == 0 else height) for i, v in enumerate(points)),
-                              round(score, 4), vector.tobytes()))
+            found.append(
+                Face(
+                    (x / width, y / height, w / width, h / height),
+                    tuple(v / (width if i % 2 == 0 else height) for i, v in enumerate(points)),
+                    round(score, 4),
+                    vector.tobytes(),
+                )
+            )
         return width, height, found
 
     def close(self) -> None:

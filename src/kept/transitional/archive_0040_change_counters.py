@@ -15,12 +15,16 @@ _START = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)"
 
 
 def _bump(column: str, chat: str) -> str:
-    return (f"INSERT INTO chat_changes (chat_id, {column}) VALUES ({chat}, {_START}) "
-            f"ON CONFLICT (chat_id) DO UPDATE SET {column} = coalesce({column} + 1, {_START});")
+    return (
+        f"INSERT INTO chat_changes (chat_id, {column}) VALUES ({chat}, {_START}) "
+        f"ON CONFLICT (chat_id) DO UPDATE SET {column} = coalesce({column} + 1, {_START});"
+    )
 
 
-_TAGGED_CHAT = ("(SELECT CAST(c.external_id AS INTEGER) FROM registry_items i JOIN registry_containers c "
-                "USING (container_id) WHERE i.item_id = NEW.item_id)")
+_TAGGED_CHAT = (
+    "(SELECT CAST(c.external_id AS INTEGER) FROM registry_items i JOIN registry_containers c "
+    "USING (container_id) WHERE i.item_id = NEW.item_id)"
+)
 
 ARCHIVE[40] = f"""
 CREATE TABLE IF NOT EXISTS chat_changes (

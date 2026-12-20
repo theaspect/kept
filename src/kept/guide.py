@@ -20,20 +20,32 @@ from kept.core import settings as settings_file
 # What kept does with files, in three sizes: the settings each sets, the models each needs (steps/models.py)
 LEVELS: dict[str, dict[str, Any]] = {
     "light": {
-        "settings": {"transcripts.sources": ["fxembed", "x"], "transcripts.voice_sources": ["telegram"],
-                     "search.meaning": False, "ocr.engines": ["windows"]},
+        "settings": {
+            "transcripts.sources": ["fxembed", "x"],
+            "transcripts.voice_sources": ["telegram"],
+            "search.meaning": False,
+            "ocr.engines": ["windows"],
+        },
         "models": [],
     },
     "recommended": {
-        "settings": {"transcripts.sources": ["fxembed", "x", "whisper"],
-                     "transcripts.voice_sources": ["telegram", "whisper"], "search.meaning": True,
-                     "search.embedding_model": "0.6b", "ocr.engines": ["vision-4b", "windows"]},
+        "settings": {
+            "transcripts.sources": ["fxembed", "x", "whisper"],
+            "transcripts.voice_sources": ["telegram", "whisper"],
+            "search.meaning": True,
+            "search.embedding_model": "0.6b",
+            "ocr.engines": ["vision-4b", "windows"],
+        },
         "models": ["whisper", "embedding-0.6b", "vision-4b"],  # the 4B picture model is the default (D087)
     },
     "best": {
-        "settings": {"transcripts.sources": ["fxembed", "x", "whisper"],
-                     "transcripts.voice_sources": ["telegram", "whisper"], "search.meaning": True,
-                     "search.embedding_model": "4b", "ocr.engines": ["vision-4b", "windows"]},
+        "settings": {
+            "transcripts.sources": ["fxembed", "x", "whisper"],
+            "transcripts.voice_sources": ["telegram", "whisper"],
+            "search.meaning": True,
+            "search.embedding_model": "4b",
+            "ocr.engines": ["vision-4b", "windows"],
+        },
         "models": ["whisper", "embedding-4b", "vision-4b"],
     },
 }
@@ -59,12 +71,21 @@ def _free(folder: Path) -> int:
 def _level_now() -> str:
     """Which of LEVELS the settings match now ("" for none: chosen by hand on the settings page)."""
     current = settings_file.load()
-    now = {"transcripts.sources": list(current.transcripts.sources),
-           "transcripts.voice_sources": list(current.transcripts.voice_sources),
-           "search.meaning": current.search.meaning, "search.embedding_model": current.search.embedding_model,
-           "ocr.engines": list(current.ocr.engines)}
-    return next((key for key, level in LEVELS.items()
-                 if all(now.get(name) == value for name, value in level["settings"].items())), "")
+    now = {
+        "transcripts.sources": list(current.transcripts.sources),
+        "transcripts.voice_sources": list(current.transcripts.voice_sources),
+        "search.meaning": current.search.meaning,
+        "search.embedding_model": current.search.embedding_model,
+        "ocr.engines": list(current.ocr.engines),
+    }
+    return next(
+        (
+            key
+            for key, level in LEVELS.items()
+            if all(now.get(name) == value for name, value in level["settings"].items())
+        ),
+        "",
+    )
 
 
 def state_json(db: sqlite3.Connection) -> dict[str, Any]:
@@ -74,6 +95,7 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
     from kept.keys import vault
     from kept.steps import models
     from kept.store import datafolder
+
     folder = {**datafolder.summary(), "models": models.listing()}
     try:
         store = vault.VAULT.status()
@@ -87,22 +109,37 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
     level = _meta(db, "setup_level") or _level_now()
     states = {m["key"]: m for m in folder["models"]}
     wanted = LEVELS.get(level, {}).get("models", [])
+
     def model(k):
-        return {"key": k, "title": states[k]["title"], "what": states[k]["what"],  # its download now
-                           "bytes": states[k]["bytes_total"], "state": states[k]["state"],
-                           "have": states[k].get("bytes", 0)}
+        return {
+            "key": k,
+            "title": states[k]["title"],
+            "what": states[k]["what"],  # its download now
+            "bytes": states[k]["bytes_total"],
+            "state": states[k]["state"],
+            "have": states[k].get("bytes", 0),
+        }
+
     return {
         "folder": {"path": folder["folder"], "free": _free(Path(folder["folder"])), "pending": folder["pending"]},
         "lock": {**lock, "hello": sys.platform == "win32"},
-        "telegram": {"keys": telegram["keys"], "login_stored": telegram["login_stored"],
-                     "signed_in": telegram["login"].get("step") == "ready" or telegram["login_stored"],
-                     "login_step": telegram["login"].get("step", "idle")},  # a login under way: which step
+        "telegram": {
+            "keys": telegram["keys"],
+            "login_stored": telegram["login_stored"],
+            "signed_in": telegram["login"].get("step") == "ready" or telegram["login_stored"],
+            "login_step": telegram["login"].get("step", "idle"),
+        },  # a login under way: which step
         "level": level,
         "chosen": bool(_meta(db, "setup_level")),  # in the guide (the defaults match a level too: Best, D087)
-        "levels": {key: {"models": [model(k) for k in value["models"] if k in states],
-                         "bytes": sum(states[k]["bytes_total"] for k in value["models"]
-                                      if k in states and states[k]["state"] != "present")}
-                   for key, value in LEVELS.items()},
+        "levels": {
+            key: {
+                "models": [model(k) for k in value["models"] if k in states],
+                "bytes": sum(
+                    states[k]["bytes_total"] for k in value["models"] if k in states and states[k]["state"] != "present"
+                ),
+            }
+            for key, value in LEVELS.items()
+        },
         "models_ready": all(states.get(k, {}).get("state") == "present" for k in wanted),
         "offers": _offers(model, states),
         "saved_chat": saved[0] if saved else None,
@@ -125,6 +162,7 @@ def _hello() -> dict[str, Any]:
             _hello_found.update(available=False, exists=False, error="")
         else:
             from kept.keys import hello_key
+
             try:
                 available = hello_key.is_supported()
                 _hello_found.update(available=available, exists=available and hello_key.exists(), error="")
@@ -146,6 +184,7 @@ def choose_hello(db: sqlite3.Connection, choice: str) -> None:
         raise ValueError(f"no choice {choice!r}")
     if choice == "recreate":
         from kept.keys import hello_key, vault
+
         if vault.Vault.exists():
             raise ValueError("this kept's own lock uses the key: recreate it from the lock's settings instead")
         try:
@@ -159,17 +198,23 @@ def choose_hello(db: sqlite3.Connection, choice: str) -> None:
 def install_state(db: sqlite3.Connection) -> dict[str, Any]:
     """The install step (D128): where kept runs from, where it would go, its shortcuts, whether the step was done."""
     from kept.core import install
-    return {"possible": install.possible(), "here": install.shown(config.ROOT),
-            "default": install.shown(install.default_folder()),
-            "there": config.ROOT.resolve() == install.default_folder().resolve(),
-            "shortcuts": install.shortcuts_state(), "done": bool(_meta(db, "setup_install")),
-            "data_shown": install.shown(config.DATA_DIR)}
+
+    return {
+        "possible": install.possible(),
+        "here": install.shown(config.ROOT),
+        "default": install.shown(install.default_folder()),
+        "there": config.ROOT.resolve() == install.default_folder().resolve(),
+        "shortcuts": install.shortcuts_state(),
+        "done": bool(_meta(db, "setup_install")),
+        "data_shown": install.shown(config.DATA_DIR),
+    }
 
 
 def do_install(db: sqlite3.Connection, folder: str, start_menu: bool, desktop: bool) -> Path | None:
     """Install as the step asks; the program folder kept must restart from, or None (it runs from there already).
     The caller commits."""
     from kept.core import install
+
     if not folder.strip():
         raise ValueError("a program folder, please")
     target = install.expand(folder)
@@ -186,6 +231,7 @@ def choose_data_folder(folder: str) -> None:
     """The archive's folder chosen in the guide: noted, and done when kept starts again (now, by the caller)."""
     from kept.core import install
     from kept.store import datafolder
+
     if not folder.strip():
         raise ValueError("a folder, please")
     try:
@@ -199,6 +245,7 @@ def choose_level(db: sqlite3.Connection, level: str) -> list[str]:
     that are not here yet, for the page to queue their downloads. The caller commits."""
     from kept.core import catalog
     from kept.steps import models
+
     if level not in LEVELS:
         raise ValueError(f"no level {level!r}")
     for name, value in LEVELS[level]["settings"].items():
@@ -211,11 +258,19 @@ def choose_level(db: sqlite3.Connection, level: str) -> list[str]:
 def _offers(model, states: dict) -> list[dict[str, Any]]:
     """What the modules offer to turn on beside the levels (D169): each with its switch now and its downloads."""
     from kept.core import catalog, registry
+
     current = settings_file.load()
-    return [{"name": m.name, "title": m.offer.title, "what": m.offer.what,
-             "on": bool(catalog.value_of(current, m.offer.setting)),
-             "models": [model(k) for k in m.offer.models if k in states]}
-            for m in registry.modules() if m.offer]
+    return [
+        {
+            "name": m.name,
+            "title": m.offer.title,
+            "what": m.offer.what,
+            "on": bool(catalog.value_of(current, m.offer.setting)),
+            "models": [model(k) for k in m.offer.models if k in states],
+        }
+        for m in registry.modules()
+        if m.offer
+    ]
 
 
 def choose_offer(db: sqlite3.Connection, name: str, on: bool) -> list[str]:
@@ -223,6 +278,7 @@ def choose_offer(db: sqlite3.Connection, name: str, on: bool) -> list[str]:
     are not here yet, for the page to queue their downloads. The caller commits."""
     from kept.core import catalog, registry
     from kept.steps import models
+
     offer = next((m.offer for m in registry.modules() if m.name == name and m.offer), None)
     if offer is None:
         raise ValueError(f"nothing offered as {name!r}")
@@ -235,8 +291,10 @@ def choose_offer(db: sqlite3.Connection, name: str, on: bool) -> list[str]:
 
 def finish(db: sqlite3.Connection) -> None:
     """The guide was finished or skipped: the home page stops offering it. The caller commits."""
-    db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('setup_done', ?)",
-               (datetime.now(UTC).isoformat(timespec="seconds"),))
+    db.execute(
+        "INSERT OR REPLACE INTO meta (key, value) VALUES ('setup_done', ?)",
+        (datetime.now(UTC).isoformat(timespec="seconds"),),
+    )
 
 
 def needed() -> bool:
@@ -244,6 +302,7 @@ def needed() -> bool:
     login), or nothing is archived."""
     from kept.keys import vault
     from kept.store import archive
+
     try:
         db = archive.connect_readonly()
         try:

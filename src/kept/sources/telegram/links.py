@@ -40,25 +40,36 @@ from kept.store import captures, items
 log = logging.getLogger("kept.links")
 
 
-
 # An http(s) address in plain text, without the punctuation that usually ends a sentence after it.
 BARE_URL = re.compile(r"https?://[^\s<>\"'«»]+[^\s<>\"'«».,;:!?)\]]")
-LINK_ENTITIES = {"textEntityTypeUrl", "textEntityTypeTextUrl", "textEntityTypeEmailAddress", "textEntityTypeMention",
-                 "textEntityTypeMentionName", "textEntityTypeCode", "textEntityTypePre", "textEntityTypePreCode"}
+LINK_ENTITIES = {
+    "textEntityTypeUrl",
+    "textEntityTypeTextUrl",
+    "textEntityTypeEmailAddress",
+    "textEntityTypeMention",
+    "textEntityTypeMentionName",
+    "textEntityTypeCode",
+    "textEntityTypePre",
+    "textEntityTypePreCode",
+}
 
 
 def bare_url_entities(text: str, entities: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """URL entities for http(s) addresses Telegram left unmarked (some forwards have none), in UTF-16 offsets;
     none inside an existing link, mention or code."""
-    taken = [(int(e.get("offset", 0)), int(e.get("offset", 0)) + int(e.get("length", 0)))
-             for e in entities if (e.get("type") or {}).get("@type") in LINK_ENTITIES]
+    taken = [
+        (int(e.get("offset", 0)), int(e.get("offset", 0)) + int(e.get("length", 0)))
+        for e in entities
+        if (e.get("type") or {}).get("@type") in LINK_ENTITIES
+    ]
     found = []
     for match in BARE_URL.finditer(text):
-        start = len(text[:match.start()].encode("utf-16-le")) // 2
+        start = len(text[: match.start()].encode("utf-16-le")) // 2
         length = len(match.group().encode("utf-16-le")) // 2
         if not any(start < end and start + length > begin for begin, end in taken):
-            found.append({"@type": "textEntity", "offset": start, "length": length,
-                          "type": {"@type": "textEntityTypeUrl"}})
+            found.append(
+                {"@type": "textEntity", "offset": start, "length": length, "type": {"@type": "textEntityTypeUrl"}}
+            )
     return found
 
 
@@ -68,7 +79,7 @@ def _now() -> str:
 
 def _utf16_slice(text: str, offset: int, length: int) -> str:
     units = text.encode("utf-16-le")
-    return units[2 * offset:2 * (offset + length)].decode("utf-16-le", errors="replace")
+    return units[2 * offset : 2 * (offset + length)].decode("utf-16-le", errors="replace")
 
 
 def urls_of(message: dict[str, Any]) -> list[str]:
@@ -92,8 +103,11 @@ def urls_of(message: dict[str, Any]) -> list[str]:
     return list(dict.fromkeys(u for u in found if u))
 
 
-MESSAGE_LINK = re.compile(r"^https?://(?:www\.)?(?:t\.me|telegram\.me|telegram\.dog)/(?:s/)?"
-                          r"(?:c/\d+|[A-Za-z][A-Za-z0-9_]{3,})(?:/\d+){1,2}/?(?:[?#].*)?$", re.IGNORECASE)
+MESSAGE_LINK = re.compile(
+    r"^https?://(?:www\.)?(?:t\.me|telegram\.me|telegram\.dog)/(?:s/)?"
+    r"(?:c/\d+|[A-Za-z][A-Za-z0-9_]{3,})(?:/\d+){1,2}/?(?:[?#].*)?$",
+    re.IGNORECASE,
+)
 
 
 def is_message_link(url: str) -> bool:
@@ -127,8 +141,9 @@ def _gone(db: sqlite3.Connection, url: str, rules: tuple[MirrorRule, ...]) -> bo
     if on_previewer(url):
         asked.append((url, "link_preview"))
     for target, kind in asked:
-        last = db.execute("SELECT status FROM link_captures WHERE url = ? AND kind = ? ORDER BY id DESC LIMIT 1",
-                          (target, kind)).fetchone()
+        last = db.execute(
+            "SELECT status FROM link_captures WHERE url = ? AND kind = ? ORDER BY id DESC LIMIT 1", (target, kind)
+        ).fetchone()
         if last is not None and last[0] == "unavailable":
             return True
     return False
@@ -143,7 +158,18 @@ def _queue_files(db: sqlite3.Connection, message: dict[str, Any], obj: Any, role
             "ON CONFLICT (chat_id, message_id, unique_id) DO UPDATE SET tdlib_file_id = excluded.tdlib_file_id, "
             "remote_id = excluded.remote_id "
             "WHERE message_files.status != 'stored'",
-            (message["chat_id"], message["id"], ref.unique_id, ref.role, ref.size, ref.mime, ref.file_id, _now(), ref.remote_id))
+            (
+                message["chat_id"],
+                message["id"],
+                ref.unique_id,
+                ref.role,
+                ref.size,
+                ref.mime,
+                ref.file_id,
+                _now(),
+                ref.remote_id,
+            ),
+        )
         queued += cursor.rowcount
     return queued
 
@@ -171,12 +197,17 @@ def _same_page(db, message, url: str, source_url: str, role: str) -> dict[str, i
     """A page captured already with another message: a copy for this one, so its card links the article too (the
     same article shared twice showed it once). Its files are queued for this message: the downloads find them in
     the archive by Telegram's permanent id (not downloaded again)."""
-    if db.execute("SELECT 1 FROM link_captures WHERE chat_id = ? AND message_id = ? AND url = ? AND "
-                  "kind = 'instant_view' AND status IN ('ok', 'unavailable') LIMIT 1",
-                  (message["chat_id"], message["id"], url)).fetchone():
+    if db.execute(
+        "SELECT 1 FROM link_captures WHERE chat_id = ? AND message_id = ? AND url = ? AND "
+        "kind = 'instant_view' AND status IN ('ok', 'unavailable') LIMIT 1",
+        (message["chat_id"], message["id"], url),
+    ).fetchone():
         return {}
-    row = db.execute("SELECT id, raw FROM link_captures WHERE url = ? AND kind = 'instant_view' AND status = 'ok' "
-                     "AND raw IS NOT NULL ORDER BY id DESC LIMIT 1", (url,)).fetchone()
+    row = db.execute(
+        "SELECT id, raw FROM link_captures WHERE url = ? AND kind = 'instant_view' AND status = 'ok' "
+        "AND raw IS NOT NULL ORDER BY id DESC LIMIT 1",
+        (url,),
+    ).fetchone()
     if row is None:  # settled as unavailable: nothing to copy
         return {}
     page = json.loads(row[1])
@@ -191,58 +222,90 @@ def look_again(td, throttle, db: sqlite3.Connection, capture_id: int) -> dict[st
     Telegram's server answers from its own copy of the page, which it keeps by a hash: unchanged, nothing is
     recorded; changed, a new capture beside the old one (both stay, the card shows the newest). Gone from Telegram,
     the archived copy stays and nothing is recorded."""
-    row = db.execute("SELECT * FROM link_captures WHERE id = ? AND kind = 'instant_view' AND status = 'ok'",
-                     (capture_id,)).fetchone()
+    row = db.execute(
+        "SELECT * FROM link_captures WHERE id = ? AND kind = 'instant_view' AND status = 'ok'", (capture_id,)
+    ).fetchone()
     if row is None:
         raise ValueError(f"no archived Instant View {capture_id}")
-    newest = db.execute("SELECT id, raw FROM link_captures WHERE chat_id = ? AND message_id = ? AND url = ? AND "
-                        "kind = 'instant_view' AND status = 'ok' ORDER BY id DESC LIMIT 1",
-                        (row["chat_id"], row["message_id"], row["url"])).fetchone()
-    status, detail, page = _ask(td, throttle, {"@type": "getWebPageInstantView", "url": row["url"],
-                                               "only_local": False})
+    newest = db.execute(
+        "SELECT id, raw FROM link_captures WHERE chat_id = ? AND message_id = ? AND url = ? AND "
+        "kind = 'instant_view' AND status = 'ok' ORDER BY id DESC LIMIT 1",
+        (row["chat_id"], row["message_id"], row["url"]),
+    ).fetchone()
+    status, detail, page = _ask(
+        td, throttle, {"@type": "getWebPageInstantView", "url": row["url"], "only_local": False}
+    )
     if page is None:
-        return {"changed": False, "capture": newest[0], "said": f"Telegram has no Instant View of it now ({detail}): "
-                                                                 "the archived copy stays"}
+        return {
+            "changed": False,
+            "capture": newest[0],
+            "said": f"Telegram has no Instant View of it now ({detail}): the archived copy stays",
+        }
     before = json.loads(newest[1] or "{}")
     if _page_text(before) == _page_text(page):
         return {"changed": False, "capture": newest[0], "said": "unchanged since it was archived"}
     message = {"chat_id": row["chat_id"], "id": row["message_id"]}
-    captures.record(db, message, row["url"], "instant_view", row["source_url"], "ok",
-                    f"looked at again: changed since capture {newest[0]}", page)
+    captures.record(
+        db,
+        message,
+        row["url"],
+        "instant_view",
+        row["source_url"],
+        "ok",
+        f"looked at again: changed since capture {newest[0]}",
+        page,
+    )
     new_id = db.execute("SELECT last_insert_rowid()").fetchone()[0]
     queued = _queue_files(db, message, page.get("blocks"), "instant_view")
     db.commit()
-    return {"changed": True, "capture": new_id, "files_found": queued,
-            "said": f"changed: a new version kept beside the old one{f', {queued} new files queued' if queued else ''}"}
+    return {
+        "changed": True,
+        "capture": new_id,
+        "files_found": queued,
+        "said": f"changed: a new version kept beside the old one{f', {queued} new files queued' if queued else ''}",
+    }
 
 
 def _page_text(page: dict[str, Any]) -> str:
     """What an Instant View says: its blocks, without TDLib's session-local file ids nor its view count."""
+
     def strip(value: Any) -> Any:
         if isinstance(value, dict):
             return {k: strip(v) for k, v in value.items() if k not in ("id", "local", "expected_size")}
         if isinstance(value, list):
             return [strip(v) for v in value]
         return value
+
     return json.dumps(strip(page.get("blocks") or []), sort_keys=True, ensure_ascii=False)
 
 
 def _timed_out_before(db: sqlite3.Connection, url: str, kind: str) -> bool:
-    return db.execute("SELECT 1 FROM link_captures WHERE url = ? AND kind = ? AND status = 'error' AND "
-                      "detail LIKE '%timeout%' LIMIT 1", (url, kind)).fetchone() is not None
+    return (
+        db.execute(
+            "SELECT 1 FROM link_captures WHERE url = ? AND kind = ? AND status = 'error' AND "
+            "detail LIKE '%timeout%' LIMIT 1",
+            (url, kind),
+        ).fetchone()
+        is not None
+    )
 
 
-def preview_of(td, throttle, db, message, url: str, kind: str, source_url: str,
-               note: str = "", force: bool = False) -> tuple[dict[str, int], dict | None]:
+def preview_of(
+    td, throttle, db, message, url: str, kind: str, source_url: str, note: str = "", force: bool = False
+) -> tuple[dict[str, int], dict | None]:
     """Telegram's preview of an address, kept as a capture of `kind` for the message's link `source_url` (once: a
     settled one is not asked again unless forced). Counters, and the preview when there is one."""
     if not force and captures.settled(db, url, kind):
         return {}, None
     length = len(url.encode("utf-16-le")) // 2
-    text = {"@type": "formattedText", "text": url, "entities": [
-        {"@type": "textEntity", "offset": 0, "length": length, "type": {"@type": "textEntityTypeUrl"}}]}
-    status, detail, preview = _ask(td, throttle, {"@type": "getLinkPreview", "text": text,
-                                                 "link_preview_options": None})
+    text = {
+        "@type": "formattedText",
+        "text": url,
+        "entities": [{"@type": "textEntity", "offset": 0, "length": length, "type": {"@type": "textEntityTypeUrl"}}],
+    }
+    status, detail, preview = _ask(
+        td, throttle, {"@type": "getLinkPreview", "text": text, "link_preview_options": None}
+    )
     if status == "error" and "timeout" in detail.lower() and _timed_out_before(db, url, kind):
         # Telegram's server waited 120 s for the site twice (Instagram does not answer it): settled, not retried
         status, detail = "unavailable", "the site does not answer Telegram (timed out twice)"
@@ -252,8 +315,9 @@ def preview_of(td, throttle, db, message, url: str, kind: str, source_url: str,
     return {f"{kind}_{status}": 1, "files_found": queued}, preview
 
 
-def refresh_preview(td: TdClient, throttle: Throttle, db: sqlite3.Connection, message: dict[str, Any],
-                    url: str) -> dict | None:
+def refresh_preview(
+    td: TdClient, throttle: Throttle, db: sqlite3.Connection, message: dict[str, Any], url: str
+) -> dict | None:
     """Telegram's preview of `url` as it is now, asked even when one was captured before, its files queued: the
     message's own preview lost a file (D054). None when Telegram has none."""
     _, preview = preview_of(td, throttle, db, message, url, "link_preview", clean_url(url), note="rebuilt", force=True)
@@ -280,9 +344,15 @@ def _message_link(td, throttle, db, message, url: str) -> dict[str, int]:
     return {f"message_link_{status}": 1, "files_found": queued}
 
 
-def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throttle: Throttle,
-            rules: tuple[MirrorRule, ...] = DEFAULT_MIRRORS, options: LinkSettings | None = None,
-            transcript_sources: tuple[str, ...] = ()) -> dict[str, int]:
+def capture(
+    td: TdClient,
+    db: sqlite3.Connection,
+    message: dict[str, Any],
+    throttle: Throttle,
+    rules: tuple[MirrorRule, ...] = DEFAULT_MIRRORS,
+    options: LinkSettings | None = None,
+    transcript_sources: tuple[str, ...] = (),
+) -> dict[str, int]:
     """Capture what Telegram can tell about the message's links. Returns counters for progress. Caller commits."""
     options = options or LinkSettings(mirrors=rules)
     counts: dict[str, int] = {}
@@ -295,8 +365,9 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throt
     preview = content.get("link_preview")
     # Only text messages can show a link preview (captions of media never do), and not when the sender turned it off;
     # with hidden_previews the others are asked too (once), to archive what the link is (Q39)
-    can_have_preview = (content.get("@type") == "messageText" and
-                        not (content.get("link_preview_options") or {}).get("is_disabled"))
+    can_have_preview = content.get("@type") == "messageText" and not (content.get("link_preview_options") or {}).get(
+        "is_disabled"
+    )
     ask_preview = can_have_preview or options.hidden_previews
     if preview and preview.get("instant_view_version") and preview.get("url"):
         add(_instant_view(td, throttle, db, message, preview["url"], preview["url"], "instant_view"))
@@ -325,14 +396,18 @@ def capture(td: TdClient, db: sqlite3.Connection, message: dict[str, Any], throt
             more, built = preview_of(td, throttle, db, message, mirror, "mirror_preview", url, note=rule.name)
             add(more)
             if built and built.get("instant_view_version"):
-                add(_instant_view(td, throttle, db, message, built.get("url") or mirror, url,
-                                  "mirror_preview.instant_view"))
+                add(
+                    _instant_view(
+                        td, throttle, db, message, built.get("url") or mirror, url, "mirror_preview.instant_view"
+                    )
+                )
             if rule.refresh_original and can_have_preview and preview is not None and preview is not built:
                 # Telegram's preview as it is now: it may have gained a video since the message was sent
                 for asked in both:
                     more, _ = preview_of(td, throttle, db, message, asked, "link_preview", url, note="refreshed")
                     add(more)
         from kept.core import registry
+
         for capture_link in registry.services("capture-link"):  # what the modules capture of it (D101): X's
             add(capture_link(td, db, message, url, throttle, options, transcript_sources))
     return counts
@@ -343,29 +418,41 @@ def never_asked(db: sqlite3.Connection, settings, left_out: set[int]) -> dict[in
     unless the message shows that one already, a Telegram post its post, a post on X its mirror; asked and settled
     (captured, or unavailable) is not missing, nor a link to a post known to be deleted. For the Doctor."""
     from collections import Counter
+
     settled, gone = set(), set()
-    for url, kind, status in db.execute("SELECT DISTINCT url, kind, status FROM link_captures "
-                                        "WHERE status IN ('ok', 'unavailable')"):
+    for url, kind, status in db.execute(
+        "SELECT DISTINCT url, kind, status FROM link_captures WHERE status IN ('ok', 'unavailable')"
+    ):
         settled.add((url, kind))
         if status == "unavailable":
             gone.add((url, kind))
     sites = settings.links.articles
-    articles = {(c, m, u) for c, m, u in db.execute(  # each message its own copy of an article (D117)
-        "SELECT chat_id, message_id, url FROM link_captures WHERE kind = 'instant_view' AND "
-        "status IN ('ok', 'unavailable')")} if sites else set()
+    articles = (
+        {
+            (c, m, u)
+            for c, m, u in db.execute(  # each message its own copy of an article (D117)
+                "SELECT chat_id, message_id, url FROM link_captures WHERE kind = 'instant_view' AND "
+                "status IN ('ok', 'unavailable')"
+            )
+        }
+        if sites
+        else set()
+    )
     rules = settings.links.mirrors
     chats: Counter[int] = Counter()
     for chat, raw in db.execute(
-            "SELECT f.chat_id, v.raw FROM message_facts f JOIN message_versions v ON v.chat_id = f.chat_id AND "
-            "v.message_id = f.message_id AND v.version_no = f.version_no WHERE f.sites LIKE '%,link,%'" +
-            items.telegram_only("f.chat_id")):
+        "SELECT f.chat_id, v.raw FROM message_facts f JOIN message_versions v ON v.chat_id = f.chat_id AND "
+        "v.message_id = f.message_id AND v.version_no = f.version_no WHERE f.sites LIKE '%,link,%'"
+        + items.telegram_only("f.chat_id")
+    ):
         if chat in left_out:
             continue
         message = json.loads(raw)
         content = message.get("content") or {}
         own = (content.get("link_preview") or {}).get("url")
         ask_preview = settings.links.hidden_previews or (
-            content.get("@type") == "messageText" and not (content.get("link_preview_options") or {}).get("is_disabled"))
+            content.get("@type") == "messageText" and not (content.get("link_preview_options") or {}).get("is_disabled")
+        )
         wanted = []
         missing_article = False
         for written in urls_of(message):
@@ -373,12 +460,16 @@ def never_asked(db: sqlite3.Connection, settings, left_out: set[int]) -> dict[in
             if is_message_link(url):
                 wanted.append([(url, "message_link")])
                 continue
-            if is_article(url, sites) and (message["chat_id"], message["id"], url) not in articles and \
-                    (url, "instant_view") not in gone:
+            if (
+                is_article(url, sites)
+                and (message["chat_id"], message["id"], url) not in articles
+                and (url, "instant_view") not in gone
+            ):
                 missing_article = True
             mirrors = [(mirror, "mirror_preview") for _, mirror in mirrors_of(url, rules)]
             if any(m in gone for m in mirrors if tells_deleted(m[0])) or (
-                    on_previewer(url) and (url, "link_preview") in gone):
+                on_previewer(url) and (url, "link_preview") in gone
+            ):
                 continue  # a deleted post: never asked again
             if ask_preview and url != (clean_url(own) if own else ""):
                 wanted.append([(url, "link_preview"), (written, "link_preview")])  # either spelling settles it

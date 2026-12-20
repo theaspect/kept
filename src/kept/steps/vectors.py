@@ -35,7 +35,7 @@ from kept.steps.models import HF, File, Model
 log = logging.getLogger("kept.vectors")
 
 DIMENSIONS = 1024
-PASSAGE_CHARS = 1500       # a passage at most: about 400 words, well inside the model's batch of 2048 tokens
+PASSAGE_CHARS = 1500  # a passage at most: about 400 words, well inside the model's batch of 2048 tokens
 OVERLAP_CHARS = 200
 SEPARATOR = "\n<#tg-sync#>\n"  # stored inside the vectors' documents: the first name stays
 QUERY_INSTRUCTION = "Instruct: Given a search query, retrieve relevant messages, pictures and videos\nQuery: "
@@ -51,6 +51,7 @@ class Unavailable(_Unavailable):
 
 
 # ---------------------------------------------------------------- the store
+
 
 def load_vec1(db: sqlite3.Connection, create: bool = True) -> None:
     """Load SQLite's vec1 into this connection; `create`: make sure its table exists (a read-only connection only
@@ -80,10 +81,11 @@ def pack(vector: list[float]) -> bytes:
 
 # ---------------------------------------------------------------- what gets a vector
 
+
 @dataclass(frozen=True)
 class Passage:
-    kind: str        # message, picture_text, transcript, picture_description
-    ref: str         # "<chat_id>:<message_id>" for a message, the file's sha256 otherwise
+    kind: str  # message, picture_text, transcript, picture_description
+    ref: str  # "<chat_id>:<message_id>" for a message, the file's sha256 otherwise
     chunk: int
     text: str
     text_hash: str
@@ -115,9 +117,14 @@ def documents(db: sqlite3.Connection) -> list[tuple[str, str, str]]:
     """(kind, ref, text) of everything with text: messages (their newest version's text and preview), the text read
     in pictures and videos, transcripts. Picture texts and transcripts are per file: a file in several messages is
     embedded once."""
-    found = [("message", f"{chat}:{message}", text) for chat, message, text in db.execute(
-        "SELECT chat_id, message_id, text FROM latest_versions WHERE trim(coalesce(text, '')) != ''")]
+    found = [
+        ("message", f"{chat}:{message}", text)
+        for chat, message, text in db.execute(
+            "SELECT chat_id, message_id, text FROM latest_versions WHERE trim(coalesce(text, '')) != ''"
+        )
+    ]
     from kept.core import registry
+
     for published in registry.services("documents"):  # the texts other modules made (D101: never their tables)
         found += published(db)
     return found
@@ -125,8 +132,10 @@ def documents(db: sqlite3.Connection) -> list[tuple[str, str, str]]:
 
 # ---------------------------------------------------------------- the engine
 
+
 class LlamaCli:
     """Mode `cli`: llama.cpp's `llama-embedding`, one run per batch (the model loads each time; fine for indexing)."""
+
     name = "llama.cpp"
 
     def __init__(self, model: Path, device: str = "gpu"):
@@ -134,10 +143,12 @@ class LlamaCli:
         if not self.exe.exists():
             raise Unavailable("llama.cpp is not built (scripts\\build-llama.cmd)")
         if not model.exists():
-            raise Unavailable(f"the embedding model {model.name} is missing: download it in Settings, Data and models (or `kept models`)")
+            raise Unavailable(
+                f"the embedding model {model.name} is missing: download it in Settings, Data and models (or `kept models`)"
+            )
         self.model, self.device = model, device
-        self.title = model.stem                         # for people (gpu.py's waits)
-        self.version = f"{model.stem}:{DIMENSIONS}"     # stored with every vector: a new model re-embeds
+        self.title = model.stem  # for people (gpu.py's waits)
+        self.version = f"{model.stem}:{DIMENSIONS}"  # stored with every vector: a new model re-embeds
         self.uses_gpu = device == "gpu"
 
     def embed(self, texts: list[str], query: bool = False) -> list[list[float]]:
@@ -145,18 +156,48 @@ class LlamaCli:
         with tempfile.TemporaryDirectory(dir=config.temp_dir(), prefix=".embed-") as work:
             source = Path(work) / "in.txt"
             source.write_text(SEPARATOR.join(prompts), encoding="utf-8")
-            command = [str(self.exe), "-m", str(self.model), "-f", str(source), "--embd-separator", SEPARATOR,
-                       "--embd-output-format", "json", "--pooling", "last", "--embd-normalize", "2",
-                       "-c", "2048", "-b", "2048", "-ub", "2048", "-ngl", "99" if self.uses_gpu else "0"]
+            command = [
+                str(self.exe),
+                "-m",
+                str(self.model),
+                "-f",
+                str(source),
+                "--embd-separator",
+                SEPARATOR,
+                "--embd-output-format",
+                "json",
+                "--pooling",
+                "last",
+                "--embd-normalize",
+                "2",
+                "-c",
+                "2048",
+                "-b",
+                "2048",
+                "-ub",
+                "2048",
+                "-ngl",
+                "99" if self.uses_gpu else "0",
+            ]
             started = time.monotonic()
-            done = subprocess.run(command, capture_output=True, timeout=600 + 30 * len(texts),
-                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            done = subprocess.run(
+                command,
+                capture_output=True,
+                timeout=600 + 30 * len(texts),
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
         if done.returncode:
-            raise RuntimeError(f"llama-embedding stopped with code {done.returncode}: "
-                               f"{' '.join(done.stderr.decode('utf-8', 'replace')[-400:].split())}")
+            raise RuntimeError(
+                f"llama-embedding stopped with code {done.returncode}: "
+                f"{' '.join(done.stderr.decode('utf-8', 'replace')[-400:].split())}"
+            )
         data = json.loads(done.stdout.decode("utf-8", "replace"))["data"]
-        log.debug("llama-embedding: %s in %.1f s (%s)", units.count(len(texts), "text"), time.monotonic() - started,
-                  "query" if query else "documents")
+        log.debug(
+            "llama-embedding: %s in %.1f s (%s)",
+            units.count(len(texts), "text"),
+            time.monotonic() - started,
+            "query" if query else "documents",
+        )
         if len(data) != len(texts):
             raise RuntimeError(f"llama-embedding gave {len(data)} vectors for {len(texts)} texts")
         return [d["embedding"] for d in sorted(data, key=lambda d: d.get("index", 0))]
@@ -168,6 +209,7 @@ class LlamaServer:
     query (2026-12-21); loaded, about 1.4 s. The same vectors as llama-embedding's (cosine 0.99993 on the same text),
     so the index made by it is searched as before. Started on first use (or `warm`: the search box focused), stopped
     after IDLE_SECONDS without a query; it ends with serve (core/children.py)."""
+
     name = "llama.cpp"
     IDLE_SECONDS = 1800.0
 
@@ -176,10 +218,12 @@ class LlamaServer:
         if not self.exe.exists():
             raise Unavailable("llama.cpp is not built (scripts\\build-llama.cmd)")
         if not model.exists():
-            raise Unavailable(f"the embedding model {model.name} is missing: download it in Settings, Data and models (or `kept models`)")
+            raise Unavailable(
+                f"the embedding model {model.name} is missing: download it in Settings, Data and models (or `kept models`)"
+            )
         self.model = model
         self.title = model.stem
-        self.version = f"{model.stem}:{DIMENSIONS}"     # as LlamaCli's: the same vectors
+        self.version = f"{model.stem}:{DIMENSIONS}"  # as LlamaCli's: the same vectors
         self.uses_gpu = False
         self._lock = threading.Lock()
         self._server: subprocess.Popen | None = None
@@ -195,23 +239,54 @@ class LlamaServer:
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
         self._key = secrets.token_urlsafe(16)
-        command = [str(self.exe), "-m", str(self.model), "--embedding", "--pooling", "last", "--host", "127.0.0.1",
-                   "--port", str(port), "--api-key", self._key, "--no-webui", "--offline",
-                   "-c", "2048", "-b", "2048", "-ub", "2048", "-ngl", "0"]
+        command = [
+            str(self.exe),
+            "-m",
+            str(self.model),
+            "--embedding",
+            "--pooling",
+            "last",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--api-key",
+            self._key,
+            "--no-webui",
+            "--offline",
+            "-c",
+            "2048",
+            "-b",
+            "2048",
+            "-ub",
+            "2048",
+            "-ngl",
+            "0",
+        ]
         started = time.monotonic()
-        self._server = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self._server = subprocess.Popen(
+            command,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
         from kept.core import children
+
         children.end_with_this_process(self._server)  # it outlived serve once, and held llama's DLLs (2026-12-21)
         self._base = f"http://127.0.0.1:{port}"
         while time.monotonic() - started < 300:
             if self._server.poll() is not None:
                 raise RuntimeError(f"{self.title}: llama-server stopped while loading the model")
             try:
-                self._opener.open(urllib.request.Request(self._base + "/health",
-                                                         headers={"Authorization": f"Bearer {self._key}"}), timeout=2)
-                log.info("search by meaning: %s loaded in %.1f s, kept loaded for searches", self.title,
-                         time.monotonic() - started)
+                self._opener.open(
+                    urllib.request.Request(self._base + "/health", headers={"Authorization": f"Bearer {self._key}"}),
+                    timeout=2,
+                )
+                log.info(
+                    "search by meaning: %s loaded in %.1f s, kept loaded for searches",
+                    self.title,
+                    time.monotonic() - started,
+                )
                 threading.Thread(target=self._idle_watch, name="embed-idle", daemon=True).start()
                 return
             except OSError:
@@ -227,8 +302,11 @@ class LlamaServer:
                 if self._server is not server or not self._running():
                     return
                 if time.monotonic() - self._used >= self.IDLE_SECONDS:
-                    log.info("search by meaning: %s unloaded (no search for %d minutes)", self.title,
-                             int(self.IDLE_SECONDS // 60))
+                    log.info(
+                        "search by meaning: %s unloaded (no search for %d minutes)",
+                        self.title,
+                        int(self.IDLE_SECONDS // 60),
+                    )
                     self._stop()
                     return
 
@@ -247,12 +325,18 @@ class LlamaServer:
                 self._start()
             base, key = self._base, self._key
         started = time.monotonic()
-        request = urllib.request.Request(base + "/v1/embeddings", data=json.dumps({"input": prompts}).encode("utf-8"),
-                                         headers={"Authorization": f"Bearer {key}",
-                                                  "Content-Type": "application/json"})
+        request = urllib.request.Request(
+            base + "/v1/embeddings",
+            data=json.dumps({"input": prompts}).encode("utf-8"),
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        )
         data = json.load(self._opener.open(request, timeout=120))["data"]
-        log.debug("llama-server: %s in %.1f s (%s)", units.count(len(texts), "text"), time.monotonic() - started,
-                  "query" if query else "documents")
+        log.debug(
+            "llama-server: %s in %.1f s (%s)",
+            units.count(len(texts), "text"),
+            time.monotonic() - started,
+            "query" if query else "documents",
+        )
         if len(data) != len(texts):
             raise RuntimeError(f"llama-server gave {len(data)} vectors for {len(texts)} texts")
         return [d["embedding"] for d in sorted(data, key=lambda d: d.get("index", 0))]
@@ -298,8 +382,10 @@ def warm(settings) -> bool:
     return True
 
 
-MODELS = {"4b": "Qwen3-Embedding-4B-Q4_K_M.gguf",  # in the models folder (config.model_path)
-          "0.6b": "Qwen3-Embedding-0.6B-Q8_0.gguf"}
+MODELS = {
+    "4b": "Qwen3-Embedding-4B-Q4_K_M.gguf",  # in the models folder (config.model_path)
+    "0.6b": "Qwen3-Embedding-0.6B-Q8_0.gguf",
+}
 
 
 def engine_from(settings, for_query: bool = False):
@@ -327,8 +413,10 @@ def engine_for(rules, for_query: bool = False):
 
 # ---------------------------------------------------------------- the step (D061)
 
+
 class EmbeddingStep:
     """Vectors for every text not embedded yet by this model (or changed since): GPU, after the steps that make text."""
+
     name, phase, unit = "embeddings", "making the search index", "passages"
     doctor = "texts not in the search by meaning"  # the Doctor's line for what is pending (D138)
     power = "high"  # an embedding model on the graphics card (D132)
@@ -349,7 +437,9 @@ class EmbeddingStep:
         total, done = db.execute(
             "SELECT count(*), coalesce(sum(EXISTS (SELECT 1 FROM vector_docs d WHERE d.kind = 'message' AND "
             "d.ref = l.chat_id || ':' || l.message_id AND d.model = ?)), 0) FROM latest_versions l "
-            "WHERE trim(coalesce(l.text, '')) != ''", (self.engine.version,)).fetchone()
+            "WHERE trim(coalesce(l.text, '')) != ''",
+            (self.engine.version,),
+        ).fetchone()
         return done / total if total else None
 
     def done_count(self, db: sqlite3.Connection) -> int:
@@ -360,6 +450,7 @@ class EmbeddingStep:
         """Each passage's chat, for the main page's order (D135): a message's from its ref (chat:message), a text read
         in a file from the file's chat."""
         from kept.steps.pipeline import file_chats
+
         files = file_chats(db)
 
         def of(work) -> int | None:
@@ -367,12 +458,18 @@ class EmbeddingStep:
             if kind == "message":
                 return int(ref.split(":", 1)[0])
             return files.get(ref)
+
         return of
 
     def pending(self, db: sqlite3.Connection) -> list:
         from kept.steps.pipeline import Work
-        done = {(kind, ref, chunk): text_hash for kind, ref, chunk, text_hash in db.execute(
-            "SELECT kind, ref, chunk, text_hash FROM vector_docs WHERE model = ?", (self.engine.version,))}
+
+        done = {
+            (kind, ref, chunk): text_hash
+            for kind, ref, chunk, text_hash in db.execute(
+                "SELECT kind, ref, chunk, text_hash FROM vector_docs WHERE model = ?", (self.engine.version,)
+            )
+        }
         work = []
         for kind, ref, text in documents(db):
             for chunk, part in enumerate(passages(text)):
@@ -383,6 +480,7 @@ class EmbeddingStep:
 
     def process(self, db: sqlite3.Connection, batch: list) -> list:
         from kept.steps.pipeline import Done
+
         try:
             vectors = self.engine.embed([w.payload.text for w in batch])
         except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as e:
@@ -395,25 +493,33 @@ class EmbeddingStep:
             self._loaded = True
         for item in done:
             passage, blob = item.result
-            old = db.execute("SELECT id FROM vector_docs WHERE kind = ? AND ref = ? AND chunk = ? AND model = ?",
-                             (passage.kind, passage.ref, passage.chunk, self.engine.version)).fetchone()
+            old = db.execute(
+                "SELECT id FROM vector_docs WHERE kind = ? AND ref = ? AND chunk = ? AND model = ?",
+                (passage.kind, passage.ref, passage.chunk, self.engine.version),
+            ).fetchone()
             if old:
                 db.execute("DELETE FROM vector_index WHERE rowid = ?", (old[0],))
                 db.execute("DELETE FROM vector_docs WHERE id = ?", (old[0],))
-            row = db.execute("INSERT INTO vector_docs (kind, ref, chunk, text_hash, model, made_at) VALUES "
-                             "(?, ?, ?, ?, ?, datetime('now'))", (passage.kind, passage.ref, passage.chunk,
-                                                                  passage.text_hash, self.engine.version)).lastrowid
+            row = db.execute(
+                "INSERT INTO vector_docs (kind, ref, chunk, text_hash, model, made_at) VALUES "
+                "(?, ?, ?, ?, ?, datetime('now'))",
+                (passage.kind, passage.ref, passage.chunk, passage.text_hash, self.engine.version),
+            ).lastrowid
             db.execute("INSERT INTO vector_index (rowid, vector) VALUES (?, ?)", (row, blob))
         db.commit()
 
 
 # ---------------------------------------------------------------- searching
 
+
 def nearest(db: sqlite3.Connection, vector: bytes, model: str, limit: int = 50) -> list[tuple[str, str, float]]:
     """(kind, ref, distance) of the passages nearest a packed query vector, closest first, one per document."""
-    rows = db.execute("SELECT d.kind, d.ref, vec1_cos_distance(?, i.vector) AS distance FROM "
-                      "vector_index(?, json_object('K', ?)) i JOIN vector_docs d ON d.id = i.rowid WHERE d.model = ? "
-                      "ORDER BY distance", (vector, vector, limit * 3, model)).fetchall()
+    rows = db.execute(
+        "SELECT d.kind, d.ref, vec1_cos_distance(?, i.vector) AS distance FROM "
+        "vector_index(?, json_object('K', ?)) i JOIN vector_docs d ON d.id = i.rowid WHERE d.model = ? "
+        "ORDER BY distance",
+        (vector, vector, limit * 3, model),
+    ).fetchall()
     found, seen = [], set()
     for kind, ref, distance in rows:
         if (kind, ref) not in seen:
@@ -431,8 +537,9 @@ def messages_of(db: sqlite3.Connection, hits: list[tuple[str, str, float]]) -> l
             chat, message = (int(x) for x in ref.split(":"))
             pairs = [(chat, message)]
         else:
-            pairs = db.execute("SELECT DISTINCT chat_id, message_id FROM message_files WHERE sha256 = ? AND "
-                               "status = 'stored'", (ref,)).fetchall()
+            pairs = db.execute(
+                "SELECT DISTINCT chat_id, message_id FROM message_files WHERE sha256 = ? AND status = 'stored'", (ref,)
+            ).fetchall()
         for pair in pairs:
             if tuple(pair) not in seen:
                 seen.add(tuple(pair))
@@ -440,7 +547,7 @@ def messages_of(db: sqlite3.Connection, hits: list[tuple[str, str, float]]) -> l
     return found
 
 
-_QUERY_CACHE: dict[tuple[str, str], bytes] = {}   # (model, query) -> packed vector: a repeated search is instant
+_QUERY_CACHE: dict[tuple[str, str], bytes] = {}  # (model, query) -> packed vector: a repeated search is instant
 _QUERY_CACHE_SIZE = 200
 
 
@@ -459,24 +566,31 @@ def search(db: sqlite3.Connection, engine, query: str, limit: int = 50) -> list[
     return messages_of(db, nearest(db, query_vector(engine, query), engine.version, limit))[:limit]
 
 
-def filtered(db: sqlite3.Connection, hits: list[tuple[int, int, float]], where_sql: str,
-             args: list[Any]) -> list[tuple[int, int, float]]:
+def filtered(
+    db: sqlite3.Connection, hits: list[tuple[int, int, float]], where_sql: str, args: list[Any]
+) -> list[tuple[int, int, float]]:
     """The hits that also pass a search's filters: `where_sql` is " AND ..." on `m` (messages), as smart.py makes."""
     if not hits:
         return []
     kept: set[tuple[int, int]] = set()
     for start in range(0, len(hits), 400):
-        chunk = hits[start:start + 400]
+        chunk = hits[start : start + 400]
         pairs = ",".join("(?, ?)" for _ in chunk)
         flat = [x for c, m, _ in chunk for x in (c, m)]
-        kept |= {(r[0], r[1]) for r in db.execute(
-            f"SELECT m.chat_id, m.message_id FROM messages m WHERE (m.chat_id, m.message_id) IN (VALUES {pairs})"
-            f"{where_sql}", (*flat, *args))}
+        kept |= {
+            (r[0], r[1])
+            for r in db.execute(
+                f"SELECT m.chat_id, m.message_id FROM messages m WHERE (m.chat_id, m.message_id) IN (VALUES {pairs})"
+                f"{where_sql}",
+                (*flat, *args),
+            )
+        }
     return [h for h in hits if (h[0], h[1]) in kept]
 
 
-def by_meaning(db: sqlite3.Connection, settings, query: str, where_sql: str = "", args: list[Any] | None = None,
-               limit: int = 100) -> list[tuple[int, int, float]]:
+def by_meaning(
+    db: sqlite3.Connection, settings, query: str, where_sql: str = "", args: list[Any] | None = None, limit: int = 100
+) -> list[tuple[int, int, float]]:
     """Search by meaning for a search box: the configured model on the CPU, the search's filters applied. Raises
     Unavailable (with why) when it cannot run: the caller searches by words alone."""
     if not settings.search.meaning:
@@ -504,24 +618,26 @@ from typing import Any  # noqa: E402
 @dataclass(frozen=True)
 class SearchSettings:
     """Search by meaning (vectors.py, D053)."""
-    meaning: bool = True              # make vectors and merge them into searches (needs llama.cpp, a model, vec1)
-    embedding_model: str = "4b"       # "4b" (Qwen3-Embedding-4B Q4_K_M, Q56), "0.6b", or a model file's path
-    embedding_mode: str = "load"      # load (in the viewer), cli, server (Q53); only cli is built so far
-    embedding_device: str = "gpu"     # gpu or cpu, for indexing
 
+    meaning: bool = True  # make vectors and merge them into searches (needs llama.cpp, a model, vec1)
+    embedding_model: str = "4b"  # "4b" (Qwen3-Embedding-4B Q4_K_M, Q56), "0.6b", or a model file's path
+    embedding_mode: str = "load"  # load (in the viewer), cli, server (Q53); only cli is built so far
+    embedding_device: str = "gpu"  # gpu or cpu, for indexing
 
 
 def parse_settings(values: dict[str, Any]) -> SearchSettings:
     defaults = SearchSettings()
-    found = SearchSettings(**{name: type(getattr(defaults, name))(values.get(name, getattr(defaults, name)))
-                              for name in SearchSettings.__dataclass_fields__})
+    found = SearchSettings(
+        **{
+            name: type(getattr(defaults, name))(values.get(name, getattr(defaults, name)))
+            for name in SearchSettings.__dataclass_fields__
+        }
+    )
     if found.embedding_mode not in ("load", "cli", "server"):
         raise ValueError(f"unknown embedding mode {found.embedding_mode!r} (load, cli, server)")
     if found.embedding_device not in ("gpu", "cpu"):
         raise ValueError(f"unknown embedding device {found.embedding_device!r} (gpu, cpu)")
     return found
-
-
 
 
 def _steps(settings, chat_id: int | None = None, label: str = "") -> list:  # the search index: every chat at once
@@ -531,6 +647,7 @@ def _steps(settings, chat_id: int | None = None, label: str = "") -> list:  # th
 def _health(current) -> dict:
     """Search by meaning: whether its pieces are here, and how much is indexed."""
     from kept.core import config, units
+
     what = "Search by meaning"
     if not current.search.meaning:
         return {"what": what, "state": "off", "detail": "off"}
@@ -541,12 +658,22 @@ def _health(current) -> dict:
         missing.append(("llama.cpp", "scripts\\build-llama.cmd"))
     model = config.model_path(MODELS.get(current.search.embedding_model, current.search.embedding_model))
     if missing:
-        return {"what": what, "state": "warn", "detail": "not built: " + ", ".join(m for m, _ in missing),
-                "where": "a Command Prompt in the project folder", "commands": [c for _, c in missing]}
+        return {
+            "what": what,
+            "state": "warn",
+            "detail": "not built: " + ", ".join(m for m, _ in missing),
+            "where": "a Command Prompt in the project folder",
+            "commands": [c for _, c in missing],
+        }
     if not model.exists():
-        return {"what": what, "state": "warn", "detail": f"the model {model.name} is missing: Download it under Data and models (Settings)"}
+        return {
+            "what": what,
+            "state": "warn",
+            "detail": f"the model {model.name} is missing: Download it under Data and models (Settings)",
+        }
     try:
         from kept.store import archive
+
         db = archive.connect_readonly()
         try:
             count = sum(stats(db).values())
@@ -560,6 +687,7 @@ def _health(current) -> dict:
 def health(current) -> list[dict]:
     """This PC, for search by meaning: its pieces built, its model, how much is indexed."""
     return [_health(current)]
+
 
 # Its tables in derived.sqlite (D101: declared here; archive.derived_scripts makes them in a new or lost file;
 # older archives got them by their migrations)
@@ -579,33 +707,59 @@ CREATE TABLE derived.vector_docs (
 
 def _settings_now():
     from kept.core import settings
+
     return settings.load()
 
 
 from kept.core import registry  # noqa: E402
 
 # Its settings, as the settings page and `kept settings` show them (D101: published by the module)
-SECTION = ("🔎", "Search by meaning", "Vectors of every text (messages, text in pictures and videos, transcripts), "
-               "made on this PC, merged with the search by words.", False)
+SECTION = (
+    "🔎",
+    "Search by meaning",
+    "Vectors of every text (messages, text in pictures and videos, transcripts), "
+    "made on this PC, merged with the search by words.",
+    False,
+)
 DECLARES = {
-    "search.meaning": dict(label="Search by meaning", kind="bool",
-                           help="Make the search index after each sync, and merge its matches into searches. Needs "
-                                "llama.cpp, the model and vec1 (\"This PC\" says what is missing).", applies="sync"),
+    "search.meaning": dict(
+        label="Search by meaning",
+        kind="bool",
+        help="Make the search index after each sync, and merge its matches into searches. Needs "
+        'llama.cpp, the model and vec1 ("This PC" says what is missing).',
+        applies="sync",
+    ),
     "search.embedding_model": dict(
-        label="Model", kind="choice", choices={"4b": "Qwen3-Embedding 4B (better, 2.5 GB)",
-                                               "0.6b": "Qwen3-Embedding 0.6B (faster, 0.6 GB)"},
-        help="A different model makes the whole index again.", applies="sync"),
-    "search.embedding_device": dict(label="Index on", kind="choice", choices={"gpu": "the GPU", "cpu": "the CPU"},
-                                    help="Searches themselves use the CPU for their one short text.", applies="sync"),
+        label="Model",
+        kind="choice",
+        choices={"4b": "Qwen3-Embedding 4B (better, 2.5 GB)", "0.6b": "Qwen3-Embedding 0.6B (faster, 0.6 GB)"},
+        help="A different model makes the whole index again.",
+        applies="sync",
+    ),
+    "search.embedding_device": dict(
+        label="Index on",
+        kind="choice",
+        choices={"gpu": "the GPU", "cpu": "the CPU"},
+        help="Searches themselves use the CPU for their one short text.",
+        applies="sync",
+    ),
     "search.embedding_mode": dict(
-        label="Model runs", kind="choice", advanced=True,
-        choices={"load": "kept loaded by the viewer (fastest searches)", "cli": "a process per batch",
-                 "server": "llama-server on this PC"},
+        label="Model runs",
+        kind="choice",
+        advanced=True,
+        choices={
+            "load": "kept loaded by the viewer (fastest searches)",
+            "cli": "a process per batch",
+            "server": "llama-server on this PC",
+        },
         help="How a search's words are turned into the model's numbers. Kept loaded: the viewer keeps the model in "
-             "memory (about 2.5 GB with the 4B model) from the first search, or from a click in the search box, "
-             "until 30 minutes without one; then a search takes about a second, not ten. A process per batch: the "
-             "model loads for every search. Making the index always runs a process per batch.", applies="now"),
+        "memory (about 2.5 GB with the 4B model) from the first search, or from a click in the search box, "
+        "until 30 minutes without one; then a search takes about a second, not ten. A process per batch: the "
+        "model loads for every search. Making the index always runs a process per batch.",
+        applies="now",
+    ),
 }
+
 
 def _cannot_run(settings, running: set[str]) -> list[tuple[str, str, str, str]]:
     """The Doctor's line when search by meaning is on in Settings but cannot run here."""
@@ -617,23 +771,63 @@ def _cannot_run(settings, running: set[str]) -> list[tuple[str, str, str, str]]:
 def _embedding_needed(size: str):
     def needed(settings) -> str:
         return "search by meaning is on" if settings.search.meaning and settings.search.embedding_model == size else ""
+
     return needed
 
 
-DOWNLOADS = tuple(Model(f"embedding-{size}", title, what, (File(
-    name, f"{HF}/Qwen/Qwen3-Embedding-{size.upper()}-GGUF/resolve/main/{name}", byte_size, sha256),),
-    needed=_embedding_needed(size)) for size, title, what, name, byte_size, sha256 in (
-        ("4b", "Qwen3-Embedding 4B (Q4_K_M)", "search by meaning (the default, better)", MODELS["4b"], 2496703776,
-         "2b0cf8f17b4c723c27303015383c27ec4bf2d8314bb677d05e920dd70bb0f16b"),
-        ("0.6b", "Qwen3-Embedding 0.6B (Q8_0)", "search by meaning (smaller, faster)", MODELS["0.6b"], 639150592,
-         "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439")))
+DOWNLOADS = tuple(
+    Model(
+        f"embedding-{size}",
+        title,
+        what,
+        (File(name, f"{HF}/Qwen/Qwen3-Embedding-{size.upper()}-GGUF/resolve/main/{name}", byte_size, sha256),),
+        needed=_embedding_needed(size),
+    )
+    for size, title, what, name, byte_size, sha256 in (
+        (
+            "4b",
+            "Qwen3-Embedding 4B (Q4_K_M)",
+            "search by meaning (the default, better)",
+            MODELS["4b"],
+            2496703776,
+            "2b0cf8f17b4c723c27303015383c27ec4bf2d8314bb677d05e920dd70bb0f16b",
+        ),
+        (
+            "0.6b",
+            "Qwen3-Embedding 0.6B (Q8_0)",
+            "search by meaning (smaller, faster)",
+            MODELS["0.6b"],
+            639150592,
+            "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439",
+        ),
+    )
+)
 
-registry.register(registry.Manifest(
-    "embeddings", "The search index by meaning", accepts=EmbeddingStep.accepts, produces=EmbeddingStep.produces,
-    publishes=("search:meaning", "search-keep-loaded", "search-warm"), consumes=("gpu",), settings="search",
-    services={"search": lambda db, query, where_sql, args, limit: [(c, m) for c, m, _ in by_meaning(
-        db, _settings_now(), query, where_sql, args, limit=limit)],
-              "search-keep-loaded": _keep_loaded,  # serve: its searches through a model kept loaded (D177)
-              "search-warm": lambda: warm(_settings_now())},  # the search box focused
-    tables=("vector_docs", "vector_index"), section=SECTION, declares=DECLARES, settings_type=SearchSettings,
-    parse=parse_settings, health=health, schema=SCHEMA, steps=_steps, models=DOWNLOADS, doctor=_cannot_run))
+registry.register(
+    registry.Manifest(
+        "embeddings",
+        "The search index by meaning",
+        accepts=EmbeddingStep.accepts,
+        produces=EmbeddingStep.produces,
+        publishes=("search:meaning", "search-keep-loaded", "search-warm"),
+        consumes=("gpu",),
+        settings="search",
+        services={
+            "search": lambda db, query, where_sql, args, limit: [
+                (c, m) for c, m, _ in by_meaning(db, _settings_now(), query, where_sql, args, limit=limit)
+            ],
+            "search-keep-loaded": _keep_loaded,  # serve: its searches through a model kept loaded (D177)
+            "search-warm": lambda: warm(_settings_now()),
+        },  # the search box focused
+        tables=("vector_docs", "vector_index"),
+        section=SECTION,
+        declares=DECLARES,
+        settings_type=SearchSettings,
+        parse=parse_settings,
+        health=health,
+        schema=SCHEMA,
+        steps=_steps,
+        models=DOWNLOADS,
+        doctor=_cannot_run,
+    )
+)

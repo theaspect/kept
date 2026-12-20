@@ -36,13 +36,13 @@ def resolve(specifier: str, importer: str) -> str | None:
     if not prefixes:
         return None
     best = max(prefixes, key=len)
-    return imports[best] + specifier[len(best):]
+    return imports[best] + specifier[len(best) :]
 
 
 def file_of(url: str) -> Path:
-    relative = url[len("/static/"):]
+    relative = url[len("/static/") :]
     if relative.startswith("modules/"):  # a module's own files (D116)
-        name, _, relative = relative[len("modules/"):].partition("/")
+        name, _, relative = relative[len("modules/") :].partition("/")
         return registry.static_dir(name) / relative
     return viewer.STATIC_DIR / relative
 
@@ -79,22 +79,27 @@ class FrontendTest(unittest.TestCase):
         status, headers, body = self.get("/static/vendor/lit/index.js")
         self.assertEqual(status, 200)
         self.assertEqual(headers["Content-Type"], "text/javascript; charset=utf-8")
-        self.assertIn("max-age", headers["Cache-Control"])                    # pinned: cached
+        self.assertIn("max-age", headers["Cache-Control"])  # pinned: cached
         self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
         status, headers, _ = self.get("/static/components/secret-store.js")
         self.assertEqual((status, headers["Cache-Control"]), (200, "no-cache"))  # ours: checked each time
 
     def test_static_serves_nothing_else(self):
-        for path in ("/static/../viewer.py", "/static/%2e%2e/viewer.py", "/static/components/../../viewer.py",
-                     "/static/vendor/MANIFEST.json/../../../vault.py", "/static/vendor/lit/LICENSE",
-                     "/static/nothing-here.js"):
+        for path in (
+            "/static/../viewer.py",
+            "/static/%2e%2e/viewer.py",
+            "/static/components/../../viewer.py",
+            "/static/vendor/MANIFEST.json/../../../vault.py",
+            "/static/vendor/lit/LICENSE",
+            "/static/nothing-here.js",
+        ):
             self.assertEqual(self.get(path)[0], 404, path)
 
     def test_every_page_carries_the_policy(self):
         for path in ("/", "/secrets", "/settings"):
             policy = self.get(path)[1]["Content-Security-Policy"]
             self.assertIn("default-src 'self'", policy, path)
-            self.assertIn("connect-src 'self' data:", policy, path)       # nothing from elsewhere, icons inline
+            self.assertIn("connect-src 'self' data:", policy, path)  # nothing from elsewhere, icons inline
             self.assertNotIn("http", policy, path)
 
     def test_the_import_map_points_at_files_that_exist(self):
@@ -133,27 +138,46 @@ class FrontendTest(unittest.TestCase):
     def test_an_article_page_lists_its_versions_and_looks_again_on_request(self):  # Q133
         from kept.sources.telegram import raw_messages
         from kept.store import captures
-        message = {"@type": "message", "id": 7 << 20, "chat_id": 5, "date": 1767225600, "edit_date": 0,
-                   "sender_id": {"@type": "messageSenderUser", "user_id": 5},
-                   "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": "an article",
-                                                                "entities": []}}}
+
+        message = {
+            "@type": "message",
+            "id": 7 << 20,
+            "chat_id": 5,
+            "date": 1767225600,
+            "edit_date": 0,
+            "sender_id": {"@type": "messageSenderUser", "user_id": 5},
+            "content": {
+                "@type": "messageText",
+                "text": {"@type": "formattedText", "text": "an article", "entities": []},
+            },
+        }
         db = archive.connect()
         try:
             raw_messages.record(db, message, "history")
             url = "https://articles.example/Edited"
             for words in ("first words", "edited words"):
-                captures.record(db, message, url, "instant_view", url, "ok", "", {"@type": "webPageInstantView",
-                                "blocks": [{"@type": "pageBlockParagraph",
-                                            "text": {"@type": "richTextPlain", "text": words}}]})
+                captures.record(
+                    db,
+                    message,
+                    url,
+                    "instant_view",
+                    url,
+                    "ok",
+                    "",
+                    {
+                        "@type": "webPageInstantView",
+                        "blocks": [{"@type": "pageBlockParagraph", "text": {"@type": "richTextPlain", "text": words}}],
+                    },
+                )
             db.commit()
             first, newest = [r[0] for r in db.execute("SELECT id FROM link_captures ORDER BY id")]
         finally:
             db.close()
         body = self.get(f"/iv/{first}")[2].decode()
         self.assertIn("first words", body)
-        self.assertIn(f'href="/iv/{newest}"', body)                  # the other version, linked
+        self.assertIn(f'href="/iv/{newest}"', body)  # the other version, linked
         self.assertIn('<kept-job-button job="article-again"', body)
-        self.assertIn(f'{{&quot;capture&quot;: {newest}}}', body)    # asked again against the newest
+        self.assertIn(f"{{&quot;capture&quot;: {newest}}}", body)  # asked again against the newest
         self.assertIn("edited words", self.get(f"/iv/{newest}")[2].decode())
 
     def test_the_data_card_reads_the_folder_and_the_models(self):
@@ -166,17 +190,20 @@ class FrontendTest(unittest.TestCase):
 
     def test_every_part_of_the_settings_page_a_text_names_links_there(self):  # D168
         from kept.core import catalog
+
         text = (COMPONENTS / "places.js").read_text(encoding="utf-8")
-        named = dict(re.findall(r"'([A-Z][^']*)': '([a-z]+)'", text.partition("export const SETTINGS")[2]
-                                .partition("};")[0]))
+        named = dict(
+            re.findall(r"'([A-Z][^']*)': '([a-z]+)'", text.partition("export const SETTINGS")[2].partition("};")[0])
+        )
         for key, (_, title, *_) in catalog.SECTIONS.items():
             self.assertEqual(named.get(title), key, f"places.js does not link Settings > {title}")
         self.assertLessEqual(set(named.values()), set(catalog.SECTIONS) | {"data", "chats"})  # no anchor not there
 
     def test_opening_the_folder_needs_the_pages_token(self):
         for path in ("/api/data/open", "/api/data/terminal"):
-            request = urllib.request.Request(self.base + path, data=b"{}", method="POST",
-                                             headers={"Content-Type": "application/json"})
+            request = urllib.request.Request(
+                self.base + path, data=b"{}", method="POST", headers={"Content-Type": "application/json"}
+            )
             with self.assertRaises(urllib.error.HTTPError) as caught:  # no X-Token: another site cannot do it
                 urllib.request.urlopen(request)
             self.assertEqual(caught.exception.code, 403)
@@ -185,7 +212,7 @@ class FrontendTest(unittest.TestCase):
         status = json.loads(self.get("/api/vault/status")[2])
         self.assertFalse(status["exists"])
         self.assertIn("other", status["kinds"])
-        with mock.patch.dict(vault.SCRYPT, {"n": 2 ** 10}):
+        with mock.patch.dict(vault.SCRYPT, {"n": 2**10}):
             vault.VAULT.create("passphrase", "correct horse battery staple")
             vault.VAULT.put("proxy/home", "made-up-password", kind="proxy")
         raw = self.get("/api/vault/status")[2].decode()

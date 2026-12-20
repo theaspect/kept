@@ -39,6 +39,7 @@ class _Jobs(dict):
         if not getattr(self, "_filled", False):
             self._filled = True
             from kept.core import registry
+
             for module in registry.modules():
                 for job in module.jobs:
                     self.setdefault(job.name, job)
@@ -70,62 +71,173 @@ class _Jobs(dict):
         return dict.keys(self._with_modules())
 
 
-JOBS: dict[str, Job] = _Jobs({job.name: job for job in (
-    Job("x-import", "Import an X export", "Your X (Twitter) data export into the archive: posts, replies and reposts, "
-        "likes, direct messages, with their pictures and videos. Several exports merge; nothing an older one had "
-        "is dropped (D115).", ("x", "import"),
-        (Param("path", "Export", "path", "the export's .zip file"),
-         Param("no_media", "Without pictures and videos", "flag", "the text now, the files with a later run")),
-        holds=("x-import",), power="low+high"),
-    Job("sync", "Sync", "Read new and changed messages from Telegram, download their files, capture their links, "
-        "then read and transcribe what arrived.", ("telegram", "sync"),
-        (Param("chats", "Chats", "chats", "the chats to sync, or all archived chats"),
-         Param("from", "From", "date", "the first day (empty: the chat's start)"),
-         Param("to", "To", "date", "the last day (empty: now)"),
-         Param("full", "Full: the whole history", "flag", "read every message again, not only the new ones and "
-               "the last days (Settings, Sync); finds deletions anywhere"),
-         Param("no-media", "No downloads", "flag"), Param("no-links", "No link captures", "flag")),
-        holds=("source:telegram",), chats_required=True, power="low+high"),
-    Job("links", "Capture links", "Ask Telegram about the links of archived messages not captured yet, without "
-        "reading the history again.", ("telegram", "capture-links"),
-        (Param("chats", "Chats", "chats", "the chats, or all archived chats"), Param("no-media", "No downloads", "flag")),
-        holds=("source:telegram",), chats_required=True),
-    Job("work", "Offline steps", "Text in pictures and videos, speech, the search index: every offline step at once, "
-        "each within its limits. No Telegram.", ("steps", "run"), (CHATS,), power="high"),
-    Job("verify", "Verify files", "Check stored files against Telegram's sizes and their roles.", ("telegram", "verify-files"),
-        (Param("deep", "Hash every file again", "flag"), Param("repair", "Queue suspicious files again", "flag"))),
-    Job("doctor", "Doctor", "Count what is missing in the archive, by kind and by chat: text not read in pictures, "
-        "transcripts, the search indexes, files not downloaded, history not read, links never asked about. Fix makes "
-        "the quick things at once and queues the jobs for the rest.", ("doctor",),
-        (Param("fix", "Fix: make what is quick, queue the Offline steps", "flag"),
-         Param("telegram", "With Telegram: also queue syncs and link captures (needs Fix)", "flag")),
-        holds=("doctor",), extra={"fix": "fix"}, fallback=("check",)),
-    Job("mend", "Mend the archive", "What kept does by itself while nothing else runs (Settings, In the background): "
-        "the files and history still missing, links never asked about, the offline steps, then a quick sync of each "
-        "chat not checked for a while. Low priority; a job you start makes it stop.", ("doctor", "mend"),
-        holds=("source:telegram",), yields=True, power="low+high"),
-    Job("rebalance", "Rebalance media", "Move media between the database and files as the settings say.",
-        ("media", "rebalance")),
-    *(Job(f"media-{way}", title, f"Move files of one kind (an extension) {where}; recorded as your own choice, "
-          "which Rebalance never undoes.", ("media", way),
-          (Param("ext", "Extension", "text", "the kind of file: .pdf, .mp4, .jpg"),
-           Param("min-mb", "Smallest", "int", "only files of at least this many MB")), holds=("media",))
-      for way, title, where in (("move-out", "Move files out of the database", "into files beside the database"),
-                                ("move-in", "Move files into the database", "into the database"))),
-    Job("models-check", "Check the models", "Hash every downloaded model file against its pinned SHA-256: a damaged "
-        "one is named.", ("models", "check"), holds=("models",)),
-    Job("chats", "Refresh the chat list", "Ask Telegram for the list of chats and folders again.", ("telegram", "chats"),
-        (Param("refresh", "Refresh", "flag"),), holds=("source:telegram",), extra={"refresh": "--refresh"}),
-)})
+JOBS: dict[str, Job] = _Jobs(
+    {
+        job.name: job
+        for job in (
+            Job(
+                "x-import",
+                "Import an X export",
+                "Your X (Twitter) data export into the archive: posts, replies and reposts, "
+                "likes, direct messages, with their pictures and videos. Several exports merge; nothing an older one had "
+                "is dropped (D115).",
+                ("x", "import"),
+                (
+                    Param("path", "Export", "path", "the export's .zip file"),
+                    Param(
+                        "no_media", "Without pictures and videos", "flag", "the text now, the files with a later run"
+                    ),
+                ),
+                holds=("x-import",),
+                power="low+high",
+            ),
+            Job(
+                "sync",
+                "Sync",
+                "Read new and changed messages from Telegram, download their files, capture their links, "
+                "then read and transcribe what arrived.",
+                ("telegram", "sync"),
+                (
+                    Param("chats", "Chats", "chats", "the chats to sync, or all archived chats"),
+                    Param("from", "From", "date", "the first day (empty: the chat's start)"),
+                    Param("to", "To", "date", "the last day (empty: now)"),
+                    Param(
+                        "full",
+                        "Full: the whole history",
+                        "flag",
+                        "read every message again, not only the new ones and "
+                        "the last days (Settings, Sync); finds deletions anywhere",
+                    ),
+                    Param("no-media", "No downloads", "flag"),
+                    Param("no-links", "No link captures", "flag"),
+                ),
+                holds=("source:telegram",),
+                chats_required=True,
+                power="low+high",
+            ),
+            Job(
+                "links",
+                "Capture links",
+                "Ask Telegram about the links of archived messages not captured yet, without "
+                "reading the history again.",
+                ("telegram", "capture-links"),
+                (
+                    Param("chats", "Chats", "chats", "the chats, or all archived chats"),
+                    Param("no-media", "No downloads", "flag"),
+                ),
+                holds=("source:telegram",),
+                chats_required=True,
+            ),
+            Job(
+                "work",
+                "Offline steps",
+                "Text in pictures and videos, speech, the search index: every offline step at once, "
+                "each within its limits. No Telegram.",
+                ("steps", "run"),
+                (CHATS,),
+                power="high",
+            ),
+            Job(
+                "verify",
+                "Verify files",
+                "Check stored files against Telegram's sizes and their roles.",
+                ("telegram", "verify-files"),
+                (
+                    Param("deep", "Hash every file again", "flag"),
+                    Param("repair", "Queue suspicious files again", "flag"),
+                ),
+            ),
+            Job(
+                "doctor",
+                "Doctor",
+                "Count what is missing in the archive, by kind and by chat: text not read in pictures, "
+                "transcripts, the search indexes, files not downloaded, history not read, links never asked about. Fix makes "
+                "the quick things at once and queues the jobs for the rest.",
+                ("doctor",),
+                (
+                    Param("fix", "Fix: make what is quick, queue the Offline steps", "flag"),
+                    Param("telegram", "With Telegram: also queue syncs and link captures (needs Fix)", "flag"),
+                ),
+                holds=("doctor",),
+                extra={"fix": "fix"},
+                fallback=("check",),
+            ),
+            Job(
+                "mend",
+                "Mend the archive",
+                "What kept does by itself while nothing else runs (Settings, In the background): "
+                "the files and history still missing, links never asked about, the offline steps, then a quick sync of each "
+                "chat not checked for a while. Low priority; a job you start makes it stop.",
+                ("doctor", "mend"),
+                holds=("source:telegram",),
+                yields=True,
+                power="low+high",
+            ),
+            Job(
+                "rebalance",
+                "Rebalance media",
+                "Move media between the database and files as the settings say.",
+                ("media", "rebalance"),
+            ),
+            *(
+                Job(
+                    f"media-{way}",
+                    title,
+                    f"Move files of one kind (an extension) {where}; recorded as your own choice, "
+                    "which Rebalance never undoes.",
+                    ("media", way),
+                    (
+                        Param("ext", "Extension", "text", "the kind of file: .pdf, .mp4, .jpg"),
+                        Param("min-mb", "Smallest", "int", "only files of at least this many MB"),
+                    ),
+                    holds=("media",),
+                )
+                for way, title, where in (
+                    ("move-out", "Move files out of the database", "into files beside the database"),
+                    ("move-in", "Move files into the database", "into the database"),
+                )
+            ),
+            Job(
+                "models-check",
+                "Check the models",
+                "Hash every downloaded model file against its pinned SHA-256: a damaged one is named.",
+                ("models", "check"),
+                holds=("models",),
+            ),
+            Job(
+                "chats",
+                "Refresh the chat list",
+                "Ask Telegram for the list of chats and folders again.",
+                ("telegram", "chats"),
+                (Param("refresh", "Refresh", "flag"),),
+                holds=("source:telegram",),
+                extra={"refresh": "--refresh"},
+            ),
+        )
+    }
+)
 
 
 def _models_job() -> Job:
     """Download a model: one of the installed modules' models (gathered with their jobs, so the modules are loaded)."""
-    return Job("models", "Download a model", "Fetch a model into the data folder (downloadable/models), checked by "
-               "its SHA-256; a partial download resumes.", ("models", "download"),
-               (Param("model", "Model", "choice", "the model to fetch", options=tuple(
-                   (key, f"{model.title} · {units.size(model.size())}") for key, model in models.MODELS.items())),),
-               holds=("models",))
+    return Job(
+        "models",
+        "Download a model",
+        "Fetch a model into the data folder (downloadable/models), checked by its SHA-256; a partial download resumes.",
+        ("models", "download"),
+        (
+            Param(
+                "model",
+                "Model",
+                "choice",
+                "the model to fetch",
+                options=tuple(
+                    (key, f"{model.title} · {units.size(model.size())}") for key, model in models.MODELS.items()
+                ),
+            ),
+        ),
+        holds=("models",),
+    )
 
 
 def describe(resource: str, title_of: Callable[[int], str | None] = lambda chat_id: None) -> str:
@@ -144,11 +256,21 @@ def turns(title_of: Callable[[int], str | None] = lambda chat_id: None) -> list[
     session, a chat, the search index), read or written (D150), then each step's turn on a graphics card. Holders
     first, then those waiting, oldest first."""
     from kept.steps import gpu
+
     found = []
     for e in sorted(limits.users(), key=lambda e: (e["name"], e["state"] != "holds", e["since"])):
-        found.append({"kind": "limit", "state": e["state"], "name": describe(e["name"], title_of),
-                      "mode": "reads" if e.get("mode") == limits.READ else "writes", "what": e["what"],
-                      "run": e.get("run"), "pid": e["pid"], "card": ""})
+        found.append(
+            {
+                "kind": "limit",
+                "state": e["state"],
+                "name": describe(e["name"], title_of),
+                "mode": "reads" if e.get("mode") == limits.READ else "writes",
+                "what": e["what"],
+                "run": e.get("run"),
+                "pid": e["pid"],
+                "card": "",
+            }
+        )
     cards = None
     for e in sorted(gpu.users(), key=lambda e: (e["state"] != "holds", e["since"])):
         card = ""
@@ -156,8 +278,18 @@ def turns(title_of: Callable[[int], str | None] = lambda chat_id: None) -> list[
             cards = gpu.devices() if cards is None else cards
             name = cards[e["device"]]["name"] if 0 <= e["device"] < len(cards) else f"card {e['device']}"
             card = f"{units.size(e['bytes'])} on {name}" if e.get("bytes") else name
-        found.append({"kind": "step", "state": e["state"], "name": e["what"], "mode": "", "what": "",
-                      "run": e.get("run"), "pid": e["pid"], "card": card})
+        found.append(
+            {
+                "kind": "step",
+                "state": e["state"],
+                "name": e["what"],
+                "mode": "",
+                "what": "",
+                "run": e.get("run"),
+                "pid": e["pid"],
+                "card": card,
+            }
+        )
     return found
 
 
@@ -165,7 +297,7 @@ def job_of(argv: list[str]) -> Job | None:
     """The registered job a command line runs, or None (login, view... are not jobs)."""
     words = [a for a in argv[1:] if not a.startswith("--")]
     for job in JOBS.values():
-        if words[:len(job.command)] == list(job.command):
+        if words[: len(job.command)] == list(job.command):
             return job
     return None
 
@@ -180,22 +312,28 @@ def logs_dir() -> Path:
 
 # ---------------------------------------------------------------- the run history
 
+
 def record_start(db: sqlite3.Connection, job: Job, argv: list[str], how: str, pid: int | None = None) -> int:
-    run = db.execute("INSERT INTO job_runs (job, argv, how, pid, started_at) VALUES (?, ?, ?, ?, ?)",
-                     (job.name, json.dumps(argv), how, pid, _now())).lastrowid
+    run = db.execute(
+        "INSERT INTO job_runs (job, argv, how, pid, started_at) VALUES (?, ?, ?, ?, ?)",
+        (job.name, json.dumps(argv), how, pid, _now()),
+    ).lastrowid
     db.commit()
     return run
 
 
 def record_finish(db: sqlite3.Connection, run: int, exit_code: int) -> None:
-    db.execute("UPDATE job_runs SET finished_at = ?, exit_code = ? WHERE id = ? AND finished_at IS NULL",
-               (_now(), exit_code, run))
+    db.execute(
+        "UPDATE job_runs SET finished_at = ?, exit_code = ? WHERE id = ? AND finished_at IS NULL",
+        (_now(), exit_code, run),
+    )
     db.commit()
 
 
 def alive(pid: int | None) -> bool:
     """Is a job's process still running (core/processes.py)."""
     from kept.core import processes
+
     return bool(pid) and processes.running(pid)
 
 
@@ -206,8 +344,10 @@ def running(db: sqlite3.Connection) -> list[sqlite3.Row]:
         if alive(row["pid"]):
             found.append(row)
         else:
-            db.execute("UPDATE job_runs SET finished_at = ?, exit_code = coalesce(exit_code, -1) WHERE id = ?",
-                       (_now(), row["id"]))
+            db.execute(
+                "UPDATE job_runs SET finished_at = ?, exit_code = coalesce(exit_code, -1) WHERE id = ?",
+                (_now(), row["id"]),
+            )
             db.commit()
             if row["exit_code"] is None:
                 _ended_silently(row)
@@ -217,6 +357,7 @@ def running(db: sqlite3.Connection) -> list[sqlite3.Row]:
 def crash_trace(pid: int) -> str:
     """What faulthandler left in logs/crashes.log for this process when it died (the stacks of its threads), or ""."""
     from kept.core import log as logfile
+
     try:
         text = (logfile.LOG_DIR / logfile.CRASH_FILE_NAME).read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -234,8 +375,9 @@ def _ended_silently(row: sqlite3.Row) -> None:
     if not row["log"]:
         return
     trace = crash_trace(int(row["pid"] or 0))
-    note = (f"\n{_now()} the process ended without recording how: it was killed, or crashed. " +
-            (f"Its crash trace (logs/crashes.log):\n{trace}\n" if trace else "No crash trace was left.\n"))
+    note = f"\n{_now()} the process ended without recording how: it was killed, or crashed. " + (
+        f"Its crash trace (logs/crashes.log):\n{trace}\n" if trace else "No crash trace was left.\n"
+    )
     try:
         with open(row["log"], "a", encoding="utf-8") as out:
             out.write(note)
@@ -244,6 +386,7 @@ def _ended_silently(row: sqlite3.Row) -> None:
 
 
 # ---------------------------------------------------------------- starting and stopping from the page
+
 
 def start(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str = "web page") -> int:
     """Start a job as a child process (the same command as the command line); returns its run id."""
@@ -259,13 +402,25 @@ def start(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str = 
     out = folder / f"{run}.log"
     # unbuffered: a run's own lines ("Telegram's part waits: the secret store is locked") reach its log when said,
     # not hours later, nor never when it dies (2026-12-17)
-    environment = {**os.environ, JOB_RUN_ENV: str(run), "PYTHONPATH": str(config.PACKAGE_PARENT),
-                   "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
+    environment = {
+        **os.environ,
+        JOB_RUN_ENV: str(run),
+        "PYTHONPATH": str(config.PACKAGE_PARENT),
+        "PYTHONIOENCODING": "utf-8",
+        "PYTHONUNBUFFERED": "1",
+    }
     flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)  # its own group: Stop reaches it alone
     with open(out, "wb") as sink:
-        child = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "kept", *argv], cwd=str(config.ROOT), env=environment,
-                                 stdout=sink, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                 creationflags=flags, start_new_session=sys.platform != "win32")
+        child = subprocess.Popen(
+            [sys.executable, "-X", "utf8", "-m", "kept", *argv],
+            cwd=str(config.ROOT),
+            env=environment,
+            stdout=sink,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            creationflags=flags,
+            start_new_session=sys.platform != "win32",
+        )
     db.execute("UPDATE job_runs SET pid = ?, log = ? WHERE id = ?", (child.pid, str(out), run))
     db.commit()
     started_here.add(run)
@@ -282,6 +437,7 @@ def paused() -> bool:
     """Everything is paused while the background work is off (Q151: unticking it pauses every job, ticking it again
     resumes them): the queue and the schedules hold, and a job started from a page joins the queue."""
     from kept.core import settings
+
     return not settings.load().background.enabled
 
 
@@ -290,6 +446,7 @@ def held(job: "Job", how: str) -> str:
     a job that is only high power while the level is Low (D132), unless the user started it and Settings lets their
     own jobs run at full power. A job with a low part runs it; its high part waits inside the run (the runner)."""
     from kept.core import power, settings
+
     found = settings.load()
     if power.level(found) == "off":
         return "paused: the background work is off (the tray, or Settings); it starts when it is on"
@@ -316,11 +473,12 @@ def pause(db: sqlite3.Connection) -> list[int]:
         if values is None or how == "background":
             continue
         first = db.execute("SELECT coalesce(min(id), 1) FROM job_queue").fetchone()[0]
-        db.execute("INSERT INTO job_queue (id, job, params, how, queued_at) VALUES (?, ?, ?, ?, ?)",
-                   (first - 1, name, json.dumps(values, sort_keys=True), how, _now()))
+        db.execute(
+            "INSERT INTO job_queue (id, job, params, how, queued_at) VALUES (?, ?, ?, ?, ?)",
+            (first - 1, name, json.dumps(values, sort_keys=True), how, _now()),
+        )
         db.commit()
-        log.info("jobs: run %d (%s) paused: queued first, to continue when the background work is on", row["id"],
-                 name)
+        log.info("jobs: run %d (%s) paused: queued first, to continue when the background work is on", row["id"], name)
     return list(reversed(asked))
 
 
@@ -334,6 +492,7 @@ def stop_with_serve(db: sqlite3.Connection, wait: float = GRACE_SECONDS, sleep=N
     A run typed in a terminal is left alone (serve did not start it); queued jobs stay queued and start when kept
     starts again. Returns the runs asked."""
     import time
+
     sleep = sleep or time.sleep
     asked = [row["id"] for row in running(db) if row["id"] in started_here]
     for run in asked:
@@ -342,8 +501,9 @@ def stop_with_serve(db: sqlite3.Connection, wait: float = GRACE_SECONDS, sleep=N
     while time.monotonic() < deadline and any(row["id"] in asked for row in running(db)):
         sleep(0.5)
     for row in [row for row in running(db) if row["id"] in asked]:
-        log.warning("jobs: run %d (%s) did not end within %g s of the stop: ended by force", row["id"], row["job"],
-                    wait)
+        log.warning(
+            "jobs: run %d (%s) did not end within %g s of the stop: ended by force", row["id"], row["job"], wait
+        )
         (kill or _kill_tree)(row["pid"])
         record_finish(db, row["id"], EXIT_FORCED)
     return asked
@@ -365,6 +525,7 @@ def _kill_tree(pid: int) -> None:
 
 # ---------------------------------------------------------------- the queue (D081)
 
+
 def _busy(db: sqlite3.Connection, job: Job) -> str:
     """Why the job cannot start now (a name it holds is taken as many times as its limit allows: by running jobs, or
     by whatever took it, D118), or ""."""
@@ -382,6 +543,7 @@ def _holding(name: str) -> list[dict[str, Any]]:
     import sqlite3 as sqlite
 
     from kept.store import archive
+
     try:
         db = archive.connect_readonly()
     except (sqlite.Error, OSError, archive.ArchiveError):
@@ -392,8 +554,11 @@ def _holding(name: str) -> list[dict[str, Any]]:
         return []
     finally:
         db.close()
-    return [{"run": run, "pid": pid, "what": f"run {run} ({job.title})"}
-            for run, name_of, pid in rows if (job := JOBS.get(name_of)) and name in job.holds and alive(pid)]
+    return [
+        {"run": run, "pid": pid, "what": f"run {run} ({job.title})"}
+        for run, name_of, pid in rows
+        if (job := JOBS.get(name_of)) and name in job.holds and alive(pid)
+    ]
 
 
 limits.held_elsewhere(_holding)
@@ -439,6 +604,7 @@ def wait_for_way(db: sqlite3.Connection, job: Job, timeout: float = 120.0, sleep
     """A job run from the command line: the background runs holding what it needs are asked to stop, and it waits
     for them to end (they end within seconds; TDLib's database cannot be opened twice)."""
     import time
+
     asked = make_way(db, job)
     if not asked:
         return
@@ -446,6 +612,7 @@ def wait_for_way(db: sqlite3.Connection, job: Job, timeout: float = 120.0, sleep
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline and {r["id"] for r in running(db)} & set(asked):
         from kept.core import waiting
+
         (sleep or time.sleep)(waiting.jittered(1.0))
 
 
@@ -473,8 +640,10 @@ def enqueue(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str)
         position = next((i + 1 for i, row in enumerate(ahead) if row["id"] == same["id"]), 1)
         return {"queued": same["id"], "position": position, "why": "already queued"}
     why = _busy(db, job) or ("jobs queued before it" if ahead else "starts within seconds while kept runs")
-    entry = db.execute("INSERT INTO job_queue (job, params, how, queued_at) VALUES (?, ?, ?, ?)",
-                       (name, json.dumps(values, sort_keys=True), how, _now())).lastrowid
+    entry = db.execute(
+        "INSERT INTO job_queue (job, params, how, queued_at) VALUES (?, ?, ?, ?)",
+        (name, json.dumps(values, sort_keys=True), how, _now()),
+    ).lastrowid
     db.commit()
     log.info("jobs: %s queued (%s): %s", name, how, why)
     return {"queued": entry, "position": len(ahead) + 1, "why": why}
@@ -537,8 +706,11 @@ STOP_POLL = 2.0  # seconds between a run's looks at its stop flag
 STOP_ASKED = "asked to stop (the Jobs page or kept jobs stop)"
 STOP_SERVE = 2  # stop_requested when serve stops: its jobs stop with it (Q136)
 STOP_PAUSED = 3  # stop_requested when the background work is turned off: paused, queued again (Q151)
-STOP_REASONS = {1: STOP_ASKED, STOP_SERVE: "kept was stopped, and its jobs with it; it continues when kept starts again",
-                STOP_PAUSED: "paused (the background work was turned off, or to Low power); it continues when it may"}
+STOP_REASONS = {
+    1: STOP_ASKED,
+    STOP_SERVE: "kept was stopped, and its jobs with it; it continues when kept starts again",
+    STOP_PAUSED: "paused (the background work was turned off, or to Low power); it continues when it may",
+}
 stopped_by = ""  # in a job's process: why it was interrupted, when it was asked to stop rather than Ctrl+C
 
 
@@ -584,8 +756,10 @@ def tail(path: str, lines: int = 200) -> str:
 def ctrl_break_as_interrupt() -> None:
     """In a job's process: CTRL_BREAK (Stop on the page, Windows) acts as Ctrl+C."""
     if hasattr(signal, "SIGBREAK"):
+
         def interrupt(signum, frame):
             global stopped_by
             stopped_by = STOP_ASKED
             raise KeyboardInterrupt
+
         signal.signal(signal.SIGBREAK, interrupt)

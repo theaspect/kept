@@ -99,12 +99,18 @@ def fetch_python() -> Path:
 def check_signatures(folder: Path) -> None:
     """Windows' own Authenticode check of python.exe and the Python DLL: valid, and signed by the PSF."""
     files = [folder / "python.exe", folder / "pythonw.exe", folder / PYTHON_PTH.replace("._pth", ".dll")]
-    script = ("$ErrorActionPreference='Stop'; $s = Get-AuthenticodeSignature -LiteralPath $env:KEPT_FILE; "
-              "Write-Output ($s.Status.ToString() + '|' + $s.SignerCertificate.Subject)")
+    script = (
+        "$ErrorActionPreference='Stop'; $s = Get-AuthenticodeSignature -LiteralPath $env:KEPT_FILE; "
+        "Write-Output ($s.Status.ToString() + '|' + $s.SignerCertificate.Subject)"
+    )
     for file in files:
-        line = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-                              env={**os.environ, "KEPT_FILE": str(file)}, capture_output=True, text=True,
-                              check=True).stdout.strip()
+        line = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+            env={**os.environ, "KEPT_FILE": str(file)},
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
         status, _, subject = line.partition("|")
         if status != "Valid" or SIGNER not in subject:
             raise SystemExit(f"{file.name}: signature {status!r} by {subject!r}, not a valid {SIGNER} one: stopped")
@@ -116,7 +122,7 @@ def write_icon() -> None:
     images = []
     for size in (16, 32, 48):
         rows = icon.pixels(size)  # its plain state: Full power, idle, unlocked (D172)
-        bottom_up = b"".join(rows[(size - 1 - y) * size * 4:(size - y) * size * 4] for y in range(size))
+        bottom_up = b"".join(rows[(size - 1 - y) * size * 4 : (size - y) * size * 4] for y in range(size))
         mask_row = ((size + 31) // 32) * 4
         header = struct.pack("<IiiHHIIiiII", 40, size, size * 2, 1, 32, 0, 0, 0, 0, 0, 0)
         images.append((size, header + bottom_up + bytes(mask_row * size)))
@@ -153,8 +159,9 @@ def copy_committed(relative: str, target: Path) -> int:
     """Our own files as the commit has them (D124): from `git archive`, so line endings and contents are what any
     checkout of it gets, not what an editor left in this one. A build with uncommitted changes (marked "-dirty")
     takes the files as they are here. A folder or a single file; returns how many files."""
-    dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT, capture_output=True,
-                           text=True, check=True).stdout.strip()
+    dirty = subprocess.run(
+        ["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout.strip()
     source = ROOT / relative
     if dirty:
         if source.is_dir():
@@ -162,8 +169,9 @@ def copy_committed(relative: str, target: Path) -> int:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
         return 1
-    archive = subprocess.run(["git", "archive", "--format=tar", "HEAD", relative], cwd=ROOT, capture_output=True,
-                             check=True).stdout
+    archive = subprocess.run(
+        ["git", "archive", "--format=tar", "HEAD", relative], cwd=ROOT, capture_output=True, check=True
+    ).stdout
     count = 0
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         for member in tar.getmembers():
@@ -213,9 +221,20 @@ def pack_program() -> dict:
     made = release_build()
     (staging / "kept" / "build.json").write_text(json.dumps(made, indent=1), encoding="utf-8")
     epoch = str(int(commit_time().timestamp()))
-    result = subprocess.run([str(APP / "python" / "python.exe"), "-I", "-X", "utf8",
-                             str(ROOT / "scripts" / "pack_kept.py"), str(staging / "kept"),
-                             str(APP / "app" / "kept.zip"), epoch], capture_output=True, text=True)
+    result = subprocess.run(
+        [
+            str(APP / "python" / "python.exe"),
+            "-I",
+            "-X",
+            "utf8",
+            str(ROOT / "scripts" / "pack_kept.py"),
+            str(staging / "kept"),
+            str(APP / "app" / "kept.zip"),
+            epoch,
+        ],
+        capture_output=True,
+        text=True,
+    )
     shutil.rmtree(staging)
     if result.returncode:
         raise SystemExit("app\\kept.zip was not made:\n" + result.stdout[-2000:] + result.stderr[-3000:])
@@ -226,16 +245,19 @@ def pack_program() -> dict:
 def smoke(made: dict) -> None:
     """The app's Python starts kept from app\\kept.zip: the program's folder found, build.json and a web file read
     from inside the zip, a failure's traceback showing its source line. Nothing reads or writes the data folder."""
-    check = ("import traceback, kept.core.config as c, kept.core.build as b\n"
-             "assert c.ARCHIVE and c.INSTALLED and c.ARCHIVE.parent.parent == c.ROOT, (c.ARCHIVE, c.ROOT)\n"
-             "assert c.package_file('viewer/web/viewer.css').read_bytes()\n"
-             "try:\n"
-             "    b.parse('not a version')\n"
-             "except Exception:\n"
-             "    assert 'raise ValueError(' in traceback.format_exc(), traceback.format_exc()  # the source line\n"
-             "print(b.identity()['build'])\n")
-    result = subprocess.run([str(APP / "python" / "python.exe"), "-X", "utf8", "-c", check], cwd=APP,
-                            capture_output=True, text=True)
+    check = (
+        "import traceback, kept.core.config as c, kept.core.build as b\n"
+        "assert c.ARCHIVE and c.INSTALLED and c.ARCHIVE.parent.parent == c.ROOT, (c.ARCHIVE, c.ROOT)\n"
+        "assert c.package_file('viewer/web/viewer.css').read_bytes()\n"
+        "try:\n"
+        "    b.parse('not a version')\n"
+        "except Exception:\n"
+        "    assert 'raise ValueError(' in traceback.format_exc(), traceback.format_exc()  # the source line\n"
+        "print(b.identity()['build'])\n"
+    )
+    result = subprocess.run(
+        [str(APP / "python" / "python.exe"), "-X", "utf8", "-c", check], cwd=APP, capture_output=True, text=True
+    )
     if result.returncode or result.stdout.strip() != made["build"]:
         raise SystemExit("the app does not start from app\\kept.zip:\n" + result.stdout[-2000:] + result.stderr[-3000:])
     say(f"Smoke check: the app's Python runs kept {made['build']} from app\\kept.zip")
@@ -244,19 +266,32 @@ def smoke(made: dict) -> None:
 def release_build() -> dict:
     """build.json for the app: pyproject.toml's version (Semantic Versioning), today, the commit, and ".dirty" when the
     tree has uncommitted changes (70-RELEASES)."""
-    commit = subprocess.run(["git", "rev-parse", "--short=7", "HEAD"], cwd=ROOT, capture_output=True, text=True,
-                            check=True).stdout.strip()
-    dirty = bool(subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT,
-                                capture_output=True, text=True, check=True).stdout.strip())
+    commit = subprocess.run(
+        ["git", "rev-parse", "--short=7", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    dirty = bool(
+        subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    )
     from kept import upgrade
+
     return build.for_release(build.identity()["version"], commit, dirty, commit_time().date(), upgrade.formats())
 
 
 def commit_time() -> datetime:
     """When HEAD was committed (UTC): the build's only clock, so the same commit builds the same bytes (D124) whatever
     day it is built; SOURCE_DATE_EPOCH (the reproducible-builds convention) when it is set."""
-    epoch = os.environ.get("SOURCE_DATE_EPOCH") or subprocess.run(
-        ["git", "log", "-1", "--format=%ct", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    epoch = (
+        os.environ.get("SOURCE_DATE_EPOCH")
+        or subprocess.run(
+            ["git", "log", "-1", "--format=%ct", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True
+        ).stdout
+    )
     return datetime.fromtimestamp(int(epoch.strip()), UTC)
 
 
@@ -270,8 +305,10 @@ def make_zip() -> Path:
     # The same bytes from the same commit (D124): entries in one order (their paths), each stamped with the commit's
     # time and plain attributes, not the files' own times; compiled Python left out
     stamp = max(commit_time(), datetime(1980, 1, 1, tzinfo=UTC)).timetuple()[:6]  # zip counts from 1980
-    files = sorted((p for p in APP.rglob("*") if p.is_file() and "__pycache__" not in p.parts),
-                   key=lambda p: p.relative_to(APP).as_posix())
+    files = sorted(
+        (p for p in APP.rglob("*") if p.is_file() and "__pycache__" not in p.parts),
+        key=lambda p: p.relative_to(APP).as_posix(),
+    )
     with zipfile.ZipFile(target, "w") as z:
         for item in files:
             info = zipfile.ZipInfo("kept/" + item.relative_to(APP).as_posix(), date_time=stamp)
@@ -283,8 +320,14 @@ def make_zip() -> Path:
 
 def run_tests() -> None:
     say(f"Testing on the bundled Python {PYTHON_VERSION}...")
-    result = subprocess.run([str(APP / "python" / "python.exe"), "-X", "utf8", "-m", "unittest", "discover", "-s",
-                             "tests"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    result = subprocess.run(
+        [str(APP / "python" / "python.exe"), "-X", "utf8", "-m", "unittest", "discover", "-s", "tests"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
     tail = (result.stdout + result.stderr).strip().splitlines()[-30:]
     say("\n".join(tail))
     if result.returncode:
@@ -296,22 +339,33 @@ def running_from(folder: Path) -> list[str]:
     removed, and an install that stopped half way left kept without its Python (2026-12-21)."""
     if sys.platform != "win32":
         return []
-    script = ("Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith("
-              f"'{folder}\\', 'OrdinalIgnoreCase') }} | ForEach-Object {{ \"$($_.Name) (process $($_.ProcessId))\" }}")
-    found = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True,
-                           text=True, encoding="utf-8", errors="replace", timeout=60)
+    script = (
+        "Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith("
+        f"'{folder}\\', 'OrdinalIgnoreCase') }} | ForEach-Object {{ \"$($_.Name) (process $($_.ProcessId))\" }}"
+    )
+    found = subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
     return [line.strip() for line in found.stdout.splitlines() if line.strip()]
 
 
 def install() -> Path:
     """The program into %LOCALAPPDATA%\\Programs\\kept (replaced whole); a Start-menu shortcut to kept.exe."""
     from kept.keys import agent
+
     if agent.client("install") is not None:
         raise SystemExit("kept (serve) is running: stop it from its tray icon first")
     target = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "kept"
     if target.exists() and (running := running_from(target)):
-        raise SystemExit(f"still running from {target}: {', '.join(running)}; nothing was changed. Stop kept (its tray "
-                         f"icon, or `kept stop`), or end these in Task Manager, then install again")
+        raise SystemExit(
+            f"still running from {target}: {', '.join(running)}; nothing was changed. Stop kept (its tray "
+            f"icon, or `kept stop`), or end these in Task Manager, then install again"
+        )
     if target.exists():
         for name in ("python", "app", "bin", "LICENSES"):
             shutil.rmtree(target / name, ignore_errors=False) if (target / name).exists() else None
@@ -319,12 +373,17 @@ def install() -> Path:
             (target / name).unlink(missing_ok=True)
     copy_tree(APP, target)
     menu = Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "kept.lnk"
-    script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:KEPT_LINK); $s.TargetPath = $env:KEPT_EXE; "
-              "$s.WorkingDirectory = $env:KEPT_DIR; $s.IconLocation = $env:KEPT_EXE + ',0'; $s.Description = 'kept'; "
-              "$s.Save()")
-    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], check=True, capture_output=True,
-                   env={**os.environ, "KEPT_LINK": str(menu), "KEPT_EXE": str(target / "kept.exe"),
-                        "KEPT_DIR": str(target)})
+    script = (
+        "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:KEPT_LINK); $s.TargetPath = $env:KEPT_EXE; "
+        "$s.WorkingDirectory = $env:KEPT_DIR; $s.IconLocation = $env:KEPT_EXE + ',0'; $s.Description = 'kept'; "
+        "$s.Save()"
+    )
+    subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+        check=True,
+        capture_output=True,
+        env={**os.environ, "KEPT_LINK": str(menu), "KEPT_EXE": str(target / "kept.exe"), "KEPT_DIR": str(target)},
+    )
     say(f"Installed: {target} (Start menu: kept)")
     return target
 

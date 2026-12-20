@@ -19,8 +19,19 @@ PACKAGE = Path(__file__).resolve().parents[1] / "src" / "kept"
 
 class SemverTest(unittest.TestCase):
     def test_versions_rank_as_semver_says(self):
-        ordered = ["1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta", "1.0.0-beta.2",
-                   "1.0.0-beta.11", "1.0.0-rc.1", "1.0.0", "1.0.1", "1.1.0", "2.0.0"]  # semver.org's own example
+        ordered = [
+            "1.0.0-alpha",
+            "1.0.0-alpha.1",
+            "1.0.0-alpha.beta",
+            "1.0.0-beta",
+            "1.0.0-beta.2",
+            "1.0.0-beta.11",
+            "1.0.0-rc.1",
+            "1.0.0",
+            "1.0.1",
+            "1.1.0",
+            "2.0.0",
+        ]  # semver.org's own example
         for lower, higher in pairwise(ordered):
             self.assertTrue(build.newer(higher, lower), f"{higher} > {lower}")
             self.assertFalse(build.newer(lower, higher), f"{lower} < {higher}")
@@ -40,18 +51,22 @@ class SemverTest(unittest.TestCase):
 
     def test_the_build_and_the_install_know_no_store_vault_or_agent(self):  # lean core item 19 (D157)
         import re
-        core = Path(__file__).resolve().parents[1] / 'src' / 'kept' / 'core'
-        for name in ('build.py', 'install.py'):
-            source = (core / name).read_text(encoding='utf-8')
-            self.assertIsNone(re.search(r'from kept\.(store|keys)\b|import kept\.(store|keys)\b', source), name)
+
+        core = Path(__file__).resolve().parents[1] / "src" / "kept" / "core"
+        for name in ("build.py", "install.py"):
+            source = (core / name).read_text(encoding="utf-8")
+            self.assertIsNone(re.search(r"from kept\.(store|keys)\b|import kept\.(store|keys)\b", source), name)
 
     def test_a_release_build_names_its_date_and_commit(self):
         from kept import upgrade
+
         formats = upgrade.formats()
         made = build.for_release("0.2.0-rc.1", "a4f9da8", dirty=False, when=date(2026, 12, 15), formats=formats)
         self.assertEqual(made["build"], "0.2.0-rc.1+20261215.a4f9da8")
-        self.assertEqual(build.for_release("0.2.0", "a4f9da8", dirty=True, when=date(2026, 12, 15),
-                                           formats=formats)["build"], "0.2.0+20261215.a4f9da8.dirty")
+        self.assertEqual(
+            build.for_release("0.2.0", "a4f9da8", dirty=True, when=date(2026, 12, 15), formats=formats)["build"],
+            "0.2.0+20261215.a4f9da8.dirty",
+        )
         self.assertEqual(made["formats"]["archive"], archive.SCHEMA_VERSION)
         self.assertEqual(made["formats"]["vault"], vault.FORMAT)
         with self.assertRaises(ValueError):
@@ -62,15 +77,22 @@ class SubmoduleTest(unittest.TestCase):
     def test_each_submodule_is_pinned_where_allowlist_approved_it(self):
         """A submodule's commit moves only with its approval (Q86): the repository's pin is the one ALLOWLIST names."""
         import subprocess
+
         root = Path(__file__).resolve().parents[1]
         try:
-            listed = subprocess.run(["git", "ls-files", "--stage", "--", "third_party"], cwd=root,
-                                    capture_output=True, text=True, check=True).stdout
+            listed = subprocess.run(
+                ["git", "ls-files", "--stage", "--", "third_party"],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
         except (OSError, subprocess.CalledProcessError):
             self.skipTest("not a git checkout")
         pins = {line.split("\t")[1]: line.split()[1] for line in listed.splitlines() if line.startswith("160000 ")}
-        self.assertEqual(sorted(pins), ["third_party/llama.cpp", "third_party/td", "third_party/vcpkg",
-                                        "third_party/whisper.cpp"])
+        self.assertEqual(
+            sorted(pins), ["third_party/llama.cpp", "third_party/td", "third_party/vcpkg", "third_party/whisper.cpp"]
+        )
         approved = (root / ".claude" / "ALLOWLIST.md").read_text(encoding="utf-8")
         for path, commit in pins.items():
             self.assertIn(commit[:8], approved, f"{path} at {commit[:8]}: not the commit ALLOWLIST.md approved")
@@ -78,10 +100,16 @@ class SubmoduleTest(unittest.TestCase):
 
 class TransitionalTest(unittest.TestCase):
     def test_only_the_upgrade_plan_imports_transitional_code(self):
-        pattern = re.compile(r"^\s*(from\s+(\.|kept\.?)\s*transitional|from\s+\.?\s*import\s+[^#\n]*\btransitional\b|"
-                             r"import\s+kept\.transitional)", re.M)
-        offenders = [p.name for p in PACKAGE.glob("*.py") if p.name != "upgrade.py"
-                     and pattern.search(p.read_text(encoding="utf-8"))]
+        pattern = re.compile(
+            r"^\s*(from\s+(\.|kept\.?)\s*transitional|from\s+\.?\s*import\s+[^#\n]*\btransitional\b|"
+            r"import\s+kept\.transitional)",
+            re.M,
+        )
+        offenders = [
+            p.name
+            for p in PACKAGE.glob("*.py")
+            if p.name != "upgrade.py" and pattern.search(p.read_text(encoding="utf-8"))
+        ]
         self.assertEqual(offenders, [])
 
     def test_each_transition_starts_with_its_card(self):

@@ -31,10 +31,17 @@ def needs_translation(db: sqlite3.Connection, message: dict[str, Any], url: str,
         return said.lower().split("-")[0] != language and said.lower() not in NO_LANGUAGE
     if language != "ru":
         return True  # no way to tell without X's answer: ask
-    texts = [items.body(message, lambda unique_id: None).get("preview") or {}]  # Telegram's previews, as the card has them
-    texts += [items.preview(json.loads(r[0]), lambda unique_id: None) or {} for r in db.execute(
-        "SELECT raw FROM link_captures WHERE source_url = ? AND kind = 'mirror_preview' AND status = 'ok' AND "
-        "raw IS NOT NULL", (url,))]
+    texts = [
+        items.body(message, lambda unique_id: None).get("preview") or {}
+    ]  # Telegram's previews, as the card has them
+    texts += [
+        items.preview(json.loads(r[0]), lambda unique_id: None) or {}
+        for r in db.execute(
+            "SELECT raw FROM link_captures WHERE source_url = ? AND kind = 'mirror_preview' AND status = 'ok' AND "
+            "raw IS NOT NULL",
+            (url,),
+        )
+    ]
     words = " ".join(f"{p.get('title') or ''} {(p.get('description') or {}).get('text') or ''}" for p in texts)
     return not reads_as_russian(words)
 
@@ -52,8 +59,9 @@ def capture(td, db: sqlite3.Connection, message: dict[str, Any], url: str, throt
         for language in options.translations:
             if not needs_translation(db, message, url, language.language):
                 continue
-            more, _ = registry.service("link-preview")(td, throttle, db, message, f"{post}/{language.language}", "translation", url,
-                                    note=language.label)
+            more, _ = registry.service("link-preview")(
+                td, throttle, db, message, f"{post}/{language.language}", "translation", url, note=language.label
+            )
             for key, value in more.items():
                 counts[key] = counts.get(key, 0) + value
     return counts

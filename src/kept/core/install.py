@@ -35,9 +35,12 @@ def shown(path: Path | str) -> str:
     every user); `expand` reads it back."""
     text = str(path)
     local = os.environ.get("LOCALAPPDATA", "")
-    if sys.platform == "win32" and local and (text.lower() == local.lower()
-                                              or text.lower().startswith(local.lower().rstrip("\\") + "\\")):
-        return "%LOCALAPPDATA%" + text[len(local.rstrip("\\")):]
+    if (
+        sys.platform == "win32"
+        and local
+        and (text.lower() == local.lower() or text.lower().startswith(local.lower().rstrip("\\") + "\\"))
+    ):
+        return "%LOCALAPPDATA%" + text[len(local.rstrip("\\")) :]
     return text
 
 
@@ -104,9 +107,12 @@ def copy_program(target: Path) -> None:
 def _shell_folder(name: str) -> Path:
     """A folder of the user's profile by Windows' own name for it ("Desktop", "Programs"), wherever it was moved
     (a desktop in OneDrive, say)."""
-    found = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                            f"[Environment]::GetFolderPath('{name}')"], capture_output=True, text=True,
-                           timeout=30).stdout.strip()
+    found = subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive", "-Command", f"[Environment]::GetFolderPath('{name}')"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    ).stdout.strip()
     if not found:
         raise InstallError(f"Windows did not say where the {name} folder is")
     return Path(found)
@@ -120,13 +126,19 @@ def shortcut_paths() -> dict[str, Path]:
 def make_shortcut(link: Path, program: Path) -> None:
     """A shortcut at `link` to the program's kept.exe, with its icon."""
     exe = program / "kept.exe"
-    script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:KEPT_LINK); $s.TargetPath = $env:KEPT_EXE; "
-              "$s.WorkingDirectory = $env:KEPT_DIR; $s.IconLocation = $env:KEPT_EXE + ',0'; "
-              "$s.Description = 'kept: your Telegram, kept on this PC'; $s.Save()")
+    script = (
+        "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:KEPT_LINK); $s.TargetPath = $env:KEPT_EXE; "
+        "$s.WorkingDirectory = $env:KEPT_DIR; $s.IconLocation = $env:KEPT_EXE + ',0'; "
+        "$s.Description = 'kept: your Telegram, kept on this PC'; $s.Save()"
+    )
     link.parent.mkdir(parents=True, exist_ok=True)
-    result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True,
-                            text=True, timeout=60, env={**os.environ, "KEPT_LINK": str(link), "KEPT_EXE": str(exe),
-                                                        "KEPT_DIR": str(program)})
+    result = subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env={**os.environ, "KEPT_LINK": str(link), "KEPT_EXE": str(exe), "KEPT_DIR": str(program)},
+    )
     if result.returncode:
         raise InstallError(f"the shortcut {link} was not made: {result.stderr.strip()[:300]}")
 
@@ -161,14 +173,20 @@ def pick_folder(start: str, title: str) -> str:
     """Windows' own folder picker, in front of the browser; the folder chosen, or "" when cancelled."""
     if sys.platform != "win32":
         raise InstallError("only on Windows: type the folder instead")
-    script = ("Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.FolderBrowserDialog; "
-              "$f.Description = $env:KEPT_TITLE; $f.ShowNewFolderButton = $true; "
-              "if (Test-Path -LiteralPath $env:KEPT_START) { $f.SelectedPath = $env:KEPT_START }; "
-              "$o = New-Object System.Windows.Forms.Form -Property @{TopMost = $true}; "
-              "if ($f.ShowDialog($o) -eq 'OK') { $f.SelectedPath }")
-    result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-STA", "-Command", script],
-                            capture_output=True, text=True, timeout=900,
-                            env={**os.environ, "KEPT_START": start, "KEPT_TITLE": title})
+    script = (
+        "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.FolderBrowserDialog; "
+        "$f.Description = $env:KEPT_TITLE; $f.ShowNewFolderButton = $true; "
+        "if (Test-Path -LiteralPath $env:KEPT_START) { $f.SelectedPath = $env:KEPT_START }; "
+        "$o = New-Object System.Windows.Forms.Form -Property @{TopMost = $true}; "
+        "if ($f.ShowDialog($o) -eq 'OK') { $f.SelectedPath }"
+    )
+    result = subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive", "-STA", "-Command", script],
+        capture_output=True,
+        text=True,
+        timeout=900,
+        env={**os.environ, "KEPT_START": start, "KEPT_TITLE": title},
+    )
     return result.stdout.strip()
 
 
@@ -201,8 +219,12 @@ goto again
 def removal_state() -> dict:
     """What Remove kept would delete and what stays: the program folder and the shortcuts; the data folder stays."""
     why = possible() or ("" if _is_program(config.ROOT) else "this folder does not look like kept's program folder")
-    return {"possible": why, "program": shown(config.ROOT), "data": shown(config.DATA_DIR),
-            "shortcuts": shortcuts_state()}
+    return {
+        "possible": why,
+        "program": shown(config.ROOT),
+        "data": shown(config.DATA_DIR),
+        "shortcuts": shortcuts_state(),
+    }
 
 
 def removal_script(program: Path, pid: int, links: list[Path]) -> str:
@@ -228,10 +250,20 @@ def remove() -> Path:
     links = [path for path in shortcut_paths().values() if path.exists()]
     script = Path(os.environ.get("TEMP") or config._local() / "Temp") / f"kept-remove-{os.getpid()}.cmd"
     script.write_text(removal_script(program, os.getpid(), links), encoding="utf-8")
-    flags = (getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-             | getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    subprocess.Popen(["cmd", "/c", str(script)], creationflags=flags, stdin=subprocess.DEVNULL,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, cwd=str(script.parent))
+    flags = (
+        getattr(subprocess, "DETACHED_PROCESS", 0)
+        | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    )
+    subprocess.Popen(
+        ["cmd", "/c", str(script)],
+        creationflags=flags,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        close_fds=True,
+        cwd=str(script.parent),
+    )
     return program
 
 
@@ -239,8 +271,16 @@ def restart(program: Path) -> None:
     """Start the kept.exe in `program`, told to wait for this process to end (the caller ends it next)."""
     environment = {**os.environ, AFTER_ENV: str(os.getpid())}
     flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    subprocess.Popen([str(program / "kept.exe")], cwd=str(program), env=environment, creationflags=flags,
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+    subprocess.Popen(
+        [str(program / "kept.exe")],
+        cwd=str(program),
+        env=environment,
+        creationflags=flags,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        close_fds=True,
+    )
 
 
 def wait_for_previous() -> bool:
@@ -251,6 +291,7 @@ def wait_for_previous() -> bool:
         return False
     deadline = time.monotonic() + WAIT_SECONDS
     from kept.core import processes
+
     while time.monotonic() < deadline and processes.running(int(previous)):
         time.sleep(0.25)
     while time.monotonic() < deadline and processes.agent_running():

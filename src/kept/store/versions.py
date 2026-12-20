@@ -19,6 +19,7 @@ def texts_of(db: sqlite3.Connection, chat_id: int, message_id: int, message: dic
     captions). Telegram's own transcript of a voice message counts as a transcript."""
     from kept.core import registry
     from kept.store import items
+
     own, spoken = items.search_text(message)
     found = {"text": own}
     for kind, published in registry.text_kinds():
@@ -32,6 +33,7 @@ def texts_of(db: sqlite3.Connection, chat_id: int, message_id: int, message: dic
 def picture_texts(db: sqlite3.Connection, chat_id: int, message_id: int) -> list[str]:
     """Every text the modules found for the message (texts_of without its own): for tests and the doctor."""
     from kept.core import registry
+
     return [t for _, published in registry.text_kinds() for t in published(db, chat_id, message_id)]
 
 
@@ -42,8 +44,9 @@ def index(db: sqlite3.Connection, chat_id: int, message_id: int, message: dict[s
 
 def reindex(db: sqlite3.Connection, chat_id: int, message_id: int) -> None:
     """The message's search text again: its newest version's text plus the text in its pictures."""
-    row = db.execute("SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ?",
-                     (chat_id, message_id)).fetchone()
+    row = db.execute(
+        "SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ?", (chat_id, message_id)
+    ).fetchone()
     if row is None:
         return
     _index_for_search(db, chat_id, message_id, texts_of(db, chat_id, message_id, json.loads(row[0])))
@@ -53,24 +56,35 @@ def _index_for_search(db: sqlite3.Connection, chat_id: int, message_id: int, tex
     """Keep the derived full-text index on the newest version (rowid = the message's row in `messages`), each kind
     of text in its column."""
     from kept.store import archive
-    rowid = db.execute("SELECT rowid FROM messages WHERE chat_id = ? AND message_id = ?",
-                       (chat_id, message_id)).fetchone()[0]
+
+    rowid = db.execute(
+        "SELECT rowid FROM messages WHERE chat_id = ? AND message_id = ?", (chat_id, message_id)
+    ).fetchone()[0]
     columns = archive.search_columns()
     db.execute("DELETE FROM message_search WHERE rowid = ?", (rowid,))
-    db.execute(f"INSERT INTO message_search (rowid, {', '.join(columns)}, chat_id, message_id) VALUES "
-               f"(?, {', '.join('?' * len(columns))}, ?, ?)", (rowid, *(texts.get(c, "") for c in columns),
-                                                               chat_id, message_id))
+    db.execute(
+        f"INSERT INTO message_search (rowid, {', '.join(columns)}, chat_id, message_id) VALUES "
+        f"(?, {', '.join('?' * len(columns))}, ?, ?)",
+        (rowid, *(texts.get(c, "") for c in columns), chat_id, message_id),
+    )
 
 
-def record_deletion(db: sqlite3.Connection, chat_id: int, message_ids: list[int], by_cleanup: bool = False,
-                    details: dict[str, Any] | None = None) -> int:
+def record_deletion(
+    db: sqlite3.Connection,
+    chat_id: int,
+    message_ids: list[int],
+    by_cleanup: bool = False,
+    details: dict[str, Any] | None = None,
+) -> int:
     """Record that messages were deleted (from Telegram, or by our cleanup). Only archived messages get an event.
     Returns how many were recorded."""
     event = "deleted_by_cleanup" if by_cleanup else "deleted"
     count = 0
     for message_id in message_ids:
         if db.execute("SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?", (chat_id, message_id)).fetchone():
-            db.execute("INSERT INTO message_events (chat_id, message_id, event, at, details) VALUES (?, ?, ?, ?, ?)",
-                       (chat_id, message_id, event, _now(), json.dumps(details or {}, ensure_ascii=False)))
+            db.execute(
+                "INSERT INTO message_events (chat_id, message_id, event, at, details) VALUES (?, ?, ?, ?, ?)",
+                (chat_id, message_id, event, _now(), json.dumps(details or {}, ensure_ascii=False)),
+            )
             count += 1
     return count

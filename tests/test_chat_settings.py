@@ -1,5 +1,6 @@
 """Each chat's own settings (D080): defaults, changes checked and kept in the overlay, what they change in a sync's
 settings and in the offline steps' queries, and the viewer's endpoints. Made-up chats only."""
+
 import json
 import sys
 import tempfile
@@ -22,10 +23,13 @@ CHANNEL, GROUP = -1001111, -1002222
 
 def add_chat(db, chat_id: int, title: str, messages: int) -> None:
     db.execute("INSERT INTO chats VALUES (?, 'channel', ?, '[]', '{}', '2026-12-15T00:00:00')", (chat_id, title))
-    db.executemany("INSERT INTO messages (chat_id, message_id, date, sender_id, is_outgoing, media_album_id, "
-                   "first_seen_at) VALUES (?, ?, 0, 'chat:1', 0, 0, '2026-12-15T00:00:00')",
-                   [(chat_id, n << 20) for n in range(1, messages + 1)])
+    db.executemany(
+        "INSERT INTO messages (chat_id, message_id, date, sender_id, is_outgoing, media_album_id, "
+        "first_seen_at) VALUES (?, ?, 0, 'chat:1', 0, 0, '2026-12-15T00:00:00')",
+        [(chat_id, n << 20) for n in range(1, messages + 1)],
+    )
     from kept.store import ids
+
     ids.items(db, chat_id, [n << 20 for n in range(1, messages + 1)])  # their stable ids, as a sync gives them (D111)
 
 
@@ -62,8 +66,12 @@ class ChatSettingsTest(unittest.TestCase):
         self.db.close()
 
     def post(self, body: dict) -> tuple[int, dict]:
-        request = urllib.request.Request(self.base + "/api/chat-settings", data=json.dumps(body).encode(), method="POST",
-                                         headers={"Content-Type": "application/json", "X-Token": viewer.WRITE_TOKEN})
+        request = urllib.request.Request(
+            self.base + "/api/chat-settings",
+            data=json.dumps(body).encode(),
+            method="POST",
+            headers={"Content-Type": "application/json", "X-Token": viewer.WRITE_TOKEN},
+        )
         try:
             with urllib.request.urlopen(request) as response:
                 return response.status, json.loads(response.read())
@@ -74,13 +82,18 @@ class ChatSettingsTest(unittest.TestCase):
         self.assertEqual(chat_settings.values(self.db, CHANNEL), chat_settings.defaults())
         found = chat_settings.change(self.db, CHANNEL, "sync_mode", "full")
         self.assertEqual(found["sync_mode"], "full")
-        chat_settings.change(self.db, CHANNEL, "sync_mode", "incremental")         # the latest row wins
+        chat_settings.change(self.db, CHANNEL, "sync_mode", "incremental")  # the latest row wins
         self.assertEqual(chat_settings.values(self.db, CHANNEL)["sync_mode"], "incremental")
         self.assertEqual(chat_settings.values(self.db, GROUP), chat_settings.defaults())  # others untouched
 
     def test_bad_values_are_refused(self):
-        for name, value in (("sync_mode", "sometimes"), ("in_all", "yes"), ("files_max_mb", 0), ("files_max_mb", 1.5),
-                            ("nothing", True)):
+        for name, value in (
+            ("sync_mode", "sometimes"),
+            ("in_all", "yes"),
+            ("files_max_mb", 0),
+            ("files_max_mb", 1.5),
+            ("nothing", True),
+        ):
             with self.assertRaises(chat_settings.Invalid, msg=name):
                 chat_settings.change(self.db, CHANNEL, name, value)
 
@@ -119,15 +132,19 @@ class ChatSettingsTest(unittest.TestCase):
         self.assertEqual([(c["chat_id"], c["values"]["files"]) for c in one["chats"]], [(GROUP, "small")])
 
     def test_changes_need_the_pages_token(self):
-        request = urllib.request.Request(self.base + "/api/chat-settings", method="POST",
-                                         data=json.dumps({"chat_id": GROUP, "name": "ocr", "value": False}).encode(),
-                                         headers={"Content-Type": "application/json"})
+        request = urllib.request.Request(
+            self.base + "/api/chat-settings",
+            method="POST",
+            data=json.dumps({"chat_id": GROUP, "name": "ocr", "value": False}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
         with self.assertRaises(urllib.error.HTTPError) as caught:
             urllib.request.urlopen(request)
         self.assertEqual(caught.exception.code, 403)
 
     def test_the_chat_page_has_the_button(self):
         from kept.store import archive, ids
+
         db = archive.connect()
         try:
             box = ids.container_of(db, CHANNEL)  # its page names its container (D111)
@@ -137,10 +154,10 @@ class ChatSettingsTest(unittest.TestCase):
             body = response.read().decode()
         import html as _html
         import re as _re
+
         head = json.loads(_html.unescape(_re.search(r'<kept-chat-head[^>]* data-view="([^"]*)"', body).group(1)))
         self.assertEqual((head["chat"], head["sync"]), (CHANNEL, True))  # its settings, Sync and Full (chat-head.js)
         self.assertNotIn(f'<kept-sync-button chat="{CHANNEL}" label="⟳ Sync" full>', body)  # Sync, and Full
-
 
     def test_the_main_page_follows_the_star_and_the_users_order(self):
         third = -1003333
@@ -149,15 +166,15 @@ class ChatSettingsTest(unittest.TestCase):
         try:
             starred, hidden = chat_settings.home_lists(self.db)
             self.assertEqual((set(starred), hidden), ({CHANNEL, GROUP, third}, []))  # archived: ★ unless unstarred
-            chat_settings.reorder(self.db, [GROUP, third, CHANNEL])                    # dragged into the user's order
+            chat_settings.reorder(self.db, [GROUP, third, CHANNEL])  # dragged into the user's order
             self.assertEqual(chat_settings.home_lists(self.db), ([GROUP, third, CHANNEL], []))
-            chat_settings.star(self.db, CHANNEL, False)                               # unstarred: under Hidden chats
-            chat_settings.star(self.db, third, False)                                 # ... at the top of them (Q149)
+            chat_settings.star(self.db, CHANNEL, False)  # unstarred: under Hidden chats
+            chat_settings.star(self.db, third, False)  # ... at the top of them (Q149)
             self.assertEqual(chat_settings.home_lists(self.db), ([GROUP], [third, CHANNEL]))
-            chat_settings.star(self.db, CHANNEL, True)                                # starred: the bottom of ★
+            chat_settings.star(self.db, CHANNEL, True)  # starred: the bottom of ★
             self.assertEqual(chat_settings.home_lists(self.db), ([GROUP, CHANNEL], [third]))
             self.assertEqual(chat_settings.home_rank(self.db), {GROUP: 0, CHANNEL: 1, third: 2})  # the mend's order
-            self.assertNotIn("home_order", chat_settings.values(self.db, GROUP))     # not a setting to switch
+            self.assertNotIn("home_order", chat_settings.values(self.db, GROUP))  # not a setting to switch
             self.assertNotIn("home_order", [d["name"] for d in chat_settings.declared_json()])
         finally:
             self.db.execute("DELETE FROM overlay_chat_settings WHERE name IN ('favourite', 'home_order')")
@@ -167,11 +184,15 @@ class ChatSettingsTest(unittest.TestCase):
 
     def test_a_chat_dragged_into_the_other_list_changes_its_star_and_place(self):  # D147
         def order(body):
-            request = urllib.request.Request(self.base + "/api/home/order", data=json.dumps(body).encode(),
-                                             method="POST", headers={"Content-Type": "application/json",
-                                                                     "X-Token": viewer.WRITE_TOKEN})
+            request = urllib.request.Request(
+                self.base + "/api/home/order",
+                data=json.dumps(body).encode(),
+                method="POST",
+                headers={"Content-Type": "application/json", "X-Token": viewer.WRITE_TOKEN},
+            )
             with urllib.request.urlopen(request) as response:
                 return json.loads(response.read())
+
         try:
             self.assertEqual(order({"chats": [GROUP], "moved": GROUP, "on": False}), {"ok": True})  # into Hidden
             self.assertEqual(chat_settings.home_lists(self.db), ([CHANNEL], [GROUP]))
@@ -184,16 +205,21 @@ class ChatSettingsTest(unittest.TestCase):
     def test_the_upgrade_makes_a_hidden_chat_an_unstarred_one(self):
         from kept import transitional
         from kept.store import ids
+
         transitional.load()
         try:
             for chat, value in ((CHANNEL, "1"), (GROUP, "1"), (GROUP, "0")):  # the group was hidden, then shown again
-                self.db.execute("INSERT INTO overlay_chat_settings (container_id, name, value, at, how) "
-                                "VALUES (?, 'hidden', ?, datetime('now'), 'test')", (ids.container(self.db, chat), value))
+                self.db.execute(
+                    "INSERT INTO overlay_chat_settings (container_id, name, value, at, how) "
+                    "VALUES (?, 'hidden', ?, datetime('now'), 'test')",
+                    (ids.container(self.db, chat), value),
+                )
             self.db.executescript(transitional.ARCHIVE[36])
             self.assertEqual(chat_settings.home_lists(self.db), ([GROUP], [CHANNEL]))
         finally:
             self.db.execute("DELETE FROM overlay_chat_settings WHERE name IN ('hidden', 'favourite')")
             self.db.commit()
+
 
 if __name__ == "__main__":
     unittest.main()

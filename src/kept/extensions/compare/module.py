@@ -27,6 +27,7 @@ def result(db, request: dict[str, Any]) -> dict[str, Any]:
 def start(db, request: dict[str, Any]) -> dict[str, Any]:
     """Compare a folder: a job (its bar on Jobs)."""
     from kept.runs import jobs
+
     try:
         return jobs.submit(db, "folder-compare", {"path": str(_folder(request))})
     except ValueError as e:
@@ -63,13 +64,18 @@ def _state_files(found: dict[str, Any], state: str) -> list[str]:
     return [f["path"] for f in found["files"] if f["state"] == state]
 
 
-WHAT = {"kept": "kept keeps the same bytes", "looks": "looks like a picture kept keeps",
-        "repeat": "repeats in this folder", "only": "found nowhere else"}
+WHAT = {
+    "kept": "kept keeps the same bytes",
+    "looks": "looks like a picture kept keeps",
+    "repeat": "repeats in this folder",
+    "only": "found nowhere else",
+}
 
 
 def result_command(rest: list[str]) -> int:
     """`kept compare result FOLDER [--state S]`: the last comparison, as the Compare page shows it."""
     from kept.core import shapes as options
+
     words = [w for w in rest if not w.startswith("--") and w != options.option(rest, "--state")]
     if len(words) != 1:
         print("kept compare result FOLDER [--state kept|looks|repeat|only]", file=sys.stderr)
@@ -84,8 +90,10 @@ def result_command(rest: list[str]) -> int:
     except ValueError as e:
         print(str(e), file=sys.stderr)
         return 2
-    print(f"{found['folder']}, compared {found['compared_at']}: " + ", ".join(
-        f"{found['counts'].get(s, 0):,} {WHAT[s]}" for s in compare.STATES))
+    print(
+        f"{found['folder']}, compared {found['compared_at']}: "
+        + ", ".join(f"{found['counts'].get(s, 0):,} {WHAT[s]}" for s in compare.STATES)
+    )
     for f in found["files"]:
         if shown is None or f["path"] in shown:
             print(f"  {f['state']:<6} {f['path']}")
@@ -96,11 +104,15 @@ def recycle_command(rest: list[str]) -> int:
     """`kept compare recycle FOLDER (FILE... | --state S) [--yes]`: as the Compare page's Move to the Recycle Bin:
     each file checked again first; never one found nowhere else, never the last copy of a repeat."""
     from kept.core import shapes as options
+
     state = options.option(rest, "--state")
     words = [w for w in rest if not w.startswith("--") and w != state]
     if len(words) < 1 or (len(words) == 1 and not state):
-        print("kept compare recycle FOLDER (FILE... | --state kept|looks|repeat) [--yes]: FILE as `kept compare "
-              "result` lists it", file=sys.stderr)
+        print(
+            "kept compare recycle FOLDER (FILE... | --state kept|looks|repeat) [--yes]: FILE as `kept compare "
+            "result` lists it",
+            file=sys.stderr,
+        )
         return 2
     folder = Path(words[0])
     found = compare.result(folder)
@@ -113,7 +125,9 @@ def recycle_command(rest: list[str]) -> int:
         print(str(e), file=sys.stderr)
         return 2
     if "--yes" not in rest and input(f"Move {len(chosen):,} files to the Recycle Bin? [y/N] ").strip().lower() not in (
-            "y", "yes"):
+        "y",
+        "yes",
+    ):
         print("Nothing moved.")
         return 1
     done = compare.recycle(folder, found, chosen)
@@ -123,28 +137,62 @@ def recycle_command(rest: list[str]) -> int:
     return 0 if not done["refused"] else 1
 
 
-registry.register(registry.Manifest(
-    name="compare", title="Compare a folder",
-    schema=compare.TABLE,
-    commands={"compare": ("a folder on this PC compared with the archive", {
-        "folder": Action("PATH [--output json]", "which of the folder's files kept keeps already (the same bytes), "
-                          "which pictures look like one it keeps, which repeat in the folder; nothing is copied or "
-                          "removed (`recycle` or the Compare page moves what you choose to the Recycle Bin)",
-                          command),
-        "result": Action("FOLDER [--state kept|looks|repeat|only]", "the last comparison of a folder, as the Compare "
-                         "page shows it", result_command),
-        "recycle": Action("FOLDER (FILE... | --state S) [--yes]", "move files of the last comparison to the Recycle "
-                          "Bin, each checked again: never one found nowhere else, never the last copy of a repeat",
-                          recycle_command),
-    })},
-    routes={"GET /api/compare/result": result, "POST /api/compare/start": start,
-            "POST /api/compare/recycle": recycle},
-    jobs=(Job("folder-compare", "Compare a folder", "A folder on this PC against the archive: which files kept "
-              "keeps already, which pictures look like one it keeps, which repeat in the folder (D116). Nothing is "
-              "copied.", ("compare", "folder"), (Param("path", "Folder", "folder", "the folder to compare"),),
-              holds=("folder-compare",)),),
-    pages={"/compare": registry.Page("Compare a folder", "🔍 Compare",
-                                     "a folder on this PC against the archive: what kept keeps already",
-                                     "kept-compare", "compare.js")},
-    static="web",
-))
+registry.register(
+    registry.Manifest(
+        name="compare",
+        title="Compare a folder",
+        schema=compare.TABLE,
+        commands={
+            "compare": (
+                "a folder on this PC compared with the archive",
+                {
+                    "folder": Action(
+                        "PATH [--output json]",
+                        "which of the folder's files kept keeps already (the same bytes), "
+                        "which pictures look like one it keeps, which repeat in the folder; nothing is copied or "
+                        "removed (`recycle` or the Compare page moves what you choose to the Recycle Bin)",
+                        command,
+                    ),
+                    "result": Action(
+                        "FOLDER [--state kept|looks|repeat|only]",
+                        "the last comparison of a folder, as the Compare page shows it",
+                        result_command,
+                    ),
+                    "recycle": Action(
+                        "FOLDER (FILE... | --state S) [--yes]",
+                        "move files of the last comparison to the Recycle "
+                        "Bin, each checked again: never one found nowhere else, never the last copy of a repeat",
+                        recycle_command,
+                    ),
+                },
+            )
+        },
+        routes={
+            "GET /api/compare/result": result,
+            "POST /api/compare/start": start,
+            "POST /api/compare/recycle": recycle,
+        },
+        jobs=(
+            Job(
+                "folder-compare",
+                "Compare a folder",
+                "A folder on this PC against the archive: which files kept "
+                "keeps already, which pictures look like one it keeps, which repeat in the folder (D116). Nothing is "
+                "copied.",
+                ("compare", "folder"),
+                (Param("path", "Folder", "folder", "the folder to compare"),),
+                holds=("folder-compare",),
+            ),
+        ),
+        pages={
+            "/compare": registry.Page(
+                "Compare a folder",
+                "🔍 Compare",
+                "a folder on this PC against the archive: what kept keeps already",
+                "kept-compare",
+                "compare.js",
+            )
+        },
+        static="web",
+    )
+)

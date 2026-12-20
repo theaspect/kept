@@ -27,7 +27,7 @@ log = logging.getLogger("kept.pipeline")
 
 @dataclass(frozen=True)
 class Work:
-    key: str          # unique within the step: a file's sha256, a document id
+    key: str  # unique within the step: a file's sha256, a document id
     payload: Any = None
 
 
@@ -35,7 +35,7 @@ class Work:
 class Done:
     key: str
     result: Any = None
-    error: str = ""   # set: the item failed in this run (logged, not kept, tried again next run)
+    error: str = ""  # set: the item failed in this run (logged, not kept, tried again next run)
 
 
 class Step(Protocol):
@@ -52,6 +52,7 @@ class Step(Protocol):
     def pending(self, db: sqlite3.Connection) -> list[Work]: ...
     def process(self, db: sqlite3.Connection, batch: list[Work]) -> list[Done]: ...  # reads only
     def keep(self, db: sqlite3.Connection, done: list[Done]) -> None: ...
+
     # optional: `locks`, ((name, "read" | "write"), ...) held across kept's processes while the step works (D150);
     # `scope`, "this chat" for a step of one chat: each batch reads `chat:<id>`
 
@@ -60,20 +61,25 @@ class Left(Exception):
     """Another run holds what a step needs (D150): the step leaves its work to that run and ends, not an error."""
 
 
-def message_share(db: sqlite3.Connection, files_sql: str, done_sql: str, args: tuple, chat_id: int | None) -> float | None:
+def message_share(
+    db: sqlite3.Connection, files_sql: str, done_sql: str, args: tuple, chat_id: int | None
+) -> float | None:
     """Of the messages with such files (`files_sql`: conditions on `f` and `m`), the share whose every one is done
     (`done_sql`: a condition on `f`) (Q118: the stage's ring counts messages). None when none has such files."""
     chat = " AND f.chat_id = ?" if chat_id is not None else ""
     total, done = db.execute(
         f"SELECT count(*), coalesce(sum(done), 0) FROM (SELECT min(CASE WHEN {done_sql} THEN 1 ELSE 0 END) AS done "
         f"FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' AND {files_sql}{chat} "
-        f"GROUP BY f.chat_id, f.message_id)", (*args, *([chat_id] if chat_id is not None else []))).fetchone()
+        f"GROUP BY f.chat_id, f.message_id)",
+        (*args, *([chat_id] if chat_id is not None else [])),
+    ).fetchone()
     return done / total if total else None
 
 
 def file_chats(db: sqlite3.Connection) -> dict[str, int]:
     """Each stored file's chat: the highest on the main page of those it is in (a file in several chats counts there)."""
     from kept.store.chat_settings import home_rank
+
     rank = home_rank(db)
     last = len(rank)
     found: dict[str, int] = {}
@@ -91,6 +97,7 @@ def in_page_order(db: sqlite3.Connection, step, work: list) -> list:
     if chat_of is None or len(work) < 2:
         return work
     from kept.store.chat_settings import home_rank
+
     rank = home_rank(db)
     last = len(rank)
     of = chat_of(db)
@@ -102,8 +109,13 @@ class Resources:
     (modules.py, D068): slots at once, and seconds between two starts. Without a declaration: `cpu` allows
     `cpu_slots`, any other name one."""
 
-    def __init__(self, cpu_slots: int | None = None, limits: dict[str, Any] | None = None,
-                 clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep):
+    def __init__(
+        self,
+        cpu_slots: int | None = None,
+        limits: dict[str, Any] | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ):
         self.cpu_slots = cpu_slots or max(1, (os.cpu_count() or 2) // 2)
         self.limits = dict(limits or {})
         self.clock, self.sleep = clock, sleep
@@ -129,8 +141,8 @@ class Resources:
         if wait > 0:
             self.sleep(wait)
 
-    LOOK = 5.0        # seconds between two looks for a free slot (varied)
-    SAY = 600.0       # a wait this long is logged, and again each time as long again
+    LOOK = 5.0  # seconds between two looks for a free slot (varied)
+    SAY = 600.0  # a wait this long is logged, and again each time as long again
     GIVE_UP = 3600.0  # then the step gives up: an error in the run's report, not a run that never ends
 
     def _acquire(self, name: str, lock: threading.Semaphore) -> None:
@@ -163,7 +175,7 @@ class _State:
     kept: int = 0
     failed: int = 0
     seconds: float = 0.0  # spent processing, and on how many items: the step's pace (the GPU queue's shortest first)
-    left: int = 0         # its work not tried yet, as it last looked: a step of a higher rank waits for it (D176)
+    left: int = 0  # its work not tried yet, as it last looked: a step of a higher rank waits for it (D176)
     items: int = 0
 
 
@@ -196,20 +208,26 @@ class Runner:
     """Runs steps until none has work left. `connect` opens a database connection for one thread (each step gets
     its own: SQLite connections stay in their thread)."""
 
-    IDLE_WAIT = 5.0   # seconds a step with nothing to do waits for a step it comes after, before looking again
+    IDLE_WAIT = 5.0  # seconds a step with nothing to do waits for a step it comes after, before looking again
 
-    def __init__(self, connect: Callable[[], sqlite3.Connection], resources: Resources | None = None,
-                 label: str = "", chat_id: int | None = None):
+    def __init__(
+        self,
+        connect: Callable[[], sqlite3.Connection],
+        resources: Resources | None = None,
+        label: str = "",
+        chat_id: int | None = None,
+    ):
         if resources is None:
             from kept.steps import modules
+
             resources = Resources(limits=modules.limits())  # the limits the modules declare (D068)
         self.connect, self.resources = connect, resources
         self.label, self.chat_id = label, chat_id
         self.leases = LEASES
         self._states: dict[str, _State] = {}
         self._produces: dict[str, tuple[str, ...]] = {}  # each step's and producer's result types (D101)
-        self._after: dict[str, tuple[str, ...]] = {}     # each step's upstream: whose results it waits for
-        self._ranks: dict[str, int] = {}                  # each step's rank: a lower one's work goes first (D176)
+        self._after: dict[str, tuple[str, ...]] = {}  # each step's upstream: whose results it waits for
+        self._ranks: dict[str, int] = {}  # each step's rank: a lower one's work goes first (D176)
         self._changed = threading.Condition()
         self._stop = threading.Event()
         self._power_said: set[str] = set()  # the high steps that said they wait for Full power
@@ -244,6 +262,7 @@ class Runner:
     def run(self, steps: list[Step]) -> Report:
         """Run the steps in parallel until done; returns how many items each kept and how many failed."""
         from kept.core import registry
+
         with self._changed:
             for step in steps:
                 self._states[step.name] = _State()
@@ -252,8 +271,9 @@ class Runner:
             for step in steps:  # by type: whoever makes what it accepts; plus any it names
                 typed = registry.upstream(getattr(step, "accepts", ()), self._produces, own=step.name)
                 self._after[step.name] = tuple(dict.fromkeys((*typed, *getattr(step, "after", ()))))
-        threads = [threading.Thread(target=self._loop, args=(step,), name=f"step-{step.name}", daemon=True)
-                   for step in steps]
+        threads = [
+            threading.Thread(target=self._loop, args=(step,), name=f"step-{step.name}", daemon=True) for step in steps
+        ]
         for thread in threads:
             thread.start()
         try:
@@ -276,6 +296,7 @@ class Runner:
         """Wait for the step's lease (gpu.py). None: stopped, nothing left, or left to a run that reads every chat:
         a step of one chat leaves its work to it once its own downloads are done."""
         from kept.steps import gpu
+
         need = gpu.need_of(step)
 
         def leave(holder: dict[str, Any]) -> bool:
@@ -283,8 +304,12 @@ class Runner:
                 return False
             if self._upstream_running(step):
                 return False
-            log.info("%s: left to %s%s, which reads every chat", step.name, holder["what"],
-                     f" (run {holder['run']})" if holder.get("run") else "")
+            log.info(
+                "%s: left to %s%s, which reads every chat",
+                step.name,
+                holder["what"],
+                f" (run {holder['run']})" if holder.get("run") else "",
+            )
             return True
 
         def nothing_left() -> bool:
@@ -293,11 +318,20 @@ class Runner:
         scope = "all" if self.chat_id is None else str(self.chat_id)
         state = self._states[step.name]  # its pace in this run once measured, else what the step expects
         each = state.seconds / state.items if state.items else getattr(step, "seconds_each", 1.0)
+
         def on_wait(why: str) -> None:  # written at once: doing() writes at most every few seconds
             progress.activity = f"waits for the card: {why}"
             progress.publish()
-        found = gpu.take(need, scope, self._stop, leave, nothing_left, expected=pending * each,
-                         on_wait=on_wait if progress is not None else None)
+
+        found = gpu.take(
+            need,
+            scope,
+            self._stop,
+            leave,
+            nothing_left,
+            expected=pending * each,
+            on_wait=on_wait if progress is not None else None,
+        )
         if progress is not None and progress.activity:
             progress.activity = ""  # its turn came
             progress.publish()
@@ -305,11 +339,13 @@ class Runner:
 
     def _who(self, step: Step) -> str:
         from kept.core import limits
+
         return f"{limits.who()} ({getattr(step, 'phase', step.name)})"
 
     def _locks(self, step: Step) -> list:
         """The step's own names (`locks`), taken with its first work, without waiting: held elsewhere, Left."""
         from kept.core import limits
+
         held = []
         try:
             for name, mode in getattr(step, "locks", ()):
@@ -328,6 +364,7 @@ class Runner:
             yield
             return
         from kept.core import limits
+
         try:
             hold = limits.take(f"chat:{self.chat_id}", self._who(step), wait=0, mode=limits.READ)
         except limits.Busy as e:
@@ -338,8 +375,14 @@ class Runner:
     def _progress(self, step: Step, db: sqlite3.Connection, work: list) -> Any:
         """The step's bar, made when it first has work (before it waits for the card: the wait shows on it)."""
         from kept.core.progress import Progress
-        progress = Progress(f"{self.label} {step.phase}".strip(), total=len(work), unit=step.unit,
-                            phase=step.phase, chat_id=self.chat_id)
+
+        progress = Progress(
+            f"{self.label} {step.phase}".strip(),
+            total=len(work),
+            unit=step.unit,
+            phase=step.phase,
+            chat_id=self.chat_id,
+        )
         if hasattr(step, "done_count"):  # against the whole chat (or archive): what it did before counts
             progress.earlier = {"done": step.done_count(db) - progress.done, "of": getattr(step, "scope", "this chat")}
         return progress
@@ -355,8 +398,14 @@ class Runner:
         transcripts before text in pictures and faces, those before X's translations); '' when none."""
         rank = self._ranks.get(step.name, 0)
         with self._changed:
-            return next((name for name, other in self._states.items()
-                         if other.running and other.left and self._ranks.get(name, 0) < rank), "")
+            return next(
+                (
+                    name
+                    for name, other in self._states.items()
+                    if other.running and other.left and self._ranks.get(name, 0) < rank
+                ),
+                "",
+            )
 
     def _upstream_running(self, step: Step) -> bool:
         after = self._after.get(step.name, getattr(step, "after", ()))
@@ -381,6 +430,7 @@ class Runner:
         if getattr(step, "power", "low") != "high":
             return True
         from kept.core import power
+
         if power.high_allowed():
             return True
         if step.name not in self._power_said:
@@ -443,7 +493,7 @@ class Runner:
                 for start in range(0, len(work), step.batch):
                     if self._stop.is_set() or not self._power_allows(step) or self._outranked(step):
                         break  # outranked: it looks again, and waits while the other has work
-                    batch = work[start:start + step.batch]
+                    batch = work[start : start + step.batch]
                     tried.update(w.key for w in batch)
                     started = time.monotonic()
                     with self._reading(step):
@@ -454,8 +504,10 @@ class Runner:
                             log.debug("%s: %s failed: %s", step.name, failed.key[:16], failed.error)
                         with self.resources.hold(["db.write"]):
                             from kept.store import archive
-                            archive.writing(db, lambda ok=ok: step.keep(db, ok),
-                                            f"{step.name}: keeping a batch of {len(ok)}")
+
+                            archive.writing(
+                                db, lambda ok=ok: step.keep(db, ok), f"{step.name}: keeping a batch of {len(ok)}"
+                            )
                     state.kept += len(ok)
                     state.failed += len(done) - len(ok)
                     state.seconds += time.monotonic() - started
@@ -485,6 +537,7 @@ class Runner:
             if progress is not None:
                 progress.finish()
             from kept.core.progress import mark_done
+
             mark_done(step.phase)  # its stage shows done, with or without work
             with self._changed:
                 state.running = False

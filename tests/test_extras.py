@@ -43,14 +43,26 @@ class FakeTd:
 
 
 def voice(message_id, result=None):
-    note = {"@type": "voiceNote", "duration": 3, "voice": {"@type": "file", "id": 5, "size": 10,
-                                                            "remote": {"id": "R", "unique_id": f"V{message_id}"}}}
+    note = {
+        "@type": "voiceNote",
+        "duration": 3,
+        "voice": {"@type": "file", "id": 5, "size": 10, "remote": {"id": "R", "unique_id": f"V{message_id}"}},
+    }
     if result:
         note["speech_recognition_result"] = result
-    return {"@type": "message", "id": message_id, "chat_id": 7, "date": 1767225600, "is_outgoing": True,
-            "sender_id": {"@type": "messageSenderUser", "user_id": 1},
-            "content": {"@type": "messageVoiceNote", "voice_note": note,
-                        "caption": {"@type": "formattedText", "text": "", "entities": []}}}
+    return {
+        "@type": "message",
+        "id": message_id,
+        "chat_id": 7,
+        "date": 1767225600,
+        "is_outgoing": True,
+        "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+        "content": {
+            "@type": "messageVoiceNote",
+            "voice_note": note,
+            "caption": {"@type": "formattedText", "text": "", "entities": []},
+        },
+    }
 
 
 class ExtrasTest(unittest.TestCase):
@@ -71,23 +83,45 @@ class ExtrasTest(unittest.TestCase):
         return [tuple(r) for r in self.db.execute("SELECT kind, status FROM link_captures ORDER BY id")]
 
     def test_a_shared_story_is_loaded_and_a_gone_one_marked_once(self):
-        shared = {"@type": "message", "id": 3 << 20, "chat_id": 7, "date": 1767225600, "is_outgoing": True,
-                  "sender_id": {"@type": "messageSenderUser", "user_id": 1},
-                  "content": {"@type": "messageStory", "story_poster_chat_id": -100111, "story_id": 9}}
+        shared = {
+            "@type": "message",
+            "id": 3 << 20,
+            "chat_id": 7,
+            "date": 1767225600,
+            "is_outgoing": True,
+            "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+            "content": {"@type": "messageStory", "story_poster_chat_id": -100111, "story_id": 9},
+        }
         raw_messages.record(self.db, shared, "history")
-        self.td.stories[(-100111, 9)] = {"@type": "story", "id": 9, "date": 1767225600, "content": {
-            "@type": "storyContentPhoto", "photo": {"@type": "photo", "sizes": [{"@type": "photoSize", "width": 2,
-                "height": 2, "photo": {"@type": "file", "id": 8, "size": 4, "remote": {"id": "R", "unique_id": "S9"}}}]}}}
+        self.td.stories[(-100111, 9)] = {
+            "@type": "story",
+            "id": 9,
+            "date": 1767225600,
+            "content": {
+                "@type": "storyContentPhoto",
+                "photo": {
+                    "@type": "photo",
+                    "sizes": [
+                        {
+                            "@type": "photoSize",
+                            "width": 2,
+                            "height": 2,
+                            "photo": {"@type": "file", "id": 8, "size": 4, "remote": {"id": "R", "unique_id": "S9"}},
+                        }
+                    ],
+                },
+            },
+        }
         extras.capture(self.td, self.db, shared, self.throttle, LinkSettings())
         self.assertEqual(self.kinds(), [("story", "ok")])
         self.assertEqual(self.db.execute("SELECT role FROM message_files").fetchone()[0], "story.photo")
         gone = {**shared, "id": 4 << 20, "content": {**shared["content"], "story_id": 10}}
         raw_messages.record(self.db, gone, "history")
         extras.capture(self.td, self.db, gone, self.throttle, LinkSettings())
-        self.assertEqual(self.kinds()[-1], ("story", "unavailable"))      # expired: gone, for good
+        self.assertEqual(self.kinds()[-1], ("story", "unavailable"))  # expired: gone, for good
         self.td.calls.clear()
         extras.capture(self.td, self.db, gone, self.throttle, LinkSettings())
-        self.assertEqual(self.td.calls, [])                                # not asked again
+        self.assertEqual(self.td.calls, [])  # not asked again
 
     def test_a_transcript_is_asked_once_and_archived_as_a_version(self):
         message = voice(5 << 20)
@@ -99,7 +133,7 @@ class ExtrasTest(unittest.TestCase):
         latest = self.db.execute("SELECT version_no FROM latest_versions WHERE message_id = ?", (5 << 20,)).fetchone()
         self.assertEqual(latest[0], 2)
         found = self.db.execute("SELECT count(*) FROM message_search WHERE message_search MATCH 'hello'").fetchone()
-        self.assertEqual(found[0], 1)                                     # the transcript is searchable
+        self.assertEqual(found[0], 1)  # the transcript is searchable
 
     def test_no_premium_is_not_asked_again(self):
         message = voice(6 << 20)
@@ -112,7 +146,7 @@ class ExtrasTest(unittest.TestCase):
         self.assertEqual(self.td.calls, [])
         done = voice(7 << 20, {"@type": "speechRecognitionResultText", "text": "already"})
         extras.capture(self.td, self.db, done, self.throttle, LinkSettings())
-        self.assertEqual(self.td.calls, [])                                # transcribed already: nothing to ask
+        self.assertEqual(self.td.calls, [])  # transcribed already: nothing to ask
 
 
 if __name__ == "__main__":

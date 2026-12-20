@@ -81,12 +81,16 @@ def _slim(post: dict[str, Any]) -> dict[str, Any]:
     """What the archive keeps of one post: who, when, the text, its media's addresses."""
     author = post.get("author") or {}
     media = post.get("media") or {}
-    return {"id": str(post.get("id", "")), "url": post.get("url", ""), "text": post.get("text", ""),
-            "lang": post.get("lang"),  # X's detection: "ru", "en"; "zxx" no text, "und" undetermined
-            "created_timestamp": post.get("created_timestamp", 0),
-            "author": {"name": author.get("name", ""), "screen_name": author.get("screen_name", "")},
-            "replying_to": (post.get("replying_to") or {}).get("status"),
-            "media": {"photos": len(media.get("photos") or []), "videos": len(media.get("videos") or [])}}
+    return {
+        "id": str(post.get("id", "")),
+        "url": post.get("url", ""),
+        "text": post.get("text", ""),
+        "lang": post.get("lang"),  # X's detection: "ru", "en"; "zxx" no text, "und" undetermined
+        "created_timestamp": post.get("created_timestamp", 0),
+        "author": {"name": author.get("name", ""), "screen_name": author.get("screen_name", "")},
+        "replying_to": (post.get("replying_to") or {}).get("status"),
+        "media": {"photos": len(media.get("photos") or []), "videos": len(media.get("videos") or [])},
+    }
 
 
 def chain(answer: Any, focal_id: str) -> list[dict[str, Any]]:
@@ -95,22 +99,39 @@ def chain(answer: Any, focal_id: str) -> list[dict[str, Any]]:
         return []
     focal = answer["status"]
     author = ((focal.get("author") or {}).get("screen_name") or "").lower()
-    posts = {str(p.get("id")): p for p in [*(answer.get("thread") or []), focal]
-             if isinstance(p, dict) and ((p.get("author") or {}).get("screen_name") or "").lower() == author}
+    posts = {
+        str(p.get("id")): p
+        for p in [*(answer.get("thread") or []), focal]
+        if isinstance(p, dict) and ((p.get("author") or {}).get("screen_name") or "").lower() == author
+    }
     return [_slim(p) for p in sorted(posts.values(), key=lambda p: p.get("created_timestamp") or 0)]
 
 
 def language_of(db: sqlite3.Connection, url: str) -> str | None:
     """X's language of the linked post, from FxEmbed's answer kept by the thread question, else None."""
     found = post_id(url)
-    row = db.execute("SELECT raw FROM link_captures WHERE url = ? AND kind = 'thread' AND status = 'ok' ORDER BY id "
-                     "DESC LIMIT 1", (API.format(id=found),)).fetchone() if found else None
+    row = (
+        db.execute(
+            "SELECT raw FROM link_captures WHERE url = ? AND kind = 'thread' AND status = 'ok' ORDER BY id "
+            "DESC LIMIT 1",
+            (API.format(id=found),),
+        ).fetchone()
+        if found
+        else None
+    )
     posts = json.loads(row[0]).get("posts") or [] if row and row[0] else []
     return next((p.get("lang") for p in posts if p.get("id") == found and p.get("lang")), None)
 
 
-def capture(td: Client, db: sqlite3.Connection, message: dict[str, Any], url: str, throttle: Throttle,
-            options: LinkSettings, with_captions: bool = False) -> tuple[dict[str, int], Any]:
+def capture(
+    td: Client,
+    db: sqlite3.Connection,
+    message: dict[str, Any],
+    url: str,
+    throttle: Throttle,
+    options: LinkSettings,
+    with_captions: bool = False,
+) -> tuple[dict[str, int], Any]:
     """The thread of an X post linked in the message, once; then each other post's preview through Telegram.
     Returns the counts and FxEmbed's answer (None when nothing was asked), which the captions reuse.
     `with_captions`: ask with `?captions=1`, so the answer also lists the videos' caption tracks (FxEmbed#2858)."""
@@ -124,8 +145,16 @@ def capture(td: Client, db: sqlite3.Connection, message: dict[str, Any], url: st
         return {}, None
     status, detail, answer = fetch(key + ("?captions=1" if with_captions else ""), throttle)
     posts = chain(answer, found) if status == "ok" else []
-    captures.record(db, message, key, "thread", url, status, detail or f"{len(posts)} posts by the author",
-                  {"posts": posts} if status == "ok" else None)
+    captures.record(
+        db,
+        message,
+        key,
+        "thread",
+        url,
+        status,
+        detail or f"{len(posts)} posts by the author",
+        {"posts": posts} if status == "ok" else None,
+    )
     db.commit()
     counts = {f"thread_{status}": 1}
     if len(posts) > 1:  # a thread: each other post's media through Telegram (FixupX's preview of it)

@@ -25,7 +25,7 @@ class Module:
     point: str
     key: str
     title: str
-    check: Callable[[Any, bool], dict[str, Any]]   # (settings, live) -> {state: ok|warn|off, detail, where?, commands?}
+    check: Callable[[Any, bool], dict[str, Any]]  # (settings, live) -> {state: ok|warn|off, detail, where?, commands?}
     limits: dict[str, Limit] = field(default_factory=dict)
 
 
@@ -34,6 +34,7 @@ def web_check(url: str, site: str, live: bool) -> dict[str, Any]:
     if not live:
         return {"state": "off", "detail": f"asks {site}: press Test to check it answers"}
     from kept.core import web
+
     try:
         body = web.get(url, {"User-Agent": "kept archiver"}, site, timeout=15)
         if url.endswith("captions=1") and "captions" not in body.decode("utf-8", "replace"):
@@ -51,6 +52,7 @@ def all_engines() -> list[Module]:
     """Every engine of every extension point, each declared by its module (D101: `engines` in the manifest), in the
     build's order."""
     from kept.core import registry
+
     return [e for m in registry.modules() for e in m.engines]
 
 
@@ -61,6 +63,7 @@ def find(point: str, key: str) -> Module | None:
 def check(point: str, key: str, live: bool = False) -> dict[str, Any]:
     """A module's check, never raising: what the settings page shows beside it."""
     from kept.core import settings
+
     module = find(point, key)
     if module is None:
         return {"state": "warn", "detail": f"no module {key!r} for {point}"}
@@ -74,6 +77,7 @@ def check(point: str, key: str, live: bool = False) -> dict[str, Any]:
 def limits() -> dict[str, Limit]:
     """Every limit the modules declare, sized as in force (their settings read): the steps' semaphores (D118)."""
     from kept.core.limits import sized
+
     return sized()
 
 
@@ -85,6 +89,7 @@ def built(what: str, path, script: str) -> dict[str, Any]:
     if path.exists():
         return {"what": what, "state": "ok", "detail": "ready"}
     from kept.core import config
+
     if config.INSTALLED:  # a part of the app is missing: nothing to build here
         return {"what": what, "state": "warn", "detail": f"{path.name} is missing from the app: reinstall kept"}
     return {"what": what, "state": "warn", "detail": "not built yet", "where": PROJECT_CMD, "commands": [script]}

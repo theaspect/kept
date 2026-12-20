@@ -24,15 +24,18 @@ class AgentTest(unittest.TestCase):
         self.saved = config.DATA_DIR
         config.DATA_DIR = Path(self.tmp.name)
         self.info = Path(self.tmp.name) / "state" / "agent.json"
-        self.patches = [mock.patch.dict(vault.SCRYPT, {"n": 2 ** 10}),
-                        mock.patch.object(agent, "info_path", return_value=self.info)]
+        self.patches = [
+            mock.patch.dict(vault.SCRYPT, {"n": 2**10}),
+            mock.patch.object(agent, "info_path", return_value=self.info),
+        ]
         for patch in self.patches:
             patch.start()
         self.server = agent.make_server()
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
         self.thread.start()
-        runfiles.write_private(self.info, {"pid": os.getpid(), "port": self.server.server_address[1],
-                                         "token": self.server.token})
+        runfiles.write_private(
+            self.info, {"pid": os.getpid(), "port": self.server.server_address[1], "token": self.server.token}
+        )
         self.client = agent.client("a test")
 
     def tearDown(self):
@@ -68,6 +71,7 @@ class AgentTest(unittest.TestCase):
 
             def wait(self, timeout):
                 return 0
+
         runfiles.write_private(self.info, {"pid": 4242, "port": 1, "token": "x"})
         agent.stop(Child())
         self.assertFalse(self.info.exists())
@@ -125,7 +129,7 @@ class AgentTest(unittest.TestCase):
         self.server.store._used -= 23 * 3600
         self.assertTrue(self.client.is_open())  # a night of background work: still open
         with mock.patch.object(vault, "idle_seconds", return_value=0):  # 0: no limit
-            self.server.store._used -= 10 ** 6
+            self.server.store._used -= 10**6
             self.assertTrue(self.client.is_open())
 
     def test_an_unknown_operation_is_an_error_not_a_crash(self):
@@ -140,8 +144,10 @@ class RunTest(unittest.TestCase):
             info = Path(tmp) / "agent.json"
             before = signal.getsignal(signal.SIGINT)
             try:
-                with mock.patch.object(agent, "info_path", return_value=info), \
-                        mock.patch.object(agent, "_alive", return_value=False):
+                with (
+                    mock.patch.object(agent, "info_path", return_value=info),
+                    mock.patch.object(agent, "_alive", return_value=False),
+                ):
                     self.assertEqual(agent.run(parent_pid=1111), 0)
             finally:
                 signal.signal(signal.SIGINT, before)
@@ -150,8 +156,11 @@ class RunTest(unittest.TestCase):
 
 class KeyCellTest(unittest.TestCase):
     def test_lock_wipes_the_key(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(config, "DATA_DIR", Path(tmp)), \
-                mock.patch.dict(vault.SCRYPT, {"n": 2 ** 10}):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(config, "DATA_DIR", Path(tmp)),
+            mock.patch.dict(vault.SCRYPT, {"n": 2**10}),
+        ):
             store = vault.Vault()
             store.create("passphrase", PASS)
             self.assertNotEqual(store._key.get(), bytes(32))

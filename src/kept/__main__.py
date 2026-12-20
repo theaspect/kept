@@ -13,6 +13,7 @@ from kept.keys import vault
 def main(argv: list[str]) -> int:
     from kept.core import log as logfile
     from kept.core import settings
+
     for stream in (sys.stdout, sys.stderr):  # into a file (a job's log): UTF-8, whatever the console's code page
         if stream is not None and not stream.isatty() and hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
@@ -20,33 +21,40 @@ def main(argv: list[str]) -> int:
     argv = [a for a in argv if a != "--test"]
     command = argv[1] if len(argv) > 1 else ""
     from kept.core import install
+
     if install.wait_for_previous() and command == "serve":  # restarted by the guide (D128): its page reloads itself
         argv = [*argv, "--no-browser"]
     if config.pending_move() and command != "agent" and not os.environ.get("KEPT_JOB_RUN"):
         from kept.keys import agent
         from kept.store import datafolder
+
         if agent.client("move") is None:  # no kept running: nothing has the data open
             datafolder.move_pending()
     config.use_environment(production=not test)
     log_settings = settings.load().logging
     console = log_settings.viewer_console_level if command in ("view", "serve", "agent") else log_settings.console_level
     from kept.cli import tree
+
     quiet = tree.quiet(argv[1:])
     if quiet:  # for an assistant or a script: stdout is the answer, stderr only for trouble
         console = "WARNING"
     logfile.setup(log_settings.level, console, log_settings.max_file_mb, log_settings.keep_files)
     for module_logging in registry.services("logging"):  # what each module logs (Telegram: its payloads)
         module_logging(log_settings)
-    logfile.logger.info("%s [%s] %s", " ".join(argv[1:]) or "(no command)", config.environment_name(),
-                        build.identity()["build"])
+    logfile.logger.info(
+        "%s [%s] %s", " ".join(argv[1:]) or "(no command)", config.environment_name(), build.identity()["build"]
+    )
     if command == "version" and argv[2:3] == ["check"]:  # asks GitHub, only when asked (D123)
         from kept.core import updates
+
         return updates.command(argv[3:])
     if command == "version":
         from kept.cli import data
+
         return data.version()
     if command == "upgrade" and "--check" in argv:
         from kept.cli import data
+
         return data.upgrade_check()
     asks_help = not command or any(w in ("help", "--help", "-h") for w in argv[1:])
     if not asks_help and command != "agent":  # the data in this build's formats before anything opens it (D076)
@@ -65,8 +73,10 @@ def main(argv: list[str]) -> int:
         return code
     except KeyboardInterrupt:
         from kept.runs import jobs
-        logfile.logger.warning("stopped: %s. Safe to re-run: it continues where it stopped.",
-                               jobs.stopped_by or "Ctrl+C")
+
+        logfile.logger.warning(
+            "stopped: %s. Safe to re-run: it continues where it stopped.", jobs.stopped_by or "Ctrl+C"
+        )
         code = 130
         return code
     except Exception as e:  # anything unexpected: full details to the log, a short line to the terminal
@@ -84,12 +94,14 @@ def _record_start(argv: list[str]) -> int | None:
 
     from kept.runs import jobs
     from kept.store import archive
+
     job = jobs.job_of(argv)
     if job is None:
         return None
     jobs.ctrl_break_as_interrupt()  # Stop on the page acts as Ctrl+C
     from kept.core import children
     from kept.steps import pipeline
+
     children.tie_to_this_process()  # its model servers end with it, however it ends (D089)
     pipeline.use_leases()  # its steps take turns with other jobs' (D089)
     try:
@@ -109,6 +121,7 @@ def _record_start(argv: list[str]) -> int | None:
             db.close()
     except Exception as e:  # the history must never stop the job itself
         import logging
+
         logging.getLogger("kept.jobs").warning("run not recorded: %s", e)
         return None
 
@@ -118,6 +131,7 @@ def _record_finish(run: int | None, code: int) -> None:
         return
     from kept.runs import jobs
     from kept.store import archive
+
     try:
         db = archive.connect()
         try:
@@ -126,11 +140,13 @@ def _record_finish(run: int | None, code: int) -> None:
             db.close()
     except Exception as e:
         import logging
+
         logging.getLogger("kept.jobs").warning("run end not recorded: %s", e)
 
 
 def _dispatch(argv: list[str]) -> int:
     from kept.cli import tree
+
     try:
         return tree.dispatch(argv[1:])
     except vault.VaultError as e:

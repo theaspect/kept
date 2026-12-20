@@ -37,8 +37,11 @@ def origin_of(message: dict[str, Any]) -> tuple[int, int] | None:
 
 
 def _recent(db: sqlite3.Connection, chat_id: int, message_id: int) -> bool:
-    row = db.execute("SELECT checked_at FROM forward_origins WHERE origin_chat_id = ? AND origin_message_id = ? "
-                     "ORDER BY id DESC LIMIT 1", (chat_id, message_id)).fetchone()
+    row = db.execute(
+        "SELECT checked_at FROM forward_origins WHERE origin_chat_id = ? AND origin_message_id = ? "
+        "ORDER BY id DESC LIMIT 1",
+        (chat_id, message_id),
+    ).fetchone()
     if not row:
         return False
     return datetime.fromisoformat(row[0]) > _now() - timedelta(days=RECHECK_DAYS)
@@ -56,23 +59,46 @@ def check(td: TdClient, db: sqlite3.Connection, messages: list[dict[str, Any]], 
         chat_id, message_id = origin
         status, link, state = "exists", "", {}
         try:
-            original = throttle.request(td, {"@type": "getMessage", "chat_id": chat_id, "message_id": message_id},
-                                        expected_errors=frozenset({400, 404}))
+            original = throttle.request(
+                td,
+                {"@type": "getMessage", "chat_id": chat_id, "message_id": message_id},
+                expected_errors=frozenset({400, 404}),
+            )
             state = raw_messages.state_of(original)  # its views, forwards and reactions now
             try:
-                link = throttle.request(td, {"@type": "getMessageLink", "chat_id": chat_id, "message_id": message_id,
-                                             "media_timestamp": 0, "checklist_task_id": 0, "poll_option_id": "",
-                                             "for_album": False, "in_message_thread": False},
-                                        expected_errors=frozenset({400}))["link"]
+                link = throttle.request(
+                    td,
+                    {
+                        "@type": "getMessageLink",
+                        "chat_id": chat_id,
+                        "message_id": message_id,
+                        "media_timestamp": 0,
+                        "checklist_task_id": 0,
+                        "poll_option_id": "",
+                        "for_album": False,
+                        "in_message_thread": False,
+                    },
+                    expected_errors=frozenset({400}),
+                )["link"]
             except TdError as e:
                 log.debug("no link for %s/%s: %s", chat_id, message_id, e.message)
             counts["source_posts_ok"] += 1
         except TdError as e:
             status = "deleted" if e.code == 404 else "inaccessible"
             counts["source_posts_deleted"] += status == "deleted"
-        db.execute("INSERT INTO forward_origins (chat_id, message_id, origin_chat_id, origin_message_id, status, "
-                   "link, checked_at, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                   (message["chat_id"], message["id"], chat_id, message_id, status, link,
-                    _now().isoformat(timespec="seconds"), json.dumps(state, ensure_ascii=False)))
+        db.execute(
+            "INSERT INTO forward_origins (chat_id, message_id, origin_chat_id, origin_message_id, status, "
+            "link, checked_at, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                message["chat_id"],
+                message["id"],
+                chat_id,
+                message_id,
+                status,
+                link,
+                _now().isoformat(timespec="seconds"),
+                json.dumps(state, ensure_ascii=False),
+            ),
+        )
         db.commit()  # before the next request: never hold the archive's write lock across Telegram requests
     return {k: v for k, v in counts.items() if v}

@@ -33,16 +33,18 @@ class VisionTest(unittest.TestCase):
 
     def test_the_forced_json_answer_is_read_the_same_way(self):
         import json
+
         answer = json.dumps({"text": "Второе правило\n" + "0101\n" * 9, "description": "  a  screenshot. "})
         text, description, cut = vision.clean_reading(answer)
         self.assertEqual((text, description, cut), ("Второе правило\n0101", "a screenshot.", True))
-        self.assertEqual(vision.clean_reading(json.dumps({"text": "", "description": "a monument."})),
-                         ("", "a monument.", False))
+        self.assertEqual(
+            vision.clean_reading(json.dumps({"text": "", "description": "a monument."})), ("", "a monument.", False)
+        )
 
     def test_a_split_emoji_is_joined_and_a_lone_half_replaced(self):
         answer = '{"text": "hi \\ud83d\\ude00 and \\ud83d alone", "description": "a face \\ude00"}'
         text, description, _ = vision.clean_reading(answer)
-        self.assertEqual(text, "hi \U0001F600 and \ufffd alone")
+        self.assertEqual(text, "hi \U0001f600 and \ufffd alone")
         self.assertEqual(description, "a face \ufffd")
         text.encode("utf-8")  # nothing left that UTF-8 refuses
 
@@ -69,8 +71,10 @@ class _Stream:
 
     def __init__(self, pieces: list[str]):
         import json
-        self.lines = [b"data: " + json.dumps({"choices": [{"delta": {"content": p}}]}).encode() + b"\n"
-                      for p in pieces] + [b"data: [DONE]\n"]
+
+        self.lines = [
+            b"data: " + json.dumps({"choices": [{"delta": {"content": p}}]}).encode() + b"\n" for p in pieces
+        ] + [b"data: [DONE]\n"]
         self.read = 0
 
     def open(self, request, timeout):
@@ -92,8 +96,9 @@ class _Stream:
 class AskTest(unittest.TestCase):
     def test_a_plain_answer_is_read_to_the_end(self):
         stream = _Stream(['{"text": "Hel', 'lo\\nworld", ', '"description": "a sign"}'])
-        self.assertEqual(vision.ask(stream, "http://127.0.0.1:1", "k", b"BM"),
-                         '{"text": "Hello\\nworld", "description": "a sign"}')
+        self.assertEqual(
+            vision.ask(stream, "http://127.0.0.1:1", "k", b"BM"), '{"text": "Hello\\nworld", "description": "a sign"}'
+        )
         self.assertEqual(stream.read, 4)
 
     def test_a_counting_loop_is_dropped_as_soon_as_it_shows(self):
@@ -108,10 +113,14 @@ class AskTest(unittest.TestCase):
         self.assertLess(stream.read, 10)
         self.assertEqual(vision.clean_description(answer), ("Two students and a desk", True))
         self.assertEqual(vision.clean_description('{"description": "A plain sentence."}'), ("A plain sentence.", False))
-        self.assertEqual(vision.clean_description('{"description": "A desk at 3.5 m. It is made-up. More."}'),
-                         ("A desk at 3.5 m.", False))
-        self.assertEqual(vision.clean_description('{"description": "A long run-on sentence about a desk,'),
-                         ("A long run-on sentence about a desk…", False))  # the answer limit: not a loop
+        self.assertEqual(
+            vision.clean_description('{"description": "A desk at 3.5 m. It is made-up. More."}'),
+            ("A desk at 3.5 m.", False),
+        )
+        self.assertEqual(
+            vision.clean_description('{"description": "A long run-on sentence about a desk,'),
+            ("A long run-on sentence about a desk…", False),
+        )  # the answer limit: not a loop
 
     def test_text_and_description_are_two_questions_so_a_loop_in_one_keeps_the_other(self):
         import json
@@ -128,12 +137,15 @@ class AskTest(unittest.TestCase):
                 return _Stream(['{"text": "LIST\\n1205'] + [f"\\n{n}" for n in range(126, 400)]).open(request, timeout)
 
         opener = TwoAnswers()
-        self.assertEqual(vision.read_picture(opener, "http://127.0.0.1:1", "k", b"BM"),
-                         ("LIST\n1205", "Two students at desks.", True))
+        self.assertEqual(
+            vision.read_picture(opener, "http://127.0.0.1:1", "k", b"BM"),
+            ("LIST\n1205", "Two students at desks.", True),
+        )
         self.assertEqual(opener.asked, ["description", "text"])
 
     def test_the_request_streams(self):
         import json
+
         stream = _Stream(['{"text": "", "description": ""}'])
         vision.ask(stream, "http://127.0.0.1:1", "k", b"BM")
         self.assertTrue(json.loads(stream.request.data)["stream"])
@@ -144,14 +156,17 @@ class PromptTest(unittest.TestCase):
         def version(prompts):
             with mock.patch.object(vision.Path, "exists", return_value=True):
                 return vision.VisionEngine("vision-0.8b", prompts).version
+
         built_in = version(None)
-        self.assertEqual(built_in, version({"text": vision.ASKS["text"][0],
-                                            "description": vision.ASKS["description"][0]}))
+        self.assertEqual(
+            built_in, version({"text": vision.ASKS["text"][0], "description": vision.ASKS["description"][0]})
+        )
         self.assertNotEqual(built_in, version({"text": "Read it.", "description": vision.ASKS["description"][0]}))
         self.assertTrue(built_in.startswith("2:"))
 
     def test_the_question_asked_is_the_one_given(self):
         import json
+
         stream = _Stream(['{"text": ""}'])
         vision.ask(stream, "http://127.0.0.1:1", "k", b"BM", "text", prompt="Read the made-up sign.")
         content = json.loads(stream.request.data)["messages"][0]["content"]
@@ -161,17 +176,23 @@ class PromptTest(unittest.TestCase):
 def _bmp_24(rows: list[list[tuple[int, int, int]]]) -> bytes:
     """A small 24-bit BMP, rows given top to bottom as (blue, green, red)."""
     import struct
+
     width = len(rows[0])
     stride = (width * 3 + 3) & ~3
     body = b"".join(bytes(c for pixel in row for c in pixel).ljust(stride, b"\0") for row in reversed(rows))
-    return (b"BM" + struct.pack("<IHHI", 54 + len(body), 0, 0, 54)
-            + struct.pack("<IiiHHIIiiII", 40, width, len(rows), 1, 24, 0, len(body), 2835, 2835, 0, 0) + body)
+    return (
+        b"BM"
+        + struct.pack("<IHHI", 54 + len(body), 0, 0, 54)
+        + struct.pack("<IiiHHIIiiII", 40, width, len(rows), 1, 24, 0, len(body), 2835, 2835, 0, 0)
+        + body
+    )
 
 
 @unittest.skipUnless((vision.config.BIN_DIR / "win_ocr.dll").exists(), "win_ocr.dll not built")
 class PictureForTheModelTest(unittest.TestCase):
     def setUp(self):
         import tempfile
+
         self.tmp = tempfile.TemporaryDirectory()
         self.data = mock.patch.object(vision.config, "OUTPUT_DIR", Path(self.tmp.name))  # its work folder
         self.data.start()
@@ -186,8 +207,8 @@ class PictureForTheModelTest(unittest.TestCase):
         picture = vision.to_bmp(_bmp_24([[red, red, red], [blue, blue, blue]]))
         self.assertEqual(picture[28:30], (24).to_bytes(2, "little"))
         self.assertEqual(int.from_bytes(picture[22:26], "little", signed=True), 2)  # positive: bottom row first
-        self.assertEqual(tuple(picture[54:57]), blue)                                # the bottom row's first pixel
-        self.assertEqual(tuple(picture[54 + 12:54 + 15]), red)                       # the top row (stride 12)
+        self.assertEqual(tuple(picture[54:57]), blue)  # the bottom row's first pixel
+        self.assertEqual(tuple(picture[54 + 12 : 54 + 15]), red)  # the top row (stride 12)
 
 
 if __name__ == "__main__":

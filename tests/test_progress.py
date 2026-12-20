@@ -35,25 +35,44 @@ class ProgressTest(unittest.TestCase):
             self.now += 1
             p.update(2, new_versions=1)
         self.assertEqual(len(self.capture.lines), 2)  # at 5 s and 10 s, not 10 lines
-        self.assertEqual(self.capture.lines[-1],
-                         "Saved Messages: 20 of 100 messages (20%) · 2.0/s · about 0:40 left · 10 new versions")
+        self.assertEqual(
+            self.capture.lines[-1],
+            "Saved Messages: 20 of 100 messages (20%) · 2.0/s · about 0:40 left · 10 new versions",
+        )
 
     def test_the_log_counts_as_the_page_does(self):  # the whole chat, its bytes, one estimate (2026-12-17)
         from kept.viewer import viewer
-        p = Progress("Saved Messages", total=100, unit="files", phase="downloading files", clock=lambda: self.now,
-                     logger=self.logger, total_bytes=1000)
+
+        p = Progress(
+            "Saved Messages",
+            total=100,
+            unit="files",
+            phase="downloading files",
+            clock=lambda: self.now,
+            logger=self.logger,
+            total_bytes=1000,
+        )
         p.earlier = {"done": 300, "bytes": 3000, "of": "this chat"}  # stored by earlier runs
         self.now = 10
         p.update(10, bytes=100)
         line = p.line()
         self.assertIn("310 of 400 files of this chat", line)
         self.assertIn("3.1 KB of 4.0 KB", line)
-        page = viewer.progress_view({"phase": "downloading files", "done": 10, "total": 100, "unit": "files",
-                                     "bytes": 100, "total_bytes": 1000, "earlier": p.earlier,
-                                     "left_seconds": p.left_seconds()})["text"]
+        page = viewer.progress_view(
+            {
+                "phase": "downloading files",
+                "done": 10,
+                "total": 100,
+                "unit": "files",
+                "bytes": 100,
+                "total_bytes": 1000,
+                "earlier": p.earlier,
+                "left_seconds": p.left_seconds(),
+            }
+        )["text"]
         self.assertIn("310 of 400 files of this chat", page)
-        self.assertIn("about 1:30 left", line)                  # by bytes: 900 left at 10 a second
-        self.assertIn("about 1:30 left", page)                  # the same estimate on the page
+        self.assertIn("about 1:30 left", line)  # by bytes: 900 left at 10 a second
+        self.assertIn("about 1:30 left", page)  # the same estimate on the page
 
     def test_final_line_says_how_long_it_took(self):
         p = Progress("media", unit="files", clock=lambda: self.now, logger=self.logger)
@@ -68,9 +87,9 @@ class ProgressTest(unittest.TestCase):
         self.now = 10
         p.update(3, stored=2, failed=1, bytes=4_205_000_000)
         p.report()
-        self.assertEqual(self.capture.lines[-1],
-                         "media: 3 of 10 files (30%) · 18/min · about 0:23 left · 2 stored, 1 failed, 4.2 GB")
-
+        self.assertEqual(
+            self.capture.lines[-1], "media: 3 of 10 files (30%) · 18/min · about 0:23 left · 2 stored, 1 failed, 4.2 GB"
+        )
 
     def test_the_runs_program_shows_each_stage_like_a_washing_machine(self):
         import tempfile
@@ -79,9 +98,12 @@ class ProgressTest(unittest.TestCase):
         from kept.core.settings import Settings
         from kept.sources.telegram.sync import _program
         from kept.store.chat_settings import defaults
+
         steps, off = _program(Settings(), {**defaults(), "ocr": False}, "")
-        self.assertEqual(steps, ["reading messages", "checking links", "downloading files", "transcribing",
-                                 "making the search index"])  # links: a stage of their own (Q103)
+        self.assertEqual(
+            steps,
+            ["reading messages", "checking links", "downloading files", "transcribing", "making the search index"],
+        )  # links: a stage of their own (Q103)
         self.assertEqual(off, {"reading text in pictures": "off in this chat's settings"})
         no_files = _program(Settings(), defaults(), "no downloads asked for this run")
         self.assertEqual(no_files[1]["transcribing"], "no files this run")
@@ -96,20 +118,27 @@ class ProgressTest(unittest.TestCase):
                 progress.plan(steps, off)
                 reading = Progress("chat", phase="reading messages", clock=lambda: self.now, logger=self.logger)
                 states = {s["stage"]: s["state"] for s in progress.pipeline()}
-                self.assertEqual(states, {"reading messages": "running", "checking links": "waiting",
-                                          "downloading files": "waiting",
-                                          "reading text in pictures": "off", "transcribing": "waiting",
-                                          "making the search index": "waiting"})
+                self.assertEqual(
+                    states,
+                    {
+                        "reading messages": "running",
+                        "checking links": "waiting",
+                        "downloading files": "waiting",
+                        "reading text in pictures": "off",
+                        "transcribing": "waiting",
+                        "making the search index": "waiting",
+                    },
+                )
                 reading.finish()
                 files = Progress("chat media", phase="downloading files", clock=lambda: self.now, logger=self.logger)
-                progress.mark_done("transcribing videos")          # a step that found nothing to do
+                progress.mark_done("transcribing videos")  # a step that found nothing to do
                 states = {s["stage"]: s["state"] for s in progress.pipeline()}
                 self.assertEqual([states[s] for s in steps], ["done", "waiting", "running", "done", "waiting"])
                 files.finish()
                 progress.drop("transcribing", "cannot run on this PC (Settings, This PC)")
                 self.assertEqual(progress.pipeline()[4]["why"], "cannot run on this PC (Settings, This PC)")
                 progress.plan([])
-                self.assertIsNone(progress.pipeline())                # outside a run: no program
+                self.assertIsNone(progress.pipeline())  # outside a run: no program
             finally:
                 progress.plan([])
                 config.OUTPUT_DIR = saved
@@ -120,33 +149,44 @@ class ProgressTest(unittest.TestCase):
         import tempfile
 
         from kept.core import config
+
         saved = config.OUTPUT_DIR
         with tempfile.TemporaryDirectory() as tmp:
             config.OUTPUT_DIR = Path(tmp)
             try:
-                p = Progress("media", total=4, unit="files", clock=lambda: self.now, logger=self.logger,
-                             phase="downloading files", chat_id=7, total_bytes=4000)
-                live = Path(tmp) / "rebuildable" / "live" / f"{p.live_name}.json"   # one file per step (D061)
+                p = Progress(
+                    "media",
+                    total=4,
+                    unit="files",
+                    clock=lambda: self.now,
+                    logger=self.logger,
+                    phase="downloading files",
+                    chat_id=7,
+                    total_bytes=4000,
+                )
+                live = Path(tmp) / "rebuildable" / "live" / f"{p.live_name}.json"  # one file per step (D061)
                 self.assertTrue(p.live_name.startswith(f"{os.getpid()}-"))
-                self.assertTrue(live.exists())                    # at once: the bar shows before the first file
+                self.assertTrue(live.exists())  # at once: the bar shows before the first file
                 self.now += 10
                 p.update(1, stored=1, bytes=1000)
                 self.now += 1
-                p.current_file("a video, 3 KB", 1500, 3000)       # within 2 s of the last write: not yet
+                p.current_file("a video, 3 KB", 1500, 3000)  # within 2 s of the last write: not yet
                 self.assertIsNone(json.loads(live.read_text(encoding="utf-8"))["current"])
                 self.now += 2
                 p.current_file("a video, 3 KB", 1500, 3000)
                 state = json.loads(live.read_text(encoding="utf-8"))
-                self.assertEqual((state["chat_id"], state["phase"], state["done"], state["total"]),
-                                 (7, "downloading files", 1, 4))
+                self.assertEqual(
+                    (state["chat_id"], state["phase"], state["done"], state["total"]), (7, "downloading files", 1, 4)
+                )
                 self.assertEqual((state["bytes"], state["total_bytes"], state["current"]["got"]), (1000, 4000, 1500))
                 self.assertAlmostEqual(state["left_seconds"], 13 * 1500 / 2500)  # by bytes, the file part included
                 p.finish()
                 self.assertFalse(live.exists())
-                Progress("plain", logger=self.logger).update(1)   # no phase: nothing written
+                Progress("plain", logger=self.logger).update(1)  # no phase: nothing written
                 self.assertFalse((Path(tmp) / "live").exists() and any((Path(tmp) / "live").iterdir()))
             finally:
                 config.OUTPUT_DIR = saved
+
 
 if __name__ == "__main__":
     unittest.main()

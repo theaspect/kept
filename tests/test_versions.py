@@ -15,8 +15,14 @@ from kept.store import archive, versions
 
 def text_message(text: str, **extra) -> dict:
     message = {
-        "@type": "message", "id": 1000, "chat_id": 42, "date": 1767225600, "edit_date": 0, "is_outgoing": True,
-        "is_pinned": False, "can_be_saved": True,
+        "@type": "message",
+        "id": 1000,
+        "chat_id": 42,
+        "date": 1767225600,
+        "edit_date": 0,
+        "is_outgoing": True,
+        "is_pinned": False,
+        "can_be_saved": True,
         "sender_id": {"@type": "messageSenderUser", "user_id": 42},
         "interaction_info": None,
         "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": text, "entities": []}},
@@ -26,13 +32,25 @@ def text_message(text: str, **extra) -> dict:
 
 
 def photo_message(downloaded: int) -> dict:
-    file = {"@type": "file", "id": 7, "size": 5000, "expected_size": 5000,
-            "local": {"@type": "localFile", "path": "C:\\x.jpg" if downloaded else "", "downloaded_size": downloaded,
-                      "is_downloading_completed": downloaded == 5000},
-            "remote": {"@type": "remoteFile", "id": "AgAC", "unique_id": "AQAD123"}}
+    file = {
+        "@type": "file",
+        "id": 7,
+        "size": 5000,
+        "expected_size": 5000,
+        "local": {
+            "@type": "localFile",
+            "path": "C:\\x.jpg" if downloaded else "",
+            "downloaded_size": downloaded,
+            "is_downloading_completed": downloaded == 5000,
+        },
+        "remote": {"@type": "remoteFile", "id": "AgAC", "unique_id": "AQAD123"},
+    }
     message = text_message("")
-    message["content"] = {"@type": "messagePhoto", "caption": {"@type": "formattedText", "text": "a cat", "entities": []},
-                          "photo": {"@type": "photo", "sizes": [{"@type": "photoSize", "type": "x", "photo": file}]}}
+    message["content"] = {
+        "@type": "messagePhoto",
+        "caption": {"@type": "formattedText", "text": "a cat", "entities": []},
+        "photo": {"@type": "photo", "sizes": [{"@type": "photoSize", "type": "x", "photo": file}]},
+    }
     return message
 
 
@@ -76,8 +94,12 @@ class VersionsTest(unittest.TestCase):
     def test_preview_filled_in_later_is_a_version_with_the_same_edit_date(self):
         raw_messages.record(self.db, text_message("see https://example.com"), "history")
         later = text_message("see https://example.com")
-        later["content"]["link_preview"] = {"@type": "linkPreview", "url": "https://example.com", "title": "Example",
-                                            "description": {"@type": "formattedText", "text": "A page"}}
+        later["content"]["link_preview"] = {
+            "@type": "linkPreview",
+            "url": "https://example.com",
+            "title": "Example",
+            "description": {"@type": "formattedText", "text": "A page"},
+        }
         self.assertEqual(raw_messages.record(self.db, later, "update"), (2, True))
         rows = self.db.execute("SELECT edit_date, text FROM message_versions ORDER BY version_no").fetchall()
         self.assertEqual(rows[0][0], rows[1][0])
@@ -85,25 +107,35 @@ class VersionsTest(unittest.TestCase):
 
     def test_reactions_and_pins_are_state_not_versions(self):
         raw_messages.record(self.db, text_message("x"), "history")
-        tagged = text_message("x", interaction_info={"@type": "messageInteractionInfo", "view_count": 0, "reactions": {
-            "@type": "messageReactions", "are_tags": True,
-            "reactions": [{"@type": "messageReaction", "type": {"@type": "reactionTypeEmoji", "emoji": "👀"}}]}})
+        tagged = text_message(
+            "x",
+            interaction_info={
+                "@type": "messageInteractionInfo",
+                "view_count": 0,
+                "reactions": {
+                    "@type": "messageReactions",
+                    "are_tags": True,
+                    "reactions": [{"@type": "messageReaction", "type": {"@type": "reactionTypeEmoji", "emoji": "👀"}}],
+                },
+            },
+        )
         raw_messages.record(self.db, tagged, "update")
-        raw_messages.record(self.db, copy.deepcopy(tagged), "update")     # same state again: no snapshot
+        raw_messages.record(self.db, copy.deepcopy(tagged), "update")  # same state again: no snapshot
         pinned = dict(tagged, is_pinned=True)
         raw_messages.record(self.db, pinned, "update")
         self.assertEqual(self.count("message_versions"), 1)
-        self.assertEqual(self.count("message_states"), 3)                # untagged, tagged, tagged+pinned
+        self.assertEqual(self.count("message_states"), 3)  # untagged, tagged, tagged+pinned
 
     def test_noise_fields_do_not_create_versions(self):
         raw_messages.record(self.db, text_message("x"), "history")
-        raw_messages.record(self.db, text_message("x", can_be_saved=False, contains_unread_mention=True,
-                                              auto_delete_in=3.5), "update")
+        raw_messages.record(
+            self.db, text_message("x", can_be_saved=False, contains_unread_mention=True, auto_delete_in=3.5), "update"
+        )
         self.assertEqual(self.count("message_versions"), 1)
 
     def test_deletions_are_events_and_nothing_is_removed(self):
         raw_messages.record(self.db, text_message("x"), "history")
-        self.assertEqual(versions.record_deletion(self.db, 42, [1000, 999]), 1)   # 999 was never archived
+        self.assertEqual(versions.record_deletion(self.db, 42, [1000, 999]), 1)  # 999 was never archived
         versions.record_deletion(self.db, 42, [1000], by_cleanup=True)
         events = [r[0] for r in self.db.execute("SELECT event FROM message_events ORDER BY id")]
         self.assertEqual(events, ["deleted", "deleted_by_cleanup"])
@@ -112,18 +144,29 @@ class VersionsTest(unittest.TestCase):
 
 class SelfDestructingTest(unittest.TestCase):
     def test_timed_view_once_and_auto_delete_become_placeholders(self):
-        timed = {"@type": "message", "id": 5, "chat_id": 7, "date": 100, "is_outgoing": False,
-                 "sender_id": {"@type": "messageSenderUser", "user_id": 9},
-                 "self_destruct_type": {"@type": "messageSelfDestructTypeImmediately"},
-                 "forward_info": {"origin": {"@type": "messageOriginUser", "sender_user_id": 3}},
-                 "content": {"@type": "messagePhoto", "caption": {"text": "secret"},
-                             "photo": {"sizes": [{"photo": {"@type": "file", "id": 1}}]}}}
+        timed = {
+            "@type": "message",
+            "id": 5,
+            "chat_id": 7,
+            "date": 100,
+            "is_outgoing": False,
+            "sender_id": {"@type": "messageSenderUser", "user_id": 9},
+            "self_destruct_type": {"@type": "messageSelfDestructTypeImmediately"},
+            "forward_info": {"origin": {"@type": "messageOriginUser", "sender_user_id": 3}},
+            "content": {
+                "@type": "messagePhoto",
+                "caption": {"text": "secret"},
+                "photo": {"sizes": [{"photo": {"@type": "file", "id": 1}}]},
+            },
+        }
         self.assertTrue(raw_messages.self_destructing(timed))
         self.assertTrue(raw_messages.self_destructing({"auto_delete_in": 3600.0}))
         self.assertFalse(raw_messages.self_destructing({"auto_delete_in": 0, "self_destruct_type": None}))
         kept = raw_messages.placeholder(timed)
-        self.assertEqual(kept["content"], {"@type": raw_messages.PLACEHOLDER, "was": "messagePhoto",
-                                           "timer": "messageSelfDestructTypeImmediately"})
+        self.assertEqual(
+            kept["content"],
+            {"@type": raw_messages.PLACEHOLDER, "was": "messagePhoto", "timer": "messageSelfDestructTypeImmediately"},
+        )
         self.assertEqual((kept["id"], kept["date"], kept["sender_id"]["user_id"]), (5, 100, 9))
         self.assertNotIn("secret", str(kept))
         self.assertNotIn("forward_info", kept)

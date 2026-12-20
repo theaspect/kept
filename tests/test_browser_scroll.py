@@ -41,12 +41,16 @@ class Cdp:
     """Just enough of Chrome's DevTools protocol: calls and their answers over one WebSocket."""
 
     def __init__(self, ws_url: str):
-        host_port, path = ws_url[len("ws://"):].split("/", 1)
+        host_port, path = ws_url[len("ws://") :].split("/", 1)
         host, port = host_port.split(":")
         self.sock = socket.create_connection((host, int(port)), timeout=30)
         key = base64.b64encode(os.urandom(16)).decode()
-        self.sock.sendall((f"GET /{path} HTTP/1.1\r\nHost: {host_port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                           f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        self.sock.sendall(
+            (
+                f"GET /{path} HTTP/1.1\r\nHost: {host_port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+            ).encode()
+        )
         reply = b""
         while b"\r\n\r\n" not in reply:
             reply += self.sock.recv(4096)
@@ -59,8 +63,13 @@ class Cdp:
     def _send(self, text: str) -> None:
         data, mask = text.encode(), os.urandom(4)
         n = len(data)
-        size = bytes([0x80 | n]) if n < 126 else bytes([0x80 | 126]) + struct.pack(">H", n) if n < 65536 \
+        size = (
+            bytes([0x80 | n])
+            if n < 126
+            else bytes([0x80 | 126]) + struct.pack(">H", n)
+            if n < 65536
             else bytes([0x80 | 127]) + struct.pack(">Q", n)
+        )
         self.sock.sendall(bytes([0x81]) + size + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
 
     def _read(self, n: int) -> bytes:
@@ -106,17 +115,30 @@ class ScrollTest(unittest.TestCase):
         cls.saved = config.OUTPUT_DIR, config.DATA_DIR
         config.OUTPUT_DIR = config.DATA_DIR = Path(cls.tmp.name)
         db = archive.connect()
-        db.execute("INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, 'saved', 'Made-up', "
-                   "'[]', '{}', 'now')", (CHAT,))
+        db.execute(
+            "INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, 'saved', 'Made-up', "
+            "'[]', '{}', 'now')",
+            (CHAT,),
+        )
         rng, t, n = random.Random(3), 1496275200, 0  # 2017-06-01 to the end of 2024, busier in 2021-2022
         while t < 1735689600:
             t += rng.randint(600, 20000 if 2021 <= time.gmtime(t).tm_year <= 2022 else 200000)
             n += 1
-            raw_messages.record(db, {"@type": "message", "id": n << 20, "chat_id": CHAT, "date": t,
-                                     "sender_id": {"@type": "messageSenderUser", "user_id": 1},
-                                     "content": {"@type": "messageText", "text": {
-                                         "text": f"made-up message {n} " + "words " * rng.randint(3, 60),
-                                         "entities": []}}}, "history")
+            raw_messages.record(
+                db,
+                {
+                    "@type": "message",
+                    "id": n << 20,
+                    "chat_id": CHAT,
+                    "date": t,
+                    "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+                    "content": {
+                        "@type": "messageText",
+                        "text": {"text": f"made-up message {n} " + "words " * rng.randint(3, 60), "entities": []},
+                    },
+                },
+                "history",
+            )
         db.commit()
         box = ids.container_of(db, CHAT)
         db.close()
@@ -124,14 +146,28 @@ class ScrollTest(unittest.TestCase):
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         port = free_port()
-        cls.edge = subprocess.Popen([str(EDGE), "--headless=new", "--disable-gpu", f"--user-data-dir={cls.tmp.name}/edge",
-                                     "--no-first-run", f"--remote-debugging-port={port}", "--window-size=1366,720",
-                                     "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cls.edge = subprocess.Popen(
+            [
+                str(EDGE),
+                "--headless=new",
+                "--disable-gpu",
+                f"--user-data-dir={cls.tmp.name}/edge",
+                "--no-first-run",
+                f"--remote-debugging-port={port}",
+                "--window-size=1366,720",
+                "about:blank",
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
         pages = []
         for _ in range(100):
             try:
-                pages = [p for p in json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/json").read())
-                         if p.get("type") == "page"]
+                pages = [
+                    p
+                    for p in json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/json").read())
+                    if p.get("type") == "page"
+                ]
                 if pages:
                     break
             except OSError:
@@ -159,15 +195,15 @@ class ScrollTest(unittest.TestCase):
         ticks = cdp.js("""[...document.querySelectorAll('#rail .rail-tick')].map(t => {
             const r = t.getBoundingClientRect(); return [t.dataset.start, r.top, r.height]; })""")
         self.assertLessEqual(len(ticks), viewer.RAIL_MAX_TICKS)
-        self.assertGreaterEqual(min(h for _, _, h in ticks), 10)     # big enough to hit (6 px were not)
+        self.assertGreaterEqual(min(h for _, _, h in ticks), 10)  # big enough to hit (6 px were not)
         start, top, height = ticks[len(ticks) // 3]
         x, y = cdp.js("innerWidth") - 20, top + height / 2
         for kind in ("mouseMoved", "mousePressed", "mouseReleased"):
             cdp.call("Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", clickCount=1)
         time.sleep(1)
         days = [cdp.js(STATE)]
-        self.assertLessEqual(days[0][:7], start[:4] + "-12")          # the chosen period's messages are shown
-        for _ in range(40):                                           # up through older pages landing above
+        self.assertLessEqual(days[0][:7], start[:4] + "-12")  # the chosen period's messages are shown
+        for _ in range(40):  # up through older pages landing above
             cdp.call("Input.dispatchMouseEvent", type="mouseWheel", x=600, y=400, deltaX=0, deltaY=-300)
             time.sleep(0.2)
             days.append(cdp.js(STATE))
@@ -184,25 +220,26 @@ class ScrollTest(unittest.TestCase):
             time.sleep(0.2)
         newest = cdp.js(STATE)
         most = 0
-        for _ in range(70):                                           # up through many pages
+        for _ in range(70):  # up through many pages
             cdp.call("Input.dispatchMouseEvent", type="mouseWheel", x=600, y=400, deltaX=0, deltaY=-1500)
             time.sleep(0.15)
             most = max(most, cdp.js("document.querySelectorAll('#messages > *').length"))
         far = cdp.js(STATE)
-        self.assertLess(far, newest)                                  # went back in time
-        self.assertLessEqual(most, 300 + 60)                          # the far end dropped, a page at a time
+        self.assertLess(far, newest)  # went back in time
+        self.assertLessEqual(most, 300 + 60)  # the far end dropped, a page at a time
         self.assertTrue(cdp.js("[...document.querySelectorAll('.sentinel')].at(-1).dataset.href"))  # newest: to load
         days = [far]
-        for _ in range(140):                                          # and down again, to the newest
+        for _ in range(140):  # and down again, to the newest
             cdp.call("Input.dispatchMouseEvent", type="mouseWheel", x=600, y=400, deltaX=0, deltaY=1500)
             time.sleep(0.15)
             days.append(cdp.js(STATE))
-            if cdp.js("document.documentElement.scrollHeight - innerHeight - scrollY") < 5 and \
-                    cdp.js("!document.querySelector('.sentinel:not([hidden])')?.dataset.href"):
+            if cdp.js("document.documentElement.scrollHeight - innerHeight - scrollY") < 5 and cdp.js(
+                "!document.querySelector('.sentinel:not([hidden])')?.dataset.href"
+            ):
                 break
         backwards = [(a, b) for a, b in pairwise(days) if a and b and b < a]
         self.assertEqual(backwards, [], "scrolling down, the day read went back")
-        self.assertEqual(days[-1][:7], newest[:7])                    # the dropped pages came back
+        self.assertEqual(days[-1][:7], newest[:7])  # the dropped pages came back
 
 
 if __name__ == "__main__":

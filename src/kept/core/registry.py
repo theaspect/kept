@@ -34,56 +34,62 @@ class Refused(Exception):
 
 @dataclass(frozen=True)
 class Manifest:
-    name: str                                   # "ocr", "whisper", "embeddings"
-    title: str                                  # for people: "Text in pictures"
-    accepts: tuple[str, ...] = ()               # data types it works on
-    produces: tuple[str, ...] = ()              # data types it makes (each result with its provenance, D090)
-    publishes: tuple[str, ...] = ()             # services others may call
-    consumes: tuple[str, ...] = ()              # services it calls on others
-    settings: str = ""                          # its section of the settings ("ocr": [ocr] in settings.toml)
-    section: tuple = ()                         # (icon, title, what it is about, folded by default) on the page
+    name: str  # "ocr", "whisper", "embeddings"
+    title: str  # for people: "Text in pictures"
+    accepts: tuple[str, ...] = ()  # data types it works on
+    produces: tuple[str, ...] = ()  # data types it makes (each result with its provenance, D090)
+    publishes: tuple[str, ...] = ()  # services others may call
+    consumes: tuple[str, ...] = ()  # services it calls on others
+    settings: str = ""  # its section of the settings ("ocr": [ocr] in settings.toml)
+    section: tuple = ()  # (icon, title, what it is about, folded by default) on the page
     declares: dict = field(default_factory=dict)  # "section.field" -> label, help, kind... (core/catalog.py)
-    settings_type: type | None = None           # its section's class: its defaults
+    settings_type: type | None = None  # its section's class: its defaults
     parse: Callable[[dict], Any] | None = None  # its table of the layered settings -> an instance
     health: Callable[[Any], list] | None = None  # (settings) -> its checks for This PC: what, state, detail, fix
-    engines: tuple = ()                         # its engines in extension points (D068): check, Test, limits
+    engines: tuple = ()  # its engines in extension points (D068): check, Test, limits
     services: dict = field(default_factory=dict)  # service name -> the function others call (its tables stay its own)
-    tables: tuple[str, ...] = ()                # its own tables in the shared databases (Q117): no one else's code reads them
-    schema: str = ""                            # its tables' statements in derived.sqlite (made with the file)
-    steps: Callable[..., list] | None = None    # (settings, chat_id, label) -> its runner steps that can run here
+    tables: tuple[str, ...] = ()  # its own tables in the shared databases (Q117): no one else's code reads them
+    schema: str = ""  # its tables' statements in derived.sqlite (made with the file)
+    steps: Callable[..., list] | None = None  # (settings, chat_id, label) -> its runner steps that can run here
     commands: dict = field(default_factory=dict)  # `kept GROUP`: group -> (summary, {action: cli.tree.Action})
-    routes: dict = field(default_factory=dict)  # "GET /api/x" or "POST /api/x" -> fn(db, request) -> JSON (Refused: 400)
-    jobs: tuple = ()                            # its runs.jobs.Job entries: started from the Jobs page, as the core's
-    limits: dict = field(default_factory=dict)  # name -> core.limits.Limit: what its work shares, how many at once (D118)
-    models: tuple = ()                          # its steps.models.Model entries: downloaded on demand, each saying
-                                                # which settings need it (lean core item 15)
-    doctor: Callable[..., list] | None = None   # (settings, running step names) -> [(key, what, unit, why)]: its steps
-                                                # on in Settings that cannot run here (lean core item 18)
-    pages: dict = field(default_factory=dict)   # "/path" -> Page: its own page in the viewer, with its header link
-    static: str = ""                            # its own browser files: a folder beside the code registering it ("web"),
-                                                # served at /static/modules/<name>/
-    offer: "Offer | None" = None                # the setup guide offers to turn it on, apart from the levels (D169)
+    routes: dict = field(
+        default_factory=dict
+    )  # "GET /api/x" or "POST /api/x" -> fn(db, request) -> JSON (Refused: 400)
+    jobs: tuple = ()  # its runs.jobs.Job entries: started from the Jobs page, as the core's
+    limits: dict = field(
+        default_factory=dict
+    )  # name -> core.limits.Limit: what its work shares, how many at once (D118)
+    models: tuple = ()  # its steps.models.Model entries: downloaded on demand, each saying
+    # which settings need it (lean core item 15)
+    doctor: Callable[..., list] | None = None  # (settings, running step names) -> [(key, what, unit, why)]: its steps
+    # on in Settings that cannot run here (lean core item 18)
+    pages: dict = field(default_factory=dict)  # "/path" -> Page: its own page in the viewer, with its header link
+    static: str = ""  # its own browser files: a folder beside the code registering it ("web"),
+    # served at /static/modules/<name>/
+    offer: "Offer | None" = None  # the setup guide offers to turn it on, apart from the levels (D169)
 
 
 @dataclass(frozen=True)
 class Offer:
     """What the setup guide offers to turn on beside what it does with photos and videos (D169): asked apart, as it is
     not for everyone (faces are biometric data). On sets one switch and fetches its models; off sets it back."""
-    setting: str                   # the switch it turns on: "faces.enabled"
-    title: str                     # "Find people in pictures"
-    what: str                      # what it does, for someone new to kept
-    models: tuple[str, ...] = ()   # its downloads (steps.models keys), fetched when it is turned on
+
+    setting: str  # the switch it turns on: "faces.enabled"
+    title: str  # "Find people in pictures"
+    what: str  # what it does, for someone new to kept
+    models: tuple[str, ...] = ()  # its downloads (steps.models keys), fetched when it is turned on
 
 
 @dataclass(frozen=True)
 class Page:
     """A module's page (D116): its title, its link in the viewer's header, and the component it draws (a script of
     its own `static` folder: /static/modules/<module>/<script>)."""
+
     title: str
-    link: str          # the header's words: "🔍 Compare"
+    link: str  # the header's words: "🔍 Compare"
     tip: str
-    component: str     # its element: "kept-compare"
-    script: str        # its file in the module's static folder: "compare.js"
+    component: str  # its element: "kept-compare"
+    script: str  # its file in the module's static folder: "compare.js"
 
 
 def pages() -> dict[str, tuple[Manifest, Page]]:
@@ -95,6 +101,7 @@ def static_dir(name: str):
     """The folder of a module's own browser files (its `static`, beside the code that registered it) as an
     importlib.resources Traversable, or None: a folder in the source tree, a place inside app\\kept.zip (D125)."""
     from importlib import resources
+
     module = next((m for m in modules() if m.name == name and m.static), None)
     if module is None:
         return None
@@ -113,6 +120,7 @@ _trials: set[str] = set()  # manifests a test registered (trial): counted as ins
 def register(manifest: Manifest) -> Manifest:
     """Called by a module when it is imported; registering the same name again replaces it (a reload, a test)."""
     import sys
+
     global _ordered
     _modules[manifest.name] = manifest
     _from[manifest.name] = sys._getframe(1).f_globals.get("__name__", "")
@@ -129,6 +137,7 @@ def load() -> None:
             return
         _loaded = True
     from kept import installed
+
     for name in installed.MODULES:
         importlib.import_module(name)
 
@@ -140,6 +149,7 @@ def modules() -> list[Manifest]:
     load()
     if _ordered is None:  # asked for every message a sync records: sorted once
         from kept import installed
+
         place = {name: i for i, name in enumerate(installed.MODULES)}
         kept = [m for m in _modules.values() if _from.get(m.name, "") in place or m.name in _trials]
         for m in _modules.values():
@@ -251,8 +261,9 @@ def matches(one: str, other: str) -> bool:
 
 def upstream(accepts: tuple[str, ...], producers: dict[str, tuple[str, ...]], own: str = "") -> tuple[str, ...]:
     """The producers (by name) whose results a step accepting `accepts` waits for."""
-    return tuple(name for name, made in producers.items()
-                 if name != own and any(matches(p, a) for p in made for a in accepts))
+    return tuple(
+        name for name, made in producers.items() if name != own and any(matches(p, a) for p in made for a in accepts)
+    )
 
 
 def steps(settings: Any, chat_id: int | None = None, label: str = "", accepting: str = "") -> list:

@@ -1,4 +1,5 @@
 """People (D144): faces found, grouped, and the user's word on them. Made-up pictures, fingerprints and chats only."""
+
 import hashlib
 import io
 import json
@@ -38,8 +39,9 @@ class GeometryTest(unittest.TestCase):
     def test_the_similarity_carries_a_turned_scaled_face_onto_the_reference(self):
         angle, scale, shift = 0.3, 2.5, (40.0, 70.0)
         cos, sin = math.cos(angle), math.sin(angle)
-        source = [(scale * (cos * x - sin * y) + shift[0], scale * (sin * x + cos * y) + shift[1])
-                  for x, y in faces.REFERENCE]
+        source = [
+            (scale * (cos * x - sin * y) + shift[0], scale * (sin * x + cos * y) + shift[1]) for x, y in faces.REFERENCE
+        ]
         p, q, tx, ty = faces.similarity(source)
         for (sx, sy), (rx, ry) in zip(source, faces.REFERENCE, strict=True):
             self.assertAlmostEqual(p * sx - q * sy + tx, rx, places=6)
@@ -65,9 +67,12 @@ class DecodeTest(unittest.TestCase):
             for (s, cell), (c, o) in hits.items():
                 if s == stride:
                     cls[cell], obj[cell] = c, o
-            found |= {f"cls_{stride}": ((1, cells, 1), cls), f"obj_{stride}": ((1, cells, 1), obj),
-                      f"bbox_{stride}": ((1, cells, 4), array("f", [0.0] * cells * 4)),
-                      f"kps_{stride}": ((1, cells, 10), array("f", [0.0] * cells * 10))}
+            found |= {
+                f"cls_{stride}": ((1, cells, 1), cls),
+                f"obj_{stride}": ((1, cells, 1), obj),
+                f"bbox_{stride}": ((1, cells, 4), array("f", [0.0] * cells * 4)),
+                f"kps_{stride}": ((1, cells, 10), array("f", [0.0] * cells * 10)),
+            }
         return found
 
     def test_a_sure_cell_is_a_face_where_its_cell_is(self):
@@ -128,6 +133,7 @@ class PeopleTest(unittest.TestCase):
 
     def test_the_page_reads_nobody_before_faces_were_ever_looked_for(self):  # a read-only reader cannot make tables
         from kept.extensions.people import module
+
         for table in ("faces", "faces_read", "faces_meta"):
             self.db.execute(f"DROP TABLE derived.{table}")
         self.db.commit()
@@ -140,8 +146,9 @@ class PeopleTest(unittest.TestCase):
             people.ensure(self.db)  # for the other tests
 
     def test_faces_are_kept_left_to_right_and_grouped(self):
-        self.assertEqual([r[0] for r in self.db.execute("SELECT n FROM faces WHERE sha256 = ? ORDER BY x", (SHA_B,))],
-                         [0, 1])
+        self.assertEqual(
+            [r[0] for r in self.db.execute("SELECT n FROM faces WHERE sha256 = ? ORDER BY x", (SHA_B,))], [0, 1]
+        )
         self.assertEqual(self.by_pictures(), [["a", "b"], ["b", "c"]])
         self.assertTrue(all(k.startswith("g") for k in people.everyone(self.db)))  # no one named yet
 
@@ -189,6 +196,7 @@ class PeopleTest(unittest.TestCase):
 class ZipMemberTest(unittest.TestCase):
     def test_a_file_inside_a_checked_zip_is_taken_out_and_checked(self):
         from kept.steps import models
+
         inside = b"made-up runtime" * 100
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w") as z:
@@ -197,16 +205,26 @@ class ZipMemberTest(unittest.TestCase):
             saved = config.DATA_DIR
             config.DATA_DIR = Path(tmp)
             try:
-                f = models.File("runtime/thing.dll", "https://example.com/pack.zip", len(inside),
-                                hashlib.sha256(inside).hexdigest(), member="pack/lib/thing.dll")
+                f = models.File(
+                    "runtime/thing.dll",
+                    "https://example.com/pack.zip",
+                    len(inside),
+                    hashlib.sha256(inside).hexdigest(),
+                    member="pack/lib/thing.dll",
+                )
                 zipped = models._part(f)
                 zipped.parent.mkdir(parents=True)
                 zipped.write_bytes(buffer.getvalue())
                 models._take_out(f, zipped)
                 self.assertEqual(f.path().read_bytes(), inside)
                 self.assertFalse(zipped.exists())
-                wrong = models.File("runtime/other.dll", "https://example.com/pack.zip", len(inside), "0" * 64,
-                                    member="pack/lib/thing.dll")
+                wrong = models.File(
+                    "runtime/other.dll",
+                    "https://example.com/pack.zip",
+                    len(inside),
+                    "0" * 64,
+                    member="pack/lib/thing.dll",
+                )
                 models._part(wrong).write_bytes(buffer.getvalue())
                 with self.assertRaises(models.ModelError):
                     models._take_out(wrong, models._part(wrong))
@@ -237,7 +255,7 @@ class NativeTest(unittest.TestCase):
     def test_pixels_planes_and_the_aligned_square(self):
         width, height, bgr = self.decoder.pixels(bmp(5, 3, lambda x, y: (x * 10, y * 20, 200)), 1280)
         self.assertEqual((width, height), (5, 3))
-        self.assertEqual(bgr[(2 * 5 + 4) * 3:(2 * 5 + 4) * 3 + 3], bytes((40, 40, 200)))  # x 4, y 2
+        self.assertEqual(bgr[(2 * 5 + 4) * 3 : (2 * 5 + 4) * 3 + 3], bytes((40, 40, 200)))  # x 4, y 2
         planes = self.decoder.planes(bgr, 5, 3, 8, 4)
         self.assertEqual(len(planes), 3 * 32)
         self.assertEqual((planes[2 * 8 + 4], planes[32 + 2 * 8 + 4], planes[64 + 2 * 8 + 4]), (40.0, 40.0, 200.0))
@@ -259,6 +277,7 @@ class RoutesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         from kept.viewer import viewer
+
         cls.tmp = tempfile.TemporaryDirectory()
         cls.saved = config.OUTPUT_DIR, config.DATA_DIR
         config.OUTPUT_DIR = config.DATA_DIR = Path(cls.tmp.name)
@@ -287,8 +306,12 @@ class RoutesTest(unittest.TestCase):
             return json.loads(response.read())
 
     def post(self, path, body):
-        request = urllib.request.Request(self.base + path, data=json.dumps(body).encode(), method="POST",
-                                         headers={"Content-Type": "application/json", "X-Token": self.token})
+        request = urllib.request.Request(
+            self.base + path,
+            data=json.dumps(body).encode(),
+            method="POST",
+            headers={"Content-Type": "application/json", "X-Token": self.token},
+        )
         with urllib.request.urlopen(request) as response:
             return json.loads(response.read())
 
@@ -312,13 +335,14 @@ class RoutesTest(unittest.TestCase):
             out = io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
                 return tree.dispatch(list(words)), out.getvalue()
+
         key = self.get("/api/people")["people"][0]["key"]
         code, out = kept("people", "faces", key, "--limit", "5")
         self.assertEqual(code, 0)
-        self.assertIn(f"{SHA_A}  0", out)                              # the picture and its face's number
+        self.assertIn(f"{SHA_A}  0", out)  # the picture and its face's number
         self.assertEqual(kept("people", "move", SHA_A, "0", "--out")[0], 0)  # Not them
         self.assertEqual([x["pictures"] for x in self.get("/api/people")["people"]], [1])  # named: still listed
-        self.assertEqual(kept("people", "move", SHA_A, "0")[0], 1)       # --to KEY or --out
+        self.assertEqual(kept("people", "move", SHA_A, "0")[0], 1)  # --to KEY or --out
         self.assertEqual(kept("people", "faces")[0], 1)
 
 

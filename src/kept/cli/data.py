@@ -8,6 +8,7 @@ from kept.core import build, config
 def media(argv: list[str]) -> int:
     from kept.core import settings
     from kept.store import archive, media
+
     action = argv[0] if argv else "stats"
     db = archive.connect()
     try:
@@ -45,6 +46,7 @@ def models(argv: list[str]) -> int:
     """`models`: each model, present or not, and what needs it; `models download <name>`; `models check`."""
     from kept.core import settings, units
     from kept.steps import models
+
     if argv[:1] == ["download"] and len(argv) > 1:
         try:
             models.download(argv[1])
@@ -77,15 +79,22 @@ def version() -> int:
 
 def upgrade_check() -> int:
     record = upgrade.read_record()
-    print(f"This kept: {build.identity()['build']}; the data was last opened by "
-          f"{record.get('written_by') or 'no recorded build'} ({config.OUTPUT_DIR})")
+    print(
+        f"This kept: {build.identity()['build']}; the data was last opened by "
+        f"{record.get('written_by') or 'no recorded build'} ({config.OUTPUT_DIR})"
+    )
     steps = upgrade.plan()
     for step in steps:
         print(f"  {step.line()}")
     refused = any(s.action == "refuse" for s in steps)
     pending = any(s.action == "migrate" for s in steps)
-    print("Refused: see above. Nothing was changed." if refused else
-          "`kept upgrade` (or any command) would do the above." if pending else "Nothing to do.")
+    print(
+        "Refused: see above. Nothing was changed."
+        if refused
+        else "`kept upgrade` (or any command) would do the above."
+        if pending
+        else "Nothing to do."
+    )
     return 5 if refused else 0
 
 
@@ -97,6 +106,7 @@ def doctor(argv: list[str]) -> int:
     from kept.core import settings
     from kept.runs import doctor
     from kept.store import archive
+
     rules = settings.load()
     started = time.monotonic()
     db = archive.connect()
@@ -107,15 +117,20 @@ def doctor(argv: list[str]) -> int:
         if "--fix" in argv:
             print("Fixing...")
             fixed = doctor.fix(db, found, with_telegram="--telegram" in argv)
-            found = [doctor.QUICK[f.key](db) if f.key in fixed["made"] and f.key in doctor.QUICK else f
-                     for f in found]  # what was made here, counted again
+            found = [
+                doctor.QUICK[f.key](db) if f.key in fixed["made"] and f.key in doctor.QUICK else f for f in found
+            ]  # what was made here, counted again
             if fixed["queued"]:
                 print("The queued jobs start by themselves while kept runs (the Jobs page shows them).")
         doctor.save(db, found, fixed, time.monotonic() - started)
     finally:
         db.close()
     missing = sum(f.total for f in found)
-    print("Nothing missing." if not missing else
-          "Run `kept doctor fix` (and --telegram) to make and fetch what is missing." if "--fix" not in argv else
-          "Done.")
+    print(
+        "Nothing missing."
+        if not missing
+        else "Run `kept doctor fix` (and --telegram) to make and fetch what is missing."
+        if "--fix" not in argv
+        else "Done."
+    )
     return 0

@@ -32,10 +32,17 @@ class ProxyTest(unittest.TestCase):
     def test_telegram_proxy_objects(self):
         self.assertIsNone(session.telegram_proxy(ProxySettings()))
         made = session.telegram_proxy(SOCKS, "pw")
-        self.assertEqual(made, {"@type": "proxy", "server": "127.0.0.1", "port": 1080, "type": {
-            "@type": "proxyTypeSocks5", "username": "", "password": "pw"}})
+        self.assertEqual(
+            made,
+            {
+                "@type": "proxy",
+                "server": "127.0.0.1",
+                "port": 1080,
+                "type": {"@type": "proxyTypeSocks5", "username": "", "password": "pw"},
+            },
+        )
         with self.assertRaises(ValueError):
-            session.telegram_proxy(ProxySettings(telegram="socks5"))            # no host or port
+            session.telegram_proxy(ProxySettings(telegram="socks5"))  # no host or port
         with self.assertRaises(ValueError):
             session.telegram_proxy(ProxySettings(telegram="mtproto", telegram_host="example.com", telegram_port=443))
         self.assertEqual(proxy.describe(SOCKS), "SOCKS5 127.0.0.1:1080")
@@ -58,7 +65,7 @@ class ProxyTest(unittest.TestCase):
         self.assertEqual([c["@type"] for c in td.calls], ["getProxies", "disableProxy"])
         td = FakeTd()
         session.apply_proxy(td, ProxySettings())
-        self.assertEqual([c["@type"] for c in td.calls], ["getProxies"])       # nothing to turn off
+        self.assertEqual([c["@type"] for c in td.calls], ["getProxies"])  # nothing to turn off
 
     def test_web_proxy_modes(self):
         self.assertEqual(proxy.web_handler(ProxySettings(web="none")).proxies, {})

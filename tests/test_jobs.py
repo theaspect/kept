@@ -34,8 +34,10 @@ class JobsTest(unittest.TestCase):
 
     def test_parameters_become_the_command_line(self):
         sync = jobs.JOBS["sync"]
-        self.assertEqual(sync.argv({"chats": ["-1001111", "7"], "from": "2026-01-01", "no-media": True}),
-                         ["telegram", "sync", "--chat", "-1001111", "--chat", "7", "--from", "2026-01-01", "--no-media"])
+        self.assertEqual(
+            sync.argv({"chats": ["-1001111", "7"], "from": "2026-01-01", "no-media": True}),
+            ["telegram", "sync", "--chat", "-1001111", "--chat", "7", "--from", "2026-01-01", "--no-media"],
+        )
         self.assertEqual(sync.argv({"chats": "loaded"}), ["telegram", "sync", "--loaded"])
         self.assertEqual(jobs.JOBS["rebalance"].argv({}), ["media", "rebalance"])
         self.assertEqual(jobs.JOBS["chats"].argv({"refresh": True}), ["telegram", "chats", "--refresh"])
@@ -43,17 +45,19 @@ class JobsTest(unittest.TestCase):
         self.assertEqual(doctor.argv({}), ["doctor", "check"])
         self.assertEqual(doctor.argv({"fix": True, "telegram": True}), ["doctor", "fix", "--telegram"])
         with self.assertRaises(ValueError):
-            sync.argv({})                                         # sync needs chats
+            sync.argv({})  # sync needs chats
         with self.assertRaises(ValueError):
-            sync.argv({"chats": ["7; rm -rf /"]})                 # only chat ids
+            sync.argv({"chats": ["7; rm -rf /"]})  # only chat ids
         with self.assertRaises(ValueError):
             sync.argv({"chats": "loaded", "from": "yesterday"})
         move = jobs.JOBS["media-move-out"]  # the Jobs page's Move files by hand, as kept media move-out
-        self.assertEqual(move.argv({"ext": ".pdf", "min-mb": 5}), ["media", "move-out", "--ext", ".pdf", "--min-mb", "5"])
+        self.assertEqual(
+            move.argv({"ext": ".pdf", "min-mb": 5}), ["media", "move-out", "--ext", ".pdf", "--min-mb", "5"]
+        )
         for word in ("two words", "--all", ""):
             if word:
                 with self.assertRaises(ValueError):
-                    move.argv({"ext": word})                          # one short word, never an option
+                    move.argv({"ext": word})  # one short word, never an option
         self.assertEqual(jobs.JOBS["models-check"].argv({}), ["models", "check"])
 
     def test_the_command_line_is_recognised_as_its_job(self):
@@ -77,16 +81,20 @@ class JobsTest(unittest.TestCase):
         self.assertTrue(row["log"].endswith(f"{run}.log"))
 
     def test_two_runs_never_share_a_source_session(self):
-        with mock.patch("subprocess.Popen", return_value=FakeChild()), \
-                mock.patch.object(jobs, "alive", return_value=True):
+        with (
+            mock.patch("subprocess.Popen", return_value=FakeChild()),
+            mock.patch.object(jobs, "alive", return_value=True),
+        ):
             jobs.start(self.db, "sync", {"chats": "loaded"})
             with self.assertRaises(ValueError) as caught:
                 jobs.start(self.db, "links", {"chats": "loaded"})
             self.assertIn("Telegram's session", str(caught.exception))
-            jobs.start(self.db, "work", {})                       # offline: no session, runs alongside
+            jobs.start(self.db, "work", {})  # offline: no session, runs alongside
 
     def test_a_dead_run_is_closed_and_the_page_shows_runs(self):
-        run = jobs.record_start(self.db, jobs.JOBS["verify"], ["kept", "telegram", "verify-files"], "command line", pid=999999)
+        run = jobs.record_start(
+            self.db, jobs.JOBS["verify"], ["kept", "telegram", "verify-files"], "command line", pid=999999
+        )
         with mock.patch.object(jobs, "alive", return_value=False):
             self.assertEqual(jobs.running(self.db), [])
             state = jobs_page.state_json(self.db)
@@ -102,24 +110,30 @@ class JobsTest(unittest.TestCase):
 
     def test_a_run_that_died_says_so_in_its_log_with_its_crash_trace(self):
         from kept.core import log as logfile
+
         crashes = Path(self.tmp.name) / logfile.CRASH_FILE_NAME
-        crashes.write_text("--- 2026-12-17 00:13:40 process 999998: telegram sync --chat 1\n"
-                           "--- 2026-12-17 00:13:41 process 999999: telegram sync --chat 1111\n"
-                           "Windows fatal exception: code 0xc0000409\n  File \"made-up.py\", line 1 in close\n",
-                           encoding="utf-8")
-        run = jobs.record_start(self.db, jobs.JOBS["verify"], ["kept", "telegram", "verify-files"], "command line",
-                                pid=999999)
+        crashes.write_text(
+            "--- 2026-12-17 00:13:40 process 999998: telegram sync --chat 1\n"
+            "--- 2026-12-17 00:13:41 process 999999: telegram sync --chat 1111\n"
+            'Windows fatal exception: code 0xc0000409\n  File "made-up.py", line 1 in close\n',
+            encoding="utf-8",
+        )
+        run = jobs.record_start(
+            self.db, jobs.JOBS["verify"], ["kept", "telegram", "verify-files"], "command line", pid=999999
+        )
         run_log = Path(self.tmp.name) / f"{run}.log"
         run_log.write_text("00:13:49 Saved Messages making the search index: 413 of 413\n", encoding="utf-8")
         self.db.execute("UPDATE job_runs SET log = ? WHERE id = ?", (str(run_log), run))
         self.db.commit()
-        with mock.patch.object(jobs, "alive", return_value=False), \
-                mock.patch.object(logfile, "LOG_DIR", Path(self.tmp.name)):
+        with (
+            mock.patch.object(jobs, "alive", return_value=False),
+            mock.patch.object(logfile, "LOG_DIR", Path(self.tmp.name)),
+        ):
             jobs.running(self.db)
         said = run_log.read_text(encoding="utf-8")
         self.assertIn("ended without recording how", said)
-        self.assertIn("0xc0000409", said)               # its own process's trace
-        self.assertNotIn("--chat 1\n", said)             # not another process's
+        self.assertIn("0xc0000409", said)  # its own process's trace
+        self.assertNotIn("--chat 1\n", said)  # not another process's
 
     def test_stop_asks_politely_and_only_a_running_run(self):
         run = jobs.record_start(self.db, jobs.JOBS["work"], ["kept", "work"], "web page", pid=4242)
@@ -133,21 +147,27 @@ class JobsTest(unittest.TestCase):
     def test_serve_stopping_stops_its_own_jobs_with_a_grace_period(self):
         mine = jobs.record_start(self.db, jobs.JOBS["work"], ["kept", "work"], "web page", pid=4242)
         stubborn = jobs.record_start(self.db, jobs.JOBS["ocr"], ["kept", "steps", "ocr"], "schedule", pid=4343)
-        typed = jobs.record_start(self.db, jobs.JOBS["verify"], ["kept", "telegram", "verify-files"], "command line",
-                                  pid=4444)
+        typed = jobs.record_start(
+            self.db, jobs.JOBS["verify"], ["kept", "telegram", "verify-files"], "command line", pid=4444
+        )
         ended, killed = set(), []  # the first ends when asked; the second ignores the stop
         self.addCleanup(jobs.started_here.clear)
         jobs.started_here.update({mine, stubborn})  # serve started these two, not the one typed in a terminal
+
         def signal(pid, sig):
             return ended.add(pid) if pid == 4242 else None
-        with mock.patch.object(jobs, "alive", side_effect=lambda pid: pid not in ended and pid not in killed), \
-                mock.patch("os.kill", side_effect=signal), mock.patch("os.killpg", side_effect=signal, create=True):
+
+        with (
+            mock.patch.object(jobs, "alive", side_effect=lambda pid: pid not in ended and pid not in killed),
+            mock.patch("os.kill", side_effect=signal),
+            mock.patch("os.killpg", side_effect=signal, create=True),
+        ):
             asked = jobs.stop_with_serve(self.db, wait=0.2, sleep=lambda s: None, kill=killed.append)
         self.assertEqual(asked, [mine, stubborn])
-        self.assertEqual(killed, [4343])                                     # only the one still running after it
+        self.assertEqual(killed, [4343])  # only the one still running after it
         stop_of = dict(self.db.execute("SELECT id, stop_requested FROM job_runs").fetchall())
-        self.assertEqual(stop_of[mine], jobs.STOP_SERVE)                     # its log says kept was stopped
-        self.assertEqual(stop_of[typed], 0)                                  # a terminal's run goes on
+        self.assertEqual(stop_of[mine], jobs.STOP_SERVE)  # its log says kept was stopped
+        self.assertEqual(stop_of[typed], 0)  # a terminal's run goes on
         forced = self.db.execute("SELECT exit_code FROM job_runs WHERE id = ?", (stubborn,)).fetchone()[0]
         self.assertEqual(forced, jobs.EXIT_FORCED)
 
@@ -162,16 +182,16 @@ class JobsTest(unittest.TestCase):
         off = mock.patch.object(jobs, "held", return_value="paused: the background work is off")  # Off: all held
         with mock.patch.object(jobs, "alive", return_value=True), mock.patch("os.kill"), off:
             self.assertEqual(jobs.pause(self.db), [sync, mend])
-            self.assertEqual(jobs.pause(self.db), [])                       # asked once: not again each tick
+            self.assertEqual(jobs.pause(self.db), [])  # asked once: not again each tick
         stop_of = dict(self.db.execute("SELECT id, stop_requested FROM job_runs").fetchall())
         self.assertEqual((stop_of[sync], stop_of[mend]), (jobs.STOP_PAUSED, jobs.STOP_PAUSED))
         queue = [(row["job"], row["params"]) for row in jobs.queued(self.db)]
-        self.assertEqual(queue[0], ("sync", '{"chats": ["1111"]}'))         # first, with its values
+        self.assertEqual(queue[0], ("sync", '{"chats": ["1111"]}'))  # first, with its values
         self.assertEqual([row["id"] for row in jobs.queued(self.db)][1], waiting)
-        self.assertNotIn("mend", [job for job, _ in queue])                 # it starts again by itself
+        self.assertNotIn("mend", [job for job, _ in queue])  # it starts again by itself
         with off, mock.patch.object(jobs, "start") as start:
             answer = jobs.submit(self.db, "verify", {}, "web page")
-        self.assertFalse(start.called)                                      # a job from a page waits while paused
+        self.assertFalse(start.called)  # a job from a page waits while paused
         self.assertIn("paused", answer["why"])
 
 

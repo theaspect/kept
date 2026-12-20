@@ -19,7 +19,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-STATES = ("kept", "looks", "repeat", "only")  # in kept (same bytes); looks like a kept picture; repeats here; nowhere else
+STATES = (
+    "kept",
+    "looks",
+    "repeat",
+    "only",
+)  # in kept (same bytes); looks like a kept picture; repeats here; nowhere else
 
 TABLE = """CREATE TABLE IF NOT EXISTS derived.folder_files (
         path        TEXT PRIMARY KEY,       -- absolute
@@ -40,13 +45,14 @@ def _now() -> str:
 
 # ---------------------------------------------------------------- a JPEG's size and its EXIF thumbnail
 
+
 def jpeg_size(head: bytes) -> tuple[int, int] | None:
     """(width, height) from a JPEG's frame header, without decoding it."""
     pos = 2
     while pos + 9 < len(head) and head[pos] == 0xFF:
-        marker, length = head[pos + 1], struct.unpack(">H", head[pos + 2:pos + 4])[0]
+        marker, length = head[pos + 1], struct.unpack(">H", head[pos + 2 : pos + 4])[0]
         if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
-            height, width = struct.unpack(">HH", head[pos + 5:pos + 9])
+            height, width = struct.unpack(">HH", head[pos + 5 : pos + 9])
             return width, height
         pos += 2 + length
     return None
@@ -58,9 +64,9 @@ def exif_thumbnail(head: bytes) -> bytes | None:
         return None
     pos = 2
     while pos + 4 < len(head) and head[pos] == 0xFF:
-        marker, length = head[pos + 1], struct.unpack(">H", head[pos + 2:pos + 4])[0]
-        if marker == 0xE1 and head[pos + 4:pos + 10] == b"Exif\x00\x00":
-            tiff = head[pos + 10:pos + 2 + length]
+        marker, length = head[pos + 1], struct.unpack(">H", head[pos + 2 : pos + 4])[0]
+        if marker == 0xE1 and head[pos + 4 : pos + 10] == b"Exif\x00\x00":
+            tiff = head[pos + 10 : pos + 2 + length]
             return _ifd1_thumbnail(tiff)
         if marker == 0xDA:  # the picture's data begins: no EXIF before it
             return None
@@ -72,10 +78,13 @@ def _ifd1_thumbnail(tiff: bytes) -> bytes | None:
     if len(tiff) < 8 or tiff[:2] not in (b"II", b"MM"):
         return None
     end = "<" if tiff[:2] == b"II" else ">"
+
     def u16(at):
-        return struct.unpack(end + "H", tiff[at:at + 2])[0]
+        return struct.unpack(end + "H", tiff[at : at + 2])[0]
+
     def u32(at):
-        return struct.unpack(end + "I", tiff[at:at + 4])[0]
+        return struct.unpack(end + "I", tiff[at : at + 4])[0]
+
     try:
         ifd0 = u32(4)
         ifd1 = u32(ifd0 + 2 + 12 * u16(ifd0))
@@ -89,7 +98,7 @@ def _ifd1_thumbnail(tiff: bytes) -> bytes | None:
                 offset = u32(entry + 8)
             elif tag == 0x0202:
                 length = u32(entry + 8)
-        thumb = tiff[offset:offset + length] if offset and length else b""
+        thumb = tiff[offset : offset + length] if offset and length else b""
         return thumb if thumb.startswith(b"\xff\xd8") else None
     except struct.error:
         return None
@@ -98,6 +107,7 @@ def _ifd1_thumbnail(tiff: bytes) -> bytes | None:
 def picture_print(path: Path) -> tuple[int, float] | None:
     """(fingerprint, aspect) of a JPEG from its EXIF thumbnail; None without one (or one kept cannot decode)."""
     from kept.store import picture
+
     try:
         with open(path, "rb") as f:
             head = f.read(256 * 1024)  # the EXIF block is at the start, 64 KB at most
@@ -116,6 +126,7 @@ def picture_print(path: Path) -> tuple[int, float] | None:
 
 
 # ---------------------------------------------------------------- the scan
+
 
 def ensure_table(db: sqlite3.Connection) -> None:
     db.execute(TABLE)
@@ -142,8 +153,9 @@ def scan(db: sqlite3.Connection, folder: Path, progress=None) -> list[dict[str, 
         except OSError:
             continue
         key = str(path.resolve())
-        row = db.execute("SELECT size, mtime_ns, sha256, fingerprint, aspect FROM folder_files WHERE path = ?",
-                         (key,)).fetchone()
+        row = db.execute(
+            "SELECT size, mtime_ns, sha256, fingerprint, aspect FROM folder_files WHERE path = ?", (key,)
+        ).fetchone()
         if row and row[0] == stat.st_size and row[1] == stat.st_mtime_ns:
             sha, value, aspect = row[2], row[3], row[4]
         else:
@@ -153,13 +165,22 @@ def scan(db: sqlite3.Connection, folder: Path, progress=None) -> list[dict[str, 
                 continue
             printed = picture_print(path) if path.suffix.lower() in PICTURES else None
             value, aspect = (printed[0] - (1 << 63), printed[1]) if printed else (None, None)
-            db.execute("INSERT OR REPLACE INTO folder_files (path, size, mtime_ns, sha256, fingerprint, aspect, "
-                       "read_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                       (key, stat.st_size, stat.st_mtime_ns, sha, value, aspect, _now()))
+            db.execute(
+                "INSERT OR REPLACE INTO folder_files (path, size, mtime_ns, sha256, fingerprint, aspect, "
+                "read_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (key, stat.st_size, stat.st_mtime_ns, sha, value, aspect, _now()),
+            )
             db.commit()
-        found.append({"path": key, "rel": str(path.relative_to(folder)).replace("\\", "/"), "size": stat.st_size,
-                      "mtime_ns": stat.st_mtime_ns, "sha256": sha,
-                      "print": (value + (1 << 63), aspect) if value is not None else None})
+        found.append(
+            {
+                "path": key,
+                "rel": str(path.relative_to(folder)).replace("\\", "/"),
+                "size": stat.st_size,
+                "mtime_ns": stat.st_mtime_ns,
+                "sha256": sha,
+                "print": (value + (1 << 63), aspect) if value is not None else None,
+            }
+        )
         if progress is not None:
             progress.update(1, bytes=stat.st_size)
     return found
@@ -167,24 +188,33 @@ def scan(db: sqlite3.Connection, folder: Path, progress=None) -> list[dict[str, 
 
 # ---------------------------------------------------------------- against the archive and itself
 
-def compare(db: sqlite3.Connection, folder: Path, files: list[dict[str, Any]], within: int,
-            aspect_tolerance: float) -> dict[str, Any]:
+
+def compare(
+    db: sqlite3.Connection, folder: Path, files: list[dict[str, Any]], within: int, aspect_tolerance: float
+) -> dict[str, Any]:
     """Each file's state and why: the messages keeping the same bytes, the kept pictures it looks like (with how many
     bits apart), the other files here with the same bytes."""
     from kept.store import picture
+
     titles = dict(db.execute("SELECT chat_id, title FROM chats").fetchall())
     shas = {f["sha256"] for f in files}
     kept: dict[str, list[dict[str, Any]]] = {}
     marks = list(shas)
     for start in range(0, len(marks), 400):
-        chunk = marks[start:start + 400]
+        chunk = marks[start : start + 400]
         for sha, chat, message in db.execute(
-                f"SELECT f.sha256, f.chat_id, f.message_id FROM message_files f JOIN media m USING (sha256) "
-                f"WHERE f.status = 'stored' AND f.sha256 IN ({','.join('?' * len(chunk))})", chunk):
+            f"SELECT f.sha256, f.chat_id, f.message_id FROM message_files f JOIN media m USING (sha256) "
+            f"WHERE f.status = 'stored' AND f.sha256 IN ({','.join('?' * len(chunk))})",
+            chunk,
+        ):
             kept.setdefault(sha, []).append(_where(db, titles, chat, message))
     # pictures that look the same: the folder's prints against the archive's, by the same pigeonhole as copies
-    archive_prints = [(c, m, f + (1 << 63), a) for c, m, f, a in db.execute(
-        "SELECT chat_id, message_id, fingerprint, aspect FROM picture_fingerprints WHERE fingerprint IS NOT NULL")]
+    archive_prints = [
+        (c, m, f + (1 << 63), a)
+        for c, m, f, a in db.execute(
+            "SELECT chat_id, message_id, fingerprint, aspect FROM picture_fingerprints WHERE fingerprint IS NOT NULL"
+        )
+    ]
     printed = [i for i, f in enumerate(files) if f["print"]]
     found = {n: (p[2], p[3] or 1.0) for n, p in enumerate(archive_prints)}
     base = len(archive_prints)
@@ -203,15 +233,29 @@ def compare(db: sqlite3.Connection, folder: Path, files: list[dict[str, Any]], w
         twins = [files[j]["rel"] for j in same[f["sha256"]] if j != i]
         state = "kept" if f["sha256"] in kept else "looks" if i in looks else "repeat" if twins else "only"
         counts[state] += 1
-        out.append({"path": f["rel"], "size": f["size"], "modified": f["mtime_ns"] // 1_000_000_000, "state": state,
-                    "kept": kept.get(f["sha256"], [])[:5],
-                    "looks": sorted(looks.get(i, []), key=lambda x: x["distance"])[:5], "same_as": twins[:10]})
-    return {"folder": str(folder), "compared_at": _now(), "counts": counts, "files": out,
-            "bytes": {s: sum(f["size"] for f in out if f["state"] == s) for s in STATES}}
+        out.append(
+            {
+                "path": f["rel"],
+                "size": f["size"],
+                "modified": f["mtime_ns"] // 1_000_000_000,
+                "state": state,
+                "kept": kept.get(f["sha256"], [])[:5],
+                "looks": sorted(looks.get(i, []), key=lambda x: x["distance"])[:5],
+                "same_as": twins[:10],
+            }
+        )
+    return {
+        "folder": str(folder),
+        "compared_at": _now(),
+        "counts": counts,
+        "files": out,
+        "bytes": {s: sum(f["size"] for f in out if f["state"] == s) for s in STATES},
+    }
 
 
 def _where(db: sqlite3.Connection, titles: dict[int, str], chat: int, message: int) -> dict[str, Any]:
     from kept.store import ids
+
     box = ids.container_of(db, chat)
     item = ids.known(db, box, [message]).get(message) if box is not None else None
     return {"chat": titles.get(chat) or str(chat), "container": box, "item": item}
@@ -219,8 +263,10 @@ def _where(db: sqlite3.Connection, titles: dict[int, str], chat: int, message: i
 
 # ---------------------------------------------------------------- the result, kept for the page
 
+
 def result_path(folder: Path) -> Path:
     from kept.core import config
+
     key = hashlib.sha1(str(Path(folder).resolve()).lower().encode("utf-8")).hexdigest()[:16]
     return config.rebuild_dir() / "compare" / f"{key}.json"
 
@@ -237,6 +283,7 @@ def run(folder: Path, say: Callable[[str], None] = print) -> dict[str, Any]:
     from kept.core import settings
     from kept.core.progress import Progress
     from kept.store import archive
+
     folder = Path(folder).resolve()
     if not folder.is_dir():
         raise ValueError(f"{folder} is not a folder")
@@ -257,6 +304,7 @@ def run(folder: Path, say: Callable[[str], None] = print) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------- to the Recycle Bin
+
 
 def removable(found: dict[str, Any], chosen: list[str]) -> tuple[list[str], dict[str, str]]:
     """Which of the chosen files may go, and why the others may not: only a file kept keeps, one that looks like a
@@ -282,6 +330,7 @@ def recycle(folder: Path, found: dict[str, Any], chosen: list[str]) -> dict[str,
     """Move the chosen files to the Recycle Bin (never deleting outright), each checked first: inside the folder,
     unchanged since the comparison (size and time), allowed (`removable`)."""
     from kept.store import archive
+
     folder = Path(folder).resolve()
     ok, refused = removable(found, chosen)
     db = archive.connect()
@@ -321,11 +370,30 @@ def _to_recycle_bin(path: Path) -> bool:
     from ctypes import wintypes
 
     class SHFILEOPSTRUCTW(ctypes.Structure):
-        _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", wintypes.LPCWSTR),
-                    ("pTo", wintypes.LPCWSTR), ("fFlags", ctypes.c_ushort), ("fAnyOperationsAborted", wintypes.BOOL),
-                    ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
+        _fields_ = [
+            ("hwnd", wintypes.HWND),
+            ("wFunc", wintypes.UINT),
+            ("pFrom", wintypes.LPCWSTR),
+            ("pTo", wintypes.LPCWSTR),
+            ("fFlags", ctypes.c_ushort),
+            ("fAnyOperationsAborted", wintypes.BOOL),
+            ("hNameMappings", ctypes.c_void_p),
+            ("lpszProgressTitle", wintypes.LPCWSTR),
+        ]
+
     FO_DELETE, FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI = 3, 0x4, 0x10, 0x40, 0x400
-    operation = SHFILEOPSTRUCTW(None, FO_DELETE, str(path) + "\0", None,
-                                FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI, False, None, None)
-    return ctypes.windll.shell32.SHFileOperationW(ctypes.byref(operation)) == 0 and \
-        not operation.fAnyOperationsAborted and not path.exists()
+    operation = SHFILEOPSTRUCTW(
+        None,
+        FO_DELETE,
+        str(path) + "\0",
+        None,
+        FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI,
+        False,
+        None,
+        None,
+    )
+    return (
+        ctypes.windll.shell32.SHFileOperationW(ctypes.byref(operation)) == 0
+        and not operation.fAnyOperationsAborted
+        and not path.exists()
+    )

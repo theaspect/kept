@@ -23,8 +23,8 @@ from kept.runs import jobs
 from kept.store import archive
 
 log = logging.getLogger("kept.scheduler")
-TICK = 30.0        # schedules: seconds between looks
-QUEUE_TICK = 2.0   # the queue: a finished run's successor starts within this
+TICK = 30.0  # schedules: seconds between looks
+QUEUE_TICK = 2.0  # the queue: a finished run's successor starts within this
 
 
 def _now() -> datetime:
@@ -43,9 +43,11 @@ def add(db: sqlite3.Connection, job: str, values: dict[str, Any], every_minutes:
     found.argv(values)  # the same checks as a run
     if not 5 <= every_minutes <= 60 * 24 * 31:
         raise ValueError("every 5 minutes at the least, every 31 days at the most")
-    row = db.execute("INSERT INTO job_schedules (job, params, every_minutes, enabled, next_run_at, created_at) "
-                     "VALUES (?, ?, ?, 1, ?, ?)", (job, json.dumps(values), every_minutes, _iso(_now()),
-                                                   _iso(_now()))).lastrowid
+    row = db.execute(
+        "INSERT INTO job_schedules (job, params, every_minutes, enabled, next_run_at, created_at) "
+        "VALUES (?, ?, ?, 1, ?, ?)",
+        (job, json.dumps(values), every_minutes, _iso(_now()), _iso(_now())),
+    ).lastrowid
     db.commit()
     return row
 
@@ -66,8 +68,9 @@ def listed(db: sqlite3.Connection) -> list[sqlite3.Row]:
 
 def due(db: sqlite3.Connection, now: datetime | None = None) -> list[sqlite3.Row]:
     moment = _iso(now or _now())
-    return db.execute("SELECT * FROM job_schedules WHERE enabled = 1 AND next_run_at <= ? ORDER BY next_run_at",
-                      (moment,)).fetchall()
+    return db.execute(
+        "SELECT * FROM job_schedules WHERE enabled = 1 AND next_run_at <= ? ORDER BY next_run_at", (moment,)
+    ).fetchall()
 
 
 def tick(db: sqlite3.Connection, now: datetime | None = None, submit=None) -> list[dict[str, Any]]:
@@ -82,12 +85,17 @@ def tick(db: sqlite3.Connection, now: datetime | None = None, submit=None) -> li
         except ValueError as e:  # a job or parameters this kept no longer takes: the next tick says it again
             log.warning("scheduler: %s cannot run: %s", row["job"], e)
             continue
-        db.execute("UPDATE job_schedules SET last_run_at = ?, next_run_at = ? WHERE id = ?",
-                   (_iso(moment), _iso(moment + timedelta(minutes=row["every_minutes"])), row["id"]))
+        db.execute(
+            "UPDATE job_schedules SET last_run_at = ?, next_run_at = ? WHERE id = ?",
+            (_iso(moment), _iso(moment + timedelta(minutes=row["every_minutes"])), row["id"]),
+        )
         db.commit()
-        log.info("scheduler: %s %s; next in %d min", row["job"],
-                 f"started (run {answer['run']})" if "run" in answer else f"queued ({answer['why']})",
-                 row["every_minutes"])
+        log.info(
+            "scheduler: %s %s; next in %d min",
+            row["job"],
+            f"started (run {answer['run']})" if "run" in answer else f"queued ({answer['why']})",
+            row["every_minutes"],
+        )
         done.append(answer)
     return done
 
@@ -98,8 +106,6 @@ def idle_since(db: sqlite3.Connection) -> datetime | None:
         return None
     last = db.execute("SELECT max(finished_at) FROM job_runs").fetchone()[0]
     return datetime.fromisoformat(last) if last else datetime.min.replace(tzinfo=UTC)
-
-
 
 
 _last_look: tuple | None = None  # the archive's fingerprint when the background run last started
@@ -113,37 +119,49 @@ def fingerprint(db: sqlite3.Connection, settings=None) -> tuple:
     from kept.core import settings as settings_file
     from kept.runs import mend
     from kept.store.chat_settings import loaded_chats
+
     found = settings or settings_file.load()
     b = found.background
+
     def one(sql):
         return tuple(db.execute(sql).fetchone())
-    return (power.level(found), repr(b), mend.telegram_open(),
-            len(mend.due_chats(db, b.sync_every_hours, loaded_chats(db))),
-            one("SELECT max(rowid) FROM messages"),
-            one("SELECT count(*), sum(status = 'stored'), sum(status = 'failed') FROM message_files"),
-            one("SELECT max(id) FROM link_captures"))
+
+    return (
+        power.level(found),
+        repr(b),
+        mend.telegram_open(),
+        len(mend.due_chats(db, b.sync_every_hours, loaded_chats(db))),
+        one("SELECT max(rowid) FROM messages"),
+        one("SELECT count(*), sum(status = 'stored'), sum(status = 'failed') FROM message_files"),
+        one("SELECT max(id) FROM link_captures"),
+    )
 
 
 def _ended_by_itself(db: sqlite3.Connection) -> bool:
     """Whether the last background run ended by itself (not stopped, not failed): then what it left was all it could."""
-    row = db.execute("SELECT stop_requested, exit_code FROM job_runs WHERE job = 'mend' AND finished_at IS NOT NULL "
-                     "ORDER BY finished_at DESC LIMIT 1").fetchone()
+    row = db.execute(
+        "SELECT stop_requested, exit_code FROM job_runs WHERE job = 'mend' AND finished_at IS NOT NULL "
+        "ORDER BY finished_at DESC LIMIT 1"
+    ).fetchone()
     return row is not None and not row[0] and row[1] == 0
 
 
-def background(db: sqlite3.Connection, now: datetime | None = None, submit=None,
-               unlocked: bool = False) -> dict[str, Any] | None:
+def background(
+    db: sqlite3.Connection, now: datetime | None = None, submit=None, unlocked: bool = False
+) -> dict[str, Any] | None:
     """Start the background run (D106: the mend job) once nothing has run for [background] after_idle_minutes (after
     a background run that ended by itself, [background] again_minutes); `unlocked`: the secret store was just
     unlocked, so Telegram's part, which waited for it, starts now if nothing runs. Returns jobs.submit's answer, or
     None."""
     from kept.core import settings
+
     b = settings.load().background
     if not b.enabled:
         return None
     since = idle_since(db)
-    last = db.execute("SELECT job FROM job_runs WHERE finished_at IS NOT NULL ORDER BY finished_at DESC "
-                      "LIMIT 1").fetchone()
+    last = db.execute(
+        "SELECT job FROM job_runs WHERE finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1"
+    ).fetchone()
     pause = b.again_minutes if last and last[0] == "mend" else b.after_idle_minutes  # the user: "1 minute"
     if since is None or (not unlocked and (now or _now()) - since < timedelta(minutes=pause)):
         return None
@@ -153,8 +171,11 @@ def background(db: sqlite3.Connection, now: datetime | None = None, submit=None,
         return None
     _last_look = look
     answer = (submit or jobs.submit)(db, "mend", {}, how="background")
-    log.info("scheduler: idle since %s: the background run started (%s)", _iso(since),
-             f"run {answer['run']}" if "run" in answer else answer.get("why", "queued"))
+    log.info(
+        "scheduler: idle since %s: the background run started (%s)",
+        _iso(since),
+        f"run {answer['run']}" if "run" in answer else answer.get("why", "queued"),
+    )
     return answer
 
 
@@ -196,6 +217,7 @@ class Scheduler(threading.Thread):
             self.last_tick = time.monotonic()
             tick(db)
             from kept.runs import mend
+
             is_open = mend.telegram_open()
             background(db, unlocked=bool(is_open and self.was_open is False))
             self.was_open = is_open

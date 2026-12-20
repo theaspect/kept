@@ -20,7 +20,7 @@ class FakeLibrary:
 
     def __init__(self):
         self.out: queue.Queue = queue.Queue()
-        self.inside = 0          # threads in td_receive now
+        self.inside = 0  # threads in td_receive now
         self.most_inside = 0
         self.guard = threading.Lock()
 
@@ -35,6 +35,7 @@ class FakeLibrary:
             time.sleep(delay)
             self.out.put({"@type": "updateOption", "name": "x"})  # an update on the way, for receive()
             self.out.put({"@type": "ok", "asked": request["what"], "@extra": request["@extra"]})
+
         threading.Thread(target=answer, daemon=True).start()
 
     def td_receive(self, timeout):
@@ -59,6 +60,7 @@ class TdClientThreadsTest(unittest.TestCase):
 
         def ask(what, delay):
             got[what] = td.request({"@type": "fake", "what": what, "delay": delay}, timeout=10)["asked"]
+
         threads = [threading.Thread(target=ask, args=(f"file {i}", 0.3)) for i in range(3)]
         threads += [threading.Thread(target=ask, args=(f"page {i}", 0.05 * i)) for i in range(5)]
         for t in threads:
@@ -66,7 +68,7 @@ class TdClientThreadsTest(unittest.TestCase):
         for t in threads:
             t.join(15)
         self.assertEqual(got, {k: k for k in [*(f"file {i}" for i in range(3)), *(f"page {i}" for i in range(5))]})
-        self.assertEqual(library.most_inside, 1)          # td_receive: one thread at a time
+        self.assertEqual(library.most_inside, 1)  # td_receive: one thread at a time
         updates = []
         while (event := td.receive(timeout=0.1)) is not None:
             updates.append(event["@type"])
@@ -89,8 +91,9 @@ class TdClientThreadsTest(unittest.TestCase):
         with mock.patch.object(tdjson, "_load", return_value=library):
             td = tdjson.TdClient()
         got = {}
-        download = threading.Thread(target=lambda: got.update(
-            td.request({"@type": "fake", "what": "file", "delay": 0.6}, timeout=10)))
+        download = threading.Thread(
+            target=lambda: got.update(td.request({"@type": "fake", "what": "file", "delay": 0.6}, timeout=10))
+        )
         download.start()
         time.sleep(0.1)  # the download's thread is in td_receive now
         updates = []
@@ -98,8 +101,8 @@ class TdClientThreadsTest(unittest.TestCase):
             updates.append(event["@type"])
         download.join(5)
         self.assertEqual(library.most_inside, 1)
-        self.assertEqual(got["asked"], "file")           # the answer still reached the thread that asked
-        self.assertEqual(updates, ["updateOption"])      # and the update the one that receives
+        self.assertEqual(got["asked"], "file")  # the answer still reached the thread that asked
+        self.assertEqual(updates, ["updateOption"])  # and the update the one that receives
 
 
 if __name__ == "__main__":

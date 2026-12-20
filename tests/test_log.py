@@ -16,9 +16,14 @@ from kept.core.log import redact
 
 class RedactTest(unittest.TestCase):
     def test_masks_secret_fields_at_any_depth(self):
-        request = {"@type": "setTdlibParameters", "api_id": 123, "api_hash": "ab" * 16,
-                   "database_encryption_key": "c2VjcmV0", "nested": [{"phone_number": "+100", "code": "12345"}],
-                   "use_test_dc": False}
+        request = {
+            "@type": "setTdlibParameters",
+            "api_id": 123,
+            "api_hash": "ab" * 16,
+            "database_encryption_key": "c2VjcmV0",
+            "nested": [{"phone_number": "+100", "code": "12345"}],
+            "use_test_dc": False,
+        }
         masked = redact(request)
         self.assertEqual(masked["api_hash"], "***")
         self.assertEqual(masked["api_id"], "***")
@@ -31,6 +36,7 @@ class RedactTest(unittest.TestCase):
 class LiveLineTest(unittest.TestCase):
     def emit(self, handler, message, live=False):
         import logging
+
         record = logging.LogRecord("kept.progress", logging.INFO, __file__, 1, message, None, None)
         if live:
             record.live = True
@@ -56,18 +62,19 @@ class LiveLineTest(unittest.TestCase):
         self.emit(handler, "20 messages", live=True)
         self.emit(handler, "done: 20 messages")
         out = handler.stream.getvalue()
-        self.assertEqual(out.count("\n"), 2)              # the live line ended once, then the final line
+        self.assertEqual(out.count("\n"), 2)  # the live line ended once, then the final line
         self.assertIn("\r", out)
         self.assertTrue(out.rstrip("\n").endswith("done: 20 messages"))
 
     def test_spinner_turns_on_its_own_and_stops_with_the_line(self):
         import time
+
         handler = self.make(tty=True)
         handler.TURN_SECONDS = 0.01
         self.emit(handler, "working", live=True)
         time.sleep(0.2)
         turned = handler.stream.getvalue().count("\r")
-        self.assertGreater(turned, 3)                       # redrawn by the spinner thread, not by new records
+        self.assertGreater(turned, 3)  # redrawn by the spinner thread, not by new records
         self.emit(handler, "done")
         time.sleep(0.05)
         settled = handler.stream.getvalue()
@@ -78,6 +85,7 @@ class LiveLineTest(unittest.TestCase):
     def test_live_line_fits_the_terminal_without_timestamp(self):
         import shutil
         from unittest import mock
+
         handler = self.make(tty=True)
         with mock.patch.object(shutil, "get_terminal_size", return_value=__import__("os").terminal_size((40, 20))):
             self.emit(handler, "x" * 100, live=True)
@@ -85,8 +93,8 @@ class LiveLineTest(unittest.TestCase):
         lines = handler.stream.getvalue().split(chr(13))[1:]
         self.assertTrue(all(len(line) <= 38 for line in lines), [len(each) for each in lines])  # 40 columns - 2
         self.assertTrue(lines[0].endswith("…"))
-        self.assertTrue(lines[1].startswith(handler._frames()[2] + " short"))           # no timestamp
-        self.assertEqual(len(lines[1]), len(lines[0]))                                   # blanks the longer line
+        self.assertTrue(lines[1].startswith(handler._frames()[2] + " short"))  # no timestamp
+        self.assertEqual(len(lines[1]), len(lines[0]))  # blanks the longer line
 
     def test_redirected_output_keeps_every_line(self):
         handler = self.make(tty=False)
@@ -101,6 +109,7 @@ class ThinLiveRecordsTest(unittest.TestCase):
         import logging
 
         from kept.core import log
+
         thin = log._ThinLiveRecords()
 
         def record(t, live):
@@ -109,6 +118,7 @@ class ThinLiveRecordsTest(unittest.TestCase):
             if live:
                 r.live = True
             return r
+
         kept = [t for t in range(0, 25) if thin.filter(record(1000.0 + t, live=True))]
         self.assertEqual(kept, [0, 10, 20])
         self.assertTrue(thin.filter(record(1001.0, live=False)))
@@ -120,6 +130,7 @@ class SetupTest(unittest.TestCase):
         import tempfile
 
         from kept.core import log
+
         saved = (log.LOG_DIR, log.LOG_FILE, list(log.logger.handlers), log.TDLIB_LOG_FILE)
         with tempfile.TemporaryDirectory() as tmp:
             # the folder as the data folder says when setup runs (a data move at the start came after the import)
@@ -134,9 +145,10 @@ class SetupTest(unittest.TestCase):
 
                 def breaks():
                     raise RuntimeError("made-up")
+
                 thread = threading.Thread(target=breaks, name="made-up-thread")
                 thread.start()
-                thread.join()                                       # its traceback in the log, not only on stderr
+                thread.join()  # its traceback in the log, not only on stderr
                 self.assertTrue((Path(tmp) / log.CRASH_FILE_NAME).exists())  # where a native crash would go
                 kinds = {type(h).__name__ for h in log.logger.handlers}
                 self.assertIn("_SharedRotatingFileHandler", kinds)
@@ -149,6 +161,7 @@ class SetupTest(unittest.TestCase):
             finally:
                 import faulthandler
                 import threading
+
                 faulthandler.disable()
                 threading.excepthook = threading.__excepthook__
                 if log._crash_file is not None:
@@ -161,16 +174,18 @@ class SetupTest(unittest.TestCase):
                 log.logger.handlers = saved[2]
 
 
-
 class SharedRotationTest(unittest.TestCase):
     def test_rotation_refused_by_another_process_keeps_writing(self):
         from unittest import mock
+
         with tempfile.TemporaryDirectory() as tmp:
             handler = log._SharedRotatingFileHandler(Path(tmp) / "t.log", maxBytes=10, backupCount=2, encoding="utf-8")
             handler.setFormatter(logging.Formatter("%(message)s"))
             refused = PermissionError(32, "the file is used by another process")
-            with mock.patch.object(handler, "rotate", side_effect=refused), \
-                    mock.patch.object(handler, "handleError") as error:
+            with (
+                mock.patch.object(handler, "rotate", side_effect=refused),
+                mock.patch.object(handler, "handleError") as error,
+            ):
                 for n in range(3):
                     handler.emit(logging.LogRecord("t", logging.INFO, __file__, 1, f"line {n} long enough", None, None))
             handler.close()

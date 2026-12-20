@@ -8,7 +8,9 @@ or taken out of one. Two empty tables; no data changes.
 
 from kept.transitional import ARCHIVE
 
-ARCHIVE[38] = """CREATE TABLE IF NOT EXISTS overlay_people (           -- the user's word on a person (D144): its latest row wins
+ARCHIVE[
+    38
+] = """CREATE TABLE IF NOT EXISTS overlay_people (           -- the user's word on a person (D144): its latest row wins
         id          INTEGER PRIMARY KEY,
         person      TEXT NOT NULL,          -- its key: "p" and 12 hex digits, made when the user first names, hides
                                             -- or merges a group of faces

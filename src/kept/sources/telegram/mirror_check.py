@@ -15,7 +15,7 @@ from kept.core.settings import KNOWN_MIRRORS, MirrorRule
 log = logging.getLogger("kept.mirror_check")
 RESOURCE = "source:telegram"
 SAMPLES = 3
-WAIT_SECONDS = 150          # Telegram gives up on a site after about 120 s
+WAIT_SECONDS = 150  # Telegram gives up on a site after about 120 s
 
 
 def rule_named(name: str) -> MirrorRule | None:
@@ -29,8 +29,10 @@ def rule_named(name: str) -> MirrorRule | None:
 def sample_links(db, rule: MirrorRule, count: int = SAMPLES) -> list[str]:
     """The newest links of the archive that the rule matches, clean, each once."""
     found: list[str] = []
-    for (url,) in db.execute("SELECT source_url FROM link_captures WHERE source_url IS NOT NULL GROUP BY source_url "
-                             "ORDER BY max(id) DESC LIMIT 20000"):
+    for (url,) in db.execute(
+        "SELECT source_url FROM link_captures WHERE source_url IS NOT NULL GROUP BY source_url "
+        "ORDER BY max(id) DESC LIMIT 20000"
+    ):
         clean = urls.clean_url(url)
         if clean not in found and urls.mirrors_of(clean, (rule,)):
             found.append(clean)
@@ -57,8 +59,9 @@ def describe(preview: dict[str, Any]) -> dict[str, Any]:
     if video:
         file = video.get("video") or video.get("animation") or {}
         size = file.get("size") or file.get("expected_size") or 0
-        what = (f"a video, {_length(video.get('duration') or 0)}, {video.get('width')}×{video.get('height')}"
-                + (f", {units.size(size)}" if size else ""))
+        what = f"a video, {_length(video.get('duration') or 0)}, {video.get('width')}×{video.get('height')}" + (
+            f", {units.size(size)}" if size else ""
+        )
         thumb = video.get("minithumbnail")
     elif document and str(document.get("mime_type") or "").startswith("image/"):
         size = (document.get("document") or {}).get("size") or 0
@@ -78,9 +81,13 @@ def describe(preview: dict[str, Any]) -> dict[str, Any]:
     title = str(preview.get("title") or "")
     caption = str((preview.get("description") or {}).get("text") or "")
     words = ", ".join(part for part in ("a title" if title else "", "a caption" if caption else "") if part)
-    return {"what": what + (f", with {words}" if words else ", no text"), "title": title, "caption": caption[:300],
-            "site": str(preview.get("site_name") or ""),
-            "thumb": f"data:image/jpeg;base64,{thumb['data']}" if thumb and thumb.get("data") else ""}
+    return {
+        "what": what + (f", with {words}" if words else ", no text"),
+        "title": title,
+        "caption": caption[:300],
+        "site": str(preview.get("site_name") or ""),
+        "thumb": f"data:image/jpeg;base64,{thumb['data']}" if thumb and thumb.get("data") else "",
+    }
 
 
 def check(db, name: str, url: str = "", ask=None) -> dict[str, Any]:
@@ -91,8 +98,10 @@ def check(db, name: str, url: str = "", ask=None) -> dict[str, Any]:
         return {"state": "warn", "detail": f"no mirror named {name!r} (save the list first)"}
     picked = [urls.clean_url(url.strip())] if url.strip() else sample_links(db, rule)
     if not picked:
-        return {"state": "off", "detail": f"no link in your archive matches {rule.name} yet: paste one above and "
-                                          f"press Test"}
+        return {
+            "state": "off",
+            "detail": f"no link in your archive matches {rule.name} yet: paste one above and press Test",
+        }
     pairs = [(link, mirror) for link in picked for _, mirror in urls.mirrors_of(link, (rule,))]
     if not pairs:
         return {"state": "warn", "detail": f"{picked[0]} does not match {rule.name}'s pattern"}
@@ -104,14 +113,16 @@ def check(db, name: str, url: str = "", ask=None) -> dict[str, Any]:
 def _with_session(rule: MirrorRule, pairs: list[tuple[str, str]]) -> dict[str, Any]:
     from kept.keys import vault
     from kept.sources.telegram import session
+
     store = vault.VAULT
     if not store.is_open():
         return {"state": "warn", "detail": "unlock the secret store first (Secrets page)"}
     if not vault.has_telegram_keys(store):
         return {"state": "warn", "detail": "connect Telegram first (Secrets page)"}
     try:  # the session is one: a Test waits its turn a while, then says who holds it (D118)
-        td = session.open_session(interactive=False, secrets=vault.telegram_secrets(store),
-                                  who="a mirror Test on the settings page")
+        td = session.open_session(
+            interactive=False, secrets=vault.telegram_secrets(store), who="a mirror Test on the settings page"
+        )
     except limits.Busy as e:
         return {"state": "warn", "detail": f"{e}: try again when it is done"}
     except session.LoginRequired:
@@ -120,12 +131,22 @@ def _with_session(rule: MirrorRule, pairs: list[tuple[str, str]]) -> dict[str, A
         log.warning("mirror test: the session did not open: %s", e)
         return {"state": "warn", "detail": f"Telegram's session did not open: {e}"}
     try:
+
         def ask(mirror: str) -> dict[str, Any]:
             length = len(mirror.encode("utf-16-le")) // 2
-            text = {"@type": "formattedText", "text": mirror, "entities": [
-                {"@type": "textEntity", "offset": 0, "length": length, "type": {"@type": "textEntityTypeUrl"}}]}
-            return td.request({"@type": "getLinkPreview", "text": text, "link_preview_options": None},
-                              timeout=WAIT_SECONDS, expected_errors=frozenset({400, 404, 500}))
+            text = {
+                "@type": "formattedText",
+                "text": mirror,
+                "entities": [
+                    {"@type": "textEntity", "offset": 0, "length": length, "type": {"@type": "textEntityTypeUrl"}}
+                ],
+            }
+            return td.request(
+                {"@type": "getLinkPreview", "text": text, "link_preview_options": None},
+                timeout=WAIT_SECONDS,
+                expected_errors=frozenset({400, 404, 500}),
+            )
+
         return _ask_each(rule, pairs, ask)
     finally:
         session.close(td)
@@ -139,13 +160,19 @@ def _ask_each(rule: MirrorRule, pairs: list[tuple[str, str]], ask) -> dict[str, 
             found = {"state": "ok", **describe(ask(mirror))}
         except Exception as e:  # noqa: BLE001 (Telegram's error is the sample's answer)
             message = getattr(e, "message", "") or str(e)
-            found = {"state": "warn", "what": "nothing: " + ("the site does not answer Telegram" if "timeout" in
-                                                              message.lower() else f"Telegram says {message}")}
+            found = {
+                "state": "warn",
+                "what": "nothing: "
+                + ("the site does not answer Telegram" if "timeout" in message.lower() else f"Telegram says {message}"),
+            }
         samples.append({"link": link, "mirror": mirror, "seconds": round(time.monotonic() - started, 1), **found})
         if "does not answer" in found["what"]:
             break  # a site that does not answer costs two minutes a link: one is enough to know
     good = sum(s["state"] == "ok" for s in samples)
     host = urlsplit(pairs[0][1]).hostname or rule.mirror
-    detail = (f"{host} gave Telegram a preview for {good} of {units.count(len(samples), 'link')}" if good else
-              f"{host} gave Telegram nothing for {units.count(len(samples), 'link')}")
+    detail = (
+        f"{host} gave Telegram a preview for {good} of {units.count(len(samples), 'link')}"
+        if good
+        else f"{host} gave Telegram nothing for {units.count(len(samples), 'link')}"
+    )
     return {"state": "ok" if good else "warn", "detail": detail, "samples": samples}

@@ -8,15 +8,22 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
-SKIPPED_KEYS = {"thumbnail", "minithumbnail", "outline", "premium_animation", "album_cover_minithumbnail",
-                "storyboards", "alternative_videos"}
+SKIPPED_KEYS = {
+    "thumbnail",
+    "minithumbnail",
+    "outline",
+    "premium_animation",
+    "album_cover_minithumbnail",
+    "storyboards",
+    "alternative_videos",
+}
 
 
 @dataclass(frozen=True)
 class FileRef:
-    role: str           # path inside the content, e.g. "photo", "video", "link_preview.type.photo"
-    file_id: int        # TDLib's local id
-    unique_id: str      # permanent
+    role: str  # path inside the content, e.g. "photo", "video", "link_preview.type.photo"
+    file_id: int  # TDLib's local id
+    unique_id: str  # permanent
     size: int
     mime: str
     remote_id: str = ""  # permanent; renews a session-bound file_id via getRemoteFile
@@ -24,8 +31,9 @@ class FileRef:
 
 def _largest(photo: dict[str, Any]) -> dict[str, Any] | None:
     sizes = photo.get("sizes") or []
-    best = max(sizes, key=lambda s: (s.get("width", 0) * s.get("height", 0), s.get("photo", {}).get("size", 0)),
-               default=None)
+    best = max(
+        sizes, key=lambda s: (s.get("width", 0) * s.get("height", 0), s.get("photo", {}).get("size", 0)), default=None
+    )
     return best.get("photo") if best else None
 
 
@@ -34,8 +42,9 @@ def _ref(role: str, file: dict[str, Any], mime: str) -> FileRef | None:
     unique_id = remote.get("unique_id", "")
     if not unique_id:
         return None
-    return FileRef(role, file["id"], unique_id, file.get("size") or file.get("expected_size") or 0, mime,
-                   remote.get("id", ""))
+    return FileRef(
+        role, file["id"], unique_id, file.get("size") or file.get("expected_size") or 0, mime, remote.get("id", "")
+    )
 
 
 def _walk(value: Any, path: str, mime: str) -> Iterator[FileRef]:
@@ -77,8 +86,16 @@ def files_of(message: dict[str, Any]) -> list[FileRef]:
     return files_in(message.get("content") or {})
 
 
-KINDS = (("animation", "GIF"), ("video_note", "round video"), ("voice", "voice message"), ("video", "video"),
-         ("photo", "photo"), ("audio", "audio"), ("sticker", "sticker"), ("document", "document"))
+KINDS = (
+    ("animation", "GIF"),
+    ("video_note", "round video"),
+    ("voice", "voice message"),
+    ("video", "video"),
+    ("photo", "photo"),
+    ("audio", "audio"),
+    ("sticker", "sticker"),
+    ("document", "document"),
+)
 
 
 def describe_role(role: str, mirror_name: str = "") -> str:

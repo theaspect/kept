@@ -29,20 +29,26 @@ class LockTest(unittest.TestCase):
 
     def test_a_page_being_written_holds_derived_too_so_it_cannot_go_stale(self):
         # the sync's page: a message written, the text read in its pictures read (derived.sqlite)...
-        self.sync.execute("INSERT INTO messages (chat_id, message_id, date, sender_id, is_outgoing, media_album_id, "
-                          "first_seen_at) VALUES (7, 1, 0, '', 0, 0, 'now')")
+        self.sync.execute(
+            "INSERT INTO messages (chat_id, message_id, date, sender_id, is_outgoing, media_album_id, "
+            "first_seen_at) VALUES (7, 1, 0, '', 0, 0, 'now')"
+        )
         self.sync.execute("SELECT count(*) FROM media_text").fetchone()
         # ...the offline steps want to write derived meanwhile: they wait now (here: refused after 0.1 s)
         self.steps.execute("PRAGMA busy_timeout = 100")
         with self.assertRaises(sqlite3.OperationalError):
-            self.steps.execute("INSERT INTO media_text (sha256, engine, version, language, text, read_at) "
-                               "VALUES ('a', 'fake', '1', '', '', 'now')")
+            self.steps.execute(
+                "INSERT INTO media_text (sha256, engine, version, language, text, read_at) "
+                "VALUES ('a', 'fake', '1', '', '', 'now')"
+            )
         self.steps.rollback()
         # ...so the page's own write to derived goes through (deferred, it failed here at once)
         self.sync.execute("INSERT INTO message_search (rowid, text, chat_id, message_id) VALUES (1, 'x', 7, 1)")
         self.sync.commit()
-        self.steps.execute("INSERT INTO media_text (sha256, engine, version, language, text, read_at) "
-                           "VALUES ('a', 'fake', '1', '', '', 'now')")  # its turn
+        self.steps.execute(
+            "INSERT INTO media_text (sha256, engine, version, language, text, read_at) "
+            "VALUES ('a', 'fake', '1', '', '', 'now')"
+        )  # its turn
         self.steps.commit()
 
     def test_a_write_locked_out_is_tried_again_and_the_wait_logged(self):
@@ -53,6 +59,7 @@ class LockTest(unittest.TestCase):
             if len(tries) < 3:
                 raise sqlite3.OperationalError("database is locked")
             return "kept"
+
         with self.assertLogs("kept.archive", "WARNING") as logged:
             self.assertEqual(archive.writing(self.sync, write, "test: a page", sleep=slept.append), "kept")
         self.assertEqual(len(tries), 3)
@@ -62,13 +69,17 @@ class LockTest(unittest.TestCase):
     def test_other_errors_and_failures_inside_a_transaction_are_raised(self):
         def broken():
             raise sqlite3.OperationalError("no such table: nowhere")
+
         with self.assertRaises(sqlite3.OperationalError):
             archive.writing(self.sync, broken, "test", sleep=lambda s: None)
-        self.sync.execute("INSERT INTO messages (chat_id, message_id, date, sender_id, is_outgoing, media_album_id, "
-                          "first_seen_at) VALUES (7, 2, 0, '', 0, 0, 'now')")  # a transaction with our work in it
+        self.sync.execute(
+            "INSERT INTO messages (chat_id, message_id, date, sender_id, is_outgoing, media_album_id, "
+            "first_seen_at) VALUES (7, 2, 0, '', 0, 0, 'now')"
+        )  # a transaction with our work in it
 
         def locked():
             raise sqlite3.OperationalError("database is locked")
+
         with self.assertRaises(sqlite3.OperationalError), self.assertLogs("kept.archive", "WARNING"):
             archive.writing(self.sync, locked, "test", sleep=lambda s: None)  # not retried: it would drop our row
         self.assertTrue(self.sync.in_transaction)

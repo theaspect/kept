@@ -17,6 +17,7 @@ def configure(rules) -> None:
     """Use the proxy settings (proxy.py, D058) for every later request; `system` keeps urllib's own lookup."""
     global _opener, _configured
     from kept.core import proxy
+
     _opener = None if rules.web == "system" else urllib.request.build_opener(proxy.web_handler(rules))
     _configured = True
 
@@ -24,6 +25,7 @@ def configure(rules) -> None:
 def _open(request: urllib.request.Request, timeout: float):
     if not _configured:
         from kept.core import settings
+
         try:
             configure(settings.load().proxy)
         except (ValueError, OSError) as e:

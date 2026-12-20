@@ -20,17 +20,24 @@ def _probe_post(live: bool) -> dict[str, Any]:
 
 ENGINES = (
     Module("transcripts.sources", "fxembed", "FxEmbed captions", lambda s, live: _probe_post(live), LIMITS),
-    Module("transcripts.sources", "x", "X captions",
-           lambda s, live: web_check("https://video.twimg.com/", "X's video server", live), LIMITS),
+    Module(
+        "transcripts.sources",
+        "x",
+        "X captions",
+        lambda s, live: web_check("https://video.twimg.com/", "X's video server", live),
+        LIMITS,
+    ),
 )
 
 
-def capture_link(td, db, message: dict[str, Any], url: str, throttle, options,
-                 transcript_sources: tuple[str, ...]) -> dict[str, int]:
+def capture_link(
+    td, db, message: dict[str, Any], url: str, throttle, options, transcript_sources: tuple[str, ...]
+) -> dict[str, int]:
     """A link of a message, after Telegram's previews of it: for an X post, the author's thread, the captions of its
     video as the transcript sources ask, and FxEmbed's translations; nothing for any other link. Counters for
     progress."""
     from kept.sources.x import threads, translations, xcaptions
+
     order = tuple(s for s in transcript_sources if s in CAPTION_SOURCES)
     more, answer = threads.capture(td, db, message, url, throttle, options, with_captions="fxembed" in order)
     counts = dict(more)
@@ -48,6 +55,7 @@ def thread_part(capture, card) -> dict[str, Any] | None:
     from kept.core import render
     from kept.sources.x import threads
     from kept.store import items
+
     posts = render.raw_json(capture["raw"]).get("posts") or []
     if len(posts) < 2:
         return None
@@ -56,8 +64,10 @@ def thread_part(capture, card) -> dict[str, Any] | None:
     shown = []
     for post in posts:
         mirror = f"https://fixupx.com/{post['author']['screen_name']}/status/{post['id']}"
-        item: dict[str, Any] = {"when": render.when(int(post.get("created_timestamp") or 0)),
-                                "url": post.get("url") or mirror}
+        item: dict[str, Any] = {
+            "when": render.when(int(post.get("created_timestamp") or 0)),
+            "url": post.get("url") or mirror,
+        }
         if post["id"] == focal:
             item["this"] = True
         elif preview := previews.get(mirror):
@@ -72,10 +82,14 @@ def thread_part(capture, card) -> dict[str, Any] | None:
 def captions_part(capture, card=None) -> dict[str, Any] | None:
     """X's captions of the linked post's video: what is said in it, searchable (folded on the card)."""
     from kept.core import render
+
     captured = render.raw_json(capture["raw"])
-    tracks = [{"label": track.get("label") or track.get("language") or "captions", "text": track["text"]}
-              for video in captured.get("videos") or [] for track in video.get("tracks") or []
-              if (track.get("text") or "").strip()]
+    tracks = [
+        {"label": track.get("label") or track.get("language") or "captions", "text": track["text"]}
+        for video in captured.get("videos") or []
+        for track in video.get("tracks") or []
+        if (track.get("text") or "").strip()
+    ]
     return {"type": "capture:captions", "tracks": tracks} if tracks else None
 
 
@@ -83,28 +97,46 @@ def texts_of_message(db, chat_id: int, message_id: int) -> list[str]:
     """The captions of the linked posts' videos (a service: the word index's `captions`), each track once; an X
     post's translations (D141)."""
     import json
+
     found: list[str] = post_translations.texts_of(db, chat_id, message_id)
-    for (raw,) in db.execute("SELECT raw FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
-                             "kind = 'captions' AND status = 'ok' AND raw IS NOT NULL", (chat_id, message_id)):
+    for (raw,) in db.execute(
+        "SELECT raw FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
+        "kind = 'captions' AND status = 'ok' AND raw IS NOT NULL",
+        (chat_id, message_id),
+    ):
         for video in json.loads(raw).get("videos") or []:
             found += [t["text"] for t in video.get("tracks") or [] if (t.get("text") or "").strip()]
     return found
 
 
-registry.register(registry.Manifest(
-    name="x", title="X (Twitter)",
-    accepts=("link:",), produces=("capture:thread", "capture:captions", "capture:x_translation", "text:captions"),
-    consumes=("net:api.fxtwitter.com", "net:video.twimg.com"),
-    steps=previews.steps,  # liked posts' previews and their files (D138), posts' translations (D141), in the background
-    engines=ENGINES,
-    services={"capture-link": capture_link, "texts-of-message": texts_of_message,
-              # its captures, as card parts (the browser draws each type); a thread's posts show inside the thread
-              "card-parts": {"thread": thread_part, "captions": captions_part, "thread_post": lambda c, card: None},
-              # its own items, from its exports (D115): what the core asks of a message whose @source is "x"
-              "item-of-message": posts.item_of, "card-body": posts.body, "links-of-message": posts.links_of,
-              "index-text": posts.index_text, "version-change": posts.version_change,
-              "state-numbers": posts.numbers, "web-link": posts.web_link, "message-link": posts.message_link, "file-role": posts.file_role,
-              "files-of-message": posts.files_of, "capture-parts": post_translations.capture_parts},
-    commands=imports_page.GROUPS,
-    routes=imports_page.ROUTES,
-))
+registry.register(
+    registry.Manifest(
+        name="x",
+        title="X (Twitter)",
+        accepts=("link:",),
+        produces=("capture:thread", "capture:captions", "capture:x_translation", "text:captions"),
+        consumes=("net:api.fxtwitter.com", "net:video.twimg.com"),
+        steps=previews.steps,  # liked posts' previews and their files (D138), posts' translations (D141), in the background
+        engines=ENGINES,
+        services={
+            "capture-link": capture_link,
+            "texts-of-message": texts_of_message,
+            # its captures, as card parts (the browser draws each type); a thread's posts show inside the thread
+            "card-parts": {"thread": thread_part, "captions": captions_part, "thread_post": lambda c, card: None},
+            # its own items, from its exports (D115): what the core asks of a message whose @source is "x"
+            "item-of-message": posts.item_of,
+            "card-body": posts.body,
+            "links-of-message": posts.links_of,
+            "index-text": posts.index_text,
+            "version-change": posts.version_change,
+            "state-numbers": posts.numbers,
+            "web-link": posts.web_link,
+            "message-link": posts.message_link,
+            "file-role": posts.file_role,
+            "files-of-message": posts.files_of,
+            "capture-parts": post_translations.capture_parts,
+        },
+        commands=imports_page.GROUPS,
+        routes=imports_page.ROUTES,
+    )
+)

@@ -33,17 +33,34 @@ UNREACHABLE = {
 
 # authorization state -> (the step the page shows, what it asks, the request its answer makes)
 STEPS = {
-    "authorizationStateWaitPhoneNumber": ("phone", "Phone number, international format (+...)",
-                                          lambda v: {"@type": "setAuthenticationPhoneNumber", "phone_number": v}),
-    "authorizationStateWaitEmailAddress": ("email", "Login email address",
-                                           lambda v: {"@type": "setAuthenticationEmailAddress", "email_address": v}),
-    "authorizationStateWaitEmailCode": ("email_code", "The code sent to your email",
-                                        lambda v: {"@type": "checkAuthenticationEmailCode", "code": {
-                                            "@type": "emailAddressAuthenticationCode", "code": v}}),
-    "authorizationStateWaitCode": ("code", "The login code Telegram sent (in Telegram, or by SMS)",
-                                   lambda v: {"@type": "checkAuthenticationCode", "code": v}),
-    "authorizationStateWaitPassword": ("password", "Your two-step verification password",
-                                       lambda v: {"@type": "checkAuthenticationPassword", "password": v}),
+    "authorizationStateWaitPhoneNumber": (
+        "phone",
+        "Phone number, international format (+...)",
+        lambda v: {"@type": "setAuthenticationPhoneNumber", "phone_number": v},
+    ),
+    "authorizationStateWaitEmailAddress": (
+        "email",
+        "Login email address",
+        lambda v: {"@type": "setAuthenticationEmailAddress", "email_address": v},
+    ),
+    "authorizationStateWaitEmailCode": (
+        "email_code",
+        "The code sent to your email",
+        lambda v: {
+            "@type": "checkAuthenticationEmailCode",
+            "code": {"@type": "emailAddressAuthenticationCode", "code": v},
+        },
+    ),
+    "authorizationStateWaitCode": (
+        "code",
+        "The login code Telegram sent (in Telegram, or by SMS)",
+        lambda v: {"@type": "checkAuthenticationCode", "code": v},
+    ),
+    "authorizationStateWaitPassword": (
+        "password",
+        "Your two-step verification password",
+        lambda v: {"@type": "checkAuthenticationPassword", "password": v},
+    ),
 }
 
 
@@ -58,7 +75,7 @@ class Login:
         self._lock = threading.Lock()
         self._answers: queue.Queue[str | None] = queue.Queue()
         self._thread: threading.Thread | None = None
-        self._td = None            # the login's TDLib client while it runs: Cancel closes it to end a wait
+        self._td = None  # the login's TDLib client while it runs: Cancel closes it to end a wait
         self._cancelling = False
         self.state: dict[str, Any] = {"step": "idle"}
         self.wait = limits.ACTION_WAIT  # seconds the page waits for Telegram's session before saying who holds it
@@ -71,8 +88,10 @@ class Login:
             latest = getattr(td, "latest", {})  # never a reason for the page's poll to fail
             state = (latest.get("updateConnectionState") or {}).get("state", {}).get("@type", "")
             if state in UNREACHABLE:
-                found["connection"] = (f"{UNREACHABLE[state]}: check your internet connection or VPN. kept goes on "
-                                       "trying; Cancel stops it.")
+                found["connection"] = (
+                    f"{UNREACHABLE[state]}: check your internet connection or VPN. kept goes on "
+                    "trying; Cancel stops it."
+                )
         return found
 
     def _set(self, **state: Any) -> None:
@@ -159,8 +178,10 @@ class Login:
                 if kind in ("authorizationStateClosed", "authorizationStateClosing", "authorizationStateLoggingOut"):
                     raise LoginError(f"the session ended ({kind})")
                 if kind not in STEPS:
-                    raise LoginError("Telegram asks for a step this page cannot answer (an account that does not "
-                                     "exist yet: sign up in an official app first)")
+                    raise LoginError(
+                        "Telegram asks for a step this page cannot answer (an account that does not "
+                        "exist yet: sign up in an official app first)"
+                    )
                 if not self._ask(td, state, kind):
                     self._set(step="cancelled")
                     return
@@ -181,8 +202,7 @@ class Login:
         hint = state.get("password_hint", "") if step == "password" else ""
         error = ""
         while True:
-            self._set(step=step, prompt=prompt, hint=hint, error=error, working=False,
-                      test=config.USE_TEST_DC)
+            self._set(step=step, prompt=prompt, hint=hint, error=error, working=False, test=config.USE_TEST_DC)
             try:
                 value = self._answers.get(timeout=IDLE_SECONDS)
             except queue.Empty:
@@ -195,8 +215,10 @@ class Login:
             except tdjson.TdTimeout:
                 if self._cancelling:
                     return False
-                raise LoginError("Telegram did not answer for 2 minutes: kept could not reach its servers. Check "
-                                 "your internet connection or VPN, then log in again") from None
+                raise LoginError(
+                    "Telegram did not answer for 2 minutes: kept could not reach its servers. Check "
+                    "your internet connection or VPN, then log in again"
+                ) from None
             except session.TdError as e:
                 if self._cancelling:  # Cancel closed TDLib: the wait ended with it
                     return False

@@ -12,10 +12,15 @@ def sign_in_state() -> dict[str, Any]:
     """Whether its API keys are in the store (the id only, never the hash), whether a login is stored, and the web
     login's state."""
     from kept.sources.telegram import session, weblogin
+
     store = vault.VAULT
-    found: dict[str, Any] = {"open": False, "keys": False, "api_id": None,
-                             "login_stored": session.signed_in(),  # finished, not just begun
-                             "login": weblogin.LOGIN.status()}
+    found: dict[str, Any] = {
+        "open": False,
+        "keys": False,
+        "api_id": None,
+        "login_stored": session.signed_in(),  # finished, not just begun
+        "login": weblogin.LOGIN.status(),
+    }
     try:
         found["open"] = vault.Vault.exists() and store.is_open()
         if found["open"] and vault.has_telegram_keys(store):
@@ -37,8 +42,10 @@ def put_keys(request: dict[str, Any]) -> None:
 
 def _login_step(action: str):
     """A POST of the login's: keys, start, answer, cancel; it answers the state after it."""
+
     def run(db, request: dict[str, Any]) -> dict[str, Any]:
         from kept.sources.telegram import weblogin
+
         try:
             if action == "keys":
                 put_keys(request)
@@ -51,6 +58,7 @@ def _login_step(action: str):
         except (weblogin.LoginError, vault.VaultError, ValueError) as e:
             raise registry.Refused(str(e)) from None
         return sign_in_state()
+
     return run
 
 
@@ -59,6 +67,7 @@ def logout(db, request: dict[str, Any]) -> dict[str, Any]:
     while Telegram's session is open."""
     from kept.core import limits
     from kept.sources.telegram import session, weblogin
+
     if request.get("confirm") is not True:
         raise registry.Refused("not confirmed")
     try:
@@ -73,6 +82,7 @@ def logout(db, request: dict[str, Any]) -> dict[str, Any]:
 
 def mirror_test(db, request: dict[str, Any]) -> dict[str, Any]:
     from kept.sources.telegram import mirror_check
+
     return mirror_check.check(db, request.get("name", ""), request.get("url", ""))
 
 

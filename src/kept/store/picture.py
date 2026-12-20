@@ -15,10 +15,75 @@ import sqlite3
 
 from kept.store import items
 
-ZIGZAG = [0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14,
-          21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53,
-          60, 61, 54, 47, 55, 62, 63]
-COS = [[math.cos((2 * x + 1) * u * math.pi / 16) * (math.sqrt(0.5) if u == 0 else 1) for u in range(8)] for x in range(8)]
+ZIGZAG = [
+    0,
+    1,
+    8,
+    16,
+    9,
+    2,
+    3,
+    10,
+    17,
+    24,
+    32,
+    25,
+    18,
+    11,
+    4,
+    5,
+    12,
+    19,
+    26,
+    33,
+    40,
+    48,
+    41,
+    34,
+    27,
+    20,
+    13,
+    6,
+    7,
+    14,
+    21,
+    28,
+    35,
+    42,
+    49,
+    56,
+    57,
+    50,
+    43,
+    36,
+    29,
+    22,
+    15,
+    23,
+    30,
+    37,
+    44,
+    51,
+    58,
+    59,
+    52,
+    45,
+    38,
+    31,
+    39,
+    46,
+    53,
+    60,
+    61,
+    54,
+    47,
+    55,
+    62,
+    63,
+]
+COS = [
+    [math.cos((2 * x + 1) * u * math.pi / 16) * (math.sqrt(0.5) if u == 0 else 1) for u in range(8)] for x in range(8)
+]
 
 
 def luma(data: bytes) -> tuple[int, int, list[list[float]]]:
@@ -31,19 +96,19 @@ def luma(data: bytes) -> tuple[int, int, list[list[float]]]:
         if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
             continue
         length = data[pos] << 8 | data[pos + 1]
-        seg = data[pos + 2:pos + length]
+        seg = data[pos + 2 : pos + length]
         if marker == 0xDB:
             i = 0
             while i < len(seg):
                 precision, tid = seg[i] >> 4, seg[i] & 15
                 n = 128 if precision else 64
-                vals = seg[i + 1:i + 1 + n]
+                vals = seg[i + 1 : i + 1 + n]
                 qt[tid] = [vals[2 * k] << 8 | vals[2 * k + 1] for k in range(64)] if precision else list(vals)
                 i += 1 + n
         elif marker in (0xC0, 0xC1):
             height, width = seg[1] << 8 | seg[2], seg[3] << 8 | seg[4]
             for k in range(seg[5]):
-                cid, hv, tq = seg[6 + 3 * k:9 + 3 * k]
+                cid, hv, tq = seg[6 + 3 * k : 9 + 3 * k]
                 comps.append({"id": cid, "h": hv >> 4, "v": hv & 15, "tq": tq})
         elif marker == 0xC2:
             raise ValueError("progressive JPEG")
@@ -51,8 +116,8 @@ def luma(data: bytes) -> tuple[int, int, list[list[float]]]:
             i = 0
             while i < len(seg):
                 cls, tid = seg[i] >> 4, seg[i] & 15
-                counts = seg[i + 1:i + 17]
-                symbols = seg[i + 17:i + 17 + sum(counts)]
+                counts = seg[i + 1 : i + 17]
+                symbols = seg[i + 17 : i + 17 + sum(counts)]
                 table, code, k = {}, 0, 0
                 for bits in range(1, 17):
                     for _ in range(counts[bits - 1]):
@@ -195,11 +260,14 @@ def fill_missing(db: sqlite3.Connection, chat_id: int | None = None) -> int:
     """Fingerprint every photo and video whose newest version has none yet. Returns how many. The caller commits."""
     where = " AND l.chat_id = ?" if chat_id is not None else ""
     marks = ",".join("?" * len(PREVIEWED))
-    rows = db.execute(f"SELECT l.chat_id, l.message_id, l.version_no, l.raw FROM latest_versions l "
-                      f"JOIN message_facts x ON x.chat_id = l.chat_id AND x.message_id = l.message_id "
-                      f"LEFT JOIN picture_fingerprints p ON p.chat_id = l.chat_id AND p.message_id = l.message_id "
-                      f"WHERE x.kind IN ({marks}) AND (p.message_id IS NULL OR p.version_no != l.version_no)"
-                      f"{where}", (*PREVIEWED, *([chat_id] if chat_id is not None else []))).fetchall()
+    rows = db.execute(
+        f"SELECT l.chat_id, l.message_id, l.version_no, l.raw FROM latest_versions l "
+        f"JOIN message_facts x ON x.chat_id = l.chat_id AND x.message_id = l.message_id "
+        f"LEFT JOIN picture_fingerprints p ON p.chat_id = l.chat_id AND p.message_id = l.message_id "
+        f"WHERE x.kind IN ({marks}) AND (p.message_id IS NULL OR p.version_no != l.version_no)"
+        f"{where}",
+        (*PREVIEWED, *([chat_id] if chat_id is not None else [])),
+    ).fetchall()
     done = 0
     for chat, message_id, version_no, raw in rows:
         found = items.picture_preview(json.loads(raw))
@@ -210,10 +278,12 @@ def fill_missing(db: sqlite3.Connection, chat_id: int | None = None) -> int:
                 value, aspect = fingerprint(cells), found[1]
             except (ValueError, IndexError, KeyError):  # a preview this decoder cannot read: no fingerprint
                 pass
-        db.execute("INSERT INTO picture_fingerprints (chat_id, message_id, version_no, fingerprint, aspect) "
-                   "VALUES (?, ?, ?, ?, ?) ON CONFLICT (chat_id, message_id) DO UPDATE SET version_no = "
-                   "excluded.version_no, fingerprint = excluded.fingerprint, aspect = excluded.aspect",
-                   (chat, message_id, version_no, None if value is None else value - (1 << 63), aspect))
+        db.execute(
+            "INSERT INTO picture_fingerprints (chat_id, message_id, version_no, fingerprint, aspect) "
+            "VALUES (?, ?, ?, ?, ?) ON CONFLICT (chat_id, message_id) DO UPDATE SET version_no = "
+            "excluded.version_no, fingerprint = excluded.fingerprint, aspect = excluded.aspect",
+            (chat, message_id, version_no, None if value is None else value - (1 << 63), aspect),
+        )
         done += 1
     return done
 
@@ -222,28 +292,43 @@ def load(db: sqlite3.Connection, chat_id: int, message_ids: list[int] | None = N
     """message id -> (fingerprint, aspect ratio) for the chat's pictures that have one; `message_ids`: of those
     alone (a page's: the whole chat's took 34 ms a chat, 2026-12-20)."""
     if message_ids is None:
-        return {m: (f + (1 << 63), a) for m, f, a in db.execute(
-            "SELECT message_id, fingerprint, aspect FROM picture_fingerprints WHERE chat_id = ? AND fingerprint IS NOT "
-            "NULL", (chat_id,))}
+        return {
+            m: (f + (1 << 63), a)
+            for m, f, a in db.execute(
+                "SELECT message_id, fingerprint, aspect FROM picture_fingerprints WHERE chat_id = ? AND fingerprint IS NOT "
+                "NULL",
+                (chat_id,),
+            )
+        }
     found: dict[int, tuple[int, float]] = {}
     for start in range(0, len(message_ids), 500):
-        part = message_ids[start:start + 500]
-        found |= {m: (f + (1 << 63), a) for m, f, a in db.execute(
-            f"SELECT message_id, fingerprint, aspect FROM picture_fingerprints WHERE chat_id = ? AND message_id IN "
-            f"({','.join('?' * len(part))}) AND fingerprint IS NOT NULL", (chat_id, *part))}
+        part = message_ids[start : start + 500]
+        found |= {
+            m: (f + (1 << 63), a)
+            for m, f, a in db.execute(
+                f"SELECT message_id, fingerprint, aspect FROM picture_fingerprints WHERE chat_id = ? AND message_id IN "
+                f"({','.join('?' * len(part))}) AND fingerprint IS NOT NULL",
+                (chat_id, *part),
+            )
+        }
     return found
 
 
 _pairs: dict[tuple, tuple[tuple, list[tuple[int, int, int]]]] = {}
 
 
-def chat_pairs(db: sqlite3.Connection, chat_id: int, within: int,
-               aspect_tolerance: float) -> list[tuple[int, int, int]]:
+def chat_pairs(
+    db: sqlite3.Connection, chat_id: int, within: int, aspect_tolerance: float
+) -> list[tuple[int, int, int]]:
     """close_pairs of the chat's pictures, kept until its fingerprints change: a sync's new messages without
     pictures made the page find them again each time (0.9 s for 12,303 pictures, 2026-12-17)."""
     from kept.store import archive
-    stamp = tuple(db.execute("SELECT count(*), total(fingerprint), max(rowid) FROM picture_fingerprints "
-                             "WHERE chat_id = ?", (chat_id,)).fetchone())
+
+    stamp = tuple(
+        db.execute(
+            "SELECT count(*), total(fingerprint), max(rowid) FROM picture_fingerprints WHERE chat_id = ?", (chat_id,)
+        ).fetchone()
+    )
     key = (str(archive.path()), chat_id, within, aspect_tolerance)
     held = _pairs.get(key)
     if held is not None and held[0] == stamp:
@@ -257,7 +342,9 @@ def distance(a: int, b: int) -> int:
     return (a ^ b).bit_count()
 
 
-def close_pairs(found: dict[int, tuple[int, float]], within: int, aspect_tolerance: float) -> list[tuple[int, int, int]]:
+def close_pairs(
+    found: dict[int, tuple[int, float]], within: int, aspect_tolerance: float
+) -> list[tuple[int, int, int]]:
     """(older id, newer id, distance) of pictures at most `within` bits apart and of the same shape, in id order.
     Pigeonhole: two prints at most `within` bits apart agree on one of `within + 1` slices, or differ by one bit on
     one of `within // 2 + 1` slices. The first, for small distances (slices of 14 bits or more: few prints share

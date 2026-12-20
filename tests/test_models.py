@@ -38,9 +38,11 @@ class Server(BaseHTTPRequestHandler):
 
 
 # Where models come from (ALLOWLIST.md): Hugging Face, the OpenCV zoo by commit, ONNX Runtime's own release (Q163)
-APPROVED_HOSTS = ("https://huggingface.co/",
-                  "https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/",
-                  "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/")
+APPROVED_HOSTS = (
+    "https://huggingface.co/",
+    "https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/",
+    "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/",
+)
 
 
 class ModelsTest(unittest.TestCase):
@@ -60,8 +62,12 @@ class ModelsTest(unittest.TestCase):
         self.saved = config.DATA_DIR, web._opener, web._configured
         config.DATA_DIR = Path(self.tmp.name)
         web.configure(settings.ProxySettings(web="none"))  # this PC's server: never through a proxy
-        made_up = models.Model("made-up", "Made-up model", "a test", (models.File(
-            "made-up.gguf", self.url, len(BODY), hashlib.sha256(BODY).hexdigest()),))
+        made_up = models.Model(
+            "made-up",
+            "Made-up model",
+            "a test",
+            (models.File("made-up.gguf", self.url, len(BODY), hashlib.sha256(BODY).hexdigest()),),
+        )
         self.models = mock.patch.dict(models.MODELS, {"made-up": made_up}, clear=True)
         self.models.start()
         Server.requests = []
@@ -88,7 +94,7 @@ class ModelsTest(unittest.TestCase):
         self.target().with_name("made-up.gguf.part").write_bytes(BODY[:300000])
         self.assertEqual(models.state(models.MODELS["made-up"])["state"], "partial")
         models.download("made-up", say=lambda *_: None)
-        self.assertEqual(Server.requests, ["bytes=300000-"])          # only the rest was asked for
+        self.assertEqual(Server.requests, ["bytes=300000-"])  # only the rest was asked for
         self.assertEqual(self.target().read_bytes(), BODY)
 
     def test_a_file_that_is_not_the_pinned_one_is_deleted_never_used(self):
@@ -104,10 +110,12 @@ class ModelsTest(unittest.TestCase):
         try:
             current = settings.Settings()
             needed = models.needed(current)
-            self.assertEqual(set(needed) & {"whisper"}, {"whisper"} if "whisper" in current.transcripts.sources
-                             else set())
-            on = settings.parse({"search": {"meaning": True, "embedding_model": "0.6b"},
-                                 "ocr": {"engines": ["vision-0.8b", "windows"]}})
+            self.assertEqual(
+                set(needed) & {"whisper"}, {"whisper"} if "whisper" in current.transcripts.sources else set()
+            )
+            on = settings.parse(
+                {"search": {"meaning": True, "embedding_model": "0.6b"}, "ocr": {"engines": ["vision-0.8b", "windows"]}}
+            )
             self.assertIn("embedding-0.6b", models.needed(on))
             self.assertIn("vision-0.8b", models.needed(on))
             self.assertNotIn("vision-4b", models.needed(on))
@@ -116,11 +124,21 @@ class ModelsTest(unittest.TestCase):
 
     def test_each_module_declares_its_own_models(self):  # lean core item 15 (D154)
         from kept.core import registry
+
         self.models.stop()
         try:
             owners = {m.key: module.name for module in registry.modules() for m in module.models}
-            self.assertEqual(owners, {"whisper": "whisper", "vision-4b": "ocr", "vision-0.8b": "ocr",
-                                      "embedding-4b": "embeddings", "embedding-0.6b": "embeddings", "faces": "people"})
+            self.assertEqual(
+                owners,
+                {
+                    "whisper": "whisper",
+                    "vision-4b": "ocr",
+                    "vision-0.8b": "ocr",
+                    "embedding-4b": "embeddings",
+                    "embedding-0.6b": "embeddings",
+                    "faces": "people",
+                },
+            )
             source = Path(models.__file__).read_text(encoding="utf-8")
             for key, model in models.MODELS.items():  # the catalog's machinery names none of them
                 self.assertNotIn(f'"{key}"', source, key)

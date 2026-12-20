@@ -16,8 +16,9 @@ from kept.store import archive, blocks, tags
 
 class ParseTest(unittest.TestCase):
     def test_known_keys_only_without_duplicates(self):
-        self.assertEqual(tags.parse("video,bogus,from:-1009,video,from-user:77,from:abc"),
-                         ["video", "from:-1009", "from-user:77"])
+        self.assertEqual(
+            tags.parse("video,bogus,from:-1009,video,from-user:77,from:abc"), ["video", "from:-1009", "from-user:77"]
+        )
         self.assertEqual(tags.parse(None), [])
 
     def test_filter_sql_requires_every_tag(self):
@@ -36,11 +37,14 @@ def links_message(message_id: int, text: str, preview_url: str | None = None) ->
 def add_facts(db: sqlite3.Connection) -> None:
     """The facts the tag queries read (facts.py), made from the test's latest_versions rows."""
     from kept.store import facts
+
     db.execute(f"CREATE TABLE message_facts (chat_id, message_id, version_no, derived, {', '.join(facts.COLUMNS)})")
     for chat_id, message_id, raw in db.execute("SELECT chat_id, message_id, raw FROM latest_versions").fetchall():
         found = facts.of({"id": message_id, "chat_id": chat_id, **json.loads(raw)})
-        db.execute(f"INSERT INTO message_facts VALUES (?, ?, 1, ?, {', '.join('?' * len(facts.COLUMNS))})",
-                   (chat_id, message_id, facts.DERIVED, *(found[c] for c in facts.COLUMNS)))
+        db.execute(
+            f"INSERT INTO message_facts VALUES (?, ?, 1, ?, {', '.join('?' * len(facts.COLUMNS))})",
+            (chat_id, message_id, facts.DERIVED, *(found[c] for c in facts.COLUMNS)),
+        )
 
 
 class LinkTagsTest(unittest.TestCase):
@@ -48,15 +52,18 @@ class LinkTagsTest(unittest.TestCase):
         self.db = sqlite3.connect(":memory:")
         tags.install(self.db)
         self.db.execute("CREATE TABLE latest_versions (chat_id, message_id, raw)")
-        self.db.executemany("INSERT INTO latest_versions VALUES (?, ?, ?)", [
-            links_message(1, "see https://x.com/a/status/1"),
-            links_message(2, "mirror fixupx.com/a/status/1 and mobile.twitter.com/b"),
-            links_message(3, "https://www.youtube.com/watch?v=abc"),
-            links_message(4, "short youtu.be/abc, shorts: https://m.youtube.com/shorts/xyz"),
-            links_message(5, "no link, just netflix.com-ish words and x.community"),
-            links_message(6, "photo", preview_url="https://music.youtube.com/watch?v=q"),
-            links_message(7, "https://example.org/page"),
-        ])
+        self.db.executemany(
+            "INSERT INTO latest_versions VALUES (?, ?, ?)",
+            [
+                links_message(1, "see https://x.com/a/status/1"),
+                links_message(2, "mirror fixupx.com/a/status/1 and mobile.twitter.com/b"),
+                links_message(3, "https://www.youtube.com/watch?v=abc"),
+                links_message(4, "short youtu.be/abc, shorts: https://m.youtube.com/shorts/xyz"),
+                links_message(5, "no link, just netflix.com-ish words and x.community"),
+                links_message(6, "photo", preview_url="https://music.youtube.com/watch?v=q"),
+                links_message(7, "https://example.org/page"),
+            ],
+        )
         add_facts(self.db)
 
     def ids(self, key: str) -> list[int]:
@@ -72,11 +79,15 @@ class LinkTagsTest(unittest.TestCase):
 
     def test_broken_link_until_a_later_capture_succeeds(self):
         self.db.execute("CREATE TABLE link_captures (id INTEGER PRIMARY KEY, chat_id, message_id, url, kind, status)")
-        self.db.executemany("INSERT INTO link_captures (chat_id, message_id, url, kind, status) VALUES (7, ?, ?, ?, ?)",
-                            [(7, "https://example.org/page", "link_preview", "unavailable"),
-                             (1, "https://fixupx.com/a/status/1", "mirror_preview", "unavailable"),
-                             (1, "https://fixupx.com/a/status/1", "mirror_preview", "ok"),
-                             (3, "https://www.youtube.com/watch?v=abc", "instant_view", "unavailable")])
+        self.db.executemany(
+            "INSERT INTO link_captures (chat_id, message_id, url, kind, status) VALUES (7, ?, ?, ?, ?)",
+            [
+                (7, "https://example.org/page", "link_preview", "unavailable"),
+                (1, "https://fixupx.com/a/status/1", "mirror_preview", "unavailable"),
+                (1, "https://fixupx.com/a/status/1", "mirror_preview", "ok"),
+                (3, "https://www.youtube.com/watch?v=abc", "instant_view", "unavailable"),
+            ],
+        )
         self.assertEqual(self.ids("broken"), [7])
 
 
@@ -90,22 +101,34 @@ class HashtagTest(unittest.TestCase):
             entities = [{"offset": o, "length": n, "type": {"@type": "textEntityTypeHashtag"}} for o, n in spans]
             content = {key: {"text": text, "entities": entities}}
             return 7, message_id, json.dumps({"content": content})
+
         self.db.execute("CREATE TABLE block_members (chat_id, message_id, block_id, position)")  # the view (D111)
         self.db.execute("CREATE TABLE messages (chat_id, message_id, date, sender_id)")  # each its own second
         self.db.executemany("INSERT INTO messages VALUES (7, ?, ?, 'u')", [(i, i) for i in range(1, 5)])
-        self.db.executemany("INSERT INTO latest_versions VALUES (?, ?, ?)", [
-            tagged(1, "день #Утро и #tea", (5, 5), (13, 4)),
-            tagged(2, "🙂 #tea", (3, 4)),                          # an emoji: two UTF-16 units before the tag
-            tagged(3, "a caption #tea", (10, 4), key="caption"),
-            tagged(4, "not marked #tea"),                          # no entity: not a hashtag for Telegram
-        ])
+        self.db.executemany(
+            "INSERT INTO latest_versions VALUES (?, ?, ?)",
+            [
+                tagged(1, "день #Утро и #tea", (5, 5), (13, 4)),
+                tagged(2, "🙂 #tea", (3, 4)),  # an emoji: two UTF-16 units before the tag
+                tagged(3, "a caption #tea", (10, 4), key="caption"),
+                tagged(4, "not marked #tea"),  # no entity: not a hashtag for Telegram
+            ],
+        )
         add_facts(self.db)
 
     def test_hashtags_from_entities(self):
         from kept.store import items
-        marked = {"@type": "messageText", "text": {"text": "день #Утро и #tea", "entities": [
-            {"offset": 5, "length": 5, "type": {"@type": "textEntityTypeHashtag"}},
-            {"offset": 13, "length": 4, "type": {"@type": "textEntityTypeHashtag"}}]}}
+
+        marked = {
+            "@type": "messageText",
+            "text": {
+                "text": "день #Утро и #tea",
+                "entities": [
+                    {"offset": 5, "length": 5, "type": {"@type": "textEntityTypeHashtag"}},
+                    {"offset": 13, "length": 4, "type": {"@type": "textEntityTypeHashtag"}},
+                ],
+            },
+        }
         self.assertEqual(items.item({"content": marked}).hashtags, ("утро", "tea"))  # Telegram's marks, lowercase
         sql, n = tags.tag_sql("hashtag:TEA")
         self.assertEqual(sorted(r[0] for r in self.db.execute(sql, [7] * n)), [1, 2, 3])
@@ -116,14 +139,17 @@ class HashtagTest(unittest.TestCase):
 
         from kept.core import config
         from kept.store import archive
+
         saved = config.OUTPUT_DIR, config.DATA_DIR
         with tempfile.TemporaryDirectory() as tmp:
             config.OUTPUT_DIR = config.DATA_DIR = Path(tmp)
             try:
                 db = archive.connect()
                 try:
-                    plan = " ".join(r[3] for r in db.execute(
-                        "EXPLAIN QUERY PLAN " + tags.tag_sql("photo")[0].split(" UNION ")[0], (7,)))
+                    plan = " ".join(
+                        r[3]
+                        for r in db.execute("EXPLAIN QUERY PLAN " + tags.tag_sql("photo")[0].split(" UNION ")[0], (7,))
+                    )
                     self.assertIn(f"COVERING INDEX {archive.FACTS_INDEX}", plan)
                 finally:
                     db.close()
@@ -135,14 +161,29 @@ class HashtagTest(unittest.TestCase):
             saved, config.OUTPUT_DIR = config.OUTPUT_DIR, Path(tmp)
             try:
                 db = archive.connect()
-                raw_messages.record(db, {"@type": "message", "id": 1 << 20, "chat_id": 7, "date": 1767225600,
-                                     "sender_id": {"@type": "messageSenderUser", "user_id": 1111},
-                                     "content": {"@type": "messageText", "text": {"text": "made-up #tea", "entities": [
-                                         {"offset": 8, "length": 4, "type": {"@type": "textEntityTypeHashtag"}}]}}},
-                                "history")
+                raw_messages.record(
+                    db,
+                    {
+                        "@type": "message",
+                        "id": 1 << 20,
+                        "chat_id": 7,
+                        "date": 1767225600,
+                        "sender_id": {"@type": "messageSenderUser", "user_id": 1111},
+                        "content": {
+                            "@type": "messageText",
+                            "text": {
+                                "text": "made-up #tea",
+                                "entities": [{"offset": 8, "length": 4, "type": {"@type": "textEntityTypeHashtag"}}],
+                            },
+                        },
+                    },
+                    "history",
+                )
                 db.execute("DROP TABLE derived.message_facts")
-                db.execute("CREATE TABLE derived.message_facts (chat_id, message_id, version_no, derived, "
-                           "content_type, PRIMARY KEY (chat_id, message_id))")  # an older build's
+                db.execute(
+                    "CREATE TABLE derived.message_facts (chat_id, message_id, version_no, derived, "
+                    "content_type, PRIMARY KEY (chat_id, message_id))"
+                )  # an older build's
                 db.commit()
                 db.close()
                 db = archive.connect()
@@ -161,11 +202,17 @@ class HashtagTest(unittest.TestCase):
                 for _, message_id, raw in self.db.execute("SELECT * FROM latest_versions"):
                     message = {"id": message_id, "chat_id": 7, "date": message_id, **json.loads(raw)}
                     raw_messages.record(db, message, "history")
+
                 def plain(message_id, date):
-                    return {"id": message_id, "chat_id": 7, "date": date,
-                                                                  "content": {"@type": "messageText", "text": {"text": "x"}}}
-                raw_messages.record(db, plain(20, 300), "history")   # in a manual block with #tea message 1
-                raw_messages.record(db, plain(30, 2), "history")     # sent in the same second as #tea message 2
+                    return {
+                        "id": message_id,
+                        "chat_id": 7,
+                        "date": date,
+                        "content": {"@type": "messageText", "text": {"text": "x"}},
+                    }
+
+                raw_messages.record(db, plain(20, 300), "history")  # in a manual block with #tea message 1
+                raw_messages.record(db, plain(30, 2), "history")  # sent in the same second as #tea message 2
                 blocks.save(db, 7, {"blocks": [{"anchor": 1, "members": [1, 20]}], "separated": []})
                 sql, n = tags.tag_sql("hashtag:tea")
                 found = sorted(r[0] for r in db.execute(sql, [7] * n))

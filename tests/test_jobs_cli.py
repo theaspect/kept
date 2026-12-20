@@ -28,8 +28,11 @@ class JobsCliTest(unittest.TestCase):
         gpu._devices = [{"name": "Made-up Card", "type": "dedicated", "bytes": 4 << 30}]
         db = archive.connect()
         self.run = jobs.record_start(db, jobs.JOBS["work"], ["kept", "work"], "doctor, queued", os.getpid())
-        db.execute("INSERT INTO job_queue (job, params, how, queued_at) VALUES ('sync', ?, 'web page', "
-                   "'2026-12-16T02:15:57+00:00')", (json.dumps({"chats": ["-1001111"]}),))
+        db.execute(
+            "INSERT INTO job_queue (job, params, how, queued_at) VALUES ('sync', ?, 'web page', "
+            "'2026-12-16T02:15:57+00:00')",
+            (json.dumps({"chats": ["-1001111"]}),),
+        )
         db.commit()
         db.close()
         os.environ[jobs.JOB_RUN_ENV] = str(self.run)
@@ -57,6 +60,7 @@ class JobsCliTest(unittest.TestCase):
 
     def test_a_running_runs_log_page_follows_it(self):
         from kept.viewer import jobs_page
+
         log = Path(self.tmp.name) / "run.log"
         log.write_text("10:09:13 work\n10:09:14 all chats: made-up line\n", encoding="utf-8")
         db = archive.connect()
@@ -64,10 +68,12 @@ class JobsCliTest(unittest.TestCase):
             db.execute("UPDATE job_runs SET log = ? WHERE id = ?", (str(log), self.run))
             db.commit()
             page = jobs_page.log_html(db, self.run)
-            self.assertIn(f'<kept-run-log run="{self.run}"', page)          # it follows the log (run-log.js)
+            self.assertIn(f'<kept-run-log run="{self.run}"', page)  # it follows the log (run-log.js)
             self.assertIn("&quot;running&quot;: true", page)
-            self.assertEqual(jobs_page.log_json(db, self.run),
-                             {"text": "10:09:13 work\n10:09:14 all chats: made-up line", "running": True})
+            self.assertEqual(
+                jobs_page.log_json(db, self.run),
+                {"text": "10:09:13 work\n10:09:14 all chats: made-up line", "running": True},
+            )
             jobs.record_finish(db, self.run, 0)
             self.assertIn("&quot;running&quot;: false", jobs_page.log_html(db, self.run))  # ended: it stays
             self.assertFalse(jobs_page.log_json(db, self.run)["running"])
@@ -76,9 +82,12 @@ class JobsCliTest(unittest.TestCase):
 
     def test_a_job_starts_from_its_options_as_from_the_page(self):
         from kept.cli import runs as cli_runs
+
         sync = jobs.JOBS["sync"]
-        self.assertEqual(cli_runs.values_of(sync, ["--chat", "-1001111", "--chat", "7", "--full", "--from", "2026-01-01"]),
-                         {"chats": ["-1001111", "7"], "full": True, "from": "2026-01-01"})
+        self.assertEqual(
+            cli_runs.values_of(sync, ["--chat", "-1001111", "--chat", "7", "--full", "--from", "2026-01-01"]),
+            {"chats": ["-1001111", "7"], "full": True, "from": "2026-01-01"},
+        )
         self.assertEqual(cli_runs.values_of(sync, ["--loaded"]), {"chats": "loaded"})
         with mock.patch.object(jobs, "submit", return_value={"run": 42}) as submit:  # nothing really starts
             code, out = self.said("start", "sync", "--chat", "-1001111", "--full")
@@ -93,7 +102,7 @@ class JobsCliTest(unittest.TestCase):
 
     def test_the_queue_and_the_schedules(self):
         self.assertIn("taken out of the queue", self.said("cancel", "1")[1])  # the Sync queued in setUp
-        self.assertEqual(self.said("cancel", "1")[0], 1)                      # no longer queued
+        self.assertEqual(self.said("cancel", "1")[0], 1)  # no longer queued
         code, out = self.said("schedule", "sync", "--loaded", "--every", "60")
         self.assertEqual(code, 0)
         entry = int(out.split()[1].rstrip(":"))
@@ -113,7 +122,9 @@ class JobsCliTest(unittest.TestCase):
         kill.assert_called_once()
         db = archive.connect()
         try:
-            self.assertEqual(db.execute("SELECT stop_requested FROM job_runs WHERE id = ?", (self.run,)).fetchone()[0], 1)
+            self.assertEqual(
+                db.execute("SELECT stop_requested FROM job_runs WHERE id = ?", (self.run,)).fetchone()[0], 1
+            )
         finally:
             db.close()
         self.assertEqual(self.said("stop")[0], 2)

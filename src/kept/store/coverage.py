@@ -14,11 +14,11 @@ from datetime import UTC, datetime
 
 @dataclass
 class Span:
-    low: int            # oldest message id read
-    high: int           # newest message id read
-    to_start: bool      # the run reached the chat's first message: nothing older is missing
-    at_newest: bool     # the run started at the newest message of its time
-    checked_at: str     # when the newest part was read (UTC, ISO 8601)
+    low: int  # oldest message id read
+    high: int  # newest message id read
+    to_start: bool  # the run reached the chat's first message: nothing older is missing
+    at_newest: bool  # the run started at the newest message of its time
+    checked_at: str  # when the newest part was read (UTC, ISO 8601)
 
 
 def _now() -> str:
@@ -28,23 +28,31 @@ def _now() -> str:
 def start(db: sqlite3.Connection, chat_id: int, first_id: int, at_newest: bool) -> int:
     """A new run's span, from its first message. Returns the run's id. The caller commits."""
     now = _now()
-    return db.execute("INSERT INTO sync_coverage (chat_id, low_id, high_id, to_start, at_newest, started_at, "
-                      "updated_at) VALUES (?, ?, ?, 0, ?, ?, ?)",
-                      (chat_id, first_id, first_id, int(at_newest), now, now)).lastrowid
+    return db.execute(
+        "INSERT INTO sync_coverage (chat_id, low_id, high_id, to_start, at_newest, started_at, "
+        "updated_at) VALUES (?, ?, ?, 0, ?, ?, ?)",
+        (chat_id, first_id, first_id, int(at_newest), now, now),
+    ).lastrowid
 
 
-def extend(db: sqlite3.Connection, run_id: int, low: int, high: int, to_start: bool = False,
-           finished: bool = False) -> None:
+def extend(
+    db: sqlite3.Connection, run_id: int, low: int, high: int, to_start: bool = False, finished: bool = False
+) -> None:
     """Widen the run's span to what it has read so far. The caller commits."""
-    db.execute("UPDATE sync_coverage SET low_id = min(low_id, ?), high_id = max(high_id, ?), "
-               "to_start = max(to_start, ?), finished = max(finished, ?), updated_at = ? WHERE id = ?",
-               (low, high, int(to_start), int(finished), _now(), run_id))
+    db.execute(
+        "UPDATE sync_coverage SET low_id = min(low_id, ?), high_id = max(high_id, ?), "
+        "to_start = max(to_start, ?), finished = max(finished, ?), updated_at = ? WHERE id = ?",
+        (low, high, int(to_start), int(finished), _now(), run_id),
+    )
 
 
 def spans(db: sqlite3.Connection, chat_id: int) -> list[Span]:
     """The chat's read spans, overlapping ones joined, oldest first."""
-    rows = db.execute("SELECT low_id, high_id, to_start, at_newest, updated_at FROM sync_coverage WHERE chat_id = ? "
-                      "ORDER BY low_id, high_id DESC", (chat_id,)).fetchall()
+    rows = db.execute(
+        "SELECT low_id, high_id, to_start, at_newest, updated_at FROM sync_coverage WHERE chat_id = ? "
+        "ORDER BY low_id, high_id DESC",
+        (chat_id,),
+    ).fetchall()
     joined: list[Span] = []
     for low, high, to_start, at_newest, updated_at in rows:
         if joined and low <= joined[-1].high:  # overlapping: one stretch read without a hole
@@ -65,8 +73,10 @@ def share_of_time(db: sqlite3.Connection, chat_id: int, first_date: int, newest_
         return None
     covered: list[tuple[int, int]] = []
     for span in spans(db, chat_id):
-        low, high = db.execute("SELECT min(date), max(date) FROM messages WHERE chat_id = ? AND message_id BETWEEN "
-                               "? AND ?", (chat_id, span.low, span.high)).fetchone()
+        low, high = db.execute(
+            "SELECT min(date), max(date) FROM messages WHERE chat_id = ? AND message_id BETWEEN ? AND ?",
+            (chat_id, span.low, span.high),
+        ).fetchone()
         if low is None:
             continue
         covered.append((first_date if span.to_start else max(first_date, low), min(newest_date, high)))
@@ -94,12 +104,22 @@ def summary(db: sqlite3.Connection, chat_id: int) -> dict:
     found = spans(db, chat_id)
     if not found:
         return {"tracked": False}
-    oldest = db.execute("SELECT min(message_id), max(message_id) FROM messages WHERE chat_id = ?",
-                        (chat_id,)).fetchone()
+    oldest = db.execute(
+        "SELECT min(message_id), max(message_id) FROM messages WHERE chat_id = ?", (chat_id,)
+    ).fetchone()
     first = span_of(found, oldest[0]) if oldest and oldest[0] is not None else None
-    untracked = db.execute("SELECT count(*) FROM messages WHERE chat_id = ? AND NOT (" + (
-        " OR ".join("message_id BETWEEN ? AND ?" for _ in found)) + ")",
-        (chat_id, *[x for s in found for x in (s.low, s.high)])).fetchone()[0]
-    return {"tracked": True, "gaps": len(found) - 1, "to_start": bool(first and first.to_start),
-            "low": found[0].low, "checked_at": max(s.checked_at for s in found), "untracked": untracked,
-            "complete": len(found) == 1 and found[0].to_start and untracked == 0}
+    untracked = db.execute(
+        "SELECT count(*) FROM messages WHERE chat_id = ? AND NOT ("
+        + (" OR ".join("message_id BETWEEN ? AND ?" for _ in found))
+        + ")",
+        (chat_id, *[x for s in found for x in (s.low, s.high)]),
+    ).fetchone()[0]
+    return {
+        "tracked": True,
+        "gaps": len(found) - 1,
+        "to_start": bool(first and first.to_start),
+        "low": found[0].low,
+        "checked_at": max(s.checked_at for s in found),
+        "untracked": untracked,
+        "complete": len(found) == 1 and found[0].to_start and untracked == 0,
+    }

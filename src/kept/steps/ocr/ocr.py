@@ -45,8 +45,21 @@ class Unavailable(Exception):
 
 ADMIN_POWERSHELL = "a terminal opened as administrator (right-click Start, then Terminal (Admin))"
 # Windows names its OCR components by a full language tag; a bare language gets its usual region
-REGIONS = {"en": "en-US", "uk": "uk-UA", "ja": "ja-JP", "zh": "zh-CN", "ko": "ko-KR", "cs": "cs-CZ", "da": "da-DK",
-           "el": "el-GR", "sv": "sv-SE", "nb": "nb-NO", "sr": "sr-Latn-RS", "pt": "pt-PT", "ar": "ar-SA"}
+REGIONS = {
+    "en": "en-US",
+    "uk": "uk-UA",
+    "ja": "ja-JP",
+    "zh": "zh-CN",
+    "ko": "ko-KR",
+    "cs": "cs-CZ",
+    "da": "da-DK",
+    "el": "el-GR",
+    "sv": "sv-SE",
+    "nb": "nb-NO",
+    "sr": "sr-Latn-RS",
+    "pt": "pt-PT",
+    "ar": "ar-SA",
+}
 
 
 def full_tag(language: str) -> str:
@@ -59,8 +72,10 @@ def install_commands(languages) -> tuple[str, ...]:
     """DISM lines installing Windows' OCR for these languages (as administrator, in PowerShell or cmd). The names
     don't depend on the display language, unlike the Settings app's menus. DISM, not Add-WindowsCapability: on this
     PC (2026-12-14) the latter failed with "source files not found" where DISM installed the same component."""
-    return tuple(f"dism /Online /Add-Capability /CapabilityName:Language.OCR~~~{full_tag(lang)}~0.0.1.0"
-                 for lang in dict.fromkeys(full_tag(lang) for lang in languages))
+    return tuple(
+        f"dism /Online /Add-Capability /CapabilityName:Language.OCR~~~{full_tag(lang)}~0.0.1.0"
+        for lang in dict.fromkeys(full_tag(lang) for lang in languages)
+    )
 
 
 WO_OK, WO_NO_LANGUAGE, WO_BUFFER_TOO_SMALL = 0, -1, -4
@@ -69,8 +84,10 @@ WO_OK, WO_NO_LANGUAGE, WO_BUFFER_TOO_SMALL = 0, -1, -4
 # A word as people write it: letters of one alphabet, lower case, Capitalised or ALL CAPS, maybe with a hyphen or
 # an apostrophe inside, punctuation around it. A recognizer reading another alphabet makes lookalike garbage instead
 # ("BTopoe npaBVIJlo caAOBHVIKa" for "Второе правило садовника"): digits and capitals inside its words.
-_WORD = re.compile(r"[\W_]*((?:[a-z]+|[A-Z][a-z]*|[A-Z]+)(?:['’-](?:[a-z]+|[A-Z][a-z]*|[A-Z]+))*|"
-                   r"(?:[а-яё]+|[А-ЯЁ][а-яё]*|[А-ЯЁ]+)(?:-(?:[а-яё]+|[А-ЯЁ][а-яё]*|[А-ЯЁ]+))*)[\W_]*")
+_WORD = re.compile(
+    r"[\W_]*((?:[a-z]+|[A-Z][a-z]*|[A-Z]+)(?:['’-](?:[a-z]+|[A-Z][a-z]*|[A-Z]+))*|"
+    r"(?:[а-яё]+|[А-ЯЁ][а-яё]*|[А-ЯЁ]+)(?:-(?:[а-яё]+|[А-ЯЁ][а-яё]*|[А-ЯЁ]+))*)[\W_]*"
+)
 
 
 def plausible_letters(text: str) -> int:
@@ -98,24 +115,38 @@ class WindowsEngine:
     """Windows.Media.Ocr. With several languages, each reads the picture and the reading with the most letters in
     plausible words wins (one Windows recognizer reads one alphabet well; given another, it makes lookalike garbage
     with as many letters: plausible_letters)."""
+
     name, version = "windows", "1"
     DLL_PATH = config.BIN_DIR / "win_ocr.dll"
 
     def __init__(self, languages: tuple[str, ...] = ()):
         if not self.DLL_PATH.exists():
-            raise Unavailable(f"the OCR helper {self.DLL_PATH.name} is not built", PROJECT_CMD,
-                              ("scripts\\build-win-ocr.cmd",))
+            raise Unavailable(
+                f"the OCR helper {self.DLL_PATH.name} is not built", PROJECT_CMD, ("scripts\\build-win-ocr.cmd",)
+            )
         self.dll = ctypes.CDLL(str(self.DLL_PATH))
         self.dll.wo_languages.restype = self.dll.wo_read.restype = self.dll.wo_last_hresult.restype = ctypes.c_int32
         self.dll.wo_languages.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_int32)]
-        self.dll.wo_read.argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.c_wchar_p, ctypes.c_wchar_p,
-                                     ctypes.POINTER(ctypes.c_int32)]
+        self.dll.wo_read.argtypes = [
+            ctypes.c_char_p,
+            ctypes.c_uint32,
+            ctypes.c_wchar_p,
+            ctypes.c_wchar_p,
+            ctypes.POINTER(ctypes.c_int32),
+        ]
         installed = self.installed()
         if not installed:
-            raise Unavailable("Windows has no OCR language installed", ADMIN_POWERSHELL,
-                              install_commands(languages or ("ru", "en-US")))
-        wanted = [lang for lang in languages if lang.lower() in {i.lower() for i in installed}
-                  or lang.split("-")[0].lower() in {i.split("-")[0].lower() for i in installed}]
+            raise Unavailable(
+                "Windows has no OCR language installed",
+                ADMIN_POWERSHELL,
+                install_commands(languages or ("ru", "en-US")),
+            )
+        wanted = [
+            lang
+            for lang in languages
+            if lang.lower() in {i.lower() for i in installed}
+            or lang.split("-")[0].lower() in {i.split("-")[0].lower() for i in installed}
+        ]
         self.languages = tuple(wanted) or tuple(installed)
         self.missing = tuple(lang for lang in languages if lang not in wanted)
 
@@ -129,7 +160,9 @@ class WindowsEngine:
             if code == WO_NO_LANGUAGE:
                 raise Unavailable("the OCR language asked for is not installed")
             if code != WO_OK:
-                raise RuntimeError(f"Windows OCR failed: code {code}, HRESULT {self.dll.wo_last_hresult() & 0xffffffff:#x}")
+                raise RuntimeError(
+                    f"Windows OCR failed: code {code}, HRESULT {self.dll.wo_last_hresult() & 0xFFFFFFFF:#x}"
+                )
             return out.value
 
     def installed(self) -> list[str]:
@@ -146,6 +179,7 @@ def make_engine(name: str, settings) -> Engine:
         return WindowsEngine(settings.ocr.languages)
     if name.startswith("vision-"):
         from kept.steps.ocr import vision
+
         try:
             return vision.VisionEngine(name, vision.prompts_of(settings.ocr))
         except vision.Unavailable as e:
@@ -166,27 +200,36 @@ def engine_from(settings) -> Engine | None:
 
 # Pictures worth reading: photos and preview pictures, not stickers, avatars or thumbnails
 NOT_READ = "AND NOT EXISTS (SELECT 1 FROM media_text t WHERE t.sha256 = f.sha256 AND t.engine = ? AND t.version = ?)"
-PICTURES = ("SELECT DISTINCT f.sha256 FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' "
-            "AND m.mime LIKE 'image/%' AND f.role NOT LIKE '%sticker%' AND f.role NOT LIKE '%thumbnail%' " + NOT_READ)
+PICTURES = (
+    "SELECT DISTINCT f.sha256 FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' "
+    "AND m.mime LIKE 'image/%' AND f.role NOT LIKE '%sticker%' AND f.role NOT LIKE '%thumbnail%' " + NOT_READ
+)
 # Videos and animations whose frames are read (D057): a caption often sits on them; not round videos (faces) or
 # video stickers
-VIDEOS = ("SELECT DISTINCT f.sha256, m.extension, m.storage FROM message_files f JOIN media m USING (sha256) WHERE "
-          "f.status = 'stored' AND m.mime LIKE 'video/%' AND f.role NOT LIKE '%sticker%' AND f.role NOT LIKE "
-          "'%video_note%' " + NOT_READ)
+VIDEOS = (
+    "SELECT DISTINCT f.sha256, m.extension, m.storage FROM message_files f JOIN media m USING (sha256) WHERE "
+    "f.status = 'stored' AND m.mime LIKE 'video/%' AND f.role NOT LIKE '%sticker%' AND f.role NOT LIKE "
+    "'%video_note%' " + NOT_READ
+)
 
 
 class FrameGrabber:
     """Frames of a video as BMP pictures, through win_audio.dll (Windows' Media Foundation, D057)."""
+
     DLL_PATH = config.BIN_DIR / "win_audio.dll"
 
     def __init__(self):
         if not self.DLL_PATH.exists():
-            raise Unavailable(f"the media helper {self.DLL_PATH.name} is not built", PROJECT_CMD,
-                              ("scripts\\build-win-audio.cmd",))
+            raise Unavailable(
+                f"the media helper {self.DLL_PATH.name} is not built", PROJECT_CMD, ("scripts\\build-win-audio.cmd",)
+            )
         self.dll = ctypes.CDLL(str(self.DLL_PATH))
         if not hasattr(self.dll, "wa_frames"):
-            raise Unavailable(f"{self.DLL_PATH.name} is older than the frame reader: build it again", PROJECT_CMD,
-                              ("scripts\\build-win-audio.cmd",))
+            raise Unavailable(
+                f"{self.DLL_PATH.name} is older than the frame reader: build it again",
+                PROJECT_CMD,
+                ("scripts\\build-win-audio.cmd",),
+            )
         self.dll.wa_frames.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32]
         self.dll.wa_frames.restype = self.dll.wa_last_hresult.restype = ctypes.c_int32
 
@@ -199,7 +242,9 @@ class FrameGrabber:
             old.unlink()
         written = self.dll.wa_frames(str(video), str(folder), int(every_seconds * 1000), max(1, count))
         if written <= 0:
-            log.debug("frames of %s: code %d, HRESULT %#x", video.name, written, self.dll.wa_last_hresult() & 0xffffffff)
+            log.debug(
+                "frames of %s: code %d, HRESULT %#x", video.name, written, self.dll.wa_last_hresult() & 0xFFFFFFFF
+            )
             return []
         return [path.read_bytes() for path in sorted(folder.glob("frame_*.bmp"))]
 
@@ -230,16 +275,21 @@ def _frames() -> FrameGrabber | None:
         return None
 
 
-def _keep(db: sqlite3.Connection, engine: Engine, sha256: str, text: str, language: str,
-          version: str | None = None) -> None:
-    db.execute("INSERT OR REPLACE INTO media_text (sha256, engine, version, language, text, read_at) "
-               "VALUES (?, ?, ?, ?, ?, datetime('now'))", (sha256, engine.name, version or engine.version, language,
-                                                          text))
-    others = db.execute("SELECT 1 FROM media_text WHERE sha256 = ? AND engine != ? LIMIT 1",
-                        (sha256, engine.name)).fetchone()
+def _keep(
+    db: sqlite3.Connection, engine: Engine, sha256: str, text: str, language: str, version: str | None = None
+) -> None:
+    db.execute(
+        "INSERT OR REPLACE INTO media_text (sha256, engine, version, language, text, read_at) "
+        "VALUES (?, ?, ?, ?, ?, datetime('now'))",
+        (sha256, engine.name, version or engine.version, language, text),
+    )
+    others = db.execute(
+        "SELECT 1 FROM media_text WHERE sha256 = ? AND engine != ? LIMIT 1", (sha256, engine.name)
+    ).fetchone()
     if text.strip() or others:  # an empty reading may now be the best one (D090): the search drops the other's text
-        for chat, message in db.execute("SELECT DISTINCT chat_id, message_id FROM message_files WHERE sha256 = ?",
-                                        (sha256,)).fetchall():
+        for chat, message in db.execute(
+            "SELECT DISTINCT chat_id, message_id FROM message_files WHERE sha256 = ?", (sha256,)
+        ).fetchall():
             versions.reindex(db, chat, message)
     db.commit()
 
@@ -252,6 +302,7 @@ def video_version(engine: Engine, every_seconds: float, count: int) -> str:
 
 class OcrStep:
     """Text in pictures and in the frames of videos (D044, D057), as a runner step (D061): CPU, after downloads."""
+
     name, unit, uses, batch = "ocr", "pictures", ("cpu",), 4
     power = "high"  # a vision model on the graphics card, or every core (D132)
     rank = 1  # after the search index and transcripts (D176: "the search index matters more")
@@ -260,8 +311,14 @@ class OcrStep:
     phase = "reading text in pictures"
     doctor = "pictures and videos whose text was never read"  # the Doctor's line for what is pending (D138)
 
-    def __init__(self, engine: Engine, chat_id: int | None = None, frames: FrameGrabber | None = None,
-                 every_seconds: float = 0, frame_count: int = 1):
+    def __init__(
+        self,
+        engine: Engine,
+        chat_id: int | None = None,
+        frames: FrameGrabber | None = None,
+        every_seconds: float = 0,
+        frame_count: int = 1,
+    ):
         self.engine, self.chat_id, self.frames = engine, chat_id, frames
         self.every_seconds, self.frame_count = every_seconds, frame_count
         self.uses = ("gpu",) if getattr(engine, "uses_gpu", False) else ("cpu",)
@@ -275,11 +332,15 @@ class OcrStep:
     def message_share(self, db: sqlite3.Connection) -> float | None:
         """Of the messages with pictures or videos, those whose every one is read as it reads now (Q118)."""
         from kept.steps.pipeline import message_share
-        return message_share(db, "(m.mime LIKE 'image/%' OR m.mime LIKE 'video/%') AND f.role NOT LIKE '%sticker%' "
-                                 "AND f.role NOT LIKE '%thumbnail%'",
-                             "EXISTS (SELECT 1 FROM media_text t WHERE t.sha256 = f.sha256 AND t.engine = ? AND "
-                             "t.version IN (?, ?))", (self.engine.name, self.engine.version, self.video_version),
-                             self.chat_id)
+
+        return message_share(
+            db,
+            "(m.mime LIKE 'image/%' OR m.mime LIKE 'video/%') AND f.role NOT LIKE '%sticker%' "
+            "AND f.role NOT LIKE '%thumbnail%'",
+            "EXISTS (SELECT 1 FROM media_text t WHERE t.sha256 = f.sha256 AND t.engine = ? AND t.version IN (?, ?))",
+            (self.engine.name, self.engine.version, self.video_version),
+            self.chat_id,
+        )
 
     def done_count(self, db: sqlite3.Connection) -> int:
         """Pictures and videos already read by this engine as it reads now: the bar counts them too."""
@@ -287,18 +348,25 @@ class OcrStep:
         return db.execute(
             "SELECT count(DISTINCT f.sha256) FROM message_files f JOIN media_text t USING (sha256) WHERE f.status = "
             "'stored' AND t.engine = ? AND t.version IN (?, ?)" + chat,
-            (self.engine.name, self.engine.version, self.video_version,
-             *([self.chat_id] if self.chat_id is not None else []))).fetchone()[0]
+            (
+                self.engine.name,
+                self.engine.version,
+                self.video_version,
+                *([self.chat_id] if self.chat_id is not None else []),
+            ),
+        ).fetchone()[0]
 
     def chat_of(self, db: sqlite3.Connection):
         """Each picture's or video's chat, for the main page's order (D135)."""
         from kept.steps.pipeline import file_chats
+
         files = file_chats(db)
         return lambda work: files.get(work.key)
 
     def pending(self, db: sqlite3.Connection) -> list:
         from kept.steps.pipeline import Work
         from kept.store.chat_settings import off_sql
+
         where = off_sql("ocr") + (" AND f.chat_id = ?" if self.chat_id is not None else "")  # D080
         chat = [self.chat_id] if self.chat_id is not None else []
         work = [Work(sha) for (sha,) in db.execute(PICTURES + where, (self.engine.name, self.engine.version, *chat))]
@@ -314,6 +382,7 @@ class OcrStep:
         import tempfile
 
         from kept.steps.pipeline import Done
+
         found = []
         with tempfile.TemporaryDirectory(dir=config.temp_dir(), prefix=".ocr-") as work:
             for item in batch:
@@ -331,9 +400,14 @@ class OcrStep:
                                 log.info("OCR of picture %s: the model looped; the repeat was cut", item.key[:12])
                         else:
                             text, language = self.engine.read(data)
-                        log.debug("OCR of picture %s (%s): %s letters, read as %s, in %.0f ms", item.key[:12],
-                                  units.size(len(data)), f"{sum(ch.isalpha() for ch in text):,}", language or "-",
-                                  (time.monotonic() - started) * 1000)
+                        log.debug(
+                            "OCR of picture %s (%s): %s letters, read as %s, in %.0f ms",
+                            item.key[:12],
+                            units.size(len(data)),
+                            f"{sum(ch.isalpha() for ch in text):,}",
+                            language or "-",
+                            (time.monotonic() - started) * 1000,
+                        )
                         found.append(Done(item.key, (text, language, self.engine.version, description)))
                         continue
                     extension, storage = item.payload
@@ -346,9 +420,14 @@ class OcrStep:
                     readings = [self.engine.read(shot) for shot in shots]
                     kept = distinct_texts([text for text, _ in readings])
                     language = next((lang for text, lang in readings if text.strip()), "")
-                    log.debug("OCR of %s of video %s: %s distinct, read as %s, in %.0f ms",
-                              units.count(len(shots), "frame"), item.key[:12], units.count(len(kept), "text"),
-                              language or "-", (time.monotonic() - started) * 1000)
+                    log.debug(
+                        "OCR of %s of video %s: %s distinct, read as %s, in %.0f ms",
+                        units.count(len(shots), "frame"),
+                        item.key[:12],
+                        units.count(len(kept), "text"),
+                        language or "-",
+                        (time.monotonic() - started) * 1000,
+                    )
                     found.append(Done(item.key, ("\n\n".join(kept), language, self.video_version, "")))
                     if storage != "file" and path.exists():
                         path.unlink()  # an inline video written out for its frames
@@ -360,8 +439,11 @@ class OcrStep:
         for item in done:
             text, language, version, description = item.result
             if description:
-                db.execute("INSERT OR REPLACE INTO media_description (sha256, engine, version, text, made_at) VALUES "
-                           "(?, ?, ?, ?, datetime('now'))", (item.key, self.engine.name, version, description))
+                db.execute(
+                    "INSERT OR REPLACE INTO media_description (sha256, engine, version, text, made_at) VALUES "
+                    "(?, ?, ?, ?, datetime('now'))",
+                    (item.key, self.engine.name, version, description),
+                )
             _keep(db, self.engine, item.key, text, language, version)
 
     def close(self) -> None:
@@ -370,13 +452,21 @@ class OcrStep:
             self.engine.close()
 
 
-def read_pending(db: sqlite3.Connection, engine: Engine, chat_id: int | None = None, label: str = "",
-                 frames: FrameGrabber | None = None, every_seconds: float = 0, frame_count: int = 1) -> int:
+def read_pending(
+    db: sqlite3.Connection,
+    engine: Engine,
+    chat_id: int | None = None,
+    label: str = "",
+    frames: FrameGrabber | None = None,
+    every_seconds: float = 0,
+    frame_count: int = 1,
+) -> int:
     """Read every stored picture, and the frames of every stored video (the first, then one every `every_seconds`,
     at most `frame_count`; 0 frames: no videos), of one chat or all, this engine has not read yet; returns how many.
     The OCR step alone on the runner; `db` names the archive (each step opens its own connection)."""
     from kept.steps import pipeline
     from kept.store import archive
+
     step = OcrStep(engine, chat_id, frames, every_seconds, frame_count)
     return pipeline.Runner(archive.connect, label=label, chat_id=chat_id).run([step]).kept.get(step.name, 0)
 
@@ -389,17 +479,21 @@ def texts_by_file(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) 
     """message id -> {file's sha256: (where, text, the engine's short name, the other engines' readings)}: each file's
     best reading, for the chat page to draw under the file itself, in whichever tab shows it (D094)."""
     from kept.steps.ocr import readings
+
     if not message_ids:
         return {}
     engines = readings.order()
     marks = ",".join("?" * len(message_ids))
     by_file: dict[tuple[int, str], list[tuple[str, str, str]]] = {}
     for message_id, sha, mime, text, engine in db.execute(
-            f"SELECT DISTINCT f.message_id, f.sha256, m.mime, t.text, t.engine FROM message_files f JOIN media_text t "
-            f"USING (sha256) JOIN media m USING (sha256) WHERE f.chat_id = ? AND f.message_id IN ({marks}) "
-            f"AND f.status = 'stored'", (chat_id, *message_ids)):
-        by_file.setdefault((message_id, sha), []).append(("video" if mime.startswith("video/") else "picture",
-                                                          text.strip(), engine))
+        f"SELECT DISTINCT f.message_id, f.sha256, m.mime, t.text, t.engine FROM message_files f JOIN media_text t "
+        f"USING (sha256) JOIN media m USING (sha256) WHERE f.chat_id = ? AND f.message_id IN ({marks}) "
+        f"AND f.status = 'stored'",
+        (chat_id, *message_ids),
+    ):
+        by_file.setdefault((message_id, sha), []).append(
+            ("video" if mime.startswith("video/") else "picture", text.strip(), engine)
+        )
     found: dict[int, dict[str, tuple]] = {}
     for (message_id, sha), read in by_file.items():
         read.sort(key=lambda r: (readings.rank(r[2], engines), r[2]))
@@ -409,8 +503,9 @@ def texts_by_file(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) 
     return found
 
 
-def texts_of(db: sqlite3.Connection, chat_id: int, message_ids: list[int],
-             with_engine: bool = False) -> dict[int, list[tuple]]:
+def texts_of(
+    db: sqlite3.Connection, chat_id: int, message_ids: list[int], with_engine: bool = False
+) -> dict[int, list[tuple]]:
     """message id -> (where, text) for the texts read in its pictures ("picture") and the frames of its videos
     ("video"), each file once: its best reading (D090, readings.py), when it has text. with_engine: (where, text,
     the engine's short name, the other engines' readings [(short name, text)]); the best reading may then be empty
@@ -436,16 +531,16 @@ from kept.steps.ocr.vision import VISION_DESCRIPTION_PROMPT, VISION_TEXT_PROMPT 
 @dataclass(frozen=True)
 class OcrSettings:
     """Text in pictures (ocr.py)."""
+
     # in order, the first that can run reads: windows, vision-4b, vision-0.8b. The 4B model by default (D087): it reads
     # the text and describes the picture; Windows OCR reads while the model is not downloaded
     engines: tuple[str, ...] = ("vision-4b", "windows")
     languages: tuple[str, ...] = ("ru", "en-US")  # each reads the picture; the most letters in plausible words wins
     video_every_seconds: float = 0.0  # videos: the first frame, then one every N seconds (0: the first only)
-    video_frames: int = 1             # videos: at most this many frames read (0: videos not read)
-    windows_at_once: int = 2          # pictures Windows OCR reads at once (its limit `cpu`, D118)
-    vision_text_prompt: str = VISION_TEXT_PROMPT                # what a vision model is asked, for the text
+    video_frames: int = 1  # videos: at most this many frames read (0: videos not read)
+    windows_at_once: int = 2  # pictures Windows OCR reads at once (its limit `cpu`, D118)
+    vision_text_prompt: str = VISION_TEXT_PROMPT  # what a vision model is asked, for the text
     vision_description_prompt: str = VISION_DESCRIPTION_PROMPT  # and for the description (vision.py)
-
 
 
 def _ocr_engines(values: dict[str, Any]) -> tuple[str, ...]:
@@ -453,28 +548,34 @@ def _ocr_engines(values: dict[str, Any]) -> tuple[str, ...]:
     return tuple(str(e).lower() for e in values.get("engines", OcrSettings.engines))
 
 
-
 def parse_settings(values: dict[str, Any]) -> OcrSettings:
     """[ocr] of the layered settings (a missing value: its default)."""
     data = {"ocr": values}
-    return OcrSettings(engines=_ocr_engines(data.get("ocr", {})),
-                    languages=tuple(str(lang) for lang in data.get("ocr", {}).get("languages", OcrSettings.languages)),
-                    video_every_seconds=max(0.0, float(data.get("ocr", {}).get(
-                        "video_every_seconds", OcrSettings.video_every_seconds))),
-                    video_frames=max(0, int(data.get("ocr", {}).get("video_frames", OcrSettings.video_frames))),
-                    windows_at_once=max(1, int(data.get("ocr", {}).get("windows_at_once",
-                                                                       OcrSettings.windows_at_once))),
-                    vision_text_prompt=str(data.get("ocr", {}).get("vision_text_prompt", "")).strip()
-                    or VISION_TEXT_PROMPT,
-                    vision_description_prompt=str(data.get("ocr", {}).get("vision_description_prompt", "")).strip()
-                    or VISION_DESCRIPTION_PROMPT)
-
+    return OcrSettings(
+        engines=_ocr_engines(data.get("ocr", {})),
+        languages=tuple(str(lang) for lang in data.get("ocr", {}).get("languages", OcrSettings.languages)),
+        video_every_seconds=max(
+            0.0, float(data.get("ocr", {}).get("video_every_seconds", OcrSettings.video_every_seconds))
+        ),
+        video_frames=max(0, int(data.get("ocr", {}).get("video_frames", OcrSettings.video_frames))),
+        windows_at_once=max(1, int(data.get("ocr", {}).get("windows_at_once", OcrSettings.windows_at_once))),
+        vision_text_prompt=str(data.get("ocr", {}).get("vision_text_prompt", "")).strip() or VISION_TEXT_PROMPT,
+        vision_description_prompt=str(data.get("ocr", {}).get("vision_description_prompt", "")).strip()
+        or VISION_DESCRIPTION_PROMPT,
+    )
 
 
 def _steps(settings, chat_id: int | None = None, label: str = "") -> list:
     engine = engine_from(settings)
-    return [OcrStep(engine, chat_id, every_seconds=settings.ocr.video_every_seconds,
-                    frame_count=settings.ocr.video_frames)] if engine else []
+    return (
+        [
+            OcrStep(
+                engine, chat_id, every_seconds=settings.ocr.video_every_seconds, frame_count=settings.ocr.video_frames
+            )
+        ]
+        if engine
+        else []
+    )
 
 
 def health(current) -> list[dict]:
@@ -483,14 +584,26 @@ def health(current) -> list[dict]:
         engine = WindowsEngine(current.ocr.languages)
         item = {"what": "Windows OCR", "state": "ok", "detail": "reads " + ", ".join(engine.languages)}
         if engine.missing:
-            item.update(state="warn", detail=item["detail"] + "; not installed: " + ", ".join(engine.missing),
-                        where=ADMIN_POWERSHELL, commands=list(install_commands(engine.missing)))
+            item.update(
+                state="warn",
+                detail=item["detail"] + "; not installed: " + ", ".join(engine.missing),
+                where=ADMIN_POWERSHELL,
+                commands=list(install_commands(engine.missing)),
+            )
         return [item]
     except Unavailable as e:
-        return [{"what": "Windows OCR", "state": "warn", "detail": e.problem, "where": e.where,
-                 "commands": list(e.commands)}]
+        return [
+            {
+                "what": "Windows OCR",
+                "state": "warn",
+                "detail": e.problem,
+                "where": e.where,
+                "commands": list(e.commands),
+            }
+        ]
     except OSError as e:
         return [{"what": "Windows OCR", "state": "warn", "detail": f"cannot load the helper: {e}"}]
+
 
 from typing import Any as _Any  # noqa: E402
 
@@ -502,11 +615,13 @@ SAMPLE_PICTURES = 3
 def _ocr_engine(key: str):
     """The check of an OCR engine: can it run here; live (Test), it reads SAMPLE_PICTURES of the archive's pictures
     and returns them with what it read, so engines are compared on the user's own pictures, on the page."""
+
     def check(settings, live: bool) -> dict[str, _Any]:
         import random
         import time
 
         from kept.store import archive
+
         try:
             engine = make_engine(key, settings)
         except (Unavailable, OSError) as e:
@@ -518,10 +633,14 @@ def _ocr_engine(key: str):
             return {"state": "ok", "detail": "can run here; Test reads three of your pictures with it"}
         db = archive.connect_readonly()
         try:
-            shas = [r[0] for r in db.execute(
-                "SELECT DISTINCT m.sha256 FROM media m JOIN message_files f USING (sha256) WHERE m.mime LIKE 'image/%' "
-                "AND m.size > 20000 AND f.status = 'stored' AND f.role NOT LIKE '%sticker%' "
-                "AND f.role NOT LIKE '%thumbnail%'").fetchall()]
+            shas = [
+                r[0]
+                for r in db.execute(
+                    "SELECT DISTINCT m.sha256 FROM media m JOIN message_files f USING (sha256) WHERE m.mime LIKE 'image/%' "
+                    "AND m.size > 20000 AND f.status = 'stored' AND f.role NOT LIKE '%sticker%' "
+                    "AND f.role NOT LIKE '%thumbnail%'"
+                ).fetchall()
+            ]
             picked = random.sample(shas, min(SAMPLE_PICTURES, len(shas)))
             samples, started = [], time.monotonic()
             for sha in picked:
@@ -533,8 +652,15 @@ def _ocr_engine(key: str):
                     text, _, description, cut = engine.read_full(data)
                 else:
                     (text, _), description, cut = engine.read(data), "", False
-                samples.append({"url": f"/media/{sha}", "text": text, "description": description, "cut": cut,
-                                "seconds": round(time.monotonic() - began, 1)})
+                samples.append(
+                    {
+                        "url": f"/media/{sha}",
+                        "text": text,
+                        "description": description,
+                        "cut": cut,
+                        "seconds": round(time.monotonic() - began, 1),
+                    }
+                )
         except (RuntimeError, OSError, ValueError) as e:
             return {"state": "warn", "detail": f"the test failed: {e}"}
         finally:
@@ -543,17 +669,25 @@ def _ocr_engine(key: str):
             if close:
                 close()
         took = time.monotonic() - started
-        return {"state": "ok", "detail": f"read {len(samples)} of your pictures in {took:.0f} s (the model's start "
-                                         f"included)", "samples": samples}
-    return check
+        return {
+            "state": "ok",
+            "detail": f"read {len(samples)} of your pictures in {took:.0f} s (the model's start included)",
+            "samples": samples,
+        }
 
+    return check
 
 
 ENGINES = (  # the engines of ocr.engines (D068): each with its check and Test, and what it holds while it reads
     Module("ocr.engines", "vision-4b", "Qwen3.5-4B", _ocr_engine("vision-4b"), {"gpu": Limit(1)}),
     Module("ocr.engines", "vision-0.8b", "Qwen3.5-0.8B", _ocr_engine("vision-0.8b"), {"gpu": Limit(1)}),
-    Module("ocr.engines", "windows", "Windows OCR", _ocr_engine("windows"),
-           {"cpu": Limit(2, setting="ocr.windows_at_once")}),
+    Module(
+        "ocr.engines",
+        "windows",
+        "Windows OCR",
+        _ocr_engine("windows"),
+        {"cpu": Limit(2, setting="ocr.windows_at_once")},
+    ),
 )
 
 
@@ -561,22 +695,36 @@ def documents(db: sqlite3.Connection) -> list[tuple[str, str, str]]:
     """Its texts for the search index (a service, D101): each file's best reading (D090) and each picture's
     description (Q72: search by meaning finds pictures by what they show)."""
     from kept.steps.ocr import readings
-    found = [("picture_text", sha, text) for sha, text in db.execute(
-        "SELECT t.sha256, t.text FROM media_text t WHERE trim(t.text) != '' AND " + readings.best_sql("t"))]
+
+    found = [
+        ("picture_text", sha, text)
+        for sha, text in db.execute(
+            "SELECT t.sha256, t.text FROM media_text t WHERE trim(t.text) != '' AND " + readings.best_sql("t")
+        )
+    ]
     with contextlib.suppress(sqlite3.OperationalError):  # an archive from before migration 32
-        found += [("picture_description", sha, text) for sha, text in db.execute(
-            "SELECT sha256, group_concat(text, char(10)) FROM media_description WHERE trim(text) != '' "
-            "GROUP BY sha256")]
+        found += [
+            ("picture_description", sha, text)
+            for sha, text in db.execute(
+                "SELECT sha256, group_concat(text, char(10)) FROM media_description WHERE trim(text) != '' "
+                "GROUP BY sha256"
+            )
+        ]
     return found
 
 
 def texts_of_message(db: sqlite3.Connection, chat_id: int, message_id: int) -> list[str]:
     """What it read in a message's stored files (a service): each file's best reading, once."""
     from kept.steps.ocr import readings
-    return [r[0] for r in db.execute(
-        "SELECT DISTINCT t.text FROM message_files f JOIN media_text t USING (sha256) WHERE f.chat_id = ? AND "
-        "f.message_id = ? AND f.status = 'stored' AND trim(t.text) != '' AND " + readings.best_sql("t"),
-        (chat_id, message_id))]
+
+    return [
+        r[0]
+        for r in db.execute(
+            "SELECT DISTINCT t.text FROM message_files f JOIN media_text t USING (sha256) WHERE f.chat_id = ? AND "
+            "f.message_id = ? AND f.status = 'stored' AND trim(t.text) != '' AND " + readings.best_sql("t"),
+            (chat_id, message_id),
+        )
+    ]
 
 
 # Its tables in derived.sqlite (D101: declared here; archive.derived_scripts makes them in a new or lost file;
@@ -611,6 +759,7 @@ def read_command(argv: list[str]) -> int:
     from kept.core import settings
     from kept.core import shapes as options
     from kept.store import archive
+
     rules = settings.load()
     engine = engine_from(rules)
     if engine is None:
@@ -620,10 +769,18 @@ def read_command(argv: list[str]) -> int:
     try:
         chats = [int(c) for c in options.options(argv, "--chat") if c.lstrip("-").isdigit()] or [None]
         for chat_id in chats:
-            done = read_pending(db, engine, chat_id, str(chat_id) if chat_id else "all chats",
-                                every_seconds=rules.ocr.video_every_seconds, frame_count=rules.ocr.video_frames)
-            print(f"{chat_id or 'All chats'}: {done} pictures read ({engine.name}, "
-                  f"{', '.join(getattr(engine, 'languages', ())) or engine.version}).")
+            done = read_pending(
+                db,
+                engine,
+                chat_id,
+                str(chat_id) if chat_id else "all chats",
+                every_seconds=rules.ocr.video_every_seconds,
+                frame_count=rules.ocr.video_frames,
+            )
+            print(
+                f"{chat_id or 'All chats'}: {done} pictures read ({engine.name}, "
+                f"{', '.join(getattr(engine, 'languages', ())) or engine.version})."
+            )
     finally:
         db.close()
     return 0
@@ -632,76 +789,155 @@ def read_command(argv: list[str]) -> int:
 def _command_tree() -> dict:
     """Its command group, named after the module (`kept ocr`, Q165), and its job."""
     from kept.core.shapes import Action
-    return {"ocr": ("text in pictures and video frames: read what is not read yet", {
-        "read": Action("[--chat ID ...]", "read the text in pictures and videos not read yet ([ocr] engines)",
-                       read_command)})}
+
+    return {
+        "ocr": (
+            "text in pictures and video frames: read what is not read yet",
+            {
+                "read": Action(
+                    "[--chat ID ...]", "read the text in pictures and videos not read yet ([ocr] engines)", read_command
+                )
+            },
+        )
+    }
 
 
 def _jobs() -> tuple:
     from kept.core.shapes import CHATS, Job
-    return (Job("ocr", "Read text in pictures", "Only the OCR step. No Telegram.", ("ocr", "read"), (CHATS,),
-                power="high"),)
+
+    return (
+        Job("ocr", "Read text in pictures", "Only the OCR step. No Telegram.", ("ocr", "read"), (CHATS,), power="high"),
+    )
+
 
 # Its settings, as the settings page and `kept settings` show them (D101: published by the module)
 SECTION = ("📝", "Text in pictures", "Reading the text in stored pictures, so it can be searched.", False)
 DECLARES = {
     "ocr.engines": dict(
-        label="Engines, in order", kind="order", options={
-            "vision-4b": ("Qwen3.5-4B (vision model)", "reads text and describes the picture; better, about 5 s a "
-                          "picture on a 4 GB GPU"),
+        label="Engines, in order",
+        kind="order",
+        options={
+            "vision-4b": (
+                "Qwen3.5-4B (vision model)",
+                "reads text and describes the picture; better, about 5 s a picture on a 4 GB GPU",
+            ),
             "vision-0.8b": ("Qwen3.5-0.8B (vision model)", "the same, faster (about 1 s), less careful"),
-            "windows": ("Windows OCR", "Windows' own, instant, weaker on screenshots and memes; reads only the "
-                        "installed languages")},
+            "windows": (
+                "Windows OCR",
+                "Windows' own, instant, weaker on screenshots and memes; reads only the installed languages",
+            ),
+        },
         help="The first one switched on that can run here reads the pictures; Test reads three of your pictures "
-             "with it, here. A change reads the pictures again with the new engine (each engine's results are kept).",
-        applies="sync"),
+        "with it, here. A change reads the pictures again with the new engine (each engine's results are kept).",
+        applies="sync",
+    ),
     "ocr.languages": dict(
-        label="Languages", kind="list", placeholder="ru, en-US",
-        help="Each reads the picture; the reading with the most letters in plausible words wins.", applies="sync"),
+        label="Languages",
+        kind="list",
+        placeholder="ru, en-US",
+        help="Each reads the picture; the reading with the most letters in plausible words wins.",
+        applies="sync",
+    ),
     "ocr.vision_text_prompt": dict(
-        label="Vision models: the question for the text", kind="prompt", rows=4,
-        help="What Qwen3.5 is asked about each picture's text; its answer is forced into {\"text\": ...}. A change "
-             "reads the pictures again with the new wording; save, then Test an engine above to see it.",
-        applies="sync"),
+        label="Vision models: the question for the text",
+        kind="prompt",
+        rows=4,
+        help='What Qwen3.5 is asked about each picture\'s text; its answer is forced into {"text": ...}. A change '
+        "reads the pictures again with the new wording; save, then Test an engine above to see it.",
+        applies="sync",
+    ),
     "ocr.vision_description_prompt": dict(
-        label="Vision models: the question for the description", kind="prompt", rows=2,
-        help="Asked separately, so a loop in one answer never costs the other; forced into {\"description\": ...}.",
-        applies="sync"),
+        label="Vision models: the question for the description",
+        kind="prompt",
+        rows=2,
+        help='Asked separately, so a loop in one answer never costs the other; forced into {"description": ...}.',
+        applies="sync",
+    ),
     "ocr.video_frames": dict(
-        label="Video frames read", kind="int", min=0, max=60, unit="frames",
+        label="Video frames read",
+        kind="int",
+        min=0,
+        max=60,
+        unit="frames",
         help="A caption often sits on a video: its first frame is read, then one every so often (below), up to this "
-             "many; only texts that differ are kept. 0: videos are not read.", applies="sync"),
+        "many; only texts that differ are kept. 0: videos are not read.",
+        applies="sync",
+    ),
     "ocr.windows_at_once": dict(
-        label="Windows OCR: pictures at once", kind="int", min=1, max=16, unit="pictures", advanced=True,
+        label="Windows OCR: pictures at once",
+        kind="int",
+        min=1,
+        max=16,
+        unit="pictures",
+        advanced=True,
         help="Windows OCR runs on the processor: more at once reads faster and leaves less for the rest.",
-        applies="sync"),
+        applies="sync",
+    ),
     "ocr.video_every_seconds": dict(
-        label="A frame every", kind="int", min=0, max=600, unit="seconds",
-        help="0: only the first frame. A change reads the videos again.", applies="sync"),
+        label="A frame every",
+        kind="int",
+        min=0,
+        max=600,
+        unit="seconds",
+        help="0: only the first frame. A change reads the videos again.",
+        applies="sync",
+    ),
 }
+
 
 def _vision_needed(key: str):
     def needed(settings) -> str:
         return f"{key} is among the OCR engines" if key in settings.ocr.engines else ""
+
     return needed
 
 
 def _downloads() -> tuple:
     from kept.steps.models import HF, File, Model
+
     hub = f"{HF}/unsloth"
     return (
-        Model("vision-4b", "Qwen3.5 4B (Q4_K_M) and its projector", "text and descriptions of pictures (better)",
-              (File("Qwen3.5-4B-Q4_K_M.gguf", f"{hub}/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf",
-                    2740937888, "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"),
-               File("Qwen3.5-4B-mmproj-F16.gguf", f"{hub}/Qwen3.5-4B-GGUF/resolve/main/mmproj-F16.gguf",
-                    672423616, "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864")),
-              needed=_vision_needed("vision-4b")),
-        Model("vision-0.8b", "Qwen3.5 0.8B (Q8_0) and its projector", "text and descriptions of pictures (faster)",
-              (File("Qwen3.5-0.8B-Q8_0.gguf", f"{hub}/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q8_0.gguf",
-                    811843840, "0ad885ffd4bb022fc4f0d33a3308fa108ef8613159d3b3a67e23abca056b7a6c"),
-               File("Qwen3.5-0.8B-mmproj-F16.gguf", f"{hub}/Qwen3.5-0.8B-GGUF/resolve/main/mmproj-F16.gguf",
-                    204987232, "56e4c6cfe73b0c82e3e82bc518d7591997e61d81f723fc41a586f4fa69ea2453")),
-              needed=_vision_needed("vision-0.8b")))
+        Model(
+            "vision-4b",
+            "Qwen3.5 4B (Q4_K_M) and its projector",
+            "text and descriptions of pictures (better)",
+            (
+                File(
+                    "Qwen3.5-4B-Q4_K_M.gguf",
+                    f"{hub}/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf",
+                    2740937888,
+                    "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+                ),
+                File(
+                    "Qwen3.5-4B-mmproj-F16.gguf",
+                    f"{hub}/Qwen3.5-4B-GGUF/resolve/main/mmproj-F16.gguf",
+                    672423616,
+                    "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864",
+                ),
+            ),
+            needed=_vision_needed("vision-4b"),
+        ),
+        Model(
+            "vision-0.8b",
+            "Qwen3.5 0.8B (Q8_0) and its projector",
+            "text and descriptions of pictures (faster)",
+            (
+                File(
+                    "Qwen3.5-0.8B-Q8_0.gguf",
+                    f"{hub}/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q8_0.gguf",
+                    811843840,
+                    "0ad885ffd4bb022fc4f0d33a3308fa108ef8613159d3b3a67e23abca056b7a6c",
+                ),
+                File(
+                    "Qwen3.5-0.8B-mmproj-F16.gguf",
+                    f"{hub}/Qwen3.5-0.8B-GGUF/resolve/main/mmproj-F16.gguf",
+                    204987232,
+                    "56e4c6cfe73b0c82e3e82bc518d7591997e61d81f723fc41a586f4fa69ea2453",
+                ),
+            ),
+            needed=_vision_needed("vision-0.8b"),
+        ),
+    )
 
 
 def _cannot_run(settings, running: set[str]) -> list[tuple[str, str, str, str]]:
@@ -711,12 +947,33 @@ def _cannot_run(settings, running: set[str]) -> list[tuple[str, str, str, str]]:
     return [(OcrStep.name, OcrStep.doctor, "picture", "no OCR engine can run on this PC (Settings, Text in pictures)")]
 
 
-registry.register(registry.Manifest(
-    "ocr", "Text in pictures", accepts=OcrStep.accepts, produces=OcrStep.produces,
-    publishes=("text-in-file", "card-part:file-text"), consumes=("gpu",), settings="ocr", section=SECTION, declares=DECLARES, settings_type=OcrSettings,
-    parse=parse_settings, health=health, engines=ENGINES,
-    services={"documents": documents, "texts-of-message": texts_of_message,
-              "texts-by-file": texts_by_file, "texts-in-files": texts_of},
-    commands=_command_tree(), jobs=_jobs(), models=_downloads(), doctor=_cannot_run,
-    tables=("media_text", "media_description"),
-    schema=SCHEMA, steps=_steps))
+registry.register(
+    registry.Manifest(
+        "ocr",
+        "Text in pictures",
+        accepts=OcrStep.accepts,
+        produces=OcrStep.produces,
+        publishes=("text-in-file", "card-part:file-text"),
+        consumes=("gpu",),
+        settings="ocr",
+        section=SECTION,
+        declares=DECLARES,
+        settings_type=OcrSettings,
+        parse=parse_settings,
+        health=health,
+        engines=ENGINES,
+        services={
+            "documents": documents,
+            "texts-of-message": texts_of_message,
+            "texts-by-file": texts_by_file,
+            "texts-in-files": texts_of,
+        },
+        commands=_command_tree(),
+        jobs=_jobs(),
+        models=_downloads(),
+        doctor=_cannot_run,
+        tables=("media_text", "media_description"),
+        schema=SCHEMA,
+        steps=_steps,
+    )
+)

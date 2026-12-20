@@ -20,10 +20,20 @@ from kept.store import facts, ids, versions
 # Top-level message fields that are state or noise, not content.
 STATE_FIELDS = ("is_pinned", "interaction_info")
 NOISE_FIELDS = (
-    "sending_state", "scheduling_state", "is_from_offline", "can_be_saved", "contains_unread_mention",
-    "contains_unread_poll_votes", "unread_reactions", "self_destruct_in", "auto_delete_in", "sender_boost_count",
-    "summary_language_code", "edit_date",  # edit_date is stored in its own column
-    "@extra", "@client_id",
+    "sending_state",
+    "scheduling_state",
+    "is_from_offline",
+    "can_be_saved",
+    "contains_unread_mention",
+    "contains_unread_poll_votes",
+    "unread_reactions",
+    "self_destruct_in",
+    "auto_delete_in",
+    "sender_boost_count",
+    "summary_language_code",
+    "edit_date",  # edit_date is stored in its own column
+    "@extra",
+    "@client_id",
 )
 
 
@@ -42,8 +52,11 @@ def placeholder(message: dict[str, Any]) -> dict[str, Any]:
     """The message without its content: who sent it and when, what kind it was, and which timer it had."""
     kept = {key: message[key] for key in PLACEHOLDER_FIELDS if key in message}
     timer = message.get("self_destruct_type") or {}
-    kept["content"] = {"@type": PLACEHOLDER, "was": (message.get("content") or {}).get("@type", ""),
-                       "timer": timer.get("@type") or ("auto_delete" if message.get("auto_delete_in") else "")}
+    kept["content"] = {
+        "@type": PLACEHOLDER,
+        "was": (message.get("content") or {}).get("@type", ""),
+        "timer": timer.get("@type") or ("auto_delete" if message.get("auto_delete_in") else ""),
+    }
     return kept
 
 
@@ -56,8 +69,11 @@ def _normalize(value: Any) -> Any:
     remote id: its numeric id is local to this database, and `local` holds paths and download progress."""
     if isinstance(value, dict):
         if value.get("@type") == "file":
-            return {"@type": "file", "size": value.get("size", 0),
-                    "unique_id": (value.get("remote") or {}).get("unique_id", "")}
+            return {
+                "@type": "file",
+                "size": value.get("size", 0),
+                "unique_id": (value.get("remote") or {}).get("unique_id", ""),
+            }
         return {k: _normalize(v) for k, v in value.items()}
     if isinstance(value, list):
         return [_normalize(v) for v in value]
@@ -125,27 +141,50 @@ def record(db: sqlite3.Connection, message: dict[str, Any], source: str) -> tupl
     Also snapshots its state if that changed. The caller commits."""
     chat_id, message_id, now = message["chat_id"], message["id"], _now()
     origin_time = int((message.get("forward_info") or {}).get("date") or 0)  # a forward's original's: its place (D165)
-    new = db.execute("INSERT OR IGNORE INTO messages (chat_id, message_id, date, sender_id, is_outgoing, "
-                     "media_album_id, first_seen_at, origin_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                     (chat_id, message_id, message.get("date", 0), _sender(message),
-                      int(message.get("is_outgoing", False)), int(message.get("media_album_id", 0)), now,
-                      origin_time)).rowcount
+    new = db.execute(
+        "INSERT OR IGNORE INTO messages (chat_id, message_id, date, sender_id, is_outgoing, "
+        "media_album_id, first_seen_at, origin_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            chat_id,
+            message_id,
+            message.get("date", 0),
+            _sender(message),
+            int(message.get("is_outgoing", False)),
+            int(message.get("media_album_id", 0)),
+            now,
+            origin_time,
+        ),
+    ).rowcount
     if new:  # its stable id (D111), from the first time it is kept
         ids.item(db, chat_id, message_id)
     _record_state(db, message, now)
 
     digest = content_hash(message)
-    latest = db.execute("SELECT version_no, content_hash FROM message_versions WHERE chat_id = ? AND message_id = ? "
-                        "ORDER BY version_no DESC LIMIT 1", (chat_id, message_id)).fetchone()
+    latest = db.execute(
+        "SELECT version_no, content_hash FROM message_versions WHERE chat_id = ? AND message_id = ? "
+        "ORDER BY version_no DESC LIMIT 1",
+        (chat_id, message_id),
+    ).fetchone()
     if latest and latest[1] == digest:
         return latest[0], False
     version_no = latest[0] + 1 if latest else 1
     text = plain_text(message)
-    db.execute("INSERT INTO message_versions (chat_id, message_id, version_no, captured_at, edit_date, content_type, "
-               "content_hash, text, source, raw) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-               (chat_id, message_id, version_no, now, message.get("edit_date", 0),
-                (message.get("content") or {}).get("@type", ""), digest, text, source,
-                json.dumps(message, ensure_ascii=False)))
+    db.execute(
+        "INSERT INTO message_versions (chat_id, message_id, version_no, captured_at, edit_date, content_type, "
+        "content_hash, text, source, raw) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            chat_id,
+            message_id,
+            version_no,
+            now,
+            message.get("edit_date", 0),
+            (message.get("content") or {}).get("@type", ""),
+            digest,
+            text,
+            source,
+            json.dumps(message, ensure_ascii=False),
+        ),
+    )
     versions.index(db, chat_id, message_id, message)
     facts.store(db, message, version_no)  # derived columns for tags and duplicates, kept with the version
     return version_no, True
@@ -154,12 +193,16 @@ def record(db: sqlite3.Connection, message: dict[str, Any], source: str) -> tupl
 def _record_state(db: sqlite3.Connection, message: dict[str, Any], now: str) -> None:
     state = state_of(message)
     digest = _digest(state)
-    latest = db.execute("SELECT state_hash FROM message_states WHERE chat_id = ? AND message_id = ? "
-                        "ORDER BY id DESC LIMIT 1", (message["chat_id"], message["id"])).fetchone()
+    latest = db.execute(
+        "SELECT state_hash FROM message_states WHERE chat_id = ? AND message_id = ? ORDER BY id DESC LIMIT 1",
+        (message["chat_id"], message["id"]),
+    ).fetchone()
     if latest and latest[0] == digest:
         return
-    db.execute("INSERT INTO message_states (chat_id, message_id, captured_at, state_hash, state) VALUES (?, ?, ?, ?, ?)",
-               (message["chat_id"], message["id"], now, digest, json.dumps(state, ensure_ascii=False)))
+    db.execute(
+        "INSERT INTO message_states (chat_id, message_id, captured_at, state_hash, state) VALUES (?, ?, ?, ?, ?)",
+        (message["chat_id"], message["id"], now, digest, json.dumps(state, ensure_ascii=False)),
+    )
 
 
 def search_text(message: dict[str, Any]) -> tuple[str, str]:

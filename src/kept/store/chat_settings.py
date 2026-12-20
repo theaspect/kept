@@ -15,30 +15,67 @@ MB = 1 << 20
 
 # name: label, kind (bool | choice | int), default, help; a choice's choices; a number's min, max, unit
 DECLARED: dict[str, dict[str, Any]] = {
-    "in_all": dict(label="In all chats", kind="bool", default=True,
-                   help="Synced when a job or the command line says all archived chats (--loaded)."),
-    "sync_mode": dict(label="Sync", kind="choice", default="incremental",
-                      choices={"incremental": "Incremental", "full": "Full"},
-                      help="Incremental: new messages, and the last days again (Settings, Sync). Full: the whole "
-                           "history every time, so a deletion anywhere is noticed."),
-    "files": dict(label="Files", kind="choice", default="all",
-                  choices={"all": "All", "small": "Up to a size", "none": "None"},
-                  help="Files left out stay listed, to be downloaded after a change."),
-    "files_max_mb": dict(label="Largest file", kind="int", default=50, min=1, max=1 << 20, unit="MB",
-                         help="With files up to a size."),
-    "ocr": dict(label="Text in pictures", kind="bool", default=True,
-                help="Read the text in this chat's pictures and video frames."),
-    "transcripts": dict(label="Transcripts", kind="bool", default=True,
-                        help="Transcribe this chat's videos and voice messages (Telegram, X captions, Whisper)."),
-    "favourite": dict(label="★ On the main page", kind="bool", default=False,
-                      help="A chat you archive is ★ until you unstar it; one not archived yet is ★ once you star it "
-                           "(D130). Without ★ it is under Hidden chats there; still in All chats, in search and in "
-                           "the Timeline, which can show the ★ chats only."),
-    "forwards_at_original": dict(label="Forwards at their original's time", kind="bool", default=True,
-                                 help="A forward stands where its original was first posted (Settings, Copies, for "
-                                      "every chat). Off: this chat's forwards stay where they were forwarded."),
-    "home_order": dict(label="Place on the main page", kind="int", default=0, min=-(10 ** 9), max=10 ** 9, unit="",
-                       internal=True, help="Its place in its list there: dragged by the user (D130)."),
+    "in_all": dict(
+        label="In all chats",
+        kind="bool",
+        default=True,
+        help="Synced when a job or the command line says all archived chats (--loaded).",
+    ),
+    "sync_mode": dict(
+        label="Sync",
+        kind="choice",
+        default="incremental",
+        choices={"incremental": "Incremental", "full": "Full"},
+        help="Incremental: new messages, and the last days again (Settings, Sync). Full: the whole "
+        "history every time, so a deletion anywhere is noticed.",
+    ),
+    "files": dict(
+        label="Files",
+        kind="choice",
+        default="all",
+        choices={"all": "All", "small": "Up to a size", "none": "None"},
+        help="Files left out stay listed, to be downloaded after a change.",
+    ),
+    "files_max_mb": dict(
+        label="Largest file", kind="int", default=50, min=1, max=1 << 20, unit="MB", help="With files up to a size."
+    ),
+    "ocr": dict(
+        label="Text in pictures",
+        kind="bool",
+        default=True,
+        help="Read the text in this chat's pictures and video frames.",
+    ),
+    "transcripts": dict(
+        label="Transcripts",
+        kind="bool",
+        default=True,
+        help="Transcribe this chat's videos and voice messages (Telegram, X captions, Whisper).",
+    ),
+    "favourite": dict(
+        label="★ On the main page",
+        kind="bool",
+        default=False,
+        help="A chat you archive is ★ until you unstar it; one not archived yet is ★ once you star it "
+        "(D130). Without ★ it is under Hidden chats there; still in All chats, in search and in "
+        "the Timeline, which can show the ★ chats only.",
+    ),
+    "forwards_at_original": dict(
+        label="Forwards at their original's time",
+        kind="bool",
+        default=True,
+        help="A forward stands where its original was first posted (Settings, Copies, for "
+        "every chat). Off: this chat's forwards stay where they were forwarded.",
+    ),
+    "home_order": dict(
+        label="Place on the main page",
+        kind="int",
+        default=0,
+        min=-(10**9),
+        max=10**9,
+        unit="",
+        internal=True,
+        help="Its place in its list there: dragged by the user (D130).",
+    ),
 }
 
 
@@ -87,8 +124,10 @@ def all_values(db: sqlite3.Connection) -> dict[int, dict[str, Any]]:
     kept: dict[int, dict[str, str]] = {}
     for chat_id, name, value in db.execute("SELECT chat_id, name, value FROM chat_settings"):
         kept.setdefault(chat_id, {})[name] = value
-    return {chat_id: {name: _decode(spec, found.get(name)) for name, spec in _switchable()}
-            for chat_id, found in kept.items()}
+    return {
+        chat_id: {name: _decode(spec, found.get(name)) for name, spec in _switchable()}
+        for chat_id, found in kept.items()
+    }
 
 
 def defaults() -> dict[str, Any]:
@@ -105,10 +144,14 @@ def change(db: sqlite3.Connection, chat_id: int, name: str, value: Any, how: str
     """Validate and keep one change (the caller commits); the chat's settings after it."""
     kept = _check(name, value)
     from kept.store import ids
-    db.execute("INSERT INTO overlay_chat_settings (container_id, name, value, at, how) "
-               "VALUES (?, ?, ?, datetime('now'), ?)", (ids.container(db, chat_id), name, kept, how))
+
+    db.execute(
+        "INSERT INTO overlay_chat_settings (container_id, name, value, at, how) VALUES (?, ?, ?, datetime('now'), ?)",
+        (ids.container(db, chat_id), name, kept, how),
+    )
     if name == "forwards_at_original":  # its forwards placed again (D165)
         from kept.store import places
+
         places.refresh_chat(db, chat_id)
     return values(db, chat_id)
 
@@ -127,13 +170,19 @@ def home_lists(db: sqlite3.Connection, archived: list[int] | None = None) -> tup
     ones of its list, the most recently active first."""
     archived = archived_order(db) if archived is None else archived
     stars = dict(db.execute("SELECT chat_id, value FROM chat_settings WHERE name = 'favourite'").fetchall())
-    orders = {c: int(v) for c, v in db.execute("SELECT chat_id, value FROM chat_settings WHERE name = 'home_order'")
-              if v.removeprefix("-").isdigit()}
+    orders = {
+        c: int(v)
+        for c, v in db.execute("SELECT chat_id, value FROM chat_settings WHERE name = 'home_order'")
+        if v.removeprefix("-").isdigit()
+    }
     place = {c: i for i, c in enumerate(archived)}
 
     def key(chat: int) -> tuple:
         return (0, orders[chat], 0) if chat in orders else (1, 0, place.get(chat, len(place)))
-    starred = [c for c in archived if stars.get(c) != "0"] + [c for c, v in stars.items() if v == "1" and c not in place]
+
+    starred = [c for c in archived if stars.get(c) != "0"] + [
+        c for c, v in stars.items() if v == "1" and c not in place
+    ]
     hidden = [c for c in archived if stars.get(c) == "0"]
     return sorted(starred, key=key), sorted(hidden, key=key)
 
@@ -177,9 +226,15 @@ def loaded_chats(db: sqlite3.Connection) -> list[int]:
     """Chats that already have messages in the archive, most messages first; not those switched out of "all chats"
     in their own settings (D080)."""
     from kept.store import items
+
     left_out = left_out_of_all(db)
-    return [r[0] for r in db.execute(f"SELECT chat_id FROM messages WHERE 1 = 1{items.telegram_only()} "
-                                     f"GROUP BY chat_id ORDER BY count(*) DESC") if r[0] not in left_out]
+    return [
+        r[0]
+        for r in db.execute(
+            f"SELECT chat_id FROM messages WHERE 1 = 1{items.telegram_only()} GROUP BY chat_id ORDER BY count(*) DESC"
+        )
+        if r[0] not in left_out
+    ]
 
 
 def off_sql(name: str, column: str = "f.chat_id") -> str:
@@ -202,8 +257,9 @@ def applied(settings: Settings, chosen: dict[str, Any]) -> Settings:
     if not chosen["ocr"]:
         settings = settings.with_section("ocr", dataclasses.replace(settings.ocr, engines=()))
     if not chosen["transcripts"]:
-        settings = settings.with_section("transcripts", dataclasses.replace(settings.transcripts, sources=(),
-                                                                            voice_sources=()))
+        settings = settings.with_section(
+            "transcripts", dataclasses.replace(settings.transcripts, sources=(), voice_sources=())
+        )
         settings = settings.with_section("links", dataclasses.replace(settings.links, transcripts=False))
     return settings
 
@@ -228,6 +284,15 @@ def catalog_json(db: sqlite3.Connection, chat_id: int | None = None) -> dict[str
     titles = dict(db.execute("SELECT chat_id, title FROM chats").fetchall())
     kept = all_values(db)
     ids = [chat_id] if chat_id is not None else sorted(set(counts) | set(kept), key=lambda c: -counts.get(c, 0))
-    return {"declared": declared_json(),
-            "chats": [{"chat_id": c, "title": titles.get(c) or str(c), "messages": counts.get(c, 0),
-                       "values": kept.get(c) or defaults()} for c in ids]}
+    return {
+        "declared": declared_json(),
+        "chats": [
+            {
+                "chat_id": c,
+                "title": titles.get(c) or str(c),
+                "messages": counts.get(c, 0),
+                "values": kept.get(c) or defaults(),
+            }
+            for c in ids
+        ],
+    }

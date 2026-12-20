@@ -11,17 +11,30 @@ from kept.cli.answers import Command as Reading
 
 # ---------------------------------------------------------------- the commands
 
+
 def chats_list(r, a: dict[str, Any]) -> dict[str, Any]:
     from kept.cli import archive_view
     from kept.store import archive
+
     kinds = {c: k for c, k in r.db.execute("SELECT chat_id, kind FROM chats")}
-    rows = [{"chat_id": c["chat_id"], "title": r.chats[c["chat_id"]], "kind": kinds.get(c["chat_id"], ""),
-             "messages": c["messages"], "from": archive_view.when(c["first"])[:10], "to": archive_view.when(c["last"])[:10],
-             "images": c["images"], "videos": c["videos"], "files": c["files"], "bytes": c["bytes"]}
-            for c in archive.archived_chats(r.db)]  # the home page's numbers (D095)
+    rows = [
+        {
+            "chat_id": c["chat_id"],
+            "title": r.chats[c["chat_id"]],
+            "kind": kinds.get(c["chat_id"], ""),
+            "messages": c["messages"],
+            "from": archive_view.when(c["first"])[:10],
+            "to": archive_view.when(c["last"])[:10],
+            "images": c["images"],
+            "videos": c["videos"],
+            "files": c["files"],
+            "bytes": c["bytes"],
+        }
+        for c in archive.archived_chats(r.db)
+    ]  # the home page's numbers (D095)
     start = _untoken(a.get("starting_token")).get("offset", 0)
     size = a.get("max_items") or len(rows) or 1
-    answer: dict[str, Any] = {"chats": rows[start:start + size]}
+    answer: dict[str, Any] = {"chats": rows[start : start + size]}
     if start + size < len(rows):
         answer["next_token"] = _token(offset=start + size)
     return answer
@@ -29,6 +42,7 @@ def chats_list(r, a: dict[str, Any]) -> dict[str, Any]:
 
 def messages_search(r, a: dict[str, Any]) -> dict[str, Any]:
     from kept.cli import archive_view
+
     start = _untoken(a.get("starting_token")).get("offset", 0)
     limit = a.get("max_items") or 20
     args = {"query": a["query"], "limit": limit, "offset": start, "sort": a.get("sort") or "relevance"}
@@ -43,18 +57,24 @@ def messages_search(r, a: dict[str, Any]) -> dict[str, Any]:
 
 def messages_get(r, a: dict[str, Any]) -> dict[str, Any]:
     from kept.cli import archive_view
+
     chat = _chat(r, a["chat"])
     found = archive_view.get_message(r, {"chat_id": chat, "message_id": a["message"]})
     if not a.get("around"):
         return {"message": found}
-    near = archive_view.context(r, {"chat_id": chat, "message_id": a["message"], "before": a["around"],
-                                "after": a["around"]})
-    return {"message": found, "around": [m for m in near["messages"] if m["message_id"] != a["message"]],
-            "block": near["block"]}
+    near = archive_view.context(
+        r, {"chat_id": chat, "message_id": a["message"], "before": a["around"], "after": a["around"]}
+    )
+    return {
+        "message": found,
+        "around": [m for m in near["messages"] if m["message_id"] != a["message"]],
+        "block": near["block"],
+    }
 
 
 def messages_list(r, a: dict[str, Any]) -> dict[str, Any]:
     from kept.cli import archive_view
+
     args = {"chat_id": _chat(r, a["chat"]), "limit": a.get("max_items") or 50}
     for key in ("from", "to"):
         if a.get(key):
@@ -71,6 +91,7 @@ def messages_timeline(r, a: dict[str, Any]) -> dict[str, Any]:
     """Every archived chat's messages by date, newest first (the Timeline, /all), paged by (date, chat, message): the
     date a message stands at, its place (a forward at its original's time, D165, Q177)."""
     from kept.core import dates
+
     sql, args = "SELECT place, chat_id, message_id FROM messages WHERE 1 = 1", []
     if a.get("from"):
         sql += " AND place >= ?"
@@ -94,14 +115,20 @@ def messages_timeline(r, a: dict[str, Any]) -> dict[str, Any]:
 def files_list(r, a: dict[str, Any]) -> dict[str, Any]:
     chat = _chat(r, a["chat"])
     found = r.files(chat, a["message"])
-    return {"chat_id": chat, "message_id": a["message"],
-            "files": [{"index": i, "role": f[0], "mime": f[1], "bytes": f[2] or 0, "status": f[3], "sha256": f[4]}
-                      for i, f in enumerate(found)]}
+    return {
+        "chat_id": chat,
+        "message_id": a["message"],
+        "files": [
+            {"index": i, "role": f[0], "mime": f[1], "bytes": f[2] or 0, "status": f[3], "sha256": f[4]}
+            for i, f in enumerate(found)
+        ],
+    }
 
 
 def files_get(r, a: dict[str, Any]) -> dict[str, Any]:
     from kept.cli import archive_view
     from kept.store import media
+
     chat = _chat(r, a["chat"])
     found = r.files(chat, a["message"])
     index = a.get("index") or 0
@@ -121,13 +148,16 @@ def files_get(r, a: dict[str, Any]) -> dict[str, Any]:
     else:
         source = media.external_path(sha, row[2])
         if not source.exists():
-            raise archive_view.ReadError(f"the file is missing from disk ({source.name}): kept doctor check counts these")
+            raise archive_view.ReadError(
+                f"the file is missing from disk ({source.name}): kept doctor check counts these"
+            )
         shutil.copyfile(source, target)
     return {"saved": str(target), "mime": mime, "bytes": target.stat().st_size, "role": role}
 
 
 def tags_list(r, a: dict[str, Any]) -> dict[str, Any]:
     from kept.cli import archive_view
+
     return archive_view.list_tags(r, {"chat_id": _chat(r, a["chat"])})
 
 
@@ -135,29 +165,41 @@ def _tagging(add: bool):
     def change(r, a: dict[str, Any]) -> dict[str, Any]:
         from kept.cli import archive_view
         from kept.store import tags
+
         chat = _chat(r, a["chat"])
         try:
-            tag = archive_view.change(lambda db: tags.set_custom(db, chat, a["message"], a["tag"], add, how="command line"))
+            tag = archive_view.change(
+                lambda db: tags.set_custom(db, chat, a["message"], a["tag"], add, how="command line")
+            )
         except ValueError as e:
             raise archive_view.ReadError(str(e)) from None
         return {"tag": tag, "added" if add else "removed": True, "chat_id": chat, "message_id": a["message"]}
+
     return change
 
 
 # ---------------------------------------------------------------- text
 
+
 def _chats_text(answer: dict[str, Any]) -> str:
     from kept.core import units
-    lines = [f"{c['chat_id']:>16}  {c['messages']:>7,} messages  {units.size(c['bytes']):>9}  {c['from']} – {c['to']}"
-             f"  {c['title']}" for c in answer["chats"]]
+
+    lines = [
+        f"{c['chat_id']:>16}  {c['messages']:>7,} messages  {units.size(c['bytes']):>9}  {c['from']} – {c['to']}"
+        f"  {c['title']}"
+        for c in answer["chats"]
+    ]
     return "\n".join(lines) or "no archived chats"
 
 
 def block(m: dict[str, Any]) -> str:
     """One message: a head line (number, date, who, chat), then its text and what kept knows about it."""
     who = m.get("sender", "")
-    head = (f"#{m['number']} · {m['date']}" + (f" · {who}" if who else "")
-            + f" · {m['chat']} ({m['chat_id']} {m['message_id']})")
+    head = (
+        f"#{m['number']} · {m['date']}"
+        + (f" · {who}" if who else "")
+        + f" · {m['chat']} ({m['chat_id']} {m['message_id']})"
+    )
     lines = ["─" * min(WIDTH, len(head)), head]
     if m.get("forwarded_from"):
         lines.append(f"forwarded from {m['forwarded_from']}")
@@ -169,8 +211,11 @@ def block(m: dict[str, Any]) -> str:
         lines.append(f"({m['kind']})")
     preview = m.get("link_preview")
     if preview:
-        lines.append("link: " + " · ".join(v for v in (preview.get("site"), preview.get("title")) if v)
-                     + (f" <{preview['url']}>" if preview.get("url") else ""))
+        lines.append(
+            "link: "
+            + " · ".join(v for v in (preview.get("site"), preview.get("title")) if v)
+            + (f" <{preview['url']}>" if preview.get("url") else "")
+        )
         if preview.get("description"):
             lines.append("  " + preview["description"].replace("\n", "\n  "))
     for read in m.get("text_in_media") or []:
@@ -199,55 +244,106 @@ def _messages_text(answer: dict[str, Any]) -> str:
 
 def _files_text(answer: dict[str, Any]) -> str:
     from kept.core import units
+
     if "saved" in answer:
         return f"saved {answer['saved']} ({answer['mime']}, {units.size(answer['bytes'])})"
-    return "\n".join(f"{f['index']:>3}  {f['status']:<8} {units.size(f['bytes']):>9}  {f['mime']:<22} {f['role']}"
-                     for f in answer["files"]) or "no files"
+    return (
+        "\n".join(
+            f"{f['index']:>3}  {f['status']:<8} {units.size(f['bytes']):>9}  {f['mime']:<22} {f['role']}"
+            for f in answer["files"]
+        )
+        or "no files"
+    )
 
 
 def _tags_text(answer: dict[str, Any]) -> str:
     if "tag" in answer:
         return f"{'added' if answer.get('added') else 'removed'}: {answer['tag']}"
-    return "\n".join(f"{t['count']:>7,}  {t['label']}  ({t['section']}; {t['key']})" for t in answer["tags"]) or "no tags"
+    return (
+        "\n".join(f"{t['count']:>7,}  {t['label']}  ({t['section']}; {t['key']})" for t in answer["tags"]) or "no tags"
+    )
 
 
 # ---------------------------------------------------------------- the commands' declarations
 
 CHAT = Opt("chat", "int", "the chat's id (kept chats list)", required=True)
 MESSAGE = Opt("message", "int", "the message's id (as get, list and search show it)", required=True)
-COMMANDS.update({
-    ("chats", "list"): Reading("the archived chats: messages, dates, size, whether shared with AI", (),
-                               chats_list, _chats_text, rows="chats", pages=True),
-    ("messages", "search"): Reading(
-        "search every archived chat by words and by meaning; filters: #hashtag, tag:name, has:video|photo|voice|"
-        "link|preview|iv, site:twitter|youtube, is:edited|deleted|forwarded|direct, from:\"name\", in:\"chat\", "
-        "after:/before:YYYY-MM-DD; - in front excludes",
-        (Opt("query", "text", "words and filters", required=True), Opt("chat", "int", "only this chat"),
-         Opt("sort", "text", "relevance (the best match first, the default), newest or oldest")),
-        messages_search, _messages_text, rows="results", pages=True),
-    ("messages", "get"): Reading(
-        "one message in full: text, link preview, text in its pictures, transcripts, tags, versions, files",
-        (CHAT, MESSAGE, Opt("around", "int", "also this many messages before and after it")),
-        messages_get, _messages_text),
-    ("messages", "list"): Reading(
-        "a chat's messages, newest first", (CHAT, Opt("from", "date", "the first day, YYYY-MM-DD"),
-                                            Opt("to", "date", "the last day, YYYY-MM-DD, included")),
-        messages_list, _messages_text, rows="messages", pages=True),
-    ("messages", "timeline"): Reading(
-        "every archived chat's messages by date, newest first (the Timeline)",
-        (Opt("from", "date", "the first day, YYYY-MM-DD"), Opt("to", "date", "the last day, YYYY-MM-DD, included")),
-        messages_timeline, _messages_text, rows="messages", pages=True),
-    ("files", "list"): Reading("a message's files: pictures, videos, documents", (CHAT, MESSAGE),
-                               files_list, _files_text, rows="files"),
-    ("files", "get"): Reading(
-        "save one of a message's files", (CHAT, MESSAGE, Opt("index", "int", "which file (kept files list), 0 first"),
-                                          Opt("save", "text", "the file to write, or a folder", required=True)),
-        files_get, _files_text),
-    ("tags", "list"): Reading("a chat's tags with their counts", (CHAT,), tags_list, _tags_text, rows="tags"),
-    ("tags", "add"): Reading("put one of your own tags on a message",
-                             (CHAT, MESSAGE, Opt("tag", "text", "the tag's name", required=True)),
-                             _tagging(True), _tags_text),
-    ("tags", "remove"): Reading("take one of your own tags off a message",
-                                (CHAT, MESSAGE, Opt("tag", "text", "the tag's name", required=True)),
-                                _tagging(False), _tags_text),
-})
+COMMANDS.update(
+    {
+        ("chats", "list"): Reading(
+            "the archived chats: messages, dates, size, whether shared with AI",
+            (),
+            chats_list,
+            _chats_text,
+            rows="chats",
+            pages=True,
+        ),
+        ("messages", "search"): Reading(
+            "search every archived chat by words and by meaning; filters: #hashtag, tag:name, has:video|photo|voice|"
+            'link|preview|iv, site:twitter|youtube, is:edited|deleted|forwarded|direct, from:"name", in:"chat", '
+            "after:/before:YYYY-MM-DD; - in front excludes",
+            (
+                Opt("query", "text", "words and filters", required=True),
+                Opt("chat", "int", "only this chat"),
+                Opt("sort", "text", "relevance (the best match first, the default), newest or oldest"),
+            ),
+            messages_search,
+            _messages_text,
+            rows="results",
+            pages=True,
+        ),
+        ("messages", "get"): Reading(
+            "one message in full: text, link preview, text in its pictures, transcripts, tags, versions, files",
+            (CHAT, MESSAGE, Opt("around", "int", "also this many messages before and after it")),
+            messages_get,
+            _messages_text,
+        ),
+        ("messages", "list"): Reading(
+            "a chat's messages, newest first",
+            (
+                CHAT,
+                Opt("from", "date", "the first day, YYYY-MM-DD"),
+                Opt("to", "date", "the last day, YYYY-MM-DD, included"),
+            ),
+            messages_list,
+            _messages_text,
+            rows="messages",
+            pages=True,
+        ),
+        ("messages", "timeline"): Reading(
+            "every archived chat's messages by date, newest first (the Timeline)",
+            (Opt("from", "date", "the first day, YYYY-MM-DD"), Opt("to", "date", "the last day, YYYY-MM-DD, included")),
+            messages_timeline,
+            _messages_text,
+            rows="messages",
+            pages=True,
+        ),
+        ("files", "list"): Reading(
+            "a message's files: pictures, videos, documents", (CHAT, MESSAGE), files_list, _files_text, rows="files"
+        ),
+        ("files", "get"): Reading(
+            "save one of a message's files",
+            (
+                CHAT,
+                MESSAGE,
+                Opt("index", "int", "which file (kept files list), 0 first"),
+                Opt("save", "text", "the file to write, or a folder", required=True),
+            ),
+            files_get,
+            _files_text,
+        ),
+        ("tags", "list"): Reading("a chat's tags with their counts", (CHAT,), tags_list, _tags_text, rows="tags"),
+        ("tags", "add"): Reading(
+            "put one of your own tags on a message",
+            (CHAT, MESSAGE, Opt("tag", "text", "the tag's name", required=True)),
+            _tagging(True),
+            _tags_text,
+        ),
+        ("tags", "remove"): Reading(
+            "take one of your own tags off a message",
+            (CHAT, MESSAGE, Opt("tag", "text", "the tag's name", required=True)),
+            _tagging(False),
+            _tags_text,
+        ),
+    }
+)

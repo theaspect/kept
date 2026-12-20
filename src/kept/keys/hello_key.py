@@ -46,8 +46,14 @@ def _load() -> ctypes.CDLL:
     dll.hk_is_supported.restype = ctypes.c_int32
     dll.hk_last_hresult.restype = ctypes.c_int32
     dll.hk_sign.restype = ctypes.c_int32
-    dll.hk_sign.argtypes = [ctypes.c_wchar_p, ctypes.c_char_p, ctypes.c_uint32, ctypes.c_int32,
-                            ctypes.c_char_p, ctypes.POINTER(ctypes.c_uint32)]
+    dll.hk_sign.argtypes = [
+        ctypes.c_wchar_p,
+        ctypes.c_char_p,
+        ctypes.c_uint32,
+        ctypes.c_int32,
+        ctypes.c_char_p,
+        ctypes.POINTER(ctypes.c_uint32),
+    ]
     dll.hk_delete.restype = ctypes.c_int32
     dll.hk_delete.argtypes = [ctypes.c_wchar_p]
     dll.hk_exists.restype = ctypes.c_int32
@@ -104,6 +110,7 @@ def sign_salted(salt: bytes, name: str = KEY_NAME, create: bool = False) -> byte
 
 def _main(argv: list[str]) -> int:
     import faulthandler
+
     faulthandler.enable()  # a crash inside the DLL prints a traceback instead of exiting silently
 
     command = argv[1] if len(argv) > 1 else "check"

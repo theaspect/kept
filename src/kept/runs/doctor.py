@@ -32,19 +32,21 @@ OFFLINE = (HERE, WORK)
 @dataclass
 class Finding:
     key: str
-    what: str                   # "pictures and video frames whose text was never read"
-    unit: str                   # "file": for counts ("3 files")
-    fix: str                    # HERE, WORK, SYNC, LINKS, or NONE (note says why)
+    what: str  # "pictures and video frames whose text was never read"
+    unit: str  # "file": for counts ("3 files")
+    fix: str  # HERE, WORK, SYNC, LINKS, or NONE (note says why)
     chats: dict[int, int] = field(default_factory=dict)  # chat id -> how many
-    total: int = 0              # distinct items (a file in two chats counts once)
-    note: str = ""              # why it is not counted or cannot be fixed now
-    plural: str = ""            # when not unit + "s"
+    total: int = 0  # distinct items (a file in two chats counts once)
+    note: str = ""  # why it is not counted or cannot be fixed now
+    plural: str = ""  # when not unit + "s"
 
     def line(self) -> str:
         if self.note and not self.total:
             return f"{self.what}: {self.note}"
         where = f" in {units.count(len(self.chats), 'chat')}" if self.chats else ""
-        return f"{self.what}: {units.count(self.total, self.unit, self.plural)}{where}" + (f" ({self.note})" if self.note else "")
+        return f"{self.what}: {units.count(self.total, self.unit, self.plural)}{where}" + (
+            f" ({self.note})" if self.note else ""
+        )
 
 
 def _counted(rows) -> dict[int, int]:
@@ -52,6 +54,7 @@ def _counted(rows) -> dict[int, int]:
 
 
 # ---------------------------------------------------------------- made here
+
 
 def search(db: sqlite3.Connection) -> Finding:
     """Messages without their entry in the text search (derived.sqlite remade, or a run cut short)."""
@@ -63,33 +66,52 @@ def search(db: sqlite3.Connection) -> Finding:
 
 def facts(db: sqlite3.Connection) -> Finding:
     from kept.store import facts as facts_
-    chats = _counted(db.execute(
-        "SELECT l.chat_id, count(*) FROM latest_versions l LEFT JOIN message_facts f ON f.chat_id = l.chat_id AND "
-        "f.message_id = l.message_id WHERE f.message_id IS NULL OR f.version_no != l.version_no OR f.derived != ? "
-        "GROUP BY l.chat_id", (facts_.DERIVED,)))
-    return Finding("facts", "messages without their facts (tags, duplicates, sources)", "message", HERE, chats,
-                   sum(chats.values()))
+
+    chats = _counted(
+        db.execute(
+            "SELECT l.chat_id, count(*) FROM latest_versions l LEFT JOIN message_facts f ON f.chat_id = l.chat_id AND "
+            "f.message_id = l.message_id WHERE f.message_id IS NULL OR f.version_no != l.version_no OR f.derived != ? "
+            "GROUP BY l.chat_id",
+            (facts_.DERIVED,),
+        )
+    )
+    return Finding(
+        "facts", "messages without their facts (tags, duplicates, sources)", "message", HERE, chats, sum(chats.values())
+    )
 
 
 def fingerprints(db: sqlite3.Connection) -> Finding:
     from kept.store import picture
+
     marks = ",".join("?" * len(picture.PREVIEWED))
-    chats = _counted(db.execute(
-        f"SELECT l.chat_id, count(*) FROM latest_versions l JOIN message_facts x ON x.chat_id = l.chat_id AND "
-        f"x.message_id = l.message_id LEFT JOIN picture_fingerprints p ON "
-        f"p.chat_id = l.chat_id AND p.message_id = l.message_id WHERE x.kind IN ({marks}) AND "
-        f"(p.message_id IS NULL OR p.version_no != l.version_no) GROUP BY l.chat_id", picture.PREVIEWED))
-    return Finding("fingerprints", "photos and videos without a fingerprint (pictures that look alike)", "message",
-                   HERE, chats, sum(chats.values()))
+    chats = _counted(
+        db.execute(
+            f"SELECT l.chat_id, count(*) FROM latest_versions l JOIN message_facts x ON x.chat_id = l.chat_id AND "
+            f"x.message_id = l.message_id LEFT JOIN picture_fingerprints p ON "
+            f"p.chat_id = l.chat_id AND p.message_id = l.message_id WHERE x.kind IN ({marks}) AND "
+            f"(p.message_id IS NULL OR p.version_no != l.version_no) GROUP BY l.chat_id",
+            picture.PREVIEWED,
+        )
+    )
+    return Finding(
+        "fingerprints",
+        "photos and videos without a fingerprint (pictures that look alike)",
+        "message",
+        HERE,
+        chats,
+        sum(chats.values()),
+    )
 
 
 def headers(db: sqlite3.Connection) -> Finding:
     total = db.execute("SELECT count(*) FROM media WHERE sha256 NOT IN (SELECT sha256 FROM media_info)").fetchone()[0]
-    return Finding("headers", "stored files whose header was never read (format, size, length)", "file", HERE,
-                   total=total)
+    return Finding(
+        "headers", "stored files whose header was never read (format, size, length)", "file", HERE, total=total
+    )
 
 
 # ---------------------------------------------------------------- the offline steps
+
 
 def _files_by_chat(db: sqlite3.Connection) -> dict[str, set[int]]:
     found: dict[str, set[int]] = {}
@@ -128,6 +150,7 @@ def offline(db: sqlite3.Connection, settings) -> list[Finding]:
         found.append(Finding(key, what, unit, WORK, _by_chat(keys, files), len(work)))
 
     from kept.core import registry
+
     running = set()
     for step in registry.steps(settings):  # the modules' own steps that say what they count (D138)
         if getattr(step, "doctor", ""):
@@ -144,9 +167,11 @@ def offline(db: sqlite3.Connection, settings) -> list[Finding]:
 
 # ---------------------------------------------------------------- Telegram
 
+
 def files_wrong(db: sqlite3.Connection, left_out: set[int]) -> Finding:
     """Stored files that look wrong (verify without --deep: a size, a type, missing from disk)."""
     from kept.store import verify
+
     seen: set[tuple] = set()
     chats: Counter[int] = Counter()
     for rows in verify.check(db).values():
@@ -156,8 +181,14 @@ def files_wrong(db: sqlite3.Connection, left_out: set[int]) -> Finding:
                 continue
             seen.add(key)
             chats[r["chat_id"]] += 1
-    return Finding("files_wrong", "stored files missing from disk or not what Telegram declared", "file", SYNC,
-                   dict(chats), len(seen))
+    return Finding(
+        "files_wrong",
+        "stored files missing from disk or not what Telegram declared",
+        "file",
+        SYNC,
+        dict(chats),
+        len(seen),
+    )
 
 
 def downloads(db: sqlite3.Connection, left_out: set[int]) -> Finding:
@@ -178,6 +209,7 @@ def history(db: sqlite3.Connection, left_out: set[int]) -> Finding:
     """Stretches of a chat's history never read: gaps between runs, the part before the oldest read message (an
     interrupted first sync), or a chat never read through at all."""
     from kept.store import items
+
     chats = {}
     for (chat,) in db.execute(f"SELECT DISTINCT chat_id FROM messages WHERE 1 = 1{items.telegram_only()}"):
         if chat in left_out:
@@ -186,29 +218,45 @@ def history(db: sqlite3.Connection, left_out: set[int]) -> Finding:
         missing = 1 if not found["tracked"] else found["gaps"] + (0 if found["to_start"] else 1)
         if missing:
             chats[chat] = missing
-    return Finding("history", "stretches of history never read", "stretch", SYNC, chats, sum(chats.values()),
-                   plural="stretches")
+    return Finding(
+        "history", "stretches of history never read", "stretch", SYNC, chats, sum(chats.values()), plural="stretches"
+    )
 
 
 def links(db: sqlite3.Connection, settings, left_out: set[int]) -> Finding:
     """Messages with a link their source was never asked about (Telegram's links.never_asked says which)."""
     from kept.core import registry
+
     chats = registry.service("links-never-asked")(db, settings, left_out)
-    return Finding("links", "messages whose links were never asked about", "message", LINKS, dict(chats),
-                   sum(chats.values()))
+    return Finding(
+        "links", "messages whose links were never asked about", "message", LINKS, dict(chats), sum(chats.values())
+    )
 
 
 # ---------------------------------------------------------------- check and fix
+
 
 def near_copies(db: sqlite3.Connection) -> Finding:
     """Videos kept again at another encoding (store/near_copies.py, D096): what keeping the best copy of each would
     free. Reported only; removing them is a to-do (30-TODO)."""
     from kept.store import near_copies as copies
+
     found = copies.summary(db)
-    note = (f"{units.size(found['extra_bytes'])} would be freed by keeping the best copy of each; not offered yet"
-            if found["extra_files"] else "")
-    return Finding("near_copies", "videos kept again at another encoding", "copy", NONE, found["by_chat"],
-                   found["extra_files"], note, "copies")
+    note = (
+        f"{units.size(found['extra_bytes'])} would be freed by keeping the best copy of each; not offered yet"
+        if found["extra_files"]
+        else ""
+    )
+    return Finding(
+        "near_copies",
+        "videos kept again at another encoding",
+        "copy",
+        NONE,
+        found["by_chat"],
+        found["extra_files"],
+        note,
+        "copies",
+    )
 
 
 QUICK = {"search": search, "facts": facts, "fingerprints": fingerprints, "headers": headers}
@@ -230,7 +278,7 @@ def check(db: sqlite3.Connection, settings, say: Callable[[str], None] = print) 
             say(finding.line())
             found.append(finding)
     if left_out:
-        say(f"not checked against Telegram: {units.count(len(left_out), 'chat')} switched out of \"all chats\"")
+        say(f'not checked against Telegram: {units.count(len(left_out), "chat")} switched out of "all chats"')
     return found
 
 
@@ -238,6 +286,7 @@ def make_quick(db: sqlite3.Connection, found: list[Finding], say: Callable[[str]
     """Make here what is quick (the word index, facts, fingerprints, file headers); returns how many of each."""
     from kept.store import facts as facts_
     from kept.store import media, picture, versions
+
     by_key = {f.key: f for f in found}
     made: dict[str, int] = {}
     if by_key["search"].total:
@@ -262,10 +311,12 @@ def make_quick(db: sqlite3.Connection, found: list[Finding], say: Callable[[str]
     return made
 
 
-def fix(db: sqlite3.Connection, found: list[Finding], with_telegram: bool,
-        say: Callable[[str], None] = print) -> dict[str, Any]:
+def fix(
+    db: sqlite3.Connection, found: list[Finding], with_telegram: bool, say: Callable[[str], None] = print
+) -> dict[str, Any]:
     """Make the quick things here; queue the jobs for the rest (with Telegram: sync, links). Returns what was done."""
     from kept.runs import jobs
+
     by_key = {f.key: f for f in found}
     made = make_quick(db, found, say)
 
@@ -273,14 +324,27 @@ def fix(db: sqlite3.Connection, found: list[Finding], with_telegram: bool,
 
     def queue(job: str, values: dict[str, Any], why: str) -> None:
         answer = jobs.enqueue(db, job, values, "doctor")
-        queued.append({"job": job, "title": jobs.JOBS[job].title, "chats": values.get("chats", []), "why": why,
-                       "entry": answer["queued"], "position": answer["position"], "wait": answer["why"]})
-        say(f"queued: {jobs.JOBS[job].title}" + (f" of {units.count(len(values['chats']), 'chat')}"
-                                                   if values.get("chats") else "") + f" ({why})")
+        queued.append(
+            {
+                "job": job,
+                "title": jobs.JOBS[job].title,
+                "chats": values.get("chats", []),
+                "why": why,
+                "entry": answer["queued"],
+                "position": answer["position"],
+                "wait": answer["why"],
+            }
+        )
+        say(
+            f"queued: {jobs.JOBS[job].title}"
+            + (f" of {units.count(len(values['chats']), 'chat')}" if values.get("chats") else "")
+            + f" ({why})"
+        )
 
     if with_telegram:
         if by_key["files_wrong"].total:
             from kept.store import verify
+
             left_out = chat_settings.left_out_of_all(db)
             wrong = {kind: [r for r in rows if r["chat_id"] not in left_out] for kind, rows in verify.check(db).items()}
             made["files_wrong"] = verify.repair(db, wrong)
@@ -306,11 +370,17 @@ def save(db: sqlite3.Connection, found: list[Finding], fixed: dict[str, Any] | N
     for f in found:
         item = asdict(f)
         item["telegram"] = f.fix in (SYNC, LINKS)
-        item["chats"] = [{"chat_id": c, "title": titles.get(c) or str(c), "count": n}
-                         for c, n in sorted(f.chats.items(), key=lambda x: -x[1])]
+        item["chats"] = [
+            {"chat_id": c, "title": titles.get(c) or str(c), "count": n}
+            for c, n in sorted(f.chats.items(), key=lambda x: -x[1])
+        ]
         kinds.append(item)
-    report = {"checked_at": datetime.now(UTC).isoformat(timespec="seconds"), "seconds": round(seconds, 1),
-              "kinds": kinds, "fixed": fixed}
+    report = {
+        "checked_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "seconds": round(seconds, 1),
+        "kinds": kinds,
+        "fixed": fixed,
+    }
     path = report_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(".tmp")

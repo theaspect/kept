@@ -72,8 +72,14 @@ def keys(message: dict[str, Any]) -> list[tuple]:
     if origin and origin.original:
         found.append(("origin", *origin.original))
     text = own_text(message)
-    media = next((ref.unique_id for ref in items.files_of(message) if ref.unique_id and not ref.role.startswith("link_preview")
-                  and ref.role.rsplit(".", 1)[-1] in MEDIA_ROLES), None)  # its own file: video.video, photo...
+    media = next(
+        (
+            ref.unique_id
+            for ref in items.files_of(message)
+            if ref.unique_id and not ref.role.startswith("link_preview") and ref.role.rsplit(".", 1)[-1] in MEDIA_ROLES
+        ),
+        None,
+    )  # its own file: video.video, photo...
     if media is not None:  # a file of its own decides: the same caption under another file is another message
         found.append(("media", media, text))
         return found
@@ -86,29 +92,46 @@ def keys(message: dict[str, Any]) -> list[tuple]:
     return found
 
 
-REASONS = {"origin": "same original post", "text": "same text", "link": "same link", "media": "same file",
-           "bytes": "same file contents"}
+REASONS = {
+    "origin": "same original post",
+    "text": "same text",
+    "link": "same link",
+    "media": "same file",
+    "bytes": "same file contents",
+}
 
 
 def stored_files(db: sqlite3.Connection, chat_id: int) -> dict[int, set[str]]:
     """message id -> sha256 of its stored main media (its own, or inside its link preview; not thumbnails or Instant
     View pictures): the same bytes under another Telegram id are the same file."""
     found: dict[int, set[str]] = {}
-    for message_id, role, sha in db.execute("SELECT message_id, role, sha256 FROM message_files WHERE chat_id = ? AND "
-                                            "status = 'stored' AND sha256 IS NOT NULL", (chat_id,)):
+    for message_id, role, sha in db.execute(
+        "SELECT message_id, role, sha256 FROM message_files WHERE chat_id = ? AND "
+        "status = 'stored' AND sha256 IS NOT NULL",
+        (chat_id,),
+    ):
         last = role.rsplit(".", 1)[-1]
         if last in MEDIA_ROLES and "thumbnail" not in role and not role.startswith("instant_view"):
             found.setdefault(message_id, set()).add(sha)
     return found
 
 
-def why(first: dict[str, Any], copy: dict[str, Any], prints: dict[int, tuple[int, float]] | None = None,
-        stored: dict[int, set[str]] | None = None) -> list[str]:
+def why(
+    first: dict[str, Any],
+    copy: dict[str, Any],
+    prints: dict[int, tuple[int, float]] | None = None,
+    stored: dict[int, set[str]] | None = None,
+) -> list[str]:
     """What makes `copy` a copy of `first`, in words: shared keys, else a picture that looks the same."""
     shared = {k[0] for k in keys(first)} & {k[0] for k in keys(copy)}
-    found = [REASONS[k] for k in REASONS if k in shared and
-             any(a == b for a in keys(first) for b in keys(copy) if a[0] == k)]
-    if stored and stored.get(first.get("id"), set()) & stored.get(copy.get("id"), set()) and own_text(first) == own_text(copy):
+    found = [
+        REASONS[k] for k in REASONS if k in shared and any(a == b for a in keys(first) for b in keys(copy) if a[0] == k)
+    ]
+    if (
+        stored
+        and stored.get(first.get("id"), set()) & stored.get(copy.get("id"), set())
+        and own_text(first) == own_text(copy)
+    ):
         found.append(REASONS["bytes"])
     if not found and prints and first.get("id") in prints and copy.get("id") in prints:
         d = picture.distance(prints[first["id"]][0], prints[copy["id"]][0])
@@ -125,35 +148,55 @@ def scan(db: sqlite3.Connection, chat_id: int) -> list[tuple[int, str, list[tupl
     only when its facts changed (a new version, facts made again): a sync's few new messages made every page parse
     the whole chat again (0.7 s for 28,000 messages, 2026-12-17)."""
     from kept.store import archive
+
     stored = stored_files(db, chat_id)
     place = (str(archive.path()), chat_id)
     held = _scanned.get(place, {})
-    now = {m: (v, d) for m, v, d in db.execute(  # facts.py: keys kept at archive time
-        "SELECT message_id, version_no, derived FROM message_facts WHERE chat_id = ? AND dup_keys IS NOT NULL",
-        (chat_id,))}
+    now = {
+        m: (v, d)
+        for m, v, d in db.execute(  # facts.py: keys kept at archive time
+            "SELECT message_id, version_no, derived FROM message_facts WHERE chat_id = ? AND dup_keys IS NOT NULL",
+            (chat_id,),
+        )
+    }
     kept = {m: held[m] for m, stamp in now.items() if m in held and held[m][0] == stamp}
     changed = sorted(m for m in now if m not in kept)
     for start in range(0, len(changed), 500):
-        chunk = changed[start:start + 500]
+        chunk = changed[start : start + 500]
         for message_id, version, derived, text, dup_keys in db.execute(
-                f"SELECT message_id, version_no, derived, own_text, dup_keys FROM message_facts WHERE chat_id = ? "
-                f"AND message_id IN ({','.join('?' * len(chunk))})", (chat_id, *chunk)):
+            f"SELECT message_id, version_no, derived, own_text, dup_keys FROM message_facts WHERE chat_id = ? "
+            f"AND message_id IN ({','.join('?' * len(chunk))})",
+            (chat_id, *chunk),
+        ):
             kept[message_id] = ((version, derived), text, [tuple(k) for k in json.loads(dup_keys)])
     _scanned[place] = kept
-    return [(m, text, keys + [("bytes", sha, text) for sha in sorted(stored.get(m, ()))])
-            for m, (_, text, keys) in sorted(kept.items())]
+    return [
+        (m, text, keys + [("bytes", sha, text) for sha in sorted(stored.get(m, ()))])
+        for m, (_, text, keys) in sorted(kept.items())
+    ]
 
 
 def reply_links(db: sqlite3.Connection, chat_id: int) -> dict[int, int]:
     """reply -> the message it answers, for replies (and quotes) within this chat."""
-    return {m: answered for m, answered in db.execute("SELECT message_id, reply_to FROM message_facts WHERE "
-                                                      "chat_id = ? AND reply_to IS NOT NULL", (chat_id,))}
+    return {
+        m: answered
+        for m, answered in db.execute(
+            "SELECT message_id, reply_to FROM message_facts WHERE chat_id = ? AND reply_to IS NOT NULL", (chat_id,)
+        )
+    }
 
 
-def groups(db: sqlite3.Connection, chat_id: int, state: blocks.State, include_manual: bool = False,
-           rules: DuplicateSettings | None = None, scanned: list[tuple[int, str, list[tuple]]] | None = None,
-           prints: dict[int, tuple[int, float]] | None = None, replies: dict[int, int] | None = None,
-           with_replies: bool = True) -> list[list[int]]:
+def groups(
+    db: sqlite3.Connection,
+    chat_id: int,
+    state: blocks.State,
+    include_manual: bool = False,
+    rules: DuplicateSettings | None = None,
+    scanned: list[tuple[int, str, list[tuple]]] | None = None,
+    prints: dict[int, tuple[int, float]] | None = None,
+    replies: dict[int, int] | None = None,
+    with_replies: bool = True,
+) -> list[list[int]]:
     """The chat's duplicate groups (oldest first within each), with replies joined to what they answer unless
     `with_replies` is False (copies only), for messages not taken out by the user, and not in a manual block unless
     `include_manual` (to spot copies inside a block, which keeps its own members and order)."""

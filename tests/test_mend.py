@@ -37,97 +37,135 @@ class MendTest(unittest.TestCase):
         """A run in the history: finished then, or running in a live process (this one's id)."""
         return self.db.execute(
             "INSERT INTO job_runs (job, argv, how, pid, started_at, finished_at, exit_code) VALUES (?, '[]', 'test', ?, "
-            "?, ?, ?)", (job, os.getpid() if alive else None, (finished or NOW).isoformat(),
-                         finished.isoformat() if finished else None, 0 if finished else None)).lastrowid
+            "?, ?, ?)",
+            (
+                job,
+                os.getpid() if alive else None,
+                (finished or NOW).isoformat(),
+                finished.isoformat() if finished else None,
+                0 if finished else None,
+            ),
+        ).lastrowid
 
     def background(self, look: bool = False, **given):
         if not look:  # each call a first look, unless the test follows the fingerprint (D136)
             scheduler._last_look = None
         with mock.patch.object(settings, "load", return_value=Settings(background=BackgroundSettings(**given))):
             started = []
-            answer = scheduler.background(self.db, NOW, submit=lambda db, name, values, how: started.append(name)
-                                          or {"run": 1})
+            answer = scheduler.background(
+                self.db, NOW, submit=lambda db, name, values, how: started.append(name) or {"run": 1}
+            )
             return answer is not None and started == ["mend"]
 
     def test_it_starts_once_kept_has_been_idle(self):
-        self.assertTrue(self.background())                                   # nothing ever ran
+        self.assertTrue(self.background())  # nothing ever ran
         self.run_row("sync", NOW - timedelta(minutes=2))
-        self.assertFalse(self.background())                                  # a sync ended 2 minutes ago
+        self.assertFalse(self.background())  # a sync ended 2 minutes ago
         self.assertTrue(self.background(after_idle_minutes=1))
         self.assertFalse(self.background(enabled=False))
-        self.run_row("mend", NOW - timedelta(minutes=1, seconds=30))         # the last run was the background's
+        self.run_row("mend", NOW - timedelta(minutes=1, seconds=30))  # the last run was the background's
         self.assertFalse(self.background(after_idle_minutes=1, again_minutes=30))  # after its own run: as set
-        self.assertTrue(self.background(after_idle_minutes=1))                     # the default: a minute after
+        self.assertTrue(self.background(after_idle_minutes=1))  # the default: a minute after
         self.run_row("sync", alive=True)
-        self.assertFalse(self.background(after_idle_minutes=0))              # something runs
+        self.assertFalse(self.background(after_idle_minutes=0))  # something runs
 
     def test_nothing_new_since_the_last_run_means_no_new_run(self):  # the cheap look (D136)
         self.addCleanup(setattr, scheduler, "_last_look", None)
         scheduler._last_look = None
         with mock.patch.object(mend, "telegram_open", return_value=False):
-            self.assertTrue(self.background(look=True))                          # the first look: a run
-            self.run_row("mend", NOW - timedelta(minutes=10))                    # it ended by itself
-            self.assertFalse(self.background(look=True))                         # nothing changed: no run
-            raw_messages.record(self.db, {"@type": "message", "id": 2 << 20, "chat_id": 7, "date": 1767225600,
-                                          "sender_id": {"@type": "messageSenderChat", "chat_id": 7},
-                                          "content": {"@type": "messageText", "text": {
-                                              "@type": "formattedText", "text": "made-up", "entities": []}}},
-                                "history")
+            self.assertTrue(self.background(look=True))  # the first look: a run
+            self.run_row("mend", NOW - timedelta(minutes=10))  # it ended by itself
+            self.assertFalse(self.background(look=True))  # nothing changed: no run
+            raw_messages.record(
+                self.db,
+                {
+                    "@type": "message",
+                    "id": 2 << 20,
+                    "chat_id": 7,
+                    "date": 1767225600,
+                    "sender_id": {"@type": "messageSenderChat", "chat_id": 7},
+                    "content": {
+                        "@type": "messageText",
+                        "text": {"@type": "formattedText", "text": "made-up", "entities": []},
+                    },
+                },
+                "history",
+            )
             self.db.commit()
-            self.assertTrue(self.background(look=True))                          # a new message: a run
+            self.assertTrue(self.background(look=True))  # a new message: a run
 
     def test_unlocking_the_secret_store_starts_the_waiting_run_at_once(self):
-        self.run_row("mend", NOW - timedelta(minutes=2))              # its Telegram part waited for the lock
-        self.assertFalse(self.background(again_minutes=30))          # half an hour after its own run, as set
+        self.run_row("mend", NOW - timedelta(minutes=2))  # its Telegram part waited for the lock
+        self.assertFalse(self.background(again_minutes=30))  # half an hour after its own run, as set
         with mock.patch.object(settings, "load", return_value=Settings(background=BackgroundSettings())):
             started = []
-            scheduler.background(self.db, NOW, submit=lambda db, name, values, how: started.append(name) or {"run": 1},
-                                 unlocked=True)
-        self.assertEqual(started, ["mend"])                           # unlocked: at once
+            scheduler.background(
+                self.db, NOW, submit=lambda db, name, values, how: started.append(name) or {"run": 1}, unlocked=True
+            )
+        self.assertEqual(started, ["mend"])  # unlocked: at once
 
     def test_it_gives_way_to_a_job_needing_telegram(self):
         background = self.run_row("mend", alive=True)
         stopped = []
         with mock.patch.object(jobs, "stop", side_effect=lambda db, run: stopped.append(run)):
             self.assertEqual(jobs.make_way(self.db, jobs.JOBS["sync"]), [background])
-            self.assertEqual(jobs.make_way(self.db, jobs.JOBS["work"]), [])      # the offline steps need no session
-            self.assertEqual(jobs.make_way(self.db, jobs.JOBS["mend"]), [])      # it makes way for no one
+            self.assertEqual(jobs.make_way(self.db, jobs.JOBS["work"]), [])  # the offline steps need no session
+            self.assertEqual(jobs.make_way(self.db, jobs.JOBS["mend"]), [])  # it makes way for no one
             with mock.patch.object(jobs, "start", return_value=99):
                 answer = jobs.submit(self.db, "sync", {"chats": "loaded"})
-        self.assertEqual(stopped, [background, background])                 # asked by make_way, then by submit
-        self.assertIn("queued", answer)                                      # it starts once the session is free
+        self.assertEqual(stopped, [background, background])  # asked by make_way, then by submit
+        self.assertIn("queued", answer)  # it starts once the session is free
 
     def test_chats_not_checked_for_a_while_are_due(self):
         for chat, started in ((1, NOW - timedelta(hours=1)), (2, NOW - timedelta(hours=7))):
-            self.db.execute("INSERT INTO sync_coverage (chat_id, low_id, high_id, to_start, at_newest, started_at, "
-                            "updated_at) VALUES (?, 1, 2, 0, 1, ?, ?)", (chat, started.isoformat(), started.isoformat()))
+            self.db.execute(
+                "INSERT INTO sync_coverage (chat_id, low_id, high_id, to_start, at_newest, started_at, "
+                "updated_at) VALUES (?, 1, 2, 0, 1, ?, ?)",
+                (chat, started.isoformat(), started.isoformat()),
+            )
         self.assertEqual(mend.due_chats(self.db, 6, [1, 2, 3], NOW), [2, 3])  # 3: never synced
-        self.assertEqual(mend.due_chats(self.db, 0, [1, 2, 3], NOW), [])      # 0: never checked by itself
+        self.assertEqual(mend.due_chats(self.db, 0, [1, 2, 3], NOW), [])  # 0: never checked by itself
 
     def test_with_the_secret_store_locked_telegram_waits_and_nothing_asks(self):
-        raw_messages.record(self.db, {"@type": "message", "id": 1 << 20, "chat_id": 7, "date": 1767225600,
-                                  "sender_id": {"@type": "messageSenderChat", "chat_id": 7},
-                                  "content": {"@type": "messageText", "text": {"@type": "formattedText",
-                                                                               "text": "made-up", "entities": []}}},
-                        "history")
-        self.db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
-                        "status, updated_at) VALUES (7, ?, 'U1', 'photo', 3, 'image/jpeg', 1, 'pending', 'now')",
-                        (1 << 20,))
+        raw_messages.record(
+            self.db,
+            {
+                "@type": "message",
+                "id": 1 << 20,
+                "chat_id": 7,
+                "date": 1767225600,
+                "sender_id": {"@type": "messageSenderChat", "chat_id": 7},
+                "content": {
+                    "@type": "messageText",
+                    "text": {"@type": "formattedText", "text": "made-up", "entities": []},
+                },
+            },
+            "history",
+        )
+        self.db.execute(
+            "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+            "status, updated_at) VALUES (7, ?, 'U1', 'photo', 3, 'image/jpeg', 1, 'pending', 'now')",
+            (1 << 20,),
+        )
         self.db.commit()
         said = []
-        with mock.patch.object(mend, "telegram_open", return_value=False), \
-                mock.patch("kept.sources.telegram.session.open_session", side_effect=AssertionError("asked")), \
-                mock.patch.object(mend, "lower_priority"):
+        with (
+            mock.patch.object(mend, "telegram_open", return_value=False),
+            mock.patch("kept.sources.telegram.session.open_session", side_effect=AssertionError("asked")),
+            mock.patch.object(mend, "lower_priority"),
+        ):
             self.assertEqual(mend.run(Settings(background=BackgroundSettings(offline=False)), say=said.append), 0)
         self.assertIn("1 chat with files to download", said)
         self.assertTrue(any("secret store is locked" in line for line in said))
         from kept.core import progress
-        self.assertIsNone(progress.live_states().get(None))            # its note went with the run
+
+        self.assertIsNone(progress.live_states().get(None))  # its note went with the run
 
     def test_the_page_says_why_telegrams_part_waits(self):  # in words, beside the steps at work (2026-12-17)
         from kept.core import progress
         from kept.core.progress import Progress
         from kept.viewer import viewer
+
         done = mend._waiting_note("the secret store is locked: unlock it once in kept")
         try:
             alone = viewer.progress_view(progress.live_states().get(None))["text"]
@@ -145,34 +183,60 @@ class MendTest(unittest.TestCase):
 
     def test_with_the_store_open_the_source_syncs_the_chats(self):  # through Telegram's service (D101 step 4)
         from kept.core import registry
-        raw_messages.record(self.db, {"@type": "message", "id": 1 << 20, "chat_id": 7, "date": 1767225600,
-                                  "sender_id": {"@type": "messageSenderChat", "chat_id": 7},
-                                  "content": {"@type": "messageText", "text": {"@type": "formattedText",
-                                                                               "text": "made-up", "entities": []}}},
-                        "history")
-        self.db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
-                        "status, updated_at) VALUES (7, ?, 'U1', 'photo', 3, 'image/jpeg', 1, 'pending', 'now')",
-                        (1 << 20,))
+
+        raw_messages.record(
+            self.db,
+            {
+                "@type": "message",
+                "id": 1 << 20,
+                "chat_id": 7,
+                "date": 1767225600,
+                "sender_id": {"@type": "messageSenderChat", "chat_id": 7},
+                "content": {
+                    "@type": "messageText",
+                    "text": {"@type": "formattedText", "text": "made-up", "entities": []},
+                },
+            },
+            "history",
+        )
+        self.db.execute(
+            "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+            "status, updated_at) VALUES (7, ?, 'U1', 'photo', 3, 'image/jpeg', 1, 'pending', 'now')",
+            (1 << 20,),
+        )
         self.db.commit()
         asked, real = [], registry.service
+
         def fake(db, settings, chats_for, say):
             return asked.append(tuple(chats_for(p) for p in mend.PHASES))
-        with mock.patch.object(mend, "telegram_open", return_value=True), mock.patch.object(mend, "lower_priority"), \
-                mock.patch.object(registry, "service", side_effect=lambda name, source=None: fake
-                                  if name == "sync-and-capture" else real(name, source)):
+
+        with (
+            mock.patch.object(mend, "telegram_open", return_value=True),
+            mock.patch.object(mend, "lower_priority"),
+            mock.patch.object(
+                registry,
+                "service",
+                side_effect=lambda name, source=None: fake if name == "sync-and-capture" else real(name, source),
+            ),
+        ):
             mend.run(Settings(background=BackgroundSettings(offline=False, sync_every_hours=0)), say=lambda _: None)
         self.assertEqual(asked, [([7], [], [7])])  # its history first (no sync yet), then its pending photo
 
     def test_the_tray_switch_keeps_the_setting_and_stops_a_run(self):
         background = self.run_row("mend", alive=True)
         stopped = []
-        with mock.patch.object(jobs, "stop", side_effect=lambda db, run: stopped.append(run)), \
-                mock.patch.object(settings, "file_values", return_value={}):
+        with (
+            mock.patch.object(jobs, "stop", side_effect=lambda db, run: stopped.append(run)),
+            mock.patch.object(settings, "file_values", return_value={}),
+        ):
             mend.switch(self.db, "off")
-            self.assertFalse(settings.parse(settings.merged({}, {n: v for n, (v, _) in
-                                                                 settings.page_changes(self.db).items()})).background.enabled)
+            self.assertFalse(
+                settings.parse(
+                    settings.merged({}, {n: v for n, (v, _) in settings.page_changes(self.db).items()})
+                ).background.enabled
+            )
             mend.switch(self.db, "low")
-        self.assertEqual(stopped, [background])                              # off stops it; on starts nothing
+        self.assertEqual(stopped, [background])  # off stops it; on starts nothing
         self.assertTrue(settings.page_changes(self.db)["background.enabled"][0])
         self.assertEqual(settings.page_changes(self.db)["background.power"][0], "low")
 
@@ -182,57 +246,85 @@ class MendTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             settings.parse({"background": {"links": "yes"}})
 
-
     def test_telegrams_part_reads_every_chat_then_links_then_files(self):  # "messages > links > downloads"
         from types import SimpleNamespace
 
         from kept.sources.telegram import background, session, sync
+
         done = []
-        def reading(td, db, chat, title, since, until, settings, throttle, with_media=True, with_links=True, with_steps=True):
-            return done.append(("files" if with_media else "messages", chat)) or SimpleNamespace(messages=1, files_stored=0)
+
+        def reading(
+            td, db, chat, title, since, until, settings, throttle, with_media=True, with_links=True, with_steps=True
+        ):
+            return done.append(("files" if with_media else "messages", chat)) or SimpleNamespace(
+                messages=1, files_stored=0
+            )
+
         def linking(td, db, chat, title, settings, throttle, with_media=True):
             return done.append(("links", chat)) or SimpleNamespace(files_stored=0)
+
         plan = {"messages": [2, 1], "links": [1, 2], "downloads": [2]}
-        with mock.patch.object(session, "open_session"), mock.patch.object(session, "close"), \
-                mock.patch.object(sync, "sync_chat", side_effect=reading), \
-                mock.patch.object(sync, "capture_links", side_effect=linking):
+        with (
+            mock.patch.object(session, "open_session"),
+            mock.patch.object(session, "close"),
+            mock.patch.object(sync, "sync_chat", side_effect=reading),
+            mock.patch.object(sync, "capture_links", side_effect=linking),
+        ):
             background.sync_and_capture(self.db, Settings(), plan.get, lambda _: None)
         self.assertEqual(done, [("messages", 2), ("messages", 1), ("links", 1), ("links", 2), ("files", 2)])
 
     def test_the_offline_steps_run_beside_telegrams_part_and_look_again(self):  # D135
         import threading
+
         rounds, done_flags, telegram_running = [], [], threading.Event()
 
         def offline(settings, say, sources_done=True):
             rounds.append(telegram_running.is_set())
             done_flags.append(sources_done)
-        with mock.patch.object(mend, "_offline", side_effect=offline), mock.patch.object(mend, "OFFLINE_LOOK_SECONDS", 0.05):
+
+        with (
+            mock.patch.object(mend, "_offline", side_effect=offline),
+            mock.patch.object(mend, "OFFLINE_LOOK_SECONDS", 0.05),
+        ):
             beside = mend._Beside(Settings(), lambda _: None)
-            telegram_running.set()                       # Telegram's passes going on
+            telegram_running.set()  # Telegram's passes going on
             import time
+
             time.sleep(0.3)
             telegram_running.clear()
             beside.finish()
-        self.assertTrue(any(rounds))                     # rounds ran while Telegram's part ran: not after it only
-        self.assertGreater(len(rounds), 2)               # it looked again (new files, Full power chosen meanwhile)
+        self.assertTrue(any(rounds))  # rounds ran while Telegram's part ran: not after it only
+        self.assertGreater(len(rounds), 2)  # it looked again (new files, Full power chosen meanwhile)
         self.assertFalse(any(done for done, during in zip(done_flags, rounds, strict=True) if during))  # D176:
         self.assertTrue(done_flags[-1])  # X's translations wait out Telegram's passes, then run in the last round
 
     def test_the_steps_go_through_the_chats_in_the_main_pages_order(self):  # "start from the top chat"
         from kept.steps import pipeline
         from kept.store import chat_settings
+
         for chat in (7, 8):
-            raw_messages.record(self.db, {"@type": "message", "id": 1 << 20, "chat_id": chat, "date": 1767225600,
-                                          "sender_id": {"@type": "messageSenderChat", "chat_id": chat},
-                                          "content": {"@type": "messageText", "text": {
-                                              "@type": "formattedText", "text": "made-up", "entities": []}}},
-                                "history")
+            raw_messages.record(
+                self.db,
+                {
+                    "@type": "message",
+                    "id": 1 << 20,
+                    "chat_id": chat,
+                    "date": 1767225600,
+                    "sender_id": {"@type": "messageSenderChat", "chat_id": chat},
+                    "content": {
+                        "@type": "messageText",
+                        "text": {"@type": "formattedText", "text": "made-up", "entities": []},
+                    },
+                },
+                "history",
+            )
         chat_settings.reorder(self.db, [8, 7])
         self.db.commit()
 
         class Step:
             def chat_of(self, db):
                 return lambda work: int(work.key.split(":")[0])
+
         work = [pipeline.Work("7:a"), pipeline.Work("9:b"), pipeline.Work("8:c"), pipeline.Work("7:d")]
         self.assertEqual([w.key for w in pipeline.in_page_order(self.db, Step(), work)], ["8:c", "7:a", "7:d", "9:b"])
 
@@ -240,19 +332,35 @@ class MendTest(unittest.TestCase):
         from types import SimpleNamespace
 
         from kept.store import chat_settings
+
         for chat in (7, 8, 9):
-            raw_messages.record(self.db, {"@type": "message", "id": 1 << 20, "chat_id": chat, "date": 1767225600,
-                                          "sender_id": {"@type": "messageSenderChat", "chat_id": chat},
-                                          "content": {"@type": "messageText", "text": {
-                                              "@type": "formattedText", "text": "made-up", "entities": []}}},
-                                "history")
+            raw_messages.record(
+                self.db,
+                {
+                    "@type": "message",
+                    "id": 1 << 20,
+                    "chat_id": chat,
+                    "date": 1767225600,
+                    "sender_id": {"@type": "messageSenderChat", "chat_id": chat},
+                    "content": {
+                        "@type": "messageText",
+                        "text": {"@type": "formattedText", "text": "made-up", "entities": []},
+                    },
+                },
+                "history",
+            )
         chat_settings.reorder(self.db, [9, 8, 7])
         chat_settings.star(self.db, 9, False)  # unstarred: after every ★ chat
         self.db.commit()
-        found = [SimpleNamespace(key="files_wrong", chats={}), SimpleNamespace(key="history", chats={}),
-                 SimpleNamespace(key="downloads", chats={7: 500, 8: 3, 9: 900}), SimpleNamespace(key="links", chats={})]
+        found = [
+            SimpleNamespace(key="files_wrong", chats={}),
+            SimpleNamespace(key="history", chats={}),
+            SimpleNamespace(key="downloads", chats={7: 500, 8: 3, 9: 900}),
+            SimpleNamespace(key="links", chats={}),
+        ]
         work = mend.plan(self.db, Settings(background=BackgroundSettings(sync_every_hours=0)), found, lambda _: None)
         self.assertEqual(work["downloads"], [8, 7, 9])  # the ★ list's order, then the hidden; not the most to do first
+
 
 if __name__ == "__main__":
     unittest.main()

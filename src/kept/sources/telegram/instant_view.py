@@ -31,34 +31,39 @@ def _size(width: int | None, height: int | None) -> str:
     return f' width="{w}" height="{h}" style="aspect-ratio:{w}/{h};width:min(100%,{fit}px);height:auto"'
 
 
-
 def _failure(url: str | None, what: str) -> str | None:
     """The in-place note for a file whose download failed or that is gone, or None."""
     if url and url.startswith(GONE):
-        return f'<div class="missing gone">🚫 {esc(what)} gone: {esc(url[len(GONE):])}</div>'
+        return f'<div class="missing gone">🚫 {esc(what)} gone: {esc(url[len(GONE) :])}</div>'
     if not (url and url.startswith(FAILED)):
         return None
-    return (f'<div class="missing failed">⚠ {esc(what)} download failed: {esc(url[len(FAILED):])} · retried on the '
-            f'next sync</div>')
+    return (
+        f'<div class="missing failed">⚠ {esc(what)} download failed: {esc(url[len(FAILED) :])} · retried on the '
+        f"next sync</div>"
+    )
 
 
-def _image(url: str | None, alt: str = "", cls: str = "media", width: int | None = None,
-           height: int | None = None) -> str:
-    if (note := _failure(url, alt or "image")):
+def _image(
+    url: str | None, alt: str = "", cls: str = "media", width: int | None = None, height: int | None = None
+) -> str:
+    if note := _failure(url, alt or "image"):
         return note
     if not url:
         return f'<div class="missing">{esc(alt or "image")} not downloaded</div>'
-    return (f'<a class="zoom" href="{esc(url)}" target="_blank"><img class="{cls}" src="{esc(url)}" alt="{esc(alt)}"'
-            f'{_size(width, height)} loading="lazy"></a>{_meta(url) if cls == "media" else ""}')
+    return (
+        f'<a class="zoom" href="{esc(url)}" target="_blank"><img class="{cls}" src="{esc(url)}" alt="{esc(alt)}"'
+        f'{_size(width, height)} loading="lazy"></a>{_meta(url) if cls == "media" else ""}'
+    )
 
 
-def _video(url: str | None, loop: bool = False, cls: str = "media", width: int | None = None,
-           height: int | None = None) -> str:
-    if (note := _failure(url, "video")):
+def _video(
+    url: str | None, loop: bool = False, cls: str = "media", width: int | None = None, height: int | None = None
+) -> str:
+    if note := _failure(url, "video"):
         return note
     if not url:
         return '<div class="missing">video not downloaded</div>'
-    extra = " autoplay muted loop playsinline" if loop else " controls preload=\"metadata\""
+    extra = " autoplay muted loop playsinline" if loop else ' controls preload="metadata"'
     return f'<video class="{cls}" src="{esc(url)}"{_size(width, height)}{extra}></video>{_meta(url)}'
 
 
@@ -92,8 +97,16 @@ def rich_text(rt: dict[str, Any] | None) -> str:
         return esc(rt.get("text", ""))
     if kind == "richTexts":
         return "".join(rich_text(t) for t in rt.get("texts") or [])
-    wrap = {"richTextBold": "strong", "richTextItalic": "em", "richTextUnderline": "u", "richTextStrikethrough": "s",
-            "richTextFixed": "code", "richTextSubscript": "sub", "richTextSuperscript": "sup", "richTextMarked": "mark"}
+    wrap = {
+        "richTextBold": "strong",
+        "richTextItalic": "em",
+        "richTextUnderline": "u",
+        "richTextStrikethrough": "s",
+        "richTextFixed": "code",
+        "richTextSubscript": "sub",
+        "richTextSuperscript": "sup",
+        "richTextMarked": "mark",
+    }
     if kind in wrap:
         return f"<{wrap[kind]}>{inner}</{wrap[kind]}>"
     if kind in ("richTextUrl", "richTextReferenceLink", "richTextAnchorLink"):
@@ -114,7 +127,7 @@ def _caption(caption: dict[str, Any] | None) -> str:
     text, credit = rich_text(caption.get("text")), rich_text(caption.get("credit"))
     if not (text or credit):
         return ""
-    return f'<figcaption>{text}{" · " + credit if credit else ""}</figcaption>'
+    return f"<figcaption>{text}{' · ' + credit if credit else ''}</figcaption>"
 
 
 def _block_media(b: dict[str, Any], media_url: MediaUrl) -> str:
@@ -167,11 +180,15 @@ def page_blocks(blocks: list[dict[str, Any]] | None, media_url: MediaUrl) -> str
             out.append(_block_media(b, media_url))
         elif kind == "pageBlockAudio":
             url = media_url(_unique_id((b.get("audio") or {}).get("audio")))
-            out.append(f'<figure><audio controls src="{esc(url)}"></audio>{_caption(b.get("caption"))}</figure>'
-                       if url else '<div class="missing">audio not downloaded</div>')
+            out.append(
+                f'<figure><audio controls src="{esc(url)}"></audio>{_caption(b.get("caption"))}</figure>'
+                if url
+                else '<div class="missing">audio not downloaded</div>'
+            )
         elif kind in ("pageBlockCollage", "pageBlockSlideshow"):
-            out.append(f'<div class="iv-gallery">{page_blocks(b.get("blocks"), media_url)}</div>'
-                       f'{_caption(b.get("caption"))}')
+            out.append(
+                f'<div class="iv-gallery">{page_blocks(b.get("blocks"), media_url)}</div>{_caption(b.get("caption"))}'
+            )
         elif kind == "pageBlockCover":
             out.append(page_blocks([b.get("cover")], media_url))
         elif kind in ("pageBlockEmbedded", "pageBlockEmbeddedPost"):
@@ -188,11 +205,15 @@ def page_blocks(blocks: list[dict[str, Any]] | None, media_url: MediaUrl) -> str
                     tag = "th" if c.get("is_header") else "td"
                     cells.append(f"<{tag}>{rich_text(c.get('text'))}</{tag}>")
                 rows.append("<tr>" + "".join(cells) + "</tr>")
-            out.append(f'<table class="iv-table"><caption>{rich_text(b.get("caption"))}</caption>{"".join(rows)}</table>')
+            out.append(
+                f'<table class="iv-table"><caption>{rich_text(b.get("caption"))}</caption>{"".join(rows)}</table>'
+            )
         elif kind == "pageBlockDetails":
             opened = " open" if b.get("is_open") else ""
-            out.append(f"<details{opened}><summary>{rich_text(b.get('header'))}</summary>"
-                       f"{page_blocks(b.get('blocks'), media_url)}</details>")
+            out.append(
+                f"<details{opened}><summary>{rich_text(b.get('header'))}</summary>"
+                f"{page_blocks(b.get('blocks'), media_url)}</details>"
+            )
         elif kind == "pageBlockRelatedArticles":
             items = []
             for article in b.get("articles") or []:

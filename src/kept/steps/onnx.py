@@ -20,9 +20,9 @@ from pathlib import Path
 
 API_VERSION = 32
 LOG_ERROR = 3  # its warnings about a model file's layout are noise here
-ENABLE_ALL = 99           # GraphOptimizationLevel: every optimisation
+ENABLE_ALL = 99  # GraphOptimizationLevel: every optimisation
 ARENA, MEM_DEFAULT = 1, 0  # OrtArenaAllocator, OrtMemTypeDefault
-FLOAT = 1                 # ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT
+FLOAT = 1  # ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT
 
 S = c_void_p  # OrtStatus*: NULL when the call succeeded
 P = c_void_p
@@ -71,6 +71,7 @@ class _ApiBase(ctypes.Structure):
 
 class Runtime:
     """onnxruntime.dll loaded once per process, its environment made with telemetry off."""
+
     _lock = threading.Lock()
     _loaded: "Runtime | None" = None
 
@@ -152,8 +153,11 @@ class Session:
         address, _ = data.buffer_info()
         dims = (c_int64 * len(shape))(*shape)
         tensor = c_void_p()
-        rt.check(fn["CreateTensorWithDataAsOrtValue"](rt.memory, address, len(data) * data.itemsize, dims, len(shape),
-                                                      FLOAT, ctypes.byref(tensor)))
+        rt.check(
+            fn["CreateTensorWithDataAsOrtValue"](
+                rt.memory, address, len(data) * data.itemsize, dims, len(shape), FLOAT, ctypes.byref(tensor)
+            )
+        )
         results = (c_void_p * len(wanted))()
         try:
             in_names = (c_char_p * 1)(self.inputs[0].encode())

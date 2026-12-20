@@ -19,10 +19,10 @@ WIDTH = 100
 
 @dataclass(frozen=True)
 class Opt:
-    name: str                 # in the JSON input; --name-with-dashes on the command line
-    kind: str                 # int, text, date, flag
+    name: str  # in the JSON input; --name-with-dashes on the command line
+    kind: str  # int, text, date, flag
     help: str
-    required: bool = False    # required values may also come in order, without their names
+    required: bool = False  # required values may also come in order, without their names
     default: Any = None
 
 
@@ -32,9 +32,9 @@ class Command:
     opts: tuple[Opt, ...]
     fn: Callable[[Any, dict[str, Any]], dict[str, Any]]
     text: Callable[[dict[str, Any]], str]
-    rows: str = ""            # the answer's list that --output table draws
-    pages: bool = False       # --max-items, --starting-token
-    writes: bool = False      # changes the archive: a writable connection, committed after
+    rows: str = ""  # the answer's list that --output table draws
+    pages: bool = False  # --max-items, --starting-token
+    writes: bool = False  # changes the archive: a writable connection, committed after
 
 
 class Usage(Exception):
@@ -46,6 +46,7 @@ class Refused(Exception):
 
 
 # ---------------------------------------------------------------- paging tokens
+
 
 def _token(**state: int) -> str:
     return base64.urlsafe_b64encode(json.dumps(state).encode()).decode().rstrip("=")
@@ -62,8 +63,10 @@ def _untoken(token: str | None) -> dict[str, int]:
 
 # ---------------------------------------------------------------- the reader: every archived chat
 
+
 def _reader(db):
     from kept.cli import archive_view
+
     return archive_view.Reader(db)
 
 
@@ -77,6 +80,7 @@ COMMANDS: dict[tuple[str, str], Command] = {}  # (group, action) -> the command;
 def commands() -> dict[tuple[str, str], Command]:
     """Every answering command (the modules that declare them, loaded once)."""
     from kept.cli import manage, reading  # noqa: F401 (they fill COMMANDS)
+
     return COMMANDS
 
 
@@ -84,8 +88,10 @@ def _name(group: str, action: str) -> str:
     return f"kept {group} {action}".rstrip()
 
 
-PAGING = (Opt("max_items", "int", "at most this many in the answer; its next_token continues"),
-          Opt("starting_token", "text", "go on from an earlier answer's next_token"))
+PAGING = (
+    Opt("max_items", "int", "at most this many in the answer; its next_token continues"),
+    Opt("starting_token", "text", "go on from an earlier answer's next_token"),
+)
 
 
 def options_of(spec: Command) -> tuple[Opt, ...]:
@@ -95,22 +101,30 @@ def options_of(spec: Command) -> tuple[Opt, ...]:
 def usage(group: str, action: str) -> str:
     spec = commands()[(group, action)]
     parts = [_name(group, action)] + [o.name.upper() for o in spec.opts if o.required]
-    parts += [f"[--{o.name.replace('_', '-')}{'' if o.kind == 'flag' else ' ' + o.kind.upper()}]"
-              for o in options_of(spec) if not o.required]
+    parts += [
+        f"[--{o.name.replace('_', '-')}{'' if o.kind == 'flag' else ' ' + o.kind.upper()}]"
+        for o in options_of(spec)
+        if not o.required
+    ]
     return " ".join(parts) + " [--output text|json|table|off]"
 
 
 def help_text(group: str, action: str) -> str:
     spec = commands()[(group, action)]
     lines = [usage(group, action), "", spec.summary, ""]
-    lines += [f"  --{o.name.replace('_', '-'):<16} {o.help}" + (" (required; may come in order)" if o.required else "")
-              for o in options_of(spec)]
-    lines += ["  --output FORMAT    text (default, or KEPT_OUTPUT), json, table, off (only the exit code)",
-              "  --cli-input-json JSON|file://PATH   the options as one JSON object (--generate-cli-skeleton prints one)"]
+    lines += [
+        f"  --{o.name.replace('_', '-'):<16} {o.help}" + (" (required; may come in order)" if o.required else "")
+        for o in options_of(spec)
+    ]
+    lines += [
+        "  --output FORMAT    text (default, or KEPT_OUTPUT), json, table, off (only the exit code)",
+        "  --cli-input-json JSON|file://PATH   the options as one JSON object (--generate-cli-skeleton prints one)",
+    ]
     return "\n".join(lines)
 
 
 # ---------------------------------------------------------------- the command line
+
 
 def _value(opt: Opt, text: str) -> Any:
     if opt.kind == "int":
@@ -120,6 +134,7 @@ def _value(opt: Opt, text: str) -> Any:
             raise Usage(f"--{opt.name.replace('_', '-')}: {text!r} is not a number") from None
     if opt.kind == "date":
         from kept.core import dates
+
         if not dates.valid(text):
             raise Usage(f"--{opt.name}: {text!r} is not a date (YYYY-MM-DD)")
     return text
@@ -128,7 +143,7 @@ def _value(opt: Opt, text: str) -> Any:
 def _input_json(text: str) -> dict[str, Any]:
     if text.startswith("file://"):
         try:
-            text = Path(text[len("file://"):]).read_text(encoding="utf-8")
+            text = Path(text[len("file://") :]).read_text(encoding="utf-8")
         except OSError as e:
             raise Usage(f"--cli-input-json: {e}") from None
     try:
@@ -199,8 +214,10 @@ def table(rows: list[dict[str, Any]]) -> str:
     keys = list(rows[0])
     cells = [[_cell(row.get(k)) for k in keys] for row in rows]
     widths = [min(60, max(len(k), *(len(c[i]) for c in cells))) for i, k in enumerate(keys)]
+
     def line(values):
         return "  ".join(v[:w].ljust(w) for v, w in zip(values, widths, strict=True)).rstrip()
+
     return "\n".join([line(keys), line(["-" * w for w in widths]), *(line(c) for c in cells)])
 
 
@@ -213,6 +230,7 @@ def _cell(value: Any) -> str:
 def run(group: str, action: str, rest: list[str]) -> int:
     from kept.cli import archive_view
     from kept.store import archive, tags
+
     spec = commands()[(group, action)]
     if any(w in ("help", "--help", "-h") for w in rest[:1]):
         print(help_text(group, action))
@@ -223,9 +241,17 @@ def run(group: str, action: str, rest: list[str]) -> int:
         print(f"kept {group} {action}: {e}\n{usage(group, action)}", file=sys.stderr)
         return 2
     if skeleton:
-        print(json.dumps({o.name: o.default if o.default is not None else ("" if o.kind in ("text", "date") else
-                                                                           0 if o.kind == "int" else False)
-                          for o in options_of(spec)}, indent=1))
+        print(
+            json.dumps(
+                {
+                    o.name: o.default
+                    if o.default is not None
+                    else ("" if o.kind in ("text", "date") else 0 if o.kind == "int" else False)
+                    for o in options_of(spec)
+                },
+                indent=1,
+            )
+        )
         return 0
     db = archive.connect() if spec.writes else archive.connect_readonly()
     if spec.writes:

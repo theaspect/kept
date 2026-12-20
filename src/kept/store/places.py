@@ -19,10 +19,14 @@ DAY = 86400
 
 def place_sql(row: str) -> str:
     """The place of a messages row (`row`: "NEW" in the trigger, "messages" in an UPDATE) by the rules in force."""
-    moves = (f"coalesce((SELECT moves FROM place_rules WHERE chat_id = 0), 1) = 1 AND {row}.chat_id NOT IN "
-             f"(SELECT chat_id FROM chat_settings WHERE name = 'forwards_at_original' AND value = '0')")
-    near = (f"(coalesce((SELECT max_days FROM place_rules WHERE chat_id = 0), 0) = 0 OR "
-            f"{row}.date - {row}.origin_time <= {DAY} * (SELECT max_days FROM place_rules WHERE chat_id = 0))")
+    moves = (
+        f"coalesce((SELECT moves FROM place_rules WHERE chat_id = 0), 1) = 1 AND {row}.chat_id NOT IN "
+        f"(SELECT chat_id FROM chat_settings WHERE name = 'forwards_at_original' AND value = '0')"
+    )
+    near = (
+        f"(coalesce((SELECT max_days FROM place_rules WHERE chat_id = 0), 0) = 0 OR "
+        f"{row}.date - {row}.origin_time <= {DAY} * (SELECT max_days FROM place_rules WHERE chat_id = 0))"
+    )
     return f"CASE WHEN {row}.origin_time > 0 AND {moves} AND {near} THEN {row}.origin_time ELSE {row}.date END"
 
 
@@ -34,7 +38,7 @@ TABLE = """CREATE TABLE place_rules (              -- the rules a message's plac
 INDEXES = """CREATE INDEX messages_in_place ON messages (chat_id, place, message_id);
 CREATE INDEX messages_in_place_all ON messages (place, chat_id, message_id);"""
 TRIGGER = f"""CREATE TRIGGER messages_placed AFTER INSERT ON messages BEGIN
-        UPDATE messages SET place = {place_sql('NEW')} WHERE rowid = NEW.rowid;
+        UPDATE messages SET place = {place_sql("NEW")} WHERE rowid = NEW.rowid;
     END;"""
 
 
@@ -47,8 +51,11 @@ def refresh(db: sqlite3.Connection, rules=None) -> int:
     have = db.execute("SELECT moves, max_days FROM place_rules WHERE chat_id = 0").fetchone()
     if have is not None and tuple(have) == wanted:
         return 0
-    db.execute("INSERT INTO place_rules (chat_id, moves, max_days) VALUES (0, ?, ?) ON CONFLICT (chat_id) DO UPDATE "
-               "SET moves = excluded.moves, max_days = excluded.max_days", wanted)
+    db.execute(
+        "INSERT INTO place_rules (chat_id, moves, max_days) VALUES (0, ?, ?) ON CONFLICT (chat_id) DO UPDATE "
+        "SET moves = excluded.moves, max_days = excluded.max_days",
+        wanted,
+    )
     return _place(db, "1 = 1", ())
 
 
@@ -59,8 +66,9 @@ def refresh_chat(db: sqlite3.Connection, chat_id: int) -> int:
 
 def _place(db: sqlite3.Connection, where: str, args: tuple) -> int:
     expression = place_sql("messages")
-    return db.execute(f"UPDATE messages SET place = {expression} WHERE {where} AND place IS NOT {expression}",
-                      args).rowcount
+    return db.execute(
+        f"UPDATE messages SET place = {expression} WHERE {where} AND place IS NOT {expression}", args
+    ).rowcount
 
 
 def moved(row: sqlite3.Row) -> bool:

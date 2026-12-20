@@ -23,9 +23,12 @@ def ask_api_keys(current_id: int | None = None) -> tuple[int, str] | None:
     frame.grid()
 
     ttk.Label(frame, text="Telegram API keys", font=("Segoe UI", 12, "bold")).grid(columnspan=2, sticky="w")
-    ttk.Label(frame, text="Get them at my.telegram.org, then API development tools: create an app\n"
-                          "(any name), and copy its api_id and api_hash here.",
-              justify="left").grid(columnspan=2, sticky="w", pady=(4, 2))
+    ttk.Label(
+        frame,
+        text="Get them at my.telegram.org, then API development tools: create an app\n"
+        "(any name), and copy its api_id and api_hash here.",
+        justify="left",
+    ).grid(columnspan=2, sticky="w", pady=(4, 2))
     link = ttk.Label(frame, text=API_PAGE, foreground="#2a6ad8", cursor="hand2")
     link.grid(columnspan=2, sticky="w", pady=(0, 10))
     link.bind("<Button-1>", lambda _: webbrowser.open(API_PAGE))
@@ -39,13 +42,20 @@ def ask_api_keys(current_id: int | None = None) -> tuple[int, str] | None:
     hash_entry = ttk.Entry(frame, textvariable=api_hash, width=40, show="•")
     hash_entry.grid(row=4, column=1, sticky="we", pady=2)
     shown = tk.BooleanVar(value=False)
-    ttk.Checkbutton(frame, text="show api_hash", variable=shown,
-                    command=lambda: hash_entry.configure(show="" if shown.get() else "•")).grid(
-        row=5, column=1, sticky="w")
+    ttk.Checkbutton(
+        frame,
+        text="show api_hash",
+        variable=shown,
+        command=lambda: hash_entry.configure(show="" if shown.get() else "•"),
+    ).grid(row=5, column=1, sticky="w")
 
-    ttk.Label(frame, text="Saving asks for your fingerprint (Windows Hello). The keys are encrypted under it\n"
-                          "and kept in Windows Credential Manager; no file holds them.",
-              foreground="#555", justify="left").grid(row=6, columnspan=2, sticky="w", pady=(10, 4))
+    ttk.Label(
+        frame,
+        text="Saving asks for your fingerprint (Windows Hello). The keys are encrypted under it\n"
+        "and kept in Windows Credential Manager; no file holds them.",
+        foreground="#555",
+        justify="left",
+    ).grid(row=6, columnspan=2, sticky="w", pady=(10, 4))
     error = ttk.Label(frame, text="", foreground="#c0392b")
     error.grid(row=7, columnspan=2, sticky="w")
 

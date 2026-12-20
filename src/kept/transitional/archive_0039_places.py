@@ -14,11 +14,13 @@ import sqlite3
 
 from kept.transitional import ARCHIVE
 
-_PLACE = ("CASE WHEN NEW.origin_time > 0 AND coalesce((SELECT moves FROM place_rules WHERE chat_id = 0), 1) = 1 "
-          "AND NEW.chat_id NOT IN (SELECT chat_id FROM chat_settings WHERE name = 'forwards_at_original' AND "
-          "value = '0') AND (coalesce((SELECT max_days FROM place_rules WHERE chat_id = 0), 0) = 0 OR "
-          "NEW.date - NEW.origin_time <= 86400 * (SELECT max_days FROM place_rules WHERE chat_id = 0)) "
-          "THEN NEW.origin_time ELSE NEW.date END")
+_PLACE = (
+    "CASE WHEN NEW.origin_time > 0 AND coalesce((SELECT moves FROM place_rules WHERE chat_id = 0), 1) = 1 "
+    "AND NEW.chat_id NOT IN (SELECT chat_id FROM chat_settings WHERE name = 'forwards_at_original' AND "
+    "value = '0') AND (coalesce((SELECT max_days FROM place_rules WHERE chat_id = 0), 0) = 0 OR "
+    "NEW.date - NEW.origin_time <= 86400 * (SELECT max_days FROM place_rules WHERE chat_id = 0)) "
+    "THEN NEW.origin_time ELSE NEW.date END"
+)
 
 _STATEMENTS = [
     """CREATE TABLE IF NOT EXISTS place_rules (

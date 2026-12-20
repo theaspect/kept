@@ -6,8 +6,16 @@ import struct
 from dataclasses import dataclass
 from typing import BinaryIO
 
-VIDEO_CODECS = {"avc1": "H.264", "avc3": "H.264", "hvc1": "HEVC", "hev1": "HEVC", "vp09": "VP9", "av01": "AV1",
-                "mp4v": "MPEG-4", "s263": "H.263"}
+VIDEO_CODECS = {
+    "avc1": "H.264",
+    "avc3": "H.264",
+    "hvc1": "HEVC",
+    "hev1": "HEVC",
+    "vp09": "VP9",
+    "av01": "AV1",
+    "mp4v": "MPEG-4",
+    "s263": "H.263",
+}
 CONTAINERS = {"moov", "trak", "mdia", "minf", "stbl"}
 
 

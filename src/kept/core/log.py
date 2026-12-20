@@ -15,8 +15,17 @@ LOG_DIR = config.logs_dir()
 LOG_FILE = LOG_DIR / "kept.log"
 TDLIB_LOG_FILE = LOG_DIR / "tdlib.log"
 
-SECRET_FIELDS = {"api_hash", "database_encryption_key", "new_encryption_key", "phone_number", "code", "password",
-                 "email_address", "token", "api_id"}
+SECRET_FIELDS = {
+    "api_hash",
+    "database_encryption_key",
+    "new_encryption_key",
+    "phone_number",
+    "code",
+    "password",
+    "email_address",
+    "token",
+    "api_id",
+}
 
 logger = logging.getLogger("kept")
 
@@ -30,6 +39,7 @@ class _SharedRotatingFileHandler(logging.handlers.RotatingFileHandler):
     """A sync and the viewer write the same file. Windows refuses to rename a file another process has open
     (WinError 32), so then the rotation is skipped, the file keeps growing, and it is tried again a minute later:
     not a logging error on every record (2026-12-14)."""
+
     RETRY_SECONDS = 60.0
     retry_at = 0.0
 
@@ -64,10 +74,12 @@ def setup(level: str = "DEBUG", console_level: str = "INFO", max_file_mb: int = 
     LOG_DIR = config.logs_dir()
     LOG_FILE, TDLIB_LOG_FILE = LOG_DIR / "kept.log", LOG_DIR / "tdlib.log"
     LOG_DIR.mkdir(parents=True, exist_ok=True)
-    file_handler = _SharedRotatingFileHandler(LOG_FILE, maxBytes=max_file_mb << 20, backupCount=keep_files,
-                                              encoding="utf-8")
-    file_handler.setFormatter(logging.Formatter("%(asctime)s.%(msecs)03d %(levelname)-7s %(name)s: %(message)s",
-                                                "%Y-%m-%d %H:%M:%S"))
+    file_handler = _SharedRotatingFileHandler(
+        LOG_FILE, maxBytes=max_file_mb << 20, backupCount=keep_files, encoding="utf-8"
+    )
+    file_handler.setFormatter(
+        logging.Formatter("%(asctime)s.%(msecs)03d %(levelname)-7s %(name)s: %(message)s", "%Y-%m-%d %H:%M:%S")
+    )
     file_handler.setLevel(_level(level))
     file_handler.addFilter(_ThinLiveRecords())
     console = _ConsoleHandler()  # stderr: keeps stdout for command output
@@ -93,13 +105,15 @@ def catch_crashes() -> None:
     import os
     import sys
     import threading
+
     threading.excepthook = _thread_died
     if _crash_file is not None:
         return
     try:
         _crash_file = open(LOG_DIR / CRASH_FILE_NAME, "a", encoding="utf-8")  # noqa: SIM115 (open to the end)
-        _crash_file.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} process {os.getpid()}: "
-                          f"{' '.join(sys.argv[1:])[:200]}\n")
+        _crash_file.write(
+            f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} process {os.getpid()}: {' '.join(sys.argv[1:])[:200]}\n"
+        )
         _crash_file.flush()
         faulthandler.enable(file=_crash_file, all_threads=True)
     except OSError as e:  # the log folder not writable: the log file says so already, crashes go to stderr
@@ -110,8 +124,7 @@ def _thread_died(args) -> None:
     if issubclass(args.exc_type, SystemExit):
         return
     name = args.thread.name if args.thread is not None else "a thread"
-    logger.error("%s stopped: %s", name, args.exc_value,
-                 exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
+    logger.error("%s stopped: %s", name, args.exc_value, exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
 
 
 class _ThinLiveRecords(logging.Filter):
@@ -145,7 +158,7 @@ class _ConsoleHandler(logging.StreamHandler):
     def __init__(self) -> None:
         super().__init__()
         self._live_text: str | None = None  # the live line being shown (without spinner), or None
-        self._drawn = 0                     # characters of the last live line drawn, to blank its leftovers
+        self._drawn = 0  # characters of the last live line drawn, to blank its leftovers
         self._frame = 0
         self._spinner_thread = None
 
@@ -159,19 +172,21 @@ class _ConsoleHandler(logging.StreamHandler):
     def _draw(self) -> None:
         """Rewrite the live line with the next spinner frame. Call with the handler lock held."""
         import shutil
+
         frames = self._frames()
         self._frame = (self._frame + 1) % len(frames)
         # Two columns of margin: some terminals report one more column than they show, and a line that reaches
         # the last column wraps, which breaks rewriting it in place.
         width = max(shutil.get_terminal_size((100, 20)).columns - 2, 20)
         text = f"{frames[self._frame]} {self._live_text}"
-        text = text if len(text) <= width else text[:width - 1] + "…"
+        text = text if len(text) <= width else text[: width - 1] + "…"
         self.stream.write("\r" + text + " " * max(self._drawn - len(text), 0))  # blank a longer previous line
         self._drawn = len(text)
         self.flush()
 
     def _spin(self) -> None:
         import time
+
         while True:
             time.sleep(self.TURN_SECONDS)
             with self.lock:
@@ -194,6 +209,7 @@ class _ConsoleHandler(logging.StreamHandler):
                     self._draw()
                     if self._spinner_thread is None:
                         import threading
+
                         self._spinner_thread = threading.Thread(target=self._spin, name="spinner", daemon=True)
                         self._spinner_thread.start()
                     return
@@ -235,6 +251,7 @@ def problems(limit: int = LOG_TAIL) -> list[tuple[str, str, str]]:
     there); a traceback's lines join the record they belong to."""
     import re as _re
     from collections import deque
+
     path = LOG_FILE
     if not path.exists():
         return []
@@ -245,7 +262,9 @@ def problems(limit: int = LOG_TAIL) -> list[tuple[str, str, str]]:
         for line in f:
             m = head.match(line.rstrip("\n"))
             if m:
-                current = [m.group(1), m.group(2), m.group(3)] if m.group(2) in ("WARNING", "ERROR", "CRITICAL") else None
+                current = (
+                    [m.group(1), m.group(2), m.group(3)] if m.group(2) in ("WARNING", "ERROR", "CRITICAL") else None
+                )
                 if current:
                     found.append(current)
             elif current is not None:

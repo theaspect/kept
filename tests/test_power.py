@@ -19,7 +19,7 @@ def at(**given) -> Settings:
 
 class PowerTest(unittest.TestCase):
     def test_the_level_follows_the_switch_and_the_choice(self):
-        self.assertEqual(power.level(at()), "full")                          # the default (Q155)
+        self.assertEqual(power.level(at()), "full")  # the default (Q155)
         self.assertEqual(power.level(at(power="low")), "low")
         self.assertEqual(power.level(at(enabled=False, power="full")), "off")
         with self.assertRaises(ValueError):
@@ -29,7 +29,7 @@ class PowerTest(unittest.TestCase):
     def test_high_work_runs_at_full_power_and_for_the_user_when_settings_say(self):
         self.assertTrue(power.high_allowed("background", at()))
         self.assertFalse(power.high_allowed("background", at(power="low")))
-        self.assertFalse(power.high_allowed("web page", at(power="low")))          # the user's own follows (Q154)
+        self.assertFalse(power.high_allowed("web page", at(power="low")))  # the user's own follows (Q154)
         self.assertTrue(power.high_allowed("web page", at(power="low", own_jobs=False)))
         self.assertTrue(power.high_allowed("command line", at(power="low", own_jobs=False)))
         self.assertFalse(power.high_allowed("schedule", at(power="low", own_jobs=False)))  # kept's own: never
@@ -37,10 +37,10 @@ class PowerTest(unittest.TestCase):
     def test_a_job_that_is_only_high_waits_at_low_power(self):
         with mock.patch.object(settings, "load", return_value=at(power="low")):
             self.assertIn("Full power", jobs.held(jobs.JOBS["ocr"], "background"))
-            self.assertEqual(jobs.held(jobs.JOBS["sync"], "background"), "")      # its low part runs
+            self.assertEqual(jobs.held(jobs.JOBS["sync"], "background"), "")  # its low part runs
             self.assertEqual(jobs.held(jobs.JOBS["verify"], "web page"), "")
         with mock.patch.object(settings, "load", return_value=at(enabled=False)):
-            self.assertIn("paused", jobs.held(jobs.JOBS["verify"], "web page"))   # Off: everything (D131)
+            self.assertIn("paused", jobs.held(jobs.JOBS["verify"], "web page"))  # Off: everything (D131)
         with mock.patch.object(settings, "load", return_value=at()):
             self.assertEqual(jobs.held(jobs.JOBS["ocr"], "background"), "")
 
@@ -56,7 +56,15 @@ class PowerTest(unittest.TestCase):
         from kept.steps import pipeline
 
         class Step:
-            name, phase, unit, uses, batch, accepts, produces = "made-up", "reading made-up things", "things", (), 1, (), ()
+            name, phase, unit, uses, batch, accepts, produces = (
+                "made-up",
+                "reading made-up things",
+                "things",
+                (),
+                1,
+                (),
+                (),
+            )
 
             def __init__(self, power_):
                 self.power, self.kept = power_, []

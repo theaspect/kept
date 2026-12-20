@@ -9,6 +9,7 @@ def agent_running() -> bool:
     import json
 
     from kept.core import config
+
     try:
         pid = int(json.loads(config.agent_info().read_text(encoding="utf-8"))["pid"])
     except (OSError, ValueError, KeyError, TypeError):
@@ -28,6 +29,7 @@ def running(pid: int) -> bool:
         return True
     import ctypes
     from ctypes import wintypes
+
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.OpenProcess.restype = wintypes.HANDLE
     kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]

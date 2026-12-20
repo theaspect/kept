@@ -22,12 +22,14 @@ def _telegram_account(db: sqlite3.Connection) -> str | None:
 
 def source(db: sqlite3.Connection, kind: str = TELEGRAM) -> int:
     """The source's number: one Telegram account for now (its account noted once known)."""
-    row = db.execute("SELECT source_no, account FROM sources WHERE kind = ? ORDER BY source_no LIMIT 1",
-                     (kind,)).fetchone()
+    row = db.execute(
+        "SELECT source_no, account FROM sources WHERE kind = ? ORDER BY source_no LIMIT 1", (kind,)
+    ).fetchone()
     if row is None:
         account = _telegram_account(db) if kind == TELEGRAM else None
-        return db.execute("INSERT INTO sources (kind, account, added_at) VALUES (?, ?, datetime('now'))",
-                          (kind, account)).lastrowid
+        return db.execute(
+            "INSERT INTO sources (kind, account, added_at) VALUES (?, ?, datetime('now'))", (kind, account)
+        ).lastrowid
     if row[1] is None and kind == TELEGRAM and (account := _telegram_account(db)):
         db.execute("UPDATE sources SET account = ? WHERE source_no = ?", (account, row[0]))
     return row[0]
@@ -39,8 +41,10 @@ def container(db: sqlite3.Connection, chat_id: int, source_no: int | None = None
     found = container_of(db, chat_id)
     if found is not None:
         return found
-    return db.execute("INSERT INTO registry_containers (source_no, external_id) VALUES (?, ?)",
-                      (source(db) if source_no is None else source_no, str(chat_id))).lastrowid
+    return db.execute(
+        "INSERT INTO registry_containers (source_no, external_id) VALUES (?, ?)",
+        (source(db) if source_no is None else source_no, str(chat_id)),
+    ).lastrowid
 
 
 def container_of(db: sqlite3.Connection, chat_id: int) -> int | None:
@@ -54,8 +58,9 @@ def account_source(db: sqlite3.Connection, kind: str, account: str) -> int:
     row = db.execute("SELECT source_no FROM sources WHERE kind = ? AND account = ?", (kind, account)).fetchone()
     if row:
         return row[0]
-    return db.execute("INSERT INTO sources (kind, account, added_at) VALUES (?, ?, datetime('now'))",
-                      (kind, account)).lastrowid
+    return db.execute(
+        "INSERT INTO sources (kind, account, added_at) VALUES (?, ?, datetime('now'))", (kind, account)
+    ).lastrowid
 
 
 def containers(db: sqlite3.Connection) -> dict[int, int]:
@@ -82,8 +87,10 @@ def items(db: sqlite3.Connection, chat_id: int, message_ids: Iterable[int]) -> d
     box = container(db, chat_id)
     found = known(db, box, wanted)
     for message_id in (m for m in wanted if m not in found):
-        found[message_id] = db.execute("INSERT INTO registry_items (container_id, external_id, sort_key) "
-                                       "VALUES (?, ?, ?)", (box, str(message_id), message_id)).lastrowid
+        found[message_id] = db.execute(
+            "INSERT INTO registry_items (container_id, external_id, sort_key) VALUES (?, ?, ?)",
+            (box, str(message_id), message_id),
+        ).lastrowid
     return found
 
 
@@ -91,11 +98,15 @@ def known(db: sqlite3.Connection, box: int, message_ids: list[int]) -> dict[int,
     """message id -> item id for those of these messages that have one (read only)."""
     found: dict[int, int] = {}
     for start in range(0, len(message_ids), 500):
-        chunk = [str(m) for m in message_ids[start:start + 500]]
+        chunk = [str(m) for m in message_ids[start : start + 500]]
         marks = ",".join("?" * len(chunk))
-        found.update((int(external), item_id) for external, item_id in db.execute(
-            f"SELECT external_id, item_id FROM registry_items WHERE container_id = ? AND external_id IN ({marks})",
-            (box, *chunk)))
+        found.update(
+            (int(external), item_id)
+            for external, item_id in db.execute(
+                f"SELECT external_id, item_id FROM registry_items WHERE container_id = ? AND external_id IN ({marks})",
+                (box, *chunk),
+            )
+        )
     return found
 
 
@@ -110,8 +121,11 @@ def messages_of(db: sqlite3.Connection, item_ids: Iterable[int]) -> dict[int, in
     wanted = sorted({int(i) for i in item_ids})
     found: dict[int, int] = {}
     for start in range(0, len(wanted), 500):
-        chunk = wanted[start:start + 500]
+        chunk = wanted[start : start + 500]
         marks = ",".join("?" * len(chunk))
-        found.update(db.execute(f"SELECT item_id, CAST(external_id AS INTEGER) FROM registry_items "
-                                f"WHERE item_id IN ({marks})", chunk))
+        found.update(
+            db.execute(
+                f"SELECT item_id, CAST(external_id AS INTEGER) FROM registry_items WHERE item_id IN ({marks})", chunk
+            )
+        )
     return found

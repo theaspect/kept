@@ -12,15 +12,16 @@ import struct
 import zlib
 from dataclasses import dataclass
 
-TEAL, GREY = (0x8a, 0x7a, 0x1f), (0x9e, 0x9e, 0x9e)          # B, G, R
-WHITE, DARK, AMBER = (0xff, 0xff, 0xff), (0x1f, 0x1f, 0x1f), (0x0b, 0x9e, 0xf5)
-GREEN = (0x5e, 0xc5, 0x22)
+TEAL, GREY = (0x8A, 0x7A, 0x1F), (0x9E, 0x9E, 0x9E)  # B, G, R
+WHITE, DARK, AMBER = (0xFF, 0xFF, 0xFF), (0x1F, 0x1F, 0x1F), (0x0B, 0x9E, 0xF5)
+GREEN = (0x5E, 0xC5, 0x22)
 LEVELS = ("off", "low", "full")
 
 
 @dataclass(frozen=True)
 class State:
     """What the icon shows: the level ("off", "low", "full"; "" unknown: as Full), a job running, the store locked."""
+
     level: str = "full"
     running: bool = False
     locked: bool = False
@@ -28,8 +29,14 @@ class State:
     def words(self) -> str:
         """The same in words, for the tray's tooltip and the page's icon title."""
         level = {"off": "background work off", "low": "Low power"}.get(self.level, "Full power")
-        return " · ".join(["kept", level, "a job running" if self.running else "nothing running",
-                           *(["the secret store locked"] if self.locked else [])])
+        return " · ".join(
+            [
+                "kept",
+                level,
+                "a job running" if self.running else "nothing running",
+                *(["the secret store locked"] if self.locked else []),
+            ]
+        )
 
 
 def _padlock(x: float, y: float) -> tuple | None:
@@ -58,7 +65,7 @@ def _dot(x: float, y: float) -> tuple | None:
 def _disc(size: int, x: int, y: int, level: str) -> tuple | None:
     """The disc and its page at pixel (x, y), or None outside the disc."""
     middle, radius = (size - 1) / 2, size / 2 - 0.5
-    if (x - middle) ** 2 + (y - middle) ** 2 > radius ** 2:
+    if (x - middle) ** 2 + (y - middle) ** 2 > radius**2:
         return None
     filled = level != "off" and (level != "low" or y >= size / 2)
     colour = TEAL if filled else GREY
@@ -73,23 +80,36 @@ def pixels(size: int = 32, state: State = State()) -> bytes:
     for y in range(size):
         for x in range(size):
             at = ((x + 0.5) / size, (y + 0.5) / size)
-            colour = (_padlock(*at) if state.locked else None) or (_dot(*at) if state.running else None) or \
-                _disc(size, x, y, state.level)
-            out += bytes((*colour, 0xff)) if colour else bytes(4)
+            colour = (
+                (_padlock(*at) if state.locked else None)
+                or (_dot(*at) if state.running else None)
+                or _disc(size, x, y, state.level)
+            )
+            out += bytes((*colour, 0xFF)) if colour else bytes(4)
     return bytes(out)
 
 
 def png(size: int = 32, state: State = State()) -> bytes:
     """The icon as a PNG (for the browser): the same pixels, RGBA rows."""
     bgra = pixels(size, state)
-    rows = b"".join(b"\x00" + b"".join(bytes((bgra[i + 2], bgra[i + 1], bgra[i], bgra[i + 3]))
-                                       for i in range(row * size * 4, (row + 1) * size * 4, 4))
-                    for row in range(size))
+    rows = b"".join(
+        b"\x00"
+        + b"".join(
+            bytes((bgra[i + 2], bgra[i + 1], bgra[i], bgra[i + 3]))
+            for i in range(row * size * 4, (row + 1) * size * 4, 4)
+        )
+        for row in range(size)
+    )
 
     def chunk(kind: bytes, data: bytes) -> bytes:
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(rows, 9))
+        + chunk(b"IEND", b"")
+    )
 
 
 def ico(size: int = 32, state: State = State()) -> bytes:

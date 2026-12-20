@@ -12,17 +12,18 @@ from typing import Any
 @dataclass(frozen=True)
 class Action:
     """One action of a command group: `kept GROUP ACTION [usage]`."""
-    usage: str                          # the options, after "kept GROUP ACTION"
+
+    usage: str  # the options, after "kept GROUP ACTION"
     summary: str
-    run: Callable[[list[str]], int]     # given the words after the action
-    hidden: bool = False                # started by kept itself (agent)
+    run: Callable[[list[str]], int]  # given the words after the action
+    hidden: bool = False  # started by kept itself (agent)
 
 
 @dataclass(frozen=True)
 class Param:
     name: str
     label: str
-    kind: str               # chats, date, flag, int, choice, path (an existing .zip file), folder, text (a word)
+    kind: str  # chats, date, flag, int, choice, path (an existing .zip file), folder, text (a word)
     help: str = ""
     options: tuple[tuple[str, str], ...] = ()  # a choice's (value, label), the value given as a word
 
@@ -32,14 +33,14 @@ class Job:
     name: str
     title: str
     help: str
-    command: tuple[str, ...]            # the command line's words before the parameters
+    command: tuple[str, ...]  # the command line's words before the parameters
     params: tuple[Param, ...] = ()
-    holds: tuple[str, ...] = ()         # exclusive resources: one run at a time per resource (a source's session)
-    chats_required: bool = False        # sync and links need chats, or "all archived chats"
+    holds: tuple[str, ...] = ()  # exclusive resources: one run at a time per resource (a source's session)
+    chats_required: bool = False  # sync and links need chats, or "all archived chats"
     extra: dict[str, str] = field(default_factory=dict)  # flag parameter -> its command-line option (or action)
-    fallback: tuple[str, ...] = ()      # the action when no parameter names one ("doctor" -> "doctor check")
-    yields: bool = False                # a background job: asked to stop when another needs what it holds (D106)
-    power: str = "low"                  # "low", "high", or "low+high": a high part after a low one (D132)
+    fallback: tuple[str, ...] = ()  # the action when no parameter names one ("doctor" -> "doctor check")
+    yields: bool = False  # a background job: asked to stop when another needs what it holds (D106)
+    power: str = "low"  # "low", "high", or "low+high": a high part after a low one (D132)
 
     def argv(self, values: dict[str, Any]) -> list[str]:
         """The command line for these parameter values (checked: unknown or malformed values are refused)."""
@@ -58,6 +59,7 @@ class Job:
                     words += ["--chat", str(int(chat))]
             elif param.kind == "date":
                 from kept.core import dates
+
                 if not dates.valid(str(value)):
                     raise ValueError(f"{param.label}: {value!r} is not a date (YYYY-MM-DD)")
                 words += [f"--{param.name}", str(value)]
@@ -94,6 +96,7 @@ CHATS = Param("chats", "Chats", "chats", "the chats to work on; empty: all")
 
 
 # ---- reading a command's words
+
 
 def option(argv: list[str], name: str) -> str | None:
     for i, arg in enumerate(argv):

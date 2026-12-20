@@ -37,18 +37,25 @@ def empty() -> State:
 
 
 def _ids_in(state: State) -> set[int]:
-    return ({b["anchor"] for b in state["blocks"]} | {m for b in state["blocks"] for m in b["members"]}
-            | {m for pair in state["separated"] for m in pair} | set(state.get("unduplicated", []))
-            | {int(k) for k in state.get("collapsed", {})} | set(state.get("hidden", [])))
+    return (
+        {b["anchor"] for b in state["blocks"]}
+        | {m for b in state["blocks"] for m in b["members"]}
+        | {m for pair in state["separated"] for m in pair}
+        | set(state.get("unduplicated", []))
+        | {int(k) for k in state.get("collapsed", {})}
+        | set(state.get("hidden", []))
+    )
 
 
 def translated(state: State, to: Callable[[int], int]) -> State:
     """The same state with every id made another (message ids to item ids, or back)."""
-    return {"blocks": [{"anchor": to(b["anchor"]), "members": [to(m) for m in b["members"]]} for b in state["blocks"]],
-            "separated": [[to(a), to(b)] for a, b in state["separated"]],
-            "unduplicated": [to(m) for m in state.get("unduplicated", [])],
-            "collapsed": {str(to(int(k))): v for k, v in state.get("collapsed", {}).items()},
-            "hidden": [to(m) for m in state.get("hidden", [])]}
+    return {
+        "blocks": [{"anchor": to(b["anchor"]), "members": [to(m) for m in b["members"]]} for b in state["blocks"]],
+        "separated": [[to(a), to(b)] for a, b in state["separated"]],
+        "unduplicated": [to(m) for m in state.get("unduplicated", [])],
+        "collapsed": {str(to(int(k))): v for k, v in state.get("collapsed", {}).items()},
+        "hidden": [to(m) for m in state.get("hidden", [])],
+    }
 
 
 def _in_messages(db: sqlite3.Connection, state: State) -> State:
@@ -71,20 +78,34 @@ def load(db: sqlite3.Connection, chat_id: int) -> State:
     if box is None:
         return empty()
     blocks = []
-    for block_id, anchor in db.execute("SELECT block_id, anchor_item FROM overlay_blocks WHERE container_id = ? "
-                                       "ORDER BY block_id", (box,)).fetchall():
-        members = [r[0] for r in db.execute("SELECT item_id FROM overlay_block_members WHERE block_id = ? "
-                                            "ORDER BY position", (block_id,))]
+    for block_id, anchor in db.execute(
+        "SELECT block_id, anchor_item FROM overlay_blocks WHERE container_id = ? ORDER BY block_id", (box,)
+    ).fetchall():
+        members = [
+            r[0]
+            for r in db.execute(
+                "SELECT item_id FROM overlay_block_members WHERE block_id = ? ORDER BY position", (block_id,)
+            )
+        ]
         blocks.append({"anchor": anchor, "members": members})
-    separated = [[r[0], r[1]] for r in db.execute("SELECT before_item, after_item FROM overlay_separations WHERE "
-                                                  "container_id = ?", (box,))]
-    unduplicated = [r[0] for r in db.execute("SELECT item_id FROM overlay_unduplicated WHERE container_id = ?",
-                                             (box,))]
-    views = db.execute("SELECT item_id, collapsed, hidden FROM overlay_message_view WHERE container_id = ?",
-                       (box,)).fetchall()
-    return _in_messages(db, {"blocks": blocks, "separated": separated, "unduplicated": unduplicated,
-                             "collapsed": {str(m): bool(c) for m, c, _ in views if c is not None},
-                             "hidden": [m for m, _, h in views if h]})
+    separated = [
+        [r[0], r[1]]
+        for r in db.execute("SELECT before_item, after_item FROM overlay_separations WHERE container_id = ?", (box,))
+    ]
+    unduplicated = [r[0] for r in db.execute("SELECT item_id FROM overlay_unduplicated WHERE container_id = ?", (box,))]
+    views = db.execute(
+        "SELECT item_id, collapsed, hidden FROM overlay_message_view WHERE container_id = ?", (box,)
+    ).fetchall()
+    return _in_messages(
+        db,
+        {
+            "blocks": blocks,
+            "separated": separated,
+            "unduplicated": unduplicated,
+            "collapsed": {str(m): bool(c) for m, c, _ in views if c is not None},
+            "hidden": [m for m, _, h in views if h],
+        },
+    )
 
 
 def save(db: sqlite3.Connection, chat_id: int, state: State) -> None:
@@ -96,21 +117,33 @@ def save(db: sqlite3.Connection, chat_id: int, state: State) -> None:
     db.execute("DELETE FROM overlay_separations WHERE container_id = ?", (box,))
     now = _now()
     for block in stored["blocks"]:
-        block_id = db.execute("INSERT INTO overlay_blocks (container_id, anchor_item, updated_at) VALUES (?, ?, ?)",
-                              (box, block["anchor"], now)).lastrowid
-        db.executemany("INSERT INTO overlay_block_members (item_id, container_id, block_id, position) "
-                       "VALUES (?, ?, ?, ?)", [(m, box, block_id, i) for i, m in enumerate(block["members"])])
-    db.executemany("INSERT INTO overlay_separations (container_id, before_item, after_item, decided_at) "
-                   "VALUES (?, ?, ?, ?)", [(box, a, b, now) for a, b in stored["separated"]])
+        block_id = db.execute(
+            "INSERT INTO overlay_blocks (container_id, anchor_item, updated_at) VALUES (?, ?, ?)",
+            (box, block["anchor"], now),
+        ).lastrowid
+        db.executemany(
+            "INSERT INTO overlay_block_members (item_id, container_id, block_id, position) VALUES (?, ?, ?, ?)",
+            [(m, box, block_id, i) for i, m in enumerate(block["members"])],
+        )
+    db.executemany(
+        "INSERT INTO overlay_separations (container_id, before_item, after_item, decided_at) VALUES (?, ?, ?, ?)",
+        [(box, a, b, now) for a, b in stored["separated"]],
+    )
     db.execute("DELETE FROM overlay_unduplicated WHERE container_id = ?", (box,))
-    db.executemany("INSERT INTO overlay_unduplicated (item_id, container_id, decided_at) VALUES (?, ?, ?)",
-                   [(m, box, now) for m in stored["unduplicated"]])
+    db.executemany(
+        "INSERT INTO overlay_unduplicated (item_id, container_id, decided_at) VALUES (?, ?, ?)",
+        [(m, box, now) for m in stored["unduplicated"]],
+    )
     db.execute("DELETE FROM overlay_message_view WHERE container_id = ?", (box,))
     collapsed, hidden = stored["collapsed"], set(stored["hidden"])
-    db.executemany("INSERT INTO overlay_message_view (item_id, container_id, collapsed, hidden, decided_at) "
-                   "VALUES (?, ?, ?, ?, ?)",
-                   [(m, box, None if str(m) not in collapsed else int(collapsed[str(m)]), int(m in hidden), now)
-                    for m in sorted({int(k) for k in collapsed} | hidden)])
+    db.executemany(
+        "INSERT INTO overlay_message_view (item_id, container_id, collapsed, hidden, decided_at) "
+        "VALUES (?, ?, ?, ?, ?)",
+        [
+            (m, box, None if str(m) not in collapsed else int(collapsed[str(m)]), int(m in hidden), now)
+            for m in sorted({int(k) for k in collapsed} | hidden)
+        ],
+    )
 
 
 def tidy(blocks: list[dict[str, Any]], separated: set[tuple[int, int]], extras: dict[str, Any] | None = None) -> State:
@@ -122,10 +155,13 @@ def tidy(blocks: list[dict[str, Any]], separated: set[tuple[int, int]], extras: 
             continue
         kept.append({"anchor": block["anchor"] if block["anchor"] in members else members[0], "members": members})
     extras = extras or {}
-    return {"blocks": kept, "separated": [list(pair) for pair in sorted(separated)],
-            "unduplicated": sorted(set(extras.get("unduplicated", []))),
-            "collapsed": {str(k): bool(v) for k, v in sorted(extras.get("collapsed", {}).items(), key=lambda i: int(i[0]))},
-            "hidden": sorted(set(extras.get("hidden", [])))}
+    return {
+        "blocks": kept,
+        "separated": [list(pair) for pair in sorted(separated)],
+        "unduplicated": sorted(set(extras.get("unduplicated", []))),
+        "collapsed": {str(k): bool(v) for k, v in sorted(extras.get("collapsed", {}).items(), key=lambda i: int(i[0]))},
+        "hidden": sorted(set(extras.get("hidden", []))),
+    }
 
 
 def member_of(state: State) -> dict[int, dict[str, Any]]:
@@ -133,10 +169,15 @@ def member_of(state: State) -> dict[int, dict[str, Any]]:
 
 
 def _copy(state: State) -> tuple[list[dict[str, Any]], set[tuple[int, int]], dict[str, Any]]:
-    return ([{"anchor": b["anchor"], "members": list(b["members"])} for b in state["blocks"]],
-            {(a, b) for a, b in state["separated"]},
-            {"unduplicated": list(state.get("unduplicated", [])), "collapsed": dict(state.get("collapsed", {})),
-             "hidden": list(state.get("hidden", []))})
+    return (
+        [{"anchor": b["anchor"], "members": list(b["members"])} for b in state["blocks"]],
+        {(a, b) for a, b in state["separated"]},
+        {
+            "unduplicated": list(state.get("unduplicated", [])),
+            "collapsed": dict(state.get("collapsed", {})),
+            "hidden": list(state.get("hidden", [])),
+        },
+    )
 
 
 def join(state: State, moving: list[int], target: int, place: str = "after", run: list[int] | None = None) -> State:
@@ -157,8 +198,9 @@ def join(state: State, moving: list[int], target: int, place: str = "after", run
     return tidy(blocks, separated, extras)
 
 
-def detach(state: State, moving: list[int], natural_runs: dict[int, list[int]],
-           duplicated: set[int] | None = None) -> State:
+def detach(
+    state: State, moving: list[int], natural_runs: dict[int, list[int]], duplicated: set[int] | None = None
+) -> State:
     """Take messages out of their blocks, back to their own places. A message that would fall back into an automatic
     group (`natural_runs`: its group ignoring manual blocks) is separated from its neighbours there; one in a
     duplicate group (`duplicated`) is taken out of duplicate grouping."""
@@ -226,8 +268,13 @@ def joined(before: tuple, after: tuple, within: int) -> bool:
     return abs(after[1] - before[1]) <= within and abs((after[4] or 0) - (before[4] or 0)) <= within
 
 
-def runs(messages: list[tuple], state: State, ignore_manual: bool = False, exclude: set[int] | None = None,
-         within: int | None = None) -> list[list[int]]:
+def runs(
+    messages: list[tuple],
+    state: State,
+    ignore_manual: bool = False,
+    exclude: set[int] | None = None,
+    within: int | None = None,
+) -> list[list[int]]:
     """Automatic groups among `messages` ((id, date, sender[, origin, origin date]) of every message around, any
     order: `around` gives them): neighbours that `joined` says belong together, not separated, not in a manual block
     (nor in `exclude`: members of duplicate groups). Groups of two or more."""
@@ -238,8 +285,13 @@ def runs(messages: list[tuple], state: State, ignore_manual: bool = False, exclu
     found, current, last = [], [], None
     for row in sorted(messages):
         message_id = row[0]
-        joins = (current and last is not None and joined(last, row, within)
-                 and (current[-1], message_id) not in separated and message_id not in manual)
+        joins = (
+            current
+            and last is not None
+            and joined(last, row, within)
+            and (current[-1], message_id) not in separated
+            and message_id not in manual
+        )
         if not joins:
             if len(current) > 1:
                 found.append(current)
@@ -257,14 +309,16 @@ def runs(messages: list[tuple], state: State, ignore_manual: bool = False, exclu
 def forwards_within() -> int:
     """Seconds between forwards one by one that still join (D107), from the settings."""
     from kept.core import settings
+
     return max(0, settings.load().duplicates.forwards_within_minutes) * 60
 
 
 AROUND_ROUNDS = 200  # widenings at most while a chain of forwards goes on (each adds up to `within` either way)
 
 
-def around(db: sqlite3.Connection, chat_id: int, message_ids: list[int],
-           within: int | None = None) -> list[tuple[int, int, str, str, int]]:
+def around(
+    db: sqlite3.Connection, chat_id: int, message_ids: list[int], within: int | None = None
+) -> list[tuple[int, int, str, str, int]]:
     """(id, date, sender, origin, origin date) of every message of the chat an automatic group of these could hold:
     the ones sent in the same seconds, and while forwards one by one go on, the ones within `within` seconds
     (dates follow message ids, so such messages are contiguous). The origin is '' for a message not forwarded."""
@@ -272,15 +326,26 @@ def around(db: sqlite3.Connection, chat_id: int, message_ids: list[int],
         return []
     within = forwards_within() if within is None else within
     marks = ",".join("?" * len(message_ids))
-    dates = sorted({r[0] for r in db.execute(f"SELECT date FROM messages WHERE chat_id = ? AND message_id IN "
-                                             f"({marks})", (chat_id, *message_ids))})
+    dates = sorted(
+        {
+            r[0]
+            for r in db.execute(
+                f"SELECT date FROM messages WHERE chat_id = ? AND message_id IN ({marks})", (chat_id, *message_ids)
+            )
+        }
+    )
     spans = _merged([(d, d) for d in dates], within)
     rows: dict[int, tuple] = {}
     for _ in range(AROUND_ROUNDS):
         rows = {r[0]: r for lo, hi in spans for r in _between(db, chat_id, lo - within, hi + within)}
-        wider = _merged(spans + [(min(rows[m][1] for m in run), max(rows[m][1] for m in run))
-                                 for run in runs(list(rows.values()), empty(), ignore_manual=True, within=within)],
-                        within)
+        wider = _merged(
+            spans
+            + [
+                (min(rows[m][1] for m in run), max(rows[m][1] for m in run))
+                for run in runs(list(rows.values()), empty(), ignore_manual=True, within=within)
+            ],
+            within,
+        )
         if wider == spans:
             break
         spans = wider
@@ -299,14 +364,20 @@ def _merged(spans: list[tuple[int, int]], within: int) -> list[tuple[int, int]]:
 
 
 def _between(db: sqlite3.Connection, chat_id: int, lo: int, hi: int) -> list[tuple[int, int, str, str, int]]:
-    return [tuple(r) for r in db.execute(  # the forward's key and time: the neutral facts (D109)
-        "SELECT m.message_id, m.date, coalesce(m.sender_id, ''), coalesce(f.forward_key, ''), "
-        "coalesce(f.forward_time, 0) FROM messages m LEFT JOIN message_facts f ON f.chat_id = m.chat_id AND "
-        "f.message_id = m.message_id WHERE m.chat_id = ? AND m.date BETWEEN ? AND ?", (chat_id, lo, hi))]
+    return [
+        tuple(r)
+        for r in db.execute(  # the forward's key and time: the neutral facts (D109)
+            "SELECT m.message_id, m.date, coalesce(m.sender_id, ''), coalesce(f.forward_key, ''), "
+            "coalesce(f.forward_time, 0) FROM messages m LEFT JOIN message_facts f ON f.chat_id = m.chat_id AND "
+            "f.message_id = m.message_id WHERE m.chat_id = ? AND m.date BETWEEN ? AND ?",
+            (chat_id, lo, hi),
+        )
+    ]
 
 
-def group_of(db: sqlite3.Connection, chat_id: int, message_id: int, state: State,
-             ignore_manual: bool = False) -> list[int]:
+def group_of(
+    db: sqlite3.Connection, chat_id: int, message_id: int, state: State, ignore_manual: bool = False
+) -> list[int]:
     """The automatic group around a message, or [] when it stands alone."""
     for run in runs(around(db, chat_id, [message_id]), state, ignore_manual):
         if message_id in run:
@@ -314,20 +385,37 @@ def group_of(db: sqlite3.Connection, chat_id: int, message_id: int, state: State
     return []
 
 
-def _log(db: sqlite3.Connection, chat_id: int, action: str, how: str, request: dict[str, Any], before: State,
-         after: State) -> int:
+def _log(
+    db: sqlite3.Connection, chat_id: int, action: str, how: str, request: dict[str, Any], before: State, after: State
+) -> int:
     """The change, its states in item ids (the request as the viewer sent it)."""
-    return db.execute("INSERT INTO overlay_block_log (container_id, at, how, action, request, before, after) "
-                      "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                      (ids.container(db, chat_id), _now(), how, action, json.dumps(request),
-                       json.dumps(_in_items(db, chat_id, before)), json.dumps(_in_items(db, chat_id, after)))).lastrowid
+    return db.execute(
+        "INSERT INTO overlay_block_log (container_id, at, how, action, request, before, after) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            ids.container(db, chat_id),
+            _now(),
+            how,
+            action,
+            json.dumps(request),
+            json.dumps(_in_items(db, chat_id, before)),
+            json.dumps(_in_items(db, chat_id, after)),
+        ),
+    ).lastrowid
 
 
 def undo(db: sqlite3.Connection, chat_id: int, how: str = "viewer") -> dict[str, Any]:
     """Restore the state before the newest change not yet undone; repeated undos go further back."""
     box = ids.container_of(db, chat_id)
-    row = db.execute("SELECT id, before, request FROM overlay_block_log WHERE container_id = ? AND action != 'undo' "
-                     "AND undone_by IS NULL ORDER BY id DESC LIMIT 1", (box,)).fetchone() if box else None
+    row = (
+        db.execute(
+            "SELECT id, before, request FROM overlay_block_log WHERE container_id = ? AND action != 'undo' "
+            "AND undone_by IS NULL ORDER BY id DESC LIMIT 1",
+            (box,),
+        ).fetchone()
+        if box
+        else None
+    )
     if row is None:
         return {"changed": False, "message": "nothing to undo"}
     current, before = load(db, chat_id), _in_messages(db, json.loads(row[1]))
@@ -352,11 +440,16 @@ def apply(db: sqlite3.Connection, request: dict[str, Any], how: str = "viewer") 
     if not wanted:
         raise ValueError("no messages given")
     marks = ",".join("?" * len(wanted))
-    known = {r[0] for r in db.execute(f"SELECT message_id FROM messages WHERE chat_id = ? AND message_id IN ({marks})",
-                                      (chat_id, *wanted))}
+    known = {
+        r[0]
+        for r in db.execute(
+            f"SELECT message_id FROM messages WHERE chat_id = ? AND message_id IN ({marks})", (chat_id, *wanted)
+        )
+    }
     if missing := [m for m in wanted if m not in known]:
         raise ValueError(f"not in this chat's archive: {missing}")
     from kept.store import duplicates  # duplicates builds on this module
+
     state = load(db, chat_id)
     members = member_of(state)
     duplicate_of = {m: g for g in duplicates.groups(db, chat_id, state) for m in g}
@@ -371,8 +464,9 @@ def apply(db: sqlite3.Connection, request: dict[str, Any], how: str = "viewer") 
         message = f"joined {len(ids)} message{'s' if len(ids) != 1 else ''}"
         focus = member_of(new).get(target, {}).get("anchor", target)
     elif action == "detach":
-        new = detach(state, ids, {m: group_of(db, chat_id, m, state, ignore_manual=True) for m in ids},
-                     set(duplicate_of))
+        new = detach(
+            state, ids, {m: group_of(db, chat_id, m, state, ignore_manual=True) for m in ids}, set(duplicate_of)
+        )
         message = f"detached {len(ids)} message{'s' if len(ids) != 1 else ''}"
         focus = ids[0]
     elif action == "break" and ids[0] in duplicate_of:  # a duplicate group: every copy on its own again

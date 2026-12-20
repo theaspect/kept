@@ -14,6 +14,7 @@ from kept.steps import modules, pipeline
 class ModulesTest(unittest.TestCase):
     def test_every_ordered_setting_option_is_a_module(self):
         from kept.viewer import settings_page
+
         for name, spec in settings_page.SETTINGS.items():
             if spec.get("kind") == "order":
                 for key in spec["options"]:
@@ -35,9 +36,12 @@ class ModulesTest(unittest.TestCase):
             self.assertIn("failed", modules.check("p", "k")["detail"])
 
     def test_declared_limits_keep_the_strictest(self):
-        two = [modules.Module("p", "a", "A", lambda _settings, _limits: {}, {"net:h": modules.Limit(2, 0.5)}),
-               modules.Module("p", "b", "B", lambda _settings, _limits: {}, {"net:h": modules.Limit(1, 2.0)})]
+        two = [
+            modules.Module("p", "a", "A", lambda _settings, _limits: {}, {"net:h": modules.Limit(2, 0.5)}),
+            modules.Module("p", "b", "B", lambda _settings, _limits: {}, {"net:h": modules.Limit(1, 2.0)}),
+        ]
         from kept.core import registry
+
         module = registry.Manifest("p", "P", engines=tuple(two))
         with mock.patch.object(registry, "modules", return_value=[module]):  # one registry of limits (D118)
             self.assertEqual(modules.limits()["net:h"], modules.Limit(1, 2.0))
@@ -48,11 +52,12 @@ class ModulesTest(unittest.TestCase):
         def sleep(seconds):
             slept.append(round(seconds, 2))
             now[0] += seconds
+
         resources = pipeline.Resources(limits={"net:h": modules.Limit(1, 1.5)}, clock=lambda: now[0], sleep=sleep)
         for _ in range(3):
             with resources.hold(["net:h"]):
-                now[0] += 0.5                  # the request itself
-        self.assertEqual(slept, [1.0, 1.0])    # 1.5 s between starts, 0.5 s already spent each time
+                now[0] += 0.5  # the request itself
+        self.assertEqual(slept, [1.0, 1.0])  # 1.5 s between starts, 0.5 s already spent each time
 
 
 if __name__ == "__main__":

@@ -16,16 +16,19 @@ import os
 
 HIGH, LOW = "high", "low"
 LEVELS = {"off": "Off", "low": "Low power", "full": "Full power"}
-TIPS = {"off": "pause every job: running ones stop, saving their work, and wait in the queue",
-        "low": "reading Telegram and downloading go on; reading pictures, transcribing and the search index wait",
-        "full": "everything runs"}  # what each level does: the menu's tips, `kept background show`
+TIPS = {
+    "off": "pause every job: running ones stop, saving their work, and wait in the queue",
+    "low": "reading Telegram and downloading go on; reading pictures, transcribing and the search index wait",
+    "full": "everything runs",
+}  # what each level does: the menu's tips, `kept background show`
 WAITS = "waits for Full power (the tray, or Settings: Background work)"
 
 
 def level(settings=None) -> str:
-    """"off", "low" or "full", as the settings say now."""
+    """ "off", "low" or "full", as the settings say now."""
     if settings is None:
         from kept.core import settings as settings_file
+
         settings = settings_file.load()
     b = settings.background
     if not b.enabled:
@@ -46,6 +49,7 @@ def _this_run_how() -> str:
         return "command line"
     try:
         from kept.store import archive
+
         db = archive.connect_readonly()
         try:
             row = db.execute("SELECT how FROM job_runs WHERE id = ?", (int(run),)).fetchone()
@@ -60,6 +64,7 @@ def high_allowed(how: str | None = None, settings=None) -> bool:
     """Whether high-power work may run for a job started `how` (None: this process's job)."""
     if settings is None:
         from kept.core import settings as settings_file
+
         settings = settings_file.load()
     if level(settings) == "full":
         return True

@@ -14,9 +14,11 @@ from typing import Any
 from kept.core.urls import SITES  # the sites recognised in links (core/urls.py: the home of addresses)
 
 _SITE_PATTERNS = {
-    site: re.compile(r"(?<![\w.-])(?:[\w-]+\.)*(?:" + "|".join(re.escape(h) for h in hosts) + r")(?![\w-]|\.\w)",
-                     re.IGNORECASE)
-    for site, hosts in SITES.items()}
+    site: re.compile(
+        r"(?<![\w.-])(?:[\w-]+\.)*(?:" + "|".join(re.escape(h) for h in hosts) + r")(?![\w-]|\.\w)", re.IGNORECASE
+    )
+    for site, hosts in SITES.items()
+}
 _ANY_LINK = re.compile(r"https?://", re.IGNORECASE)
 
 # A host name in a message's links: example.com, www.threadreaderapp.com (not an e-mail address)
@@ -29,7 +31,7 @@ def links_to(text: str | None, site: str) -> int:
     if not text:
         return 0
     if site.startswith("host:"):
-        part = site[len("host:"):].lower()
+        part = site[len("host:") :].lower()
         return int(any(part in host.lower() for host in _HOST.findall(text)))
     pattern = _ANY_LINK if site == "any" else _SITE_PATTERNS.get(site)
     return int(bool(pattern and pattern.search(text)))
@@ -42,53 +44,82 @@ def install(db: sqlite3.Connection) -> None:
 
 def _site_sql(site: str) -> str:
     """Messages linking to the site ('any': to anything), from the facts kept at archive time (facts.py)."""
-    return "SELECT {cols} FROM message_facts WHERE {chat} AND instr(sites, " + f"',{'link' if site == 'any' else site},') > 0"
+    return (
+        "SELECT {cols} FROM message_facts WHERE {chat} AND instr(sites, "
+        + f"',{'link' if site == 'any' else site},') > 0"
+    )
 
 
 # key: (section, label, SQL template). {cols} becomes "message_id" (one chat) or "chat_id, message_id" (every chat);
 # {chat} becomes "chat_id = ?" or "1 = 1".
 FIXED: dict[str, tuple[str, str, str]] = {
-    "video": ("Content", "🎬 video",
-              "SELECT {cols} FROM message_facts WHERE {chat} AND kind IN ('video', 'animation', 'round') UNION SELECT {cols} FROM message_files WHERE {chat} "
-              "AND role LIKE '%video%'"),
-    "photo": ("Content", "🖼 photo",
-              "SELECT {cols} FROM message_facts WHERE {chat} AND kind = 'photo' "
-              "UNION SELECT {cols} FROM message_files WHERE {chat} AND role LIKE '%photo%'"),
-    "voice": ("Content", "🎤 voice message",
-              "SELECT {cols} FROM message_facts WHERE {chat} AND kind = 'voice'"),
-    "document": ("Content", "📄 document",
-                 "SELECT {cols} FROM message_facts WHERE {chat} AND kind = 'document' "
-                 "UNION SELECT {cols} FROM message_files WHERE {chat} AND role LIKE '%document%'"),
-    "audio": ("Content", "🎵 audio file",
-              "SELECT {cols} FROM message_facts WHERE {chat} AND kind = 'audio' "
-              "UNION SELECT {cols} FROM message_files WHERE {chat} AND role LIKE '%audio%'"),
+    "video": (
+        "Content",
+        "🎬 video",
+        "SELECT {cols} FROM message_facts WHERE {chat} AND kind IN ('video', 'animation', 'round') UNION SELECT {cols} FROM message_files WHERE {chat} "
+        "AND role LIKE '%video%'",
+    ),
+    "photo": (
+        "Content",
+        "🖼 photo",
+        "SELECT {cols} FROM message_facts WHERE {chat} AND kind = 'photo' "
+        "UNION SELECT {cols} FROM message_files WHERE {chat} AND role LIKE '%photo%'",
+    ),
+    "voice": ("Content", "🎤 voice message", "SELECT {cols} FROM message_facts WHERE {chat} AND kind = 'voice'"),
+    "document": (
+        "Content",
+        "📄 document",
+        "SELECT {cols} FROM message_facts WHERE {chat} AND kind = 'document' "
+        "UNION SELECT {cols} FROM message_files WHERE {chat} AND role LIKE '%document%'",
+    ),
+    "audio": (
+        "Content",
+        "🎵 audio file",
+        "SELECT {cols} FROM message_facts WHERE {chat} AND kind = 'audio' "
+        "UNION SELECT {cols} FROM message_files WHERE {chat} AND role LIKE '%audio%'",
+    ),
     "file": ("Content", "📎 any file", "SELECT {cols} FROM message_files WHERE {chat}"),
     "link": ("Links", "🔗 has link", _site_sql("any")),
-    "preview": ("Links", "🪧 link preview",
-                "SELECT {cols} FROM message_facts WHERE {chat} AND has_preview = 1 "
-                "UNION SELECT {cols} FROM link_captures "
-                "WHERE {chat} AND kind IN ('link_preview', 'mirror_preview') AND status = 'ok'"),
-    "iv": ("Links", "📖 Instant View",
-           "SELECT {cols} FROM link_captures WHERE {chat} AND kind = 'instant_view' AND status = 'ok'"),
+    "preview": (
+        "Links",
+        "🪧 link preview",
+        "SELECT {cols} FROM message_facts WHERE {chat} AND has_preview = 1 "
+        "UNION SELECT {cols} FROM link_captures "
+        "WHERE {chat} AND kind IN ('link_preview', 'mirror_preview') AND status = 'ok'",
+    ),
+    "iv": (
+        "Links",
+        "📖 Instant View",
+        "SELECT {cols} FROM link_captures WHERE {chat} AND kind = 'instant_view' AND status = 'ok'",
+    ),
     "twitter": ("Links", "🐦 Twitter / X", _site_sql("twitter")),
     "youtube": ("Links", "▶️ YouTube", _site_sql("youtube")),
     # Telegram had no preview (or mirror preview) for a link when asked, and has not had one since.
-    "broken": ("Links", "⛓️‍💥 broken link",
-               "SELECT {cols} FROM link_captures c WHERE {chat} AND kind IN ('link_preview', "
-               "'mirror_preview') AND status = 'unavailable' AND NOT EXISTS (SELECT 1 FROM link_captures o "
-               "WHERE o.url = c.url AND o.kind = c.kind AND o.status = 'ok' AND o.id > c.id)"),
-    "edited": ("State", "✏️ edited",
-               "SELECT {cols} FROM message_versions WHERE {chat} GROUP BY chat_id, message_id HAVING count(*) > 1"),
-    "deleted": ("State", "🗑 deleted in Telegram",
-                "SELECT {cols} FROM message_events WHERE {chat} AND event IN ('deleted', 'deleted_by_cleanup')"),
-    "failed": ("State", "⚠ download failed",
-               "SELECT {cols} FROM message_files WHERE {chat} AND status = 'failed'"),
-    "gone": ("State", "🚫 file gone from Telegram",
-             "SELECT {cols} FROM message_files WHERE {chat} AND status = 'gone'"),
-    "pending": ("State", "⏳ pending download",
-                "SELECT {cols} FROM message_files WHERE {chat} AND status = 'pending'"),
-    "direct": ("Source", "✍️ written directly",
-               "SELECT {cols} FROM message_facts WHERE {chat} AND forwarded = 0"),
+    "broken": (
+        "Links",
+        "⛓️‍💥 broken link",
+        "SELECT {cols} FROM link_captures c WHERE {chat} AND kind IN ('link_preview', "
+        "'mirror_preview') AND status = 'unavailable' AND NOT EXISTS (SELECT 1 FROM link_captures o "
+        "WHERE o.url = c.url AND o.kind = c.kind AND o.status = 'ok' AND o.id > c.id)",
+    ),
+    "edited": (
+        "State",
+        "✏️ edited",
+        "SELECT {cols} FROM message_versions WHERE {chat} GROUP BY chat_id, message_id HAVING count(*) > 1",
+    ),
+    "deleted": (
+        "State",
+        "🗑 deleted in Telegram",
+        "SELECT {cols} FROM message_events WHERE {chat} AND event IN ('deleted', 'deleted_by_cleanup')",
+    ),
+    "failed": ("State", "⚠ download failed", "SELECT {cols} FROM message_files WHERE {chat} AND status = 'failed'"),
+    "gone": (
+        "State",
+        "🚫 file gone from Telegram",
+        "SELECT {cols} FROM message_files WHERE {chat} AND status = 'gone'",
+    ),
+    "pending": ("State", "⏳ pending download", "SELECT {cols} FROM message_files WHERE {chat} AND status = 'pending'"),
+    "direct": ("Source", "✍️ written directly", "SELECT {cols} FROM message_facts WHERE {chat} AND forwarded = 0"),
 }
 
 
@@ -105,11 +136,13 @@ def _template(key: str) -> str | None:
         # messages sent with a tagged one (same second, same sender: an automatic group) come along.
         safe = value.lower().replace("'", "''").replace("{", "{{").replace("}", "}}")
         tagged = f"SELECT chat_id, message_id FROM message_facts WHERE {{chat}} AND instr(hashtags, ',{safe},') > 0"
-        return (f"{tagged.replace('chat_id, message_id', '{cols}', 1)} "
-                f"UNION SELECT {{cols}} FROM block_members WHERE {{chat}} AND block_id IN (SELECT block_id FROM "
-                f"block_members WHERE (chat_id, message_id) IN ({tagged})) "
-                f"UNION SELECT {{cols}} FROM messages WHERE {{chat}} AND (chat_id, date, sender_id) IN (SELECT chat_id, "
-                f"date, sender_id FROM messages WHERE (chat_id, message_id) IN ({tagged}))")
+        return (
+            f"{tagged.replace('chat_id, message_id', '{cols}', 1)} "
+            f"UNION SELECT {{cols}} FROM block_members WHERE {{chat}} AND block_id IN (SELECT block_id FROM "
+            f"block_members WHERE (chat_id, message_id) IN ({tagged})) "
+            f"UNION SELECT {{cols}} FROM messages WHERE {{chat}} AND (chat_id, date, sender_id) IN (SELECT chat_id, "
+            f"date, sender_id FROM messages WHERE (chat_id, message_id) IN ({tagged}))"
+        )
     if kind == "tag" and value:
         safe = normalize(value).replace("'", "''").replace("{", "{{").replace("}", "}}")
         return f"SELECT {{cols}} FROM message_tags WHERE {{chat}} AND tag = '{safe}'"
@@ -177,8 +210,11 @@ def counts(db: sqlite3.Connection, chat_id: int, active: list[str]) -> list[dict
     for key, (section, label, _) in FIXED.items():
         ids = sets[key] if narrowed is None else sets[key] & narrowed
         found.append({"key": key, "section": section, "label": label, "count": len(ids)})
-    rows = db.execute("SELECT message_id, origin_chat, origin_user, origin_name FROM message_facts "
-                      "WHERE chat_id = ? AND forwarded = 1", [chat_id]).fetchall()
+    rows = db.execute(
+        "SELECT message_id, origin_chat, origin_user, origin_name FROM message_facts "
+        "WHERE chat_id = ? AND forwarded = 1",
+        [chat_id],
+    ).fetchall()
     origins: dict[str, tuple[tuple[str, Any], int]] = {}
     for message_id, chat, user, name in rows:
         if narrowed is not None and message_id not in narrowed:
@@ -195,8 +231,9 @@ def counts(db: sqlite3.Connection, chat_id: int, active: list[str]) -> list[dict
     for key, (who, n) in sorted(origins.items(), key=lambda item: -item[1][1]):
         found.append({"key": key, "section": "Source", "label": None, "who": who, "count": n})
     hashtags: dict[str, int] = {}
-    for message_id, marked in db.execute("SELECT message_id, hashtags FROM message_facts WHERE chat_id = ? AND "
-                                         "hashtags != ''", [chat_id]):
+    for message_id, marked in db.execute(
+        "SELECT message_id, hashtags FROM message_facts WHERE chat_id = ? AND hashtags != ''", [chat_id]
+    ):
         if narrowed is not None and message_id not in narrowed:
             continue
         for tag in marked.strip(",").split(","):
@@ -231,11 +268,13 @@ def of_messages(db: sqlite3.Connection, chat_id: int) -> dict[int, list[str]]:
     """The tag keys each message of the chat carries, for the chips on its card: the user's own tags, its hashtags,
     then every fixed filter it matches (in the sidebar's order)."""
     found: dict[int, list[str]] = {}
-    for message_id, tag in db.execute("SELECT message_id, tag FROM message_tags WHERE chat_id = ? ORDER BY tag",
-                                      [chat_id]):
+    for message_id, tag in db.execute(
+        "SELECT message_id, tag FROM message_tags WHERE chat_id = ? ORDER BY tag", [chat_id]
+    ):
         found.setdefault(message_id, []).append(f"tag:{tag}")
-    for message_id, marked in db.execute("SELECT message_id, hashtags FROM message_facts WHERE chat_id = ? AND "
-                                         "hashtags != ''", [chat_id]):
+    for message_id, marked in db.execute(
+        "SELECT message_id, hashtags FROM message_facts WHERE chat_id = ? AND hashtags != ''", [chat_id]
+    ):
         found.setdefault(message_id, []).extend(f"hashtag:{t}" for t in marked.strip(",").split(",") if t)
     for key in FIXED:
         for message_id in members(db, chat_id, key):
@@ -243,22 +282,28 @@ def of_messages(db: sqlite3.Connection, chat_id: int) -> dict[int, list[str]]:
     return found
 
 
-def set_custom(db: sqlite3.Connection, chat_id: int, message_id: int, name: str, add: bool,
-               how: str = "viewer") -> str:
+def set_custom(db: sqlite3.Connection, chat_id: int, message_id: int, name: str, add: bool, how: str = "viewer") -> str:
     """Add or remove one of the user's own tags on a message (the caller commits); returns the stored name."""
     tag = normalize(name)
     if not tag:
         raise ValueError("a tag needs a name")
-    if db.execute("SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?", (chat_id, message_id)).fetchone() is None:
+    if (
+        db.execute("SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?", (chat_id, message_id)).fetchone()
+        is None
+    ):
         raise ValueError("no such message in the archive")
     from kept.store import ids
+
     item_id = ids.item(db, chat_id, message_id)  # the overlay's own key (D111)
-    last = db.execute("SELECT added FROM overlay_message_tags WHERE item_id = ? AND tag = ? ORDER BY id DESC LIMIT 1",
-                      (item_id, tag)).fetchone()
+    last = db.execute(
+        "SELECT added FROM overlay_message_tags WHERE item_id = ? AND tag = ? ORDER BY id DESC LIMIT 1", (item_id, tag)
+    ).fetchone()
     if bool(last and last[0]) == add:
         return tag  # already so
-    db.execute("INSERT INTO overlay_message_tags (item_id, tag, added, at, how) VALUES (?, ?, ?, datetime('now'), ?)",
-               (item_id, tag, int(add), how))
+    db.execute(
+        "INSERT INTO overlay_message_tags (item_id, tag, added, at, how) VALUES (?, ?, ?, datetime('now'), ?)",
+        (item_id, tag, int(add), how),
+    )
     return tag
 
 
@@ -272,8 +317,10 @@ def names(db: sqlite3.Connection) -> list[str]:
         for tag in marked.strip(",").split(","):
             if tag and tag not in used:
                 seen[tag] = seen.get(tag, 0) + 1
+
     def by_use(found):
         return [t for t, _ in sorted(found.items(), key=lambda item: (-item[1], item[0]))]
+
     return by_use(used) + by_use(seen)
 
 

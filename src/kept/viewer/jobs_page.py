@@ -20,10 +20,15 @@ pre.job-log { background:var(--card); padding:12px; border-radius:8px; overflow-
               white-space:pre-wrap; overflow-wrap:anywhere; }
 """
 
+
 def _chats(db: sqlite3.Connection) -> list[tuple[int, str]]:
-    return [(r[0], r[1] or str(r[0])) for r in db.execute(
-        "SELECT m.chat_id, c.title FROM messages m LEFT JOIN chats c USING (chat_id) GROUP BY m.chat_id "
-        "ORDER BY count(*) DESC")]
+    return [
+        (r[0], r[1] or str(r[0]))
+        for r in db.execute(
+            "SELECT m.chat_id, c.title FROM messages m LEFT JOIN chats c USING (chat_id) GROUP BY m.chat_id "
+            "ORDER BY count(*) DESC"
+        )
+    ]
 
 
 def _when(iso: str | None) -> str:
@@ -42,8 +47,11 @@ def _took(row: sqlite3.Row) -> str:
     except (TypeError, ValueError):
         return ""
     seconds = int((end - start).total_seconds())
-    return f"{seconds // 3600}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}" if seconds >= 3600 else \
-        f"{seconds // 60}:{seconds % 60:02d}"
+    return (
+        f"{seconds // 3600}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
+        if seconds >= 3600
+        else f"{seconds // 60}:{seconds % 60:02d}"
+    )
 
 
 def _live_view(pid: int | None) -> dict[str, Any] | None:
@@ -51,6 +59,7 @@ def _live_view(pid: int | None) -> dict[str, Any] | None:
     steps running beside it in the sentence (D052, D061); None when it has published nothing."""
     from kept.core.progress import live_dir
     from kept.viewer.viewer import progress_view
+
     if not pid or not live_dir().is_dir():
         return None
     states = []
@@ -78,14 +87,32 @@ def catalog_json(db: sqlite3.Connection) -> dict[str, Any]:
     """Every job the page can start: its parameters (a chat list for the chats ones), what it holds, its power (D132),
     its command; and the background work's level in force."""
     from kept.core import power
+
     return {
         "level": power.LEVELS[power.level()],
-        "jobs": [{"name": job.name, "title": job.title, "help": job.help, "command": " ".join(job.command),
-                  "power": job.power, "power_mark": power.mark(job.power),
-                  "holds": [jobs.describe(r) for r in job.holds], "chats_required": job.chats_required,
-                  "params": [{"name": p.name, "label": p.label, "kind": p.kind, "help": p.help,
-                              "options": [list(o) for o in p.options]} for p in job.params]}
-                 for job in jobs.JOBS.values()],
+        "jobs": [
+            {
+                "name": job.name,
+                "title": job.title,
+                "help": job.help,
+                "command": " ".join(job.command),
+                "power": job.power,
+                "power_mark": power.mark(job.power),
+                "holds": [jobs.describe(r) for r in job.holds],
+                "chats_required": job.chats_required,
+                "params": [
+                    {
+                        "name": p.name,
+                        "label": p.label,
+                        "kind": p.kind,
+                        "help": p.help,
+                        "options": [list(o) for o in p.options],
+                    }
+                    for p in job.params
+                ],
+            }
+            for job in jobs.JOBS.values()
+        ],
         "chats": [[chat_id, title] for chat_id, title in _chats(db)],
     }
 
@@ -93,15 +120,26 @@ def catalog_json(db: sqlite3.Connection) -> dict[str, Any]:
 def state_json(db: sqlite3.Connection) -> dict[str, Any]:
     """The runs (running first in the list's own order: newest first, the last 30) and the schedules."""
     from kept.runs import scheduler
+
     runs = []
     for row in db.execute("SELECT * FROM job_runs ORDER BY id DESC LIMIT 30").fetchall():
         live = row["finished_at"] is None and jobs.alive(row["pid"])
         job = jobs.JOBS.get(row["job"])
-        runs.append({"id": row["id"], "job": row["job"], "title": job.title if job else row["job"],
-                     "argv": " ".join(json.loads(row["argv"])[1:]) if row["argv"] else "", "how": row["how"],
-                     "started": _when(row["started_at"]), "took": _took(row), "state": _state(row, live),
-                     "code": row["exit_code"], "progress": _live_view(row["pid"]) if live else None,
-                     "log": bool(row["log"])})
+        runs.append(
+            {
+                "id": row["id"],
+                "job": row["job"],
+                "title": job.title if job else row["job"],
+                "argv": " ".join(json.loads(row["argv"])[1:]) if row["argv"] else "",
+                "how": row["how"],
+                "started": _when(row["started_at"]),
+                "took": _took(row),
+                "state": _state(row, live),
+                "code": row["exit_code"],
+                "progress": _live_view(row["pid"]) if live else None,
+                "log": bool(row["log"]),
+            }
+        )
     schedules = []
     try:
         rows = scheduler.listed(db)
@@ -114,12 +152,21 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
             argv = " ".join(job.argv(json.loads(row["params"] or "{}"))) if job else row["job"]
         except ValueError:
             argv = row["job"]
-        schedules.append({"id": row["id"], "title": job.title if job else row["job"], "argv": argv,
-                          "every": (f"every {every // 60} h" + (f" {every % 60} min" if every % 60 else "")
-                                    if every >= 60 else f"every {every} min"),
-                          "last": _when(row["last_run_at"]) or "never",
-                          "next": _when(row["next_run_at"]) if row["enabled"] else "off",
-                          "enabled": bool(row["enabled"])})
+        schedules.append(
+            {
+                "id": row["id"],
+                "title": job.title if job else row["job"],
+                "argv": argv,
+                "every": (
+                    f"every {every // 60} h" + (f" {every % 60} min" if every % 60 else "")
+                    if every >= 60
+                    else f"every {every} min"
+                ),
+                "last": _when(row["last_run_at"]) or "never",
+                "next": _when(row["next_run_at"]) if row["enabled"] else "off",
+                "enabled": bool(row["enabled"]),
+            }
+        )
     queue = []
     for position, row in enumerate(jobs.queued(db), 1):  # waiting for a resource another run holds (D081)
         job = jobs.JOBS.get(row["job"])
@@ -127,22 +174,38 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
             argv = " ".join(job.argv(json.loads(row["params"]))) if job else row["job"]
         except ValueError:
             argv = row["job"]
-        queue.append({"id": row["id"], "position": position, "title": job.title if job else row["job"],
-                      "argv": argv, "how": row["how"], "queued": _when(row["queued_at"]),
-                      "waits_for": (jobs.held(job, row["how"]) or ", ".join(jobs.describe(h) for h in job.holds))
-                      if job else ""})
+        queue.append(
+            {
+                "id": row["id"],
+                "position": position,
+                "title": job.title if job else row["job"],
+                "argv": argv,
+                "how": row["how"],
+                "queued": _when(row["queued_at"]),
+                "waits_for": (jobs.held(job, row["how"]) or ", ".join(jobs.describe(h) for h in job.holds))
+                if job
+                else "",
+            }
+        )
     titles = dict(db.execute("SELECT chat_id, title FROM chats").fetchall())
-    return {"runs": runs, "schedules": schedules, "queue": queue, "paused": jobs.paused(),
-            "turns": jobs.turns(titles.get),  # who holds Telegram's session, a chat, the index, a card (D164)
-            "running": bool(queue) or any(r["state"] in ("running", "stopping") for r in runs)}
+    return {
+        "runs": runs,
+        "schedules": schedules,
+        "queue": queue,
+        "paused": jobs.paused(),
+        "turns": jobs.turns(titles.get),  # who holds Telegram's session, a chat, the index, a card (D164)
+        "running": bool(queue) or any(r["state"] in ("running", "stopping") for r in runs),
+    }
 
 
 def page_html(db: sqlite3.Connection) -> str:
     """The page: the component; it reads /api/jobs and /api/jobs/state."""
-    return ('<style>body:has(kept-jobs) main { max-width:1140px; }</style>'
-            '<h1>Jobs</h1><p class="muted">Every job here runs the same command as the command line, and every run '
-            'from either shows below.</p><kept-jobs></kept-jobs>'
-            '<script type="module" src="/static/components/jobs.js"></script>')
+    return (
+        "<style>body:has(kept-jobs) main { max-width:1140px; }</style>"
+        '<h1>Jobs</h1><p class="muted">Every job here runs the same command as the command line, and every run '
+        "from either shows below.</p><kept-jobs></kept-jobs>"
+        '<script type="module" src="/static/components/jobs.js"></script>'
+    )
 
 
 def log_html(db: sqlite3.Connection, run: int) -> str | None:
@@ -151,10 +214,12 @@ def log_html(db: sqlite3.Connection, run: int) -> str | None:
         return None
     view = {"text": jobs.tail(row["log"]) if row["log"] else "", "running": not row["finished_at"]}
     # while the run goes on, the page follows its log (<kept-run-log>: every 3 s, at its end when the reader was)
-    return (f'<style>{CSS}</style><a class="back" href="/jobs">← Jobs</a><h1>Run {run}: {esc(row["job"])}</h1>'
-            f'<kept-run-log run="{run}" started="{esc(_when(row["started_at"]))}" '
-            f'data-view="{esc(json.dumps(view, ensure_ascii=False))}"></kept-run-log>'
-            f'<script type="module" src="/static/components/run-log.js"></script>')
+    return (
+        f'<style>{CSS}</style><a class="back" href="/jobs">← Jobs</a><h1>Run {run}: {esc(row["job"])}</h1>'
+        f'<kept-run-log run="{run}" started="{esc(_when(row["started_at"]))}" '
+        f'data-view="{esc(json.dumps(view, ensure_ascii=False))}"></kept-run-log>'
+        f'<script type="module" src="/static/components/run-log.js"></script>'
+    )
 
 
 def log_json(db: sqlite3.Connection, run: int) -> dict[str, Any] | None:
@@ -162,8 +227,10 @@ def log_json(db: sqlite3.Connection, run: int) -> dict[str, Any] | None:
     row = db.execute("SELECT log, finished_at, pid FROM job_runs WHERE id = ?", (run,)).fetchone()
     if row is None:
         return None
-    return {"text": jobs.tail(row["log"]) if row["log"] else "",
-            "running": not row["finished_at"] and jobs.alive(row["pid"])}
+    return {
+        "text": jobs.tail(row["log"]) if row["log"] else "",
+        "running": not row["finished_at"] and jobs.alive(row["pid"]),
+    }
 
 
 def start_request(values: dict[str, Any]) -> tuple[str, dict[str, Any]]:

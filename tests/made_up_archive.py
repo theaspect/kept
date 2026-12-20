@@ -21,8 +21,9 @@ WORDS = ["video", "dog", "cat", "news", "photo", "river", "train", "garden", "mu
 
 
 def _text(rng: random.Random) -> str:
-    return " ".join(rng.choice(WORDS) if rng.random() > 0.08 else f"#tag{rng.randrange(400)}"
-                    for _ in range(rng.randrange(3, 30)))
+    return " ".join(
+        rng.choice(WORDS) if rng.random() > 0.08 else f"#tag{rng.randrange(400)}" for _ in range(rng.randrange(3, 30))
+    )
 
 
 def _formatted(text: str) -> dict:
@@ -33,16 +34,35 @@ def _content(rng: random.Random, n: int) -> dict:
     kind = rng.random()
     text = _text(rng)
     if kind < 0.35:  # a picture
-        size = {"@type": "photoSize", "type": "y", "width": 1280, "height": 960,
-                "photo": {"@type": "file", "id": n, "size": 200000 + n, "expected_size": 200000 + n,
-                          "remote": {"@type": "remoteFile", "id": f"remote{n}", "unique_id": f"unique{n}"},
-                          "local": {"@type": "localFile", "path": ""}}}
+        size = {
+            "@type": "photoSize",
+            "type": "y",
+            "width": 1280,
+            "height": 960,
+            "photo": {
+                "@type": "file",
+                "id": n,
+                "size": 200000 + n,
+                "expected_size": 200000 + n,
+                "remote": {"@type": "remoteFile", "id": f"remote{n}", "unique_id": f"unique{n}"},
+                "local": {"@type": "localFile", "path": ""},
+            },
+        }
         return {"@type": "messagePhoto", "photo": {"@type": "photo", "sizes": [size]}, "caption": _formatted(text)}
     if kind < 0.45:  # a link with its preview
         url = f"https://example.com/page/{n}"
-        return {"@type": "messageText", "text": _formatted(f"{text} {url}"),
-                "link_preview": {"@type": "linkPreview", "url": url, "display_url": url, "site_name": "Example",
-                                 "title": f"Page {n}", "description": _formatted(text)}}
+        return {
+            "@type": "messageText",
+            "text": _formatted(f"{text} {url}"),
+            "link_preview": {
+                "@type": "linkPreview",
+                "url": url,
+                "display_url": url,
+                "site_name": "Example",
+                "title": f"Page {n}",
+                "description": _formatted(text),
+            },
+        }
     return {"@type": "messageText", "text": _formatted(text)}
 
 
@@ -55,28 +75,49 @@ def _messages():
         for i in range(count):
             n += 1
             date = NOW - (count - i) * 600
-            message = {"@type": "message", "id": (i + 1) << 20, "chat_id": chat, "date": date, "edit_date": 0,
-                       "is_outgoing": chat == SAVED, "content": _content(rng, n),
-                       "sender_id": {"@type": "messageSenderUser", "user_id": 1111 + rng.randrange(30)}}
+            message = {
+                "@type": "message",
+                "id": (i + 1) << 20,
+                "chat_id": chat,
+                "date": date,
+                "edit_date": 0,
+                "is_outgoing": chat == SAVED,
+                "content": _content(rng, n),
+                "sender_id": {"@type": "messageSenderUser", "user_id": 1111 + rng.randrange(30)},
+            }
             if chat == CHANNEL:
                 channel_posts.append(message)
             if chat == SAVED and rng.random() < 0.6:  # forwarded from many sources, at their own times (D165)
                 if channel_posts and rng.random() < 0.15:  # the channel's post again: a copy
                     post = rng.choice(channel_posts)
                     message["content"] = post["content"]
-                    origin = {"@type": "messageOriginChannel", "chat_id": CHANNEL, "message_id": post["id"],
-                              "author_signature": ""}
+                    origin = {
+                        "@type": "messageOriginChannel",
+                        "chat_id": CHANNEL,
+                        "message_id": post["id"],
+                        "author_signature": "",
+                    }
                     message["forward_info"] = {"@type": "messageForwardInfo", "date": post["date"], "origin": origin}
                 else:
-                    origin = {"@type": "messageOriginChannel", "chat_id": -1002000000000 - rng.randrange(2500),
-                              "message_id": n, "author_signature": ""}
-                    message["forward_info"] = {"@type": "messageForwardInfo",
-                                               "date": date - rng.randrange(0, 86400 * 30), "origin": origin}
+                    origin = {
+                        "@type": "messageOriginChannel",
+                        "chat_id": -1002000000000 - rng.randrange(2500),
+                        "message_id": n,
+                        "author_signature": "",
+                    }
+                    message["forward_info"] = {
+                        "@type": "messageForwardInfo",
+                        "date": date - rng.randrange(0, 86400 * 30),
+                        "origin": origin,
+                    }
             status = "stored" if rng.random() < 0.9 else rng.choice(["pending", "failed"])
             yield message, status
             if rng.random() < 0.05:  # edited later: a second version
-                edited = {**message, "edit_date": date + 300,
-                          "content": {**message["content"], "@type": message["content"]["@type"]}}
+                edited = {
+                    **message,
+                    "edit_date": date + 300,
+                    "content": {**message["content"], "@type": message["content"]["@type"]},
+                }
                 if edited["content"]["@type"] == "messageText":
                     edited["content"] = {**edited["content"], "text": _formatted(_text(rng))}
                 yield edited, None
@@ -84,6 +125,7 @@ def _messages():
 
 def _key() -> str:
     from kept.store import archive
+
     digest = hashlib.sha256(Path(__file__).read_bytes() + str(archive.SCHEMA_VERSION).encode()).hexdigest()
     return digest[:16]
 
@@ -93,21 +135,26 @@ def _make(target: Path) -> None:
     from kept.core import config
     from kept.sources.telegram import raw_messages, sync
     from kept.store import archive
+
     saved = config.OUTPUT_DIR, config.DATA_DIR
     config.OUTPUT_DIR = config.DATA_DIR = target
     try:
         db = archive.connect()
         kinds = {SAVED: "saved", CHANNEL: "channel", GROUP: "group"}
         for chat in SIZES:
-            db.execute("INSERT INTO chats VALUES (?, ?, ?, '[\"main\"]', '{}', 'now')",
-                       (chat, kinds.get(chat, "private"), f"Made-up chat {chat % 1000}"))
+            db.execute(
+                "INSERT INTO chats VALUES (?, ?, ?, '[\"main\"]', '{}', 'now')",
+                (chat, kinds.get(chat, "private"), f"Made-up chat {chat % 1000}"),
+            )
         for message, status in _messages():
             raw_messages.record(db, message, "history")
             if status is not None and sync._register_files(db, message):
-                db.execute("UPDATE message_files SET status = ?, sha256 = CASE WHEN ? = 'stored' THEN "
-                           "printf('%064x', message_id) END, error = CASE WHEN ? = 'failed' THEN 'made-up error' "
-                           "END WHERE chat_id = ? AND message_id = ?",
-                           (status, status, status, message["chat_id"], message["id"]))
+                db.execute(
+                    "UPDATE message_files SET status = ?, sha256 = CASE WHEN ? = 'stored' THEN "
+                    "printf('%064x', message_id) END, error = CASE WHEN ? = 'failed' THEN 'made-up error' "
+                    "END WHERE chat_id = ? AND message_id = ?",
+                    (status, status, status, message["chat_id"], message["id"]),
+                )
         db.commit()
         db.close()
     finally:

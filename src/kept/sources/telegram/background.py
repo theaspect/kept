@@ -5,8 +5,9 @@ import sqlite3
 from collections.abc import Callable
 
 
-def sync_and_capture(db: sqlite3.Connection, settings, chats_for: Callable[[str], list[int]],
-                     say: Callable[[str], None] = print) -> None:
+def sync_and_capture(
+    db: sqlite3.Connection, settings, chats_for: Callable[[str], list[int]], say: Callable[[str], None] = print
+) -> None:
     """The background run's Telegram part (D106), published as `sync-and-capture`: in one session opened without
     asking (the secret store is open already), three passes over the chats `chats_for(phase)` gives, asked just before
     each (the user: messages, then links, then downloads, every chat in each before the next):
@@ -18,6 +19,7 @@ def sync_and_capture(db: sqlite3.Connection, settings, chats_for: Callable[[str]
     from kept.core.throttle import Throttle
     from kept.sources.telegram import session, sync
     from kept.sources.telegram.tdjson import TdError
+
     titles = dict(db.execute("SELECT chat_id, title FROM chats").fetchall())
     td = session.open_session(interactive=False)
     try:
@@ -30,15 +32,29 @@ def sync_and_capture(db: sqlite3.Connection, settings, chats_for: Callable[[str]
                         result = sync.capture_links(td, db, chat, title, settings, throttle, with_media=False)
                         say(f"{title}: links captured")
                         continue
-                    result = sync.sync_chat(td, db, chat, title, None, None, settings, throttle,
-                                            with_media=phase == "downloads", with_links=False, with_steps=False)
+                    result = sync.sync_chat(
+                        td,
+                        db,
+                        chat,
+                        title,
+                        None,
+                        None,
+                        settings,
+                        throttle,
+                        with_media=phase == "downloads",
+                        with_links=False,
+                        with_steps=False,
+                    )
                 except sync.TimedChat as e:
                     say(f"{title}: skipped: {e}")
                     continue
                 except TdError as e:  # one chat failing does not stop the others
                     say(f"{title}: failed: {e}")
                     continue
-                say(f"{title}: {units.count(result.messages, 'message')} read" if phase == "messages" else
-                    f"{title}: {units.count(result.files_stored, 'file')} stored")
+                say(
+                    f"{title}: {units.count(result.messages, 'message')} read"
+                    if phase == "messages"
+                    else f"{title}: {units.count(result.files_stored, 'file')} stored"
+                )
     finally:
         session.close(td)

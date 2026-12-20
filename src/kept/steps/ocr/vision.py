@@ -16,24 +16,32 @@ from itertools import pairwise
 
 # What a vision model is asked by default (the [ocr] settings can change them)
 VISION_TEXT_PROMPT = (
-    "Put every piece of text visible in this image into \"text\", exactly as written, in its own language and script, "
+    'Put every piece of text visible in this image into "text", exactly as written, in its own language and script, '
     "without translating (an empty string if there is no text). Put each paragraph, message or caption on one line: "
-    "join lines that only wrap to fit, and start a new line only where the text itself does.")
+    "join lines that only wrap to fit, and start a new line only where the text itself does."
+)
 VISION_DESCRIPTION_PROMPT = (
-    "Say in one short sentence in English (at most 25 words) what this image shows. Put it into \"description\".")
+    'Say in one short sentence in English (at most 25 words) what this image shows. Put it into "description".'
+)
 
 # Two questions about each picture, each with its own forced shape and answer limit. The picture comes first in both,
 # so llama-server reuses the first question's work on it for the second.
 # The questions' wording is a setting (ocr.vision_text_prompt, ocr.vision_description_prompt): these are the
 # built-in ones; the answer limits stay here.
 ASKS = {"text": (VISION_TEXT_PROMPT, 600), "description": (VISION_DESCRIPTION_PROMPT, 80)}
-SAMPLING = {"temperature": 0, "repeat_penalty": 1.1, "repeat_last_n": 128,
-            "dry_multiplier": 0.8, "dry_base": 1.75, "dry_allowed_length": 2}
-PHRASE = (4, 100)     # a phrase this many characters long (from, to) said REPEATS times in a row: a description loop
-REPEATS = 3           # the same line, or the same short cycle of lines, this many times in a row: a loop
-CYCLE = 4             # cycles up to this many lines long ("D / A / N / D / A / N ...")
-SHORT_RUN = 8         # this many lines in a row of one or two characters: spelt out letter by letter
-COUNTING = 6          # this many lines whose numbers go up by one: an invented list
+SAMPLING = {
+    "temperature": 0,
+    "repeat_penalty": 1.1,
+    "repeat_last_n": 128,
+    "dry_multiplier": 0.8,
+    "dry_base": 1.75,
+    "dry_allowed_length": 2,
+}
+PHRASE = (4, 100)  # a phrase this many characters long (from, to) said REPEATS times in a row: a description loop
+REPEATS = 3  # the same line, or the same short cycle of lines, this many times in a row: a loop
+CYCLE = 4  # cycles up to this many lines long ("D / A / N / D / A / N ...")
+SHORT_RUN = 8  # this many lines in a row of one or two characters: spelt out letter by letter
+COUNTING = 6  # this many lines whose numbers go up by one: an invented list
 _NUMBER = re.compile(r"^\s*(?:\d+[.)]\s*)?(-?\d+)\s*$")
 _LEAD_IN = re.compile(r"^\s*(the )?(text|visible text)[^:\n]{0,40}:\s*$", re.IGNORECASE)
 
@@ -54,7 +62,7 @@ def _cut_loops(lines: list[str]) -> tuple[list[str], bool]:
         kept.append(line)
         period = _cycle_at_end(kept)
         if period:  # a line or a short cycle a third time: keep one round of it and stop
-            return kept[:len(kept) - period * (REPEATS - 1)], True
+            return kept[: len(kept) - period * (REPEATS - 1)], True
         if len(kept) >= SHORT_RUN and all(0 < len(k.strip()) <= 2 for k in kept[-SHORT_RUN:]):
             return kept[:-SHORT_RUN], True  # letters one per line: none of the run is kept
         numbers = [_NUMBER.match(k) for k in kept[-COUNTING:]]
@@ -76,10 +84,10 @@ def _json_string_at(answer: str, key: str) -> str | None:
     found = re.search(r'"' + key + r'"\s*:\s*"', answer)
     if not found:
         return None
-    rest = answer[found.end():]
+    rest = answer[found.end() :]
     for trim in range(7):  # a cut can fall inside an escape (\, \u12): drop up to that much
         try:
-            return json.decoder.scanstring('"' + rest[:len(rest) - trim] + '"', 1)[0]
+            return json.decoder.scanstring('"' + rest[: len(rest) - trim] + '"', 1)[0]
         except ValueError:
             continue
     return None
@@ -100,8 +108,8 @@ def _cut_phrase_loop(sentence: str) -> tuple[str, bool]:
     low, high = PHRASE
     for period in range(low, min(high, len(sentence) // REPEATS) + 1):
         tail = sentence[-period:]
-        if all(sentence[len(sentence) - period * (i + 1):len(sentence) - period * i] == tail for i in range(REPEATS)):
-            return sentence[:len(sentence) - period * (REPEATS - 1)], True
+        if all(sentence[len(sentence) - period * (i + 1) : len(sentence) - period * i] == tail for i in range(REPEATS)):
+            return sentence[: len(sentence) - period * (REPEATS - 1)], True
     return sentence, False
 
 
@@ -116,22 +124,41 @@ def looping(answer: str, part: str = "text") -> bool:
     return _cut_loops(found.splitlines())[1] if part == "text" else _cut_phrase_loop(found)[1]
 
 
-def ask(opener, base: str, key: str, picture_bmp: bytes, part: str = "text", timeout: float = 600,
-        prompt: str | None = None) -> str:
+def ask(
+    opener, base: str, key: str, picture_bmp: bytes, part: str = "text", timeout: float = 600, prompt: str | None = None
+) -> str:
     """The model's raw answer to one question (`ASKS`: "text" or "description"; `prompt`: its wording, else the
     built-in one) about one picture, streamed; the request is dropped (llama-server then stops) as soon as it loops,
     so the answer may be cut short."""
     built_in, limit = ASKS[part]
     prompt = prompt or built_in
-    schema = {"type": "object", "properties": {part: {"type": "string"}}, "required": [part],
-              "additionalProperties": False}
+    schema = {
+        "type": "object",
+        "properties": {part: {"type": "string"}},
+        "required": [part],
+        "additionalProperties": False,
+    }
     picture = base64.b64encode(picture_bmp).decode()
-    body = {"messages": [{"role": "user", "content": [
-        {"type": "image_url", "image_url": {"url": f"data:image/bmp;base64,{picture}"}},
-        {"type": "text", "text": prompt}]}], **SAMPLING, "max_tokens": limit, "stream": True,
-        "response_format": {"type": "json_schema", "json_schema": {"name": part, "schema": schema}}}
-    request = urllib.request.Request(base + "/v1/chat/completions", data=json.dumps(body).encode(),
-                                     headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
+    body = {
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "image_url", "image_url": {"url": f"data:image/bmp;base64,{picture}"}},
+                    {"type": "text", "text": prompt},
+                ],
+            }
+        ],
+        **SAMPLING,
+        "max_tokens": limit,
+        "stream": True,
+        "response_format": {"type": "json_schema", "json_schema": {"name": part, "schema": schema}},
+    }
+    request = urllib.request.Request(
+        base + "/v1/chat/completions",
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
+    )
     answer = ""
     with opener.open(request, timeout=timeout) as response:
         for line in response:
@@ -174,13 +201,15 @@ def prompts_of(ocr_settings) -> dict[str, str]:
     return {"text": ocr_settings.vision_text_prompt, "description": ocr_settings.vision_description_prompt}
 
 
-def read_picture(opener, base: str, key: str, picture_bmp: bytes,
-                 prompts: dict[str, str] | None = None) -> tuple[str, str, bool]:
+def read_picture(
+    opener, base: str, key: str, picture_bmp: bytes, prompts: dict[str, str] | None = None
+) -> tuple[str, str, bool]:
     """(text, description, cut) of one picture: the two questions (`prompts`, else the built-in ones), each cleaned;
     `cut` if either was."""
     prompts = prompts or {}
     description, description_cut = clean_description(
-        ask(opener, base, key, picture_bmp, "description", prompt=prompts.get("description")))
+        ask(opener, base, key, picture_bmp, "description", prompt=prompts.get("description"))
+    )
     text, _, text_cut = clean_reading(ask(opener, base, key, picture_bmp, "text", prompt=prompts.get("text")))
     return text, description, text_cut or description_cut
 
@@ -207,7 +236,7 @@ def clean_reading(answer: str) -> tuple[str, str, bool]:
     found = re.search(r"^\s*DESCRIPTION:\s*(.*)$", answer, re.IGNORECASE | re.MULTILINE)
     if found:
         description = found.group(1).strip()
-        answer = answer[:found.start()]
+        answer = answer[: found.start()]
     answer = re.sub(r"^\s*TEXT:\s*", "", answer, flags=re.IGNORECASE)
     lines = [line for line in answer.splitlines() if not _LEAD_IN.match(line)]
     while lines and not lines[0].strip():
@@ -241,7 +270,7 @@ MODELS = {
     "vision-4b": ("Qwen3.5-4B", "Qwen3.5-4B-Q4_K_M.gguf", "Qwen3.5-4B-mmproj-F16.gguf"),
     "vision-0.8b": ("Qwen3.5-0.8B", "Qwen3.5-0.8B-Q8_0.gguf", "Qwen3.5-0.8B-mmproj-F16.gguf"),
 }
-MAX_SIDE = 1792          # pixels of the longer side: about the 3,072 picture tokens allowed (never shrunk further)
+MAX_SIDE = 1792  # pixels of the longer side: about the 3,072 picture tokens allowed (never shrunk further)
 SERVER = config.LLAMA_DIR / "llama-server.exe"
 CYRILLIC = re.compile(r"[\u0400-\u04ff]")
 
@@ -270,6 +299,7 @@ def to_bmp(data: bytes, max_side: int = MAX_SIDE) -> bytes:
 class VisionEngine:
     """Text and a description of each picture from a vision model in llama-server (one process for the whole run,
     127.0.0.1, a random port and key, thinking off, each answer forced into its shape). Started on first use."""
+
     version = "2"  # 2: the text and the description asked for separately; the prompts' fingerprint is added
     languages = ()
     uses_gpu = True
@@ -285,8 +315,10 @@ class VisionEngine:
             raise Unavailable(f"{SERVER.name} is missing (scripts\\build.cmd builds it)")
         for needed in (self.weights, self.projector):
             if not needed.exists():
-                raise Unavailable(f"{needed.name} is missing: download {key} in Settings, Data and models (or "
-                                  f"`kept models download {key}`)")
+                raise Unavailable(
+                    f"{needed.name} is missing: download {key} in Settings, Data and models (or "
+                    f"`kept models download {key}`)"
+                )
         self._server: subprocess.Popen | None = None
         self._base = self._key = ""
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # localhost: never a proxy
@@ -300,19 +332,44 @@ class VisionEngine:
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
         self._key = secrets.token_urlsafe(16)
-        command = [str(SERVER), "-m", str(self.weights), "--mmproj", str(self.projector), "--host", "127.0.0.1",
-                   "--port", str(port), "--api-key", self._key, "--no-webui", "--offline", "--jinja", "-c", "4096",
-                   "--image-max-tokens", "3072", "--chat-template-kwargs", json.dumps({"enable_thinking": False})]
-        self._server = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        command = [
+            str(SERVER),
+            "-m",
+            str(self.weights),
+            "--mmproj",
+            str(self.projector),
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--api-key",
+            self._key,
+            "--no-webui",
+            "--offline",
+            "--jinja",
+            "-c",
+            "4096",
+            "--image-max-tokens",
+            "3072",
+            "--chat-template-kwargs",
+            json.dumps({"enable_thinking": False}),
+        ]
+        self._server = subprocess.Popen(
+            command,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
         self._base = f"http://127.0.0.1:{port}"
         started = time.monotonic()
         while time.monotonic() - started < 300:
             if self._server.poll() is not None:
                 raise RuntimeError(f"{self.title}: llama-server stopped while loading the model")
             try:
-                self._opener.open(urllib.request.Request(self._base + "/health",
-                                                         headers={"Authorization": f"Bearer {self._key}"}), timeout=2)
+                self._opener.open(
+                    urllib.request.Request(self._base + "/health", headers={"Authorization": f"Bearer {self._key}"}),
+                    timeout=2,
+                )
                 log.info("vision: %s loaded in %.0f s", self.title, time.monotonic() - started)
                 return
             except OSError:

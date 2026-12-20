@@ -42,9 +42,15 @@ def _b64(data: bytes) -> str:
 
 
 # What each change to the store is called in the log (D124: every action logged, however fast; never a value)
-LOGGED = {"create": "created", "unlock": "unlocked", "lock": "locked", "put": "secret {name} stored",
-          "remove": "secret {name} removed", "add_unlocker": "a way in ({kind}) added",
-          "remove_unlocker": "a way in removed"}
+LOGGED = {
+    "create": "created",
+    "unlock": "unlocked",
+    "lock": "locked",
+    "put": "secret {name} stored",
+    "remove": "secret {name} removed",
+    "add_unlocker": "a way in ({kind}) added",
+    "remove_unlocker": "a way in removed",
+}
 
 
 def dispatch(store: vault.Vault, request: dict[str, Any]) -> Any:
@@ -62,8 +68,12 @@ def dispatch(store: vault.Vault, request: dict[str, Any]) -> Any:
         return True
     if op == "unlock":
         prf = request.get("prf")
-        store.unlock(request.get("passphrase"), kind=request.get("kind"),
-                     prf=base64.b64decode(prf) if prf else None, unlocker=request.get("unlocker"))
+        store.unlock(
+            request.get("passphrase"),
+            kind=request.get("kind"),
+            prf=base64.b64decode(prf) if prf else None,
+            unlocker=request.get("unlocker"),
+        )
         return True
     if op == "lock":
         store.lock()
@@ -73,14 +83,19 @@ def dispatch(store: vault.Vault, request: dict[str, Any]) -> Any:
         log.info("agent: secret %s handed to %s", request["name"], request.get("who") or "an unnamed caller")
         return _b64(value)
     if op == "put":
-        store.put(request["name"], base64.b64decode(request["value"]), request.get("kind", "other"),
-                  request.get("account", ""))
+        store.put(
+            request["name"],
+            base64.b64decode(request["value"]),
+            request.get("kind", "other"),
+            request.get("account", ""),
+        )
         return True
     if op == "remove":
         return store.remove(request["name"])
     if op == "add_unlocker":
-        return store.add_unlocker(request["kind"], request.get("passphrase"), request.get("label", ""),
-                                  request.get("passkey"))
+        return store.add_unlocker(
+            request["kind"], request.get("passphrase"), request.get("label", ""), request.get("passkey")
+        )
     if op == "remove_unlocker":
         store.remove_unlocker(request["id"])
         return True
@@ -112,6 +127,7 @@ class _Server(socketserver.ThreadingTCPServer):
 
 def _alive(pid: int) -> bool:
     from kept.core import processes
+
     return processes.running(pid)
 
 
@@ -129,6 +145,7 @@ def _harden() -> None:
     if not sys.platform.startswith("linux"):
         return
     import ctypes
+
     try:
         ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)  # PR_SET_DUMPABLE = 4
     except (OSError, AttributeError):
@@ -139,6 +156,7 @@ def run(parent_pid: int | None = None) -> int:
     """The agent's process: serve until the parent (`serve`) is gone. Ctrl+C in serve's console stops serve, and
     the agent follows within WATCH seconds; it never runs on its own."""
     import signal
+
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     _harden()
     server = make_server()
@@ -149,9 +167,14 @@ def run(parent_pid: int | None = None) -> int:
         while parent_pid and _alive(parent_pid):
             time.sleep(WATCH)
         server.shutdown()
+
     threading.Thread(target=watch, name="agent-watch", daemon=True).start()
-    log.info("agent: listening on 127.0.0.1:%d for serve (process %s); key memory %s", server.server_address[1],
-             parent_pid, "locked" if server.store._key.pinned else "not locked (the system refused)")
+    log.info(
+        "agent: listening on 127.0.0.1:%d for serve (process %s); key memory %s",
+        server.server_address[1],
+        parent_pid,
+        "locked" if server.store._key.pinned else "not locked (the system refused)",
+    )
     try:
         server.serve_forever(poll_interval=0.5)
     finally:
@@ -163,6 +186,7 @@ def run(parent_pid: int | None = None) -> int:
 
 
 # ---------------------------------------------------------------- the other side: asking the agent
+
 
 class AgentClient:
     """The secret store as the agent holds it: the same calls as vault.Vault, answered by the agent."""
@@ -197,8 +221,13 @@ class AgentClient:
     def create(self, unlock: str, passphrase: str | None = None, label: str = "", recovery: str | None = None) -> None:
         self._ask("create", unlock=unlock, passphrase=passphrase, label=label, recovery=recovery)
 
-    def unlock(self, passphrase: str | None = None, kind: str | None = None, prf: bytes | None = None,
-               unlocker: str | None = None) -> None:
+    def unlock(
+        self,
+        passphrase: str | None = None,
+        kind: str | None = None,
+        prf: bytes | None = None,
+        unlocker: str | None = None,
+    ) -> None:
         self._ask("unlock", passphrase=passphrase, kind=kind, prf=_b64(prf) if prf else None, unlocker=unlocker)
 
     def lock(self) -> None:
@@ -214,8 +243,9 @@ class AgentClient:
     def remove(self, name: str) -> bool:
         return bool(self._ask("remove", name=name))
 
-    def add_unlocker(self, kind: str, passphrase: str | None = None, label: str = "",
-                     passkey: dict[str, Any] | None = None) -> str:
+    def add_unlocker(
+        self, kind: str, passphrase: str | None = None, label: str = "", passkey: dict[str, Any] | None = None
+    ) -> str:
         return self._ask("add_unlocker", kind=kind, passphrase=passphrase, label=label, passkey=passkey)
 
     def remove_unlocker(self, unlocker: str) -> None:
@@ -242,9 +272,13 @@ def start(ready_within: float = 15.0):
     import subprocess
 
     from kept.core import config
+
     environment = {**os.environ, "PYTHONPATH": str(config.PACKAGE_PARENT)}
-    child = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "kept", "agent", "--parent", str(os.getpid())],
-                             cwd=str(config.ROOT), env=environment)  # serve's console: Windows Hello's prompt shows
+    child = subprocess.Popen(
+        [sys.executable, "-X", "utf8", "-m", "kept", "agent", "--parent", str(os.getpid())],
+        cwd=str(config.ROOT),
+        env=environment,
+    )  # serve's console: Windows Hello's prompt shows
     began = time.monotonic()
     while time.monotonic() - began < ready_within and child.poll() is None:
         try:

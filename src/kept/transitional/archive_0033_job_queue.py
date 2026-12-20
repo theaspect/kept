@@ -7,7 +7,9 @@
 
 from kept.transitional import ARCHIVE
 
-ARCHIVE[33] = """CREATE TABLE job_queue (                -- jobs waiting for a resource another run holds (D081), oldest first
+ARCHIVE[
+    33
+] = """CREATE TABLE job_queue (                -- jobs waiting for a resource another run holds (D081), oldest first
         id          INTEGER PRIMARY KEY,
         job         TEXT NOT NULL,          -- a job of jobs.JOBS
         params      TEXT NOT NULL,          -- JSON: the job's parameters, as the Jobs page sends them

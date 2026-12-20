@@ -23,10 +23,16 @@ CHAT, OTHER = 7, 8
 
 
 def message(chat_id, message_id, text, date, content=None):
-    return {"@type": "message", "id": message_id, "chat_id": chat_id, "date": date, "is_outgoing": True,
-            "sender_id": {"@type": "messageSenderUser", "user_id": 1},
-            "content": content or {"@type": "messageText", "text": {"@type": "formattedText", "text": text,
-                                                                      "entities": []}}}
+    return {
+        "@type": "message",
+        "id": message_id,
+        "chat_id": chat_id,
+        "date": date,
+        "is_outgoing": True,
+        "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+        "content": content
+        or {"@type": "messageText", "text": {"@type": "formattedText", "text": text, "entities": []}},
+    }
 
 
 class TreeTest(unittest.TestCase):
@@ -39,19 +45,28 @@ class TreeTest(unittest.TestCase):
         db.execute("INSERT INTO chats VALUES (8, 'private', 'Someone', '[]', '{}', 'now')")
         for i, text in enumerate(("notes about cats", "a reply about dogs", "more cats here", "the newest one"), 1):
             raw_messages.record(db, message(CHAT, i << 20, text, 1767225600 + i * 3600), "history")
-        raw_messages.record(db, message(OTHER, 1 << 20, "private cats too", 1767225600), "history")  # not shared: read too
+        raw_messages.record(
+            db, message(OTHER, 1 << 20, "private cats too", 1767225600), "history"
+        )  # not shared: read too
         data = b"\x89PNG made-up picture"
-        db.execute("INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) VALUES "
-                   "(?, ?, 'image/png', '.png', 'inline', ?, 'now')", ("a" * 64, len(data), data))
-        db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
-                   "sha256, updated_at) VALUES (7, ?, 'PIC', 'photo', ?, 'image/png', 1, 'stored', ?, 'now')",
-                   (1 << 20, len(data), "a" * 64))
+        db.execute(
+            "INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) VALUES "
+            "(?, ?, 'image/png', '.png', 'inline', ?, 'now')",
+            ("a" * 64, len(data), data),
+        )
+        db.execute(
+            "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
+            "sha256, updated_at) VALUES (7, ?, 'PIC', 'photo', ?, 'image/png', 1, 'stored', ?, 'now')",
+            (1 << 20, len(data), "a" * 64),
+        )
         db.commit()
         db.close()
         self.picture = data
-        self.patches = [mock.patch.object(_vectors, "engine_from", return_value=None),  # never the real model
-                        mock.patch.object(settings, "load", return_value=settings.Settings()),
-                        mock.patch.dict("os.environ", {"KEPT_OUTPUT": ""})]
+        self.patches = [
+            mock.patch.object(_vectors, "engine_from", return_value=None),  # never the real model
+            mock.patch.object(settings, "load", return_value=settings.Settings()),
+            mock.patch.dict("os.environ", {"KEPT_OUTPUT": ""}),
+        ]
         for patch in self.patches:
             patch.start()
 
@@ -80,20 +95,29 @@ class TreeTest(unittest.TestCase):
         self.assertIn("kept telegram verify-files [--deep] [--repair]", out)
         code, out, _ = self.kept("messages", "search", "--help")
         self.assertEqual(code, 0)
-        self.assertIn("kept messages search QUERY [--chat INT] [--sort TEXT] [--max-items INT] [--starting-token TEXT]", out)
+        self.assertIn(
+            "kept messages search QUERY [--chat INT] [--sort TEXT] [--max-items INT] [--starting-token TEXT]", out
+        )
         code, out, _ = self.kept("doctor", "fix", "help")
         self.assertIn("kept doctor fix [--telegram]", out)
 
     def test_a_wrong_command_line_is_exit_2(self):
-        for words in (("sync", "--chat", "7"), ("tool",), ("telegram", "nonsense"), ("messages", "get", "7"),
-                      ("messages", "search", "cats", "--frm", "x"), ("jobs", "list", "--output", "json"),
-                      ("chats", "list", "--output", "xml")):
+        for words in (
+            ("sync", "--chat", "7"),
+            ("tool",),
+            ("telegram", "nonsense"),
+            ("messages", "get", "7"),
+            ("messages", "search", "cats", "--frm", "x"),
+            ("jobs", "list", "--output", "json"),
+            ("chats", "list", "--output", "xml"),
+        ):
             code, _, err = self.kept(*words)
             self.assertEqual(code, 2, words)
             self.assertTrue(err, words)
 
     def test_actions_reach_their_code(self):
         from kept.cli import data, runs
+
         with mock.patch.object(runs, "jobs", return_value=0) as jobs:
             self.kept("jobs", "stop", "3", "4")
         jobs.assert_called_once_with(["stop", "3", "4"])
@@ -127,8 +151,17 @@ class TreeTest(unittest.TestCase):
         code, out, _ = self.kept("messages", "search", "cats", "--max-items", "1", "--output", "json")
         first = json.loads(out)
         self.assertEqual(len(first["results"]), 1)
-        _, out, _ = self.kept("messages", "search", "cats", "--max-items", "1", "--starting-token",
-                              first["next_token"], "--output", "json")
+        _, out, _ = self.kept(
+            "messages",
+            "search",
+            "cats",
+            "--max-items",
+            "1",
+            "--starting-token",
+            first["next_token"],
+            "--output",
+            "json",
+        )
         second = json.loads(out)
         seen = {(m["chat_id"], m["message_id"]) for m in first["results"] + second["results"]}
         self.assertEqual(len(seen), 2)  # no message twice across the pages
@@ -147,18 +180,26 @@ class TreeTest(unittest.TestCase):
 
     def test_list_pages_down_the_chat(self):
         found = json.loads(self.kept("messages", "list", "7", "--max-items", "3", "--output", "json")[1])
-        self.assertEqual([m["text"] for m in found["messages"]], ["the newest one", "more cats here",
-                                                                  "a reply about dogs"])
-        rest = json.loads(self.kept("messages", "list", "7", "--max-items", "3", "--starting-token",
-                                    found["next_token"], "--output", "json")[1])
+        self.assertEqual(
+            [m["text"] for m in found["messages"]], ["the newest one", "more cats here", "a reply about dogs"]
+        )
+        rest = json.loads(
+            self.kept(
+                "messages", "list", "7", "--max-items", "3", "--starting-token", found["next_token"], "--output", "json"
+            )[1]
+        )
         self.assertEqual([m["text"] for m in rest["messages"]], ["notes about cats"])
 
     def test_the_timeline_pages_across_chats(self):
         found = json.loads(self.kept("messages", "timeline", "--max-items", "3", "--output", "json")[1])
-        self.assertEqual([m["text"] for m in found["messages"]], ["the newest one", "more cats here",
-                                                                  "a reply about dogs"])
-        rest = json.loads(self.kept("messages", "timeline", "--max-items", "3", "--starting-token",
-                                    found["next_token"], "--output", "json")[1])
+        self.assertEqual(
+            [m["text"] for m in found["messages"]], ["the newest one", "more cats here", "a reply about dogs"]
+        )
+        rest = json.loads(
+            self.kept(
+                "messages", "timeline", "--max-items", "3", "--starting-token", found["next_token"], "--output", "json"
+            )[1]
+        )
         self.assertEqual({m["text"] for m in rest["messages"]}, {"notes about cats", "private cats too"})  # both chats
         self.assertNotIn("next_token", rest)
         dated = json.loads(self.kept("messages", "timeline", "--to", "2000-01-01", "--output", "json")[1])
@@ -167,8 +208,9 @@ class TreeTest(unittest.TestCase):
     def test_json_input_and_its_skeleton(self):
         skeleton = json.loads(self.kept("messages", "list", "--generate-cli-skeleton")[1])
         self.assertEqual(set(skeleton), {"chat", "from", "to", "max_items", "starting_token"})
-        _, out, _ = self.kept("messages", "list", "--cli-input-json", json.dumps({"chat": 7, "max_items": 1}),
-                              "--output", "json")
+        _, out, _ = self.kept(
+            "messages", "list", "--cli-input-json", json.dumps({"chat": 7, "max_items": 1}), "--output", "json"
+        )
         self.assertEqual(len(json.loads(out)["messages"]), 1)
         path = Path(self.tmp.name) / "input.json"
         path.write_text(json.dumps({"chat": 7, "message": 1 << 20}), encoding="utf-8")
@@ -197,10 +239,10 @@ class TreeTest(unittest.TestCase):
         self.assertNotIn("made-up", self.kept("messages", "get", "7", str(1 << 20))[1])
 
 
-
 class StopTest(unittest.TestCase):  # D160; 2026-12-21: kept stop waits for serve's runs to end, not serve alone
     def test_stop_waits_for_the_runs_it_ends(self):
         from kept.core import processes, runfiles
+
         serve = {"pid": 1111, "url": "http://127.0.0.1:8765/"}
         ending = {"runs": [{"run": 7, "title": "Mend the archive", "what": "", "pid": 2222}], "queued": 0}
         alive = {1111: 2, 2222: 5}  # how many more looks each process stays alive for
@@ -208,8 +250,15 @@ class StopTest(unittest.TestCase):  # D160; 2026-12-21: kept stop waits for serv
         def running(pid):
             alive[pid] = alive.get(pid, 0) - 1
             return alive[pid] >= 0
+
         out = io.StringIO()
-        with mock.patch.object(runfiles, "serve", return_value=serve),                 mock.patch.object(runfiles, "ask_serve", return_value=ending),                 mock.patch.object(processes, "running", side_effect=running),                 mock.patch("time.sleep"), contextlib.redirect_stdout(out):
+        with (
+            mock.patch.object(runfiles, "serve", return_value=serve),
+            mock.patch.object(runfiles, "ask_serve", return_value=ending),
+            mock.patch.object(processes, "running", side_effect=running),
+            mock.patch("time.sleep"),
+            contextlib.redirect_stdout(out),
+        ):
             self.assertEqual(tree._stop(["--yes"]), 0)
         self.assertIn("kept stopped.", out.getvalue())
         self.assertLess(alive[2222], 0)  # it was waited for until it ended, after serve had

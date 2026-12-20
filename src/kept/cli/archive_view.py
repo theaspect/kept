@@ -34,6 +34,7 @@ class Reader:
 
     def __init__(self, db: sqlite3.Connection, max_results: int = 1000):
         from kept.core import settings
+
         self.db, self.max_results = db, max_results
         titles = dict(db.execute("SELECT chat_id, title FROM chats").fetchall())
         self.chats = {c: titles.get(c) or str(c) for (c,) in db.execute("SELECT DISTINCT chat_id FROM messages")}
@@ -51,8 +52,9 @@ class Reader:
 
     def user(self, user_id: int) -> str:
         if user_id not in self._users:
-            row = self.db.execute("SELECT first_name, last_name, username FROM users WHERE user_id = ?",
-                                  (user_id,)).fetchone()
+            row = self.db.execute(
+                "SELECT first_name, last_name, username FROM users WHERE user_id = ?", (user_id,)
+            ).fetchone()
             self._users[user_id] = items.person_name(*row) if row else f"user {user_id}"
         return self._users[user_id]
 
@@ -76,21 +78,27 @@ class Reader:
             return self.chat_title(forward.chat)
         return forward.name or ("hidden user" if forward.kind == "hidden" else "")
 
-    def message(self, chat_id: int, message_id: int, full: bool = False,
-                tag_keys: dict[int, list[str]] | None = None) -> dict[str, Any] | None:
+    def message(
+        self, chat_id: int, message_id: int, full: bool = False, tag_keys: dict[int, list[str]] | None = None
+    ) -> dict[str, Any] | None:
         """One message as a plain object: who, when, text, preview, text read in its pictures and videos, transcripts,
         tags, and its viewer link. `full`: every version, longer texts, its files."""
-        row = self.db.execute("SELECT m.date, m.sender_id, l.raw, l.version_no FROM messages m JOIN latest_versions l "
-                              "USING (chat_id, message_id) WHERE m.chat_id = ? AND m.message_id = ?",
-                              (chat_id, message_id)).fetchone()
+        row = self.db.execute(
+            "SELECT m.date, m.sender_id, l.raw, l.version_no FROM messages m JOIN latest_versions l "
+            "USING (chat_id, message_id) WHERE m.chat_id = ? AND m.message_id = ?",
+            (chat_id, message_id),
+        ).fetchone()
         if row is None:
             return None
         raw = json.loads(row[2])
         item = items.item(raw)
         box = ids.container_of(self.db, chat_id)
         found: dict[str, Any] = {
-            "chat_id": chat_id, "chat": self.chats.get(chat_id) or self.chat_title(chat_id),
-            "message_id": message_id, "number": message_id >> 20, "date": when(row[0]),
+            "chat_id": chat_id,
+            "chat": self.chats.get(chat_id) or self.chat_title(chat_id),
+            "message_id": message_id,
+            "number": message_id >> 20,
+            "date": when(row[0]),
             "viewer_url": f"{self.viewer}/chat/{box}?before={message_id + 1}#m{message_id}",
         }
         if who := self.who(row[1]):
@@ -101,18 +109,28 @@ class Reader:
         if item.text:
             found["text"] = _short(item.text, MAX_TEXT if full else 1500)
         from kept.core import message_data  # what the message holds, as its card in the viewer draws it (D100)
+
         urls = message_data.file_urls(self.db, chat_id, [message_id])
         body = items.body(raw, lambda unique_id: urls.get((message_id, unique_id)))
         if preview := body.get("preview"):
-            found["link_preview"] = {k: v for k, v in {
-                "url": preview.get("url"), "site": preview.get("site"), "title": preview.get("title"),
-                "description": _short((preview.get("description") or {}).get("text", ""), 1500)}.items() if v}
+            found["link_preview"] = {
+                k: v
+                for k, v in {
+                    "url": preview.get("url"),
+                    "site": preview.get("site"),
+                    "title": preview.get("title"),
+                    "description": _short((preview.get("description") or {}).get("text", ""), 1500),
+                }.items()
+                if v
+            }
         read = registry.ask("texts-in-files", self.db, chat_id, [message_id], missing={}).get(message_id) or []
         if read:
             found["text_in_media"] = [{"in": where, "text": _short(t, 1500)} for where, t in read]
         heard = registry.ask("transcripts-of", self.db, chat_id, [message_id], missing={}).get(message_id) or []
         if heard:
-            found["transcripts"] = [{"language": lang, "text": _short(t, MAX_TEXT if full else 1500)} for lang, t in heard]
+            found["transcripts"] = [
+                {"language": lang, "text": _short(t, MAX_TEXT if full else 1500)} for lang, t in heard
+            ]
         if spoken := items.search_text(raw)[1]:  # its source's own transcript
             found.setdefault("transcripts", []).append({"by": "Telegram", "text": spoken})
         keys = (tag_keys if tag_keys is not None else tags.of_messages(self.db, chat_id)).get(message_id) or []
@@ -122,19 +140,27 @@ class Reader:
             found["versions"] = row[3]
         found["body"] = body
         if full:
-            found["files"] = [{"index": i, "role": r[0], "mime": r[1], "size": r[2], "status": r[3]}
-                              for i, r in enumerate(self.files(chat_id, message_id))]
+            found["files"] = [
+                {"index": i, "role": r[0], "mime": r[1], "size": r[2], "status": r[3]}
+                for i, r in enumerate(self.files(chat_id, message_id))
+            ]
             if row[3] > 1:
                 found["earlier_versions"] = [
                     {"version": v[0], "captured": v[1], "text": _short(v[2] or "", 1500)}
-                    for v in self.db.execute("SELECT version_no, captured_at, text FROM message_versions WHERE "
-                                             "chat_id = ? AND message_id = ? AND version_no < ? ORDER BY version_no",
-                                             (chat_id, message_id, row[3]))]
+                    for v in self.db.execute(
+                        "SELECT version_no, captured_at, text FROM message_versions WHERE "
+                        "chat_id = ? AND message_id = ? AND version_no < ? ORDER BY version_no",
+                        (chat_id, message_id, row[3]),
+                    )
+                ]
         return found
 
     def files(self, chat_id: int, message_id: int) -> list[sqlite3.Row]:
-        return self.db.execute("SELECT role, mime, size, status, sha256 FROM message_files WHERE chat_id = ? AND "
-                               "message_id = ? ORDER BY role, unique_id", (chat_id, message_id)).fetchall()
+        return self.db.execute(
+            "SELECT role, mime, size, status, sha256 FROM message_files WHERE chat_id = ? AND "
+            "message_id = ? ORDER BY role, unique_id",
+            (chat_id, message_id),
+        ).fetchall()
 
 
 def _limit(args: dict[str, Any], r: Reader, default: int = 20) -> int:
@@ -162,8 +188,15 @@ def search(r: Reader, args: dict[str, Any]) -> dict[str, Any]:
     chats = [int(args["chat_id"])] if args.get("chat_id") is not None else list(r.chats)
     if not chats:
         return {"query": text, "results": []}
-    hits = smart.find(r.db, q, f" AND m.chat_id IN ({','.join('?' * len(chats))})", chats, limit=want,
-                      meaning_limit=want * 2, order=order)
+    hits = smart.find(
+        r.db,
+        q,
+        f" AND m.chat_id IN ({','.join('?' * len(chats))})",
+        chats,
+        limit=want,
+        meaning_limit=want * 2,
+        order=order,
+    )
     tag_cache: dict[int, dict[int, list[str]]] = {}
     results = []
     for chat_id, message_id in hits.keys[offset:]:
@@ -199,15 +232,27 @@ def context(r: Reader, args: dict[str, Any]) -> dict[str, Any]:
     chat_id = r.check(args.get("chat_id"))
     message_id = int(args.get("message_id") or 0)
     before, after = (max(0, min(int(args.get(k) or 5), 25)) for k in ("before", "after"))
-    earlier = [m for (m,) in r.db.execute("SELECT message_id FROM messages WHERE chat_id = ? AND message_id < ? ORDER "
-                                          "BY message_id DESC LIMIT ?", (chat_id, message_id, before))]
-    later = [m for (m,) in r.db.execute("SELECT message_id FROM messages WHERE chat_id = ? AND message_id > ? ORDER "
-                                        "BY message_id LIMIT ?", (chat_id, message_id, after))]
+    earlier = [
+        m
+        for (m,) in r.db.execute(
+            "SELECT message_id FROM messages WHERE chat_id = ? AND message_id < ? ORDER BY message_id DESC LIMIT ?",
+            (chat_id, message_id, before),
+        )
+    ]
+    later = [
+        m
+        for (m,) in r.db.execute(
+            "SELECT message_id FROM messages WHERE chat_id = ? AND message_id > ? ORDER BY message_id LIMIT ?",
+            (chat_id, message_id, after),
+        )
+    ]
     keys = tags.of_messages(r.db, chat_id)
     block = blocks.member_of(blocks.load(r.db, chat_id)).get(message_id)
     wanted = sorted(set(earlier) | set(later) | {message_id} | set((block or {}).get("members") or []))
-    return {"messages": [m for m in (r.message(chat_id, i, tag_keys=keys) for i in wanted) if m],
-            "block": (block or {}).get("members")}
+    return {
+        "messages": [m for m in (r.message(chat_id, i, tag_keys=keys) for i in wanted) if m],
+        "block": (block or {}).get("members"),
+    }
 
 
 def timeline(r: Reader, args: dict[str, Any]) -> dict[str, Any]:
@@ -218,6 +263,7 @@ def timeline(r: Reader, args: dict[str, Any]) -> dict[str, Any]:
     for key, op in (("from", ">="), ("to", "<")):
         if args.get(key):
             from kept.core import dates
+
             if not dates.valid(str(args[key])):
                 raise ReadError(f"{key} must be a date, YYYY-MM-DD")
             start = dates.day_start(str(args[key]))
@@ -236,8 +282,13 @@ def timeline(r: Reader, args: dict[str, Any]) -> dict[str, Any]:
 
 def list_tags(r: Reader, args: dict[str, Any]) -> dict[str, Any]:
     chat_id = r.check(args.get("chat_id"))
-    return {"tags": [{"key": t["key"], "label": t["label"] or t["key"], "section": t["section"], "count": t["count"]}
-                     for t in tags.counts(r.db, chat_id, []) if t["count"] and t["section"] != "Source"]}
+    return {
+        "tags": [
+            {"key": t["key"], "label": t["label"] or t["key"], "section": t["section"], "count": t["count"]}
+            for t in tags.counts(r.db, chat_id, [])
+            if t["count"] and t["section"] != "Source"
+        ]
+    }
 
 
 def change(fn: Callable[[sqlite3.Connection], Any]) -> Any:

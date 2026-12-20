@@ -21,9 +21,11 @@ def locked(lock_file: Path, what: str, wait: float = 30.0):
                 handle.seek(0)
                 if sys.platform == "win32":
                     import msvcrt
+
                     msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
                 else:
                     import fcntl
+
                     fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except OSError:
@@ -36,7 +38,9 @@ def locked(lock_file: Path, what: str, wait: float = 30.0):
             handle.seek(0)
             if sys.platform == "win32":
                 import msvcrt
+
                 msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
             else:
                 import fcntl
+
                 fcntl.flock(handle.fileno(), fcntl.LOCK_UN)

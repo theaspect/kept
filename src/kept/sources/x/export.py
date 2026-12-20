@@ -17,9 +17,15 @@ from typing import Any, BinaryIO
 MAX_MEMBER = 4 << 30  # bytes: a member bigger than this is not read (a video of hours, or a damaged archive)
 
 # the kinds kept imports (Q124): the manifest's data type -> what they are
-KINDS = {"tweets": "posts", "deletedTweets": "deleted posts", "communityTweet": "community posts",
-         "noteTweet": "long posts' full text", "like": "likes", "directMessages": "direct messages",
-         "directMessagesGroup": "group messages"}
+KINDS = {
+    "tweets": "posts",
+    "deletedTweets": "deleted posts",
+    "communityTweet": "community posts",
+    "noteTweet": "long posts' full text",
+    "like": "likes",
+    "directMessages": "direct messages",
+    "directMessagesGroup": "group messages",
+}
 
 
 class NotAnExport(ValueError):
@@ -87,7 +93,7 @@ class Export:
         start = text.find("=")
         if start < 0:
             raise NotAnExport(f"{self.path.name}: {name} is not X's `window.YTD… = [ … ]`")
-        return json.loads(text[start + 1:])
+        return json.loads(text[start + 1 :])
 
     def files_of(self, kind: str) -> list[str]:
         return [f["fileName"] for f in (self.types.get(kind) or {}).get("files") or [] if f.get("fileName")]
@@ -112,7 +118,7 @@ class Export:
         prefix = folder.rstrip("/") + "/"
         for name, info in self.members.items():
             if name.startswith(prefix) and not info.is_dir():
-                owner = name[len(prefix):].split("-", 1)[0]
+                owner = name[len(prefix) :].split("-", 1)[0]
                 if owner.isdigit():
                     found.setdefault(owner, []).append(info)
         for files in found.values():
@@ -130,19 +136,35 @@ class Export:
         times = []
         for record in posts:
             tweet = record.get("tweet") or {}
-            kinds["reposts" if (tweet.get("full_text") or "").startswith("RT @") else
-                  "replies" if tweet.get("in_reply_to_status_id_str") else "posts"] += 1
+            kinds[
+                "reposts"
+                if (tweet.get("full_text") or "").startswith("RT @")
+                else "replies"
+                if tweet.get("in_reply_to_status_id_str")
+                else "posts"
+            ] += 1
             if when := _x_time(tweet.get("created_at") or ""):
                 times.append(when)
         conversations = list(self.records("directMessages")) + list(self.records("directMessagesGroup"))
-        media = [i for kind in ("tweets", "directMessages", "directMessagesGroup", "deletedTweets", "communityTweet")
-                 for files in self.media(kind).values() for i in files]
-        return {"file": self.path.name, "account": {"id": self.account_id, "username": self.username,
-                                                    "name": self.display_name},
-                "generated": self.generated_iso, "partial": self.partial,
-                "posts": kinds, "first": min(times, default=0), "last": max(times, default=0),
-                "likes": self.declared("like"), "deleted": self.declared("deletedTweets"),
-                "community": self.declared("communityTweet"),
-                "conversations": len(conversations),
-                "messages": sum(len((c.get("dmConversation") or {}).get("messages") or []) for c in conversations),
-                "media_files": len(media), "media_bytes": sum(i.file_size for i in media)}
+        media = [
+            i
+            for kind in ("tweets", "directMessages", "directMessagesGroup", "deletedTweets", "communityTweet")
+            for files in self.media(kind).values()
+            for i in files
+        ]
+        return {
+            "file": self.path.name,
+            "account": {"id": self.account_id, "username": self.username, "name": self.display_name},
+            "generated": self.generated_iso,
+            "partial": self.partial,
+            "posts": kinds,
+            "first": min(times, default=0),
+            "last": max(times, default=0),
+            "likes": self.declared("like"),
+            "deleted": self.declared("deletedTweets"),
+            "community": self.declared("communityTweet"),
+            "conversations": len(conversations),
+            "messages": sum(len((c.get("dmConversation") or {}).get("messages") or []) for c in conversations),
+            "media_files": len(media),
+            "media_bytes": sum(i.file_size for i in media),
+        }

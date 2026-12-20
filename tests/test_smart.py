@@ -43,12 +43,12 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(smart.quote("Новости"), "Новости")
 
 
-
 class OwnTagTerm(unittest.TestCase):
     def test_tag_term_finds_own_tags(self):
         q = smart.parse("cats tag:Read_Later -tag:done")
         self.assertEqual(q.tags, [("tag:read_later", False), ("tag:done", True)])
         self.assertEqual(q.words, ["cats"])
+
 
 class FileTypesTest(unittest.TestCase):  # Q120: has:document, has:audio, has:file, type:pdf
     def setUp(self):
@@ -57,32 +57,53 @@ class FileTypesTest(unittest.TestCase):  # Q120: has:document, has:audio, has:fi
         from kept.core import config
         from kept.sources.telegram import raw_messages
         from kept.store import archive
+
         self.tmp = tempfile.TemporaryDirectory()
         self.saved = config.OUTPUT_DIR
         config.OUTPUT_DIR = Path(self.tmp.name)
         self.db = archive.connect()
 
         def message(n, content_type, text=""):
-            content = {"@type": content_type, "text": {"@type": "formattedText", "text": text or f"m{n}", "entities": []}}
-            raw_messages.record(self.db, {"@type": "message", "id": n << 20, "chat_id": 7, "date": 1767225600 + n,
-                                      "sender_id": {"@type": "messageSenderChat", "chat_id": 7}, "content": content},
-                            "history")
+            content = {
+                "@type": content_type,
+                "text": {"@type": "formattedText", "text": text or f"m{n}", "entities": []},
+            }
+            raw_messages.record(
+                self.db,
+                {
+                    "@type": "message",
+                    "id": n << 20,
+                    "chat_id": 7,
+                    "date": 1767225600 + n,
+                    "sender_id": {"@type": "messageSenderChat", "chat_id": 7},
+                    "content": content,
+                },
+                "history",
+            )
+
         message(1, "messageDocument")
-        message(2, "messageText")     # a link preview holding a zip, kept
+        message(2, "messageText")  # a link preview holding a zip, kept
         message(3, "messageAudio")
-        message(4, "messageText")     # nothing
-        for n, role, mime, sha in ((1, "document.document", "application/pdf", None),
-                                   (2, "link_preview.type.document.document", "application/x-zip-compressed", "aa"),
-                                   (3, "audio.audio", "audio/mpeg", None)):
-            self.db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
-                            "status, sha256, updated_at) VALUES (7, ?, ?, ?, 3, ?, 1, ?, ?, 'now')",
-                            (n << 20, f"U{n}", role, mime, "stored" if sha else "pending", sha))
-        self.db.execute("INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) "
-                        "VALUES ('aa', 3, 'application/zip', '.zip', 'inline', x'00', 'now')")
+        message(4, "messageText")  # nothing
+        for n, role, mime, sha in (
+            (1, "document.document", "application/pdf", None),
+            (2, "link_preview.type.document.document", "application/x-zip-compressed", "aa"),
+            (3, "audio.audio", "audio/mpeg", None),
+        ):
+            self.db.execute(
+                "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+                "status, sha256, updated_at) VALUES (7, ?, ?, ?, 3, ?, 1, ?, ?, 'now')",
+                (n << 20, f"U{n}", role, mime, "stored" if sha else "pending", sha),
+            )
+        self.db.execute(
+            "INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) "
+            "VALUES ('aa', 3, 'application/zip', '.zip', 'inline', x'00', 'now')"
+        )
         self.db.commit()
 
     def tearDown(self):
         from kept.core import config
+
         self.db.close()
         config.OUTPUT_DIR = self.saved
         self.tmp.cleanup()
@@ -91,13 +112,13 @@ class FileTypesTest(unittest.TestCase):  # Q120: has:document, has:audio, has:fi
         return sorted(m >> 20 for _, m in smart.find(self.db, smart.parse(text)).keys)
 
     def test_kinds_and_types_of_files(self):
-        self.assertEqual(self.found("has:document"), [1, 2])     # the message's own, and one in its preview
+        self.assertEqual(self.found("has:document"), [1, 2])  # the message's own, and one in its preview
         self.assertEqual(self.found("has:audio"), [3])
         self.assertEqual(self.found("has:file"), [1, 2, 3])
         self.assertEqual(self.found("-has:file"), [4])
-        self.assertEqual(self.found("type:pdf"), [1])            # by its MIME type (not stored yet)
-        self.assertEqual(self.found("type:.zip"), [2])           # by the stored file's extension
-        self.assertEqual(self.found("type:mp3"), [3])            # audio/mpeg
+        self.assertEqual(self.found("type:pdf"), [1])  # by its MIME type (not stored yet)
+        self.assertEqual(self.found("type:.zip"), [2])  # by the stored file's extension
+        self.assertEqual(self.found("type:mp3"), [3])  # audio/mpeg
         self.assertEqual(self.found("-type:pdf has:file"), [2, 3])
         self.assertEqual(smart.parse("type:p/df").problems, ["type:p/df is not a file extension (pdf, zip, mp3...)"])
 
@@ -108,6 +129,7 @@ class SeenTest(unittest.TestCase):  # Q119, D105: where the words were found
 
         from kept.core import config
         from kept.store import archive, versions
+
         self.tmp = tempfile.TemporaryDirectory()
         self.saved = config.OUTPUT_DIR
         config.OUTPUT_DIR = Path(self.tmp.name)
@@ -115,24 +137,48 @@ class SeenTest(unittest.TestCase):  # Q119, D105: where the words were found
         self.versions = versions
 
         def record(n, content):
-            raw_messages.record(self.db, {"@type": "message", "id": n << 20, "chat_id": 7, "date": 1767225600 + n,
-                                      "sender_id": {"@type": "messageSenderChat", "chat_id": 7}, "content": content},
-                            "history")
+            raw_messages.record(
+                self.db,
+                {
+                    "@type": "message",
+                    "id": n << 20,
+                    "chat_id": 7,
+                    "date": 1767225600 + n,
+                    "sender_id": {"@type": "messageSenderChat", "chat_id": 7},
+                    "content": content,
+                },
+                "history",
+            )
+
         text = lambda words: {"@type": "formattedText", "text": words, "entities": []}  # noqa: E731
         record(1, {"@type": "messageText", "text": text("made-up cats here")})
-        record(2, {"@type": "messageVoiceNote", "caption": text(""), "voice_note": {"speech_recognition_result": {
-            "@type": "speechRecognitionResultText", "text": "cats said aloud"}}})       # Telegram's own transcript
+        record(
+            2,
+            {
+                "@type": "messageVoiceNote",
+                "caption": text(""),
+                "voice_note": {
+                    "speech_recognition_result": {"@type": "speechRecognitionResultText", "text": "cats said aloud"}
+                },
+            },
+        )  # Telegram's own transcript
         record(3, {"@type": "messagePhoto", "caption": text("a sign")})
-        self.db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
-                        "status, sha256, updated_at) VALUES (7, ?, 'U3', 'photo', 3, 'image/jpeg', 1, 'stored', 'bb', "
-                        "'now')", (3 << 20,))
-        self.db.execute("INSERT INTO media_text (sha256, engine, version, language, text, read_at) "
-                        "VALUES ('bb', 'windows', '1', 'en', 'cats crossing', 'now')")     # read in its picture
+        self.db.execute(
+            "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+            "status, sha256, updated_at) VALUES (7, ?, 'U3', 'photo', 3, 'image/jpeg', 1, 'stored', 'bb', "
+            "'now')",
+            (3 << 20,),
+        )
+        self.db.execute(
+            "INSERT INTO media_text (sha256, engine, version, language, text, read_at) "
+            "VALUES ('bb', 'windows', '1', 'en', 'cats crossing', 'now')"
+        )  # read in its picture
         versions.reindex(self.db, 7, 3 << 20)
         self.db.commit()
 
     def tearDown(self):
         from kept.core import config
+
         self.db.close()
         config.OUTPUT_DIR = self.saved
         self.tmp.cleanup()
@@ -142,13 +188,14 @@ class SeenTest(unittest.TestCase):  # Q119, D105: where the words were found
 
     def test_where_the_words_were_found(self):
         hits = smart.find(self.db, smart.parse("cats"))
-        self.assertEqual({m >> 20: where for (_, m), where in hits.seen.items()},
-                         {1: ["text"], 2: ["transcript"], 3: ["ocr"]})
+        self.assertEqual(
+            {m >> 20: where for (_, m), where in hits.seen.items()}, {1: ["text"], 2: ["transcript"], 3: ["ocr"]}
+        )
         self.assertEqual(self.found("cats seen:ocr"), [3])
-        self.assertEqual(self.found("cats seen:speech"), [2])          # an alias of transcript
+        self.assertEqual(self.found("cats seen:speech"), [2])  # an alias of transcript
         self.assertEqual(self.found("cats seen:text seen:ocr"), [1, 3])
         self.assertEqual(self.found("cats -seen:ocr"), [1, 2])
-        self.assertEqual(self.found("sign seen:ocr"), [])              # the caption is its own text, not the picture's
+        self.assertEqual(self.found("sign seen:ocr"), [])  # the caption is its own text, not the picture's
 
     def test_mistakes_are_said(self):
         self.assertIn("seen: says where to look for words: add the words", smart.parse("seen:ocr").problems)
@@ -156,15 +203,17 @@ class SeenTest(unittest.TestCase):  # Q119, D105: where the words were found
 
     def test_an_older_one_column_index_is_made_again(self):
         from kept.store import archive
+
         self.db.execute("DROP TABLE derived.message_search")
-        self.db.execute("CREATE VIRTUAL TABLE derived.message_search USING fts5(text, chat_id UNINDEXED, "
-                        "message_id UNINDEXED)")                           # as an older build made it, empty
+        self.db.execute(
+            "CREATE VIRTUAL TABLE derived.message_search USING fts5(text, chat_id UNINDEXED, message_id UNINDEXED)"
+        )  # as an older build made it, empty
         self.db.commit()
         self.db.close()
-        self.db = archive.connect()                                        # the next start
+        self.db = archive.connect()  # the next start
         columns = [r[1] for r in self.db.execute("PRAGMA derived.table_info(message_search)")]
         self.assertEqual(columns, [*archive.search_columns(), "chat_id", "message_id"])
-        self.assertEqual(self.found("cats seen:ocr"), [3])                 # filled again at once
+        self.assertEqual(self.found("cats seen:ocr"), [3])  # filled again at once
 
 
 if __name__ == "__main__":

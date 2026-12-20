@@ -34,13 +34,19 @@ from kept.core import config
 from kept.keys import secretbox
 
 FORMAT = 2  # 2: a random master key wrapped per unlocker (1 derived it from a single unlocker)
-CHUNK = 8000                      # bytes per sealed box (secretbox's limit is 8160)
+CHUNK = 8000  # bytes per sealed box (secretbox's limit is 8160)
 IDLE_READ_SECONDS = 60  # how often the setting is read again: a change applies within a minute
 _idle = {"read": -1e9, "seconds": 24 * 3600}
-SCRYPT = {"n": 2 ** 15, "r": 8, "p": 1}
-KINDS = {"telegram-api": "Telegram API keys", "proxy": "proxy password or secret",
-         "google-cookies": "Google cookies (yt-dlp)", "mail-password": "mail password", "api-key": "API key",
-         "worker-token": "worker token", "other": "other"}
+SCRYPT = {"n": 2**15, "r": 8, "p": 1}
+KINDS = {
+    "telegram-api": "Telegram API keys",
+    "proxy": "proxy password or secret",
+    "google-cookies": "Google cookies (yt-dlp)",
+    "mail-password": "mail password",
+    "api-key": "API key",
+    "worker-token": "worker token",
+    "other": "other",
+}
 NAME = re.compile(r"^[a-z0-9][a-z0-9._@+-]*(/[a-z0-9._@+-]+){0,3}$")
 
 
@@ -82,10 +88,12 @@ def _derive(unlock: dict[str, Any], passphrase: str | None, prf: bytes | None = 
         if not passphrase:
             raise VaultError("the passphrase is needed")
         p = unlock.get("scrypt") or SCRYPT
-        return hashlib.scrypt(passphrase.encode("utf-8"), salt=salt, n=p["n"], r=p["r"], p=p["p"], maxmem=128 << 20,
-                              dklen=32)
+        return hashlib.scrypt(
+            passphrase.encode("utf-8"), salt=salt, n=p["n"], r=p["r"], p=p["p"], maxmem=128 << 20, dklen=32
+        )
     if unlock["kind"] == "hello":
         from kept.keys import hello_key
+
         signature = hello_key.sign_salted(b"secret-store/" + salt, create=True)
         return secretbox.hkdf_sha256(signature, salt, b"tg-sync secret store key")
     raise VaultError(f"unknown unlock {unlock['kind']!r}")
@@ -108,7 +116,7 @@ def _save(data: dict[str, Any]) -> None:
 
 
 def _seal(key: bytes, name: str, value: bytes) -> list[dict[str, str]]:
-    parts = [value[i:i + CHUNK] for i in range(0, len(value), CHUNK)] or [b""]
+    parts = [value[i : i + CHUNK] for i in range(0, len(value), CHUNK)] or [b""]
     return [secretbox.seal(key, f"{name}\n{i}/{len(parts)}\n".encode() + part) for i, part in enumerate(parts)]
 
 
@@ -122,27 +130,39 @@ def _open(key: bytes, name: str, boxes: list[dict[str, str]]) -> bytes:
         head = f"{name}\n{i}/{len(boxes)}\n".encode()
         if not plain.startswith(head):  # moved between secrets, reordered or cut short
             raise VaultError(f"{name}: its parts do not belong together")
-        found += plain[len(head):]
+        found += plain[len(head) :]
     return found
 
 
-def _unlocker(kind: str, passphrase: str | None, label: str,
-              passkey: dict[str, Any] | None = None) -> tuple[dict[str, Any], bytes]:
+def _unlocker(
+    kind: str, passphrase: str | None, label: str, passkey: dict[str, Any] | None = None
+) -> tuple[dict[str, Any], bytes]:
     """A new unlocker record (without its wrapped key yet) and the key it makes. `passkey` (kind webauthn): the
     credential id, the site it belongs to, the salt the browser evaluated and the PRF secret it got back."""
     if kind == "webauthn":
         if not passkey or not passkey.get("credential_id") or not passkey.get("salt"):
             raise VaultError("a passkey needs its credential id and salt")
-        record = {"id": secrets.token_hex(4), "kind": "webauthn", "label": label or "passkey",
-                  "credential_id": str(passkey["credential_id"]), "rp_id": str(passkey.get("rp_id") or "localhost"),
-                  "salt": str(passkey["salt"]), "added": _now()}
+        record = {
+            "id": secrets.token_hex(4),
+            "kind": "webauthn",
+            "label": label or "passkey",
+            "credential_id": str(passkey["credential_id"]),
+            "rp_id": str(passkey.get("rp_id") or "localhost"),
+            "salt": str(passkey["salt"]),
+            "added": _now(),
+        }
         return record, _derive(record, None, base64.b64decode(passkey.get("prf") or ""))
     if kind not in ("passphrase", "hello"):
         raise VaultError(f"unknown unlock {kind!r}")
     if kind == "passphrase" and len(passphrase or "") < 10:
         raise VaultError("choose a passphrase of at least 10 characters")
-    record = {"id": secrets.token_hex(4), "kind": kind, "label": label or kind, "salt": _b64(secrets.token_bytes(32)),
-              "added": _now()}
+    record = {
+        "id": secrets.token_hex(4),
+        "kind": kind,
+        "label": label or kind,
+        "salt": _b64(secrets.token_bytes(32)),
+        "added": _now(),
+    }
     if kind == "passphrase":
         record["scrypt"] = dict(SCRYPT)
     return record, _derive(record, passphrase)
@@ -157,6 +177,7 @@ class _KeyCell:
 
     def __init__(self):
         import ctypes
+
         self._ctypes = ctypes
         self._buffer = ctypes.create_string_buffer(self.SIZE)
         self.pinned = _pin(ctypes, ctypes.addressof(self._buffer), self.SIZE)
@@ -169,7 +190,7 @@ class _KeyCell:
         self.full = True
 
     def get(self) -> bytes:
-        return self._buffer.raw[:self.SIZE]
+        return self._buffer.raw[: self.SIZE]
 
     def wipe(self) -> None:
         self._ctypes.memset(self._buffer, 0, self.SIZE)
@@ -196,10 +217,12 @@ def idle_seconds() -> int:
         _idle["read"] = now
         try:
             from kept.core import settings
+
             _idle["seconds"] = settings.load().secrets.forget_after_hours * 3600
         except Exception as e:  # never lock or crash for an unreadable setting
-            logging.getLogger("kept.vault").warning("secret store: its time unused could not be read (%s): %s kept",
-                                                    type(e).__name__, _idle["seconds"])
+            logging.getLogger("kept.vault").warning(
+                "secret store: its time unused could not be read (%s): %s kept", type(e).__name__, _idle["seconds"]
+            )
     return _idle["seconds"]
 
 
@@ -222,9 +245,12 @@ class Vault:
             if self._key.full and idle and time.time() - self._used > idle:
                 self._key.wipe()  # idle too long: forgotten
                 from kept.core.render import duration
+
                 logging.getLogger("kept.vault").info(
                     "secret store: locked, unused for %s (Settings, Secret store); unlock it again from the tray, the "
-                    "🔒 button or the menu", duration(idle))
+                    "🔒 button or the menu",
+                    duration(idle),
+                )
             return self._key.full
 
     def status(self) -> dict[str, Any]:
@@ -233,15 +259,33 @@ class Vault:
             return {"exists": False, "open": False, "secrets": []}
         data = _load()
         kinds = sorted({u["kind"] for u in data["unlockers"]})
-        return {"exists": True, "open": self.is_open(), "unlock": "passphrase" if kinds == ["passphrase"] else
-                kinds[0] if len(kinds) == 1 else "either",
-                "unlockers": [{"id": u["id"], "kind": u["kind"], "label": u.get("label", u["kind"]),
-                               "added": u.get("added", ""), "credential_id": u.get("credential_id", ""),
-                               "rp_id": u.get("rp_id", ""), "salt": u.get("salt", "") if u["kind"] == "webauthn" else ""}
-                              for u in data["unlockers"]],
-                "secrets": [{"name": n, "kind": s.get("kind", "other"), "account": s.get("account", ""),
-                             "updated": s.get("updated", ""), "size": s.get("size", 0)}
-                            for n, s in sorted(data["secrets"].items())]}
+        return {
+            "exists": True,
+            "open": self.is_open(),
+            "unlock": "passphrase" if kinds == ["passphrase"] else kinds[0] if len(kinds) == 1 else "either",
+            "unlockers": [
+                {
+                    "id": u["id"],
+                    "kind": u["kind"],
+                    "label": u.get("label", u["kind"]),
+                    "added": u.get("added", ""),
+                    "credential_id": u.get("credential_id", ""),
+                    "rp_id": u.get("rp_id", ""),
+                    "salt": u.get("salt", "") if u["kind"] == "webauthn" else "",
+                }
+                for u in data["unlockers"]
+            ],
+            "secrets": [
+                {
+                    "name": n,
+                    "kind": s.get("kind", "other"),
+                    "account": s.get("account", ""),
+                    "updated": s.get("updated", ""),
+                    "size": s.get("size", 0),
+                }
+                for n, s in sorted(data["secrets"].items())
+            ],
+        }
 
     # ---- open and close
     def create(self, unlock: str, passphrase: str | None = None, label: str = "", recovery: str | None = None) -> None:
@@ -262,8 +306,13 @@ class Vault:
         _save({"version": FORMAT, "check": _check(master), "unlockers": records, "secrets": {}})
         self._remember(master)
 
-    def unlock(self, passphrase: str | None = None, kind: str | None = None, prf: bytes | None = None,
-               unlocker: str | None = None) -> None:
+    def unlock(
+        self,
+        passphrase: str | None = None,
+        kind: str | None = None,
+        prf: bytes | None = None,
+        unlocker: str | None = None,
+    ) -> None:
         """Open the store with one of its unlockers: the passphrase if one is given, a passkey's PRF secret (with its
         unlocker id), else Windows Hello."""
         data = _load()
@@ -279,12 +328,17 @@ class Vault:
             if hmac.compare_digest(_check(master), data["check"]):
                 self._remember(master)
                 return
-        raise VaultError("wrong passphrase" if wanted == "passphrase" else
-                         "this passkey's secret does not open the store" if wanted == "webauthn" else
-                         "the Windows Hello key changed: this unlock can no longer open the store")
+        raise VaultError(
+            "wrong passphrase"
+            if wanted == "passphrase"
+            else "this passkey's secret does not open the store"
+            if wanted == "webauthn"
+            else "the Windows Hello key changed: this unlock can no longer open the store"
+        )
 
-    def add_unlocker(self, kind: str, passphrase: str | None = None, label: str = "",
-                     passkey: dict[str, Any] | None = None) -> str:
+    def add_unlocker(
+        self, kind: str, passphrase: str | None = None, label: str = "", passkey: dict[str, Any] | None = None
+    ) -> str:
         """One more way to open the store (it must be open): a passphrase, this PC's Windows Hello, or a passkey."""
         master = self._open_key()
         record, wrapping = _unlocker(kind, passphrase, label, passkey)
@@ -332,8 +386,13 @@ class Vault:
             raise VaultError("an empty secret: remove it instead")
         key = self._open_key()
         data = _load()
-        data["secrets"][name] = {"kind": kind, "account": account, "updated": _now(), "size": len(raw),
-                                 "boxes": _seal(key, name, raw)}
+        data["secrets"][name] = {
+            "kind": kind,
+            "account": account,
+            "updated": _now(),
+            "size": len(raw),
+            "boxes": _seal(key, name, raw),
+        }
         _save(data)
 
     def get(self, name: str) -> bytes:
@@ -377,6 +436,7 @@ TELEGRAM_API, TELEGRAM_DB_KEY, TELEGRAM_PROXY = "telegram/main/api", "telegram/m
 @dataclass(frozen=True)
 class TelegramSecrets:
     """What a TDLib session needs from the store: the database key, the API keys, the proxy's secret if any."""
+
     database_key: bytes
     api_id: int
     api_hash: str
@@ -434,6 +494,7 @@ def store(who: str = ""):
     """The store a command uses: the agent's while `serve` runs one and it is open (no prompt), else this process's
     own, which the command unlocks itself (Windows Hello or the passphrase, as before)."""
     from kept.keys import agent
+
     found = agent.client(who)
     if found is not None and found.is_open():
         return found

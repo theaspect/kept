@@ -11,12 +11,15 @@ from kept.sources.telegram import session
 
 def login(argv: list[str]) -> int:
     if "--reset" in argv:
-        print(f"This deletes the login ({config.TDLIB_DIR}) and its key in the secret store; the API keys and "
-              f"the archive stay.")
+        print(
+            f"This deletes the login ({config.TDLIB_DIR}) and its key in the secret store; the API keys and "
+            f"the archive stay."
+        )
         if input("Type 'reset' to continue: ").strip() != "reset":
             print("cancelled")
             return 1
         from kept.core import limits
+
         try:
             session.log_out("kept telegram login --reset")
         except limits.Busy as e:
@@ -30,12 +33,15 @@ def login(argv: list[str]) -> int:
 
 
 def logout(argv: list[str]) -> int:
-    print(f"This deletes the login on this PC ({config.TDLIB_DIR}) and its key in the secret store; the API keys and "
-          f"the archive stay. `kept telegram login` logs in again.")
+    print(
+        f"This deletes the login on this PC ({config.TDLIB_DIR}) and its key in the secret store; the API keys and "
+        f"the archive stay. `kept telegram login` logs in again."
+    )
     if input("Type 'logout' to continue: ").strip() != "logout":
         print("cancelled")
         return 1
     from kept.core import limits
+
     try:
         session.log_out("kept telegram logout")
     except limits.Busy as e:
@@ -64,6 +70,7 @@ def proxy_secret(argv: list[str]) -> int:
     import getpass
 
     from kept.core import proxy, settings
+
     store = vault.store("proxy-secret")
     vault.open_store(store, session.ask_passphrase())
     print(f"Proxy for Telegram: {proxy.describe(settings.load().proxy)}")
@@ -86,6 +93,7 @@ def whoami(argv: list[str]) -> int:
 
 def chats(argv: list[str]) -> int:
     from kept.sources.telegram import chats
+
     refresh = "--refresh" in argv
     text = " ".join(a for a in argv if a != "--refresh").lower()
     cached = None if refresh else chats.load_cache()
@@ -112,6 +120,7 @@ def pick_targets(td, db, specs: list[str], loaded: bool) -> dict[int, str]:
     fast)."""
     from kept.sources.telegram import chats
     from kept.store.chat_settings import loaded_chats
+
     targets: dict[int, str] = {}
     cached = (chats.load_cache() or ([], ""))[0]
     for spec in specs:
@@ -131,11 +140,14 @@ def sync(argv: list[str]) -> int:
     from kept.sources.telegram import sync
     from kept.sources.telegram.tdjson import TdError
     from kept.store import archive
+
     specs = options.options(argv, "--chat")
     loaded = "--loaded" in argv
     if not specs and not loaded:
-        print("usage: sync --chat <saved | id | @username | part of a title> [--chat ...] | --loaded "
-              "[--full] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--skip N] [--limit N] [--no-media] [--no-links]")
+        print(
+            "usage: sync --chat <saved | id | @username | part of a title> [--chat ...] | --loaded "
+            "[--full] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--skip N] [--limit N] [--no-media] [--no-links]"
+        )
         return 2
     since, until = dates.day_start(options.option(argv, "--from")), dates.day_end(options.option(argv, "--to"))
     if since is not None and until is not None and since > until:
@@ -160,10 +172,22 @@ def sync(argv: list[str]) -> int:
                 going = None
             handed: list = []
             try:
-                result = sync.sync_chat(td, db, chat_id, title, since, until, rules, throttle,
-                                        with_media="--no-media" not in argv, skip=skip, limit=limit,
-                                        with_links="--no-links" not in argv, full="--full" in argv,
-                                        leftover=handed)
+                result = sync.sync_chat(
+                    td,
+                    db,
+                    chat_id,
+                    title,
+                    since,
+                    until,
+                    rules,
+                    throttle,
+                    with_media="--no-media" not in argv,
+                    skip=skip,
+                    limit=limit,
+                    with_links="--no-links" not in argv,
+                    full="--full" in argv,
+                    leftover=handed,
+                )
                 going = handed[0] if handed else None
             except sync.TimedChat as e:  # Telegram deletes its messages after a while: skipped, not a failure
                 print(f"{title}: skipped: {e}")
@@ -173,11 +197,13 @@ def sync(argv: list[str]) -> int:
                 failed = True
                 continue
             failed = failed or result.files_failed > 0
-            print(f"{title}: {result.messages} messages ({result.new_versions} new versions, {result.unchanged} "
-                  f"unchanged), {result.files_stored} files stored, {result.files_reused} reused from the archive, "
-                  f"{result.files_failed} failed, {result.files_gone} gone from Telegram, "
-                  f"{result.files_replaced} replaced by new copies, {result.protected_skipped} protected skipped, "
-                  f"{result.self_destructing} self-destructing kept as placeholders.")
+            print(
+                f"{title}: {result.messages} messages ({result.new_versions} new versions, {result.unchanged} "
+                f"unchanged), {result.files_stored} files stored, {result.files_reused} reused from the archive, "
+                f"{result.files_failed} failed, {result.files_gone} gone from Telegram, "
+                f"{result.files_replaced} replaced by new copies, {result.protected_skipped} protected skipped, "
+                f"{result.self_destructing} self-destructing kept as placeholders."
+            )
     finally:
         db.close()
         session.close(td)  # Telegram's part is done: its turn ends here, not after the offline steps
@@ -195,6 +221,7 @@ def links(argv: list[str]) -> int:
     from kept.core.throttle import Throttle
     from kept.sources.telegram import sync
     from kept.store import archive
+
     specs, loaded = options.options(argv, "--chat"), "--loaded" in argv
     if not specs and not loaded:
         print("usage: links --chat <saved | id | @username | part of a title> [--chat ...] | --loaded [--no-media]")
@@ -207,9 +234,11 @@ def links(argv: list[str]) -> int:
         throttle = Throttle(rules.throttle)
         for chat_id, title in targets.items():
             result = sync.capture_links(td, db, chat_id, title, rules, throttle, with_media="--no-media" not in argv)
-            print(f"{title}: {result.files_stored} files stored, {result.files_reused} reused, "
-                  f"{result.files_failed} failed, {result.files_gone} gone from Telegram, "
-                  f"{result.files_replaced} replaced by new copies.")
+            print(
+                f"{title}: {result.files_stored} files stored, {result.files_reused} reused, "
+                f"{result.files_failed} failed, {result.files_gone} gone from Telegram, "
+                f"{result.files_replaced} replaced by new copies."
+            )
     finally:
         db.close()
         session.close(td)
@@ -222,6 +251,7 @@ def article_again(argv: list[str]) -> int:
     from kept.core.throttle import Throttle
     from kept.sources.telegram import links
     from kept.store import archive
+
     number = argv[argv.index("--capture") + 1] if "--capture" in argv[:-1] else ""
     if not number.isdigit():
         print("usage: article-again --capture N (the number of an archived Instant View: its page is /iv/N)")
@@ -247,6 +277,7 @@ def pictures(argv: list[str]) -> int:
     from kept.core.throttle import Throttle
     from kept.sources.telegram import pictures
     from kept.store import archive
+
     rules = settings.load()
     td = session.open_session(interactive=False)
     db = archive.connect()
@@ -255,13 +286,16 @@ def pictures(argv: list[str]) -> int:
     finally:
         db.close()
         session.close(td)
-    print(f"Pictures: {units.count(found['checked'])} checked, {units.count(found['replaced'])} replaced (they were "
-          f"another file's), {units.count(found['unreachable'])} out of reach (left as they were).")
+    print(
+        f"Pictures: {units.count(found['checked'])} checked, {units.count(found['replaced'])} replaced (they were "
+        f"another file's), {units.count(found['unreachable'])} out of reach (left as they were)."
+    )
     return 0
 
 
 def verify(argv: list[str]) -> int:
     from kept.store import archive, verify
+
     deep, fix = "--deep" in argv, "--repair" in argv
     db = archive.connect()
     try:
@@ -282,35 +316,64 @@ def verify(argv: list[str]) -> int:
 
 CHATS = "--chat <saved|id|@name|title> [--chat ...] | --loaded"
 GROUPS = {  # `kept telegram ...`, drawn by cli/tree.py with the core's groups
-    "telegram": ("what talks to Telegram: the login, the chat list, syncs, link captures", {
-        "login": Action("[--reset]", "log in: a window asks for the API keys, then the phone, the code and the "
-                        "two-step password here; --reset forgets the login first (TDLib's database and its key; the API keys stay)",
-                        login),
-        "logout": Action("", "forget the login on this PC (the API keys and the archive stay)", logout),
-        "keys": Action("", "replace the stored API keys (a window; one fingerprint)", keys),
-        "whoami": Action("", "open the session and print the account's name", whoami),
-        "proxy-secret": Action("", "store the proxy's password or MTProto secret (empty removes it); the proxy is "
-                               "set on the settings page", proxy_secret),
-        "chats": Action("[TEXT] [--refresh]", "your chats in Telegram (id, kind, lists and folders, title), from "
-                        "the local cache; TEXT filters by title or folder; --refresh asks Telegram again",
-                        chats),
-        "sync": Action(f"{CHATS} [--full] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--skip N] [--limit N] "
-                       f"[--no-media] [--no-links]",
-                       "archive chats: messages and their versions, link previews, files; then text in pictures, "
-                       "transcripts, the search index. Incremental: the new messages and the last days again "
-                       "(Settings, Sync); --full reads every message again. Safe to interrupt and run again",
-                       sync),
-        "capture-links": Action(f"{CHATS} [--no-media]", "ask Telegram about the links of archived messages not "
-                                "captured yet (previews, Instant View, mirrors, linked posts), without reading the "
-                                "history again", links),
-        "article-again": Action("--capture N", "ask Telegram for an archived Instant View again (/iv/N): an edited "
-                                "article is kept as a new version beside the old one; unchanged, nothing is kept",
-                                article_again),
-        "pictures": Action("", "download the pictures of chats and people again and replace the wrong ones (a "
-                           "picture kept before 2026-12-20 could be another file's); stopped, the next run goes on",
-                           pictures),
-        "verify-files": Action("[--deep] [--repair]", "check stored files against Telegram's sizes and their roles; "
-                               "--deep hashes every file again; --repair queues the suspicious ones for a fresh "
-                               "download", verify),
-    }),
+    "telegram": (
+        "what talks to Telegram: the login, the chat list, syncs, link captures",
+        {
+            "login": Action(
+                "[--reset]",
+                "log in: a window asks for the API keys, then the phone, the code and the "
+                "two-step password here; --reset forgets the login first (TDLib's database and its key; the API keys stay)",
+                login,
+            ),
+            "logout": Action("", "forget the login on this PC (the API keys and the archive stay)", logout),
+            "keys": Action("", "replace the stored API keys (a window; one fingerprint)", keys),
+            "whoami": Action("", "open the session and print the account's name", whoami),
+            "proxy-secret": Action(
+                "",
+                "store the proxy's password or MTProto secret (empty removes it); the proxy is "
+                "set on the settings page",
+                proxy_secret,
+            ),
+            "chats": Action(
+                "[TEXT] [--refresh]",
+                "your chats in Telegram (id, kind, lists and folders, title), from "
+                "the local cache; TEXT filters by title or folder; --refresh asks Telegram again",
+                chats,
+            ),
+            "sync": Action(
+                f"{CHATS} [--full] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--skip N] [--limit N] "
+                f"[--no-media] [--no-links]",
+                "archive chats: messages and their versions, link previews, files; then text in pictures, "
+                "transcripts, the search index. Incremental: the new messages and the last days again "
+                "(Settings, Sync); --full reads every message again. Safe to interrupt and run again",
+                sync,
+            ),
+            "capture-links": Action(
+                f"{CHATS} [--no-media]",
+                "ask Telegram about the links of archived messages not "
+                "captured yet (previews, Instant View, mirrors, linked posts), without reading the "
+                "history again",
+                links,
+            ),
+            "article-again": Action(
+                "--capture N",
+                "ask Telegram for an archived Instant View again (/iv/N): an edited "
+                "article is kept as a new version beside the old one; unchanged, nothing is kept",
+                article_again,
+            ),
+            "pictures": Action(
+                "",
+                "download the pictures of chats and people again and replace the wrong ones (a "
+                "picture kept before 2026-12-20 could be another file's); stopped, the next run goes on",
+                pictures,
+            ),
+            "verify-files": Action(
+                "[--deep] [--repair]",
+                "check stored files against Telegram's sizes and their roles; "
+                "--deep hashes every file again; --repair queues the suspicious ones for a fresh "
+                "download",
+                verify,
+            ),
+        },
+    ),
 }

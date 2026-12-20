@@ -23,21 +23,21 @@ class NotAnExport(Exception):
 
 @dataclass
 class File:
-    kind: str               # photo, video, animation, voice, round, audio, document, sticker
-    path: str               # inside the export, "/"-separated
+    kind: str  # photo, video, animation, voice, round, audio, document, sticker
+    path: str  # inside the export, "/"-separated
     width: int = 0
     height: int = 0
     duration: int = 0
     mime: str = ""
-    name: str = ""          # a document's or a song's own name
+    name: str = ""  # a document's or a song's own name
 
 
 @dataclass
 class Message:
-    id: int                 # Telegram's message number (the server's); 0 when the export does not say
-    date: int               # Unix time
-    sender: str = ""        # the name shown
-    sender_ref: str = ""    # "user123" or "channel123" (JSON only)
+    id: int  # Telegram's message number (the server's); 0 when the export does not say
+    date: int  # Unix time
+    sender: str = ""  # the name shown
+    sender_ref: str = ""  # "user123" or "channel123" (JSON only)
     text: str = ""
     entities: list[dict[str, Any]] = field(default_factory=list)  # TDLib textEntity objects
     files: list[File] = field(default_factory=list)
@@ -46,9 +46,9 @@ class Message:
     forward_ref: str = ""
     forward_date: int = 0
     edited: int = 0
-    note: str = ""          # what it held that kept cannot show as itself (a poll, a place, a file left out)
-    day_first: int = 0      # the notes: the day's first message id, for a stand-in id (`id` 0)
-    place: int = 0          # its place within that day
+    note: str = ""  # what it held that kept cannot show as itself (a poll, a place, a file left out)
+    day_first: int = 0  # the notes: the day's first message id, for a stand-in id (`id` 0)
+    place: int = 0  # its place within that day
 
 
 def u16(text: str) -> int:
@@ -57,10 +57,16 @@ def u16(text: str) -> int:
 
 
 def entity(offset: int, length: int, kind: str, **extra: Any) -> dict[str, Any]:
-    return {"@type": "textEntity", "offset": offset, "length": length, "type": {"@type": f"textEntityType{kind}", **extra}}
+    return {
+        "@type": "textEntity",
+        "offset": offset,
+        "length": length,
+        "type": {"@type": f"textEntityType{kind}", **extra},
+    }
 
 
 # ---------------------------------------------------------------- where the files are: a folder or a .zip
+
 
 class Files:
     """An export's files by their path inside it, from a folder or a .zip (its one top folder taken off)."""
@@ -76,8 +82,11 @@ class Files:
             names = [n for n in self.zip.namelist() if not n.endswith("/")]
             tops = {n.split("/", 1)[0] for n in names}
             self.prefix = (tops.pop() + "/") if len(tops) == 1 and all("/" in n for n in names) else ""
-            self.infos = {n[len(self.prefix):]: info for info in self.zip.infolist()
-                          if not (n := info.filename).endswith("/") and n.startswith(self.prefix)}
+            self.infos = {
+                n[len(self.prefix) :]: info
+                for info in self.zip.infolist()
+                if not (n := info.filename).endswith("/") and n.startswith(self.prefix)
+            }
         elif path.is_dir():
             self.root = path.resolve()
             self.infos = {p.relative_to(self.root).as_posix(): p for p in self.root.rglob("*") if p.is_file()}
@@ -118,12 +127,31 @@ class Files:
 
 # ---------------------------------------------------------------- JSON (result.json)
 
-JSON_ENTITIES = {"bold": "Bold", "italic": "Italic", "code": "Code", "strikethrough": "Strikethrough",
-                 "underline": "Underline", "spoiler": "Spoiler", "link": "Url", "mention": "Mention",
-                 "hashtag": "Hashtag", "cashtag": "Cashtag", "bot_command": "BotCommand", "email": "EmailAddress",
-                 "phone": "PhoneNumber", "bank_card": "BankCardNumber", "blockquote": "BlockQuote"}
-JSON_KINDS = {"video_file": "video", "animation": "animation", "voice_message": "voice", "video_message": "round",
-              "audio_file": "audio", "sticker": "sticker"}
+JSON_ENTITIES = {
+    "bold": "Bold",
+    "italic": "Italic",
+    "code": "Code",
+    "strikethrough": "Strikethrough",
+    "underline": "Underline",
+    "spoiler": "Spoiler",
+    "link": "Url",
+    "mention": "Mention",
+    "hashtag": "Hashtag",
+    "cashtag": "Cashtag",
+    "bot_command": "BotCommand",
+    "email": "EmailAddress",
+    "phone": "PhoneNumber",
+    "bank_card": "BankCardNumber",
+    "blockquote": "BlockQuote",
+}
+JSON_KINDS = {
+    "video_file": "video",
+    "animation": "animation",
+    "voice_message": "voice",
+    "video_message": "round",
+    "audio_file": "audio",
+    "sticker": "sticker",
+}
 # a chat's kind in the export -> how TDLib numbers it
 CHANNELS = ("public_supergroup", "private_supergroup", "public_channel", "private_channel")
 
@@ -140,7 +168,10 @@ def _json_text(message: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
     parts = message.get("text_entities")
     if parts is None:  # an old export: `text` alone, a string or a list of strings and {type, text}
         raw = message.get("text") or ""
-        parts = [p if isinstance(p, dict) else {"type": "plain", "text": p} for p in (raw if isinstance(raw, list) else [raw])]
+        parts = [
+            p if isinstance(p, dict) else {"type": "plain", "text": p}
+            for p in (raw if isinstance(raw, list) else [raw])
+        ]
     text, entities = "", []
     for part in parts:
         piece = part.get("text") or ""
@@ -154,8 +185,11 @@ def _json_text(message: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
         elif kind == "mention_name":
             entities.append(entity(start, u16(piece), "MentionName", user_id=int(part.get("user_id") or 0)))
         elif kind == "pre":
-            entities.append(entity(start, u16(piece), "PreCode", language=part["language"]) if part.get("language")
-                            else entity(start, u16(piece), "Pre"))
+            entities.append(
+                entity(start, u16(piece), "PreCode", language=part["language"])
+                if part.get("language")
+                else entity(start, u16(piece), "Pre")
+            )
         elif kind in JSON_ENTITIES:
             entities.append(entity(start, u16(piece), JSON_ENTITIES[kind]))
     return text, entities
@@ -167,10 +201,18 @@ def _included(value: Any) -> bool:
 
 def _json_message(m: dict[str, Any]) -> Message:
     text, entities = _json_text(m)
-    found = Message(id=int(m.get("id") or 0), date=int(m.get("date_unixtime") or 0), sender=m.get("from") or "",
-                    sender_ref=m.get("from_id") or "", text=text, entities=entities,
-                    reply_to=int(m.get("reply_to_message_id") or 0), forward_name=m.get("forwarded_from") or "",
-                    forward_ref=m.get("forwarded_from_id") or "", edited=int(m.get("edited_unixtime") or 0))
+    found = Message(
+        id=int(m.get("id") or 0),
+        date=int(m.get("date_unixtime") or 0),
+        sender=m.get("from") or "",
+        sender_ref=m.get("from_id") or "",
+        text=text,
+        entities=entities,
+        reply_to=int(m.get("reply_to_message_id") or 0),
+        forward_name=m.get("forwarded_from") or "",
+        forward_ref=m.get("forwarded_from_id") or "",
+        edited=int(m.get("edited_unixtime") or 0),
+    )
     size = {"width": int(m.get("width") or 0), "height": int(m.get("height") or 0)}
     if _included(m.get("photo")):
         found.files.append(File("photo", m["photo"], **size))
@@ -179,8 +221,16 @@ def _json_message(m: dict[str, Any]) -> Message:
     if _included(m.get("file")):
         kind = JSON_KINDS.get(m.get("media_type") or "", "document")
         name = m.get("file_name") or (m.get("title") and f"{m.get('performer') or ''} – {m['title']}".strip(" –")) or ""
-        found.files.append(File(kind, m["file"], duration=int(m.get("duration_seconds") or 0),
-                                mime=m.get("mime_type") or "", name=name or PurePosixPath(m["file"]).name, **size))
+        found.files.append(
+            File(
+                kind,
+                m["file"],
+                duration=int(m.get("duration_seconds") or 0),
+                mime=m.get("mime_type") or "",
+                name=name or PurePosixPath(m["file"]).name,
+                **size,
+            )
+        )
     elif "file" in m:
         found.note = "a file the export left out"
     if poll := m.get("poll"):
@@ -189,18 +239,37 @@ def _json_message(m: dict[str, Any]) -> Message:
     if place := m.get("location_information"):
         found.note = f"a place: {place.get('latitude')}, {place.get('longitude')}"
     if contact := m.get("contact_information"):
-        found.note = f"a contact: {contact.get('first_name', '')} {contact.get('last_name', '')} " \
-                     f"{contact.get('phone_number', '')}".strip()
+        found.note = (
+            f"a contact: {contact.get('first_name', '')} {contact.get('last_name', '')} "
+            f"{contact.get('phone_number', '')}".strip()
+        )
     return found
 
 
 # ---------------------------------------------------------------- HTML (messages.html, messages2.html, ...)
 
-HTML_ENTITIES = {"strong": "Bold", "b": "Bold", "em": "Italic", "i": "Italic", "code": "Code", "s": "Strikethrough",
-                 "del": "Strikethrough", "u": "Underline", "blockquote": "BlockQuote", "pre": "Pre"}
-HTML_FILES = (("photo_wrap", "photo"), ("video_file_wrap", "video"), ("animated_wrap", "animation"),
-              ("sticker_wrap", "sticker"), ("media_voice_message", "voice"), ("media_video", "round"),
-              ("media_audio_file", "audio"), ("media_file", "document"))
+HTML_ENTITIES = {
+    "strong": "Bold",
+    "b": "Bold",
+    "em": "Italic",
+    "i": "Italic",
+    "code": "Code",
+    "s": "Strikethrough",
+    "del": "Strikethrough",
+    "u": "Underline",
+    "blockquote": "BlockQuote",
+    "pre": "Pre",
+}
+HTML_FILES = (
+    ("photo_wrap", "photo"),
+    ("video_file_wrap", "video"),
+    ("animated_wrap", "animation"),
+    ("sticker_wrap", "sticker"),
+    ("media_voice_message", "voice"),
+    ("media_video", "round"),
+    ("media_audio_file", "audio"),
+    ("media_file", "document"),
+)
 VOID = {"img", "br", "meta", "link", "input", "hr", "source", "wbr"}
 
 
@@ -225,10 +294,10 @@ class _Page(HTMLParser):
         self.msg: Message | None = None
         self.depth = 0
         self.last_sender = sender
-        self.grab: str | None = None      # "sender", "forward", "title", "duration", "file-name": plain text wanted
+        self.grab: str | None = None  # "sender", "forward", "title", "duration", "file-name": plain text wanted
         self.grab_depth = 0
         self.grabbed = ""
-        self.text_depth = 0               # inside div.text: formatted text
+        self.text_depth = 0  # inside div.text: formatted text
         self.open: list[tuple[str, int, dict[str, Any]]] = []  # formatting started: (kind, offset, extra)
         self.anchor: dict[str, str] | None = None
         self.file: File | None = None
@@ -339,7 +408,7 @@ class _Page(HTMLParser):
             self.msg.forward_name = re.sub(r"\s+via @\w+$", "", value)
         elif what == "duration" and self.file is not None:
             parts = [int(p) for p in value.split(":") if p.isdigit()]
-            self.file.duration = sum(p * 60 ** i for i, p in enumerate(reversed(parts)))
+            self.file.duration = sum(p * 60**i for i, p in enumerate(reversed(parts)))
         elif what == "file-name" and self.file is not None:
             self.file.name = value
 
@@ -347,8 +416,15 @@ class _Page(HTMLParser):
         offset = u16(self.msg.text)
         if tag == "a":
             onclick = a.get("onclick", "")
-            kind = ("Hashtag" if "ShowHashtag" in onclick else "Cashtag" if "ShowCashtag" in onclick
-                    else "BotCommand" if "SendBotCommand" in onclick else "a")
+            kind = (
+                "Hashtag"
+                if "ShowHashtag" in onclick
+                else "Cashtag"
+                if "ShowCashtag" in onclick
+                else "BotCommand"
+                if "SendBotCommand" in onclick
+                else "a"
+            )
             self.open.append((kind, offset, {"href": a.get("href", "")}))
         elif tag == "span" and "spoiler" in classes:
             self.open.append(("Spoiler", offset, {}))
@@ -366,7 +442,7 @@ class _Page(HTMLParser):
             return
         if kind == "a":
             href = extra["href"]
-            shown = self.msg.text[len(self.msg.text.encode("utf-16-le")) and 0:]  # the anchor's text, below
+            shown = self.msg.text[len(self.msg.text.encode("utf-16-le")) and 0 :]  # the anchor's text, below
             piece = self._piece(offset, length)
             if piece.startswith("@") and "t.me/" in href:
                 self.msg.entities.append(entity(offset, length, "Mention"))
@@ -374,8 +450,11 @@ class _Page(HTMLParser):
                 self.msg.entities.append(entity(offset, length, "EmailAddress"))
             elif href.startswith("tel:"):
                 self.msg.entities.append(entity(offset, length, "PhoneNumber"))
-            elif href and (piece == href or "://" + piece.split("://")[-1] == href.split(":", 1)[-1][1:]
-                           or href.rstrip("/").endswith(piece.rstrip("/").split("://")[-1])):
+            elif href and (
+                piece == href
+                or "://" + piece.split("://")[-1] == href.split(":", 1)[-1][1:]
+                or href.rstrip("/").endswith(piece.rstrip("/").split("://")[-1])
+            ):
                 self.msg.entities.append(entity(offset, length, "Url"))
             elif href:
                 self.msg.entities.append(entity(offset, length, "TextUrl", url=href))
@@ -385,7 +464,7 @@ class _Page(HTMLParser):
 
     def _piece(self, offset: int, length: int) -> str:
         units = self.msg.text.encode("utf-16-le")
-        return units[offset * 2:(offset + length) * 2].decode("utf-16-le", errors="replace")
+        return units[offset * 2 : (offset + length) * 2].decode("utf-16-le", errors="replace")
 
     def _finish(self) -> None:
         m, self.msg = self.msg, None
@@ -410,9 +489,21 @@ NOTE_HEAD = re.compile(r"^\*\*(?P<who>.+?)\*\*\s+\S\s+(?P<time>\d{1,2}:\d\d)\s*$
 FRONT = re.compile(r"\A---\n(?P<front>.*?)\n---\n", re.S)
 EMBED = re.compile(r"!?\[\[([^\]|]+?)(?:\|[^\]]*)?\]\]")
 MD_LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]+)\)")
-KIND_OF_EXT = {".jpg": "photo", ".jpeg": "photo", ".png": "photo", ".webp": "photo", ".mp4": "video", ".mov": "video",
-               ".webm": "video", ".gif": "animation", ".ogg": "voice", ".oga": "voice", ".mp3": "audio",
-               ".m4a": "audio", ".flac": "audio"}
+KIND_OF_EXT = {
+    ".jpg": "photo",
+    ".jpeg": "photo",
+    ".png": "photo",
+    ".webp": "photo",
+    ".mp4": "video",
+    ".mov": "video",
+    ".webm": "video",
+    ".gif": "animation",
+    ".ogg": "voice",
+    ".oga": "voice",
+    ".mp3": "audio",
+    ".m4a": "audio",
+    ".flac": "audio",
+}
 
 
 def _note_text(body: str) -> tuple[str, list[dict[str, Any]], list[str]]:
@@ -421,7 +512,7 @@ def _note_text(body: str) -> tuple[str, list[dict[str, Any]], list[str]]:
     body = EMBED.sub("", body)
     text, entities, at = "", [], 0
     for m in re.finditer(r"\[([^\]]*)\]\(([^)\s]+)\)|\*\*(.+?)\*\*", body):
-        text += body[at:m.start()]
+        text += body[at : m.start()]
         start = u16(text)
         if m.group(3) is not None:
             text += m.group(3)
@@ -429,8 +520,14 @@ def _note_text(body: str) -> tuple[str, list[dict[str, Any]], list[str]]:
         else:
             shown, url = m.group(1), m.group(2)
             text += shown or url
-            entities.append(entity(start, u16(shown or url), "Url" if (shown or url) == url else "TextUrl",
-                                   **({} if (shown or url) == url else {"url": url})))
+            entities.append(
+                entity(
+                    start,
+                    u16(shown or url),
+                    "Url" if (shown or url) == url else "TextUrl",
+                    **({} if (shown or url) == url else {"url": url}),
+                )
+            )
         at = m.end()
     text += body[at:]
     lead = len(text) - len(text.lstrip())
@@ -457,17 +554,29 @@ def _notes(files: "Files") -> tuple[list[Message], str]:
         exact = len(heads) == last - first + 1 == int(meta.get("message_count") or len(heads))
         for i, head in enumerate(heads):
             end = heads[i + 1].start() if i + 1 < len(heads) else len(raw)
-            body = re.sub(r"\n---\s*$", "", raw[head.end():end].rstrip()).strip("\n")
+            body = re.sub(r"\n---\s*$", "", raw[head.end() : end].rstrip()).strip("\n")
             text, entities, linked = _note_text(body)
             hour, minute = (int(p) for p in head.group("time").split(":"))
             when = datetime.strptime(meta["date"][:10], "%Y-%m-%d").replace(hour=hour, minute=minute)
-            m = Message(id=first + i if exact else 0, date=int(when.timestamp()), sender=head.group("who").strip(),
-                        text=text, entities=entities, day_first=first, place=i + 1)
+            m = Message(
+                id=first + i if exact else 0,
+                date=int(when.timestamp()),
+                sender=head.group("who").strip(),
+                text=text,
+                entities=entities,
+                day_first=first,
+                place=i + 1,
+            )
             for link in linked:
                 path = link if files.has(link) else by_base.get(PurePosixPath(link).name, "")
                 if path:
-                    m.files.append(File(KIND_OF_EXT.get(PurePosixPath(path).suffix.lower(), "document"), path,
-                                        name=PurePosixPath(path).name))
+                    m.files.append(
+                        File(
+                            KIND_OF_EXT.get(PurePosixPath(path).suffix.lower(), "document"),
+                            path,
+                            name=PurePosixPath(path).name,
+                        )
+                    )
                 else:
                     m.note = (m.note + "; " if m.note else "") + f"a file not in the notes' folder: {link}"
             messages.append(m)
@@ -475,6 +584,7 @@ def _notes(files: "Files") -> tuple[list[Message], str]:
 
 
 # ---------------------------------------------------------------- the export
+
 
 class Export:
     """One export, read: `format` (json, html, notes), `title` (the chat's name, "" when it does not say),
@@ -497,8 +607,10 @@ class Export:
                 self.format = "notes"
                 self.messages, _ = _notes(self.files)
                 if not self.messages:
-                    raise NotAnExport(f"{self.path.name}: its Markdown notes are not the Telegram plugin's (no "
-                                      f"first_message_id in their front matter)")
+                    raise NotAnExport(
+                        f"{self.path.name}: its Markdown notes are not the Telegram plugin's (no "
+                        f"first_message_id in their front matter)"
+                    )
             else:
                 raise NotAnExport(f"{self.path.name} holds no result.json, messages.html or Telegram notes")
         except Exception:
@@ -507,8 +619,10 @@ class Export:
 
     def _json(self, data: dict[str, Any]) -> None:
         if "messages" not in data:
-            raise NotAnExport(f"{self.path.name}: result.json holds a whole account's export, not one chat's; "
-                              f"export one chat (its ⋮ menu → Export chat history)")
+            raise NotAnExport(
+                f"{self.path.name}: result.json holds a whole account's export, not one chat's; "
+                f"export one chat (its ⋮ menu → Export chat history)"
+            )
         self.title = data.get("name") or ""
         self.kind = data.get("type") or ""
         if data.get("id"):
@@ -548,12 +662,21 @@ class Export:
         dates = [m.date for m in self.messages if m.date]
         paths = self.file_paths()
         present = [p for p in paths if self.files.has(p)]
-        return {"format": self.format, "title": self.title, "kind": self.kind, "made": self.made,
-                "messages": len(self.messages), "service": self.service,
-                "with_ids": sum(1 for m in self.messages if m.id), "first": min(dates, default=0),
-                "last": max(dates, default=0), "senders": len({m.sender for m in self.messages if m.sender}),
-                "files": len(present), "files_missing": len(paths) - len(present),
-                "bytes": sum(self.files.size(p) for p in present)}
+        return {
+            "format": self.format,
+            "title": self.title,
+            "kind": self.kind,
+            "made": self.made,
+            "messages": len(self.messages),
+            "service": self.service,
+            "with_ids": sum(1 for m in self.messages if m.id),
+            "first": min(dates, default=0),
+            "last": max(dates, default=0),
+            "senders": len({m.sender for m in self.messages if m.sender}),
+            "files": len(present),
+            "files_missing": len(paths) - len(present),
+            "bytes": sum(self.files.size(p) for p in present),
+        }
 
     def __enter__(self) -> "Export":
         return self

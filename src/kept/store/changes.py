@@ -20,12 +20,16 @@ _START = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)"  # now, in
 
 
 def _bump(table: str, column: str, chat: str) -> str:
-    return (f"INSERT INTO {table} (chat_id, {column}) VALUES ({chat}, {_START}) "
-            f"ON CONFLICT (chat_id) DO UPDATE SET {column} = coalesce({column} + 1, {_START});")
+    return (
+        f"INSERT INTO {table} (chat_id, {column}) VALUES ({chat}, {_START}) "
+        f"ON CONFLICT (chat_id) DO UPDATE SET {column} = coalesce({column} + 1, {_START});"
+    )
 
 
-_TAGGED_CHAT = ("(SELECT CAST(c.external_id AS INTEGER) FROM registry_items i JOIN registry_containers c "
-                "USING (container_id) WHERE i.item_id = NEW.item_id)")
+_TAGGED_CHAT = (
+    "(SELECT CAST(c.external_id AS INTEGER) FROM registry_items i JOIN registry_containers c "
+    "USING (container_id) WHERE i.item_id = NEW.item_id)"
+)
 
 MAIN = f"""CREATE TABLE chat_changes (      -- each chat's changes, counted by the triggers below (store/changes.py)
         chat_id     INTEGER PRIMARY KEY,
@@ -88,7 +92,9 @@ def of(db: sqlite3.Connection, chat_id: int) -> tuple:
     """(firm, noise, fingerprints) of a chat: None where nothing was counted yet (or derived.sqlite is not there: a
     reader attaches only the files that exist)."""
     firm, noise = db.execute("SELECT firm, noise FROM chat_changes WHERE chat_id = ?", (chat_id,)).fetchone() or (
-        None, None)
+        None,
+        None,
+    )
     try:
         row = db.execute("SELECT firm FROM derived.fingerprint_changes WHERE chat_id = ?", (chat_id,)).fetchone()
     except sqlite3.OperationalError:

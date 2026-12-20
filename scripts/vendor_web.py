@@ -23,22 +23,46 @@ VENDOR = ROOT / "src" / "kept" / "viewer" / "web" / "vendor"
 
 # (npm name, version, integrity, folder under vendor/, keep: a path inside the package -> kept?)
 PACKAGES = [
-    ("lit", "3.3.3",
-     "sha512-fycuvZg/hkpozL00lm1pEJH5nN/lr9ZXd6mJI2HSN4+Bzc+LDNdEApJ6HFbPkdFNHLvOplIIuJvxkS4XUxqirw==", "lit"),
-    ("lit-html", "3.3.3",
-     "sha512-el8M6jK2o3RXBnrSHX3ZKrsN8zEV63pSExTO1wYJz7QndGYZ8353e2a5PPX+qHe2aGayfnchQmkAojaWAREOIA==", "lit-html"),
-    ("lit-element", "4.2.2",
-     "sha512-aFKhNToWxoyhkNDmWZwEva2SlQia+jfG0fjIWV//YeTaWrVnOxD89dPKfigCUspXFmjzOEUQpOkejH5Ly6sG0w==", "lit-element"),
-    ("@lit/reactive-element", "2.1.2",
-     "sha512-pbCDiVMnne1lYUIaYNN5wrwQXDtHaYtg7YEFPeW+hws6U47WeFvISGUWekPGKWOP1ygrs0ef0o1VJMk1exos5A==",
-     "@lit/reactive-element"),
-    ("@awesome.me/webawesome", "3.15.0",
-     "sha512-r2RWOu/QAaTShbTy3QfpOw+j2Mc7z+iY/PA1rBbsmrWOm2DMv7K2wNYe4IXt6TgTswkrKuQM19RCGC5FJh7GFg==", "webawesome"),
+    (
+        "lit",
+        "3.3.3",
+        "sha512-fycuvZg/hkpozL00lm1pEJH5nN/lr9ZXd6mJI2HSN4+Bzc+LDNdEApJ6HFbPkdFNHLvOplIIuJvxkS4XUxqirw==",
+        "lit",
+    ),
+    (
+        "lit-html",
+        "3.3.3",
+        "sha512-el8M6jK2o3RXBnrSHX3ZKrsN8zEV63pSExTO1wYJz7QndGYZ8353e2a5PPX+qHe2aGayfnchQmkAojaWAREOIA==",
+        "lit-html",
+    ),
+    (
+        "lit-element",
+        "4.2.2",
+        "sha512-aFKhNToWxoyhkNDmWZwEva2SlQia+jfG0fjIWV//YeTaWrVnOxD89dPKfigCUspXFmjzOEUQpOkejH5Ly6sG0w==",
+        "lit-element",
+    ),
+    (
+        "@lit/reactive-element",
+        "2.1.2",
+        "sha512-pbCDiVMnne1lYUIaYNN5wrwQXDtHaYtg7YEFPeW+hws6U47WeFvISGUWekPGKWOP1ygrs0ef0o1VJMk1exos5A==",
+        "@lit/reactive-element",
+    ),
+    (
+        "@awesome.me/webawesome",
+        "3.15.0",
+        "sha512-r2RWOu/QAaTShbTy3QfpOw+j2Mc7z+iY/PA1rBbsmrWOm2DMv7K2wNYe4IXt6TgTswkrKuQM19RCGC5FJh7GFg==",
+        "webawesome",
+    ),
 ]
 LIT_SKIP = ("development/", "node/")
 WA_SKIP = ("translations/", "react/", "ssr/", "skills/", "types/")
-WA_SKIP_FILES = ("llms.txt", "custom-elements.json", "web-types.json", "vscode.html-custom-data.json",
-                 "awesome.css")  # that theme imports fonts from fonts.bunny.net: never vendored
+WA_SKIP_FILES = (
+    "llms.txt",
+    "custom-elements.json",
+    "web-types.json",
+    "vscode.html-custom-data.json",
+    "awesome.css",
+)  # that theme imports fonts from fonts.bunny.net: never vendored
 
 
 def keep(npm_name: str, inside: str) -> str | None:
@@ -50,7 +74,7 @@ def keep(npm_name: str, inside: str) -> str | None:
     if npm_name == "@awesome.me/webawesome":
         if not inside.startswith("dist-cdn/"):
             return None
-        rest = inside[len("dist-cdn/"):]
+        rest = inside[len("dist-cdn/") :]
         if rest.startswith(WA_SKIP) or rest.split("/")[-1] in WA_SKIP_FILES:
             return None
         return rest
@@ -61,8 +85,9 @@ def keep(npm_name: str, inside: str) -> str | None:
 
 def fetch(npm_name: str, version: str, integrity: str) -> bytes:
     url = f"https://registry.npmjs.org/{npm_name}/-/{npm_name.split('/')[-1]}-{version}.tgz"
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "kept vendoring"}),
-                                timeout=120) as response:
+    with urllib.request.urlopen(
+        urllib.request.Request(url, headers={"User-Agent": "kept vendoring"}), timeout=120
+    ) as response:
         data = response.read()
     algorithm, _, expected = integrity.partition("-")
     if base64.b64encode(hashlib.new(algorithm, data).digest()).decode() != expected:
@@ -81,7 +106,7 @@ def main() -> int:
             for member in archive.getmembers():
                 if not member.isfile() or not member.name.startswith("package/"):
                     continue
-                target = keep(npm_name, member.name[len("package/"):])
+                target = keep(npm_name, member.name[len("package/") :])
                 if target is None:
                     continue
                 checked = tarfile.data_filter(member, str(staging))  # refuses paths outside, links, devices

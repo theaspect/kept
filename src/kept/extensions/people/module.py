@@ -17,47 +17,78 @@ log = logging.getLogger("kept.people")
 @dataclass(frozen=True)
 class FacesSettings:
     """People (people.py)."""
-    enabled: bool = False      # faces are found only once the user turns it on
+
+    enabled: bool = False  # faces are found only once the user turns it on
     same_person: float = 0.45  # how alike two faces' fingerprints are to be grouped as one person (cosine)
-    min_face: int = 40         # smaller faces (pixels, the picture decoded to 1280 at most) are passed over
-    threads: int = 2           # the processor's threads it uses
+    min_face: int = 40  # smaller faces (pixels, the picture decoded to 1280 at most) are passed over
+    threads: int = 2  # the processor's threads it uses
 
 
 def parse_settings(values: dict[str, Any]) -> FacesSettings:
     d = FacesSettings()
-    return FacesSettings(enabled=bool(values.get("enabled", d.enabled)),
-                         same_person=min(0.9, max(0.2, float(values.get("same_person", d.same_person)))),
-                         min_face=max(16, int(values.get("min_face", d.min_face))),
-                         threads=max(1, int(values.get("threads", d.threads))))
+    return FacesSettings(
+        enabled=bool(values.get("enabled", d.enabled)),
+        same_person=min(0.9, max(0.2, float(values.get("same_person", d.same_person)))),
+        min_face=max(16, int(values.get("min_face", d.min_face))),
+        threads=max(1, int(values.get("threads", d.threads))),
+    )
 
 
-OPENCV_ZOO = "https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models"
+OPENCV_ZOO = (
+    "https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models"
+)
 ORT_ZIP = "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-win-x64-1.32.0.zip"
 FACES = Model(
-    "faces", "Faces: YuNet, SFace and ONNX Runtime", "finding faces in pictures and grouping them into people",
-    (File("face_detection_yunet_2026may.onnx", f"{OPENCV_ZOO}/face_detection_yunet/face_detection_yunet_2026may.onnx",
-          229738, "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0"),
-     File("face_recognition_sface_2021dec.onnx", f"{OPENCV_ZOO}/face_recognition_sface/face_recognition_sface_2021dec.onnx",
-          38696353, "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79"),
-     File("onnxruntime-1.32.0/onnxruntime.dll", ORT_ZIP, 20602168,
-          "348c3d29d6995eee37e3451825eaddb7ea7400be3afda6ca2286b12bc775f042",
-          member="onnxruntime-win-x64-1.32.0/lib/onnxruntime.dll", zip_size=96945131,
-          zip_sha256="aaa1d04fcf86bd31e84b90bc0cbde80e632bd0720dcc5d8ba05c4fe45c09d127")),
-    needed=lambda settings: "finding people is on" if getattr(settings, "faces", None) and settings.faces.enabled
-    else "")
+    "faces",
+    "Faces: YuNet, SFace and ONNX Runtime",
+    "finding faces in pictures and grouping them into people",
+    (
+        File(
+            "face_detection_yunet_2026may.onnx",
+            f"{OPENCV_ZOO}/face_detection_yunet/face_detection_yunet_2026may.onnx",
+            229738,
+            "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0",
+        ),
+        File(
+            "face_recognition_sface_2021dec.onnx",
+            f"{OPENCV_ZOO}/face_recognition_sface/face_recognition_sface_2021dec.onnx",
+            38696353,
+            "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79",
+        ),
+        File(
+            "onnxruntime-1.32.0/onnxruntime.dll",
+            ORT_ZIP,
+            20602168,
+            "348c3d29d6995eee37e3451825eaddb7ea7400be3afda6ca2286b12bc775f042",
+            member="onnxruntime-win-x64-1.32.0/lib/onnxruntime.dll",
+            zip_size=96945131,
+            zip_sha256="aaa1d04fcf86bd31e84b90bc0cbde80e632bd0720dcc5d8ba05c4fe45c09d127",
+        ),
+    ),
+    needed=lambda settings: (
+        "finding people is on" if getattr(settings, "faces", None) and settings.faces.enabled else ""
+    ),
+)
 
 
 def _cannot_run(settings, running: set[str]) -> list[tuple[str, str, str, str]]:
     """The Doctor's line when finding people is on but cannot run here (its models missing)."""
     if not settings.faces.enabled or people.FacesStep.name in running:
         return []
-    return [(people.FacesStep.name, people.FacesStep.doctor, "picture",
-             "the Faces models are missing (Settings, Data and models)")]
+    return [
+        (
+            people.FacesStep.name,
+            people.FacesStep.doctor,
+            "picture",
+            "the Faces models are missing (Settings, Data and models)",
+        )
+    ]
 
 
 def make_engine(settings):
     """The faces engine with the downloaded models, or faces.Unavailable saying what is missing."""
     from kept.extensions.people import faces
+
     detector, recognizer, runtime = (f.path() for f in FACES.files)
     return faces.Engine(runtime, detector, recognizer, settings.faces.threads, min_face=settings.faces.min_face)
 
@@ -66,6 +97,7 @@ def _steps(settings, chat_id: int | None = None, label: str = "") -> list:
     if not settings.faces.enabled:
         return []
     from kept.extensions.people import faces
+
     try:
         engine = make_engine(settings)
     except faces.Unavailable as e:
@@ -79,6 +111,7 @@ def health(current) -> list[dict]:
     if not current.faces.enabled:
         return [{"what": "People (faces)", "state": "off", "detail": "off: Settings > People turns it on"}]
     from kept.extensions.people import faces
+
     try:
         make_engine(current).close()
     except faces.Unavailable as e:
@@ -88,6 +121,7 @@ def health(current) -> list[dict]:
 
 def _settings():
     from kept.core import settings
+
     return settings.load()
 
 
@@ -133,12 +167,15 @@ def move(db, request: dict[str, Any]) -> dict[str, Any]:
 
 # ---- `kept people` (its command group, named after the module: Q165)
 
+
 def _cli(action):
     """A command's words -> its exit code: the archive opened for it, a refusal said plainly."""
+
     def run(rest: list[str]) -> int:
         import sys
 
         from kept.store import archive
+
         db = archive.connect()
         try:
             return action(db, rest)
@@ -147,16 +184,21 @@ def _cli(action):
             return 1
         finally:
             db.close()
+
     return run
 
 
 def _list(db, rest: list[str]) -> int:
     found = people.overview(db, _settings())
     for p in found["people"]:
-        print(f"{p['key']:16} {p['name'] or '(unnamed)':30} {p['pictures']:>6,} pictures"
-              + ("  hidden" if p["hidden"] else ""))
-    print(f"{found['faces']:,} faces in {found['pictures_read']:,} pictures looked at; {found['once']:,} seen once "
-          f"(not listed)" + ("" if found["enabled"] else "; finding people is off (Settings > People)"))
+        print(
+            f"{p['key']:16} {p['name'] or '(unnamed)':30} {p['pictures']:>6,} pictures"
+            + ("  hidden" if p["hidden"] else "")
+        )
+    print(
+        f"{found['faces']:,} faces in {found['pictures_read']:,} pictures looked at; {found['once']:,} seen once "
+        f"(not listed)" + ("" if found["enabled"] else "; finding people is off (Settings > People)")
+    )
     return 0
 
 
@@ -180,6 +222,7 @@ def _hide(hidden: bool):
             raise registry.Refused(f"kept people {'hide' if hidden else 'show'} KEY")
         print(people.hide(db, _key({"key": rest[0]}), hidden, how="command line"))
         return 0
+
     return run
 
 
@@ -187,14 +230,17 @@ def _faces(db, rest: list[str]) -> int:
     """One person's faces, the largest first, as its page shows them: each face's picture (SHA-256) and number in
     it, for `kept people move`, and its message."""
     from kept.core import shapes as options
+
     words = [w for w in rest if not w.startswith("--") and w != options.option(rest, "--limit")]
     if len(words) != 1:
         raise registry.Refused("kept people faces KEY [--limit N]")
     limit = options.int_option(rest, "--limit") or 300
     view = people.person_view(db, _key({"key": words[0]}), limit)
-    print(f"{view['name'] or '(unnamed)'} ({view['key']}): {view['pictures']:,} pictures"
-          + (f", the {len(view['faces']):,} largest faces" if view["total"] > len(view["faces"]) else "")
-          + ("; hidden" if view["hidden"] else ""))
+    print(
+        f"{view['name'] or '(unnamed)'} ({view['key']}): {view['pictures']:,} pictures"
+        + (f", the {len(view['faces']):,} largest faces" if view["total"] > len(view["faces"]) else "")
+        + ("; hidden" if view["hidden"] else "")
+    )
     for f in view["faces"]:
         where = f"chat {f['chat']}, message {f['message']}" if f["chat"] is not None else "in no stored message"
         print(f"  {f['sha']} {f['n']:>2}  {f['date'] or '':10}  {where}")
@@ -205,6 +251,7 @@ def _move(db, rest: list[str]) -> int:
     """A face put with a named person (--to KEY), or taken out of its person (--out), as the page's Move to and Not
     them."""
     from kept.core import shapes as options
+
     words = [w for w in rest if not w.startswith("--") and w != options.option(rest, "--to")]
     to = options.option(rest, "--to")
     if len(words) != 2 or not words[1].isdigit() or bool(to) == ("--out" in rest):
@@ -216,51 +263,116 @@ def _move(db, rest: list[str]) -> int:
 
 def _command_tree() -> dict:
     from kept.core.shapes import Action
-    return {"people": ("faces in the pictures, grouped into people", {
-        "list": Action("", "the people seen in two pictures or more, the most seen first, with their keys", _cli(_list)),
-        "name": Action("KEY NAME...", "name a person (its key from list); prints its lasting key", _cli(_name)),
-        "merge": Action("KEY KEY...", "several people as one, the first's name kept", _cli(_merge)),
-        "hide": Action("KEY", "list a person under Hidden", _cli(_hide(True))),
-        "show": Action("KEY", "list a hidden person again", _cli(_hide(False))),
-        "faces": Action("KEY [--limit N]", "one person's faces, the largest first: each one's picture and number, "
-                        "and its message", _cli(_faces)),
-        "move": Action("SHA N --to KEY | --out", "a face with another person, or out of its own (Not them)",
-                       _cli(_move)),
-    })}
+
+    return {
+        "people": (
+            "faces in the pictures, grouped into people",
+            {
+                "list": Action(
+                    "", "the people seen in two pictures or more, the most seen first, with their keys", _cli(_list)
+                ),
+                "name": Action("KEY NAME...", "name a person (its key from list); prints its lasting key", _cli(_name)),
+                "merge": Action("KEY KEY...", "several people as one, the first's name kept", _cli(_merge)),
+                "hide": Action("KEY", "list a person under Hidden", _cli(_hide(True))),
+                "show": Action("KEY", "list a hidden person again", _cli(_hide(False))),
+                "faces": Action(
+                    "KEY [--limit N]",
+                    "one person's faces, the largest first: each one's picture and number, and its message",
+                    _cli(_faces),
+                ),
+                "move": Action(
+                    "SHA N --to KEY | --out", "a face with another person, or out of its own (Not them)", _cli(_move)
+                ),
+            },
+        )
+    }
 
 
-SECTION = ("🧑", "People", "Faces in the stored pictures, grouped into people you can name, merge and split. "
-                           "Everything stays on this PC.", True)
+SECTION = (
+    "🧑",
+    "People",
+    "Faces in the stored pictures, grouped into people you can name, merge and split. Everything stays on this PC.",
+    True,
+)
 DECLARES = {
     "faces.enabled": dict(
-        label="Find people in pictures", kind="bool",
+        label="Find people in pictures",
+        kind="bool",
         help="Faces are found in every stored picture and grouped into people (the People page, in the menu). "
-             "Faces are biometric data: they are found on this PC and never sent anywhere. Needs the Faces models "
-             "(Data and models, 59 MB).", applies="sync"),
+        "Faces are biometric data: they are found on this PC and never sent anywhere. Needs the Faces models "
+        "(Data and models, 59 MB).",
+        applies="sync",
+    ),
     "faces.same_person": dict(
-        label="Grouped as one person from", kind="float", min=0.2, max=0.9, step=0.05,
+        label="Grouped as one person from",
+        kind="float",
+        min=0.2,
+        max=0.9,
+        step=0.05,
         help="How alike two faces are to be grouped as one person (0.45: fewer wrong ones, more groups to merge by "
-             "hand). A change groups every face again; your names, merges and moves stay.", applies="sync"),
+        "hand). A change groups every face again; your names, merges and moves stay.",
+        applies="sync",
+    ),
     "faces.min_face": dict(
-        label="Smallest face", kind="int", min=16, max=200, unit="pixels", advanced=True,
-        help="Smaller faces are passed over: too small to tell people apart.", applies="sync"),
+        label="Smallest face",
+        kind="int",
+        min=16,
+        max=200,
+        unit="pixels",
+        advanced=True,
+        help="Smaller faces are passed over: too small to tell people apart.",
+        applies="sync",
+    ),
     "faces.threads": dict(
-        label="Processor threads", kind="int", min=1, max=32, unit="threads", advanced=True,
-        help="More finds faces faster and leaves less for the rest.", applies="sync"),
+        label="Processor threads",
+        kind="int",
+        min=1,
+        max=32,
+        unit="threads",
+        advanced=True,
+        help="More finds faces faster and leaves less for the rest.",
+        applies="sync",
+    ),
 }
 
-registry.register(registry.Manifest(
-    name="people", title="People", accepts=people.FacesStep.accepts, produces=people.FacesStep.produces,
-    settings="faces", section=SECTION, declares=DECLARES, settings_type=FacesSettings, parse=parse_settings,
-    health=health, tables=("faces", "faces_read", "faces_meta", "overlay_people", "overlay_face_people"),
-    schema=people.SCHEMA, steps=_steps, commands=_command_tree(), models=(FACES,), doctor=_cannot_run,
-    routes={"GET /api/people": overview, "GET /api/people/person": person, "POST /api/people/name": rename,
-            "POST /api/people/hide": hide, "POST /api/people/merge": merge, "POST /api/people/move": move},
-    pages={"/people": registry.Page("People", "🧑 People", "faces in the pictures, grouped into people",
-                                    "kept-people", "people.js")},
-    static="web",
-    offer=registry.Offer("faces.enabled", "Find people in pictures",
-                         "Faces in your photos grouped into people you can name, then find everyone's pictures in one "
-                         "place. Faces are biometric data: they are found on this PC and never sent anywhere.",
-                         ("faces",)),
-))
+registry.register(
+    registry.Manifest(
+        name="people",
+        title="People",
+        accepts=people.FacesStep.accepts,
+        produces=people.FacesStep.produces,
+        settings="faces",
+        section=SECTION,
+        declares=DECLARES,
+        settings_type=FacesSettings,
+        parse=parse_settings,
+        health=health,
+        tables=("faces", "faces_read", "faces_meta", "overlay_people", "overlay_face_people"),
+        schema=people.SCHEMA,
+        steps=_steps,
+        commands=_command_tree(),
+        models=(FACES,),
+        doctor=_cannot_run,
+        routes={
+            "GET /api/people": overview,
+            "GET /api/people/person": person,
+            "POST /api/people/name": rename,
+            "POST /api/people/hide": hide,
+            "POST /api/people/merge": merge,
+            "POST /api/people/move": move,
+        },
+        pages={
+            "/people": registry.Page(
+                "People", "🧑 People", "faces in the pictures, grouped into people", "kept-people", "people.js"
+            )
+        },
+        static="web",
+        offer=registry.Offer(
+            "faces.enabled",
+            "Find people in pictures",
+            "Faces in your photos grouped into people you can name, then find everyone's pictures in one "
+            "place. Faces are biometric data: they are found on this PC and never sent anywhere.",
+            ("faces",),
+        ),
+    )
+)

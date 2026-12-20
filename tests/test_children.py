@@ -37,8 +37,9 @@ print(child.pid, done, flush=True)
 @unittest.skipUnless(sys.platform == "win32", "job objects are Windows'")
 class ChildrenTest(unittest.TestCase):
     def test_a_tied_helper_ends_with_its_process_and_the_others_stay(self):
-        out = subprocess.run([sys.executable, "-c", PARENT.format(src=str(ROOT / "src"))], capture_output=True,
-                             text=True, timeout=60).stdout.split()
+        out = subprocess.run(
+            [sys.executable, "-c", PARENT.format(src=str(ROOT / "src"))], capture_output=True, text=True, timeout=60
+        ).stdout.split()
         tied, left, done = int(out[0]), int(out[1]), out[2] == "True"
         try:
             self.assertTrue(done)
@@ -53,8 +54,9 @@ class ChildrenTest(unittest.TestCase):
                 subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True)
 
     def test_a_jobs_helpers_end_with_the_job(self):  # D089: the job's whole process tied
-        out = subprocess.run([sys.executable, "-c", JOB.format(src=str(ROOT / "src"))], capture_output=True,
-                             text=True, timeout=60).stdout.split()
+        out = subprocess.run(
+            [sys.executable, "-c", JOB.format(src=str(ROOT / "src"))], capture_output=True, text=True, timeout=60
+        ).stdout.split()
         child = int(out[0])
         try:
             self.assertEqual(out[1], "True")

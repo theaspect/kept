@@ -25,64 +25,89 @@ class MediaSettings:
     # A file is kept inside SQLite only if it is at most this big AND not of an always-external type (D013).
     inline_max_bytes: int = 256 * 1024
     always_external_extensions: tuple[str, ...] = (
-        ".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".3gp", ".mpg", ".mpeg", ".wmv", ".flv")
+        ".mp4",
+        ".m4v",
+        ".mov",
+        ".webm",
+        ".mkv",
+        ".avi",
+        ".3gp",
+        ".mpg",
+        ".mpeg",
+        ".wmv",
+        ".flv",
+    )
     always_external_mime_prefixes: tuple[str, ...] = ("video/",)
 
 
 @dataclass(frozen=True)
 class LoggingSettings:
-    level: str = "DEBUG"           # logs/kept.log
-    console_level: str = "INFO"    # the terminal: progress and events (DEBUG shows every request)
+    level: str = "DEBUG"  # logs/kept.log
+    console_level: str = "INFO"  # the terminal: progress and events (DEBUG shows every request)
     viewer_console_level: str = "DEBUG"  # the viewer's terminal: your actions, problems; "TRACE": every request
-    payloads: bool = False         # also log full TDLib requests/answers/updates (secrets masked, content included)
-    tdlib_verbosity: int = 2       # logs/tdlib.log: 1 errors, 2 warnings, 3 info, 4+ debug (very large)
-    max_file_mb: int = 20          # logs/kept.log starts a new file at this size; 0: never (one growing file)
-    keep_files: int = 5            # older files kept: kept.log.1 … .N
+    payloads: bool = False  # also log full TDLib requests/answers/updates (secrets masked, content included)
+    tdlib_verbosity: int = 2  # logs/tdlib.log: 1 errors, 2 warnings, 3 info, 4+ debug (very large)
+    max_file_mb: int = 20  # logs/kept.log starts a new file at this size; 0: never (one growing file)
+    keep_files: int = 5  # older files kept: kept.log.1 … .N
 
 
 @dataclass(frozen=True)
 class ThrottleSettings:
-    telegram_requests_per_second: float = 1.0   # our own requests (history pages, getMessage, downloads started)
-    history_batch_size: int = 50                # messages per getChatHistory page (Telegram's maximum is 100)
+    telegram_requests_per_second: float = 1.0  # our own requests (history pages, getMessage, downloads started)
+    history_batch_size: int = 50  # messages per getChatHistory page (Telegram's maximum is 100)
     pause_between_batches_seconds: float = 1.0  # extra pause after each history page
-    max_flood_wait_seconds: int = 600           # Telegram says "retry after N": wait if N <= this, else stop and report
-    parallel_downloads: int = 1                 # files downloading at once (only 1 is implemented so far: TODO)
-    download_bytes_per_second: int = 1 << 20    # average download speed cap (0 = unlimited)
-    download_chunk_bytes: int = 1 << 20         # files are fetched in parts of this size to hold the cap
+    max_flood_wait_seconds: int = 600  # Telegram says "retry after N": wait if N <= this, else stop and report
+    parallel_downloads: int = 1  # files downloading at once (only 1 is implemented so far: TODO)
+    download_bytes_per_second: int = 1 << 20  # average download speed cap (0 = unlimited)
+    download_chunk_bytes: int = 1 << 20  # files are fetched in parts of this size to hold the cap
     pause_between_files_seconds: float = 1.0
-    max_download_bytes_per_run: int = 0         # stop downloading after this much in one run (0 = no limit)
-    web_min_delay_seconds: float = 3.0          # between two requests to the same outside site (FxTwitter, pages)
+    max_download_bytes_per_run: int = 0  # stop downloading after this much in one run (0 = no limit)
+    web_min_delay_seconds: float = 3.0  # between two requests to the same outside site (FxTwitter, pages)
 
 
 @dataclass(frozen=True)
 class MirrorRule:
     """A link pattern and the mirror ("preview generator") to ask Telegram about instead."""
-    name: str                     # shown in the viewer, e.g. "FixupX"
-    match: str                    # regular expression with named groups, matched from the start of the URL
-    mirror: str                   # template filled with the named groups, e.g. "https://fixupx.com/{user}/status/{id}"
+
+    name: str  # shown in the viewer, e.g. "FixupX"
+    match: str  # regular expression with named groups, matched from the start of the URL
+    mirror: str  # template filled with the named groups, e.g. "https://fixupx.com/{user}/status/{id}"
     refresh_original: bool = False  # also capture Telegram's current preview of the original link
 
 
 DEFAULT_MIRRORS = (
     # x.com and the other front-ends and previewers of a post (not fxtwitter/fixupx: that is FixupX already)
-    MirrorRule("FixupX", r"https?://(?:www\.|mobile\.)?(?:(?:x|twitter|vxtwitter|fixvx|twittpr|xcancel)\.com|nitter\.net)"
-                         r"/(?P<user>[A-Za-z0-9_]{1,30})/status/(?P<id>\d+)",
-               "https://fixupx.com/{user}/status/{id}", refresh_original=True),
+    MirrorRule(
+        "FixupX",
+        r"https?://(?:www\.|mobile\.)?(?:(?:x|twitter|vxtwitter|fixvx|twittpr|xcancel)\.com|nitter\.net)"
+        r"/(?P<user>[A-Za-z0-9_]{1,30})/status/(?P<id>\d+)",
+        "https://fixupx.com/{user}/status/{id}",
+        refresh_original=True,
+    ),
     # Instagram posts and reels (Q97, Q101, D086): Instagram does not answer Telegram; uuinstagram.com (InstaFix)
     # gives the video or the full picture with the title and caption (vxinstagram gave Telegram nothing, 2026-12-16).
     # Instagram links only; the query (a share tag) dropped.
-    MirrorRule("InstaFix", r"https?://(?:www\.|m\.)?(?:instagram|ddinstagram|kkinstagram)\.com"
-                           r"/(?P<path>(?:[A-Za-z0-9_.]{1,30}/)?(?:p|reels?|tv)/[A-Za-z0-9_-]+)",
-               "https://uuinstagram.com/{path}/"),
+    MirrorRule(
+        "InstaFix",
+        r"https?://(?:www\.|m\.)?(?:instagram|ddinstagram|kkinstagram)\.com"
+        r"/(?P<path>(?:[A-Za-z0-9_.]{1,30}/)?(?:p|reels?|tv)/[A-Za-z0-9_-]+)",
+        "https://uuinstagram.com/{path}/",
+    ),
     # Thread Reader pages unroll an X thread (D097): Telegram's preview of one holds only the start of its first post.
     # The post itself, by its number on FixupX (it answers /i/status/<id>, checked 2026-12-16); the whole thread
     # comes from FxEmbed's API (x_threads: threads.post_id reads the number from the page's address too).
-    MirrorRule("Thread Reader to X", r"https?://(?:www\.)?threadreaderapp\.com/thread/(?P<id>\d{2,20})",
-               "https://fixupx.com/i/status/{id}"),
+    MirrorRule(
+        "Thread Reader to X",
+        r"https?://(?:www\.)?threadreaderapp\.com/thread/(?P<id>\d{2,20})",
+        "https://fixupx.com/i/status/{id}",
+    ),
     # The Thread Reader page itself, whole, as an Instant View built with our own template on Telegram's platform
     # (D098, resources/instant-view): it keeps the thread after the author deletes the posts on X.
-    MirrorRule("Thread Reader Instant View", r"https?://(?:www\.)?threadreaderapp\.com/thread/(?P<id>\d{2,20})",
-               "https://t.me/iv?url=https%3A%2F%2Fthreadreaderapp.com%2Fthread%2F{id}.html&rhash=18b43263d5276e"),
+    MirrorRule(
+        "Thread Reader Instant View",
+        r"https?://(?:www\.)?threadreaderapp\.com/thread/(?P<id>\d{2,20})",
+        "https://t.me/iv?url=https%3A%2F%2Fthreadreaderapp.com%2Fthread%2F{id}.html&rhash=18b43263d5276e",
+    ),
 )
 
 _INSTAGRAM_POST = r"/(?P<path>(?:[A-Za-z0-9_.]{1,30}/)?(?:p|reels?|tv)/[A-Za-z0-9_-]+)"
@@ -93,50 +118,114 @@ _INSTAGRAM = r"https?://(?:www\.|m\.)?(?:instagram|ddinstagram|kkinstagram)\.com
 class KnownMirror:
     """A mirror service as the settings page lists it: what Telegram's preview of it gives, and when that was seen
     (specs 60-research/10-TELEGRAM-API). `works` False: listed so nobody tries it again, never offered to add."""
+
     rule: MirrorRule
-    site: str                     # the links it is for: "Instagram"
-    gives: str                    # what Telegram's preview of it carries
-    works: bool | None            # True: checked and works; False: checked, nothing; None: not tried yet
-    checked: str = ""             # the day it was tried ("" when never)
+    site: str  # the links it is for: "Instagram"
+    gives: str  # what Telegram's preview of it carries
+    works: bool | None  # True: checked and works; False: checked, nothing; None: not tried yet
+    checked: str = ""  # the day it was tried ("" when never)
 
 
 KNOWN_MIRRORS = (
-    KnownMirror(DEFAULT_MIRRORS[0], "X (Twitter)", "the post's video or pictures and its text (FxEmbed); "
-                "translation tabs", True, "2026-12-14"),
-    KnownMirror(MirrorRule("FixupX direct", r"https?://(?:www\.|mobile\.)?(?:x|twitter)\.com"
-                           r"/(?P<user>[A-Za-z0-9_]{1,30})/status/(?P<id>\d+)", "https://d.fixupx.com/{user}/status/{id}"),
-                "X (Twitter)", "the media file itself instead of an embed page (its quality is not documented)", None),
-    KnownMirror(DEFAULT_MIRRORS[1], "Instagram", "the reel's video, or the post's full picture, with the title and "
-                "caption", True, "2026-12-16"),
-    KnownMirror(DEFAULT_MIRRORS[2], "Thread Reader (X threads)", "the thread's first post with its pictures or video "
-                "(FixupX); the whole thread comes from FxEmbed's API", True, "2026-12-16"),
-    KnownMirror(DEFAULT_MIRRORS[3], "Thread Reader (X threads)", "the Thread Reader page whole as an Instant View "
-                "(our template): every post with its pictures and videos, kept after the author deletes them",
-                True, "2026-12-16"),
-    KnownMirror(MirrorRule("kkinstagram", _INSTAGRAM, "https://kkinstagram.com/{path}/"), "Instagram",
-                "the same video, or the picture; no text", True, "2026-12-16"),
-    KnownMirror(MirrorRule("vxinstagram", _INSTAGRAM, "https://vxinstagram.com/{path}/"), "Instagram",
-                "nothing: Telegram answers Not Found", False, "2026-12-16"),
-    KnownMirror(MirrorRule("instagramez", _INSTAGRAM, "https://instagramez.com/{path}/"), "Instagram",
-                "nothing: Telegram answers Not Found", False, "2026-12-16"),
-    KnownMirror(MirrorRule("ddinstagram", _INSTAGRAM, "https://ddinstagram.com/{path}/"), "Instagram",
-                "nothing: the site does not answer (Telegram gives up after two minutes)", False, "2026-12-16"),
-    KnownMirror(MirrorRule("vxtiktok", r"https?://(?:www\.)?tiktok\.com/(?P<path>@[^/]+/video/\d+)",
-                           "https://vxtiktok.com/{path}"), "TikTok", "the video, by its description", None),
-    KnownMirror(MirrorRule("rxddit", r"https?://(?:www\.|old\.)?reddit\.com/(?P<path>r/[^?#]+)",
-                           "https://rxddit.com/{path}"), "Reddit", "the post's media and text, by its description",
-                None),
-    KnownMirror(MirrorRule("FxBsky", r"https?://bsky\.app/(?P<path>profile/[^/]+/post/[A-Za-z0-9]+)",
-                           "https://fxbsky.app/{path}"), "Bluesky", "the post's media and text, by its description",
-                None),
+    KnownMirror(
+        DEFAULT_MIRRORS[0],
+        "X (Twitter)",
+        "the post's video or pictures and its text (FxEmbed); translation tabs",
+        True,
+        "2026-12-14",
+    ),
+    KnownMirror(
+        MirrorRule(
+            "FixupX direct",
+            r"https?://(?:www\.|mobile\.)?(?:x|twitter)\.com"
+            r"/(?P<user>[A-Za-z0-9_]{1,30})/status/(?P<id>\d+)",
+            "https://d.fixupx.com/{user}/status/{id}",
+        ),
+        "X (Twitter)",
+        "the media file itself instead of an embed page (its quality is not documented)",
+        None,
+    ),
+    KnownMirror(
+        DEFAULT_MIRRORS[1],
+        "Instagram",
+        "the reel's video, or the post's full picture, with the title and caption",
+        True,
+        "2026-12-16",
+    ),
+    KnownMirror(
+        DEFAULT_MIRRORS[2],
+        "Thread Reader (X threads)",
+        "the thread's first post with its pictures or video (FixupX); the whole thread comes from FxEmbed's API",
+        True,
+        "2026-12-16",
+    ),
+    KnownMirror(
+        DEFAULT_MIRRORS[3],
+        "Thread Reader (X threads)",
+        "the Thread Reader page whole as an Instant View "
+        "(our template): every post with its pictures and videos, kept after the author deletes them",
+        True,
+        "2026-12-16",
+    ),
+    KnownMirror(
+        MirrorRule("kkinstagram", _INSTAGRAM, "https://kkinstagram.com/{path}/"),
+        "Instagram",
+        "the same video, or the picture; no text",
+        True,
+        "2026-12-16",
+    ),
+    KnownMirror(
+        MirrorRule("vxinstagram", _INSTAGRAM, "https://vxinstagram.com/{path}/"),
+        "Instagram",
+        "nothing: Telegram answers Not Found",
+        False,
+        "2026-12-16",
+    ),
+    KnownMirror(
+        MirrorRule("instagramez", _INSTAGRAM, "https://instagramez.com/{path}/"),
+        "Instagram",
+        "nothing: Telegram answers Not Found",
+        False,
+        "2026-12-16",
+    ),
+    KnownMirror(
+        MirrorRule("ddinstagram", _INSTAGRAM, "https://ddinstagram.com/{path}/"),
+        "Instagram",
+        "nothing: the site does not answer (Telegram gives up after two minutes)",
+        False,
+        "2026-12-16",
+    ),
+    KnownMirror(
+        MirrorRule(
+            "vxtiktok", r"https?://(?:www\.)?tiktok\.com/(?P<path>@[^/]+/video/\d+)", "https://vxtiktok.com/{path}"
+        ),
+        "TikTok",
+        "the video, by its description",
+        None,
+    ),
+    KnownMirror(
+        MirrorRule("rxddit", r"https?://(?:www\.|old\.)?reddit\.com/(?P<path>r/[^?#]+)", "https://rxddit.com/{path}"),
+        "Reddit",
+        "the post's media and text, by its description",
+        None,
+    ),
+    KnownMirror(
+        MirrorRule(
+            "FxBsky", r"https?://bsky\.app/(?P<path>profile/[^/]+/post/[A-Za-z0-9]+)", "https://fxbsky.app/{path}"
+        ),
+        "Bluesky",
+        "the post's media and text, by its description",
+        None,
+    ),
 )
 
 
 @dataclass(frozen=True)
 class Translation:
     """FxEmbed translates a post when a two-letter language code ends its URL (fixupx.com/…/status/1/ru)."""
-    language: str                 # ISO 639-1, e.g. "ru"
-    label: str                    # the tab's name in the viewer, e.g. "🇷🇺 Russian"
+
+    language: str  # ISO 639-1, e.g. "ru"
+    label: str  # the tab's name in the viewer, e.g. "🇷🇺 Russian"
 
 
 DEFAULT_TRANSLATIONS = (Translation("ru", "🇷🇺 Russian"),)
@@ -145,12 +234,13 @@ DEFAULT_TRANSLATIONS = (Translation("ru", "🇷🇺 Russian"),)
 @dataclass(frozen=True)
 class ProxySettings:
     """Proxies (proxy.py, D058). A password or an MTProto secret lives in the vault, never here."""
-    telegram: str = "none"            # none (direct) | socks5 | http (CONNECT) | mtproto
+
+    telegram: str = "none"  # none (direct) | socks5 | http (CONNECT) | mtproto
     telegram_host: str = ""
     telegram_port: int = 0
-    telegram_user: str = ""           # SOCKS5 / HTTP login name, if the proxy wants one
-    web: str = "system"               # our requests to outside sites: system (Windows / HTTPS_PROXY) | none | http
-    web_url: str = ""                 # web = http: e.g. http://127.0.0.1:8118
+    telegram_user: str = ""  # SOCKS5 / HTTP login name, if the proxy wants one
+    web: str = "system"  # our requests to outside sites: system (Windows / HTTPS_PROXY) | none | http
+    web_url: str = ""  # web = http: e.g. http://127.0.0.1:8118
 
 
 @dataclass(frozen=True)
@@ -160,10 +250,10 @@ class LinkSettings:
     # Also ask Telegram about links whose preview Telegram does not show (in a photo or video caption, or turned off
     # by the sender): once per link, an answer of none is not asked again (Q39)
     hidden_previews: bool = True
-    transcripts: bool = True      # ask Telegram (Premium) to transcribe voice and round-video messages, once each
-    stories: bool = True          # load the stories shared into a chat (getStory), once each
+    transcripts: bool = True  # ask Telegram (Premium) to transcribe voice and round-video messages, once each
+    stories: bool = True  # load the stories shared into a chat (getStory), once each
     # X threads through FxEmbed's API (threads.py): the one direct request to an outside site; once per post
-    x_threads: bool = True        # spaced by throttle.web_min_delay_seconds; a busy answer ends them for the run
+    x_threads: bool = True  # spaced by throttle.web_min_delay_seconds; a busy answer ends them for the run
     # Liked X posts previewed through FxEmbed's API, their files from X's file servers (D138: sources/x/previews.py)
     x_previews: bool = True
     x_files_via_fxembed: bool = False  # also FxEmbed's copy of a file X's servers refuse (Q157)
@@ -174,12 +264,12 @@ class LinkSettings:
 
 @dataclass(frozen=True)
 class DuplicateSettings:
-    picture_join_distance: int = 2        # bits of 64: pictures this close join as copies (0: identical previews)
-    picture_similar_distance: int = 6     # up to this: marked "similar picture?" for a look, not joined
+    picture_join_distance: int = 2  # bits of 64: pictures this close join as copies (0: identical previews)
+    picture_similar_distance: int = 6  # up to this: marked "similar picture?" for a look, not joined
     picture_aspect_tolerance: float = 0.05  # copies must have the same shape, within this share
-    forwards_within_minutes: int = 5      # forwards one by one from one source join this close (D107); 0: never
-    forwards_at_original: bool = True     # a forward stands at its original's time (D165, Q175)
-    forwards_max_days: int = 0            # ... when forwarded at most this many days after it; 0: no limit (Q176)
+    forwards_within_minutes: int = 5  # forwards one by one from one source join this close (D107); 0: never
+    forwards_at_original: bool = True  # a forward stands at its original's time (D165, Q175)
+    forwards_max_days: int = 0  # ... when forwarded at most this many days after it; 0: no limit (Q176)
 
 
 LOOPBACK = re.compile(r"^(127\.\d{1,3}\.\d{1,3}\.\d{1,3}|::1|localhost)$")
@@ -188,9 +278,10 @@ LOOPBACK = re.compile(r"^(127\.\d{1,3}\.\d{1,3}\.\d{1,3}|::1|localhost)$")
 @dataclass(frozen=True)
 class ViewerSettings:
     """How the viewer is reached (Q83). On this PC only until it has a login (50-DEPLOYMENT)."""
-    host: str = "127.0.0.1"   # the address it listens on: a loopback one
+
+    host: str = "127.0.0.1"  # the address it listens on: a loopback one
     port: int = 8765
-    name: str = "localhost"   # the address the browser opens (passkeys need a name, not a number: D070)
+    name: str = "localhost"  # the address the browser opens (passkeys need a name, not a number: D070)
     read_memory_mb: int = 2048  # reading the archive: each database file mapped up to this much (D166)
 
     def url(self) -> str:
@@ -200,27 +291,30 @@ class ViewerSettings:
 @dataclass(frozen=True)
 class SyncSettings:
     """How much of a chat a sync reads (D079)."""
-    reread_days: int = 7   # incremental: the last days read again (edits, deletions) below what was read before
+
+    reread_days: int = 7  # incremental: the last days read again (edits, deletions) below what was read before
 
 
 @dataclass(frozen=True)
 class SecretsSettings:
     """The secret store (D063, D146)."""
+
     forget_after_hours: int = 24  # unused this long, it forgets its key (locks); 0: only kept stopping or Lock does
 
 
 @dataclass(frozen=True)
 class BackgroundSettings:
     """What kept does by itself while serve runs and nothing else does (D106): the archive mends itself over time."""
+
     enabled: bool = True
-    after_idle_minutes: int = 5   # starts once no job has run for this long
-    again_minutes: int = 1        # "can it run?": after a background run of its own, the next this long after
-    downloads: bool = True        # files to download and history to read: an incremental sync of the chats having them
-    links: bool = True            # links never asked about
-    offline: bool = True          # text in pictures, transcripts, the search index
-    sync_every_hours: int = 1     # new messages: each chat no sync has checked for this long; 0: never (D134)
-    power: str = "full"           # "low": the high-power parts (pictures, transcripts, the search index) wait (D132)
-    own_jobs: bool = True         # the jobs the user starts follow the power level too (Q154)
+    after_idle_minutes: int = 5  # starts once no job has run for this long
+    again_minutes: int = 1  # "can it run?": after a background run of its own, the next this long after
+    downloads: bool = True  # files to download and history to read: an incremental sync of the chats having them
+    links: bool = True  # links never asked about
+    offline: bool = True  # text in pictures, transcripts, the search index
+    sync_every_hours: int = 1  # new messages: each chat no sync has checked for this long; 0: never (D134)
+    power: str = "full"  # "low": the high-power parts (pictures, transcripts, the search index) wait (D132)
+    own_jobs: bool = True  # the jobs the user starts follow the power level too (Q154)
 
 
 @dataclass(frozen=True, init=False)
@@ -228,6 +322,7 @@ class Settings:
     """The settings in force: the core's own sections as fields, and each module's own section in `sections`, parsed
     by the module (D101: it publishes its settings), read as an attribute all the same (`settings.ocr`).
     `Settings(ocr=...)` sets a module's section as it would a field."""
+
     media: MediaSettings = field(default_factory=MediaSettings)
     logging: LoggingSettings = field(default_factory=LoggingSettings)
     throttle: ThrottleSettings = field(default_factory=ThrottleSettings)
@@ -271,12 +366,14 @@ class Settings:
 def module_defaults() -> dict[str, Any]:
     """Each registered module's section with its defaults (D101)."""
     from kept.core import registry
+
     return {m.settings: m.settings_type() for m in registry.modules() if m.settings_type is not None}
 
 
 def module_sections(data: dict[str, Any]) -> dict[str, Any]:
     """Each registered module's section parsed by the module from its table of the layered values."""
     from kept.core import registry
+
     return {m.settings: m.parse(data.get(m.settings, {})) for m in registry.modules() if m.parse is not None}
 
 
@@ -316,8 +413,10 @@ def page_changes(db: sqlite3.Connection | None = None) -> dict[str, tuple[Any, s
         except sqlite3.Error:
             return {}
     try:
-        rows = db.execute("SELECT name, value, set_at FROM overlay_settings o WHERE id = (SELECT max(id) FROM "
-                          "overlay_settings x WHERE x.name = o.name)").fetchall()
+        rows = db.execute(
+            "SELECT name, value, set_at FROM overlay_settings o WHERE id = (SELECT max(id) FROM "
+            "overlay_settings x WHERE x.name = o.name)"
+        ).fetchall()
     except sqlite3.Error:  # an archive from before the settings page
         rows = []
     finally:
@@ -354,10 +453,12 @@ def parse(data: dict[str, Any]) -> Settings:
         sections=module_sections(data),
         media=MediaSettings(
             inline_max_bytes=int(media.get("inline_max_bytes", defaults.inline_max_bytes)),
-            always_external_extensions=tuple(e.lower() for e in media.get(
-                "always_external_extensions", defaults.always_external_extensions)),
-            always_external_mime_prefixes=tuple(m.lower() for m in media.get(
-                "always_external_mime_prefixes", defaults.always_external_mime_prefixes)),
+            always_external_extensions=tuple(
+                e.lower() for e in media.get("always_external_extensions", defaults.always_external_extensions)
+            ),
+            always_external_mime_prefixes=tuple(
+                m.lower() for m in media.get("always_external_mime_prefixes", defaults.always_external_mime_prefixes)
+            ),
         ),
         logging=LoggingSettings(
             level=str(logs.get("level", log_defaults.level)),
@@ -371,28 +472,54 @@ def parse(data: dict[str, Any]) -> Settings:
         links=LinkSettings(
             mirrors=tuple(
                 MirrorRule(str(r["name"]), str(r["match"]), str(r["mirror"]), bool(r.get("refresh_original", False)))
-                for r in data["links"]["mirrors"]) if "mirrors" in data.get("links", {}) else DEFAULT_MIRRORS,
-            translations=tuple(Translation(str(t["language"]).lower(), str(t.get("label") or t["language"]))
-                               for t in data["links"]["translations"])
-            if "translations" in data.get("links", {}) else DEFAULT_TRANSLATIONS,
+                for r in data["links"]["mirrors"]
+            )
+            if "mirrors" in data.get("links", {})
+            else DEFAULT_MIRRORS,
+            translations=tuple(
+                Translation(str(t["language"]).lower(), str(t.get("label") or t["language"]))
+                for t in data["links"]["translations"]
+            )
+            if "translations" in data.get("links", {})
+            else DEFAULT_TRANSLATIONS,
             articles=tuple(str(site).strip().lower() for site in data["links"]["articles"] if str(site).strip())
-            if "articles" in data.get("links", {}) else LinkSettings.articles,
-            **{name: bool(data.get("links", {}).get(name, getattr(LinkSettings(), name)))
-               for name in ("hidden_previews", "transcripts", "stories", "x_threads", "x_previews",
-                            "x_files_via_fxembed")}),
-        throttle=ThrottleSettings(**{
-            name: type(getattr(throttle_defaults, name))(throttle.get(name, getattr(throttle_defaults, name)))
-            for name in ThrottleSettings.__dataclass_fields__}),
-        duplicates=DuplicateSettings(**{
-            name: type(getattr(DuplicateSettings(), name))(data.get("duplicates", {}).get(
-                name, getattr(DuplicateSettings(), name)))
-            for name in DuplicateSettings.__dataclass_fields__}),
+            if "articles" in data.get("links", {})
+            else LinkSettings.articles,
+            **{
+                name: bool(data.get("links", {}).get(name, getattr(LinkSettings(), name)))
+                for name in (
+                    "hidden_previews",
+                    "transcripts",
+                    "stories",
+                    "x_threads",
+                    "x_previews",
+                    "x_files_via_fxembed",
+                )
+            },
+        ),
+        throttle=ThrottleSettings(
+            **{
+                name: type(getattr(throttle_defaults, name))(throttle.get(name, getattr(throttle_defaults, name)))
+                for name in ThrottleSettings.__dataclass_fields__
+            }
+        ),
+        duplicates=DuplicateSettings(
+            **{
+                name: type(getattr(DuplicateSettings(), name))(
+                    data.get("duplicates", {}).get(name, getattr(DuplicateSettings(), name))
+                )
+                for name in DuplicateSettings.__dataclass_fields__
+            }
+        ),
         proxy=_proxy(data.get("proxy", {})),
         viewer=_viewer(data.get("viewer", {})),
         sync=SyncSettings(reread_days=max(0, int(data.get("sync", {}).get("reread_days", SyncSettings.reread_days)))),
         background=_background(data.get("background", {})),
-        secrets=SecretsSettings(forget_after_hours=max(0, int(data.get("secrets", {}).get(
-            "forget_after_hours", SecretsSettings.forget_after_hours)))),
+        secrets=SecretsSettings(
+            forget_after_hours=max(
+                0, int(data.get("secrets", {}).get("forget_after_hours", SecretsSettings.forget_after_hours))
+            )
+        ),
     )
 
 
@@ -412,12 +539,14 @@ def _background(values: dict[str, Any]) -> BackgroundSettings:
     return BackgroundSettings(**found)
 
 
-
-
 def _proxy(values: dict[str, Any]) -> ProxySettings:
     defaults = ProxySettings()
-    found = ProxySettings(**{name: type(getattr(defaults, name))(values.get(name, getattr(defaults, name)))
-                             for name in ProxySettings.__dataclass_fields__})
+    found = ProxySettings(
+        **{
+            name: type(getattr(defaults, name))(values.get(name, getattr(defaults, name)))
+            for name in ProxySettings.__dataclass_fields__
+        }
+    )
     if found.telegram not in ("none", "socks5", "http", "mtproto"):
         raise ValueError(f"unknown Telegram proxy kind {found.telegram!r}")
     if found.web not in ("system", "none", "http"):
@@ -427,11 +556,17 @@ def _proxy(values: dict[str, Any]) -> ProxySettings:
 
 def _viewer(values: dict[str, Any]) -> ViewerSettings:
     defaults = ViewerSettings()
-    found = ViewerSettings(**{name: type(getattr(defaults, name))(values.get(name, getattr(defaults, name)))
-                              for name in ViewerSettings.__dataclass_fields__})
+    found = ViewerSettings(
+        **{
+            name: type(getattr(defaults, name))(values.get(name, getattr(defaults, name)))
+            for name in ViewerSettings.__dataclass_fields__
+        }
+    )
     if not LOOPBACK.match(found.host):
-        raise ValueError(f"the viewer listens on this PC only (127.0.0.1, ::1): {found.host!r} would show the archive "
-                         f"to the network, and the viewer has no login yet")
+        raise ValueError(
+            f"the viewer listens on this PC only (127.0.0.1, ::1): {found.host!r} would show the archive "
+            f"to the network, and the viewer has no login yet"
+        )
     if not 1 <= found.port <= 65535:
         raise ValueError(f"port {found.port} is not 1 to 65535")
     if not re.fullmatch(r"[A-Za-z0-9.-]+", found.name):

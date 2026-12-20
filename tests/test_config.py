@@ -29,10 +29,10 @@ class LayoutTest(unittest.TestCase):
             self.assertIn("is your Telegram account", readme.read_text(encoding="utf-8"))  # the login's warning
             readme.write_text("kept's data\n(an older text)", encoding="utf-8")
             config.write_readme()
-            self.assertEqual(readme.read_text(encoding="utf-8"), config.README)            # kept's own: updated
+            self.assertEqual(readme.read_text(encoding="utf-8"), config.README)  # kept's own: updated
             readme.write_text("Kept's data\n(written before the name went lowercase)", encoding="utf-8")
             config.write_readme()
-            self.assertEqual(readme.read_text(encoding="utf-8"), config.README)            # still kept's own
+            self.assertEqual(readme.read_text(encoding="utf-8"), config.README)  # still kept's own
             readme.write_text("the user's own note", encoding="utf-8")
             config.write_readme()
             self.assertEqual(readme.read_text(encoding="utf-8"), "the user's own note")  # never overwritten
@@ -48,7 +48,7 @@ class LayoutTest(unittest.TestCase):
                 program.write_text("[ocr]\nvideo_frames = 2\n", encoding="utf-8")
                 config.write_data_folder(Path("E:/kept data"))
                 self.assertEqual(config.default_data_dir(), Path("E:/kept data"))
-                self.assertIn("video_frames = 2", program.read_text(encoding="utf-8"))    # the rest kept
+                self.assertIn("video_frames = 2", program.read_text(encoding="utf-8"))  # the rest kept
                 config.write_data_folder(Path("F:/k"))
                 self.assertEqual(program.read_text(encoding="utf-8").count("folder ="), 1)  # replaced, not added
                 config.write_data_folder(None)

@@ -45,8 +45,14 @@ class PackTest(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
         env.update(PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1")
         first = f"import sys\nsys.path.insert(0, {str(self.archive)!r})\n"
-        result = subprocess.run([sys.executable, "-S", "-X", "utf8", "-c", first + code], cwd=self.temp, env=env,
-                                capture_output=True, text=True, encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, "-S", "-X", "utf8", "-c", first + code],
+            cwd=self.temp,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
@@ -80,7 +86,8 @@ class PackTest(unittest.TestCase):
             "print(json.dumps({'archive': str(c.ARCHIVE), 'root': str(c.ROOT), 'installed': c.INSTALLED,\n"
             "    'zipped': isinstance(c.__loader__, zipimport.zipimporter), 'build': b.identity()['build'],\n"
             "    'css': len(c.package_file('viewer/web/viewer.css').read_bytes()), 'failure': failure,\n"
-            "    'module_static': r.static_dir('compare').joinpath('compare.js').is_file()}))\n")
+            "    'module_static': r.static_dir('compare').joinpath('compare.js').is_file()}))\n"
+        )
         self.assertEqual(Path(found["archive"]), self.archive.resolve())
         self.assertEqual(Path(found["root"]), self.program.resolve())
         self.assertTrue(found["installed"])
@@ -88,14 +95,22 @@ class PackTest(unittest.TestCase):
         self.assertEqual(found["build"], "9.9.9+20260101.1111111")
         self.assertEqual(found["css"], (ROOT / "src" / "kept" / "viewer" / "web" / "viewer.css").stat().st_size)
         self.assertIn("raise ValueError(", found["failure"])  # the source line, read from the zip
-        self.assertTrue(found["module_static"])               # an extension's own web files, beside its module
+        self.assertTrue(found["module_static"])  # an extension's own web files, beside its module
 
     def test_static_files_are_found_by_their_parts_only(self):
         base = viewer.STATIC_DIR
         self.assertIsNotNone(viewer.static_file(base, "viewer.css"))
         self.assertIsNotNone(viewer.static_file(base, "components/home.js"))
-        for outside in ("../viewer.py", "components/../../viewer.py", "/viewer.css", "C:/Windows/win.ini",
-                        "components\\home.js", "components", "", "missing.js"):
+        for outside in (
+            "../viewer.py",
+            "components/../../viewer.py",
+            "/viewer.css",
+            "C:/Windows/win.ini",
+            "components\\home.js",
+            "components",
+            "",
+            "missing.js",
+        ):
             self.assertIsNone(viewer.static_file(base, outside), outside)
 
 

@@ -50,8 +50,14 @@ def display_name(first: str, last: str, username: str) -> str:
 StorePhoto = Callable[[dict[str, Any]], str | None]  # a TDLib file (small photo) -> sha256 in the media store
 
 
-def _avatar(db: sqlite3.Connection, table: str, key: str, owner_id: int, small: dict[str, Any] | None,
-            store_photo: StorePhoto | None) -> bool:
+def _avatar(
+    db: sqlite3.Connection,
+    table: str,
+    key: str,
+    owner_id: int,
+    small: dict[str, Any] | None,
+    store_photo: StorePhoto | None,
+) -> bool:
     """Store the small photo unless the same one is already stored. True if a photo was stored."""
     unique_id = ((small or {}).get("remote") or {}).get("unique_id")
     if not unique_id or store_photo is None:
@@ -62,14 +68,22 @@ def _avatar(db: sqlite3.Connection, table: str, key: str, owner_id: int, small: 
     sha = store_photo(small)
     if not sha:
         return False
-    db.execute(f"INSERT INTO {table} ({key}, unique_id, sha256, updated_at) VALUES (?, ?, ?, ?) "
-               f"ON CONFLICT ({key}) DO UPDATE SET unique_id = excluded.unique_id, sha256 = excluded.sha256, "
-               f"updated_at = excluded.updated_at", (owner_id, unique_id, sha, _now()))
+    db.execute(
+        f"INSERT INTO {table} ({key}, unique_id, sha256, updated_at) VALUES (?, ?, ?, ?) "
+        f"ON CONFLICT ({key}) DO UPDATE SET unique_id = excluded.unique_id, sha256 = excluded.sha256, "
+        f"updated_at = excluded.updated_at",
+        (owner_id, unique_id, sha, _now()),
+    )
     return True
 
 
-def refresh(td: TdClient, db: sqlite3.Connection, messages: list[dict[str, Any]], throttle: Throttle,
-            store_photo: StorePhoto | None = None) -> dict[str, int]:
+def refresh(
+    td: TdClient,
+    db: sqlite3.Connection,
+    messages: list[dict[str, Any]],
+    throttle: Throttle,
+    store_photo: StorePhoto | None = None,
+) -> dict[str, int]:
     """Look up every user and chat the messages mention that is not cached yet, with their avatars (also for ones
     cached earlier without an avatar). Returns counters. Caller commits."""
     users, chats = set(), set()
@@ -92,10 +106,18 @@ def refresh(td: TdClient, db: sqlite3.Connection, messages: list[dict[str, Any]]
             continue
         kept = {k: v for k, v in user.items() if k not in DROPPED_USER_FIELDS}
         usernames = (user.get("usernames") or {}).get("active_usernames") or []
-        db.execute("INSERT OR REPLACE INTO users (user_id, first_name, last_name, username, raw, fetched_at) "
-                   "VALUES (?, ?, ?, ?, ?, ?)",
-                   (user_id, user.get("first_name", ""), user.get("last_name", ""), usernames[0] if usernames else "",
-                    json.dumps(kept, ensure_ascii=False), _now()))
+        db.execute(
+            "INSERT OR REPLACE INTO users (user_id, first_name, last_name, username, raw, fetched_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                user_id,
+                user.get("first_name", ""),
+                user.get("last_name", ""),
+                usernames[0] if usernames else "",
+                json.dumps(kept, ensure_ascii=False),
+                _now(),
+            ),
+        )
         db.commit()  # before the next request or the avatar download: never hold the write lock across them
         counts["people_named"] += 1
         small = (user.get("profile_photo") or {}).get("small")
@@ -112,11 +134,14 @@ def refresh(td: TdClient, db: sqlite3.Connection, messages: list[dict[str, Any]]
         except TdError as e:
             log.debug("chat %s: %s", chat_id, e.message)
             continue
-        kind_type = (chat.get("type") or {})
+        kind_type = chat.get("type") or {}
         kind = {"chatTypePrivate": "private", "chatTypeBasicGroup": "group", "chatTypeSecret": "secret"}.get(
-            kind_type.get("@type"), "channel" if kind_type.get("is_channel") else "supergroup")
-        db.execute("INSERT OR IGNORE INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, ?, ?, '[]', ?, ?)",
-                   (chat_id, kind, chat.get("title", str(chat_id)), json.dumps(chat, ensure_ascii=False), _now()))
+            kind_type.get("@type"), "channel" if kind_type.get("is_channel") else "supergroup"
+        )
+        db.execute(
+            "INSERT OR IGNORE INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, ?, ?, '[]', ?, ?)",
+            (chat_id, kind, chat.get("title", str(chat_id)), json.dumps(chat, ensure_ascii=False), _now()),
+        )
         db.commit()
         counts["people_named"] += 1
         small = (chat.get("photo") or {}).get("small")

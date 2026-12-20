@@ -33,5 +33,6 @@ MODULES: list[str] = [  # the transitions' module names, imported by load() so e
 def load() -> None:
     """Import every transition (each fills ARCHIVE or VAULT)."""
     import importlib
+
     for name in MODULES:
         importlib.import_module(f"{__name__}.{name}")

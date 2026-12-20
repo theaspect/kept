@@ -12,15 +12,27 @@ log = logging.getLogger("kept.links")
 
 # Sites recognised in links, by host (any subdomain: www., m., mobile., music.).
 SITES: dict[str, tuple[str, ...]] = {
-    "twitter": ("x.com", "twitter.com", "fixupx.com", "fxtwitter.com", "vxtwitter.com", "fixvx.com", "twittpr.com",
-                "xcancel.com", "nitter.net"),
+    "twitter": (
+        "x.com",
+        "twitter.com",
+        "fixupx.com",
+        "fxtwitter.com",
+        "vxtwitter.com",
+        "fixvx.com",
+        "twittpr.com",
+        "xcancel.com",
+        "nitter.net",
+    ),
     "youtube": ("youtube.com", "youtu.be", "youtube-nocookie.com"),
 }
 
 
 # Query parameters that only say who shared a link and where from; anywhere.
-TRACKERS = re.compile(r"^(utm_\w+|fbclid|gclid|yclid|dclid|msclkid|mc_cid|mc_eid|igsh|igshid|si|mibextid|ref_src|"
-                      r"ref_url|share_id|feature|pp)$", re.IGNORECASE)
+TRACKERS = re.compile(
+    r"^(utm_\w+|fbclid|gclid|yclid|dclid|msclkid|mc_cid|mc_eid|igsh|igshid|si|mibextid|ref_src|"
+    r"ref_url|share_id|feature|pp)$",
+    re.IGNORECASE,
+)
 # Hosts whose post links need no query at all: x.com's ?s=…&t=… are share trackers too, and Instagram's share tag
 # takes a new name every so often (igsh, then bqrl=…, fqnt=…).
 INSTAGRAM_HOSTS = ("instagram.com", "uuinstagram.com", "kkinstagram.com", "vxinstagram.com", "ddinstagram.com")

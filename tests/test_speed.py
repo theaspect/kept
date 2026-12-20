@@ -47,6 +47,7 @@ def measure(fn) -> dict[str, float]:
     """One run of an operation on a fresh reader: its SQLite work, statements, answer size and time."""
     from kept.store import archive
     from kept.viewer import viewer
+
     a = viewer.Archive(archive.path())
     steps, statements = [0], [0]
 
@@ -71,17 +72,20 @@ class SpeedTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import made_up_archive
+
         cls.tmp = tempfile.TemporaryDirectory()
         cls.saved = config.OUTPUT_DIR, config.DATA_DIR
         config.OUTPUT_DIR = config.DATA_DIR = Path(cls.tmp.name)
         made_up_archive.build(Path(cls.tmp.name))
         from kept.store import archive
-        db = archive.connect()   # upgraded if need be, and its statistics gathered as serve does (D167)
+
+        db = archive.connect()  # upgraded if need be, and its statistics gathered as serve does (D167)
         archive.optimize(db)
         db.commit()
         db.close()
         import benchmark
         from kept.viewer import viewer
+
         first = viewer.Archive(archive.path())
         ops = benchmark.operations(first)
         first.close()
@@ -95,12 +99,14 @@ class SpeedTest(unittest.TestCase):
                     raise
                 cls.unavailable[name] = str(e)
         if os.environ.get("KEPT_SPEED_BASELINE") == "write":
-            BASELINE.write_text(json.dumps(cls.found, indent=1, ensure_ascii=False) + "\n", encoding="utf-8",
-                                newline="\n")
+            BASELINE.write_text(
+                json.dumps(cls.found, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+            )
 
     @classmethod
     def tearDownClass(cls):
         from kept.store import reader
+
         reader.close_all()
         config.OUTPUT_DIR, config.DATA_DIR = cls.saved
         cls.tmp.cleanup()
@@ -124,10 +130,19 @@ class SpeedTest(unittest.TestCase):
     def test_a_chats_page_costs_the_same_in_a_big_chat_as_in_a_smaller_one(self):
         """A page is 50 messages whatever the chat's size: 20,000 messages may not cost much more than 10,000."""
         for what in ("newest page", "a page in the middle"):
-            big, smaller = (next(v["again"]["kilosteps"] for k, v in self.found.items()
-                                 if k.startswith(f"chat {n} ") and k.endswith(what)) for n in (1, 2))
-            self.assertLessEqual(big, smaller * 1.5 + 50, f"{what}: {big:,} thousand steps in the big chat, "
-                                                          f"{smaller:,} in the one half its size")
+            big, smaller = (
+                next(
+                    v["again"]["kilosteps"]
+                    for k, v in self.found.items()
+                    if k.startswith(f"chat {n} ") and k.endswith(what)
+                )
+                for n in (1, 2)
+            )
+            self.assertLessEqual(
+                big,
+                smaller * 1.5 + 50,
+                f"{what}: {big:,} thousand steps in the big chat, {smaller:,} in the one half its size",
+            )
 
 
 if __name__ == "__main__":

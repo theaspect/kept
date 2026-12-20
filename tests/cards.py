@@ -24,9 +24,11 @@ def _strings(value) -> list[str]:
 
 def unfold(page: str) -> str:
     """The page with each card's view model in place as text."""
+
     def one(m: re.Match) -> str:
         card = json.loads(html.unescape(m.group(2)))
-        return f'<kept-message {m.group(1)}>{"".join(_strings(card))}</kept-message>'
+        return f"<kept-message {m.group(1)}>{''.join(_strings(card))}</kept-message>"
+
     return CARD.sub(one, page)
 
 
@@ -46,7 +48,7 @@ def _part(part: dict[str, Any]) -> str:
         attrs = "".join(f' {k}="{html.escape(str(v))}"' for k, v in part["attrs"].items())
         return f'<kept-message{attrs} data-card="{html.escape(json.dumps(part["card"], ensure_ascii=False))}"></kept-message>'
     fields = "".join(f' {k}="{_value(v)}"' for k, v in part.items() if k not in ("t", "parts"))
-    return f'<{part["t"]}{fields}>{"".join(_part(p) for p in part.get("parts") or [])}</{part["t"]}>'
+    return f"<{part['t']}{fields}>{''.join(_part(p) for p in part.get('parts') or [])}</{part['t']}>"
 
 
 def _value(value: Any) -> str:
@@ -66,6 +68,7 @@ def parts(items: list[dict[str, Any]], kind: str) -> list[dict[str, Any]]:
             if part["t"] == kind:
                 found.append(part)
             walk(part.get("parts") or [])
+
     for item in items:
         walk(item.get("parts") or [])
     return found

@@ -8,12 +8,14 @@ from datetime import UTC, datetime
 
 from kept.core import units
 
-USAGE = ("usage: kept jobs [list]          what runs, what is queued, which steps hold or wait for a graphics card\n"
-         "       kept jobs stop RUN [RUN...]  stop runs (as Stop on the Jobs page: within seconds; what they kept stays)\n"
-         "       kept jobs log RUN [LINES]    the end of a run's log (200 lines)\n"
-         "       kept jobs start [NAME [options]]  start a job now, or queue it (no NAME: the jobs and their options)\n"
-         "       kept jobs cancel N           take a job out of the queue\n"
-         "       kept jobs schedules | schedule NAME --every MINUTES [options] | unschedule|enable|disable N")
+USAGE = (
+    "usage: kept jobs [list]          what runs, what is queued, which steps hold or wait for a graphics card\n"
+    "       kept jobs stop RUN [RUN...]  stop runs (as Stop on the Jobs page: within seconds; what they kept stays)\n"
+    "       kept jobs log RUN [LINES]    the end of a run's log (200 lines)\n"
+    "       kept jobs start [NAME [options]]  start a job now, or queue it (no NAME: the jobs and their options)\n"
+    "       kept jobs cancel N           take a job out of the queue\n"
+    "       kept jobs schedules | schedule NAME --every MINUTES [options] | unschedule|enable|disable N"
+)
 ACTIONS = ("list", "start", "cancel", "stop", "log", "schedules", "schedule", "unschedule", "enable", "disable")
 
 
@@ -28,6 +30,7 @@ def _when(utc: str | None) -> str:
 
 def jobs(argv: list[str]) -> int:
     from kept.store import archive
+
     action = argv[0] if argv else "list"
     if action not in ACTIONS:
         print(USAGE)
@@ -67,6 +70,7 @@ def _options(job) -> str:
 def values_of(job, words: list[str]) -> dict:
     """A job's parameter values from the command line (the same values the Jobs page sends)."""
     from kept.cli import options
+
     found: dict = {}
     names = {f"--{p.name}" for p in job.params} | {"--chat", "--loaded", "--every", "--values"}
     unknown = [w for w in words if w.startswith("--") and w not in names]
@@ -87,6 +91,7 @@ def values_of(job, words: list[str]) -> dict:
 def _start(db, words: list[str], schedule: bool) -> int:
     from kept.cli import options
     from kept.runs import jobs, scheduler
+
     if not words or words[0].startswith("-"):
         print("The jobs (kept jobs start NAME [options]):")
         for job in jobs.JOBS.values():
@@ -120,6 +125,7 @@ def _start(db, words: list[str], schedule: bool) -> int:
 
 def _one(db, action: str, words: list[str]) -> int:
     from kept.runs import jobs, scheduler
+
     if not words or not words[0].isdigit():
         where = "list" if action == "cancel" else "schedules"
         print(f"Which one? kept jobs {action} N (the numbers kept jobs {where} shows)")
@@ -144,6 +150,7 @@ def _one(db, action: str, words: list[str]) -> int:
 
 def _schedules(db) -> int:
     from kept.runs import jobs, scheduler
+
     rows = scheduler.listed(db)
     if not rows:
         print("No schedules (kept jobs schedule NAME --every MINUTES ...)")
@@ -151,31 +158,43 @@ def _schedules(db) -> int:
     for row in rows:
         job = jobs.JOBS.get(row["job"])
         params = json.loads(row["params"] or "{}")
-        print(f"  {row['id']}. {job.title if job else row['job']}  every {units.count(row['every_minutes'], 'minute')}"
-              f"  {'on' if row['enabled'] else 'off'}  next {_when(row['next_run_at'])}"
-              + (f"  {json.dumps(params, ensure_ascii=False)}" if params else ""))
+        print(
+            f"  {row['id']}. {job.title if job else row['job']}  every {units.count(row['every_minutes'], 'minute')}"
+            f"  {'on' if row['enabled'] else 'off'}  next {_when(row['next_run_at'])}"
+            + (f"  {json.dumps(params, ensure_ascii=False)}" if params else "")
+        )
     return 0
 
 
 def _list(db) -> int:
     from kept.runs import jobs
+
     running = jobs.running(db)  # closes runs whose process is gone
     db.commit()
     print("Running:" if running else "Running: nothing")
     for row in running:
         job = jobs.JOBS.get(row["job"])
         command = " ".join(json.loads(row["argv"] or "[]")[1:])
-        print(f"  run {row['id']}  {job.title if job else row['job']}  since {_when(row['started_at'])}  "
-              f"({row['how']}, process {row['pid']}){'  stopping' if row['stop_requested'] else ''}")
+        print(
+            f"  run {row['id']}  {job.title if job else row['job']}  since {_when(row['started_at'])}  "
+            f"({row['how']}, process {row['pid']}){'  stopping' if row['stop_requested'] else ''}"
+        )
         print(f"      kept {command}")
     waiting = jobs.queued(db)
     print("Queued:" if waiting else "Queued: nothing")
     for row in waiting:
         job = jobs.JOBS.get(row["job"])
         why = jobs._busy(db, job) if job else ""
-        print(f"  {row['id']}. {job.title if job else row['job']}  since {_when(row['queued_at'])}  ({row['how']})"
-              + (f"  {jobs.held(job, row['how'])}" if job and jobs.held(job, row["how"])
-                 else f"  waits: {why}" if why else "  starts when serve runs (its scheduler starts the queue)"))
+        print(
+            f"  {row['id']}. {job.title if job else row['job']}  since {_when(row['queued_at'])}  ({row['how']})"
+            + (
+                f"  {jobs.held(job, row['how'])}"
+                if job and jobs.held(job, row["how"])
+                else f"  waits: {why}"
+                if why
+                else "  starts when serve runs (its scheduler starts the queue)"
+            )
+        )
     titles = dict(db.execute("SELECT chat_id, title FROM chats").fetchall())
     for kind, heading in (("limit", "Limits:"), ("step", "Steps:")):  # the Jobs page's Who holds what (D164)
         rows = [t for t in jobs.turns(titles.get) if t["kind"] == kind]
@@ -190,6 +209,7 @@ def _list(db) -> int:
 
 def _stop(db, given: list[str]) -> int:
     from kept.runs import jobs
+
     if not given or not all(g.isdigit() for g in given):
         print("Which runs? kept jobs stop RUN [RUN...] (the numbers kept jobs lists)")
         return 2
@@ -200,6 +220,7 @@ def _stop(db, given: list[str]) -> int:
 
 def _log(db, given: list[str]) -> int:
     from kept.runs import jobs
+
     if not given or not given[0].isdigit():
         print("Which run? kept jobs log RUN [LINES]")
         return 2

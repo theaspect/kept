@@ -39,6 +39,7 @@ def signed_in() -> bool:
     if (config.TDLIB_DIR / SIGNED_IN).exists():
         return True
     from kept.store import archive
+
     try:
         db = archive.connect_readonly()
         try:
@@ -96,35 +97,58 @@ def _handle_state(td: TdClient, state: dict[str, Any], secrets: vault.TelegramSe
     if kind in ("authorizationStateClosed", "authorizationStateClosing", "authorizationStateLoggingOut"):
         raise RuntimeError(f"TDLib session ended: {kind}")
     if not interactive:
-        raise LoginRequired("not signed in to Telegram yet: connect it on the Secrets page (or in the setup "
-                            "guide), or run `kept telegram login`")
+        raise LoginRequired(
+            "not signed in to Telegram yet: connect it on the Secrets page (or in the setup "
+            "guide), or run `kept telegram login`"
+        )
 
     if kind == "authorizationStateWaitPhoneNumber":
         if config.USE_TEST_DC:
-            print("Test servers: use a test number 99966XYYYY (X = 1, 2 or 3, YYYY any digits); the code is X "
-                  "repeated (X=2: 22222).\nTest numbers are shared by everyone: put nothing private there.")
-        _ask_until_accepted(td, lambda: input("Phone number, international format (+...): "),
-                            lambda v: {"@type": "setAuthenticationPhoneNumber", "phone_number": v})
+            print(
+                "Test servers: use a test number 99966XYYYY (X = 1, 2 or 3, YYYY any digits); the code is X "
+                "repeated (X=2: 22222).\nTest numbers are shared by everyone: put nothing private there."
+            )
+        _ask_until_accepted(
+            td,
+            lambda: input("Phone number, international format (+...): "),
+            lambda v: {"@type": "setAuthenticationPhoneNumber", "phone_number": v},
+        )
     elif kind == "authorizationStateWaitEmailAddress":
-        _ask_until_accepted(td, lambda: input("Login email address: "),
-                            lambda v: {"@type": "setAuthenticationEmailAddress", "email_address": v})
+        _ask_until_accepted(
+            td,
+            lambda: input("Login email address: "),
+            lambda v: {"@type": "setAuthenticationEmailAddress", "email_address": v},
+        )
     elif kind == "authorizationStateWaitEmailCode":
-        _ask_until_accepted(td, lambda: input("Code sent to your email: "),
-                            lambda v: {"@type": "checkAuthenticationEmailCode",
-                                       "code": {"@type": "emailAddressAuthenticationCode", "code": v}})
+        _ask_until_accepted(
+            td,
+            lambda: input("Code sent to your email: "),
+            lambda v: {
+                "@type": "checkAuthenticationEmailCode",
+                "code": {"@type": "emailAddressAuthenticationCode", "code": v},
+            },
+        )
     elif kind == "authorizationStateWaitCode":
-        _ask_until_accepted(td, lambda: input("Login code (sent in Telegram or by SMS): "),
-                            lambda v: {"@type": "checkAuthenticationCode", "code": v})
+        _ask_until_accepted(
+            td,
+            lambda: input("Login code (sent in Telegram or by SMS): "),
+            lambda v: {"@type": "checkAuthenticationCode", "code": v},
+        )
     elif kind == "authorizationStateWaitPassword":
         hint = state.get("password_hint") or "none"
-        _ask_until_accepted(td, lambda: getpass.getpass(f"Two-step verification password (hint: {hint}): "),
-                            lambda v: {"@type": "checkAuthenticationPassword", "password": v})
+        _ask_until_accepted(
+            td,
+            lambda: getpass.getpass(f"Two-step verification password (hint: {hint}): "),
+            lambda v: {"@type": "checkAuthenticationPassword", "password": v},
+        )
     elif kind == "authorizationStateWaitRegistration":
         if not config.USE_TEST_DC:
             raise RuntimeError("this phone number has no Telegram account; sign up in an official app first")
-        _ask_until_accepted(td, lambda: input("New test account, first name: "),
-                            lambda v: {"@type": "registerUser", "first_name": v, "last_name": "",
-                                       "disable_notification": True})
+        _ask_until_accepted(
+            td,
+            lambda: input("New test account, first name: "),
+            lambda v: {"@type": "registerUser", "first_name": v, "last_name": "", "disable_notification": True},
+        )
     else:
         raise RuntimeError(f"unsupported login step: {kind}")
     return False
@@ -176,12 +200,12 @@ def ask_api_keys(current_id: int | None = None) -> tuple[int, str] | None:
     return int(raw_id), api_hash
 
 
-def open_session(interactive: bool = False, secrets: vault.TelegramSecrets | None = None,
-                 who: str = "") -> TdClient:
+def open_session(interactive: bool = False, secrets: vault.TelegramSecrets | None = None, who: str = "") -> TdClient:
     """Return a ready client. Asks for the fingerprint; asks for phone and code only when `interactive`. The session is
     one: it takes `source:telegram` until `close` (D118: whoever opens it waits for its turn, then is refused saying
     who holds it, limits.Busy); `who` names this one for the others' messages."""
     from kept.core import limits
+
     secrets = secrets or unlock_or_setup(interactive)
     hold = limits.take(RESOURCE, who or _who())
     try:
@@ -199,6 +223,7 @@ RESOURCE = "source:telegram"
 def _who() -> str:
     """This process as the others' messages name it: its job's run, or the command typed."""
     from kept.core import limits
+
     return limits.who()
 
 
@@ -248,6 +273,7 @@ def log_out(who: str) -> None:
     """Forget the login on this PC (`reset`), never while Telegram's session is open (a sync, a login): TDLib's
     database is in use then; limits.Busy says who holds it."""
     from kept.core import limits
+
     with limits.take(RESOURCE, who, wait=0):
         reset()
 

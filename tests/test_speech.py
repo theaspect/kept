@@ -29,11 +29,22 @@ class FakeEngine:
 
 
 def video_message(message_id):
-    return {"@type": "message", "id": message_id, "chat_id": 7, "date": 1767225600 + message_id, "is_outgoing": True,
-            "sender_id": {"@type": "messageSenderUser", "user_id": 1},
-            "content": {"@type": "messageVideo", "caption": {"@type": "formattedText", "text": "", "entities": []},
-                        "video": {"@type": "video", "video": {"@type": "file", "id": 1, "size": 3,
-                                                              "remote": {"id": "R", "unique_id": f"U{message_id}"}}}}}
+    return {
+        "@type": "message",
+        "id": message_id,
+        "chat_id": 7,
+        "date": 1767225600 + message_id,
+        "is_outgoing": True,
+        "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+        "content": {
+            "@type": "messageVideo",
+            "caption": {"@type": "formattedText", "text": "", "entities": []},
+            "video": {
+                "@type": "video",
+                "video": {"@type": "file", "id": 1, "size": 3, "remote": {"id": "R", "unique_id": f"U{message_id}"}},
+            },
+        },
+    }
 
 
 class SpeechTest(unittest.TestCase):
@@ -53,27 +64,34 @@ class SpeechTest(unittest.TestCase):
         path = media.external_path(sha, ".mp4")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"not really a video")
-        self.db.execute("INSERT OR IGNORE INTO media (sha256, size, mime, extension, storage, data, created_at) "
-                        "VALUES (?, 18, 'video/mp4', '.mp4', 'file', NULL, 'now')", (sha,))
-        self.db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
-                        "status, sha256, updated_at) VALUES (7, ?, ?, ?, 18, 'video/mp4', 1, 'stored', ?, 'now')",
-                        (message_id, f"U{message_id}", role, sha))
+        self.db.execute(
+            "INSERT OR IGNORE INTO media (sha256, size, mime, extension, storage, data, created_at) "
+            "VALUES (?, 18, 'video/mp4', '.mp4', 'file', NULL, 'now')",
+            (sha,),
+        )
+        self.db.execute(
+            "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+            "status, sha256, updated_at) VALUES (7, ?, ?, ?, 18, 'video/mp4', 1, 'stored', ?, 'now')",
+            (message_id, f"U{message_id}", role, sha),
+        )
         self.db.commit()
 
     def test_videos_are_heard_once_and_searchable(self):
         talk, gif, covered = "a" * 64, "b" * 64, "c" * 64
         self.stored(1 << 20, talk)
-        self.stored(2 << 20, gif, role="animation.animation")          # a GIF: no sound
-        self.stored(3 << 20, covered)                                     # X's captions cover it
-        self.db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, "
-                        "detail, raw) VALUES (7, ?, 'k', 'captions', 'u', 'now', 'ok', '', ?)",
-                        (3 << 20, json.dumps({"videos": []})))
+        self.stored(2 << 20, gif, role="animation.animation")  # a GIF: no sound
+        self.stored(3 << 20, covered)  # X's captions cover it
+        self.db.execute(
+            "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, "
+            "detail, raw) VALUES (7, ?, 'k', 'captions', 'u', 'now', 'ok', '', ?)",
+            (3 << 20, json.dumps({"videos": []})),
+        )
         self.db.commit()
         engine = FakeEngine({talk: "a made-up sentence about the weather"})
         self.assertEqual(speech.read_pending(self.db, engine, 7), 1)
         self.assertEqual(engine.heard, [f"{talk}.mp4"])
         self.assertEqual(engine.runs, 1)
-        self.assertEqual(speech.read_pending(self.db, engine, 7), 0)      # heard already
+        self.assertEqual(speech.read_pending(self.db, engine, 7), 0)  # heard already
         found = self.db.execute("SELECT count(*) FROM message_search WHERE message_search MATCH 'weather'").fetchone()
         self.assertEqual(found[0], 1)
         a = viewer.Archive(archive.path())
@@ -89,25 +107,45 @@ class SpeechTest(unittest.TestCase):
         engine = FakeEngine({})
         engine.batch = 2
         self.assertEqual(speech.read_pending(self.db, engine, 7), 5)
-        self.assertEqual(engine.runs, 3)                                   # batches of 2, 2 and 1: three loads
-        voice = {"@type": "message", "id": 30 << 20, "chat_id": 7, "date": 1767225600, "is_outgoing": True,
-                 "sender_id": {"@type": "messageSenderUser", "user_id": 1},
-                 "content": {"@type": "messageVoiceNote", "caption": {"@type": "formattedText", "text": ""},
-                             "voice_note": {"@type": "voiceNote", "voice": {"@type": "file", "id": 2, "size": 3,
-                                                                            "remote": {"id": "R", "unique_id": "V30"}}}}}
+        self.assertEqual(engine.runs, 3)  # batches of 2, 2 and 1: three loads
+        voice = {
+            "@type": "message",
+            "id": 30 << 20,
+            "chat_id": 7,
+            "date": 1767225600,
+            "is_outgoing": True,
+            "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+            "content": {
+                "@type": "messageVoiceNote",
+                "caption": {"@type": "formattedText", "text": ""},
+                "voice_note": {
+                    "@type": "voiceNote",
+                    "voice": {"@type": "file", "id": 2, "size": 3, "remote": {"id": "R", "unique_id": "V30"}},
+                },
+            },
+        }
         raw_messages.record(self.db, voice, "history")
-        self.db.execute("INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) VALUES "
-                        "(?, 3, 'audio/ogg', '.ogg', 'inline', x'000102', 'now')", ("v" * 64,))
-        self.db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
-                        "status, sha256, updated_at) VALUES (7, ?, 'V30', 'voice_note.voice', 3, 'audio/ogg', 2, "
-                        "'stored', ?, 'now')", (30 << 20, "v" * 64))
+        self.db.execute(
+            "INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) VALUES "
+            "(?, 3, 'audio/ogg', '.ogg', 'inline', x'000102', 'now')",
+            ("v" * 64,),
+        )
+        self.db.execute(
+            "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+            "status, sha256, updated_at) VALUES (7, ?, 'V30', 'voice_note.voice', 3, 'audio/ogg', 2, "
+            "'stored', ?, 'now')",
+            (30 << 20, "v" * 64),
+        )
         self.db.commit()
         voices = FakeEngine({})
-        self.assertEqual(speech.read_pending(self.db, voices, 7, voice=True), 0)   # Telegram not refused yet
-        self.db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status) "
-                        "VALUES (7, ?, 'k', 'transcript', 'k', 'now', 'unavailable')", (30 << 20,))
+        self.assertEqual(speech.read_pending(self.db, voices, 7, voice=True), 0)  # Telegram not refused yet
+        self.db.execute(
+            "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status) "
+            "VALUES (7, ?, 'k', 'transcript', 'k', 'now', 'unavailable')",
+            (30 << 20,),
+        )
         self.db.commit()
-        self.assertEqual(speech.read_pending(self.db, voices, 7, voice=True), 1)   # no Premium: Whisper hears it
+        self.assertEqual(speech.read_pending(self.db, voices, 7, voice=True), 1)  # no Premium: Whisper hears it
         self.assertEqual(voices.heard, [f"{'v' * 64}.ogg"])
 
     def test_the_dedicated_card_is_picked_not_the_integrated_one(self):  # through gpu.py's one list (item 6)
@@ -115,22 +153,29 @@ class SpeechTest(unittest.TestCase):
 
         from kept.core.settings import Settings
         from kept.steps import gpu
+
         if not all((config.BIN_DIR / name).exists() for name in ("whisper-cli-vulkan.exe", "win_audio.dll")):
             self.skipTest("whisper-cli-vulkan.exe and win_audio.dll are not built")
-        cards = [{"name": "Made-up iGPU", "type": "built-in", "bytes": None},
-                 {"name": "Made-up dGPU", "type": "dedicated", "bytes": None}]
+        cards = [
+            {"name": "Made-up iGPU", "type": "built-in", "bytes": None},
+            {"name": "Made-up dGPU", "type": "dedicated", "bytes": None},
+        ]
         model = Path(self.tmp.name) / "model.bin"
         model.write_bytes(b"made-up")
-        with mock.patch.object(gpu, "devices", return_value=cards),                 mock.patch.object(speech.config, "model_path", return_value=model):
+        with (
+            mock.patch.object(gpu, "devices", return_value=cards),
+            mock.patch.object(speech.config, "model_path", return_value=model),
+        ):
             engine = speech.engine_from(Settings())
         self.assertEqual((engine.gpu_device, engine.runs_on), (1, "Made-up dGPU"))
 
     def test_whisper_is_a_source_to_choose(self):
         from kept.core.settings import Settings
         from kept.steps.speech import TranscriptSettings
+
         self.assertIsNone(speech.engine_from(Settings(transcripts=TranscriptSettings(sources=("x",)))))
         missing = Settings(transcripts=TranscriptSettings(whisper_cli="no/such/whisper-cli.exe"))
-        self.assertIsNone(speech.engine_from(missing))                    # cannot run: off, with a warning
+        self.assertIsNone(speech.engine_from(missing))  # cannot run: off, with a warning
 
 
 if __name__ == "__main__":

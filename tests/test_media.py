@@ -79,9 +79,9 @@ class MediaStoreTest(unittest.TestCase):
         auto = media.store(self.db, self.file("auto.jpg", 100, b"z"), self.rules)
         media.move_out(self.db, manual.sha256, how="test")  # by hand: stays a file
         stricter = settings.MediaSettings(inline_max_bytes=10)
-        self.assertEqual(media.rebalance(self.db, stricter), (1, 0))   # auto goes out
+        self.assertEqual(media.rebalance(self.db, stricter), (1, 0))  # auto goes out
         looser = settings.MediaSettings(inline_max_bytes=10_000)
-        self.assertEqual(media.rebalance(self.db, looser), (0, 1))     # auto comes back, manual stays out
+        self.assertEqual(media.rebalance(self.db, looser), (0, 1))  # auto comes back, manual stays out
         storage = dict(self.db.execute("SELECT sha256, storage FROM media"))
         self.assertEqual(storage[manual.sha256], "file")
         self.assertEqual(storage[auto.sha256], "inline")

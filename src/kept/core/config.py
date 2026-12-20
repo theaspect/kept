@@ -30,7 +30,7 @@ PACKAGE_PARENT = PACKAGE.parent  # src/, or the app's app\kept.zip: what a child
 ARCHIVE = PACKAGE_PARENT if PACKAGE_PARENT.suffix == ".zip" else None  # the app's app\kept.zip (D125), or None
 INSTALLED = (ARCHIVE.parent if ARCHIVE else PACKAGE_PARENT).name == "app"
 ROOT = (ARCHIVE.parent if ARCHIVE else PACKAGE_PARENT).parent  # the repo, or the app's folder
-BIN_DIR = ROOT / "bin" if INSTALLED else ROOT / "build" / "bin"          # tdjson.dll, hello_key.dll and the rest
+BIN_DIR = ROOT / "bin" if INSTALLED else ROOT / "build" / "bin"  # tdjson.dll, hello_key.dll and the rest
 LLAMA_DIR = BIN_DIR / "llama" if INSTALLED else ROOT / "build" / "llama" / "bin"
 
 
@@ -38,6 +38,7 @@ def package_file(relative: str):
     """One of kept's own files or folders ("viewer/web", "build.json") as an importlib.resources Traversable: a path in
     the source tree, a place inside app\\kept.zip in the app (D125). Read it with read_bytes/read_text, not open()."""
     from importlib import resources
+
     return resources.files("kept").joinpath(*relative.split("/"))
 
 
@@ -133,10 +134,10 @@ def write_data_folder(folder: Path | None) -> None:
 
 DATA_DIR: Path = default_data_dir()
 
-USE_TEST_DC = False                         # --test sets it (D012)
-OUTPUT_DIR: Path                            # this environment's data: backup/ and rebuildable/ (D007: not encrypted)
-TDLIB_DIR: Path                             # TDLib's encrypted database: the account's auth key (secret)
-TDLIB_FILES_DIR: Path                       # TDLib's downloads (not encrypted by TDLib; a cache)
+USE_TEST_DC = False  # --test sets it (D012)
+OUTPUT_DIR: Path  # this environment's data: backup/ and rebuildable/ (D007: not encrypted)
+TDLIB_DIR: Path  # TDLib's encrypted database: the account's auth key (secret)
+TDLIB_FILES_DIR: Path  # TDLib's downloads (not encrypted by TDLib; a cache)
 
 
 def backup_dir() -> Path:

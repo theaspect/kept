@@ -37,8 +37,10 @@ def seal(key: bytes, plaintext: bytes) -> dict[str, str]:
     stream = hkdf_sha256(key, nonce, b"secretbox stream", len(plaintext))
     ciphertext = bytes(p ^ s for p, s in zip(plaintext, stream, strict=True))
     tag = hmac.new(hkdf_sha256(key, nonce, b"secretbox mac"), nonce + ciphertext, hashlib.sha256).digest()
+
     def b64(b):
         return base64.b64encode(b).decode()
+
     return {"nonce": b64(nonce), "ciphertext": b64(ciphertext), "tag": b64(tag)}
 
 

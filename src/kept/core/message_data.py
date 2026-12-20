@@ -17,6 +17,7 @@ MediaUrl = Callable[[str], str | None]  # a file's unique id -> its address, FAI
 class CardContext:
     """What a module's card part (D101: its `card-parts` service) is given besides its capture: the message's other
     captures, the address of a file by its unique id, Instant Views archived by address, the files shown already."""
+
     caps: list
     media_url: MediaUrl
     iv_by_url: dict[str, str]
@@ -30,13 +31,17 @@ def file_urls(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) -> d
     marks = ",".join("?" * len(message_ids))
     found: dict[tuple[int, str], str] = {}
     for message_id, unique_id, sha, status, error in db.execute(
-            f"SELECT message_id, unique_id, sha256, status, error FROM message_files WHERE chat_id = ? AND "
-            f"message_id IN ({marks}) AND status IN ('stored', 'failed', 'gone')", (chat_id, *message_ids)):
+        f"SELECT message_id, unique_id, sha256, status, error FROM message_files WHERE chat_id = ? AND "
+        f"message_id IN ({marks}) AND status IN ('stored', 'failed', 'gone')",
+        (chat_id, *message_ids),
+    ):
         if status == "stored":
             found[(message_id, unique_id)] = f"/media/{sha}"
         else:
-            found.setdefault((message_id, unique_id), (GONE if status == "gone" else FAILED)
-                             + (error or "unknown error").removeprefix("TDLib error "))
+            found.setdefault(
+                (message_id, unique_id),
+                (GONE if status == "gone" else FAILED) + (error or "unknown error").removeprefix("TDLib error "),
+            )
     return found
 
 
@@ -45,7 +50,7 @@ def where(url: str | None) -> dict[str, str]:
     if not url:
         return {}
     if url.startswith(GONE):
-        return {"gone": url[len(GONE):]}
+        return {"gone": url[len(GONE) :]}
     if url.startswith(FAILED):
-        return {"failed": url[len(FAILED):]}
+        return {"failed": url[len(FAILED) :]}
     return {"url": url}

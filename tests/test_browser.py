@@ -24,29 +24,68 @@ CHAT = 7
 
 
 def ft(text, *entities):
-    return {"@type": "formattedText", "text": text,
-            "entities": [{"@type": "textEntity", "offset": o, "length": n, "type": {"@type": t, **extra}}
-                         for o, n, t, extra in entities]}
+    return {
+        "@type": "formattedText",
+        "text": text,
+        "entities": [
+            {"@type": "textEntity", "offset": o, "length": n, "type": {"@type": t, **extra}}
+            for o, n, t, extra in entities
+        ],
+    }
 
 
 MESSAGES = {  # number -> content
-    1: {"@type": "messageText", "text": ft("see https://example.com 🙂 @example_user",  # the emoji: 2 UTF-16 units
-                                           (4, 19, "textEntityTypeUrl", {}), (27, 13, "textEntityTypeMention", {}))},
+    1: {
+        "@type": "messageText",
+        "text": ft(
+            "see https://example.com 🙂 @example_user",  # the emoji: 2 UTF-16 units
+            (4, 19, "textEntityTypeUrl", {}),
+            (27, 13, "textEntityTypeMention", {}),
+        ),
+    },
     2: {"@type": "messageText", "text": ft("<script>x</script> & co", (0, 8, "textEntityTypeBold", {}))},
     3: {"@type": "messageText", "text": ft("click", (0, 5, "textEntityTypeTextUrl", {"url": "javascript:alert(1)"}))},
-    4: {"@type": "messageText", "text": ft("bold italic", (0, 11, "textEntityTypeBold", {}),
-                                           (5, 6, "textEntityTypeItalic", {}))},
-    5: {"@type": "messageText", "text": ft("abcdef", (0, 4, "textEntityTypeBold", {}), (2, 4, "textEntityTypeItalic", {}))},
+    4: {
+        "@type": "messageText",
+        "text": ft("bold italic", (0, 11, "textEntityTypeBold", {}), (5, 6, "textEntityTypeItalic", {})),
+    },
+    5: {
+        "@type": "messageText",
+        "text": ft("abcdef", (0, 4, "textEntityTypeBold", {}), (2, 4, "textEntityTypeItalic", {})),
+    },
     6: {"@type": "messageText", "text": ft("read https://example.com/a/1, and http://example.org.")},
     7: {"@type": "messageText", "text": ft("see #Tea", (4, 4, "textEntityTypeHashtag", {}))},
     8: {"@type": "tgsyncSelfDestructing", "was": "messageVideo"},
-    9: {"@type": "messageText", "text": ft("site\ncode", (0, 4, "textEntityTypeTextUrl", {"url": "https://a.b/?q=1&r=2"}),
-                                           (5, 4, "textEntityTypePreCode", {"language": "py"}))},
-    10: {"@type": "messageText", "text": ft("https://t.me/example_channel/1"), "link_preview": {
-        "url": "https://t.me/example_channel/1", "site_name": "Telegram", "title": "A made-up channel",
-        "type": {"@type": "linkPreviewTypeAlbum", "caption": "", "media": [
-            {"@type": "linkPreviewAlbumMediaPhoto", "photo": {"sizes": [
-                {"width": 800, "height": 600, "photo": {"remote": {"unique_id": f"ALBUM{i}"}}}]}} for i in (1, 2)]}}},
+    9: {
+        "@type": "messageText",
+        "text": ft(
+            "site\ncode",
+            (0, 4, "textEntityTypeTextUrl", {"url": "https://a.b/?q=1&r=2"}),
+            (5, 4, "textEntityTypePreCode", {"language": "py"}),
+        ),
+    },
+    10: {
+        "@type": "messageText",
+        "text": ft("https://t.me/example_channel/1"),
+        "link_preview": {
+            "url": "https://t.me/example_channel/1",
+            "site_name": "Telegram",
+            "title": "A made-up channel",
+            "type": {
+                "@type": "linkPreviewTypeAlbum",
+                "caption": "",
+                "media": [
+                    {
+                        "@type": "linkPreviewAlbumMediaPhoto",
+                        "photo": {
+                            "sizes": [{"width": 800, "height": 600, "photo": {"remote": {"unique_id": f"ALBUM{i}"}}}]
+                        },
+                    }
+                    for i in (1, 2)
+                ],
+            },
+        },
+    },
 }
 READ = {1: "first made-up cover", 2: "second made-up cover"}  # the text read in each album picture
 
@@ -59,23 +98,42 @@ class BrowserCardsTest(unittest.TestCase):
         cls.saved = config.OUTPUT_DIR, config.DATA_DIR
         config.OUTPUT_DIR = config.DATA_DIR = Path(cls.tmp.name)
         db = archive.connect()
-        db.execute("INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, 'private', "
-                   "'A made-up chat', '[]', '{}', '2026-12-16')", (CHAT,))
+        db.execute(
+            "INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, 'private', "
+            "'A made-up chat', '[]', '{}', '2026-12-16')",
+            (CHAT,),
+        )
         for n, content in MESSAGES.items():
-            raw_messages.record(db, {"@type": "message", "id": n << 20, "chat_id": CHAT, "date": 1767225600 + n * 60,
-                                 "sender_id": {"@type": "messageSenderUser", "user_id": 1111}, "content": content},
-                            "history")
+            raw_messages.record(
+                db,
+                {
+                    "@type": "message",
+                    "id": n << 20,
+                    "chat_id": CHAT,
+                    "date": 1767225600 + n * 60,
+                    "sender_id": {"@type": "messageSenderUser", "user_id": 1111},
+                    "content": content,
+                },
+                "history",
+            )
         for i, said in READ.items():  # the album's pictures, stored, each with its own reading
             picture = Path(cls.tmp.name) / f"album{i}.jpg"
             picture.write_bytes(bytes([i]) * 64)
             sha = media.store(db, picture, MediaSettings(), mime="image/jpeg").sha256
-            db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
-                       "status, sha256, error, updated_at) VALUES (?, ?, ?, 'link_preview.type.media.photo', 64, "
-                       "'image/jpeg', ?, 'stored', ?, NULL, 'now')", (CHAT, 10 << 20, f"ALBUM{i}", i, sha))
-            db.execute("INSERT INTO media_text (sha256, engine, version, language, text, read_at) "
-                       "VALUES (?, 'windows', '1', 'en', ?, 'now')", (sha, said))
+            db.execute(
+                "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+                "status, sha256, error, updated_at) VALUES (?, ?, ?, 'link_preview.type.media.photo', 64, "
+                "'image/jpeg', ?, 'stored', ?, NULL, 'now')",
+                (CHAT, 10 << 20, f"ALBUM{i}", i, sha),
+            )
+            db.execute(
+                "INSERT INTO media_text (sha256, engine, version, language, text, read_at) "
+                "VALUES (?, 'windows', '1', 'en', ?, 'now')",
+                (sha, said),
+            )
         db.commit()
         from kept.store import ids
+
         cls.box = ids.container_of(db, CHAT)  # the chat's page names its container (D111)
         db.close()
         handler = type("H", (viewer.Handler,), {"archive_path": archive.path()})
@@ -83,16 +141,30 @@ class BrowserCardsTest(unittest.TestCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             profile = Path(cls.tmp.name) / "edge"
-            dom = subprocess.run([str(EDGE), "--headless=new", "--disable-gpu", f"--user-data-dir={profile}",
-                                  "--no-first-run", "--virtual-time-budget=8000", "--dump-dom",
-                                  f"http://127.0.0.1:{server.server_address[1]}/chat/{cls.box}"],
-                                 capture_output=True, text=True, encoding="utf-8", timeout=120).stdout
+            dom = subprocess.run(
+                [
+                    str(EDGE),
+                    "--headless=new",
+                    "--disable-gpu",
+                    f"--user-data-dir={profile}",
+                    "--no-first-run",
+                    "--virtual-time-budget=8000",
+                    "--dump-dom",
+                    f"http://127.0.0.1:{server.server_address[1]}/chat/{cls.box}",
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=120,
+            ).stdout
         finally:
             server.shutdown()
             server.server_close()
         dom = re.sub(r"<!--.*?-->", "", dom, flags=re.S)  # lit's markers
-        cls.cards = {int(m.group(1)) >> 20: m.group(2) for m in
-                     re.finditer(r'<kept-message [^>]*id="m(\d+)"[^>]*>(.*?)</kept-message>', dom, flags=re.S)}
+        cls.cards = {
+            int(m.group(1)) >> 20: m.group(2)
+            for m in re.finditer(r'<kept-message [^>]*id="m(\d+)"[^>]*>(.*?)</kept-message>', dom, flags=re.S)
+        }
 
     @classmethod
     def tearDownClass(cls):
@@ -135,10 +207,12 @@ class BrowserCardsTest(unittest.TestCase):
         self.assertIn('href="https://a.b/?q=1&amp;r=2"', self.cards[9])
         self.assertIn('<code class="language-py">code</code>', self.cards[9])
 
-
     def test_an_album_preview_shows_each_picture_with_its_own_reading(self):  # 2026-12-17: none were drawn
-        items = re.findall(r'<div class="lp-album-item">(.*?)</div>\s*(?=<div class="lp-album-item">|</div>)',
-                           self.cards[10], flags=re.S)
+        items = re.findall(
+            r'<div class="lp-album-item">(.*?)</div>\s*(?=<div class="lp-album-item">|</div>)',
+            self.cards[10],
+            flags=re.S,
+        )
         self.assertEqual(len(items), 2)
         for item, said in zip(items, READ.values(), strict=True):
             self.assertIn("<img", item)

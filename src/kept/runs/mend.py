@@ -52,6 +52,7 @@ def due_chats(db: sqlite3.Connection, hours: int, chats: list[int], now: datetim
 def telegram_open() -> bool:
     """Telegram's keys are at hand without asking anyone: serve's agent holds the secret store open."""
     from kept.keys import agent
+
     found = agent.client("background")
     try:
         return found is not None and found.is_open()
@@ -69,6 +70,7 @@ def plan(db: sqlite3.Connection, settings, found: list, say: Callable[[str], Non
     main page's order (D130: the ★ chats from the top, then the hidden ones: "order inside each subgroup should be the
     same as on the main screen"), then the chats with the most to do."""
     from kept.store.chat_settings import home_rank, loaded_chats
+
     rank = home_rank(db)
     last = len(rank)
     by_key = {f.key: f for f in found}
@@ -77,8 +79,11 @@ def plan(db: sqlite3.Connection, settings, found: list, say: Callable[[str], Non
     from kept.store.items import source_of_chat
 
     def ordered(counts: dict[int, int]) -> list[int]:  # Telegram's chats only: an export's files come otherwise
-        return sorted((c for c in counts if source_of_chat(c) == "telegram"),
-                      key=lambda chat: (rank.get(chat, last), -counts[chat]))
+        return sorted(
+            (c for c in counts if source_of_chat(c) == "telegram"),
+            key=lambda chat: (rank.get(chat, last), -counts[chat]),
+        )
+
     due = due_chats(db, b.sync_every_hours, loaded_chats(db))
     messages = {**{c: 0 for c in due}, **(dict(by_key["history"].chats) if b.downloads else {})}
     downloads: dict[int, int] = {}
@@ -86,10 +91,16 @@ def plan(db: sqlite3.Connection, settings, found: list, say: Callable[[str], Non
         for key in ("files_wrong", "downloads"):
             for chat, n in by_key[key].chats.items():
                 downloads[chat] = downloads.get(chat, 0) + n
-    work = {"messages": ordered(messages), "links": ordered(dict(by_key["links"].chats)) if b.links else [],
-            "downloads": ordered(downloads)}
-    for name, words in (("messages", "to read (new history, or not checked for a while)"),
-                        ("links", "with links to capture"), ("downloads", "with files to download")):
+    work = {
+        "messages": ordered(messages),
+        "links": ordered(dict(by_key["links"].chats)) if b.links else [],
+        "downloads": ordered(downloads),
+    }
+    for name, words in (
+        ("messages", "to read (new history, or not checked for a while)"),
+        ("links", "with links to capture"),
+        ("downloads", "with files to download"),
+    ):
         if work[name]:
             say(f"{units.count(len(work[name]), 'chat')} {words}")
     return work
@@ -99,6 +110,7 @@ def run(settings, say: Callable[[str], None] = print) -> int:
     """One background run; 0 when it did all it could (or there was nothing to do)."""
     from kept.runs import doctor
     from kept.store import archive
+
     b = settings.background
     lower_priority()
     started = time.monotonic()
@@ -112,8 +124,9 @@ def run(settings, say: Callable[[str], None] = print) -> int:
         if telegram and not telegram_open():
             say("Telegram's part waits: the secret store is locked (unlock it once; nothing here asks for it)")
             telegram = False
-            note = _waiting_note("the secret store is locked: unlock it once in kept, and the files and history "
-                                 "waiting here are fetched")
+            note = _waiting_note(
+                "the secret store is locked: unlock it once in kept, and the files and history waiting here are fetched"
+            )
         offline = b.offline and any(f.fix == doctor.WORK and f.total for f in found)
         beside = _Beside(settings, say) if offline else None  # the graphics card's work, beside Telegram's (D135)
         if telegram:  # Stop ends the run here: the steps' thread ends with the process, no last round
@@ -142,6 +155,7 @@ def _waiting_note(why: str) -> Callable[[], None]:
     import threading
 
     from kept.core.progress import Progress
+
     note = Progress("background", unit="", phase="Telegram waits")
     note.activity = why
     note.publish()  # at once: doing() writes at most every few seconds, and the note never changes
@@ -150,16 +164,19 @@ def _waiting_note(why: str) -> Callable[[], None]:
     def keep_fresh() -> None:  # an unchanged live state counts for 6 hours at most; this run may last longer
         while not over.wait(600):
             note.publish()
+
     threading.Thread(target=keep_fresh, name="mend-note", daemon=True).start()
 
     def done() -> None:
         over.set()
         note.unpublish()
+
     return done
 
 
-def _telegram(db: sqlite3.Connection, settings, first: dict[str, list[int]], say: Callable[[str], None],
-              check: Callable[[], list]) -> None:
+def _telegram(
+    db: sqlite3.Connection, settings, first: dict[str, list[int]], say: Callable[[str], None], check: Callable[[], list]
+) -> None:
     """The source's part, in three passes over every chat (PHASES): the messages, then the links, then the files.
     The first pass's chats are the plan's; each later pass asks again, after the passes before it (new messages bring
     new links and files)."""
@@ -169,6 +186,7 @@ def _telegram(db: sqlite3.Connection, settings, first: dict[str, list[int]], say
         if phase == PHASES[0]:
             return first[phase]
         return plan(db, settings, check(), lambda _: None)[phase]
+
     try:
         registry.service("sync-and-capture")(db, settings, chats_for, say)
     except limits.Busy as e:  # Telegram's session stayed taken (D118): the offline part still runs
@@ -186,6 +204,7 @@ class _Beside:
 
     def __init__(self, settings, say: Callable[[str], None]):
         import threading
+
         self.settings, self.say = settings, say
         self.done = threading.Event()
         self.thread = threading.Thread(target=self._run, name="offline-beside", daemon=True)
@@ -202,6 +221,7 @@ class _Beside:
     def finish(self) -> None:
         """Telegram's part is over: one more round on what it brought, then the run may end."""
         from kept.steps import pipeline
+
         self.done.set()
         pipeline.join(self.thread)  # in short waits: Stop reaches this thread (D089)
 
@@ -212,6 +232,7 @@ def _offline(settings, say: Callable[[str], None], sources_done: bool = True) ->
     from kept.core import registry
     from kept.steps import pipeline
     from kept.store import archive
+
     steps = registry.steps(settings)  # every module's that can run here (D101)
     if not sources_done:
         steps = [s for s in steps if not getattr(s, "after_sources", False)]
@@ -228,6 +249,7 @@ def switch(db: sqlite3.Connection, level: str, how: str = "tray") -> None:
     The scheduler pauses what the level holds within seconds."""
     from kept.core import catalog, power
     from kept.runs import jobs
+
     if level not in power.LEVELS:
         raise ValueError(f"no level {level!r}: off, low or full")
     catalog.change(db, "background.enabled", level != "off", how=how)
@@ -245,4 +267,5 @@ def switch(db: sqlite3.Connection, level: str, how: str = "tray") -> None:
 def cli() -> int:
     """`kept doctor mend`: one background run now (the scheduler starts it by itself while serve runs)."""
     from kept.core import settings
+
     return run(settings.load())

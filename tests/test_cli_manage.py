@@ -27,13 +27,25 @@ class ManageTest(unittest.TestCase):
         config.OUTPUT_DIR = config.DATA_DIR = Path(self.tmp.name)
         db = archive.connect()
         db.execute("INSERT INTO chats VALUES (7, 'channel', 'Made-up channel', '[]', '{}', 'now')")
-        raw_messages.record(db, {"@type": "message", "id": 1 << 20, "chat_id": 7, "date": 1767225600, "is_outgoing": True,
-                             "sender_id": {"@type": "messageSenderUser", "user_id": 1},
-                             "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": LINK,
-                                                                           "entities": []}}}, "history")
-        db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status) "
-                   "VALUES (7, ?, 'https://fixupx.com/someone/status/1111', 'mirror_preview', "
-                   "'https://x.com/someone/status/1111', '2026-12-16T00:00:00', 'ok')", (1 << 20,))
+        raw_messages.record(
+            db,
+            {
+                "@type": "message",
+                "id": 1 << 20,
+                "chat_id": 7,
+                "date": 1767225600,
+                "is_outgoing": True,
+                "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+                "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": LINK, "entities": []}},
+            },
+            "history",
+        )
+        db.execute(
+            "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status) "
+            "VALUES (7, ?, 'https://fixupx.com/someone/status/1111', 'mirror_preview', "
+            "'https://x.com/someone/status/1111', '2026-12-16T00:00:00', 'ok')",
+            (1 << 20,),
+        )
         db.commit()
         db.close()
         self.env = mock.patch.dict("os.environ", {"KEPT_OUTPUT": ""})
@@ -61,8 +73,10 @@ class ManageTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("sync.reread_days", err)
         self.kept("settings", "set", "ocr.engines", "windows,vision-4b")  # a list from words split by commas
-        self.assertEqual(json.loads(self.kept("settings", "get", "ocr.engines", "--output", "json")[1])
-                         ["setting"]["value"], ["windows", "vision-4b"])
+        self.assertEqual(
+            json.loads(self.kept("settings", "get", "ocr.engines", "--output", "json")[1])["setting"]["value"],
+            ["windows", "vision-4b"],
+        )
         self.kept("settings", "reset", "sync.reread_days")
         self.assertIn("sync.reread_days = 7", self.kept("settings", "get", "sync.reread_days")[1])
         db = archive.connect()
@@ -90,20 +104,28 @@ class ManageTest(unittest.TestCase):
         from kept.core import catalog
         from kept.sources.telegram import mirror_check
         from kept.steps import modules
-        answer = {"state": "ok", "detail": "read 1 of your pictures", "samples": [
-            {"url": "/media/abc", "text": "made-up words", "description": "a made-up sign", "seconds": 1.2}]}
+
+        answer = {
+            "state": "ok",
+            "detail": "read 1 of your pictures",
+            "samples": [
+                {"url": "/media/abc", "text": "made-up words", "description": "a made-up sign", "seconds": 1.2}
+            ],
+        }
         with mock.patch.object(modules, "check", return_value=answer) as check:
             code, out, _ = self.kept("models", "test", "vision-4b")
         check.assert_called_once_with("ocr.engines", "vision-4b", live=True)
         self.assertIn("✓ Qwen3.5-4B: read 1 of your pictures", out)
         self.assertIn("shows: a made-up sign", out)
         self.assertEqual(self.kept("models", "test", "gpt")[0], 1)
-        with mock.patch.object(mirror_check, "check", return_value={"state": "ok", "detail": "gave a preview",
-                                                                    "samples": []}) as test:
+        with mock.patch.object(
+            mirror_check, "check", return_value={"state": "ok", "detail": "gave a preview", "samples": []}
+        ) as test:
             self.kept("links", "test", "InstaFix", "--url", "https://www.instagram.com/p/AbC/")
         self.assertEqual(test.call_args.args[1:], ("InstaFix", "https://www.instagram.com/p/AbC/"))
-        with mock.patch.object(catalog, "health", return_value=[
-                {"what": "GPU", "state": "ok", "detail": "a made-up card"}]):
+        with mock.patch.object(
+            catalog, "health", return_value=[{"what": "GPU", "state": "ok", "detail": "a made-up card"}]
+        ):
             code, out, _ = self.kept("health")
         self.assertEqual((code, out.strip()), (0, "✓ GPU: a made-up card"))
 
@@ -116,9 +138,12 @@ class ManageTest(unittest.TestCase):
 
     def test_errors_say_what_the_errors_page_says(self):
         db = archive.connect()
-        db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
-                   "error, updated_at) VALUES (7, ?, 'BROKEN', 'photo', 2000, 'image/jpeg', 1, 'failed', "
-                   "'TDLib error 400: made-up', '2026-12-14T01:00:00+00:00')", (1 << 20,))
+        db.execute(
+            "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
+            "error, updated_at) VALUES (7, ?, 'BROKEN', 'photo', 2000, 'image/jpeg', 1, 'failed', "
+            "'TDLib error 400: made-up', '2026-12-14T01:00:00+00:00')",
+            (1 << 20,),
+        )
         db.commit()
         db.close()
         found = json.loads(self.kept("errors", "list", "--output", "json")[1])
@@ -130,7 +155,7 @@ class ManageTest(unittest.TestCase):
     def test_a_chats_own_settings(self):
         found = json.loads(self.kept("chats", "settings", "--chat", "7", "--output", "json")[1])["chats"][0]
         self.assertEqual((found["chat_id"], found["values"]["sync_mode"]), (7, "incremental"))
-        self.assertNotIn("mcp", found["values"])                                  # sharing with AI is gone (D114)
+        self.assertNotIn("mcp", found["values"])  # sharing with AI is gone (D114)
         self.assertEqual(self.kept("chats", "set", "7", "sync_mode", "full")[0], 0)
         self.assertEqual(self.kept("chats", "set", "7", "ocr", "off")[0], 0)
         found = json.loads(self.kept("chats", "settings", "--chat", "7", "--output", "json")[1])["chats"][0]
@@ -140,7 +165,7 @@ class ManageTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("one of incremental, full", err)
         self.assertEqual(self.kept("chats", "set", "7", "colour", "red")[0], 1)
-        self.assertEqual(self.kept("chats", "set", "9", "ocr", "on")[0], 1)       # not in the archive
+        self.assertEqual(self.kept("chats", "set", "9", "ocr", "on")[0], 1)  # not in the archive
         db = archive.connect()
         try:
             self.assertEqual({r[0] for r in db.execute("SELECT how FROM overlay_chat_settings")}, {"command line"})
@@ -150,6 +175,7 @@ class ManageTest(unittest.TestCase):
     def test_the_background_level_as_the_menu_sets_it(self):  # D132, from the command line too
         def level():
             return json.loads(self.kept("background", "show", "--output", "json")[1])["level"]
+
         self.assertEqual(level(), "full")
         self.assertEqual(self.kept("background", "low")[0], 0)
         self.assertEqual(level(), "low")
@@ -162,51 +188,74 @@ class ManageTest(unittest.TestCase):
         db = archive.connect()
         for chat, title in ((8, "Made-up group"), (9, "Made-up, not archived")):
             db.execute("INSERT INTO chats VALUES (?, 'group', ?, '[]', '{}', 'now')", (chat, title))
-        raw_messages.record(db, {"@type": "message", "id": 2 << 20, "chat_id": 8, "date": 1767225700,
-                                 "sender_id": {"@type": "messageSenderUser", "user_id": 1},
-                                 "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": "hi",
-                                                                               "entities": []}}}, "history")
+        raw_messages.record(
+            db,
+            {
+                "@type": "message",
+                "id": 2 << 20,
+                "chat_id": 8,
+                "date": 1767225700,
+                "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+                "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": "hi", "entities": []}},
+            },
+            "history",
+        )
         db.commit()
         db.close()
 
         def lists():
             rows = json.loads(self.kept("chats", "home", "--output", "json")[1])["chats"]
             return ([c["chat_id"] for c in rows if c["list"] == "★"], [c["chat_id"] for c in rows if c["list"] != "★"])
-        self.assertEqual(lists(), ([8, 7], []))                       # the most recently active first
-        self.assertEqual(self.kept("chats", "star", "9")[0], 0)        # not archived yet: on the page, its Archive
+
+        self.assertEqual(lists(), ([8, 7], []))  # the most recently active first
+        self.assertEqual(self.kept("chats", "star", "9")[0], 0)  # not archived yet: on the page, its Archive
         self.assertEqual(lists(), ([8, 7, 9], []))
         self.kept("chats", "move", "7", "--to", "1")
         self.assertEqual(lists(), ([7, 8, 9], []))
-        self.kept("chats", "move", "8", "--hidden")                    # dragged into Hidden chats: its ★ goes
+        self.kept("chats", "move", "8", "--hidden")  # dragged into Hidden chats: its ★ goes
         self.assertEqual(lists(), ([7, 9], [8]))
-        self.kept("chats", "move", "8", "--starred", "--to", "2")      # and back
+        self.kept("chats", "move", "8", "--starred", "--to", "2")  # and back
         self.assertEqual(lists(), ([7, 8, 9], []))
-        _, out, _ = self.kept("chats", "move", "9", "--hidden")        # not archived: it leaves the page (D151)
+        _, out, _ = self.kept("chats", "move", "9", "--hidden")  # not archived: it leaves the page (D151)
         self.assertIn("left the main page", out)
         self.assertEqual(lists(), ([7, 8], []))
         self.kept("chats", "unstar", "7")
         self.assertEqual(lists(), ([8], [7]))
         self.assertIn("Hidden chats", self.kept("chats", "home")[1])
-        self.assertEqual(self.kept("chats", "move", "9")[0], 1)       # not on the page: ★ it first
-        self.assertEqual(self.kept("chats", "star", "12345")[0], 1)   # no such chat
+        self.assertEqual(self.kept("chats", "move", "9")[0], 1)  # not on the page: ★ it first
+        self.assertEqual(self.kept("chats", "star", "12345")[0], 1)  # no such chat
 
     def test_blocks_join_detach_and_undo(self):
         from kept.store import blocks
+
         db = archive.connect()
         for i in (2, 3):
-            raw_messages.record(db, {"@type": "message", "id": i << 20, "chat_id": 7, "date": 1767225600 + i * 3600,
-                                 "is_outgoing": True, "sender_id": {"@type": "messageSenderUser", "user_id": 1},
-                                 "content": {"@type": "messageText", "text": {"@type": "formattedText",
-                                                                              "text": f"made-up {i}", "entities": []}}},
-                            "history")
+            raw_messages.record(
+                db,
+                {
+                    "@type": "message",
+                    "id": i << 20,
+                    "chat_id": 7,
+                    "date": 1767225600 + i * 3600,
+                    "is_outgoing": True,
+                    "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+                    "content": {
+                        "@type": "messageText",
+                        "text": {"@type": "formattedText", "text": f"made-up {i}", "entities": []},
+                    },
+                },
+                "history",
+            )
         db.commit()
         db.close()
+
         def members() -> set[int]:
             db = archive.connect()
             try:
                 return {m for b in blocks.load(db, 7).get("blocks", []) for m in b.get("members", [])}
             finally:
                 db.close()
+
         code, out, _ = self.kept("messages", "join", "7", f"{2 << 20},{3 << 20}", str(1 << 20))
         self.assertEqual(code, 0)
         self.assertIn("joined 2 messages", out)
@@ -215,7 +264,7 @@ class ManageTest(unittest.TestCase):
         self.assertEqual(members(), {1 << 20, 2 << 20})
         self.assertEqual(self.kept("messages", "undo", "7")[0], 0)
         self.assertEqual(members(), {1 << 20, 2 << 20, 3 << 20})
-        self.assertEqual(self.kept("messages", "join", "7", "x,y", "1")[0], 1)                 # not message ids
+        self.assertEqual(self.kept("messages", "join", "7", "x,y", "1")[0], 1)  # not message ids
         self.assertEqual(self.kept("messages", "join", "7", str(9 << 20), str(1 << 20))[0], 1)  # not in the chat
 
         def state() -> dict:
@@ -224,6 +273,7 @@ class ManageTest(unittest.TestCase):
                 return blocks.load(db, 7)
             finally:
                 db.close()
+
         two = str(2 << 20)
         self.assertEqual(self.kept("messages", "collapse", "7", two)[0], 0)
         self.assertEqual(state()["collapsed"], {two: True})
@@ -244,13 +294,16 @@ class ManageTest(unittest.TestCase):
     def test_the_data_folder_and_the_setup_guide(self):
         from kept.core import settings
         from kept.store import datafolder
+
         parts = json.loads(self.kept("data", "show", "--output", "json")[1])
         self.assertEqual(parts["folder"], str(Path(self.tmp.name)))
         self.assertEqual({p["name"] for p in parts["parts"]}, {"backup", "rebuildable", "downloadable"})
         with mock.patch.object(datafolder, "request_move") as move:  # the program's settings file: not written here
             self.assertEqual(self.kept("data", "move", "D:/kept")[0], 0)
         self.assertEqual(str(move.call_args.args[0]).replace("\\", "/"), "D:/kept")
-        with mock.patch.object(datafolder, "request_move", side_effect=datafolder.MoveError("the data is already there")):
+        with mock.patch.object(
+            datafolder, "request_move", side_effect=datafolder.MoveError("the data is already there")
+        ):
             code, _, err = self.kept("data", "move", "D:/kept")
         self.assertEqual((code, "already there" in err), (1, True))
         self.assertEqual(self.kept("setup", "level", "light")[0], 0)
@@ -262,6 +315,7 @@ class ManageTest(unittest.TestCase):
         self.assertIn("Windows Hello: passphrase", self.kept("setup", "hello", "passphrase")[1])  # the guide's step
         self.assertEqual(self.kept("setup", "hello", "maybe")[0], 1)
         from kept import guide
+
         with mock.patch.object(guide, "do_install", return_value=Path("D:/Programs/kept")) as install:
             self.assertIn("start kept from there", self.kept("setup", "install", "D:/Programs/kept", "--start-menu")[1])
         self.assertEqual(install.call_args.args[1:], ("D:/Programs/kept", True, False))
@@ -269,13 +323,17 @@ class ManageTest(unittest.TestCase):
     def test_remove_kept_from_the_command_line(self):  # Settings > Remove kept, from the command line
         from kept.core import install
         from kept.keys import agent
+
         with mock.patch.object(agent, "client", return_value=object()):  # serve runs: not while it holds the files
             code, _, err = self.kept("uninstall", "--yes")
         self.assertEqual((code, "stop it first" in err), (1, True))
-        with mock.patch.object(agent, "client", return_value=None), \
-                mock.patch.object(install, "removal_state", return_value={"possible": "", "program": "D:/kept",
-                                                                          "data": "E:/data"}), \
-                mock.patch.object(install, "remove", return_value=Path("D:/kept")) as remove:
+        with (
+            mock.patch.object(agent, "client", return_value=None),
+            mock.patch.object(
+                install, "removal_state", return_value={"possible": "", "program": "D:/kept", "data": "E:/data"}
+            ),
+            mock.patch.object(install, "remove", return_value=Path("D:/kept")) as remove,
+        ):
             code, out, _ = self.kept("uninstall", "--yes")
         self.assertEqual(code, 0)
         self.assertIn("E:/data stays", out)
@@ -288,18 +346,28 @@ class ManageTest(unittest.TestCase):
 
         from kept.core import processes, runfiles
         from kept.viewer import viewer
+
         info = Path(self.tmp.name) / "run" / "serve.json"
         with mock.patch.object(config, "serve_info", return_value=info):
             self.assertEqual(self.kept("stop", "--yes")[1], "kept is not running.\n")
             archive.connect().close()
-            server = ThreadingHTTPServer(("127.0.0.1", 0), type("H", (viewer.Handler,),
-                                                                  {"archive_path": archive.path()}))
+            server = ThreadingHTTPServer(
+                ("127.0.0.1", 0), type("H", (viewer.Handler,), {"archive_path": archive.path()})
+            )
             serving = threading.Thread(target=server.serve_forever, daemon=True)
             serving.start()
-            runfiles.write_private(info, {"pid": os.getpid(), "url": f"http://127.0.0.1:{server.server_address[1]}/",
-                                          "token": viewer.WRITE_TOKEN})
-            with mock.patch.object(processes, "running", side_effect=lambda pid: serving.is_alive()), \
-                    mock.patch("builtins.input", return_value="n"):
+            runfiles.write_private(
+                info,
+                {
+                    "pid": os.getpid(),
+                    "url": f"http://127.0.0.1:{server.server_address[1]}/",
+                    "token": viewer.WRITE_TOKEN,
+                },
+            )
+            with (
+                mock.patch.object(processes, "running", side_effect=lambda pid: serving.is_alive()),
+                mock.patch("builtins.input", return_value="n"),
+            ):
                 code, out, _ = self.kept("stop")  # asked, and declined
                 self.assertEqual(code, 1)
                 self.assertIn("the secret store locks", out)
@@ -311,6 +379,7 @@ class ManageTest(unittest.TestCase):
 
     def test_the_secret_store_by_names_only(self):
         from kept.keys import agent, vault
+
         with mock.patch.object(agent, "client", return_value=None):  # no serve: nothing holds the store open
             code, out, _ = self.kept("secrets", "status")
             self.assertEqual(code, 0)
@@ -323,11 +392,14 @@ class ManageTest(unittest.TestCase):
             self.assertNotIn("a made-up password", out)  # never a value
             self.assertIn("kept serve is not running", self.kept("secrets", "unlock")[1])
             from kept.cli import secret_store
+
             answers = iter(["a made-up passphrase", "a made-up token"])  # typed hidden: the store opened, the value
             with mock.patch.object(secret_store, "ask", side_effect=lambda prompt: next(answers)):
-                code, out, _ = self.kept("secrets", "put", "worker/home", "--kind", "worker-token", "--account", "someone")
+                code, out, _ = self.kept(
+                    "secrets", "put", "worker/home", "--kind", "worker-token", "--account", "someone"
+                )
             self.assertEqual(code, 0)
-            self.assertNotIn("a made-up token", out)                            # never shown
+            self.assertNotIn("a made-up token", out)  # never shown
             self.assertEqual(store.get("worker/home"), b"a made-up token")
             self.assertEqual(self.kept("secrets", "put", "worker/x", "--kind", "colour")[0], 2)
             self.assertEqual(self.kept("secrets", "remove", "worker/home", "--yes")[0], 0)

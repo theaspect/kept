@@ -10,9 +10,18 @@ from kept.core.message_data import MediaUrl, where
 from kept.sources.telegram import raw_messages
 from kept.store import items
 
-KINDS = {"messageText": "text", "messagePhoto": "photo", "messageVideo": "video", "messageAnimation": "animation",
-         "messageVideoNote": "round", "messageAudio": "audio", "messageVoiceNote": "voice",
-         "messageDocument": "document", "messageSticker": "sticker", "tgsyncSelfDestructing": "self-destructing"}
+KINDS = {
+    "messageText": "text",
+    "messagePhoto": "photo",
+    "messageVideo": "video",
+    "messageAnimation": "animation",
+    "messageVideoNote": "round",
+    "messageAudio": "audio",
+    "messageVoiceNote": "voice",
+    "messageDocument": "document",
+    "messageSticker": "sticker",
+    "tgsyncSelfDestructing": "self-destructing",
+}
 
 
 def item_of(message: dict[str, Any]) -> items.Item:
@@ -22,15 +31,22 @@ def item_of(message: dict[str, Any]) -> items.Item:
     kind = content.get("@type", "")
     formatted = content.get("text") or content.get("caption") or {}
     preview = content.get("link_preview") or {}
-    return items.Item(chat=int(message.get("chat_id") or 0), id=int(message.get("id") or 0),
-                      time=int(message.get("date") or 0), edited=int(message.get("edit_date") or 0),
-                      kind=KINDS.get(kind) or kind.removeprefix("message").lower() or "message",
-                      text=(formatted.get("text") if isinstance(formatted, dict) else "") or "",
-                      title=str(preview.get("title") or ""), previewed=bool(preview),
-                      group=int(message.get("media_album_id") or 0),
-                      reply=_reply(message), forward=_forward(message),
-                      hashtags=tuple(hashtags_of(message)), transcribed=_transcribed(content),
-                      sender=_sender(message))
+    return items.Item(
+        chat=int(message.get("chat_id") or 0),
+        id=int(message.get("id") or 0),
+        time=int(message.get("date") or 0),
+        edited=int(message.get("edit_date") or 0),
+        kind=KINDS.get(kind) or kind.removeprefix("message").lower() or "message",
+        text=(formatted.get("text") if isinstance(formatted, dict) else "") or "",
+        title=str(preview.get("title") or ""),
+        previewed=bool(preview),
+        group=int(message.get("media_album_id") or 0),
+        reply=_reply(message),
+        forward=_forward(message),
+        hashtags=tuple(hashtags_of(message)),
+        transcribed=_transcribed(content),
+        sender=_sender(message),
+    )
 
 
 def _sender(message: dict[str, Any]) -> str:
@@ -54,7 +70,7 @@ def hashtags_in(formatted_json: str | None) -> list[str]:
     for entity in formatted.get("entities") or []:
         if (entity.get("type") or {}).get("@type") == "textEntityTypeHashtag":
             start, length = int(entity.get("offset", 0)), int(entity.get("length", 0))
-            tag = units[2 * start:2 * (start + length)].decode("utf-16-le", errors="replace").lstrip("#").lower()
+            tag = units[2 * start : 2 * (start + length)].decode("utf-16-le", errors="replace").lstrip("#").lower()
             if tag:
                 found.append(tag)
     return list(dict.fromkeys(found))
@@ -77,8 +93,11 @@ def _reply(message: dict[str, Any]) -> items.Reply | None:
     if reply.get("@type") != "messageReplyToMessage":
         return None
     quote = (reply.get("quote") or {}).get("text")
-    return items.Reply(chat=int(reply.get("chat_id") or 0), id=int(reply.get("message_id") or 0),
-                       quote=text(quote) if isinstance(quote, dict) else None)
+    return items.Reply(
+        chat=int(reply.get("chat_id") or 0),
+        id=int(reply.get("message_id") or 0),
+        quote=text(quote) if isinstance(quote, dict) else None,
+    )
 
 
 def _forward(message: dict[str, Any]) -> items.Forward | None:
@@ -90,10 +109,19 @@ def _forward(message: dict[str, Any]) -> items.Forward | None:
     if kind in ("messageOriginChannel", "messageOriginChat"):
         chat = int(origin.get("chat_id") or origin.get("sender_chat_id") or 0)
         signature = origin.get("author_signature") or ""
-        original = (chat, int(origin["message_id"])) if kind == "messageOriginChannel" and chat and \
-            origin.get("message_id") else None
-        return items.Forward(key=f"chat:{chat}" + (f":{signature}" if signature else ""), kind="chat", chat=chat,
-                             signature=signature, time=when, original=original)
+        original = (
+            (chat, int(origin["message_id"]))
+            if kind == "messageOriginChannel" and chat and origin.get("message_id")
+            else None
+        )
+        return items.Forward(
+            key=f"chat:{chat}" + (f":{signature}" if signature else ""),
+            kind="chat",
+            chat=chat,
+            signature=signature,
+            time=when,
+            original=original,
+        )
     if kind == "messageOriginHiddenUser":
         name = origin.get("sender_name") or "hidden user"
         return items.Forward(key=f"hidden:{name}", kind="hidden", name=name, time=when)
@@ -114,11 +142,16 @@ def numbers_of(state: dict[str, Any] | None) -> dict[str, Any]:
     """A message's numbers as Telegram last gave them: views, forwards, replies, reactions [(label, count)], pinned."""
     state = state or {}
     info = state.get("interaction_info") or {}
-    return {"views": int(info.get("view_count") or 0), "forwards": int(info.get("forward_count") or 0),
-            "replies": int((info.get("reply_info") or {}).get("reply_count") or 0),
-            "reactions": [(_reaction_label(r.get("type") or {}), int(r.get("total_count") or 0))
-                          for r in (info.get("reactions") or {}).get("reactions") or []],
-            "pinned": bool(state.get("is_pinned"))}
+    return {
+        "views": int(info.get("view_count") or 0),
+        "forwards": int(info.get("forward_count") or 0),
+        "replies": int((info.get("reply_info") or {}).get("reply_count") or 0),
+        "reactions": [
+            (_reaction_label(r.get("type") or {}), int(r.get("total_count") or 0))
+            for r in (info.get("reactions") or {}).get("reactions") or []
+        ],
+        "pinned": bool(state.get("is_pinned")),
+    }
 
 
 def web_link(chat_id: int, message_id: int) -> str | None:
@@ -140,6 +173,7 @@ def chat_link(db, chat_id: int) -> str:
     kind, raw = row[0], row[1]
     if kind == "private":
         import json
+
         user_id = int(((json.loads(raw or "{}").get("type") or {}).get("user_id")) or 0)
         if not user_id:
             return ""
@@ -155,8 +189,11 @@ def message_link(message: dict[str, Any]) -> dict[str, str]:
     """The card's number and its link in Telegram: the server's message number (TDLib's id shifted by 20 bits), and
     a t.me address where a chat has one from its ids alone (channels and supergroups)."""
     chat_id, message_id = int(message.get("chat_id") or 0), int(message.get("id") or 0)
-    return {"number": str(message_id >> 20) if message_id else "", "href": web_link(chat_id, message_id) or "",
-            "site": "Telegram"}
+    return {
+        "number": str(message_id >> 20) if message_id else "",
+        "href": web_link(chat_id, message_id) or "",
+        "site": "Telegram",
+    }
 
 
 def picture_preview(message: dict[str, Any]) -> tuple[bytes, float] | None:
@@ -211,8 +248,11 @@ def text(formatted: dict[str, Any] | None) -> dict[str, Any] | None:
     entities = []
     for e in formatted.get("entities") or []:
         kind = e.get("type") or {}
-        entity = {"offset": int(e.get("offset", 0)), "length": int(e.get("length", 0)),
-                  "type": kind.get("@type", "").removeprefix("textEntityType")}
+        entity = {
+            "offset": int(e.get("offset", 0)),
+            "length": int(e.get("length", 0)),
+            "type": kind.get("@type", "").removeprefix("textEntityType"),
+        }
         entity.update({k: kind[k] for k in ("url", "language") if kind.get(k)})
         entities.append(entity)
     return {"text": formatted["text"], "entities": entities}
@@ -231,37 +271,54 @@ def media(content: dict[str, Any], media_url: MediaUrl) -> dict[str, Any] | None
     kind = content.get("@type", "")
     if kind == "messagePhoto":
         size = _largest(content.get("photo"))
-        return {"type": "photo", **where(media_url(_unique_id(size.get("photo")))), "width": size.get("width"),
-                "height": size.get("height")}
+        return {
+            "type": "photo",
+            **where(media_url(_unique_id(size.get("photo")))),
+            "width": size.get("width"),
+            "height": size.get("height"),
+        }
     if kind in ("messageVideo", "messageAnimation"):
         holder = content.get("video") or content.get("animation") or {}
-        return {"type": "video" if kind == "messageVideo" else "animation",
-                **where(media_url(_unique_id(holder.get("video") or holder.get("animation")))),
-                "width": holder.get("width"), "height": holder.get("height")}
+        return {
+            "type": "video" if kind == "messageVideo" else "animation",
+            **where(media_url(_unique_id(holder.get("video") or holder.get("animation")))),
+            "width": holder.get("width"),
+            "height": holder.get("height"),
+        }
     if kind == "messageVideoNote":
         return {"type": "round", **where(media_url(_unique_id((content.get("video_note") or {}).get("video"))))}
     if kind in ("messageAudio", "messageVoiceNote"):
         holder = content.get("audio") or content.get("voice_note") or {}
-        return {"type": "audio" if kind == "messageAudio" else "voice",
-                **where(media_url(_unique_id(holder.get("audio") or holder.get("voice")))),
-                "name": holder.get("title") or holder.get("file_name") or ""}
+        return {
+            "type": "audio" if kind == "messageAudio" else "voice",
+            **where(media_url(_unique_id(holder.get("audio") or holder.get("voice")))),
+            "name": holder.get("title") or holder.get("file_name") or "",
+        }
     if kind == "messageDocument":
         document = content.get("document") or {}
-        return {"type": "document", **where(media_url(_unique_id(document.get("document")))),
-                "name": document.get("file_name") or "document"}
+        return {
+            "type": "document",
+            **where(media_url(_unique_id(document.get("document")))),
+            "name": document.get("file_name") or "document",
+        }
     if kind == "messageSticker":
         sticker = content.get("sticker") or {}
         fmt = (sticker.get("format") or {}).get("@type", "").removeprefix("stickerFormat").lower()
-        return {"type": "sticker", **where(media_url(_unique_id(sticker.get("sticker")))), "format": fmt,
-                "emoji": sticker.get("emoji") or "🙂"}
+        return {
+            "type": "sticker",
+            **where(media_url(_unique_id(sticker.get("sticker")))),
+            "format": fmt,
+            "emoji": sticker.get("emoji") or "🙂",
+        }
     return None
 
 
 COMPACT = {"Chat": "channel or group", "User": "person", "ChannelBoost": "boost", "SupergroupBoost": "boost"}
 
 
-def preview(found: dict[str, Any] | None, media_url: MediaUrl, shown: set[str] | frozenset[str] = frozenset()
-            ) -> dict[str, Any] | None:
+def preview(
+    found: dict[str, Any] | None, media_url: MediaUrl, shown: set[str] | frozenset[str] = frozenset()
+) -> dict[str, Any] | None:
     """A link preview as Telegram built it: the site, title, author, description (with its entities), its file,
     where the file goes (`large`, `media_above`), whether Telegram has an Instant View of the page. `shown`: the
     addresses of the files the message shows itself; a preview carrying the same one says so (`same`). A Telegram
@@ -270,8 +327,13 @@ def preview(found: dict[str, Any] | None, media_url: MediaUrl, shown: set[str] |
         return None
     kind = found.get("type") or {}
     out: dict[str, Any] = {"type": kind.get("@type", "").removeprefix("linkPreviewType")}
-    out.update({key: found[name] for key, name in (("url", "url"), ("site", "site_name"), ("title", "title"),
-                                                    ("author", "author")) if found.get(name)})
+    out.update(
+        {
+            key: found[name]
+            for key, name in (("url", "url"), ("site", "site_name"), ("title", "title"), ("author", "author"))
+            if found.get(name)
+        }
+    )
     if said := text(found.get("description")) or text({"text": kind.get("caption")}):
         out["description"] = said
     if album := kind.get("media"):  # a post's pictures and videos (linkPreviewTypeAlbum), each with its own reading
@@ -280,19 +342,29 @@ def preview(found: dict[str, Any] | None, media_url: MediaUrl, shown: set[str] |
     video = kind.get("video") or kind.get("animation")
     document = kind.get("document") or {}
     if video:
-        file = {"type": "animation" if "animation" in kind else "video",
-                **where(media_url(_unique_id(video.get("video") or video.get("animation")))),
-                "width": video.get("width"), "height": video.get("height")}
+        file = {
+            "type": "animation" if "animation" in kind else "video",
+            **where(media_url(_unique_id(video.get("video") or video.get("animation")))),
+            "width": video.get("width"),
+            "height": video.get("height"),
+        }
     elif document.get("document") and str(document.get("mime_type") or "").startswith("image/"):
         file = {"type": "picture", **where(media_url(_unique_id(document.get("document"))))}  # a picture as a file
     elif document.get("document"):  # a link to a file: Telegram kept the file
-        file = {"type": "document", **where(media_url(_unique_id(document.get("document")))),
-                "name": document.get("file_name") or "document",
-                "size": int((document.get("document") or {}).get("size") or 0)}
+        file = {
+            "type": "document",
+            **where(media_url(_unique_id(document.get("document")))),
+            "name": document.get("file_name") or "document",
+            "size": int((document.get("document") or {}).get("size") or 0),
+        }
     elif kind.get("photo"):
         size = _largest(kind.get("photo"))
-        file = {"type": "photo", **where(media_url(_unique_id(size.get("photo")))), "width": size.get("width"),
-                "height": size.get("height")}
+        file = {
+            "type": "photo",
+            **where(media_url(_unique_id(size.get("photo")))),
+            "width": size.get("width"),
+            "height": size.get("height"),
+        }
     if file:
         if file.get("url") and file["url"] in shown and file["type"] != "document":
             file["same"] = True  # the message's own file again: said, not shown twice
@@ -312,12 +384,20 @@ def _album_file(media_item: dict[str, Any], media_url: MediaUrl, shown) -> dict[
     """One picture or video of an album preview (linkPreviewAlbumMediaPhoto, ...Video)."""
     if media_item.get("photo"):
         size = _largest(media_item["photo"])
-        file = {"type": "photo", **where(media_url(_unique_id(size.get("photo")))), "width": size.get("width"),
-                "height": size.get("height")}
+        file = {
+            "type": "photo",
+            **where(media_url(_unique_id(size.get("photo")))),
+            "width": size.get("width"),
+            "height": size.get("height"),
+        }
     elif media_item.get("video"):
         video = media_item["video"]
-        file = {"type": "video", **where(media_url(_unique_id(video.get("video")))), "width": video.get("width"),
-                "height": video.get("height")}
+        file = {
+            "type": "video",
+            **where(media_url(_unique_id(video.get("video")))),
+            "width": video.get("width"),
+            "height": video.get("height"),
+        }
     else:
         return None
     if file.get("url") and file["url"] in shown:
@@ -351,8 +431,11 @@ def body(message: dict[str, Any], media_url: MediaUrl) -> dict[str, Any]:
         found["transcript"] = heard
     if kind == "messageText" and (shown := preview(content.get("link_preview"), media_url)):
         found["preview"] = shown
-    above = (content.get("show_caption_above_media") or (content.get("link_preview_options") or {}).get("show_above_text")
-             or (content.get("link_preview") or {}).get("show_above_text"))
+    above = (
+        content.get("show_caption_above_media")
+        or (content.get("link_preview_options") or {}).get("show_above_text")
+        or (content.get("link_preview") or {}).get("show_above_text")
+    )
     if above:
         found["above"] = True
     return found

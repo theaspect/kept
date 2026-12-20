@@ -32,11 +32,14 @@ def rank(engine: str, engines: tuple[str, ...] | None = None) -> int:
 def rank_sql(column: str, engines: tuple[str, ...] | None = None) -> str:
     """An SQL expression ranking `column` (an engine) by order(): 0 is best."""
     engines = engines or order()
-    return "CASE " + column + "".join(f" WHEN '{e}' THEN {i}" for i, e in enumerate(engines)) + \
-        f" ELSE {len(engines)} END"
+    return (
+        "CASE " + column + "".join(f" WHEN '{e}' THEN {i}" for i, e in enumerate(engines)) + f" ELSE {len(engines)} END"
+    )
 
 
 def best_sql(alias: str = "t") -> str:
     """A condition keeping only the best reading of each picture: `AND <best_sql('t')>` on `media_text t`."""
-    return (f"{alias}.engine = (SELECT b.engine FROM media_text b WHERE b.sha256 = {alias}.sha256 "
-            f"ORDER BY {rank_sql('b.engine')}, b.engine LIMIT 1)")
+    return (
+        f"{alias}.engine = (SELECT b.engine FROM media_text b WHERE b.sha256 = {alias}.sha256 "
+        f"ORDER BY {rank_sql('b.engine')}, b.engine LIMIT 1)"
+    )

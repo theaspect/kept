@@ -35,6 +35,7 @@ def _duration(seconds: float) -> str:
 
 def _size(n: float) -> str:
     from kept.core.units import size
+
     return size(n)
 
 
@@ -52,11 +53,17 @@ STEPS: list[str] = []  # the running sync's steps in order (set by sync_chat): t
 
 # The whole program of a run, as a washing machine shows it: every stage in order, each done, running, waiting, or
 # off (with why). A stage is named by the start of its steps' phases ("transcribing" for "transcribing videos").
-STAGES = ("reading messages", "checking links", "downloading files", "reading text in pictures", "transcribing",
-          "making the search index")  # links: their own stage, beside the reading (Q103)
-OFF: dict[str, str] = {}      # the stages not run this time -> why
+STAGES = (
+    "reading messages",
+    "checking links",
+    "downloading files",
+    "reading text in pictures",
+    "transcribing",
+    "making the search index",
+)  # links: their own stage, beside the reading (Q103)
+OFF: dict[str, str] = {}  # the stages not run this time -> why
 _RUNNING: Counter[str] = Counter()  # phases published now (steps run at once, D061)
-_DONE: set[str] = set()       # phases finished, or ended with nothing to do
+_DONE: set[str] = set()  # phases finished, or ended with nothing to do
 _LOCK = threading.Lock()
 
 
@@ -98,8 +105,13 @@ def pipeline() -> list[dict[str, str]] | None:
         found = []
         for stage in STAGES:
             if stage in STEPS:
-                state = ("running" if any(p.startswith(stage) for p in +_RUNNING) else
-                         "done" if any(p.startswith(stage) for p in _DONE) else "waiting")
+                state = (
+                    "running"
+                    if any(p.startswith(stage) for p in +_RUNNING)
+                    else "done"
+                    if any(p.startswith(stage) for p in _DONE)
+                    else "waiting"
+                )
                 found.append({"stage": stage, "state": state, "why": ""})
             elif stage in OFF:
                 found.append({"stage": stage, "state": "off", "why": OFF[stage]})
@@ -111,10 +123,11 @@ _LIVE_NUMBERS = itertools.count(1)
 
 def live_dir() -> Path:
     from kept.core import config
+
     return config.rebuild_dir() / "live"
 
 
-LIVE_STALE = 60      # seconds: a live file this old counts only while its process still runs (asked of Windows)
+LIVE_STALE = 60  # seconds: a live file this old counts only while its process still runs (asked of Windows)
 LIVE_OLDEST = 6 * 3600  # seconds: older than this it never counts (the process id may belong to another program now)
 
 
@@ -157,9 +170,18 @@ def _caught_up(state: dict[str, Any]) -> bool:
 
 
 class Progress:
-    def __init__(self, label: str, total: int | None = None, unit: str = "messages", every_seconds: float = 1.0,
-                 clock: Callable[[], float] = time.monotonic, logger: logging.Logger = log,
-                 phase: str = "", chat_id: int | None = None, total_bytes: int = 0):
+    def __init__(
+        self,
+        label: str,
+        total: int | None = None,
+        unit: str = "messages",
+        every_seconds: float = 1.0,
+        clock: Callable[[], float] = time.monotonic,
+        logger: logging.Logger = log,
+        phase: str = "",
+        chat_id: int | None = None,
+        total_bytes: int = 0,
+    ):
         self.label, self.total, self.unit = label, total, unit
         self.every_seconds, self.clock, self.logger = every_seconds, clock, logger
         self.phase, self.chat_id, self.total_bytes = phase, chat_id, total_bytes
@@ -228,15 +250,29 @@ class Progress:
             with _LOCK:
                 _RUNNING[self.phase] += 1
         self.last_published = self.clock()
-        state = {"pid": os.getpid(), "updated": time.time(), "chat_id": self.chat_id, "phase": self.phase,
-                 "done": self.done, "total": self.total, "unit": self.unit, "bytes": self.counters["bytes"],
-                 "total_bytes": self.total_bytes, "left_seconds": self.left_seconds(), "current": self.current,
-                 "estimate": self.estimate, "fraction": self.fraction, "reached": self.reached,
-                 "earlier": self.earlier, "share": self.share,
-                 "step": step_of(self.phase),
-                 "activity": self.activity,
-                 "steps": len(STEPS), "pipeline": pipeline(),
-                 "counters": {k: v for k, v in self.counters.items() if k != "bytes"}}
+        state = {
+            "pid": os.getpid(),
+            "updated": time.time(),
+            "chat_id": self.chat_id,
+            "phase": self.phase,
+            "done": self.done,
+            "total": self.total,
+            "unit": self.unit,
+            "bytes": self.counters["bytes"],
+            "total_bytes": self.total_bytes,
+            "left_seconds": self.left_seconds(),
+            "current": self.current,
+            "estimate": self.estimate,
+            "fraction": self.fraction,
+            "reached": self.reached,
+            "earlier": self.earlier,
+            "share": self.share,
+            "step": step_of(self.phase),
+            "activity": self.activity,
+            "steps": len(STEPS),
+            "pipeline": pipeline(),
+            "counters": {k: v for k, v in self.counters.items() if k != "bytes"},
+        }
         path = live_dir() / f"{self.live_name}.json"
         try:
             path.parent.mkdir(parents=True, exist_ok=True)

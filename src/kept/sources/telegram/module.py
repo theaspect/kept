@@ -21,9 +21,16 @@ from kept.sources.telegram import (
 from kept.steps.modules import Limit, Module
 
 ENGINES = (
-    Module("transcripts.voice_sources", "telegram", "Telegram",
-           lambda s, live: {"state": "ok", "detail": "asked during a sync, through the Telegram session (Premium, "
-                                                      "or the weekly free tries)"}, {"source:telegram": Limit(1, most=1)}),  # TDLib's database opens once
+    Module(
+        "transcripts.voice_sources",
+        "telegram",
+        "Telegram",
+        lambda s, live: {
+            "state": "ok",
+            "detail": "asked during a sync, through the Telegram session (Premium, or the weekly free tries)",
+        },
+        {"source:telegram": Limit(1, most=1)},
+    ),  # TDLib's database opens once
 )
 
 
@@ -34,35 +41,86 @@ def _logging(log_settings) -> None:
 
 from kept.core.shapes import Job, Param  # noqa: E402  (jobs reads the modules only when asked)
 
-registry.register(registry.Manifest(
-    name="telegram", title="Telegram",
-    produces=("message:", "file:", "text:transcript"),
-    publishes=("files-in", "files-of-message", "file-role", "links-of-message", "origin-of-message", "person-name",
-               "links-never-asked", "sync-and-capture", "formats", "link-preview", "mirror-check", "sign-in-state",
-               "logging", "item-of-message", "card-body", "card-preview", "version-change", "state-numbers",
-               "web-link", "instant-view-html", "capture-parts", "picture-preview", "index-text", "chat-link"),
-    engines=ENGINES,
-    services={"files-in": files.files_in, "files-of-message": files.files_of, "file-role": files.describe_role,
-              "links-of-message": links.urls_of, "origin-of-message": origins.origin_of,
-              "person-name": people.display_name, "links-never-asked": links.never_asked,
-              "sync-and-capture": background.sync_and_capture,
-              "formats": lambda: {"tdlib": tdjson.version()},  # its database's format: TDLib's version
-              "link-preview": links.preview_of,  # Telegram's preview of any address (X asks it of FxEmbed's)
-              "mirror-check": lambda db, name, url="": pages.mirror_test(db, {"name": name, "url": url}),
-              "sign-in-state": pages.sign_in_state,  # the setup guide's Telegram step
-              "logging": _logging,
-              "item-of-message": card.item_of, "card-body": card.body, "card-preview": card.preview,
-              "version-change": card.version_change, "state-numbers": card.numbers_of, "web-link": card.web_link, "message-link": card.message_link,
-              "instant-view-html": instant_view.page_html, "capture-parts": captured.capture_parts,
-              "picture-preview": card.picture_preview, "index-text": raw_messages.search_text,
-              "chat-link": card.chat_link},  # where Telegram opens a chat (the home page's ↗, D173)
-    commands=commands.GROUPS,
-    routes=pages.ROUTES,
-    jobs=(Job("article-again", "Look at an article again", "Ask Telegram for an archived Instant View again: an "
-              "article edited since is kept as a new version beside the old one (Q133).", ("telegram", "article-again"),
-              (Param("capture", "Instant View", "int", "its number: the article's page is /iv/N"),),
-              holds=("source:telegram",)),
-          Job("pictures", "Check the pictures", "Download the pictures of chats and people again and replace the "
-              "ones that were another file's (possible for a picture kept before 2026-12-20). About 10 KB each, paced like any request; stopped, the next run "
-              "goes on where it left.", ("telegram", "pictures"), holds=("source:telegram",))),
-))
+registry.register(
+    registry.Manifest(
+        name="telegram",
+        title="Telegram",
+        produces=("message:", "file:", "text:transcript"),
+        publishes=(
+            "files-in",
+            "files-of-message",
+            "file-role",
+            "links-of-message",
+            "origin-of-message",
+            "person-name",
+            "links-never-asked",
+            "sync-and-capture",
+            "formats",
+            "link-preview",
+            "mirror-check",
+            "sign-in-state",
+            "logging",
+            "item-of-message",
+            "card-body",
+            "card-preview",
+            "version-change",
+            "state-numbers",
+            "web-link",
+            "instant-view-html",
+            "capture-parts",
+            "picture-preview",
+            "index-text",
+            "chat-link",
+        ),
+        engines=ENGINES,
+        services={
+            "files-in": files.files_in,
+            "files-of-message": files.files_of,
+            "file-role": files.describe_role,
+            "links-of-message": links.urls_of,
+            "origin-of-message": origins.origin_of,
+            "person-name": people.display_name,
+            "links-never-asked": links.never_asked,
+            "sync-and-capture": background.sync_and_capture,
+            "formats": lambda: {"tdlib": tdjson.version()},  # its database's format: TDLib's version
+            "link-preview": links.preview_of,  # Telegram's preview of any address (X asks it of FxEmbed's)
+            "mirror-check": lambda db, name, url="": pages.mirror_test(db, {"name": name, "url": url}),
+            "sign-in-state": pages.sign_in_state,  # the setup guide's Telegram step
+            "logging": _logging,
+            "item-of-message": card.item_of,
+            "card-body": card.body,
+            "card-preview": card.preview,
+            "version-change": card.version_change,
+            "state-numbers": card.numbers_of,
+            "web-link": card.web_link,
+            "message-link": card.message_link,
+            "instant-view-html": instant_view.page_html,
+            "capture-parts": captured.capture_parts,
+            "picture-preview": card.picture_preview,
+            "index-text": raw_messages.search_text,
+            "chat-link": card.chat_link,
+        },  # where Telegram opens a chat (the home page's ↗, D173)
+        commands=commands.GROUPS,
+        routes=pages.ROUTES,
+        jobs=(
+            Job(
+                "article-again",
+                "Look at an article again",
+                "Ask Telegram for an archived Instant View again: an "
+                "article edited since is kept as a new version beside the old one (Q133).",
+                ("telegram", "article-again"),
+                (Param("capture", "Instant View", "int", "its number: the article's page is /iv/N"),),
+                holds=("source:telegram",),
+            ),
+            Job(
+                "pictures",
+                "Check the pictures",
+                "Download the pictures of chats and people again and replace the "
+                "ones that were another file's (possible for a picture kept before 2026-12-20). About 10 KB each, paced like any request; stopped, the next run "
+                "goes on where it left.",
+                ("telegram", "pictures"),
+                holds=("source:telegram",),
+            ),
+        ),
+    )
+)

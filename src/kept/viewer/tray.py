@@ -36,29 +36,44 @@ LOCKED_HINT = ": Telegram waits. Right-click to unlock"
 def menu_items(store_open: bool, background: str | None = None) -> list[tuple[int, str, bool, bool]]:
     """(command, label, enabled, checked) of the right-click menu, 0 for a separator; the background work's three
     levels, the one in force ticked, only when serve runs its scheduler (`background` is the level, not None)."""
-    items = [(OPEN, "Open the viewer", True, False),
-             (APP_FOLDER, "Open the app folder", True, False),
-             (BACKUP_FOLDER, "Open the backup folder", True, False),
-             (0, "", False, False)]
+    items = [
+        (OPEN, "Open the viewer", True, False),
+        (APP_FOLDER, "Open the app folder", True, False),
+        (BACKUP_FOLDER, "Open the backup folder", True, False),
+        (0, "", False, False),
+    ]
     if background is not None:
         items.append((HEADING, "Background work:", False, False))
-        items += [(command, "    " + LEVEL_LABELS[level], True, background == level)
-                  for command, level in LEVEL_ITEMS.items()]
+        items += [
+            (command, "    " + LEVEL_LABELS[level], True, background == level) for command, level in LEVEL_ITEMS.items()
+        ]
         items.append((0, "", False, False))
-    return items + [(LOCK, "Lock the secret store", True, False) if store_open else
-                    (UNLOCK, "🔒 Unlock the secret store…", True, False),
-                    (0, "", False, False),
-                    (STOP, "Stop serve", True, False)]
+    return items + [
+        (LOCK, "Lock the secret store", True, False)
+        if store_open
+        else (UNLOCK, "🔒 Unlock the secret store…", True, False),
+        (0, "", False, False),
+        (STOP, "Stop serve", True, False),
+    ]
 
 
 class Tray:
     """The icon and its window, run by `start` on a thread; `stop` removes it."""
 
-    def __init__(self, url: str, on_open: Callable[[], None], on_lock: Callable[[], None],
-                 on_stop: Callable[[], None], is_open: Callable[[], bool],
-                 background: Callable[[], str] | None = None, on_background: Callable[[str], None] | None = None,
-                 on_app_folder: Callable[[], None] | None = None, on_backup_folder: Callable[[], None] | None = None,
-                 on_unlock: Callable[[], None] | None = None, state: Callable[[], icon.State] | None = None):
+    def __init__(
+        self,
+        url: str,
+        on_open: Callable[[], None],
+        on_lock: Callable[[], None],
+        on_stop: Callable[[], None],
+        is_open: Callable[[], bool],
+        background: Callable[[], str] | None = None,
+        on_background: Callable[[str], None] | None = None,
+        on_app_folder: Callable[[], None] | None = None,
+        on_backup_folder: Callable[[], None] | None = None,
+        on_unlock: Callable[[], None] | None = None,
+        state: Callable[[], icon.State] | None = None,
+    ):
         self.url, self.on_open, self.on_lock, self.on_stop, self.is_open = url, on_open, on_lock, on_stop, is_open
         self.on_unlock = on_unlock
         self.on_app_folder, self.on_backup_folder = on_app_folder, on_backup_folder
@@ -77,15 +92,40 @@ class Tray:
         self.WNDPROC = ctypes.WINFUNCTYPE(lresult, wintypes.HWND, wintypes.UINT, wparam, lparam)
         user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wparam, lparam]
         user32.DefWindowProcW.restype = lresult
-        user32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
-                                           ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND,
-                                           wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID]
+        user32.CreateWindowExW.argtypes = [
+            wintypes.DWORD,
+            wintypes.LPCWSTR,
+            wintypes.LPCWSTR,
+            wintypes.DWORD,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            wintypes.HWND,
+            wintypes.HMENU,
+            wintypes.HINSTANCE,
+            wintypes.LPVOID,
+        ]
         user32.CreateWindowExW.restype = wintypes.HWND
         user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wparam, lparam]
-        user32.TrackPopupMenu.argtypes = [wintypes.HMENU, wintypes.UINT, ctypes.c_int, ctypes.c_int, ctypes.c_int,
-                                          wintypes.HWND, wintypes.LPVOID]
-        user32.CreateIcon.argtypes = [wintypes.HINSTANCE, ctypes.c_int, ctypes.c_int, ctypes.c_ubyte, ctypes.c_ubyte,
-                                      ctypes.c_char_p, ctypes.c_char_p]
+        user32.TrackPopupMenu.argtypes = [
+            wintypes.HMENU,
+            wintypes.UINT,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            wintypes.HWND,
+            wintypes.LPVOID,
+        ]
+        user32.CreateIcon.argtypes = [
+            wintypes.HINSTANCE,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_ubyte,
+            ctypes.c_ubyte,
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+        ]
         user32.CreateIcon.restype = wintypes.HICON
         user32.AppendMenuW.argtypes = [wintypes.HMENU, wintypes.UINT, ctypes.c_size_t, wintypes.LPCWSTR]
         user32.CreatePopupMenu.restype = wintypes.HMENU
@@ -101,12 +141,24 @@ class Tray:
             _fields_ = [("a", wintypes.DWORD), ("b", wintypes.WORD), ("c", wintypes.WORD), ("d", ctypes.c_ubyte * 8)]
 
         class NOTIFYICONDATAW(ctypes.Structure):
-            _fields_ = [("cbSize", wintypes.DWORD), ("hWnd", wintypes.HWND), ("uID", wintypes.UINT),
-                        ("uFlags", wintypes.UINT), ("uCallbackMessage", wintypes.UINT), ("hIcon", wintypes.HICON),
-                        ("szTip", wintypes.WCHAR * 128), ("dwState", wintypes.DWORD),
-                        ("dwStateMask", wintypes.DWORD), ("szInfo", wintypes.WCHAR * 256),
-                        ("uVersion", wintypes.UINT), ("szInfoTitle", wintypes.WCHAR * 64),
-                        ("dwInfoFlags", wintypes.DWORD), ("guidItem", GUID), ("hBalloonIcon", wintypes.HICON)]
+            _fields_ = [
+                ("cbSize", wintypes.DWORD),
+                ("hWnd", wintypes.HWND),
+                ("uID", wintypes.UINT),
+                ("uFlags", wintypes.UINT),
+                ("uCallbackMessage", wintypes.UINT),
+                ("hIcon", wintypes.HICON),
+                ("szTip", wintypes.WCHAR * 128),
+                ("dwState", wintypes.DWORD),
+                ("dwStateMask", wintypes.DWORD),
+                ("szInfo", wintypes.WCHAR * 256),
+                ("uVersion", wintypes.UINT),
+                ("szInfoTitle", wintypes.WCHAR * 64),
+                ("dwInfoFlags", wintypes.DWORD),
+                ("guidItem", GUID),
+                ("hBalloonIcon", wintypes.HICON),
+            ]
+
         data = NOTIFYICONDATAW()
         data.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
         data.hWnd, data.uID = self.hwnd, 1
@@ -136,8 +188,9 @@ class Tray:
     def _picture(self, state: icon.State) -> int:
         if state not in self._icons:
             mask = bytes(SIZE * SIZE // 8)  # the alpha of the colour bits decides what shows
-            self._icons[state] = self.user32.CreateIcon(self.instance, SIZE, SIZE, 1, 32, mask,
-                                                        icon.pixels(SIZE, state))
+            self._icons[state] = self.user32.CreateIcon(
+                self.instance, SIZE, SIZE, 1, 32, mask, icon.pixels(SIZE, state)
+            )
         return self._icons[state]
 
     def _look(self) -> None:
@@ -162,8 +215,9 @@ class Tray:
         point = wintypes.POINT()
         self.user32.GetCursorPos(ctypes.byref(point))
         self.user32.SetForegroundWindow(self.hwnd)  # else the menu stays open when clicked away from
-        chosen = self.user32.TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY, point.x, point.y,
-                                            0, self.hwnd, None)
+        chosen = self.user32.TrackPopupMenu(
+            menu, TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY, point.x, point.y, 0, self.hwnd, None
+        )
         self.user32.PostMessageW(self.hwnd, WM_NULL, 0, 0)
         self.user32.DestroyMenu(menu)
         self._do(chosen, background)
@@ -180,8 +234,14 @@ class Tray:
             return None
 
     def _do(self, command: int, background: str | None = None) -> None:
-        actions = {OPEN: self.on_open, LOCK: self.on_lock, STOP: self.on_stop, UNLOCK: self.on_unlock,
-                   APP_FOLDER: self.on_app_folder, BACKUP_FOLDER: self.on_backup_folder}
+        actions = {
+            OPEN: self.on_open,
+            LOCK: self.on_lock,
+            STOP: self.on_stop,
+            UNLOCK: self.on_unlock,
+            APP_FOLDER: self.on_app_folder,
+            BACKUP_FOLDER: self.on_backup_folder,
+        }
         if background is not None:
             for item, level in LEVEL_ITEMS.items():  # each level's item sets it
                 actions[item] = lambda level=level: self.on_background(level)
@@ -191,10 +251,19 @@ class Tray:
         try:
             action()
         except Exception as e:  # a tray click never takes serve down
-            log.warning("tray: %s failed: %s", {OPEN: "open", LOCK: "lock", STOP: "stop", UNLOCK: "unlock",
-                                                **{c: "the background level" for c in LEVEL_ITEMS},
-                                                APP_FOLDER: "the app folder",
-                                                BACKUP_FOLDER: "the backup folder"}[command], e)
+            log.warning(
+                "tray: %s failed: %s",
+                {
+                    OPEN: "open",
+                    LOCK: "lock",
+                    STOP: "stop",
+                    UNLOCK: "unlock",
+                    **{c: "the background level" for c in LEVEL_ITEMS},
+                    APP_FOLDER: "the app folder",
+                    BACKUP_FOLDER: "the backup folder",
+                }[command],
+                e,
+            )
 
     def _proc(self, hwnd, message, wparam, lparam):
         if message == CALLBACK:
@@ -225,10 +294,19 @@ class Tray:
         self.instance = instance = kernel32.GetModuleHandleW(None)
 
         class WNDCLASSW(ctypes.Structure):
-            _fields_ = [("style", wintypes.UINT), ("lpfnWndProc", self.WNDPROC), ("cbClsExtra", ctypes.c_int),
-                        ("cbWndExtra", ctypes.c_int), ("hInstance", wintypes.HINSTANCE), ("hIcon", wintypes.HICON),
-                        ("hCursor", wintypes.HANDLE), ("hbrBackground", wintypes.HBRUSH),
-                        ("lpszMenuName", wintypes.LPCWSTR), ("lpszClassName", wintypes.LPCWSTR)]
+            _fields_ = [
+                ("style", wintypes.UINT),
+                ("lpfnWndProc", self.WNDPROC),
+                ("cbClsExtra", ctypes.c_int),
+                ("cbWndExtra", ctypes.c_int),
+                ("hInstance", wintypes.HINSTANCE),
+                ("hIcon", wintypes.HICON),
+                ("hCursor", wintypes.HANDLE),
+                ("hbrBackground", wintypes.HBRUSH),
+                ("lpszMenuName", wintypes.LPCWSTR),
+                ("lpszClassName", wintypes.LPCWSTR),
+            ]
+
         self._callback = self.WNDPROC(self._proc)  # kept: Windows calls it as long as the window lives
         window_class = WNDCLASSW(lpfnWndProc=self._callback, hInstance=instance, lpszClassName="kept-tray")
         self.user32.RegisterClassW(ctypes.byref(window_class))
@@ -251,13 +329,35 @@ class Tray:
             self.user32.PostMessageW(self.hwnd, WM_CLOSE, 0, 0)
 
 
-def start(url: str, on_open, on_lock, on_stop, is_open, background=None, on_background=None,
-          on_app_folder=None, on_backup_folder=None, on_unlock=None, state=None) -> Tray | None:
+def start(
+    url: str,
+    on_open,
+    on_lock,
+    on_stop,
+    is_open,
+    background=None,
+    on_background=None,
+    on_app_folder=None,
+    on_backup_folder=None,
+    on_unlock=None,
+    state=None,
+) -> Tray | None:
     """The icon on its own thread, or None where there is no tray (not Windows) or it could not be made."""
     if sys.platform != "win32":
         return None
-    tray = Tray(url, on_open, on_lock, on_stop, is_open, background, on_background, on_app_folder,
-                on_backup_folder, on_unlock, state)
+    tray = Tray(
+        url,
+        on_open,
+        on_lock,
+        on_stop,
+        is_open,
+        background,
+        on_background,
+        on_app_folder,
+        on_backup_folder,
+        on_unlock,
+        state,
+    )
     thread = threading.Thread(target=tray.run, name="tray", daemon=True)
     thread.start()
     if not tray.ready.wait(5):

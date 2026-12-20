@@ -21,7 +21,7 @@ class VaultTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.saved = config.DATA_DIR
         config.DATA_DIR = Path(self.tmp.name)
-        self.patch = mock.patch.dict(vault.SCRYPT, {"n": 2 ** 10})  # fast in tests; the real one is 2^15
+        self.patch = mock.patch.dict(vault.SCRYPT, {"n": 2**10})  # fast in tests; the real one is 2^15
         self.patch.start()
         self.v = vault.Vault()
         self.v.create("passphrase", PASS)
@@ -37,7 +37,7 @@ class VaultTest(unittest.TestCase):
         self.assertNotIn("made-up-password", vault.path().read_text(encoding="utf-8"))  # never in plain text
         status = self.v.status()
         self.assertEqual([s["name"] for s in status["secrets"]], ["proxy/home"])
-        self.assertNotIn("boxes", json.dumps(status))                                    # the page gets no values
+        self.assertNotIn("boxes", json.dumps(status))  # the page gets no values
 
     def test_a_wrong_passphrase_is_refused_and_a_locked_store_gives_nothing(self):
         self.v.put("api/one", "x" * 10, kind="api-key")
@@ -56,7 +56,7 @@ class VaultTest(unittest.TestCase):
         data = json.loads(vault.path().read_text(encoding="utf-8"))
         boxes = data["secrets"]["google/someone/cookies"]["boxes"]
         self.assertGreater(len(boxes), 1)
-        boxes[0], boxes[1] = boxes[1], boxes[0]                      # reordered on disk
+        boxes[0], boxes[1] = boxes[1], boxes[0]  # reordered on disk
         vault.path().write_text(json.dumps(data), encoding="utf-8")
         with self.assertRaises(vault.VaultError):
             self.v.get("google/someone/cookies")
@@ -70,7 +70,7 @@ class VaultTest(unittest.TestCase):
             self.v.get("api/b")
 
     def test_the_store_forgets_its_key_when_idle(self):
-        with mock.patch("time.time", return_value=10 ** 10):        # far later than [secrets] forget_after_hours
+        with mock.patch("time.time", return_value=10**10):  # far later than [secrets] forget_after_hours
             self.assertFalse(self.v.is_open())
 
     def test_names_and_kinds_are_checked(self):
@@ -79,7 +79,7 @@ class VaultTest(unittest.TestCase):
         with self.assertRaises(vault.VaultError):
             self.v.put("api/x", "x", kind="nonsense")
         with self.assertRaises(vault.VaultError):
-            vault.Vault().create("passphrase", "short")              # exists already, and too short anyway
+            vault.Vault().create("passphrase", "short")  # exists already, and too short anyway
 
     def test_a_temporary_file_disappears_after_use(self):
         self.v.put("google/someone/cookies", "cookie text", kind="google-cookies")
@@ -93,70 +93,76 @@ class VaultTest(unittest.TestCase):
         for phrase in (PASS, "another long passphrase"):
             self.v.lock()
             self.v.unlock(phrase)
-            self.assertEqual(self.v.get("api/one"), b"made-up")    # the same master key either way
+            self.assertEqual(self.v.get("api/one"), b"made-up")  # the same master key either way
         first = [u["id"] for u in self.v.status()["unlockers"] if u["id"] != second][0]
         self.v.remove_unlocker(first)
         self.v.lock()
         with self.assertRaises(vault.VaultError):
-            self.v.unlock(PASS)                                    # that way is gone
+            self.v.unlock(PASS)  # that way is gone
         self.v.unlock("another long passphrase")
         with self.assertRaises(vault.VaultError):
-            self.v.remove_unlocker(second)                         # never the last one
+            self.v.remove_unlocker(second)  # never the last one
 
     def test_the_first_login_seals_telegrams_keys_and_the_session_reads_them(self):
         from kept.sources.telegram import session
+
         self.assertFalse(vault.has_telegram_keys(self.v))
-        with mock.patch.object(vault, "store", return_value=self.v), \
-                mock.patch.object(session, "ask_api_keys", return_value=(1111, "made-up-hash")) as asked:
+        with (
+            mock.patch.object(vault, "store", return_value=self.v),
+            mock.patch.object(session, "ask_api_keys", return_value=(1111, "made-up-hash")) as asked,
+        ):
             with self.assertRaises(session.LoginRequired):
-                session.unlock_or_setup(interactive=False)                  # a job never asks
-            first = session.unlock_or_setup(interactive=True)              # the first login asks once
+                session.unlock_or_setup(interactive=False)  # a job never asks
+            first = session.unlock_or_setup(interactive=True)  # the first login asks once
             self.v.put(vault.TELEGRAM_PROXY, "made-up-proxy", "proxy", "telegram")
             self.v.lock()
             with mock.patch.object(session, "ask_passphrase", return_value=lambda: PASS):
-                again = session.unlock_or_setup(interactive=True)          # unlocked here; not asked again
+                again = session.unlock_or_setup(interactive=True)  # unlocked here; not asked again
         self.assertEqual(asked.call_count, 1)
         self.assertEqual((again.api_id, again.api_hash, again.proxy_secret), (1111, "made-up-hash", "made-up-proxy"))
-        self.assertEqual(again.database_key, first.database_key)            # made once, kept
+        self.assertEqual(again.database_key, first.database_key)  # made once, kept
         self.assertEqual(len(first.database_key), 32)
-        self.assertNotIn("made-up-hash", repr(again))                       # never printed by accident
+        self.assertNotIn("made-up-hash", repr(again))  # never printed by accident
 
     def test_a_passkey_opens_the_store_with_its_prf_secret(self):
         import base64
+
         prf, salt = bytes(range(32)), base64.b64encode(b"s" * 32).decode()
         passkey = {"credential_id": "Y3JlZA", "rp_id": "localhost", "salt": salt, "prf": base64.b64encode(prf).decode()}
         self.v.put("api/one", "made-up", kind="api-key")
         unlocker = self.v.add_unlocker("webauthn", label="laptop", passkey=passkey)
         self.v.lock()
         with self.assertRaises(vault.VaultError):
-            self.v.unlock(prf=bytes(32), unlocker=unlocker)                 # another authenticator's secret
+            self.v.unlock(prf=bytes(32), unlocker=unlocker)  # another authenticator's secret
         with self.assertRaises(vault.VaultError):
-            self.v.unlock(prf=b"short", unlocker=unlocker)                  # no PRF from the browser
+            self.v.unlock(prf=b"short", unlocker=unlocker)  # no PRF from the browser
         self.v.unlock(prf=prf, unlocker=unlocker)
         self.assertEqual(self.v.get("api/one"), b"made-up")
         listed = [u for u in self.v.status()["unlockers"] if u["kind"] == "webauthn"][0]
         self.assertEqual((listed["credential_id"], listed["salt"]), ("Y3JlZA", salt))  # what the browser needs
-        self.assertNotIn("prf", listed)                                     # never the secret itself
+        self.assertNotIn("prf", listed)  # never the secret itself
 
     def test_windows_hello_comes_with_a_recovery_key(self):
         real_derive = vault._derive
 
         def derive(record, passphrase, prf=None):  # Windows Hello stood in by a fixed signature
             return b"\x05" * 32 if record["kind"] == "hello" else real_derive(record, passphrase, prf)
+
         vault.path().unlink()
         store = vault.Vault()
         with mock.patch.object(vault, "_derive", side_effect=derive):
             with self.assertRaises(vault.VaultError):
-                store.create("hello")                                  # Hello alone could be lost with the PC
+                store.create("hello")  # Hello alone could be lost with the PC
             store.create("hello", recovery="Kasun tibom dekol!")
             store.put("api/one", "made-up", kind="api-key")
             self.assertEqual(sorted(u["label"] for u in store.status()["unlockers"]), ["hello", "recovery key"])
         store.lock()
-        store.unlock("Kasun tibom dekol!")                             # the recovery key alone opens it
+        store.unlock("Kasun tibom dekol!")  # the recovery key alone opens it
         self.assertEqual(store.get("api/one"), b"made-up")
 
     def test_creating_from_the_page_needs_the_key_saved(self):
         from kept.viewer import vault_page
+
         vault.path().unlink()
         with mock.patch.object(vault, "VAULT", vault.Vault()):
             with self.assertRaises(vault.VaultError):
@@ -166,16 +172,24 @@ class VaultTest(unittest.TestCase):
 
     def test_the_page_shows_names_never_values(self):
         from kept.viewer import vault_page
+
         with mock.patch.object(vault, "VAULT", self.v):
-            vault_page.handle("put", {"name": "mail/someone/password", "value": "made-up-secret", "kind": "mail-password",
-                                      "account": "someone@example.com"})
+            vault_page.handle(
+                "put",
+                {
+                    "name": "mail/someone/password",
+                    "value": "made-up-secret",
+                    "kind": "mail-password",
+                    "account": "someone@example.com",
+                },
+            )
             shown = json.dumps(vault_page.status_json())  # what the page's component draws
             self.assertIn("mail/someone/password", shown)
             self.assertNotIn("made-up-secret", shown)
             vault_page.handle("lock", {})
             self.assertFalse(vault_page.status_json()["open"])
             with self.assertRaises(vault.VaultError):
-                vault_page.handle("remove", {"name": "mail/someone/password"})   # locked: nothing changes
+                vault_page.handle("remove", {"name": "mail/someone/password"})  # locked: nothing changes
             vault_page.handle("unlock", {"passphrase": PASS})
             vault_page.handle("remove", {"name": "mail/someone/password"})
             self.assertEqual(self.v.status()["secrets"], [])

@@ -31,16 +31,17 @@ class SourceError(Exception):
 class Client(Protocol):
     """A source's client as the throttle paces it (TDLib's TdClient)."""
 
-    def request(self, request: dict[str, Any], timeout: float = ..., expected_errors: frozenset[int] = ...) -> dict:
-        ...
+    def request(self, request: dict[str, Any], timeout: float = ..., expected_errors: frozenset[int] = ...) -> dict: ...
 
 
 class FloodWaitTooLong(Exception):
     """Telegram asked to wait longer than max_flood_wait_seconds: the run stops instead of hanging."""
 
     def __init__(self, seconds: int, request_type: str):
-        super().__init__(f"Telegram asks to wait {seconds} s before more {request_type} requests; stopping. "
-                         f"Try again later, or raise max_flood_wait_seconds in settings.toml.")
+        super().__init__(
+            f"Telegram asks to wait {seconds} s before more {request_type} requests; stopping. "
+            f"Try again later, or raise max_flood_wait_seconds in settings.toml."
+        )
         self.seconds = seconds
 
 
@@ -53,15 +54,19 @@ def retry_after(error: SourceError) -> int | None:
 
 
 class Throttle:
-    def __init__(self, rules: ThrottleSettings, clock: Callable[[], float] = time.monotonic,
-                 sleep: Callable[[float], None] = time.sleep):
+    def __init__(
+        self,
+        rules: ThrottleSettings,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ):
         self.rules = rules
         self.clock = clock
         self.sleep = sleep
         self._next_telegram = 0.0
         self._next_by_host: dict[str, float] = {}
         self.total_waited = 0.0
-        self.downloaded_bytes = 0          # this run, for the cap and max_download_bytes_per_run
+        self.downloaded_bytes = 0  # this run, for the cap and max_download_bytes_per_run
         self._download_started: float | None = None
         self.web_calls: Counter[str] = Counter()  # requests to each outside host this run
         self.web_blocked: set[str] = set()  # hosts that asked us to back off: left alone this run
@@ -117,8 +122,15 @@ class Throttle:
             self._next_by_host[host] = moment + self.rules.web_min_delay_seconds
         self._wait_until(moment, f"web delay for {host}")
 
-    def request(self, td: Client, request: dict[str, Any], attempts: int = 5, timeout: float = 120.0,
-                expected_errors: frozenset[int] = frozenset(), paced: bool = True) -> dict[str, Any]:
+    def request(
+        self,
+        td: Client,
+        request: dict[str, Any],
+        attempts: int = 5,
+        timeout: float = 120.0,
+        expected_errors: frozenset[int] = frozenset(),
+        paced: bool = True,
+    ) -> dict[str, Any]:
         """td.request with our pacing (unless `paced` is False: download parts are paced by the speed cap
         instead), honouring Telegram's flood waits up to max_flood_wait_seconds."""
         for attempt in range(1, attempts + 1):
@@ -134,8 +146,13 @@ class Throttle:
                     log.error("flood wait %d s on %s exceeds the limit; stopping", seconds, request.get("@type"))
                     raise FloodWaitTooLong(seconds, request.get("@type", "")) from e
                 pause = seconds + random.uniform(0.5, 2.0)  # a little jitter on top of what Telegram asked
-                log.warning("flood wait: Telegram asks %d s before more %s; waiting %.1f s (attempt %d)",
-                            seconds, request.get("@type"), pause, attempt)
+                log.warning(
+                    "flood wait: Telegram asks %d s before more %s; waiting %.1f s (attempt %d)",
+                    seconds,
+                    request.get("@type"),
+                    pause,
+                    attempt,
+                )
                 self.hold_telegram(pause)  # the other threads wait too
                 self._wait_until(self.clock() + pause, "telegram flood wait")
         raise AssertionError("unreachable")

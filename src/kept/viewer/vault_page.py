@@ -19,6 +19,7 @@ def status_json() -> dict[str, Any]:
     status["hello"] = sys.platform == "win32"
     status["kinds"] = vault.KINDS
     from kept.core import settings
+
     status["viewer"] = settings.load().viewer.url()  # the address passkeys work at (Q83, D070)
     return status
 
@@ -29,15 +30,20 @@ def open_json() -> dict[str, bool]:
         status = vault.VAULT.status()
     except Exception:  # the agent gone, the store unreadable: no padlock rather than a wrong one
         return {"exists": False, "open": False, "hello": False}
-    return {"exists": bool(status.get("exists")), "open": bool(status.get("open")),
-            "hello": any(u.get("kind") == "hello" for u in status.get("unlockers") or [])}
+    return {
+        "exists": bool(status.get("exists")),
+        "open": bool(status.get("open")),
+        "hello": any(u.get("kind") == "hello" for u in status.get("unlockers") or []),
+    }
 
 
 def page_html() -> str:
     """The page: one component (web/components/secret-store.js, 60-FRONTEND) that reads /api/vault/status and posts
     to /api/vault/<action>."""
-    return ('<h1>Accounts and secrets</h1><kept-secret-store></kept-secret-store>'
-            '<script type="module" src="/static/components/secret-store.js"></script>')
+    return (
+        "<h1>Accounts and secrets</h1><kept-secret-store></kept-secret-store>"
+        '<script type="module" src="/static/components/secret-store.js"></script>'
+    )
 
 
 def handle(action: str, request: dict[str, Any]) -> dict[str, Any]:
@@ -54,21 +60,34 @@ def handle(action: str, request: dict[str, Any]) -> dict[str, Any]:
             store.create("passphrase", key)
     elif action == "unlock":
         prf = request.get("prf")
-        store.unlock(request.get("passphrase") or None, prf=base64.b64decode(prf) if prf else None,
-                     unlocker=request.get("unlocker") or None)
+        store.unlock(
+            request.get("passphrase") or None,
+            prf=base64.b64decode(prf) if prf else None,
+            unlocker=request.get("unlocker") or None,
+        )
     elif action == "add-passkey":
-        store.add_unlocker("webauthn", label=str(request.get("label") or "passkey"),
-                           passkey={k: request.get(k) for k in ("credential_id", "rp_id", "salt", "prf")})
+        store.add_unlocker(
+            "webauthn",
+            label=str(request.get("label") or "passkey"),
+            passkey={k: request.get(k) for k in ("credential_id", "rp_id", "salt", "prf")},
+        )
     elif action == "add-unlock":
-        store.add_unlocker(str(request.get("unlock") or "passphrase"), request.get("passphrase") or None,
-                           str(request.get("label") or ""))
+        store.add_unlocker(
+            str(request.get("unlock") or "passphrase"),
+            request.get("passphrase") or None,
+            str(request.get("label") or ""),
+        )
     elif action == "remove-unlock":
         store.remove_unlocker(str(request.get("id") or ""))
     elif action == "lock":
         store.lock()
     elif action == "put":
-        store.put(str(request.get("name") or ""), str(request.get("value") or ""), str(request.get("kind") or "other"),
-                  str(request.get("account") or ""))
+        store.put(
+            str(request.get("name") or ""),
+            str(request.get("value") or ""),
+            str(request.get("kind") or "other"),
+            str(request.get("account") or ""),
+        )
     elif action == "remove":
         if not store.remove(str(request.get("name") or "")):
             raise vault.VaultError("no such secret")

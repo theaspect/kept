@@ -22,7 +22,7 @@ class UpgradeTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.saved = config.OUTPUT_DIR, config.DATA_DIR
         config.OUTPUT_DIR = config.DATA_DIR = Path(self.tmp.name)
-        db = archive.connect()                                   # a new archive: no backup, nothing to keep
+        db = archive.connect()  # a new archive: no backup, nothing to keep
         db.execute("INSERT INTO meta (key, value) VALUES ('kept', 'yes')")
         db.commit()
         db.close()
@@ -46,7 +46,7 @@ class UpgradeTest(unittest.TestCase):
 
     def test_a_new_archive_is_made_whole_in_three_files(self):
         self.assertEqual(self.version(), archive.SCHEMA_VERSION)
-        self.assertFalse(archive.backup_dir().exists())          # nothing to back up
+        self.assertFalse(archive.backup_dir().exists())  # nothing to back up
         db = archive.connect()
         try:
             for alias, table in (("main", "messages"), ("media_db", "media"), ("derived", "message_search")):
@@ -61,8 +61,10 @@ class UpgradeTest(unittest.TestCase):
     def a_release(self, transition: str):
         """This build as a made-up next release: schema SCHEMA_VERSION + 1, reached by `transition`."""
         nxt = archive.SCHEMA_VERSION + 1
-        return (mock.patch.object(archive, "SCHEMA_VERSION", nxt),
-                mock.patch.dict(transitional.ARCHIVE, {nxt: transition}))
+        return (
+            mock.patch.object(archive, "SCHEMA_VERSION", nxt),
+            mock.patch.dict(transitional.ARCHIVE, {nxt: transition}),
+        )
 
     def test_a_release_upgrade_backs_up_first_keeps_the_data_and_records_the_build(self):
         old = archive.SCHEMA_VERSION
@@ -120,8 +122,13 @@ class UpgradeTest(unittest.TestCase):
 
     def test_the_derived_file_deleted_comes_back_and_search_is_made_again(self):
         db = archive.connect()
-        message = {"chat_id": 7, "id": 1 << 20, "date": 1, "sender_id": {"@type": "messageSenderUser", "user_id": 1},
-                   "content": {"@type": "messageText", "text": {"text": "a made-up word: zebrafinch"}}}
+        message = {
+            "chat_id": 7,
+            "id": 1 << 20,
+            "date": 1,
+            "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+            "content": {"@type": "messageText", "text": {"text": "a made-up word: zebrafinch"}},
+        }
         raw_messages.record(db, message, "history")
         db.commit()
         db.close()

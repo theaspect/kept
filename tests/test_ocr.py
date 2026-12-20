@@ -29,11 +29,29 @@ class FakeEngine:
 
 
 def photo_message(message_id, unique_id):
-    return {"@type": "message", "id": message_id, "chat_id": 7, "date": 1767225600 + message_id, "is_outgoing": True,
-            "sender_id": {"@type": "messageSenderUser", "user_id": 1},
-            "content": {"@type": "messagePhoto", "caption": {"@type": "formattedText", "text": "", "entities": []},
-                        "photo": {"@type": "photo", "sizes": [{"@type": "photoSize", "width": 2, "height": 2, "photo": {
-                            "@type": "file", "id": 1, "size": 3, "remote": {"id": "R", "unique_id": unique_id}}}]}}}
+    return {
+        "@type": "message",
+        "id": message_id,
+        "chat_id": 7,
+        "date": 1767225600 + message_id,
+        "is_outgoing": True,
+        "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+        "content": {
+            "@type": "messagePhoto",
+            "caption": {"@type": "formattedText", "text": "", "entities": []},
+            "photo": {
+                "@type": "photo",
+                "sizes": [
+                    {
+                        "@type": "photoSize",
+                        "width": 2,
+                        "height": 2,
+                        "photo": {"@type": "file", "id": 1, "size": 3, "remote": {"id": "R", "unique_id": unique_id}},
+                    }
+                ],
+            },
+        },
+    }
 
 
 class OcrTest(unittest.TestCase):
@@ -51,43 +69,51 @@ class OcrTest(unittest.TestCase):
     def stored(self, message_id, data, role="photo"):
         raw_messages.record(self.db, photo_message(message_id, f"U{message_id}"), "history")
         sha = data.hex().ljust(64, "0")[:64]
-        self.db.execute("INSERT OR IGNORE INTO media (sha256, size, mime, extension, storage, data, created_at) "
-                        "VALUES (?, ?, 'image/jpeg', '.jpg', 'inline', ?, 'now')", (sha, len(data), data))
-        self.db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
-                        "status, sha256, updated_at) VALUES (7, ?, ?, ?, 3, 'image/jpeg', 1, 'stored', ?, 'now')",
-                        (message_id, f"U{message_id}", role, sha))
+        self.db.execute(
+            "INSERT OR IGNORE INTO media (sha256, size, mime, extension, storage, data, created_at) "
+            "VALUES (?, ?, 'image/jpeg', '.jpg', 'inline', ?, 'now')",
+            (sha, len(data), data),
+        )
+        self.db.execute(
+            "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+            "status, sha256, updated_at) VALUES (7, ?, ?, ?, 3, 'image/jpeg', 1, 'stored', ?, 'now')",
+            (message_id, f"U{message_id}", role, sha),
+        )
         self.db.commit()
 
     def test_the_rings_share_counts_messages(self):  # Q118: messages whose every picture is read, of those with any
         self.stored(1 << 20, b"\x01\x02\x03")
         self.stored(2 << 20, b"\x04\x05\x06")
-        self.stored(3 << 20, b"\x07\x08\x09", role="sticker")      # stickers are not read: not counted
+        self.stored(3 << 20, b"\x07\x08\x09", role="sticker")  # stickers are not read: not counted
         engine = FakeEngine({b"\x01\x02\x03": "made-up"})
         step = ocr.OcrStep(engine, 7)
         self.assertEqual(step.message_share(self.db), 0.0)
         ocr.read_pending(self.db, engine, 7)
-        self.assertEqual(step.message_share(self.db), 1.0)              # both read (one found nothing: still read)
+        self.assertEqual(step.message_share(self.db), 1.0)  # both read (one found nothing: still read)
         self.assertIsNone(ocr.OcrStep(engine, 8).message_share(self.db))  # a chat without pictures: no share
 
     def test_a_picture_is_read_once_and_its_text_searchable(self):
         self.stored(1 << 20, b"\x01\x02\x03")
-        self.stored(2 << 20, b"\x01\x02\x03")                     # the same picture saved again
-        self.stored(3 << 20, b"\x04\x05\x06", role="sticker")     # stickers are not read
+        self.stored(2 << 20, b"\x01\x02\x03")  # the same picture saved again
+        self.stored(3 << 20, b"\x04\x05\x06", role="sticker")  # stickers are not read
         engine = FakeEngine({b"\x01\x02\x03": "Made-up sign on a wall"})
         self.assertEqual(ocr.read_pending(self.db, engine, 7), 1)
         self.assertEqual(engine.read_count, 1)
         self.assertEqual(ocr.read_pending(self.db, engine, 7), 0)  # read already: not again
-        found = self.db.execute("SELECT message_id FROM message_search WHERE message_search MATCH 'wall' "
-                                "ORDER BY message_id").fetchall()
+        found = self.db.execute(
+            "SELECT message_id FROM message_search WHERE message_search MATCH 'wall' ORDER BY message_id"
+        ).fetchall()
         self.assertEqual([r[0] for r in found], [1 << 20, 2 << 20])  # both messages holding it
-        self.assertEqual(ocr.texts_of(self.db, 7, [1 << 20, 3 << 20]),
-                         {1 << 20: [("picture", "Made-up sign on a wall")]})
+        self.assertEqual(
+            ocr.texts_of(self.db, 7, [1 << 20, 3 << 20]), {1 << 20: [("picture", "Made-up sign on a wall")]}
+        )
         newer = FakeEngine({})
         newer.version = "2"
-        self.assertEqual(ocr.read_pending(self.db, newer, 7), 1)   # a new engine version reads it again
+        self.assertEqual(ocr.read_pending(self.db, newer, 7), 1)  # a new engine version reads it again
 
     def test_kept_messages_get_shows_the_text_through_the_registry(self):  # lean core item 4: no import of OCR
         from kept.cli import archive_view
+
         self.stored(1 << 20, b"\x01\x02\x03")
         ocr.read_pending(self.db, FakeEngine({b"\x01\x02\x03": "Made-up sign"}), 7)
         found = archive_view.Reader(self.db).message(7, 1 << 20)
@@ -97,20 +123,25 @@ class OcrTest(unittest.TestCase):
     def test_every_engines_reading_is_kept_and_the_best_one_counts(self):  # D090
         from kept.steps import vectors
         from kept.steps.ocr import readings
+
         readings._cache = (1e18, ("vision-4b", "vision-0.8b", "windows"))  # the user's order, as the settings say
         try:
             self.stored(1 << 20, b"\x01\x02\x03")
             self.stored(2 << 20, b"\x04\x05\x06")
-            windows, vision = FakeEngine({b"\x01\x02\x03": "Rnade-up slgn", b"\x04\x05\x06": "Second slgn"}), \
-                FakeEngine({b"\x01\x02\x03": "Made-up sign"})
+            windows, vision = (
+                FakeEngine({b"\x01\x02\x03": "Rnade-up slgn", b"\x04\x05\x06": "Second slgn"}),
+                FakeEngine({b"\x01\x02\x03": "Made-up sign"}),
+            )
             windows.name, vision.name = "windows", "vision-4b"
             ocr.read_pending(self.db, windows, 7)
             ocr.read_pending(self.db, vision, 7)  # it reached the first picture only (and found nothing elsewhere)
             self.db.execute("DELETE FROM media_text WHERE engine = 'vision-4b' AND text = ''")  # not read yet
             self.db.commit()
             self.assertEqual(self.db.execute("SELECT count(*) FROM media_text").fetchone()[0], 3)  # all kept
-            self.assertEqual(ocr.texts_of(self.db, 7, [1 << 20, 2 << 20]),  # the best reading of each picture
-                             {1 << 20: [("picture", "Made-up sign")], 2 << 20: [("picture", "Second slgn")]})
+            self.assertEqual(
+                ocr.texts_of(self.db, 7, [1 << 20, 2 << 20]),  # the best reading of each picture
+                {1 << 20: [("picture", "Made-up sign")], 2 << 20: [("picture", "Second slgn")]},
+            )
             shown = ocr.texts_of(self.db, 7, [1 << 20], with_engine=True)[1 << 20]
             self.assertEqual(shown, [("picture", "Made-up sign", "Qwen 4B", [("Windows OCR", "Rnade-up slgn")])])
             self.assertEqual(versions.picture_texts(self.db, 7, 1 << 20), ["Made-up sign"])  # what search holds
@@ -134,21 +165,32 @@ class OcrTest(unittest.TestCase):
         finally:
             a.close()
         read = card["files"][card["body"]["file"]["url"]]["read"]  # under the picture
-        self.assertEqual((read["by"], read["text"]), ("fake", "a made-up caption in the picture"))  # an unknown engine: its key
+        self.assertEqual(
+            (read["by"], read["text"]), ("fake", "a made-up caption in the picture")
+        )  # an unknown engine: its key
         self.assertEqual(ocr.ENGINE_NAMES["vision-4b"], "Qwen 4B")
 
     def test_each_text_sits_under_its_own_file(self):  # D094: in the tab that shows the file, not all at the bottom
         self.stored(1 << 20, b"\x07\x08\x09")
         page = b"\x0a\x0b\x0c"  # a page's photo (Instant View) the card does not draw
         sha = page.hex().ljust(64, "0")[:64]
-        self.db.execute("INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) "
-                        "VALUES (?, 3, 'image/jpeg', '.jpg', 'inline', ?, 'now')", (sha, page))
-        self.db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
-                        "status, sha256, updated_at) VALUES (7, ?, 'PAGE', 'instant_view.photo', 3, 'image/jpeg', 2, "
-                        "'stored', ?, 'now')", (1 << 20, sha))
+        self.db.execute(
+            "INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) "
+            "VALUES (?, 3, 'image/jpeg', '.jpg', 'inline', ?, 'now')",
+            (sha, page),
+        )
+        self.db.execute(
+            "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+            "status, sha256, updated_at) VALUES (7, ?, 'PAGE', 'instant_view.photo', 3, 'image/jpeg', 2, "
+            "'stored', ?, 'now')",
+            (1 << 20, sha),
+        )
         self.db.commit()
-        ocr.read_pending(self.db, FakeEngine({b"\x07\x08\x09": "text of the own photo",
-                                              b"\x0a\x0b\x0c": "text of the page photo"}), 7)
+        ocr.read_pending(
+            self.db,
+            FakeEngine({b"\x07\x08\x09": "text of the own photo", b"\x0a\x0b\x0c": "text of the page photo"}),
+            7,
+        )
         a = viewer.Archive(archive.path())
         try:
             card = cards(flat(viewer.chat_list(a, 7, {})["items"]))[1 << 20]
@@ -174,8 +216,8 @@ class OcrTest(unittest.TestCase):
         misread = "3 qaca Ha3aa\nBTopoe npaBVIJlo caAOBHVIKa: noJlVIBaTb\nyTpOM VI BeqepOM, HO He B noJlAeHb"
         self.assertGreater(sum(ch.isalpha() for ch in misread), sum(ch.isalpha() for ch in russian) - 10)
         self.assertGreater(ocr.plausible_letters(russian), 2 * ocr.plausible_letters(misread))
-        self.assertEqual(ocr.plausible_letters("Don't stop: e-mail, OK? x2"), len("Dontstopemail" "OK"))
-        same = "if it works, ship it"                        # both recognizers read Latin text alike
+        self.assertEqual(ocr.plausible_letters("Don't stop: e-mail, OK? x2"), len("DontstopemailOK"))
+        same = "if it works, ship it"  # both recognizers read Latin text alike
         self.assertGreater(ocr.score(same, "en-US"), ocr.score(same, "ru"))
 
     def test_distinct_texts_drop_repeats_and_blanks(self):
@@ -194,11 +236,14 @@ class OcrTest(unittest.TestCase):
             def frames(self, video, work, every_seconds, count):
                 self.asked.append((every_seconds, count))
                 return [b"f1", b"f2", b"f3"][:count]
+
         frames = FakeFrames()
         engine = FakeEngine({b"f1": "Made-up caption", b"f2": "Made-up caption.", b"f3": "Second caption"})
         self.assertEqual(ocr.read_pending(self.db, engine, 7, frames=frames, every_seconds=2, frame_count=3), 1)
         self.assertEqual(frames.asked, [(2, 3)])
-        self.assertEqual(ocr.texts_of(self.db, 7, [1 << 20]), {1 << 20: [("video", "Made-up caption\n\nSecond caption")]})
+        self.assertEqual(
+            ocr.texts_of(self.db, 7, [1 << 20]), {1 << 20: [("video", "Made-up caption\n\nSecond caption")]}
+        )
         self.assertEqual(ocr.read_pending(self.db, engine, 7, frames=frames, every_seconds=2, frame_count=3), 0)
         self.assertEqual(ocr.read_pending(self.db, engine, 7, frames=frames, every_seconds=0, frame_count=1), 1)  # a
         # change of the frame settings reads the video again
@@ -206,13 +251,19 @@ class OcrTest(unittest.TestCase):
 
     def test_install_commands(self):
         # the component names are the same in every Windows display language
-        self.assertEqual(ocr.install_commands(("ru", "en-US", "en", "de")), (
-            "dism /Online /Add-Capability /CapabilityName:Language.OCR~~~ru-RU~0.0.1.0",
-            "dism /Online /Add-Capability /CapabilityName:Language.OCR~~~en-US~0.0.1.0",  # en and en-US: once
-            "dism /Online /Add-Capability /CapabilityName:Language.OCR~~~de-DE~0.0.1.0"))
+        self.assertEqual(
+            ocr.install_commands(("ru", "en-US", "en", "de")),
+            (
+                "dism /Online /Add-Capability /CapabilityName:Language.OCR~~~ru-RU~0.0.1.0",
+                "dism /Online /Add-Capability /CapabilityName:Language.OCR~~~en-US~0.0.1.0",  # en and en-US: once
+                "dism /Online /Add-Capability /CapabilityName:Language.OCR~~~de-DE~0.0.1.0",
+            ),
+        )
 
     def test_unavailable_carries_its_fix(self):
-        e = ocr.Unavailable("Windows has no OCR language installed", ocr.ADMIN_POWERSHELL, ocr.install_commands(("ru",)))
+        e = ocr.Unavailable(
+            "Windows has no OCR language installed", ocr.ADMIN_POWERSHELL, ocr.install_commands(("ru",))
+        )
         self.assertEqual(e.problem, "Windows has no OCR language installed")
         self.assertIn("as administrator", str(e))  # the log line says where and what to run
         self.assertIn("Language.OCR~~~ru-RU~0.0.1.0", str(e))
