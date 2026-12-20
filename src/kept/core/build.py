@@ -62,18 +62,6 @@ def _source_version() -> str:
     return tomllib.loads((config.ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
 
 
-def formats() -> dict[str, Any]:
-    """The version of each data format this build writes (and reads; older ones it upgrades): the core's, then each
-    module's own (its `formats` service: Telegram's TDLib database, say)."""
-    from kept.core import registry
-    from kept.store import archive
-    from kept.keys import vault
-    found: dict[str, Any] = {"archive": archive.SCHEMA_VERSION, "vault": vault.FORMAT}
-    for own in registry.services("formats"):
-        found.update(own())
-    return found
-
-
 @lru_cache(maxsize=1)
 def identity() -> dict[str, Any]:
     """{"version", "build", "commit", "built_at"} of this program."""
@@ -94,11 +82,11 @@ def label() -> str:
     return f"{config.APP_NAME} {version()}"
 
 
-def for_release(version_text: str, commit: str, dirty: bool, when: date) -> dict[str, Any]:
+def for_release(version_text: str, commit: str, dirty: bool, when: date, formats: dict[str, Any]) -> dict[str, Any]:
     """The build.json of an app being built: SemVer build metadata is the date and the commit (".dirty" when the
-    tree had changes)."""
+    tree had changes); `formats`, the data formats it writes (upgrade.formats(): this file knows no store)."""
     parse(version_text)
     build = f"{version_text}+{when:%Y%m%d}.{commit}" + (".dirty" if dirty else "")
     parse(build)
     return {"version": version_text, "build": build, "commit": commit, "built_at": when.isoformat(),
-            "formats": formats()}
+            "formats": formats}

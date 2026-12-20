@@ -33,7 +33,7 @@ WATCH = 2.0
 
 
 def info_path() -> Path:
-    return config.home() / "run" / "agent.json"
+    return config.agent_info()
 
 
 def _write_private(path: Path, data: dict[str, Any]) -> None:

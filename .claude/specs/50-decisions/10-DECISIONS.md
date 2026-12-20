@@ -20,6 +20,16 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D157 The build and the install know no store, vault or agent (2026-12-20, lean core item 19)
+
+core/build.py read the archive's and the vault's formats, core/install.py asked the key agent's client whether it
+still ran. Now `formats()` lives in kept/upgrade.py, which compares the data's formats and knows both already;
+the build script hands them to `build.for_release`. The install waits through `processes.agent_running()`: the
+process the agent's file names (its place, `config.agent_info()`, shared with keys/agent.py). A test keeps both
+files free of the store and the keys. *Why not the store and the vault publishing `formats` as modules do (the
+to-do's way):* they are no modules (not in installed.py, which D152 enforces), and a registration only counts
+once something imports them: the upgrade record could then miss the archive's format.
+
 ## D156 The Doctor asks each module what cannot run (2026-12-20, lean core item 18)
 
 runs/doctor.py read the settings by step name to say "on in Settings, but cannot run here" (OCR, Whisper for

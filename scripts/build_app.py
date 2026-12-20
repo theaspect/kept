@@ -248,7 +248,8 @@ def release_build() -> dict:
                             check=True).stdout.strip()
     dirty = bool(subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT,
                                 capture_output=True, text=True, check=True).stdout.strip())
-    return build.for_release(build.identity()["version"], commit, dirty, commit_time().date())
+    from kept import upgrade
+    return build.for_release(build.identity()["version"], commit, dirty, commit_time().date(), upgrade.formats())
 
 
 def commit_time() -> datetime:

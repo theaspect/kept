@@ -253,7 +253,6 @@ def wait_for_previous() -> bool:
     from kept.core import processes
     while time.monotonic() < deadline and processes.running(int(previous)):
         time.sleep(0.25)
-    from kept.keys import agent
-    while time.monotonic() < deadline and agent.client("restart") is not None:
+    while time.monotonic() < deadline and processes.agent_running():
         time.sleep(0.25)
     return True

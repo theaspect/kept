@@ -1,6 +1,6 @@
 """Does the data need an upgrade? The plan, and running it (70-RELEASES, D076, D064).
 
-kept compares each data format of the data folder with the version this build writes (`build.formats()`):
+kept compares each data format of the data folder with the version this build writes (`formats()`):
 
 - the same: nothing to do;
 - the data's is older: the transitions from `kept.transitional` that lead to this build's, each after a backup;
@@ -86,10 +86,23 @@ def _numbered(name: str, have: int | None, want: int, steps: dict[int, Any], wha
     return Step(name, have, want, "migrate", f"{have} -> {want}: {what}")
 
 
+def formats() -> dict[str, Any]:
+    """The version of each data format this build writes (and reads; older ones it upgrades): the archive's and the
+    secret store's, then each module's own (its `formats` service: Telegram's TDLib database, say). Here, not in
+    core/build.py: the upgrade is what knows the store and the vault (lean core item 19, D157)."""
+    from kept.core import registry
+    from kept.keys import vault
+    from kept.store import archive
+    found: dict[str, Any] = {"archive": archive.SCHEMA_VERSION, "vault": vault.FORMAT}
+    for own in registry.services("formats"):
+        found.update(own())
+    return found
+
+
 def plan() -> list[Step]:
     """One step per data format, from what the data folder holds now (read only)."""
     transitional.load()
-    wanted = build.formats()
+    wanted = formats()
     steps = [_numbered("archive", _archive_version(), wanted["archive"], transitional.ARCHIVE,
                        "the archive is copied to rebuildable/before-upgrade first"),
              _numbered("vault", _vault_version(), wanted["vault"], transitional.VAULT, "the secret store's format")]
@@ -149,7 +162,7 @@ def write_record() -> None:
     """backup/kept.json: the build that last opened the data, and its formats."""
     if not config.backup_dir().exists():
         return
-    record = {"written_by": build.identity()["build"], "formats": build.formats()}
+    record = {"written_by": build.identity()["build"], "formats": formats()}
     if read_record() == record:
         return
     temp = record_path().with_suffix(".tmp")

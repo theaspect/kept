@@ -37,15 +37,24 @@ class SemverTest(unittest.TestCase):
         self.assertTrue(found["build"].startswith(found["version"] + "+"))
         self.assertEqual(build.label(), f"kept {found['version']}")
 
+    def test_the_build_and_the_install_know_no_store_vault_or_agent(self):  # lean core item 19 (D157)
+        import re
+        core = Path(__file__).resolve().parents[1] / 'src' / 'kept' / 'core'
+        for name in ('build.py', 'install.py'):
+            source = (core / name).read_text(encoding='utf-8')
+            self.assertIsNone(re.search(r'from kept\.(store|keys)\b|import kept\.(store|keys)\b', source), name)
+
     def test_a_release_build_names_its_date_and_commit(self):
-        made = build.for_release("0.2.0-rc.1", "a4f9da8", dirty=False, when=date(2026, 12, 15))
+        from kept import upgrade
+        formats = upgrade.formats()
+        made = build.for_release("0.2.0-rc.1", "a4f9da8", dirty=False, when=date(2026, 12, 15), formats=formats)
         self.assertEqual(made["build"], "0.2.0-rc.1+20261215.a4f9da8")
-        self.assertEqual(build.for_release("0.2.0", "a4f9da8", dirty=True, when=date(2026, 12, 15))["build"],
-                         "0.2.0+20261215.a4f9da8.dirty")
+        self.assertEqual(build.for_release("0.2.0", "a4f9da8", dirty=True, when=date(2026, 12, 15),
+                                           formats=formats)["build"], "0.2.0+20261215.a4f9da8.dirty")
         self.assertEqual(made["formats"]["archive"], archive.SCHEMA_VERSION)
         self.assertEqual(made["formats"]["vault"], vault.FORMAT)
         with self.assertRaises(ValueError):
-            build.for_release("0.2", "a4f9da8", dirty=False, when=date(2026, 12, 15))
+            build.for_release("0.2", "a4f9da8", dirty=False, when=date(2026, 12, 15), formats={})
 
 
 class SubmoduleTest(unittest.TestCase):

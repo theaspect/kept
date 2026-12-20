@@ -116,7 +116,7 @@ class InstallTest(unittest.TestCase):
     def test_a_restarted_kept_waits_for_the_one_before(self):
         with mock.patch.dict(os.environ, {install.AFTER_ENV: "4242"}), \
                 mock.patch("kept.core.processes.running", side_effect=[True, True, False]) as running, \
-                mock.patch("kept.keys.agent.client", return_value=None), mock.patch.object(install.time, "sleep"):
+                mock.patch("kept.core.processes.agent_running", return_value=False), mock.patch.object(install.time, "sleep"):
             self.assertTrue(install.wait_for_previous())
             self.assertNotIn(install.AFTER_ENV, os.environ)  # not passed on to its jobs
         self.assertEqual(running.call_count, 3)

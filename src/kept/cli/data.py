@@ -71,7 +71,7 @@ def models(argv: list[str]) -> int:
 def version() -> int:
     found = build.identity()
     print(f"kept {found['build']}")
-    for name, value in build.formats().items():
+    for name, value in upgrade.formats().items():
         print(f"  {name:<8} {value or 'not loaded here'}")
     return 0
 

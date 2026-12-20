@@ -38,7 +38,7 @@ ends with the check that says it is done.
   - A module's own finding hook in the manifest (`doctor`: (settings) -> what cannot run and why).
   - Not its `health` check: OCR's health covers Windows OCR alone, not "no engine of the list runs".
   - Done when: runs/doctor.py names no step.
-- [ ] **19. The store and the vault give their formats.** The core reads the store's and the vault's formats
+- [x] **19. The store and the vault give their formats** (D157: the upgrade gathers them). The core reads the store's and the vault's formats
   (core/build.py) and the key agent's client (core/install.py).
   - The store and the vault give their `formats` as modules do.
   - install asks the agent through a small core function.

@@ -52,6 +52,11 @@ def home() -> Path:
     return _local() / APP_NAME
 
 
+def agent_info() -> Path:
+    """The key agent's file: its process, port and token (keys/agent.py writes it; core/processes.py reads its pid)."""
+    return home() / "run" / "agent.json"
+
+
 def program_settings_file() -> Path:
     """The first settings file of the chain (Q83): beside the program (the repo, or the app's folder; an upgrade
     keeps it). The data folder's settings.toml overrides it, the settings page overrides both."""
