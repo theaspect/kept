@@ -2,8 +2,8 @@
 
 What gets a vector (Q51, "everything possible"): each message's text (with its link preview), the text read in each
 picture and video, and each transcript; a long text is cut into passages that overlap a little. The model runs
-through llama.cpp: mode `cli` (the `llama-embedding` tool, in batches) is built first; `load` (inside the viewer) and
-`server` follow (Q53). Vectors keep the model's first `DIMENSIONS` numbers (Qwen3-Embedding is trained so they stand
+through llama.cpp: the index with the `llama-embedding` tool, in batches (mode `cli`); a search in serve with the
+model kept loaded in a llama-server (modes `load` and `server`, D177; Q53), the same vectors. Vectors keep the model's first `DIMENSIONS` numbers (Qwen3-Embedding is trained so they stand
 alone), normalised, so one table serves either model; a different model re-embeds everything.
 
 Storage, in derived.sqlite (D066): `vector_docs` (migration 29) says what each vector is; the vec1 table
@@ -17,10 +17,14 @@ import hashlib
 import json
 import logging
 import math
+import secrets
+import socket
 import sqlite3
 import subprocess
 import tempfile
+import threading
 import time
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -158,6 +162,140 @@ class LlamaCli:
         return [d["embedding"] for d in sorted(data, key=lambda d: d.get("index", 0))]
 
 
+class LlamaServer:
+    """The query's model kept loaded (D177): llama.cpp's llama-server in embedding mode, on the CPU, 127.0.0.1, a
+    random port and key. A search started `llama-embedding`, which loaded the 4B model each time: 8 to 11 s a new
+    query (2026-12-21); loaded, about 1.4 s. The same vectors as llama-embedding's (cosine 0.99993 on the same text),
+    so the index made by it is searched as before. Started on first use (or `warm`: the search box focused), stopped
+    after IDLE_SECONDS without a query; it ends with serve (core/children.py)."""
+    name = "llama.cpp"
+    IDLE_SECONDS = 1800.0
+
+    def __init__(self, model: Path):
+        self.exe = LLAMA_BIN / "llama-server.exe"
+        if not self.exe.exists():
+            raise Unavailable("llama.cpp is not built (scripts\\build-llama.cmd)")
+        if not model.exists():
+            raise Unavailable(f"the embedding model {model.name} is missing: download it in Settings, Data and models (or `kept models`)")
+        self.model = model
+        self.title = model.stem
+        self.version = f"{model.stem}:{DIMENSIONS}"     # as LlamaCli's: the same vectors
+        self.uses_gpu = False
+        self._lock = threading.Lock()
+        self._server: subprocess.Popen | None = None
+        self._base = self._key = ""
+        self._used = 0.0
+        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # localhost: never a proxy
+
+    def _running(self) -> bool:
+        return self._server is not None and self._server.poll() is None
+
+    def _start(self) -> None:
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        self._key = secrets.token_urlsafe(16)
+        command = [str(self.exe), "-m", str(self.model), "--embedding", "--pooling", "last", "--host", "127.0.0.1",
+                   "--port", str(port), "--api-key", self._key, "--no-webui", "--offline",
+                   "-c", "2048", "-b", "2048", "-ub", "2048", "-ngl", "0"]
+        started = time.monotonic()
+        self._server = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self._base = f"http://127.0.0.1:{port}"
+        while time.monotonic() - started < 300:
+            if self._server.poll() is not None:
+                raise RuntimeError(f"{self.title}: llama-server stopped while loading the model")
+            try:
+                self._opener.open(urllib.request.Request(self._base + "/health",
+                                                         headers={"Authorization": f"Bearer {self._key}"}), timeout=2)
+                log.info("search by meaning: %s loaded in %.1f s, kept loaded for searches", self.title,
+                         time.monotonic() - started)
+                threading.Thread(target=self._idle_watch, name="embed-idle", daemon=True).start()
+                return
+            except OSError:
+                time.sleep(0.2)
+        self.close()
+        raise RuntimeError(f"{self.title}: llama-server did not get ready in 5 minutes")
+
+    def _idle_watch(self) -> None:
+        server = self._server
+        while True:
+            time.sleep(60)
+            with self._lock:
+                if self._server is not server or not self._running():
+                    return
+                if time.monotonic() - self._used >= self.IDLE_SECONDS:
+                    log.info("search by meaning: %s unloaded (no search for %d minutes)", self.title,
+                             int(self.IDLE_SECONDS // 60))
+                    self._stop()
+                    return
+
+    def warm(self) -> None:
+        """Loaded now (a search is about to be typed), if it is not."""
+        with self._lock:
+            self._used = time.monotonic()
+            if not self._running():
+                self._start()
+
+    def embed(self, texts: list[str], query: bool = False) -> list[list[float]]:
+        prompts = [(QUERY_INSTRUCTION if query else "") + t for t in texts]
+        with self._lock:
+            self._used = time.monotonic()
+            if not self._running():
+                self._start()
+            base, key = self._base, self._key
+        started = time.monotonic()
+        request = urllib.request.Request(base + "/v1/embeddings", data=json.dumps({"input": prompts}).encode("utf-8"),
+                                         headers={"Authorization": f"Bearer {key}",
+                                                  "Content-Type": "application/json"})
+        data = json.load(self._opener.open(request, timeout=120))["data"]
+        log.debug("llama-server: %s in %.1f s (%s)", units.count(len(texts), "text"), time.monotonic() - started,
+                  "query" if query else "documents")
+        if len(data) != len(texts):
+            raise RuntimeError(f"llama-server gave {len(data)} vectors for {len(texts)} texts")
+        return [d["embedding"] for d in sorted(data, key=lambda d: d.get("index", 0))]
+
+    def _stop(self) -> None:
+        if self._running():
+            self._server.terminate()
+            try:
+                self._server.wait(30)
+            except subprocess.TimeoutExpired:
+                self._server.kill()
+        self._server = None
+
+    def close(self) -> None:
+        with self._lock:
+            self._stop()
+
+
+RESIDENT_QUERIES = False  # serve sets it: its searches embed through a model kept loaded (D177); a command, through cli
+_resident: dict[Path, LlamaServer] = {}
+_resident_lock = threading.Lock()
+
+
+def resident(model: Path) -> LlamaServer:
+    """The one kept-loaded query engine of this model in this process."""
+    with _resident_lock:
+        if model not in _resident:
+            _resident[model] = LlamaServer(model)
+        return _resident[model]
+
+
+def _keep_loaded() -> None:
+    global RESIDENT_QUERIES
+    RESIDENT_QUERIES = True
+
+
+def warm(settings) -> bool:
+    """Load the query model now if serve keeps one (the search box was focused); False when it does not."""
+    engine = engine_from(settings, for_query=True)
+    if not isinstance(engine, LlamaServer):
+        return False
+    engine.warm()
+    return True
+
+
 MODELS = {"4b": "Qwen3-Embedding-4B-Q4_K_M.gguf",  # in the models folder (config.model_path)
           "0.6b": "Qwen3-Embedding-0.6B-Q8_0.gguf"}
 
@@ -170,13 +308,19 @@ def engine_from(settings, for_query: bool = False):
     if not rules.meaning:
         return None
     try:
-        if rules.embedding_mode != "cli":
-            log.debug("embeddings: mode %r is not built yet; using cli", rules.embedding_mode)
-        model = config.model_path(MODELS.get(rules.embedding_model, rules.embedding_model))
-        return LlamaCli(model, "cpu" if for_query else rules.embedding_device)
+        return engine_for(rules, for_query)
     except Unavailable as e:
         log.warning("search by meaning off: %s", e)
         return None
+
+
+def engine_for(rules, for_query: bool = False):
+    """The engine [search] asks for; Unavailable when it cannot run here. A query in serve: the model kept loaded
+    (D177); in a command, and for the index: a process per batch."""
+    model = config.model_path(MODELS.get(rules.embedding_model, rules.embedding_model))
+    if for_query and RESIDENT_QUERIES and rules.embedding_mode != "cli":
+        return resident(model)
+    return LlamaCli(model, "cpu" if for_query else rules.embedding_device)
 
 
 # ---------------------------------------------------------------- the step (D061)
@@ -453,9 +597,12 @@ DECLARES = {
                                     help="Searches themselves use the CPU for their one short text.", applies="sync"),
     "search.embedding_mode": dict(
         label="Model runs", kind="choice", advanced=True,
-        choices={"load": "inside the viewer (fastest searches)", "cli": "a process per batch",
+        choices={"load": "kept loaded by the viewer (fastest searches)", "cli": "a process per batch",
                  "server": "llama-server on this PC"},
-        help="Only \"a process per batch\" is built so far; the others fall back to it.", applies="sync"),
+        help="How a search's words are turned into the model's numbers. Kept loaded: the viewer keeps the model in "
+             "memory (about 2.5 GB with the 4B model) from the first search, or from a click in the search box, "
+             "until 30 minutes without one; then a search takes about a second, not ten. A process per batch: the "
+             "model loads for every search. Making the index always runs a process per batch.", applies="now"),
 }
 
 def _cannot_run(settings, running: set[str]) -> list[tuple[str, str, str, str]]:
@@ -481,7 +628,10 @@ DOWNLOADS = tuple(Model(f"embedding-{size}", title, what, (File(
 
 registry.register(registry.Manifest(
     "embeddings", "The search index by meaning", accepts=EmbeddingStep.accepts, produces=EmbeddingStep.produces,
-    publishes=("search:meaning",), consumes=("gpu",), settings="search",
+    publishes=("search:meaning", "search-keep-loaded", "search-warm"), consumes=("gpu",), settings="search",
     services={"search": lambda db, query, where_sql, args, limit: [(c, m) for c, m, _ in by_meaning(
-        db, _settings_now(), query, where_sql, args, limit=limit)]}, tables=("vector_docs", "vector_index"), section=SECTION, declares=DECLARES, settings_type=SearchSettings,
+        db, _settings_now(), query, where_sql, args, limit=limit)],
+              "search-keep-loaded": _keep_loaded,  # serve: its searches through a model kept loaded (D177)
+              "search-warm": lambda: warm(_settings_now())},  # the search box focused
+    tables=("vector_docs", "vector_index"), section=SECTION, declares=DECLARES, settings_type=SearchSettings,
     parse=parse_settings, health=health, schema=SCHEMA, steps=_steps, models=DOWNLOADS, doctor=_cannot_run))

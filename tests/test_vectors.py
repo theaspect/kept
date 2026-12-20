@@ -101,5 +101,31 @@ class FuseTest(unittest.TestCase):
         self.assertEqual(set(fused), {(7, 1), (7, 2), (7, 3), (7, 9)})
 
 
+
+class EngineTest(unittest.TestCase):  # D177: serve's searches through a model kept loaded
+    def test_serves_queries_use_the_kept_loaded_model_the_index_a_process(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as folder:
+            bin_dir = Path(folder)
+            for exe in ("llama-server.exe", "llama-embedding.exe"):
+                (bin_dir / exe).write_bytes(b"made-up")
+            model = bin_dir / "model.gguf"
+            model.write_bytes(b"made-up")
+            rules = lambda mode: SimpleNamespace(  # noqa: E731 (engine_from is a stand-in in the full run: test_links)
+                meaning=True, embedding_model=str(model), embedding_mode=mode, embedding_device="cpu")
+            with mock.patch.object(vectors, "LLAMA_BIN", bin_dir), mock.patch.object(vectors, "_resident", {}):
+                pick = lambda mode, query: type(vectors.engine_for(rules(mode), for_query=query))  # noqa: E731
+                with mock.patch.object(vectors, "RESIDENT_QUERIES", False):  # a command: no server
+                    self.assertIs(pick("load", True), vectors.LlamaCli)
+                with mock.patch.object(vectors, "RESIDENT_QUERIES", True):   # serve
+                    self.assertIs(pick("load", True), vectors.LlamaServer)
+                    self.assertIs(pick("load", False), vectors.LlamaCli)     # the index: a process per batch
+                    self.assertIs(pick("cli", True), vectors.LlamaCli)       # as the setting says
+                    one = vectors.engine_for(rules("load"), for_query=True)
+                    self.assertIs(vectors.engine_for(rules("server"), for_query=True), one)  # one per model
+                    self.assertEqual(one.version, vectors.LlamaCli(model).version)  # the same vectors: one index
+
+
 if __name__ == "__main__":
     unittest.main()

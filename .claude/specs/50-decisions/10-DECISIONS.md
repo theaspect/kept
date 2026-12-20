@@ -2,6 +2,21 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D177 A search's model kept loaded (2026-12-21)
+
+The user: "prtty slow" ("Search: opening... 10 s"). The log said why: a search started `llama-embedding`, which loaded
+the 4B model for the query each time (8.4 and 11.3 s); the setting's default, "inside the viewer", was never built
+and fell back to that. Now serve keeps the query's model in a llama-server (`vectors.LlamaServer`: embedding mode,
+the CPU, 127.0.0.1, a random port and key), started on the first search or as soon as the search box is focused
+(`/api/search/warm`, so it loads while the words are typed), unloaded after 30 minutes without a search, ended with
+serve. Measured on made-up text: its vectors and llama-embedding's agree (cosine 0.99993), so the index made by the
+tool is searched as before; loaded in 3 to 6 s, then about 1 s a query. A command still runs the tool. Through the
+embeddings module's services (`search-keep-loaded`, `search-warm`): the viewer names no module. The same experiment
+answered "does semantic search works for different languages alike?": a Russian query scored 0.82 against the same
+sentence in English, 0.86 in Russian, 0.73 in German, and 0.21 against unrelated text in either language. *Why a
+server, not the model inside the viewer (llama.dll through ctypes):* the server is built and proven (picture
+reading), a crash in it cannot take the viewer down, and it ends with serve on its own.
+
 ## D176 The offline steps by rank: the search index first, X's translations last (2026-12-21)
 
 The user: "я хочу понизить приоритет перевода линков из твиттера. если есть незагруженные сообщения или нескачанные

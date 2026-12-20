@@ -587,6 +587,15 @@ def menu_view() -> dict[str, Any]:
                                  "GitHub (a new tab)", "🐙 kept on GitHub")}
 
 
+def _warm_search() -> None:
+    """The search's model loaded before the query comes (D177); a failure is the search's to say, not this."""
+    try:
+        for warm in registry.services("search-warm"):
+            warm()
+    except Exception as e:  # noqa: BLE001 (a warm-up: never an error of its own)
+        log.debug("viewer: the search's model did not load ahead: %s", e)
+
+
 def icon_state(db: sqlite3.Connection | None = None):
     """What kept's icon shows now (D172, viewer/icon.py): the background work's level, whether a job runs, whether
     the secret store is locked. Read only: a run whose process died is closed by jobs.running, not here."""
@@ -2416,6 +2425,9 @@ class Handler(BaseHTTPRequestHandler):
     def _post(self) -> None:
         if not self.host_ok() or not hmac.compare_digest(self.headers.get("X-Token", ""), WRITE_TOKEN):
             return self.send_json(b'{"error": "forbidden"}', 403)
+        if urlsplit(self.path).path == "/api/search/warm":  # the search box focused: its model loads meanwhile (D177)
+            threading.Thread(target=_warm_search, name="search-warm", daemon=True).start()
+            return self.send_json(b'{"warming": true}')
         if urlsplit(self.path).path == "/api/settings":
             return self._post_setting()
         if urlsplit(self.path).path == "/api/tags":
@@ -3087,6 +3099,8 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
         print("Key agent: on (unlock the secret store once; jobs and commands use it while serve runs)")
     from kept.store import reader
     reader.POOLED = True  # its pages read through connections kept open (D166)
+    for keep_loaded in registry.services("search-keep-loaded"):  # its searches through a model kept loaded (D177)
+        keep_loaded()
     warmer = Warmer()
     warmer.start()
     ticker = None

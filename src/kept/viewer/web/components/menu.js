@@ -27,6 +27,9 @@ class KeptMenu extends LitElement {
     document.addEventListener('keydown', this.onKey);
     document.addEventListener('visibilitychange', this.onShown);
     this.timer = setInterval(this.onShown, 10000);
+    // the search box focused: the search's model loads while the words are typed (D177), once a page
+    const box = document.querySelector('header form input[name="q"]');
+    if (box) box.addEventListener('focus', () => post('/api/search/warm', {}), {once: true});
     this.look();
   }
 
