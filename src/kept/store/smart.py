@@ -238,9 +238,9 @@ def find(db, q: Query, where_sql: str = "", args: list[Any] | tuple = (), limit:
     by_date = "ASC" if order == "oldest" else "DESC"
     if not q.words:
         rows = db.execute(f"SELECT m.chat_id, m.message_id FROM messages m WHERE 1 = 1{where} "
-                          f"ORDER BY m.place {by_date} LIMIT ?", (*every, limit)).fetchall()
+                          f"ORDER BY m.place {by_date}, m.chat_id {by_date}, m.message_id {by_date} LIMIT ?", (*every, limit)).fetchall()
         return Found([(r[0], r[1]) for r in rows], {}, {})
-    ranked = "rank" if order == "relevance" else f"m.place {by_date}"
+    ranked = "rank" if order == "relevance" else f"m.place {by_date}, m.chat_id {by_date}, m.message_id {by_date}"
     rows = db.execute(
         "SELECT m.chat_id, m.message_id, snippet(message_search, -1, ?, ?, '…', 18), s.rowid FROM message_search s "
         f"JOIN messages m ON m.rowid = s.rowid WHERE message_search MATCH ?{where} ORDER BY {ranked} LIMIT ?",

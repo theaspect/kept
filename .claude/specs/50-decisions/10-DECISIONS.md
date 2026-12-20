@@ -2,6 +2,23 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D166 Reading the archive through connections kept open, mapped into memory (2026-12-20)
+
+The user: "is it possible to cache messages? we could have settings for it to speedup even more". Serve's pages
+opened the archive anew for every request: SQLite's 2 MB page cache started cold each time, and the files were
+read through it. Now serve keeps its read connections open (`store/reader.py`, a pool of up to 8, POOLED in serve
+only: a command reads once, and tests must let their archives go), and maps each database file into memory, up to
+`viewer.read_memory_mb` (Settings, Viewer, "Memory for reading the archive", 2 GB by default; 0 turns it off).
+Measured on the real archive (1.3 GB, its search index by meaning 1.8 GB): a chat's page 0.25 -> 0.15 s, the
+Timeline 0.50 -> 0.40 s, a search for a word 3.9 -> 0.76 s (meaning: 1.8 -> 0.5 s with the vectors mapped). Search's
+results take their chats' derived results as they are when recent, as the Timeline does (each chat's state looked
+at cost 35 ms a big chat). *Why mapped, not a bigger page cache:* mapped pages are Windows' file cache, shared
+by the connections and given up when another program needs memory; a page cache is each connection's own, never
+given back (each keeps 16 MB). *Why not a cache of whole pages (yet):* a page's cards depend on its chat's files,
+captures, tags and blocks; the connections' cache is always right, a page cache only as right as its invalidation.
+*Also measured, not done:* ANALYZE (the planner has no statistics: `CROSS JOIN` fixes the one plan it got wrong);
+VACUUM (no free pages: nothing to reclaim, little to gain).
+
 ## D165 A forward stands at its original's time (2026-12-20, Q175, Q176)
 
 The user: "I tend to move it to original date's time. In that case we can join together and hide duplicates more"

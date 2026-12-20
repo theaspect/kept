@@ -2086,6 +2086,16 @@ SEARCH_LIMIT = 200  # results found at most; drawn SEARCH_PAGE at a time
 
 
 def search_data(a: Archive, params: dict[str, str]) -> dict[str, Any]:
+    """search_page, its results' chats' derived results taken as they are when recent: results from many chats are an
+    overview, as the Timeline (each chat's state looked at took 35 ms a big chat, 1.7 s for a page, 2026-12-20)."""
+    hold = _hold.set(TIMELINE_HOLD_SECONDS)
+    try:
+        return search_page(a, params)
+    finally:
+        _hold.reset(hold)
+
+
+def search_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
     """One page of search results, as the message list loads them (D099): the query's problems, how many matched,
     and the results in rank order, each its message's card (as in the chat) with how it matched and the snippet
     around the matched words; `newer` is the next page's address, `highlight` the words to mark in the cards. The same
@@ -2969,6 +2979,8 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
     else:
         vault.VAULT = held  # unlocked once here, the store serves jobs and terminal commands too (D072)
         print("Key agent: on (unlock the secret store once; jobs and commands use it while serve runs)")
+    from kept.store import reader
+    reader.POOLED = True  # its pages read through connections kept open (D166)
     warmer = Warmer()
     warmer.start()
     ticker = None
@@ -3034,6 +3046,7 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
             ticker.stop()
         warmer.stop()
         server.server_close()
+        reader.close_all()
         runfiles.remove_own(config.serve_info())
         _stop_own_jobs()  # before the agent goes: a stopping job may still ask it for a key
         agent.stop(keeper)

@@ -191,6 +191,7 @@ class ViewerSettings:
     host: str = "127.0.0.1"   # the address it listens on: a loopback one
     port: int = 8765
     name: str = "localhost"   # the address the browser opens (passkeys need a name, not a number: D070)
+    read_memory_mb: int = 2048  # reading the archive: each database file mapped up to this much (D166)
 
     def url(self) -> str:
         return f"http://{self.name}:{self.port}"

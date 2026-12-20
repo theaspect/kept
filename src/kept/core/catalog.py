@@ -67,6 +67,11 @@ SETTINGS: dict[str, dict[str, Any]] = {
                         help="A loopback address only (127.0.0.1, ::1): the viewer has no login yet."),
     "viewer.port": dict(label="Port", kind="int", min=1, max=65535, applies="restart",
                         help="Another port when 8765 is taken; serve --port overrides it for one run."),
+    "viewer.read_memory_mb": dict(
+        label="Memory for reading the archive", kind="int", min=0, max=65536, unit="MB", applies="restart",
+        help="Pages read the archive through connections kept open, each database file mapped into memory up to "
+             "this much: what was read once is read again from memory (Windows' file cache, given up when another "
+             "program needs it). 0: read from the files each time."),
     "viewer.name": dict(label="Opened as", kind="text", placeholder="localhost", applies="restart",
                         help="The address the browser opens. A name, not a number: passkeys need one. Any name that "
                              "points at this PC (e.g. kept.localhost) works."),
