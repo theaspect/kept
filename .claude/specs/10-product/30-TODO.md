@@ -79,6 +79,21 @@ this PC.
 whether the models' local engines (llama.cpp, Whisper) count as offline (they do: they never reach out); off by
 default.
 
+## What the benchmark found to improve next (2026-12-20, D167, scripts/benchmark.py)
+
+Measured on the real archive (316,967 messages), after D165 to D167:
+- **A chat page's tag sidebar is most of the page:** Saved Messages' page is 1.7 MB and takes 1.2 s every time; its
+  Source section lists 2,435 forward sources (1,345 of them with one message), each with its picture inline (1.3 MB),
+  and Hashtags 426 more (178 KB). Show each section's most frequent (30, say) with a filter box or "all N" fetched
+  when asked; the pictures by reference, not inline.
+- **Tag counts and each message's tags, made:** 0.6 to 1.4 s a big chat, every time the chat changes: eighteen
+  filters each scanning the chat's facts (`tags.members`); one pass, or counts kept up to date as facts are written.
+- **The duplicates scan:** 0.4 to 1 s a big chat, made again on any change (D113 made it incremental for facts; the
+  rest still reads the whole chat).
+- **All chats:** 0.4 to 0.7 s, every visit.
+- **A Timeline page:** 0.3 to 0.6 s, of it some 500 small lookups (item ids, avatars, names) a page: batched per page.
+- **Search for a word:** 0.8 s, of it the search by meaning 0.5 s (300,000 vectors read through the map).
+
 ## A cache of whole pages (2026-12-20, after D166; the user: "write a future possible improvement")
 
 Keep a list page's finished answer (a chat's page at its cursor, a Timeline page, a search page) in memory and serve
