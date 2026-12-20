@@ -17,7 +17,7 @@ if not exist third_party\llama.cpp\CMakeLists.txt (echo third_party\llama.cpp mi
 set "VK=%ROOT%\third_party\vcpkg\installed\x64-windows"
 if not exist "%VK%\lib\vulkan-1.lib" (echo Vulkan build pieces missing: run scripts\build-whisper.cmd vulkan first & exit /b 1)
 
-cmake -S third_party\llama.cpp -B build\llama -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON ^
+cmake -S third_party\llama.cpp -B build\llama -G Ninja -DGGML_CCACHE=OFF -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON ^
   -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON ^
   -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_OPENSSL=OFF -DGGML_RPC=OFF -DGGML_CUDA=OFF -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON ^
   -DGGML_VULKAN=ON -DCMAKE_PREFIX_PATH="%VK%" -DVulkan_INCLUDE_DIR="%VK%\include" ^

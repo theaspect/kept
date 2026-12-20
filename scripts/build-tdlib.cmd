@@ -25,7 +25,8 @@ for %%P in ("%ROOT%\patches\tdlib-*.patch") do (
 )
 
 echo === TDLib: configure
-cmake -S third_party\td -B build\td -G Ninja ^
+rem CCACHE_FOUND=OFF: TDLib uses a ccache it finds; GitHub's image has one, and with MSVC it made no object files
+cmake -S third_party\td -B build\td -G Ninja -DCCACHE_FOUND=OFF ^
   -DCMAKE_BUILD_TYPE=Release ^
   -DCMAKE_TOOLCHAIN_FILE="%ROOT%\third_party\vcpkg\scripts\buildsystems\vcpkg.cmake" ^
   -DVCPKG_TARGET_TRIPLET=x64-windows || exit /b 1
