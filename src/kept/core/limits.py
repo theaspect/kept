@@ -7,6 +7,14 @@ registry of the named resources kept's work shares, and one way to take them.
   number the module publishes, drawn by the settings page). A name nobody declares allows one.
 - **Taken where the resource is used**, not by each caller: opening Telegram's session takes `source:telegram` for as
   long as it is open, whoever opens it (a job, a command in a terminal, the settings page's mirror Test).
+- **Read or write** (D150; the user: "you should not lock a resource you are not writing", "let's distinguish read
+  and write locks"): a name taken to write is had alone (or by `slots` writers), one taken to read is shared by every
+  reader; a reader waits for a writer holding it or waiting ahead of it, so writers are not starved. One run (or one
+  process outside a job) never waits for itself, but for its own second writer: a sync's steps read the chat its
+  downloads write.
+- **Held only while used** (D150): a job counts as holding the names it declares (`Job.holds`) only until its process
+  takes them itself; once it lets go of one (Telegram's session closed, its offline steps going on) it holds it no
+  more, and the queue starts the next.
 - **Across processes:** who holds and who waits is a record in the data folder's rebuildable/ (`limits.json`, changed
   under a lock file; an entry whose process is gone is dropped), counted together with the running jobs that declare
   the name (`Job.holds`, given by `held_elsewhere`), each holder once. First come, first served.
@@ -32,6 +40,7 @@ from kept.core import config, filelock, waiting
 log = logging.getLogger("kept.limits")
 
 RUN_ENV = "KEPT_JOB_RUN"  # set by the jobs for their child process: its run's id (runs/jobs.py)
+READ, WRITE = "read", "write"  # how a name is taken (D150)
 ACTION_WAIT = 30.0        # seconds a page action or a command waits for its turn, then is refused (Q134)
 JOB_WAIT = 600.0          # a job's process: the queue started it when the name was free; a page action may hold it
 POLL = 1.0                # seconds between two looks while waiting (varied)
@@ -135,6 +144,13 @@ def _run() -> int | None:
     return int(run) if run.isdigit() else None
 
 
+def who() -> str:
+    """This process as the others' messages name it: its job's run, or the command typed."""
+    import sys
+    run = _run()
+    return f"run {run}" if run is not None else "kept " + " ".join(sys.argv[1:3]).strip()
+
+
 def _elsewhere(name: str) -> list[dict[str, Any]]:
     found = []
     for provider in _providers:
@@ -147,37 +163,59 @@ def _elsewhere(name: str) -> list[dict[str, Any]]:
 
 def _holders(name: str, entries: list[dict[str, Any]], others: list[dict[str, Any]],
              me: dict[str, Any] | None = None) -> list[dict[str, Any]]:
-    """The holders of `name`, each once: the record's, then the running jobs not in it (a job's process that took
-    the name is in both). Never `me`, nor `me`'s own run."""
+    """The holders of `name`, each once: the record's, then the running jobs not in it. A job whose process is in the
+    record for the name (holding, waiting, or done with it) is the record's alone: once it let go, it holds nothing
+    (D150). Never `me`, nor `me`'s own run's declaration."""
     mine = (me or {}).get("id")
     own_run = (me or {}).get("run")
     held = [e for e in entries if e["name"] == name and e["state"] == "holds" and e["id"] != mine]
-    runs = {e.get("run") for e in held if e.get("run") is not None}
+    runs = {e.get("run") for e in entries if e["name"] == name and e.get("run") is not None}
     return held + [o for o in others if o.get("run") not in runs and (own_run is None or o.get("run") != own_run)]
 
 
 def holders(name: str) -> list[dict[str, Any]]:
-    """Who holds `name` now: [{what, pid, run, since?}], the record's and the running jobs'."""
+    """Who holds `name` now: [{what, pid, run, since?, mode}], the record's and the running jobs' (a job's
+    declaration is to write)."""
     others = _elsewhere(name)
     with _locked():
         return _holders(name, _load(), others)
 
 
 def users() -> list[dict[str, Any]]:
-    """Who holds and who waits in the record now (for `kept jobs turns` and the Jobs page)."""
+    """Who holds and who waits in the record now (for `kept jobs turns` and the Jobs page); not who let go."""
     with _locked():
-        return _load()
+        return [e for e in _load() if e["state"] != "done"]
+
+
+def _same(me: dict[str, Any], other: dict[str, Any]) -> bool:
+    """One run, or one process outside a job."""
+    if me.get("run") is not None:
+        return other.get("run") == me["run"]
+    return other.get("run") is None and other.get("pid") == me["pid"]
+
+
+def _blocks(me: dict[str, Any], other: dict[str, Any]) -> bool:
+    """Whether `other` (holding, or waiting ahead) keeps `me` out: two readers share; one run never keeps itself out
+    but for a second writer (D150)."""
+    both_write = me.get("mode", WRITE) == WRITE and other.get("mode", WRITE) == WRITE
+    if _same(me, other):
+        return both_write
+    return me.get("mode", WRITE) == WRITE or other.get("mode", WRITE) == WRITE
 
 
 def _blocker(entries: list[dict[str, Any]], others: list[dict[str, Any]], me: dict[str, Any],
              count: int) -> dict | None:
-    """Why `me` cannot hold now: the `count` slots are full (the first holder is named), or waiters ahead of it
-    fill what is free (the first of them is named)."""
-    held = _holders(me["name"], entries, others, me)
-    free = count - len(held)
+    """Why `me` cannot hold now, naming the first in its way: for a reader, a writer holding or waiting ahead; for a
+    writer, any reader holding, or the `count` slots full (or filled by those waiting ahead)."""
+    held = [h for h in _holders(me["name"], entries, others, me) if _blocks(me, h)]
     ahead = [e for e in entries if e["name"] == me["name"] and e["state"] == "waits" and e["id"] != me["id"]
-             and (e["since"], e["id"]) < (me["since"], me["id"])]
-    if free > len(ahead):
+             and (e["since"], e["id"]) < (me["since"], me["id"]) and _blocks(me, e)]
+    if me.get("mode", WRITE) == READ:
+        return next(iter(held + ahead), None)
+    readers = [h for h in held if h.get("mode", WRITE) == READ]
+    if readers:
+        return readers[0]
+    if count - len(held) > len(ahead):
         return None
     return held[0] if held else ahead[0]
 
@@ -190,11 +228,18 @@ class Hold:
         self._released = False
 
     def release(self) -> None:
+        """Let go. A job's process leaves a mark that it is done with the name (D150): the queue no longer counts its
+        run as holding what the job declares."""
         if self._released:
             return
         self._released = True
+        me = self.entry
         with _locked():
-            _save([e for e in _load() if e["id"] != self.entry["id"]])
+            kept = [e for e in _load() if e["id"] != me["id"] and not (
+                e["state"] == "done" and e["name"] == me["name"] and e.get("run") == me.get("run"))]
+            if me.get("run") is not None:
+                kept.append({**me, "id": uuid.uuid4().hex, "state": "done", "since": time.time()})
+            _save(kept)
 
     def __enter__(self) -> "Hold":
         return self
@@ -203,13 +248,17 @@ class Hold:
         self.release()
 
 
-def take(name: str, what: str, wait: float | None = None, stop: threading.Event | None = None) -> Hold:
-    """Wait for a turn at `name` (`what` says who asks, for the others' messages); Busy after `wait` seconds (by
-    default JOB_WAIT in a job's process, else ACTION_WAIT) or when `stop` is set, naming who holds it."""
+def take(name: str, what: str, wait: float | None = None, stop: threading.Event | None = None,
+         mode: str = WRITE) -> Hold:
+    """Wait for a turn at `name` (`what` says who asks, for the others' messages), to read or to write it (D150);
+    Busy after `wait` seconds (by default JOB_WAIT in a job's process, else ACTION_WAIT; 0: only if free now) or
+    when `stop` is set, naming who holds it."""
+    if mode not in (READ, WRITE):
+        raise ValueError(f"a limit is taken to read or to write, not {mode!r}")
     run = _run()
     wait = wait if wait is not None else (JOB_WAIT if run is not None else ACTION_WAIT)
     me = {"id": uuid.uuid4().hex, "pid": os.getpid(), "run": run, "name": name, "what": what, "state": "waits",
-          "since": time.time()}
+          "since": time.time(), "mode": mode}
     deadline = time.monotonic() + wait
     said = ""
     try:
@@ -228,7 +277,8 @@ def take(name: str, what: str, wait: float | None = None, stop: threading.Event 
                         log.info("%s: its turn came", what)
                     return Hold(me)
                 _save(entries)
-            why = f"{blocker['what']} {'holds' if blocker.get('state', 'holds') == 'holds' else 'is ahead for'} {name}"
+            why = (f"{blocker['what']} {'holds' if blocker.get('state', 'holds') == 'holds' else 'is ahead for'} "
+                   f"{name}{' (reading it)' if blocker.get('mode', WRITE) == READ else ''}")
             if time.monotonic() >= deadline or (stop is not None and stop.is_set()):
                 raise Busy(why)
             if why != said:

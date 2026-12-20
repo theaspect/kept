@@ -101,14 +101,68 @@ class LimitsTest(unittest.TestCase):
         with self.assertRaises(limits.Busy) as caught:
             limits.take("source:telegram", "a mirror Test", wait=0)
         self.assertIn(f"run {run} (Sync) holds", str(caught.exception))
-        with mock.patch.dict(os.environ, {limits.RUN_ENV: str(run)}):  # the run's own process takes it
-            with limits.take("source:telegram", f"run {run}", wait=0):
-                self.assertEqual(len(limits.holders("source:telegram")), 1)  # counted once
         db = archive.connect()
         try:
-            self.assertIn("holds Telegram's session", jobs._busy(db, jobs.JOBS["links"]))
+            self.assertIn("holds Telegram's session", jobs._busy(db, jobs.JOBS["links"]))  # before it takes it
+            with mock.patch.dict(os.environ, {limits.RUN_ENV: str(run)}):  # the run's own process takes it
+                with limits.take("source:telegram", f"run {run}", wait=0):
+                    self.assertEqual(len(limits.holders("source:telegram")), 1)  # counted once
+                    self.assertIn("holds Telegram's session", jobs._busy(db, jobs.JOBS["links"]))
+            # it let go (Telegram's part done, its offline steps going on): it holds it no more (D150)
+            self.assertEqual(limits.holders("source:telegram"), [])
+            self.assertEqual(jobs._busy(db, jobs.JOBS["links"]), "")
+            self.assertEqual(limits.users(), [])  # the mark that it let go is not a user
         finally:
             db.close()
+
+    @staticmethod
+    def as_run(run: int, name: str, what: str, mode: str = limits.WRITE, wait: float = 0):
+        """`name` taken by another job's run (a test's takes share one process: a run apiece tells them apart)."""
+        with mock.patch.object(limits, "_run", return_value=run):
+            return limits.take(name, what, wait=wait, mode=mode)
+
+    def test_readers_share_a_writer_is_alone_and_waits_for_them(self):
+        # D150: "let's distinguish read and write locks"
+        first = self.as_run(1, "chat:1", "run 1 (reading text in pictures)", limits.READ)
+        second = self.as_run(2, "chat:1", "run 2 (transcribing)", limits.READ)  # readers share
+        with self.assertRaises(limits.Busy) as caught:
+            self.as_run(3, "chat:1", "run 3 (syncing)")
+        self.assertIn("holds chat:1 (reading it)", str(caught.exception))
+        first.release()
+        second.release()
+        with self.as_run(3, "chat:1", "run 3 (syncing)"):
+            with self.assertRaises(limits.Busy) as caught:
+                self.as_run(1, "chat:1", "run 1 (reading text in pictures)", limits.READ)
+            self.assertIn("run 3 (syncing) holds chat:1", str(caught.exception))
+            with self.as_run(1, "chat:2", "run 1 (reading text in pictures)", limits.READ):
+                pass  # another chat: free
+        with self.assertRaises(ValueError):
+            limits.take("chat:1", "someone", wait=0, mode="peek")
+
+    def test_a_reader_waits_behind_a_writer_waiting_ahead(self):
+        reader = self.as_run(1, "index", "a reader", limits.READ)
+        took = []
+        writer = threading.Thread(target=lambda: took.append(self.as_run(2, "index", "a writer", wait=5)))
+        writer.start()
+        threading.Event().wait(0.3)
+        with self.assertRaises(limits.Busy) as caught:  # a writer waits ahead: a new reader does not pass it
+            self.as_run(3, "index", "a second reader", limits.READ)
+        self.assertIn("a writer is ahead for index", str(caught.exception))
+        reader.release()
+        writer.join(10)
+        self.assertEqual(len(took), 1)
+        took[0].release()
+
+    def test_one_run_reads_what_it_writes_but_never_writes_it_twice(self):
+        with mock.patch.dict(os.environ, {limits.RUN_ENV: "7"}):
+            with limits.take("chat:1", "run 7 (syncing)", wait=0):
+                with limits.take("chat:1", "run 7 (reading text in pictures)", wait=0, mode=limits.READ):
+                    pass  # its steps read what its downloads store
+                with self.assertRaises(limits.Busy):
+                    limits.take("chat:1", "run 7 (a second sync)", wait=0)
+        with limits.take("chat:1", "kept telegram sync", wait=0):  # outside a job: one process
+            with limits.take("chat:1", "kept telegram sync (transcribing)", wait=0, mode=limits.READ):
+                pass
 
     def test_an_action_holding_a_name_queues_the_jobs_that_need_it(self):
         db = archive.connect()

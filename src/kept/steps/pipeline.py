@@ -4,6 +4,10 @@ A step is idempotent: `pending` is a query for what lacks its output, `process` 
 database at most), `keep` writes the results briefly. The runner gives each step a thread; a batch holds the step's
 resources (`gpu`: one at a time, `cpu`: a few, `net:<host>`: one per host), and every `keep` holds `db.write`. So
 what shares no resource runs at once, and no step paces itself.
+
+Across kept's processes (in a job's, D150): a step of one chat reads it (`chat:<id>`, to read) for each batch, and a
+step may name what it alone writes (`locks`: the search index); when another run holds it, the step leaves its work
+to that run and ends.
 """
 
 import logging
@@ -48,6 +52,12 @@ class Step(Protocol):
     def pending(self, db: sqlite3.Connection) -> list[Work]: ...
     def process(self, db: sqlite3.Connection, batch: list[Work]) -> list[Done]: ...  # reads only
     def keep(self, db: sqlite3.Connection, done: list[Done]) -> None: ...
+    # optional: `locks`, ((name, "read" | "write"), ...) held across kept's processes while the step works (D150);
+    # `scope`, "this chat" for a step of one chat: each batch reads `chat:<id>`
+
+
+class Left(Exception):
+    """Another run holds what a step needs (D150): the step leaves its work to that run and ends, not an error."""
 
 
 def message_share(db: sqlite3.Connection, files_sql: str, done_sql: str, args: tuple, chat_id: int | None) -> float | None:
@@ -290,6 +300,38 @@ class Runner:
             progress.publish()
         return found
 
+    def _who(self, step: Step) -> str:
+        from kept.core import limits
+        return f"{limits.who()} ({getattr(step, 'phase', step.name)})"
+
+    def _locks(self, step: Step) -> list:
+        """The step's own names (`locks`), taken with its first work, without waiting: held elsewhere, Left."""
+        from kept.core import limits
+        held = []
+        try:
+            for name, mode in getattr(step, "locks", ()):
+                held.append(limits.take(name, self._who(step), wait=0, mode=mode))
+        except limits.Busy as e:
+            for hold in held:
+                hold.release()
+            raise Left(f"left to another run: {e}") from None
+        return held
+
+    @contextmanager
+    def _reading(self, step: Step):
+        """A batch of a step of one chat reads it (D150): a sync of that chat in another run writes it, and its own
+        steps read what it stores, so this step leaves its work to that run."""
+        if not self.leases or self.chat_id is None or getattr(step, "scope", "") != "this chat":
+            yield
+            return
+        from kept.core import limits
+        try:
+            hold = limits.take(f"chat:{self.chat_id}", self._who(step), wait=0, mode=limits.READ)
+        except limits.Busy as e:
+            raise Left(f"left to another run: {e}") from None
+        with hold:
+            yield
+
     def _progress(self, step: Step, db: sqlite3.Connection, work: list) -> Any:
         """The step's bar, made when it first has work (before it waits for the card: the wait shows on it)."""
         from kept.core.progress import Progress
@@ -337,6 +379,7 @@ class Runner:
         tried: set[str] = set()
         progress = None
         lease = None
+        locks = None  # the step's own names across kept's processes (D150), taken with its first work
         state = self._states[step.name]
         try:
             while not self._stop.is_set():
@@ -356,6 +399,8 @@ class Runner:
                             break
                         self._changed.wait(self.IDLE_WAIT)
                     continue
+                if self.leases and locks is None:
+                    locks = self._locks(step)
                 if self.leases and lease is None:  # the step's turn across kept's processes (D089), then its work again
                     if progress is None:
                         progress = self._progress(step, db, work)
@@ -375,14 +420,16 @@ class Runner:
                     batch = work[start:start + step.batch]
                     tried.update(w.key for w in batch)
                     started = time.monotonic()
-                    with self.resources.hold([u for u in step.uses if not (self.leases and u == "gpu")]):
-                        done = step.process(db, batch)  # with leases, the card's memory decides what runs together
-                    ok = [d for d in done if not d.error]
-                    for failed in (d for d in done if d.error):
-                        log.debug("%s: %s failed: %s", step.name, failed.key[:16], failed.error)
-                    with self.resources.hold(["db.write"]):
-                        from kept.store import archive
-                        archive.writing(db, lambda: step.keep(db, ok), f"{step.name}: keeping a batch of {len(ok)}")
+                    with self._reading(step):
+                        with self.resources.hold([u for u in step.uses if not (self.leases and u == "gpu")]):
+                            done = step.process(db, batch)  # with leases, the card's memory decides what runs together
+                        ok = [d for d in done if not d.error]
+                        for failed in (d for d in done if d.error):
+                            log.debug("%s: %s failed: %s", step.name, failed.key[:16], failed.error)
+                        with self.resources.hold(["db.write"]):
+                            from kept.store import archive
+                            archive.writing(db, lambda: step.keep(db, ok),
+                                            f"{step.name}: keeping a batch of {len(ok)}")
                     state.kept += len(ok)
                     state.failed += len(done) - len(ok)
                     state.seconds += time.monotonic() - started
@@ -398,6 +445,8 @@ class Runner:
                         lease.release()
                         lease = None
                         break
+        except Left as e:  # another run does this work (D150): said once, not an error
+            log.info("%s: %s", step.name, e)
         except Exception as e:  # one step failing must not stop the others: logged in full, reported
             log.exception("%s stopped", step.name)
             self.report.errors[step.name] = str(e)
@@ -405,6 +454,8 @@ class Runner:
             self._close(step)  # a step's own server (a vision model) stops with it
             if lease is not None:
                 lease.release()
+            for hold in locks or ():
+                hold.release()
             if progress is not None:
                 progress.finish()
             from kept.core.progress import mark_done

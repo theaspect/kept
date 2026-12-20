@@ -797,8 +797,10 @@ def capture_links(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str
                  {} if with_media else {"downloading files": "off for this run (--no-media)"})
     progress = Progress(f"{label} links", total=len(found), unit="messages checked", phase="checking links",
                         chat_id=chat_id)
+    from kept.core import limits
     try:
-        return _capture(td, db, found, chat_id, label, settings, throttle, with_media, result, progress)
+        with limits.take(f"chat:{chat_id}", f"{limits.who()} (capturing the links of {label})"):  # D150
+            return _capture(td, db, found, chat_id, label, settings, throttle, with_media, result, progress)
     finally:
         program.plan([])
 
@@ -847,10 +849,13 @@ def _history_page(td: TdClient, throttle: Throttle, label: str, request: dict[st
 def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None, until: int | None,
               settings: Settings, throttle: Throttle | None = None, with_media: bool = True,
               skip: int = 0, limit: int | None = None, with_links: bool = True, full: bool = False,
-              with_steps: bool = True) -> SyncResult:
+              with_steps: bool = True, leftover: list | None = None) -> SyncResult:
     """Sync one chat: its history (incremental unless `full`, the chat is set to full, or a range is given: D079),
     then its files and the offline steps, as the chat's own settings allow (D080). Without `with_steps` (the
-    background run, which runs the offline steps beside its passes over every chat: D135) no step runs here."""
+    background run, which runs the offline steps beside its passes over every chat: D135) no step runs here.
+    Its Telegram part writes the chat (`chat:<id>`, to write, D150), let go when that part ends; the offline steps,
+    started beside the downloads, go on reading it. Given `leftover` (a list), the steps still running are handed
+    over in it (a Leftover), to be finished once Telegram's session is closed; without, they are finished here."""
     throttle = throttle or Throttle(settings.throttle)
     chosen = chat_settings.values(db, chat_id)
     asked = settings
@@ -875,18 +880,67 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
                  _fmt(until, "its newest" if since is None else "the newest"), window)
     facts.fill_missing(db, chat_id)  # facts missing (derived.sqlite remade), or from an older derivation
     program.plan(*_program(asked, chosen, no_files, "" if with_links else "off for this run (--no-links)"))
+    from kept.core import limits
+    rest = None
     try:
-        _sync_steps(td, db, chat_id, label, since, until, settings, throttle, with_media, skip, limit, with_links,
-                    result, stop, with_steps)
+        with limits.take(f"chat:{chat_id}", f"{limits.who()} (syncing {label})"):
+            rest = _sync_steps(td, db, chat_id, label, since, until, settings, throttle, with_media, skip, limit,
+                               with_links, result, stop, with_steps)
     finally:
-        program.plan([])
-    log.info("%s: done: %d messages (%d unchanged), %d new versions, %d files stored (%.1f MB), %d reused from the "
-             "archive, %d failed, %d gone, %d replaced by new copies, %d protected skipped, %d self-destructing kept as "
-             "placeholders, %.0f s spent waiting on the throttle", label, result.messages, result.unchanged,
+        if rest is None:  # failed or stopped: no steps go on
+            program.plan([])
+    log.info("%s: Telegram's part done: %d messages (%d unchanged), %d new versions, %d files stored (%.1f MB), %d "
+             "reused from the archive, %d failed, %d gone, %d replaced by new copies, %d protected skipped, %d "
+             "self-destructing kept as placeholders, %.0f s spent waiting on the throttle", label, result.messages, result.unchanged,
              result.new_versions, result.files_stored, throttle.downloaded_bytes / 1e6, result.files_reused,
              result.files_failed, result.files_gone, result.files_replaced, result.protected_skipped,
              result.self_destructing, throttle.total_waited)
+    if leftover is not None:
+        leftover.append(rest)
+    else:
+        rest.finish()
     return result
+
+
+class Leftover:
+    """A chat's offline steps still running when its Telegram part is done (D150; the user: "you should not lock a
+    resource you are not writing"): finished once Telegram's session is closed, or stopped after their batch for the
+    next chat's turn at Telegram and run again after it (`again`)."""
+
+    def __init__(self, runner: pipeline.Runner, worker: threading.Thread, label: str, chat_id: int | None,
+                 make: Callable[[], list]):
+        self.runner, self.worker, self.label, self.chat_id, self.make = runner, worker, label, chat_id, make
+
+    @classmethod
+    def start(cls, steps: list, label: str, chat_id: int | None, make: Callable[[], list],
+              runner: pipeline.Runner | None = None) -> "Leftover":
+        runner = runner or pipeline.Runner(archive.connect, label=label, chat_id=chat_id)
+        worker = threading.Thread(target=runner.run, args=(steps,), name="offline-steps", daemon=True)
+        worker.start()
+        return cls(runner, worker, label, chat_id, make)
+
+    def finish(self) -> None:
+        """Wait for the steps to end (in short waits: Stop reaches it, D089); say which stopped on an error."""
+        try:
+            pipeline.join(self.worker)
+        except KeyboardInterrupt:
+            self.runner.stop()
+            raise
+        finally:
+            program.plan([])
+        for name, why in self.runner.report.errors.items():
+            log.warning("%s: the %s step stopped: %s", self.label, name, why)
+
+    def stop(self) -> None:
+        """Stop the steps after their current batch: what they kept stays."""
+        self.runner.stop()
+        pipeline.join(self.worker)
+
+    def again(self) -> None:
+        """The steps stopped for another chat's turn, run again now to the end."""
+        fresh = Leftover.start(self.make(), self.label, self.chat_id, self.make)
+        self.runner, self.worker = fresh.runner, fresh.worker
+        self.finish()
 
 
 def _program(asked: Settings, chosen: dict, no_files: str, no_links: str = "") -> tuple[list[str], dict[str, str]]:
@@ -936,14 +990,17 @@ def _download_beside(td: TdClient, chat_id: int, label: str, throttle: Throttle,
 def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, since: int | None,
                 until: int | None, settings: Settings, throttle: Throttle, with_media: bool, skip: int,
                 limit: int | None, with_links: bool, result: SyncResult, stop: Incremental | None = None,
-                with_steps: bool = True) -> None:
+                with_steps: bool = True) -> Leftover:
+    """The chat's Telegram part, with the offline steps beside its downloads; returns those steps, still going."""
     if not with_media:
         sync_history(td, db, chat_id, label, since, until, throttle, settings, result, skip, limit, with_links, stop)
         program.mark_done("reading messages")
-        if with_steps and "making the search index" in program.STEPS:
-            _index_only(label, settings)
         refresh_chat(td, db, chat_id, throttle, settings)  # last: a small file, outside the run's byte budget
-        return
+        indexing = with_steps and "making the search index" in program.STEPS
+
+        def index() -> list:
+            return _index_steps(label, settings) if indexing else []
+        return Leftover.start(index(), label, None, index)
     repaired = repair_mismatched(db, chat_id)
     if repaired:
         log.info("%s: %d stored files did not match their role; downloading them again", label, repaired)
@@ -951,14 +1008,16 @@ def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, 
     # they share no resource with Telegram, so nothing waits for the download phase to end (D061)
     runner = pipeline.Runner(archive.connect, label=label, chat_id=chat_id)
     runner.producer("downloads", produces=("file:",))
-    steps = offline_steps(settings, chat_id, label) if with_steps else []
+
+    def make() -> list:
+        return offline_steps(settings, chat_id, label) if with_steps else []
+    steps = make()
     offline = program.STAGES[program.STAGES.index("downloading files") + 1:]
     for stage in offline:  # planned, but its engine cannot run here (or the background run does them beside)
         if not any(step.phase.startswith(stage) for step in steps):
             program.drop(stage, "cannot run on this PC (Settings, This PC)" if with_steps
                          else "the background run does them beside its passes")
-    worker = threading.Thread(target=runner.run, args=(steps,), name="offline-steps", daemon=True)
-    worker.start()
+    rest = Leftover.start(steps, label, chat_id, make, runner)
     # The files download beside the reading (the user, 2026-12-16: "don't waste time waiting if you have work to
     # do"): the ones pending from earlier runs at once, then those the reading finds, pass after pass. Both share
     # the throttle, so Telegram sees the same pace of requests.
@@ -967,7 +1026,6 @@ def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, 
         td, chat_id, label, throttle, settings, result, lambda: runner.produced("downloads"), reading, halt,
         failed))
     downloads.start()
-    stopped = False
     try:
         try:
             sync_history(td, db, chat_id, label, since, until, throttle, settings, result, skip, limit,
@@ -978,40 +1036,29 @@ def _sync_steps(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, 
         pipeline.join(downloads)  # in short waits: Stop reaches this thread (D089)
         if failed:
             raise failed[0]
-    except KeyboardInterrupt:
-        stopped = True  # Stop: the threads end with the process, nothing waits for their batch
+        refresh_chat(td, db, chat_id, throttle, settings)  # last: a small file, outside the run's byte budget
+    except KeyboardInterrupt:  # Stop: the threads end with the process, nothing waits for their batch
         halt.set()
         runner.stop()
         raise
     except BaseException:
         halt.set()  # an error: no further file begins; the steps stop after their current batch
-        runner.stop()
+        rest.stop()
         raise
     finally:
         program.mark_done("downloading files")
         runner.finished("downloads")
-        if not stopped:
-            try:
-                pipeline.join(worker)  # in short waits: Stop reaches this thread while the steps run (D089)
-            except KeyboardInterrupt:
-                runner.stop()
-                raise
-    for name, why in runner.report.errors.items():
-        log.warning("%s: the %s step stopped: %s", label, name, why)
-    refresh_chat(td, db, chat_id, throttle, settings)  # last: a small file, outside the run's byte budget
+    return rest
 
 
-def _index_only(label: str, settings: Settings) -> None:
+def _index_steps(label: str, settings: Settings) -> list:
     """No files this run: the messages' texts still go into the search by meaning (D053), through the steps of the
     modules that take text (the core names none)."""
     from kept.core import registry
     steps = registry.steps(settings, None, label, accepting="text:")
     if not steps:
         program.drop("making the search index", "cannot run on this PC (Settings, This PC)")
-        return
-    report = pipeline.Runner(archive.connect, label=label).run(steps)
-    for name, why in report.errors.items():
-        log.warning("%s: the %s step stopped: %s", label, name, why)
+    return steps
 
 
 def offline_steps(settings: Settings, chat_id: int | None = None, label: str = "") -> list:

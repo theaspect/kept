@@ -61,16 +61,19 @@ class FakeStep:
 
 
 class RunnerTest(unittest.TestCase):
-    def setUp(self):  # the steps' live progress files go to a temporary data folder, never the real one
+    def setUp(self):  # the steps' live progress files and the limits' record: a temporary data folder, never the real one
         import tempfile
         from unittest import mock
         from kept.core import config
         self.tmp = tempfile.TemporaryDirectory()
-        self.data = mock.patch.object(config, "OUTPUT_DIR", Path(self.tmp.name))
-        self.data.start()
+        self.data = [mock.patch.object(config, "OUTPUT_DIR", Path(self.tmp.name)),
+                     mock.patch.object(config, "DATA_DIR", Path(self.tmp.name))]
+        for patch in self.data:
+            patch.start()
 
     def tearDown(self):
-        self.data.stop()
+        for patch in self.data:
+            patch.stop()
         self.tmp.cleanup()
 
     def test_steps_run_at_once_but_the_gpu_takes_one(self):
@@ -115,6 +118,45 @@ class RunnerTest(unittest.TestCase):
         with mock.patch.object(progress, "Progress", Seen):
             pipeline.Runner(memory).run([step])
         self.assertEqual((made[0].total, made[0].earlier), (3, {"done": 40, "of": "this chat"}))
+
+    def leased(self, chat_id=None):
+        """A runner as in a job's process (D150: its steps take turns across processes), the card's lease granted."""
+        runner = pipeline.Runner(memory, chat_id=chat_id)
+        runner.leases = True
+        lease = mock.Mock(others_waiting=lambda: False, turn_over=lambda: False)
+        runner._take = lambda *a, **k: lease
+        return runner
+
+    def test_a_step_leaves_what_another_run_writes_to_it(self):  # D150: one run makes the search index
+        from kept.core import limits
+        runner = self.leased()
+        step = FakeStep("embeddings", "abc")
+        step.locks = (("index", "write"),)
+        with mock.patch.dict("os.environ", {limits.RUN_ENV: "53"}):
+            other = limits.take("index", "run 53 (making the search index)", wait=0)
+        try:
+            report = runner.run([step])
+        finally:
+            other.release()
+        self.assertEqual((step.kept, report.errors), ([], {}))  # left to run 53, not an error
+        report = self.leased().run([step])
+        self.assertEqual(sorted(step.kept), ["a", "b", "c"])
+        self.assertEqual([e for e in limits.users()], [])  # let go when it ended
+
+    def test_a_step_of_one_chat_reads_it_and_leaves_it_to_a_sync_writing_it(self):  # D150
+        from kept.core import limits
+        step = FakeStep("ocr", "abc")
+        step.scope = "this chat"
+        with mock.patch.dict("os.environ", {limits.RUN_ENV: "54"}):
+            sync = limits.take("chat:5", "run 54 (syncing)", wait=0)
+        try:
+            self.leased(chat_id=6).run([step])  # another chat: works
+            self.assertEqual(sorted(step.kept), ["a", "b", "c"])
+            step.kept.clear()
+            report = self.leased(chat_id=5).run([step])
+        finally:
+            sync.release()
+        self.assertEqual((step.kept, report.errors), ([], {}))  # run 54's own steps read what it stores
 
     def test_failures_are_not_kept_nor_retried_in_the_same_run(self):
         step = FakeStep("ocr", "abc", fail="b")

@@ -175,8 +175,9 @@ class FakeTelegram:
 class SyncTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.saved_output = config.OUTPUT_DIR
+        self.saved_output, self.saved_data = config.OUTPUT_DIR, config.DATA_DIR
         config.OUTPUT_DIR = Path(self.tmp.name) / "output"
+        config.DATA_DIR = Path(self.tmp.name)  # the limits' record (a sync writes its chat, D150)
         self.db = archive.connect()
         self.settings = Settings(media=MediaSettings(inline_max_bytes=1000),
                                  throttle=ThrottleSettings(pause_between_batches_seconds=0),
@@ -191,7 +192,7 @@ class SyncTest(unittest.TestCase):
 
     def tearDown(self):
         self.db.close()
-        config.OUTPUT_DIR = self.saved_output
+        config.OUTPUT_DIR, config.DATA_DIR = self.saved_output, self.saved_data
         self.tmp.cleanup()
 
     def run_sync(self, since_day=None, until_day=None, with_media=True, skip=0, limit=None, full=True):
@@ -538,6 +539,24 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(result.files_stored, 1)          # repaired: queued and downloaded again
         # (the files download beside the reading now: with the id kept from before, or the one the reading renewed)
         self.assertEqual(self.db.execute("SELECT status FROM message_files").fetchone()[0], "stored")
+
+    def test_a_sync_writes_its_chat_while_telegram_is_asked_and_hands_its_steps_over(self):  # D150
+        from kept.core import limits
+        seen = []
+        real = self.td.request
+
+        def request(asked, timeout=120.0, expected_errors=frozenset()):
+            if asked["@type"] == "getChatHistory" and not seen:
+                seen.append([(e["name"], e["mode"]) for e in limits.users()])
+            return real(asked, timeout, expected_errors)
+        self.td.request = request
+        handed: list = []
+        sync.sync_chat(self.td, self.db, CHAT, "test", None, None, self.settings, self.throttle, leftover=handed)
+        self.assertEqual(seen, [[(f"chat:{CHAT}", "write")]])  # while its history is read
+        self.assertEqual(limits.users(), [])                    # let go once Telegram's part is done
+        self.assertIsInstance(handed[0], sync.Leftover)         # its steps: finished by the caller
+        handed[0].finish()
+        self.assertFalse(handed[0].worker.is_alive())
 
     def test_files_pending_from_before_download_while_the_messages_are_read(self):  # the user, 2026-12-16
         self.run_sync(with_media=False)                    # the photo is found and left pending

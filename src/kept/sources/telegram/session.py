@@ -198,10 +198,8 @@ RESOURCE = "source:telegram"
 
 def _who() -> str:
     """This process as the others' messages name it: its job's run, or the command typed."""
-    import os
     from kept.core import limits
-    run = os.environ.get(limits.RUN_ENV, "")
-    return f"run {run}" if run.isdigit() else "kept " + " ".join(sys.argv[1:3]).strip()
+    return limits.who()
 
 
 def _open(interactive: bool, secrets: vault.TelegramSecrets) -> TdClient:

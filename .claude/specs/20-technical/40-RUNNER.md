@@ -43,6 +43,19 @@ another job did is not done twice. A step of one chat leaves its work to a run o
 a second (the runner joins its threads in short waits), and a job's model servers end with its process (a Windows
 job object, `core/children.py`).
 
+**Read and write locks across processes (D150).** `core/limits.py` names what kept's processes share, each taken to
+read (shared) or to write (alone), and held only while used:
+
+| Name | Written by | Read by |
+| --- | --- | --- |
+| `source:telegram` | whoever opens Telegram's session, while it is open (a sync until its last chat's downloads end) | none |
+| `chat:<id>` | a sync's and a link capture's Telegram part | each batch of a step of that chat (OCR, speech, faces) |
+| `index` | the search index step, while it works | none: a search reads SQLite's snapshot |
+
+A step takes its locks without waiting: held elsewhere, it leaves its work to that run and ends (not an error). A
+job counts as holding what it declares (`Job.holds`) only until its process takes it; once it lets go, the queue
+starts the next.
+
 ## Modules set their own limits, the settings page orders them
 
 The user (2026-12-15): "each module configures its own pacing and throttling"; "in the configuration UI you add

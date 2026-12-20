@@ -20,6 +20,33 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D150 Read and write locks, held only while used (2026-12-20)
+
+A sync of one chat (16,779 messages, started 02:57) read Telegram for 49 minutes and downloaded until 06:00, then
+held Telegram's session for 5.5 more hours while it read text in pictures (3 a minute) and made the search index of
+the whole archive; four syncs queued behind it. Two causes: the sync closed its session only after its offline steps
+ended, and the queue counted a running job as holding what it declares (`Job.holds`) for its whole life. The user:
+"you should not lock a resource you are not writing", "let's distinguish read and write locks" (Q168: a).
+- **A limit is taken to read or to write** (`limits.take(..., mode=)`): readers share; a writer is alone (or one
+  of `slots`); a reader waits for a writer holding it or waiting ahead (writers are not starved). One run never waits
+  for itself but for a second writer.
+- **Held only while used:** a job counts as holding what it declares until its process takes it; once it lets go,
+  it holds it no more, and the queue starts the next.
+- **Telegram's session** (to write, as before: TDLib opens its database once) is held while Telegram is asked: a
+  sync closes it when the last chat's downloads and chat refresh end; that chat's offline steps go on after. An
+  earlier chat's steps stop after their batch when the next chat's turn begins and run again once the session is
+  closed (*why not let them run beside the next chat:* one runner per chat, each loading its own models onto a card
+  of 4 GB).
+- **`chat:<id>`:** a sync's (and a link capture's) Telegram part writes it; a step of one chat reads it for each
+  batch, without waiting: when another run writes the chat, the step leaves its work to that run, whose own steps
+  read what it stores.
+- **`index`:** the search index step writes it for as long as it works, without waiting: a second run's leaves the
+  passages to the first, which looks for new ones until it ends (a second one embedded the same passages). What it
+  leaves when it ends, the background run does. Searching takes nothing: SQLite gives a reader its snapshot (*why
+  not a read lock for search:* a search would wait behind an index of hours).
+*Why not a longer session hold with the steps elsewhere (a separate job for them):* the user's rule is about the lock,
+and a chat's steps still begin beside its downloads.
+
 ## D149 A faster Timeline, and a bottom line saying what loads (2026-12-20)
 
 The user: "timeline open is really slow, can we make it faster? also when we're loading something I want some

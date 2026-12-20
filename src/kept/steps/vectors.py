@@ -196,6 +196,7 @@ class EmbeddingStep:
         self._loaded = False
 
     scope = "the archive"  # the index is of every chat
+    locks = (("index", "write"),)  # one run writes the index (D150): a second would embed the same passages
 
     def message_share(self, db: sqlite3.Connection) -> float | None:
         """Of the messages with text, those whose text is in the index by this model (Q118; every chat)."""

@@ -55,6 +55,48 @@ class OptionsTest(unittest.TestCase):
             self.assertEqual(telegram.links(["--chat", "-1001111"]), 0)
         self.assertEqual(done, [-1001111, -1001111])
 
+    def test_a_sync_closes_telegrams_session_before_its_offline_steps_end(self):
+        """D150: Telegram's session is held while Telegram is asked; the last chat's steps finish after it is closed,
+        an earlier chat's are stopped for the next chat's turn and run again after."""
+        import contextlib
+        import io
+        import sqlite3
+        from types import SimpleNamespace
+        from unittest import mock
+        counts = dict.fromkeys(("messages", "new_versions", "unchanged", "files_stored", "files_reused", "files_failed",
+                                "files_gone", "files_replaced", "protected_skipped", "self_destructing"), 0)
+        order = []
+
+        class Steps:
+            def __init__(self, chat):
+                self.chat = chat
+
+            def stop(self):
+                order.append(f"stop {self.chat}")
+
+            def finish(self):
+                order.append(f"finish {self.chat}")
+
+            def again(self):
+                order.append(f"again {self.chat}")
+
+        def sync_chat(td, db, chat_id, *a, leftover=None, **k):
+            order.append(f"sync {chat_id}")
+            leftover.append(Steps(chat_id))
+            return SimpleNamespace(**counts)
+        chats = iter([-1001111, -1002222])
+        with mock.patch("kept.sources.telegram.session.open_session"), \
+                mock.patch("kept.sources.telegram.session.close", side_effect=lambda td: order.append("close")), \
+                mock.patch("kept.store.archive.connect", side_effect=lambda: sqlite3.connect(":memory:")), \
+                mock.patch("kept.core.settings.load"), mock.patch("kept.core.throttle.Throttle"), \
+                mock.patch("kept.sources.telegram.chats.load_cache", return_value=None), \
+                mock.patch("kept.sources.telegram.chats.resolve", side_effect=lambda td, spec: next(chats)), \
+                mock.patch("kept.sources.telegram.sync.sync_chat", side_effect=sync_chat), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(telegram.sync(["--chat", "one", "--chat", "two"]), 0)
+        self.assertEqual(order, ["sync -1001111", "stop -1001111", "sync -1002222", "close", "finish -1002222",
+                                 "again -1001111"])
+
 
 if __name__ == "__main__":
     unittest.main()

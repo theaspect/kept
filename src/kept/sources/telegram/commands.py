@@ -135,14 +135,25 @@ def sync(argv: list[str]) -> int:
     td = session.open_session(interactive=False)
     db = archive.connect()
     failed = False
+    # Telegram's session is held while Telegram is asked, not while the pictures are read (D150): a chat's offline
+    # steps go on beside the next chat's turn only until it starts (stopped after their batch, run again after), and
+    # the last chat's go on once the session is closed, when the queue starts the next sync.
+    going, later = None, []
     try:
         targets = pick_targets(td, db, specs, loaded)
         throttle = Throttle(rules.throttle)  # one budget and pace for the whole run
         for chat_id, title in targets.items():
+            if going is not None:
+                going.stop()
+                later.append(going)
+                going = None
+            handed: list = []
             try:
                 result = sync.sync_chat(td, db, chat_id, title, since, until, rules, throttle,
                                         with_media="--no-media" not in argv, skip=skip, limit=limit,
-                                        with_links="--no-links" not in argv, full="--full" in argv)
+                                        with_links="--no-links" not in argv, full="--full" in argv,
+                                        leftover=handed)
+                going = handed[0] if handed else None
             except sync.TimedChat as e:  # Telegram deletes its messages after a while: skipped, not a failure
                 print(f"{title}: skipped: {e}")
                 continue
@@ -158,7 +169,13 @@ def sync(argv: list[str]) -> int:
                   f"{result.self_destructing} self-destructing kept as placeholders.")
     finally:
         db.close()
-        session.close(td)
+        session.close(td)  # Telegram's part is done: its turn ends here, not after the offline steps
+    if going is not None or later:
+        print("Telegram's part done; the offline steps go on without it.", flush=True)
+    if going is not None:
+        going.finish()
+    for stopped in later:
+        stopped.again()
     return 1 if failed else 0
 
 
