@@ -2,6 +2,15 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D164 The Jobs page says who holds what (2026-12-20, Q174)
+
+`kept jobs list` printed the record's holders and waiters (Limits, Steps); the page had only the queue's "waits for".
+The Jobs page now has **Who holds what** above the queue: each named lock (Telegram's session, a chat by its title,
+the search index), whether its holder reads or writes it (D150), and each step's turn on a graphics card (its memory
+and card), each row naming the run (a link to its log) and what it does; the waiting ones under "waits for".
+`jobs.turns()` gives both the page and the command the same rows (`describe` names a chat and the index now). *Why
+above the queue:* the queue says what waits; this says for whom.
+
 ## D163 Quieter runs of messages: each card says what changed since the one above (2026-12-20, Q174)
 
 The user (2026-12-16, with screenshots): "very distractive: if the user is the same we could hide the title

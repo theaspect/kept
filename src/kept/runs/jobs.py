@@ -18,6 +18,7 @@ import signal
 import sqlite3
 import subprocess
 import sys
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -127,14 +128,37 @@ def _models_job() -> Job:
                holds=("models",))
 
 
-def describe(resource: str) -> str:
-    """'source:telegram' -> "Telegram's session", for messages and the page."""
+def describe(resource: str, title_of: Callable[[int], str | None] = lambda chat_id: None) -> str:
+    """'source:telegram' -> "Telegram's session", 'chat:-100...' -> "the chat Some title", for messages and the
+    page."""
     kind, _, rest = resource.partition(":")
     if kind == "source":
         return f"{rest.split(':')[0].capitalize()}'s session" + (f" ({rest.split(':', 1)[1]})" if ":" in rest else "")
-    if resource == "doctor":
-        return "the doctor's check"
-    return resource
+    if kind == "chat" and rest.lstrip("-").isdigit():
+        return f"the chat {title_of(int(rest)) or rest}"
+    return {"doctor": "the doctor's check", "index": "the search index"}.get(resource, resource)
+
+
+def turns(title_of: Callable[[int], str | None] = lambda chat_id: None) -> list[dict[str, Any]]:
+    """Who holds what now, and who waits (D164), for the Jobs page and `kept jobs list`: each named lock (Telegram's
+    session, a chat, the search index), read or written (D150), then each step's turn on a graphics card. Holders
+    first, then those waiting, oldest first."""
+    from kept.steps import gpu
+    found = []
+    for e in sorted(limits.users(), key=lambda e: (e["name"], e["state"] != "holds", e["since"])):
+        found.append({"kind": "limit", "state": e["state"], "name": describe(e["name"], title_of),
+                      "mode": "reads" if e.get("mode") == limits.READ else "writes", "what": e["what"],
+                      "run": e.get("run"), "pid": e["pid"], "card": ""})
+    cards = None
+    for e in sorted(gpu.users(), key=lambda e: (e["state"] != "holds", e["since"])):
+        card = ""
+        if e.get("device") is not None:
+            cards = gpu.devices() if cards is None else cards
+            name = cards[e["device"]]["name"] if 0 <= e["device"] < len(cards) else f"card {e['device']}"
+            card = f"{units.size(e['bytes'])} on {name}" if e.get("bytes") else name
+        found.append({"kind": "step", "state": e["state"], "name": e["what"], "mode": "", "what": "",
+                      "run": e.get("run"), "pid": e["pid"], "card": card})
+    return found
 
 
 def job_of(argv: list[str]) -> Job | None:

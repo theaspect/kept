@@ -112,8 +112,7 @@ To decide: the pace, and whether every Instant View or only article sites.
 
 ## Limits: what is left after D118 (2026-12-17)
 
-- The Jobs page could show the record's holders and waiters ("who holds Telegram's session") as `kept jobs turns`
-  does.
+- [x] The Jobs page shows the record's holders and waiters (D164: Who holds what).
 - The GPU leases could join the registry as a limit with a capacity in bytes (a card's memory) instead of a count,
   with their shortest-work-first order and their yielding; kept apart for now (D118).
 - More limits sized by a setting as modules need them (`Limit(setting=...)`).

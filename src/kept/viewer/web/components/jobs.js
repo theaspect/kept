@@ -204,6 +204,21 @@ class KeptJobs extends LitElement {
             Remove</wa-button></td></tr>`)}</table>`;
   }
 
+  // Who holds what (D164): Telegram's session, a chat, the search index (read or written, D150), a graphics card;
+  // and who waits for it. As `kept jobs list` prints it.
+  renderTurns() {
+    const rows = this.state.turns || [];
+    if (!rows.length) return html`<p class="muted">Nothing held: a job started now runs at once.</p>`;
+    const who = t => t.run ? html`<a href="/jobs/${t.run}/log">run ${t.run}</a>` : html`process ${t.pid}`;
+    return html`<table><tr><th></th><th>what</th><th>by</th><th>doing</th></tr>
+      ${rows.map(t => html`<tr><td><wa-badge variant=${t.state === 'holds' ? 'brand' : 'neutral'}
+          appearance=${t.state === 'holds' ? 'accent' : 'outlined'}>${t.state === 'holds' ? 'holds' : 'waits for'}</wa-badge></td>
+        <td>${t.name}${t.mode ? html` <span class="muted" title=${t.mode === 'reads'
+          ? 'reading: others may read it at the same time; a writer waits' : 'writing: alone, everyone else waits'}>(${
+          t.mode === 'reads' ? 'reading' : 'writing'})</span>` : nothing}</td>
+        <td>${who(t)}${t.card ? html`<div class="live">${t.card}</div>` : nothing}</td><td>${t.what}</td></tr>`)}</table>`;
+  }
+
   renderQueue() {
     const rows = this.state.queue || [];
     if (!rows.length) return html`<p class="muted">Nothing waiting: a job that needs a session another run holds
@@ -238,6 +253,7 @@ class KeptJobs extends LitElement {
     if (this.catalog.error) return html`<wa-callout variant="danger">${this.catalog.error}</wa-callout>`;
     return html`
       <div class="grid">${this.catalog.jobs.map(job => this.renderCard(job))}</div>
+      <h2>Who holds what</h2>${this.renderTurns()}
       <h2>Queue</h2>${this.renderQueue()}
       <h2>Runs</h2>${this.renderRuns()}
       <h2>Schedules</h2>${this.renderSchedules()}`;

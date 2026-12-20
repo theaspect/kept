@@ -159,7 +159,6 @@ def _schedules(db) -> int:
 
 def _list(db) -> int:
     from kept.runs import jobs
-    from kept.steps import gpu
     running = jobs.running(db)  # closes runs whose process is gone
     db.commit()
     print("Running:" if running else "Running: nothing")
@@ -177,24 +176,15 @@ def _list(db) -> int:
         print(f"  {row['id']}. {job.title if job else row['job']}  since {_when(row['queued_at'])}  ({row['how']})"
               + (f"  {jobs.held(job, row['how'])}" if job and jobs.held(job, row["how"])
                  else f"  waits: {why}" if why else "  starts when serve runs (its scheduler starts the queue)"))
-    from kept.core import limits
-    taken = limits.users()
-    if taken:
-        print("Limits:")
-        for e in sorted(taken, key=lambda e: (e["name"], e["state"] != "holds", e["since"])):
-            run = f"run {e['run']}" if e.get("run") else f"process {e['pid']}"
-            print(f"  {'holds' if e['state'] == 'holds' else 'waits'}  {e['name']}  {e['what']}  ({run})")
-    turns = gpu.users()
-    if turns:
-        print("Steps:")
-        for e in sorted(turns, key=lambda e: (e["state"] != "holds", e["since"])):
-            card = ""
-            if e.get("device") is not None:
-                names = gpu.devices()
-                name = names[e["device"]]["name"] if 0 <= e["device"] < len(names) else f"card {e['device']}"
-                card = f", {units.size(e['bytes'])} on {name}"
-            run = f"run {e['run']}" if e.get("run") else f"process {e['pid']}"
-            print(f"  {'holds' if e['state'] == 'holds' else 'waits'}  {e['what']}  ({run}{card})")
+    titles = dict(db.execute("SELECT chat_id, title FROM chats").fetchall())
+    for kind, heading in (("limit", "Limits:"), ("step", "Steps:")):  # the Jobs page's Who holds what (D164)
+        rows = [t for t in jobs.turns(titles.get) if t["kind"] == kind]
+        if rows:
+            print(heading)
+        for t in rows:
+            who = ", ".join(filter(None, [f"run {t['run']}" if t["run"] else f"process {t['pid']}", t["card"]]))
+            mode = f" ({'reading' if t['mode'] == 'reads' else 'writing'})" if t["mode"] else ""
+            print("  " + "  ".join(filter(None, [t["state"], t["name"] + mode, t["what"], f"({who})"])))
     return 0
 
 

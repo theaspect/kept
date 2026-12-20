@@ -131,7 +131,9 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
                       "argv": argv, "how": row["how"], "queued": _when(row["queued_at"]),
                       "waits_for": (jobs.held(job, row["how"]) or ", ".join(jobs.describe(h) for h in job.holds))
                       if job else ""})
+    titles = dict(db.execute("SELECT chat_id, title FROM chats").fetchall())
     return {"runs": runs, "schedules": schedules, "queue": queue, "paused": jobs.paused(),
+            "turns": jobs.turns(titles.get),  # who holds Telegram's session, a chat, the index, a card (D164)
             "running": bool(queue) or any(r["state"] in ("running", "stopping") for r in runs)}
 
 
