@@ -155,6 +155,8 @@ changes made on the settings page (kept in the archive). The files are optional,
 python -m unittest discover -s tests     # from the repository root; no Telegram needed
 ```
 
+- How it is put together (processes, modules, the data they pass, the resources they share, with diagrams):
+  [DEVELOPMENT.md](DEVELOPMENT.md).
 - Running from the source tree: `PYTHONPATH=src python -m kept help`, with the native parts built
   ([BUILD.md](BUILD.md)). It uses `dev-data\` as its data folder, never the app's.
 - Code: [src/kept/](src/kept/). Each module declares what it brings (its commands, settings, pages, jobs, the data
