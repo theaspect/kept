@@ -73,6 +73,7 @@ def operations(a) -> list[tuple[str, object]]:
                               "OFFSET ?", (chat, count // 2)).fetchone()[0]
         name = f"chat {n} ({count:,} messages)"
         found += [
+            (f"{name}: its page (HTML)", lambda a, c=chat: viewer.chat(a, c, {})),
             (f"{name}: newest page", lambda a, c=chat: viewer.chat_list(a, c, {})),
             (f"{name}: a page in the middle", lambda a, c=chat, m=middle: viewer.chat_list(a, c, {"before": str(m)})),
             (f"{name}: date rail", lambda a, c=chat: viewer.rail_view(a, c, "", [], {})),

@@ -2,6 +2,20 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D170 Speed in the tests: costs that are the same on every PC (2026-12-20)
+
+The user: "also i want benchmarks to be in tests to catch performance degradation early". `tests/test_speed.py` runs
+every operation of scripts/benchmark.py on a made-up archive shaped like the real one (`tests/made_up_archive.py`:
+40,000 messages, Saved Messages forwarded from 2,500 sources, pictures with their files, links, edits, copies;
+seeded, recorded through the real store, cached in the temp folder by a key of the generator and the schema: 10 s a
+run, a minute when made) and compares each with `tests/speed_baseline.json`: SQLite's virtual machine instructions
+(`set_progress_handler`), statements, the answer's size, first (results made) and again; a 10% margin; time only as
+a backstop (4 times, plus 150 ms). A second test checks a chat's page costs no more in a chat twice as big; it found
+at once that it does (`chat_stamp` counts rows: 30-TODO), so it stays an expected failure until fixed. *Why counted
+work, not timed:* times differ by PC and by what else runs (kept's own background work), so a time limit tight
+enough to catch a 2x regression fails by chance, and a loose one catches nothing; instructions and statements are
+the same each run, and a full scan, a sort or a query per message shows in them at once.
+
 ## D169 Finding people offered in the setup guide, apart from the levels (2026-12-20)
 
 The user: "also don't forget to add faces to initial setup". The guide's step "Photos, videos and search" ends with a

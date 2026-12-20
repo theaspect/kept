@@ -338,3 +338,9 @@ stateDiagram-v2
   the rail, the Timeline, search, tags, duplicates) on a copy of a real data folder, read as serve reads it
   (D166); `--analyze` compares with and without SQLite's statistics, rounds in turn, and lists the query plans that
   changed. The copy is deleted after; the data folder is only read.
+- Speed in the tests (D170): `tests/test_speed.py` runs the benchmark's operations on a made-up archive of 40,000
+  messages (`tests/made_up_archive.py`, made once, cached in the temp folder) and fails when one costs more than
+  `tests/speed_baseline.json` says: SQLite's instructions, statements and answer size (the same on every PC), time
+  as a loose backstop. A change that makes something cheaper, or costlier on purpose, writes the baseline again
+  (`set KEPT_SPEED_BASELINE=write& python -m unittest tests.test_speed`) and commits it with the change; a new
+  page or query a user waits for goes into `benchmark.operations`.
