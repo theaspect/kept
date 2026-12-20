@@ -142,6 +142,9 @@ Studio 2022 with MSVC, CMake and Ninja, Python 3.12, Git are on its image), as `
 - **The app zip** (`build.py`): kept as the run's artifact, never published from CI (publishing stays the user's
   word: `publish.py`).
 - **No secret in CI:** the tests use made-up data only; no api_id, no session, no data folder.
+- **The cache, yes (the user: "for ci yes we should use cache"):** `actions/cache` keeps TDLib's build (and vcpkg's)
+  between runs; its analysis with checkout's and upload-artifact's is Q182. The image: Q183 (newest: 
+  `windows-2025-vs2026`, its MSVC 14.44 toolset chosen to match this PC).
 - **To decide:** the actions it uses (`actions/checkout`, `actions/cache`, `actions/upload-artifact`) are code from
   outside: each needs the user's yes with its trust analysis, pinned by commit SHA (global CLAUDE.md §New
   dependencies); or plain `git` and PowerShell steps where they do (the runner's own tools, no action at all).
