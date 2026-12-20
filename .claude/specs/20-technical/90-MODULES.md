@@ -18,7 +18,8 @@ The core knows shapes, never implementations:
   engine and model), from which input, when; every module's result is kept, the best chosen per kind (D090);
 - **the layering of settings** (defaults < settings file < the page's changes, Q45), whatever the settings are;
 - **the surfaces' frames**: the viewer's pages, the `kept` command tree, each drawing what modules
-  publish (below).
+  publish (below), and what the core and the store compute; neither takes anything from the other (D162). The
+  layers and the tests that keep them: DEVELOPMENT.md, "The lean core".
 
 ## A module's manifest: four parts
 

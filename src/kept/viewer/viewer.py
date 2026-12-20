@@ -25,11 +25,16 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from kept.store import archive, blocks, captures, coverage, duplicates, facts, ids, items, media, picture, probe, tags
 from kept.core import message_data, render
-from kept.viewer import settings_page, smart
+from kept.viewer import settings_page
+from kept.store import smart
 from kept.core import build, config, dates, registry, units, settings as settings_file
 from kept.core.urls import clean_url
 from kept.core.log import TRACE
 from kept.core.render import esc
+from kept.core import progress
+from kept.store import status
+from kept.store.reader import Reader
+from kept.store.status import archived_chats, errors_data, from_telegram, live_word, status_line  # noqa: F401
 
 log = logging.getLogger("kept.viewer")
 
@@ -292,35 +297,8 @@ SOURCE_MARKS = {"telegram": ("source-telegram", "Telegram", _PLANE), "x": ("sour
                 "telegram-export": ("source-telegram", "Telegram: imported from an export", _PLANE)}
 
 
-class Archive:
-    """Read-only queries for one request."""
-
-    def __init__(self, path: Path):
-        self.db = sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
-        self.db.row_factory = sqlite3.Row
-        archive._attach(self.db, readonly=True)  # media.sqlite and derived.sqlite beside it (D066)
-        tags.install(self.db)
-        self._titles: dict[int, str] | None = None
-        self._boxes: dict[int, int] | None = None
-
-    def box(self, chat_id: int | None) -> int | None:
-        """The chat's container id (D111)."""
-        if self._boxes is None:
-            self._boxes = ids.containers(self.db)
-        return self._boxes.get(chat_id) if chat_id is not None else None
-
-    def item_id(self, chat_id: int, message_id: int) -> int | None:
-        """The message's item id (D111): its page is /message/<it>."""
-        box = self.box(chat_id)
-        return ids.known(self.db, box, [message_id]).get(message_id) if box is not None else None
-
-    def close(self) -> None:
-        self.db.close()
-
-    def chat_title(self, chat_id: int | None) -> str | None:
-        if self._titles is None:
-            self._titles = {r["chat_id"]: r["title"] for r in self.db.execute("SELECT chat_id, title FROM chats")}
-        return self._titles.get(chat_id) if chat_id is not None else None
+class Archive(Reader):
+    """Read-only queries for one request: the store's reader (store/reader.py), with what the pages draw of it."""
 
     def avatar(self, chat_id: int, size: int = 40) -> str:
         """The chat's photo in a circle, or Telegram-style initials on the chat's accent colour."""
@@ -352,11 +330,6 @@ class Archive:
         """The Timeline's picture: Σ, the sum of every chat, on the accent colour."""
         return (f'<span class="avatar timeline-avatar" style="width:{size}px;height:{size}px;'
                 f'font-size:{size * 0.55:.0f}px">Σ</span>')
-
-    def user_name(self, user_id: int | None) -> str | None:
-        row = self.db.execute("SELECT first_name, last_name, username FROM users WHERE user_id = ?",
-                              (user_id,)).fetchone()
-        return items.person_name(row["first_name"], row["last_name"], row["username"]) if row else None
 
     def user_avatar(self, user_id: int, size: int = 20) -> str:
         row = self.db.execute("SELECT u.first_name, u.last_name, json_extract(u.raw, '$.accent_color_id') AS accent, "
@@ -556,8 +529,6 @@ def _components_head() -> str:
     return (f'<script type="importmap">{json.dumps(IMPORT_MAP)}</script>'
             '<link rel="stylesheet" href="/static/vendor/webawesome/styles/themes/default.css">'
             '<script type="module" src="/static/components/base.js"></script>')
-
-
 
 
 def menu_view() -> dict[str, Any]:
@@ -1070,68 +1041,6 @@ def whole_groups(a: Archive, chat_id: int, rows: list[sqlite3.Row], select: str,
     return rows, groups
 
 
-SYNCING_WINDOW = 30  # seconds: the archive changed this recently -> "syncing now"
-LIVE_STALE = 60      # seconds: a live file this old counts only while its process still runs (asked of Windows)
-LIVE_OLDEST = 6 * 3600  # seconds: older than this it never counts (the process id may belong to another program now)
-
-
-def from_telegram(chat_id: int) -> bool:
-    """Is the chat Telegram's (synced, its history's coverage tracked), not an import's (D115)?"""
-    return items.source_of_chat(chat_id) == items.TELEGRAM
-
-
-def live_word(chat_id: int) -> str:
-    """What a chat's "now" mark says: a Telegram chat is synced, an imported one (an X export) is imported."""
-    return "● syncing now" if from_telegram(chat_id) else "● importing now"
-
-
-def _running(pid: int) -> bool:
-    """Is this process still running? (kept.core.processes: jobs and a restart ask it too.)"""
-    from kept.core import processes
-    return processes.running(pid)
-
-
-def live_progress() -> dict[int | None, dict[str, Any]]:
-    """What running syncs and commands are doing right now (output/live/<pid>-<n>.json, one per running step, written
-    by progress.Progress): chat id (None: a run over all chats) -> its main state, with the chat's other steps
-    running at the same time under "others" (D061). The main one is a step with work left: the earliest step of the
-    run, else the newest. A step that caught up with what came before it (the search index, 17 of 17, waiting for
-    the picture reader's text) stood for a whole run at 100% (2026-12-17)."""
-    import time
-    from kept.core.progress import live_dir
-    found: dict[int | None, dict[str, Any]] = {}
-    folder = live_dir()
-    if not folder.is_dir():
-        return found
-    now = time.time()
-    for path in folder.glob("*.json"):
-        try:
-            state = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue  # being replaced right now: the next poll reads it
-        age = now - state.get("updated", 0)
-        # a step can stand still for minutes (links waiting on a site, a long Whisper batch): its file still counts
-        # while the process runs; a process that stopped without removing its file is left out
-        if age > LIVE_OLDEST or (age > LIVE_STALE and not _running(int(state.get("pid") or 0))):
-            try:  # its process is gone (a crash, a kill): read on every poll otherwise (25 such files, 2026-12-17)
-                path.unlink(missing_ok=True)
-            except OSError:
-                pass
-            continue
-        found.setdefault(state.get("chat_id"), []).append(state)
-    main: dict[int | None, dict[str, Any]] = {}
-    for key, states in found.items():
-        states.sort(key=lambda s: (_caught_up(s), s.get("step") or 99, -s.get("updated", 0)))
-        main[key] = {**states[0], "others": states[1:]}
-    return main
-
-
-def _caught_up(state: dict[str, Any]) -> bool:
-    """A step that did all it has been given so far (it may get more)."""
-    total = state.get("total")
-    return bool(total) and (state.get("done") or 0) >= total
-
-
 def _clock(seconds: float) -> str:
     seconds = int(seconds)
     hours, rest = divmod(seconds, 3600)
@@ -1221,123 +1130,14 @@ def stage_shares(pipeline: list[dict[str, Any]] | None, state: dict[str, Any]) -
     return shown
 
 
-
-_aggregates: dict[tuple[str, str], tuple[tuple, list[tuple], float]] = {}
-AGGREGATE_HOLD_SECONDS = 10.0  # the numbers may be this old: the pages ask again every few seconds
-
-# What tells, cheaply, that an aggregate's table changed: the versions, captures and messages only grow; a file's
-# row changes its status and time when it is stored or fails.
-GROWS = "SELECT max(rowid) FROM {}"
-FILES_CHANGED = ("SELECT count(*), total(status = 'stored'), total(status = 'failed'), max(updated_at) "
-                 "FROM message_files")
-
-
-def _aggregate(a: Archive, name: str, stamp_sql: str, sql: str) -> list[tuple]:
-    """The rows of an aggregate query, made again only when its table changed (`stamp_sql`, a look of a millisecond
-    or ten): every open page asks for the status every few seconds, and nothing changed most times (0.2 to 0.6 s
-    each, 2026-12-17)."""
-    key, now = (str(archive.path()), name), time.monotonic()
-    held = _aggregates.get(key)
-    stamp = tuple(a.db.execute(stamp_sql).fetchone())
-    if held is not None and held[0] == stamp:
-        return held[1]
-    # While a sync runs, files are stored every second, and each recount took 0.25 s of every page: a file stored
-    # or its time shows within AGGREGATE_HOLD_SECONDS; a new file, or one that failed, at once
-    if (held is not None and stamp_sql is FILES_CHANGED and (held[0][0], held[0][2]) == (stamp[0], stamp[2])
-            and now - held[2] < AGGREGATE_HOLD_SECONDS):
-        return held[1]
-    rows = [tuple(r) for r in a.db.execute(sql)]
-    _aggregates[key] = (stamp, rows, now)
-    return rows
-
-
-CHAT_DATES = "SELECT chat_id, count(*), min(date), max(date) FROM messages GROUP BY chat_id ORDER BY max(date) DESC"
-STORED = ("SELECT f.chat_id, sum(m.mime LIKE 'image/%'), sum(m.mime LIKE 'video/%'), "
-          "sum(m.mime NOT LIKE 'image/%' AND m.mime NOT LIKE 'video/%'), sum(m.size) "
-          "FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' GROUP BY f.chat_id")
-
-
-def archived_chats(a: Archive) -> list[dict[str, Any]]:
-    """archive.archived_chats from the status's held aggregates: the main page asked for them anew every time (0.38 s,
-    2026-12-19)."""
-    files = {r[0]: r[1:] for r in _aggregate(a, "stored", FILES_CHANGED, STORED)}
-    found = []
-    for chat_id, count, first, last in _aggregate(a, "chat-dates", GROWS.format("messages"), CHAT_DATES):
-        images, videos, others, size = files.get(chat_id, (0, 0, 0, 0))
-        found.append({"chat_id": chat_id, "messages": count, "first": first, "last": last, "images": images or 0,
-                      "videos": videos or 0, "files": others or 0, "bytes": size or 0})
-    return found
-
-
 def status_data(a: Archive) -> dict[str, Any]:
-    """Totals and per-chat numbers: messages, versions, stored media by kind, pending and failed downloads, link
-    captures, last change. Aggregates made again only when their tables changed; safe while a sync writes (WAL)."""
-    import time
-    from datetime import datetime
-    per_chat: dict[int, dict[str, Any]] = {}
-
-    def chat(chat_id: int) -> dict[str, Any]:
-        return per_chat.setdefault(chat_id, {
-            "chat_id": chat_id, "title": a.chat_title(chat_id) or str(chat_id), "messages": 0, "versions": 0,
-            "images": 0, "videos": 0, "files": 0, "stored_mb": 0.0, "pending": 0, "pending_mb": 0.0, "failed": 0,
-            "captures_ok": 0, "captures_none": 0, "captures_error": 0, "last_change": ""})
-
-    for r in _aggregate(a, "chat-dates", GROWS.format("messages"), CHAT_DATES):
-        chat(r[0])["messages"] = r[1]
-    for r in _aggregate(a, "versions", GROWS.format("message_versions"),
-                        "SELECT chat_id, count(*), max(captured_at) FROM message_versions GROUP BY chat_id"):
-        c = chat(r[0]); c["versions"] = r[1]; c["last_change"] = max(c["last_change"], r[2] or "")
-    for r in _aggregate(a, "stored", FILES_CHANGED, STORED):
-        c = chat(r[0]); c["images"], c["videos"], c["files"], c["stored_mb"] = r[1] or 0, r[2] or 0, r[3] or 0, (r[4] or 0) / 1e6
-    for r in _aggregate(a, "files", FILES_CHANGED,
-                        "SELECT chat_id, status, count(*), sum(size), max(updated_at) FROM message_files "
-                        "WHERE status IN ('pending', 'failed') OR updated_at IS NOT NULL GROUP BY chat_id, status"):
-        c = chat(r[0])
-        if r[1] == "pending":
-            c["pending"], c["pending_mb"] = r[2], (r[3] or 0) / 1e6
-        elif r[1] == "failed":
-            c["failed"] = r[2]
-        c["last_change"] = max(c["last_change"], r[4] or "")
-    for r in _aggregate(a, "captures", GROWS.format("link_captures"),
-                        "SELECT chat_id, status, count(*), max(captured_at) FROM link_captures c WHERE id = (SELECT "
-                        "max(id) FROM link_captures x WHERE x.url = c.url AND x.kind = c.kind) GROUP BY chat_id, "
-                        "status"):  # each link by its newest attempt: an error since fixed or settled is not one
-        c = chat(r[0])
-        c[{"ok": "captures_ok", "unavailable": "captures_none"}.get(r[1], "captures_error")] += r[2]
-        c["last_change"] = max(c["last_change"], r[3] or "")
-    totals = {k: sum(c[k] for c in per_chat.values()) for k in
-              ("messages", "versions", "images", "videos", "files", "stored_mb", "pending", "pending_mb", "failed",
-               "captures_ok", "captures_none", "captures_error")}
-    def recent(stamp: str) -> bool:
-        try:
-            return time.time() - datetime.fromisoformat(stamp).timestamp() < SYNCING_WINDOW
-        except ValueError:
-            return False
-
-    live = live_progress()  # a long Whisper batch writes nothing for minutes: the running process still counts
-    for c in per_chat.values():
+    """The archive's numbers (store/status.py), each with its live progress as the pages draw it."""
+    live = progress.live_states()
+    data = status.status_data(a, live)
+    for c in data["chats"]:
         c["progress"] = progress_view(live.get(c["chat_id"]), c["messages"])
-        c["syncing"] = recent(c["last_change"]) or c["progress"] is not None
-        c["live_word"] = live_word(c["chat_id"])
-    totals["last_change"] = max((c["last_change"] for c in per_chat.values()), default="")
-    totals["progress"] = progress_view(live.get(None))
-    totals["syncing"] = any(c["syncing"] for c in per_chat.values()) or bool(live)
-    return {"totals": totals, "chats": sorted(per_chat.values(), key=lambda c: c["last_change"], reverse=True)}
-
-
-def status_line(t: dict[str, Any], failed: bool = True, counts: bool = True) -> str:
-    """`failed=False` for a chat's own line: there the failed count is a link of its own (status-bar.js). `counts=False`
-    for the home page's bar: only what is under way or to retry (the chats and the Timeline row show the counts)."""
-    parts = [_counted(t["messages"], "message"), _counted(t["images"], "image"), _counted(t["videos"], "video"),
-             _counted(t["files"], "file"), f'{units.size(t["stored_mb"] * 1e6)} stored'] if counts else []
-    if t["pending"]:
-        parts.append(f'{units.count(t["pending"], "file")} to download ({units.size(t["pending_mb"] * 1e6)})')
-    if t["failed"] and failed:
-        parts.append(f'{units.count(t["failed"])} failed')
-    if t["captures_error"]:
-        parts.append(units.count(t["captures_error"], "link to retry", "links to retry"))
-    # Each figure stays on one line ("1 failed", not "1" and "failed"); lines break only between figures.
-    return " · ".join(part.replace(" ", " ") for part in parts)
+    data["totals"]["progress"] = progress_view(live.get(None))
+    return data
 
 
 def status_json(a: Archive) -> dict[str, Any]:
@@ -1416,7 +1216,6 @@ def chat_head(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any])
             f'</kept-chat-head>{HEAD_FOLD}')
 
 
-
 def coverage_line(a: Archive, chat_id: int) -> str:
     """How much of the chat's history is loaded: complete, gaps, how far back, messages from before tracking."""
     if not from_telegram(chat_id):  # an export's chat: no history to read
@@ -1437,84 +1236,6 @@ def coverage_line(a: Archive, chat_id: int) -> str:
     if c["untracked"]:
         parts.append(f'{c["untracked"]} message{"s" if c["untracked"] != 1 else ""} from before tracking')
     return f'<div class="coverage warn">{" · ".join(parts)}</div>'
-
-
-LOG_TAIL = 200  # warnings and errors from the end of the log file shown on /errors
-
-
-def log_problems(limit: int = LOG_TAIL) -> list[tuple[str, str, str]]:
-    """(time, level, message) of the last `limit` WARNING/ERROR records in the log file (secrets are already masked
-    there); a traceback's lines join the record they belong to."""
-    from kept.core import log as logfile
-    from collections import deque
-    import re as _re
-    path = logfile.LOG_FILE
-    if not path.exists():
-        return []
-    head = _re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\.\d{3} (\w+)\s+[\w.]+: (.*)$")
-    found: deque = deque(maxlen=limit)
-    current = None
-    with path.open(encoding="utf-8", errors="replace") as f:
-        for line in f:
-            m = head.match(line.rstrip("\n"))
-            if m:
-                current = [m.group(1), m.group(2), m.group(3)] if m.group(2) in ("WARNING", "ERROR", "CRITICAL") else None
-                if current:
-                    found.append(current)
-            elif current is not None:
-                current[2] += "\n" + line.rstrip("\n")
-    return [tuple(x) for x in reversed(found)]
-
-
-def errors_data(a: Archive, show_all: bool = False) -> dict[str, Any]:
-    """What /errors shows (D095), for its component and `kept errors list`: the failed downloads and link captures
-    (retried by the next sync), with show_all also what failed earlier and has since recovered, and the log's recent
-    warnings and errors."""
-    def message(chat_id: int, message_id: int) -> dict[str, Any]:
-        """The message as a reader recognizes it: chat, date and time, number, the start of its text."""
-        row = a.db.execute("SELECT m.date, l.text FROM messages m LEFT JOIN latest_versions l USING (chat_id, "
-                           "message_id) WHERE m.chat_id = ? AND m.message_id = ?", (chat_id, message_id)).fetchone()
-        text = " ".join((row["text"] or "").split()) if row else ""
-        return {"chat_id": chat_id, "message_id": message_id, "number": message_id >> 20,
-                "chat": a.chat_title(chat_id) or str(chat_id), "date": render.when(row["date"]) if row else "",
-                "snippet": (text[:60] + "…") if len(text) > 60 else text}
-
-    def mirror_of(chat_id: int, message_id: int) -> str:
-        row = a.db.execute("SELECT detail FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
-                           "kind = 'mirror_preview' AND status = 'ok' ORDER BY id DESC LIMIT 1",
-                           (chat_id, message_id)).fetchone()
-        return row["detail"] if row and row["detail"] else ""
-
-    when = lambda stamp: (stamp or "")[:19].replace("T", " ")
-    failed = [{**message(r["chat_id"], r["message_id"]), "at": when(r["updated_at"]), "role": r["role"],
-               "file": items.file_role(r["role"], mirror_of(r["chat_id"], r["message_id"])),
-               "bytes": r["size"] or 0, "error": r["error"] or ""}
-              for r in a.db.execute("SELECT chat_id, message_id, role, error, updated_at, size FROM message_files "
-                                    "WHERE status = 'failed' ORDER BY updated_at DESC")]
-    captures = [{**message(r["chat_id"], r["message_id"]), "at": when(r["captured_at"]), "kind": r["kind"],
-                 "url": r["url"], "error": r["detail"] or ""}
-                for r in a.db.execute(
-                    "SELECT c.chat_id, c.message_id, c.kind, c.url, c.detail, c.captured_at FROM link_captures c "
-                    "WHERE c.status = 'error' AND c.id = (SELECT max(id) FROM link_captures x WHERE x.url = c.url "
-                    "AND x.kind = c.kind) ORDER BY c.captured_at DESC")]
-    recovered = [{**message(r["chat_id"], r["message_id"]), "recovered": when(r["recovered_at"]),
-                  "failed": when(r["failed_at"]), "what": items.file_role(r["role"], mirror_of(r["chat_id"],
-                                                                                                r["message_id"])),
-                  "url": "", "was": r["error"] or ""}
-                 for r in a.db.execute("SELECT chat_id, message_id, role, error, failed_at, recovered_at FROM "
-                                       "download_recoveries ORDER BY recovered_at DESC LIMIT 200")]
-    recovered += [{**message(r["chat_id"], r["message_id"]), "recovered": when(r["recovered_at"]),
-                   "failed": when(r["failed_at"]), "what": r["kind"].replace("_", " "), "url": r["url"],
-                   "was": r["detail"] or ""}
-                  for r in a.db.execute(
-                      "SELECT e.chat_id, e.message_id, e.kind, e.url, e.detail, e.captured_at AS failed_at, "
-                      "min(o.captured_at) AS recovered_at FROM link_captures e JOIN link_captures o ON o.url = e.url "
-                      "AND o.kind = e.kind AND o.status IN ('ok', 'unavailable') AND o.id > e.id WHERE e.status = "
-                      "'error' GROUP BY e.id ORDER BY recovered_at DESC LIMIT 200")]
-    retry = sorted({e["chat_id"] for e in failed + captures if from_telegram(e["chat_id"])})  # a sync retries them
-    return {"failed": failed, "captures": captures, "retry_chats": retry, "recovered_count": len(recovered),
-            "recovered": recovered if show_all else [], "all": show_all,
-            "log": [{"when": w, "level": level, "text": text} for w, level, text in log_problems()]}
 
 
 def errors_page(a: Archive) -> bytes:
@@ -1551,10 +1272,6 @@ def status_page(a: Archive) -> bytes:
                           '<script type="module" src="/static/components/update-check.js"></script>'
                           '<script type="module" src="/static/components/status.js">'
                           '</script>', components=True)
-
-
-def _counted(n: int, word: str) -> str:
-    return f"{n:,} {word}{'' if n == 1 else 's'}"
 
 
 BADGE_TIPS = {  # what each part of a home row's state means
@@ -1623,7 +1340,7 @@ def home_data(a: Archive) -> dict[str, Any]:
     numbers `kept chats list` prints (archive.archived_chats), its state (the parts of its badge, their tips) and the
     running work's progress; the Timeline's row when there are several; whether the setup guide is unfinished; how
     many chats Telegram has in all. Avatars and kind icons come as HTML, made on the server like the cards."""
-    from kept.viewer import setup_page
+    from kept import guide
     from kept.store import chat_settings
     states = {c["chat_id"]: c for c in status_data(a)["chats"]}
     found = {c["chat_id"]: c for c in archived_chats(a)}
@@ -1649,7 +1366,7 @@ def home_data(a: Archive) -> dict[str, Any]:
                     "size": units.size(total["bytes"]) if total["bytes"] else "",
                     "from": min((c["from"] for c in kept_chats if c["from"]), default=""),  # not a chat with no date
                     "to": max((c["to"] for c in kept_chats if c["to"]), default="")}
-    return {"chats": chats, "timeline": timeline, "setup_needed": setup_page.needed(), "tips": BADGE_TIPS,
+    return {"chats": chats, "timeline": timeline, "setup_needed": guide.needed(), "tips": BADGE_TIPS,
             "known": a.db.execute("SELECT count(*) FROM chats").fetchone()[0]}
 
 
@@ -2717,7 +2434,7 @@ class Handler(BaseHTTPRequestHandler):
     def _post_setup(self, action: str) -> None:
         """The setup guide (D085): what kept does with files (a level: the settings, then the models to fetch), or
         finished. Answers the guide's state, and for a level the models whose downloads the page queues."""
-        from kept.viewer import setup_page
+        from kept import guide
         length = int(self.headers.get("Content-Length") or 0)
         try:
             request = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 12 else {}
@@ -2735,20 +2452,20 @@ class Handler(BaseHTTPRequestHandler):
         db.execute(f"PRAGMA busy_timeout = {self.write_wait_ms}")
         restart_from = None
         try:
-            download = setup_page.choose_level(db, str(request.get("level", ""))) if action == "level" else []
+            download = guide.choose_level(db, str(request.get("level", ""))) if action == "level" else []
             if action == "done":
-                setup_page.finish(db)
+                guide.finish(db)
             if action == "hello":
-                setup_page.choose_hello(db, str(request.get("choice") or ""))
+                guide.choose_hello(db, str(request.get("choice") or ""))
             if action == "install":
-                restart_from = setup_page.do_install(db, str(request.get("folder") or ""),
+                restart_from = guide.do_install(db, str(request.get("folder") or ""),
                                                      bool(request.get("start_menu")), bool(request.get("desktop")))
             if action == "data-folder":
-                setup_page.choose_data_folder(str(request.get("folder") or ""))
+                guide.choose_data_folder(str(request.get("folder") or ""))
                 restart_from = config.ROOT
             db.commit()
             sent = self.send_json(json.dumps({"download": download, "restart": bool(restart_from),
-                                              "state": setup_page.state_json(db)},
+                                              "state": guide.state_json(db)},
                                              ensure_ascii=False).encode("utf-8"))
             if restart_from is not None:  # kept again from there (D128): the page reloads when it answers
                 self._restart(restart_from)
@@ -3002,8 +2719,8 @@ class Handler(BaseHTTPRequestHandler):
                 from kept.viewer import setup_page
                 return self.send_page(page("Set up kept", setup_page.page_html(), components=True))
             if url.path == "/api/setup":
-                from kept.viewer import setup_page
-                return self.send_json(json.dumps(setup_page.state_json(a.db), ensure_ascii=False).encode("utf-8"))
+                from kept import guide
+                return self.send_json(json.dumps(guide.state_json(a.db), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/serve/stop":  # what Stop kept ends (D160)
                 return self.send_json(json.dumps(stopping_with_serve(a), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/uninstall":  # what Remove kept would delete, what stays (D137)
@@ -3231,8 +2948,8 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
             print("Tray: the icon opens the viewer; right-click it for the app and backup folders, to lock or "
                   "unlock the secrets (a padlock on it while locked) or stop")
     if open_browser:
-        from kept.viewer import setup_page
-        webbrowser.open(url + ("setup" if setup_page.needed() else ""))  # the first start: the setup guide (D085)
+        from kept import guide
+        webbrowser.open(url + ("setup" if guide.needed() else ""))  # the first start: the setup guide (D085)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

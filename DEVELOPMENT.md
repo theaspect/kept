@@ -121,6 +121,65 @@ The modules today:
 | people | `file:image` | `face:fingerprint` | `kept people list, name, merge...` | `faces`, `overlay_people`... |
 | compare | | | `kept compare folder` | |
 
+### The lean core: layers and what may import what
+
+The core is layered. Each layer imports only from the layers below it, never from one above, and a test fails when
+code reaches up. The surfaces sit on top: the viewer and the command line draw the same data side by side, so
+neither takes anything from the other (every action exists on both, D153). The modules sit beside the core: they
+import the core's shapes and services, and the core reaches them only through the registry.
+
+```mermaid
+flowchart TB
+    subgraph surfaces[Surfaces: draw, never compute]
+        viewer["viewer/: pages, routes, the Archive's drawing"]
+        cli["cli/: the command tree, its text and JSON"]
+    end
+    subgraph work[Work]
+        runs["runs/: jobs, queue, scheduler, doctor, mend"]
+        steps["steps/: the runner, GPU leases, engines"]
+        top["guide.py, upgrade.py: the setup guide, the data's upgrade"]
+    end
+    subgraph store[Store: the data and its readings]
+        data["archive, media, versions, tags, items"]
+        reader["reader.Reader, status, smart (search)"]
+    end
+    subgraph core[Core: knows shapes, not implementations]
+        registry["registry, shapes"]
+        settings["settings, catalog"]
+        basics["config, limits, progress, log, processes, runfiles, build, install"]
+    end
+    modules["Modules: telegram, x, ocr, whisper, embeddings, people, compare"]
+
+    surfaces --> work --> store --> core
+    surfaces --> store
+    surfaces --> core
+    work --> core
+    modules -- "shapes, services, store" --> store
+    modules --> core
+    registry -.->|installed.py lists them| modules
+```
+
+| Rule | Why | Guarded by |
+| --- | --- | --- |
+| Only the modules in `installed.py` count; the core imports no module's code | a module removed from the build disappears everywhere (D152) | `test_only_the_installed_modules_count`, `test_the_core_imports_no_modules_code` |
+| A module's manifest shapes (`Action`, `Job`, `Param`, options) come from `core/shapes.py` | a module never imports the command tree or the jobs (D155) | `test_a_module_takes_its_shapes_from_beside_the_registry` |
+| Each module declares its own models and says what cannot run here | the Doctor and Data and models name no step (D154, D156) | `test_each_module_declares_its_own_models`, `test_each_module_says_what_cannot_run_and_the_doctor_names_no_step` |
+| The build and the install know no store, vault or key agent | `core/build.py` stays a description of the program (D157) | `test_the_build_and_the_install_know_no_store_vault_or_agent` |
+| The settings' catalog and layering are the core's | the background run and the command line change settings without the viewer (D158) | `test_the_settings_catalog_is_the_cores` |
+| The command line takes nothing from the viewer but `kept serve`'s start; nothing in core, store, runs or steps imports the viewer | the two surfaces draw the same data from below (D162) | `test_the_command_line_takes_nothing_from_the_viewer` |
+| A module's tables are read only by the module | others go through its services (Q117) | `test_a_modules_tables_are_read_only_by_the_module` |
+| Only listed files import Telegram's code or read TDLib's JSON; the lists only shrink | the core sees items, not Telegram's shapes (D060) | `test_only_the_listed_files_import_telegrams_code`, `test_only_the_listed_files_read_tdlibs_json` |
+
+Where a new piece of code goes:
+- **It computes or reads data** that a page and a command both show: the store (`store/status.py` for the archive's
+  numbers and failures, `store/smart.py` for search), or the core when it knows no table (`core/progress.py` reads
+  the live progress files, `core/log.py` the log's recent warnings).
+- **It is a choice the user makes** in a guide or on a page: below the surfaces (`guide.py` for the setup guide,
+  `core/catalog.py` for settings), the page and the command both calling it.
+- **It turns data into HTML, a sentence for a bar, or terminal text:** the surface that shows it (`viewer.progress_view`,
+  `cli/manage.py`'s `_status_text`).
+- **It is about one source or one engine** (Telegram, OCR): that module, published through its manifest.
+
 ### How data flows between modules
 
 A source produces items and files; every other module is a consumer of some data type and maybe a producer of

@@ -237,6 +237,7 @@ class RunnersTest(unittest.TestCase):
 
     def test_a_step_waiting_for_the_card_says_so_on_its_bar(self):  # it showed nothing, 2026-12-17
         from types import SimpleNamespace
+        from kept.core import progress
         from kept.viewer import viewer
         saved, gpu._devices = gpu._devices, []  # a card whose memory is unknown: one model at a time
         self.addCleanup(setattr, gpu, "_devices", saved)
@@ -252,7 +253,7 @@ class RunnersTest(unittest.TestCase):
         thread.start()
         said = ""
         for _ in range(100):
-            state = viewer.live_progress().get(None)
+            state = progress.live_states().get(None)
             said = viewer.progress_view(state)["text"] if state else ""
             if "waits for the card" in said:
                 break
@@ -304,7 +305,7 @@ class ChildrenTest(unittest.TestCase):
             "print(child.pid, flush=True)\n"
             "time.sleep(60)"), str(src)], stdout=subprocess.PIPE, text=True)
         helper = int(parent.stdout.readline())
-        from kept.viewer.viewer import _running
+        from kept.core.processes import running as _running
         self.assertTrue(_running(helper))
         parent.kill()  # as Task Manager would: no clean-up code runs
         parent.wait(10)

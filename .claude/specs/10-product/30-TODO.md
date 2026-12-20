@@ -45,13 +45,8 @@ ends with the check that says it is done.
   - Done when: core/build.py and core/install.py import none of the store's, the vault's or the agent's modules.
 - [x] **17a. The settings' catalog and layering into the core** (D158: core/catalog.py; runs/mend.py imports
   nothing from the viewer).
-- [ ] **17b. What the command line still takes from the viewer.** cli/manage.py's `kept status` and `kept errors
-  list` read viewer.Archive, `status_data`, `status_line` and `errors_data`; `kept setup show|level|install|hello|done`
-  read viewer/setup_page.py.
-  - The Status and Errors data (and the Archive reader they use) to the store or a core reading module, the viewer
-    drawing them; the setup guide's state and choices to the core, its page drawing them.
-  - Large (viewer.py's Archive is its reading core): its own series of commits.
-  - Done when: cli/manage.py imports nothing from the viewer.
+- [x] **17b. What the command line still takes from the viewer** (D162: store/reader.py, store/status.py,
+  store/smart.py, kept/guide.py; core/progress.live_states, core/log.problems; the layers in DEVELOPMENT.md).
 
 ## Mail: import a mailbox (2026-12-20, the user)
 

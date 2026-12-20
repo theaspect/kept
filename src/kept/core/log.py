@@ -225,3 +225,29 @@ def redact(value: Any) -> Any:
     if isinstance(value, list):
         return [redact(v) for v in value]
     return value
+
+
+LOG_TAIL = 200  # warnings and errors from the end of the log file shown on /errors and by `kept errors list`
+
+
+def problems(limit: int = LOG_TAIL) -> list[tuple[str, str, str]]:
+    """(time, level, message) of the last `limit` WARNING/ERROR records in the log file (secrets are already masked
+    there); a traceback's lines join the record they belong to."""
+    from collections import deque
+    import re as _re
+    path = LOG_FILE
+    if not path.exists():
+        return []
+    head = _re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\.\d{3} (\w+)\s+[\w.]+: (.*)$")
+    found: deque = deque(maxlen=limit)
+    current = None
+    with path.open(encoding="utf-8", errors="replace") as f:
+        for line in f:
+            m = head.match(line.rstrip("\n"))
+            if m:
+                current = [m.group(1), m.group(2), m.group(3)] if m.group(2) in ("WARNING", "ERROR", "CRITICAL") else None
+                if current:
+                    found.append(current)
+            elif current is not None:
+                current[2] += "\n" + line.rstrip("\n")
+    return [tuple(x) for x in reversed(found)]

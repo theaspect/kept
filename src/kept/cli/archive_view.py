@@ -12,7 +12,7 @@ from typing import Any, Callable
 
 from kept.core import registry
 from kept.store import archive, blocks, ids, items, tags
-from kept.viewer import smart
+from kept.store import smart
 
 MAX_TEXT = 4000  # characters of one message's text given at most (an Instant View can be long)
 

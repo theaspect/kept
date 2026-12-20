@@ -122,6 +122,19 @@ class RegistryTest(unittest.TestCase):
         from kept.viewer import settings_page
         self.assertIs(settings_page.change, catalog.change)  # the page draws the core's catalog
 
+    def test_the_command_line_takes_nothing_from_the_viewer(self):  # lean core item 17b (D162)
+        import re
+        src = Path(__file__).resolve().parents[1] / "src" / "kept"
+        found = [(path.name, line.strip()) for path in sorted((src / "cli").glob("*.py"))
+                 for line in path.read_text(encoding="utf-8").splitlines()
+                 if re.search(r"from kept\.viewer|import kept\.viewer", line)]
+        self.assertEqual(found, [("tree.py", "from kept.viewer import viewer")])  # `kept serve` starts it, nothing more
+        for below in ("store", "core", "runs", "steps"):  # nor does anything beneath the surfaces
+            for path in sorted((src / below).rglob("*.py")):
+                text = path.read_text(encoding="utf-8")
+                self.assertIsNone(re.search(r"^\s*(from kept\.viewer|import kept\.viewer)", text, re.M),
+                                  path.relative_to(src))
+
     def test_only_the_installed_modules_count(self):  # lean core item 14 (D152)
         before = [m.name for m in registry.modules()]
         stray = registry.register(registry.Manifest("stray-module", "Made up, not in installed.py",
@@ -282,7 +295,7 @@ class RegistryTest(unittest.TestCase):
 
     def test_search_fuses_every_provider_with_the_words(self):  # D101 step 3: providers behind one `search` service
         import sqlite3
-        from kept.viewer import smart
+        from kept.store import smart
         db = sqlite3.connect(":memory:")
         from kept.store import archive
         db.executescript("CREATE TABLE messages (chat_id, message_id, date); "

@@ -121,26 +121,28 @@ class MendTest(unittest.TestCase):
             self.assertEqual(mend.run(Settings(background=BackgroundSettings(offline=False)), say=said.append), 0)
         self.assertIn("1 chat with files to download", said)
         self.assertTrue(any("secret store is locked" in line for line in said))
+        from kept.core import progress
         from kept.viewer import viewer
-        self.assertIsNone(viewer.live_progress().get(None))            # its note went with the run
+        self.assertIsNone(progress.live_states().get(None))            # its note went with the run
 
     def test_the_page_says_why_telegrams_part_waits(self):  # in words, beside the steps at work (2026-12-17)
         from kept.core.progress import Progress
+        from kept.core import progress
         from kept.viewer import viewer
         done = mend._waiting_note("the secret store is locked: unlock it once in kept")
         try:
-            alone = viewer.progress_view(viewer.live_progress().get(None))["text"]
+            alone = viewer.progress_view(progress.live_states().get(None))["text"]
             self.assertEqual(alone, "Telegram waits: the secret store is locked: unlock it once in kept")
             working = Progress("background", total=10, unit="pictures", phase="reading text in pictures")
             working.update(3)
             working.publish()
-            both = viewer.progress_view(viewer.live_progress().get(None))["text"]
+            both = viewer.progress_view(progress.live_states().get(None))["text"]
             self.assertIn("Reading text in pictures: 3 of 10 pictures", both)
             self.assertIn("also Telegram waits: the secret store is locked", both)  # no count for a note
             working.unpublish()
         finally:
             done()
-        self.assertIsNone(viewer.live_progress().get(None))
+        self.assertIsNone(progress.live_states().get(None))
 
     def test_with_the_store_open_the_source_syncs_the_chats(self):  # through Telegram's service (D101 step 4)
         from kept.core import registry

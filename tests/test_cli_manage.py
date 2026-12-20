@@ -260,8 +260,8 @@ class ManageTest(unittest.TestCase):
         self.assertTrue(json.loads(self.kept("setup", "show", "--output", "json")[1])["done"])
         self.assertIn("Windows Hello: passphrase", self.kept("setup", "hello", "passphrase")[1])  # the guide's step
         self.assertEqual(self.kept("setup", "hello", "maybe")[0], 1)
-        from kept.viewer import setup_page
-        with mock.patch.object(setup_page, "do_install", return_value=Path("D:/Programs/kept")) as install:
+        from kept import guide
+        with mock.patch.object(guide, "do_install", return_value=Path("D:/Programs/kept")) as install:
             self.assertIn("start kept from there", self.kept("setup", "install", "D:/Programs/kept", "--start-menu")[1])
         self.assertEqual(install.call_args.args[1:], ("D:/Programs/kept", True, False))
 

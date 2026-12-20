@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from kept.store import archive
 from kept.sources.telegram import raw_messages  # noqa: E402
 from kept.steps import pipeline, vectors
-from kept.viewer import smart  # noqa: E402
+from kept.store import smart  # noqa: E402
 from kept.core import config  # noqa: E402
 
 

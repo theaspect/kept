@@ -20,6 +20,7 @@ from kept.store import captures, items  # noqa: E402
 
 from kept.store import archive, media, versions
 from kept.sources.telegram import raw_messages  # noqa: E402
+from kept.core import progress  # noqa: E402
 from kept.viewer import viewer
 from kept.core import config  # noqa: E402
 from unittest import mock as _mock  # noqa: E402
@@ -606,7 +607,7 @@ class ViewerTest(unittest.TestCase):
             self.assertTrue(seven["syncing"])                   # running counts as syncing, writes or not
             self.assertAlmostEqual(seven["progress"]["percent"], 100 * 1.9e9 / 9e9)
             self.assertNotIn(8, [c["chat_id"] for c in data["chats"] if c.get("progress")])
-            live_now = viewer.live_progress()
+            live_now = progress.live_states()
             self.assertNotIn(8, live_now)
             self.assertEqual(live_now[9]["activity"], "checking links")
             self.assertIn("now checking links", viewer.progress_view(live_now[9])["text"])
@@ -616,7 +617,7 @@ class ViewerTest(unittest.TestCase):
                       "total": 6361, "unit": "pictures"}
             (live / "4444-1.json").write_text(json.dumps(index), encoding="utf-8")
             (live / "4444-2.json").write_text(json.dumps(reader), encoding="utf-8")
-            main = viewer.live_progress()[None]
+            main = progress.live_states()[None]
             self.assertEqual(main["phase"], "reading text in pictures")  # the step with work left, not the one at 100%
             self.assertEqual([s["phase"] for s in main["others"]], ["making the search index"])
         finally:
@@ -1289,7 +1290,6 @@ class ViewerTest(unittest.TestCase):
     def test_log_problems_join_tracebacks(self):
         import tempfile
         from kept.core import log as logfile
-        from kept.viewer import viewer as v
         saved = logfile.LOG_FILE
         with tempfile.TemporaryDirectory() as tmp:
             logfile.LOG_FILE = Path(tmp) / "t.log"
@@ -1300,7 +1300,7 @@ class ViewerTest(unittest.TestCase):
                 "Traceback (most recent call last):",
                 "  boom"]) + "\n", encoding="utf-8")
             try:
-                problems = v.log_problems()
+                problems = logfile.problems()
             finally:
                 logfile.LOG_FILE = saved
         self.assertEqual([p[1] for p in problems], ["ERROR", "WARNING"])   # newest first, INFO left out

@@ -18,6 +18,9 @@ import time
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
+
+from kept.core import processes
 
 log = logging.getLogger("kept.progress")
 
@@ -108,6 +111,49 @@ _LIVE_NUMBERS = itertools.count(1)
 def live_dir() -> Path:
     from kept.core import config
     return config.rebuild_dir() / "live"
+
+
+LIVE_STALE = 60      # seconds: a live file this old counts only while its process still runs (asked of Windows)
+LIVE_OLDEST = 6 * 3600  # seconds: older than this it never counts (the process id may belong to another program now)
+
+
+def live_states() -> dict[int | None, dict[str, Any]]:
+    """What running syncs and commands are doing right now (the Status page, the status bar, `kept status`) (output/live/<pid>-<n>.json, one per running step, written
+    by progress.Progress): chat id (None: a run over all chats) -> its main state, with the chat's other steps
+    running at the same time under "others" (D061). The main one is a step with work left: the earliest step of the
+    run, else the newest. A step that caught up with what came before it (the search index, 17 of 17, waiting for
+    the picture reader's text) stood for a whole run at 100% (2026-12-17)."""
+    found: dict[int | None, dict[str, Any]] = {}
+    folder = live_dir()
+    if not folder.is_dir():
+        return found
+    now = time.time()
+    for path in folder.glob("*.json"):
+        try:
+            state = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue  # being replaced right now: the next poll reads it
+        age = now - state.get("updated", 0)
+        # a step can stand still for minutes (links waiting on a site, a long Whisper batch): its file still counts
+        # while the process runs; a process that stopped without removing its file is left out
+        if age > LIVE_OLDEST or (age > LIVE_STALE and not processes.running(int(state.get("pid") or 0))):
+            try:  # its process is gone (a crash, a kill): read on every poll otherwise (25 such files, 2026-12-17)
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            continue
+        found.setdefault(state.get("chat_id"), []).append(state)
+    main: dict[int | None, dict[str, Any]] = {}
+    for key, states in found.items():
+        states.sort(key=lambda s: (_caught_up(s), s.get("step") or 99, -s.get("updated", 0)))
+        main[key] = {**states[0], "others": states[1:]}
+    return main
+
+
+def _caught_up(state: dict[str, Any]) -> bool:
+    """A step that did all it has been given so far (it may get more)."""
+    total = state.get("total")
+    return bool(total) and (state.get("done") or 0) >= total
 
 
 class Progress:

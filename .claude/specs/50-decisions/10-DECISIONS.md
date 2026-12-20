@@ -2,6 +2,21 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D162 The command line takes nothing from the viewer (2026-12-20, lean core item 17b, Q173)
+
+`kept status`, `kept errors list` and `kept setup ...` read the viewer's Archive, its status and errors data and the
+setup page's functions; `kept messages search` its search (`viewer/smart.py`). Now the read-only reader is the
+store's (`store/reader.Reader`: the connection, a chat's container id and title, a person's name; the viewer's
+`Archive` extends it with what the pages draw); the archive's numbers and failures are `store/status.py` (the viewer
+adds the live progress's sentence and bars, `progress_view`, to its own `status_data`); reading the live progress
+files is `core/progress.live_states` and the log's recent warnings `core/log.problems`; the search is
+`store/smart.py`; the setup guide's state and choices are `kept/guide.py` (beside upgrade.py: it knows the store,
+the vault and the install), its page keeps `page_html`. A test fails when cli/ imports the viewer but for `kept
+serve`'s start, or core, store, runs or steps import it at all. The layers and their rules, each with the test that
+keeps it, are in DEVELOPMENT.md ("The lean core"), as the user asked ("for lean core i want some kind of architecture
+documentation"). *Why `kept/guide.py`, not core/:* the guide changes settings, the vault's Windows Hello key and the
+install: above the store, as the upgrade is. *Why the reader in the store, not core/:* it is the archive's reading.
+
 ## D161 The Timeline's first visit: one computation at a time, and made ahead (2026-12-20, Q173)
 
 A chat's derived results (grouping, stored files, tags, tag counts; `remembered`) took 1.5, 0.8 and 0.85 s for the

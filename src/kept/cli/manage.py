@@ -197,17 +197,14 @@ def _links_text(answer: dict[str, Any]) -> str:
 
 def status(r, a: dict[str, Any]) -> dict[str, Any]:
     """What /status.json answers (the Status page draws it, D095): the totals and each chat's numbers."""
-    from kept.store import archive
-    from kept.viewer import viewer
-    store = viewer.Archive(archive.path())
+    from kept.store import archive, status
+    from kept.store.reader import Reader
+    store = Reader(archive.path())
     try:
-        data = viewer.status_data(store)
+        data = status.status_data(store)
     finally:
         store.close()
-    data["totals"]["line"] = viewer.status_line(data["totals"])
-    for c in data["chats"]:
-        c.pop("progress", None)
-    data["totals"].pop("progress", None)
+    data["totals"]["line"] = status.status_line(data["totals"])
     return data
 
 
@@ -228,11 +225,11 @@ def _status_text(answer: dict[str, Any]) -> str:
 
 def errors_list(r, a: dict[str, Any]) -> dict[str, Any]:
     """What the Errors page shows (D095): failed downloads and link captures, recovered ones with --all, the log."""
-    from kept.store import archive
-    from kept.viewer import viewer
-    store = viewer.Archive(archive.path())
+    from kept.store import archive, status
+    from kept.store.reader import Reader
+    store = Reader(archive.path())
     try:
-        return viewer.errors_data(store, bool(a.get("all")))
+        return status.errors_data(store, bool(a.get("all")))
     finally:
         store.close()
 
@@ -470,8 +467,8 @@ def _data_text(answer: dict[str, Any]) -> str:
 
 def setup_show(r, a: dict[str, Any]) -> dict[str, Any]:
     """The setup guide's state: the lock, Telegram, what kept does with photos and videos, whether it is finished."""
-    from kept.viewer import setup_page
-    found = setup_page.state_json(r.db)
+    from kept import guide
+    found = guide.state_json(r.db)
     return {key: found[key] for key in ("folder", "lock", "telegram", "level", "levels", "models_ready", "messages",
                                         "done")}
 
@@ -479,19 +476,19 @@ def setup_show(r, a: dict[str, Any]) -> dict[str, Any]:
 def setup_level(r, a: dict[str, Any]) -> dict[str, Any]:
     """Choose what kept does with photos and videos (light, recommended, best), as the guide does: the settings
     change, and the models it needs are named (kept models download NAME fetches each)."""
-    from kept.viewer import setup_page
+    from kept import guide
     try:
-        missing = setup_page.choose_level(r.db, a["level"])
+        missing = guide.choose_level(r.db, a["level"])
     except ValueError:
-        raise Refused(f"no level {a['level']!r}: {', '.join(setup_page.LEVELS)}") from None
+        raise Refused(f"no level {a['level']!r}: {', '.join(guide.LEVELS)}") from None
     return {"level": a["level"], "download": missing}
 
 
 def setup_install(r, a: dict[str, Any]) -> dict[str, Any]:
     """The guide's install step (D128): kept copied into a program folder, with its shortcuts."""
-    from kept.viewer import setup_page
+    from kept import guide
     try:
-        moved = setup_page.do_install(r.db, a["folder"], bool(a.get("start_menu")), bool(a.get("desktop")))
+        moved = guide.do_install(r.db, a["folder"], bool(a.get("start_menu")), bool(a.get("desktop")))
     except ValueError as e:
         raise Refused(str(e)) from None
     return {"installed": str(moved) if moved is not None else "", "here": moved is None}
@@ -499,17 +496,17 @@ def setup_install(r, a: dict[str, Any]) -> dict[str, Any]:
 
 def setup_hello(r, a: dict[str, Any]) -> dict[str, Any]:
     """The guide's Windows Hello step: use kept's key found on this PC, recreate it, create one, or a passphrase."""
-    from kept.viewer import setup_page
+    from kept import guide
     try:
-        setup_page.choose_hello(r.db, a["choice"])
+        guide.choose_hello(r.db, a["choice"])
     except ValueError as e:
         raise Refused(str(e)) from None
     return {"hello": a["choice"]}
 
 
 def setup_done(r, a: dict[str, Any]) -> dict[str, Any]:
-    from kept.viewer import setup_page
-    setup_page.finish(r.db)
+    from kept import guide
+    guide.finish(r.db)
     return {"done": True}
 
 
