@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from kept.core import registry
-from kept.cli.tree import Action
+from kept.core.shapes import Action
 
 MAX_LISTED = 50
 

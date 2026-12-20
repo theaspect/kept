@@ -2,8 +2,8 @@
 capture-links, verify-files. Published by its manifest (`commands`, D101 step 5); cli/tree.py draws them with the
 core's own groups."""
 
-from kept.cli import options
-from kept.cli.tree import Action
+from kept.core import shapes as options
+from kept.core.shapes import Action
 from kept.core import config
 from kept.keys import vault
 from kept.sources.telegram import session

@@ -515,7 +515,7 @@ DECLARES = {
 
 def transcribe_command(argv: list[str]) -> int:
     """`kept whisper transcribe [--chat ID ...]`: videos and voice messages not heard yet, by Whisper."""
-    from kept.cli import options
+    from kept.core import shapes as options
     from kept.core import settings
     from kept.store import archive
     rules = settings.load()
@@ -537,14 +537,14 @@ def transcribe_command(argv: list[str]) -> int:
 
 def _command_tree() -> dict:
     """Its command group, named after the module (`kept whisper`, Q165)."""
-    from kept.cli.tree import Action
+    from kept.core.shapes import Action
     return {"whisper": ("what is said in videos and voice messages: Whisper on this PC", {
         "transcribe": Action("[--chat ID ...]", "hear the videos and voice messages not heard yet",
                              transcribe_command)})}
 
 
 def _jobs() -> tuple:
-    from kept.runs.jobs import CHATS, Job
+    from kept.core.shapes import CHATS, Job
     return (Job("transcribe", "Transcribe", "Only Whisper. No Telegram.", ("whisper", "transcribe"), (CHATS,),
                 power="high"),)
 

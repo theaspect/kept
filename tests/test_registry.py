@@ -102,6 +102,15 @@ class RegistryTest(unittest.TestCase):
             with registry.trial(registry.Manifest("fake-source", "Made up", services={"made-up-service": lambda: 2})):
                 self.assertEqual(registry.service("made-up-service")(), 2)  # registering again replaces it
 
+    def test_a_module_takes_its_shapes_from_beside_the_registry(self):  # lean core item 16 (D155)
+        import re
+        src = Path(__file__).resolve().parents[1] / "src" / "kept"
+        frames = re.compile(r"from kept\.cli\.tree import|from kept\.cli import (tree|options)\b|"
+                            r"from kept\.runs\.jobs import|from kept\.cli\.options import")
+        found = {str(f.relative_to(src)).replace("\\", "/") for part in ("steps", "extensions", "sources")
+                 for f in (src / part).rglob("*.py") if frames.search(f.read_text(encoding="utf-8"))}
+        self.assertEqual(found, set(), "a module's Action, Job, Param and options come from kept.core.shapes")
+
     def test_only_the_installed_modules_count(self):  # lean core item 14 (D152)
         before = [m.name for m in registry.modules()]
         stray = registry.register(registry.Manifest("stray-module", "Made up, not in installed.py",

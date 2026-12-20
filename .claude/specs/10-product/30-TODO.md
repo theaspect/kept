@@ -27,7 +27,7 @@ ends with the check that says it is done.
   - models.py keeps the download machinery (resume, SHA-256, a file inside a zip) and gathers the entries from the
     registry.
   - Done when: models.py names no module's model, and `needed()` gives the same list as before for the same settings.
-- [ ] **16. The manifest's shapes beside the registry.** They live in the frames today (`cli.tree.Action`,
+- [x] **16. The manifest's shapes beside the registry** (D155). They live in the frames today (`cli.tree.Action`,
   `runs.jobs.Job`/`Param`, `cli.options`).
   - A shapes module beside the registry (`core/shapes.py`), so a module depends on the registry and its shapes
     alone; the card's share went to the core already (item 10: core/render.py, core/message_data.py).

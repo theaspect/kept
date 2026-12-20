@@ -20,6 +20,14 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D155 The manifest's shapes beside the registry (2026-12-20, lean core item 16)
+
+A module took its shapes from the frames that use them: `Action` from cli/tree.py, `Job`, `Param` and `CHATS` from
+runs/jobs.py, the word readers from cli/options.py. They now live in core/shapes.py, beside the registry; the
+modules (steps, extensions, sources) import them from there, a test keeping it so. The frames import the same
+ones from core/shapes.py, so their callers (`tree.Action`, `jobs.Job`, `options.option`) keep working. *Why not
+drop those names:* the frames use the shapes themselves; only the modules had to stop reaching into them.
+
 ## D154 Each module declares its models (2026-12-20, lean core item 15)
 
 steps/models.py named every module's models (Whisper, the embedding and vision models, the Faces models) and

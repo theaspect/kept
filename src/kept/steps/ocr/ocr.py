@@ -605,7 +605,7 @@ from kept.core import registry  # noqa: E402
 
 def read_command(argv: list[str]) -> int:
     """`kept ocr read [--chat ID ...]`: the text in pictures not read yet, by the first engine that runs here."""
-    from kept.cli import options
+    from kept.core import shapes as options
     from kept.core import settings
     from kept.store import archive
     rules = settings.load()
@@ -628,14 +628,14 @@ def read_command(argv: list[str]) -> int:
 
 def _command_tree() -> dict:
     """Its command group, named after the module (`kept ocr`, Q165), and its job."""
-    from kept.cli.tree import Action
+    from kept.core.shapes import Action
     return {"ocr": ("text in pictures and video frames: read what is not read yet", {
         "read": Action("[--chat ID ...]", "read the text in pictures and videos not read yet ([ocr] engines)",
                        read_command)})}
 
 
 def _jobs() -> tuple:
-    from kept.runs.jobs import CHATS, Job
+    from kept.core.shapes import CHATS, Job
     return (Job("ocr", "Read text in pictures", "Only the OCR step. No Telegram.", ("ocr", "read"), (CHATS,),
                 power="high"),)
 

@@ -20,7 +20,7 @@ def _logging(log_settings) -> None:
     tdjson.LOG_PAYLOADS = log_settings.payloads
 
 
-from kept.runs.jobs import Job, Param  # noqa: E402  (jobs reads the modules only when asked)
+from kept.core.shapes import Job, Param  # noqa: E402  (jobs reads the modules only when asked)
 
 registry.register(registry.Manifest(
     name="telegram", title="Telegram",

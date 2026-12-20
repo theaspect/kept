@@ -7,10 +7,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from kept.cli.tree import Action
+from kept.core.shapes import Action
 from kept.core import registry
 from kept.extensions.compare import compare
-from kept.runs.jobs import Job, Param
+from kept.core.shapes import Job, Param
 
 
 def _folder(request: dict[str, Any]) -> Path:
@@ -70,7 +70,7 @@ WHAT = {"kept": "kept keeps the same bytes", "looks": "looks like a picture kept
 
 def result_command(rest: list[str]) -> int:
     """`kept compare result FOLDER [--state S]`: the last comparison, as the Compare page shows it."""
-    from kept.cli import options
+    from kept.core import shapes as options
     words = [w for w in rest if not w.startswith("--") and w != options.option(rest, "--state")]
     if len(words) != 1:
         print("kept compare result FOLDER [--state kept|looks|repeat|only]", file=sys.stderr)
@@ -96,7 +96,7 @@ def result_command(rest: list[str]) -> int:
 def recycle_command(rest: list[str]) -> int:
     """`kept compare recycle FOLDER (FILE... | --state S) [--yes]`: as the Compare page's Move to the Recycle Bin:
     each file checked again first; never one found nowhere else, never the last copy of a repeat."""
-    from kept.cli import options
+    from kept.core import shapes as options
     state = options.option(rest, "--state")
     words = [w for w in rest if not w.startswith("--") and w != state]
     if len(words) < 1 or (len(words) == 1 and not state):

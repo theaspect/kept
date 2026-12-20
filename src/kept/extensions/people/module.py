@@ -177,7 +177,7 @@ def _hide(hidden: bool):
 def _faces(db, rest: list[str]) -> int:
     """One person's faces, the largest first, as its page shows them: each face's picture (SHA-256) and number in
     it, for `kept people move`, and its message."""
-    from kept.cli import options
+    from kept.core import shapes as options
     words = [w for w in rest if not w.startswith("--") and w != options.option(rest, "--limit")]
     if len(words) != 1:
         raise registry.Refused("kept people faces KEY [--limit N]")
@@ -195,7 +195,7 @@ def _faces(db, rest: list[str]) -> int:
 def _move(db, rest: list[str]) -> int:
     """A face put with a named person (--to KEY), or taken out of its person (--out), as the page's Move to and Not
     them."""
-    from kept.cli import options
+    from kept.core import shapes as options
     words = [w for w in rest if not w.startswith("--") and w != options.option(rest, "--to")]
     to = options.option(rest, "--to")
     if len(words) != 2 or not words[1].isdigit() or bool(to) == ("--out" in rest):
@@ -206,7 +206,7 @@ def _move(db, rest: list[str]) -> int:
 
 
 def _command_tree() -> dict:
-    from kept.cli.tree import Action
+    from kept.core.shapes import Action
     return {"people": ("faces in the pictures, grouped into people", {
         "list": Action("", "the people seen in two pictures or more, the most seen first, with their keys", _cli(_list)),
         "name": Action("KEY NAME...", "name a person (its key from list); prints its lasting key", _cli(_name)),

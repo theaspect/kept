@@ -9,15 +9,10 @@ own): the tree hands them the rest of the command line."""
 
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass
+
+from kept.core.shapes import Action  # beside the registry (lean core item 16)
 
 
-@dataclass(frozen=True)
-class Action:
-    usage: str                          # the options, after "kept GROUP ACTION"
-    summary: str
-    run: Callable[[list[str]], int]     # given the words after the action
-    hidden: bool = False                # started by kept itself (agent)
 
 
 def _steps(name: str) -> Callable[[list[str]], int]:

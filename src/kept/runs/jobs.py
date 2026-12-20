@@ -18,91 +18,18 @@ import signal
 import sqlite3
 import subprocess
 import sys
-from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from kept.core import config, limits, units
+from kept.core.shapes import CHATS, Job, Param  # noqa: F401  (the shapes live beside the registry: lean core item 16)
 from kept.steps import models
 
 log = logging.getLogger("kept.jobs")
 JOB_RUN_ENV = limits.RUN_ENV  # set by the page for its child: the run's row id, so the child records into it
 
 
-@dataclass(frozen=True)
-class Param:
-    name: str
-    label: str
-    kind: str               # chats, date, flag, int, choice, path (an existing .zip file), folder, text (a word)
-    help: str = ""
-    options: tuple[tuple[str, str], ...] = ()  # a choice's (value, label), the value given as a word
-
-
-@dataclass(frozen=True)
-class Job:
-    name: str
-    title: str
-    help: str
-    command: tuple[str, ...]            # the command line's words before the parameters
-    params: tuple[Param, ...] = ()
-    holds: tuple[str, ...] = ()         # exclusive resources: one run at a time per resource (a source's session)
-    chats_required: bool = False        # sync and links need chats, or "all archived chats"
-    extra: dict[str, str] = field(default_factory=dict)  # flag parameter -> its command-line option (or action)
-    fallback: tuple[str, ...] = ()      # the action when no parameter names one ("doctor" -> "doctor check")
-    yields: bool = False                # a background job: asked to stop when another needs what it holds (D106)
-    power: str = "low"                  # "low", "high", or "low+high": a high part after a low one (D132)
-
-    def argv(self, values: dict[str, Any]) -> list[str]:
-        """The command line for these parameter values (checked: unknown or malformed values are refused)."""
-        words = list(self.command)
-        for param in self.params:
-            value = values.get(param.name)
-            if value in (None, "", False, []):
-                continue
-            if param.kind == "chats":
-                if value == "loaded":
-                    words.append("--loaded")
-                    continue
-                for chat in value if isinstance(value, list) else [value]:
-                    if not str(chat).lstrip("-").isdigit():
-                        raise ValueError(f"{param.label}: {chat!r} is not a chat id")
-                    words += ["--chat", str(int(chat))]
-            elif param.kind == "date":
-                from kept.core import dates
-                if not dates.valid(str(value)):
-                    raise ValueError(f"{param.label}: {value!r} is not a date (YYYY-MM-DD)")
-                words += [f"--{param.name}", str(value)]
-            elif param.kind == "int":
-                words += [f"--{param.name}", str(int(value))]
-            elif param.kind == "flag":
-                words.append(self.extra.get(param.name, f"--{param.name}"))
-            elif param.kind == "path":
-                if not Path(str(value)).is_file() or Path(str(value)).suffix.lower() != ".zip":
-                    raise ValueError(f"{param.label}: {value!r} is not a .zip file")
-                words.append(str(Path(str(value))))
-            elif param.kind == "folder":
-                if not Path(str(value)).is_dir():
-                    raise ValueError(f"{param.label}: {value!r} is not a folder")
-                words.append(str(Path(str(value))))
-            elif param.kind == "text":  # one short word: no spaces, never read as an option
-                text = str(value).strip()
-                if not text or len(text) > 32 or text.startswith("-") or any(c.isspace() for c in text):
-                    raise ValueError(f"{param.label}: {value!r} is not one short word")
-                words += [f"--{param.name}", text]
-            elif param.kind == "choice":
-                if str(value) not in {v for v, _ in param.options}:
-                    raise ValueError(f"{param.label}: {value!r} is not one of {', '.join(v for v, _ in param.options)}")
-                words.append(str(value))
-        if self.chats_required and "--loaded" not in words and "--chat" not in words:
-            raise ValueError("choose chats, or all archived chats")
-        at = len(self.command)
-        if self.fallback and (len(words) == at or words[at].startswith("--")):
-            words[at:at] = list(self.fallback)
-        return words
-
-
-CHATS = Param("chats", "Chats", "chats", "the chats to work on; empty: all")
 class _Jobs(dict):
     """The core's jobs, and every module's (its manifest's `jobs`, D116), added the first time any is asked for: the
     registry loads the modules, which import this file."""
