@@ -881,7 +881,11 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
     state = state or blocks.empty()
     members = blocks.member_of(state)
     replies = replies or {}
-    for group in dups or []:  # duplicate groups stand at their oldest copy, like manual blocks at their anchor
+    # Only the duplicate groups this page's messages are in (their order kept: a message in two keeps the first): every
+    # group of the chat was looked at for each chat on a Timeline page, 30,000 in the biggest (0.25 s, 2026-12-20)
+    shown_ids = {r["message_id"] for r in rows}
+    for group in [g for g in dups or [] if not shown_ids.isdisjoint(g)]:  # duplicate groups stand at their oldest
+        # copy, like manual blocks at their anchor
         inside = set(group)  # a set: a list made this quadratic, 8.5 s of a Timeline page on big groups (2026-12-20)
         kind = "reply" if any(replies.get(m) in inside for m in group) else "dup"  # a reply keeps a group open
         members.update((m, {"anchor": group[0], "members": group, "kind": kind}) for m in group if m not in members)
