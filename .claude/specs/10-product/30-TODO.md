@@ -2,37 +2,53 @@
 
 Decisions deliberately postponed. Each has what is known so far; pick it up when it starts to matter.
 
-## The lean core: what is left (2026-12-20; items 1 to 12 done: D145)
+## The lean core: what is left (2026-12-20; items 1 to 13 done: D145, D148)
 
 A structure analysis (at `a0a9650`) measured the code against 90-MODULES: 12 dependencies it forbids and one
-import cycle across 12 packages. The twelve agreed items are done, one commit each (D145): the cycle at import time
-is gone (a module-level import scan finds none), and the core no longer imports OCR, Whisper or the embedding model.
-What stays is below: each needs the user's choice first. My recommendation is the first option of each.
+import cycle across 12 packages. Items 1 to 12 are done, one commit each (D145): the cycle at import time is gone (a
+module-level import scan finds none), and the core no longer imports OCR, Whisper or the embedding model. Item 13 is
+done too (D148): each module's commands go by its own name (`kept ocr read`, `kept whisper transcribe`, `kept compare
+folder`, `kept people`); several modules sharing one name the user evaluates later.
 
-13. **Done (D148, Q165):** each module's commands go by its own name (`kept ocr read`, `kept whisper transcribe`,
-    `kept compare folder`, `kept people`). Several modules sharing one name: the user evaluates later.
-14. **A module left out of installed.py still registers when imported** (module-level `registry.register`).
-    - *Recommended:* `registry.modules()` keeps only the manifests registered from the packages installed.py names,
-      and a test (like `REACHING_INTO_TELEGRAM`) keeps the step modules' imports out of the core.
-15. **The model catalog names every module's models** (steps/models.py `MODELS`, `needed()`; the Faces model too).
-    - *Recommended:* a `models` part in the manifest (its models, and why the settings need them); models.py keeps
-      the download machinery (resume, SHA-256, a file inside a zip) and gathers the entries from the registry.
-16. **The manifest's shapes live in the frames** (`cli.tree.Action`, `runs.jobs.Job`/`Param`, `cli.options`).
-    - *Recommended:* a shapes module beside the registry (`core/shapes.py`), so a module depends on the registry
-      and its shapes alone; the card's share went to the core already (item 10: core/render.py,
-      core/message_data.py).
-17. **The settings' catalog and layering live in the viewer** (viewer/settings_page.py `change`, used by
-    cli/manage.py and runs/mend.py); 90-MODULES puts the layering in the core.
-    - *Recommended:* move the catalog and `change` to core/settings.py; the page only draws them. Large: its own
-      pull request.
-18. **The Doctor's "on in Settings, but cannot run here"** (item 5 left it reading the settings by step name, in
-    runs/doctor.py).
-    - *Recommended:* a module's own finding hook in the manifest (`doctor`: (settings) -> what cannot run and why).
-    - Or: its `health` check. Against it: OCR's health covers Windows OCR alone, not "no engine of the list runs".
-19. **The core reads the store's and the vault's formats** (core/build.py) and the key agent's client
-    (core/install.py).
-    - *Recommended:* the store and the vault give their `formats` as modules do; install asks the agent through a
-      small core function.
+**To do, for an agent to pick up (the user, 2026-12-20: "write a todo for 14-19 ... so an agent could work on
+it").** Each item the recommended way, one commit each with a decision, the tests passing; an alternative stays
+named where there was one. In this order: 14 first (the registry the others build on), 17 last (the largest). Each
+ends with the check that says it is done.
+
+- [ ] **14. Only installed modules register.** A module left out of installed.py still registers when imported
+  (module-level `registry.register`).
+  - `registry.modules()` keeps only the manifests registered from the packages installed.py names.
+  - A test (like `REACHING_INTO_TELEGRAM`) keeps the step modules' imports out of the core.
+  - Done when: importing a module not in installed.py adds nothing to `registry.modules()`, and the test fails on a
+    core file importing a step module.
+- [ ] **15. Each module declares its models.** The model catalog names every module's models today (steps/models.py
+  `MODELS`, `needed()`; the Faces model too).
+  - A `models` part in the manifest: the module's models, and which settings need them.
+  - models.py keeps the download machinery (resume, SHA-256, a file inside a zip) and gathers the entries from the
+    registry.
+  - Done when: models.py names no module's model, and `needed()` gives the same list as before for the same settings.
+- [ ] **16. The manifest's shapes beside the registry.** They live in the frames today (`cli.tree.Action`,
+  `runs.jobs.Job`/`Param`, `cli.options`).
+  - A shapes module beside the registry (`core/shapes.py`), so a module depends on the registry and its shapes
+    alone; the card's share went to the core already (item 10: core/render.py, core/message_data.py).
+  - The old names re-exported from cli and runs while callers move, then dropped.
+  - Done when: no module under steps imports `cli.tree`, `cli.options` or `runs.jobs` for a shape.
+- [ ] **18. The Doctor asks each module what cannot run.** Item 5 left "on in Settings, but cannot run here" reading
+  the settings by step name, in runs/doctor.py.
+  - A module's own finding hook in the manifest (`doctor`: (settings) -> what cannot run and why).
+  - Not its `health` check: OCR's health covers Windows OCR alone, not "no engine of the list runs".
+  - Done when: runs/doctor.py names no step.
+- [ ] **19. The store and the vault give their formats.** The core reads the store's and the vault's formats
+  (core/build.py) and the key agent's client (core/install.py).
+  - The store and the vault give their `formats` as modules do.
+  - install asks the agent through a small core function.
+  - Done when: core/build.py and core/install.py import none of the store's, the vault's or the agent's modules.
+- [ ] **17. The settings' catalog and layering into the core.** They live in the viewer today
+  (viewer/settings_page.py `change`, used by cli/manage.py and runs/mend.py); 90-MODULES puts the layering in the
+  core.
+  - Move the catalog and `change` to core/settings.py; the page only draws them.
+  - Large: its own pull request.
+  - Done when: cli/manage.py and runs/mend.py import nothing from the viewer.
 
 ## Mail: import a mailbox (2026-12-20, the user)
 
