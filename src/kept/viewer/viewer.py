@@ -1391,15 +1391,30 @@ def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, str]]:
         parts.append(("unknown", "coverage unknown"))
         return parts
     synced = f"\n\nLast synced {_local_time(cov['checked_at'])}"  # on hover: when a sync last read the chat
+    read = _read_ago(cov["checked_at"])  # and how long ago, on the row (the user: "like 2d ago")
     if cov["complete"]:
         parts.append(("complete", "✓\u00a0all\u00a0messages", BADGE_TIPS["complete"] + synced))
-        return parts
+        return parts + read
     if cov["gaps"]:
         parts.append(("gaps", f'⚠\u00a0{cov["gaps"]}\u00a0gap{"s" if cov["gaps"] != 1 else ""}',
                       BADGE_TIPS["gaps"] + synced))
     if not cov["to_start"]:
         parts.append(("partial", "older not loaded", BADGE_TIPS["partial"] + synced))
-    return parts
+    return parts + read
+
+
+def _read_ago(stamp: str) -> list[tuple[str, str, str]]:
+    """The badge's last part: how long ago a sync last read the chat ('read 2d ago'), the time itself on hover."""
+    from datetime import datetime, timezone
+    try:
+        then = datetime.fromisoformat(stamp)
+    except (TypeError, ValueError):
+        return []
+    if then.tzinfo is None:
+        then = then.replace(tzinfo=timezone.utc)
+    seconds = (datetime.now(timezone.utc) - then).total_seconds()
+    return [("read", "read" + chr(0xa0) + units.ago(seconds).replace(" ", chr(0xa0)),
+             f"Last synced {_local_time(stamp)}: when a sync last read this chat from Telegram")]
 
 
 def _local_time(stamp: str) -> str:
@@ -1443,7 +1458,8 @@ def home_data(a: Archive) -> dict[str, Any]:
         state = states.get(chat_id) or {}
         chats.append({**c, **base, "from": render.when(c["first"])[:10],
                       "to": render.when(c["last"])[:10], "size": units.size(c["bytes"]) if c["bytes"] else "",
-                      "badge": chat_badge(a, states.get(chat_id)), "progress": state.get("progress")})
+                      "badge": chat_badge(a, states.get(chat_id)), "progress": state.get("progress"),
+                      "app_link": items.chat_link(a.db, chat_id)})
     timeline = None
     kept_chats = [c for c in chats if c["archived"]]
     if len(kept_chats) > 1:  # the Timeline: every chat in one, as the first row (a chat of chats)

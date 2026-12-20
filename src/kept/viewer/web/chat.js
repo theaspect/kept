@@ -134,19 +134,24 @@ document.addEventListener('pause', e => {
   if (e.target instanceof HTMLVideoElement) offscreen.unobserve(e.target);
 }, true);
 
-// A span acting as a link inside a link (the failed count on a home row): go to its own page, not the row's.
+// A span acting as a link inside a link (the failed count on a home row, its chat in Telegram): go to its own
+// place, not the row's; data-target="_blank" opens it in a new tab (an app's link: tg:// hands it to the app).
+const follow = link => {
+  if (link.dataset.target === '_blank') window.open(link.dataset.href, '_blank', 'noopener');
+  else location.href = link.dataset.href;
+};
 document.addEventListener('click', e => {
   const link = e.target.closest('[data-href]');
   if (!link) return;
   e.preventDefault();
   e.stopPropagation();
-  location.href = link.dataset.href;
+  follow(link);
 });
 document.addEventListener('keydown', e => {
   const link = e.target.closest && e.target.closest('[data-href]');
   if (!link || e.key !== 'Enter') return;
   e.preventDefault();
-  location.href = link.dataset.href;
+  follow(link);
 });
 
 // The chat title bar sticks right under the top bar, whatever height the top bar has.

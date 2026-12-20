@@ -151,6 +151,14 @@ def web_link(chat: int, message: int) -> str | None:
     return registry.service("web-link", source_of_chat(chat))(chat, message)
 
 
+def chat_link(db, chat: int) -> str:
+    """Where the chat's own app opens it (D173), '' when its source gives none."""
+    try:
+        return registry.service("chat-link", source_of_chat(chat))(db, chat)
+    except registry.Unavailable:
+        return ""
+
+
 def message_link(message: dict[str, Any]) -> dict[str, str] | None:
     """The message's link target, as its source gives it: {number (the source's own, "" for none), href (its address
     on the source's web, "" for none), site (its name)}; None when the source publishes none."""

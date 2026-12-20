@@ -2,6 +2,19 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D173 The home page: its state in one column at the right, how long ago it was read, the chat in Telegram (2026-12-20)
+
+The user: "align all messages to the rght so it will be aligned foreye scan and add in human readable form how long
+ago was read. like "2d ago"", "add telegram link somewhere to the right of name", "should be не сильно привлекать
+внимание". A row's coverage (✓ all messages, gaps, older not loaded) and a new part, how long ago a sync last read
+the chat ("read 2d ago": `units.ago`; the time itself on hover), stand at the row's right, under its dates, one
+column down the page; what is pending or failed stays at the left. After the chat's name, a quiet ↗ (faint, plain
+under the pointer) opens it in Telegram: a person by @username (t.me) or id (tg://user), a channel or supergroup at
+its newest kept message (t.me/c); Saved Messages and basic groups have no address from their ids. The address is
+the source's to give (a `chat-link` service; the core knows no Telegram address). It costs the home page a lookup or
+two per chat (140 -> 184 statements, the speed baseline written again). *Why a ↗ and not Telegram's logo:* the
+logo is a brand mark, loud on every row; the arrow says "elsewhere" and stays out of the way.
+
 ## D172 kept's icon says the level, a run and the lock, in the tab and the tray (2026-12-20)
 
 The user: "кстати почему то фавиконки нет", "в заголовке хорошо быть иконку сделать динамическую", "чтобы видно было

@@ -129,6 +129,24 @@ on, set by the user or by kept itself. Offline is the first; the power level, th
 whether the models' local engines (llama.cpp, Whisper) count as offline (they do: they never reach out); off by
 default.
 
+## The build on GitHub's CI, on Windows (2026-12-20, the user: "запиши в туду что надо будет сделать билд на гитхаб сиай", "вопрос только как сделать его для винды")
+
+Every push to theaspect/kept builds and tests kept on a Windows machine of GitHub's (`runs-on: windows-2022`: Visual
+Studio 2022 with MSVC, CMake and Ninja, Python 3.12, Git are on its image), as `scriptsuild.cmd` does here:
+- **The tests:** `python -m unittest discover -s tests` (the speed tests too: their counted work is the same on any
+  PC; their time margin may need to be looser there, or left out with an environment variable).
+- **TDLib and the other native parts** (TDLib, whisper.cpp, llama.cpp, the OCR and audio helpers): built from the
+  pinned submodules and the pinned vcpkg as here (`VsDevCmd.bat -arch=amd64` first). TDLib takes long (tens of
+  minutes): cached between runs, keyed by the submodule commits and the build scripts' hash, so only a change of
+  them builds it again; a run on a cold cache is the slow one.
+- **The app zip** (`build.py`): kept as the run's artifact, never published from CI (publishing stays the user's
+  word: `publish.py`).
+- **No secret in CI:** the tests use made-up data only; no api_id, no session, no data folder.
+- **To decide:** the actions it uses (`actions/checkout`, `actions/cache`, `actions/upload-artifact`) are code from
+  outside: each needs the user's yes with its trust analysis, pinned by commit SHA (global CLAUDE.md §New
+  dependencies); or plain `git` and PowerShell steps where they do (the runner's own tools, no action at all).
+  Also: whether it runs on every push or on pull requests and tags only (a cold TDLib build costs runner minutes).
+
 ## What the speed tests found (2026-12-20, D170, tests/test_speed.py)
 
 On the made-up archive (40,000 messages; the costs as tests/speed_baseline.json has them):

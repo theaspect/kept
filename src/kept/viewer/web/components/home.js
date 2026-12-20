@@ -26,6 +26,13 @@ const numbers = c => [
 ].join(' · ');
 
 // The dates a chat spans, on its name's line, right: one date when only one is known (an export of likes has none)
+// The badge's parts that stand at the row's right: the coverage, how long ago a sync read the chat
+const RIGHT_PARTS = new Set(['complete', 'gaps', 'partial', 'unknown', 'read']);
+
+// Where the chat's own app opens it (D173): a quiet ↗ after the name, a link inside the row's link (chat.js)
+const appLink = c => c.app_link ? html`<span class="app-link" role="link" tabindex="0" data-href=${c.app_link}
+  data-target="_blank" title="Open in Telegram" aria-label="Open in Telegram">↗</span>` : nothing;
+
 const span = c => c.from || c.to ? html`<span class="span">${[c.from, c.to].filter(Boolean)
   .filter((d, i, all) => all.indexOf(d) === i).join(' – ')}</span>` : nothing;
 
@@ -172,8 +179,11 @@ class KeptHome extends LitElement {
     if (answer.error) { this.error = answer.error; this.note = ''; this.load(); }
   }
 
-  badge(c) {  // the chat's state; the failed part opens its failed messages (a link inside the row's link)
-    return c.badge.map(([cls, text, tip], i) => html`${i ? ' ' : ''}<span class="badge-part ${cls}" title=${tip || this.data.tips[cls] || nothing}
+  badge(c) {  // the chat's state; the failed part opens its failed messages (a link inside the row's link). The
+    // coverage and how long ago it was read stand at the right, one column down the page (the user: "align ... to
+    // the right so it will be aligned for eye scan")
+    const right = c.badge.findIndex(([cls]) => RIGHT_PARTS.has(cls));
+    return c.badge.map(([cls, text, tip], i) => html`${i ? ' ' : ''}<span class="badge-part ${cls} ${i === right ? 'right-start' : ''}" title=${tip || this.data.tips[cls] || nothing}
       role=${cls === 'failed' ? 'link' : nothing} tabindex=${cls === 'failed' ? '0' : nothing}
       data-href=${cls === 'failed' ? `/chat/${c.container}?tags=failed` : nothing}>${text}</span>`);
   }
@@ -191,7 +201,7 @@ class KeptHome extends LitElement {
     }
     return html`<a href="/chat/${c.container}" data-row=${c.chat_id} draggable="false"
       class=${c.favourite ? '' : 'hidden-chat'}>${unsafeHTML(c.avatar)}<span class="chat-info">
-      <span class="name-line"><span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>${span(c)}</span>
+      <span class="name-line"><span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>${appLink(c)}${span(c)}</span>
       <span class="meta"><span>${numbers(c)}</span></span>
       <span class="chat-badge" data-chat=${c.chat_id}>${this.badge(c)}</span>
       <kept-progress class="sync-progress" key=${c.chat_id} data-view=${JSON.stringify(c.progress ?? null)}

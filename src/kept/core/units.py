@@ -19,3 +19,14 @@ def count(n: int, word: str = "", plural: str = "") -> str:
     if not word:
         return f"{n:,}"
     return f"{n:,} {word if n == 1 else (plural or word + 's')}"
+
+
+def ago(seconds: float) -> str:
+    """How long ago, short (the user, 2026-12-20: "how long ago was read. like 2d ago"): 'now', '5m ago', '3h ago',
+    '2d ago', '5w ago', '3mo ago', '2y ago'; each unit from its first whole one."""
+    seconds = max(0.0, float(seconds))
+    for unit, length in (("y", 365 * 86400), ("mo", 30 * 86400), ("w", 7 * 86400), ("d", 86400), ("h", 3600),
+                         ("m", 60)):
+        if seconds >= length:
+            return f"{int(seconds // length)}{unit} ago"
+    return "now"

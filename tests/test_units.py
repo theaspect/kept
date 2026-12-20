@@ -20,6 +20,12 @@ class UnitsTest(unittest.TestCase):
         self.assertEqual(units.count(1743), "1,743")
         self.assertEqual(units.count(2, "reply", "replies"), "2 replies")
 
+    def test_how_long_ago_short(self):
+        minute, hour, day = 60, 3600, 86400
+        self.assertEqual([units.ago(s) for s in (-5, 30, 5 * minute, 3 * hour, 2 * day + hour, 13 * day, 45 * day,
+                                                 800 * day)],
+                         ["now", "now", "5m ago", "3h ago", "2d ago", "1w ago", "1mo ago", "2y ago"])
+
 
 if __name__ == "__main__":
     unittest.main()

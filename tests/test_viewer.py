@@ -816,6 +816,26 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(items.web_link(-1001234567890, 5 << 20), "https://t.me/c/1234567890/5")
         self.assertIsNone(items.web_link(42, 5 << 20))  # private chats and Saved Messages: no web link
 
+    def test_a_chat_opens_in_telegram_where_its_ids_say(self):  # D173: the home page's ↗
+        db = archive.connect()
+        try:
+            db.execute("INSERT INTO chats VALUES (2222, 'private', 'Made-up', '[]', ?, 'now')",
+                       ('{"type": {"@type": "chatTypePrivate", "user_id": 2222}}',))
+            db.execute("INSERT INTO chats VALUES (3333, 'private', 'Made-up', '[]', ?, 'now')",
+                       ('{"type": {"@type": "chatTypePrivate", "user_id": 3333}}',))
+            db.execute("INSERT INTO users VALUES (3333, 'Made', 'Up', 'someone', '{}', 'now')")
+            db.execute("INSERT INTO chats VALUES (-1001111222233, 'channel', 'Made-up', '[]', '{}', 'now')")
+            raw_messages.record(db, {**message(9 << 20, "newest", 1767225600), "chat_id": -1001111222233},
+                                "history")
+            self.assertEqual(items.chat_link(db, 2222), "tg://user?id=2222")              # no @username: the app
+            self.assertEqual(items.chat_link(db, 3333), "https://t.me/someone")
+            self.assertEqual(items.chat_link(db, -1001111222233), "https://t.me/c/1111222233/9")  # its newest
+            self.assertEqual(items.chat_link(db, 7), "")                                  # Saved Messages: none
+            self.assertEqual(items.chat_link(db, 404), "")                                # not known
+        finally:
+            db.rollback()
+            db.close()
+
     def test_deletion_marks_differ_for_cleanup_and_elsewhere(self):
         found = self.cards_in("/chat/7")
         self.assertEqual(found[1]["deletion"][0], "deleted")  # message 1: seen deleted (🗑, "not by this archive")

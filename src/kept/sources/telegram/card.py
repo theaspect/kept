@@ -129,6 +129,28 @@ def web_link(chat_id: int, message_id: int) -> str | None:
     return f"https://t.me/c/{-chat_id - 1000000000000}/{message_id >> 20}"
 
 
+def chat_link(db, chat_id: int) -> str:
+    """Where Telegram opens a chat (D173, the home page's ↗; the user: "add telegram link somewhere to the right of
+    name"), or '' where its ids give none: a person by their @username (t.me) or their id (tg://user, the app); a
+    channel or supergroup at its newest kept message (t.me/c: works for its members, public or not). Saved
+    Messages, basic groups and secret chats have no address of their own."""
+    row = db.execute("SELECT kind, raw FROM chats WHERE chat_id = ?", (chat_id,)).fetchone()
+    if row is None:
+        return ""
+    kind, raw = row[0], row[1]
+    if kind == "private":
+        import json
+        user_id = int(((json.loads(raw or "{}").get("type") or {}).get("user_id")) or 0)
+        if not user_id:
+            return ""
+        name = db.execute("SELECT username FROM users WHERE user_id = ?", (user_id,)).fetchone()
+        return f"https://t.me/{name[0]}" if name and name[0] else f"tg://user?id={user_id}"
+    if kind not in ("channel", "supergroup"):
+        return ""
+    newest = db.execute("SELECT max(message_id) FROM messages WHERE chat_id = ?", (chat_id,)).fetchone()[0]
+    return web_link(chat_id, newest or 1 << 20) or ""
+
+
 def message_link(message: dict[str, Any]) -> dict[str, str]:
     """The card's number and its link in Telegram: the server's message number (TDLib's id shifted by 20 bits), and
     a t.me address where a chat has one from its ids alone (channels and supergroups)."""

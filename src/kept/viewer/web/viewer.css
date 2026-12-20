@@ -43,7 +43,12 @@ a { color:var(--accent); }
 .chats .chat-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
 .chats .meta { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; }
 .chats .name-line { display:flex; justify-content:space-between; align-items:baseline; gap:12px; min-width:0; }
-.chats .name-line .span { flex:none; white-space:nowrap; color:var(--muted); font-size:13px; }
+.chats .name-line .span { flex:none; white-space:nowrap; color:var(--muted); font-size:13px; margin-left:auto; }
+/* the chat in its own app (D173): quiet beside the name, plain under the pointer */
+.chats .name-line .app-link { flex:none; margin-left:-6px; color:var(--muted); opacity:.45; font-size:12px;
+                              cursor:pointer; text-decoration:none; }
+.chats a:hover .app-link, .chats .app-link:focus-visible { opacity:.8; }
+.chats .name-line .app-link:hover { opacity:1; color:var(--accent); }
 /* the eye: hide a chat from the home page; it shows on the row under the pointer, and always on a hidden one */
 /* the messages' drag handle (.handle, below): a bar on the row's right edge, wider under the pointer */
 .chats a, .chats .home-row { position:relative; }
@@ -160,6 +165,7 @@ h1:has(> .all-chats-link) { display:flex; align-items:baseline; gap:12px; flex-w
 .chat-badge { display:flex; flex-wrap:wrap; gap:4px 10px; font-size:12px; margin-top:2px; }
 .chat-badge:empty { display:none; }
 .badge-part { white-space:nowrap; color:var(--muted); }
+.badge-part.right-start { margin-left:auto; }  /* the coverage and its age: one column at the right */
 .badge-part.syncing, .badge-part.complete { color:var(--ok); font-weight:600; }
 .badge-part.pending, .badge-part.gaps, .badge-part.partial { color:var(--warn); }
 .badge-part.failed { color:var(--danger); text-decoration:underline; cursor:pointer; }
