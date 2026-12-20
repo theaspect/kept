@@ -701,12 +701,19 @@ def _downloads() -> tuple:
               needed=_vision_needed("vision-0.8b")))
 
 
+def _cannot_run(settings, running: set[str]) -> list[tuple[str, str, str, str]]:
+    """The Doctor's line when OCR is on in Settings but no engine of the list can run here."""
+    if not settings.ocr.engines or OcrStep.name in running:
+        return []
+    return [(OcrStep.name, OcrStep.doctor, "picture", "no OCR engine can run on this PC (Settings, Text in pictures)")]
+
+
 registry.register(registry.Manifest(
     "ocr", "Text in pictures", accepts=OcrStep.accepts, produces=OcrStep.produces,
     publishes=("text-in-file", "card-part:file-text"), consumes=("gpu",), settings="ocr", section=SECTION, declares=DECLARES, settings_type=OcrSettings,
     parse=parse_settings, health=health, engines=ENGINES,
     services={"documents": documents, "texts-of-message": texts_of_message,
               "texts-by-file": texts_by_file, "texts-in-files": texts_of},
-    commands=_command_tree(), jobs=_jobs(), models=_downloads(),
+    commands=_command_tree(), jobs=_jobs(), models=_downloads(), doctor=_cannot_run,
     tables=("media_text", "media_description"),
     schema=SCHEMA, steps=_steps))

@@ -57,6 +57,8 @@ class Manifest:
     limits: dict = field(default_factory=dict)  # name -> core.limits.Limit: what its work shares, how many at once (D118)
     models: tuple = ()                          # its steps.models.Model entries: downloaded on demand, each saying
                                                 # which settings need it (lean core item 15)
+    doctor: Callable[..., list] | None = None   # (settings, running step names) -> [(key, what, unit, why)]: its steps
+                                                # on in Settings that cannot run here (lean core item 18)
     pages: dict = field(default_factory=dict)   # "/path" -> Page: its own page in the viewer, with its header link
     static: str = ""                            # its own browser files: a folder beside the code registering it ("web"),
                                                 # served at /static/modules/<name>/

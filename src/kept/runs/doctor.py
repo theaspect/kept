@@ -132,19 +132,12 @@ def offline(db: sqlite3.Connection, settings) -> list[Finding]:
         if getattr(step, "doctor", ""):
             running.add(step.name)
             step_finding(step.name, step.doctor, step.unit.rstrip("s"), step, True, "")
-    # On in Settings, yet no step came: it cannot run here (lean core item 18 decides where this lives)
-    t = settings.transcripts
-    for name, what, unit, wanted, cannot in (
-            ("ocr", "pictures and videos whose text was never read", "picture", bool(settings.ocr.engines),
-             "no OCR engine can run on this PC (Settings, Text in pictures)"),
-            ("speech", "videos never transcribed", "video", "whisper" in t.sources,
-             "Whisper cannot run on this PC (Settings, Transcripts; Models)"),
-            ("voice", "voice messages never transcribed", "voice message", "whisper" in t.voice_sources,
-             "Whisper cannot run on this PC (Settings, Transcripts; Models)"),
-            ("embeddings", "texts not in the search by meaning", "passage", settings.search.meaning,
-             "llama.cpp or its model is missing (Models)")):
-        if name not in running:
-            step_finding(name, what, unit, None, wanted, cannot)
+    # On in Settings, yet no step came: each module says which of its own cannot run here, and why (item 18, D156)
+    for module in registry.modules():
+        if module.doctor is None:
+            continue
+        for name, what, unit, cannot in module.doctor(settings, running):
+            step_finding(name, what, unit, None, True, cannot)
     return found
 
 

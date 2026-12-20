@@ -20,6 +20,14 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D156 The Doctor asks each module what cannot run (2026-12-20, lean core item 18)
+
+runs/doctor.py read the settings by step name to say "on in Settings, but cannot run here" (OCR, Whisper for
+videos and for voice, the search index). A manifest's `doctor` hook, (settings, the step names that came) ->
+[(key, what, unit, why)], says it for the module's own steps; the Doctor asks every module and names none.
+People has one too: finding people on, its models missing (before, nothing was said). *Why not each module's
+`health`:* OCR's health checks Windows OCR alone, not whether any engine of the list runs.
+
 ## D155 The manifest's shapes beside the registry (2026-12-20, lean core item 16)
 
 A module took its shapes from the frames that use them: `Action` from cli/tree.py, `Job`, `Param` and `CHATS` from

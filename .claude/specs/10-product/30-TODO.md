@@ -33,7 +33,7 @@ ends with the check that says it is done.
     alone; the card's share went to the core already (item 10: core/render.py, core/message_data.py).
   - The old names re-exported from cli and runs while callers move, then dropped.
   - Done when: no module under steps imports `cli.tree`, `cli.options` or `runs.jobs` for a shape.
-- [ ] **18. The Doctor asks each module what cannot run.** Item 5 left "on in Settings, but cannot run here" reading
+- [x] **18. The Doctor asks each module what cannot run** (D156). Item 5 left "on in Settings, but cannot run here" reading
   the settings by step name, in runs/doctor.py.
   - A module's own finding hook in the manifest (`doctor`: (settings) -> what cannot run and why).
   - Not its `health` check: OCR's health covers Windows OCR alone, not "no engine of the list runs".

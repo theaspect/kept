@@ -47,6 +47,14 @@ FACES = Model(
     else "")
 
 
+def _cannot_run(settings, running: set[str]) -> list[tuple[str, str, str, str]]:
+    """The Doctor's line when finding people is on but cannot run here (its models missing)."""
+    if not settings.faces.enabled or people.FacesStep.name in running:
+        return []
+    return [(people.FacesStep.name, people.FacesStep.doctor, "picture",
+             "the Faces models are missing (Settings, Data and models)")]
+
+
 def make_engine(settings):
     """The faces engine with the downloaded models, or faces.Unavailable saying what is missing."""
     from kept.extensions.people import faces
@@ -244,7 +252,7 @@ registry.register(registry.Manifest(
     name="people", title="People", accepts=people.FacesStep.accepts, produces=people.FacesStep.produces,
     settings="faces", section=SECTION, declares=DECLARES, settings_type=FacesSettings, parse=parse_settings,
     health=health, tables=("faces", "faces_read", "faces_meta", "overlay_people", "overlay_face_people"),
-    schema=people.SCHEMA, steps=_steps, commands=_command_tree(), models=(FACES,),
+    schema=people.SCHEMA, steps=_steps, commands=_command_tree(), models=(FACES,), doctor=_cannot_run,
     routes={"GET /api/people": overview, "GET /api/people/person": person, "POST /api/people/name": rename,
             "POST /api/people/hide": hide, "POST /api/people/merge": merge, "POST /api/people/move": move},
     pages={"/people": registry.Page("People", "🧑 People", "faces in the pictures, grouped into people",

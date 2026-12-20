@@ -556,6 +556,15 @@ def _whisper_needed(settings) -> str:
     return "Whisper is among the transcript sources" if Path(t.whisper_model).name == WHISPER_FILE else ""
 
 
+def _cannot_run(settings, running: set[str]) -> list[tuple[str, str, str, str]]:
+    """The Doctor's lines when Whisper is on in Settings (for videos, for voice messages) but cannot run here."""
+    t, why = settings.transcripts, "Whisper cannot run on this PC (Settings, Transcripts; Models)"
+    return [(name, what, unit, why) for name, what, unit, wanted in (
+        ("speech", "videos never transcribed", "video", "whisper" in t.sources),
+        ("voice", "voice messages never transcribed", "voice message", "whisper" in t.voice_sources))
+        if wanted and name not in running]
+
+
 WHISPER_FILE = "ggml-large-v3-turbo-q5_0.bin"
 DOWNLOADS = (models_catalog.Model(
     "whisper", "Whisper large-v3-turbo (q5_0)", "speech to text: video and voice transcripts",
@@ -569,5 +578,5 @@ registry.register(registry.Manifest(
     settings="transcripts", section=SECTION, declares=DECLARES, settings_type=TranscriptSettings,
     parse=parse_settings, health=health, engines=ENGINES,
     services={"documents": documents, "transcripts-of": texts_of, "texts-of-message": texts_of_message}, tables=("media_speech",),
-    commands=_command_tree(), jobs=_jobs(), models=DOWNLOADS,
+    commands=_command_tree(), jobs=_jobs(), models=DOWNLOADS, doctor=_cannot_run,
     schema=SCHEMA, steps=_steps))

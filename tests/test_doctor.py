@@ -80,6 +80,16 @@ class DoctorTest(unittest.TestCase):
         self.assertEqual(found["links"].chats, {A: 1})  # a link without a preview, never asked about
         self.assertEqual(found["ocr"].fix, doctor.NONE)  # on in Settings, but no engine here: said, not counted
         self.assertIn("can run on this PC", found["ocr"].note)
+        self.assertNotIn("faces", found)  # finding people is off in Settings: not missing
+
+    def test_each_module_says_what_cannot_run_and_the_doctor_names_no_step(self):  # lean core item 18 (D156)
+        import re
+        from kept.core import registry
+        hooks = {m.name for m in registry.modules() if m.doctor is not None}
+        self.assertEqual(hooks, {"ocr", "whisper", "embeddings", "people"})
+        source = Path(doctor.__file__).read_text(encoding="utf-8")
+        for name in ("ocr", "speech", "voice", "embeddings", "faces", "whisper"):
+            self.assertIsNone(re.search(rf'"{name}"', source), name)
 
     def test_chat_settings_count(self):
         chat_settings.change(self.db, B, "files", "small")  # up to files_max_mb: B's 90 MB file is not missing

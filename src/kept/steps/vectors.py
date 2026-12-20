@@ -459,6 +459,13 @@ DECLARES = {
         help="Only \"a process per batch\" is built so far; the others fall back to it.", applies="sync"),
 }
 
+def _cannot_run(settings, running: set[str]) -> list[tuple[str, str, str, str]]:
+    """The Doctor's line when search by meaning is on in Settings but cannot run here."""
+    if not settings.search.meaning or EmbeddingStep.name in running:
+        return []
+    return [(EmbeddingStep.name, EmbeddingStep.doctor, "passage", "llama.cpp or its model is missing (Models)")]
+
+
 def _embedding_needed(size: str):
     def needed(settings) -> str:
         return "search by meaning is on" if settings.search.meaning and settings.search.embedding_model == size else ""
@@ -478,4 +485,4 @@ registry.register(registry.Manifest(
     publishes=("search:meaning",), consumes=("gpu",), settings="search",
     services={"search": lambda db, query, where_sql, args, limit: [(c, m) for c, m, _ in by_meaning(
         db, _settings_now(), query, where_sql, args, limit=limit)]}, tables=("vector_docs", "vector_index"), section=SECTION, declares=DECLARES, settings_type=SearchSettings,
-    parse=parse_settings, health=health, schema=SCHEMA, steps=_steps, models=DOWNLOADS))
+    parse=parse_settings, health=health, schema=SCHEMA, steps=_steps, models=DOWNLOADS, doctor=_cannot_run))
