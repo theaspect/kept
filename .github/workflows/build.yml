@@ -35,7 +35,9 @@ jobs:
           python -m venv .venv
           .venv\Scripts\python -m pip install --disable-pip-version-check --require-hashes --no-deps --only-binary :all: -r requirements-dev.txt
       - name: ruff
-        run: .venv\Scripts\ruff check --output-format github
+        run: |
+          .venv\Scripts\ruff check --output-format github
+          .venv\Scripts\ruff format --check
       - name: Tests, with coverage
         run: |
           .venv\Scripts\python -m coverage run -m unittest discover -s tests

@@ -2,6 +2,14 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D179 The code formatted by ruff, once, and kept so (2026-12-21)
+
+The user: "185 yes". `ruff format` (Black's style, 120 columns) rewrote 212 files in one commit of nothing else
+(654d0ef), listed in `.git-blame-ignore-revs` so `git blame` and GitHub's blame view skip it; CI checks
+`ruff format --check` beside `ruff check`. The specs' Markdown is left out (its code examples are prose). *Why once
+and all, not file by file as they change:* a mixed commit hides its real change in the formatting, and blame can
+skip one commit, not a hundred.
+
 ## D178 A release is published by CI from its tag (2026-12-21)
 
 The user: "yes you can buidl every commit but release should be on tag". CI builds every push (D175); a pushed tag
