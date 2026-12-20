@@ -106,6 +106,16 @@ on, set by the user or by kept itself. Offline is the first; the power level, th
   it at their checkpoints, as they see a stop request.
 - **Shown:** the status line and the ☰ menu ("offline since 14:02: the network failed; trying again every 5 min"),
   `kept background show`, and the log.
+- **Permanent or situational (Q180, the user: "The power level is a good thing: confugurable, turn heavy load
+  offline if laptop is on battery. the setting could be permanent or situatonal. like connected to the power source
+  and disconnected from wifi", "which could restord back on connecton"):** the power level moves onto conditions
+  too. Each of the user's choices is either permanent (Off, Low, Full, Offline, as set) or a rule on this PC's
+  state, kept in Settings: *on battery: Low power* (the heavy steps wait; Windows says it,
+  `GetSystemPowerStatus`), *plugged in, no network: offline at Full power* (work on what is here), and back as it
+  was when the situation ends (the charger plugged in, the network answering). Conditions this PC reports:
+  `power_source` (mains, battery), `network` (Windows' own connectivity, then kept's failures as above). A rule
+  never overrides a permanent choice made after it; the menu says which one is in force and why ("Low power: on
+  battery").
 
 **To decide when picked up:** whether going offline stops a running sync at once (as Off does) or after its batch;
 whether the models' local engines (llama.cpp, Whisper) count as offline (they do: they never reach out); off by
