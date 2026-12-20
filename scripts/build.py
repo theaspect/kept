@@ -17,6 +17,7 @@ Outputs that exist without a stamp (built before this script) are taken as built
 """
 
 import hashlib
+import io
 import json
 import os
 import subprocess
@@ -407,6 +408,9 @@ def on_fixed_drive(argv: list[str]) -> int | None:
 
 
 def main(argv: list[str]) -> int:
+    for stream in (sys.stdout, sys.stderr):  # UTF-8 whatever the console: GitHub's is cp1252, and a test's "⚙" ended
+        if isinstance(stream, io.TextIOWrapper):  # the build there before its result was said (2026-12-21)
+            stream.reconfigure(encoding="utf-8", errors="replace")
     if "--list" not in argv and (elsewhere := on_fixed_drive(argv)) is not None:
         return elsewhere
     reproducible_env()

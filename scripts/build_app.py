@@ -399,6 +399,9 @@ def install() -> Path:
 
 
 def main(argv: list[str]) -> int:
+    for stream in (sys.stdout, sys.stderr):  # UTF-8 whatever the console: GitHub's is cp1252, and a test's "⚙" ended
+        if isinstance(stream, io.TextIOWrapper):  # the build there before its result was said (2026-12-21)
+            stream.reconfigure(encoding="utf-8", errors="replace")
     python_zip = fetch_python()
     build_launchers()
     assemble(python_zip)
