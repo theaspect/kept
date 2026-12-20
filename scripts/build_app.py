@@ -291,12 +291,27 @@ def run_tests() -> None:
         raise SystemExit("tests failed on the bundled Python")
 
 
+def running_from(folder: Path) -> list[str]:
+    """The programs running from `folder` ("llama-server.exe (process 123)"): Windows will not let their files be
+    removed, and an install that stopped half way left kept without its Python (2026-12-21)."""
+    if sys.platform != "win32":
+        return []
+    script = ("Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith("
+              f"'{folder}\\', 'OrdinalIgnoreCase') }} | ForEach-Object {{ \"$($_.Name) (process $($_.ProcessId))\" }}")
+    found = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=60)
+    return [line.strip() for line in found.stdout.splitlines() if line.strip()]
+
+
 def install() -> Path:
     """The program into %LOCALAPPDATA%\\Programs\\kept (replaced whole); a Start-menu shortcut to kept.exe."""
     from kept.keys import agent
     if agent.client("install") is not None:
         raise SystemExit("kept (serve) is running: stop it from its tray icon first")
     target = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "kept"
+    if target.exists() and (running := running_from(target)):
+        raise SystemExit(f"still running from {target}: {', '.join(running)}; nothing was changed. Stop kept (its tray "
+                         f"icon, or `kept stop`), or end these in Task Manager, then install again")
     if target.exists():
         for name in ("python", "app", "bin", "LICENSES"):
             shutil.rmtree(target / name, ignore_errors=False) if (target / name).exists() else None

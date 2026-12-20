@@ -201,6 +201,8 @@ class LlamaServer:
         started = time.monotonic()
         self._server = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        from kept.core import children
+        children.end_with_this_process(self._server)  # it outlived serve once, and held llama's DLLs (2026-12-21)
         self._base = f"http://127.0.0.1:{port}"
         while time.monotonic() - started < 300:
             if self._server.poll() is not None:

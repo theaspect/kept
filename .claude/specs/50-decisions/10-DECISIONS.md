@@ -27,6 +27,11 @@ answered "does semantic search works for different languages alike?": a Russian 
 sentence in English, 0.86 in Russian, 0.73 in German, and 0.21 against unrelated text in either language. *Why a
 server, not the model inside the viewer (llama.dll through ctypes):* the server is built and proven (picture
 reading), a crash in it cannot take the viewer down, and it ends with serve on its own.
+*Amended the same night:* it did not end with serve (only a job's process is tied to its helpers, D089; serve is
+not, so its own jobs can stop and save) and held llama's DLLs: the next install removed kept's Python, then
+stopped on them, and kept could not start until installed again. Now the server alone is put in a kill-on-close
+job object of serve's (`children.end_with_this_process`), and the install refuses, before it removes anything,
+while any program runs from the program folder (it names them).
 
 ## D176 The offline steps by rank: the search index first, X's translations last (2026-12-21)
 

@@ -10,6 +10,7 @@ import sys
 log = logging.getLogger("kept.children")
 
 _job = None  # the job object's handle, kept open for the life of the process
+_helpers = None  # serve's: the job object its own helpers are put in, one by one (end_with_this_process)
 
 
 def tie_to_this_process() -> bool:
@@ -17,6 +18,57 @@ def tie_to_this_process() -> bool:
     global _job
     if sys.platform != "win32" or _job is not None:
         return _job is not None
+    kernel32 = _kernel32()
+    job = _kill_on_close_job()
+    if job is None:
+        return False
+    if not kernel32.AssignProcessToJobObject(job, kernel32.GetCurrentProcess()):
+        log.debug("children: not tied (error %d)", ctypes.get_last_error())
+        kernel32.CloseHandle(job)
+        return False
+    _job = job
+    return True
+
+
+def end_with_this_process(process) -> bool:
+    """One helper (a subprocess.Popen) killed when this process ends, however it ends, while this process and its
+    other children are left as they are: serve's search model (D177), where tying serve itself would kill the jobs it
+    started instead of letting them stop and save. True when done."""
+    global _helpers
+    if sys.platform != "win32":
+        return False
+    kernel32 = _kernel32()
+    if _helpers is None:
+        _helpers = _kill_on_close_job()
+        if _helpers is None:
+            return False
+    if not kernel32.AssignProcessToJobObject(_helpers, int(process._handle)):
+        log.debug("children: helper %s not tied (error %d)", process.pid, ctypes.get_last_error())
+        return False
+    return True
+
+
+_k32 = None
+
+
+def _kernel32():
+    """kernel32 with the functions used here typed (a handle is 64 bits: untyped, ctypes would pass 32)."""
+    global _k32
+    if _k32 is None:
+        from ctypes import wintypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.CreateJobObjectW.restype = wintypes.HANDLE
+        k.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+        k.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+        k.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+        k.GetCurrentProcess.restype = wintypes.HANDLE
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        _k32 = k
+    return _k32
+
+
+def _kill_on_close_job():
+    """A new job object whose processes are killed when its last handle closes (this process ending), or None."""
     from ctypes import wintypes
 
     class BasicLimits(ctypes.Structure):
@@ -36,23 +88,16 @@ def tie_to_this_process() -> bool:
                     ("ProcessMemoryLimit", ctypes.c_size_t), ("JobMemoryLimit", ctypes.c_size_t),
                     ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
 
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.CreateJobObjectW.restype = wintypes.HANDLE
-    kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
-    kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
-    kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
-    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32 = _kernel32()
     job = kernel32.CreateJobObjectW(None, None)
     if not job:
         log.debug("children: no job object (error %d)", ctypes.get_last_error())
-        return False
+        return None
     limits = ExtendedLimits()
     limits.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
     extended = 9  # JobObjectExtendedLimitInformation
-    if not kernel32.SetInformationJobObject(job, extended, ctypes.byref(limits), ctypes.sizeof(limits)) or \
-            not kernel32.AssignProcessToJobObject(job, kernel32.GetCurrentProcess()):
-        log.debug("children: not tied (error %d)", ctypes.get_last_error())
+    if not kernel32.SetInformationJobObject(job, extended, ctypes.byref(limits), ctypes.sizeof(limits)):
+        log.debug("children: no kill-on-close job object (error %d)", ctypes.get_last_error())
         kernel32.CloseHandle(job)
-        return False
-    _job = job
-    return True
+        return None
+    return job
