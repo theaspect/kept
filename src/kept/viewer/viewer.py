@@ -524,9 +524,6 @@ def _components_head() -> str:
             '<script type="module" src="/static/components/base.js"></script>')
 
 
-LEVEL_TIPS = {"off": "pause every job: running ones stop, saving their work, and wait in the queue",
-              "low": "reading Telegram and downloading go on; reading pictures, transcribing and the search index wait",
-              "full": "everything runs"}
 
 
 def menu_view() -> dict[str, Any]:
@@ -545,7 +542,7 @@ def menu_view() -> dict[str, Any]:
              *(_menu_link(path, p.tip, p.link) for path, (_, p) in registry.pages().items()),
              _menu_link("/secrets", "passwords, keys and cookies of the accounts kept uses, sealed", "🔐 Secrets")]
     return {"links": links, "level": now,
-            "levels": [{"level": level, "label": label, "tip": LEVEL_TIPS[level]} for level, label in power.LEVELS.items()],
+            "levels": [{"level": level, "label": label, "tip": power.TIPS[level]} for level, label in power.LEVELS.items()],
             "source": _menu_link(f"https://github.com/{updates.REPOSITORY}", "kept's code, releases and issues on "
                                  "GitHub (a new tab)", "🐙 kept on GitHub")}
 

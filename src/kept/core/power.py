@@ -16,6 +16,9 @@ import os
 
 HIGH, LOW = "high", "low"
 LEVELS = {"off": "Off", "low": "Low power", "full": "Full power"}
+TIPS = {"off": "pause every job: running ones stop, saving their work, and wait in the queue",
+        "low": "reading Telegram and downloading go on; reading pictures, transcribing and the search index wait",
+        "full": "everything runs"}  # what each level does: the menu's tips, `kept background show`
 WAITS = "waits for Full power (the tray, or Settings: Background work)"
 
 

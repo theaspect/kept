@@ -300,6 +300,92 @@ def chats_set(r, a: dict[str, Any]) -> dict[str, Any]:
     return chats_settings(r, {"chat": chat})
 
 
+# ---------------------------------------------------------------- the background work's level (D132)
+
+def background(level: str | None):
+    def run(r, a: dict[str, Any]) -> dict[str, Any]:
+        """The level in force, or set (as the menu and the tray do: off also stops a background run going now)."""
+        from kept.core import power
+        if level is not None:
+            from kept.runs import mend
+            mend.switch(r.db, level, how="command line")
+        now = power.level()
+        return {"level": now, "levels": [{"level": name, "label": label, "on": name == now, "what": power.TIPS[name]}
+                                         for name, label in power.LEVELS.items()]}
+    return run
+
+
+def _background_text(answer: dict[str, Any]) -> str:
+    return "\n".join(f"{'●' if row['on'] else '○'} {row['level']:<5} {row['label']}: {row['what']}"
+                     for row in answer["levels"])
+
+
+# ---------------------------------------------------------------- the main page's two lists (D130, D147, D151)
+
+def chats_home(r, a: dict[str, Any]) -> dict[str, Any]:
+    """The main page's lists in the user's order: the ★ chats, then Hidden chats (archived, without ★)."""
+    from kept.store import chat_settings
+    starred, hidden = chat_settings.home_lists(r.db)
+    archived = set(chat_settings.archived_order(r.db))
+    titles = dict(r.db.execute("SELECT chat_id, title FROM chats").fetchall())
+    return {"chats": [{"list": name, "place": place, "chat_id": chat, "title": titles.get(chat) or str(chat),
+                       "archived": chat in archived}
+                      for name, chats in (("★", starred), ("hidden", hidden))
+                      for place, chat in enumerate(chats, 1)]}
+
+
+def _known(r, chat: int) -> int:
+    if r.db.execute("SELECT 1 FROM chats WHERE chat_id = ?", (chat,)).fetchone() is None:
+        raise Refused(f"no chat {chat} known (kept telegram chats lists them; kept chats home: the main page's)")
+    return chat
+
+
+def chats_star(on: bool):
+    def run(r, a: dict[str, Any]) -> dict[str, Any]:
+        """★ on: at the bottom of the ★ list (a chat not archived yet too: its Archive button on the main page);
+        off: at the top of Hidden chats, or off the main page for a chat not archived yet (D151)."""
+        from kept.store import chat_settings
+        chat_settings.star(r.db, _known(r, a["chat"]), on, how="command line")
+        return chats_home(r, a)
+    return run
+
+
+def chats_move(r, a: dict[str, Any]) -> dict[str, Any]:
+    """A chat to a place in its list, or into the other one (as dragging it on the main page, D147): the ★ list or
+    Hidden chats; a chat not archived yet moved into Hidden chats leaves the main page (D151)."""
+    from kept.store import chat_settings
+    chat = a["chat"]
+    if a.get("hidden") and a.get("starred"):
+        raise Refused("--hidden or --starred, not both")
+    starred, hidden = chat_settings.home_lists(r.db)
+    if chat not in starred and chat not in hidden:
+        raise Refused(f"chat {chat} is not on the main page: ★ it first (kept chats star {chat})")
+    into_hidden = bool(a.get("hidden")) or (not a.get("starred") and chat in hidden)
+    if into_hidden and chat not in set(chat_settings.archived_order(r.db)):
+        chat_settings.star(r.db, chat, False, how="command line")
+        return {**chats_home(r, a), "note": f"chat {chat} left the main page: it was not archived yet"}
+    order = [c for c in (hidden if into_hidden else starred) if c != chat]
+    place = a.get("to") or 1
+    if place < 1:
+        raise Refused("--to counts from 1, the top of the list")
+    order.insert(min(place, len(order) + 1) - 1, chat)
+    if into_hidden != (chat in hidden):  # across: the star first, then its place (one transaction, as the page)
+        chat_settings.change(r.db, chat, "favourite", not into_hidden, how="command line")
+    chat_settings.reorder(r.db, order, how="command line")
+    return chats_home(r, a)
+
+
+def _home_text(answer: dict[str, Any]) -> str:
+    lines = [answer["note"]] if answer.get("note") else []
+    shown = ""
+    for c in answer["chats"]:
+        if c["list"] != shown:
+            shown = c["list"]
+            lines.append("★ chats" if shown == "★" else "Hidden chats")
+        lines.append(f"  {c['place']:>3}. {c['chat_id']}  {c['title']}{'' if c['archived'] else '  (not archived yet)'}")
+    return "\n".join(lines) or "nothing on the main page"
+
+
 def _chat_settings_text(answer: dict[str, Any]) -> str:
     labels = {d["name"]: d for d in answer["declared"]}
     lines = []
@@ -447,6 +533,30 @@ COMMANDS.update({
         "files_max_mb N, ocr on|off, transcripts on|off",
         (Opt("chat", "int", "the chat's id", required=True), Opt("name", "text", "the setting", required=True),
          Opt("value", "text", "its new value", required=True)), chats_set, _chat_settings_text, writes=True),
+    ("background", "show"): Command("the background work's level in force, and what each level does", (),
+                                    background(None), _background_text, rows="levels"),
+    ("background", "off"): Command("pause every job: running ones stop, saving their work, and wait in the queue",
+                                   (), background("off"), _background_text, rows="levels", writes=True),
+    ("background", "low"): Command("low power: reading Telegram and downloading go on; reading pictures, transcribing "
+                                   "and the search index wait", (), background("low"), _background_text,
+                                   rows="levels", writes=True),
+    ("background", "full"): Command("full power: everything runs", (), background("full"), _background_text,
+                                    rows="levels", writes=True),
+    ("chats", "home"): Command("the main page's lists in your order: the ★ chats, then Hidden chats", (),
+                               chats_home, _home_text, rows="chats"),
+    ("chats", "star"): Command("★ a chat: it goes to the bottom of the main page's ★ list (as ★ in All chats)",
+                               (Opt("chat", "int", "the chat's id", required=True),), chats_star(True), _home_text,
+                               rows="chats", writes=True),
+    ("chats", "unstar"): Command("take a chat's ★ away: to the top of Hidden chats, or off the main page when it is "
+                                 "not archived yet", (Opt("chat", "int", "the chat's id", required=True),),
+                                 chats_star(False), _home_text, rows="chats", writes=True),
+    ("chats", "move"): Command(
+        "a chat to a place on the main page, as dragging it: within its list, or into the other with --hidden or "
+        "--starred", (Opt("chat", "int", "the chat's id", required=True),
+                      Opt("to", "int", "its place in the list, 1 the top (the top when not said)"),
+                      Opt("hidden", "flag", "into Hidden chats (its ★ goes)"),
+                      Opt("starred", "flag", "into the ★ list (it gets its ★ back)")),
+        chats_move, _home_text, rows="chats", writes=True),
     ("messages", "join"): Command(
         "join messages into the block of another (they then show as one card), before or after it",
         (Opt("chat", "int", "the chat's id", required=True),

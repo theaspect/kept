@@ -147,6 +147,48 @@ class ManageTest(unittest.TestCase):
         finally:
             db.close()
 
+    def test_the_background_level_as_the_menu_sets_it(self):  # D132, from the command line too
+        level = lambda: json.loads(self.kept("background", "show", "--output", "json")[1])["level"]
+        self.assertEqual(level(), "full")
+        self.assertEqual(self.kept("background", "low")[0], 0)
+        self.assertEqual(level(), "low")
+        self.assertIn("● off", self.kept("background", "off")[1])
+        self.assertEqual(level(), "off")
+        self.kept("background", "full")
+        self.assertEqual(level(), "full")
+
+    def test_the_main_pages_lists_as_dragging_them(self):  # the user: "every command both in UI and CLI"
+        db = archive.connect()
+        for chat, title in ((8, "Made-up group"), (9, "Made-up, not archived")):
+            db.execute("INSERT INTO chats VALUES (?, 'group', ?, '[]', '{}', 'now')", (chat, title))
+        raw_messages.record(db, {"@type": "message", "id": 2 << 20, "chat_id": 8, "date": 1767225700,
+                                 "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+                                 "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": "hi",
+                                                                               "entities": []}}}, "history")
+        db.commit()
+        db.close()
+
+        def lists():
+            rows = json.loads(self.kept("chats", "home", "--output", "json")[1])["chats"]
+            return ([c["chat_id"] for c in rows if c["list"] == "★"], [c["chat_id"] for c in rows if c["list"] != "★"])
+        self.assertEqual(lists(), ([8, 7], []))                       # the most recently active first
+        self.assertEqual(self.kept("chats", "star", "9")[0], 0)        # not archived yet: on the page, its Archive
+        self.assertEqual(lists(), ([8, 7, 9], []))
+        self.kept("chats", "move", "7", "--to", "1")
+        self.assertEqual(lists(), ([7, 8, 9], []))
+        self.kept("chats", "move", "8", "--hidden")                    # dragged into Hidden chats: its ★ goes
+        self.assertEqual(lists(), ([7, 9], [8]))
+        self.kept("chats", "move", "8", "--starred", "--to", "2")      # and back
+        self.assertEqual(lists(), ([7, 8, 9], []))
+        _, out, _ = self.kept("chats", "move", "9", "--hidden")        # not archived: it leaves the page (D151)
+        self.assertIn("left the main page", out)
+        self.assertEqual(lists(), ([7, 8], []))
+        self.kept("chats", "unstar", "7")
+        self.assertEqual(lists(), ([8], [7]))
+        self.assertIn("Hidden chats", self.kept("chats", "home")[1])
+        self.assertEqual(self.kept("chats", "move", "9")[0], 1)       # not on the page: ★ it first
+        self.assertEqual(self.kept("chats", "star", "12345")[0], 1)   # no such chat
+
     def test_blocks_join_detach_and_undo(self):
         from kept.store import blocks
         db = archive.connect()

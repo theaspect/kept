@@ -91,6 +91,7 @@ GROUPS: dict[str, tuple[str, dict[str, Action]]] = {
     "errors": ("what failed and is retried by the next sync, and the log's recent warnings", {}),
     "data": ("where the data is, and moving it to another folder", {}),
     "setup": ("the setup guide: its state, what to do with photos and videos, finishing it", {}),
+    "background": ("the background work's level, as the menu and the tray set it: off, low or full power (D132)", {}),
     "messages": ("the archived messages: search, one in full, a chat's in order (reading)", {}),
     "files": ("a message's files: list them, save one (reading)", {}),
     "tags": ("your own tags: list, add, remove (reading)", {}),
