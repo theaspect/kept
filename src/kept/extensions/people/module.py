@@ -9,6 +9,7 @@ from typing import Any
 
 from kept.core import registry
 from kept.extensions.people import people
+from kept.steps.models import File, Model
 
 log = logging.getLogger("kept.people")
 
@@ -30,11 +31,26 @@ def parse_settings(values: dict[str, Any]) -> FacesSettings:
                          threads=max(1, int(values.get("threads", d.threads))))
 
 
+OPENCV_ZOO = "https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models"
+ORT_ZIP = "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-win-x64-1.32.0.zip"
+FACES = Model(
+    "faces", "Faces: YuNet, SFace and ONNX Runtime", "finding faces in pictures and grouping them into people",
+    (File("face_detection_yunet_2026may.onnx", f"{OPENCV_ZOO}/face_detection_yunet/face_detection_yunet_2026may.onnx",
+          229738, "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0"),
+     File("face_recognition_sface_2021dec.onnx", f"{OPENCV_ZOO}/face_recognition_sface/face_recognition_sface_2021dec.onnx",
+          38696353, "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79"),
+     File("onnxruntime-1.32.0/onnxruntime.dll", ORT_ZIP, 20602168,
+          "348c3d29d6995eee37e3451825eaddb7ea7400be3afda6ca2286b12bc775f042",
+          member="onnxruntime-win-x64-1.32.0/lib/onnxruntime.dll", zip_size=96945131,
+          zip_sha256="aaa1d04fcf86bd31e84b90bc0cbde80e632bd0720dcc5d8ba05c4fe45c09d127")),
+    needed=lambda settings: "finding people is on" if getattr(settings, "faces", None) and settings.faces.enabled
+    else "")
+
+
 def make_engine(settings):
     """The faces engine with the downloaded models, or faces.Unavailable saying what is missing."""
     from kept.extensions.people import faces
-    from kept.steps import models
-    detector, recognizer, runtime = (f.path() for f in models.MODELS["faces"].files)
+    detector, recognizer, runtime = (f.path() for f in FACES.files)
     return faces.Engine(runtime, detector, recognizer, settings.faces.threads, min_face=settings.faces.min_face)
 
 
@@ -228,7 +244,7 @@ registry.register(registry.Manifest(
     name="people", title="People", accepts=people.FacesStep.accepts, produces=people.FacesStep.produces,
     settings="faces", section=SECTION, declares=DECLARES, settings_type=FacesSettings, parse=parse_settings,
     health=health, tables=("faces", "faces_read", "faces_meta", "overlay_people", "overlay_face_people"),
-    schema=people.SCHEMA, steps=_steps, commands=_command_tree(),
+    schema=people.SCHEMA, steps=_steps, commands=_command_tree(), models=(FACES,),
     routes={"GET /api/people": overview, "GET /api/people/person": person, "POST /api/people/name": rename,
             "POST /api/people/hide": hide, "POST /api/people/merge": merge, "POST /api/people/move": move},
     pages={"/people": registry.Page("People", "🧑 People", "faces in the pictures, grouped into people",

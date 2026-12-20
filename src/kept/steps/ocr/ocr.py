@@ -677,12 +677,36 @@ DECLARES = {
         help="0: only the first frame. A change reads the videos again.", applies="sync"),
 }
 
+def _vision_needed(key: str):
+    def needed(settings) -> str:
+        return f"{key} is among the OCR engines" if key in settings.ocr.engines else ""
+    return needed
+
+
+def _downloads() -> tuple:
+    from kept.steps.models import HF, File, Model
+    hub = f"{HF}/unsloth"
+    return (
+        Model("vision-4b", "Qwen3.5 4B (Q4_K_M) and its projector", "text and descriptions of pictures (better)",
+              (File("Qwen3.5-4B-Q4_K_M.gguf", f"{hub}/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf",
+                    2740937888, "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"),
+               File("Qwen3.5-4B-mmproj-F16.gguf", f"{hub}/Qwen3.5-4B-GGUF/resolve/main/mmproj-F16.gguf",
+                    672423616, "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864")),
+              needed=_vision_needed("vision-4b")),
+        Model("vision-0.8b", "Qwen3.5 0.8B (Q8_0) and its projector", "text and descriptions of pictures (faster)",
+              (File("Qwen3.5-0.8B-Q8_0.gguf", f"{hub}/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q8_0.gguf",
+                    811843840, "0ad885ffd4bb022fc4f0d33a3308fa108ef8613159d3b3a67e23abca056b7a6c"),
+               File("Qwen3.5-0.8B-mmproj-F16.gguf", f"{hub}/Qwen3.5-0.8B-GGUF/resolve/main/mmproj-F16.gguf",
+                    204987232, "56e4c6cfe73b0c82e3e82bc518d7591997e61d81f723fc41a586f4fa69ea2453")),
+              needed=_vision_needed("vision-0.8b")))
+
+
 registry.register(registry.Manifest(
     "ocr", "Text in pictures", accepts=OcrStep.accepts, produces=OcrStep.produces,
     publishes=("text-in-file", "card-part:file-text"), consumes=("gpu",), settings="ocr", section=SECTION, declares=DECLARES, settings_type=OcrSettings,
     parse=parse_settings, health=health, engines=ENGINES,
     services={"documents": documents, "texts-of-message": texts_of_message,
               "texts-by-file": texts_by_file, "texts-in-files": texts_of},
-    commands=_command_tree(), jobs=_jobs(),
+    commands=_command_tree(), jobs=_jobs(), models=_downloads(),
     tables=("media_text", "media_description"),
     schema=SCHEMA, steps=_steps))

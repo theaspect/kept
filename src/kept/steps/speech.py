@@ -25,6 +25,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from kept.core import config, units
+from kept.steps import models as models_catalog
 from kept.store import media, versions
 from kept.core.progress import _duration
 
@@ -548,11 +549,25 @@ def _jobs() -> tuple:
                 power="high"),)
 
 
+def _whisper_needed(settings) -> str:
+    t = settings.transcripts
+    if "whisper" not in t.sources and "whisper" not in t.voice_sources:
+        return ""
+    return "Whisper is among the transcript sources" if Path(t.whisper_model).name == WHISPER_FILE else ""
+
+
+WHISPER_FILE = "ggml-large-v3-turbo-q5_0.bin"
+DOWNLOADS = (models_catalog.Model(
+    "whisper", "Whisper large-v3-turbo (q5_0)", "speech to text: video and voice transcripts",
+    (models_catalog.File(WHISPER_FILE, f"{models_catalog.HF}/ggerganov/whisper.cpp/resolve/main/{WHISPER_FILE}",
+                         574041195, "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"),),
+    needed=_whisper_needed),)
+
 registry.register(registry.Manifest(
     "whisper", "What is said in videos and voice messages", accepts=("file:video", "file:audio"),
     produces=SpeechStep.produces, publishes=("text-in-file", "card-part:heard"), consumes=("gpu",),
     settings="transcripts", section=SECTION, declares=DECLARES, settings_type=TranscriptSettings,
     parse=parse_settings, health=health, engines=ENGINES,
     services={"documents": documents, "transcripts-of": texts_of, "texts-of-message": texts_of_message}, tables=("media_speech",),
-    commands=_command_tree(), jobs=_jobs(),
+    commands=_command_tree(), jobs=_jobs(), models=DOWNLOADS,
     schema=SCHEMA, steps=_steps))

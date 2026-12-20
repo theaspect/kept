@@ -21,7 +21,7 @@ ends with the check that says it is done.
   - A test (like `REACHING_INTO_TELEGRAM`) keeps the step modules' imports out of the core.
   - Done when: importing a module not in installed.py adds nothing to `registry.modules()`, and the test fails on a
     core file importing a step module.
-- [ ] **15. Each module declares its models.** The model catalog names every module's models today (steps/models.py
+- [x] **15. Each module declares its models** (D154). The model catalog names every module's models today (steps/models.py
   `MODELS`, `needed()`; the Faces model too).
   - A `models` part in the manifest: the module's models, and which settings need them.
   - models.py keeps the download machinery (resume, SHA-256, a file inside a zip) and gathers the entries from the

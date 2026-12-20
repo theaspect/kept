@@ -1,6 +1,9 @@
 """The models kept can use (D074: never packed with the app; downloaded on demand into the data folder's
 downloadable/models/, ALLOWLIST.md: each approved and pinned by SHA-256).
 
+Each module declares its own models (its manifest's `models`, lean core item 15: D154): the files, pinned, and
+which of its settings need them; this file gathers them (`MODELS`) and keeps the machinery alone.
+
 A model is one or more files (a vision model: its weights and its projector). A file may come inside a zip (ONNX
 Runtime's DLL, Q163): the zip is checked by its own SHA-256, the one file taken out and checked by its own, the zip
 deleted. A download resumes a partial file,
@@ -15,15 +18,15 @@ model (the `models` job, so it runs like any job, with its progress and its log)
 
 import hashlib
 import logging
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from kept.core import config, units
 
 log = logging.getLogger("kept.models")
-HF = "https://huggingface.co"
-OPENCV_ZOO = "https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models"
-ORT_ZIP = "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-win-x64-1.32.0.zip"
+HF = "https://huggingface.co"  # where most models come from, for the modules' entries
 CHUNK = 1 << 20
 
 
@@ -47,44 +50,54 @@ class Model:
     title: str
     what: str              # what it does, for the page
     files: tuple[File, ...]
+    needed: Callable[[Any], str] | None = field(default=None, compare=False, repr=False)  # (settings) -> why, or ""
 
     def size(self) -> int:
         return sum(f.size for f in self.files)
 
 
-MODELS: dict[str, Model] = {m.key: m for m in (
-    Model("whisper", "Whisper large-v3-turbo (q5_0)", "speech to text: video and voice transcripts",
-          (File("ggml-large-v3-turbo-q5_0.bin", f"{HF}/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
-                574041195, "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"),)),
-    Model("embedding-4b", "Qwen3-Embedding 4B (Q4_K_M)", "search by meaning (the default, better)",
-          (File("Qwen3-Embedding-4B-Q4_K_M.gguf",
-                f"{HF}/Qwen/Qwen3-Embedding-4B-GGUF/resolve/main/Qwen3-Embedding-4B-Q4_K_M.gguf",
-                2496703776, "2b0cf8f17b4c723c27303015383c27ec4bf2d8314bb677d05e920dd70bb0f16b"),)),
-    Model("embedding-0.6b", "Qwen3-Embedding 0.6B (Q8_0)", "search by meaning (smaller, faster)",
-          (File("Qwen3-Embedding-0.6B-Q8_0.gguf",
-                f"{HF}/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q8_0.gguf",
-                639150592, "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439"),)),
-    Model("vision-4b", "Qwen3.5 4B (Q4_K_M) and its projector", "text and descriptions of pictures (better)",
-          (File("Qwen3.5-4B-Q4_K_M.gguf", f"{HF}/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf",
-                2740937888, "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"),
-           File("Qwen3.5-4B-mmproj-F16.gguf", f"{HF}/unsloth/Qwen3.5-4B-GGUF/resolve/main/mmproj-F16.gguf",
-                672423616, "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864"))),
-    Model("vision-0.8b", "Qwen3.5 0.8B (Q8_0) and its projector", "text and descriptions of pictures (faster)",
-          (File("Qwen3.5-0.8B-Q8_0.gguf", f"{HF}/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q8_0.gguf",
-                811843840, "0ad885ffd4bb022fc4f0d33a3308fa108ef8613159d3b3a67e23abca056b7a6c"),
-           File("Qwen3.5-0.8B-mmproj-F16.gguf", f"{HF}/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/mmproj-F16.gguf",
-                204987232, "56e4c6cfe73b0c82e3e82bc518d7591997e61d81f723fc41a586f4fa69ea2453"))),
-    Model("faces", "Faces: YuNet, SFace and ONNX Runtime", "finding faces in pictures and grouping them into people",
-          (File("face_detection_yunet_2026may.onnx", f"{OPENCV_ZOO}/face_detection_yunet/face_detection_yunet_2026may.onnx",
-                229738, "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0"),
-           File("face_recognition_sface_2021dec.onnx",
-                f"{OPENCV_ZOO}/face_recognition_sface/face_recognition_sface_2021dec.onnx",
-                38696353, "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79"),
-           File("onnxruntime-1.32.0/onnxruntime.dll", ORT_ZIP, 20602168,
-                "348c3d29d6995eee37e3451825eaddb7ea7400be3afda6ca2286b12bc775f042",
-                member="onnxruntime-win-x64-1.32.0/lib/onnxruntime.dll", zip_size=96945131,
-                zip_sha256="aaa1d04fcf86bd31e84b90bc0cbde80e632bd0720dcc5d8ba05c4fe45c09d127"))),
-)}
+class _Catalog(dict):
+    """Every installed module's models (its manifest's `models`), gathered the first time any is asked for: the
+    registry loads the modules, which import this file for File and Model."""
+
+    def _filled(self) -> "_Catalog":
+        if not getattr(self, "_done", False):
+            self._done = True
+            from kept.core import registry
+            for module in registry.modules():
+                for model in module.models:
+                    self.setdefault(model.key, model)
+        return self
+
+    def get(self, key, default=None):
+        return dict.get(self._filled(), key, default)
+
+    def __getitem__(self, key):
+        return dict.__getitem__(self._filled(), key)
+
+    def __contains__(self, key):
+        return dict.__contains__(self._filled(), key)
+
+    def __iter__(self):
+        return dict.__iter__(self._filled())
+
+    def __len__(self):
+        return dict.__len__(self._filled())
+
+    def values(self):
+        return dict.values(self._filled())
+
+    def items(self):
+        return dict.items(self._filled())
+
+    def keys(self):
+        return dict.keys(self._filled())
+
+    def copy(self):
+        return dict(dict.items(self._filled()))
+
+
+MODELS: dict[str, Model] = _Catalog()
 
 
 class ModelError(Exception):
@@ -105,22 +118,12 @@ def state(model: Model) -> dict:
 
 
 def needed(settings) -> dict[str, str]:
-    """Model key -> why the current settings need it."""
+    """Model key -> why the current settings need it: each module's own answer (its Model's `needed`)."""
     found = {}
-    t = settings.transcripts
-    if "whisper" in t.sources or "whisper" in t.voice_sources:
-        if Path(t.whisper_model).name == MODELS["whisper"].files[0].name:
-            found["whisper"] = "Whisper is among the transcript sources"
-    if settings.search.meaning:
-        key = f"embedding-{settings.search.embedding_model}"
-        if key in MODELS:
-            found[key] = "search by meaning is on"
-    for engine in settings.ocr.engines:
-        if engine in MODELS:
-            found[engine] = f"{engine} is among the OCR engines"
-    faces = getattr(settings, "faces", None)
-    if faces is not None and faces.enabled:
-        found["faces"] = "finding people is on"
+    for key, model in MODELS.items():
+        why = model.needed(settings) if model.needed is not None else ""
+        if why:
+            found[key] = why
     return found
 
 

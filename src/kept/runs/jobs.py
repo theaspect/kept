@@ -114,6 +114,7 @@ class _Jobs(dict):
             for module in registry.modules():
                 for job in module.jobs:
                     self.setdefault(job.name, job)
+            self.setdefault("models", _models_job())  # its choices are the modules' models (lean core item 15)
         return self
 
     def get(self, key, default=None):
@@ -187,12 +188,16 @@ JOBS: dict[str, Job] = _Jobs({job.name: job for job in (
         "one is named.", ("models", "check"), holds=("models",)),
     Job("chats", "Refresh the chat list", "Ask Telegram for the list of chats and folders again.", ("telegram", "chats"),
         (Param("refresh", "Refresh", "flag"),), holds=("source:telegram",), extra={"refresh": "--refresh"}),
-    Job("models", "Download a model", "Fetch a model into the data folder (downloadable/models), checked by its "
-        "SHA-256; a partial download resumes.", ("models", "download"),
-        (Param("model", "Model", "choice", "the model to fetch", options=tuple(
-            (key, f"{model.title} · {units.size(model.size())}") for key, model in models.MODELS.items())),),
-        holds=("models",)),
 )})
+
+
+def _models_job() -> Job:
+    """Download a model: one of the installed modules' models (gathered with their jobs, so the modules are loaded)."""
+    return Job("models", "Download a model", "Fetch a model into the data folder (downloadable/models), checked by "
+               "its SHA-256; a partial download resumes.", ("models", "download"),
+               (Param("model", "Model", "choice", "the model to fetch", options=tuple(
+                   (key, f"{model.title} · {units.size(model.size())}") for key, model in models.MODELS.items())),),
+               holds=("models",))
 
 
 def describe(resource: str) -> str:

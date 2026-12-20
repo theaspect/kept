@@ -114,6 +114,21 @@ class ModelsTest(unittest.TestCase):
         finally:
             self.models.start()
 
+    def test_each_module_declares_its_own_models(self):  # lean core item 15 (D154)
+        from kept.core import registry
+        self.models.stop()
+        try:
+            owners = {m.key: module.name for module in registry.modules() for m in module.models}
+            self.assertEqual(owners, {"whisper": "whisper", "vision-4b": "ocr", "vision-0.8b": "ocr",
+                                      "embedding-4b": "embeddings", "embedding-0.6b": "embeddings", "faces": "people"})
+            source = Path(models.__file__).read_text(encoding="utf-8")
+            for key, model in models.MODELS.items():  # the catalog's machinery names none of them
+                self.assertNotIn(f'"{key}"', source, key)
+                for f in model.files:
+                    self.assertNotIn(f.sha256, source, f.name)
+        finally:
+            self.models.start()
+
     def test_every_model_is_pinned(self):
         self.models.stop()
         try:

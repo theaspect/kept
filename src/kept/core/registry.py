@@ -55,6 +55,8 @@ class Manifest:
     routes: dict = field(default_factory=dict)  # "GET /api/x" or "POST /api/x" -> fn(db, request) -> JSON (Refused: 400)
     jobs: tuple = ()                            # its runs.jobs.Job entries: started from the Jobs page, as the core's
     limits: dict = field(default_factory=dict)  # name -> core.limits.Limit: what its work shares, how many at once (D118)
+    models: tuple = ()                          # its steps.models.Model entries: downloaded on demand, each saying
+                                                # which settings need it (lean core item 15)
     pages: dict = field(default_factory=dict)   # "/path" -> Page: its own page in the viewer, with its header link
     static: str = ""                            # its own browser files: a folder beside the code registering it ("web"),
                                                 # served at /static/modules/<name>/

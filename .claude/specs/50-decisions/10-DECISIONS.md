@@ -20,6 +20,16 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D154 Each module declares its models (2026-12-20, lean core item 15)
+
+steps/models.py named every module's models (Whisper, the embedding and vision models, the Faces models) and
+which settings need each. Now a manifest's `models` holds the module's Model entries, each with `needed`
+((settings) -> why, or ""); models.py keeps the machinery (resume, SHA-256, a file inside a zip) and gathers the
+catalog from the registry the first time it is asked (`MODELS`, filled lazily: the modules import models.py for
+File and Model). The core's Download a model job is made with the modules' jobs, its choices from their models.
+`needed()` answers as before for 648 combinations of the settings; the six models and their pinned files are the
+same. *Why lazily, not at import:* the jobs file and models.py load before any module, and a module imports them.
+
 ## D153 Every command in the UI and on the command line (2026-12-20)
 
 The user: "every single command should be available both in UI and CLI, walk over it and synchronize" (D093 said

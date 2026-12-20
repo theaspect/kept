@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from kept.core import config, units
+from kept.steps.models import HF, File, Model
 
 log = logging.getLogger("kept.vectors")
 
@@ -458,9 +459,23 @@ DECLARES = {
         help="Only \"a process per batch\" is built so far; the others fall back to it.", applies="sync"),
 }
 
+def _embedding_needed(size: str):
+    def needed(settings) -> str:
+        return "search by meaning is on" if settings.search.meaning and settings.search.embedding_model == size else ""
+    return needed
+
+
+DOWNLOADS = tuple(Model(f"embedding-{size}", title, what, (File(
+    name, f"{HF}/Qwen/Qwen3-Embedding-{size.upper()}-GGUF/resolve/main/{name}", byte_size, sha256),),
+    needed=_embedding_needed(size)) for size, title, what, name, byte_size, sha256 in (
+        ("4b", "Qwen3-Embedding 4B (Q4_K_M)", "search by meaning (the default, better)", MODELS["4b"], 2496703776,
+         "2b0cf8f17b4c723c27303015383c27ec4bf2d8314bb677d05e920dd70bb0f16b"),
+        ("0.6b", "Qwen3-Embedding 0.6B (Q8_0)", "search by meaning (smaller, faster)", MODELS["0.6b"], 639150592,
+         "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439")))
+
 registry.register(registry.Manifest(
     "embeddings", "The search index by meaning", accepts=EmbeddingStep.accepts, produces=EmbeddingStep.produces,
     publishes=("search:meaning",), consumes=("gpu",), settings="search",
     services={"search": lambda db, query, where_sql, args, limit: [(c, m) for c, m, _ in by_meaning(
         db, _settings_now(), query, where_sql, args, limit=limit)]}, tables=("vector_docs", "vector_index"), section=SECTION, declares=DECLARES, settings_type=SearchSettings,
-    parse=parse_settings, health=health, schema=SCHEMA, steps=_steps))
+    parse=parse_settings, health=health, schema=SCHEMA, steps=_steps, models=DOWNLOADS))
