@@ -128,8 +128,8 @@ too". What changes:
 
 **Built (2026-12-15):** `agent.py`. `tg-sync serve` starts `tg-sync agent --parent <serve's pid>`; the agent holds
 the open store and answers one JSON line per connection on 127.0.0.1, to a caller that shows its token. Address and
-token are in `agent.json` in the user's profile (`%LOCALAPPDATA%\tg-sync` on Windows, `$XDG_STATE_HOME/tg-sync` or
-`~/.local/state/tg-sync` elsewhere; mode 600), never in the project folder. It checks every 2 s that serve still runs,
+token are in `agent.json`, mode 600, in the data folder whose store it holds (`rebuildable/run/`; in the user's
+profile until D160, where a viewer of another data folder took the installed one's file), never in the program folder. It checks every 2 s that serve still runs,
 ignores Ctrl+C (serve's own Ctrl+C ends serve, and the agent follows), and on the way out wipes the key and removes
 the file. It never runs on its own (the user: "agent should be subprocess of serve, I don't want it run constantly").
 

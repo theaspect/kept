@@ -80,8 +80,8 @@ def _uninstall(rest: list[str]) -> int:
     from kept.core import install
     from kept.keys import agent
     if agent.client("command line") is not None:
-        print("kept is running: stop it first (the tray icon's Stop serve), or use Settings > Remove kept, which "
-              "stops it.", file=sys.stderr)
+        print("kept is running: stop it first (`kept stop`), or use Settings > Remove kept, which stops it.",
+              file=sys.stderr)
         return 1
     state = install.removal_state()
     if state["possible"]:
@@ -98,6 +98,45 @@ def _uninstall(rest: list[str]) -> int:
         print(f"Not removed: {e}", file=sys.stderr)
         return 1
     print(f"Removing {install.shown(program)} once this command has ended.")
+    return 0
+
+
+def _stop(rest: list[str]) -> int:
+    """Stop kept, as the tray icon's Stop serve and Settings > Stop kept (D160): the runs serve started stop and save
+    what they did, the secret store locks; a run typed in a terminal goes on."""
+    import time
+    from kept.core import processes, runfiles
+    found = runfiles.serve()
+    if found is None:
+        print("kept is not running.")
+        return 0
+    try:
+        ending = runfiles.ask_serve(found, "GET", "/api/serve/stop")
+    except (OSError, ValueError) as e:
+        print(f"kept (process {found['pid']}) does not answer at {found['url']}: {e}", file=sys.stderr)
+        return 1
+    print(f"kept runs at {found['url']} (process {found['pid']}).")
+    for run in ending["runs"]:
+        print(f"  stops: run {run['run']}  {run['title']}" + (f" ({run['what']})" if run["what"] else "")
+              + ": it saves what it did and goes on next time")
+    if ending["queued"]:
+        print(f"  {ending['queued']} queued job{'s' if ending['queued'] != 1 else ''} wait for the next start")
+    print("  the secret store locks (its agent ends with kept)")
+    if "--yes" not in rest and input("Stop kept? [y/N] ").strip().lower() not in ("y", "yes"):
+        print("kept goes on.")
+        return 1
+    try:
+        runfiles.ask_serve(found, "POST", "/api/serve/stop", {"confirm": True, "from": "kept stop"})
+    except (OSError, ValueError) as e:
+        print(f"Not stopped: {e}", file=sys.stderr)
+        return 1
+    deadline = time.monotonic() + 60  # its runs get a grace period to save (Q136)
+    while time.monotonic() < deadline and processes.running(int(found["pid"])):
+        time.sleep(0.5)
+    if processes.running(int(found["pid"])):
+        print("kept was asked to stop and is still ending its runs.")
+        return 0
+    print("kept stopped.")
     return 0
 
 
@@ -188,6 +227,8 @@ TOP: dict[str, Action] = {
                       "kept is published, and how to update", _version),
     "upgrade": Action("[--check]", "bring the data to this build's formats (every command does it first, after a "
                       "backup); --check says what would be done", _upgrade),
+    "stop": Action("[--yes]", "stop kept (serve), as the tray icon's Stop serve and Settings > Stop kept: the runs "
+                   "it started save what they did and go on next time; the secret store locks", _stop),
     "uninstall": Action("[--yes]", "remove kept from this PC (the program folder and its shortcuts; the data "
                         "folder stays), as Settings > Remove kept", _uninstall),
     "agent": Action("--parent PID", "the key agent, started by serve", _agent, hidden=True),

@@ -2,6 +2,19 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D160 Stop kept from the page and the command line (2026-12-20, Q173)
+
+The tray's Stop serve was the only way to end serve (D153 wants every action on both sides). Serve now writes
+`rebuildable/run/serve.json` (its process, address and the page's write token; mode 600; removed when it ends), and
+answers `GET /api/serve/stop` (the runs it started, which stop and save; the queued jobs, which wait) and `POST
+/api/serve/stop` (`confirm: true`), which ends it as the tray does. `kept stop [--yes]` reads the file, says what
+stops, asks, sends the stop and waits for the process to end; Settings > Stop kept (<kept-stop>, above Remove kept)
+does the same. *Why not through the key agent (the to-do's first idea):* the agent is another process, with no way
+to reach serve but serve's own address and token, which this file gives directly. *The run files in the data
+folder:* serve's beside its environment's data, the agent's (`agent.json`, in the profile until now) beside the
+secret store it holds: a viewer started from the source tree (dev-data) took the installed one's agent file when they
+shared the profile's, and on ending left it naming a dead process.
+
 ## D159 A profile picture's download is checked against its photo (2026-12-20)
 
 The user: a group's picture in Kept was not the group's. The pictures of chats and people that messages mention

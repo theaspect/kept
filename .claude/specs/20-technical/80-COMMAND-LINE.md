@@ -15,6 +15,7 @@ The commands that answer (answers.py) take `--output text|json|table|off` (or KE
 | --- | --- | --- | --- |
 | Home: archived chats | the chats with their numbers and sizes | `kept chats list` | done (the page: a component over /api/home; the same numbers, `archive.archived_chats`, D095) |
 | Home: the ★ list and Hidden chats, dragging; ★ in All chats | the two lists in your order; a chat moved, into the other list, ★ on and off | `kept chats home|move CHAT [--to N] [--hidden|--starred]|star|unstar` | done (D153) |
+| The tray: Stop serve; Settings: Stop kept | stop kept, saying which runs stop with it | `kept stop [--yes]` | done (D160) |
 | The menu and the tray: Background work | Off, Low power, Full power | `kept background show|off|low|full` | done (D153) |
 | The menu: kept on GitHub | the repository, in a new tab | - | the page only: a link |
 | Home and /status | what is pending, failed, syncing; per-chat numbers | `kept status` | done (the page: a component drawing the same JSON, D095) |
@@ -56,6 +57,4 @@ The commands that answer (answers.py) take `--output text|json|table|off` (or KE
 
 **One side only, by nature (D153):** Windows' folder picker in the setup guide (a command takes the path), a passkey
 (it lives in the browser), Open the data folder and Terminal here (a terminal is there already), a login step's
-Cancel (Ctrl+C), the tray's Open the viewer (`kept serve`, `kept view`), the menu's link to GitHub. **Not yet:** the
-tray's Stop serve has no command and no page button (serve has no way to be asked to stop but its window message):
-30-TODO.
+Cancel (Ctrl+C), the tray's Open the viewer (`kept serve`, `kept view`), the menu's link to GitHub.

@@ -2,8 +2,9 @@
 the viewer, scheduled jobs and terminal commands, on Windows, Linux and in Docker alike.
 
 `serve` starts it with a fresh random token; it listens on 127.0.0.1 (a port the system picks) and writes its address
-and token to a file only the user can read, in kept's own folder in the user's profile (config.home()), never with
-the program: %LOCALAPPDATA%/kept/run/agent.json on Windows, ~/.local/share/kept/run/agent.json elsewhere, mode 600. It ends when `serve` ends (it checks its parent every WATCH seconds) and removes the file.
+and token to a file only the user can read, in the data folder whose secret store it holds (config.agent_info():
+rebuildable/run/agent.json, mode 600), never with the program; a viewer of another data folder has its own (D160).
+It ends when `serve` ends (it checks its parent every WATCH seconds) and removes the file.
 
 Protocol: one JSON line per connection, `{"token", "op", ...}`, answered by one JSON line. It never hands out the
 master key: only a named secret (`get`), each one logged with who asked. Everything else the store does (create,
@@ -25,7 +26,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from kept.core import config
+from kept.core import config, runfiles
 from kept.keys import vault
 
 log = logging.getLogger("kept.agent")
@@ -34,15 +35,6 @@ WATCH = 2.0
 
 def info_path() -> Path:
     return config.agent_info()
-
-
-def _write_private(path: Path, data: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(".tmp")
-    handle = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # this user only (POSIX); the profile on Windows
-    with os.fdopen(handle, "w", encoding="utf-8") as out:
-        json.dump(data, out)
-    os.replace(temp, path)
 
 
 def _b64(data: bytes) -> str:
@@ -151,7 +143,7 @@ def run(parent_pid: int | None = None) -> int:
     _harden()
     server = make_server()
     path = info_path()
-    _write_private(path, {"pid": os.getpid(), "port": server.server_address[1], "token": server.token})
+    runfiles.write_private(path, {"pid": os.getpid(), "port": server.server_address[1], "token": server.token})
 
     def watch() -> None:
         while parent_pid and _alive(parent_pid):
@@ -165,11 +157,7 @@ def run(parent_pid: int | None = None) -> int:
     finally:
         server.server_close()
         server.store.lock()  # type: ignore[attr-defined]
-        try:
-            if json.loads(path.read_text(encoding="utf-8")).get("pid") == os.getpid():
-                path.unlink()
-        except (OSError, ValueError):
-            pass
+        runfiles.remove_own(path)
         log.info("agent: stopped")
     return 0
 
@@ -274,8 +262,9 @@ def start(ready_within: float = 15.0):
 def stop(child) -> None:
     if child is None or child.poll() is not None:
         return
-    child.terminate()
+    child.terminate()  # on Windows at once: its own clean-up does not run, so its file goes here
     try:
         child.wait(10)
     except Exception:
         child.kill()
+    runfiles.remove_own(info_path(), child.pid)

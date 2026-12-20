@@ -14,7 +14,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.keys import agent, vault
-from kept.core import config  # noqa: E402
+from kept.core import config, runfiles  # noqa: E402
 
 PASS = "correct horse battery staple"
 
@@ -32,7 +32,7 @@ class AgentTest(unittest.TestCase):
         self.server = agent.make_server()
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
         self.thread.start()
-        agent._write_private(self.info, {"pid": os.getpid(), "port": self.server.server_address[1],
+        runfiles.write_private(self.info, {"pid": os.getpid(), "port": self.server.server_address[1],
                                          "token": self.server.token})
         self.client = agent.client("a test")
 
@@ -56,6 +56,25 @@ class AgentTest(unittest.TestCase):
             self.client.get("proxy/home")
         self.client.unlock(PASS)
         self.assertTrue(self.client.remove("proxy/home"))
+
+    def test_its_file_goes_when_serve_ends_it(self):  # terminated at once on Windows: its own clean-up never runs
+        class Child:
+            pid, ended = 4242, False
+
+            def poll(self):
+                return 0 if self.ended else None
+
+            def terminate(self):
+                self.ended = True
+
+            def wait(self, timeout):
+                return 0
+        runfiles.write_private(self.info, {"pid": 4242, "port": 1, "token": "x"})
+        agent.stop(Child())
+        self.assertFalse(self.info.exists())
+        runfiles.write_private(self.info, {"pid": 5151, "port": 1, "token": "x"})  # another serve's agent's: kept
+        agent.stop(Child())
+        self.assertTrue(self.info.exists())
 
     def test_a_wrong_token_is_refused(self):
         stranger = agent.AgentClient(self.server.server_address[1], "made-up-token")

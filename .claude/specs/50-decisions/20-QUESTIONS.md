@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q173 | 2026-12-20 | What next: (1) stop serve from the page and the command line, (2) the Timeline's first visit, (3) lean core 17b, (4) a mailbox import | "a good plan, go over 1-3. for lean core i want some kind of architecture documentation we discussed earlier" | 1 to 3 in that order; the lean core's layering documented in DEVELOPMENT.md |
 | Q172 | 2026-12-20 | The build with D159 is being made; run 59 (the background mend) holds Telegram and the GPU: (a) stop it and install, (b) wait for it | "Stop run 59 and install" | run 59 stopped, the build installed |
 | Q171 | 2026-12-20 | The pictures stored before D159 may be another file's (161 of 1,972 chat pictures are a message's file): (a) a job downloading each again and replacing the wrong ones, (b) each chat's own on its next sync, (c) forget them all | "Check-pictures job" | the "pictures" job, `kept telegram pictures` |
 | Q170 | 2026-12-20 | A ★ chat not archived yet dropped into Hidden chats ("I can't drag into archived"): (a) it loses its ★ and leaves the page, a note saying All your chats still has it; (b) it is archived on the drop, hidden; (c) refused, saying why | "a, backward move should also work with unarchive" | D151 |

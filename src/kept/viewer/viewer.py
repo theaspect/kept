@@ -9,6 +9,7 @@ import contextvars
 import json
 import logging
 import mimetypes
+import os
 import re
 import secrets
 import threading
@@ -1349,6 +1350,16 @@ def running_jobs(a: Archive) -> list[dict[str, Any]]:
     return found
 
 
+def stopping_with_serve(a: Archive) -> dict[str, Any]:
+    """What Stop kept ends (D160): the runs this serve started (each saves what it did, Q136), and how many queued jobs
+    wait for the next start. A run typed in a terminal goes on."""
+    from kept.runs import jobs
+    runs = [{"run": r["run"], "title": r["title"], "what": r["what"]} for r in running_jobs(a)
+            if r["run"] in jobs.started_here]
+    queued = a.db.execute("SELECT count(*) FROM job_queue").fetchone()[0]
+    return {"runs": runs, "queued": queued}
+
+
 def _status_tag(view: dict[str, Any], attrs: str = "", cls: str = "status-bar") -> str:
     """<kept-status-bar> with the server's reading for its first paint (web/components/status-bar.js)."""
     return (f'<kept-status-bar class="{cls}"{attrs} data-view="{esc(json.dumps(view, ensure_ascii=False))}">'
@@ -2417,6 +2428,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_chat_setting()
         if urlsplit(self.path).path in ("/api/home/star", "/api/home/order"):  # the main page's ★ and order (D130)
             return self._post_home(urlsplit(self.path).path.rsplit("/", 1)[1])
+        if urlsplit(self.path).path == "/api/serve/stop":  # Stop kept (D160): Settings and `kept stop`, as the tray
+            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                asked = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 12 else {}
+            except ValueError:
+                asked = {}
+            if asked.get("confirm") is not True:
+                return self.send_json(b'{"error": "not confirmed"}', 400)
+            log.info("viewer: stopping (from %s)", str(asked.get("from") or "the Settings page")[:40])
+            sent = self.send_json(b'{"stopping": true}')
+            threading.Thread(target=self.server.shutdown, name="stop", daemon=True).start()
+            return sent
         if urlsplit(self.path).path == "/api/uninstall":  # Remove kept from this PC (D137): then serve ends
             from kept.core import install
             length = int(self.headers.get("Content-Length") or 0)
@@ -2868,6 +2891,8 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/setup":
                 from kept.viewer import setup_page
                 return self.send_json(json.dumps(setup_page.state_json(a.db), ensure_ascii=False).encode("utf-8"))
+            if url.path == "/api/serve/stop":  # what Stop kept ends (D160)
+                return self.send_json(json.dumps(stopping_with_serve(a), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/uninstall":  # what Remove kept would delete, what stays (D137)
                 from kept.core import install
                 return self.send_json(json.dumps(install.removal_state(), ensure_ascii=False).encode("utf-8"))
@@ -3032,6 +3057,8 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
         raise
     url = f"http://{address.name}:{server.server_address[1]}/"  # a name, as passkeys need (D070)
     print(f"Viewer: {url}  (this PC only; Ctrl+C to stop)")
+    from kept.core import runfiles
+    runfiles.write_private(config.serve_info(), {"pid": os.getpid(), "url": url, "token": WRITE_TOKEN})  # `kept stop`
     from kept.keys import agent, vault
     keeper, held = agent.start()
     if held is None:
@@ -3101,6 +3128,7 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
         if ticker is not None:
             ticker.stop()
         server.server_close()
+        runfiles.remove_own(config.serve_info())
         _stop_own_jobs()  # before the agent goes: a stopping job may still ask it for a key
         agent.stop(keeper)
 

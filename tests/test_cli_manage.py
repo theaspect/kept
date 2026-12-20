@@ -280,6 +280,33 @@ class ManageTest(unittest.TestCase):
         self.assertIn("E:/data stays", out)
         remove.assert_called_once()
 
+    def test_stop_kept_from_the_command_line(self):  # the tray's Stop serve, Settings > Stop kept (D160)
+        import os
+        import threading
+        from http.server import ThreadingHTTPServer
+        from kept.core import processes, runfiles
+        from kept.viewer import viewer
+        info = Path(self.tmp.name) / "run" / "serve.json"
+        with mock.patch.object(config, "serve_info", return_value=info):
+            self.assertEqual(self.kept("stop", "--yes")[1], "kept is not running.\n")
+            archive.connect().close()
+            server = ThreadingHTTPServer(("127.0.0.1", 0), type("H", (viewer.Handler,),
+                                                                  {"archive_path": archive.path()}))
+            serving = threading.Thread(target=server.serve_forever, daemon=True)
+            serving.start()
+            runfiles.write_private(info, {"pid": os.getpid(), "url": f"http://127.0.0.1:{server.server_address[1]}/",
+                                          "token": viewer.WRITE_TOKEN})
+            with mock.patch.object(processes, "running", side_effect=lambda pid: serving.is_alive()), \
+                    mock.patch("builtins.input", return_value="n"):
+                code, out, _ = self.kept("stop")  # asked, and declined
+                self.assertEqual(code, 1)
+                self.assertIn("the secret store locks", out)
+                self.assertTrue(serving.is_alive())
+                code, out, _ = self.kept("stop", "--yes")
+            server.server_close()
+        self.assertEqual((code, out.splitlines()[-1]), (0, "kept stopped."))
+        self.assertFalse(serving.is_alive())
+
     def test_the_secret_store_by_names_only(self):
         from kept.keys import agent, vault
         with mock.patch.object(agent, "client", return_value=None):  # no serve: nothing holds the store open

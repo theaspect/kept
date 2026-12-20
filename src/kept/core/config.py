@@ -53,8 +53,16 @@ def home() -> Path:
 
 
 def agent_info() -> Path:
-    """The key agent's file: its process, port and token (keys/agent.py writes it; core/processes.py reads its pid)."""
-    return home() / "run" / "agent.json"
+    """The key agent's file: its process, port and token (keys/agent.py writes it; core/processes.py reads its pid).
+    In the data folder whose secret store it holds, not the profile: a viewer of another data folder (the source
+    tree's dev-data) starts its own agent, and took the installed one's file when they shared it (D160)."""
+    return DATA_DIR / "rebuildable" / "run" / "agent.json"
+
+
+def serve_info() -> Path:
+    """Serve's file: its process, address and the page's write token (`kept stop` asks it to stop, D160). In its data
+    folder, not the profile: a viewer of another data folder (the source tree's dev-data) has its own."""
+    return rebuild_dir() / "run" / "serve.json"
 
 
 def program_settings_file() -> Path:
