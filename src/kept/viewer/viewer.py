@@ -1316,18 +1316,22 @@ def status_json(a: Archive) -> dict[str, Any]:
     t["line"] = status_line(t)
     t["short"] = status_line(t, counts=False) or "nothing pending"
     t["problems"] = t["failed"] + t["captures_error"]  # only what can still be fixed: retried by the next sync
-    t["runs"] = [{"run": r["run"], "title": r["title"]} for r in running]
+    t["runs"] = [{"run": r["run"], "title": r["title"], "what": r["what"]} for r in running]
     for c in data["chats"]:
         c["line"] = status_line(c, failed=False)  # a chat page shows its failed count as a link
         c["badge"] = chat_badge(a, c)
-        c["runs"] = [{"run": r["run"], "title": r["title"]} for r in running
+        c["runs"] = [{"run": r["run"], "title": r["title"], "what": r["what"]} for r in running
                      if r["chats"] is None or c["chat_id"] in r["chats"]]
     return with_containers(a, data)
 
 
 def running_jobs(a: Archive) -> list[dict[str, Any]]:
-    """Each running job with a log: its run, title, and the chats it works on (None: every chat, no --chat)."""
+    """Each running job with a log: its run, title, the chats it works on (None: every chat, no --chat), and what tells
+    it apart (several syncs run at once since D150): its chats' names, and whether it still asks Telegram or only
+    finishes its offline steps."""
+    from kept.core import limits
     from kept.runs import jobs
+    asking = {e.get("run") for e in limits.users() if e["name"] == "source:telegram" and e["state"] == "holds"}
     found = []
     for run, job, argv, pid in a.db.execute("SELECT id, job, argv, pid FROM job_runs WHERE finished_at IS NULL AND "
                                             "log IS NOT NULL ORDER BY id").fetchall():
@@ -1336,7 +1340,12 @@ def running_jobs(a: Archive) -> list[dict[str, Any]]:
         words = json.loads(argv or "[]")
         chats = {int(words[i + 1]) for i, w in enumerate(words[:-1])
                  if w == "--chat" and words[i + 1].lstrip("-").isdigit()} if "--chat" in words else None
-        found.append({"run": run, "title": jobs.JOBS[job].title if job in jobs.JOBS else job, "chats": chats})
+        names = [a.chat_title(c) or str(c) for c in sorted(chats)][:2] if chats else []
+        what = ", ".join(names) + (f" and {len(chats) - 2} more" if chats and len(chats) > 2 else "")
+        if job in ("sync", "links"):  # a Telegram job: asking Telegram, or its offline steps after (D150)
+            what += (" · " if what else "") + ("asking Telegram" if run in asking else "offline steps")
+        found.append({"run": run, "title": jobs.JOBS[job].title if job in jobs.JOBS else job, "chats": chats,
+                      "what": what})
     return found
 
 

@@ -8,8 +8,10 @@ import { LitElement, html, nothing } from 'lit';
 const count = n => (n || 0).toLocaleString('en-US');
 const NBSP = ' ';
 
+// Each running job's log: several syncs run at once (D150), so each says its chats and whether it still asks
+// Telegram or only finishes its offline steps
 const runs = list => (list || []).map(r => html` <a class="run-log" href="/jobs/${r.run}/log"
-  title="what run ${r.run} is doing, as it writes">${r.title}: log</a>`);
+  title="what run ${r.run} is doing, as it writes">${r.title}${r.what ? ` (${r.what})` : ''}: log</a>`);
 
 const bar = (key, progress) => html`<kept-progress class="sync-progress" key=${key}
   data-view=${JSON.stringify(progress ?? null)} ?hidden=${!progress}></kept-progress>`;

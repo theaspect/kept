@@ -529,6 +529,35 @@ class ViewerTest(unittest.TestCase):
             db.commit()
             db.close()
 
+    def test_each_running_sync_says_its_chat_and_what_it_does(self):  # "why sync log three times?" (D150)
+        import os
+        from unittest import mock
+        from kept.core import limits
+        from kept.runs import jobs
+        db = archive.connect()
+        try:
+            run = jobs.record_start(db, jobs.JOBS["sync"], ["kept", "telegram", "sync", "--chat", "7"], "test",
+                                    pid=os.getpid())
+            db.execute("UPDATE job_runs SET log = 'made-up.log' WHERE id = ?", (run,))
+            db.commit()
+            with mock.patch.object(config, "DATA_DIR", Path(self.tmp.name)):  # the limits' record: not the real one
+                a = viewer.Archive(archive.path())
+                try:
+                    self.assertEqual([r["what"] for r in viewer.running_jobs(a)], ["Saved Messages · offline steps"])
+                    with mock.patch.object(limits, "_run", return_value=run):
+                        held = limits.take("source:telegram", f"run {run}", wait=0)
+                    try:
+                        self.assertEqual([r["what"] for r in viewer.running_jobs(a)],
+                                         ["Saved Messages · asking Telegram"])
+                    finally:
+                        held.release()
+                finally:
+                    a.close()
+        finally:
+            db.execute("DELETE FROM job_runs")
+            db.commit()
+            db.close()
+
     def test_the_menu_sets_the_background_level(self):  # "both in the tray and on the site" (D132)
         menu = self.menu(self.get("/")[2].decode())
         self.assertEqual([l["level"] for l in menu["levels"]], ["off", "low", "full"])
