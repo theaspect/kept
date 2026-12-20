@@ -48,6 +48,52 @@ ends with the check that says it is done.
 - [x] **17b. What the command line still takes from the viewer** (D162: store/reader.py, store/status.py,
   store/smart.py, kept/guide.py; core/progress.live_states, core/log.problems; the layers in DEVELOPMENT.md).
 
+## A cache of whole pages (2026-12-20, after D166; the user: "write a future possible improvement")
+
+Keep a list page's finished answer (a chat's page at its cursor, a Timeline page, a search page) in memory and serve
+it again while nothing it shows has changed. *Where things stand (D166, the real archive):* a chat's page 0.12-0.15
+s, a Timeline page 0.3-0.4 s, a search 0.8 s. What is left is building the cards in Python (`cards`, `message_part`:
+about 0.2 s of a Timeline page) and some 500 small lookups (item ids, avatars, names). A page cache would skip both
+when a page is asked again.
+
+**When to pick it up:** pages still feel slow, or one measures over the budget of 30-TODO's "blazingly fast" (a page
+in under 100 ms). Measure first: the time split (SQL against Python), and how often a page is asked again unchanged
+in normal use (scrolling back, the rail, a second tab). With few repeats it buys little.
+
+**The hard part is knowing when a page changed.** A card draws far more than `chat_stamp` (D161) watches:
+- its versions and events (edits, deletions), its files (stored, pending, failed, recovered), its link captures,
+  its numbers (views, reactions), the forward origins checked;
+- the user's own: tags, blocks, separations, folded and hidden parts, copies kept apart, the chat's settings,
+  the places' rules (D165);
+- the modules' tables: text read in pictures, transcripts (each module's own, `tables` in its manifest);
+- what is not per chat: people's names and pictures, chats' titles and pictures, the settings, the code (CODE_STAMP);
+- other chats: the Timeline shows many, and a card names a forward's original or a reply in another chat.
+
+A missed source shows stale cards silently (a tag added and not shown, a downloaded file still missing): the worst
+kind of bug here.
+
+**A design:**
+- One change counter per chat (`chat_changes`: chat_id, n), bumped by triggers on every table that feeds a card,
+  and one global counter for what is not per chat. The modules' tables get their triggers from the registry (their
+  manifests list their tables), or a module publishes a "changed" service.
+- A page's key: the endpoint and its parameters, the code's and the settings' stamps, the global counter, and the
+  counter of each chat the page shows (or draws from). One indexed read per chat.
+- The same counter could replace `chat_stamp`'s seven aggregates and `remembered`'s stamp (the Timeline's first
+  visit, D161).
+- In memory, least recently used out first, sized in MB: a setting beside D166's (`viewer.page_cache_mb`, 0: off).
+  A page is 50 to 100 KB.
+- A chat syncing now changes every second: no caching for it, or the noise rule `remembered` has
+  (NOISE_HOLD_SECONDS).
+- The live parts stay outside, as today: the status bar, progress, the cards' download tints (`/downloads.json`).
+- Safety: a test per table that feeds a card (change a row, the chat's counter moves); a bypass for a reload
+  (Shift+reload, a header), and a setting to turn it off when something looks wrong.
+
+**Alternatives, cheaper or finer:**
+- Make the cards cheaper: batch the small lookups per page (item ids, avatars, names: hundreds of queries on a
+  Timeline page). No staleness risk.
+- Cache each card (a message's view model) keyed by its own change counter. Finer grained, more hits while a chat
+  syncs; the same counters needed, per message.
+
 ## Mail: import a mailbox (2026-12-20, the user; postponed: "inbox you can postpone for later")
 
 "As a todo we could take mailbox import from Google", "or other mailboxes". To decide when picked up: Google
