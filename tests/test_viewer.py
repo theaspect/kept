@@ -394,15 +394,16 @@ class ViewerTest(unittest.TestCase):
         tick = self.rail(body)["ticks"][0]
         self.assertEqual((tick["start"], tick["end"]), ("2025-12-29", "2026-01-04"))
         self.assertTrue(tick["label"].startswith("week of 2025-12-29 · 9 messages"))
-        self.assertEqual(tick["month"], "Jan 2026")                    # named by its first day with messages
+        self.assertEqual(tick["month"], "Dec 2025")  # named by its first day with messages: the reposts stand at their
+        # originals' time, 2025-12-31 (D165)
         viewer.RAIL_MAX_TICKS = 0  # force every level: weeks, months, quarters, then years (2026-12-17)
         try:
             body = self.seen("/chat/7")
         finally:
             viewer.RAIL_MAX_TICKS = saved
-        tick = self.rail(body)["ticks"][0]
-        self.assertEqual((tick["start"], tick["end"], tick["month"]), ("2026-01-01", "2026-12-31", "2026"))
-        self.assertTrue(tick["label"].startswith("2026 · 9 messages"))
+        tick = self.rail(body)["ticks"][0]  # one: the week of New Year, merged first, keeps its first day's year
+        self.assertEqual((tick["start"], tick["end"], tick["month"]), ("2025-01-01", "2025-12-31", "2025"))
+        self.assertTrue(tick["label"].startswith("2025 · 9 messages"))
 
     def test_all_chats_page_lists_known_chats_with_the_command_to_archive(self):
         db = archive.connect()
@@ -744,16 +745,30 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(page["mode"], "after")
         self.assertIn("after=2", page["newer"])  # newer page continues after message 2
 
-    def test_skip_still_works(self):
-        self.assertIn("a clip", self.seen("/chat/7?skip=6&limit=1"))
-        self.assertIn("final about dogs", self.seen("/chat/7?skip=7&limit=1"))
+    def test_skip_still_works(self):  # counted from the newest, in the order shown (by place, D165)
+        db = archive.connect()
+        try:
+            order = [r[0] for r in db.execute("SELECT message_id FROM messages WHERE chat_id = 7 "
+                                              "ORDER BY place DESC, message_id DESC")]
+        finally:
+            db.close()
+        for skip in (6, 7):
+            page = self.listed(f"/api/list/chat/7?skip={skip}&limit=1")
+            shown = [p["card"]["id"] for p in page["items"][0]["parts"] if p.get("t") == "message"]
+            self.assertIn(order[skip], shown)
 
     def test_date_rail_lists_days_oldest_first(self):
         rail = self.rail(self.seen("/chat/7"))
         self.assertEqual([t["start"] for t in rail["ticks"]], sorted(t["start"] for t in rail["ticks"]))
         self.assertTrue(rail["ticks"][0]["month"])                     # a month's first tick names it
         self.assertEqual(rail["now"], f"/chat/{self.box(7)}")
-        self.assertEqual(rail["ticks"][0]["href"], f"/chat/{self.box(7)}?after=0")  # the first day starts at message 1
+        db = archive.connect()
+        try:
+            first = db.execute("SELECT message_id FROM messages WHERE chat_id = 7 ORDER BY place, message_id").fetchone()[0]
+        finally:
+            db.close()
+        # the first day starts at the message standing first that day (a repost, at its original's time: D165)
+        self.assertEqual(rail["ticks"][0]["href"], f"/chat/{self.box(7)}?after={first - 1}")
 
     def test_dates_are_optional_filters(self):
         empty = self.listed("/api/list/chat/7?from=2030-01-01")  # nothing in that window: the page, no messages
@@ -1091,7 +1106,7 @@ class ViewerTest(unittest.TestCase):
         db.commit()
         db.close()
         try:
-            tick = self.rail(self.seen("/chat/7"))["ticks"][-1]
+            tick = self.rail(self.seen("/chat/7"))["ticks"][0]  # message 9, a repost: at its original's day (D165)
             self.assertEqual((tick["pending"], tick["failed"]), (1, 0))   # drawn as pending (rail.js)
             self.assertIn("1 file to download", tick["label"])
         finally:

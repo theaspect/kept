@@ -22,7 +22,8 @@ CHANNEL, GROUP = -1001111, -1002222
 
 def add_chat(db, chat_id: int, title: str, messages: int) -> None:
     db.execute("INSERT INTO chats VALUES (?, 'channel', ?, '[]', '{}', '2026-12-15T00:00:00')", (chat_id, title))
-    db.executemany("INSERT INTO messages VALUES (?, ?, 0, 'chat:1', 0, 0, '2026-12-15T00:00:00')",
+    db.executemany("INSERT INTO messages (chat_id, message_id, date, sender_id, is_outgoing, media_album_id, "
+                   "first_seen_at) VALUES (?, ?, 0, 'chat:1', 0, 0, '2026-12-15T00:00:00')",
                    [(chat_id, n << 20) for n in range(1, messages + 1)])
     from kept.store import ids
     ids.items(db, chat_id, [n << 20 for n in range(1, messages + 1)])  # their stable ids, as a sync gives them (D111)

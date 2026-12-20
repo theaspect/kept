@@ -32,7 +32,7 @@ from kept.core.urls import clean_url
 from kept.core.log import TRACE
 from kept.core.render import esc
 from kept.core import progress
-from kept.store import status
+from kept.store import places, status
 from kept.store.reader import Reader
 from kept.store.status import archived_chats, errors_data, from_telegram, live_word, status_line  # noqa: F401
 
@@ -704,7 +704,7 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
                 files[url] = {k: v for k, v in extra.items() if v}
     chat = row["chat_id"]
     head: list[dict[str, Any]] = [{"t": "date", "href": f"/message/{a.item_id(chat, message_id)}",
-                                   "when": render.when(item.time)}]
+                                   "when": render.when(item.time), "moved": places.moved(row)}]
     if (sender := a.sender(item)) is not None:  # who said it, in a group or a private chat (D163)
         head.insert(0, sender)
     if in_chat:  # the timeline: which chat this message is in, a link to it there
@@ -943,6 +943,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
 
     def card(row: sqlite3.Row, day: str | None, pos: int | None, kind: str | None = None) -> dict[str, Any]:
         mid = row["message_id"]
+        day = day or day_of(row)
         # later copies start collapsed, and so do links to deleted posts with nothing of them left, and (the
         # timeline) a lone forward of a post archived in another chat: the original is on the timeline too
         message = render.raw_json(row["raw"])
@@ -982,14 +983,21 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
 
     out: list[dict[str, Any]] = []
     loose: list[sqlite3.Row] = []
+    shown_groups: set[int] = set()  # an automatic group's members, drawn whole at its first one (D165)
+    previous = None  # the last message at its own time: a hole in the history lies between two such (by number)
     i = 0
     while i < len(rows):
         row = rows[i]
         mid = row["message_id"]
-        if i and spans and coverage.gap_between(spans, rows[i - 1]["message_id"], mid):
-            out += plain(loose)
-            loose = []
-            out.append(gap_note(a, chat_id, rows[i - 1]["message_id"], mid))
+        if mid in shown_groups:
+            i += 1
+            continue
+        if spans and not places.moved(row):
+            if previous is not None and coverage.gap_between(spans, previous, mid):
+                out += plain(loose)
+                loose = []
+                out.append(gap_note(a, chat_id, previous, mid))
+            previous = mid
         block, group = members.get(mid), group_by_id.get(mid)
         if not block and not group:
             loose.append(row)
@@ -999,7 +1007,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
         loose = []
         if block and block["anchor"] == mid:
             kind = block.get("kind", "manual")
-            day = render.when(items.item(render.raw_json(row["raw"])).time)[:10]
+            day = day_of(row)
             seq = [by_id[m] for m in block["members"] if m in by_id]
             ids_in = [r["message_id"] for r in seq]
             reasons = note_copies(ids_in)
@@ -1029,11 +1037,10 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
         elif block:
             out.append(placeholder(a, chat_id, row, block["anchor"], block.get("kind", "manual")))
             i += 1
-        else:
-            seq = []
-            while i < len(rows) and group_by_id.get(rows[i]["message_id"]) is group:
-                seq.append(rows[i])
-                i += 1
+        else:  # an automatic group, whole here: a forward at its original's time may stand between its members
+            seq = [by_id[m] for m in group if m in by_id]
+            shown_groups.update(group)
+            i += 1
             ids_in = [r["message_id"] for r in seq]
             note_copies(ids_in)
             first, end = items.item(render.raw_json(seq[0]["raw"])), items.item(render.raw_json(seq[-1]["raw"]))
@@ -1053,6 +1060,12 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
     return out
 
 
+def day_of(row: Any) -> str | None:
+    """The day a message stands at (its place: a forward at its original's, D165), for the rail; None when the row
+    does not say (its own time is used)."""
+    return render.when(row["place"])[:10] if "place" in row.keys() and row["place"] else None
+
+
 def whole_groups(a: Archive, chat_id: int, rows: list[sqlite3.Row], select: str, args: list[Any],
                  state: blocks.State, exclude: set[int] | None = None) -> tuple[list[sqlite3.Row], list[list[int]]]:
     """The page's automatic groups, with the page widened so a group at either end is not cut in two."""
@@ -1065,7 +1078,7 @@ def whole_groups(a: Archive, chat_id: int, rows: list[sqlite3.Row], select: str,
     if missing:
         marks = ",".join("?" * len(missing))
         extra = a.db.execute(select + f" AND l.message_id IN ({marks})", [*args, *missing]).fetchall()
-        rows = sorted([*rows, *extra], key=lambda r: r["message_id"])
+        rows = sorted([*rows, *extra], key=lambda r: (r["place"], r["message_id"]))
     return rows, groups
 
 
@@ -1480,14 +1493,15 @@ def all_chats(a: Archive) -> bytes:
 
 
 def _date_filter(params: dict[str, str]) -> tuple[str, list[Any], str]:
-    """SQL condition on m.date for the optional from/to dates, its parameters, and a description."""
+    """SQL condition on m.place (the time a message stands at: its own, or a forward's original's, D165) for the
+    optional from/to dates, its parameters, and a description."""
     sql, args, words = "", [], []
     if (since := dates.day_start(params.get("from"))) is not None:
-        sql += " AND m.date >= ?"
+        sql += " AND m.place >= ?"
         args.append(since)
         words.append(f"from {params['from']}")
     if (until := dates.day_end(params.get("to"))) is not None:
-        sql += " AND m.date <= ?"
+        sql += " AND m.place <= ?"
         args.append(until)
         words.append(f"to {params['to']}")
     return sql, args, " ".join(words)
@@ -1536,10 +1550,12 @@ def rail_view(a: Archive, chat_id: int | None, date_sql: str, date_args: list[An
     {ticks: [{start, end, when, label, n, pending, failed, failed_names, month (its label at a month's first tick),
     href}], now: the newest messages' address}; None when there are no messages."""
     scope, scope_args = ("m.chat_id = ?", [chat_id]) if chat_id is not None else ("1 = 1", [])
-    first_of = "min(m.message_id)" if chat_id is not None else "min(m.date)"
+    # a chat's tick opens at the message standing first that day (its place, then its number: D165); SQLite gives the
+    # other columns of the row holding the min() (`m.message_id`)
+    first_of = "min(m.place) AS first_place, m.message_id" if chat_id is not None else "min(m.place)"
     # a chat's files are counted over the whole chat; the Timeline's over the chats it shows
     files_sql, files_args = ("", []) if chat_id is not None else (tag_sql, tag_args or [])
-    days = a.db.execute(f"SELECT date(m.date, 'unixepoch', 'localtime') AS day, count(*) AS n, "
+    days = a.db.execute(f"SELECT date(m.place, 'unixepoch', 'localtime') AS day, count(*) AS n, "
                         f"{first_of} AS first FROM messages m WHERE {scope}{date_sql}{tag_sql} "
                         f"GROUP BY day ORDER BY day", [*scope_args, *date_args, *(tag_args or [])]).fetchall()
     if not days:
@@ -1547,12 +1563,12 @@ def rail_view(a: Archive, chat_id: int | None, date_sql: str, date_args: list[An
     import datetime as _dt
     failed_names: dict[str, list[str]] = {}
     for r in a.db.execute(
-            f"SELECT date(m.date, 'unixepoch', 'localtime') AS day, f.role, f.message_id FROM message_files f "
+            f"SELECT date(m.place, 'unixepoch', 'localtime') AS day, f.role, f.message_id FROM message_files f "
             f"JOIN messages m USING (chat_id, message_id) WHERE {scope} AND f.status = 'failed'{date_sql}{files_sql}",
             [*scope_args, *date_args, *files_args]):
         failed_names.setdefault(r[0], []).append(f"{items.file_role(r[1])} #{r[2] >> 20}")
     files_by_day = {r[0]: (r[1] or 0, r[2] or 0) for r in a.db.execute(
-        f"SELECT date(m.date, 'unixepoch', 'localtime') AS day, sum(f.status = 'pending'), sum(f.status = 'failed') "
+        f"SELECT date(m.place, 'unixepoch', 'localtime') AS day, sum(f.status = 'pending'), sum(f.status = 'failed') "
         f"FROM message_files f JOIN messages m USING (chat_id, message_id) WHERE {scope}{date_sql}{files_sql} "
         f"GROUP BY day", [*scope_args, *date_args, *files_args])}
 
@@ -1561,7 +1577,8 @@ def rail_view(a: Archive, chat_id: int | None, date_sql: str, date_args: list[An
         return (d - _dt.timedelta(days=d.weekday())).isoformat()  # Monday
 
     # (start, end, messages, first message id, files pending, files failed)
-    periods = [(d["day"], d["day"], d["n"], d["first"], *files_by_day.get(d["day"], (0, 0))) for d in days]
+    first = (lambda d: (d["first_place"], d["first"])) if chat_id is not None else (lambda d: d["first"])
+    periods = [(d["day"], d["day"], d["n"], first(d), *files_by_day.get(d["day"], (0, 0))) for d in days]
     level = "day"
     def quarter_of(day: str) -> str:
         return f"{day[:4]}-{(int(day[5:7]) - 1) // 3 * 3 + 1:02d}-01"
@@ -1605,7 +1622,7 @@ def rail_view(a: Archive, chat_id: int | None, date_sql: str, date_args: list[An
     path, ticks, month = chat_path(chat_id) if chat_id is not None else "/all", [], None
 
     def place(first: int) -> Any:  # a chat's page opens after a message id; the Timeline's after a place in it
-        return first - 1 if chat_id is not None else f"{first - 1}_{TIMELINE_EVERY}_{TIMELINE_EVERY}"
+        return first[1] - 1 if chat_id is not None else f"{first - 1}_{TIMELINE_EVERY}_{TIMELINE_EVERY}"
     for begin, finish, n, first, pending, failed in periods:
         new_month = begin[:7] != month
         month = begin[:7]
@@ -1876,20 +1893,20 @@ def _timeline_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
     # The messages in time order first (their index, schema 37), then the latest version of those alone: joining
     # every version before sorting read the whole archive for a page of 50 (0.65 s, 2026-12-19)
     base = "FROM messages m WHERE 1 = 1" + date_sql + _without_hidden(params, "m.chat_id")
-    select = "SELECT m.chat_id, m.message_id, m.date " + base
+    select = "SELECT m.chat_id, m.message_id, m.place, m.date " + base  # by place (D165)
     before, after = _timeline_cursor(params.get("before")), _timeline_cursor(params.get("after"))
     if after is not None:
-        places = a.db.execute(select + " AND (m.date, m.chat_id, m.message_id) > (?, ?, ?) "
-                              "ORDER BY m.date, m.chat_id, m.message_id LIMIT ?", [*date_args, *after, limit]).fetchall()
+        found = a.db.execute(select + " AND (m.place, m.chat_id, m.message_id) > (?, ?, ?) "
+                             "ORDER BY m.place, m.chat_id, m.message_id LIMIT ?", [*date_args, *after, limit]).fetchall()
     else:
-        cursor = " AND (m.date, m.chat_id, m.message_id) < (?, ?, ?)" if before is not None else ""
-        places = a.db.execute(select + cursor + " ORDER BY m.date DESC, m.chat_id DESC, m.message_id DESC LIMIT ?",
-                              [*date_args, *(before or ()), limit]).fetchall()
-        places = list(reversed(places))
-    rows = _latest_of(a, places)
-    place = lambda r: f'{r["date"]}_{r["chat_id"]}_{r["message_id"]}'
-    exists = lambda op, r: a.db.execute(f"SELECT 1 {base} AND (m.date, m.chat_id, m.message_id) {op} (?, ?, ?) "
-                                        f"LIMIT 1", [*date_args, r["date"], r["chat_id"], r["message_id"]]).fetchone()
+        cursor = " AND (m.place, m.chat_id, m.message_id) < (?, ?, ?)" if before is not None else ""
+        found = a.db.execute(select + cursor + " ORDER BY m.place DESC, m.chat_id DESC, m.message_id DESC LIMIT ?",
+                             [*date_args, *(before or ()), limit]).fetchall()
+        found = list(reversed(found))
+    rows = _latest_of(a, found)
+    place = lambda r: f'{r["place"]}_{r["chat_id"]}_{r["message_id"]}'
+    exists = lambda op, r: a.db.execute(f"SELECT 1 {base} AND (m.place, m.chat_id, m.message_id) {op} (?, ?, ?) "
+                                        f"LIMIT 1", [*date_args, r["place"], r["chat_id"], r["message_id"]]).fetchone()
     keep = {"from": params.get("from"), "to": params.get("to"), "limit": limit if limit != PAGE_SIZE else None,
             "hidden": params.get("hidden")}
     older = _link("/api/list/all", {**keep, "before": place(rows[0])}) if rows and exists("<", rows[0]) else ""
@@ -1911,11 +1928,11 @@ def _timeline_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
     return {"items": [{"parts": out}], "older": older, "newer": newer, "mode": mode}
 
 
-def _latest_of(a: Archive, places: list[sqlite3.Row]) -> list[dict[str, Any]]:
+def _latest_of(a: Archive, found: list[sqlite3.Row]) -> list[dict[str, Any]]:
     """The latest version of each of these messages (chat, message, date), in their order: chat_id, message_id,
     version_no, raw, date. A message with no version is left out (as the join with latest_versions did)."""
     by_chat: dict[int, list[int]] = {}
-    for r in places:
+    for r in found:
         by_chat.setdefault(r["chat_id"], []).append(r["message_id"])
     latest: dict[tuple[int, int], sqlite3.Row] = {}
     for chat_id, message_ids in by_chat.items():
@@ -1926,7 +1943,8 @@ def _latest_of(a: Archive, places: list[sqlite3.Row]) -> list[dict[str, Any]]:
                               [chat_id, *message_ids]):
             latest[(v["chat_id"], v["message_id"])] = v
     return [{"chat_id": r["chat_id"], "message_id": r["message_id"], "version_no": v["version_no"], "raw": v["raw"],
-             "date": r["date"]} for r in places if (v := latest.get((r["chat_id"], r["message_id"]))) is not None]
+             "date": r["date"], "place": r["place"]}
+            for r in found if (v := latest.get((r["chat_id"], r["message_id"]))) is not None]
 
 
 def _without_hidden(params: dict[str, str], column: str = "l.chat_id") -> str:
@@ -1964,11 +1982,26 @@ def _chat_filters(a: Archive, chat_id: int, params: dict[str, str]):
     date_sql, date_args, date_words = _date_filter(params)
     active = tags.parse(params.get("tags"))[:1]  # one tag at a time (2026-12-14: several made the list jump)
     tag_filter, tag_args = tags.filter_sql(active, chat_id)
-    base = ("FROM latest_versions l JOIN messages m USING (chat_id, message_id) WHERE l.chat_id = ?" + date_sql +
-            tag_filter)
+    # from the messages in place order (their index), each joined to its newest version: SQLite otherwise read the
+    # whole chat's versions and sorted them for a page of 50 (0.4 s on 58,000 messages, 0.3 ms this way; D165)
+    base = ("FROM messages m CROSS JOIN latest_versions l ON l.chat_id = m.chat_id AND l.message_id = m.message_id "
+            "WHERE m.chat_id = ?" + date_sql + tag_filter)
     keep = {"from": params.get("from"), "to": params.get("to"), "limit": limit if limit != PAGE_SIZE else None,
             "tags": ",".join(active) or None}
     return base, [chat_id, *date_args, *tag_args], date_words, active, keep, limit
+
+
+def _cursor(a: Archive, chat_id: int, message_id: int, older: bool) -> tuple[tuple[int, int], bool] | None:
+    """Where a page reaches from (D165): ((place, number) of the message, True: itself left out). A number that is no
+    message (links open "before" a message's number + 1) stands for its neighbour by number on that side, kept in
+    (False); None when there is none."""
+    row = a.db.execute("SELECT place, message_id FROM messages WHERE chat_id = ? AND message_id = ?",
+                       (chat_id, message_id)).fetchone()
+    if row is not None:
+        return (row[0], row[1]), True
+    row = a.db.execute(f"SELECT place, message_id FROM messages WHERE chat_id = ? AND message_id {'<' if older else '>'} "
+                       f"? ORDER BY message_id {'DESC' if older else 'ASC'} LIMIT 1", (chat_id, message_id)).fetchone()
+    return ((row[0], row[1]), False) if row is not None else None
 
 
 def chat_list(a: Archive, chat_id: int, params: dict[str, str]) -> dict[str, Any]:
@@ -1979,25 +2012,31 @@ def chat_list(a: Archive, chat_id: int, params: dict[str, str]) -> dict[str, Any
     number = lambda key: int(params[key]) if params.get(key, "").isdigit() else None
     skip, before, after = number("skip") or 0, number("before"), number("after")
     base, args, _, _, keep, limit = _chat_filters(a, chat_id, params)
-    select = "SELECT l.chat_id, l.message_id, l.version_no, l.raw " + base
+    select = "SELECT l.chat_id, l.message_id, l.version_no, l.raw, m.place, m.date " + base
     first, last = number("first"), number("last")
+    at = "(m.place, m.message_id)"  # the order: where each message stands (D165), then its number
     if first is not None and last is not None:  # the stretch already on the page, after a block change
-        rows = a.db.execute(select + " AND l.message_id BETWEEN ? AND ? ORDER BY l.message_id LIMIT 3000",
-                            [*args, first, last]).fetchall()
+        low, high = sorted(c[0] for c in (_cursor(a, chat_id, first, True), _cursor(a, chat_id, last, True)) if c)
+        rows = a.db.execute(select + f" AND {at} >= (?, ?) AND {at} <= (?, ?) ORDER BY m.place, m.message_id "
+                                     f"LIMIT 3000", [*args, *low, *high]).fetchall()
     elif after is not None:
-        rows = a.db.execute(select + " AND l.message_id > ? ORDER BY l.message_id LIMIT ?",
-                            [*args, after, limit]).fetchall()
+        found = _cursor(a, chat_id, after, False)
+        rows = a.db.execute(select + f" AND {at} {'>' if found[1] else '>='} (?, ?) ORDER BY m.place, m.message_id "
+                                     f"LIMIT ?", [*args, *found[0], limit]).fetchall() if found else []
     else:
-        cursor = " AND l.message_id < ?" if before is not None else ""
-        rows = a.db.execute(select + cursor + " ORDER BY l.message_id DESC LIMIT ? OFFSET ?",
-                            [*args, *([before] if before is not None else []), limit, skip]).fetchall()
+        found = _cursor(a, chat_id, before, True) if before is not None else None
+        cursor = f" AND {at} {'<' if found[1] else '<='} (?, ?)" if found else ""
+        rows = [] if before is not None and found is None else a.db.execute(
+            select + cursor + " ORDER BY m.place DESC, m.message_id DESC LIMIT ? OFFSET ?",
+            [*args, *(found[0] if found else ()), limit, skip]).fetchall()
         rows = list(reversed(rows))
     state = blocks.load(a.db, chat_id)
     dups, copies, similar, replies = chat_grouping(a, chat_id, state)
     rows, groups = whole_groups(a, chat_id, rows, select, args, state, {m for g in dups for m in g})
     spans = coverage.spans(a.db, chat_id)
     lead: list[dict[str, Any]] = []
-    if rows and spans:  # the hole may sit right above this page: between its first message and the one before
+    if rows and spans and not places.moved(rows[0]):  # the hole may sit right above this page: between its first
+        # message and the one before (by number: a forward at its original's time has no such neighbour, D165)
         first_id = rows[0]["message_id"]
         previous = a.db.execute("SELECT max(message_id) FROM messages WHERE chat_id = ? AND message_id < ?",
                                 (chat_id, first_id)).fetchone()[0]
@@ -2006,10 +2045,10 @@ def chat_list(a: Archive, chat_id: int, params: dict[str, str]) -> dict[str, Any
         elif previous is None and (span := coverage.span_of(spans, first_id)) and not span.to_start:
             lead = [gap_note(a, chat_id, None, first_id, oldest=True)]
     path = "/api/list" + chat_path(chat_id)
-    exists = lambda op, message_id: a.db.execute(f"SELECT 1 {base} AND l.message_id {op} ? LIMIT 1",
-                                                 [*args, message_id]).fetchone() is not None
-    older = _link(path, {**keep, "before": rows[0]["message_id"]}) if rows and exists("<", rows[0]["message_id"]) else ""
-    newer = _link(path, {**keep, "after": rows[-1]["message_id"]}) if rows and exists(">", rows[-1]["message_id"]) else ""
+    exists = lambda op, row: a.db.execute(f"SELECT 1 {base} AND {at} {op} (?, ?) LIMIT 1",
+                                          [*args, row["place"], row["message_id"]]).fetchone() is not None
+    older = _link(path, {**keep, "before": rows[0]["message_id"]}) if rows and exists("<", rows[0]) else ""
+    newer = _link(path, {**keep, "after": rows[-1]["message_id"]}) if rows and exists(">", rows[-1]) else ""
     hashtag_link = render.HASHTAG_LINK.set(lambda tag: _link(chat_path(chat_id), {
         "from": params.get("from"), "to": params.get("to"), "tags": f"hashtag:{tag}"}))
     try:
@@ -2645,6 +2684,8 @@ class Handler(BaseHTTPRequestHandler):
         db.execute(f"PRAGMA busy_timeout = {self.write_wait_ms}")  # a sync may be writing: wait for its commit
         try:
             result = settings_page.change(db, name, request.get("value"), reset=bool(request.get("reset")))
+            from kept.store import places
+            places.refresh(db)  # the forwards' rules (D165): every message placed again when they changed
             db.commit()
         except settings_page.Invalid as e:
             db.rollback()

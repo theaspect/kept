@@ -25,6 +25,7 @@ MODULES: list[str] = [  # the transitions' module names, imported by load() so e
     "archive_0036_favourites",
     "archive_0037_timeline_index",
     "archive_0038_people",
+    "archive_0039_places",
 ]
 
 

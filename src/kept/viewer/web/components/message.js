@@ -23,8 +23,11 @@ const HEAD = {
   sender: h => html`<span class="msg-sender">${unsafeHTML(h.avatar || '')}<b>${h.name}</b></span>`,
   date: (h, c) => {
     const site = h.site || 'its source', no = h.no || '';  // the number and its link: the source's own
-    if (!no) return html`<a href=${h.href}>${when(h.when)}</a>`;
-    return html`<a href=${h.href}>${when(h.when)}</a>${h.no_href
+    // a forward standing at its original's time says when it was forwarded (D165)
+    const at = h.moved ? html`<a href=${h.href} class="moved-at" title="forwarded then; it stands at its original's time (Settings, Copies)">forwarded ${when(h.when)}</a>`
+      : html`<a href=${h.href}>${when(h.when)}</a>`;
+    if (!no) return at;
+    return html`${at}${h.no_href
       ? html`<a class="msg-no" href=${h.no_href} target="_blank" rel="noopener noreferrer" title="open it in ${site}">#${no}</a>`
       : html`<span class="msg-no" title="message number in ${site}">#${no}</span>`}`;
   },

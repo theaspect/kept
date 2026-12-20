@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from kept.store import archive, chat_settings, coverage, facts, media, picture, versions
+from kept.store import archive, chat_settings, coverage, facts, media, picture, places, versions
 from kept.sources.telegram import raw_messages
 from kept.sources.telegram import extras, files, links, origins, people
 from kept.steps import pipeline
@@ -891,6 +891,9 @@ def sync_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str, si
         log.info("%s: syncing messages from %s to %s%s", label, _fmt(since, "the chat's first message"),
                  _fmt(until, "its newest" if since is None else "the newest"), window)
     facts.fill_missing(db, chat_id)  # facts missing (derived.sqlite remade), or from an older derivation
+    if moved := places.refresh(db, asked.duplicates):  # the forwards' rules changed in settings.toml (D165)
+        log.info("placed %s again by the settings' rules for forwards", units.count(moved, "message"))
+    db.commit()
     program.plan(*_program(asked, chosen, no_files, "" if with_links else "off for this run (--no-links)"))
     from kept.core import limits
     rest = None

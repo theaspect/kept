@@ -177,6 +177,15 @@ SETTINGS: dict[str, dict[str, Any]] = {
         label="Forwards one by one within", kind="int", min=0, max=1440, unit="minutes",
         help="Neighbouring forwards from the same source join when forwarded this close, and first posted this close. "
              "0: only forwards sent at once.", applies="now"),
+    "duplicates.forwards_at_original": dict(
+        label="Forwards at their original's time", kind="bool",
+        help="A forwarded message stands where its original was first posted: copies forwarded apart meet, and a "
+             "batch reads in its original's order. Its card still says when it was forwarded. A chat can turn it off "
+             "in its own settings.", applies="now"),
+    "duplicates.forwards_max_days": dict(
+        label="Move a forward back at most", kind="int", min=0, max=36500, unit="days",
+        help="A forward made longer than this after its original stays where it was forwarded. 0: no limit.",
+        applies="now"),
     # media
     "media.inline_max_bytes": dict(
         label="Keep inside the archive up to", kind="bytes", min=0, max=256 * MB, unit="KB", scale=1024,

@@ -19,11 +19,12 @@ import sqlite3
 from datetime import datetime
 
 from kept.core import config, units
+from kept.store import places
 
 log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 3
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
-SCHEMA_VERSION = 38  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
+SCHEMA_VERSION = 39  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
 
 
 class ArchiveError(Exception):
@@ -54,6 +55,8 @@ CREATE TABLE messages (                 -- identity: what never changes about a 
         is_outgoing     INTEGER NOT NULL,
         media_album_id  INTEGER NOT NULL DEFAULT 0,
         first_seen_at   TEXT NOT NULL,      -- UTC, when we first archived it
+        origin_time     INTEGER NOT NULL DEFAULT 0,  -- a forward's original's time, Unix (0: not a forward)
+        place           INTEGER,            -- the time it stands at: its own, or its original's (store/places.py)
         PRIMARY KEY (chat_id, message_id)
     );
 
@@ -421,6 +424,12 @@ CREATE VIEW chat_settings AS
         SELECT k.chat_id, o.name, o.value FROM overlay_chat_settings o JOIN container_keys k USING (container_id)
         WHERE o.id = (SELECT max(id) FROM overlay_chat_settings WHERE container_id = o.container_id
                       AND name = o.name);
+""" + f"""
+{places.TABLE}
+
+{places.INDEXES}
+
+{places.TRIGGER}
 """
 
 # media.sqlite: small media files inline, keyed by SHA-256 (D013, D066).

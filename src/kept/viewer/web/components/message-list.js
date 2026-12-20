@@ -394,7 +394,11 @@ class KeptMessageList extends HTMLElement {
     if (sentinel.dataset.href || this.loading.has(sentinel) || this.paused) return;  // not an end: scrolling loads
     const shown = [...this.list.children].flatMap(KeptMessageList.ids);
     if (!shown.length) return;
-    const edge = older ? Math.min(...shown) : Math.max(...shown);
+    // the edge shown: the top element's first message, or the bottom one's last (by place, not by number: a forward
+    // at its original's time stands among older numbers, D165)
+    const ends = [...this.list.children].filter(el => KeptMessageList.ids(el).length);
+    const edgeIds = KeptMessageList.ids(older ? ends[0] : ends[ends.length - 1]);
+    const edge = older ? Math.min(...edgeIds) : Math.max(...edgeIds);
     this.loading.add(sentinel);
     try {  // the page reaching past the edge, the edge included (its note on what is not loaded is about it)
       const page = await this.fetchPage(this.cursorLink(older ? 'before' : 'after', older ? edge + 1 : edge - 1),

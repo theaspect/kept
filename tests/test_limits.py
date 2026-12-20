@@ -34,6 +34,28 @@ class LimitsTest(unittest.TestCase):
         config.OUTPUT_DIR, config.DATA_DIR = self.saved
         self.tmp.cleanup()
 
+    def test_the_jobs_page_and_the_command_say_who_holds_what(self):  # D164
+        writer = limits.take("chat:-1005550001", "syncing Made-up", wait=0)
+        reader = limits.take("index", "making the search index", wait=0, mode=limits.READ)
+        try:
+            found = [(t["state"], t["name"], t["mode"], t["what"]) for t in jobs.turns({-1005550001: "Made-up"}.get)]
+            self.assertEqual(found, [("holds", "the chat Made-up", "writes", "syncing Made-up"),
+                                     ("holds", "the search index", "reads", "making the search index")])
+            from kept.cli import runs
+            db = archive.connect()
+            try:
+                import contextlib
+                import io
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    runs._list(db)
+            finally:
+                db.close()
+            self.assertIn("holds  the search index (reading)  making the search index  (process", out.getvalue())
+        finally:
+            reader.release()
+            writer.release()
+
     def declaring(self, **declared):
         module = registry.Manifest("someone", "Someone", limits=declared)
         return mock.patch.object(registry, "modules", return_value=[module])
@@ -203,28 +225,6 @@ class BusyTest(unittest.TestCase):
         with mock.patch.object(registry, "service", return_value=busy):
             mend._telegram(None, None, {"messages": [1], "links": [], "downloads": []}, said.append, lambda: [])
         self.assertEqual(said, ["Telegram's part skipped: run 7 (Sync) holds source:telegram"])
-
-    def test_the_jobs_page_and_the_command_say_who_holds_what(self):  # D164
-        writer = limits.take("chat:-1005550001", "syncing Made-up", wait=0)
-        reader = limits.take("index", "making the search index", wait=0, mode=limits.READ)
-        try:
-            found = [(t["state"], t["name"], t["mode"], t["what"]) for t in jobs.turns({-1005550001: "Made-up"}.get)]
-            self.assertEqual(found, [("holds", "the chat Made-up", "writes", "syncing Made-up"),
-                                     ("holds", "the search index", "reads", "making the search index")])
-            from kept.cli import runs
-            db = archive.connect()
-            try:
-                import contextlib
-                import io
-                out = io.StringIO()
-                with contextlib.redirect_stdout(out):
-                    runs._list(db)
-            finally:
-                db.close()
-            self.assertIn("holds  the search index (reading)  making the search index  (process", out.getvalue())
-        finally:
-            reader.release()
-            writer.release()
 
     def test_a_command_says_who_holds_what_it_needs(self):
         import io

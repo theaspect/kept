@@ -151,8 +151,10 @@ To decide: the pace, and whether every Instant View or only article sites.
     schema change); the chat's pages, its rail and the address bar by place instead of by message id (the Timeline
     pages by time already); blocks anchored where they stand; the card of a moved forward saying when it was
     forwarded. Several commits.
-  - To decide (Q175): every chat or a chat setting; whether a forward made long after its original moves too (a post
-    saved last week landing in 2019).
+  - Decided (Q175, Q176) and built (D165): a setting, on for every chat, a chat able to turn it off; no limit by
+    default, a limit in days in Settings, Copies.
+  - Left: the grouping's rules that the meeting copies now allow (a lone forward of 10 folded into the run 9-10-11
+    beside it), and on the Timeline a forward joined with its archived original (967), each to look at on the page.
 
 ## The message lists blazingly fast (2026-12-16, the user: "optimize as much as possible, should be blazingly fast")
 

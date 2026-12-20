@@ -34,6 +34,9 @@ DECLARED: dict[str, dict[str, Any]] = {
                       help="A chat you archive is ★ until you unstar it; one not archived yet is ★ once you star it "
                            "(D130). Without ★ it is under Hidden chats there; still in All chats, in search and in "
                            "the Timeline, which can show the ★ chats only."),
+    "forwards_at_original": dict(label="Forwards at their original's time", kind="bool", default=True,
+                                 help="A forward stands where its original was first posted (Settings, Copies, for "
+                                      "every chat). Off: this chat's forwards stay where they were forwarded."),
     "home_order": dict(label="Place on the main page", kind="int", default=0, min=-(10 ** 9), max=10 ** 9, unit="",
                        internal=True, help="Its place in its list there: dragged by the user (D130)."),
 }
@@ -104,6 +107,9 @@ def change(db: sqlite3.Connection, chat_id: int, name: str, value: Any, how: str
     from kept.store import ids
     db.execute("INSERT INTO overlay_chat_settings (container_id, name, value, at, how) "
                "VALUES (?, ?, ?, datetime('now'), ?)", (ids.container(db, chat_id), name, kept, how))
+    if name == "forwards_at_original":  # its forwards placed again (D165)
+        from kept.store import places
+        places.refresh_chat(db, chat_id)
     return values(db, chat_id)
 
 

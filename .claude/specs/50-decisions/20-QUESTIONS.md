@@ -4,6 +4,8 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q176 | 2026-12-20 | A forward made long after its original (1% of them 692 days or more, up to 7 years): moved to its original's time too, or only within a limit (a day, say) | "make configurable ... 176 by default no limit" | a setting, the longest move in days, 0 (no limit) by default |
+| Q175 | 2026-12-20 | Forwards at their original's time (investigated: 50,017 forwards, 90% the same day): in every chat, or a chat setting (on for Saved Messages) | "q175 and 176 make confgurable, by default 175 for all" | a setting, on for every chat, each chat able to turn it off |
 | Q174 | 2026-12-20 | What next: ready to build (1) quieter runs of messages, the folding half, (2) the Jobs page shows who holds what, (3) faster lists: search trimmed, heavy parts drawn when near; or one needing a decision (mailbox, articles re-checked, forwards reordered, people, own order) | "do what's ready to build" | 1, 2 and 3, in that order |
 | Q173 | 2026-12-20 | What next: (1) stop serve from the page and the command line, (2) the Timeline's first visit, (3) lean core 17b, (4) a mailbox import | "a good plan, go over 1-3. for lean core i want some kind of architecture documentation we discussed earlier" | 1 to 3 in that order; the lean core's layering documented in DEVELOPMENT.md |
 | Q172 | 2026-12-20 | The build with D159 is being made; run 59 (the background mend) holds Telegram and the GPU: (a) stop it and install, (b) wait for it | "Stop run 59 and install" | run 59 stopped, the build installed |

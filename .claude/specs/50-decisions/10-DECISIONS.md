@@ -2,6 +2,26 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D165 A forward stands at its original's time (2026-12-20, Q175, Q176)
+
+The user: "I tend to move it to original date's time. In that case we can join together and hide duplicates more"
+(the investigation in 30-TODO: 50,017 forwards, 90% forwarded the same day, 1% two years or more later). Each message
+has a `place`, the time it stands at: its own, or a forward's original's (`origin_time`, `forward_info.date`, kept
+when it is recorded). Settings > Copies: "Forwards at their original's time" (on) and "Move a forward back at most"
+(0 days: no limit); a chat's own setting turns it off for that chat (Q175: "configurable, by default for all"; Q176:
+"by default no limit"). A chat's pages, its rail, the date filter and the Timeline go by place; a moved forward's
+card says "forwarded <its own time>"; an automatic group is drawn whole at its first member; a hole in the history
+is looked for between messages at their own time. Links keep their numbers: "before N" is the message N, or for a
+number that is no message, its neighbour by number (`_cursor`).
+*Stored, kept by the store:* schema 39 adds the two columns, `place_rules` (the settings' rules: chat 0), two
+indexes (a chat's pages; the Timeline's) and a trigger placing every new message by the rules, whoever writes it;
+`places.refresh` places them again when a rule changes (the settings page, `kept settings set`, a sync's start
+for settings.toml), `refresh_chat` when a chat's switch does. On the real archive: the upgrade 3.4 s; a rule's
+change 0.3 s; a page 0.2 to 2.4 ms, read from the messages in place order (`CROSS JOIN`: SQLite otherwise read the
+chat's every version and sorted them, 0.4 s). *Why stored, not worked out per page:* the Timeline sorts every
+message; without an index each of its pages would sort 316,967 rows. *Why a trigger:* an import writes messages
+too, and one place decides.
+
 ## D164 The Jobs page says who holds what (2026-12-20, Q174)
 
 `kept jobs list` printed the record's holders and waiters (Limits, Steps); the page had only the queue's "waits for".

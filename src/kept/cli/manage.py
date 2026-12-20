@@ -64,6 +64,8 @@ def _change(reset: bool):
             catalog.change(r.db, a["name"], value, reset=reset, how="command line")
         except catalog.Invalid as e:
             raise Refused(f"{a['name']}: {e}") from None
+        from kept.store import places
+        places.refresh(r.db)  # the forwards' rules (D165): every message placed again when they changed
         return {"setting": _row(r.db, a["name"])}
     return change
 
