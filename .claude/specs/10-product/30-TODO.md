@@ -133,6 +133,26 @@ To decide: the pace, and whether every Instant View or only article sites.
   a duplicate folded into the run that holds it (today the copies grouping, D009/D023, keeps the first copy and does
   not reorder). To decide: whether reordering moves a forward away from its own date on the page (a block at the
   run's place, placeholders where the others stood, as manual blocks do).
+  *The user, 2026-12-20 (Q174's 6):* "yes, I tend to move it to original date's time. in that case we can join
+  together and hide duplicates more. investigate it". *Investigated the same day, on the real archive (316,967
+  messages):*
+  - 50,017 forwards (16%); 37,710 of them in Saved Messages (86% of it). Every forward carries its original's time
+    (`forward_info.date`): 13,815 name the original post (a channel's), 20,137 a person, 15,950 a hidden account,
+    115 a group.
+  - How far they would move: 90% were forwarded the same day (median about 2.4 hours); 90th percentile a day; 1%
+    692 days or more; the most, 7 years. Most move by hours; a few hundred move years back, into old history.
+  - Out of order today: of 4,073 consecutive pairs from one origin within 10 minutes (one batch), 489 are not in
+    the original's order: placed by the original's time, a batch reads in its own order.
+  - Duplicates: one original forwarded more than once into one chat: 237 originals, 241 extra copies. Copies are
+    joined chat-wide already, at their oldest copy (D028): the gain is copies landing side by side where the
+    grouping's rules (a lone 10 beside the run 9-10-11) can see them, and on the Timeline a forward beside its
+    original when that is archived too (967 forwards).
+  - What it takes: a place per message (its own time, or its original's for a forward), stored and indexed (a
+    schema change); the chat's pages, its rail and the address bar by place instead of by message id (the Timeline
+    pages by time already); blocks anchored where they stand; the card of a moved forward saying when it was
+    forwarded. Several commits.
+  - To decide (Q175): every chat or a chat setting; whether a forward made long after its original moves too (a post
+    saved last week landing in 2019).
 
 ## The message lists blazingly fast (2026-12-16, the user: "optimize as much as possible, should be blazingly fast")
 
@@ -162,10 +182,11 @@ budget during a sync too.
 *Second step (2026-12-17):* the duplicate scan re-reads only messages whose facts changed (1.2 s -> 0.4 s on 43,570
 messages); the tag filters read a narrow index of the facts (0.65 s -> 0.3 s; one pass for all filters was tried and
 was slower: SQLite filters faster than Python reads every row); the Timeline keeps at most 300 cards, dropping and
-reloading whole pages. Left: search keeps every result it loaded (pages by number: dropping needs a "show earlier
-results" end); `content-visibility: auto` on the cards is deferred: the list keeps the view still by measuring the
+reloading whole pages. Left: ~~search keeps every result it loaded~~ (not needed, 2026-12-20: search finds at most 200
+results, SEARCH_LIMIT, under a chat's 300 cards); `content-visibility: auto` on the cards is deferred: the list keeps the view still by measuring the
 page's height, and cards sized by an estimate until drawn would shift it as they come near; drawing a card's heavy
-parts only when near.
+parts only when near (2026-12-20, Q174: not done blind; it needs the browser's own timings on the largest chat,
+before and after, and the editor's browser belongs to another project in this session).
 
 ## Idea: notebooks made of messages from different chats (2026-12-16, the user)
 
