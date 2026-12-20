@@ -436,7 +436,8 @@ def person_view(db: sqlite3.Connection, key: str, limit: int = 300) -> dict:
         chat, message, date = where.get(sha, (None, None, ""))
         box = ids.container_of(db, chat) if chat is not None else None
         href = f"/chat/{box}?before={message + 1}#m{message}" if box is not None else f"/media/{sha}"
-        listed.append({"sha": sha, "n": n, "crop": crop(sizes, sha, x, y, w, h), "href": href, "date": date[:10]})
+        listed.append({"sha": sha, "n": n, "crop": crop(sizes, sha, x, y, w, h), "href": href, "date": date[:10],
+                       "chat": chat, "message": message})
     others = [{"key": p.key, "name": p.name} for p in people.values() if p.name and p.key != key]
     return {"key": key, "name": person.name, "hidden": person.hidden, "faces": listed, "total": len(person.faces),
             "pictures": len({f[1] for f in person.faces}), "named": sorted(others, key=lambda o: o["name"].lower())}

@@ -158,6 +158,37 @@ def _hide(hidden: bool):
     return run
 
 
+def _faces(db, rest: list[str]) -> int:
+    """One person's faces, the largest first, as its page shows them: each face's picture (SHA-256) and number in
+    it, for `kept people move`, and its message."""
+    from kept.cli import options
+    words = [w for w in rest if not w.startswith("--") and w != options.option(rest, "--limit")]
+    if len(words) != 1:
+        raise registry.Refused("kept people faces KEY [--limit N]")
+    limit = options.int_option(rest, "--limit") or 300
+    view = people.person_view(db, _key({"key": words[0]}), limit)
+    print(f"{view['name'] or '(unnamed)'} ({view['key']}): {view['pictures']:,} pictures"
+          + (f", the {len(view['faces']):,} largest faces" if view["total"] > len(view["faces"]) else "")
+          + ("; hidden" if view["hidden"] else ""))
+    for f in view["faces"]:
+        where = f"chat {f['chat']}, message {f['message']}" if f["chat"] is not None else "in no stored message"
+        print(f"  {f['sha']} {f['n']:>2}  {f['date'] or '':10}  {where}")
+    return 0
+
+
+def _move(db, rest: list[str]) -> int:
+    """A face put with a named person (--to KEY), or taken out of its person (--out), as the page's Move to and Not
+    them."""
+    from kept.cli import options
+    words = [w for w in rest if not w.startswith("--") and w != options.option(rest, "--to")]
+    to = options.option(rest, "--to")
+    if len(words) != 2 or not words[1].isdigit() or bool(to) == ("--out" in rest):
+        raise registry.Refused("kept people move SHA N --to KEY | --out (SHA and N from kept people faces)")
+    found = move(db, {"sha": words[0], "n": int(words[1]), "to": to or None})
+    print(f"moved to {found['key']}" if found["key"] else "taken out of its person")
+    return 0
+
+
 def _command_tree() -> dict:
     from kept.cli.tree import Action
     return {"people": ("faces in the pictures, grouped into people", {
@@ -166,6 +197,10 @@ def _command_tree() -> dict:
         "merge": Action("KEY KEY...", "several people as one, the first's name kept", _cli(_merge)),
         "hide": Action("KEY", "list a person under Hidden", _cli(_hide(True))),
         "show": Action("KEY", "list a hidden person again", _cli(_hide(False))),
+        "faces": Action("KEY [--limit N]", "one person's faces, the largest first: each one's picture and number, "
+                        "and its message", _cli(_faces)),
+        "move": Action("SHA N --to KEY | --out", "a face with another person, or out of its own (Not them)",
+                       _cli(_move)),
     })}
 
 

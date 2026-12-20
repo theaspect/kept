@@ -289,6 +289,24 @@ class RoutesTest(unittest.TestCase):
         with urllib.request.urlopen(self.base + "/people") as response:
             self.assertIn("<kept-people>", response.read().decode())
 
+    def test_then_one_persons_faces_and_a_face_moved_out_by_command(self):  # after the page's test: it moves a face
+        import contextlib
+        import io
+        from kept.cli import tree
+
+        def kept(*words):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                return tree.dispatch(list(words)), out.getvalue()
+        key = self.get("/api/people")["people"][0]["key"]
+        code, out = kept("people", "faces", key, "--limit", "5")
+        self.assertEqual(code, 0)
+        self.assertIn(f"{SHA_A}  0", out)                              # the picture and its face's number
+        self.assertEqual(kept("people", "move", SHA_A, "0", "--out")[0], 0)  # Not them
+        self.assertEqual([x["pictures"] for x in self.get("/api/people")["people"]], [1])  # named: still listed
+        self.assertEqual(kept("people", "move", SHA_A, "0")[0], 1)       # --to KEY or --out
+        self.assertEqual(kept("people", "faces")[0], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
