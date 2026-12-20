@@ -2,6 +2,15 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D180 Telegram's part starts when the store is unlocked during a background run (2026-12-21)
+
+The user, on "Telegram waits: the secret store is locked" (it had been unlocked meanwhile): "saying that telegrams
+waits". A background run looked at the lock once, at its start; locked, it left Telegram's part out and showed the
+note for its whole length (the search index: 28 more minutes). Now, while its offline steps still have work, it
+looks every 15 s: once the store is unlocked the note goes and Telegram's part starts in the same run; when the
+offline work runs out while still locked, the run ends as before. *Why within the run, not the next one:* the next
+starts only after it ends and the scheduler's idle wait, so an unlock could wait an hour for nothing.
+
 ## D179 The code formatted by ruff, once, and kept so (2026-12-21)
 
 The user: "185 yes". `ruff format` (Black's style, 120 columns) rewrote 212 files in one commit of nothing else

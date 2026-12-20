@@ -121,14 +121,18 @@ def run(settings, say: Callable[[str], None] = print) -> int:
         made = doctor.make_quick(db, found, say)
         work = plan(db, settings, found, say)
         telegram = any(work.values())
+        offline = b.offline and any(f.fix == doctor.WORK and f.total for f in found)
+        beside = _Beside(settings, say) if offline else None  # the graphics card's work, beside Telegram's (D135)
         if telegram and not telegram_open():
             say("Telegram's part waits: the secret store is locked (unlock it once; nothing here asks for it)")
-            telegram = False
             note = _waiting_note(
                 "the secret store is locked: unlock it once in kept, and the files and history waiting here are fetched"
             )
-        offline = b.offline and any(f.fix == doctor.WORK and f.total for f in found)
-        beside = _Beside(settings, say) if offline else None  # the graphics card's work, beside Telegram's (D135)
+            telegram = beside is not None and _unlocked_meanwhile(beside)  # D180: not only at the run's start
+            if telegram:
+                note()
+                note = None
+                say("the secret store was unlocked: Telegram's part starts")
         if telegram:  # Stop ends the run here: the steps' thread ends with the process, no last round
             _telegram(db, settings, work, say, lambda: doctor.check(db, settings, say=lambda _: None))
         if beside is not None:
@@ -145,6 +149,19 @@ def run(settings, say: Callable[[str], None] = print) -> int:
         except sqlite3.Error as e:
             log.info("mend: the statistics were not gathered: %s", e)
         db.close()
+
+
+UNLOCK_LOOK_SECONDS = 15.0  # while Telegram's part waits for the lock: how often the run looks again
+
+
+def _unlocked_meanwhile(beside: "_Beside", look: float = UNLOCK_LOOK_SECONDS) -> bool:
+    """Whether the secret store is unlocked while the offline steps still have work (D180: the run checked once, at
+    its start, and showed "Telegram waits" for its whole length, 28 minutes after the user had unlocked it)."""
+    while not beside.idle:
+        if telegram_open():
+            return True
+        beside.done.wait(look)
+    return telegram_open()
 
 
 def _waiting_note(why: str) -> Callable[[], None]:
@@ -207,13 +224,14 @@ class _Beside:
 
         self.settings, self.say = settings, say
         self.done = threading.Event()
+        self.idle = False  # a round found nothing to do: a run waiting for the lock need not wait longer (D180)
         self.thread = threading.Thread(target=self._run, name="offline-beside", daemon=True)
         self.thread.start()
 
     def _run(self) -> None:
         while True:
             last = self.done.is_set()  # Telegram's part had ended before this round: nothing new comes after it
-            _offline(self.settings, self.say, sources_done=last)
+            self.idle = not _offline(self.settings, self.say, sources_done=last)
             if last:
                 return
             self.done.wait(OFFLINE_LOOK_SECONDS)
@@ -226,7 +244,7 @@ class _Beside:
         pipeline.join(self.thread)  # in short waits: Stop reaches this thread (D089)
 
 
-def _offline(settings, say: Callable[[str], None], sources_done: bool = True) -> None:
+def _offline(settings, say: Callable[[str], None], sources_done: bool = True) -> int:
     """One round of the offline steps. While Telegram's passes still go on (`sources_done` False), the steps that
     yield to the messages and files waiting there (`after_sources`: X's translations, D176) wait for a later round."""
     from kept.core import registry
@@ -237,10 +255,11 @@ def _offline(settings, say: Callable[[str], None], sources_done: bool = True) ->
     if not sources_done:
         steps = [s for s in steps if not getattr(s, "after_sources", False)]
     if not steps:
-        return
+        return 0
     report = pipeline.Runner(archive.connect, label="background").run(steps)
     for name, why in report.errors.items():
         say(f"the {name} step stopped: {why}")
+    return sum(report.kept.values()) + sum(report.failed.values())  # items it worked on this round
 
 
 def switch(db: sqlite3.Connection, level: str, how: str = "tray") -> None:

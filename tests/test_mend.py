@@ -298,6 +298,18 @@ class MendTest(unittest.TestCase):
         self.assertFalse(any(done for done, during in zip(done_flags, rounds, strict=True) if during))  # D176:
         self.assertTrue(done_flags[-1])  # X's translations wait out Telegram's passes, then run in the last round
 
+    def test_telegrams_part_starts_when_the_store_is_unlocked_during_the_run(self):  # D180
+        import threading
+        from types import SimpleNamespace
+
+        beside = SimpleNamespace(idle=False, done=threading.Event())
+        looks = iter([False, False, True])  # locked, locked, then unlocked while the offline work goes on
+        with mock.patch.object(mend, "telegram_open", side_effect=lambda: next(looks)):
+            self.assertTrue(mend._unlocked_meanwhile(beside, look=0.01))
+        beside.idle = True  # the offline work ran out, still locked: the run does not wait on
+        with mock.patch.object(mend, "telegram_open", return_value=False):
+            self.assertFalse(mend._unlocked_meanwhile(beside, look=0.01))
+
     def test_the_steps_go_through_the_chats_in_the_main_pages_order(self):  # "start from the top chat"
         from kept.steps import pipeline
         from kept.store import chat_settings
