@@ -239,6 +239,26 @@ def article_again(argv: list[str]) -> int:
     return 0
 
 
+def pictures(argv: list[str]) -> int:
+    """`kept telegram pictures`: every stored picture of a chat or a person downloaded again, the wrong ones replaced
+    (Q171, D159). Stopped, the next run goes on where it left."""
+    from kept.store import archive
+    from kept.sources.telegram import pictures
+    from kept.core import settings, units
+    from kept.core.throttle import Throttle
+    rules = settings.load()
+    td = session.open_session(interactive=False)
+    db = archive.connect()
+    try:
+        found = pictures.check(td, db, Throttle(rules.throttle), rules)
+    finally:
+        db.close()
+        session.close(td)
+    print(f"Pictures: {units.count(found['checked'])} checked, {units.count(found['replaced'])} replaced (they were "
+          f"another file's), {units.count(found['unreachable'])} out of reach (left as they were).")
+    return 0
+
+
 def verify(argv: list[str]) -> int:
     from kept.store import archive
     from kept.store import verify
@@ -286,6 +306,9 @@ GROUPS = {  # `kept telegram ...`, drawn by cli/tree.py with the core's groups
         "article-again": Action("--capture N", "ask Telegram for an archived Instant View again (/iv/N): an edited "
                                 "article is kept as a new version beside the old one; unchanged, nothing is kept",
                                 article_again),
+        "pictures": Action("", "download the pictures of chats and people again and replace the wrong ones (a "
+                           "picture kept before 2026-12-20 could be another file's); stopped, the next run goes on",
+                           pictures),
         "verify-files": Action("[--deep] [--repair]", "check stored files against Telegram's sizes and their roles; "
                                "--deep hashes every file again; --repair queues the suspicious ones for a fresh "
                                "download", verify),

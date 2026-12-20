@@ -9,8 +9,12 @@ are downloaded by the file id in their chat or user object as saved earlier; aft
 named another file, stored under the group's photo id. `store_small_photo` now checks the answer's unique id, as
 message files' downloads do (`WrongFile`), and renews the id from the photo's remote id. *Why not
 always ask `getRemoteFile` first:* the saved id is right within a session, and the check costs nothing. Pictures
-stored before this fix are not known to be right (161 of 1,972 chat pictures are also a message's file); their
-repair is Q171.
+stored before this fix are not known to be right (161 of 1,972 chat pictures are also a message's file). *Their
+repair (Q171):* the job "Check the pictures" (`kept telegram pictures`, sources/telegram/pictures.py) downloads
+every stored picture again and replaces the ones that differ; a picture now without one, or out of reach, stays. It
+notes when it began (`meta` pictures_check_from), so a stopped run goes on with the rows not written since.
+*Why not only on each chat's next sync:* the pictures of chats never synced (forward sources) and of people would
+stay wrong.
 
 ## D130 The main page: ★ chats in the user's order; the eye merged into the star (2026-12-18)
 

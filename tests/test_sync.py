@@ -420,6 +420,27 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(row[0], "GROUP1")
         self.assertEqual(row[1], hashlib.sha256(b"jpeg7000jpeg").hexdigest())  # the group's own picture
 
+    def test_the_pictures_check_replaces_the_wrong_ones_and_goes_on_where_it_left(self):  # Q171
+        from kept.sources.telegram import pictures
+        self.run_sync()  # the chat's own picture, AVATAR1
+        self.db.execute("UPDATE chat_photos SET sha256 = 'wrong', updated_at = '2026-12-01'")
+        self.db.execute("INSERT INTO user_photos (user_id, unique_id, sha256, updated_at) VALUES "
+                        "(777, 'ANN1', 'wrong too', '2026-12-01'), (999, 'GONE1', 'kept', '2026-12-01')")
+        self.db.commit()
+        found = pictures.check(self.td, self.db, self.throttle, self.settings)
+        self.assertEqual(found, {"checked": 2, "replaced": 2, "unreachable": 1})  # 999: Telegram knows no such user
+        self.assertNotIn(self.db.execute("SELECT sha256 FROM chat_photos").fetchone()[0], ("wrong",))
+        rows = dict(self.db.execute("SELECT user_id, sha256 FROM user_photos").fetchall())
+        self.assertEqual(rows[999], "kept")  # out of reach: left as it was
+        self.assertNotEqual(rows[777], "wrong too")
+        self.assertIsNone(self.db.execute("SELECT 1 FROM meta WHERE key = ?", (pictures.STARTED,)).fetchone())
+        # a check stopped half way: the pictures written since it began are done
+        self.db.execute("INSERT INTO meta (key, value) VALUES (?, '2026-12-02')", (pictures.STARTED,))
+        self.db.execute("UPDATE user_photos SET updated_at = '2026-12-01' WHERE user_id = 777")
+        self.db.commit()
+        self.assertEqual(pictures.check(self.td, self.db, self.throttle, self.settings),
+                         {"checked": 1, "replaced": 0, "unreachable": 0})
+
     def test_deleted_messages_are_noticed_on_a_complete_read_only(self):
         self.run_sync()
         self.td.messages = [m for m in self.td.messages if m["id"] != 4]

@@ -35,6 +35,7 @@ The commands that answer (answers.py) take `--output text|json|table|off` (or KE
 | Jobs: start a job, the queue | start or queue any job, cancel a queued one | `kept jobs start NAME [options]`, `kept jobs cancel N` | done |
 | Jobs: schedules | every N minutes; on, off, remove | `kept jobs schedules|schedule|unschedule|enable|disable` | done |
 | Doctor | check, fix | `kept doctor check|fix [--telegram]` | done |
+| Jobs: Check the pictures | the pictures of chats and people downloaded again, the wrong ones replaced (Q171) | `kept telegram pictures` | done |
 | Settings: every setting | value, default, where it comes from; change, reset | `kept settings list|get|set|reset` | done |
 | Settings: This PC | the health checks | `kept health` | done |
 | Settings: a module's Test | an engine read three of your pictures, a site answers | `kept models test NAME` | done |

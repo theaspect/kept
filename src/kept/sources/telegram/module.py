@@ -48,5 +48,8 @@ registry.register(registry.Manifest(
     jobs=(Job("article-again", "Look at an article again", "Ask Telegram for an archived Instant View again: an "
               "article edited since is kept as a new version beside the old one (Q133).", ("telegram", "article-again"),
               (Param("capture", "Instant View", "int", "its number: the article's page is /iv/N"),),
-              holds=("source:telegram",)),),
+              holds=("source:telegram",)),
+          Job("pictures", "Check the pictures", "Download the pictures of chats and people again and replace the "
+              "ones that were another file's (possible for a picture kept before 2026-12-20). About 10 KB each, paced like any request; stopped, the next run "
+              "goes on where it left.", ("telegram", "pictures"), holds=("source:telegram",))),
 ))
