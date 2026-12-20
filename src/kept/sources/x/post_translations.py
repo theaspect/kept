@@ -98,6 +98,8 @@ class TranslationStep:
     name, phase, unit, batch = "x-translations", "translating X posts", "posts", 1
     uses = ("net:api.fxtwitter.com",)
     power = "low"
+    rank = 2  # last (D176): the user, "if there are messages not loaded or files not downloaded, they come first"
+    after_sources = True  # and in the background run, only once its Telegram passes are over (runs/mend.py)
     doctor = "X posts and liked posts not translated yet"
     accepts, produces = (), ("capture:x_translation",)  # its text indexed as it is kept: no step waits
 

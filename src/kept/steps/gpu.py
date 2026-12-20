@@ -51,6 +51,7 @@ class Need:
     what: str                 # for people: "Qwen3.5-4B (reading text in pictures)"
     device: int | None = None  # the Vulkan device index (vulkaninfo's order); None: no graphics card
     bytes: int = 0            # memory on that card
+    rank: int = 0             # its step's rank (D176): a lower one goes first, before the shortest work
 
 
 # ---------------------------------------------------------------- the cards
@@ -118,15 +119,16 @@ def need_of(step) -> Need:
     """A runner step's lease: its key, and for a step on a GPU its card and the memory its engine's model takes."""
     engine = getattr(step, "engine", None)
     key = f"{step.name}:{getattr(engine, 'name', '')}"
+    rank = int(getattr(step, "rank", 0))
     what = f"{getattr(engine, 'title', '') or getattr(engine, 'name', '') or step.name} ({step.phase})"
     if "gpu" not in getattr(step, "uses", ()):
-        return Need(key, what)
+        return Need(key, what, rank=rank)
     device = getattr(engine, "gpu_device", -1)
     device = device if isinstance(device, int) and device >= 0 else dedicated()
     files = sum(p.stat().st_size for p in (getattr(engine, name, None) for name in ("weights", "projector", "model"))
                 if isinstance(p, Path) and p.exists())
     copies = max(1, int(getattr(engine, "workers", 1) or 1))
-    return Need(key, what, device, int(files * 1.2 + ROOM_TO_RUN) * copies)
+    return Need(key, what, device, int(files * 1.2 + ROOM_TO_RUN) * copies, rank)
 
 
 # ---------------------------------------------------------------- the record
@@ -189,8 +191,10 @@ def _blocker(entries: list[dict[str, Any]], me: dict[str, Any]) -> dict[str, Any
 
 
 def _ahead(one: dict[str, Any], other: dict[str, Any]) -> bool:
-    """Whether a waiter goes before another: the shorter expected work first, then the one that came first."""
-    return (one.get("expected") or 0.0, one["since"]) < (other.get("expected") or 0.0, other["since"])
+    """Whether a waiter goes before another: the lower rank first (D176: the search index and transcripts before
+    text in pictures and faces), then the shorter expected work, then the one that came first."""
+    return ((one.get("rank") or 0, one.get("expected") or 0.0, one["since"])
+            < (other.get("rank") or 0, other.get("expected") or 0.0, other["since"]))
 
 
 class Lease:
@@ -222,7 +226,8 @@ def take(need: Need, scope: str = "all", stop: threading.Event | None = None,
     from kept.core import limits
     run = os.environ.get(limits.RUN_ENV, "")
     me = {"id": uuid.uuid4().hex, "pid": os.getpid(), "run": int(run) if run.isdigit() else None, "key": need.key,
-          "what": need.what, "device": need.device, "bytes": need.bytes, "scope": scope, "state": "waits",
+          "what": need.what, "device": need.device, "bytes": need.bytes, "rank": need.rank, "scope": scope,
+          "state": "waits",
           "since": time.time(), "expected": expected}
     said = ""
     looked = time.monotonic()

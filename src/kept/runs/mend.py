@@ -194,7 +194,7 @@ class _Beside:
     def _run(self) -> None:
         while True:
             last = self.done.is_set()  # Telegram's part had ended before this round: nothing new comes after it
-            _offline(self.settings, self.say)
+            _offline(self.settings, self.say, sources_done=last)
             if last:
                 return
             self.done.wait(OFFLINE_LOOK_SECONDS)
@@ -206,11 +206,15 @@ class _Beside:
         pipeline.join(self.thread)  # in short waits: Stop reaches this thread (D089)
 
 
-def _offline(settings, say: Callable[[str], None]) -> None:
+def _offline(settings, say: Callable[[str], None], sources_done: bool = True) -> None:
+    """One round of the offline steps. While Telegram's passes still go on (`sources_done` False), the steps that
+    yield to the messages and files waiting there (`after_sources`: X's translations, D176) wait for a later round."""
     from kept.core import registry
     from kept.steps import pipeline
     from kept.store import archive
     steps = registry.steps(settings)  # every module's that can run here (D101)
+    if not sources_done:
+        steps = [s for s in steps if not getattr(s, "after_sources", False)]
     if not steps:
         return
     report = pipeline.Runner(archive.connect, label="background").run(steps)

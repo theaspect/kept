@@ -156,6 +156,7 @@ class FacesStep:
     """Faces in the stored pictures (D144), as a runner step: the processor, after downloads."""
     name, unit, uses, batch = "faces", "pictures", ("cpu",), 8
     power = "low"  # two threads by default: the PC stays usable
+    rank = 1  # after the search index and transcripts (D176)
     accepts, produces = ("file:image",), ("face:fingerprint",)
     seconds_each = 0.05
     phase = "finding faces in pictures"

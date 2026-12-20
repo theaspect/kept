@@ -2,6 +2,18 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D176 The offline steps by rank: the search index first, X's translations last (2026-12-21)
+
+The user: "я хочу понизить приоритет перевода линков из твиттера. если есть незагруженные сообщения или нескачанные
+файлы они более приоритетны", "также поисковый индекс важнее поиска людей и распознавания картинок". A step has a
+rank (0 unless it says): text in pictures and faces 1, X's translations 2. In a run, a step waits between its
+batches, and gives up the graphics card, while a step of a lower rank has work it has not tried (its work left, not
+whether it runs: the search index runs until text in pictures ends, as it indexes what that finds); across kept's
+processes the card's queue takes the lower rank first, then the shortest work (D089). X's translations also wait
+out the background run's Telegram passes (messages, then files): they run in its last round. *Why ranks, not the
+shortest work alone:* the search index's backlog was the longest after a big sync, so text in pictures went first
+for hours; the user's order is about what matters, not what is quick.
+
 ## D175 The build on GitHub's Windows machines, with a cache (2026-12-21)
 
 The user: "запиши в туду что надо будет сделать билд на гитхаб сиай", "вопрос только как сделать его для винды",

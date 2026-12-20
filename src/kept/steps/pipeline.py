@@ -163,6 +163,7 @@ class _State:
     kept: int = 0
     failed: int = 0
     seconds: float = 0.0  # spent processing, and on how many items: the step's pace (the GPU queue's shortest first)
+    left: int = 0         # its work not tried yet, as it last looked: a step of a higher rank waits for it (D176)
     items: int = 0
 
 
@@ -208,6 +209,7 @@ class Runner:
         self._states: dict[str, _State] = {}
         self._produces: dict[str, tuple[str, ...]] = {}  # each step's and producer's result types (D101)
         self._after: dict[str, tuple[str, ...]] = {}     # each step's upstream: whose results it waits for
+        self._ranks: dict[str, int] = {}                  # each step's rank: a lower one's work goes first (D176)
         self._changed = threading.Condition()
         self._stop = threading.Event()
         self._power_said: set[str] = set()  # the high steps that said they wait for Full power
@@ -246,6 +248,7 @@ class Runner:
             for step in steps:
                 self._states[step.name] = _State()
                 self._produces[step.name] = getattr(step, "produces", ())
+                self._ranks[step.name] = int(getattr(step, "rank", 0))
             for step in steps:  # by type: whoever makes what it accepts; plus any it names
                 typed = registry.upstream(getattr(step, "accepts", ()), self._produces, own=step.name)
                 self._after[step.name] = tuple(dict.fromkeys((*typed, *getattr(step, "after", ()))))
@@ -341,6 +344,20 @@ class Runner:
             progress.earlier = {"done": step.done_count(db) - progress.done, "of": getattr(step, "scope", "this chat")}
         return progress
 
+    def _left(self, state: "_State", left: int) -> None:
+        with self._changed:
+            if state.left != left:
+                state.left = left
+                self._changed.notify_all()  # a step waiting for this one may go on
+
+    def _outranked(self, step: Step) -> str:
+        """The step of a lower rank in this run that still has work, which goes first (D176: the search index and
+        transcripts before text in pictures and faces, those before X's translations); '' when none."""
+        rank = self._ranks.get(step.name, 0)
+        with self._changed:
+            return next((name for name, other in self._states.items()
+                         if other.running and other.left and self._ranks.get(name, 0) < rank), "")
+
     def _upstream_running(self, step: Step) -> bool:
         after = self._after.get(step.name, getattr(step, "after", ()))
         return any(self._states[name].running for name in after if name in self._states)
@@ -385,6 +402,16 @@ class Runner:
                 if not self._power_allows(step):  # before it looks for work or asks for the card (D132)
                     break
                 work = in_page_order(db, step, [w for w in step.pending(db) if w.key not in tried])
+                self._left(state, len(work))
+                if work and (ahead := self._outranked(step)):  # its turn after theirs (D176): the card too
+                    if lease is not None:
+                        log.info("%s: waits for %s, which goes first", step.name, ahead)
+                        self._close(step)
+                        lease.release()
+                        lease = None
+                    with self._changed:
+                        self._changed.wait(self.IDLE_WAIT)
+                    continue
                 if not work:
                     if lease is not None and lease.others_waiting():
                         # idle on a card another step waits for, maybe the very step whose results it waits for: the
@@ -414,8 +441,8 @@ class Runner:
                 elif progress.done + len(work) > (progress.total or 0):
                     progress.total = progress.done + len(work)
                 for start in range(0, len(work), step.batch):
-                    if self._stop.is_set() or not self._power_allows(step):
-                        break
+                    if self._stop.is_set() or not self._power_allows(step) or self._outranked(step):
+                        break  # outranked: it looks again, and waits while the other has work
                     batch = work[start:start + step.batch]
                     tried.update(w.key for w in batch)
                     started = time.monotonic()
@@ -461,6 +488,7 @@ class Runner:
             mark_done(step.phase)  # its stage shows done, with or without work
             with self._changed:
                 state.running = False
+                state.left = 0
                 self._changed.notify_all()
             self.report.kept[step.name] = state.kept
             self.report.failed[step.name] = state.failed

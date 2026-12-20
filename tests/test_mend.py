@@ -201,10 +201,11 @@ class MendTest(unittest.TestCase):
 
     def test_the_offline_steps_run_beside_telegrams_part_and_look_again(self):  # D135
         import threading
-        rounds, telegram_running = [], threading.Event()
+        rounds, done_flags, telegram_running = [], [], threading.Event()
 
-        def offline(settings, say):
+        def offline(settings, say, sources_done=True):
             rounds.append(telegram_running.is_set())
+            done_flags.append(sources_done)
         with mock.patch.object(mend, "_offline", side_effect=offline), mock.patch.object(mend, "OFFLINE_LOOK_SECONDS", 0.05):
             beside = mend._Beside(Settings(), lambda _: None)
             telegram_running.set()                       # Telegram's passes going on
@@ -214,6 +215,8 @@ class MendTest(unittest.TestCase):
             beside.finish()
         self.assertTrue(any(rounds))                     # rounds ran while Telegram's part ran: not after it only
         self.assertGreater(len(rounds), 2)               # it looked again (new files, Full power chosen meanwhile)
+        self.assertFalse(any(done for done, during in zip(done_flags, rounds, strict=True) if during))  # D176:
+        self.assertTrue(done_flags[-1])  # X's translations wait out Telegram's passes, then run in the last round
 
     def test_the_steps_go_through_the_chats_in_the_main_pages_order(self):  # "start from the top chat"
         from kept.steps import pipeline

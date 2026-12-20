@@ -87,6 +87,29 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(seen.most["gpu"], 1)                # never two GPU batches together
         self.assertLessEqual(seen.most["cpu"], 2)
 
+    def test_a_lower_rank_goes_first(self):  # D176: the search index before text in pictures and faces
+        order = []
+
+        class Ranked(FakeStep):
+            def process(self, db, batch):
+                order.append(self.name)
+                return super().process(db, batch)
+        index, pictures = Ranked("index", "abcdef", batch=1, seconds=0.03), Ranked("ocr", "uvwxyz", batch=1)
+        pictures.rank = 1
+        report = pipeline.Runner(memory, pipeline.Resources(cpu_slots=2)).run([pictures, index])
+        self.assertEqual((report.kept["index"], report.kept["ocr"]), (6, 6))
+        last_index = max(i for i, name in enumerate(order) if name == "index")
+        # pictures may slip in one batch before the index says it has work; none after that until the index is done
+        self.assertLessEqual(order[:last_index].count("ocr"), 1, order)
+
+    def test_the_card_goes_to_the_lower_rank_first(self):  # D176, across kept's processes
+        from kept.steps import gpu
+        index = {"rank": 0, "expected": 3600.0, "since": 2.0}   # hours of indexing, asked later
+        pictures = {"rank": 1, "expected": 60.0, "since": 1.0}  # a minute of pictures, asked first
+        self.assertTrue(gpu._ahead(index, pictures))
+        self.assertFalse(gpu._ahead(pictures, index))
+        self.assertTrue(gpu._ahead({**pictures, "rank": 0}, index))  # the same rank: the shortest work first
+
     def test_a_step_after_a_producer_waits_for_its_work(self):
         runner = pipeline.Runner(memory)
         runner.IDLE_WAIT = 0.05
