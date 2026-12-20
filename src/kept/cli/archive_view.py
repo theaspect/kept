@@ -267,6 +267,8 @@ def timeline(r: Reader, args: dict[str, Any]) -> dict[str, Any]:
             if not dates.valid(str(args[key])):
                 raise ReadError(f"{key} must be a date, YYYY-MM-DD")
             start = dates.day_start(str(args[key]))
+            if start is None:  # only an empty date has no start, and this one is set
+                raise ReadError(f"{key} must be a date, YYYY-MM-DD")
             sql += f" AND date {op} ?"
             params.append(start + (86400 if key == "to" else 0))
     if args.get("before_message_id"):

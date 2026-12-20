@@ -3,6 +3,7 @@ dimensions, duration. MP4/MOV (ISO boxes), JPEG, PNG, GIF, WebP; anything else g
 """
 
 import struct
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import BinaryIO
 
@@ -28,7 +29,7 @@ class Info:
     seconds: float = 0.0
 
 
-def _boxes(f: BinaryIO, start: int, end: int):
+def _boxes(f: BinaryIO, start: int, end: int) -> Iterator[tuple[str, int, int]]:
     """(type, payload start, box end) for the ISO boxes in [start, end)."""
     pos = start
     while pos + 8 <= end:

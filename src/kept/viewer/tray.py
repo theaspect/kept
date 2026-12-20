@@ -63,15 +63,15 @@ class Tray:
     def __init__(
         self,
         url: str,
-        on_open: Callable[[], None],
-        on_lock: Callable[[], None],
-        on_stop: Callable[[], None],
+        on_open: Callable[[], object],
+        on_lock: Callable[[], object],
+        on_stop: Callable[[], object],
         is_open: Callable[[], bool],
         background: Callable[[], str] | None = None,
-        on_background: Callable[[str], None] | None = None,
-        on_app_folder: Callable[[], None] | None = None,
-        on_backup_folder: Callable[[], None] | None = None,
-        on_unlock: Callable[[], None] | None = None,
+        on_background: Callable[[str], object] | None = None,
+        on_app_folder: Callable[[], object] | None = None,
+        on_backup_folder: Callable[[], object] | None = None,
+        on_unlock: Callable[[], object] | None = None,
         state: Callable[[], icon.State] | None = None,
     ) -> None:
         self.url, self.on_open, self.on_lock, self.on_stop, self.is_open = url, on_open, on_lock, on_stop, is_open
@@ -86,7 +86,7 @@ class Tray:
         self.shown = icon.State()
 
     # ---- the Win32 side
-    def _api(self):
+    def _api(self) -> tuple[ctypes.WinDLL, ctypes.WinDLL, ctypes.WinDLL]:
         user32, shell32, kernel32 = ctypes.WinDLL("user32"), ctypes.WinDLL("shell32"), ctypes.WinDLL("kernel32")
         lresult, wparam, lparam = ctypes.c_ssize_t, ctypes.c_size_t, ctypes.c_ssize_t
         self.WNDPROC = ctypes.WINFUNCTYPE(lresult, wintypes.HWND, wintypes.UINT, wparam, lparam)
@@ -242,9 +242,10 @@ class Tray:
             APP_FOLDER: self.on_app_folder,
             BACKUP_FOLDER: self.on_backup_folder,
         }
-        if background is not None:
+        on_background = self.on_background
+        if background is not None and on_background is not None:
             for item, level in LEVEL_ITEMS.items():  # each level's item sets it
-                actions[item] = lambda level=level: self.on_background(level)
+                actions[item] = lambda level=level: on_background(level)
         action = actions.get(command)
         if action is None:
             return
@@ -265,7 +266,7 @@ class Tray:
                 e,
             )
 
-    def _proc(self, hwnd, message, wparam, lparam):
+    def _proc(self, hwnd: int | None, message: int, wparam: int, lparam: int) -> int:
         if message == CALLBACK:
             event = lparam & 0xFFFF
             if event == WM_LBUTTONUP:
@@ -331,16 +332,16 @@ class Tray:
 
 def start(
     url: str,
-    on_open,
-    on_lock,
-    on_stop,
-    is_open,
-    background=None,
-    on_background=None,
-    on_app_folder=None,
-    on_backup_folder=None,
-    on_unlock=None,
-    state=None,
+    on_open: Callable[[], object],
+    on_lock: Callable[[], object],
+    on_stop: Callable[[], object],
+    is_open: Callable[[], bool],
+    background: Callable[[], str] | None = None,
+    on_background: Callable[[str], object] | None = None,
+    on_app_folder: Callable[[], object] | None = None,
+    on_backup_folder: Callable[[], object] | None = None,
+    on_unlock: Callable[[], object] | None = None,
+    state: Callable[[], icon.State] | None = None,
 ) -> Tray | None:
     """The icon on its own thread, or None where there is no tray (not Windows) or it could not be made."""
     if sys.platform != "win32":

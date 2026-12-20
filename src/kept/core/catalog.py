@@ -731,7 +731,7 @@ def health() -> list[dict[str, Any]]:
     return found
 
 
-def _proxy_health(rules) -> dict[str, Any]:
+def _proxy_health(rules: settings_file.ProxySettings) -> dict[str, Any]:
     """Whether Telegram is reachable the way the settings say (a TCP connection to a Telegram data centre, through
     the proxy if one is set; no data sent). A proxy with a login is only checked for an answer: its password is in
     the vault, opened by the sync."""

@@ -2,11 +2,14 @@
 capture-links, verify-files. Published by its manifest (`commands`, D101 step 5); cli/tree.py draws them with the
 core's own groups."""
 
+import sqlite3
+
 from kept.core import config
 from kept.core import shapes as options
 from kept.core.shapes import Action
 from kept.keys import vault
 from kept.sources.telegram import session
+from kept.sources.telegram.tdjson import TdClient
 
 
 def login(argv: list[str]) -> int:
@@ -115,7 +118,7 @@ def chats(argv: list[str]) -> int:
     return 0
 
 
-def pick_targets(td, db, specs: list[str], loaded: bool) -> dict[int, str]:
+def pick_targets(td: TdClient, db: sqlite3.Connection, specs: list[str], loaded: bool) -> dict[int, str]:
     """chat id -> title for --chat specs and --loaded, every one resolved before any work starts (a typo fails
     fast)."""
     from kept.sources.telegram import chats

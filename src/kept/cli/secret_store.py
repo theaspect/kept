@@ -6,17 +6,21 @@ would end with this command. Never a secret's value: names, kinds and dates only
 typed hidden, twice, and never shown. Passkeys are added on the page (they live in the browser)."""
 
 import getpass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # loaded when a command runs, as before
+    from kept.keys import agent, vault
 
 ask = getpass.getpass  # tests answer it
 
 
-def _agent():
+def _agent() -> "agent.AgentClient | None":
     from kept.keys import agent
 
     return agent.client("command line")
 
 
-def _store():
+def _store() -> "vault.Store":
     """serve's key agent when it runs, else this process's own store."""
     from kept.keys import vault
 
@@ -68,7 +72,7 @@ def create(rest: list[str]) -> int:
     return 0
 
 
-def _opened():
+def _opened() -> "vault.Store | None":
     """The store, open (Windows Hello, or the passphrase typed hidden); None when it cannot be."""
     from kept.keys import vault
 

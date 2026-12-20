@@ -4,6 +4,7 @@ file, never across work."""
 
 import sys
 import time
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from kept.core import waiting
 
 
 @contextmanager
-def locked(lock_file: Path, what: str, wait: float = 30.0):
+def locked(lock_file: Path, what: str, wait: float = 30.0) -> Generator[None]:
     """Hold `lock_file` (made if missing); TimeoutError after `wait` seconds, naming `what` and the file."""
     lock_file.parent.mkdir(parents=True, exist_ok=True)
     with open(lock_file, "a+b") as handle:

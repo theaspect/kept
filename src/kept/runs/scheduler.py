@@ -16,11 +16,15 @@ import logging
 import sqlite3
 import threading
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from kept.runs import jobs
 from kept.store import archive
+
+if TYPE_CHECKING:  # loaded where used, as before
+    from kept.core.settings import Settings
 
 log = logging.getLogger("kept.scheduler")
 TICK = 30.0  # schedules: seconds between looks
@@ -49,6 +53,8 @@ def add(db: sqlite3.Connection, job: str, values: dict[str, Any], every_minutes:
         (job, json.dumps(values), every_minutes, _iso(_now()), _iso(_now())),
     ).lastrowid
     db.commit()
+    if row is None:  # an INSERT always gives its row's id
+        raise sqlite3.DatabaseError("job_schedules: the new schedule has no id")
     return row
 
 
@@ -73,7 +79,9 @@ def due(db: sqlite3.Connection, now: datetime | None = None) -> list[sqlite3.Row
     ).fetchall()
 
 
-def tick(db: sqlite3.Connection, now: datetime | None = None, submit=None) -> list[dict[str, Any]]:
+def tick(
+    db: sqlite3.Connection, now: datetime | None = None, submit: Callable[..., dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
     """Start (or queue, D081) every schedule whose time has come; returns jobs.submit's answers. `submit` is
     jobs.submit (tests replace it)."""
     submit = submit or jobs.submit
@@ -111,7 +119,7 @@ def idle_since(db: sqlite3.Connection) -> datetime | None:
 _last_look: tuple | None = None  # the archive's fingerprint when the background run last started
 
 
-def fingerprint(db: sqlite3.Connection, settings=None) -> tuple:
+def fingerprint(db: sqlite3.Connection, settings: "Settings | None" = None) -> tuple:
     """What decides whether a background run would find anything new, in a few quick queries (D136): the level and
     the background settings, the secret store open or not, how many chats are due for new messages, the newest
     message, the files by state, the newest link capture. The full count (doctor.check) takes seconds."""
@@ -123,7 +131,7 @@ def fingerprint(db: sqlite3.Connection, settings=None) -> tuple:
     found = settings or settings_file.load()
     b = found.background
 
-    def one(sql):
+    def one(sql: str) -> tuple:
         return tuple(db.execute(sql).fetchone())
 
     return (
@@ -147,7 +155,10 @@ def _ended_by_itself(db: sqlite3.Connection) -> bool:
 
 
 def background(
-    db: sqlite3.Connection, now: datetime | None = None, submit=None, unlocked: bool = False
+    db: sqlite3.Connection,
+    now: datetime | None = None,
+    submit: Callable[..., dict[str, Any]] | None = None,
+    unlocked: bool = False,
 ) -> dict[str, Any] | None:
     """Start the background run (D106: the mend job) once nothing has run for [background] after_idle_minutes (after
     a background run that ended by itself, [background] again_minutes); `unlocked`: the secret store was just
@@ -207,7 +218,7 @@ class Scheduler(threading.Thread):
             # core reopening the archive (2026-12-19)
             self._stop_event.wait(QUEUE_TICK)
 
-    def turn(self, db) -> None:
+    def turn(self, db: sqlite3.Connection) -> None:
         """One look: the power level's holds, then (unless background work is off) the schedules every TICK, the
         background run, and the queue."""
         jobs.pause(db)  # the running jobs the power level now holds (Off: all; Low: the high ones)

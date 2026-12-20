@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -191,7 +192,7 @@ def write_record() -> None:
     os.replace(temp, record_path())
 
 
-def prepare(say=print) -> list[Step]:
+def prepare(say: Callable[[str], object] = print) -> list[Step]:
     """Make the plan and run it: refused steps raise UpgradeRefused (nothing changed); migrations run; the record
     is written. Returns the plan."""
     steps = plan()

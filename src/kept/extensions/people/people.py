@@ -24,10 +24,17 @@ import sqlite3
 import time
 from array import array
 from collections import Counter
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, field
 from operator import mul
+from typing import TYPE_CHECKING, Any
 
 from kept.core import units
+
+if TYPE_CHECKING:
+    from kept.core.settings import Settings
+    from kept.extensions.people.faces import Engine, Face
+    from kept.steps.pipeline import Done, Work
 
 log = logging.getLogger("kept.people")
 
@@ -85,11 +92,11 @@ def _vector(blob: bytes) -> array:
     return found
 
 
-def alike(a, b) -> float:
+def alike(a: Iterable[float], b: Iterable[float]) -> float:
     return sum(map(mul, a, b))
 
 
-def _unit(values) -> list[float]:
+def _unit(values: Sequence[float]) -> list[float]:
     length = math.sqrt(sum(v * v for v in values)) or 1.0
     return [v / length for v in values]
 
@@ -110,11 +117,11 @@ class Groups:
         groups.means = {g: _unit(s) for g, s in groups.sums.items()}
         return groups
 
-    def _add(self, grp: int, vector) -> None:
+    def _add(self, grp: int, vector: Sequence[float]) -> None:
         total = self.sums.get(grp)
         self.sums[grp] = list(vector) if total is None else [a + b for a, b in zip(total, vector, strict=True)]
 
-    def place(self, vector) -> int:
+    def place(self, vector: Sequence[float]) -> int:
         """The group a face joins (and adds to), or a new one."""
         best, best_alike = None, self.threshold
         for grp, mean in self.means.items():
@@ -145,7 +152,7 @@ def keep_faces(
     version: str,
     width: int,
     height: int,
-    found: list,
+    found: "list[Face]",
     problem: str = "",
 ) -> None:
     """One picture's faces (faces.Face), left to right, each placed in a group; the picture marked as read."""
@@ -178,7 +185,7 @@ class FacesStep:
     phase = "finding faces in pictures"
     doctor = "pictures not looked at for faces yet"
 
-    def __init__(self, engine, threshold: float, chat_id: int | None = None) -> None:
+    def __init__(self, engine: "Engine", threshold: float, chat_id: int | None = None) -> None:
         self.engine, self.threshold, self.chat_id = engine, threshold, chat_id
         self._groups: Groups | None = None
 
@@ -207,13 +214,13 @@ class FacesStep:
             (self.engine.version, *([self.chat_id] if self.chat_id is not None else [])),
         ).fetchone()[0]
 
-    def chat_of(self, db: sqlite3.Connection):
+    def chat_of(self, db: sqlite3.Connection) -> Callable[["Work"], int | None]:
         from kept.steps.pipeline import file_chats
 
         files = file_chats(db)
         return lambda work: files.get(work.key)
 
-    def pending(self, db: sqlite3.Connection) -> list:
+    def pending(self, db: sqlite3.Connection) -> "list[Work]":
         from kept.steps.pipeline import Work
 
         ensure(db)
@@ -230,11 +237,11 @@ class FacesStep:
             )
         ]
 
-    def process(self, db: sqlite3.Connection, batch: list) -> list:
+    def process(self, db: sqlite3.Connection, batch: "list[Work]") -> "list[Done]":
         from kept.steps.pipeline import Done
         from kept.store import media
 
-        found = []
+        found: list[Done] = []
         for item in batch:
             started = time.monotonic()
             data = media.bytes_of(db, item.key)
@@ -255,7 +262,7 @@ class FacesStep:
             found.append(Done(item.key, (width, height, faces, "")))
         return found
 
-    def keep(self, db: sqlite3.Connection, done: list) -> None:
+    def keep(self, db: sqlite3.Connection, done: "list[Done]") -> None:
         if self._groups is None:
             self._groups = Groups.load(db, self.threshold)
         try:
@@ -275,12 +282,15 @@ class FacesStep:
 # ---------------------------------------------------------------- who is who
 
 
+FaceRow = tuple[int, str, int, float, float, float, float]  # (face id, sha256, n, x, y, w, h)
+
+
 @dataclass
 class Person:
     key: str
     name: str = ""
     hidden: bool = False
-    faces: list = None  # [(face id, sha256, n, x, y, w, h)]
+    faces: list[FaceRow] = field(default_factory=list)
 
 
 def _latest_people(db: sqlite3.Connection) -> dict[str, tuple[str, bool, str | None]]:
@@ -305,8 +315,8 @@ def _placed(db: sqlite3.Connection) -> dict[tuple[str, int], str | None]:
     }
 
 
-def _final(key: str | None, latest: dict) -> str | None:
-    seen = set()
+def _final(key: str | None, latest: dict[str, tuple[str, bool, str | None]]) -> str | None:
+    seen: set[str] = set()
     while key in latest and latest[key][2] and key not in seen:
         seen.add(key)
         key = latest[key][2]
@@ -320,7 +330,7 @@ def everyone(db: sqlite3.Connection) -> dict[str, Person]:
         return {}
     latest, placed = _latest_people(db), _placed(db)
     rows = db.execute("SELECT id, sha256, n, x, y, w, h, grp FROM faces").fetchall()
-    votes: dict[int, Counter] = {}
+    votes: dict[int, Counter[str | None]] = {}
     for _face_id, sha, n, *_box, grp in rows:
         if (sha, n) in placed and placed[(sha, n)] is not None:
             votes.setdefault(grp, Counter())[_final(placed[(sha, n)], latest)] += 1
@@ -339,7 +349,7 @@ def everyone(db: sqlite3.Connection) -> dict[str, Person]:
     return people
 
 
-def _write_person(db: sqlite3.Connection, key: str, how: str, **change) -> None:
+def _write_person(db: sqlite3.Connection, key: str, how: str, **change: str | bool | None) -> None:
     name, hidden, merged = _latest_people(db).get(key, ("", False, None))
     values = {"name": name, "hidden": hidden, "merged_into": merged, **change}
     db.execute(
@@ -430,7 +440,7 @@ def move(db: sqlite3.Connection, sha256: str, n: int, to: str | None, how: str =
 # ---------------------------------------------------------------- what the page draws
 
 
-def crop(db_sizes: dict[str, tuple[int, int]], sha: str, x: float, y: float, w: float, h: float) -> dict:
+def crop(db_sizes: dict[str, tuple[int, int]], sha: str, x: float, y: float, w: float, h: float) -> dict[str, Any]:
     """A square around a face, as fractions of its picture (left, top, width, height) for the page's CSS: the face
     and a margin around it, inside the picture."""
     width, height = db_sizes.get(sha, (1, 1))
@@ -446,11 +456,11 @@ def crop(db_sizes: dict[str, tuple[int, int]], sha: str, x: float, y: float, w: 
     }
 
 
-def _sizes(db: sqlite3.Connection, shas) -> dict[str, tuple[int, int]]:
-    shas = list(set(shas))
-    found = {}
-    for start in range(0, len(shas), 500):
-        part = shas[start : start + 500]
+def _sizes(db: sqlite3.Connection, shas: Iterable[str]) -> dict[str, tuple[int, int]]:
+    unique = list(set(shas))
+    found: dict[str, tuple[int, int]] = {}
+    for start in range(0, len(unique), 500):
+        part = unique[start : start + 500]
         found |= {
             r[0]: (r[1], r[2])
             for r in db.execute(
@@ -460,14 +470,14 @@ def _sizes(db: sqlite3.Connection, shas) -> dict[str, tuple[int, int]]:
     return found
 
 
-def overview(db: sqlite3.Connection, settings) -> dict:
+def overview(db: sqlite3.Connection, settings: "Settings") -> dict[str, Any]:
     """The People page: each person seen in two pictures or more (the most seen first), its cover face; how many are
     seen once; how far the step is."""
     people = everyone(db)
     shown = [p for p in people.values() if p.name or len({f[1] for f in p.faces}) >= 2]
     covers = {p.key: max(p.faces, key=lambda f: f[5] * f[6]) for p in shown}
     sizes = _sizes(db, [c[1] for c in covers.values()])
-    listed = []
+    listed: list[dict[str, Any]] = []
     for p in sorted(shown, key=lambda p: (not p.name, -len({f[1] for f in p.faces}))):
         cover = covers[p.key]
         listed.append(
@@ -491,7 +501,7 @@ def overview(db: sqlite3.Connection, settings) -> dict:
     }
 
 
-def person_view(db: sqlite3.Connection, key: str, limit: int = 300) -> dict:
+def person_view(db: sqlite3.Connection, key: str, limit: int = 300) -> dict[str, Any]:
     """One person's faces (the largest first), each with its message's link."""
     from kept.store import ids
 
@@ -514,11 +524,17 @@ def person_view(db: sqlite3.Connection, key: str, limit: int = 300) -> dict:
             part,
         ):
             where.setdefault(sha, (chat, message, date))
-    listed = []
+    listed: list[dict[str, Any]] = []
     for _face_id, sha, n, x, y, w, h in faces:
-        chat, message, date = where.get(sha, (None, None, ""))
-        box = ids.container_of(db, chat) if chat is not None else None
-        href = f"/chat/{box}?before={message + 1}#m{message}" if box is not None else f"/media/{sha}"
+        chat: int | None = None
+        message: int | None = None
+        date = ""
+        href = f"/media/{sha}"
+        if sha in where:
+            chat, message, date = where[sha]
+            box = ids.container_of(db, chat)
+            if box is not None:
+                href = f"/chat/{box}?before={message + 1}#m{message}"
         listed.append(
             {
                 "sha": sha,

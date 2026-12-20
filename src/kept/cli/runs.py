@@ -4,9 +4,14 @@ queued one; Stop by run number; the end of a run's log; the schedules."""
 
 import json
 import os
+import sqlite3
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from kept.core import units
+
+if TYPE_CHECKING:  # loaded when a command runs, as before
+    from kept.core.shapes import Job
 
 USAGE = (
     "usage: kept jobs [list]          what runs, what is queued, which steps hold or wait for a graphics card\n"
@@ -52,7 +57,7 @@ def jobs(argv: list[str]) -> int:
         db.close()
 
 
-def _options(job) -> str:
+def _options(job: "Job") -> str:
     """A job's options on the command line, from its parameters."""
     words = []
     for p in job.params:
@@ -67,7 +72,7 @@ def _options(job) -> str:
     return " ".join(words)
 
 
-def values_of(job, words: list[str]) -> dict:
+def values_of(job: "Job", words: list[str]) -> dict:
     """A job's parameter values from the command line (the same values the Jobs page sends)."""
     from kept.cli import options
 
@@ -88,7 +93,7 @@ def values_of(job, words: list[str]) -> dict:
     return {k: v for k, v in found.items() if v not in (None, False, [], "")}
 
 
-def _start(db, words: list[str], schedule: bool) -> int:
+def _start(db: sqlite3.Connection, words: list[str], schedule: bool) -> int:
     from kept.cli import options
     from kept.runs import jobs, scheduler
 
@@ -123,7 +128,7 @@ def _start(db, words: list[str], schedule: bool) -> int:
     return 0
 
 
-def _one(db, action: str, words: list[str]) -> int:
+def _one(db: sqlite3.Connection, action: str, words: list[str]) -> int:
     from kept.runs import jobs, scheduler
 
     if not words or not words[0].isdigit():
@@ -148,7 +153,7 @@ def _one(db, action: str, words: list[str]) -> int:
     return 0
 
 
-def _schedules(db) -> int:
+def _schedules(db: sqlite3.Connection) -> int:
     from kept.runs import jobs, scheduler
 
     rows = scheduler.listed(db)
@@ -166,7 +171,7 @@ def _schedules(db) -> int:
     return 0
 
 
-def _list(db) -> int:
+def _list(db: sqlite3.Connection) -> int:
     from kept.runs import jobs
 
     running = jobs.running(db)  # closes runs whose process is gone
@@ -207,7 +212,7 @@ def _list(db) -> int:
     return 0
 
 
-def _stop(db, given: list[str]) -> int:
+def _stop(db: sqlite3.Connection, given: list[str]) -> int:
     from kept.runs import jobs
 
     if not given or not all(g.isdigit() for g in given):
@@ -218,7 +223,7 @@ def _stop(db, given: list[str]) -> int:
     return 0
 
 
-def _log(db, given: list[str]) -> int:
+def _log(db: sqlite3.Connection, given: list[str]) -> int:
     from kept.runs import jobs
 
     if not given or not given[0].isdigit():

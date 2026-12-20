@@ -187,7 +187,7 @@ def join(state: State, moving: list[int], target: int, place: str = "after", run
     if not moving:
         return state
     blocks, separated, extras = _copy(state)
-    home = next((b for b in blocks if target in b["members"]), None)
+    home: dict[str, Any] | None = next((b for b in blocks if target in b["members"]), None)
     if home is None:
         home = {"anchor": target, "members": list(run) if run and target in run else [target]}
         blocks.append(home)
@@ -389,19 +389,21 @@ def _log(
     db: sqlite3.Connection, chat_id: int, action: str, how: str, request: dict[str, Any], before: State, after: State
 ) -> int:
     """The change, its states in item ids (the request as the viewer sent it)."""
-    return db.execute(
-        "INSERT INTO overlay_block_log (container_id, at, how, action, request, before, after) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (
-            ids.container(db, chat_id),
-            _now(),
-            how,
-            action,
-            json.dumps(request),
-            json.dumps(_in_items(db, chat_id, before)),
-            json.dumps(_in_items(db, chat_id, after)),
-        ),
-    ).lastrowid
+    return ids.inserted(
+        db.execute(
+            "INSERT INTO overlay_block_log (container_id, at, how, action, request, before, after) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                ids.container(db, chat_id),
+                _now(),
+                how,
+                action,
+                json.dumps(request),
+                json.dumps(_in_items(db, chat_id, before)),
+                json.dumps(_in_items(db, chat_id, after)),
+            ),
+        )
+    )
 
 
 def undo(db: sqlite3.Connection, chat_id: int, how: str = "viewer") -> dict[str, Any]:

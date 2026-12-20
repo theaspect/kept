@@ -12,10 +12,13 @@ installed packages, and those a test registers for its length (`trial`).
 import importlib
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:  # importlib.resources is loaded where a folder is asked for
+    from importlib.resources.abc import Traversable
 
 log = logging.getLogger("kept.registry")
 
@@ -97,7 +100,7 @@ def pages() -> dict[str, tuple[Manifest, Page]]:
     return {path: (m, page) for m in modules() for path, page in m.pages.items()}
 
 
-def static_dir(name: str):
+def static_dir(name: str) -> "Traversable | None":
     """The folder of a module's own browser files (its `static`, beside the code that registered it) as an
     importlib.resources Traversable, or None: a folder in the source tree, a place inside app\\kept.zip (D125)."""
     from importlib import resources
@@ -160,7 +163,7 @@ def modules() -> list[Manifest]:
 
 
 @contextmanager
-def trial(*manifests: Manifest):
+def trial(*manifests: Manifest) -> Generator[Manifest | tuple[Manifest, ...]]:
     """Register made-up manifests for a test's length, counted as installed; then they are gone again."""
     global _ordered
     for manifest in manifests:

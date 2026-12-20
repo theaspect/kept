@@ -93,8 +93,8 @@ def _picture(
     except TdError as e:
         log.debug("%s %s: %s", field, owner, e.message)
         return None
-    small = (found.get(where) or {}).get("small")
-    unique_id = ((small or {}).get("remote") or {}).get("unique_id")
+    small = (found.get(where) or {}).get("small") or {}
+    unique_id = (small.get("remote") or {}).get("unique_id")
     if not unique_id:  # no picture now: the stored one stays (as a sync leaves it)
         return None
     sha = store_small_photo(td, db, small, throttle, settings)

@@ -12,7 +12,7 @@ import zipfile
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, BinaryIO
+from typing import IO, Any
 
 MAX_MEMBER = 4 << 30  # bytes: a member bigger than this is not read (a video of hours, or a damaged archive)
 
@@ -73,7 +73,7 @@ class Export:
     def __enter__(self) -> "Export":
         return self
 
-    def __exit__(self, *_) -> None:
+    def __exit__(self, *_: object) -> None:
         self.close()
 
     @property
@@ -125,7 +125,7 @@ class Export:
             files.sort(key=lambda i: i.filename)
         return found
 
-    def open_member(self, info: zipfile.ZipInfo) -> BinaryIO:
+    def open_member(self, info: zipfile.ZipInfo) -> IO[bytes]:
         self._member(info.filename)
         return self.zip.open(info)
 

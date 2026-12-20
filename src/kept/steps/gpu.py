@@ -27,11 +27,15 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from kept.core import config, units, waiting
+
+if TYPE_CHECKING:
+    from kept.steps.pipeline import Step
 
 log = logging.getLogger("kept.gpu")
 HEADROOM = 0.92  # of a card's own memory that models may take together
@@ -135,7 +139,7 @@ def budget(device: int | None) -> int | None:
     return int(found[device]["bytes"] * HEADROOM)
 
 
-def need_of(step) -> Need:
+def need_of(step: "Step") -> Need:
     """A runner step's lease: its key, and for a step on a GPU its card and the memory its engine's model takes."""
     engine = getattr(step, "engine", None)
     key = f"{step.name}:{getattr(engine, 'name', '')}"
@@ -161,7 +165,7 @@ def _path() -> Path:
     return config.DATA_DIR / "rebuildable" / "users.json"
 
 
-def _locked():
+def _locked() -> AbstractContextManager[None]:
     """The record, read and written by one process at a time (a lock file beside it)."""
     from kept.core import filelock
 

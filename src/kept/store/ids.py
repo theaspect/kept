@@ -14,6 +14,13 @@ from collections.abc import Iterable
 TELEGRAM = "telegram"
 
 
+def inserted(cursor: sqlite3.Cursor) -> int:
+    """The id of the row an INSERT just added (sqlite3 types it optional: None only before any INSERT)."""
+    if cursor.lastrowid is None:
+        raise sqlite3.InterfaceError("no row was inserted")
+    return cursor.lastrowid
+
+
 def _telegram_account(db: sqlite3.Connection) -> str | None:
     """The account's own user id: its Saved Messages chat has it as its chat id."""
     row = db.execute("SELECT chat_id FROM chats WHERE kind = 'saved' LIMIT 1").fetchone()
@@ -27,9 +34,9 @@ def source(db: sqlite3.Connection, kind: str = TELEGRAM) -> int:
     ).fetchone()
     if row is None:
         account = _telegram_account(db) if kind == TELEGRAM else None
-        return db.execute(
-            "INSERT INTO sources (kind, account, added_at) VALUES (?, ?, datetime('now'))", (kind, account)
-        ).lastrowid
+        return inserted(
+            db.execute("INSERT INTO sources (kind, account, added_at) VALUES (?, ?, datetime('now'))", (kind, account))
+        )
     if row[1] is None and kind == TELEGRAM and (account := _telegram_account(db)):
         db.execute("UPDATE sources SET account = ? WHERE source_no = ?", (account, row[0]))
     return row[0]
@@ -41,10 +48,12 @@ def container(db: sqlite3.Connection, chat_id: int, source_no: int | None = None
     found = container_of(db, chat_id)
     if found is not None:
         return found
-    return db.execute(
-        "INSERT INTO registry_containers (source_no, external_id) VALUES (?, ?)",
-        (source(db) if source_no is None else source_no, str(chat_id)),
-    ).lastrowid
+    return inserted(
+        db.execute(
+            "INSERT INTO registry_containers (source_no, external_id) VALUES (?, ?)",
+            (source(db) if source_no is None else source_no, str(chat_id)),
+        )
+    )
 
 
 def container_of(db: sqlite3.Connection, chat_id: int) -> int | None:
@@ -58,9 +67,9 @@ def account_source(db: sqlite3.Connection, kind: str, account: str) -> int:
     row = db.execute("SELECT source_no FROM sources WHERE kind = ? AND account = ?", (kind, account)).fetchone()
     if row:
         return row[0]
-    return db.execute(
-        "INSERT INTO sources (kind, account, added_at) VALUES (?, ?, datetime('now'))", (kind, account)
-    ).lastrowid
+    return inserted(
+        db.execute("INSERT INTO sources (kind, account, added_at) VALUES (?, ?, datetime('now'))", (kind, account))
+    )
 
 
 def containers(db: sqlite3.Connection) -> dict[int, int]:
@@ -87,10 +96,12 @@ def items(db: sqlite3.Connection, chat_id: int, message_ids: Iterable[int]) -> d
     box = container(db, chat_id)
     found = known(db, box, wanted)
     for message_id in (m for m in wanted if m not in found):
-        found[message_id] = db.execute(
-            "INSERT INTO registry_items (container_id, external_id, sort_key) VALUES (?, ?, ?)",
-            (box, str(message_id), message_id),
-        ).lastrowid
+        found[message_id] = inserted(
+            db.execute(
+                "INSERT INTO registry_items (container_id, external_id, sort_key) VALUES (?, ?, ?)",
+                (box, str(message_id), message_id),
+            )
+        )
     return found
 
 

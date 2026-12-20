@@ -10,6 +10,7 @@ page offers the guide and the first start opens it."""
 import shutil
 import sqlite3
 import sys
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -96,7 +97,7 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
     from kept.steps import models
     from kept.store import datafolder
 
-    folder = {**datafolder.summary(), "models": models.listing()}
+    folder: dict[str, Any] = {**datafolder.summary(), "models": models.listing()}
     try:
         store = vault.VAULT.status()
         lock = {"exists": store["exists"], "open": store["open"]}
@@ -110,7 +111,7 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
     states = {m["key"]: m for m in folder["models"]}
     wanted = LEVELS.get(level, {}).get("models", [])
 
-    def model(k):
+    def model(k: str) -> dict[str, Any]:
         return {
             "key": k,
             "title": states[k]["title"],
@@ -255,7 +256,7 @@ def choose_level(db: sqlite3.Connection, level: str) -> list[str]:
     return [k for k in LEVELS[level]["models"] if states.get(k) != "present"]
 
 
-def _offers(model, states: dict) -> list[dict[str, Any]]:
+def _offers(model: Callable[[str], dict[str, Any]], states: dict) -> list[dict[str, Any]]:
     """What the modules offer to turn on beside the levels (D169): each with its switch now and its downloads."""
     from kept.core import catalog, registry
 

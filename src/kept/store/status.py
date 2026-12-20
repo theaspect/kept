@@ -253,7 +253,7 @@ def errors_data(a: Reader, show_all: bool = False) -> dict[str, Any]:
         ).fetchone()
         return row["detail"] if row and row["detail"] else ""
 
-    def when(stamp):
+    def when(stamp: str | None) -> str:
         return (stamp or "")[:19].replace("T", " ")
 
     failed = [

@@ -13,6 +13,10 @@ that mark.
 import json
 import re
 from itertools import pairwise
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from kept.steps.ocr.ocr import OcrSettings
 
 # What a vision model is asked by default (the [ocr] settings can change them)
 VISION_TEXT_PROMPT = (
@@ -65,8 +69,8 @@ def _cut_loops(lines: list[str]) -> tuple[list[str], bool]:
             return kept[: len(kept) - period * (REPEATS - 1)], True
         if len(kept) >= SHORT_RUN and all(0 < len(k.strip()) <= 2 for k in kept[-SHORT_RUN:]):
             return kept[:-SHORT_RUN], True  # letters one per line: none of the run is kept
-        numbers = [_NUMBER.match(k) for k in kept[-COUNTING:]]
-        if len(numbers) == COUNTING and all(numbers):
+        numbers = [m for m in (_NUMBER.match(k) for k in kept[-COUNTING:]) if m is not None]
+        if len(numbers) == COUNTING:
             values = [int(m.group(1)) for m in numbers]
             if all(b - a == 1 for a, b in pairwise(values)):
                 return kept[:-COUNTING], True  # an invented counting list: none of it is kept
@@ -87,7 +91,8 @@ def _json_string_at(answer: str, key: str) -> str | None:
     rest = answer[found.end() :]
     for trim in range(7):  # a cut can fall inside an escape (\, \u12): drop up to that much
         try:
-            return json.decoder.scanstring('"' + rest[: len(rest) - trim] + '"', 1)[0]
+            # json's own string reader: there at run time, missing from the type stubs
+            return json.decoder.scanstring('"' + rest[: len(rest) - trim] + '"', 1)[0]  # ty: ignore[missing-attribute]
         except ValueError:
             continue
     return None
@@ -125,7 +130,13 @@ def looping(answer: str, part: str = "text") -> bool:
 
 
 def ask(
-    opener, base: str, key: str, picture_bmp: bytes, part: str = "text", timeout: float = 600, prompt: str | None = None
+    opener: "urllib.request.OpenerDirector",
+    base: str,
+    key: str,
+    picture_bmp: bytes,
+    part: str = "text",
+    timeout: float = 600,
+    prompt: str | None = None,
 ) -> str:
     """The model's raw answer to one question (`ASKS`: "text" or "description"; `prompt`: its wording, else the
     built-in one) about one picture, streamed; the request is dropped (llama-server then stops) as soon as it loops,
@@ -196,13 +207,17 @@ def clean_description(answer: str) -> tuple[str, bool]:
     return sentence, cut
 
 
-def prompts_of(ocr_settings) -> dict[str, str]:
+def prompts_of(ocr_settings: "OcrSettings") -> dict[str, str]:
     """The two questions as the settings word them."""
     return {"text": ocr_settings.vision_text_prompt, "description": ocr_settings.vision_description_prompt}
 
 
 def read_picture(
-    opener, base: str, key: str, picture_bmp: bytes, prompts: dict[str, str] | None = None
+    opener: "urllib.request.OpenerDirector",
+    base: str,
+    key: str,
+    picture_bmp: bytes,
+    prompts: dict[str, str] | None = None,
 ) -> tuple[str, str, bool]:
     """(text, description, cut) of one picture: the two questions (`prompts`, else the built-in ones), each cleaned;
     `cut` if either was."""
@@ -301,7 +316,7 @@ class VisionEngine:
     127.0.0.1, a random port and key, thinking off, each answer forced into its shape). Started on first use."""
 
     version = "2"  # 2: the text and the description asked for separately; the prompts' fingerprint is added
-    languages = ()
+    languages: tuple[str, ...] = ()
     uses_gpu = True
 
     def __init__(self, key: str, prompts: dict[str, str] | None = None) -> None:
@@ -319,7 +334,7 @@ class VisionEngine:
                     f"{needed.name} is missing: download {key} in Settings, Data and models (or "
                     f"`kept models download {key}`)"
                 )
-        self._server: subprocess.Popen | None = None
+        self._server: subprocess.Popen[bytes] | None = None
         self._base = self._key = ""
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # localhost: never a proxy
         self.runs_on = "the GPU (llama.cpp places what fits)"

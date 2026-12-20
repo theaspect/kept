@@ -18,12 +18,18 @@ model (the `models` job, so it runs like any job, with its progress and its log)
 
 import hashlib
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from kept.core import config, units
+
+if TYPE_CHECKING:
+    from _collections_abc import dict_items, dict_keys, dict_values
+
+    from kept.core.progress import Progress
+    from kept.core.settings import Settings
 
 log = logging.getLogger("kept.models")
 HF = "https://huggingface.co"  # where most models come from, for the modules' entries
@@ -56,7 +62,7 @@ class Model:
         return sum(f.size for f in self.files)
 
 
-class _Catalog(dict):
+class _Catalog(dict[str, Model]):
     """Every installed module's models (its manifest's `models`), gathered the first time any is asked for: the
     registry loads the modules, which import this file for File and Model."""
 
@@ -70,31 +76,32 @@ class _Catalog(dict):
                     self.setdefault(model.key, model)
         return self
 
-    def get(self, key, default=None):
+    # ty rejects any override of dict.get's overloads, even this one that accepts all they do
+    def get(self, key: str, default: Any = None) -> Any:  # ty: ignore[incompatible-method-override]
         return dict.get(self._filled(), key, default)
 
-    def __getitem__(self, key):
+    def __getitem__(self, key: str) -> Model:
         return dict.__getitem__(self._filled(), key)
 
-    def __contains__(self, key) -> bool:
+    def __contains__(self, key: object) -> bool:
         return dict.__contains__(self._filled(), key)
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[str]:
         return dict.__iter__(self._filled())
 
     def __len__(self) -> int:
         return dict.__len__(self._filled())
 
-    def values(self):
+    def values(self) -> "dict_values[str, Model]":
         return dict.values(self._filled())
 
-    def items(self):
+    def items(self) -> "dict_items[str, Model]":
         return dict.items(self._filled())
 
-    def keys(self):
+    def keys(self) -> "dict_keys[str, Model]":
         return dict.keys(self._filled())
 
-    def copy(self):
+    def copy(self) -> dict[str, Model]:
         return dict(dict.items(self._filled()))
 
 
@@ -105,7 +112,7 @@ class ModelError(Exception):
     pass
 
 
-def state(model: Model) -> dict:
+def state(model: Model) -> dict[str, Any]:
     """{"present", "missing", "partial"} with bytes so far; by size alone (the hash is checked at download)."""
     have, partial = 0, 0
     for f in model.files:
@@ -118,9 +125,9 @@ def state(model: Model) -> dict:
     return {"state": "partial" if have or partial else "missing", "bytes": have + partial}
 
 
-def needed(settings) -> dict[str, str]:
+def needed(settings: "Settings") -> dict[str, str]:
     """Model key -> why the current settings need it: each module's own answer (its Model's `needed`)."""
-    found = {}
+    found: dict[str, str] = {}
     for key, model in MODELS.items():
         why = model.needed(settings) if model.needed is not None else ""
         if why:
@@ -128,7 +135,7 @@ def needed(settings) -> dict[str, str]:
     return found
 
 
-def listing() -> list[dict]:
+def listing() -> list[dict[str, Any]]:
     """Each model as the settings page and the setup guide show it: its state, its size, and why the settings need
     it ("" when they do not)."""
     from kept.core import settings
@@ -152,7 +159,7 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _fetch(f: File, progress) -> None:
+def _fetch(f: File, progress: "Progress") -> None:
     """One file: resumed from its .part, checked by SHA-256, then moved into place. A file inside a zip: the zip so,
     then the file taken out of it and checked by its own SHA-256."""
     from kept.core import web
@@ -213,7 +220,7 @@ def _take_out(f: File, zipped: Path) -> None:
     log.info("models: %s stored (%s, taken out of its zip, SHA-256 checked)", f.name, units.size(f.size))
 
 
-def download(key: str, say=print) -> None:
+def download(key: str, say: Callable[[str], object] = print) -> None:
     """Fetch every missing file of a model."""
     from kept.core.progress import Progress
 
@@ -243,7 +250,7 @@ def download(key: str, say=print) -> None:
     say(f"{model.title}: stored and checked")
 
 
-def check(say=print) -> bool:
+def check(say: Callable[[str], object] = print) -> bool:
     """Hash every present file against its pin."""
     good = True
     for model in MODELS.values():

@@ -187,7 +187,10 @@ def copy_committed(relative: str, target: Path) -> int:
             inside = Path(member.name).relative_to(relative) if source.is_dir() else Path()
             out = target / inside if source.is_dir() else target
             out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_bytes(tar.extractfile(member).read())
+            stream = tar.extractfile(member)
+            if stream is None:  # only links and folders have none, and only regular files come this far
+                raise ValueError(f"{member.name}: no content in the archive")
+            out.write_bytes(stream.read())
             count += 1
     return count
 

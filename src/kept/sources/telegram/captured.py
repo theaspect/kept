@@ -4,17 +4,29 @@ tabs per further link, and the notes (a story shared, a linked post, a caption's
 other modules are drawn by their own `card-parts`. Published as `capture-parts` (store/items.capture_parts)."""
 
 import sqlite3
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlsplit
 
 from kept.core import message_data, registry, render
+from kept.core.message_data import MediaUrl
 from kept.core.urls import clean_url, mirror_of
 from kept.sources.telegram import raw_messages
 from kept.store import items
 from kept.store.captures import dead_posts
 
+Score = Callable[[dict[str, Any], MediaUrl], tuple[int, int]]  # how good a preview looks: the best tab opens first
+Archived = Callable[[int, int], int | None]  # (chat, message number) -> its chat's container id when archived
+Tab = tuple[str, dict[str, Any], str]  # (name, preview, tip)
 
-def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url, score=None, archived=None) -> tuple:
+
+def capture_parts(
+    message: dict[str, Any],
+    caps: list[sqlite3.Row],
+    media_url: MediaUrl,
+    score: Score | None = None,
+    archived: Archived | None = None,
+) -> tuple[str | None, list[Tab], list[dict[str, Any]], int, list[dict[str, Any]]]:
     """(link to the archived Instant View of the message's own preview, preview variants for tabs, notes, index of
     the best tab: a playable video beats a photo, more pixels beat fewer, the newest capture wins a tie)."""
     content = message.get("content") or {}
@@ -37,10 +49,12 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url, s
         found = items.preview(preview, media_url, shown) or {}
         return {**found, "iv_href": iv} if iv else found
 
-    variants: list[tuple[str, dict[str, Any], str]] = []
+    variants: list[Tab] = []
     scores = [score(own, media_url) if score and own else (0, 0)] if own else []
     notes: list[dict[str, Any]] = []  # typed parts (D101), drawn by the browser
-    parts = {kind: make for made in registry.services("card-parts") for kind, make in made.items()}
+    # card-parts services are dicts of kind -> part maker, though registry types every service as a function
+    makers = registry.services("card-parts")
+    parts = {kind: make for made in makers for kind, make in made.items()}  # ty: ignore[missing-attribute]
     context = message_data.CardContext(caps, media_url, iv_by_url, shown)
     # The tabs under the text are of the post's main link: the one Telegram shows a preview of, else the first one
     # captured. Every other link (Q93) gets its own row of tabs below, under its address.
@@ -56,10 +70,10 @@ def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url, s
             "",
         )
     )
-    others: dict[str, list[tuple[str, dict[str, Any], str]]] = {}
+    others: dict[str, list[Tab]] = {}
     main_mirror = mirror_of(main) if main else None  # older captures name the mirror as their link
 
-    def other(c) -> bool:
+    def other(c: sqlite3.Row) -> bool:
         source = clean_url(c["source_url"])
         return (
             c["kind"] in ("link_preview", "mirror_preview", "translation")
@@ -191,12 +205,12 @@ def _says_nothing_new(translated: dict[str, Any], own: dict[str, Any], caps: lis
     return bool(said) and any(said == ((p.get("description") or {}).get("text") or "").strip() for p in originals)
 
 
-def _preview_key(preview: dict[str, Any]) -> tuple:
+def _preview_key(preview: dict[str, Any]) -> tuple[str, frozenset[str]]:
     """What makes two previews the same to look at: the title and the files."""
     return preview.get("title") or "", frozenset(f.unique_id for f in items.files_in(preview))
 
 
-def story_part(story: dict[str, Any], media_url, captured_at: str) -> dict[str, Any]:
+def story_part(story: dict[str, Any], media_url: MediaUrl, captured_at: str) -> dict[str, Any]:
     """A story shared into the chat, as loaded: whose, when, its picture or video and caption."""
     content = story.get("content") or {}
     if content.get("@type") == "storyContentPhoto":
@@ -214,13 +228,15 @@ def story_part(story: dict[str, Any], media_url, captured_at: str) -> dict[str, 
     }
 
 
-def _jump(chat, number, archived) -> dict[str, Any] | None:
+def _jump(chat: int, number: int, archived: Archived | None) -> dict[str, Any] | None:
     """Where the linked post is in the archive: `archived(chat, number)` answers with its chat's container id."""
     box = archived(chat, number) if archived and chat and number else None
     return {"chat": chat, "id": number, "container": box} if box else None
 
 
-def linked_part(info: dict[str, Any], url: str, media_url, captured_at: str, archived=None) -> dict[str, Any]:
+def linked_part(
+    info: dict[str, Any], url: str, media_url: MediaUrl, captured_at: str, archived: Archived | None = None
+) -> dict[str, Any]:
     """The Telegram post a message links to: where it is from, when, its first words (the folded line) and its
     content; `jump` when the archive has that post too."""
     post = info.get("message") or {}

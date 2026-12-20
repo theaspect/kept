@@ -25,12 +25,17 @@ import tempfile
 import threading
 import time
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from kept.core import config, units
 from kept.steps.models import HF, File, Model
+
+if TYPE_CHECKING:
+    from kept.core.settings import Settings
+    from kept.steps.pipeline import Done, Work
 
 log = logging.getLogger("kept.vectors")
 
@@ -226,7 +231,7 @@ class LlamaServer:
         self.version = f"{model.stem}:{DIMENSIONS}"  # as LlamaCli's: the same vectors
         self.uses_gpu = False
         self._lock = threading.Lock()
-        self._server: subprocess.Popen | None = None
+        self._server: subprocess.Popen[bytes] | None = None
         self._base = self._key = ""
         self._used = 0.0
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # localhost: never a proxy
@@ -342,12 +347,13 @@ class LlamaServer:
         return [d["embedding"] for d in sorted(data, key=lambda d: d.get("index", 0))]
 
     def _stop(self) -> None:
-        if self._running():
-            self._server.terminate()
+        server = self._server
+        if server is not None and server.poll() is None:
+            server.terminate()
             try:
-                self._server.wait(30)
+                server.wait(30)
             except subprocess.TimeoutExpired:
-                self._server.kill()
+                server.kill()
         self._server = None
 
     def close(self) -> None:
@@ -356,6 +362,7 @@ class LlamaServer:
 
 
 RESIDENT_QUERIES = False  # serve sets it: its searches embed through a model kept loaded (D177); a command, through cli
+Engine = LlamaCli | LlamaServer  # an index's (cli) or a search's (either)
 _resident: dict[Path, LlamaServer] = {}
 _resident_lock = threading.Lock()
 
@@ -373,7 +380,7 @@ def _keep_loaded() -> None:
     RESIDENT_QUERIES = True
 
 
-def warm(settings) -> bool:
+def warm(settings: "Settings") -> bool:
     """Load the query model now if serve keeps one (the search box was focused); False when it does not."""
     engine = engine_from(settings, for_query=True)
     if not isinstance(engine, LlamaServer):
@@ -388,7 +395,7 @@ MODELS = {
 }
 
 
-def engine_from(settings, for_query: bool = False):
+def engine_from(settings: "Settings", for_query: bool = False) -> Engine | None:
     """The configured embedding engine, or None (off, or it cannot run here: logged). `for_query`: a search's one
     short text, on the CPU in mode cli (loading the model onto the GPU for one query costs more than it saves, and
     Whisper may hold the GPU)."""
@@ -402,7 +409,7 @@ def engine_from(settings, for_query: bool = False):
         return None
 
 
-def engine_for(rules, for_query: bool = False):
+def engine_for(rules: "SearchSettings", for_query: bool = False) -> Engine:
     """The engine [search] asks for; Unavailable when it cannot run here. A query in serve: the model kept loaded
     (D177); in a command, and for the index: a process per batch."""
     model = config.model_path(MODELS.get(rules.embedding_model, rules.embedding_model))
@@ -424,7 +431,7 @@ class EmbeddingStep:
     seconds_each = 0.05  # a passage, until this run measures its own pace
     batch = 32
 
-    def __init__(self, engine) -> None:
+    def __init__(self, engine: Engine) -> None:
         self.engine = engine
         self.uses = ("gpu",) if getattr(engine, "uses_gpu", False) else ("cpu",)
         self._loaded = False
@@ -446,14 +453,14 @@ class EmbeddingStep:
         """Passages already embedded by this model: the bar counts them too."""
         return db.execute("SELECT count(*) FROM vector_docs WHERE model = ?", (self.engine.version,)).fetchone()[0]
 
-    def chat_of(self, db: sqlite3.Connection):
+    def chat_of(self, db: sqlite3.Connection) -> Callable[["Work"], int | None]:
         """Each passage's chat, for the main page's order (D135): a message's from its ref (chat:message), a text read
         in a file from the file's chat."""
         from kept.steps.pipeline import file_chats
 
         files = file_chats(db)
 
-        def of(work) -> int | None:
+        def of(work: "Work") -> int | None:
             kind, ref, _ = work.key.split("|", 2)
             if kind == "message":
                 return int(ref.split(":", 1)[0])
@@ -461,7 +468,7 @@ class EmbeddingStep:
 
         return of
 
-    def pending(self, db: sqlite3.Connection) -> list:
+    def pending(self, db: sqlite3.Connection) -> "list[Work]":
         from kept.steps.pipeline import Work
 
         done = {
@@ -470,7 +477,7 @@ class EmbeddingStep:
                 "SELECT kind, ref, chunk, text_hash FROM vector_docs WHERE model = ?", (self.engine.version,)
             )
         }
-        work = []
+        work: list[Work] = []
         for kind, ref, text in documents(db):
             for chunk, part in enumerate(passages(text)):
                 digest = _hash(part)
@@ -478,7 +485,7 @@ class EmbeddingStep:
                     work.append(Work(f"{kind}|{ref}|{chunk}", Passage(kind, ref, chunk, part, digest)))
         return work
 
-    def process(self, db: sqlite3.Connection, batch: list) -> list:
+    def process(self, db: sqlite3.Connection, batch: "list[Work]") -> "list[Done]":
         from kept.steps.pipeline import Done
 
         try:
@@ -487,7 +494,7 @@ class EmbeddingStep:
             return [Done(w.key, error=str(e)) for w in batch]
         return [Done(w.key, (w.payload, pack(v))) for w, v in zip(batch, vectors, strict=True)]
 
-    def keep(self, db: sqlite3.Connection, done: list) -> None:
+    def keep(self, db: sqlite3.Connection, done: "list[Done]") -> None:
         if not self._loaded:
             load_vec1(db)
             self._loaded = True
@@ -520,7 +527,8 @@ def nearest(db: sqlite3.Connection, vector: bytes, model: str, limit: int = 50) 
         "ORDER BY distance",
         (vector, vector, limit * 3, model),
     ).fetchall()
-    found, seen = [], set()
+    found: list[tuple[str, str, float]] = []
+    seen: set[tuple[str, str]] = set()
     for kind, ref, distance in rows:
         if (kind, ref) not in seen:
             seen.add((kind, ref))
@@ -551,7 +559,7 @@ _QUERY_CACHE: dict[tuple[str, str], bytes] = {}  # (model, query) -> packed vect
 _QUERY_CACHE_SIZE = 200
 
 
-def query_vector(engine, query: str) -> bytes:
+def query_vector(engine: Engine, query: str) -> bytes:
     key = (engine.version, " ".join(query.lower().split()))
     if key not in _QUERY_CACHE:
         if len(_QUERY_CACHE) >= _QUERY_CACHE_SIZE:
@@ -560,7 +568,7 @@ def query_vector(engine, query: str) -> bytes:
     return _QUERY_CACHE[key]
 
 
-def search(db: sqlite3.Connection, engine, query: str, limit: int = 50) -> list[tuple[int, int, float]]:
+def search(db: sqlite3.Connection, engine: Engine, query: str, limit: int = 50) -> list[tuple[int, int, float]]:
     """Messages by meaning for a query: (chat_id, message_id, distance), closest first. Loads vec1 here."""
     load_vec1(db, create=False)
     return messages_of(db, nearest(db, query_vector(engine, query), engine.version, limit))[:limit]
@@ -589,7 +597,12 @@ def filtered(
 
 
 def by_meaning(
-    db: sqlite3.Connection, settings, query: str, where_sql: str = "", args: list[Any] | None = None, limit: int = 100
+    db: sqlite3.Connection,
+    settings: "Settings",
+    query: str,
+    where_sql: str = "",
+    args: list[Any] | None = None,
+    limit: int = 100,
 ) -> list[tuple[int, int, float]]:
     """Search by meaning for a search box: the configured model on the CPU, the search's filters applied. Raises
     Unavailable (with why) when it cannot run: the caller searches by words alone."""
@@ -640,11 +653,12 @@ def parse_settings(values: dict[str, Any]) -> SearchSettings:
     return found
 
 
-def _steps(settings, chat_id: int | None = None, label: str = "") -> list:  # the search index: every chat at once
+def _steps(settings: "Settings", chat_id: int | None = None, label: str = "") -> list[EmbeddingStep]:
+    # the search index: every chat at once
     return [EmbeddingStep(engine)] if (engine := engine_from(settings)) else []
 
 
-def _health(current) -> dict:
+def _health(current: "Settings") -> dict[str, Any]:
     """Search by meaning: whether its pieces are here, and how much is indexed."""
     from kept.core import config, units
 
@@ -684,7 +698,7 @@ def _health(current) -> dict:
     return {"what": what, "state": "ok", "detail": f"{model.name}; {units.count(count, 'passage')} indexed"}
 
 
-def health(current) -> list[dict]:
+def health(current: "Settings") -> list[dict[str, Any]]:
     """This PC, for search by meaning: its pieces built, its model, how much is indexed."""
     return [_health(current)]
 
@@ -705,7 +719,7 @@ CREATE TABLE derived.vector_docs (
 """
 
 
-def _settings_now():
+def _settings_now() -> "Settings":
     from kept.core import settings
 
     return settings.load()
@@ -761,15 +775,15 @@ DECLARES = {
 }
 
 
-def _cannot_run(settings, running: set[str]) -> list[tuple[str, str, str, str]]:
+def _cannot_run(settings: "Settings", running: set[str]) -> list[tuple[str, str, str, str]]:
     """The Doctor's line when search by meaning is on in Settings but cannot run here."""
     if not settings.search.meaning or EmbeddingStep.name in running:
         return []
     return [(EmbeddingStep.name, EmbeddingStep.doctor, "passage", "llama.cpp or its model is missing (Models)")]
 
 
-def _embedding_needed(size: str):
-    def needed(settings) -> str:
+def _embedding_needed(size: str) -> Callable[["Settings"], str]:
+    def needed(settings: "Settings") -> str:
         return "search by meaning is on" if settings.search.meaning and settings.search.embedding_model == size else ""
 
     return needed

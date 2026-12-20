@@ -13,6 +13,7 @@ FaceRecognizerSF (alignCrop, feature): the same numbers, without OpenCV.
 import ctypes
 import math
 from array import array
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -105,9 +106,11 @@ class Decoder:
         return out
 
 
-def decode(outputs: dict, pad_width: int, pad_height: int, score: float = SCORE) -> list[tuple]:
+def decode(
+    outputs: dict[str, tuple[tuple[int, ...], array]], pad_width: int, pad_height: int, score: float = SCORE
+) -> list[tuple]:
     """The detector's answer as faces: (score, x, y, w, h, [ten point coordinates]) in pixels of the padded input."""
-    found = []
+    found: list[tuple] = []
     floor = score * score
     for stride in STRIDES:
         cols = pad_width // stride
@@ -120,7 +123,7 @@ def decode(outputs: dict, pad_width: int, pad_height: int, score: float = SCORE)
             r, c = divmod(idx, cols)
             cx, cy = (c + bbox[idx * 4]) * stride, (r + bbox[idx * 4 + 1]) * stride
             w, h = math.exp(bbox[idx * 4 + 2]) * stride, math.exp(bbox[idx * 4 + 3]) * stride
-            points = []
+            points: list[float] = []
             for n in range(5):
                 points += [(kps[idx * 10 + 2 * n] + c) * stride, (kps[idx * 10 + 2 * n + 1] + r) * stride]
             found.append((math.sqrt(c_score * o_score), cx - w / 2, cy - h / 2, w, h, points))
@@ -145,7 +148,9 @@ def suppress(faces: list[tuple], limit: float = OVERLAP) -> list[tuple]:
     return kept
 
 
-def similarity(source: list[tuple[float, float]], target=REFERENCE) -> tuple[float, float, float, float]:
+def similarity(
+    source: list[tuple[float, float]], target: Sequence[tuple[float, float]] = REFERENCE
+) -> tuple[float, float, float, float]:
     """The rotation, scale and shift that best carries the points `source` onto `target` (least squares, no
     mirroring): (p, q, tx, ty) of x' = p x - q y + tx, y' = q x + p y + ty."""
     n = len(source)
@@ -171,7 +176,7 @@ def inverse(p: float, q: float, tx: float, ty: float) -> tuple[float, ...]:
     return a, b, -(a * tx + b * ty), d, e, -(d * tx + e * ty)
 
 
-def unit(values) -> array:
+def unit(values: Sequence[float]) -> array:
     """A vector scaled to length one."""
     length = math.sqrt(sum(v * v for v in values)) or 1.0
     return array("f", (v / length for v in values))
@@ -216,7 +221,7 @@ class Engine:
         outputs = self.detector.run(
             self.decoder.planes(bgr, width, height, pad_width, pad_height), (1, 3, pad_height, pad_width)
         )
-        found = []
+        found: list[Face] = []
         for score, x, y, w, h, points in decode(outputs, pad_width, pad_height):
             if min(w, h) < self.min_face:
                 continue

@@ -59,7 +59,7 @@ def ask_api_keys(current_id: int | None = None) -> tuple[int, str] | None:
     error = ttk.Label(frame, text="", foreground="#c0392b")
     error.grid(row=7, columnspan=2, sticky="w")
 
-    def save(_event=None) -> None:
+    def save(_event: tk.Event | None = None) -> None:
         id_text, hash_text = api_id.get().strip(), api_hash.get().strip()
         if not id_text.isdigit():
             error.configure(text="api_id is a number.")

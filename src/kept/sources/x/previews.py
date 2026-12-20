@@ -18,12 +18,17 @@ import logging
 import sqlite3
 import tempfile
 import urllib.error
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from kept.core import config, web
+from kept.core.settings import Settings, Translation
 from kept.sources.x import posts
+
+if TYPE_CHECKING:
+    from kept.steps.pipeline import Work
 
 log = logging.getLogger("kept.x.previews")
 
@@ -149,7 +154,7 @@ def keep_answer(
     status: str,
     detail: str,
     post: dict[str, Any] | None,
-    language=None,
+    language: Translation | None = None,
 ) -> None:
     """One answer kept: the capture always (an error too: asked again a day later); for a post, the like's newer
     version and its files to download, and its translation when asked with a `language` (D141). The caller
@@ -197,7 +202,7 @@ LIKES = (
 )
 
 
-def _key_chat(work) -> int:
+def _key_chat(work: "Work") -> int:
     return int(work.key.split("|")[1].split(":")[0])
 
 
@@ -210,11 +215,11 @@ class PreviewStep:
     doctor = "liked X posts without their preview (author, pictures, videos)"
     accepts, produces = (), ("capture:x_post",)
 
-    def __init__(self, chat_id: int | None = None, language=None) -> None:
+    def __init__(self, chat_id: int | None = None, language: Translation | None = None) -> None:
         # language: the first of Settings' translation tabs, asked in the same request (D141)
         self.chat_id, self.language, self.errors = chat_id, language, 0
 
-    def chat_of(self, db: sqlite3.Connection):
+    def chat_of(self, db: sqlite3.Connection) -> Callable[["Work"], int]:
         return _key_chat
 
     def pending(self, db: sqlite3.Connection) -> list:
@@ -258,7 +263,7 @@ class FileStep:
     def __init__(self, via_fxembed: bool = False, chat_id: int | None = None) -> None:
         self.via_fxembed, self.chat_id, self.errors = via_fxembed, chat_id, 0
 
-    def chat_of(self, db: sqlite3.Connection):
+    def chat_of(self, db: sqlite3.Connection) -> Callable[["Work"], int]:
         return _key_chat
 
     def pending(self, db: sqlite3.Connection) -> list:
@@ -327,7 +332,7 @@ class FileStep:
         db.commit()
 
 
-def steps(settings, chat_id: int | None = None, label: str = "") -> list:
+def steps(settings: Settings, chat_id: int | None = None, label: str = "") -> list:
     """The module's runner steps (D101): previews of liked posts, then their files, when Settings allow them; the
     translations of posts and liked posts into each language of the translation tabs (D141)."""
     from kept.sources.x import post_translations

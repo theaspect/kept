@@ -190,7 +190,7 @@ def page_blocks(blocks: list[dict[str, Any]] | None, media_url: MediaUrl) -> str
                 f'<div class="iv-gallery">{page_blocks(b.get("blocks"), media_url)}</div>{_caption(b.get("caption"))}'
             )
         elif kind == "pageBlockCover":
-            out.append(page_blocks([b.get("cover")], media_url))
+            out.append(page_blocks([b["cover"]], media_url))  # TDLib: a cover block always has its block
         elif kind in ("pageBlockEmbedded", "pageBlockEmbeddedPost"):
             url = safe_url(b.get("url", ""))
             label = esc(b.get("author") or url or "embedded content")

@@ -6,6 +6,7 @@ Message content is logged only with `payloads = true` in settings.toml ([logging
 
 import logging
 import logging.handlers
+import threading
 import time
 from typing import Any
 
@@ -104,7 +105,6 @@ def catch_crashes() -> None:
     import faulthandler
     import os
     import sys
-    import threading
 
     threading.excepthook = _thread_died
     if _crash_file is not None:
@@ -120,10 +120,13 @@ def catch_crashes() -> None:
         logger.warning("crash traces stay on the terminal: %s", e)
 
 
-def _thread_died(args) -> None:
+def _thread_died(args: threading.ExceptHookArgs) -> None:
     if issubclass(args.exc_type, SystemExit):
         return
     name = args.thread.name if args.thread is not None else "a thread"
+    if args.exc_value is None:  # typed optional, though a thread always dies of an exception it hands over
+        logger.error("%s stopped: %s", name, args.exc_type.__name__)
+        return
     logger.error("%s stopped: %s", name, args.exc_value, exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
 
 
@@ -160,7 +163,13 @@ class _ConsoleHandler(logging.StreamHandler):
         self._live_text: str | None = None  # the live line being shown (without spinner), or None
         self._drawn = 0  # characters of the last live line drawn, to blank its leftovers
         self._frame = 0
-        self._spinner_thread = None
+        self._spinner_thread: threading.Thread | None = None
+
+    def _held(self) -> threading.RLock:
+        """The handler's lock, which Handler.__init__ always makes (typed optional for handlers that skip it)."""
+        if self.lock is None:
+            raise RuntimeError("the console handler has no lock")
+        return self.lock
 
     def _frames(self) -> str:
         try:
@@ -189,7 +198,7 @@ class _ConsoleHandler(logging.StreamHandler):
 
         while True:
             time.sleep(self.TURN_SECONDS)
-            with self.lock:
+            with self._held():
                 if self._live_text is None:
                     self._spinner_thread = None
                     return
@@ -198,7 +207,7 @@ class _ConsoleHandler(logging.StreamHandler):
     def emit(self, record: logging.LogRecord) -> None:
         try:
             live = getattr(record, "live", False) and self.stream.isatty()
-            with self.lock:
+            with self._held():
                 if not live:
                     if self._live_text is not None:
                         self.stream.write("\n")
@@ -208,8 +217,6 @@ class _ConsoleHandler(logging.StreamHandler):
                     self._live_text = record.getMessage()  # no timestamp on the live line: it saves the room
                     self._draw()
                     if self._spinner_thread is None:
-                        import threading
-
                         self._spinner_thread = threading.Thread(target=self._spin, name="spinner", daemon=True)
                         self._spinner_thread.start()
                     return
@@ -218,7 +225,7 @@ class _ConsoleHandler(logging.StreamHandler):
             self.handleError(record)
 
     def close(self) -> None:
-        with self.lock:
+        with self._held():
             if self._live_text is not None:
                 self.stream.write("\n")
                 self._live_text = None

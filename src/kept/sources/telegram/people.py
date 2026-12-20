@@ -59,8 +59,10 @@ def _avatar(
     store_photo: StorePhoto | None,
 ) -> bool:
     """Store the small photo unless the same one is already stored. True if a photo was stored."""
-    unique_id = ((small or {}).get("remote") or {}).get("unique_id")
-    if not unique_id or store_photo is None:
+    if small is None or store_photo is None:
+        return False
+    unique_id = (small.get("remote") or {}).get("unique_id")
+    if not unique_id:
         return False
     known = db.execute(f"SELECT unique_id FROM {table} WHERE {key} = ?", (owner_id,)).fetchone()
     if known and known[0] == unique_id:

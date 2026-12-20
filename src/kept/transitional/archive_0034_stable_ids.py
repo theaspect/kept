@@ -187,6 +187,8 @@ def upgrade(db: sqlite3.Connection) -> None:
         "INSERT INTO sources (kind, account, added_at) VALUES ('telegram', ?, datetime('now'))",
         (str(saved[0]) if saved else None,),
     ).lastrowid
+    if source_no is None:  # typed optional, never after an INSERT that went through
+        raise sqlite3.InterfaceError("the source was not added")
     # containers: the archived chats in the order they were first archived, then the other known chats
     run(
         "INSERT INTO registry_containers (source_no, external_id) SELECT ?, CAST(chat_id AS TEXT) FROM "
@@ -245,7 +247,7 @@ def upgrade(db: sqlite3.Connection) -> None:
     ).fetchall():
         number, chat = row[0], row[1]
 
-        def to_item(message, chat=chat):
+        def to_item(message: int, chat: int = chat) -> int:
             return ids.item(chat, message)
 
         before = json.dumps(_state_in_items(json.loads(row[6]), to_item))

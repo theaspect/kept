@@ -14,14 +14,18 @@ import json
 import logging
 import sqlite3
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from kept.core import config, units
 from kept.store import chat_settings, coverage
+
+if TYPE_CHECKING:  # loaded where used, as before
+    from kept.core.settings import Settings
+    from kept.steps.pipeline import Step
 
 log = logging.getLogger("kept.doctor")
 
@@ -49,7 +53,7 @@ class Finding:
         )
 
 
-def _counted(rows) -> dict[int, int]:
+def _counted(rows: Iterable[tuple[int, int]]) -> dict[int, int]:
     return {chat: n for chat, n in rows if n}
 
 
@@ -133,13 +137,13 @@ def _by_chat(keys: list[str], files: dict[str, set[int]]) -> dict[int, int]:
     return dict(counted)
 
 
-def offline(db: sqlite3.Connection, settings) -> list[Finding]:
+def offline(db: sqlite3.Connection, settings: "Settings") -> list[Finding]:
     """What the Offline steps job would do now: each module's step that says what it counts (its `doctor` line),
     as the settings enable it; a step on in Settings that cannot run here is said, not counted."""
     files = _files_by_chat(db)
     found = []
 
-    def step_finding(key, what, unit, step, wanted: bool, cannot: str) -> None:
+    def step_finding(key: str, what: str, unit: str, step: "Step | None", wanted: bool, cannot: str) -> None:
         if not wanted:
             return  # off in Settings: not missing
         if step is None:
@@ -223,7 +227,7 @@ def history(db: sqlite3.Connection, left_out: set[int]) -> Finding:
     )
 
 
-def links(db: sqlite3.Connection, settings, left_out: set[int]) -> Finding:
+def links(db: sqlite3.Connection, settings: "Settings", left_out: set[int]) -> Finding:
     """Messages with a link their source was never asked about (Telegram's links.never_asked says which)."""
     from kept.core import registry
 
@@ -262,7 +266,7 @@ def near_copies(db: sqlite3.Connection) -> Finding:
 QUICK = {"search": search, "facts": facts, "fingerprints": fingerprints, "headers": headers}
 
 
-def check(db: sqlite3.Connection, settings, say: Callable[[str], None] = print) -> list[Finding]:
+def check(db: sqlite3.Connection, settings: "Settings", say: Callable[[str], None] = print) -> list[Finding]:
     """Everything missing, kind by kind; changes nothing."""
     left_out = chat_settings.left_out_of_all(db)
     found: list[Finding] = []

@@ -9,8 +9,12 @@ own): the tree hands them the rest of the command line."""
 
 import sys
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from kept.core.shapes import Action  # beside the registry (lean core item 16)
+
+if TYPE_CHECKING:  # loaded when a command answers, as before
+    from kept.cli.answers import Command
 
 
 def _steps(name: str) -> Callable[[list[str]], int]:
@@ -347,7 +351,7 @@ def groups() -> dict[str, tuple[str, dict[str, Action]]]:
     return {**registry.commands(), **GROUPS}
 
 
-def answering() -> dict[tuple[str, str], object]:
+def answering() -> dict[tuple[str, str], "Command"]:
     from kept.cli import answers
 
     return answers.commands()
@@ -432,15 +436,16 @@ def dispatch(words: list[str]) -> int:
     if action not in found:
         print(f"kept {first}: no action {action!r}\n\n{group_help(first)}", file=sys.stderr)
         return 2
-    if found[action] is None:
+    chosen = found[action]
+    if chosen is None:
         return answers.run(first, action, rest)
     if _asks_help(rest):
-        print(f"kept {first} {action} {found[action].usage}".rstrip() + f"\n\n{found[action].summary}")
+        print(f"kept {first} {action} {chosen.usage}".rstrip() + f"\n\n{chosen.summary}")
         return 0
     if "--output" in rest:
         print(f"kept {first} {action}: --output is for the commands that answer (kept help)", file=sys.stderr)
         return 2
-    return found[action].run(rest)
+    return chosen.run(rest)
 
 
 def quiet(words: list[str]) -> bool:

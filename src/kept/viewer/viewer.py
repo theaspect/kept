@@ -17,13 +17,14 @@ import sqlite3
 import threading
 import time
 import webbrowser
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.resources.abc import Traversable
 from pathlib import Path, PurePosixPath
 from typing import Any
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import SplitResult, parse_qs, urlencode, urlsplit
 
 from kept.core import build, config, dates, message_data, progress, registry, render, units
 from kept.core import settings as settings_file
@@ -50,8 +51,12 @@ from kept.store import (
 from kept.store.reader import Reader
 from kept.store.status import archived_chats, errors_data, from_telegram, live_word, status_line  # noqa: F401
 from kept.viewer import settings_page
+from kept.viewer.icon import State as IconState
 
 log = logging.getLogger("kept.viewer")
+
+# A message's row: read from the database, or made as one (the Timeline's latest versions: _latest_of)
+MessageRow = sqlite3.Row | dict[str, Any]
 
 PAGE_SIZE = 50
 SEARCH_PAGE = 50  # results drawn as full cards on one search page
@@ -232,7 +237,7 @@ def _one_at_a_time(key: tuple) -> threading.Lock:
         return _computing.setdefault(key, threading.Lock())
 
 
-def remembered(db: sqlite3.Connection, chat_id: int, name: str, compute):
+def remembered(db: sqlite3.Connection, chat_id: int, name: str, compute: Callable[[], Any]) -> Any:
     """compute() once per state of the chat, kept across restarts (output/viewer-cache.sqlite). A firm change
     recalculates at once; sync noise only when the result is older than NOISE_HOLD_SECONDS (a running sync would
     otherwise make every page and scroll recalculate). One computation of a result at a time: a request finding it
@@ -263,7 +268,7 @@ def _still_good(chat_id: int, name: str, key: tuple, stamp: Callable[[], tuple])
     return None
 
 
-def _compute(chat_id: int, name: str, key: tuple, stamp: Callable[[], tuple], compute):
+def _compute(chat_id: int, name: str, key: tuple, stamp: Callable[[], tuple], compute: Callable[[], Any]) -> Any:
     global computed
     held = _memo.get(key) or _persisted(name, chat_id)
     firm, noise = stamp()
@@ -544,7 +549,7 @@ class Archive(Reader):
             found.setdefault(row["message_id"], []).append(row)
         return {m: rows for m, rows in found.items() if len(rows) > 1}
 
-    def preview_score(self, preview: dict[str, Any] | None, media_url) -> tuple[int, int]:
+    def preview_score(self, preview: dict[str, Any] | None, media_url: Callable[[str], str | None]) -> tuple[int, int]:
         """(has a playable video, largest pixel count) over the stored media of a link preview."""
         best = (0, 0)
         for ref in items.files_in(preview or {}):
@@ -612,7 +617,7 @@ STATIC_DIR = config.package_file("viewer/web")  # a folder, or a place inside th
 ASSET_VERSION = build.version()  # in the stylesheet's and script's address: a new build is fetched again
 
 
-def static_file(base, relative: str):
+def static_file(base: Traversable, relative: str) -> Traversable | None:
     """The file `relative` (a/b.js) under `base`, or None: no step out of it ("..", a drive, a backslash), and only a
     file. By name parts, not resolve(): `base` may be a place inside the app's kept.zip (D125)."""
     parts = relative.split("/")
@@ -705,7 +710,7 @@ def _warm_search() -> None:
         log.debug("viewer: the search's model did not load ahead: %s", e)
 
 
-def icon_state(db: sqlite3.Connection | None = None):
+def icon_state(db: sqlite3.Connection | None = None) -> IconState:
     """What kept's icon shows now (D172, viewer/icon.py): the background work's level, whether a job runs, whether
     the secret store is locked. Read only: a run whose process died is closed by jobs.running, not here."""
     from kept.core import power
@@ -738,7 +743,7 @@ def _page_icon() -> str:
         return "/favicon.png?level=full&running=0&locked=0"
 
 
-def icon_href(state) -> str:
+def icon_href(state: IconState) -> str:
     """The tab's icon for a state: /favicon.png with the state in its query (each state cached as its own file)."""
     return f"/favicon.png?level={state.level}&running={int(state.running)}&locked={int(state.locked)}"
 
@@ -815,7 +820,7 @@ def drawn_files(found: Any) -> list[str]:
     return urls
 
 
-def message_card(*args, **kwargs) -> str:
+def message_card(*args: Any, **kwargs: Any) -> str:
     """One message as its <kept-message> tag, for the pages still made on the server (one card, its versions)."""
     return card_html(message_part(*args, **kwargs))
 
@@ -828,7 +833,7 @@ def card_html(part: dict[str, Any]) -> str:
 
 def message_part(
     a: Archive,
-    row: sqlite3.Row,
+    row: MessageRow,
     urls: dict[tuple[int, str], str],
     deleted: dict[int, tuple[str, str]],
     caps: list[sqlite3.Row] | None = None,
@@ -863,19 +868,19 @@ def message_part(
     item = items.item(message)
     message_id = row["message_id"]
 
-    def media_url(unique_id):
+    def media_url(unique_id: str) -> str | None:
         return urls.get((message_id, unique_id))
 
     texts, drawn = picture_texts or {}, set()  # sha256 -> what was read in it; the files drawn with their text
 
-    def text_under(url: str) -> str:  # each file's text under it, in the tab that shows it (D094)
+    def text_under(url: str) -> dict[str, Any] | str:  # each file's text under it, in the tab that shows it (D094)
         sha = url.rsplit("/", 1)[-1]
         if sha not in texts:
             return ""
         drawn.add(sha)
         return picture_text(*texts[sha])
 
-    def archived(chat, number):
+    def archived(chat: int, number: int) -> int | None:
         return (
             a.box(chat)
             if a.db.execute(  # its container: the "go to it" link (D111)
@@ -917,7 +922,7 @@ def message_part(
             )
     else:
         body = shaped(message)
-    files: dict[str, dict[str, str]] = {}  # under each file the card draws: its codec line, the text read in it
+    files: dict[str, dict[str, Any]] = {}  # under each file the card draws: its codec line, the text read in it
     for url in drawn_files([shown_versions or body, more, notes]):
         if url not in files:
             extra = {"meta": render.MEDIA_CAPTION.get()(url), "read": text_under(url)}
@@ -1109,12 +1114,12 @@ def block_part(
     }
 
 
-def joined_hashtags(seq: list[sqlite3.Row]) -> list[str]:
+def joined_hashtags(seq: list[MessageRow]) -> list[str]:
     """Every part's hashtags, once each, in reading order: a block carries them all."""
     return list(dict.fromkeys(t for r in seq for t in items.item(render.raw_json(r["raw"])).hashtags))
 
 
-def placeholder(a: Archive, chat_id: int, row: sqlite3.Row, anchor: int, kind: str = "manual") -> dict[str, Any]:
+def placeholder(a: Archive, chat_id: int, row: MessageRow, anchor: int, kind: str = "manual") -> dict[str, Any]:
     """Where a message moved into a block used to stand (`kind`: the block's): the line opens the message right here
     (and closes it); the link beside it goes to the block, at `anchor`, shown `there` (its date)."""
     found = a.db.execute("SELECT date FROM messages WHERE chat_id = ? AND message_id = ?", (chat_id, anchor)).fetchone()
@@ -1130,7 +1135,9 @@ def placeholder(a: Archive, chat_id: int, row: sqlite3.Row, anchor: int, kind: s
     }
 
 
-def similar_pictures(a: Archive, chat_id: int, rules, copies: list[list[int]]) -> dict[int, int]:
+def similar_pictures(
+    a: Archive, chat_id: int, rules: settings_file.DuplicateSettings, copies: list[list[int]]
+) -> dict[int, int]:
     """message id -> the closest other picture that looks similar but was not joined (for a look), in this chat."""
     if rules.picture_similar_distance <= max(rules.picture_join_distance, -1):
         return {}
@@ -1149,7 +1156,7 @@ def gap_note(a: Archive, chat_id: int, older: int | None, newer: int, oldest: bo
     """A marker where the archive has a hole: a sync stopped before reading what lies between two messages (`from`
     and `to`, their dates), or before reaching the chat's first message (`from` None)."""
 
-    def when(m):
+    def when(m: int) -> sqlite3.Row | None:
         return a.db.execute("SELECT date FROM messages WHERE chat_id = ? AND message_id = ?", (chat_id, m)).fetchone()
 
     upper = when(newer)
@@ -1166,7 +1173,7 @@ def gap_note(a: Archive, chat_id: int, older: int | None, newer: int, oldest: bo
 def cards(
     a: Archive,
     chat_id: int,
-    rows: list[sqlite3.Row],
+    rows: Sequence[MessageRow],
     state: blocks.State | None = None,
     groups: list[list[int]] | None = None,
     spans: list[coverage.Span] | None = None,
@@ -1274,7 +1281,7 @@ def cards(
             if all(m in elsewhere for m in group) and originals_together(a, [elsewhere[m] for m in group]):
                 hidden_parts.update(group)
 
-    def card(row: sqlite3.Row, day: str | None, pos: int | None, kind: str | None = None) -> dict[str, Any]:
+    def card(row: MessageRow, day: str | None, pos: int | None, kind: str | None = None) -> dict[str, Any]:
         mid = row["message_id"]
         day = day or day_of(row)
         # later copies start collapsed, and so do links to deleted posts with nothing of them left, and (the
@@ -1319,7 +1326,7 @@ def cards(
         )
 
     def plain(
-        seq: list[sqlite3.Row], day: str | None = None, pos: int | None = None, kind: str | None = None
+        seq: list[MessageRow], day: str | None = None, pos: int | None = None, kind: str | None = None
     ) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
         album: list[dict[str, Any]] = []
@@ -1340,7 +1347,7 @@ def cards(
         return out
 
     out: list[dict[str, Any]] = []
-    loose: list[sqlite3.Row] = []
+    loose: list[MessageRow] = []
     shown_groups: set[int] = set()  # an automatic group's members, drawn whole at its first one (D165)
     previous = None  # the last message at its own time: a hole in the history lies between two such (by number)
     i = 0
@@ -1423,6 +1430,8 @@ def cards(
             out.append(placeholder(a, chat_id, row, block["anchor"], block.get("kind", "manual")))
             i += 1
         else:  # an automatic group, whole here: a forward at its original's time may stand between its members
+            if group is None:
+                raise RuntimeError("a message in neither a block nor a group was drawn as loose above")
             seq = [by_id[m] for m in group if m in by_id]
             shown_groups.update(group)
             i += 1
@@ -1582,7 +1591,8 @@ def stage_shares(pipeline: list[dict[str, Any]] | None, state: dict[str, Any]) -
                     stage["percent"] = 100 * own["share"]
                 else:  # its own figures only
                     alone = {k: v for k, v in own.items() if k not in ("others", "pipeline")}
-                    stage["percent"] = progress_view(alone)["percent"]
+                    view = progress_view(alone)  # never None: `alone` holds the phase at least
+                    stage["percent"] = view["percent"] if view else None
         shown.append(stage)
     return shown
 
@@ -1745,7 +1755,7 @@ def _menu_link(href: str, tip: str, label: str) -> dict[str, str]:
     return {"href": href, "tip": tip, "icon": icon, "name": name}
 
 
-def module_page(module: str, spec) -> bytes:
+def module_page(module: str, spec: registry.Page) -> bytes:
     """A module's page: its component, from its own static folder."""
     return page(
         spec.title,
@@ -1790,11 +1800,11 @@ BADGE_TIPS = {  # what each part of a home row's state means
 }
 
 
-def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, str]]:
-    """A chat's state in a few words for its row on the home page: (css class, text) pairs."""
+def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, ...]]:
+    """A chat's state in a few words for its row on the home page: (css class, text) pairs, some with a tooltip."""
     if c is None:
         return []
-    parts = []
+    parts: list[tuple[str, ...]] = []
     if c.get("syncing"):
         parts.append(("syncing", live_word(c["chat_id"])))
     if c.get("pending"):
@@ -1879,7 +1889,7 @@ def home_data(a: Archive) -> dict[str, Any]:
     states = {c["chat_id"]: c for c in status_data(a)["chats"]}
     found = {c["chat_id"]: c for c in archived_chats(a)}
     starred, hidden = chat_settings.home_lists(a.db, list(found))
-    chats = []
+    chats: list[dict[str, Any]] = []
     for chat_id in starred + hidden:
         c = found.get(chat_id)
         base = {
@@ -2239,7 +2249,8 @@ def rail_view(
 
     path, ticks, month = chat_path(chat_id) if chat_id is not None else "/all", [], None
 
-    def place(first: int) -> Any:  # a chat's page opens after a message id; the Timeline's after a place in it
+    # a chat's page opens after a message id (`first` its (place, id)); the Timeline's after a place (`first` an int)
+    def place(first: Any) -> int | str:
         return first[1] - 1 if chat_id is not None else f"{first - 1}_{TIMELINE_EVERY}_{TIMELINE_EVERY}"
 
     for begin, finish, n, first, pending, failed in periods:
@@ -2290,7 +2301,7 @@ def _tag_text(a: Archive, tag: dict[str, Any]) -> str:
 def _tag_label(a: Archive, tag: dict[str, Any]) -> str:
     """An icon in a fixed-width box, then the name: emoji differ in width, and the names should line up."""
 
-    def icon(inner) -> str:
+    def icon(inner: str) -> str:
         return f'<span class="tag-icon">{inner}</span>'
 
     if tag["label"]:
@@ -2468,7 +2479,7 @@ def chat_grouping(a: Archive, chat_id: int, state: blocks.State) -> tuple:
     return tuple(remembered(a.db, chat_id, "grouping", grouping))
 
 
-def archived_originals(a: Archive, rows: list[sqlite3.Row]) -> dict[int, tuple[int, int]]:
+def archived_originals(a: Archive, rows: list[MessageRow]) -> dict[int, tuple[int, int]]:
     """message id -> (chat, message) of the post it was forwarded from, for posts archived in another chat."""
     wanted: dict[int, tuple[int, int]] = {}
     for r in rows:
@@ -2573,10 +2584,10 @@ def _timeline_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
         found = list(reversed(found))
     rows = _latest_of(a, found)
 
-    def place(r) -> str:
+    def place(r: dict[str, Any]) -> str:
         return f"{r['place']}_{r['chat_id']}_{r['message_id']}"
 
-    def exists(op, r):
+    def exists(op: str, r: dict[str, Any]) -> sqlite3.Row | None:
         return a.db.execute(
             f"SELECT 1 {base} AND (m.place, m.chat_id, m.message_id) {op} (?, ?, ?) LIMIT 1",
             [*date_args, r["place"], r["chat_id"], r["message_id"]],
@@ -2674,7 +2685,9 @@ def timeline(a: Archive, params: dict[str, str]) -> bytes:
     return page("Timeline", body)
 
 
-def _chat_filters(a: Archive, chat_id: int, params: dict[str, str]):
+def _chat_filters(
+    a: Archive, chat_id: int, params: dict[str, str]
+) -> tuple[str, list[Any], str, list[str], dict[str, Any], int]:
     """What narrows a chat's messages: (the FROM ... WHERE part, its arguments, the dates in words, the active tag,
     the parameters a page keeps in its links, the page size)."""
     limit = min(int(params["limit"]) if params.get("limit", "").isdigit() else PAGE_SIZE, 1000)
@@ -2719,7 +2732,7 @@ def chat_list(a: Archive, chat_id: int, params: dict[str, str]) -> dict[str, Any
     newer; `skip` = OFFSET counted newest first; `first` and `last` the stretch already shown, after a block change.
     `older` and `newer` are the next pages' addresses ("" at an end)."""
 
-    def number(key):
+    def number(key: str) -> int | None:
         return int(params[key]) if params.get(key, "").isdigit() else None
 
     skip, before, after = number("skip") or 0, number("before"), number("after")
@@ -2772,7 +2785,7 @@ def chat_list(a: Archive, chat_id: int, params: dict[str, str]) -> dict[str, Any
             lead = [gap_note(a, chat_id, None, first_id, oldest=True)]
     path = "/api/list" + chat_path(chat_id)
 
-    def exists(op, row):
+    def exists(op: str, row: sqlite3.Row) -> bool:
         return (
             a.db.execute(
                 f"SELECT 1 {base} AND {at} {op} (?, ?) LIMIT 1", [*args, row["place"], row["message_id"]]
@@ -2840,7 +2853,7 @@ def search_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
     and the results in rank order, each its message's card (as in the chat) with how it matched and the snippet
     around the matched words; `newer` is the next page's address, `highlight` the words to mark in the cards. The same
     search as `kept messages search` (smart.find)."""
-    text = params.get("q", "")
+    text, sort = params.get("q", ""), params.get("sort", "")
     q = smart.parse(text)
     page_no = int(params["page"]) if params.get("page", "").isdigit() else 0
     found: dict[str, Any] = {
@@ -2859,7 +2872,7 @@ def search_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
         "older": "",
         "newer": "",
         "mode": "top",
-        "sort": params.get("sort") if params.get("sort") in smart.ORDERS else "relevance",
+        "sort": sort if sort in smart.ORDERS else "relevance",
         "highlight": [w.strip('"') for w in q.words],
     }
     if q.empty:  # nothing to search for: what was wrong with the query, if anything
@@ -2991,7 +3004,7 @@ def instant_view(a: Archive, capture_id: int) -> bytes:
         return page("Not found", "<p class=muted>No archived Instant View with that number.</p>")
     urls = a.media_urls(c["chat_id"], [c["message_id"]])
 
-    def media_url(unique_id):
+    def media_url(unique_id: str) -> str | None:
         return urls.get((c["message_id"], unique_id))
 
     original = render.safe_url(c["source_url"]) or ""
@@ -3039,7 +3052,7 @@ def _describe_change(request: Any) -> str:
     if not isinstance(request, dict):
         return "a malformed request"
 
-    def number(m):
+    def number(m: Any) -> str:
         return f"#{int(m) >> 20}" if str(m).lstrip("-").isdigit() else repr(m)
 
     words = [str(request.get("action"))]
@@ -3136,7 +3149,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def host_ok(self) -> bool:
         """Only requests addressed to this PC's viewer: a DNS-rebinding page names its own host."""
-        port = self.server.server_address[1]
+        address = self.server.server_address
+        if not isinstance(address, tuple):  # a Unix socket's path: never serve's, which listens on (host, port)
+            return False
+        port = address[1]
         return self.headers.get("Host", "") in {f"{name}:{port}" for name in self.host_names}
 
     def do_POST(self) -> None:
@@ -3308,7 +3324,7 @@ class Handler(BaseHTTPRequestHandler):
         log.info("viewer: secret store %s%s", action, f" {request.get('name')}" if request.get("name") else "")
         self.send_json(json.dumps(result).encode("utf-8"))
 
-    def _post_module(self, handler) -> None:
+    def _post_module(self, handler: Callable[[sqlite3.Connection, dict[str, Any]], Any]) -> None:
         """A module's POST route: the JSON posted in, its answer out; a refusal is a 400 with its reason. What was
         posted is never logged (the login's code, an API key)."""
         length = int(self.headers.get("Content-Length") or 0)
@@ -3788,7 +3804,7 @@ class Handler(BaseHTTPRequestHandler):
             _request_stamps.reset(stamps)
             a.close()
 
-    def send_icon(self, url) -> None:
+    def send_icon(self, url: SplitResult) -> None:
         """/favicon.png?level=&running=&locked= (the page names its state: each a file of its own, cached a day);
         /favicon.ico, or no query: the icon as things are now, never cached."""
         from kept.viewer import icon
@@ -3869,7 +3885,9 @@ def _answers(url: str) -> bool:
         return False
 
 
-def _first_connect(tries: int = 10, pause: float = 2.0, sleep=time.sleep) -> sqlite3.Connection:
+def _first_connect(
+    tries: int = 10, pause: float = 2.0, sleep: Callable[[float], None] = time.sleep
+) -> sqlite3.Connection:
     """The archive opened as serve starts: a run of the kept that stopped just before may still be ending (its steps
     finishing a batch); SQLite then said "disk I/O error" and kept did not start (2026-12-21). Tried again for a
     while, saying why; another error, or the last try's, is raised."""
@@ -3933,11 +3951,13 @@ def serve(
     if held is None:
         print("Key agent: did not start; the viewer keeps the secret store itself (commands unlock on their own)")
     else:
-        vault.VAULT = held  # unlocked once here, the store serves jobs and terminal commands too (D072)
+        # unlocked once here, the store serves jobs and terminal commands too (D072)
+        vault.VAULT = held
         print("Key agent: on (unlock the secret store once; jobs and commands use it while serve runs)")
     from kept.store import reader
 
-    reader.POOLED = True  # its pages read through connections kept open (D166)
+    # its pages read through connections kept open (D166)
+    reader.POOLED = True
     for keep_loaded in registry.services("search-keep-loaded"):  # its searches through a model kept loaded (D177)
         keep_loaded()
     warmer = Warmer()

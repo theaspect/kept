@@ -22,6 +22,10 @@ import os
 import sys
 import tomllib
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # importlib.resources is loaded where a file is asked for
+    from importlib.resources.abc import Traversable
 
 APP_NAME = "kept"  # the version is the build's (build.py: pyproject.toml, Semantic Versioning)
 
@@ -34,7 +38,7 @@ BIN_DIR = ROOT / "bin" if INSTALLED else ROOT / "build" / "bin"  # tdjson.dll, h
 LLAMA_DIR = BIN_DIR / "llama" if INSTALLED else ROOT / "build" / "llama" / "bin"
 
 
-def package_file(relative: str):
+def package_file(relative: str) -> "Traversable":
     """One of kept's own files or folders ("viewer/web", "build.json") as an importlib.resources Traversable: a path in
     the source tree, a place inside app\\kept.zip in the app (D125). Read it with read_bytes/read_text, not open()."""
     from importlib import resources

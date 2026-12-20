@@ -3,9 +3,13 @@ captures of a linked post (the author's thread through FxEmbed, the captions of 
 show them. The core asks it through the registry: `capture-link` for every link of a message, `card-parts` for the
 captures it made."""
 
+import sqlite3
 from typing import Any
 
 from kept.core import registry
+from kept.core.message_data import CardContext
+from kept.core.settings import LinkSettings
+from kept.core.throttle import Client, Throttle
 from kept.sources.x import imports_page, post_translations, posts, previews
 from kept.steps.modules import Limit, Module, web_check
 
@@ -31,7 +35,13 @@ ENGINES = (
 
 
 def capture_link(
-    td, db, message: dict[str, Any], url: str, throttle, options, transcript_sources: tuple[str, ...]
+    td: Client,
+    db: sqlite3.Connection,
+    message: dict[str, Any],
+    url: str,
+    throttle: Throttle,
+    options: LinkSettings,
+    transcript_sources: tuple[str, ...],
 ) -> dict[str, int]:
     """A link of a message, after Telegram's previews of it: for an X post, the author's thread, the captions of its
     video as the transcript sources ask, and FxEmbed's translations; nothing for any other link. Counters for
@@ -49,7 +59,7 @@ def capture_link(
     return counts
 
 
-def thread_part(capture, card) -> dict[str, Any] | None:
+def thread_part(capture: sqlite3.Row, card: CardContext) -> dict[str, Any] | None:
     """An X thread under the post: the author's other posts in order, each as Telegram's preview of it (with its
     media) when one was captured, else its text from FxEmbed; the linked post itself only marked."""
     from kept.core import render
@@ -79,7 +89,7 @@ def thread_part(capture, card) -> dict[str, Any] | None:
     return {"type": "capture:thread", "who": posts[0]["author"]["screen_name"], "posts": shown}
 
 
-def captions_part(capture, card=None) -> dict[str, Any] | None:
+def captions_part(capture: sqlite3.Row, card: CardContext | None = None) -> dict[str, Any] | None:
     """X's captions of the linked post's video: what is said in it, searchable (folded on the card)."""
     from kept.core import render
 
@@ -93,7 +103,7 @@ def captions_part(capture, card=None) -> dict[str, Any] | None:
     return {"type": "capture:captions", "tracks": tracks} if tracks else None
 
 
-def texts_of_message(db, chat_id: int, message_id: int) -> list[str]:
+def texts_of_message(db: sqlite3.Connection, chat_id: int, message_id: int) -> list[str]:
     """The captions of the linked posts' videos (a service: the word index's `captions`), each track once; an X
     post's translations (D141)."""
     import json

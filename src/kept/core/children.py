@@ -6,6 +6,10 @@ join the job by being started from this process. Elsewhere: nothing (a process g
 import ctypes
 import logging
 import sys
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:  # a caller's process, started by the caller
+    import subprocess
 
 log = logging.getLogger("kept.children")
 
@@ -30,7 +34,7 @@ def tie_to_this_process() -> bool:
     return True
 
 
-def end_with_this_process(process) -> bool:
+def end_with_this_process(process: "subprocess.Popen[Any]") -> bool:
     """One helper (a subprocess.Popen) killed when this process ends, however it ends, while this process and its
     other children are left as they are: serve's search model (D177), where tying serve itself would kill the jobs it
     started instead of letting them stop and save. True when done."""
@@ -42,7 +46,8 @@ def end_with_this_process(process) -> bool:
         _helpers = _kill_on_close_job()
         if _helpers is None:
             return False
-    if not kernel32.AssignProcessToJobObject(_helpers, int(process._handle)):
+    handle = process._handle  # ty: ignore[missing-attribute]  # Windows' Popen keeps its process handle there, private
+    if not kernel32.AssignProcessToJobObject(_helpers, int(handle)):
         log.debug("children: helper %s not tied (error %d)", process.pid, ctypes.get_last_error())
         return False
     return True
@@ -51,7 +56,7 @@ def end_with_this_process(process) -> bool:
 _k32 = None
 
 
-def _kernel32():
+def _kernel32() -> ctypes.CDLL:
     """kernel32 with the functions used here typed (a handle is 64 bits: untyped, ctypes would pass 32)."""
     global _k32
     if _k32 is None:
@@ -68,7 +73,7 @@ def _kernel32():
     return _k32
 
 
-def _kill_on_close_job():
+def _kill_on_close_job() -> int | None:
     """A new job object whose processes are killed when its last handle closes (this process ending), or None."""
     from ctypes import wintypes
 

@@ -137,10 +137,10 @@ def live_states() -> dict[int | None, dict[str, Any]]:
     running at the same time under "others" (D061). The main one is a step with work left: the earliest step of the
     run, else the newest. A step that caught up with what came before it (the search index, 17 of 17, waiting for
     the picture reader's text) stood for a whole run at 100% (2026-12-17)."""
-    found: dict[int | None, dict[str, Any]] = {}
+    found: dict[int | None, list[dict[str, Any]]] = {}
     folder = live_dir()
     if not folder.is_dir():
-        return found
+        return {}
     now = time.time()
     for path in folder.glob("*.json"):
         try:
@@ -200,7 +200,7 @@ class Progress:
         self.reached = ""  # how far back a reading has got ("2024-06-03"), said when there is no fraction to show
         # what was done before this run (the chat's files already stored): the bar counts against the whole chat,
         # the time left from this run's pace alone
-        self.earlier: dict[str, int] = {}
+        self.earlier: dict[str, Any] = {}  # {done, bytes: counts; of: what they are of, "this chat"}
         # the stage's ring (Q118): messages whose part of this stage is done, of those that need it, 0..1
         self.share: float | None = None
         self.publish()

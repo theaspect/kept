@@ -11,7 +11,11 @@ import logging
 import urllib.error
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from kept.core.settings import Settings
 
 log = logging.getLogger("kept.modules")
 PROJECT_CMD = "a Command Prompt in the project folder"  # where a part not built yet is built (scripts\build-*.cmd)
@@ -25,7 +29,9 @@ class Module:
     point: str
     key: str
     title: str
-    check: Callable[[Any, bool], dict[str, Any]]  # (settings, live) -> {state: ok|warn|off, detail, where?, commands?}
+    check: Callable[
+        ["Settings", bool], dict[str, Any]
+    ]  # (settings, live) -> {state: ok|warn|off, detail, where?, commands?}
     limits: dict[str, Limit] = field(default_factory=dict)
 
 
@@ -85,7 +91,7 @@ def as_json(point: str, key: str, live: bool) -> bytes:
     return json.dumps(check(point, key, live), ensure_ascii=False).encode("utf-8")
 
 
-def built(what: str, path, script: str) -> dict[str, Any]:
+def built(what: str, path: Path, script: str) -> dict[str, Any]:
     if path.exists():
         return {"what": what, "state": "ok", "detail": "ready"}
     from kept.core import config

@@ -4,6 +4,7 @@ asks: their files, links, forward origin, a file role's name, a person's name), 
 commands (`kept telegram ...`) and its routes in the viewer (the login, a mirror's Test)."""
 
 from kept.core import registry
+from kept.core.settings import LoggingSettings
 from kept.sources.telegram import (
     background,
     captured,
@@ -34,7 +35,7 @@ ENGINES = (
 )
 
 
-def _logging(log_settings) -> None:
+def _logging(log_settings: LoggingSettings) -> None:
     """Full (redacted) TDLib payloads in the log, when the log's settings ask (logging.payloads)."""
     tdjson.LOG_PAYLOADS = log_settings.payloads
 

@@ -21,13 +21,20 @@ import sqlite3
 import subprocess
 import tempfile
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from kept.core import config, units
 from kept.core.progress import _duration
 from kept.steps import models as models_catalog
 from kept.store import media, versions
+
+if TYPE_CHECKING:
+    from kept.core.settings import Settings
+    from kept.core.shapes import Job
+    from kept.steps.pipeline import Done, Work
 
 log = logging.getLogger("kept.speech")
 
@@ -165,7 +172,7 @@ class WhisperEngine:
         return [r if r is not None else RuntimeError("not heard") for r in results]
 
 
-def engine_from(settings, for_voice: bool = False) -> WhisperEngine | None:
+def engine_from(settings: "Settings", for_voice: bool = False) -> WhisperEngine | None:
     """Whisper as configured, or None (not among the sources, or it cannot run here: logged once). A missing Vulkan
     build falls back to the CPU one."""
     t = settings.transcripts
@@ -291,14 +298,14 @@ class SpeechStep:
             (self.engine.name, self.engine.version, *([self.chat_id] if self.chat_id is not None else [])),
         ).fetchone()[0]
 
-    def chat_of(self, db: sqlite3.Connection):
+    def chat_of(self, db: sqlite3.Connection) -> Callable[["Work"], int | None]:
         """Each video's or voice message's chat, for the main page's order (D135)."""
         from kept.steps.pipeline import file_chats
 
         files = file_chats(db)
         return lambda work: files.get(work.key)
 
-    def pending(self, db: sqlite3.Connection) -> list:
+    def pending(self, db: sqlite3.Connection) -> "list[Work]":
         from kept.steps.pipeline import Work
 
         query = VOICES.format(telegram=TELEGRAM_REFUSED if self.telegram_first else "") if self.voice else VIDEOS
@@ -323,10 +330,12 @@ class SpeechStep:
             )
         return [Work(r[0], (r[1], r[2], r[3])) for r in rows]
 
-    def process(self, db: sqlite3.Connection, batch: list) -> list:
+    def process(self, db: sqlite3.Connection, batch: "list[Work]") -> "list[Done]":
         from kept.steps.pipeline import Done
 
-        runs, run, seconds = [], [], 0.0
+        runs: list[list[Work]] = []
+        run: list[Work] = []
+        seconds = 0.0
         for item in batch:  # by count and by total sound: the WAVs of one run are on disk together
             length = item.payload[2] or 60
             if run and (len(run) >= self.engine.batch or seconds + length > MAX_BATCH_SECONDS):
@@ -335,15 +344,17 @@ class SpeechStep:
             run.append(item)
             seconds += length
         runs.append(run)
-        found = []
+        found: list[Done] = []
         with tempfile.TemporaryDirectory(dir=config.temp_dir(), prefix=".speech-in-") as inline:
             paths = {i.key: media.path_on_disk(db, i.key, i.payload[0], i.payload[1], Path(inline)) for i in batch}
 
-            def hear(items: list) -> list:
+            def hear(items: "list[Work]") -> list[tuple[str, Heard | Exception | None]]:
                 """Runs in a worker: only the engine, never the database."""
-                present = [i.key for i in items if paths[i.key] is not None]
-                heard = self.engine.transcribe_many([paths[k] for k in present]) if present else []
-                return list(zip(present, heard, strict=True)) + [(i.key, None) for i in items if paths[i.key] is None]
+                present = [(i.key, path) for i in items if (path := paths[i.key]) is not None]
+                heard = self.engine.transcribe_many([path for _, path in present]) if present else []
+                return list(zip([key for key, _ in present], heard, strict=True)) + [
+                    (i.key, None) for i in items if paths[i.key] is None
+                ]
 
             with ThreadPoolExecutor(max_workers=self.engine.workers) as pool:  # whisper-cli is a process
                 futures = {pool.submit(hear, r): r for r in runs}
@@ -371,7 +382,7 @@ class SpeechStep:
                             found.append(Done(key, result))
         return found
 
-    def keep(self, db: sqlite3.Connection, done: list) -> None:
+    def keep(self, db: sqlite3.Connection, done: "list[Done]") -> None:
         for item in done:
             _keep(db, self.engine, item.key, *item.result)
 
@@ -393,7 +404,7 @@ def read_pending(
     return pipeline.Runner(archive.connect, label=label, chat_id=chat_id).run([step]).kept.get(step.name, 0)
 
 
-def _keep(db: sqlite3.Connection, engine, sha256: str, text: str, language: str) -> None:
+def _keep(db: sqlite3.Connection, engine: WhisperEngine, sha256: str, text: str, language: str) -> None:
     """Store what was heard and refresh the search text of every message holding the file."""
     db.execute(
         "INSERT OR REPLACE INTO media_speech (sha256, engine, version, language, text, read_at) "
@@ -408,7 +419,7 @@ def _keep(db: sqlite3.Connection, engine, sha256: str, text: str, language: str)
     db.commit()
 
 
-def read_all(db: sqlite3.Connection, settings, chat_id: int | None = None, label: str = "") -> int:
+def read_all(db: sqlite3.Connection, settings: "Settings", chat_id: int | None = None, label: str = "") -> int:
     """Videos, then voice messages, as `[transcripts]` says; returns how many files were heard."""
     done = 0
     if engine := engine_from(settings):
@@ -484,8 +495,8 @@ def parse_settings(values: dict[str, Any]) -> TranscriptSettings:
     )
 
 
-def _steps(settings, chat_id: int | None = None, label: str = "") -> list:
-    found = []
+def _steps(settings: "Settings", chat_id: int | None = None, label: str = "") -> list[SpeechStep]:
+    found: list[SpeechStep] = []
     if engine := engine_from(settings):
         found.append(SpeechStep(engine, chat_id, label=label))
     if engine := engine_from(settings, for_voice=True):
@@ -501,7 +512,7 @@ def _steps(settings, chat_id: int | None = None, label: str = "") -> list:
     return found
 
 
-def health(current) -> list[dict]:
+def health(current: "Settings") -> list[dict[str, Any]]:
     """This PC, for Whisper: its two builds, its model, the GPU it would use, the sound from videos."""
     from kept.core import config, units
     from kept.steps.modules import built
@@ -544,7 +555,7 @@ def health(current) -> list[dict]:
 from kept.steps.modules import Limit, Module  # noqa: E402
 
 
-def _whisper(settings, live: bool, voice: bool = False) -> dict[str, Any]:
+def _whisper(settings: "Settings", live: bool, voice: bool = False) -> dict[str, Any]:
     engine = engine_from(settings, for_voice=voice)
     if engine is None:
         return {
@@ -731,7 +742,7 @@ def transcribe_command(argv: list[str]) -> int:
     return 0
 
 
-def _command_tree() -> dict:
+def _command_tree() -> dict[str, Any]:
     """Its command group, named after the module (`kept whisper`, Q165)."""
     from kept.core.shapes import Action
 
@@ -747,7 +758,7 @@ def _command_tree() -> dict:
     }
 
 
-def _jobs() -> tuple:
+def _jobs() -> "tuple[Job, ...]":
     from kept.core.shapes import CHATS, Job
 
     return (
@@ -757,14 +768,14 @@ def _jobs() -> tuple:
     )
 
 
-def _whisper_needed(settings) -> str:
+def _whisper_needed(settings: "Settings") -> str:
     t = settings.transcripts
     if "whisper" not in t.sources and "whisper" not in t.voice_sources:
         return ""
     return "Whisper is among the transcript sources" if Path(t.whisper_model).name == WHISPER_FILE else ""
 
 
-def _cannot_run(settings, running: set[str]) -> list[tuple[str, str, str, str]]:
+def _cannot_run(settings: "Settings", running: set[str]) -> list[tuple[str, str, str, str]]:
     """The Doctor's lines when Whisper is on in Settings (for videos, for voice messages) but cannot run here."""
     t, why = settings.transcripts, "Whisper cannot run on this PC (Settings, Transcripts; Models)"
     return [

@@ -19,13 +19,14 @@ from collections.abc import Callable
 from typing import Any, TypeVar
 
 from kept.core import config
+from kept.core.limits import Hold
 from kept.core.log import redact
 from kept.core.throttle import SourceError
 
 _dll = None
 log = logging.getLogger("kept.tdjson")
 T = TypeVar("T")
-LOG_PAYLOADS = False  # set from settings: full (redacted) payloads in the log
+LOG_PAYLOADS: bool = False  # set from settings: full (redacted) payloads in the log
 
 
 def _payload(obj: dict[str, Any]) -> str:
@@ -102,6 +103,8 @@ REMEMBERED_UPDATES = {"updateChatFolders", "updateConnectionState"}  # the login
 
 
 class TdClient:
+    kept_hold: Hold | None = None  # its turn at Telegram's session, while open (session.open_session)
+
     def __init__(self) -> None:
         self._dll = _load()
         self.client_id = self._dll.td_create_client_id()

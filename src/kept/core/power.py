@@ -13,6 +13,10 @@ says otherwise (`background.own_jobs`: on by default, Q154).
 
 import functools
 import os
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # loaded where asked, as before
+    from kept.core.settings import Settings
 
 HIGH, LOW = "high", "low"
 LEVELS = {"off": "Off", "low": "Low power", "full": "Full power"}
@@ -24,7 +28,7 @@ TIPS = {
 WAITS = "waits for Full power (the tray, or Settings: Background work)"
 
 
-def level(settings=None) -> str:
+def level(settings: "Settings | None" = None) -> str:
     """ "off", "low" or "full", as the settings say now."""
     if settings is None:
         from kept.core import settings as settings_file
@@ -60,7 +64,7 @@ def _this_run_how() -> str:
     return row[0] if row else "command line"
 
 
-def high_allowed(how: str | None = None, settings=None) -> bool:
+def high_allowed(how: str | None = None, settings: "Settings | None" = None) -> bool:
     """Whether high-power work may run for a job started `how` (None: this process's job)."""
     if settings is None:
         from kept.core import settings as settings_file

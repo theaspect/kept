@@ -7,14 +7,20 @@ archive), manage.py (settings, links, models, jobs, chats' settings...)."""
 import base64
 import json
 import os
+import sqlite3
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:  # loaded when a command runs, as before
+    from kept.cli import archive_view
 
 OUTPUTS = ("text", "json", "table", "off")
 WIDTH = 100
+
+type Handler = Callable[[archive_view.Reader, dict[str, Any]], dict[str, Any]]  # a command: the archive, its options
 
 
 @dataclass(frozen=True)
@@ -30,7 +36,7 @@ class Opt:
 class Command:
     summary: str
     opts: tuple[Opt, ...]
-    fn: Callable[[Any, dict[str, Any]], dict[str, Any]]
+    fn: Handler
     text: Callable[[dict[str, Any]], str]
     rows: str = ""  # the answer's list that --output table draws
     pages: bool = False  # --max-items, --starting-token
@@ -64,13 +70,13 @@ def _untoken(token: str | None) -> dict[str, int]:
 # ---------------------------------------------------------------- the reader: every archived chat
 
 
-def _reader(db):
+def _reader(db: sqlite3.Connection) -> "archive_view.Reader":
     from kept.cli import archive_view
 
     return archive_view.Reader(db)
 
 
-def _chat(r, value: Any) -> int:
+def _chat(r: "archive_view.Reader", value: Any) -> int:
     return r.check(value)
 
 
@@ -215,7 +221,7 @@ def table(rows: list[dict[str, Any]]) -> str:
     cells = [[_cell(row.get(k)) for k in keys] for row in rows]
     widths = [min(60, max(len(k), *(len(c[i]) for c in cells))) for i, k in enumerate(keys)]
 
-    def line(values):
+    def line(values: list[str]) -> str:
         return "  ".join(v[:w].ljust(w) for v, w in zip(values, widths, strict=True)).rstrip()
 
     return "\n".join([line(keys), line(["-" * w for w in widths]), *(line(c) for c in cells)])

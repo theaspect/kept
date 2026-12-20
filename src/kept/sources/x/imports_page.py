@@ -9,6 +9,7 @@ from typing import Any
 
 from kept.core import registry
 from kept.core.shapes import Action
+from kept.sources.x.export import Export
 
 MAX_LISTED = 50
 
@@ -17,7 +18,7 @@ def _downloads() -> Path:
     return Path.home() / "Downloads"
 
 
-def exports(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
+def exports(db: sqlite3.Connection | None, request: dict[str, Any]) -> dict[str, Any]:
     """X exports in the Downloads folder (by their name: twitter-….zip), newest first: name, path, size."""
     folder = _downloads()
     found = (
@@ -40,7 +41,7 @@ def _path(value: Any) -> Path:
     return path
 
 
-def compare(db: sqlite3.Connection, export) -> dict[str, Any]:
+def compare(db: sqlite3.Connection, export: Export) -> dict[str, Any]:
     """How much of the export is new: by kind, the items kept has not kept yet, and the account's earlier imports."""
     from kept.sources.x import posts
 

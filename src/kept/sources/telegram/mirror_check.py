@@ -4,7 +4,9 @@ back for each: the kind of media, its size, the title and caption, a tiny pictur
 the login on the Secrets page does: it waits its turn a while, then says who holds it (D118)."""
 
 import logging
+import sqlite3
 import time
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -15,6 +17,7 @@ from kept.core.settings import KNOWN_MIRRORS, MirrorRule
 log = logging.getLogger("kept.mirror_check")
 RESOURCE = "source:telegram"
 SAMPLES = 3
+Ask = Callable[[str], dict[str, Any]]  # a mirror URL -> Telegram's preview of it, raising on Telegram's error
 WAIT_SECONDS = 150  # Telegram gives up on a site after about 120 s
 
 
@@ -26,7 +29,7 @@ def rule_named(name: str) -> MirrorRule | None:
     return None
 
 
-def sample_links(db, rule: MirrorRule, count: int = SAMPLES) -> list[str]:
+def sample_links(db: sqlite3.Connection, rule: MirrorRule, count: int = SAMPLES) -> list[str]:
     """The newest links of the archive that the rule matches, clean, each once."""
     found: list[str] = []
     for (url,) in db.execute(
@@ -90,7 +93,7 @@ def describe(preview: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def check(db, name: str, url: str = "", ask=None) -> dict[str, Any]:
+def check(db: sqlite3.Connection, name: str, url: str = "", ask: Ask | None = None) -> dict[str, Any]:
     """{state, detail, samples: [{link, mirror, state, what, title, caption, site, thumb, seconds}]}. `ask` (tests):
     a function (mirror URL) -> preview, raising on Telegram's error, instead of a real session."""
     rule = rule_named(name)
@@ -152,7 +155,7 @@ def _with_session(rule: MirrorRule, pairs: list[tuple[str, str]]) -> dict[str, A
         session.close(td)
 
 
-def _ask_each(rule: MirrorRule, pairs: list[tuple[str, str]], ask) -> dict[str, Any]:
+def _ask_each(rule: MirrorRule, pairs: list[tuple[str, str]], ask: Ask) -> dict[str, Any]:
     samples = []
     for link, mirror in pairs:
         started = time.monotonic()

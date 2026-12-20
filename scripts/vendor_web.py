@@ -110,7 +110,10 @@ def main() -> int:
                 if target is None:
                     continue
                 checked = tarfile.data_filter(member, str(staging))  # refuses paths outside, links, devices
-                content = archive.extractfile(checked).read()
+                stream = archive.extractfile(checked)
+                if stream is None:  # only links and folders have none, and only regular files come this far
+                    raise ValueError(f"{npm_name}: {member.name} has no content")
+                content = stream.read()
                 out = staging / folder / target
                 out.parent.mkdir(parents=True, exist_ok=True)
                 out.write_bytes(content)

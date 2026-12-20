@@ -103,8 +103,8 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     ref = words[0]
-    against = Path(option(argv, "--against")) if option(argv, "--against") else None
-    sources = Path(option(argv, "--sources")).resolve() if option(argv, "--sources") else None
+    against = Path(given) if (given := option(argv, "--against")) else None
+    sources = Path(given).resolve() if (given := option(argv, "--sources")) else None
     expected = option(argv, "--expect") or (sha256(against) if against else published_hash(ref))
     if expected is None:
         say(f"Nothing to compare with: {ref} has no published SHA-256; give --expect or --against")

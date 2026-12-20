@@ -4,9 +4,13 @@ a model's or an engine's Test (`kept models test`); a message's links, what a li
 mirror's Test (`kept links ...`). Options, output and paging: answers.py."""
 
 import json
-from typing import Any
+import sqlite3
+from typing import TYPE_CHECKING, Any
 
-from kept.cli.answers import COMMANDS, Command, Opt, Refused, _chat
+from kept.cli.answers import COMMANDS, Command, Handler, Opt, Refused, _chat
+
+if TYPE_CHECKING:  # loaded when a command runs, as before
+    from kept.cli import archive_view
 
 # ---------------------------------------------------------------- settings
 
@@ -20,7 +24,7 @@ def _setting(name: str) -> dict[str, Any]:
     return spec
 
 
-def _row(db, name: str) -> dict[str, Any]:
+def _row(db: sqlite3.Connection, name: str) -> dict[str, Any]:
     from kept.core import catalog
 
     spec, state = _setting(name), catalog.state(db, name)
@@ -34,7 +38,7 @@ def _row(db, name: str) -> dict[str, Any]:
     }
 
 
-def settings_list(r, a: dict[str, Any]) -> dict[str, Any]:
+def settings_list(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     from kept.core import catalog
 
     section = a.get("section") or ""
@@ -43,7 +47,7 @@ def settings_list(r, a: dict[str, Any]) -> dict[str, Any]:
     return {"settings": [_row(r.db, n) for n in catalog.SETTINGS if not section or n.startswith(section + ".")]}
 
 
-def settings_get(r, a: dict[str, Any]) -> dict[str, Any]:
+def settings_get(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     spec = _setting(a["name"])
     found = {**_row(r.db, a["name"]), "help": spec.get("help", ""), "kind": spec["kind"]}
     for key in ("choices", "options", "min", "max", "unit"):
@@ -64,8 +68,8 @@ def _parse_value(spec: dict[str, Any], text: str) -> Any:
     return text
 
 
-def _change(reset: bool):
-    def change(r, a: dict[str, Any]) -> dict[str, Any]:
+def _change(reset: bool) -> Handler:
+    def change(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
         from kept.core import catalog
 
         spec = _setting(a["name"])
@@ -105,7 +109,7 @@ def _settings_text(answer: dict[str, Any]) -> str:
 # ---------------------------------------------------------------- health, and a model's Test
 
 
-def health(r, a: dict[str, Any]) -> dict[str, Any]:
+def health(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     from kept.core import catalog
 
     return {
@@ -130,7 +134,7 @@ def _health_text(answer: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def models_test(r, a: dict[str, Any]) -> dict[str, Any]:
+def models_test(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     from kept.steps import modules
 
     found = next((m for m in modules.all_engines() if m.key == a["name"]), None)
@@ -162,7 +166,7 @@ def _test_text(answer: dict[str, Any]) -> str:
 # ---------------------------------------------------------------- links
 
 
-def links_list(r, a: dict[str, Any]) -> dict[str, Any]:
+def links_list(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     from kept.core import settings, urls
     from kept.store import items
 
@@ -195,14 +199,14 @@ def links_list(r, a: dict[str, Any]) -> dict[str, Any]:
     return {"chat_id": chat, "message_id": a["message"], "links": found}
 
 
-def links_expand(r, a: dict[str, Any]) -> dict[str, Any]:
+def links_expand(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     from kept.core import catalog, urls
 
     clean = urls.clean_url(a["url"])
     return {"url": a["url"], "clean": clean, "mirrors": catalog.mirror_test(a["url"])}
 
 
-def links_mirrors(r, a: dict[str, Any]) -> dict[str, Any]:
+def links_mirrors(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     from kept.core import catalog, settings
 
     rules = settings.load().links.mirrors
@@ -225,7 +229,7 @@ def links_mirrors(r, a: dict[str, Any]) -> dict[str, Any]:
     return {"mirrors": known + own}
 
 
-def links_test(r, a: dict[str, Any]) -> dict[str, Any]:
+def links_test(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     from kept.core import registry
 
     found = registry.service("mirror-check")(r.db, a["mirror"], a.get("url") or "")
@@ -261,7 +265,7 @@ def _links_text(answer: dict[str, Any]) -> str:
 # ---------------------------------------------------------------- the archive's status (the /status page)
 
 
-def status(r, a: dict[str, Any]) -> dict[str, Any]:
+def status(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     """What /status.json answers (the Status page draws it, D095): the totals and each chat's numbers."""
     from kept.store import archive, status
     from kept.store.reader import Reader
@@ -295,7 +299,7 @@ def _status_text(answer: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def errors_list(r, a: dict[str, Any]) -> dict[str, Any]:
+def errors_list(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     """What the Errors page shows (D095): failed downloads and link captures, recovered ones with --all, the log."""
     from kept.store import archive, status
     from kept.store.reader import Reader
@@ -310,7 +314,7 @@ def errors_list(r, a: dict[str, Any]) -> dict[str, Any]:
 def _errors_text(answer: dict[str, Any]) -> str:
     from kept.core import units
 
-    def where(m) -> str:
+    def where(m: dict[str, Any]) -> str:
         return f"{m['chat']} #{m['number']} ({m['chat_id']} {m['message_id']})"
 
     lines = [f"Failed downloads ({len(answer['failed'])}), retried by the next sync:"]
@@ -333,13 +337,13 @@ def _errors_text(answer: dict[str, Any]) -> str:
 # ---------------------------------------------------------------- a chat's own settings, and sharing it with AI
 
 
-def _archived(r, chat: int) -> int:
+def _archived(r: "archive_view.Reader", chat: int) -> int:
     if r.db.execute("SELECT 1 FROM chats WHERE chat_id = ?", (chat,)).fetchone() is None:
         raise Refused(f"no chat {chat} in the archive (kept chats list)")
     return chat
 
 
-def chats_settings(r, a: dict[str, Any]) -> dict[str, Any]:
+def chats_settings(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     """Each archived chat's own settings (or one chat's), as Settings → Chats shows them (D080)."""
     from kept.store import chat_settings
 
@@ -363,7 +367,7 @@ def _chat_value(spec: dict[str, Any], text: str) -> Any:
     return low
 
 
-def chats_set(r, a: dict[str, Any]) -> dict[str, Any]:
+def chats_set(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     """Change one of a chat's own settings, as its ⚙ in the chat's header does."""
     from kept.store import chat_settings
 
@@ -381,8 +385,8 @@ def chats_set(r, a: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------- the background work's level (D132)
 
 
-def background(level: str | None):
-    def run(r, a: dict[str, Any]) -> dict[str, Any]:
+def background(level: str | None) -> Handler:
+    def run(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
         """The level in force, or set (as the menu and the tray do: off also stops a background run going now)."""
         from kept.core import power
 
@@ -411,7 +415,7 @@ def _background_text(answer: dict[str, Any]) -> str:
 # ---------------------------------------------------------------- the main page's two lists (D130, D147, D151)
 
 
-def chats_home(r, a: dict[str, Any]) -> dict[str, Any]:
+def chats_home(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     """The main page's lists in the user's order: the ★ chats, then Hidden chats (archived, without ★)."""
     from kept.store import chat_settings
 
@@ -433,14 +437,14 @@ def chats_home(r, a: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _known(r, chat: int) -> int:
+def _known(r: "archive_view.Reader", chat: int) -> int:
     if r.db.execute("SELECT 1 FROM chats WHERE chat_id = ?", (chat,)).fetchone() is None:
         raise Refused(f"no chat {chat} known (kept telegram chats lists them; kept chats home: the main page's)")
     return chat
 
 
-def chats_star(on: bool):
-    def run(r, a: dict[str, Any]) -> dict[str, Any]:
+def chats_star(on: bool) -> Handler:
+    def run(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
         """★ on: at the bottom of the ★ list (a chat not archived yet too: its Archive button on the main page);
         off: at the top of Hidden chats, or off the main page for a chat not archived yet (D151)."""
         from kept.store import chat_settings
@@ -451,7 +455,7 @@ def chats_star(on: bool):
     return run
 
 
-def chats_move(r, a: dict[str, Any]) -> dict[str, Any]:
+def chats_move(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     """A chat to a place in its list, or into the other one (as dragging it on the main page, D147): the ★ list or
     Hidden chats; a chat not archived yet moved into Hidden chats leaves the main page (D151)."""
     from kept.store import chat_settings
@@ -513,8 +517,8 @@ def _ids(text: str) -> list[int]:
     return [int(part) for part in found]
 
 
-def _block_change(action: str, **extra: Any):
-    def change(r, a: dict[str, Any]) -> dict[str, Any]:
+def _block_change(action: str, **extra: Any) -> Handler:
+    def change(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
         """Join messages into a block, take them out, break a group or a set of copies apart, put it back, fold or
         hide a message, or undo the last change: what the chat page's drag, scissors and buttons do (D009); recorded
         as made from the command line."""
@@ -547,7 +551,7 @@ def _block_text(answer: dict[str, Any]) -> str:
 # ---------------------------------------------------------------- the data folder, and the setup guide
 
 
-def data_show(r, a: dict[str, Any]) -> dict[str, Any]:
+def data_show(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     """Where the data is, each part's size, a move waiting for the next start (Settings → Data and models)."""
     from kept.store import datafolder
 
@@ -555,7 +559,7 @@ def data_show(r, a: dict[str, Any]) -> dict[str, Any]:
     return {"folder": found["folder"], "move_to": found["pending"] or "", "parts": found["parts"]}
 
 
-def data_move(r, a: dict[str, Any]) -> dict[str, Any]:
+def data_move(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     """Note a move of the data to another folder: it happens when kept starts next (the archive is open now)."""
     from pathlib import Path as _Path
 
@@ -568,7 +572,7 @@ def data_move(r, a: dict[str, Any]) -> dict[str, Any]:
     return data_show(r, a)
 
 
-def data_cancel_move(r, a: dict[str, Any]) -> dict[str, Any]:
+def data_cancel_move(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     from kept.store import datafolder
 
     datafolder.cancel_move()
@@ -585,7 +589,7 @@ def _data_text(answer: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def setup_show(r, a: dict[str, Any]) -> dict[str, Any]:
+def setup_show(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     """The setup guide's state: the lock, Telegram, what kept does with photos and videos, whether it is finished."""
     from kept import guide
 
@@ -596,7 +600,7 @@ def setup_show(r, a: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def setup_level(r, a: dict[str, Any]) -> dict[str, Any]:
+def setup_level(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     """Choose what kept does with photos and videos (light, recommended, best), as the guide does: the settings
     change, and the models it needs are named (kept models download NAME fetches each)."""
     from kept import guide
@@ -608,7 +612,7 @@ def setup_level(r, a: dict[str, Any]) -> dict[str, Any]:
     return {"level": a["level"], "download": missing}
 
 
-def setup_offer(r, a: dict[str, Any]) -> dict[str, Any]:
+def setup_offer(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     """Turn on (or off) what a module offers beside the levels, as the guide does (D169): finding people in pictures.
     The models it needs are named (kept models download NAME fetches each)."""
     from kept import guide
@@ -621,7 +625,7 @@ def setup_offer(r, a: dict[str, Any]) -> dict[str, Any]:
     return {"offer": a["name"], "on": not a.get("off"), "download": missing}
 
 
-def setup_install(r, a: dict[str, Any]) -> dict[str, Any]:
+def setup_install(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     """The guide's install step (D128): kept copied into a program folder, with its shortcuts."""
     from kept import guide
 
@@ -632,7 +636,7 @@ def setup_install(r, a: dict[str, Any]) -> dict[str, Any]:
     return {"installed": str(moved) if moved is not None else "", "here": moved is None}
 
 
-def setup_hello(r, a: dict[str, Any]) -> dict[str, Any]:
+def setup_hello(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     """The guide's Windows Hello step: use kept's key found on this PC, recreate it, create one, or a passphrase."""
     from kept import guide
 
@@ -643,7 +647,7 @@ def setup_hello(r, a: dict[str, Any]) -> dict[str, Any]:
     return {"hello": a["choice"]}
 
 
-def setup_done(r, a: dict[str, Any]) -> dict[str, Any]:
+def setup_done(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     from kept import guide
 
     guide.finish(r.db)

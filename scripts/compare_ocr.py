@@ -26,8 +26,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from kept.core import config, settings
-from kept.steps.ocr import ocr, vision
-from kept.store import archive
+from kept.steps.ocr import vision
+from kept.store import archive, media
 
 MODELS = [
     ("Qwen3.5-0.8B", "Qwen3.5-0.8B-Q8_0.gguf", "Qwen3.5-0.8B-mmproj-F16.gguf"),
@@ -196,7 +196,7 @@ def main() -> int:
             folder = Path(work)
             sources = []
             for i, (sha, _mime, _) in enumerate(chosen):
-                data = ocr._bytes_of(db, sha)
+                data = media.bytes_of(db, sha)
                 path = folder / f"src{i}"
                 path.write_bytes(data or b"")
                 sources.append(path)

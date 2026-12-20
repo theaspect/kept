@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -76,7 +77,7 @@ def cancel_move() -> None:
     config.write_data_setting("move_to", None)
 
 
-def _move(source: Path, target: Path, say) -> None:
+def _move(source: Path, target: Path, say: Callable[[str], object]) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     try:
         os.rename(source, target)  # the same disk: at once
@@ -95,7 +96,7 @@ def _move(source: Path, target: Path, say) -> None:
     shutil.rmtree(source) if source.is_dir() else source.unlink()
 
 
-def move_pending(say=print) -> bool:
+def move_pending(say: Callable[[str], object] = print) -> bool:
     """Carry out a move asked for on the settings page, before anything opens the data; returns whether data moved.
     A failure moves back what was moved and leaves the request, with the reason said."""
     pending = config.pending_move()

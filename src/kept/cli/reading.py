@@ -4,15 +4,18 @@ tools, D114). Options, output and paging: answers.py."""
 
 import shutil
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from kept.cli.answers import COMMANDS, PAGING, WIDTH, Opt, Refused, Usage, _chat, _reader, _token, _untoken  # noqa: F401  # noqa: F401
+from kept.cli.answers import COMMANDS, PAGING, WIDTH, Handler, Opt, Refused, Usage, _chat, _reader, _token, _untoken  # noqa: F401  # noqa: F401
 from kept.cli.answers import Command as Reading
+
+if TYPE_CHECKING:  # loaded when a command runs, as before
+    from kept.cli import archive_view
 
 # ---------------------------------------------------------------- the commands
 
 
-def chats_list(r, a: dict[str, Any]) -> dict[str, Any]:
+def chats_list(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     from kept.cli import archive_view
     from kept.store import archive
 
@@ -40,7 +43,7 @@ def chats_list(r, a: dict[str, Any]) -> dict[str, Any]:
     return answer
 
 
-def messages_search(r, a: dict[str, Any]) -> dict[str, Any]:
+def messages_search(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     from kept.cli import archive_view
 
     start = _untoken(a.get("starting_token")).get("offset", 0)
@@ -55,7 +58,7 @@ def messages_search(r, a: dict[str, Any]) -> dict[str, Any]:
     return answer
 
 
-def messages_get(r, a: dict[str, Any]) -> dict[str, Any]:
+def messages_get(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     from kept.cli import archive_view
 
     chat = _chat(r, a["chat"])
@@ -72,7 +75,7 @@ def messages_get(r, a: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def messages_list(r, a: dict[str, Any]) -> dict[str, Any]:
+def messages_list(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     from kept.cli import archive_view
 
     args = {"chat_id": _chat(r, a["chat"]), "limit": a.get("max_items") or 50}
@@ -87,7 +90,7 @@ def messages_list(r, a: dict[str, Any]) -> dict[str, Any]:
     return answer
 
 
-def messages_timeline(r, a: dict[str, Any]) -> dict[str, Any]:
+def messages_timeline(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     """Every archived chat's messages by date, newest first (the Timeline, /all), paged by (date, chat, message): the
     date a message stands at, its place (a forward at its original's time, D165, Q177)."""
     from kept.core import dates
@@ -98,7 +101,10 @@ def messages_timeline(r, a: dict[str, Any]) -> dict[str, Any]:
         args.append(dates.day_start(a["from"]))
     if a.get("to"):
         sql += " AND place < ?"
-        args.append(dates.day_start(a["to"]) + 86400)
+        end = dates.day_start(a["to"])
+        if end is None:  # only an empty date has no start, and this one is set
+            raise Usage("--to: a date, YYYY-MM-DD")
+        args.append(end + 86400)
     after = _untoken(a.get("starting_token"))
     if after:
         sql += " AND (place, chat_id, message_id) < (?, ?, ?)"
@@ -112,7 +118,7 @@ def messages_timeline(r, a: dict[str, Any]) -> dict[str, Any]:
     return answer
 
 
-def files_list(r, a: dict[str, Any]) -> dict[str, Any]:
+def files_list(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     chat = _chat(r, a["chat"])
     found = r.files(chat, a["message"])
     return {
@@ -125,7 +131,7 @@ def files_list(r, a: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def files_get(r, a: dict[str, Any]) -> dict[str, Any]:
+def files_get(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     from kept.cli import archive_view
     from kept.store import media
 
@@ -155,14 +161,14 @@ def files_get(r, a: dict[str, Any]) -> dict[str, Any]:
     return {"saved": str(target), "mime": mime, "bytes": target.stat().st_size, "role": role}
 
 
-def tags_list(r, a: dict[str, Any]) -> dict[str, Any]:
+def tags_list(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     from kept.cli import archive_view
 
     return archive_view.list_tags(r, {"chat_id": _chat(r, a["chat"])})
 
 
-def _tagging(add: bool):
-    def change(r, a: dict[str, Any]) -> dict[str, Any]:
+def _tagging(add: bool) -> Handler:
+    def change(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
         from kept.cli import archive_view
         from kept.store import tags
 

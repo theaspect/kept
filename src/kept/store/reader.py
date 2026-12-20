@@ -19,7 +19,7 @@ from kept.store import archive, ids, items, tags
 IDLE = 8  # connections kept open at most per archive: the viewer's requests at once, about
 CACHE_KIB = 16 << 10  # each kept connection's own page cache
 SCHEMAS = ("main", "media_db", "derived")  # the archive and the two databases beside it (archive._attach)
-POOLED = False  # serve turns it on (viewer.serve); a command reads once, and tests' archives must be let go of
+POOLED: bool = False  # serve turns it on (viewer.serve); a command reads once, and tests' archives must be let go of
 _pool: dict[str, list[sqlite3.Connection]] = {}
 _pool_lock = threading.Lock()
 

@@ -4,9 +4,14 @@ opened without asking anyone. Published by Telegram's manifest as `sync-and-capt
 import sqlite3
 from collections.abc import Callable
 
+from kept.core.settings import Settings
+
 
 def sync_and_capture(
-    db: sqlite3.Connection, settings, chats_for: Callable[[str], list[int]], say: Callable[[str], None] = print
+    db: sqlite3.Connection,
+    settings: Settings,
+    chats_for: Callable[[str], list[int]],
+    say: Callable[[str], None] = print,
 ) -> None:
     """The background run's Telegram part (D106), published as `sync-and-capture`: in one session opened without
     asking (the secret store is open already), three passes over the chats `chats_for(phase)` gives, asked just before

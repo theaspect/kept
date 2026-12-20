@@ -11,6 +11,8 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from kept.store import ids
+
 
 @dataclass
 class Span:
@@ -28,11 +30,13 @@ def _now() -> str:
 def start(db: sqlite3.Connection, chat_id: int, first_id: int, at_newest: bool) -> int:
     """A new run's span, from its first message. Returns the run's id. The caller commits."""
     now = _now()
-    return db.execute(
-        "INSERT INTO sync_coverage (chat_id, low_id, high_id, to_start, at_newest, started_at, "
-        "updated_at) VALUES (?, ?, ?, 0, ?, ?, ?)",
-        (chat_id, first_id, first_id, int(at_newest), now, now),
-    ).lastrowid
+    return ids.inserted(
+        db.execute(
+            "INSERT INTO sync_coverage (chat_id, low_id, high_id, to_start, at_newest, started_at, "
+            "updated_at) VALUES (?, ?, ?, 0, ?, ?, ?)",
+            (chat_id, first_id, first_id, int(at_newest), now, now),
+        )
+    )
 
 
 def extend(

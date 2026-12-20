@@ -4,12 +4,21 @@ step (faces found and grouped, on the processor), its page (/people), its routes
 leaves this PC; ONNX Runtime's telemetry is off (onnx.py)."""
 
 import logging
+import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from kept.core import registry
 from kept.extensions.people import people
 from kept.steps.models import File, Model
+
+if TYPE_CHECKING:
+    from kept.core.settings import Settings
+    from kept.extensions.people.faces import Engine
+
+# a `kept people` action: the archive and the command's words -> its exit code
+Command = Callable[[sqlite3.Connection, list[str]], int]
 
 log = logging.getLogger("kept.people")
 
@@ -71,7 +80,7 @@ FACES = Model(
 )
 
 
-def _cannot_run(settings, running: set[str]) -> list[tuple[str, str, str, str]]:
+def _cannot_run(settings: "Settings", running: set[str]) -> list[tuple[str, str, str, str]]:
     """The Doctor's line when finding people is on but cannot run here (its models missing)."""
     if not settings.faces.enabled or people.FacesStep.name in running:
         return []
@@ -85,7 +94,7 @@ def _cannot_run(settings, running: set[str]) -> list[tuple[str, str, str, str]]:
     ]
 
 
-def make_engine(settings):
+def make_engine(settings: "Settings") -> "Engine":
     """The faces engine with the downloaded models, or faces.Unavailable saying what is missing."""
     from kept.extensions.people import faces
 
@@ -93,7 +102,7 @@ def make_engine(settings):
     return faces.Engine(runtime, detector, recognizer, settings.faces.threads, min_face=settings.faces.min_face)
 
 
-def _steps(settings, chat_id: int | None = None, label: str = "") -> list:
+def _steps(settings: "Settings", chat_id: int | None = None, label: str = "") -> list[people.FacesStep]:
     if not settings.faces.enabled:
         return []
     from kept.extensions.people import faces
@@ -106,7 +115,7 @@ def _steps(settings, chat_id: int | None = None, label: str = "") -> list:
     return [people.FacesStep(engine, settings.faces.same_person, chat_id)]
 
 
-def health(current) -> list[dict]:
+def health(current: "Settings") -> list[dict[str, Any]]:
     """This PC, for people: the models, ONNX Runtime and the picture decoder."""
     if not current.faces.enabled:
         return [{"what": "People (faces)", "state": "off", "detail": "off: Settings > People turns it on"}]
@@ -119,17 +128,17 @@ def health(current) -> list[dict]:
     return [{"what": "People (faces)", "state": "ok", "detail": "YuNet and SFace on ONNX Runtime, on the processor"}]
 
 
-def _settings():
+def _settings() -> "Settings":
     from kept.core import settings
 
     return settings.load()
 
 
-def overview(db, request: dict[str, Any]) -> dict[str, Any]:
+def overview(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
     return people.overview(db, _settings())
 
 
-def person(db, request: dict[str, Any]) -> dict[str, Any]:
+def person(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
     return people.person_view(db, str(request.get("key") or ""))
 
 
@@ -140,15 +149,15 @@ def _key(request: dict[str, Any], field: str = "key") -> str:
     return key
 
 
-def rename(db, request: dict[str, Any]) -> dict[str, Any]:
+def rename(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
     return {"key": people.name(db, _key(request), str(request.get("name") or ""))}
 
 
-def hide(db, request: dict[str, Any]) -> dict[str, Any]:
+def hide(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
     return {"key": people.hide(db, _key(request), bool(request.get("hidden")))}
 
 
-def merge(db, request: dict[str, Any]) -> dict[str, Any]:
+def merge(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
     keys = [str(k) for k in request.get("keys") or []][:500]
     if len(keys) < 2:
         raise registry.Refused("choose two people or more")
@@ -157,7 +166,7 @@ def merge(db, request: dict[str, Any]) -> dict[str, Any]:
     return {"key": people.merge(db, keys, _key(request, "into"))}
 
 
-def move(db, request: dict[str, Any]) -> dict[str, Any]:
+def move(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
     sha, n = str(request.get("sha") or ""), request.get("n")
     if len(sha) != 64 or not isinstance(n, int):
         raise registry.Refused("which face?")
@@ -168,7 +177,7 @@ def move(db, request: dict[str, Any]) -> dict[str, Any]:
 # ---- `kept people` (its command group, named after the module: Q165)
 
 
-def _cli(action):
+def _cli(action: Command) -> Callable[[list[str]], int]:
     """A command's words -> its exit code: the archive opened for it, a refusal said plainly."""
 
     def run(rest: list[str]) -> int:
@@ -188,7 +197,7 @@ def _cli(action):
     return run
 
 
-def _list(db, rest: list[str]) -> int:
+def _list(db: sqlite3.Connection, rest: list[str]) -> int:
     found = people.overview(db, _settings())
     for p in found["people"]:
         print(
@@ -202,22 +211,22 @@ def _list(db, rest: list[str]) -> int:
     return 0
 
 
-def _name(db, rest: list[str]) -> int:
+def _name(db: sqlite3.Connection, rest: list[str]) -> int:
     if len(rest) < 2:
         raise registry.Refused("kept people name KEY NAME...")
     print(people.name(db, _key({"key": rest[0]}), " ".join(rest[1:]), how="command line"))
     return 0
 
 
-def _merge(db, rest: list[str]) -> int:
+def _merge(db: sqlite3.Connection, rest: list[str]) -> int:
     if len(rest) < 2:
         raise registry.Refused("kept people merge KEY KEY...: the first keeps its name")
     print(merge(db, {"keys": rest, "into": rest[0]})["key"])
     return 0
 
 
-def _hide(hidden: bool):
-    def run(db, rest: list[str]) -> int:
+def _hide(hidden: bool) -> Command:
+    def run(db: sqlite3.Connection, rest: list[str]) -> int:
         if len(rest) != 1:
             raise registry.Refused(f"kept people {'hide' if hidden else 'show'} KEY")
         print(people.hide(db, _key({"key": rest[0]}), hidden, how="command line"))
@@ -226,7 +235,7 @@ def _hide(hidden: bool):
     return run
 
 
-def _faces(db, rest: list[str]) -> int:
+def _faces(db: sqlite3.Connection, rest: list[str]) -> int:
     """One person's faces, the largest first, as its page shows them: each face's picture (SHA-256) and number in
     it, for `kept people move`, and its message."""
     from kept.core import shapes as options
@@ -247,7 +256,7 @@ def _faces(db, rest: list[str]) -> int:
     return 0
 
 
-def _move(db, rest: list[str]) -> int:
+def _move(db: sqlite3.Connection, rest: list[str]) -> int:
     """A face put with a named person (--to KEY), or taken out of its person (--out), as the page's Move to and Not
     them."""
     from kept.core import shapes as options
@@ -261,7 +270,7 @@ def _move(db, rest: list[str]) -> int:
     return 0
 
 
-def _command_tree() -> dict:
+def _command_tree() -> dict[str, Any]:
     from kept.core.shapes import Action
 
     return {

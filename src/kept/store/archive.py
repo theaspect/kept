@@ -16,7 +16,9 @@ import logging
 import re
 import shutil
 import sqlite3
+from collections.abc import Callable
 from datetime import datetime
+from pathlib import Path
 
 from kept.core import config, units
 from kept.store import changes, places
@@ -499,11 +501,11 @@ CREATE TABLE derived.picture_fingerprints (
 """
 
 
-def path():
+def path() -> Path:
     return config.backup_dir() / "archive.sqlite"
 
 
-def backup_dir():
+def backup_dir() -> Path:
     """The archive copied before each migration (the last BACKUPS_KEPT): rebuildable/before-upgrade (D064, D074)."""
     return config.rebuild_dir() / "before-upgrade"
 
@@ -512,7 +514,7 @@ def _schema(db: sqlite3.Connection) -> int:
     return db.execute("PRAGMA user_version").fetchone()[0]
 
 
-def backup(db: sqlite3.Connection, reason: str):
+def backup(db: sqlite3.Connection, reason: str) -> Path:
     """A consistent copy of the archive (SQLite's online backup: others may keep reading) in output/backups/; the
     oldest copies beyond BACKUPS_KEPT are removed. Refuses when the disk cannot hold it. Media files beside the
     archive are content-addressed and never changed by a migration: they are not copied."""
@@ -541,7 +543,7 @@ def backup(db: sqlite3.Connection, reason: str):
     return target
 
 
-def _file(name: str):
+def _file(name: str) -> Path:
     """media.sqlite sits with the archive (backup: it cannot be made again); derived.sqlite is rebuildable (D066)."""
     return (config.rebuild_dir() if name == DERIVED_FILE else config.backup_dir()) / name
 
@@ -769,7 +771,14 @@ LOCK_TRIES = 6  # a write that finds the archive locked after busy_timeout: trie
 SLOW_LOCK = 2.0  # seconds: a write that waited longer for the lock is logged (contention between jobs)
 
 
-def writing(db: sqlite3.Connection, fn, what: str, sleep=None, clock=None, timed: bool = True):
+def writing[T](
+    db: sqlite3.Connection,
+    fn: Callable[[], T],
+    what: str,
+    sleep: Callable[[float], object] | None = None,
+    clock: Callable[[], float] | None = None,
+    timed: bool = True,
+) -> T:
     """Run `fn` (writes, the caller's commit included or not) and return its result; when the archive is locked
     (another job writes for longer than busy_timeout), log it, wait and try again, LOCK_TRIES times, then raise. Only
     a write that started no transaction yet is tried again: a failure inside one would drop what it already wrote,
@@ -806,6 +815,7 @@ def writing(db: sqlite3.Connection, fn, what: str, sleep=None, clock=None, timed
         if timed and fresh and waited >= SLOW_LOCK:
             log.info("archive busy: %s took %.1f s, most of it waiting for another job's write", what, waited)
         return found
+    raise AssertionError("not reached: the last try returns or raises")
 
 
 def rebuild_search(db: sqlite3.Connection) -> int:

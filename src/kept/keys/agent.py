@@ -23,11 +23,15 @@ import socketserver
 import sys
 import threading
 import time
+from contextlib import AbstractContextManager
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from kept.core import config, runfiles
 from kept.keys import vault
+
+if TYPE_CHECKING:  # imported where the agent starts, as before
+    import subprocess
 
 log = logging.getLogger("kept.agent")
 WATCH = 2.0
@@ -104,12 +108,13 @@ def dispatch(store: vault.Vault, request: dict[str, Any]) -> Any:
 
 class _Handler(socketserver.StreamRequestHandler):
     def handle(self) -> None:
+        server = cast("_Server", self.server)  # the only server this handler serves
         try:
             request = json.loads(self.rfile.readline(1 << 22) or b"{}")
-            if not hmac.compare_digest(str(request.get("token", "")), self.server.token):  # type: ignore[attr-defined]
+            if not hmac.compare_digest(str(request.get("token", "")), server.token):
                 answer = {"error": "not allowed"}
             else:
-                answer = {"result": dispatch(self.server.store, request)}  # type: ignore[attr-defined]
+                answer = {"result": dispatch(server.store, request)}
         except vault.Locked as e:
             answer = {"error": str(e), "locked": True}
         except vault.VaultError as e:
@@ -123,6 +128,8 @@ class _Handler(socketserver.StreamRequestHandler):
 class _Server(socketserver.ThreadingTCPServer):
     daemon_threads = True
     allow_reuse_address = False
+    token: str  # set by make_server
+    store: vault.Vault
 
 
 def _alive(pid: int) -> bool:
@@ -134,8 +141,8 @@ def _alive(pid: int) -> bool:
 def make_server(store: vault.Vault | None = None) -> _Server:
     """The agent's listener on 127.0.0.1 (a port the system picks), with a fresh token and its own store."""
     server = _Server(("127.0.0.1", 0), _Handler)
-    server.token = secrets.token_urlsafe(32)  # type: ignore[attr-defined]
-    server.store = store or vault.Vault()  # type: ignore[attr-defined]
+    server.token = secrets.token_urlsafe(32)
+    server.store = store or vault.Vault()
     return server
 
 
@@ -179,7 +186,7 @@ def run(parent_pid: int | None = None) -> int:
         server.serve_forever(poll_interval=0.5)
     finally:
         server.server_close()
-        server.store.lock()  # type: ignore[attr-defined]
+        server.store.lock()
         runfiles.remove_own(path)
         log.info("agent: stopped")
     return 0
@@ -251,7 +258,7 @@ class AgentClient:
     def remove_unlocker(self, unlocker: str) -> None:
         self._ask("remove_unlocker", id=unlocker)
 
-    def temp_file(self, name: str, suffix: str = ".txt"):
+    def temp_file(self, name: str, suffix: str = ".txt") -> AbstractContextManager[Path]:
         return vault.temp_file(self, name, suffix)
 
 
@@ -266,7 +273,9 @@ def client(who: str = "") -> AgentClient | None:
         return None
 
 
-def start(ready_within: float = 15.0):
+def start(
+    ready_within: float = 15.0,
+) -> "tuple[subprocess.Popen[bytes], AgentClient] | tuple[None, None]":
     """Start the agent as `serve`'s child: (the process, a client), or (None, None) when it did not come up (serve
     then keeps the store in its own process, as before)."""
     import subprocess
@@ -294,7 +303,7 @@ def start(ready_within: float = 15.0):
     return None, None
 
 
-def stop(child) -> None:
+def stop(child: "subprocess.Popen[bytes] | None") -> None:
     if child is None or child.poll() is not None:
         return
     child.terminate()  # on Windows at once: its own clean-up does not run, so its file goes here

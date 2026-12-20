@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from kept.core.progress import Progress
 from kept.sources.x import posts
 from kept.sources.x.export import Export, _x_time
 from kept.store import archive, facts, ids, versions
@@ -46,7 +47,7 @@ class Importer:
         export: Export,
         with_media: bool = True,
         say: Callable[[str], None] = print,
-        progress=None,
+        progress: Progress | None = None,
     ) -> None:
         self.db, self.export, self.with_media, self.say, self.progress = db, export, with_media, say, progress
         self.at = export.generated_iso  # every version, state and sighting is dated by the export itself

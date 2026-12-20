@@ -8,6 +8,7 @@ The request names no one: a generic User-Agent, no token, no cookie; GitHub lear
 import json
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from typing import Any
 
 from kept.core import build
@@ -44,7 +45,7 @@ def _ask(url: str = LATEST, timeout: float = WAIT) -> dict[str, Any] | None:
         raise CheckFailed("GitHub's answer could not be read") from None
 
 
-def check(ask=None) -> dict[str, Any]:
+def check(ask: Callable[[], dict[str, Any] | None] | None = None) -> dict[str, Any]:
     """{current, latest, newer, url, published, notes, asset: {name, url, bytes} or None, said}."""
     current = build.version()
     found = (ask or _ask)()  # looked up when called: a test replaces _ask

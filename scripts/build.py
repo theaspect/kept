@@ -23,6 +23,7 @@ import subprocess
 import sys
 import urllib.request
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -228,7 +229,7 @@ class Part:
     outputs: list[str]
     sources: list = field(default_factory=list)  # GitSource / FileSource it needs (fetched first)
     inputs: list[str] = field(default_factory=list)  # files and folders whose contents decide a rebuild
-    setup: object = None  # a function run before the sources' checks (vcpkg)
+    setup: Callable[[], object] | None = None  # a function run before the sources' checks (vcpkg)
 
     def key(self) -> str:
         own = _files_key(*(ROOT / i for i in [*self.inputs, *EVERY_PART_READS])) if self.inputs else ""

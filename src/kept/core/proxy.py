@@ -10,6 +10,10 @@ import logging
 import socket
 import struct
 import urllib.request
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # the settings module is the caller's
+    from kept.core.settings import ProxySettings
 
 log = logging.getLogger("kept.proxy")
 
@@ -18,7 +22,7 @@ KINDS = ("none", "socks5", "http", "mtproto")
 TELEGRAM_DC = ("149.154.167.51", 443)
 
 
-def check_settings(rules, secret: str = "") -> None:
+def check_settings(rules: "ProxySettings", secret: str = "") -> None:
     """Whether the settings make a Telegram proxy at all (a kind, a host and a port; an MTProto one its secret);
     ValueError says what is missing. TDLib's own object for it is Telegram's (sources/telegram/session.py)."""
     if rules.telegram == "none":
@@ -31,7 +35,7 @@ def check_settings(rules, secret: str = "") -> None:
         raise ValueError("an MTProto proxy needs its secret: kept telegram proxy-secret")
 
 
-def describe(rules) -> str:
+def describe(rules: "ProxySettings") -> str:
     """'SOCKS5 127.0.0.1:1080' or 'none (direct)', for logs and the settings page; never the password."""
     if rules.telegram == "none":
         return "none (direct)"
@@ -63,7 +67,7 @@ def _http_connect(sock: socket.socket, host: str, port: int) -> None:
         raise OSError(f"the HTTP proxy answered {status or 'nothing'} to CONNECT")
 
 
-def check_telegram(rules, secret: str = "", timeout: float = 15) -> str:
+def check_telegram(rules: "ProxySettings", secret: str = "", timeout: float = 15) -> str:
     """Whether Telegram is reachable the configured way: a TCP connection to a Telegram data centre through the
     proxy (an MTProto proxy: to the proxy itself). Returns what was checked; raises OSError or ValueError."""
     if rules.telegram == "none":
@@ -81,7 +85,7 @@ def check_telegram(rules, secret: str = "", timeout: float = 15) -> str:
         return f"the MTProto proxy {rules.telegram_host}:{rules.telegram_port} answers"
 
 
-def web_handler(rules) -> urllib.request.ProxyHandler:
+def web_handler(rules: "ProxySettings") -> urllib.request.ProxyHandler:
     """The proxy for our own requests to outside sites: Windows' and the environment's (`system`, urllib's own
     lookup: HTTPS_PROXY, NO_PROXY, Internet Settings), none, or the given HTTP proxy."""
     if rules.web == "none":
@@ -93,7 +97,7 @@ def web_handler(rules) -> urllib.request.ProxyHandler:
     return urllib.request.ProxyHandler()
 
 
-def describe_web(rules) -> str:
+def describe_web(rules: "ProxySettings") -> str:
     if rules.web == "none":
         return "none (direct)"
     if rules.web == "http":

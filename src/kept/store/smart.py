@@ -289,7 +289,7 @@ ORDERS = ("relevance", "newest", "oldest")  # how results come: the best match f
 
 
 def find(
-    db,
+    db: sqlite3.Connection,
     q: Query,
     where_sql: str = "",
     args: list[Any] | tuple = (),
@@ -350,7 +350,7 @@ def find(
     return Found(fused, snippets, how, "; ".join(notes), seen)
 
 
-def _by_date(db, keys: list[tuple[int, int]], newest: bool) -> list[tuple[int, int]]:
+def _by_date(db: sqlite3.Connection, keys: list[tuple[int, int]], newest: bool) -> list[tuple[int, int]]:
     dates: dict[tuple[int, int], int] = {}
     for start in range(0, len(keys), 400):
         chunk = keys[start : start + 400]
@@ -365,7 +365,7 @@ def _by_date(db, keys: list[tuple[int, int]], newest: bool) -> list[tuple[int, i
     return sorted(keys, key=lambda k: (dates.get(k, 0), k), reverse=newest)
 
 
-def _seen_in(db, q: Query, keys: dict[int, tuple[int, int]]) -> dict[tuple[int, int], list[str]]:
+def _seen_in(db: sqlite3.Connection, q: Query, keys: dict[int, tuple[int, int]]) -> dict[tuple[int, int], list[str]]:
     """Where the words of each hit were found (index rowid -> key): the kinds of text whose column matches them."""
     columns = _columns()
     if not keys or len(columns) == 1:

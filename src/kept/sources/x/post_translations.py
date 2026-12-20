@@ -13,11 +13,17 @@ import json
 import logging
 import sqlite3
 import time
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+from kept.core.message_data import MediaUrl
+from kept.core.settings import Translation
 from kept.sources.x import previews
 from kept.sources.x.translations import NO_LANGUAGE, reads_as_russian
+
+if TYPE_CHECKING:
+    from kept.steps.pipeline import Work
 
 log = logging.getLogger("kept.x.translations")
 
@@ -95,7 +101,7 @@ def keep(
 
 
 def keep_with_preview(
-    db: sqlite3.Connection, chat: int, message: int, x_id: str, post: dict[str, Any], language
+    db: sqlite3.Connection, chat: int, message: int, x_id: str, post: dict[str, Any], language: Translation
 ) -> None:
     """A liked post's translation, from the answer that previewed it (asked with `?lang=`)."""
     status, detail, kept = outcome(post, language.language, language.label)
@@ -127,13 +133,13 @@ class TranslationStep:
     doctor = "X posts and liked posts not translated yet"
     accepts, produces = (), ("capture:x_translation",)  # its text indexed as it is kept: no step waits
 
-    def __init__(self, languages, chat_id: int | None = None) -> None:
+    def __init__(self, languages: Iterable[Translation], chat_id: int | None = None) -> None:
         self.languages, self.chat_id, self.errors = tuple(languages), chat_id, 0
         self._found: list | None = None
         self._at = 0.0
         self._kept: set[str] = set()
 
-    def chat_of(self, db: sqlite3.Connection):
+    def chat_of(self, db: sqlite3.Connection) -> Callable[["Work"], int]:
         return previews._key_chat
 
     def _look(self, db: sqlite3.Connection) -> list:
@@ -166,7 +172,7 @@ class TranslationStep:
             chat, message, x_id, language = work.payload
             status, detail, post = previews.ask(x_id, language.language)
             self.errors = self.errors + 1 if status == "error" else 0
-            if status == "ok":
+            if status == "ok" and post is not None:  # "ok" comes with the post
                 status, detail, kept = outcome(post, language.language, language.label)
             else:
                 kept = None
@@ -180,7 +186,13 @@ class TranslationStep:
         db.commit()
 
 
-def capture_parts(message: dict[str, Any], caps: list, media_url, score=None, archived=None) -> tuple:
+def capture_parts(
+    message: dict[str, Any],
+    caps: list[sqlite3.Row],
+    media_url: MediaUrl,
+    score: Callable[[dict[str, Any], MediaUrl], tuple[int, int]] | None = None,
+    archived: Callable[[int, int], int | None] | None = None,
+) -> tuple[None, list[Any], list[dict[str, Any]], int, list[Any]]:
     """An X item's captures as its card shows them: its translations, as tabs beside its text (the viewer puts the
     `capture:translation` parts there), one per language, the newest of each."""
     newest: dict[str, dict[str, Any]] = {}

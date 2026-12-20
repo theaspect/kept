@@ -24,14 +24,19 @@ import sys
 import tempfile
 import threading
 import time
-from contextlib import contextmanager, suppress
+import types
+from collections.abc import Callable, Generator
+from contextlib import AbstractContextManager, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from kept.core import config
 from kept.keys import secretbox
+
+if TYPE_CHECKING:  # agent imports this module: its client is named for the checker only
+    from kept.keys.agent import AgentClient
 
 FORMAT = 2  # 2: a random master key wrapped per unlocker (1 derived it from a single unlocker)
 CHUNK = 8000  # bytes per sealed box (secretbox's limit is 8160)
@@ -197,7 +202,7 @@ class _KeyCell:
         self.full = False
 
 
-def _pin(ctypes, address: int, size: int) -> bool:
+def _pin(ctypes: types.ModuleType, address: int, size: int) -> bool:
     """Keep these bytes in memory, never in the page or swap file; False where the system refuses (a low mlock limit):
     the key then works the same, without that guard."""
     try:
@@ -223,7 +228,7 @@ def idle_seconds() -> int:
             logging.getLogger("kept.vault").warning(
                 "secret store: its time unused could not be read (%s): %s kept", type(e).__name__, _idle["seconds"]
             )
-    return _idle["seconds"]
+    return int(_idle["seconds"])  # always whole: hours times 3600; the dict also holds a float time
 
 
 class Vault:
@@ -410,12 +415,15 @@ class Vault:
         _save(data)
         return True
 
-    def temp_file(self, name: str, suffix: str = ".txt"):
+    def temp_file(self, name: str, suffix: str = ".txt") -> AbstractContextManager[Path]:
         return temp_file(self, name, suffix)
 
 
+type Store = Vault | AgentClient  # this process's own store or the agent's: the same calls
+
+
 @contextmanager
-def temp_file(store, name: str, suffix: str = ".txt"):
+def temp_file(store: Store, name: str, suffix: str = ".txt") -> Generator[Path]:
     """A secret as a file for a tool that only reads files (yt-dlp's cookies): readable by this user only, removed
     when the block ends, whatever happens. `store`: this process's Vault or the agent's."""
     value = store.get(name)
@@ -446,11 +454,11 @@ class TelegramSecrets:
         return f"TelegramSecrets(api_id={self.api_id}, api_hash=***, database_key=***, proxy_secret=***)"
 
 
-def _names(store) -> set[str]:
+def _names(store: Store) -> set[str]:
     return {s["name"] for s in store.status()["secrets"]}
 
 
-def open_store(store, ask_passphrase=None) -> None:
+def open_store(store: Store, ask_passphrase: Callable[[], str] | None = None) -> None:
     """Unlock the store here when it is locked: Windows Hello if it has that unlock, else the passphrase that
     `ask_passphrase()` gives (a terminal); raises VaultError when neither can."""
     if store.is_open():
@@ -466,18 +474,18 @@ def open_store(store, ask_passphrase=None) -> None:
         raise Locked("the secret store is locked: unlock it on the Secrets page first")
 
 
-def has_telegram_keys(store) -> bool:
+def has_telegram_keys(store: Store) -> bool:
     return TELEGRAM_API in _names(store)
 
 
-def put_telegram_keys(store, api_id: int, api_hash: str) -> None:
+def put_telegram_keys(store: Store, api_id: int, api_hash: str) -> None:
     """Telegram's API keys into the (open) store; TDLib's database key is made here the first time."""
     store.put(TELEGRAM_API, json.dumps({"api_id": api_id, "api_hash": api_hash}), "telegram-api", "main")
     if TELEGRAM_DB_KEY not in _names(store):
         store.put(TELEGRAM_DB_KEY, secrets.token_bytes(32), "telegram-api", "main")
 
 
-def telegram_secrets(store) -> TelegramSecrets:
+def telegram_secrets(store: Store) -> TelegramSecrets:
     """The session's secrets from the (open) store."""
     names = _names(store)
     if TELEGRAM_API not in names or TELEGRAM_DB_KEY not in names:
@@ -487,10 +495,10 @@ def telegram_secrets(store) -> TelegramSecrets:
     return TelegramSecrets(store.get(TELEGRAM_DB_KEY), int(api["api_id"]), api["api_hash"], proxy)
 
 
-VAULT = Vault()  # this process's own store; `serve` puts the agent's here (D072)
+VAULT: Store = Vault()  # this process's own store; `serve` puts the agent's here (D072)
 
 
-def store(who: str = ""):
+def store(who: str = "") -> Store:
     """The store a command uses: the agent's while `serve` runs one and it is open (no prompt), else this process's
     own, which the command unlocks itself (Windows Hello or the passphrase, as before)."""
     from kept.keys import agent

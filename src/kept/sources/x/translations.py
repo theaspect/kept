@@ -7,7 +7,8 @@ import sqlite3
 from typing import Any
 
 from kept.core import registry, urls
-from kept.core.settings import MirrorRule
+from kept.core.settings import LinkSettings, MirrorRule
+from kept.core.throttle import Client, Throttle
 from kept.sources.x import threads
 from kept.store import items
 
@@ -52,7 +53,9 @@ def fx_urls(url: str, rules: tuple[MirrorRule, ...]) -> list[str]:
     return found + ([url.rstrip("/")] if urls.on_previewer(url) and "/status/" in url else [])
 
 
-def capture(td, db: sqlite3.Connection, message: dict[str, Any], url: str, throttle, options) -> dict[str, int]:
+def capture(
+    td: Client, db: sqlite3.Connection, message: dict[str, Any], url: str, throttle: Throttle, options: LinkSettings
+) -> dict[str, int]:
     """The translation tabs of a linked post: one preview per language of the settings (kind translation)."""
     counts: dict[str, int] = {}
     for post in fx_urls(url, options.mirrors):

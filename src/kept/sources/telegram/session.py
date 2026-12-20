@@ -5,6 +5,7 @@ import getpass
 import logging
 import shutil
 import sys
+from collections.abc import Callable
 from typing import Any
 
 from kept.core import build, config, proxy, registry, settings
@@ -70,7 +71,9 @@ def _tdlib_parameters(secrets: vault.TelegramSecrets) -> dict[str, Any]:
     }
 
 
-def _ask_until_accepted(td: TdClient, prompt, build_request) -> None:
+def _ask_until_accepted(
+    td: TdClient, prompt: Callable[[], str], build_request: Callable[[str], dict[str, Any]]
+) -> None:
     """Prompt, send, and prompt again while TDLib rejects the answer (a mistyped code, say)."""
     while True:
         answer = prompt().strip()
@@ -154,7 +157,7 @@ def _handle_state(td: TdClient, state: dict[str, Any], secrets: vault.TelegramSe
     return False
 
 
-def ask_passphrase():
+def ask_passphrase() -> Callable[[], str] | None:
     """A passphrase prompt when there is a terminal to type it in, else None (a job, the tray)."""
     if sys.stdin is None or not sys.stdin.isatty():
         return None
@@ -289,7 +292,7 @@ def reset() -> None:
         store.remove(vault.TELEGRAM_DB_KEY)
 
 
-def telegram_proxy(rules, secret: str = "") -> dict[str, Any] | None:
+def telegram_proxy(rules: settings.ProxySettings, secret: str = "") -> dict[str, Any] | None:
     """TDLib's `proxy` object for the settings (D058), or None when Telegram connects directly."""
     proxy.check_settings(rules, secret)
     if rules.telegram == "none":
@@ -307,7 +310,7 @@ def _same_proxy(a: dict[str, Any], b: dict[str, Any]) -> bool:
     return (a.get("server"), a.get("port"), a.get("type")) == (b.get("server"), b.get("port"), b.get("type"))
 
 
-def apply_proxy(td: TdClient, rules, secret: str = "") -> None:
+def apply_proxy(td: TdClient, rules: settings.ProxySettings, secret: str = "") -> None:
     """Make TDLib's enabled proxy match the settings: enable the matching entry (added if missing), or disable any
     proxy for a direct connection. Called right after setTdlibParameters, before anything goes to Telegram."""
     wanted = telegram_proxy(rules, secret)

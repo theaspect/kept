@@ -17,7 +17,10 @@ import struct
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from kept.core.progress import Progress
 
 STATES = (
     "kept",
@@ -79,10 +82,10 @@ def _ifd1_thumbnail(tiff: bytes) -> bytes | None:
         return None
     end = "<" if tiff[:2] == b"II" else ">"
 
-    def u16(at):
+    def u16(at: int) -> int:
         return struct.unpack(end + "H", tiff[at : at + 2])[0]
 
-    def u32(at):
+    def u32(at: int) -> int:
         return struct.unpack(end + "I", tiff[at : at + 4])[0]
 
     try:
@@ -140,10 +143,10 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def scan(db: sqlite3.Connection, folder: Path, progress=None) -> list[dict[str, Any]]:
+def scan(db: sqlite3.Connection, folder: Path, progress: "Progress | None" = None) -> list[dict[str, Any]]:
     """Every file under `folder`: path, size, its hash and picture print (read again only when changed)."""
     ensure_table(db)
-    found = []
+    found: list[dict[str, Any]] = []
     paths = [Path(root) / name for root, _, names in os.walk(folder) for name in names]
     if progress is not None:
         progress.total = len(paths)
@@ -228,7 +231,7 @@ def compare(
     for i, f in enumerate(files):
         same.setdefault(f["sha256"], []).append(i)
     counts = {s: 0 for s in STATES}
-    out = []
+    out: list[dict[str, Any]] = []
     for i, f in enumerate(files):
         twins = [files[j]["rel"] for j in same[f["sha256"]] if j != i]
         state = "kept" if f["sha256"] in kept else "looks" if i in looks else "repeat" if twins else "only"
@@ -311,7 +314,8 @@ def removable(found: dict[str, Any], chosen: list[str]) -> tuple[list[str], dict
     kept picture, or a repeat whose last copy here stays; never a file found nowhere else."""
     by_path = {f["path"]: f for f in found["files"]}
     chosen_set = set(chosen)
-    ok, refused = [], {}
+    ok: list[str] = []
+    refused: dict[str, str] = {}
     for path in chosen:
         f = by_path.get(path)
         if f is None:
@@ -334,7 +338,7 @@ def recycle(folder: Path, found: dict[str, Any], chosen: list[str]) -> dict[str,
     folder = Path(folder).resolve()
     ok, refused = removable(found, chosen)
     db = archive.connect()
-    moved = []
+    moved: list[str] = []
     try:
         ensure_table(db)
         for rel in ok:

@@ -3,6 +3,7 @@ command (`kept compare folder`), its job, its page (/compare, with its header li
 (`folder_files` in derived.sqlite) and its browser file, all in this folder. The core knows none of it by name."""
 
 import json
+import sqlite3
 import sys
 from pathlib import Path
 from typing import Any
@@ -19,12 +20,12 @@ def _folder(request: dict[str, Any]) -> Path:
     return folder
 
 
-def result(db, request: dict[str, Any]) -> dict[str, Any]:
+def result(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
     """The last comparison of a folder; {} before any."""
     return compare.result(Path(request["folder"])) or {} if request.get("folder") else {}
 
 
-def start(db, request: dict[str, Any]) -> dict[str, Any]:
+def start(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
     """Compare a folder: a job (its bar on Jobs)."""
     from kept.runs import jobs
 
@@ -34,7 +35,7 @@ def start(db, request: dict[str, Any]) -> dict[str, Any]:
         raise registry.Refused(str(e)) from None
 
 
-def recycle(db, request: dict[str, Any]) -> dict[str, Any]:
+def recycle(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
     """Move what was ticked to the Recycle Bin, each checked again first."""
     folder = _folder(request)
     found = compare.result(folder)
@@ -49,7 +50,7 @@ def command(rest: list[str]) -> int:
         print("kept compare folder PATH [--output json]: the folder to compare with the archive", file=sys.stderr)
         return 2
     try:
-        found = compare.run(rest[0])
+        found = compare.run(Path(rest[0]))
     except ValueError as e:
         print(f"Not compared: {e}", file=sys.stderr)
         return 1

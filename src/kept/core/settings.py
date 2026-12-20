@@ -337,8 +337,14 @@ class Settings:
 
     def __init__(self, sections: dict[str, Any] | None = None, **given: Any) -> None:
         for f in fields(self):
-            if f.name != "sections":
-                object.__setattr__(self, f.name, given.pop(f.name) if f.name in given else f.default_factory())
+            if f.name == "sections":
+                continue
+            if f.name in given:
+                object.__setattr__(self, f.name, given.pop(f.name))
+                continue
+            if not callable(f.default_factory):  # dataclasses' MISSING: every core section above has a factory
+                raise TypeError(f"the settings section {f.name} has no default")
+            object.__setattr__(self, f.name, f.default_factory())
         own = module_defaults()
         own.update(sections or {})
         unknown = set(given) - set(own)
@@ -525,7 +531,7 @@ def parse(data: dict[str, Any]) -> Settings:
 
 def _background(values: dict[str, Any]) -> BackgroundSettings:
     defaults = BackgroundSettings()
-    found = {}
+    found: dict[str, Any] = {}
     for name in BackgroundSettings.__dataclass_fields__:
         value, default = values.get(name, getattr(defaults, name)), getattr(defaults, name)
         if isinstance(default, bool) and not isinstance(value, bool):

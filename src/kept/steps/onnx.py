@@ -15,6 +15,7 @@ import ctypes
 import os
 import threading
 from array import array
+from collections.abc import Sequence
 from ctypes import POINTER, c_char_p, c_int, c_int64, c_size_t, c_uint32, c_void_p, c_wchar_p
 from pathlib import Path
 
@@ -104,7 +105,7 @@ class Runtime:
                 cls._loaded = cls(dll_path)
             return cls._loaded
 
-    def check(self, status) -> None:
+    def check(self, status: int | None) -> None:
         if not status:
             return
         message = self.fn["GetErrorMessage"](status).decode("utf-8", "replace")
@@ -140,11 +141,15 @@ class Session:
         for i in range(count.value):
             name = c_char_p()
             rt.check(fn[name_call](self.session, i, rt.allocator, ctypes.byref(name)))
+            if name.value is None:  # never: ORT fails the call rather than give no name
+                raise OnnxError(f"{name_call} gave no name for {i}")
             names.append(name.value.decode())
             rt.check(fn["AllocatorFree"](rt.allocator, ctypes.cast(name, c_void_p)))
         return names
 
-    def run(self, data: array, shape: tuple[int, ...], outputs: list[str] | None = None) -> dict[str, tuple]:
+    def run(
+        self, data: array, shape: tuple[int, ...], outputs: list[str] | None = None
+    ) -> dict[str, tuple[tuple[int, ...], array]]:
         """The model on one float32 input of this shape: {output name: (its shape, its values as an array of float)}."""
         fn, rt = self.rt.fn, self.rt
         if data.typecode != "f" or len(data) != _product(shape):
@@ -171,7 +176,7 @@ class Session:
                 if value:
                     fn["ReleaseValue"](value)
 
-    def _read(self, value) -> tuple:
+    def _read(self, value: int) -> tuple[tuple[int, ...], array]:
         fn, rt = self.rt.fn, self.rt
         info = c_void_p()
         rt.check(fn["GetTensorTypeAndShape"](value, ctypes.byref(info)))
@@ -195,7 +200,7 @@ class Session:
             self.session = None
 
 
-def _product(shape) -> int:
+def _product(shape: Sequence[int]) -> int:
     total = 1
     for n in shape:
         total *= n

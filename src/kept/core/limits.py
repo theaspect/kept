@@ -31,11 +31,15 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from kept.core import config, filelock, waiting
+
+if TYPE_CHECKING:  # read where a setting decides, as before
+    from kept.core.settings import Settings
 
 log = logging.getLogger("kept.limits")
 
@@ -85,7 +89,7 @@ def declared() -> dict[str, Limit]:
     return found
 
 
-def slots(name: str, rules=None) -> int:
+def slots(name: str, rules: "Settings | None" = None) -> int:
     """How many may hold `name` at once: the module's setting when it names one (Q135), else its declaration,
     within its cap; 1 for a name nobody declares."""
     limit = declared().get(name)
@@ -105,7 +109,7 @@ def slots(name: str, rules=None) -> int:
     return max(1, min(count, limit.most) if limit.most else count)
 
 
-def sized(rules=None) -> dict[str, Limit]:
+def sized(rules: "Settings | None" = None) -> dict[str, Limit]:
     """The declared limits with their slots as in force (the settings read): for the steps' semaphores."""
     return {name: replace(limit, slots=slots(name, rules)) for name, limit in declared().items()}
 
@@ -124,7 +128,7 @@ def _path() -> Path:
     return config.DATA_DIR / "rebuildable" / "limits.json"
 
 
-def _locked():
+def _locked() -> AbstractContextManager[None]:
     return filelock.locked(_path().with_suffix(".lock"), "the record of limits")
 
 
@@ -268,7 +272,7 @@ class Hold:
     def __enter__(self) -> "Hold":
         return self
 
-    def __exit__(self, *exc) -> None:
+    def __exit__(self, *exc: object) -> None:
         self.release()
 
 

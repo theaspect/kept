@@ -15,12 +15,17 @@ import os
 import sqlite3
 import threading
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Generator, Iterable, Sequence
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from kept.core import waiting
+
+if TYPE_CHECKING:
+    from kept.core.limits import Hold
+    from kept.core.progress import Progress
+    from kept.steps.gpu import Lease
 
 log = logging.getLogger("kept.pipeline")
 
@@ -39,15 +44,24 @@ class Done:
 
 
 class Step(Protocol):
-    name: str
-    phase: str
-    unit: str
-    uses: tuple[str, ...]
-    batch: int
+    # read-only for the runner: a step sets them on its class or in its __init__, as tuples of any length
+    @property
+    def name(self) -> str: ...
+    @property
+    def phase(self) -> str: ...
+    @property
+    def unit(self) -> str: ...
+    @property
+    def uses(self) -> tuple[str, ...]: ...
+    @property
+    def batch(self) -> int: ...
+
     # what it works on and what it makes (D101): it waits for every step or producer whose results match its accepts;
     # `after` (names) may add to that
-    accepts: tuple[str, ...]
-    produces: tuple[str, ...]
+    @property
+    def accepts(self) -> tuple[str, ...]: ...
+    @property
+    def produces(self) -> tuple[str, ...]: ...
 
     def pending(self, db: sqlite3.Connection) -> list[Work]: ...
     def process(self, db: sqlite3.Connection, batch: list[Work]) -> list[Done]: ...  # reads only
@@ -89,7 +103,7 @@ def file_chats(db: sqlite3.Connection) -> dict[str, int]:
     return found
 
 
-def in_page_order(db: sqlite3.Connection, step, work: list) -> list:
+def in_page_order(db: sqlite3.Connection, step: Step, work: list[Work]) -> list[Work]:
     """A step's work in the main page's order (D135, the user: "the LLM track should also start from the top chat"):
     the items of the ★ chats from the top first, then the hidden ones', then the rest; a step says each item's chat
     (`chat_of(db)` -> a function of a Work). Within a chat, as the step listed them."""
@@ -157,7 +171,7 @@ class Resources:
                 said = waited
 
     @contextmanager
-    def hold(self, names: Iterable[str]):
+    def hold(self, names: Iterable[str]) -> Generator[None]:
         """Hold every named resource, always in the same order (no two steps can wait on each other), each after
         its pause since the last start."""
         with ExitStack() as stack:
@@ -259,7 +273,7 @@ class Runner:
             self._changed.notify_all()
 
     # ---- running
-    def run(self, steps: list[Step]) -> Report:
+    def run(self, steps: Sequence[Step]) -> Report:
         """Run the steps in parallel until done; returns how many items each kept and how many failed."""
         from kept.core import registry
 
@@ -286,13 +300,22 @@ class Runner:
 
     @staticmethod
     def _close(step: Step) -> None:
-        if hasattr(step, "close"):
-            try:
-                step.close()
-            except Exception:
-                log.exception("%s: closing failed", step.name)
+        close = getattr(step, "close", None)
+        if close is None:
+            return
+        try:
+            close()
+        except Exception:
+            log.exception("%s: closing failed", step.name)
 
-    def _take(self, step: Step, db: sqlite3.Connection, tried: set[str], pending: int = 0, progress=None):
+    def _take(
+        self,
+        step: Step,
+        db: sqlite3.Connection,
+        tried: set[str],
+        pending: int = 0,
+        progress: "Progress | None" = None,
+    ) -> "Lease | None":
         """Wait for the step's lease (gpu.py). None: stopped, nothing left, or left to a run that reads every chat:
         a step of one chat leaves its work to it once its own downloads are done."""
         from kept.steps import gpu
@@ -320,6 +343,8 @@ class Runner:
         each = state.seconds / state.items if state.items else getattr(step, "seconds_each", 1.0)
 
         def on_wait(why: str) -> None:  # written at once: doing() writes at most every few seconds
+            if progress is None:  # never: passed only with a bar
+                return
             progress.activity = f"waits for the card: {why}"
             progress.publish()
 
@@ -342,11 +367,11 @@ class Runner:
 
         return f"{limits.who()} ({getattr(step, 'phase', step.name)})"
 
-    def _locks(self, step: Step) -> list:
+    def _locks(self, step: Step) -> "list[Hold]":
         """The step's own names (`locks`), taken with its first work, without waiting: held elsewhere, Left."""
         from kept.core import limits
 
-        held = []
+        held: list[Hold] = []
         try:
             for name, mode in getattr(step, "locks", ()):
                 held.append(limits.take(name, self._who(step), wait=0, mode=mode))
@@ -357,7 +382,7 @@ class Runner:
         return held
 
     @contextmanager
-    def _reading(self, step: Step):
+    def _reading(self, step: Step) -> Generator[None]:
         """A batch of a step of one chat reads it (D150): a sync of that chat in another run writes it, and its own
         steps read what it stores, so this step leaves its work to that run."""
         if not self.leases or self.chat_id is None or getattr(step, "scope", "") != "this chat":
@@ -372,7 +397,7 @@ class Runner:
         with hold:
             yield
 
-    def _progress(self, step: Step, db: sqlite3.Connection, work: list) -> Any:
+    def _progress(self, step: Step, db: sqlite3.Connection, work: list[Work]) -> "Progress":
         """The step's bar, made when it first has work (before it waits for the card: the wait shows on it)."""
         from kept.core.progress import Progress
 
@@ -383,8 +408,9 @@ class Runner:
             phase=step.phase,
             chat_id=self.chat_id,
         )
-        if hasattr(step, "done_count"):  # against the whole chat (or archive): what it did before counts
-            progress.earlier = {"done": step.done_count(db) - progress.done, "of": getattr(step, "scope", "this chat")}
+        done_count = getattr(step, "done_count", None)
+        if done_count is not None:  # against the whole chat (or archive): what it did before counts
+            progress.earlier = {"done": done_count(db) - progress.done, "of": getattr(step, "scope", "this chat")}
         return progress
 
     def _left(self, state: "_State", left: int) -> None:
@@ -414,12 +440,13 @@ class Runner:
     SHARE_EVERY = 30.0  # seconds between two counts of a step's ring in messages (Q118): cheap, not free
 
     @staticmethod
-    def _share(step: Step, db: sqlite3.Connection, progress, last: float) -> float:
+    def _share(step: Step, db: sqlite3.Connection, progress: "Progress", last: float) -> float:
         """The step's ring in messages, counted again at most every SHARE_EVERY seconds; returns when it was."""
-        if not hasattr(step, "message_share") or (last and time.monotonic() - last < Runner.SHARE_EVERY):
+        message_share = getattr(step, "message_share", None)
+        if message_share is None or (last and time.monotonic() - last < Runner.SHARE_EVERY):
             return last
         try:
-            progress.share = step.message_share(db)
+            progress.share = message_share(db)
         except sqlite3.Error as e:  # the ring is a nicety: the work goes on
             log.debug("%s: its share in messages not counted: %s", step.name, e)
         return time.monotonic()

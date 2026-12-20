@@ -74,6 +74,7 @@ class Files:
     def __init__(self, path: Path) -> None:
         self.path = path
         self.zip: zipfile.ZipFile | None = None
+        self.infos: dict[str, zipfile.ZipInfo | Path]  # by path inside the export: a .zip's entries, or files
         if path.is_file() and path.suffix.lower() == ".zip":
             try:
                 self.zip = zipfile.ZipFile(path)
@@ -103,13 +104,20 @@ class Files:
         info = self.infos.get(self._clean(name))
         if info is None:
             return 0
-        return info.file_size if self.zip else info.stat().st_size
+        if isinstance(info, zipfile.ZipInfo):
+            return info.file_size
+        return info.stat().st_size
 
     def open(self, name: str) -> IO[bytes]:
         clean = self._clean(name)
         if clean not in self.infos:  # only what the export lists: never a path outside it
             raise FileNotFoundError(name)
-        return self.zip.open(self.infos[clean]) if self.zip else open(self.infos[clean], "rb")
+        info = self.infos[clean]
+        if isinstance(info, Path):
+            return open(info, "rb")
+        if self.zip is None:
+            raise ValueError(f"{name}: an entry of a .zip that is not open")  # entries come from self.zip alone
+        return self.zip.open(info)
 
     def text(self, name: str) -> str:
         with self.open(name) as f:
@@ -215,7 +223,7 @@ def _json_message(m: dict[str, Any]) -> Message:
     )
     size = {"width": int(m.get("width") or 0), "height": int(m.get("height") or 0)}
     if _included(m.get("photo")):
-        found.files.append(File("photo", m["photo"], **size))
+        found.files.append(File("photo", m["photo"], width=size["width"], height=size["height"]))
     elif "photo" in m:
         found.note = "a photo the export left out"
     if _included(m.get("file")):
@@ -322,7 +330,7 @@ class _Page(HTMLParser):
         if self.msg is None:
             return
         if self.text_depth:
-            self._format_start(tag, a, classes)
+            self._format_start(self.msg, tag, a, classes)
             return
         if tag == "div" and {"date", "details"} <= classes and "pull_right" in classes and not self.msg.date:
             self.msg.date = _html_time(a.get("title", ""))
@@ -412,8 +420,8 @@ class _Page(HTMLParser):
         elif what == "file-name" and self.file is not None:
             self.file.name = value
 
-    def _format_start(self, tag: str, a: dict[str, str], classes: set[str]) -> None:
-        offset = u16(self.msg.text)
+    def _format_start(self, msg: Message, tag: str, a: dict[str, str], classes: set[str]) -> None:
+        offset = u16(msg.text)
         if tag == "a":
             onclick = a.get("onclick", "")
             kind = (
@@ -434,40 +442,39 @@ class _Page(HTMLParser):
             self.open.append(("", offset, {}))
 
     def _format_end(self, tag: str) -> None:
-        if not self.open:
+        msg = self.msg
+        if not self.open or msg is None:  # formatting outside a message has nowhere to go
             return
         kind, offset, extra = self.open.pop()
-        length = u16(self.msg.text) - offset
+        length = u16(msg.text) - offset
         if not kind or length <= 0:
             return
         if kind == "a":
             href = extra["href"]
-            shown = self.msg.text[len(self.msg.text.encode("utf-16-le")) and 0 :]  # the anchor's text, below
-            piece = self._piece(offset, length)
+            shown = msg.text[len(msg.text.encode("utf-16-le")) and 0 :]  # the anchor's text, below
+            piece = _piece(msg.text, offset, length)
             if piece.startswith("@") and "t.me/" in href:
-                self.msg.entities.append(entity(offset, length, "Mention"))
+                msg.entities.append(entity(offset, length, "Mention"))
             elif href.startswith("mailto:"):
-                self.msg.entities.append(entity(offset, length, "EmailAddress"))
+                msg.entities.append(entity(offset, length, "EmailAddress"))
             elif href.startswith("tel:"):
-                self.msg.entities.append(entity(offset, length, "PhoneNumber"))
+                msg.entities.append(entity(offset, length, "PhoneNumber"))
             elif href and (
                 piece == href
                 or "://" + piece.split("://")[-1] == href.split(":", 1)[-1][1:]
                 or href.rstrip("/").endswith(piece.rstrip("/").split("://")[-1])
             ):
-                self.msg.entities.append(entity(offset, length, "Url"))
+                msg.entities.append(entity(offset, length, "Url"))
             elif href:
-                self.msg.entities.append(entity(offset, length, "TextUrl", url=href))
+                msg.entities.append(entity(offset, length, "TextUrl", url=href))
             del shown
             return
-        self.msg.entities.append(entity(offset, length, kind))
-
-    def _piece(self, offset: int, length: int) -> str:
-        units = self.msg.text.encode("utf-16-le")
-        return units[offset * 2 : (offset + length) * 2].decode("utf-16-le", errors="replace")
+        msg.entities.append(entity(offset, length, kind))
 
     def _finish(self) -> None:
         m, self.msg = self.msg, None
+        if m is None:
+            return
         lead = len(m.text) - len(m.text.lstrip())
         if lead:
             cut = u16(m.text[:lead])
@@ -477,6 +484,11 @@ class _Page(HTMLParser):
         m.entities = [{**e, "length": min(e["length"], end - e["offset"])} for e in m.entities if e["offset"] < end]
         self.last_sender = m.sender
         self.messages.append(m)
+
+
+def _piece(text: str, offset: int, length: int) -> str:
+    units = text.encode("utf-16-le")
+    return units[offset * 2 : (offset + length) * 2].decode("utf-16-le", errors="replace")
 
 
 def _page_number(name: str) -> int:

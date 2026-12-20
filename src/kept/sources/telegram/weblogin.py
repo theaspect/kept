@@ -196,7 +196,7 @@ class Login:
                     session.close(td)
             hold.release()
 
-    def _ask(self, td, state: dict[str, Any], kind: str) -> bool:
+    def _ask(self, td: tdjson.TdClient, state: dict[str, Any], kind: str) -> bool:
         """Wait for the page's answer to one step and send it; again on a rejected answer. False: cancelled."""
         step, prompt, request = STEPS[kind]
         hint = state.get("password_hint", "") if step == "password" else ""

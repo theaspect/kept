@@ -30,7 +30,7 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
-from kept.core.settings import DEFAULT_MIRRORS, LinkSettings, MirrorRule
+from kept.core.settings import DEFAULT_MIRRORS, LinkSettings, MirrorRule, Settings
 from kept.core.throttle import Throttle
 from kept.core.urls import clean_url, mirrors_of, on_previewer
 from kept.sources.telegram import files
@@ -183,7 +183,15 @@ def _ask(td: TdClient, throttle: Throttle, request: dict[str, Any]) -> tuple[str
         return status, f"{e.code} {e.message}", None
 
 
-def _instant_view(td, throttle, db, message, url: str, source_url: str, role: str) -> dict[str, int]:
+def _instant_view(
+    td: TdClient,
+    throttle: Throttle,
+    db: sqlite3.Connection,
+    message: dict[str, Any],
+    url: str,
+    source_url: str,
+    role: str,
+) -> dict[str, int]:
     if captures.settled(db, url, "instant_view"):
         return _same_page(db, message, url, source_url, role)
     status, detail, page = _ask(td, throttle, {"@type": "getWebPageInstantView", "url": url, "only_local": False})
@@ -193,7 +201,7 @@ def _instant_view(td, throttle, db, message, url: str, source_url: str, role: st
     return {f"instant_view_{status}": 1, "files_found": queued}
 
 
-def _same_page(db, message, url: str, source_url: str, role: str) -> dict[str, int]:
+def _same_page(db: sqlite3.Connection, message: dict[str, Any], url: str, source_url: str, role: str) -> dict[str, int]:
     """A page captured already with another message: a copy for this one, so its card links the article too (the
     same article shared twice showed it once). Its files are queued for this message: the downloads find them in
     the archive by Telegram's permanent id (not downloaded again)."""
@@ -217,7 +225,7 @@ def _same_page(db, message, url: str, source_url: str, role: str) -> dict[str, i
     return {"instant_view_copied": 1, "files_found": queued}
 
 
-def look_again(td, throttle, db: sqlite3.Connection, capture_id: int) -> dict[str, Any]:
+def look_again(td: TdClient, throttle: Throttle, db: sqlite3.Connection, capture_id: int) -> dict[str, Any]:
     """An archived Instant View asked for again (Q133: when the user asks; an author may have edited the article).
     Telegram's server answers from its own copy of the page, which it keeps by a hash: unchanged, nothing is
     recorded; changed, a new capture beside the old one (both stay, the card shows the newest). Gone from Telegram,
@@ -291,8 +299,16 @@ def _timed_out_before(db: sqlite3.Connection, url: str, kind: str) -> bool:
 
 
 def preview_of(
-    td, throttle, db, message, url: str, kind: str, source_url: str, note: str = "", force: bool = False
-) -> tuple[dict[str, int], dict | None]:
+    td: TdClient,
+    throttle: Throttle,
+    db: sqlite3.Connection,
+    message: dict[str, Any],
+    url: str,
+    kind: str,
+    source_url: str,
+    note: str = "",
+    force: bool = False,
+) -> tuple[dict[str, int], dict[str, Any] | None]:
     """Telegram's preview of an address, kept as a capture of `kind` for the message's link `source_url` (once: a
     settled one is not asked again unless forced). Counters, and the preview when there is one."""
     if not force and captures.settled(db, url, kind):
@@ -324,12 +340,15 @@ def refresh_preview(
     return preview
 
 
-def _message_link(td, throttle, db, message, url: str) -> dict[str, int]:
+def _message_link(
+    td: TdClient, throttle: Throttle, db: sqlite3.Connection, message: dict[str, Any], url: str
+) -> dict[str, int]:
     """The linked post as Telegram has it now, with its chat's title (TDLib has just loaded the chat)."""
     if captures.settled(db, url, "message_link"):
         return {}
-    status, detail, info = _ask(td, throttle, {"@type": "getMessageLinkInfo", "url": url.replace("/s/", "/", 1)})
-    linked = (info or {}).get("message")
+    status, detail, found = _ask(td, throttle, {"@type": "getMessageLinkInfo", "url": url.replace("/s/", "/", 1)})
+    info = found or {}
+    linked = info.get("message")
     if status == "ok" and not linked:  # a private chat the account is not in, or a deleted post
         status, detail = "unavailable", "the account cannot see this post"
     if linked:
@@ -413,7 +432,7 @@ def capture(
     return counts
 
 
-def never_asked(db: sqlite3.Connection, settings, left_out: set[int]) -> dict[int, int]:
+def never_asked(db: sqlite3.Connection, settings: Settings, left_out: set[int]) -> dict[int, int]:
     """Messages with a link Telegram was never asked about, by chat, as `capture` asks: each link its preview (Q93)
     unless the message shows that one already, a Telegram post its post, a post on X its mirror; asked and settled
     (captured, or unavailable) is not missing, nor a link to a post known to be deleted. For the Doctor."""

@@ -2,10 +2,13 @@
 module's services. The core (the viewer, duplicates, the command line) calls these, never the source's code: Telegram
 publishes them today (sources/telegram/module.py); a second source (D060) publishes its own."""
 
+import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 from kept.core import registry
+from kept.core.message_data import MediaUrl
 
 
 @dataclass(frozen=True)
@@ -83,7 +86,7 @@ def telegram_only(column: str = "chat_id") -> str:
     return "".join(f" AND {column} NOT BETWEEN {low} AND {high}" for low, high in CHAT_BANDS.values())
 
 
-def _of(name: str, message: Any):
+def _of(name: str, message: Any) -> Callable:
     return registry.service(name, source_of(message))
 
 
@@ -92,14 +95,14 @@ def item(message: dict[str, Any]) -> Item:
     return _of("item-of-message", message)(message)
 
 
-def body(message: dict[str, Any], media_url) -> dict[str, Any]:
+def body(message: dict[str, Any], media_url: MediaUrl) -> dict[str, Any]:
     """What the message holds, as its card draws it and `kept messages get` prints it (message_data's format): its
     kind, text with its formatting, its file, the source's transcript, its link preview."""
     return _of("card-body", message)(message, media_url)
 
 
 def preview(
-    found: dict[str, Any] | None, media_url, shown: set[str] | frozenset[str] = frozenset()
+    found: dict[str, Any] | None, media_url: MediaUrl, shown: set[str] | frozenset[str] = frozenset()
 ) -> dict[str, Any] | None:
     """A link preview, as its source built it, in the card's format (`shown`: the files the message shows itself)."""
     return registry.service("card-preview")(found, media_url, shown)
@@ -155,7 +158,7 @@ def web_link(chat: int, message: int) -> str | None:
     return registry.service("web-link", source_of_chat(chat))(chat, message)
 
 
-def chat_link(db, chat: int) -> str:
+def chat_link(db: sqlite3.Connection, chat: int) -> str:
     """Where the chat's own app opens it (D173), '' when its source gives none."""
     try:
         return registry.service("chat-link", source_of_chat(chat))(db, chat)
@@ -172,12 +175,18 @@ def message_link(message: dict[str, Any]) -> dict[str, str] | None:
         return None
 
 
-def instant_view_html(found: dict[str, Any], media_url) -> str:
+def instant_view_html(found: dict[str, Any], media_url: MediaUrl) -> str:
     """An archived Instant View capture's page as HTML."""
     return registry.service("instant-view-html")(found, media_url)
 
 
-def capture_parts(message: dict[str, Any], caps: list, media_url, score=None, archived=None) -> tuple:
+def capture_parts(
+    message: dict[str, Any],
+    caps: list,
+    media_url: MediaUrl,
+    score: Callable[[dict[str, Any], MediaUrl], tuple[int, int]] | None = None,
+    archived: Callable[[int, int], int | None] | None = None,
+) -> tuple:
     """What was captured about the message's links, as its card shows it: (its own preview's archived Instant View,
     the tabs of its main link, the notes, the tab open first, each further link with its tabs)."""
     try:

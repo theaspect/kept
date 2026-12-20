@@ -2,6 +2,8 @@
 setup guide (the API keys set or not, the login, D078), the web login's steps, and a mirror's Test (D088: Telegram
 asked about a few of your links). Nothing typed is logged or sent back."""
 
+import sqlite3
+from collections.abc import Callable
 from typing import Any
 
 from kept.core import registry
@@ -40,10 +42,10 @@ def put_keys(request: dict[str, Any]) -> None:
     vault.put_telegram_keys(vault.VAULT, int(api_id), api_hash)
 
 
-def _login_step(action: str):
+def _login_step(action: str) -> Callable[[sqlite3.Connection, dict[str, Any]], dict[str, Any]]:
     """A POST of the login's: keys, start, answer, cancel; it answers the state after it."""
 
-    def run(db, request: dict[str, Any]) -> dict[str, Any]:
+    def run(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
         from kept.sources.telegram import weblogin
 
         try:
@@ -62,7 +64,7 @@ def _login_step(action: str):
     return run
 
 
-def logout(db, request: dict[str, Any]) -> dict[str, Any]:
+def logout(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
     """Log out on this PC, as `kept telegram logout`: the login deleted, the API keys and the archive kept; never
     while Telegram's session is open."""
     from kept.core import limits
@@ -80,7 +82,7 @@ def logout(db, request: dict[str, Any]) -> dict[str, Any]:
     return sign_in_state()
 
 
-def mirror_test(db, request: dict[str, Any]) -> dict[str, Any]:
+def mirror_test(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
     from kept.sources.telegram import mirror_check
 
     return mirror_check.check(db, request.get("name", ""), request.get("url", ""))

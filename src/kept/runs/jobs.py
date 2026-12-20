@@ -18,20 +18,24 @@ import signal
 import sqlite3
 import subprocess
 import sys
-from collections.abc import Callable
+import types
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Never
+from typing import TYPE_CHECKING, Any, Never
 
 from kept.core import config, limits, units
 from kept.core.shapes import CHATS, Job, Param  # noqa: F401  (the shapes live beside the registry: lean core item 16)
 from kept.steps import models
 
+if TYPE_CHECKING:  # the views dict's own methods return, named in its stubs
+    from _collections_abc import dict_items, dict_keys, dict_values
+
 log = logging.getLogger("kept.jobs")
 JOB_RUN_ENV = limits.RUN_ENV  # set by the page for its child: the run's row id, so the child records into it
 
 
-class _Jobs(dict):
+class _Jobs(dict[str, Job]):
     """The core's jobs, and every module's (its manifest's `jobs`, D116), added the first time any is asked for: the
     registry loads the modules, which import this file."""
 
@@ -46,28 +50,28 @@ class _Jobs(dict):
             self.setdefault("models", _models_job())  # its choices are the modules' models (lean core item 15)
         return self
 
-    def get(self, key, default=None):
+    def get(self, key: object, default: Any = None) -> Any:  # JOBS is typed as a dict: callers see dict.get
         return dict.get(self._with_modules(), key, default)
 
-    def __getitem__(self, key):
+    def __getitem__(self, key: str) -> Job:
         return dict.__getitem__(self._with_modules(), key)
 
-    def __contains__(self, key) -> bool:
+    def __contains__(self, key: object) -> bool:
         return dict.__contains__(self._with_modules(), key)
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[str]:
         return dict.__iter__(self._with_modules())
 
     def __len__(self) -> int:
         return dict.__len__(self._with_modules())
 
-    def values(self):
+    def values(self) -> "dict_values[str, Job]":
         return dict.values(self._with_modules())
 
-    def items(self):
+    def items(self) -> "dict_items[str, Job]":
         return dict.items(self._with_modules())
 
-    def keys(self):
+    def keys(self) -> "dict_keys[str, Job]":
         return dict.keys(self._with_modules())
 
 
@@ -319,6 +323,8 @@ def record_start(db: sqlite3.Connection, job: Job, argv: list[str], how: str, pi
         (job.name, json.dumps(argv), how, pid, _now()),
     ).lastrowid
     db.commit()
+    if run is None:  # an INSERT always gives its row's id
+        raise sqlite3.DatabaseError("job_runs: the new run has no id")
     return run
 
 
@@ -485,7 +491,12 @@ def pause(db: sqlite3.Connection) -> list[int]:
 GRACE_SECONDS = 30.0  # serve stopping: how long its jobs get to save what they did before they are ended
 
 
-def stop_with_serve(db: sqlite3.Connection, wait: float = GRACE_SECONDS, sleep=None, kill=None) -> list[int]:
+def stop_with_serve(
+    db: sqlite3.Connection,
+    wait: float = GRACE_SECONDS,
+    sleep: Callable[[float], None] | None = None,
+    kill: Callable[[int], None] | None = None,
+) -> list[int]:
     """Serve is stopping (Q136: "why don't you stop it when I clicked Stop serve?", "b with some graceful period"):
     each run it started is asked to stop as Stop on the Jobs page would, saving what it did, and given `wait` seconds to
     end; one still running then is ended by force, with what it started (llama.cpp, Whisper), so nothing is left over.
@@ -600,7 +611,13 @@ def make_way(db: sqlite3.Connection, job: Job) -> list[int]:
     return asked
 
 
-def wait_for_way(db: sqlite3.Connection, job: Job, timeout: float = 120.0, sleep=None, say=print) -> None:
+def wait_for_way(
+    db: sqlite3.Connection,
+    job: Job,
+    timeout: float = 120.0,
+    sleep: Callable[[float], None] | None = None,
+    say: Callable[[str], None] = print,
+) -> None:
     """A job run from the command line: the background runs holding what it needs are asked to stop, and it waits
     for them to end (they end within seconds; TDLib's database cannot be opened twice)."""
     import time
@@ -656,7 +673,9 @@ def cancel(db: sqlite3.Connection, entry: int) -> bool:
     return bool(gone)
 
 
-def dispatch(db: sqlite3.Connection, start_job=None) -> list[int]:
+def dispatch(
+    db: sqlite3.Connection, start_job: Callable[[sqlite3.Connection, str, dict[str, Any], str], int] | None = None
+) -> list[int]:
     """Start the queued jobs whose resources are free, oldest first; one waiting for a resource keeps the ones
     behind it (for that resource) waiting. Returns the run ids started. Called by serve every few seconds."""
     start_job = start_job or start
@@ -757,7 +776,7 @@ def ctrl_break_as_interrupt() -> None:
     """In a job's process: CTRL_BREAK (Stop on the page, Windows) acts as Ctrl+C."""
     if hasattr(signal, "SIGBREAK"):
 
-        def interrupt(signum, frame) -> Never:
+        def interrupt(signum: int, frame: types.FrameType | None) -> Never:
             global stopped_by
             stopped_by = STOP_ASKED
             raise KeyboardInterrupt

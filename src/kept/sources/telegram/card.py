@@ -4,6 +4,7 @@ Text keeps Telegram's formatting as entities, offsets and lengths in UTF-16 code
 
 import base64
 import json
+import sqlite3
 from typing import Any
 
 from kept.core.message_data import MediaUrl, where
@@ -162,7 +163,7 @@ def web_link(chat_id: int, message_id: int) -> str | None:
     return f"https://t.me/c/{-chat_id - 1000000000000}/{message_id >> 20}"
 
 
-def chat_link(db, chat_id: int) -> str:
+def chat_link(db: sqlite3.Connection, chat_id: int) -> str:
     """Where Telegram opens a chat (D173, the home page's ↗; the user: "add telegram link somewhere to the right of
     name"), or '' where its ids give none: a person by their @username (t.me) or their id (tg://user, the app); a
     channel or supergroup at its newest kept message (t.me/c: works for its members, public or not). Saved
@@ -338,7 +339,7 @@ def preview(
         out["description"] = said
     if album := kind.get("media"):  # a post's pictures and videos (linkPreviewTypeAlbum), each with its own reading
         out["files"] = [f for f in (_album_file(m, media_url, shown) for m in album) if f]
-    file = None
+    file: dict[str, Any] | None = None
     video = kind.get("video") or kind.get("animation")
     document = kind.get("document") or {}
     if video:
@@ -380,7 +381,9 @@ def preview(
     return out
 
 
-def _album_file(media_item: dict[str, Any], media_url: MediaUrl, shown) -> dict[str, Any] | None:
+def _album_file(
+    media_item: dict[str, Any], media_url: MediaUrl, shown: set[str] | frozenset[str]
+) -> dict[str, Any] | None:
     """One picture or video of an album preview (linkPreviewAlbumMediaPhoto, ...Video)."""
     if media_item.get("photo"):
         size = _largest(media_item["photo"])

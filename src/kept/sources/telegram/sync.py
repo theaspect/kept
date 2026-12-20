@@ -48,7 +48,7 @@ class SyncResult:
     files_replaced: int = 0  # Telegram rebuilt the link preview: a new copy queued in their place (D054)
 
 
-def _now() -> str:
+def _stamp() -> str:  # the time a row changed, as every table keeps it (ISO 8601, UTC)
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
@@ -108,7 +108,7 @@ def _register_files(db: sqlite3.Connection, message: dict) -> int:
                 ref.size,
                 ref.mime,
                 ref.file_id,
-                _now(),
+                _stamp(),
                 ref.remote_id,
             ),
         )
@@ -279,8 +279,8 @@ def sync_history(
             # reading expects in all, not only what it has read (the bar read 100% throughout, 2026-12-16)
             progress.doing("waiting while this page's links are checked (Links)")
             for _number, message in enumerate(recorded, 1):
-
-                def capture(m=message) -> dict:  # a capture asked again is skipped once settled (captures.settled)
+                # a capture asked again is skipped once settled (captures.settled)
+                def capture(m: dict[str, Any] = message) -> dict[str, int]:
                     found = links.capture(
                         td, db, m, throttle, settings.links.mirrors, settings.links, settings.transcripts.sources
                     )
@@ -586,7 +586,7 @@ def repair_mismatched(db: sqlite3.Connection, chat_id: int) -> int:
             "UPDATE message_files SET status = 'pending', sha256 = NULL, tdlib_file_id = 0, "
             "error = 'repair: stored file did not match its role', updated_at = ? "
             "WHERE chat_id = ? AND message_id = ? AND unique_id = ?",
-            (_now(), chat_id, message_id, unique_id),
+            (_stamp(), chat_id, message_id, unique_id),
         )
     db.commit()
     return len(rows)
@@ -742,12 +742,12 @@ def _reuse_stored(db: sqlite3.Connection, chat_id: int, row: sqlite3.Row) -> boo
         db.execute(
             "INSERT INTO download_recoveries (chat_id, message_id, unique_id, role, error, failed_at, "
             "recovered_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (*key, row["role"], row["error"] or "", row["updated_at"], _now()),
+            (*key, row["role"], row["error"] or "", row["updated_at"], _stamp()),
         )
     db.execute(
         "UPDATE message_files SET status = 'stored', sha256 = ?, error = NULL, updated_at = ? "
         "WHERE chat_id = ? AND message_id = ? AND unique_id = ?",
-        (found[0], _now(), *key),
+        (found[0], _stamp(), *key),
     )
     db.commit()
     log.debug("file %s of message %s: already stored from another message, reused", row["unique_id"], row["message_id"])
@@ -884,18 +884,20 @@ def download_pending(
             if not local.get("is_downloading_completed") or not local.get("path"):
                 raise RuntimeError("download did not complete")
 
-            def keep(path=Path(local["path"]), row=row, key=key):
+            def keep(
+                path: Path = Path(local["path"]), row: sqlite3.Row = row, key: tuple[int, int, str] = key
+            ) -> media.Stored:
                 kept = media.store(db, path, settings.media, row["mime"])
                 if row["status"] == "failed":  # it had failed before: keep a record that it recovered
                     db.execute(
                         "INSERT INTO download_recoveries (chat_id, message_id, unique_id, role, error, "
                         "failed_at, recovered_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                        (*key, row["role"], row["error"] or "", row["updated_at"], _now()),
+                        (*key, row["role"], row["error"] or "", row["updated_at"], _stamp()),
                     )
                 db.execute(
                     "UPDATE message_files SET status = 'stored', sha256 = ?, error = NULL, updated_at = ? "
                     "WHERE chat_id = ? AND message_id = ? AND unique_id = ?",
-                    (kept.sha256, _now(), *key),
+                    (kept.sha256, _stamp(), *key),
                 )
                 db.commit()
                 return kept
@@ -914,7 +916,7 @@ def download_pending(
             db.execute(
                 "UPDATE message_files SET status = 'gone', error = ?, updated_at = ? "
                 "WHERE chat_id = ? AND message_id = ? AND unique_id = ?",
-                (str(e), _now(), *key),
+                (str(e), _stamp(), *key),
             )
             db.commit()
             result.files_replaced += 1
@@ -925,7 +927,7 @@ def download_pending(
             db.execute(
                 "UPDATE message_files SET status = 'gone', error = ?, updated_at = ? "
                 "WHERE chat_id = ? AND message_id = ? AND unique_id = ?",
-                (str(e), _now(), *key),
+                (str(e), _stamp(), *key),
             )
             db.commit()
             result.files_gone += 1
@@ -935,7 +937,7 @@ def download_pending(
             db.execute(
                 "UPDATE message_files SET status = 'failed', error = ?, updated_at = ? "
                 "WHERE chat_id = ? AND message_id = ? AND unique_id = ?",
-                (str(e), _now(), *key),
+                (str(e), _stamp(), *key),
             )
             db.commit()
             result.files_failed += 1
@@ -947,15 +949,16 @@ def download_pending(
 
 
 def store_small_photo(
-    td: TdClient, db: sqlite3.Connection, file_obj: dict, throttle: Throttle, settings: Settings
+    td: TdClient, db: sqlite3.Connection, file_obj: dict[str, Any], throttle: Throttle, settings: Settings
 ) -> str | None:
     """Download a small profile photo into the media store; returns its sha256, or None if it cannot be had.
     The file id may be from an earlier TDLib session (a chat or a person saved before the login was made again) and
     name another file now: what comes back is checked against the photo's unique id, and the id renewed from the
     photo's remote id when it fails or names another file (a group showed someone else's picture, 2026-12-20)."""
-    file_id, remote = file_obj.get("id"), file_obj.get("remote") or {}
+    remote = file_obj.get("remote") or {}
     remote_id, unique_id = remote.get("id"), remote.get("unique_id", "")
     try:
+        file_id: int = file_obj["id"]  # TDLib's file objects always carry their id
         try:
             file = _small_photo(td, file_id, unique_id, throttle, settings)
         except (TdError, WrongFile) as e:
@@ -993,14 +996,14 @@ def refresh_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, throttle: T
     db.execute(
         "INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, ?, ?, '[]', ?, ?) "
         "ON CONFLICT (chat_id) DO UPDATE SET kind = excluded.kind, title = excluded.title, raw = excluded.raw",
-        (chat_id, kind, title, json.dumps(chat, ensure_ascii=False), _now()),
+        (chat_id, kind, title, json.dumps(chat, ensure_ascii=False), _stamp()),
     )
     from kept.store import ids
 
     ids.container(db, chat_id)  # its stable id (D111)
     db.commit()  # before the avatar download
-    small = (chat.get("photo") or {}).get("small")
-    unique_id = ((small or {}).get("remote") or {}).get("unique_id")
+    small = (chat.get("photo") or {}).get("small") or {}
+    unique_id = (small.get("remote") or {}).get("unique_id")
     if not unique_id:
         db.commit()
         return
@@ -1014,7 +1017,7 @@ def refresh_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, throttle: T
             "INSERT INTO chat_photos (chat_id, unique_id, sha256, updated_at) VALUES (?, ?, ?, ?) "
             "ON CONFLICT (chat_id) DO UPDATE SET unique_id = excluded.unique_id, sha256 = excluded.sha256, "
             "updated_at = excluded.updated_at",
-            (chat_id, unique_id, sha, _now()),
+            (chat_id, unique_id, sha, _stamp()),
         )
     else:
         log.warning("chat %s: avatar not saved", chat_id)
@@ -1051,7 +1054,18 @@ def capture_links(
         program.plan([])
 
 
-def _capture(td, db, found, chat_id, label, settings, throttle, with_media, result, progress) -> SyncResult:
+def _capture(
+    td: TdClient,
+    db: sqlite3.Connection,
+    found: list[sqlite3.Row],
+    chat_id: int,
+    label: str,
+    settings: Settings,
+    throttle: Throttle,
+    with_media: bool,
+    result: SyncResult,
+    progress: Progress,
+) -> SyncResult:
     for (raw,) in found:
         message = json.loads(raw)
         counts = links.capture(

@@ -11,6 +11,8 @@ changes. `origin_time` is the original's time, kept when the message is recorded
 """
 
 import sqlite3
+from collections.abc import Mapping
+from typing import Any
 
 from kept.core import settings as settings_file
 
@@ -42,7 +44,7 @@ TRIGGER = f"""CREATE TRIGGER messages_placed AFTER INSERT ON messages BEGIN
     END;"""
 
 
-def refresh(db: sqlite3.Connection, rules=None) -> int:
+def refresh(db: sqlite3.Connection, rules: settings_file.DuplicateSettings | None = None) -> int:
     """The settings' rules written, and every message placed again if they changed (one UPDATE: a second or two on
     300,000 messages); how many moved. Cheap when nothing changed: callers ask after any setting's change, and a sync
     asks when it starts (a change in settings.toml). The caller commits."""
@@ -71,7 +73,7 @@ def _place(db: sqlite3.Connection, where: str, args: tuple) -> int:
     ).rowcount
 
 
-def moved(row: sqlite3.Row) -> bool:
+def moved(row: sqlite3.Row | Mapping[str, Any]) -> bool:
     """Whether a message row (with `place` and `date`) stands away from its own time: a forward at its original's."""
     keys = row.keys()
     return "place" in keys and "date" in keys and row["place"] is not None and row["place"] != row["date"]

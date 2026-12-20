@@ -140,7 +140,16 @@ def luma(data: bytes) -> tuple[int, int, list[list[float]]]:
     raise ValueError("no image data")
 
 
-def _scan(data, pos, width, height, comps, qt, huff, restart):
+def _scan(
+    data: bytes,
+    pos: int,
+    width: int,
+    height: int,
+    comps: list[dict[str, int]],
+    qt: dict[int, list[int]],
+    huff: dict[tuple[int, int], dict[tuple[int, int], int]],
+    restart: int,
+) -> list[list[float]]:
     # entropy-coded bytes: unstuff FF00, stop at a non-RST marker
     raw = bytearray()
     while pos < len(data):
@@ -158,15 +167,15 @@ def _scan(data, pos, width, height, comps, qt, huff, restart):
             break
         raw.append(b)
         pos += 1
-    bits = {"pos": 0, "buf": raw}
+    bits = {"pos": 0}
 
-    def bit():
+    def bit() -> int:
         p = bits["pos"]
-        byte = bits["buf"][p >> 3] if (p >> 3) < len(bits["buf"]) else 0
+        byte = raw[p >> 3] if (p >> 3) < len(raw) else 0
         bits["pos"] = p + 1
         return (byte >> (7 - (p & 7))) & 1
 
-    def decode(table):
+    def decode(table: dict[tuple[int, int], int]) -> int:
         code = 0
         for length in range(1, 17):
             code = code << 1 | bit()
@@ -174,7 +183,7 @@ def _scan(data, pos, width, height, comps, qt, huff, restart):
                 return table[(length, code)]
         raise ValueError("bad Huffman code")
 
-    def receive(s):
+    def receive(s: int) -> int:
         v = 0
         for _ in range(s):
             v = v << 1 | bit()

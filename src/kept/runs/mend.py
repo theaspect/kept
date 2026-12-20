@@ -22,8 +22,12 @@ import sys
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from kept.core import units
+
+if TYPE_CHECKING:  # loaded where used, as before
+    from kept.core.settings import Settings
 
 log = logging.getLogger("kept.mend")
 
@@ -63,7 +67,7 @@ def telegram_open() -> bool:
 PHASES = ("messages", "links", "downloads")  # the user: "messages > links > downloads", each over every chat
 
 
-def plan(db: sqlite3.Connection, settings, found: list, say: Callable[[str], None]) -> dict[str, list[int]]:
+def plan(db: sqlite3.Connection, settings: "Settings", found: list, say: Callable[[str], None]) -> dict[str, list[int]]:
     """What this run does with Telegram, in three passes over every chat (the user: "all chats download messages,
     then check links from all chats and only then downloads"): {"messages": chats with history to read or not checked
     for a while, "links": chats with links never asked about, "downloads": chats with files to fetch}. Each in the
@@ -106,7 +110,7 @@ def plan(db: sqlite3.Connection, settings, found: list, say: Callable[[str], Non
     return work
 
 
-def run(settings, say: Callable[[str], None] = print) -> int:
+def run(settings: "Settings", say: Callable[[str], None] = print) -> int:
     """One background run; 0 when it did all it could (or there was nothing to do)."""
     from kept.runs import doctor
     from kept.store import archive
@@ -192,7 +196,11 @@ def _waiting_note(why: str) -> Callable[[], None]:
 
 
 def _telegram(
-    db: sqlite3.Connection, settings, first: dict[str, list[int]], say: Callable[[str], None], check: Callable[[], list]
+    db: sqlite3.Connection,
+    settings: "Settings",
+    first: dict[str, list[int]],
+    say: Callable[[str], None],
+    check: Callable[[], list],
 ) -> None:
     """The source's part, in three passes over every chat (PHASES): the messages, then the links, then the files.
     The first pass's chats are the plan's; each later pass asks again, after the passes before it (new messages bring
@@ -219,7 +227,7 @@ class _Beside:
     there (a high step only while the power level allows it, D132); then, while Telegram's part goes on, it looks
     again every OFFLINE_LOOK_SECONDS: new files, or Full power chosen meanwhile. `finish` waits for a last round."""
 
-    def __init__(self, settings, say: Callable[[str], None]) -> None:
+    def __init__(self, settings: "Settings", say: Callable[[str], None]) -> None:
         import threading
 
         self.settings, self.say = settings, say
@@ -244,7 +252,7 @@ class _Beside:
         pipeline.join(self.thread)  # in short waits: Stop reaches this thread (D089)
 
 
-def _offline(settings, say: Callable[[str], None], sources_done: bool = True) -> int:
+def _offline(settings: "Settings", say: Callable[[str], None], sources_done: bool = True) -> int:
     """One round of the offline steps. While Telegram's passes still go on (`sources_done` False), the steps that
     yield to the messages and files waiting there (`after_sources`: X's translations, D176) wait for a later round."""
     from kept.core import registry

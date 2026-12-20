@@ -15,12 +15,19 @@ import logging
 import re
 import sqlite3
 import time
+from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from kept.core import config, units
 from kept.steps.modules import PROJECT_CMD
 from kept.store import media, versions
+
+if TYPE_CHECKING:
+    from kept.core.settings import Settings
+    from kept.core.shapes import Job
+    from kept.steps.models import Model
+    from kept.steps.pipeline import Done, Work
 
 log = logging.getLogger("kept.ocr")
 
@@ -68,7 +75,7 @@ def full_tag(language: str) -> str:
     return REGIONS.get(language.lower(), f"{language.lower()}-{language.upper()}")
 
 
-def install_commands(languages) -> tuple[str, ...]:
+def install_commands(languages: Iterable[str]) -> tuple[str, ...]:
     """DISM lines installing Windows' OCR for these languages (as administrator, in PowerShell or cmd). The names
     don't depend on the display language, unlike the Settings app's menus. DISM, not Add-WindowsCapability: on this
     PC (2026-12-14) the latter failed with "source files not found" where DISM installed the same component."""
@@ -150,7 +157,7 @@ class WindowsEngine:
         self.languages = tuple(wanted) or tuple(installed)
         self.missing = tuple(lang for lang in languages if lang not in wanted)
 
-    def _call(self, fn, *args) -> str:
+    def _call(self, fn: Callable[..., int], *args: object) -> str:
         size = ctypes.c_int32(4096)
         while True:
             out = ctypes.create_unicode_buffer(size.value)
@@ -173,7 +180,7 @@ class WindowsEngine:
         return max(found, key=lambda f: score(*f))
 
 
-def make_engine(name: str, settings) -> Engine:
+def make_engine(name: str, settings: "Settings") -> Engine:
     """One engine by its key: "windows" (Windows' own OCR) or a vision model ("vision-4b", "vision-0.8b")."""
     if name == "windows":
         return WindowsEngine(settings.ocr.languages)
@@ -187,7 +194,7 @@ def make_engine(name: str, settings) -> Engine:
     raise Unavailable(f"unknown OCR engine {name!r} (known: windows, vision-4b, vision-0.8b)")
 
 
-def engine_from(settings) -> Engine | None:
+def engine_from(settings: "Settings") -> Engine | None:
     """The first engine of the user's ordered list (`ocr.engines`) that can run here, or None (none chosen, or none
     can: logged)."""
     for name in settings.ocr.engines:
@@ -356,14 +363,14 @@ class OcrStep:
             ),
         ).fetchone()[0]
 
-    def chat_of(self, db: sqlite3.Connection):
+    def chat_of(self, db: sqlite3.Connection) -> Callable[["Work"], int | None]:
         """Each picture's or video's chat, for the main page's order (D135)."""
         from kept.steps.pipeline import file_chats
 
         files = file_chats(db)
         return lambda work: files.get(work.key)
 
-    def pending(self, db: sqlite3.Connection) -> list:
+    def pending(self, db: sqlite3.Connection) -> "list[Work]":
         from kept.steps.pipeline import Work
         from kept.store.chat_settings import off_sql
 
@@ -378,12 +385,12 @@ class OcrStep:
                 work += [Work(sha, (extension, storage)) for sha, extension, storage in videos]
         return work
 
-    def process(self, db: sqlite3.Connection, batch: list) -> list:
+    def process(self, db: sqlite3.Connection, batch: "list[Work]") -> "list[Done]":
         import tempfile
 
         from kept.steps.pipeline import Done
 
-        found = []
+        found: list[Done] = []
         with tempfile.TemporaryDirectory(dir=config.temp_dir(), prefix=".ocr-") as work:
             for item in batch:
                 started = time.monotonic()
@@ -394,8 +401,9 @@ class OcrStep:
                             found.append(Done(item.key, error="missing from the media store"))
                             continue
                         description = ""
-                        if hasattr(self.engine, "read_full"):  # a vision model: a description too
-                            text, language, description, cut = self.engine.read_full(data)
+                        read_full = getattr(self.engine, "read_full", None)
+                        if read_full is not None:  # a vision model: a description too
+                            text, language, description, cut = read_full(data)
                             if cut:
                                 log.info("OCR of picture %s: the model looped; the repeat was cut", item.key[:12])
                         else:
@@ -415,6 +423,8 @@ class OcrStep:
                     if path is None:
                         found.append(Done(item.key, error="missing from the media store"))
                         continue
+                    if self.frames is None:  # never: videos are pending only with a frame grabber
+                        raise RuntimeError("no frame grabber for this video")
                     # a video Windows cannot decode gives no frames: kept as read, with no text, not retried
                     shots = self.frames.frames(path, Path(work), self.every_seconds, self.frame_count)
                     readings = [self.engine.read(shot) for shot in shots]
@@ -435,7 +445,7 @@ class OcrStep:
                     found.append(Done(item.key, error=str(e)))
         return found
 
-    def keep(self, db: sqlite3.Connection, done: list) -> None:
+    def keep(self, db: sqlite3.Connection, done: "list[Done]") -> None:
         for item in done:
             text, language, version, description = item.result
             if description:
@@ -448,8 +458,9 @@ class OcrStep:
 
     def close(self) -> None:
         """The engine's server (a vision model) stops with the step."""
-        if hasattr(self.engine, "close"):
-            self.engine.close()
+        close = getattr(self.engine, "close", None)
+        if close is not None:
+            close()
 
 
 def read_pending(
@@ -475,7 +486,11 @@ def read_pending(
 ENGINE_NAMES = {"windows": "Windows OCR", "vision-4b": "Qwen 4B", "vision-0.8b": "Qwen 0.8B"}
 
 
-def texts_by_file(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) -> dict[int, dict[str, tuple]]:
+# A file's best reading for the chat page: (where, text, the engine's short name, the other engines' [(name, text)])
+FileText = tuple[str, str, str, list[tuple[str, str]]]
+
+
+def texts_by_file(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) -> dict[int, dict[str, FileText]]:
     """message id -> {file's sha256: (where, text, the engine's short name, the other engines' readings)}: each file's
     best reading, for the chat page to draw under the file itself, in whichever tab shows it (D094)."""
     from kept.steps.ocr import readings
@@ -494,7 +509,7 @@ def texts_by_file(db: sqlite3.Connection, chat_id: int, message_ids: list[int]) 
         by_file.setdefault((message_id, sha), []).append(
             ("video" if mime.startswith("video/") else "picture", text.strip(), engine)
         )
-    found: dict[int, dict[str, tuple]] = {}
+    found: dict[int, dict[str, FileText]] = {}
     for (message_id, sha), read in by_file.items():
         read.sort(key=lambda r: (readings.rank(r[2], engines), r[2]))
         (where, text, engine), others = read[0], [(ENGINE_NAMES.get(e, e), t) for _, t, e in read[1:] if t]
@@ -565,7 +580,7 @@ def parse_settings(values: dict[str, Any]) -> OcrSettings:
     )
 
 
-def _steps(settings, chat_id: int | None = None, label: str = "") -> list:
+def _steps(settings: "Settings", chat_id: int | None = None, label: str = "") -> list[OcrStep]:
     engine = engine_from(settings)
     return (
         [
@@ -578,11 +593,11 @@ def _steps(settings, chat_id: int | None = None, label: str = "") -> list:
     )
 
 
-def health(current) -> list[dict]:
+def health(current: "Settings") -> list[dict[str, Any]]:
     """This PC, for text in pictures: Windows OCR and its languages (the vision models: Data and models)."""
     try:
         engine = WindowsEngine(current.ocr.languages)
-        item = {"what": "Windows OCR", "state": "ok", "detail": "reads " + ", ".join(engine.languages)}
+        item: dict[str, Any] = {"what": "Windows OCR", "state": "ok", "detail": "reads " + ", ".join(engine.languages)}
         if engine.missing:
             item.update(
                 state="warn",
@@ -612,11 +627,11 @@ from kept.steps.modules import Limit, Module  # noqa: E402
 SAMPLE_PICTURES = 3
 
 
-def _ocr_engine(key: str):
+def _ocr_engine(key: str) -> Callable[["Settings", bool], dict[str, _Any]]:
     """The check of an OCR engine: can it run here; live (Test), it reads SAMPLE_PICTURES of the archive's pictures
     and returns them with what it read, so engines are compared on the user's own pictures, on the page."""
 
-    def check(settings, live: bool) -> dict[str, _Any]:
+    def check(settings: "Settings", live: bool) -> dict[str, _Any]:
         import random
         import time
 
@@ -642,14 +657,16 @@ def _ocr_engine(key: str):
                 ).fetchall()
             ]
             picked = random.sample(shas, min(SAMPLE_PICTURES, len(shas)))
-            samples, started = [], time.monotonic()
+            samples: list[dict[str, _Any]] = []
+            started = time.monotonic()
+            read_full = getattr(engine, "read_full", None)
             for sha in picked:
                 data = media.bytes_of(db, sha)
                 if data is None:
                     continue
                 began = time.monotonic()
-                if hasattr(engine, "read_full"):
-                    text, _, description, cut = engine.read_full(data)
+                if read_full is not None:
+                    text, _, description, cut = read_full(data)
                 else:
                     (text, _), description, cut = engine.read(data), "", False
                 samples.append(
@@ -786,7 +803,7 @@ def read_command(argv: list[str]) -> int:
     return 0
 
 
-def _command_tree() -> dict:
+def _command_tree() -> dict[str, Any]:
     """Its command group, named after the module (`kept ocr`, Q165), and its job."""
     from kept.core.shapes import Action
 
@@ -802,7 +819,7 @@ def _command_tree() -> dict:
     }
 
 
-def _jobs() -> tuple:
+def _jobs() -> "tuple[Job, ...]":
     from kept.core.shapes import CHATS, Job
 
     return (
@@ -885,14 +902,14 @@ DECLARES = {
 }
 
 
-def _vision_needed(key: str):
-    def needed(settings) -> str:
+def _vision_needed(key: str) -> Callable[["Settings"], str]:
+    def needed(settings: "Settings") -> str:
         return f"{key} is among the OCR engines" if key in settings.ocr.engines else ""
 
     return needed
 
 
-def _downloads() -> tuple:
+def _downloads() -> "tuple[Model, ...]":
     from kept.steps.models import HF, File, Model
 
     hub = f"{HF}/unsloth"
@@ -940,7 +957,7 @@ def _downloads() -> tuple:
     )
 
 
-def _cannot_run(settings, running: set[str]) -> list[tuple[str, str, str, str]]:
+def _cannot_run(settings: "Settings", running: set[str]) -> list[tuple[str, str, str, str]]:
     """The Doctor's line when OCR is on in Settings but no engine of the list can run here."""
     if not settings.ocr.engines or OcrStep.name in running:
         return []
