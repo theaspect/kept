@@ -826,6 +826,11 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(shares["transcribing"], 100.0)
         self.assertAlmostEqual(shares["making the search index"], 100 * 8449 / 8451)
         self.assertIn("also making the search index: 8,449 of 8,451 passages of the archive", view["text"])
+        state["others"][0]["done"] = 451  # its work done while it still runs (2026-12-21: "what does mean, 10 of 10")
+        view = viewer.progress_view(state)
+        self.assertIn(
+            "also making the search index: done for all 8,451 passages of the archive; waits for new ones", view["text"]
+        )
 
     def test_progress_reads_as_a_sentence_with_its_step(self):
         base = {"done": 1102, "unit": "messages", "phase": "reading messages", "step": 1, "steps": 4}

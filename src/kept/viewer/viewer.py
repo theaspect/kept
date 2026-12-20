@@ -1555,6 +1555,11 @@ def progress_view(state: dict[str, Any] | None, archived: int = 0) -> dict[str, 
             f" of {other['total'] + earlier:,}" if other.get("total") else ""
         )
         scope = f" of {(other.get('earlier') or {}).get('of', 'this chat')}" if earlier else ""
+        if other.get("total") and (other.get("done") or 0) >= other["total"]:  # its work done, the step still waiting
+            # for what the steps before it may bring: "7,335 of 7,335 videos", said as transcribing, read as stuck
+            whole = f"{other['total'] + earlier:,} {other.get('unit', '')}{scope}".strip()
+            parts.append(f"also {(other.get('phase') or 'working')}: done for all {whole}; waits for new ones")
+            continue
         parts.append(f"also {(other.get('phase') or 'working')}: {count} {other.get('unit', '')}{scope}".strip())
     return {"percent": percent, "text": " · ".join(parts), "pipeline": stage_shares(latest.get("pipeline"), state)}
 
