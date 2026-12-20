@@ -17,14 +17,15 @@ import time
 import unittest
 import urllib.request
 from http.server import ThreadingHTTPServer
+from itertools import pairwise
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import config  # noqa: E402
-from kept.sources.telegram import raw_messages  # noqa: E402
-from kept.store import archive, ids  # noqa: E402
-from kept.viewer import viewer  # noqa: E402
+from kept.core import config
+from kept.sources.telegram import raw_messages
+from kept.store import archive, ids
+from kept.viewer import viewer
 
 EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
 CHAT = 1111
@@ -171,7 +172,7 @@ class ScrollTest(unittest.TestCase):
             time.sleep(0.2)
             days.append(cdp.js(STATE))
         self.assertGreater(cdp.js("document.querySelectorAll('#messages [data-day]').length"), 50)  # pages loaded
-        jumps = [(a, b) for a, b in zip(days, days[1:]) if a and b and b > a]
+        jumps = [(a, b) for a, b in pairwise(days) if a and b and b > a]
         self.assertEqual(jumps, [], "scrolling up, the day read went forward: the view jumped back")
 
     def test_the_timeline_keeps_a_bounded_list_and_finds_its_way_back(self):  # it kept every card (2026-12-17)
@@ -199,7 +200,7 @@ class ScrollTest(unittest.TestCase):
             if cdp.js("document.documentElement.scrollHeight - innerHeight - scrollY") < 5 and \
                     cdp.js("!document.querySelector('.sentinel:not([hidden])')?.dataset.href"):
                 break
-        backwards = [(a, b) for a, b in zip(days, days[1:]) if a and b and b < a]
+        backwards = [(a, b) for a, b in pairwise(days) if a and b and b < a]
         self.assertEqual(backwards, [], "scrolling down, the day read went back")
         self.assertEqual(days[-1][:7], newest[:7])                    # the dropped pages came back
 

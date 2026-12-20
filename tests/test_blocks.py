@@ -7,9 +7,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from kept.core import config
+from kept.sources.telegram import raw_messages
 from kept.store import archive, blocks
-from kept.core import config  # noqa: E402
-from kept.sources.telegram import raw_messages  # noqa: E402
 
 EMPTY = blocks.empty()
 
@@ -102,7 +102,6 @@ class AroundTest(unittest.TestCase):
     """`around` reads what a group could hold from the archive, widening while forwards one by one go on."""
 
     def setUp(self):
-        from kept.sources.telegram import raw_messages
         self.tmp = tempfile.TemporaryDirectory()
         self.saved = config.OUTPUT_DIR
         config.OUTPUT_DIR = Path(self.tmp.name)
@@ -131,6 +130,7 @@ class AroundTest(unittest.TestCase):
 
     def test_the_viewer_shows_them_as_one_group(self):
         from unittest import mock
+
         from kept.core import settings
         from kept.viewer import viewer
         a = viewer.Archive(archive.path())

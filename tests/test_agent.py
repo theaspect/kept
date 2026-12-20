@@ -1,7 +1,6 @@
 """The key agent (D072): the store held in one process and used by others with a token; the key's memory locked and
 wiped; commands falling back to their own store. Made-up secrets only; the agent runs in a thread here."""
 
-import json
 import os
 import signal
 import sys
@@ -13,8 +12,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from kept.core import config, runfiles
 from kept.keys import agent, vault
-from kept.core import config, runfiles  # noqa: E402
 
 PASS = "correct horse battery staple"
 

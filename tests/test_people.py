@@ -16,9 +16,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import config  # noqa: E402
-from kept.extensions.people import faces, people  # noqa: E402
-from kept.store import archive  # noqa: E402
+from kept.core import config
+from kept.extensions.people import faces, people
+from kept.store import archive
 
 SHA_A, SHA_B, SHA_C = "a" * 64, "b" * 64, "c" * 64
 
@@ -41,7 +41,7 @@ class GeometryTest(unittest.TestCase):
         source = [(scale * (cos * x - sin * y) + shift[0], scale * (sin * x + cos * y) + shift[1])
                   for x, y in faces.REFERENCE]
         p, q, tx, ty = faces.similarity(source)
-        for (sx, sy), (rx, ry) in zip(source, faces.REFERENCE):
+        for (sx, sy), (rx, ry) in zip(source, faces.REFERENCE, strict=True):
             self.assertAlmostEqual(p * sx - q * sy + tx, rx, places=6)
             self.assertAlmostEqual(q * sx + p * sy + ty, ry, places=6)
         a, b, c, d, e, f = faces.inverse(p, q, tx, ty)  # and back
@@ -305,6 +305,7 @@ class RoutesTest(unittest.TestCase):
     def test_then_one_persons_faces_and_a_face_moved_out_by_command(self):  # after the page's test: it moves a face
         import contextlib
         import io
+
         from kept.cli import tree
 
         def kept(*words):

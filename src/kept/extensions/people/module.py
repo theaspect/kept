@@ -101,7 +101,7 @@ def person(db, request: dict[str, Any]) -> dict[str, Any]:
 
 def _key(request: dict[str, Any], field: str = "key") -> str:
     key = str(request.get(field) or "")
-    if not key or len(key) > 40 or not key[0] in "pgf":
+    if not key or len(key) > 40 or key[0] not in "pgf":
         raise registry.Refused("which person?")
     return key
 
@@ -137,6 +137,7 @@ def _cli(action):
     """A command's words -> its exit code: the archive opened for it, a refusal said plainly."""
     def run(rest: list[str]) -> int:
         import sys
+
         from kept.store import archive
         db = archive.connect()
         try:

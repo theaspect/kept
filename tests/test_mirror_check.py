@@ -9,10 +9,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import config, settings as settings_file  # noqa: E402
-from kept.sources.telegram import mirror_check  # noqa: E402
-from kept.store import archive  # noqa: E402
-from kept.viewer import settings_page  # noqa: E402
+from kept.core import config
+from kept.core import settings as settings_file
+from kept.sources.telegram import mirror_check
+from kept.store import archive
+from kept.viewer import settings_page
 
 VIDEO = {"@type": "linkPreview", "url": "https://uuinstagram.com/reel/AbC/", "site_name": "InstaFix",
          "title": "someone", "description": {"@type": "formattedText", "text": "A made-up caption."},

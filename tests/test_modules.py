@@ -7,8 +7,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from kept.core import web
 from kept.steps import modules, pipeline
-from kept.core import web  # noqa: E402
 
 
 class ModulesTest(unittest.TestCase):
@@ -35,8 +35,8 @@ class ModulesTest(unittest.TestCase):
             self.assertIn("failed", modules.check("p", "k")["detail"])
 
     def test_declared_limits_keep_the_strictest(self):
-        two = [modules.Module("p", "a", "A", lambda s, l: {}, {"net:h": modules.Limit(2, 0.5)}),
-               modules.Module("p", "b", "B", lambda s, l: {}, {"net:h": modules.Limit(1, 2.0)})]
+        two = [modules.Module("p", "a", "A", lambda _settings, _limits: {}, {"net:h": modules.Limit(2, 0.5)}),
+               modules.Module("p", "b", "B", lambda _settings, _limits: {}, {"net:h": modules.Limit(1, 2.0)})]
         from kept.core import registry
         module = registry.Manifest("p", "P", engines=tuple(two))
         with mock.patch.object(registry, "modules", return_value=[module]):  # one registry of limits (D118)

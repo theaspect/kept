@@ -9,6 +9,7 @@ per Progress, output/live/<pid>-<n>.json, rewritten at most every LIVE_EVERY sec
 rewritten for a minute (a process that died) is ignored by the viewer.
 """
 
+import contextlib
 import itertools
 import json
 import logging
@@ -137,10 +138,9 @@ def live_states() -> dict[int | None, dict[str, Any]]:
         # a step can stand still for minutes (links waiting on a site, a long Whisper batch): its file still counts
         # while the process runs; a process that stopped without removing its file is left out
         if age > LIVE_OLDEST or (age > LIVE_STALE and not processes.running(int(state.get("pid") or 0))):
-            try:  # its process is gone (a crash, a kill): read on every poll otherwise (25 such files, 2026-12-17)
+            # its process is gone (a crash, a kill): read on every poll otherwise (25 such files, 2026-12-17)
+            with contextlib.suppress(OSError):
                 path.unlink(missing_ok=True)
-            except OSError:
-                pass
             continue
         found.setdefault(state.get("chat_id"), []).append(state)
     main: dict[int | None, dict[str, Any]] = {}

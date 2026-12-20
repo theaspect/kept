@@ -10,10 +10,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import config  # noqa: E402
-from kept.core.settings import DuplicateSettings  # noqa: E402
-from kept.sources.telegram import raw_messages  # noqa: E402
-from kept.store import archive, chat_settings, places  # noqa: E402
+from kept.core import config
+from kept.core.settings import DuplicateSettings
+from kept.sources.telegram import raw_messages
+from kept.store import archive, chat_settings, places
 
 CHAT, OTHER = -1005550001, -1005550002
 DAY = 86400
@@ -85,8 +85,9 @@ class PlacesTest(unittest.TestCase):
 
     def test_statistics_are_gathered_for_the_archive_not_the_derived_results(self):  # D167
         archive.optimize(self.db)
-        stat = lambda schema: self.db.execute(f"SELECT count(*) FROM {schema}.sqlite_master WHERE name = "
-                                              f"'sqlite_stat1'").fetchone()[0]
+        def stat(schema):
+            return self.db.execute(f"SELECT count(*) FROM {schema}.sqlite_master WHERE name = "
+                                                      f"'sqlite_stat1'").fetchone()[0]
         self.assertEqual((stat("main"), stat("derived")), (1, 0))
         self.assertTrue(self.db.execute("SELECT count(*) FROM sqlite_stat1 WHERE tbl = 'messages'").fetchone()[0])
 

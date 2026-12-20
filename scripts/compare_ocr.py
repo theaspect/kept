@@ -25,9 +25,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from kept.store import archive
+from kept.core import config, settings
 from kept.steps.ocr import ocr, vision
-from kept.core import config, settings  # noqa: E402
+from kept.store import archive
 
 MODELS = [
     ("Qwen3.5-0.8B", "Qwen3.5-0.8B-Q8_0.gguf", "Qwen3.5-0.8B-mmproj-F16.gguf"),
@@ -55,7 +55,7 @@ def to_bmp(sources: list[Path], folder: Path) -> list[Path | None]:
     script = folder / "convert.ps1"
     targets = [folder / f"{i}.bmp" for i in range(len(sources))]
     lines = ["Add-Type -AssemblyName System.Drawing"]
-    for source, target in zip(sources, targets):
+    for source, target in zip(sources, targets, strict=True):
         lines.append(f"try {{ $i = [System.Drawing.Image]::FromFile('{source}'); $i.Save('{target}', "
                      f"[System.Drawing.Imaging.ImageFormat]::Bmp); $i.Dispose() }} catch {{ }}")
     script.write_text("\n".join(lines), encoding="utf-8")
@@ -79,7 +79,7 @@ def read_with(model: tuple[str, str, str], pictures: list[Path | None]) -> list[
                "--port", str(port), "--api-key", key, "--no-webui", "--offline", "--jinja", "-c", "4096",
                "--image-max-tokens", "3072",  # layers placed by llama.cpp to fit the GPU (4 GB)  # a phone screenshot is ~2,550: never shrunk (llama.cpp#33969)
                "--chat-template-kwargs", json.dumps({"enable_thinking": False})]
-    log = open(config.rebuild_dir() / "ocr-compare" / f"{name}.server.log", "wb")
+    log = open(config.rebuild_dir() / "ocr-compare" / f"{name}.server.log", "wb")  # noqa: SIM115 (the server's)
     server = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     found = []
@@ -94,7 +94,7 @@ def read_with(model: tuple[str, str, str], pictures: list[Path | None]) -> list[
                 break
             except OSError:
                 if server.poll() is not None:
-                    raise RuntimeError(f"{name}: llama-server stopped (see its log)")
+                    raise RuntimeError(f"{name}: llama-server stopped (see its log)") from None
                 time.sleep(1)
         for i, picture in enumerate(pictures, 1):
             if picture is None:
@@ -166,7 +166,7 @@ def main() -> int:
         with tempfile.TemporaryDirectory(dir=out, prefix=".work-") as work:
             folder = Path(work)
             sources = []
-            for i, (sha, mime, _) in enumerate(chosen):
+            for i, (sha, _mime, _) in enumerate(chosen):
                 data = ocr._bytes_of(db, sha)
                 path = folder / f"src{i}"
                 path.write_bytes(data or b"")
@@ -174,7 +174,7 @@ def main() -> int:
             pictures = to_bmp(sources, folder)
             readings = {model[0]: read_with(model, pictures) for model in models}
             rows = []
-            for i, (sha, mime, windows) in enumerate(chosen):
+            for i, (_sha, mime, windows) in enumerate(chosen):
                 rows.append({"mime": mime, "picture": base64.b64encode(sources[i].read_bytes()).decode(),
                              "readings": {"Windows OCR": (windows, 0.0),
                                           **{name: readings[name][i] for name in readings}}})

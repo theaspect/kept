@@ -1,5 +1,6 @@
 """A small window to enter the Telegram API keys (tkinter, standard library). Returns them; the secret store keeps them."""
 
+import contextlib
 import ctypes
 import re
 import tkinter as tk
@@ -11,10 +12,8 @@ API_PAGE = "https://my.telegram.org"
 
 def ask_api_keys(current_id: int | None = None) -> tuple[int, str] | None:
     """Show the window; return (api_id, api_hash), or None if cancelled."""
-    try:
+    with contextlib.suppress(AttributeError, OSError):
         ctypes.windll.shcore.SetProcessDpiAwareness(1)  # crisp text on high-DPI screens
-    except (AttributeError, OSError):
-        pass
 
     result: list[tuple[int, str]] = []
     root = tk.Tk()

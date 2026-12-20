@@ -272,7 +272,8 @@ def names(db: sqlite3.Connection) -> list[str]:
         for tag in marked.strip(",").split(","):
             if tag and tag not in used:
                 seen[tag] = seen.get(tag, 0) + 1
-    by_use = lambda found: [t for t, _ in sorted(found.items(), key=lambda item: (-item[1], item[0]))]
+    def by_use(found):
+        return [t for t, _ in sorted(found.items(), key=lambda item: (-item[1], item[0]))]
     return by_use(used) + by_use(seen)
 
 

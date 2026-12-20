@@ -97,7 +97,7 @@ def catch_crashes() -> None:
     if _crash_file is not None:
         return
     try:
-        _crash_file = open(LOG_DIR / CRASH_FILE_NAME, "a", encoding="utf-8")
+        _crash_file = open(LOG_DIR / CRASH_FILE_NAME, "a", encoding="utf-8")  # noqa: SIM115 (open to the end)
         _crash_file.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} process {os.getpid()}: "
                           f"{' '.join(sys.argv[1:])[:200]}\n")
         _crash_file.flush()
@@ -233,8 +233,8 @@ LOG_TAIL = 200  # warnings and errors from the end of the log file shown on /err
 def problems(limit: int = LOG_TAIL) -> list[tuple[str, str, str]]:
     """(time, level, message) of the last `limit` WARNING/ERROR records in the log file (secrets are already masked
     there); a traceback's lines join the record they belong to."""
-    from collections import deque
     import re as _re
+    from collections import deque
     path = LOG_FILE
     if not path.exists():
         return []

@@ -12,10 +12,11 @@ written.
 import json
 import sqlite3
 from dataclasses import asdict, fields
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
-from kept.core import config, settings as settings_file, units, urls
+from kept.core import settings as settings_file
+from kept.core import urls
 
 # ---- the declarations ----
 
@@ -230,12 +231,12 @@ SETTINGS: dict[str, dict[str, Any]] = {
         label="Between requests to one outside site", kind="float", min=0, max=120, step=0.5, unit="seconds",
         help="FxEmbed, X's video server.", applies="sync"),
     # logging
-    "logging.level": dict(label="Log file", kind="choice", choices={l: l for l in LOG_LEVELS},
+    "logging.level": dict(label="Log file", kind="choice", choices={level: level for level in LOG_LEVELS},
                           help="logs/kept.log.", applies="restart"),
-    "logging.console_level": dict(label="Terminal", kind="choice", choices={l: l for l in LOG_LEVELS},
+    "logging.console_level": dict(label="Terminal", kind="choice", choices={level: level for level in LOG_LEVELS},
                                   help="Progress and events of sync and other commands.", applies="restart"),
     "logging.viewer_console_level": dict(label="Viewer's terminal", kind="choice",
-                                         choices={l: l for l in LOG_LEVELS},
+                                         choices={level: level for level in LOG_LEVELS},
                                          help="TRACE also shows every page and file request.", applies="restart"),
     "logging.payloads": dict(label="Full TDLib payloads", kind="bool",
                              help="Logs message content too (secrets still masked). For debugging only.",
@@ -369,7 +370,7 @@ def change(db: sqlite3.Connection, name: str, value: Any, reset: bool = False,
             raise Invalid(str(e) or type(e).__name__) from None
     db.execute("INSERT INTO overlay_settings (name, value, set_at, how) VALUES (?, ?, ?, ?)",
                (name, None if reset else json.dumps(value, ensure_ascii=False),
-                datetime.now(timezone.utc).isoformat(timespec="seconds"), how))
+                datetime.now(UTC).isoformat(timespec="seconds"), how))
     return state(db, name)
 
 

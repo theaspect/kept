@@ -8,12 +8,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # cards.py
-from cards import cards, flat, unfold  # noqa: E402
-
+from cards import cards, flat, unfold
+from kept.core import config
+from kept.sources.telegram import raw_messages
 from kept.store import archive, blocks, duplicates
-from kept.sources.telegram import raw_messages  # noqa: E402
 from kept.viewer import viewer
-from kept.core import config  # noqa: E402
 
 
 def text_message(message_id, text, *, origin=None, url_at=None, sender=1, date=None):
@@ -105,7 +104,8 @@ class GroupsTest(unittest.TestCase):
         self.assertEqual(duplicates.groups(self.db, 7, state), [[6, 7]])
 
     def test_split_rejoin_collapse_hide_and_undo(self):
-        apply = lambda **request: blocks.apply(self.db, {"chat_id": 7, **request})
+        def apply(**request):
+            return blocks.apply(self.db, {"chat_id": 7, **request})
         self.assertEqual(apply(action="detach", messages=[2])["message"], "detached 1 message")
         self.assertEqual(blocks.load(self.db, 7)["unduplicated"], [2])
         self.assertEqual(blocks.separated_by_user(blocks.load(self.db, 7)), {2})

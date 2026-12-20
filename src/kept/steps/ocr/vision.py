@@ -12,7 +12,7 @@ that mark.
 
 import json
 import re
-
+from itertools import pairwise
 
 # What a vision model is asked by default (the [ocr] settings can change them)
 VISION_TEXT_PROMPT = (
@@ -60,7 +60,7 @@ def _cut_loops(lines: list[str]) -> tuple[list[str], bool]:
         numbers = [_NUMBER.match(k) for k in kept[-COUNTING:]]
         if len(numbers) == COUNTING and all(numbers):
             values = [int(m.group(1)) for m in numbers]
-            if all(b - a == 1 for a, b in zip(values, values[1:])):
+            if all(b - a == 1 for a, b in pairwise(values)):
                 return kept[:-COUNTING], True  # an invented counting list: none of it is kept
     return kept, False
 

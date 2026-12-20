@@ -8,9 +8,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import config  # noqa: E402
-from kept.runs import doctor  # noqa: E402
-from kept.store import archive, near_copies  # noqa: E402
+from kept.core import config
+from kept.runs import doctor
+from kept.store import archive, near_copies
 
 
 class NearCopiesTest(unittest.TestCase):

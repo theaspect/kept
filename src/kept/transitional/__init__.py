@@ -9,7 +9,7 @@ before the first release and that code removed (2026-12-15); what came after is 
 """
 
 import sqlite3
-from typing import Callable
+from collections.abc import Callable
 
 # archive schema number -> what makes it from the number before (applied after a backup, in order, each in one
 # transaction): the SQL, or a function given the connection when SQL alone cannot (re-keying JSON, D111)

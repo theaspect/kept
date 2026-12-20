@@ -338,6 +338,11 @@ stateDiagram-v2
   the rail, the Timeline, search, tags, duplicates) on a copy of a real data folder, read as serve reads it
   (D166); `--analyze` compares with and without SQLite's statistics, rounds in turn, and lists the query plans that
   changed. The copy is deleted after; the data folder is only read.
+- Lint and coverage (D174): development tools only, pinned by hash in `requirements-dev.txt` (approved in
+  `.claude/ALLOWLIST.md`): `python -m venv .venv`, then
+  `.venv\Scripts\python -m pip install --require-hashes --no-deps -r requirements-dev.txt`. `.venv\Scripts\ruff check`
+  must pass (pyproject.toml says which rules; CI runs it); `.venv\Scripts\python -m coverage run -m unittest
+  discover -s tests` and `coverage report` give the lines and branches the tests run (76% on 2026-12-21).
 - Speed in the tests (D170): `tests/test_speed.py` runs the benchmark's operations on a made-up archive of 40,000
   messages (`tests/made_up_archive.py`, made once, cached in the temp folder) and fails when one costs more than
   `tests/speed_baseline.json` says: SQLite's instructions, statements and answer size (the same on every PC), time

@@ -8,9 +8,9 @@ import sys
 from typing import Any
 
 from kept.core import build, config, proxy, registry, settings
-from kept.sources.telegram import tdjson
-from kept.keys import vault
 from kept.core import log as logfile
+from kept.keys import vault
+from kept.sources.telegram import tdjson
 from kept.sources.telegram.tdjson import TdClient, TdError
 
 log = logging.getLogger("kept.session")

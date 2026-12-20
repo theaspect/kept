@@ -11,7 +11,6 @@ from kept.core import log, progress, render, units
 from kept.store import archive, items
 from kept.store.reader import Reader
 
-
 SYNCING_WINDOW = 30  # seconds: the archive changed this recently -> "syncing now"
 
 
@@ -96,9 +95,12 @@ def status_data(a: Reader, live: dict[int | None, dict[str, Any]] | None = None)
         chat(r[0])["messages"] = r[1]
     for r in _aggregate(a, "versions", GROWS.format("message_versions"),
                         "SELECT chat_id, count(*), max(captured_at) FROM message_versions GROUP BY chat_id"):
-        c = chat(r[0]); c["versions"] = r[1]; c["last_change"] = max(c["last_change"], r[2] or "")
+        c = chat(r[0])
+        c["versions"] = r[1]
+        c["last_change"] = max(c["last_change"], r[2] or "")
     for r in _aggregate(a, "stored", FILES_CHANGED, STORED):
-        c = chat(r[0]); c["images"], c["videos"], c["files"], c["stored_mb"] = r[1] or 0, r[2] or 0, r[3] or 0, (r[4] or 0) / 1e6
+        c = chat(r[0])
+        c["images"], c["videos"], c["files"], c["stored_mb"] = r[1] or 0, r[2] or 0, r[3] or 0, (r[4] or 0) / 1e6
     for r in _aggregate(a, "files", FILES_CHANGED,
                         "SELECT chat_id, status, count(*), sum(size), max(updated_at) FROM message_files "
                         "WHERE status IN ('pending', 'failed') OR updated_at IS NOT NULL GROUP BY chat_id, status"):
@@ -171,7 +173,8 @@ def errors_data(a: Reader, show_all: bool = False) -> dict[str, Any]:
                            (chat_id, message_id)).fetchone()
         return row["detail"] if row and row["detail"] else ""
 
-    when = lambda stamp: (stamp or "")[:19].replace("T", " ")
+    def when(stamp):
+        return (stamp or "")[:19].replace("T", " ")
     failed = [{**message(r["chat_id"], r["message_id"]), "at": when(r["updated_at"]), "role": r["role"],
                "file": items.file_role(r["role"], mirror_of(r["chat_id"], r["message_id"])),
                "bytes": r["size"] or 0, "error": r["error"] or ""}

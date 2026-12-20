@@ -12,6 +12,7 @@ length, not by content: two different clips with the same first frame and length
 
 import sqlite3
 from collections import defaultdict
+from itertools import pairwise
 from typing import Any
 
 LENGTH_SLACK = 1.0     # seconds
@@ -47,7 +48,7 @@ def groups(db: sqlite3.Connection) -> list[dict[str, Any]]:
         per_message[(chat, message)].append(sha)
     for shas in per_message.values():  # inside one message: the same length
         shas = sorted(set(shas), key=lambda s: info[s][2])
-        for a, b in zip(shas, shas[1:]):
+        for a, b in pairwise(shas):
             if info[b][2] - info[a][2] <= LENGTH_SLACK:
                 join(a, b)
     prints = {(c, m): fp + (1 << 63) for c, m, fp in db.execute(
@@ -64,7 +65,7 @@ def groups(db: sqlite3.Connection) -> list[dict[str, Any]]:
                         and abs(info[sha][2] - info[other][2]) <= LENGTH_SLACK:
                     join(sha, other)
     clips: dict[str, dict[str, Any]] = {}
-    for chat, message, sha, *_ in rows:
+    for chat, _message, sha, *_ in rows:
         clip = clips.setdefault(find(sha), {"files": {}, "chats": defaultdict(set)})
         clip["files"][sha] = info[sha]
         clip["chats"][chat].add(sha)

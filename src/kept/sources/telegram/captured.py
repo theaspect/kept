@@ -7,12 +7,11 @@ import sqlite3
 from typing import Any
 from urllib.parse import urlsplit
 
-from kept.core import registry
+from kept.core import message_data, registry, render
 from kept.core.urls import clean_url, mirror_of
-from kept.store import items
 from kept.sources.telegram import raw_messages
+from kept.store import items
 from kept.store.captures import dead_posts
-from kept.core import message_data, render
 
 
 def capture_parts(message: dict[str, Any], caps: list[sqlite3.Row], media_url,

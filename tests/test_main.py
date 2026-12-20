@@ -6,9 +6,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.cli import options  # noqa: E402
-from kept.sources.telegram import commands as telegram  # noqa: E402
-from kept.store import chat_settings  # noqa: E402
+from kept.cli import options
+from kept.sources.telegram import commands as telegram
+from kept.store import chat_settings
 
 
 class OptionsTest(unittest.TestCase):

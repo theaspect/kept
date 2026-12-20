@@ -13,12 +13,12 @@ import shutil
 import sqlite3
 import tempfile
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from kept.core import config
-from kept.store import probe
 from kept.core.settings import MediaSettings
+from kept.store import probe
 
 CHUNK = 1 << 20
 
@@ -90,7 +90,7 @@ def store(db: sqlite3.Connection, source: Path, rules: MediaSettings, mime: str 
 
     extension = source.suffix.lower()
     mime = mime or mimetypes.guess_type(source.name)[0] or ""
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    now = datetime.now(UTC).isoformat(timespec="seconds")
     if not is_external(size, extension, mime, rules):
         db.execute("INSERT INTO media (sha256, size, mime, extension, storage, data, created_at) "
                    "VALUES (?, ?, ?, ?, 'inline', ?, ?)", (sha256, size, mime, extension, source.read_bytes(), now))
@@ -133,7 +133,7 @@ def manual_placement(db: sqlite3.Connection, sha256: str) -> str | None:
 
 def _record_manual(db: sqlite3.Connection, sha256: str, placement: str, how: str) -> None:
     db.execute("INSERT INTO overlay_media_placement (sha256, placement, decided_at, how) VALUES (?, ?, ?, ?)",
-               (sha256, placement, datetime.now(timezone.utc).isoformat(timespec="seconds"), how))
+               (sha256, placement, datetime.now(UTC).isoformat(timespec="seconds"), how))
 
 
 def move_out(db: sqlite3.Connection, sha256: str, how: str | None = None) -> bool:
@@ -229,7 +229,7 @@ def probe_stored(db: sqlite3.Connection, sha256: str) -> probe.Info | None:
             info = probe.probe_file(f, row["size"])
     db.execute("INSERT OR REPLACE INTO media_info (sha256, format, codec, width, height, seconds, probed_at) "
                "VALUES (?, ?, ?, ?, ?, ?, ?)", (sha256, info.format, info.codec, info.width, info.height,
-                                               info.seconds, datetime.now(timezone.utc).isoformat(timespec="seconds")))
+                                               info.seconds, datetime.now(UTC).isoformat(timespec="seconds")))
     return info
 
 

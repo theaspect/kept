@@ -15,8 +15,8 @@ Telegram's (items.CHAT_BANDS): its posts, its likes, then one per conversation.
 import html
 from typing import Any
 
-from kept.store import items
 from kept.core.message_data import MediaUrl, where
+from kept.store import items
 
 SNOWFLAKE_EPOCH_MS = 1288834974657  # X's ids count milliseconds from here (2010-11-04)
 SNOWFLAKE_MIN = 10 ** 15            # an id this big has its time in it; older ids are smaller
@@ -187,7 +187,7 @@ def body(raw: dict[str, Any], media_url: MediaUrl) -> dict[str, Any]:
         found["files"] = files
     if files:
         found["above"] = True  # X shows a post's text above its pictures
-    if raw.get("kind") == "like" and (record := raw.get("record") or {}).get("expandedUrl"):
+    if raw.get("kind") == "like" and (raw.get("record") or {}).get("expandedUrl"):
         found.setdefault("text", {"text": "", "entities": []})
     return found
 

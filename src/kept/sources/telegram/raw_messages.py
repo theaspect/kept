@@ -12,7 +12,7 @@ What is generic (the search index, deletions) is the store's (`store/versions.py
 import hashlib
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from kept.store import facts, ids, versions
@@ -48,7 +48,7 @@ def placeholder(message: dict[str, Any]) -> dict[str, Any]:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _normalize(value: Any) -> Any:

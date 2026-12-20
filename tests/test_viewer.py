@@ -14,19 +14,23 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # cards.py
-from cards import cards, flat, parts, unfold  # noqa: E402
-from kept.sources.telegram import captured  # noqa: E402
-from kept.store import captures, items  # noqa: E402
+from unittest import mock as _mock
 
-from kept.store import archive, media, versions
-from kept.sources.telegram import raw_messages  # noqa: E402
-from kept.core import progress  # noqa: E402
+from cards import cards, flat, unfold
+from kept.core import (
+    config,
+    progress,
+)
+from kept.sources.telegram import (
+    captured,
+    raw_messages,
+)
+from kept.steps import vectors as _vectors
+from kept.store import archive, captures, items, media, versions
 from kept.viewer import viewer
-from kept.core import config  # noqa: E402
-from unittest import mock as _mock  # noqa: E402
-from kept.steps import vectors as _vectors  # noqa: E402
+
 _mock.patch.object(_vectors, "engine_from", return_value=None).start()  # tests never run the real model
-from kept.core.settings import MediaSettings  # noqa: E402
+from kept.core.settings import MediaSettings
 
 
 def message(message_id, text, date, edit_date=0, unique_id=None):
@@ -296,18 +300,22 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(self.search("draft")["count"], 0)
 
     def test_search_sorts_by_best_match_or_by_date(self):  # the user, 2026-12-17
-        order = lambda sort: [i["message_id"] for i in self.search("repost", f"&sort={sort}")["items"]]
+        def order(sort):
+            return [i["message_id"] for i in self.search("repost", f"&sort={sort}")["items"]]
         self.assertEqual(order("relevance"), [8, 9])     # "repost" alone matches best
         self.assertEqual(order("newest"), [9, 8])
         self.assertEqual(order("oldest"), [8, 9])
         self.assertEqual(self.search("repost", "&sort=sideways")["sort"], "relevance")  # unknown: the default
-        no_words = lambda sort: [i["message_id"] for i in self.search("is:direct", f"&sort={sort}")["items"]]
+        def no_words(sort):
+            return [i["message_id"] for i in self.search("is:direct", f"&sort={sort}")["items"]]
         self.assertEqual(no_words("oldest"), sorted(no_words("oldest")))
         self.assertEqual(no_words("newest"), list(reversed(no_words("oldest"))))
 
     def test_smart_search_filters_across_chats(self):
-        count = lambda q: self.search(q)["count"]
-        results = lambda q: self.shown(self.search(q))
+        def count(q):
+            return self.search(q)["count"]
+        def results(q):
+            return self.shown(self.search(q))
         self.assertEqual(count("has:video"), 1)
         self.assertIn("a clip", results("has:video"))
         self.assertIn("final about dogs", results("is:edited"))
@@ -534,6 +542,7 @@ class ViewerTest(unittest.TestCase):
     def test_each_running_sync_says_its_chat_and_what_it_does(self):  # "why sync log three times?" (D150)
         import os
         from unittest import mock
+
         from kept.core import limits
         from kept.runs import jobs
         db = archive.connect()
@@ -562,8 +571,8 @@ class ViewerTest(unittest.TestCase):
 
     def test_the_menu_sets_the_background_level(self):  # "both in the tray and on the site" (D132)
         menu = self.menu(self.get("/")[2].decode())
-        self.assertEqual([l["level"] for l in menu["levels"]], ["off", "low", "full"])
-        self.assertIn("/secrets", [l["href"] for l in menu["links"]])
+        self.assertEqual([item["level"] for item in menu["levels"]], ["off", "low", "full"])
+        self.assertIn("/secrets", [item["href"] for item in menu["links"]])
         self.assertEqual(menu["source"]["href"], "https://github.com/theaspect/kept")  # "a link to GitHub" (2026-12-20)
         request = urllib.request.Request(self.base + "/api/background-level", data=json.dumps({"level": "low"}).encode(),
                                          headers={"Content-Type": "application/json", "X-Token": viewer.WRITE_TOKEN},
@@ -678,6 +687,7 @@ class ViewerTest(unittest.TestCase):
 
     def test_failed_count_opens_the_failed_messages(self):
         import sqlite3
+
         from kept.store import archive as _archive
         db = sqlite3.connect(_archive.path())
         db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
@@ -706,7 +716,8 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual((part["type"], part["where"], part["words"]), ("capture:post", "Example channel", "post text"))
         self.assertEqual(part["body"]["text"]["text"], "post text")         # opens to its content
         self.assertIsNone(part["jump"])                                     # not in the archive: no way there
-        archived = lambda chat, number: 3 if (chat, number) == (-1001111111111, 5 << 20) else None  # its container
+        def archived(chat, number):
+            return 3 if (chat, number) == (-1001111111111, 5 << 20) else None  # its container
         part = captured.linked_part(info, "https://t.me/example_channel/5", lambda _: None, "2026-12-14T00:00:00",
                                   archived)
         self.assertEqual(part["jump"], {"chat": -1001111111111, "id": 5 << 20, "container": 3})
@@ -842,7 +853,7 @@ class ViewerTest(unittest.TestCase):
         self.assertIn('class="msg deleted elsewhere"', self.seen("/chat/7"))  # cleanup's own (📦) is "deleted cleanup"
 
     def test_cards_show_the_latest_numbers(self):
-        body = self.seen("/chat/7")
+        self.seen("/chat/7")
         stats = [c["stats"] for c in self.cards_in("/chat/7").values() if c["stats"]]
         self.assertIn(["👁 15.6K", "↪ 4", "👍 7"], [x["parts"] for x in stats])
         self.assertTrue(all(x["at"] for x in stats))  # "as of" when they were read
@@ -859,26 +870,32 @@ class ViewerTest(unittest.TestCase):
         caps = [{"id": 1, "kind": "mirror_preview", "status": "ok", "url": "https://fixupx.com/a/status/1",
                  "source_url": "https://x.com/a/status/1", "detail": "FixupX", "captured_at": "2026-12-14T00:00:00", "raw": '{"title": "mirror"}'}]
         message = {"content": {"@type": "messageText", "link_preview": own}}
-        video_wins = lambda preview, url: (1, 720 * 1280) if preview.get("title") == "own" else (1, 480 * 852)
+        def video_wins(preview, url):
+            return (1, 720 * 1280) if preview.get("title") == "own" else (1, 480 * 852)
         self.assertEqual(items.capture_parts(message, caps, lambda u: None, video_wins)[3], 0)   # Telegram's 720p
-        mirror_wins = lambda preview, url: (1, 1) if preview.get("title") == "mirror" else (0, 999999)
+        def mirror_wins(preview, url):
+            return (1, 1) if preview.get("title") == "mirror" else (0, 999999)
         self.assertEqual(items.capture_parts(message, caps, lambda u: None, mirror_wins)[3], 1)  # video beats photo
-        tie = lambda preview, url: (0, 0)
+        def tie(preview, url):
+            return (0, 0)
         self.assertEqual(items.capture_parts(message, caps, lambda u: None, tie)[3], 1)          # tie: the newest
 
     def test_a_captions_preview_shows_neither_the_posts_video_again_nor_twice(self):
         """A video reposted with a link to its source: the preview carries the very file (same SHA-256, one URL);
         the link asked as written and as cleaned brought the same preview twice."""
-        video = lambda uid: {"video": {"@type": "file", "id": 1, "size": 6694796, "remote": {"unique_id": uid, "id": uid}},
-                             "width": 480, "height": 852}
+        def video(uid):
+            return {"video": {"@type": "file", "id": 1, "size": 6694796, "remote": {"unique_id": uid, "id": uid}},
+                                     "width": 480, "height": 852}
         message = {"content": {"@type": "messageVideo", "video": video("OWN"),
                                "caption": {"text": "https://fixupx.com/someone/status/1111?s=20"}}}
         preview = {"url": "https://fixupx.com/someone/status/1111", "title": "Someone on X",
                    "type": {"@type": "linkPreviewTypeVideo", "video": video("PREVIEW")}}
-        cap = lambda i, url: {"id": i, "kind": "link_preview", "status": "ok", "url": url, "source_url": url,
-                              "detail": "", "captured_at": "2026-12-14T00:00:00", "raw": json.dumps(preview)}
+        def cap(i, url):
+            return {"id": i, "kind": "link_preview", "status": "ok", "url": url, "source_url": url,
+                                      "detail": "", "captured_at": "2026-12-14T00:00:00", "raw": json.dumps(preview)}
         caps = [cap(1, "https://fixupx.com/someone/status/1111"), cap(2, "https://fixupx.com/someone/status/1111?s=20")]
-        same_file = lambda uid: "/media/" + "a" * 64  # both unique ids name one stored file
+        def same_file(uid):
+            return "/media/" + "a" * 64  # both unique ids name one stored file
         notes = items.capture_parts(message, caps, same_file)[2]
         self.assertEqual([n["type"] for n in notes], ["capture:caption-preview"])    # once, not per spelling
         self.assertEqual(notes[0]["preview"]["title"], "Someone on X")
@@ -887,8 +904,9 @@ class ViewerTest(unittest.TestCase):
     def test_each_further_link_has_its_own_tabs_under_its_address(self):
         """Q93: the post's own preview keeps the tabs under the text; another link's captures go below it."""
         own = {"url": "https://example.com/one", "title": "own"}
-        cap = lambda i, kind, url, source, raw: {"id": i, "kind": kind, "status": "ok", "url": url, "source_url": source,
-                                                 "detail": "", "captured_at": "2026-12-14T00:00:00", "raw": raw}
+        def cap(i, kind, url, source, raw):
+            return {"id": i, "kind": kind, "status": "ok", "url": url, "source_url": source,
+                                                         "detail": "", "captured_at": "2026-12-14T00:00:00", "raw": raw}
         caps = [cap(1, "link_preview", "https://example.org/two", "https://example.org/two", '{"title": "Second link"}'),
                 cap(2, "mirror_preview", "https://fixupx.com/a/status/1", "https://x.com/a/status/1",
                     '{"title": "Third link mirrored"}')]
@@ -950,12 +968,13 @@ class ViewerTest(unittest.TestCase):
 
     def test_timeline_collapses_a_lone_forward_of_a_post_archived_elsewhere(self):
         db = archive.connect()
-        made = lambda chat, mid, text, origin=None, album="0": {
-            "@type": "message", "id": mid, "chat_id": chat, "date": 1767225600 + mid, "is_outgoing": False,
-            "sender_id": {"@type": "messageSenderChat", "chat_id": chat}, "media_album_id": album,
-            "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": text, "entities": []}},
-            **({"forward_info": {"date": 1, "origin": {"@type": "messageOriginChannel", "chat_id": origin[0],
-                                                       "message_id": origin[1]}}} if origin else {})}
+        def made(chat, mid, text, origin=None, album="0"):
+            return {
+                    "@type": "message", "id": mid, "chat_id": chat, "date": 1767225600 + mid, "is_outgoing": False,
+                    "sender_id": {"@type": "messageSenderChat", "chat_id": chat}, "media_album_id": album,
+                    "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": text, "entities": []}},
+                    **({"forward_info": {"date": 1, "origin": {"@type": "messageOriginChannel", "chat_id": origin[0],
+                                                               "message_id": origin[1]}}} if origin else {})}
         posts = [made(-1009990001, 41 << 20, "the made-up original post"),
                  made(-1009990002, 42 << 20, "forwarded copy", origin=(-1009990001, 41 << 20)),
                  made(-1009990002, 43 << 20, "forwarded from a chat not archived", origin=(-1009990003, 1 << 20))]
@@ -1010,7 +1029,8 @@ class ViewerTest(unittest.TestCase):
     def test_sync_noise_recalculates_at_most_every_half_minute(self):
         from unittest import mock
         calls = []
-        compute = lambda: calls.append(1) or len(calls)
+        def compute():
+            return calls.append(1) or len(calls)
         stamps = iter([(("m1",), ("f1",)), (("m1",), ("f2",)), (("m2",), ("f2",)), (("m2",), ("f2",))])
         with mock.patch.object(viewer, "chat_stamp", lambda db, chat: next(stamps)):
             viewer._memo.pop(("test", str(archive.path()), 99), None)
@@ -1031,8 +1051,9 @@ class ViewerTest(unittest.TestCase):
         db.commit()
         a = viewer.Archive(archive.path())
         try:
-            said = lambda chat, sender: a.sender(items.Item(chat=chat, id=1 << 20, time=0, edited=0, kind="text",
-                                                            text="", sender=sender))
+            def said(chat, sender):
+                return a.sender(items.Item(chat=chat, id=1 << 20, time=0, edited=0, kind="text",
+                                                                        text="", sender=sender))
             self.assertEqual({k: v for k, v in said(-1005550007, "user:1111117").items() if k != "avatar"},
                              {"t": "sender", "key": "user:1111117", "name": "Someone"})
             self.assertEqual(said(-1005550007, "chat:-1005550007")["name"], "Made-up group")  # posting as the group
@@ -1119,6 +1140,7 @@ class ViewerTest(unittest.TestCase):
 
     def test_rail_marks_days_with_pending_or_failed_files(self):
         import sqlite3
+
         from kept.store import archive as _archive
         db = sqlite3.connect(_archive.path())
         db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
@@ -1137,6 +1159,7 @@ class ViewerTest(unittest.TestCase):
 
     def test_failed_file_is_named_on_the_rail_and_shown_in_place(self):
         import sqlite3
+
         from kept.store import archive as _archive
         db = sqlite3.connect(_archive.path())
         db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
@@ -1306,6 +1329,7 @@ class ViewerTest(unittest.TestCase):
 
     def test_errors_page_lists_failed_downloads_and_capture_errors(self):
         import sqlite3
+
         from kept.store import archive as _archive
         db = sqlite3.connect(_archive.path())
         db.execute("INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
@@ -1347,6 +1371,7 @@ class ViewerTest(unittest.TestCase):
 
     def test_log_problems_join_tracebacks(self):
         import tempfile
+
         from kept.core import log as logfile
         saved = logfile.LOG_FILE
         with tempfile.TemporaryDirectory() as tmp:

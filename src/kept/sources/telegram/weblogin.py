@@ -10,17 +10,16 @@ when the user cancels, or after IDLE_SECONDS without an answer; then TDLib close
 What the user types goes to this PC's viewer only, with the page's write token, and is never logged (tdjson masks
 phone numbers, codes and passwords)."""
 
+import contextlib
 import logging
 import queue
 import threading
-import time
 from typing import Any
 
-from kept.core import config, settings
-from kept.core import limits
-from kept.sources.telegram import session, tdjson
-from kept.keys import vault
+from kept.core import config, limits, settings
 from kept.core import log as logfile
+from kept.keys import vault
+from kept.sources.telegram import session, tdjson
 
 log = logging.getLogger("kept.weblogin")
 IDLE_SECONDS = 600
@@ -172,10 +171,8 @@ class Login:
         finally:
             self._td = None
             if td is not None:
-                try:
+                with contextlib.suppress(Exception):
                     session.close(td)
-                except Exception:
-                    pass
             hold.release()
 
     def _ask(self, td, state: dict[str, Any], kind: str) -> bool:

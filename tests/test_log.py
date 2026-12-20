@@ -2,15 +2,16 @@
 
 import sys
 import unittest
-from unittest import mock
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core.log import redact  # noqa: E402
-import logging  # noqa: E402
-import tempfile  # noqa: E402
-from kept.core import log  # noqa: E402
+import logging
+import tempfile
+
+from kept.core import log
+from kept.core.log import redact
 
 
 class RedactTest(unittest.TestCase):
@@ -37,6 +38,7 @@ class LiveLineTest(unittest.TestCase):
 
     def make(self, tty: bool):
         import io
+
         from kept.core import log
 
         class Stream(io.StringIO):
@@ -81,7 +83,7 @@ class LiveLineTest(unittest.TestCase):
             self.emit(handler, "x" * 100, live=True)
             self.emit(handler, "short", live=True)
         lines = handler.stream.getvalue().split(chr(13))[1:]
-        self.assertTrue(all(len(line) <= 38 for line in lines), [len(l) for l in lines])  # 40 columns - 2
+        self.assertTrue(all(len(line) <= 38 for line in lines), [len(each) for each in lines])  # 40 columns - 2
         self.assertTrue(lines[0].endswith("…"))
         self.assertTrue(lines[1].startswith(handler._frames()[2] + " short"))           # no timestamp
         self.assertEqual(len(lines[1]), len(lines[0]))                                   # blanks the longer line
@@ -97,6 +99,7 @@ class LiveLineTest(unittest.TestCase):
 class ThinLiveRecordsTest(unittest.TestCase):
     def test_file_keeps_one_live_update_per_ten_seconds_and_every_other_record(self):
         import logging
+
         from kept.core import log
         thin = log._ThinLiveRecords()
 
@@ -115,6 +118,7 @@ class SetupTest(unittest.TestCase):
     def test_setup_adds_real_handlers_despite_the_package_null_handler(self):
         import logging
         import tempfile
+
         from kept.core import log
         saved = (log.LOG_DIR, log.LOG_FILE, list(log.logger.handlers), log.TDLIB_LOG_FILE)
         with tempfile.TemporaryDirectory() as tmp:

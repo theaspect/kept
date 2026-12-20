@@ -24,9 +24,9 @@ import sys
 import tempfile
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -61,7 +61,7 @@ def _b64(data: bytes) -> str:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 # The derivation contexts below ("tg-sync secret store ...") keep the project's first name: they are inputs to the
@@ -367,10 +367,8 @@ def temp_file(store, name: str, suffix: str = ".txt"):
             out.write(value)
         yield Path(file_name)
     finally:
-        try:
+        with suppress(OSError):
             os.unlink(file_name)
-        except OSError:
-            pass
 
 
 TELEGRAM_API, TELEGRAM_DB_KEY, TELEGRAM_PROXY = "telegram/main/api", "telegram/main/database_key", "proxy/telegram"

@@ -14,7 +14,6 @@ scripts/build-hello-key.cmd into build/bin/hello_key.dll.
 import ctypes
 import hmac
 import sys
-from pathlib import Path
 
 from kept.core import config
 

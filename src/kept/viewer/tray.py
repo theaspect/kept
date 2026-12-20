@@ -10,8 +10,8 @@ import ctypes
 import logging
 import sys
 import threading
+from collections.abc import Callable
 from ctypes import wintypes
-from typing import Callable
 
 from kept.viewer import icon
 
@@ -243,8 +243,8 @@ class Tray:
         while self.user32.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
             self.user32.TranslateMessage(ctypes.byref(message))
             self.user32.DispatchMessageW(ctypes.byref(message))
-        for icon in self._icons.values():
-            self.user32.DestroyIcon(icon)
+        for handle in self._icons.values():
+            self.user32.DestroyIcon(handle)
 
     def stop(self) -> None:
         if self.hwnd:

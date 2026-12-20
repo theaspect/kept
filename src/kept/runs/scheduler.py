@@ -16,11 +16,11 @@ import logging
 import sqlite3
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from kept.store import archive
 from kept.runs import jobs
+from kept.store import archive
 
 log = logging.getLogger("kept.scheduler")
 TICK = 30.0        # schedules: seconds between looks
@@ -28,7 +28,7 @@ QUEUE_TICK = 2.0   # the queue: a finished run's successor starts within this
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _iso(moment: datetime) -> str:
@@ -97,7 +97,7 @@ def idle_since(db: sqlite3.Connection) -> datetime | None:
     if jobs.running(db) or jobs.queued(db):
         return None
     last = db.execute("SELECT max(finished_at) FROM job_runs").fetchone()[0]
-    return datetime.fromisoformat(last) if last else datetime.min.replace(tzinfo=timezone.utc)
+    return datetime.fromisoformat(last) if last else datetime.min.replace(tzinfo=UTC)
 
 
 
@@ -109,12 +109,14 @@ def fingerprint(db: sqlite3.Connection, settings=None) -> tuple:
     """What decides whether a background run would find anything new, in a few quick queries (D136): the level and
     the background settings, the secret store open or not, how many chats are due for new messages, the newest
     message, the files by state, the newest link capture. The full count (doctor.check) takes seconds."""
-    from kept.core import power, settings as settings_file
+    from kept.core import power
+    from kept.core import settings as settings_file
     from kept.runs import mend
     from kept.store.chat_settings import loaded_chats
     found = settings or settings_file.load()
     b = found.background
-    one = lambda sql: tuple(db.execute(sql).fetchone())
+    def one(sql):
+        return tuple(db.execute(sql).fetchone())
     return (power.level(found), repr(b), mend.telegram_open(),
             len(mend.due_chats(db, b.sync_every_hours, loaded_chats(db))),
             one("SELECT max(rowid) FROM messages"),

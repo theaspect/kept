@@ -13,9 +13,9 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import config, limits, registry  # noqa: E402
-from kept.runs import jobs  # noqa: E402
-from kept.store import archive  # noqa: E402
+from kept.core import config, limits, registry
+from kept.runs import jobs
+from kept.store import archive
 
 
 class LimitsTest(unittest.TestCase):
@@ -229,6 +229,7 @@ class BusyTest(unittest.TestCase):
     def test_a_command_says_who_holds_what_it_needs(self):
         import io
         from contextlib import redirect_stdout
+
         import kept.__main__ as entry
         from kept.cli import tree
         out = io.StringIO()

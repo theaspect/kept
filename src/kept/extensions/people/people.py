@@ -110,7 +110,7 @@ class Groups:
 
     def _add(self, grp: int, vector) -> None:
         total = self.sums.get(grp)
-        self.sums[grp] = list(vector) if total is None else [a + b for a, b in zip(total, vector)]
+        self.sums[grp] = list(vector) if total is None else [a + b for a, b in zip(total, vector, strict=True)]
 
     def place(self, vector) -> int:
         """The group a face joins (and adds to), or a new one."""
@@ -202,8 +202,8 @@ class FacesStep:
                                                                        else [])))]
 
     def process(self, db: sqlite3.Connection, batch: list) -> list:
-        from kept.store import media
         from kept.steps.pipeline import Done
+        from kept.store import media
         found = []
         for item in batch:
             started = time.monotonic()
@@ -279,7 +279,7 @@ def everyone(db: sqlite3.Connection) -> dict[str, Person]:
     latest, placed = _latest_people(db), _placed(db)
     rows = db.execute("SELECT id, sha256, n, x, y, w, h, grp FROM faces").fetchall()
     votes: dict[int, Counter] = {}
-    for face_id, sha, n, *_box, grp in rows:
+    for _face_id, sha, n, *_box, grp in rows:
         if (sha, n) in placed and placed[(sha, n)] is not None:
             votes.setdefault(grp, Counter())[_final(placed[(sha, n)], latest)] += 1
     owner = {grp: counter.most_common(1)[0][0] for grp, counter in votes.items()}
@@ -439,7 +439,7 @@ def person_view(db: sqlite3.Connection, key: str, limit: int = 300) -> dict:
                 f"ORDER BY m.date", part):
             where.setdefault(sha, (chat, message, date))
     listed = []
-    for face_id, sha, n, x, y, w, h in faces:
+    for _face_id, sha, n, x, y, w, h in faces:
         chat, message, date = where.get(sha, (None, None, ""))
         box = ids.container_of(db, chat) if chat is not None else None
         href = f"/chat/{box}?before={message + 1}#m{message}" if box is not None else f"/media/{sha}"

@@ -13,8 +13,6 @@ from collections.abc import Callable
 from kept.core.shapes import Action  # beside the registry (lean core item 16)
 
 
-
-
 def _steps(name: str) -> Callable[[list[str]], int]:
     def run(rest: list[str]) -> int:
         from kept.cli import steps
@@ -105,6 +103,7 @@ def _stop(rest: list[str]) -> int:
     """Stop kept, as the tray icon's Stop serve and Settings > Stop kept (D160): the runs serve started stop and save
     what they did, the secret store locks; a run typed in a terminal goes on."""
     import time
+
     from kept.core import processes, runfiles
     found = runfiles.serve()
     if found is None:

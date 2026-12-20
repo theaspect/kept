@@ -35,9 +35,10 @@ def seal(key: bytes, plaintext: bytes) -> dict[str, str]:
         raise BoxError("secret too long")
     nonce = secrets.token_bytes(16)
     stream = hkdf_sha256(key, nonce, b"secretbox stream", len(plaintext))
-    ciphertext = bytes(p ^ s for p, s in zip(plaintext, stream))
+    ciphertext = bytes(p ^ s for p, s in zip(plaintext, stream, strict=True))
     tag = hmac.new(hkdf_sha256(key, nonce, b"secretbox mac"), nonce + ciphertext, hashlib.sha256).digest()
-    b64 = lambda b: base64.b64encode(b).decode()
+    def b64(b):
+        return base64.b64encode(b).decode()
     return {"nonce": b64(nonce), "ciphertext": b64(ciphertext), "tag": b64(tag)}
 
 
@@ -47,4 +48,4 @@ def open_box(key: bytes, box: dict[str, str]) -> bytes:
     if not hmac.compare_digest(tag, expected):
         raise BoxError("wrong key or tampered data")
     stream = hkdf_sha256(key, nonce, b"secretbox stream", len(ciphertext))
-    return bytes(c ^ s for c, s in zip(ciphertext, stream))
+    return bytes(c ^ s for c, s in zip(ciphertext, stream, strict=True))

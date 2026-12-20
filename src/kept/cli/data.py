@@ -1,14 +1,13 @@
 """The data's commands: media (where files are kept), models (D074), version and the upgrade check (70-RELEASES),
 the doctor (D083)."""
 
-from kept.core import build
-from kept.core import config
 from kept import upgrade
+from kept.core import build, config
 
 
 def media(argv: list[str]) -> int:
-    from kept.store import archive, media
     from kept.core import settings
+    from kept.store import archive, media
     action = argv[0] if argv else "stats"
     db = archive.connect()
     try:
@@ -44,8 +43,8 @@ def media(argv: list[str]) -> int:
 
 def models(argv: list[str]) -> int:
     """`models`: each model, present or not, and what needs it; `models download <name>`; `models check`."""
-    from kept.steps import models
     from kept.core import settings, units
+    from kept.steps import models
     if argv[:1] == ["download"] and len(argv) > 1:
         try:
             models.download(argv[1])
@@ -94,6 +93,7 @@ def doctor(argv: list[str]) -> int:
     """What is missing in the archive, by kind and by chat; --fix makes the quick things and queues the jobs for the
     rest, --telegram also the syncs and link captures (D083)."""
     import time
+
     from kept.core import settings
     from kept.runs import doctor
     from kept.store import archive

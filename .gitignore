@@ -60,3 +60,8 @@ dist/
 
 # python.org embeddable Python, downloaded by scripts/build_app.py (D074)
 third_party/python/
+
+# coverage.py data and reports (D174)
+.coverage
+.coverage.*
+htmlcov/

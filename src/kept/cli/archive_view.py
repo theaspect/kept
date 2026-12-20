@@ -7,12 +7,12 @@ sender column), never a source's JSON. Until 2026-12-17 this was the MCP server'
 
 import json
 import sqlite3
+from collections.abc import Callable
 from datetime import datetime
-from typing import Any, Callable
+from typing import Any
 
 from kept.core import registry
-from kept.store import archive, blocks, ids, items, tags
-from kept.store import smart
+from kept.store import archive, blocks, ids, items, smart, tags
 
 MAX_TEXT = 4000  # characters of one message's text given at most (an Instant View can be long)
 

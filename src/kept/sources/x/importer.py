@@ -16,9 +16,10 @@ import hashlib
 import json
 import sqlite3
 import tempfile
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from kept.sources.x import posts
 from kept.sources.x.export import Export, _x_time
@@ -33,7 +34,7 @@ def _digest(obj: Any) -> str:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 class Importer:
@@ -221,7 +222,7 @@ class Importer:
                     when = raw.get("deleted_at") or 0
                     self.db.execute("INSERT INTO message_events (chat_id, message_id, event, at, details) VALUES "
                                     "(?, ?, 'deleted', ?, ?)", (posts_chat, mid, datetime.fromtimestamp(
-                                        when, timezone.utc).isoformat(timespec="seconds") if when else self.at,
+                                        when, UTC).isoformat(timespec="seconds") if when else self.at,
                                         json.dumps({"by": "the X export: deleted on X"})))
 
     def _likes(self, likes_chat: int) -> None:

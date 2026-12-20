@@ -3,7 +3,7 @@ named `<id>-<name>`), for the import's tests. Every name, text and id is invente
 
 import json
 import zipfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 ACCOUNT = "1111"
@@ -16,7 +16,7 @@ def snowflake(unix: int, seq: int = 1) -> str:
 
 
 def x_date(unix: int) -> str:
-    return datetime.fromtimestamp(unix, timezone.utc).strftime("%a %b %d %H:%M:%S +0000 %Y")
+    return datetime.fromtimestamp(unix, UTC).strftime("%a %b %d %H:%M:%S +0000 %Y")
 
 
 def tweet(x_id: str, unix: int, text: str, *, urls=(), hashtags=(), media=(), reply_to: str = "",
@@ -58,7 +58,7 @@ def make(path: Path, generated: int, tweets: list[dict], likes: list[dict] = (),
         "account": ("data/account.js", [{"account": {"accountId": ACCOUNT, "username": "someone"}}]),
     }
     manifest = {"userInfo": {"accountId": ACCOUNT, "userName": "someone", "displayName": "Someone"},
-                "archiveInfo": {"generationDate": datetime.fromtimestamp(generated, timezone.utc).strftime(
+                "archiveInfo": {"generationDate": datetime.fromtimestamp(generated, UTC).strftime(
                     "%Y-%m-%dT%H:%M:%S.000Z"), "isPartialArchive": False},
                 "dataTypes": {kind: {"files": [{"fileName": name, "globalName": f"YTD.{kind}.part0",
                                                 "count": str(len(records))}]}

@@ -11,7 +11,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from kept.core import config
-from kept.keys import vault  # noqa: E402
+from kept.keys import vault
 
 PASS = "correct horse battery staple"
 

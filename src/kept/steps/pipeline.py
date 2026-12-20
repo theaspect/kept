@@ -373,7 +373,6 @@ class Runner:
         return False
 
     def _loop(self, step: Step) -> None:
-        from kept.core.progress import Progress
         db = self.connect()
         db.execute("PRAGMA busy_timeout = 30000")  # a sync, or another step's keep, may be writing
         tried: set[str] = set()
@@ -428,7 +427,7 @@ class Runner:
                             log.debug("%s: %s failed: %s", step.name, failed.key[:16], failed.error)
                         with self.resources.hold(["db.write"]):
                             from kept.store import archive
-                            archive.writing(db, lambda: step.keep(db, ok),
+                            archive.writing(db, lambda ok=ok: step.keep(db, ok),
                                             f"{step.name}: keeping a batch of {len(ok)}")
                     state.kept += len(ok)
                     state.failed += len(done) - len(ok)

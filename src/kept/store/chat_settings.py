@@ -151,10 +151,7 @@ def star(db: sqlite3.Connection, chat_id: int, on: bool, how: str = "viewer") ->
     orders = dict(db.execute("SELECT chat_id, value FROM chat_settings WHERE name = 'home_order'").fetchall())
     others = [c for c in (starred if on else hidden) if c != chat_id]
     known = [int(orders[c]) for c in others if c in orders]
-    if on:
-        place = max(known, default=0) + 1 if len(known) == len(others) else None
-    else:
-        place = min(known, default=1) - 1
+    place = (max(known, default=0) + 1 if len(known) == len(others) else None) if on else min(known, default=1) - 1
     change(db, chat_id, "favourite", on, how)
     if place is None:  # the list was never dragged: it keeps its order, and this one goes to its end
         reorder(db, others + [chat_id], how)

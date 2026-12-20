@@ -3,7 +3,6 @@ download), a later import of the same export seeing nothing new, deleted posts n
 later, and the files downloaded from X's servers or FxEmbed's copy. Made-up exports and answers; no network."""
 
 import json
-import sqlite3
 import sys
 import tempfile
 import unittest
@@ -14,10 +13,10 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from kept.core import config  # noqa: E402
-from kept.sources.x import importer, posts, previews  # noqa: E402
-from kept.store import archive  # noqa: E402
-import x_export as fx  # noqa: E402
+import x_export as fx
+from kept.core import config
+from kept.sources.x import importer, posts, previews
+from kept.store import archive
 
 LIKED = fx.snowflake(1609502400 + 5)
 LIKES = [{"tweetId": LIKED, "fullText": "a liked made-up post, cut sho…",

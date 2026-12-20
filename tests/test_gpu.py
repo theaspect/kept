@@ -11,8 +11,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import config  # noqa: E402
-from kept.steps import gpu, pipeline  # noqa: E402
+from kept.core import config
+from kept.steps import gpu, pipeline
 
 LISTING = """
 GPU0:
@@ -121,9 +121,8 @@ class LeaseTest(unittest.TestCase):
                 import fcntl
                 fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             started = time.monotonic()
-            with self.assertRaises(TimeoutError):
-                with gpu._locked():
-                    pass
+            with self.assertRaises(TimeoutError), gpu._locked():
+                pass
             self.assertLess(time.monotonic() - started, 3)
             other.seek(0)
             if sys.platform == "win32":
@@ -237,6 +236,7 @@ class RunnersTest(unittest.TestCase):
 
     def test_a_step_waiting_for_the_card_says_so_on_its_bar(self):  # it showed nothing, 2026-12-17
         from types import SimpleNamespace
+
         from kept.core import progress
         from kept.viewer import viewer
         saved, gpu._devices = gpu._devices, []  # a card whose memory is unknown: one model at a time

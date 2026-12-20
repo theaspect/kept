@@ -5,8 +5,8 @@ messages (Telegram's: sources/telegram/card.py, asked through store/items.py): t
 lengths in UTF-16 code units, as JavaScript counts), its file, a link preview."""
 
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable
 
 FAILED, GONE = "failed:", "gone:"  # a file's "address" when its download failed, or Telegram no longer has it
 

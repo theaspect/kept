@@ -12,14 +12,16 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.store import archive
-from kept.sources.telegram import raw_messages  # noqa: E402
-from kept.sources.telegram import links
+from kept.core import config
+from kept.core.settings import LinkSettings, ThrottleSettings
+from kept.core.throttle import Throttle
+from kept.sources.telegram import (
+    links,
+    raw_messages,
+)
+from kept.sources.telegram.tdjson import TdError
 from kept.sources.x import threads, translations
-from kept.core import config  # noqa: E402
-from kept.core.settings import LinkSettings, ThrottleSettings  # noqa: E402
-from kept.sources.telegram.tdjson import TdError  # noqa: E402
-from kept.core.throttle import Throttle  # noqa: E402
+from kept.store import archive
 
 
 def post(post_id, screen_name, text, at):
@@ -113,7 +115,7 @@ class ThreadsTest(unittest.TestCase):
         self.assertEqual(self.calls, [api])
 
     def test_a_busy_service_is_left_alone_for_the_run(self):
-        first, second = threads.API.format(id="3333"), threads.API.format(id="4444")
+        first, _second = threads.API.format(id="3333"), threads.API.format(id="4444")
         self.answers[first] = urllib.error.HTTPError(first, 429, "Too Many Requests", {"Retry-After": "600"},
                                                      io.BytesIO())
         self.capture(1 << 20, "https://x.com/someone/status/3333")

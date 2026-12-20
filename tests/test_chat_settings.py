@@ -12,10 +12,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from kept.core import config
+from kept.core.settings import Settings
 from kept.store import archive, chat_settings
 from kept.viewer import viewer
-from kept.core import config  # noqa: E402
-from kept.core.settings import Settings  # noqa: E402
 
 CHANNEL, GROUP = -1001111, -1002222
 

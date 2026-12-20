@@ -9,9 +9,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import config  # noqa: E402
-from kept.sources.telegram import raw_messages  # noqa: E402
-from kept.store import archive, changes, tags  # noqa: E402
+from kept.core import config
+from kept.sources.telegram import raw_messages
+from kept.store import archive, changes, tags
 
 CHAT, OTHER = -1005550001, -1005550002
 
@@ -45,15 +45,17 @@ class ChangesTest(unittest.TestCase):
         self.db.commit()
         after = changes.of(self.db, CHAT)
         self.assertEqual(changes.of(self.db, OTHER), other)
-        return tuple(a != b for a, b in zip(before, after))
+        return tuple(a != b for a, b in zip(before, after, strict=True))
 
     def test_each_change_moves_its_counter(self):
         db = self.db
-        file = lambda status: db.execute(
-            "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
-            "updated_at) VALUES (?, ?, 'u1', 'photo', 1, 'image/jpeg', 1, ?, 'now')", (CHAT, 1 << 20, status))
-        fingerprint = lambda value: db.execute(
-            "INSERT OR REPLACE INTO derived.picture_fingerprints VALUES (?, ?, 1, ?, 1.0)", (CHAT, 1 << 20, value))
+        def file(status):
+            return db.execute(
+                    "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
+                    "updated_at) VALUES (?, ?, 'u1', 'photo', 1, 'image/jpeg', 1, ?, 'now')", (CHAT, 1 << 20, status))
+        def fingerprint(value):
+            return db.execute(
+                    "INSERT OR REPLACE INTO derived.picture_fingerprints VALUES (?, ?, 1, ?, 1.0)", (CHAT, 1 << 20, value))
         cases = [
             ("a new message", lambda: raw_messages.record(db, message(CHAT, 2), "history"), (True, False, False)),
             ("an edit", lambda: raw_messages.record(db, message(CHAT, 2, "edited"), "history"), (True, False, False)),

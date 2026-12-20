@@ -12,10 +12,10 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.cli import tree  # noqa: E402
-from kept.core import config  # noqa: E402
-from kept.store import archive  # noqa: E402
-from kept.sources.telegram import raw_messages  # noqa: E402
+from kept.cli import tree
+from kept.core import config
+from kept.sources.telegram import raw_messages
+from kept.store import archive
 
 LINK = "https://x.com/someone/status/1111?s=52&t=AbCd"
 
@@ -87,9 +87,9 @@ class ManageTest(unittest.TestCase):
         self.assertEqual({m["name"]: m["works"] for m in mirrors}["vxinstagram"], False)
 
     def test_tests_and_health_answer_as_the_page(self):
+        from kept.core import catalog
         from kept.sources.telegram import mirror_check
         from kept.steps import modules
-        from kept.core import catalog
         answer = {"state": "ok", "detail": "read 1 of your pictures", "samples": [
             {"url": "/media/abc", "text": "made-up words", "description": "a made-up sign", "seconds": 1.2}]}
         with mock.patch.object(modules, "check", return_value=answer) as check:
@@ -148,7 +148,8 @@ class ManageTest(unittest.TestCase):
             db.close()
 
     def test_the_background_level_as_the_menu_sets_it(self):  # D132, from the command line too
-        level = lambda: json.loads(self.kept("background", "show", "--output", "json")[1])["level"]
+        def level():
+            return json.loads(self.kept("background", "show", "--output", "json")[1])["level"]
         self.assertEqual(level(), "full")
         self.assertEqual(self.kept("background", "low")[0], 0)
         self.assertEqual(level(), "low")
@@ -284,6 +285,7 @@ class ManageTest(unittest.TestCase):
         import os
         import threading
         from http.server import ThreadingHTTPServer
+
         from kept.core import processes, runfiles
         from kept.viewer import viewer
         info = Path(self.tmp.name) / "run" / "serve.json"

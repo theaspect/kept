@@ -15,20 +15,19 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from kept.store import archive, chat_settings, coverage, facts, media, picture, places, versions
-from kept.sources.telegram import raw_messages
-from kept.sources.telegram import extras, files, links, origins, people
-from kept.steps import pipeline
-from kept.core import units
 from kept.core import progress as program
+from kept.core import units
 from kept.core.progress import Progress
 from kept.core.settings import Settings
-from kept.sources.telegram.tdjson import TdClient, TdError, TdTimeout
 from kept.core.throttle import Throttle
+from kept.sources.telegram import extras, files, links, origins, people, raw_messages
+from kept.sources.telegram.tdjson import TdClient, TdError, TdTimeout
+from kept.steps import pipeline
+from kept.store import archive, chat_settings, coverage, facts, media, picture, places, versions
 
 log = logging.getLogger("kept.sync")
 DOWNLOAD_TIMEOUT = 6 * 3600  # one file; big videos on a slow line
@@ -50,7 +49,7 @@ class SyncResult:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 # TDLib's file ids last one session (one TdClient) and are then reused for other files. The ids this session gave, by
@@ -239,7 +238,7 @@ def sync_history(td: TdClient, db: sqlite3.Connection, chat_id: int, label: str,
             links_progress.estimate = max(progress.estimate, links_progress.done + len(recorded))  # what the
             # reading expects in all, not only what it has read (the bar read 100% throughout, 2026-12-16)
             progress.doing("waiting while this page's links are checked (Links)")
-            for number, message in enumerate(recorded, 1):
+            for _number, message in enumerate(recorded, 1):
                 def capture(m=message) -> dict:  # a capture asked again is skipped once settled (captures.settled)
                     found = links.capture(td, db, m, throttle, settings.links.mirrors, settings.links,
                                           settings.transcripts.sources)
@@ -681,7 +680,7 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
                     raise
                 file = download_file(td, file_id, throttle, settings, row["size"], what, row["unique_id"], on_part)
                 if _unique_id(file) not in ("", row["unique_id"]):
-                    raise WrongFile(f"renewed file id {file_id} is {_unique_id(file)}, not {row['unique_id']}")
+                    raise WrongFile(f"renewed file id {file_id} is {_unique_id(file)}, not {row['unique_id']}") from e
             local = file.get("local") or {}
             if not local.get("is_downloading_completed") or not local.get("path"):
                 raise RuntimeError("download did not complete")

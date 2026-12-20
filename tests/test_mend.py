@@ -6,19 +6,19 @@ import os
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import config, settings  # noqa: E402
-from kept.core.settings import BackgroundSettings, Settings  # noqa: E402
-from kept.runs import jobs, mend, scheduler  # noqa: E402
-from kept.store import archive  # noqa: E402
-from kept.sources.telegram import raw_messages  # noqa: E402
+from kept.core import config, settings
+from kept.core.settings import BackgroundSettings, Settings
+from kept.runs import jobs, mend, scheduler
+from kept.sources.telegram import raw_messages
+from kept.store import archive
 
-NOW = datetime(2026, 12, 16, 12, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
 
 
 class MendTest(unittest.TestCase):
@@ -122,12 +122,11 @@ class MendTest(unittest.TestCase):
         self.assertIn("1 chat with files to download", said)
         self.assertTrue(any("secret store is locked" in line for line in said))
         from kept.core import progress
-        from kept.viewer import viewer
         self.assertIsNone(progress.live_states().get(None))            # its note went with the run
 
     def test_the_page_says_why_telegrams_part_waits(self):  # in words, beside the steps at work (2026-12-17)
-        from kept.core.progress import Progress
         from kept.core import progress
+        from kept.core.progress import Progress
         from kept.viewer import viewer
         done = mend._waiting_note("the secret store is locked: unlock it once in kept")
         try:
@@ -156,7 +155,8 @@ class MendTest(unittest.TestCase):
                         (1 << 20,))
         self.db.commit()
         asked, real = [], registry.service
-        fake = lambda db, settings, chats_for, say: asked.append(tuple(chats_for(p) for p in mend.PHASES))
+        def fake(db, settings, chats_for, say):
+            return asked.append(tuple(chats_for(p) for p in mend.PHASES))
         with mock.patch.object(mend, "telegram_open", return_value=True), mock.patch.object(mend, "lower_priority"), \
                 mock.patch.object(registry, "service", side_effect=lambda name, source=None: fake
                                   if name == "sync-and-capture" else real(name, source)):
@@ -185,12 +185,13 @@ class MendTest(unittest.TestCase):
 
     def test_telegrams_part_reads_every_chat_then_links_then_files(self):  # "messages > links > downloads"
         from types import SimpleNamespace
+
         from kept.sources.telegram import background, session, sync
         done = []
-        reading = lambda td, db, chat, title, since, until, settings, throttle, with_media=True, with_links=True, with_steps=True: \
-            done.append(("files" if with_media else "messages", chat)) or SimpleNamespace(messages=1, files_stored=0)
-        linking = lambda td, db, chat, title, settings, throttle, with_media=True: \
-            done.append(("links", chat)) or SimpleNamespace(files_stored=0)
+        def reading(td, db, chat, title, since, until, settings, throttle, with_media=True, with_links=True, with_steps=True):
+            return done.append(("files" if with_media else "messages", chat)) or SimpleNamespace(messages=1, files_stored=0)
+        def linking(td, db, chat, title, settings, throttle, with_media=True):
+            return done.append(("links", chat)) or SimpleNamespace(files_stored=0)
         plan = {"messages": [2, 1], "links": [1, 2], "downloads": [2]}
         with mock.patch.object(session, "open_session"), mock.patch.object(session, "close"), \
                 mock.patch.object(sync, "sync_chat", side_effect=reading), \
@@ -234,6 +235,7 @@ class MendTest(unittest.TestCase):
 
     def test_it_works_through_the_chats_in_the_main_pages_order(self):  # "higher priority chats ... first"
         from types import SimpleNamespace
+
         from kept.store import chat_settings
         for chat in (7, 8, 9):
             raw_messages.record(self.db, {"@type": "message", "id": 1 << 20, "chat_id": chat, "date": 1767225600,

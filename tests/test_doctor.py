@@ -8,14 +8,16 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import config, urls  # noqa: E402
-from kept.core.settings import Settings  # noqa: E402
-from kept.runs import doctor, jobs  # noqa: E402
-from kept.sources.telegram import links  # noqa: E402
-from kept.steps import speech, vectors  # noqa: E402
-from kept.steps.ocr import ocr  # noqa: E402
-from kept.store import archive, chat_settings  # noqa: E402
-from kept.sources.telegram import raw_messages  # noqa: E402
+from kept.core import config, urls
+from kept.core.settings import Settings
+from kept.runs import doctor, jobs
+from kept.sources.telegram import (
+    links,
+    raw_messages,
+)
+from kept.steps import speech, vectors
+from kept.steps.ocr import ocr
+from kept.store import archive, chat_settings
 
 A, B = -1001111, -1002222
 
@@ -84,6 +86,7 @@ class DoctorTest(unittest.TestCase):
 
     def test_each_module_says_what_cannot_run_and_the_doctor_names_no_step(self):  # lean core item 18 (D156)
         import re
+
         from kept.core import registry
         hooks = {m.name for m in registry.modules() if m.doctor is not None}
         self.assertEqual(hooks, {"ocr", "whisper", "embeddings", "people"})

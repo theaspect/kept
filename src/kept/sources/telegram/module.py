@@ -4,8 +4,20 @@ asks: their files, links, forward origin, a file role's name, a person's name), 
 commands (`kept telegram ...`) and its routes in the viewer (the login, a mirror's Test)."""
 
 from kept.core import registry
-from kept.sources.telegram import (background, captured, card, commands, files, instant_view, links, origins, pages,
-                                   people, raw_messages, tdjson)
+from kept.sources.telegram import (
+    background,
+    captured,
+    card,
+    commands,
+    files,
+    instant_view,
+    links,
+    origins,
+    pages,
+    people,
+    raw_messages,
+    tdjson,
+)
 from kept.steps.modules import Limit, Module
 
 ENGINES = (

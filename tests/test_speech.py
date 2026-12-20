@@ -8,13 +8,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # cards.py
-from cards import cards, flat, unfold  # noqa: E402
-
-from kept.store import archive, media
-from kept.sources.telegram import raw_messages  # noqa: E402
+from cards import cards, flat
+from kept.core import config
+from kept.sources.telegram import raw_messages
 from kept.steps import speech
+from kept.store import archive, media
 from kept.viewer import viewer
-from kept.core import config  # noqa: E402
 
 
 class FakeEngine:
@@ -113,6 +112,7 @@ class SpeechTest(unittest.TestCase):
 
     def test_the_dedicated_card_is_picked_not_the_integrated_one(self):  # through gpu.py's one list (item 6)
         from unittest import mock
+
         from kept.core.settings import Settings
         from kept.steps import gpu
         if not all((config.BIN_DIR / name).exists() for name in ("whisper-cli-vulkan.exe", "win_audio.dll")):

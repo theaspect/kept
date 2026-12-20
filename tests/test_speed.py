@@ -27,7 +27,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from kept.core import config  # noqa: E402
+from kept.core import config
 
 BASELINE = Path(__file__).resolve().parent / "speed_baseline.json"
 STEP = 1000  # SQLite instructions a count of work stands for

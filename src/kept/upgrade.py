@@ -19,10 +19,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from kept.store import archive
 from kept import transitional
-from kept.keys import vault
 from kept.core import build, config
+from kept.keys import vault
+from kept.store import archive
 
 log = logging.getLogger("kept.upgrade")
 RECORD_NAME = "kept.json"

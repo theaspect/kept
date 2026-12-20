@@ -12,11 +12,11 @@ id is now compared on the first answer, sync.py). What gives such a file away, w
 
 import hashlib
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
-from kept.store import media
 from kept.core import units
+from kept.store import media
 
 TYPE_MISMATCH = ("((f.role LIKE '%video%' AND i.format IN ('JPEG', 'PNG', 'WebP', 'GIF')) OR "
                  "(f.role LIKE '%photo' AND i.format IN ('MP4', 'MOV', 'WebM')))")
@@ -49,7 +49,7 @@ def check(db: sqlite3.Connection, deep: bool = False) -> dict[str, list[dict[str
 
 def repair(db: sqlite3.Connection, found: dict[str, list[dict[str, Any]]]) -> int:
     """Put the files found back in the download queue; the caller commits. Returns how many."""
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    now = datetime.now(UTC).isoformat(timespec="seconds")
     done = set()
     for kind, rows in found.items():
         for r in rows:

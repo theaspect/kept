@@ -10,7 +10,7 @@ in parts: `tweets.js`, `tweets-part1.js`), each a JavaScript assignment around a
 import json
 import zipfile
 from collections.abc import Iterator
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -72,7 +72,7 @@ class Export:
 
     @property
     def generated_iso(self) -> str:
-        return datetime.fromtimestamp(self.generated, timezone.utc).isoformat(timespec="seconds")
+        return datetime.fromtimestamp(self.generated, UTC).isoformat(timespec="seconds")
 
     def _member(self, name: str) -> zipfile.ZipInfo:
         info = self.members.get(name)

@@ -19,7 +19,7 @@ import sqlite3
 import subprocess
 import sys
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -171,7 +171,7 @@ def job_of(argv: list[str]) -> Job | None:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def logs_dir() -> Path:
@@ -380,6 +380,7 @@ def _busy(db: sqlite3.Connection, job: Job) -> str:
 def _holding(name: str) -> list[dict[str, Any]]:
     """For the limits (D118): the running jobs that declare `name`, read without writing."""
     import sqlite3 as sqlite
+
     from kept.store import archive
     try:
         db = archive.connect_readonly()
@@ -547,6 +548,7 @@ def watch_stop(run: int) -> None:
     import _thread
     import threading
     import time
+
     from kept.store import archive
 
     def watch() -> None:

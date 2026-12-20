@@ -92,7 +92,7 @@ def decode(outputs: dict, pad_width: int, pad_height: int, score: float = SCORE)
         cols = pad_width // stride
         cls, obj = outputs[f"cls_{stride}"][1], outputs[f"obj_{stride}"][1]
         bbox, kps = outputs[f"bbox_{stride}"][1], outputs[f"kps_{stride}"][1]
-        for idx, (c_score, o_score) in enumerate(zip(cls, obj)):
+        for idx, (c_score, o_score) in enumerate(zip(cls, obj, strict=True)):
             c_score, o_score = min(max(c_score, 0.0), 1.0), min(max(o_score, 0.0), 1.0)
             if c_score * o_score < floor:
                 continue
@@ -131,7 +131,7 @@ def similarity(source: list[tuple[float, float]], target=REFERENCE) -> tuple[flo
     sx, sy = sum(p[0] for p in source) / n, sum(p[1] for p in source) / n
     dx, dy = sum(p[0] for p in target) / n, sum(p[1] for p in target) / n
     dot = cross = spread = 0.0
-    for (ax, ay), (bx, by) in zip(source, target):
+    for (ax, ay), (bx, by) in zip(source, target, strict=True):
         ax, ay, bx, by = ax - sx, ay - sy, bx - dx, by - dy
         dot += ax * bx + ay * by
         cross += ax * by - ay * bx

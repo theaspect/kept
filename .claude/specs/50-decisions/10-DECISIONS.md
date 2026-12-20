@@ -2,6 +2,21 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D174 ruff and coverage.py, development tools only; the code passes ruff (2026-12-21)
+
+The user: "ты покрытие тестами считаешь? используешь линтер форматтер и стайл чек стандартный для питона?" (neither:
+pyright's settings for the editor only), "which one recommended?", "ok ruff is better", "yes" (Q181, Q182). ruff
+0.17.6 and coverage 7.18.0, pinned by their wheels' SHA-256 in `requirements-dev.txt`, installed into `.venv` only:
+the app stays on the standard library (D003). `ruff check` passes on src, tests and scripts with pycodestyle,
+pyflakes, import order, today's idioms, bugbear and simplify (pyproject.toml): 332 fixed by ruff, the rest by hand,
+among them a loop variable shadowing the `icon` module in tray.py, 13 `zip()`s of lists meant to be equal now
+`strict=True` and 6 neighbour pairs `itertools.pairwise`, 49 lambdas given names become `def`s. Set aside: long
+lines (with the formatter, Q184), SIM108 (an if/else with a comment per branch reads better), nested `with`s in tests
+(they show which lock holds inside which). Coverage on 2026-12-21: 76% of lines and branches (18,169 statements);
+untested: the export reader (sources/telegram/exports.py, 428), ONNX's binding, the CLI's data and steps groups.
+*Why ruff, not black, flake8 and isort:* one binary with no dependencies does what those three and their plugins do
+(its formatter is Black's style), and each package more is one more trust analysis and supply-chain risk.
+
 ## D173 The home page: its state in one column at the right, how long ago it was read, the chat in Telegram (2026-12-20)
 
 The user: "align all messages to the rght so it will be aligned foreye scan and add in human readable form how long

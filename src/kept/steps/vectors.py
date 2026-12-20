@@ -12,6 +12,7 @@ holds the vectors, rowid = vector_docs.id, searched exactly (no trained index: n
 """
 
 import array
+import contextlib
 import hashlib
 import json
 import logging
@@ -58,10 +59,8 @@ def load_vec1(db: sqlite3.Connection, create: bool = True) -> None:
     except (AttributeError, sqlite3.Error) as e:
         raise Unavailable(f"this Python's SQLite cannot load vec1: {e}") from e
     finally:
-        try:
+        with contextlib.suppress(AttributeError):
             db.enable_load_extension(False)
-        except AttributeError:
-            pass
     if create:  # derived data lives in derived.sqlite (D066)
         db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS derived.vector_index USING vec1(vector)")
     elif not db.execute("SELECT 1 FROM derived.sqlite_master WHERE name = 'vector_index'").fetchone():
@@ -242,7 +241,7 @@ class EmbeddingStep:
             vectors = self.engine.embed([w.payload.text for w in batch])
         except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as e:
             return [Done(w.key, error=str(e)) for w in batch]
-        return [Done(w.key, (w.payload, pack(v))) for w, v in zip(batch, vectors)]
+        return [Done(w.key, (w.payload, pack(v))) for w, v in zip(batch, vectors, strict=True)]
 
     def keep(self, db: sqlite3.Connection, done: list) -> None:
         if not self._loaded:

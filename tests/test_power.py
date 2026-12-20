@@ -8,9 +8,9 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import power, settings  # noqa: E402
-from kept.core.settings import BackgroundSettings, Settings  # noqa: E402
-from kept.runs import jobs  # noqa: E402
+from kept.core import power, settings
+from kept.core.settings import BackgroundSettings, Settings
+from kept.runs import jobs
 
 
 def at(**given) -> Settings:
@@ -52,6 +52,7 @@ class PowerTest(unittest.TestCase):
 
     def test_the_runner_leaves_a_high_step_waiting_at_low_power(self):
         import sqlite3
+
         from kept.steps import pipeline
 
         class Step:

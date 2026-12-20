@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import pack_kept  # noqa: E402
-from kept.viewer import viewer  # noqa: E402
+import pack_kept
+from kept.viewer import viewer
 
 EPOCH = 1796217856  # made-up: any fixed time
 

@@ -9,7 +9,7 @@ id, which grows with time; a stable id does not (older history read later gets a
 """
 
 import sqlite3
-from typing import Iterable
+from collections.abc import Iterable
 
 TELEGRAM = "telegram"
 

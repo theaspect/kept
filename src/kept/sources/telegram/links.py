@@ -26,16 +26,16 @@ import json
 import logging
 import re
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
-from kept.sources.telegram import files
-from kept.store import captures, items
 from kept.core.settings import DEFAULT_MIRRORS, LinkSettings, MirrorRule
-from kept.core.urls import clean_url, mirrors_of, on_previewer
-from kept.sources.telegram.tdjson import TdClient, TdError
 from kept.core.throttle import Throttle
+from kept.core.urls import clean_url, mirrors_of, on_previewer
+from kept.sources.telegram import files
+from kept.sources.telegram.tdjson import TdClient, TdError
+from kept.store import captures, items
 
 log = logging.getLogger("kept.links")
 
@@ -63,7 +63,7 @@ def bare_url_entities(text: str, entities: list[dict[str, Any]]) -> list[dict[st
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _utf16_slice(text: str, offset: int, length: int) -> str:

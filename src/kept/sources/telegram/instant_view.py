@@ -31,9 +31,6 @@ def _size(width: int | None, height: int | None) -> str:
     return f' width="{w}" height="{h}" style="aspect-ratio:{w}/{h};width:min(100%,{fit}px);height:auto"'
 
 
-FAILED = "failed:"  # a media URL starting with this carries a download error instead of an address
-GONE = "gone:"  # ... or why Telegram no longer has the file (for good: not retried)
-
 
 def _failure(url: str | None, what: str) -> str | None:
     """The in-place note for a file whose download failed or that is gone, or None."""

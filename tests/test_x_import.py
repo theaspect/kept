@@ -11,11 +11,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from kept.core import config  # noqa: E402
-from kept.sources.x import importer, posts  # noqa: E402
-from kept.sources.x.export import Export  # noqa: E402
-from kept.store import archive, chat_settings, items  # noqa: E402
-import x_export as fx  # noqa: E402
+import x_export as fx
+from kept.core import config
+from kept.sources.x import importer, posts
+from kept.sources.x.export import Export
+from kept.store import archive, chat_settings, items
 
 T2020, T2021, T2025, T2026 = 1577880000, 1609502400, 1735700000, 1767236400  # made-up times
 OLD = "1234567"                                  # an id from before late 2010: no time in it
@@ -135,6 +135,7 @@ class XImportTest(unittest.TestCase):
 
     def test_the_import_reads_hears_and_indexes_its_chats(self):
         from unittest import mock
+
         from kept.core import registry
         from kept.sources.x import imports_page
         path = self.export("a.zip", T2026)

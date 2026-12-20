@@ -8,7 +8,6 @@ from typing import Any
 
 from kept.cli.answers import COMMANDS, Command, Opt, Refused, _chat
 
-
 # ---------------------------------------------------------------- settings
 
 def _setting(name: str) -> dict[str, Any]:
@@ -151,15 +150,13 @@ def links_list(r, a: dict[str, Any]) -> dict[str, Any]:
 
 
 def links_expand(r, a: dict[str, Any]) -> dict[str, Any]:
-    from kept.core import urls
-    from kept.core import catalog
+    from kept.core import catalog, urls
     clean = urls.clean_url(a["url"])
     return {"url": a["url"], "clean": clean, "mirrors": catalog.mirror_test(a["url"])}
 
 
 def links_mirrors(r, a: dict[str, Any]) -> dict[str, Any]:
-    from kept.core import settings
-    from kept.core import catalog
+    from kept.core import catalog, settings
     rules = settings.load().links.mirrors
     in_use = {rule.mirror for rule in rules}
     known = [{**k, "in_use": k["mirror"] in in_use} for k in catalog.known_mirrors()]
@@ -238,7 +235,8 @@ def errors_list(r, a: dict[str, Any]) -> dict[str, Any]:
 
 def _errors_text(answer: dict[str, Any]) -> str:
     from kept.core import units
-    where = lambda m: f"{m['chat']} #{m['number']} ({m['chat_id']} {m['message_id']})"
+    def where(m):
+        return f"{m['chat']} #{m['number']} ({m['chat_id']} {m['message_id']})"
     lines = [f"Failed downloads ({len(answer['failed'])}), retried by the next sync:"]
     lines += [f"  {f['at']}  {where(f)}  {f['file']} {units.size(f['bytes'])}: {f['error']}" for f in answer["failed"]]
     lines += ["", f"Link capture errors ({len(answer['captures'])}):"]
@@ -444,6 +442,7 @@ def data_show(r, a: dict[str, Any]) -> dict[str, Any]:
 def data_move(r, a: dict[str, Any]) -> dict[str, Any]:
     """Note a move of the data to another folder: it happens when kept starts next (the archive is open now)."""
     from pathlib import Path as _Path
+
     from kept.store import datafolder
     try:
         datafolder.request_move(_Path(a["to"]))

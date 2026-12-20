@@ -18,8 +18,10 @@ loads and saves (`ids`), so its order is the source's.
 
 import json
 import sqlite3
-from datetime import datetime, timezone
-from typing import Any, Callable
+from collections.abc import Callable
+from datetime import UTC, datetime
+from itertools import pairwise
+from typing import Any
 
 from kept.store import ids
 
@@ -27,7 +29,7 @@ State = dict[str, Any]
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def empty() -> State:
@@ -180,7 +182,7 @@ def detach(state: State, moving: list[int], natural_runs: dict[int, list[int]],
 def break_group(state: State, run: list[int]) -> State:
     """Separate every neighbour pair of an automatic group: its messages show one by one."""
     blocks, separated, extras = _copy(state)
-    separated.update(zip(run, run[1:]))
+    separated.update(pairwise(run))
     return tidy(blocks, separated, extras)
 
 

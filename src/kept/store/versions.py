@@ -5,12 +5,12 @@
 
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def texts_of(db: sqlite3.Connection, chat_id: int, message_id: int, message: dict[str, Any]) -> dict[str, str]:

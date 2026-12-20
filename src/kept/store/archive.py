@@ -13,8 +13,8 @@ version, untouched. A schema change edits the constants, bumps SCHEMA_VERSION an
 """
 
 import logging
-import shutil
 import re
+import shutil
 import sqlite3
 from datetime import datetime
 

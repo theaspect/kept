@@ -16,10 +16,10 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.store import archive
+from kept.core import config, registry
 from kept.keys import vault
+from kept.store import archive
 from kept.viewer import viewer
-from kept.core import config, registry  # noqa: E402
 
 COMPONENTS = viewer.STATIC_DIR / "components"
 

@@ -5,11 +5,11 @@ The list is cached in the archive's `chats` table, so listing needs no session (
 
 import json
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
-from kept.store import archive
 from kept.sources.telegram.tdjson import TdClient, TdError
+from kept.store import archive
 
 MAIN = {"@type": "chatListMain"}
 ARCHIVE = {"@type": "chatListArchive"}
@@ -81,7 +81,7 @@ def list_chats(td: TdClient) -> list[ChatInfo]:
 
 def save_cache(rows: list[ChatInfo]) -> None:
     """Replace the cached chat list with `rows`."""
-    fetched_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    fetched_at = datetime.now(UTC).isoformat(timespec="seconds")
     db = archive.connect()
     try:
         with db:

@@ -4,7 +4,7 @@ queued one; Stop by run number; the end of a run's log; the schedules."""
 
 import json
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from kept.core import units
 
@@ -22,7 +22,7 @@ def _when(utc: str | None) -> str:
     if not utc:
         return ""
     moment = datetime.fromisoformat(utc.replace("Z", "+00:00"))
-    moment = (moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)).astimezone()
+    moment = (moment if moment.tzinfo else moment.replace(tzinfo=UTC)).astimezone()
     return moment.strftime("%H:%M" if moment.date() == datetime.now().date() else "%Y-%m-%d %H:%M")
 
 
@@ -85,8 +85,8 @@ def values_of(job, words: list[str]) -> dict:
 
 
 def _start(db, words: list[str], schedule: bool) -> int:
-    from kept.runs import jobs, scheduler
     from kept.cli import options
+    from kept.runs import jobs, scheduler
     if not words or words[0].startswith("-"):
         print("The jobs (kept jobs start NAME [options]):")
         for job in jobs.JOBS.values():

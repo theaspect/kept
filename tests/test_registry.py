@@ -10,13 +10,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from kept.core import registry  # noqa: E402
-from kept.core.settings import LinkSettings, Settings  # noqa: E402
-from kept.steps.ocr.ocr import OcrSettings  # noqa: E402
-from kept.steps.speech import TranscriptSettings  # noqa: E402
-from kept.steps.vectors import SearchSettings  # noqa: E402
-from kept.steps import pipeline  # noqa: E402
-from test_pipeline import FakeStep, memory  # noqa: E402
+from kept.core import registry
+from kept.core.settings import LinkSettings, Settings
+from kept.steps import pipeline
+from kept.steps.ocr.ocr import OcrSettings
+from kept.steps.speech import TranscriptSettings
+from kept.steps.vectors import SearchSettings
+from test_pipeline import FakeStep, memory
 
 
 class RegistryTest(unittest.TestCase):
@@ -150,6 +150,7 @@ class RegistryTest(unittest.TestCase):
 
     def test_the_core_imports_no_modules_code(self):  # lean core item 14: only installed.py names them
         import re
+
         from kept import installed
         src = Path(__file__).resolve().parents[1] / "src" / "kept"
         packages = []
@@ -175,6 +176,7 @@ class RegistryTest(unittest.TestCase):
     def test_a_modules_commands_join_the_tree(self):  # D101 step 5
         import contextlib
         import io
+
         from kept.cli import tree
         ran = []
         with registry.trial(registry.Manifest("fake-commands", "Made up", commands={
@@ -199,6 +201,7 @@ class RegistryTest(unittest.TestCase):
         import urllib.error
         import urllib.request
         from http.server import ThreadingHTTPServer
+
         from kept.core import config
         from kept.store import archive
         from kept.viewer import viewer
@@ -296,6 +299,7 @@ class RegistryTest(unittest.TestCase):
 
     def test_search_fuses_every_provider_with_the_words(self):  # D101 step 3: providers behind one `search` service
         import sqlite3
+
         from kept.store import smart
         db = sqlite3.connect(":memory:")
         from kept.store import archive

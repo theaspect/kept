@@ -5,13 +5,14 @@ masked); TDLib's own log: logs/tdlib.log."""
 import os
 import sys
 
-from kept.core import build, config, limits, registry
 from kept import upgrade
+from kept.core import build, config, limits, registry
 from kept.keys import vault
 
 
 def main(argv: list[str]) -> int:
-    from kept.core import log as logfile, settings
+    from kept.core import log as logfile
+    from kept.core import settings
     for stream in (sys.stdout, sys.stderr):  # into a file (a job's log): UTF-8, whatever the console's code page
         if stream is not None and not stream.isatty() and hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
@@ -80,8 +81,9 @@ def main(argv: list[str]) -> int:
 def _record_start(argv: list[str]) -> int | None:
     """A job's run in the history (D065): the row the web page made for it, or a new one for the command line."""
     import os
-    from kept.store import archive
+
     from kept.runs import jobs
+    from kept.store import archive
     job = jobs.job_of(argv)
     if job is None:
         return None
@@ -114,8 +116,8 @@ def _record_start(argv: list[str]) -> int | None:
 def _record_finish(run: int | None, code: int) -> None:
     if run is None:
         return
-    from kept.store import archive
     from kept.runs import jobs
+    from kept.store import archive
     try:
         db = archive.connect()
         try:

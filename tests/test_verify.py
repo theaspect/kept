@@ -1,7 +1,6 @@
 """Checking stored files: a wrong size, a missing or corrupt file are found, and --repair queues them again."""
 
 import hashlib
-import sqlite3
 import sys
 import tempfile
 import unittest
@@ -9,9 +8,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.store import archive, media
-from kept.store import verify
-from kept.core import config  # noqa: E402
+from kept.core import config
+from kept.store import archive, media, verify
 
 
 class VerifyTest(unittest.TestCase):

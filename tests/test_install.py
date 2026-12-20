@@ -10,7 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import config, install  # noqa: E402
+from kept.core import config, install
 
 
 class InstallTest(unittest.TestCase):

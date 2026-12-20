@@ -6,10 +6,10 @@ import contextvars
 import html
 import json
 import re
+from collections.abc import Callable
 from datetime import datetime
-from typing import Any, Callable
+from typing import Any
 from urllib.parse import quote
-
 
 MediaUrl = Callable[[str], str | None]  # file unique_id -> URL of the stored media, or None if not stored
 

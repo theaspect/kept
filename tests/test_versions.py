@@ -8,9 +8,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from kept.core import config
+from kept.sources.telegram import raw_messages
 from kept.store import archive, versions
-from kept.sources.telegram import raw_messages  # noqa: E402
-from kept.core import config  # noqa: E402
 
 
 def text_message(text: str, **extra) -> dict:

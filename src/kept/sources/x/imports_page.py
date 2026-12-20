@@ -36,7 +36,6 @@ def _path(value: Any) -> Path:
 def compare(db: sqlite3.Connection, export) -> dict[str, Any]:
     """How much of the export is new: by kind, the items kept has not kept yet, and the account's earlier imports."""
     from kept.sources.x import posts
-    from kept.store import ids
     row = db.execute("SELECT source_no FROM sources WHERE kind = 'x' AND account = ?", (export.account_id,)).fetchone()
     earlier = []
     have: set[tuple[int, int]] = set()

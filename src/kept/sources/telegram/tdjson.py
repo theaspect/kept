@@ -15,11 +15,11 @@ import os
 import threading
 import time
 from collections import deque
-from typing import Any, Callable, TypeVar
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 from kept.core import config
 from kept.core.log import redact
-
 from kept.core.throttle import SourceError
 
 _dll = None

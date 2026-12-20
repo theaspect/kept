@@ -8,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.viewer import tray  # noqa: E402
+from kept.viewer import tray
 
 
 class TrayTest(unittest.TestCase):
@@ -77,7 +77,8 @@ class TrayTest(unittest.TestCase):
         size = 32
         plain = icon.pixels(size)
         self.assertEqual(len(plain), size * size * 4)
-        at = lambda picture, x, y: picture[(y * size + x) * 4:(y * size + x) * 4 + 4]
+        def at(picture, x, y):
+            return picture[(y * size + x) * 4:(y * size + x) * 4 + 4]
         self.assertEqual(at(plain, 0, 0)[3], 0)                       # a corner: clear
         self.assertEqual(at(plain, 3, 16)[:3], bytes(icon.TEAL))       # Full power: teal
         off, low = icon.pixels(size, icon.State("off")), icon.pixels(size, icon.State("low"))

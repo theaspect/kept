@@ -2,7 +2,7 @@
 opened without asking anyone. Published by Telegram's manifest as `sync-and-capture` (runs/mend.py calls it)."""
 
 import sqlite3
-from typing import Callable
+from collections.abc import Callable
 
 
 def sync_and_capture(db: sqlite3.Connection, settings, chats_for: Callable[[str], list[int]],

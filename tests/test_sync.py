@@ -11,22 +11,25 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.store import archive, coverage
-from kept.sources.telegram import sync
-from kept.core import config  # noqa: E402
+from unittest import mock as _mock
+
+from kept.core import config
 from kept.core.settings import LinkSettings, MediaSettings, Settings, ThrottleSettings
+from kept.core.throttle import Throttle
+from kept.sources.telegram import sync
+from kept.sources.telegram.tdjson import TdError
+from kept.sources.x import threads as _threads
 from kept.steps.ocr.ocr import OcrSettings
 from kept.steps.speech import TranscriptSettings
-from kept.sources.telegram.tdjson import TdError  # noqa: E402
-from kept.core.throttle import Throttle  # noqa: E402
-from unittest import mock as _mock  # noqa: E402
-from kept.sources.x import threads as _threads  # noqa: E402
+from kept.store import archive, coverage
 
 # Tests never call an outside site: any attempt fails the test that made it
 _mock.patch.object(_threads, "_get_json", side_effect=AssertionError("tests never call outside sites")).start()
-from kept.sources.x import xcaptions as _xcaptions  # noqa: E402
+from kept.sources.x import xcaptions as _xcaptions
+
 _mock.patch.object(_xcaptions, "_get_text", side_effect=AssertionError("tests never call outside sites")).start()
-from kept.steps import vectors as _vectors  # noqa: E402
+from kept.steps import vectors as _vectors
+
 _mock.patch.object(_vectors, "engine_from", return_value=None).start()  # tests never run the real model
 
 CHAT = 42
@@ -714,7 +717,7 @@ class SyncTest(unittest.TestCase):
         self.assertFalse(any("about -" in line for line in logs.output))  # never a negative time left
 
     def test_big_files_report_progress(self):
-        clock = self.capped(download_bytes_per_second=1000, download_chunk_bytes=1000,
+        self.capped(download_bytes_per_second=1000, download_chunk_bytes=1000,
                             pause_between_files_seconds=0, telegram_requests_per_second=1000)
         self.td.sizes[7] = 9000
         self.declare_photo_size(9000)

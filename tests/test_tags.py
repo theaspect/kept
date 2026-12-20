@@ -9,9 +9,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from kept.core import config
+from kept.sources.telegram import raw_messages
 from kept.store import archive, blocks, tags
-from kept.sources.telegram import raw_messages  # noqa: E402
-from kept.core import config  # noqa: E402
 
 
 class ParseTest(unittest.TestCase):
@@ -113,6 +113,7 @@ class HashtagTest(unittest.TestCase):
     def test_the_filters_read_the_facts_narrow_index(self):  # D113: not the wide rows
         import tempfile
         from pathlib import Path
+
         from kept.core import config
         from kept.store import archive
         saved = config.OUTPUT_DIR, config.DATA_DIR
@@ -160,8 +161,9 @@ class HashtagTest(unittest.TestCase):
                 for _, message_id, raw in self.db.execute("SELECT * FROM latest_versions"):
                     message = {"id": message_id, "chat_id": 7, "date": message_id, **json.loads(raw)}
                     raw_messages.record(db, message, "history")
-                plain = lambda message_id, date: {"id": message_id, "chat_id": 7, "date": date,
-                                                  "content": {"@type": "messageText", "text": {"text": "x"}}}
+                def plain(message_id, date):
+                    return {"id": message_id, "chat_id": 7, "date": date,
+                                                                  "content": {"@type": "messageText", "text": {"text": "x"}}}
                 raw_messages.record(db, plain(20, 300), "history")   # in a manual block with #tea message 1
                 raw_messages.record(db, plain(30, 2), "history")     # sent in the same second as #tea message 2
                 blocks.save(db, 7, {"blocks": [{"anchor": 1, "members": [1, 20]}], "separated": []})

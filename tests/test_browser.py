@@ -13,11 +13,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import config  # noqa: E402
-from kept.core.settings import MediaSettings  # noqa: E402
-from kept.store import archive, media  # noqa: E402
-from kept.sources.telegram import raw_messages  # noqa: E402
-from kept.viewer import viewer  # noqa: E402
+from kept.core import config
+from kept.core.settings import MediaSettings
+from kept.sources.telegram import raw_messages
+from kept.store import archive, media
+from kept.viewer import viewer
 
 EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
 CHAT = 7
@@ -140,7 +140,7 @@ class BrowserCardsTest(unittest.TestCase):
         items = re.findall(r'<div class="lp-album-item">(.*?)</div>\s*(?=<div class="lp-album-item">|</div>)',
                            self.cards[10], flags=re.S)
         self.assertEqual(len(items), 2)
-        for item, said in zip(items, READ.values()):
+        for item, said in zip(items, READ.values(), strict=True):
             self.assertIn("<img", item)
             self.assertIn(said, item)  # under its own picture, not in a list at the end
 

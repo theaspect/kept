@@ -27,9 +27,9 @@ import sqlite3
 from typing import Any
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit
 
-from kept.store import blocks, items, picture
 from kept.core.settings import DuplicateSettings
 from kept.core.urls import SITES
+from kept.store import blocks, items, picture
 
 MIN_TEXT = 16  # characters of own text (hashtags and links removed) that make a text alone a duplicate key
 MEDIA_ROLES = ("photo", "video", "animation", "document", "audio", "voice", "video_note")

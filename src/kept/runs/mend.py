@@ -20,8 +20,8 @@ import os
 import sqlite3
 import sys
 import time
-from datetime import datetime, timedelta, timezone
-from typing import Callable
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 
 from kept.core import units
 
@@ -44,7 +44,7 @@ def due_chats(db: sqlite3.Connection, hours: int, chats: list[int], now: datetim
     """The chats (of `chats`, in their order) no sync has checked for `hours`: their newest sync began before."""
     if hours <= 0:
         return []
-    before = ((now or datetime.now(timezone.utc)) - timedelta(hours=hours)).isoformat(timespec="seconds")
+    before = ((now or datetime.now(UTC)) - timedelta(hours=hours)).isoformat(timespec="seconds")
     last = dict(db.execute("SELECT chat_id, max(started_at) FROM sync_coverage GROUP BY chat_id").fetchall())
     return [chat for chat in chats if (last.get(chat) or "") < before]
 
@@ -140,6 +140,7 @@ def _waiting_note(why: str) -> Callable[[], None]:
     reason was only in the run's log, and the page showed thousands of files pending with nothing at work on them
     (2026-12-17)."""
     import threading
+
     from kept.core.progress import Progress
     note = Progress("background", unit="", phase="Telegram waits")
     note.activity = why
@@ -221,9 +222,8 @@ def switch(db: sqlite3.Connection, level: str, how: str = "tray") -> None:
     """The background work's level (D132): "off", "low" or "full", kept as the settings page keeps a change
     (background.enabled, background.power); off also asks a background run going now to stop (what it did stays).
     The scheduler pauses what the level holds within seconds."""
-    from kept.core import power
+    from kept.core import catalog, power
     from kept.runs import jobs
-    from kept.core import catalog
     if level not in power.LEVELS:
         raise ValueError(f"no level {level!r}: off, low or full")
     catalog.change(db, "background.enabled", level != "off", how=how)

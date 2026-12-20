@@ -6,9 +6,9 @@ from kept.cli import options
 
 def work(argv: list[str], titles: dict[int, str] | None = None) -> int:
     """Every offline step for the chats asked (all chats without --chat); `titles` names them in the bars."""
-    from kept.store import archive
-    from kept.steps import pipeline
     from kept.core import registry, settings, units
+    from kept.steps import pipeline
+    from kept.store import archive
     rules = settings.load()
     chats = [int(c) for c in options.options(argv, "--chat") if c.lstrip("-").isdigit()] or [None]
     for chat_id in chats:

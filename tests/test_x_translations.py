@@ -12,11 +12,11 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from kept.core import config  # noqa: E402
-from kept.core.settings import LinkSettings, Settings, Translation  # noqa: E402
-from kept.sources.x import importer, post_translations, previews  # noqa: E402
-from kept.store import archive  # noqa: E402
-import x_export as fx  # noqa: E402
+import x_export as fx
+from kept.core import config
+from kept.core.settings import LinkSettings, Settings, Translation
+from kept.sources.x import importer, post_translations, previews
+from kept.store import archive
 
 RU = Translation("ru", "🇷🇺 Russian")
 GERMAN, RUSSIAN, BARE = fx.snowflake(1609502400 + 1), fx.snowflake(1609502400 + 2), fx.snowflake(1609502400 + 3)
@@ -115,7 +115,8 @@ class XTranslationsTest(unittest.TestCase):
         self.assertFalse(post_translations.needs(None, "  ", "ru"))
 
     def test_the_steps_by_settings(self):
-        names = lambda s: [step.name for step in previews.steps(s)]
+        def names(s):
+            return [step.name for step in previews.steps(s)]
         self.assertEqual(names(Settings()), ["x-previews", "x-files", "x-translations"])
         self.assertEqual(names(Settings(links=LinkSettings(x_previews=False))), ["x-translations"])
         self.assertEqual(names(Settings(links=LinkSettings(x_previews=False, translations=()))), [])

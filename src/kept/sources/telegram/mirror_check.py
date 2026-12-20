@@ -4,12 +4,12 @@ back for each: the kind of media, its size, the title and caption, a tiny pictur
 the login on the Secrets page does: it waits its turn a while, then says who holds it (D118)."""
 
 import logging
-import threading
 import time
 from typing import Any
 from urllib.parse import urlsplit
 
-from kept.core import limits, settings as settings_file, units, urls
+from kept.core import limits, units, urls
+from kept.core import settings as settings_file
 from kept.core.settings import KNOWN_MIRRORS, MirrorRule
 
 log = logging.getLogger("kept.mirror_check")
@@ -28,7 +28,6 @@ def rule_named(name: str) -> MirrorRule | None:
 
 def sample_links(db, rule: MirrorRule, count: int = SAMPLES) -> list[str]:
     """The newest links of the archive that the rule matches, clean, each once."""
-    from kept.sources.telegram import links
     found: list[str] = []
     for (url,) in db.execute("SELECT source_url FROM link_captures WHERE source_url IS NOT NULL GROUP BY source_url "
                              "ORDER BY max(id) DESC LIMIT 20000"):
@@ -78,7 +77,7 @@ def describe(preview: dict[str, Any]) -> dict[str, Any]:
         thumb = None
     title = str(preview.get("title") or "")
     caption = str((preview.get("description") or {}).get("text") or "")
-    words = ", ".join(part for part in (f"a title" if title else "", "a caption" if caption else "") if part)
+    words = ", ".join(part for part in ("a title" if title else "", "a caption" if caption else "") if part)
     return {"what": what + (f", with {words}" if words else ", no text"), "title": title, "caption": caption[:300],
             "site": str(preview.get("site_name") or ""),
             "thumb": f"data:image/jpeg;base64,{thumb['data']}" if thumb and thumb.get("data") else ""}
@@ -87,7 +86,6 @@ def describe(preview: dict[str, Any]) -> dict[str, Any]:
 def check(db, name: str, url: str = "", ask=None) -> dict[str, Any]:
     """{state, detail, samples: [{link, mirror, state, what, title, caption, site, thumb, seconds}]}. `ask` (tests):
     a function (mirror URL) -> preview, raising on Telegram's error, instead of a real session."""
-    from kept.sources.telegram import links
     rule = rule_named(name)
     if rule is None:
         return {"state": "warn", "detail": f"no mirror named {name!r} (save the list first)"}

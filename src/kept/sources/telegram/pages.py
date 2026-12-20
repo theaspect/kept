@@ -11,7 +11,6 @@ from kept.keys import vault
 def sign_in_state() -> dict[str, Any]:
     """Whether its API keys are in the store (the id only, never the hash), whether a login is stored, and the web
     login's state."""
-    from kept.core import config
     from kept.sources.telegram import session, weblogin
     store = vault.VAULT
     found: dict[str, Any] = {"open": False, "keys": False, "api_id": None,

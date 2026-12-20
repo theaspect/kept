@@ -14,9 +14,10 @@ import json
 import os
 import sqlite3
 import struct
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 STATES = ("kept", "looks", "repeat", "only")  # in kept (same bytes); looks like a kept picture; repeats here; nowhere else
 
@@ -34,7 +35,7 @@ PICTURES = (".jpg", ".jpeg")
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 # ---------------------------------------------------------------- a JPEG's size and its EXIF thumbnail
@@ -71,8 +72,10 @@ def _ifd1_thumbnail(tiff: bytes) -> bytes | None:
     if len(tiff) < 8 or tiff[:2] not in (b"II", b"MM"):
         return None
     end = "<" if tiff[:2] == b"II" else ">"
-    u16 = lambda at: struct.unpack(end + "H", tiff[at:at + 2])[0]
-    u32 = lambda at: struct.unpack(end + "I", tiff[at:at + 4])[0]
+    def u16(at):
+        return struct.unpack(end + "H", tiff[at:at + 2])[0]
+    def u32(at):
+        return struct.unpack(end + "I", tiff[at:at + 4])[0]
     try:
         ifd0 = u32(4)
         ifd1 = u32(ifd0 + 2 + 12 * u16(ifd0))
@@ -168,7 +171,7 @@ def compare(db: sqlite3.Connection, folder: Path, files: list[dict[str, Any]], w
             aspect_tolerance: float) -> dict[str, Any]:
     """Each file's state and why: the messages keeping the same bytes, the kept pictures it looks like (with how many
     bits apart), the other files here with the same bytes."""
-    from kept.store import ids, picture
+    from kept.store import picture
     titles = dict(db.execute("SELECT chat_id, title FROM chats").fetchall())
     shas = {f["sha256"] for f in files}
     kept: dict[str, list[dict[str, Any]]] = {}

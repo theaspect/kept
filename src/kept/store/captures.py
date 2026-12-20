@@ -4,7 +4,7 @@ or error (asked again next run). A capture settled (ok, or unavailable) is not a
 
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -23,7 +23,7 @@ def record(db: sqlite3.Connection, message: dict[str, Any], url: str, kind: str,
     db.execute("INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, detail, "
                "raw) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                (message["chat_id"], message["id"], url, kind, source_url,
-                datetime.now(timezone.utc).isoformat(timespec="seconds"), status, detail,
+                datetime.now(UTC).isoformat(timespec="seconds"), status, detail,
                 json.dumps(raw, ensure_ascii=False) if raw is not None else None))
 
 

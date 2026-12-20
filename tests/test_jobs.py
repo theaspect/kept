@@ -1,7 +1,6 @@
 """Jobs (D065): the same commands from the page as from the command line; runs recorded; resources not shared.
 No real process is started here: a child would run against the real archive."""
 
-import json
 import sys
 import tempfile
 import unittest
@@ -10,10 +9,10 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.store import archive
+from kept.core import config
 from kept.runs import jobs
+from kept.store import archive
 from kept.viewer import jobs_page
-from kept.core import config  # noqa: E402
 
 
 class FakeChild:
@@ -139,7 +138,8 @@ class JobsTest(unittest.TestCase):
         ended, killed = set(), []  # the first ends when asked; the second ignores the stop
         self.addCleanup(jobs.started_here.clear)
         jobs.started_here.update({mine, stubborn})  # serve started these two, not the one typed in a terminal
-        signal = lambda pid, sig: ended.add(pid) if pid == 4242 else None
+        def signal(pid, sig):
+            return ended.add(pid) if pid == 4242 else None
         with mock.patch.object(jobs, "alive", side_effect=lambda pid: pid not in ended and pid not in killed), \
                 mock.patch("os.kill", side_effect=signal), mock.patch("os.killpg", side_effect=signal, create=True):
             asked = jobs.stop_with_serve(self.db, wait=0.2, sleep=lambda s: None, kill=killed.append)

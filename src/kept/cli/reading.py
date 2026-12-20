@@ -6,8 +6,8 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from kept.cli.answers import COMMANDS, PAGING, Command as Reading, Opt, Refused, Usage, WIDTH, _token, _untoken  # noqa: F401
-from kept.cli.answers import _chat, _reader  # noqa: F401
+from kept.cli.answers import COMMANDS, PAGING, WIDTH, Opt, Refused, Usage, _chat, _reader, _token, _untoken  # noqa: F401  # noqa: F401
+from kept.cli.answers import Command as Reading
 
 # ---------------------------------------------------------------- the commands
 

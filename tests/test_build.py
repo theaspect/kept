@@ -5,13 +5,14 @@ import re
 import sys
 import unittest
 from datetime import date
+from itertools import pairwise
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.store import archive
+from kept.core import build
 from kept.keys import vault
-from kept.core import build  # noqa: E402
+from kept.store import archive
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "kept"
 
@@ -20,7 +21,7 @@ class SemverTest(unittest.TestCase):
     def test_versions_rank_as_semver_says(self):
         ordered = ["1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta", "1.0.0-beta.2",
                    "1.0.0-beta.11", "1.0.0-rc.1", "1.0.0", "1.0.1", "1.1.0", "2.0.0"]  # semver.org's own example
-        for lower, higher in zip(ordered, ordered[1:]):
+        for lower, higher in pairwise(ordered):
             self.assertTrue(build.newer(higher, lower), f"{higher} > {lower}")
             self.assertFalse(build.newer(lower, higher), f"{lower} < {higher}")
         self.assertFalse(build.newer("0.1.0+20261215.abc1234", "0.1.0+dev.ffff"))  # build metadata: no precedence

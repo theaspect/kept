@@ -22,14 +22,14 @@ import sys
 import tarfile
 import urllib.request
 import zipfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(os.path.abspath(__file__)).parents[1]  # not resolve(): the build drive K: stays K: (D124)
 sys.path.insert(0, str(ROOT / "src"))
 
 from kept.core import build, config
-from kept.viewer import icon  # noqa: E402
+from kept.viewer import icon
 
 PYTHON_VERSION = "3.14.11"
 PYTHON_URL = f"https://www.python.org/ftp/python/{PYTHON_VERSION}/python-{PYTHON_VERSION}-embed-amd64.zip"
@@ -257,7 +257,7 @@ def commit_time() -> datetime:
     day it is built; SOURCE_DATE_EPOCH (the reproducible-builds convention) when it is set."""
     epoch = os.environ.get("SOURCE_DATE_EPOCH") or subprocess.run(
         ["git", "log", "-1", "--format=%ct", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
-    return datetime.fromtimestamp(int(epoch.strip()), timezone.utc)
+    return datetime.fromtimestamp(int(epoch.strip()), UTC)
 
 
 def make_zip() -> Path:
@@ -269,7 +269,7 @@ def make_zip() -> Path:
     target.unlink(missing_ok=True)
     # The same bytes from the same commit (D124): entries in one order (their paths), each stamped with the commit's
     # time and plain attributes, not the files' own times; compiled Python left out
-    stamp = max(commit_time(), datetime(1980, 1, 1, tzinfo=timezone.utc)).timetuple()[:6]  # zip counts from 1980
+    stamp = max(commit_time(), datetime(1980, 1, 1, tzinfo=UTC)).timetuple()[:6]  # zip counts from 1980
     files = sorted((p for p in APP.rglob("*") if p.is_file() and "__pycache__" not in p.parts),
                    key=lambda p: p.relative_to(APP).as_posix())
     with zipfile.ZipFile(target, "w") as z:

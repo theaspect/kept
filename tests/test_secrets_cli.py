@@ -11,9 +11,9 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.cli import secret_store  # noqa: E402
-from kept.core import config  # noqa: E402
-from kept.keys import agent, vault  # noqa: E402
+from kept.cli import secret_store
+from kept.core import config
+from kept.keys import agent, vault
 
 PASS = "made-up passphrase one"
 OTHER = "made-up passphrase two"

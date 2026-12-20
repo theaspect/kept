@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from kept.core import build, updates  # noqa: E402
+from kept.core import build, updates
 
 OWNER, NAME = updates.REPOSITORY.split("/")
 BRANCH = "master"

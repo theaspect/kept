@@ -7,9 +7,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import proxy, settings  # noqa: E402
-from kept.sources.telegram import session  # noqa: E402
-from kept.core.settings import ProxySettings  # noqa: E402
+from kept.core import proxy, settings
+from kept.core.settings import ProxySettings
+from kept.sources.telegram import session
 
 
 class FakeTd:

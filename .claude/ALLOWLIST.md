@@ -34,6 +34,9 @@ developer machine during the build).
 | [ONNX Runtime](#onnx-runtime) (`onnxruntime.dll` from Microsoft's CPU zip) | `[1.32.0, 1.33)`, pick: `v1.32.0` | tool (downloaded on demand) | approved 2026-12-20 (Q163) | MIT |
 | [Face models](#face-models) (YuNet `face_detection_yunet_2026may.onnx`, SFace `face_recognition_sface_2021dec.onnx`) | as pinned by SHA-256 | tool (downloaded on demand) | approved 2026-12-20 (Q163) | MIT / Apache-2.0 |
 | [Vulkan build pieces](#vulkan-build-pieces) (vcpkg ports: vulkan-headers, vulkan-loader, shaderc, glslang, spirv-tools, spirv-headers) | as the vcpkg commit pins them (1.4.363.0 set, shaderc 2026.2) | tool | approved 2026-12-14 (Q44) | Apache-2.0 / BSD / MIT |
+| [ruff](#ruff) | `>=0.17.6,<0.18`, pick 0.17.6 | tool (development only, never in the app) | approved 2026-12-21 (Q182) | MIT |
+| [coverage.py](#coveragepy) | `>=7.18.0,<8`, pick 7.18.0 | tool (development only, never in the app) | approved 2026-12-21 (Q182) | Apache-2.0 |
+| [GitHub Actions: checkout, cache, upload-artifact](#github-actions) | by commit SHA: checkout v7.0.1, cache v6.1.0, upload-artifact v7.0.2 | tool (CI only) | approved 2026-12-21 (Q182) | MIT |
 
 **Licenses read from the license file at the picked version (2026-12-14):** TDLib `LICENSE_1_0.txt` (Boost 1.0),
 vcpkg `LICENSE.txt` (MIT), OpenSSL `LICENSE.txt` (Apache-2.0), zlib `LICENSE` (zlib), NASM `LICENSE` (BSD-2-Clause),
@@ -458,3 +461,58 @@ expat MIT, zlib, zstd BSD, bzip2, liblzma, Microsoft's `vcruntime140.dll` under 
 - **Code checked against 3.14:** no module removed in 3.13 or 3.14 is imported; the test suite runs on it before any
   build ships.
 - **Range:** `[3.14.11, 3.15)`; a later 3.14 patch gets the age and advisory checks; 3.15 is a new analysis.
+
+## ruff
+
+Lint and format (the user: "ты покрытие тестами считаешь? используешь линтер форматтер и стайл чек стандартный для
+питона?", "ok ruff is better"): one binary in place of flake8 (pycodestyle, pyflakes, mccabe), isort, pyupgrade,
+bugbear and Black (`ruff format`). Installed from `requirements-dev.txt` by hash, in a development environment only;
+the app stays standard library only (D003).
+
+**Trust analysis (2026-12-20, Q181, Q182, approved 2026-12-21: "yes"):**
+- **Publisher:** Astral. Repository https://github.com/astral-sh/ruff; package https://pypi.org/project/ruff/.
+- **Project:** since 2022-08 (first PyPI release 2022-08-27), 52,076 stars, 1,052 contributors, active.
+  474 million downloads last month (pypistats).
+- **Pick: 0.17.6**, released 2026-11-19 (31 days old on 2026-12-20; 0.17.7 and 0.17.8 were under two weeks).
+  `ruff-0.17.6-py3-none-win_amd64.whl`, 10,365,847 bytes, SHA-256
+  `9cd2fd9923e9806b8b6b67a3469e2258e84bd4d21e45d5a1a690afdfb9c8e57d` (PyPI's digest, pinned in requirements-dev.txt).
+  MIT.
+- **OSV (2026-12-20):** none, for 0.17.6 and for any version of ruff.
+- **Pulls in:** nothing (no `requires_dist`): a compiled Rust binary; its crates are built in and have no OSV
+  ecosystem to query as installed.
+- **Range:** `>=0.17.6,<0.18`: below 1.0 a minor release may change its rules, so a new minor gets its own look.
+
+## coverage.py
+
+Test coverage (Q181): which lines and branches the tests run. Installed from `requirements-dev.txt` by hash, in
+a development environment only; the app stays standard library only (D003).
+
+**Trust analysis (2026-12-20, Q181, Q182, approved 2026-12-21: "yes"):**
+- **Publisher:** Ned Batchelder. Repository https://github.com/nedbat/coveragepy; package
+  https://pypi.org/project/coverage/.
+- **Project:** on PyPI since 2009 (3.0), the repository on GitHub since 2018; 3,441 stars, 252 contributors,
+  active. 369 million downloads last month (pypistats).
+- **Pick: 7.18.0**, released 2026-11-29 (21 days old on 2026-12-20). `coverage-7.18.0-cp312-cp312-win_amd64.whl`,
+  233,422 bytes, SHA-256 `87d3f47400b417932abc384b4f9bc3de6e3f2850676efad14d9b634f25d1c5d1`. Apache-2.0.
+- **OSV (2026-12-20):** none, for 7.18.0 and for any version of coverage.
+- **Pulls in:** nothing on Python 3.12 (its `toml` extra needs tomli only below 3.11). A C extension for tracing.
+- **Range:** `>=7.18.0,<8`.
+
+## GitHub Actions
+
+The build on GitHub's CI (30-TODO; the user: "for ci yes we should use cache"): check out the repository, keep
+TDLib's and vcpkg's builds between runs, keep the app zip as the run's artifact. Each pinned by commit SHA, not by
+tag (a tag can be moved).
+
+**Trust analysis (2026-12-20, Q182, approved 2026-12-21: "yes"):**
+- **Publisher:** GitHub (the `actions` organisation). MIT, all three.
+- **actions/checkout v7.0.1:** https://github.com/actions/checkout, since 2019-07, 9,077 stars; released
+  2026-07-20; commit `3d3c42e5aac5ba805825da76410c181273ba90b1`.
+- **actions/cache v6.1.0:** https://github.com/actions/cache, since 2019-10, 5,624 stars; released 2026-06-26;
+  commit `55cc8345863c7cc4c66a329aec7e433d2d1c52a9`.
+- **actions/upload-artifact v7.0.2:** https://github.com/actions/upload-artifact, since 2019-06, 4,283 stars;
+  released 2026-10-07; commit `cf430e030ddbb5b0abf93d22962f4752f3646cd9`.
+- **OSV (2026-12-20, ecosystem GitHub Actions):** none, for these versions and for any version of the three.
+- **Pulls in:** nothing at run time: each runs on the runner's own Node 24 (`using: node24`) with its code bundled
+  in `dist/` (GitHub's `@actions/*` libraries; upload-artifact and cache also Azure's storage client).
+- **Range:** these commits; a newer one gets the age and OSV checks and its new commit SHA.

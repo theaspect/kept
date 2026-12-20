@@ -2,6 +2,7 @@
 rebuildable, downloadable), and two ways in: Explorer, and a terminal there with `kept` on its PATH. The models
 beside it are the page's to ask for (steps/models.py `listing`)."""
 
+import contextlib
 import os
 import shutil
 import subprocess
@@ -20,10 +21,8 @@ def _size(folder: Path) -> int:
     total = 0
     for root, _, files in os.walk(folder):
         for name in files:
-            try:
+            with contextlib.suppress(OSError):
                 total += os.stat(os.path.join(root, name)).st_size
-            except OSError:
-                pass
     return total
 
 

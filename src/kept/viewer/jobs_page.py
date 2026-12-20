@@ -11,8 +11,8 @@ import time
 from datetime import datetime
 from typing import Any
 
-from kept.runs import jobs
 from kept.core.render import esc
+from kept.runs import jobs
 
 CSS = """
 .live-state { color:var(--ok, #2e7d32); }

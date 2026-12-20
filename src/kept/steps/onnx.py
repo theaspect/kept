@@ -160,7 +160,7 @@ class Session:
             out_names = (c_char_p * len(wanted))(*(n.encode() for n in wanted))
             inputs = (c_void_p * 1)(tensor)
             rt.check(fn["Run"](self.session, None, in_names, inputs, 1, out_names, len(wanted), results))
-            return {name: self._read(value) for name, value in zip(wanted, results)}
+            return {name: self._read(value) for name, value in zip(wanted, results, strict=True)}
         finally:
             fn["ReleaseValue"](tensor)
             for value in results:

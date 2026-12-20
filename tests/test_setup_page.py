@@ -7,9 +7,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import config, settings as settings_file  # noqa: E402
-from kept.store import archive  # noqa: E402
-from kept import guide  # noqa: E402
+from kept import guide
+from kept.core import config
+from kept.core import settings as settings_file
+from kept.store import archive
 
 
 class SetupPageTest(unittest.TestCase):
@@ -91,6 +92,7 @@ class SetupPageTest(unittest.TestCase):
 
     def test_the_hello_step_finds_an_earlier_key_and_uses_or_recreates_it(self):
         from unittest import mock
+
         from kept.keys import hello_key
         guide._hello_found.clear()
         self.addCleanup(guide._hello_found.clear)

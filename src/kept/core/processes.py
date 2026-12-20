@@ -7,6 +7,7 @@ def agent_running() -> bool:
     """Whether serve's key agent runs: the process its file names (core/install.py waits for it to end, without
     knowing the agent's code: lean core item 19)."""
     import json
+
     from kept.core import config
     try:
         pid = int(json.loads(config.agent_info().read_text(encoding="utf-8"))["pid"])

@@ -14,10 +14,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import config, registry  # noqa: E402
-from kept.extensions.compare import compare  # noqa: E402
-from kept.runs import jobs  # noqa: E402
-from kept.store import archive  # noqa: E402
+from kept.core import config, registry
+from kept.extensions.compare import compare
+from kept.runs import jobs
+from kept.store import archive
 
 
 def jpeg_with_thumbnail(thumb: bytes, width=4000, height=3000) -> bytes:
@@ -102,6 +102,7 @@ class CompareTest(unittest.TestCase):
         import io
         import json
         from unittest import mock
+
         from kept.cli import tree
         from kept.extensions.compare import module
         found = {"folder": str(self.folder), "compared_at": "2026-12-20 12:00", "counts": {"kept": 1, "only": 1},

@@ -12,12 +12,12 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.store import archive
+from kept.core import config
+from kept.keys import vault
 from kept.runs import jobs
 from kept.sources.telegram import session, weblogin
-from kept.keys import vault
-from kept.core import config  # noqa: E402
-from kept.sources.telegram.tdjson import TdError  # noqa: E402
+from kept.sources.telegram.tdjson import TdError
+from kept.store import archive
 
 PASS = "correct horse battery staple"
 

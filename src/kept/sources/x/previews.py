@@ -18,7 +18,7 @@ import logging
 import sqlite3
 import tempfile
 import urllib.error
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +37,7 @@ RETRY_AFTER = "-1 day"  # an error or a failed file is tried again this long aft
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def ask(x_id: str, language: str = "") -> tuple[str, str, dict[str, Any] | None]:

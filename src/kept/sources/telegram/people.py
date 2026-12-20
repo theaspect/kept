@@ -10,18 +10,18 @@ import json
 import logging
 import sqlite3
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
-from kept.sources.telegram.tdjson import TdClient, TdError
 from kept.core.throttle import Throttle
+from kept.sources.telegram.tdjson import TdClient, TdError
 
 log = logging.getLogger("kept.people")
 DROPPED_USER_FIELDS = ("phone_number", "status")
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def mentioned(message: dict[str, Any]) -> tuple[set[int], set[int]]:

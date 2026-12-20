@@ -2,9 +2,9 @@
 capture-links, verify-files. Published by its manifest (`commands`, D101 step 5); cli/tree.py draws them with the
 core's own groups."""
 
+from kept.core import config
 from kept.core import shapes as options
 from kept.core.shapes import Action
-from kept.core import config
 from kept.keys import vault
 from kept.sources.telegram import session
 
@@ -62,6 +62,7 @@ def keys(argv: list[str]) -> int:
 def proxy_secret(argv: list[str]) -> int:
     """The Telegram proxy's password or MTProto secret, into the secret store (proxy/telegram)."""
     import getpass
+
     from kept.core import proxy, settings
     store = vault.store("proxy-secret")
     vault.open_store(store, session.ask_passphrase())
@@ -98,7 +99,7 @@ def chats(argv: list[str]) -> int:
         finally:
             session.close(td)
         chats.save_cache(rows)
-    rows = [c for c in rows if not text or text in c.title.lower() or any(text in l.lower() for l in c.lists)]
+    rows = [c for c in rows if not text or text in c.title.lower() or any(text in name.lower() for name in c.lists)]
     print(f"{'id':>16}  {'kind':<10}  {'lists / folders':<28}  title")
     for c in rows:
         print(f"{c.id:>16}  {c.kind:<10}  {', '.join(c.lists)[:28]:<28}  {c.title}")
@@ -125,11 +126,11 @@ def pick_targets(td, db, specs: list[str], loaded: bool) -> dict[int, str]:
 
 
 def sync(argv: list[str]) -> int:
-    from kept.store import archive
-    from kept.sources.telegram import chats, sync
     from kept.core import dates, settings
-    from kept.sources.telegram.tdjson import TdError
     from kept.core.throttle import Throttle
+    from kept.sources.telegram import sync
+    from kept.sources.telegram.tdjson import TdError
+    from kept.store import archive
     specs = options.options(argv, "--chat")
     loaded = "--loaded" in argv
     if not specs and not loaded:
@@ -190,10 +191,10 @@ def sync(argv: list[str]) -> int:
 
 
 def links(argv: list[str]) -> int:
-    from kept.store import archive
-    from kept.sources.telegram import sync
     from kept.core import settings
     from kept.core.throttle import Throttle
+    from kept.sources.telegram import sync
+    from kept.store import archive
     specs, loaded = options.options(argv, "--chat"), "--loaded" in argv
     if not specs and not loaded:
         print("usage: links --chat <saved | id | @username | part of a title> [--chat ...] | --loaded [--no-media]")
@@ -217,10 +218,10 @@ def links(argv: list[str]) -> int:
 
 def article_again(argv: list[str]) -> int:
     """`kept telegram article-again --capture N`: an archived Instant View (/iv/N) asked for again (Q133)."""
-    from kept.store import archive
-    from kept.sources.telegram import links
     from kept.core import settings
     from kept.core.throttle import Throttle
+    from kept.sources.telegram import links
+    from kept.store import archive
     number = argv[argv.index("--capture") + 1] if "--capture" in argv[:-1] else ""
     if not number.isdigit():
         print("usage: article-again --capture N (the number of an archived Instant View: its page is /iv/N)")
@@ -242,10 +243,10 @@ def article_again(argv: list[str]) -> int:
 def pictures(argv: list[str]) -> int:
     """`kept telegram pictures`: every stored picture of a chat or a person downloaded again, the wrong ones replaced
     (Q171, D159). Stopped, the next run goes on where it left."""
-    from kept.store import archive
-    from kept.sources.telegram import pictures
     from kept.core import settings, units
     from kept.core.throttle import Throttle
+    from kept.sources.telegram import pictures
+    from kept.store import archive
     rules = settings.load()
     td = session.open_session(interactive=False)
     db = archive.connect()
@@ -260,8 +261,7 @@ def pictures(argv: list[str]) -> int:
 
 
 def verify(argv: list[str]) -> int:
-    from kept.store import archive
-    from kept.store import verify
+    from kept.store import archive, verify
     deep, fix = "--deep" in argv, "--repair" in argv
     db = archive.connect()
     try:

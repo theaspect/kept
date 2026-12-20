@@ -9,7 +9,7 @@ Messages archived before tracking began are in no span: their coverage is unknow
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 
 @dataclass
@@ -22,7 +22,7 @@ class Span:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def start(db: sqlite3.Connection, chat_id: int, first_id: int, at_newest: bool) -> int:

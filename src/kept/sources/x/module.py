@@ -5,8 +5,8 @@ captures it made."""
 
 from typing import Any
 
-from kept.sources.x import imports_page, post_translations, posts, previews
 from kept.core import registry
+from kept.sources.x import imports_page, post_translations, posts, previews
 from kept.steps.modules import Limit, Module, web_check
 
 LIMITS = {"net:api.fxtwitter.com": Limit(1, 1.0), "net:video.twimg.com": Limit(1, 1.0)}
@@ -45,9 +45,9 @@ def capture_link(td, db, message: dict[str, Any], url: str, throttle, options,
 def thread_part(capture, card) -> dict[str, Any] | None:
     """An X thread under the post: the author's other posts in order, each as Telegram's preview of it (with its
     media) when one was captured, else its text from FxEmbed; the linked post itself only marked."""
+    from kept.core import render
     from kept.sources.x import threads
     from kept.store import items
-    from kept.core import render
     posts = render.raw_json(capture["raw"]).get("posts") or []
     if len(posts) < 2:
         return None

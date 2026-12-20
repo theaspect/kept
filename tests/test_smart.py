@@ -6,8 +6,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.store import smart  # noqa: E402
-from kept.sources.telegram import raw_messages  # noqa: E402
+from kept.sources.telegram import raw_messages
+from kept.store import smart
 
 
 class ParseTest(unittest.TestCase):
@@ -53,9 +53,10 @@ class OwnTagTerm(unittest.TestCase):
 class FileTypesTest(unittest.TestCase):  # Q120: has:document, has:audio, has:file, type:pdf
     def setUp(self):
         import tempfile
+
         from kept.core import config
-        from kept.store import archive, versions
         from kept.sources.telegram import raw_messages
+        from kept.store import archive
         self.tmp = tempfile.TemporaryDirectory()
         self.saved = config.OUTPUT_DIR
         config.OUTPUT_DIR = Path(self.tmp.name)
@@ -104,6 +105,7 @@ class FileTypesTest(unittest.TestCase):  # Q120: has:document, has:audio, has:fi
 class SeenTest(unittest.TestCase):  # Q119, D105: where the words were found
     def setUp(self):
         import tempfile
+
         from kept.core import config
         from kept.store import archive, versions
         self.tmp = tempfile.TemporaryDirectory()

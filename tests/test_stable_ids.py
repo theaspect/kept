@@ -10,10 +10,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept import upgrade  # noqa: E402
-from kept.core import config  # noqa: E402
-from kept.store import archive, blocks, ids  # noqa: E402
-from kept.sources.telegram import raw_messages  # noqa: E402
+from kept import upgrade
+from kept.core import config
+from kept.sources.telegram import raw_messages
+from kept.store import archive, blocks, ids
 
 SAVED, OTHER = 1111, -1002222  # made-up chat ids: the account's Saved Messages, and a channel
 
@@ -101,7 +101,8 @@ class StableIdsTest(unittest.TestCase):
             db.execute(f"DROP {kind} {name}")
         for statement in SCHEMA_33:
             db.execute(statement)
-        m = lambda n: n << 20
+        def m(n):
+            return n << 20
         db.execute("INSERT INTO overlay_blocks VALUES (1, ?, ?, 'now')", (SAVED, m(5)))
         db.executemany("INSERT INTO overlay_block_members VALUES (?, ?, 1, ?)",
                        [(SAVED, m(5), 0), (SAVED, m(1), 1), (SAVED, m(3), 2)])
@@ -150,8 +151,9 @@ class StableIdsTest(unittest.TestCase):
                 kind, name = kind_name.split()
                 if kind == "TABLE":
                     self.assertEqual(columns(upgraded, name), columns(fresh, name), name)
-            names = lambda d: sorted(r[0] for r in d.execute("SELECT name FROM main.sqlite_master WHERE type IN "
-                                                             "('table', 'index', 'view') AND name NOT LIKE 'sqlite_%'"))
+            def names(d):
+                return sorted(r[0] for r in d.execute("SELECT name FROM main.sqlite_master WHERE type IN "
+                                                                         "('table', 'index', 'view') AND name NOT LIKE 'sqlite_%'"))
             self.assertEqual(names(upgraded), names(fresh))  # the same tables, indexes and views as a new archive
         finally:
             upgraded.close()

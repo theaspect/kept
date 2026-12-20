@@ -21,10 +21,10 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from kept.core import registry, web
-from kept.store import captures
 from kept.core.settings import LinkSettings
 from kept.core.throttle import Client, Throttle
 from kept.core.urls import SITES
+from kept.store import captures
 
 log = logging.getLogger("kept.threads")
 

@@ -7,10 +7,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from kept.core import config
+from kept.core.settings import DuplicateSettings
+from kept.sources.telegram import raw_messages
 from kept.store import archive, blocks, duplicates, items, picture
-from kept.sources.telegram import raw_messages  # noqa: E402
-from kept.core import config  # noqa: E402
-from kept.core.settings import DuplicateSettings  # noqa: E402
 
 
 def photo(message_id, caption="", mini="AAAA", width=1000, height=1000):

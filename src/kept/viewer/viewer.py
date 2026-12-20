@@ -4,37 +4,52 @@ Listens on 127.0.0.1 only and loads nothing from the internet: images and videos
 each request opens its own read-only connection, so a sync can write at the same time (WAL).
 """
 
-import hmac
 import contextvars
 import functools
+import hmac
 import json
 import logging
 import mimetypes
 import os
 import re
 import secrets
+import sqlite3
 import threading
 import time
-import sqlite3
 import webbrowser
+from collections.abc import Callable
+from datetime import UTC
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath
-from typing import Any, Callable
+from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from kept.store import archive, blocks, captures, coverage, duplicates, facts, ids, items, media, picture, probe, tags
-from kept.core import message_data, render
-from kept.viewer import settings_page
-from kept.store import smart
-from kept.core import build, config, dates, registry, units, settings as settings_file
-from kept.core.urls import clean_url
+from kept.core import build, config, dates, message_data, progress, registry, render, units
+from kept.core import settings as settings_file
 from kept.core.log import TRACE
 from kept.core.render import esc
-from kept.core import progress
-from kept.store import places, status
+from kept.core.urls import clean_url
+from kept.store import (
+    archive,
+    blocks,
+    captures,
+    coverage,
+    duplicates,
+    facts,
+    ids,
+    items,
+    media,
+    picture,
+    places,
+    probe,
+    smart,
+    status,
+    tags,
+)
 from kept.store.reader import Reader
 from kept.store.status import archived_chats, errors_data, from_telegram, live_word, status_line  # noqa: F401
+from kept.viewer import settings_page
 
 log = logging.getLogger("kept.viewer")
 
@@ -629,7 +644,7 @@ def page(title: str, body: str, query: str = "", components: bool = True) -> byt
  autocomplete="off" autofocus><button>Search</button><kept-search-tips></kept-search-tips></form>
 <kept-menu data-view="{esc(json.dumps(menu_view(), ensure_ascii=False))}"></kept-menu></header>
 <main>{body}</main><script>const BADGE_TIPS = {json.dumps(BADGE_TIPS)};</script>
-<script src="/static/chat.js?v={ASSET_VERSION}"></script></body></html>""".encode("utf-8")
+<script src="/static/chat.js?v={ASSET_VERSION}"></script></body></html>""".encode()
 
 
 def dead_mark(dead: dict[str, tuple[str, str]]) -> dict[str, Any]:
@@ -701,7 +716,8 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     message = render.raw_json(row["raw"])
     item = items.item(message)
     message_id = row["message_id"]
-    media_url = lambda unique_id: urls.get((message_id, unique_id))
+    def media_url(unique_id):
+        return urls.get((message_id, unique_id))
     texts, drawn = picture_texts or {}, set()  # sha256 -> what was read in it; the files drawn with their text
 
     def text_under(url: str) -> str:  # each file's text under it, in the tab that shows it (D094)
@@ -710,8 +726,9 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
             return ""
         drawn.add(sha)
         return picture_text(*texts[sha])
-    archived = lambda chat, number: a.box(chat) if a.db.execute(  # its container: the "go to it" link (D111)
-        "SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?", (chat, number)).fetchone() else None
+    def archived(chat, number):
+        return a.box(chat) if a.db.execute(  # its container: the "go to it" link (D111)
+            "SELECT 1 FROM messages WHERE chat_id = ? AND message_id = ?", (chat, number)).fetchone() else None
     iv_href, variants, notes, best, more = items.capture_parts(message, caps or [], media_url, a.preview_score,
                                                                archived)
     translated = [n for n in notes if n.get("type") == "capture:translation"]  # tabs beside its text (D141)
@@ -902,8 +919,9 @@ def similar_pictures(a: Archive, chat_id: int, rules, copies: list[list[int]]) -
 def gap_note(a: Archive, chat_id: int, older: int | None, newer: int, oldest: bool = False) -> dict[str, Any]:
     """A marker where the archive has a hole: a sync stopped before reading what lies between two messages (`from`
     and `to`, their dates), or before reaching the chat's first message (`from` None)."""
-    when = lambda m: a.db.execute("SELECT date FROM messages WHERE chat_id = ? AND message_id = ?",
-                                  (chat_id, m)).fetchone()
+    def when(m):
+        return a.db.execute("SELECT date FROM messages WHERE chat_id = ? AND message_id = ?",
+                                      (chat_id, m)).fetchone()
     upper = when(newer)
     lower = None if oldest or older is None else when(older)
     return {"t": "gap", "first": newer, "chat": chat_id,
@@ -1108,7 +1126,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
 def day_of(row: Any) -> str | None:
     """The day a message stands at (its place: a forward at its original's, D165), for the rail; None when the row
     does not say (its own time is used)."""
-    return render.when(row["place"])[:10] if "place" in row.keys() and row["place"] else None
+    return render.when(row["place"])[:10] if "place" in row and row["place"] else None
 
 
 def whole_groups(a: Archive, chat_id: int, rows: list[sqlite3.Row], select: str, args: list[Any],
@@ -1405,14 +1423,14 @@ def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, str]]:
 
 def _read_ago(stamp: str) -> list[tuple[str, str, str]]:
     """The badge's last part: how long ago a sync last read the chat ('read 2d ago'), the time itself on hover."""
-    from datetime import datetime, timezone
+    from datetime import datetime
     try:
         then = datetime.fromisoformat(stamp)
     except (TypeError, ValueError):
         return []
     if then.tzinfo is None:
-        then = then.replace(tzinfo=timezone.utc)
-    seconds = (datetime.now(timezone.utc) - then).total_seconds()
+        then = then.replace(tzinfo=UTC)
+    seconds = (datetime.now(UTC) - then).total_seconds()
     return [("read", "read" + chr(0xa0) + units.ago(seconds).replace(" ", chr(0xa0)),
              f"Last synced {_local_time(stamp)}: when a sync last read this chat from Telegram")]
 
@@ -1722,7 +1740,8 @@ def _tag_text(a: Archive, tag: dict[str, Any]) -> str:
 
 def _tag_label(a: Archive, tag: dict[str, Any]) -> str:
     """An icon in a fixed-width box, then the name: emoji differ in width, and the names should line up."""
-    icon = lambda inner: f'<span class="tag-icon">{inner}</span>'
+    def icon(inner):
+        return f'<span class="tag-icon">{inner}</span>'
     if tag["label"]:
         first, _, rest = tag["label"].partition(" ")
         if rest and not first[:1].isalnum() and not first.startswith("#"):  # "🎬 video": the emoji is the icon
@@ -1968,9 +1987,11 @@ def _timeline_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
                              [*date_args, *(before or ()), limit]).fetchall()
         found = list(reversed(found))
     rows = _latest_of(a, found)
-    place = lambda r: f'{r["place"]}_{r["chat_id"]}_{r["message_id"]}'
-    exists = lambda op, r: a.db.execute(f"SELECT 1 {base} AND (m.place, m.chat_id, m.message_id) {op} (?, ?, ?) "
-                                        f"LIMIT 1", [*date_args, r["place"], r["chat_id"], r["message_id"]]).fetchone()
+    def place(r):
+        return f'{r["place"]}_{r["chat_id"]}_{r["message_id"]}'
+    def exists(op, r):
+        return a.db.execute(f"SELECT 1 {base} AND (m.place, m.chat_id, m.message_id) {op} (?, ?, ?) "
+                                            f"LIMIT 1", [*date_args, r["place"], r["chat_id"], r["message_id"]]).fetchone()
     keep = {"from": params.get("from"), "to": params.get("to"), "limit": limit if limit != PAGE_SIZE else None,
             "hidden": params.get("hidden")}
     older = _link("/api/list/all", {**keep, "before": place(rows[0])}) if rows and exists("<", rows[0]) else ""
@@ -2073,7 +2094,8 @@ def chat_list(a: Archive, chat_id: int, params: dict[str, str]) -> dict[str, Any
     a tag: the newest by default; `before=<id>` the page just older than that message; `after=<id>` the page just
     newer; `skip` = OFFSET counted newest first; `first` and `last` the stretch already shown, after a block change.
     `older` and `newer` are the next pages' addresses ("" at an end)."""
-    number = lambda key: int(params[key]) if params.get(key, "").isdigit() else None
+    def number(key):
+        return int(params[key]) if params.get(key, "").isdigit() else None
     skip, before, after = number("skip") or 0, number("before"), number("after")
     base, args, _, _, keep, limit = _chat_filters(a, chat_id, params)
     select = "SELECT l.chat_id, l.message_id, l.version_no, l.raw, m.place, m.date " + base
@@ -2109,8 +2131,9 @@ def chat_list(a: Archive, chat_id: int, params: dict[str, str]) -> dict[str, Any
         elif previous is None and (span := coverage.span_of(spans, first_id)) and not span.to_start:
             lead = [gap_note(a, chat_id, None, first_id, oldest=True)]
     path = "/api/list" + chat_path(chat_id)
-    exists = lambda op, row: a.db.execute(f"SELECT 1 {base} AND {at} {op} (?, ?) LIMIT 1",
-                                          [*args, row["place"], row["message_id"]]).fetchone() is not None
+    def exists(op, row):
+        return a.db.execute(f"SELECT 1 {base} AND {at} {op} (?, ?) LIMIT 1",
+                                              [*args, row["place"], row["message_id"]]).fetchone() is not None
     older = _link(path, {**keep, "before": rows[0]["message_id"]}) if rows and exists("<", rows[0]) else ""
     newer = _link(path, {**keep, "after": rows[-1]["message_id"]}) if rows and exists(">", rows[-1]) else ""
     hashtag_link = render.HASHTAG_LINK.set(lambda tag: _link(chat_path(chat_id), {
@@ -2261,7 +2284,8 @@ def instant_view(a: Archive, capture_id: int) -> bytes:
     if c is None:
         return page("Not found", "<p class=muted>No archived Instant View with that number.</p>")
     urls = a.media_urls(c["chat_id"], [c["message_id"]])
-    media_url = lambda unique_id: urls.get((c["message_id"], unique_id))
+    def media_url(unique_id):
+        return urls.get((c["message_id"], unique_id))
     original = render.safe_url(c["source_url"]) or ""
     back = f'{chat_path(c["chat_id"])}?before={c["message_id"] + 1}#m{c["message_id"]}'
     head = (f'<div class="back-row"><a class="back" href="/" title="the list of all archived chats">← All chats</a>'
@@ -2290,7 +2314,8 @@ def _describe_change(request: Any) -> str:
     """A block change for the log: 'join #12, #13 onto #40 (after) in chat -100…' (message numbers as in Telegram)."""
     if not isinstance(request, dict):
         return "a malformed request"
-    number = lambda m: f"#{int(m) >> 20}" if str(m).lstrip("-").isdigit() else repr(m)
+    def number(m):
+        return f"#{int(m) >> 20}" if str(m).lstrip("-").isdigit() else repr(m)
     words = [str(request.get("action"))]
     if request.get("messages"):
         words.append(", ".join(number(m) for m in request["messages"][:20]) + (" …" if len(request["messages"]) > 20 else ""))
@@ -2835,8 +2860,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_page(page("Accounts and secrets", vault_page.page_html(), components=True))
             if url.path == "/api/data":  # the data folder: its parts' sizes and the models (D074)
                 from kept.steps import models
-                from kept.store import datafolder
-                from kept.store import media
+                from kept.store import datafolder, media
                 try:
                     db = archive.connect_readonly()
                     try:

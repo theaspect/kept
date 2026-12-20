@@ -26,10 +26,10 @@ import urllib.error
 from typing import Any
 from urllib.parse import urljoin
 
-from kept.sources.x import threads
-from kept.store import captures, items, versions
 from kept.core import web
 from kept.core.throttle import Throttle
+from kept.sources.x import threads
+from kept.store import captures, items, versions
 
 log = logging.getLogger("kept.xcaptions")
 

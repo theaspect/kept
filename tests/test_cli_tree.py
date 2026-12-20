@@ -13,11 +13,11 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.cli import tree  # noqa: E402
-from kept.core import config, settings  # noqa: E402
-from kept.steps import vectors as _vectors  # noqa: E402
-from kept.store import archive  # noqa: E402
-from kept.sources.telegram import raw_messages  # noqa: E402
+from kept.cli import tree
+from kept.core import config, settings
+from kept.sources.telegram import raw_messages
+from kept.steps import vectors as _vectors
+from kept.store import archive
 
 CHAT, OTHER = 7, 8
 

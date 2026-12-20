@@ -15,7 +15,7 @@ import importlib.util
 import marshal
 import sys
 import zipfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 UNCHECKED_HASH = (0b01).to_bytes(4, "little")  # PEP 552 flags: hash-based, the source not checked
@@ -45,7 +45,7 @@ def entries(package: Path) -> list[tuple[str, bytes]]:
 
 def pack(package: Path, target: Path, epoch: int) -> int:
     """`package` (a folder named kept) into `target`; returns how many of its own files went in."""
-    stamp = datetime.fromtimestamp(max(epoch, ZIP_EPOCH), timezone.utc).timetuple()[:6]
+    stamp = datetime.fromtimestamp(max(epoch, ZIP_EPOCH), UTC).timetuple()[:6]
     files = entries(package)
     target.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(target, "w") as z:

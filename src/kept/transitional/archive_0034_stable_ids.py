@@ -12,7 +12,8 @@ requests stay as the viewer sent them.
 
 import json
 import sqlite3
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from kept.transitional import ARCHIVE
 
@@ -204,7 +205,8 @@ def upgrade(db: sqlite3.Connection) -> None:
     for row in run("SELECT id, chat_id, at, how, action, request, before, after, undone_by FROM "
                    "overlay_block_log_33").fetchall():
         number, chat = row[0], row[1]
-        to_item = lambda message, chat=chat: ids.item(chat, message)
+        def to_item(message, chat=chat):
+            return ids.item(chat, message)
         before = json.dumps(_state_in_items(json.loads(row[6]), to_item))
         after = json.dumps(_state_in_items(json.loads(row[7]), to_item))
         run("INSERT INTO overlay_block_log VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",

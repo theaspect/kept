@@ -8,7 +8,7 @@ that is done. Stopped, the next run goes on from there; finished, the note goes 
 
 import logging
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from kept.core.progress import Progress
@@ -25,7 +25,7 @@ OWNERS = (("chat_photos", "chat_id", "getChat", "chat_id", "photo"),
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _started(db: sqlite3.Connection) -> str:

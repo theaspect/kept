@@ -13,11 +13,11 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.cli import runs  # noqa: E402
-from kept.core import config  # noqa: E402
-from kept.runs import jobs  # noqa: E402
-from kept.steps import gpu  # noqa: E402
-from kept.store import archive  # noqa: E402
+from kept.cli import runs
+from kept.core import config
+from kept.runs import jobs
+from kept.steps import gpu
+from kept.store import archive
 
 
 class JobsCliTest(unittest.TestCase):

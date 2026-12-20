@@ -7,15 +7,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # cards.py
-from cards import cards, flat, unfold  # noqa: E402
-
-from kept.store import archive, versions
-from kept.sources.telegram import raw_messages  # noqa: E402
+from cards import cards, flat
+from kept.core import config
+from kept.core.settings import Settings
+from kept.sources.telegram import raw_messages
 from kept.steps.ocr import ocr
+from kept.steps.ocr.ocr import OcrSettings
+from kept.store import archive, versions
 from kept.viewer import viewer
-from kept.core import config  # noqa: E402
-from kept.core.settings import Settings  # noqa: E402
-from kept.steps.ocr.ocr import OcrSettings  # noqa: E402
 
 
 class FakeEngine:

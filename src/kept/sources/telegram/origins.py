@@ -9,19 +9,19 @@ exists, deleted (404) or inaccessible (400: a private chat this account cannot r
 import json
 import logging
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from kept.core.throttle import Throttle
 from kept.sources.telegram import raw_messages
 from kept.sources.telegram.tdjson import TdClient, TdError
-from kept.core.throttle import Throttle
 
 log = logging.getLogger("kept.origins")
 RECHECK_DAYS = 7
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def origin_of(message: dict[str, Any]) -> tuple[int, int] | None:

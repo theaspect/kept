@@ -8,6 +8,7 @@ needs an engine that runs there (a local model server, OpenRouter): one more cla
 version are kept, so a better one can read them again.
 """
 
+import contextlib
 import ctypes
 import difflib
 import logging
@@ -18,8 +19,8 @@ from pathlib import Path
 from typing import Protocol
 
 from kept.core import config, units
-from kept.store import media, versions
 from kept.steps.modules import PROJECT_CMD
+from kept.store import media, versions
 
 log = logging.getLogger("kept.ocr")
 
@@ -58,8 +59,8 @@ def install_commands(languages) -> tuple[str, ...]:
     """DISM lines installing Windows' OCR for these languages (as administrator, in PowerShell or cmd). The names
     don't depend on the display language, unlike the Settings app's menus. DISM, not Add-WindowsCapability: on this
     PC (2026-12-14) the latter failed with "source files not found" where DISM installed the same component."""
-    return tuple(f"dism /Online /Add-Capability /CapabilityName:Language.OCR~~~{full_tag(l)}~0.0.1.0"
-                 for l in dict.fromkeys(full_tag(l) for l in languages))
+    return tuple(f"dism /Online /Add-Capability /CapabilityName:Language.OCR~~~{full_tag(lang)}~0.0.1.0"
+                 for lang in dict.fromkeys(full_tag(lang) for lang in languages))
 
 
 WO_OK, WO_NO_LANGUAGE, WO_BUFFER_TOO_SMALL = 0, -1, -4
@@ -113,10 +114,10 @@ class WindowsEngine:
         if not installed:
             raise Unavailable("Windows has no OCR language installed", ADMIN_POWERSHELL,
                               install_commands(languages or ("ru", "en-US")))
-        wanted = [l for l in languages if l.lower() in {i.lower() for i in installed}
-                  or l.split("-")[0].lower() in {i.split("-")[0].lower() for i in installed}]
+        wanted = [lang for lang in languages if lang.lower() in {i.lower() for i in installed}
+                  or lang.split("-")[0].lower() in {i.split("-")[0].lower() for i in installed}]
         self.languages = tuple(wanted) or tuple(installed)
-        self.missing = tuple(l for l in languages if l not in wanted)
+        self.missing = tuple(lang for lang in languages if lang not in wanted)
 
     def _call(self, fn, *args) -> str:
         size = ctypes.c_int32(4096)
@@ -310,6 +311,7 @@ class OcrStep:
 
     def process(self, db: sqlite3.Connection, batch: list) -> list:
         import tempfile
+
         from kept.steps.pipeline import Done
         found = []
         with tempfile.TemporaryDirectory(dir=config.temp_dir(), prefix=".ocr-") as work:
@@ -372,8 +374,8 @@ def read_pending(db: sqlite3.Connection, engine: Engine, chat_id: int | None = N
     """Read every stored picture, and the frames of every stored video (the first, then one every `every_seconds`,
     at most `frame_count`; 0 frames: no videos), of one chat or all, this engine has not read yet; returns how many.
     The OCR step alone on the runner; `db` names the archive (each step opens its own connection)."""
-    from kept.store import archive
     from kept.steps import pipeline
+    from kept.store import archive
     step = OcrStep(engine, chat_id, frames, every_seconds, frame_count)
     return pipeline.Runner(archive.connect, label=label, chat_id=chat_id).run([step]).kept.get(step.name, 0)
 
@@ -455,7 +457,7 @@ def parse_settings(values: dict[str, Any]) -> OcrSettings:
     """[ocr] of the layered settings (a missing value: its default)."""
     data = {"ocr": values}
     return OcrSettings(engines=_ocr_engines(data.get("ocr", {})),
-                    languages=tuple(str(l) for l in data.get("ocr", {}).get("languages", OcrSettings.languages)),
+                    languages=tuple(str(lang) for lang in data.get("ocr", {}).get("languages", OcrSettings.languages)),
                     video_every_seconds=max(0.0, float(data.get("ocr", {}).get(
                         "video_every_seconds", OcrSettings.video_every_seconds))),
                     video_frames=max(0, int(data.get("ocr", {}).get("video_frames", OcrSettings.video_frames))),
@@ -489,8 +491,9 @@ def health(current) -> list[dict]:
     except OSError as e:
         return [{"what": "Windows OCR", "state": "warn", "detail": f"cannot load the helper: {e}"}]
 
-from kept.steps.modules import Limit, Module  # noqa: E402
 from typing import Any as _Any  # noqa: E402
+
+from kept.steps.modules import Limit, Module  # noqa: E402
 
 SAMPLE_PICTURES = 3
 
@@ -501,6 +504,7 @@ def _ocr_engine(key: str):
     def check(settings, live: bool) -> dict[str, _Any]:
         import random
         import time
+
         from kept.store import archive
         try:
             engine = make_engine(key, settings)
@@ -558,12 +562,10 @@ def documents(db: sqlite3.Connection) -> list[tuple[str, str, str]]:
     from kept.steps.ocr import readings
     found = [("picture_text", sha, text) for sha, text in db.execute(
         "SELECT t.sha256, t.text FROM media_text t WHERE trim(t.text) != '' AND " + readings.best_sql("t"))]
-    try:
+    with contextlib.suppress(sqlite3.OperationalError):  # an archive from before migration 32
         found += [("picture_description", sha, text) for sha, text in db.execute(
             "SELECT sha256, group_concat(text, char(10)) FROM media_description WHERE trim(text) != '' "
             "GROUP BY sha256")]
-    except sqlite3.OperationalError:  # an archive from before migration 32
-        pass
     return found
 
 
@@ -605,8 +607,8 @@ from kept.core import registry  # noqa: E402
 
 def read_command(argv: list[str]) -> int:
     """`kept ocr read [--chat ID ...]`: the text in pictures not read yet, by the first engine that runs here."""
-    from kept.core import shapes as options
     from kept.core import settings
+    from kept.core import shapes as options
     from kept.store import archive
     rules = settings.load()
     engine = engine_from(rules)

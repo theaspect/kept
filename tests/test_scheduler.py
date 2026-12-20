@@ -4,18 +4,18 @@ needing a held session waits in the queue, oldest first, and starts when it is f
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.store import archive
+from kept.core import config
 from kept.runs import jobs, scheduler
+from kept.store import archive
 from kept.viewer import jobs_page
-from kept.core import config  # noqa: E402
 
-NOW = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
 
 
 class SchedulerTest(unittest.TestCase):

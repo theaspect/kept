@@ -8,22 +8,27 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.store import archive
-from kept.sources.telegram import raw_messages  # noqa: E402
-from kept.sources.telegram import links
+from unittest import mock as _mock
+
+from kept.core import config, urls
+from kept.core.settings import DEFAULT_MIRRORS, ThrottleSettings
+from kept.core.throttle import Throttle
+from kept.sources.telegram import (
+    links,
+    raw_messages,
+)
+from kept.sources.telegram.tdjson import TdError, TdTimeout
+from kept.sources.x import threads as _threads
 from kept.sources.x import translations
-from kept.core import config, urls  # noqa: E402
-from kept.core.settings import DEFAULT_MIRRORS, ThrottleSettings  # noqa: E402
-from kept.sources.telegram.tdjson import TdError, TdTimeout  # noqa: E402
-from kept.core.throttle import Throttle  # noqa: E402
-from unittest import mock as _mock  # noqa: E402
-from kept.sources.x import threads as _threads  # noqa: E402
+from kept.store import archive
 
 # Tests never call an outside site: any attempt fails the test that made it
 _mock.patch.object(_threads, "_get_json", side_effect=AssertionError("tests never call outside sites")).start()
-from kept.sources.x import xcaptions as _xcaptions  # noqa: E402
+from kept.sources.x import xcaptions as _xcaptions
+
 _mock.patch.object(_xcaptions, "_get_text", side_effect=AssertionError("tests never call outside sites")).start()
-from kept.steps import vectors as _vectors  # noqa: E402
+from kept.steps import vectors as _vectors
+
 _mock.patch.object(_vectors, "engine_from", return_value=None).start()  # tests never run the real model
 
 
@@ -308,6 +313,7 @@ class LinksTest(unittest.TestCase):
 
     def test_the_doctor_finds_an_article_without_its_copy(self):  # D117
         from dataclasses import replace
+
         from kept.core.settings import Settings
         url = "https://articles.example/Not-Yet"
         message = self.article(24, url)

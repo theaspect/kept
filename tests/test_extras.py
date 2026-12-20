@@ -8,13 +8,15 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from kept.core import config
+from kept.core.settings import LinkSettings, ThrottleSettings
+from kept.core.throttle import Throttle
+from kept.sources.telegram import (
+    extras,
+    raw_messages,
+)
+from kept.sources.telegram.tdjson import TdError
 from kept.store import archive
-from kept.sources.telegram import raw_messages  # noqa: E402
-from kept.sources.telegram import extras
-from kept.core import config  # noqa: E402
-from kept.core.settings import LinkSettings, ThrottleSettings  # noqa: E402
-from kept.sources.telegram.tdjson import TdError  # noqa: E402
-from kept.core.throttle import Throttle  # noqa: E402
 
 
 class FakeTd:

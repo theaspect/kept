@@ -6,9 +6,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import throttle  # noqa: E402
-from kept.core.settings import ThrottleSettings  # noqa: E402
-from kept.sources.telegram.tdjson import TdError  # noqa: E402
+from kept.core import throttle
+from kept.core.settings import ThrottleSettings
+from kept.sources.telegram.tdjson import TdError
 
 
 class FakeClock:

@@ -10,12 +10,12 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.store import archive
-from kept.sources.telegram import raw_messages  # noqa: E402
+from kept.core import config
+from kept.core.settings import ThrottleSettings
+from kept.core.throttle import Throttle
+from kept.sources.telegram import raw_messages
 from kept.sources.x import module, xcaptions
-from kept.core import config  # noqa: E402
-from kept.core.settings import ThrottleSettings  # noqa: E402
-from kept.core.throttle import Throttle  # noqa: E402
+from kept.store import archive
 
 MASTER = "https://video.twimg.com/amplify_video/1111/pl/MasterKey.m3u8?tag=29"
 TRACK = "https://video.twimg.com/amplify_video/1111/pl/s0/SubsKey.m3u8"

@@ -240,6 +240,7 @@ def start(ready_within: float = 15.0):
     """Start the agent as `serve`'s child: (the process, a client), or (None, None) when it did not come up (serve
     then keeps the store in its own process, as before)."""
     import subprocess
+
     from kept.core import config
     environment = {**os.environ, "PYTHONPATH": str(config.PACKAGE_PARENT)}
     child = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "kept", "agent", "--parent", str(os.getpid())],

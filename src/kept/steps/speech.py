@@ -25,9 +25,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from kept.core import config, units
+from kept.core.progress import _duration
 from kept.steps import models as models_catalog
 from kept.store import media, versions
-from kept.core.progress import _duration
 
 log = logging.getLogger("kept.speech")
 
@@ -112,7 +112,7 @@ class WhisperEngine:
                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | self.priority)
                 took = time.monotonic() - ran
                 stderr = done.stderr.decode("utf-8", "replace")
-                for line in [l for l in stderr.splitlines() if "ggml_vulkan:" in l and "=" in l][:2]:
+                for line in [out for out in stderr.splitlines() if "ggml_vulkan:" in out and "=" in out][:2]:
                     log.debug("whisper-cli: %s", line.strip())  # the GPU it ran on
                 if done.returncode:
                     log.warning("whisper-cli stopped with exit code %d after %s: %s", done.returncode, _duration(took),
@@ -263,7 +263,7 @@ class SpeechStep:
                 """Runs in a worker: only the engine, never the database."""
                 present = [i.key for i in items if paths[i.key] is not None]
                 heard = self.engine.transcribe_many([paths[k] for k in present]) if present else []
-                return list(zip(present, heard)) + [(i.key, None) for i in items if paths[i.key] is None]
+                return list(zip(present, heard, strict=True)) + [(i.key, None) for i in items if paths[i.key] is None]
 
             with ThreadPoolExecutor(max_workers=self.engine.workers) as pool:  # whisper-cli is a process
                 futures = {pool.submit(hear, r): r for r in runs}
@@ -296,8 +296,8 @@ def read_pending(db: sqlite3.Connection, engine: WhisperEngine, chat_id: int | N
                  voice: bool = False, telegram_first: bool = True) -> int:
     """Hear every stored video (or voice message) of one chat, or all, not heard yet; returns how many. The speech
     step alone on the runner; `db` names the archive (each step opens its own connection)."""
-    from kept.store import archive
     from kept.steps import pipeline
+    from kept.store import archive
     step = SpeechStep(engine, chat_id, voice, telegram_first, label)
     return pipeline.Runner(archive.connect, label=label, chat_id=chat_id).run([step]).kept.get(step.name, 0)
 
@@ -515,8 +515,8 @@ DECLARES = {
 
 def transcribe_command(argv: list[str]) -> int:
     """`kept whisper transcribe [--chat ID ...]`: videos and voice messages not heard yet, by Whisper."""
-    from kept.core import shapes as options
     from kept.core import settings
+    from kept.core import shapes as options
     from kept.store import archive
     rules = settings.load()
     engine = engine_from(rules) or engine_from(rules, for_voice=True)

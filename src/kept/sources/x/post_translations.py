@@ -13,7 +13,7 @@ import json
 import logging
 import sqlite3
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from kept.sources.x import previews
@@ -27,7 +27,7 @@ REFRESH_SECONDS = 600.0  # the list of posts to translate is looked for again th
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def url_of(x_id: str, language: str) -> str:

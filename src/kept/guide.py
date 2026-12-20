@@ -10,11 +10,12 @@ page offers the guide and the first start opens it."""
 import shutil
 import sqlite3
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from kept.core import config, settings as settings_file
+from kept.core import config
+from kept.core import settings as settings_file
 
 # What kept does with files, in three sizes: the settings each sets, the models each needs (steps/models.py)
 LEVELS: dict[str, dict[str, Any]] = {
@@ -69,8 +70,8 @@ def _level_now() -> str:
 def state_json(db: sqlite3.Connection) -> dict[str, Any]:
     """Each step's state, for the guide: the folder and its free space, the secret store, Telegram, the level and its
     models, whether a chat is archived yet; and whether the guide was finished."""
-    from kept.keys import vault
     from kept.core import registry
+    from kept.keys import vault
     from kept.steps import models
     from kept.store import datafolder
     folder = {**datafolder.summary(), "models": models.listing()}
@@ -86,9 +87,10 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
     level = _meta(db, "setup_level") or _level_now()
     states = {m["key"]: m for m in folder["models"]}
     wanted = LEVELS.get(level, {}).get("models", [])
-    model = lambda k: {"key": k, "title": states[k]["title"], "what": states[k]["what"],  # its download now
-                       "bytes": states[k]["bytes_total"], "state": states[k]["state"],
-                       "have": states[k].get("bytes", 0)}
+    def model(k):
+        return {"key": k, "title": states[k]["title"], "what": states[k]["what"],  # its download now
+                           "bytes": states[k]["bytes_total"], "state": states[k]["state"],
+                           "have": states[k].get("bytes", 0)}
     return {
         "folder": {"path": folder["folder"], "free": _free(Path(folder["folder"])), "pending": folder["pending"]},
         "lock": {**lock, "hello": sys.platform == "win32"},
@@ -195,8 +197,8 @@ def choose_data_folder(folder: str) -> None:
 def choose_level(db: sqlite3.Connection, level: str) -> list[str]:
     """Set what kept does with files as the level says (as the settings page would); returns the models it needs
     that are not here yet, for the page to queue their downloads. The caller commits."""
-    from kept.steps import models
     from kept.core import catalog
+    from kept.steps import models
     if level not in LEVELS:
         raise ValueError(f"no level {level!r}")
     for name, value in LEVELS[level]["settings"].items():
@@ -234,7 +236,7 @@ def choose_offer(db: sqlite3.Connection, name: str, on: bool) -> list[str]:
 def finish(db: sqlite3.Connection) -> None:
     """The guide was finished or skipped: the home page stops offering it. The caller commits."""
     db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('setup_done', ?)",
-               (datetime.now(timezone.utc).isoformat(timespec="seconds"),))
+               (datetime.now(UTC).isoformat(timespec="seconds"),))
 
 
 def needed() -> bool:

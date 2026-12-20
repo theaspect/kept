@@ -11,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from kept.core import build, updates  # noqa: E402
+from kept.core import build, updates
 
 
 def release(tag: str, zip_name: str | None = "kept-9.0.0-abc1234-win64.zip") -> dict:

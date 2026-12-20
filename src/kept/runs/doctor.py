@@ -14,10 +14,11 @@ import json
 import logging
 import sqlite3
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from kept.core import config, units
 from kept.store import chat_settings, coverage
@@ -235,7 +236,8 @@ def check(db: sqlite3.Connection, settings, say: Callable[[str], None] = print) 
 
 def make_quick(db: sqlite3.Connection, found: list[Finding], say: Callable[[str], None] = print) -> dict[str, int]:
     """Make here what is quick (the word index, facts, fingerprints, file headers); returns how many of each."""
-    from kept.store import facts as facts_, media, picture, versions
+    from kept.store import facts as facts_
+    from kept.store import media, picture, versions
     by_key = {f.key: f for f in found}
     made: dict[str, int] = {}
     if by_key["search"].total:
@@ -307,7 +309,7 @@ def save(db: sqlite3.Connection, found: list[Finding], fixed: dict[str, Any] | N
         item["chats"] = [{"chat_id": c, "title": titles.get(c) or str(c), "count": n}
                          for c, n in sorted(f.chats.items(), key=lambda x: -x[1])]
         kinds.append(item)
-    report = {"checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "seconds": round(seconds, 1),
+    report = {"checked_at": datetime.now(UTC).isoformat(timespec="seconds"), "seconds": round(seconds, 1),
               "kinds": kinds, "fixed": fixed}
     path = report_path()
     path.parent.mkdir(parents=True, exist_ok=True)

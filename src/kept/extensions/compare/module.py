@@ -7,10 +7,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from kept.core.shapes import Action
 from kept.core import registry
+from kept.core.shapes import Action, Job, Param
 from kept.extensions.compare import compare
-from kept.core.shapes import Job, Param
 
 
 def _folder(request: dict[str, Any]) -> Path:

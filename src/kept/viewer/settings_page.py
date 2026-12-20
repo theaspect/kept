@@ -5,9 +5,22 @@ import sqlite3
 from typing import Any
 
 from kept.core import settings as settings_file
-from kept.core.catalog import (APPLIES, FILE_NAMES, LOG_LEVELS, MB, SECTIONS, SETTINGS, Invalid,  # noqa: F401
-                               change, dataclass_names, health, known_mirrors, mirror_test, state, value_of)
-
+from kept.core.catalog import (  # noqa: F401
+    APPLIES,
+    FILE_NAMES,
+    LOG_LEVELS,
+    MB,
+    SECTIONS,
+    SETTINGS,
+    Invalid,
+    change,
+    dataclass_names,
+    health,
+    known_mirrors,
+    mirror_test,
+    state,
+    value_of,
+)
 
 # ---- the page: <kept-settings> (60-FRONTEND step 3) draws it from catalog_json ----
 
