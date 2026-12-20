@@ -138,8 +138,8 @@ class KeptDataFolder extends LitElement {
         <div class="parts">${d.parts.map(p => html`<div class="part"><b>${p.name} · ${size(p.bytes)}</b>
           <span>${p.about}</span></div>`)}</div>
         ${(d.media || []).length ? html`<p>Files: ${d.media.map(m => `${m.items.toLocaleString('en-US')} ${
-          m.storage === 'inline' ? 'inside the database' : 'beside it'} (${size(m.bytes)})`).join(' · ')}. Settings,
-          Media decides which; <a href="/jobs">Jobs</a>: Rebalance, or Move files by hand.</p>` : nothing}
+          m.storage === 'inline' ? 'inside the database' : 'beside it'} (${size(m.bytes)})`).join(' · ')}.
+          <a href="/settings#media">Settings > Media storage</a> decides which; <a href="/jobs">Jobs</a>: Rebalance, or Move files by hand.</p>` : nothing}
         ${d.pending ? html`<wa-callout variant="warning">The data moves to <code>${d.pending}</code> when kept starts
             next: stop kept from its tray icon, then start it again.
             <wa-button size="s" appearance="outlined" @click=${this.cancelMove}>Cancel</wa-button></wa-callout>`

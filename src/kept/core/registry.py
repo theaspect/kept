@@ -62,6 +62,17 @@ class Manifest:
     pages: dict = field(default_factory=dict)   # "/path" -> Page: its own page in the viewer, with its header link
     static: str = ""                            # its own browser files: a folder beside the code registering it ("web"),
                                                 # served at /static/modules/<name>/
+    offer: "Offer | None" = None                # the setup guide offers to turn it on, apart from the levels (D169)
+
+
+@dataclass(frozen=True)
+class Offer:
+    """What the setup guide offers to turn on beside what it does with photos and videos (D169): asked apart, as it is
+    not for everyone (faces are biometric data). On sets one switch and fetches its models; off sets it back."""
+    setting: str                   # the switch it turns on: "faces.enabled"
+    title: str                     # "Find people in pictures"
+    what: str                      # what it does, for someone new to kept
+    models: tuple[str, ...] = ()   # its downloads (steps.models keys), fetched when it is turned on
 
 
 @dataclass(frozen=True)

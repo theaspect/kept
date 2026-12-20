@@ -8,6 +8,7 @@ import { LitElement, html, css, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { live } from 'lit/directives/live.js';
 import { getJSON, post } from '@kept/base.js';
+import { linked } from '@kept/places.js';
 import '@kept/data-folder.js';
 import '@kept/stop.js';
 import '@kept/uninstall.js';
@@ -188,6 +189,8 @@ class KeptSettings extends LitElement {
     this.onScroll = () => { if (!this.spyFrame) this.spyFrame = requestAnimationFrame(() => this.spy()); };
     window.addEventListener('scroll', this.onScroll, { passive: true });
     window.addEventListener('resize', this.onScroll, { passive: true });
+    this.onHash = () => this.goTo(location.hash.slice(1));  // a link to a part of this page (D168)
+    window.addEventListener('hashchange', this.onHash);
   }
 
   disconnectedCallback() {
@@ -196,6 +199,7 @@ class KeptSettings extends LitElement {
     clearTimeout(this.testTimer);
     window.removeEventListener('scroll', this.onScroll);
     window.removeEventListener('resize', this.onScroll);
+    window.removeEventListener('hashchange', this.onHash);
   }
 
   updated() {
@@ -284,7 +288,7 @@ class KeptSettings extends LitElement {
   renderModule(point, key) {
     const found = this.modules[`${point}/${key}`];
     if (!found) return nothing;
-    return html`<span class="module-state ${found.state || ''}">${MODULE_MARK[found.state] || ''}${found.detail || ''}
+    return html`<span class="module-state ${found.state || ''}">${MODULE_MARK[found.state] || ''}${linked(found.detail) || ''}
       ${(found.commands || []).map(command => html`<code>${command}</code>`)}
       ${found.samples && found.samples.length ? html`<div class="samples">${found.samples.map(sample => html`
         <div class="sample"><img src=${sample.url} loading="lazy" alt="">
@@ -438,7 +442,7 @@ class KeptSettings extends LitElement {
         @click=${() => this.checkMirror(name)}>Test</wa-button>
       ${busy ? html`<span class="module-state">asking Telegram… a site that does not answer takes two minutes</span>`
         : nothing}
-      ${found ? html`<span class="module-state ${found.state || ''}">${MODULE_MARK[found.state] || ''}${found.detail}</span>
+      ${found ? html`<span class="module-state ${found.state || ''}">${MODULE_MARK[found.state] || ''}${linked(found.detail)}</span>
         ${found.samples && found.samples.length ? html`<div class="samples">${found.samples.map(sample => html`
           <div class="sample ${sample.state}">
             ${sample.thumb ? html`<img src=${sample.thumb} alt="">` : nothing}
@@ -582,7 +586,7 @@ class KeptSettings extends LitElement {
     return this.health.map(item => {
       const fixable = item.commands && item.commands.length;
       return html`<div class="health-item ${item.state} ${fixable ? 'fixable' : ''}"><span class="dot"></span>
-        <div class="health-text"><b class="what">${item.what}</b><span class="detail">${item.detail}</span>
+        <div class="health-text"><b class="what">${item.what}</b><span class="detail">${linked(item.detail)}</span>
           ${fixable ? html`<div class="fix">To fix it, run in ${item.where}:<pre>${item.commands.join('\n')}</pre>
             <wa-copy-button .value=${item.commands.join('\n')} copy-label="Copy the lines"></wa-copy-button></div>` : nothing}
         </div></div>`;

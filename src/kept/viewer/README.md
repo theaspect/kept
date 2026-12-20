@@ -171,7 +171,7 @@ long answers (`--max-items`, `--starting-token`).
 | `kept files list CHAT MESSAGE` / `kept files get CHAT MESSAGE SAVE [--index N]` | a message's files; save one |
 | `kept tags list CHAT` / `add CHAT MESSAGE TAG` / `remove CHAT MESSAGE TAG` | your own tags |
 | `kept settings list [--section S]` / `get NAME` / `set NAME VALUE` / `reset NAME` | the settings, checked as the page checks them |
-| `kept setup show` / `level light\|recommended\|best` / `done` | the setup guide's state, its level for photos and videos, finishing it |
+| `kept setup show` / `level light\|recommended\|best` / `offer people [--off]` / `done` | the setup guide's state, its level for photos and videos, finding people (off until asked), finishing it |
 
 ## What it sends outside this PC
 

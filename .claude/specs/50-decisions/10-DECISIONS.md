@@ -2,6 +2,26 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D169 Finding people offered in the setup guide, apart from the levels (2026-12-20)
+
+The user: "also don't forget to add faces to initial setup". The guide's step "Photos, videos and search" ends with a
+switch, *Find people in pictures*, off until turned on; on sets `faces.enabled` and queues the Faces download (59 MB),
+as a level queues its models. A module declares what the guide offers (`registry.Offer`: its switch, its words, its
+models), so the guide (core) names no module; `kept setup offer people [--off]` does the same. *Why a switch of its
+own, not part of Recommended and Best:* faces are biometric data (D144): found only when the user asks, whatever
+else they chose.
+
+## D168 A place a text names is a link there (2026-12-20)
+
+The user, on the People page's "turn it on in Settings > People": "if you have a reference should be clickable right
+away, what the point of telling people without letting to navigate". The page's own texts write their links
+(Settings > Chats, Settings > Media storage, Windows' sign-in options, X's export page); the texts the server words
+for the command line too (This PC's checks, a module's state, the Doctor's notes, the People page's state) go
+through `places.js`'s `linked`, which makes "Settings > People", "Settings, Data and models", "Data and models" and
+"the Secrets page" links (`/settings#faces`...). The Settings page scrolls to a part named after `#` while open too.
+A test keeps `places.js` naming every section of the Settings page. *Why a helper for the server's texts, not links
+in them:* the same words print on the command line, where a link is noise.
+
 ## D167 SQLite's statistics, measured first (2026-12-20)
 
 The user: "ANALYZE ... can you do it?", "and benchmark in case we could find ways to improve". `scripts/benchmark.py`

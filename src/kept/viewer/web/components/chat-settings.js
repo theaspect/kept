@@ -86,7 +86,7 @@ class KeptChatSettings extends LitElement {
         }) : nothing}
         ${this.error ? html`<p class="error">${this.error}</p>` : nothing}
         <p class="note">Each change is kept at once and applies from the next sync. Every chat's settings are also in
-          Settings, Chats.</p>
+          <a href="/settings#chats">Settings > Chats</a>.</p>
       </wa-dialog>`;
   }
 }

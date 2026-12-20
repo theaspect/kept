@@ -8,7 +8,8 @@ happens on your PC: no picture, face or name is sent anywhere.
 
 ## Turning it on
 
-It is off until you turn it on: faces are biometric data.
+It is off until you turn it on: faces are biometric data. The setup guide offers it (its step *Photos, videos and
+search*: one switch, the download included; `kept setup offer people`), or later:
 
 1. **Settings > Data and models:** download **Faces** (59 MB: two face models and ONNX Runtime, each checked
    against its pinned SHA-256).

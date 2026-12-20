@@ -4,6 +4,7 @@
 // Hide, and a face taken out of it or moved to a named person. Each face links to its message.
 import { LitElement, html, css, nothing } from 'lit';
 import { getJSON, post } from '@kept/base.js';
+import { linked } from '@kept/places.js';
 
 const count = n => (n || 0).toLocaleString('en-US');
 const plural = (n, one, many) => `${count(n)} ${n === 1 ? one : many}`;
@@ -137,10 +138,10 @@ class KeptPeople extends LitElement {
 
   state(d) {
     const found = `${plural(d.faces, 'face', 'faces')} in ${plural(d.pictures_read, 'picture', 'pictures')} looked at`;
-    if (!d.enabled) {
-      return d.pictures_read
+    if (!d.enabled) {  // a text, its places as links (D168)
+      return linked(d.pictures_read
         ? `${found}. Finding people is off: Settings > People turns it on again.`
-        : 'Finding people is off: turn it on in Settings > People (the Faces models download from Data and models).';
+        : 'Finding people is off: turn it on in Settings > People (the Faces models download from Data and models).');
     }
     return `${found}; the offline steps look at the rest.`;
   }

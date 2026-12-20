@@ -471,8 +471,8 @@ def setup_show(r, a: dict[str, Any]) -> dict[str, Any]:
     """The setup guide's state: the lock, Telegram, what kept does with photos and videos, whether it is finished."""
     from kept import guide
     found = guide.state_json(r.db)
-    return {key: found[key] for key in ("folder", "lock", "telegram", "level", "levels", "models_ready", "messages",
-                                        "done")}
+    return {key: found[key] for key in ("folder", "lock", "telegram", "level", "levels", "models_ready", "offers",
+                                        "messages", "done")}
 
 
 def setup_level(r, a: dict[str, Any]) -> dict[str, Any]:
@@ -484,6 +484,18 @@ def setup_level(r, a: dict[str, Any]) -> dict[str, Any]:
     except ValueError:
         raise Refused(f"no level {a['level']!r}: {', '.join(guide.LEVELS)}") from None
     return {"level": a["level"], "download": missing}
+
+
+def setup_offer(r, a: dict[str, Any]) -> dict[str, Any]:
+    """Turn on (or off) what a module offers beside the levels, as the guide does (D169): finding people in pictures.
+    The models it needs are named (kept models download NAME fetches each)."""
+    from kept import guide
+    try:
+        missing = guide.choose_offer(r.db, a["name"], not a.get("off"))
+    except ValueError:
+        offered = ", ".join(o["name"] for o in guide.state_json(r.db)["offers"]) or "nothing"
+        raise Refused(f"nothing offered as {a['name']!r}: {offered}") from None
+    return {"offer": a["name"], "on": not a.get("off"), "download": missing}
 
 
 def setup_install(r, a: dict[str, Any]) -> dict[str, Any]:
@@ -518,6 +530,9 @@ def _setup_text(answer: dict[str, Any]) -> str:
                 f"Installed in {answer['installed']}: start kept from there (kept.exe, or the Start menu's kept).")
     if "hello" in answer:
         return f"Windows Hello: {answer['hello']} (the lock made next follows it)."
+    if "offer" in answer:
+        fetch = "; ".join(f"kept models download {m}" for m in answer["download"])
+        return f"{answer['offer']}: {'on' if answer['on'] else 'off'}" + (f"\nmodels to fetch: {fetch}" if fetch else "")
     if "download" in answer:
         fetch = "; ".join(f"kept models download {m}" for m in answer["download"])
         return f"level: {answer['level']}" + (f"\nmodels to fetch: {fetch}" if fetch else " (nothing to download)")
@@ -529,6 +544,8 @@ def _setup_text(answer: dict[str, Any]) -> str:
         f"Telegram: {'logged in' if t['signed_in'] else 'API keys stored' if t['keys'] else 'not connected'}",
         f"photos and videos: {answer['level'] or 'chosen by hand'}"
         + ("" if answer["models_ready"] else " (its models are not all downloaded)"),
+        *(f"{o['title'].lower()}: {'on' if o['on'] else 'off'} (kept setup offer {o['name']}"
+          f"{' --off' if o['on'] else ''})" for o in answer.get("offers", [])),
         f"archived: {answer['messages']:,} messages",
         f"guide: {'finished' if answer['done'] else 'not finished (kept setup done)'}"])
 
@@ -635,6 +652,11 @@ COMMANDS.update({
                                 "best; as the guide chooses it",
                                 (Opt("level", "text", "light, recommended or best", required=True),),
                                 setup_level, _setup_text, writes=True),
+    ("setup", "offer"): Command("turn on what a module offers beside the levels, as the guide does: people (finding "
+                                "faces in pictures, off until asked: faces are biometric data)",
+                                (Opt("name", "text", "what is offered: people", required=True),
+                                 Opt("off", "flag", "turn it off instead")),
+                                setup_offer, _setup_text, writes=True),
     ("setup", "install"): Command(
         "the guide's install step: kept copied into a program folder (it then runs from there), with its shortcuts",
         (Opt("folder", "text", "the program folder, a full path", required=True),

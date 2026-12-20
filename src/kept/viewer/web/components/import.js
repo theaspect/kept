@@ -73,7 +73,8 @@ class KeptImport extends LitElement {
   render() {
     return html`<h1>Import</h1>
       <p class="muted">Bring an export into the archive, beside your Telegram chats. X (Twitter): the archive of your
-        data, from X's Settings → Your account → Download an archive of your data. Several exports of one account
+        data, from X's <a href="https://x.com/settings/download_your_data" target="_blank" rel="noopener">Settings >
+        Your account > Download an archive of your data</a>. Several exports of one account
         merge: a post is kept once, and nothing an older export had is dropped.</p>
       <h2>X exports</h2>
       ${this.exports()}

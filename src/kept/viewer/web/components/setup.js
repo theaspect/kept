@@ -10,6 +10,7 @@ import 'webawesome/components/input/input.js';
 import '@kept/secret-store.js';
 import '@kept/telegram.js';
 import 'webawesome/components/button/button.js';
+import 'webawesome/components/switch/switch.js';
 import 'webawesome/components/callout/callout.js';
 import 'webawesome/components/badge/badge.js';
 import 'webawesome/components/spinner/spinner.js';
@@ -96,6 +97,8 @@ class KeptSetup extends LitElement {
       text-align: left; font: inherit; color: var(--text); cursor: pointer; display: flex; flex-direction: column;
       gap: 6px; }
     .level:hover { border-color: var(--accent); }
+    .offer { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 14px; }
+    .offer p { margin: 6px 0 0; }
     .level.chosen { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
     .level b { font-size: 16px; } .level .size { font-size: 13px; color: var(--muted); margin-top: auto; }
     .tag { font-size: 11px; padding: 1px 7px; border-radius: 10px; background: var(--accent); color: var(--on-accent, #fff);
@@ -150,7 +153,8 @@ class KeptSetup extends LitElement {
     this.state = state;
     if (arrived && this.step === 'check') this.runChecks();  // the downloads finished: the ⚠ they caused go
     const level = state.levels[state.level];
-    if (level && level.models.some(m => m.state !== 'present')) this.timer = setTimeout(() => this.load(), 3000);
+    const fetching = [level, ...state.offers.filter(o => o.on)].some(o => o && o.models.some(m => m.state !== 'present'));
+    if (fetching) this.timer = setTimeout(() => this.load(), 3000);
   }
 
   async runChecks() {
@@ -294,6 +298,20 @@ class KeptSetup extends LitElement {
     await this.load();
   }
 
+  /** Turn on (or off) what a module offers beside the levels (D169): finding people. On queues its downloads. */
+  async offer(name, on) {
+    this.busy = `offer-${name}`;
+    const answer = await post('/api/setup/offer', { name, on });
+    this.busy = '';
+    if (answer.error) { this.error = answer.error; return; }
+    this.error = '';
+    for (const model of answer.download) {
+      const started = await post('/api/jobs/start', { job: 'models', values: { model } });
+      if (started.error) { this.error = started.error; break; }
+    }
+    await this.load();
+  }
+
   async archiveSaved() {
     this.busy = 'saved';
     const answer = await post('/api/jobs/start', { job: 'sync', values: { chats: [String(this.state.saved_chat)] } });
@@ -368,8 +386,8 @@ class KeptSetup extends LitElement {
         <h2>Windows Hello</h2>
         <p>Windows Hello (your fingerprint, face or PIN) is not set up on this PC${h.error ? html` (${h.error})` : ''}.
           kept locks your Telegram login with a <b>passphrase</b> instead: you type it each time you unlock.</p>
-        <p class="muted">Rather use your fingerprint or a PIN? Set up Windows Hello in Windows Settings, Accounts,
-          Sign-in options, then start kept again.</p>
+        <p class="muted">Rather use your fingerprint or a PIN? Set up Windows Hello in <a href="ms-settings:signinoptions">Windows Settings >
+          Accounts > Sign-in options</a>, then start kept again.</p>
         ${chosen ? html`<p class="ok">✓ ${chosen}</p>` : html`<wa-button variant="brand"
           ?loading=${this.busy === 'hello-passphrase'} @click=${() => this.chooseHello('passphrase')}>Use a
           passphrase</wa-button>`}`;
@@ -520,6 +538,12 @@ class KeptSetup extends LitElement {
           downloads are done</b> before the last checks: until then the parts they bring show as missing. They go on
           in the background, so you can carry on with the guide meanwhile.</wa-callout>` : nothing}` : nothing}
       ${chosen ? nothing : html`<p><b>Choose one</b> to set it up: its downloads start when you click.</p>`}
+      ${s.offers.map(o => html`<div class="offer">
+        <wa-switch ?checked=${o.on} ?disabled=${Boolean(this.busy)} @change=${e => this.offer(o.name, e.target.checked)}>
+          <b>${o.title}</b></wa-switch>
+        <p class="muted">${o.what} Off unless you turn it on${o.models.length ? `; ${size(o.models.reduce((n, m) =>
+          n + m.bytes, 0))} to download` : ''}.</p>
+        ${o.on && o.models.length ? this.downloads(o) : nothing}</div>`)}
       <p class="muted">Every part can be changed later on the settings page.</p>`;
   }
 

@@ -2388,7 +2388,7 @@ class Handler(BaseHTTPRequestHandler):
             except updates.CheckFailed as e:
                 return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 502)
             return self.send_json(json.dumps({**found, "how": updates.HOW}).encode("utf-8"))
-        if urlsplit(self.path).path in ("/api/setup/level", "/api/setup/done", "/api/setup/install",
+        if urlsplit(self.path).path in ("/api/setup/level", "/api/setup/offer", "/api/setup/done", "/api/setup/install",
                                         "/api/setup/data-folder", "/api/setup/pick-folder", "/api/setup/hello"):
             return self._post_setup(urlsplit(self.path).path.rsplit("/", 1)[1])
         if handler := registry.route("POST", urlsplit(self.path).path):  # a module's own (D101 step 5)
@@ -2537,6 +2537,8 @@ class Handler(BaseHTTPRequestHandler):
         restart_from = None
         try:
             download = guide.choose_level(db, str(request.get("level", ""))) if action == "level" else []
+            if action == "offer":
+                download = guide.choose_offer(db, str(request.get("name", "")), request.get("on") is True)
             if action == "done":
                 guide.finish(db)
             if action == "hello":

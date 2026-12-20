@@ -48,7 +48,7 @@ ends with the check that says it is done.
 - [x] **17b. What the command line still takes from the viewer** (D162: store/reader.py, store/status.py,
   store/smart.py, kept/guide.py; core/progress.live_states, core/log.problems; the layers in DEVELOPMENT.md).
 
-## An offline switch (2026-12-20, the user: "i want another toggle for offline. not sure if it's low-power offline. do we even have a jobs that could be run offline in low power?", then "consider it, don't implement")
+## An offline switch (2026-12-20, the user: "i want another toggle for offline. not sure if it's low-power offline. do we even have a jobs that could be run offline in low power?", then "consider it, don't implement"; on the plan below: "Offline with Full power would process everything already downloaded without contacting Telegram or any other site. looks good", and "after several failures it makes sense to switch to offline mode")
 
 **Today's levels are about power, not the network.** Off pauses everything; Low power lets reading Telegram and
 downloading go on while the heavy local steps wait (text in pictures, transcripts, the search index by meaning,
@@ -74,6 +74,13 @@ this PC.
   does while the secret store is locked); X's steps wait.
 - A backstop in `core/web.get` and the Telegram session's opening: refused while offline, saying so.
 - The status line and the menu say "offline".
+- **Offline by itself after several failures (the user's addition):** when requests keep failing for want of a
+  network (several in a row, across sites: Telegram not reachable, `core/web.get` timing out or refused, not one
+  site's error), kept goes offline on its own, says so ("offline: the network failed 5 times in a row since
+  14:02"), and keeps working on what it has instead of retrying into the wall. It tries the network now and then
+  (a light check, every few minutes) and goes back online when it answers; the user's own Offline stays until the
+  user turns it off. To decide: how many failures and in what time, and which errors count (a site's 404 or a
+  Telegram FLOOD_WAIT does not: the network works).
 
 **To decide when picked up:** whether going offline stops a running sync at once (as Off does) or after its batch;
 whether the models' local engines (llama.cpp, Whisper) count as offline (they do: they never reach out); off by

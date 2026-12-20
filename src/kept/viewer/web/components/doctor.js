@@ -4,6 +4,7 @@
 // through the Jobs page's endpoint; the page reads /api/doctor again every 2 s while that run is under way.
 import { LitElement, html, css, nothing } from 'lit';
 import { getJSON, post } from '@kept/base.js';
+import { linked } from '@kept/places.js';
 import 'webawesome/components/button/button.js';
 import 'webawesome/components/callout/callout.js';
 
@@ -147,7 +148,7 @@ class KeptDoctor extends LitElement {
             <td>${k.what}${k.telegram ? html`<span class="tg" title="fetched from Telegram">Telegram</span>` : nothing}</td>
             <td class="n">${k.total ? count(k.total, k.unit, k.plural) : k.note ? '–' : '✓ none'}</td>
             <td>${this.where(k)}</td>
-            <td class="muted">${k.note || (k.total ? FIXED_BY[k.fix] || '' : '')}</td>
+            <td class="muted">${linked(k.note) || (k.total ? FIXED_BY[k.fix] || '' : '')}</td>
           </tr>`)}
         </table></div>`}`;
   }

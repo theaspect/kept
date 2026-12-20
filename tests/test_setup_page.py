@@ -59,6 +59,22 @@ class SetupPageTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             guide.choose_level(self.db, "everything")
 
+    def test_finding_people_is_offered_apart_and_off_until_asked(self):  # D169: faces are biometric data
+        offers = {o["name"]: o for o in guide.state_json(self.db)["offers"]}
+        self.assertFalse(offers["people"]["on"])
+        self.assertEqual([m["key"] for m in offers["people"]["models"]], ["faces"])
+        for level in guide.LEVELS.values():                             # no level turns it on
+            self.assertFalse(any(name.startswith("faces.") for name in level["settings"]))
+        self.assertEqual(guide.choose_offer(self.db, "people", True), ["faces"])  # its download, named
+        self.db.commit()
+        self.assertTrue(settings_file.load().faces.enabled)
+        self.assertTrue({o["name"]: o for o in guide.state_json(self.db)["offers"]}["people"]["on"])
+        self.assertEqual(guide.choose_offer(self.db, "people", False), [])
+        self.db.commit()
+        self.assertFalse(settings_file.load().faces.enabled)
+        with self.assertRaises(ValueError):
+            guide.choose_offer(self.db, "everything", True)
+
     def test_connected_means_the_login_finished_not_begun(self):
         from kept.sources.telegram import session
         config.TDLIB_DIR.mkdir(parents=True)

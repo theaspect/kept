@@ -258,4 +258,8 @@ registry.register(registry.Manifest(
     pages={"/people": registry.Page("People", "🧑 People", "faces in the pictures, grouped into people",
                                     "kept-people", "people.js")},
     static="web",
+    offer=registry.Offer("faces.enabled", "Find people in pictures",
+                         "Faces in your photos grouped into people you can name, then find everyone's pictures in one "
+                         "place. Faces are biometric data: they are found on this PC and never sent anywhere.",
+                         ("faces",)),
 ))

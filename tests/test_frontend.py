@@ -164,6 +164,15 @@ class FrontendTest(unittest.TestCase):
         self.assertIn("<kept-data-folder", (COMPONENTS / "settings.js").read_text(encoding="utf-8"))
         self.assertIn("<kept-settings>", self.get("/settings")[2].decode())
 
+    def test_every_part_of_the_settings_page_a_text_names_links_there(self):  # D168
+        from kept.core import catalog
+        text = (COMPONENTS / "places.js").read_text(encoding="utf-8")
+        named = dict(re.findall(r"'([A-Z][^']*)': '([a-z]+)'", text.partition("export const SETTINGS")[2]
+                                .partition("};")[0]))
+        for key, (_, title, *_) in catalog.SECTIONS.items():
+            self.assertEqual(named.get(title), key, f"places.js does not link Settings > {title}")
+        self.assertLessEqual(set(named.values()), set(catalog.SECTIONS) | {"data", "chats"})  # no anchor not there
+
     def test_opening_the_folder_needs_the_pages_token(self):
         for path in ("/api/data/open", "/api/data/terminal"):
             request = urllib.request.Request(self.base + path, data=b"{}", method="POST",

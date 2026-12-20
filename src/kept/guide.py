@@ -3,7 +3,8 @@ saying what it is for, for someone who has never heard of an API key. Its page (
 web/components/setup.js) draws `state_json` (/api/setup) and `kept setup` prints it; both make the same choices
 here. The page reuses the pieces the other pages have: the secret store's essentials, the Telegram login, the
 checks of the settings page. Choosing what kept does with files (`LEVELS`) changes the settings as the settings page
-would and queues the model downloads. Finished (or skipped) is kept in the archive's meta table; until then the home
+would and queues the model downloads; what a module offers apart (finding people: faces are biometric data, D169) is
+a switch of its own. Finished (or skipped) is kept in the archive's meta table; until then the home
 page offers the guide and the first start opens it."""
 
 import shutil
@@ -85,6 +86,9 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
     level = _meta(db, "setup_level") or _level_now()
     states = {m["key"]: m for m in folder["models"]}
     wanted = LEVELS.get(level, {}).get("models", [])
+    model = lambda k: {"key": k, "title": states[k]["title"], "what": states[k]["what"],  # its download now
+                       "bytes": states[k]["bytes_total"], "state": states[k]["state"],
+                       "have": states[k].get("bytes", 0)}
     return {
         "folder": {"path": folder["folder"], "free": _free(Path(folder["folder"])), "pending": folder["pending"]},
         "lock": {**lock, "hello": sys.platform == "win32"},
@@ -93,14 +97,12 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
                      "login_step": telegram["login"].get("step", "idle")},  # a login under way: which step
         "level": level,
         "chosen": bool(_meta(db, "setup_level")),  # in the guide (the defaults match a level too: Best, D087)
-        "levels": {key: {"models": [{"key": k, "title": states[k]["title"], "what": states[k]["what"],
-                                     "bytes": states[k]["bytes_total"], "state": states[k]["state"],
-                                     "have": states[k].get("bytes", 0)}
-                                    for k in value["models"] if k in states],
+        "levels": {key: {"models": [model(k) for k in value["models"] if k in states],
                          "bytes": sum(states[k]["bytes_total"] for k in value["models"]
                                       if k in states and states[k]["state"] != "present")}
                    for key, value in LEVELS.items()},
         "models_ready": all(states.get(k, {}).get("state") == "present" for k in wanted),
+        "offers": _offers(model, states),
         "saved_chat": saved[0] if saved else None,
         "chats": chats,
         "messages": messages,
@@ -202,6 +204,31 @@ def choose_level(db: sqlite3.Connection, level: str) -> list[str]:
     db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('setup_level', ?)", (level,))
     states = {m["key"]: m["state"] for m in models.listing()}
     return [k for k in LEVELS[level]["models"] if states.get(k) != "present"]
+
+
+def _offers(model, states: dict) -> list[dict[str, Any]]:
+    """What the modules offer to turn on beside the levels (D169): each with its switch now and its downloads."""
+    from kept.core import catalog, registry
+    current = settings_file.load()
+    return [{"name": m.name, "title": m.offer.title, "what": m.offer.what,
+             "on": bool(catalog.value_of(current, m.offer.setting)),
+             "models": [model(k) for k in m.offer.models if k in states]}
+            for m in registry.modules() if m.offer]
+
+
+def choose_offer(db: sqlite3.Connection, name: str, on: bool) -> list[str]:
+    """Turn what a module offers on or off (as the settings page would); returns, when on, the models it needs that
+    are not here yet, for the page to queue their downloads. The caller commits."""
+    from kept.core import catalog, registry
+    from kept.steps import models
+    offer = next((m.offer for m in registry.modules() if m.name == name and m.offer), None)
+    if offer is None:
+        raise ValueError(f"nothing offered as {name!r}")
+    catalog.change(db, offer.setting, bool(on))
+    if not on:
+        return []
+    states = {m["key"]: m["state"] for m in models.listing()}
+    return [k for k in offer.models if states.get(k) != "present"]
 
 
 def finish(db: sqlite3.Connection) -> None:
