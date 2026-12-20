@@ -735,23 +735,35 @@ def download_pending(td: TdClient, db: sqlite3.Connection, chat_id: int, label: 
 def store_small_photo(td: TdClient, db: sqlite3.Connection, file_obj: dict, throttle: Throttle,
                       settings: Settings) -> str | None:
     """Download a small profile photo into the media store; returns its sha256, or None if it cannot be had.
-    A file id from an earlier TDLib session is renewed from the photo's remote id."""
-    file_id, remote_id = file_obj.get("id"), (file_obj.get("remote") or {}).get("id")
+    The file id may be from an earlier TDLib session (a chat or a person saved before the login was made again) and
+    name another file now: what comes back is checked against the photo's unique id, and the id renewed from the
+    photo's remote id when it fails or names another file (a group showed someone else's picture, 2026-12-20)."""
+    file_id, remote = file_obj.get("id"), file_obj.get("remote") or {}
+    remote_id, unique_id = remote.get("id"), remote.get("unique_id", "")
     try:
         try:
-            file = download_file(td, file_id, throttle, settings)
-        except TdError as e:
-            if e.code != 400 or not remote_id:
+            file = _small_photo(td, file_id, unique_id, throttle, settings)
+        except (TdError, WrongFile) as e:
+            if isinstance(e, TdError) and e.code != 400 or not remote_id:
                 raise
+            log.debug("small photo %s: renewing its file id: %s", unique_id, e)
             file_id = throttle.request(td, {"@type": "getRemoteFile", "remote_file_id": remote_id,
                                             "file_type": None})["id"]
-            file = download_file(td, file_id, throttle, settings)
+            file = _small_photo(td, file_id, unique_id, throttle, settings)
         stored = media.store(db, Path(file["local"]["path"]), settings.media, "image/jpeg")
         td.request({"@type": "deleteFile", "file_id": file_id})
         return stored.sha256
-    except (TdError, RuntimeError, OSError, KeyError) as e:
-        log.debug("small photo %s not saved: %s", (file_obj.get("remote") or {}).get("unique_id"), e)
+    except (TdError, RuntimeError, OSError, KeyError, WrongFile) as e:
+        log.debug("small photo %s not saved: %s", unique_id, e)
         return None
+
+
+def _small_photo(td: TdClient, file_id: int, unique_id: str, throttle: Throttle, settings: Settings) -> dict:
+    """The downloaded small photo, if `file_id` still names the photo `unique_id` (WrongFile if not)."""
+    file = download_file(td, file_id, throttle, settings, unique_id=unique_id, unsure=True)
+    if _unique_id(file) not in ("", unique_id):
+        raise WrongFile(f"file id {file_id} is now {_unique_id(file)}, not {unique_id}")
+    return file
 
 
 def refresh_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, throttle: Throttle, settings: Settings) -> None:

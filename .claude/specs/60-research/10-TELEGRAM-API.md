@@ -38,6 +38,10 @@ Checked facts carry their source and date. Anything from memory is marked *unver
 - **Expired file references:** a file id from `getRemoteFile` has no source, so a download whose file reference
   expired fails with "File source is not found" (tdlib.log, `DownloadWaitFileReference`) and the request gets
   "400 File download has failed or was canceled". A file id from `getMessage` has the message as its source.
+- **A file id saved in an earlier TDLib database names another file after a new login** (checked 2026-12-20): a
+  group's small photo, downloaded by the id in its chat object saved five days and one login earlier, came back as
+  someone else's picture, under the group's own photo `unique_id` in the archive. The answer's `remote.unique_id`
+  tells: every download by a saved id is checked against it, and renewed by `getRemoteFile(remote.id)`.
 - **FxEmbed (FixupX, FxTwitter) as the deleted-post test:** it builds an embed for any post that exists, so
   Telegram having no preview of the fixupx.com link means the post was deleted, or its account went private or was
   suspended (*unverified*: inferred from FxEmbed's purpose, not from its docs). Translation: FxEmbed's docs say

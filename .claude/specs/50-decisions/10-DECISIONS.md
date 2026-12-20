@@ -2,6 +2,16 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D159 A profile picture's download is checked against its photo (2026-12-20)
+
+The user: a group's picture in Kept was not the group's. The pictures of chats and people that messages mention
+are downloaded by the file id in their chat or user object as saved earlier; after a new login (12-18) that id
+named another file, stored under the group's photo id. `store_small_photo` now checks the answer's unique id, as
+message files do (D-series on reused ids, `WrongFile`), and renews the id from the photo's remote id. *Why not
+always ask `getRemoteFile` first:* the saved id is right within a session, and the check costs nothing. Pictures
+stored before this fix are not known to be right (161 of 1,972 chat pictures are also a message's file); their
+repair is Q171.
+
 ## D130 The main page: ★ chats in the user's order; the eye merged into the star (2026-12-18)
 
 The user: "in all chats a button like favourite to show chat on the main page", "on the main page I want to

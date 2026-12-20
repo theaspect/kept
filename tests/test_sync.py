@@ -1,5 +1,7 @@
 """Sync against a fake Telegram: date range, idempotence, edits, protected messages, media download and retry."""
 
+import hashlib
+import json
 import re
 import sys
 import tempfile
@@ -399,6 +401,24 @@ class SyncTest(unittest.TestCase):
         asked = list(self.td.user_calls)
         self.run_sync()
         self.assertEqual([u for u in self.td.user_calls[len(asked):] if u != 999], [])  # known ones not asked again
+
+    def test_a_picture_saved_in_an_earlier_session_is_not_another_file(self):
+        group = -1009
+        self.db.execute("INSERT INTO chats (chat_id, kind, title, lists, raw, fetched_at) VALUES (?, 'supergroup', "
+                        "'A group', '[]', ?, 'x')", (group, json.dumps({"photo": {"small": {
+                            "@type": "file", "id": 960, "size": 12,
+                            "remote": {"id": "rgroup", "unique_id": "GROUP1"}}}})))
+        self.db.commit()  # listed before the login was made again: 960 is an id of that earlier session
+        self.td.aliases = {960: "SOMEONE ELSE", 7000: "GROUP1"}  # 960 names another file now; renewed, 7000
+        self.td.sizes = {960: 12, 7000: 12}
+        forwarded = message(7, 41, "fwd")
+        forwarded["forward_info"] = {"origin": {"@type": "messageOriginChannel", "chat_id": group,
+                                                "message_id": 5 << 20}}
+        self.td.messages = sorted(self.td.messages + [forwarded], key=lambda m: m["id"], reverse=True)
+        self.run_sync()
+        row = self.db.execute("SELECT unique_id, sha256 FROM chat_photos WHERE chat_id = ?", (group,)).fetchone()
+        self.assertEqual(row[0], "GROUP1")
+        self.assertEqual(row[1], hashlib.sha256(b"jpeg7000jpeg").hexdigest())  # the group's own picture
 
     def test_deleted_messages_are_noticed_on_a_complete_read_only(self):
         self.run_sync()
