@@ -1565,16 +1565,19 @@ def rail_view(a: Archive, chat_id: int | None, date_sql: str, date_args: list[An
     if not days:
         return None
     import datetime as _dt
+    # Only the files waiting or failed, read from their own index (`message_files_pending`) and then their messages
+    # (CROSS JOIN: that order): every file of the chat was read and summed, and with SQLite's statistics it started from
+    # the chat's every message instead (0.2 to 0.5 s a big chat, scripts/benchmark.py, 2026-12-20)
+    files = (f"FROM message_files f CROSS JOIN messages m ON m.chat_id = f.chat_id AND m.message_id = f.message_id "
+             f"WHERE {scope.replace('m.chat_id', 'f.chat_id')}")
     failed_names: dict[str, list[str]] = {}
-    for r in a.db.execute(
-            f"SELECT date(m.place, 'unixepoch', 'localtime') AS day, f.role, f.message_id FROM message_files f "
-            f"JOIN messages m USING (chat_id, message_id) WHERE {scope} AND f.status = 'failed'{date_sql}{files_sql}",
-            [*scope_args, *date_args, *files_args]):
+    for r in a.db.execute(f"SELECT date(m.place, 'unixepoch', 'localtime') AS day, f.role, f.message_id {files} "
+                          f"AND f.status = 'failed'{date_sql}{files_sql}", [*scope_args, *date_args, *files_args]):
         failed_names.setdefault(r[0], []).append(f"{items.file_role(r[1])} #{r[2] >> 20}")
     files_by_day = {r[0]: (r[1] or 0, r[2] or 0) for r in a.db.execute(
         f"SELECT date(m.place, 'unixepoch', 'localtime') AS day, sum(f.status = 'pending'), sum(f.status = 'failed') "
-        f"FROM message_files f JOIN messages m USING (chat_id, message_id) WHERE {scope}{date_sql}{files_sql} "
-        f"GROUP BY day", [*scope_args, *date_args, *files_args])}
+        f"{files} AND f.status IN ('pending', 'failed'){date_sql}{files_sql} GROUP BY day",
+        [*scope_args, *date_args, *files_args])}
 
     def week_of(day: str) -> str:
         d = _dt.date.fromisoformat(day)
@@ -2952,6 +2955,7 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
         print(f"Indexed {derived} messages for tags and duplicates.")
     if printed:
         print(f"Fingerprinted {printed} pictures from their previews.")
+    archive.optimize(db)  # SQLite's statistics, where missing or stale (D167)
     db.close()
     if probed:
         print(f"Read the headers of {probed} media files.")

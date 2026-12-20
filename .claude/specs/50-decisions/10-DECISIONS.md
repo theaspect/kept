@@ -2,6 +2,20 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D167 SQLite's statistics, measured first (2026-12-20)
+
+The user: "ANALYZE ... can you do it?", "and benchmark in case we could find ways to improve". `scripts/benchmark.py`
+copies a data folder (the archive and derived.sqlite; media linked, read only), times what a user waits for, and
+with `--analyze` alternates rounds without and with statistics on the copy, listing the plans that changed. With
+them (median of 9 runs each, the real archive): the home page 217 -> 109 ms, All chats 687 -> 399 ms, the status
+numbers 149 -> 90 ms, the Timeline 463 -> 315 ms, a chat's newest page 255 -> 160 ms, tag counts 925 -> 558 ms: a
+message's files were looked up through `message_files_pending` (status, chat), every stored file of the chat read,
+instead of the key (chat, message). Slower with them, then fixed: the rail's file counts started from the chat's
+every message (now from the files waiting or failed, `CROSS JOIN`: 50 ms); the search by meaning (0.5 -> 0.7 s): the
+statistics are not gathered for derived.sqlite. `archive.optimize`: `PRAGMA optimize` on the archive and the media,
+sampled (`analysis_limit` 1000: 0.5 s), when serve starts and after each background run. *Why `optimize`, not
+ANALYZE once:* the statistics follow the data as it grows, gathered only where they went stale.
+
 ## D166 Reading the archive through connections kept open, mapped into memory (2026-12-20)
 
 The user: "is it possible to cache messages? we could have settings for it to speedup even more". Serve's pages

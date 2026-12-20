@@ -48,6 +48,37 @@ ends with the check that says it is done.
 - [x] **17b. What the command line still takes from the viewer** (D162: store/reader.py, store/status.py,
   store/smart.py, kept/guide.py; core/progress.live_states, core/log.problems; the layers in DEVELOPMENT.md).
 
+## An offline switch (2026-12-20, the user: "i want another toggle for offline. not sure if it's low-power offline. do we even have a jobs that could be run offline in low power?", then "consider it, don't implement")
+
+**Today's levels are about power, not the network.** Off pauses everything; Low power lets reading Telegram and
+downloading go on while the heavy local steps wait (text in pictures, transcripts, the search index by meaning,
+faces: `power="high"`); Full power runs everything. Low power is in effect "online, light".
+
+**What could run offline at low power: very little.** The doctor's quick fixes (search entries, fingerprints from
+the previews, facts for tags and duplicates), checking the stored files (`verify-files`: hashing, heavy on the disk),
+media's rebalance and the models' check. Everything substantial done offline is high power. So "offline at low
+power" would mostly sit still; offline matters together with Full power.
+
+**So two switches, not a fourth level:** the power (Off, Low, Full, as now) and the network (online, offline). An
+"Offline" tick beside the levels (the ☰ menu, the tray, `kept background offline on|off` for D153): no request leaves
+this PC.
+- Offline, Full power: text in pictures, transcripts, the search index by meaning, faces, the quick fixes. The
+  machine works on what it has; Telegram is not asked (a metered network, travel, or resting the account).
+- Offline, Low power: the quick fixes and fingerprints only.
+- Online, Low power: today's Low power.
+
+**What it would take:**
+- Each job and step says whether it reaches out (beside `power`): Telegram's (`holds` "source:telegram"), X's
+  (FxEmbed, X's file servers), the mirrors' checks, the update check, the models' downloads. The queue holds those
+  while offline as it holds high-power jobs at Low power (`jobs.held`); the mend skips Telegram's part (it already
+  does while the secret store is locked); X's steps wait.
+- A backstop in `core/web.get` and the Telegram session's opening: refused while offline, saying so.
+- The status line and the menu say "offline".
+
+**To decide when picked up:** whether going offline stops a running sync at once (as Off does) or after its batch;
+whether the models' local engines (llama.cpp, Whisper) count as offline (they do: they never reach out); off by
+default.
+
 ## A cache of whole pages (2026-12-20, after D166; the user: "write a future possible improvement")
 
 Keep a list page's finished answer (a chat's page at its cursor, a Timeline page, a search page) in memory and serve

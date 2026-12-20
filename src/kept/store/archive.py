@@ -550,6 +550,17 @@ def _attach(db: sqlite3.Connection, readonly: bool) -> None:
             db.execute(f"PRAGMA {alias}.journal_mode = WAL")
 
 
+def optimize(db: sqlite3.Connection) -> None:
+    """SQLite's statistics where they are missing or stale (`PRAGMA optimize`), each table sampled rather than read
+    whole (`analysis_limit`): the query planner's row counts per index (D167). Cheap when nothing changed much. The
+    archive's and the media's, not derived.sqlite's: with them the search by meaning took a slower plan (0.5 -> 0.7 s,
+    scripts/benchmark.py)."""
+    db.execute("PRAGMA analysis_limit = 1000")
+    for schema in ("main", "media_db"):
+        if db.execute("SELECT 1 FROM pragma_database_list WHERE name = ?", (schema,)).fetchone():
+            db.execute(f"PRAGMA {schema}.optimize = 0x10002")  # every table, not only those this connection used
+
+
 def connect_readonly() -> sqlite3.Connection:
     """The archive for reading only (the viewer, the command line, the settings page), with its media and derived files."""
     db = sqlite3.connect(f"file:{path().as_posix()}?mode=ro", uri=True)

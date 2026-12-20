@@ -83,6 +83,13 @@ class PlacesTest(unittest.TestCase):
         newest = smart.find(self.db, smart.parse(""), " AND m.chat_id = ?", [CHAT], order="newest")
         self.assertEqual([m >> 20 for _, m in newest.keys], [1, 2, 3])  # by place; by their own times 3, 2, 1
 
+    def test_statistics_are_gathered_for_the_archive_not_the_derived_results(self):  # D167
+        archive.optimize(self.db)
+        stat = lambda schema: self.db.execute(f"SELECT count(*) FROM {schema}.sqlite_master WHERE name = "
+                                              f"'sqlite_stat1'").fetchone()[0]
+        self.assertEqual((stat("main"), stat("derived")), (1, 0))
+        self.assertTrue(self.db.execute("SELECT count(*) FROM sqlite_stat1 WHERE tbl = 'messages'").fetchone()[0])
+
     def test_the_upgrade_places_an_older_archives_messages(self):
         from kept import upgrade
         db = self.db  # this archive taken back to schema 38: no places, no origin times

@@ -127,6 +127,10 @@ def run(settings, say: Callable[[str], None] = print) -> int:
     finally:
         if note is not None:
             note()
+        try:  # SQLite's statistics after what this run wrote, where stale (D167); never a reason to fail the run
+            archive.optimize(db)
+        except sqlite3.Error as e:
+            log.info("mend: the statistics were not gathered: %s", e)
         db.close()
 
 
