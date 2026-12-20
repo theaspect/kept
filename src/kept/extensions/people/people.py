@@ -72,6 +72,11 @@ def ensure(db: sqlite3.Connection) -> None:
             db.execute(statement)
 
 
+def made(db: sqlite3.Connection) -> bool:
+    """Whether its tables are there: faces were looked for at least once."""
+    return db.execute("SELECT 1 FROM derived.sqlite_master WHERE name = 'faces'").fetchone() is not None
+
+
 def _vector(blob: bytes) -> array:
     found = array("f")
     found.frombytes(blob)
@@ -267,8 +272,10 @@ def _final(key: str | None, latest: dict) -> str | None:
 
 
 def everyone(db: sqlite3.Connection) -> dict[str, Person]:
-    """Every person by key, each with its faces (see the module's docstring for who a face is)."""
-    ensure(db)
+    """Every person by key, each with its faces (see the module's docstring for who a face is); none before faces were
+    ever looked for (its tables are made then: a page reads through a read-only connection, which cannot)."""
+    if not made(db):
+        return {}
     latest, placed = _latest_people(db), _placed(db)
     rows = db.execute("SELECT id, sha256, n, x, y, w, h, grp FROM faces").fetchall()
     votes: dict[int, Counter] = {}
@@ -407,7 +414,7 @@ def overview(db: sqlite3.Connection, settings) -> dict:
         cover = covers[p.key]
         listed.append({"key": p.key, "name": p.name, "hidden": p.hidden, "faces": len(p.faces),
                        "pictures": len({f[1] for f in p.faces}), "cover": crop(sizes, *cover[1:2], *cover[3:])})
-    read = db.execute("SELECT count(*), coalesce(sum(faces), 0) FROM faces_read").fetchone()
+    read = db.execute("SELECT count(*), coalesce(sum(faces), 0) FROM faces_read").fetchone() if made(db) else (0, 0)
     return {"people": listed, "once": len(people) - len(shown), "pictures_read": read[0], "faces": read[1],
             "enabled": bool(settings.faces.enabled), "same_person": settings.faces.same_person}
 

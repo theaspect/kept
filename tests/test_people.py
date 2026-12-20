@@ -126,6 +126,19 @@ class PeopleTest(unittest.TestCase):
     def by_pictures(self):
         return sorted(sorted(sha[0] for _, sha, *_ in p.faces) for p in people.everyone(self.db).values())
 
+    def test_the_page_reads_nobody_before_faces_were_ever_looked_for(self):  # a read-only reader cannot make tables
+        from kept.extensions.people import module
+        for table in ("faces", "faces_read", "faces_meta"):
+            self.db.execute(f"DROP TABLE derived.{table}")
+        self.db.commit()
+        reader = archive.connect_readonly()
+        try:
+            found = people.overview(reader, module._settings())
+            self.assertEqual((found["people"], found["pictures_read"]), ([], 0))
+        finally:
+            reader.close()
+            people.ensure(self.db)  # for the other tests
+
     def test_faces_are_kept_left_to_right_and_grouped(self):
         self.assertEqual([r[0] for r in self.db.execute("SELECT n FROM faces WHERE sha256 = ? ORDER BY x", (SHA_B,))],
                          [0, 1])
