@@ -194,11 +194,11 @@ def conditions(q: Query) -> tuple[str, list[Any]]:
         sql += (f" AND {pair} {'NOT ' if excluded else ''}IN (SELECT f.chat_id, f.message_id FROM message_files f "
                 "LEFT JOIN media x ON x.sha256 = f.sha256 WHERE x.extension = ? OR instr(lower(f.mime), ?) > 0)")
         args += [f".{extension}", MIME_OF.get(extension, extension)]
-    if q.after:
-        sql += " AND m.date >= ?"
+    if q.after:  # by place: the dates the pages show (a forward at its original's time, D165, Q177)
+        sql += " AND m.place >= ?"
         args.append(dates.day_start(q.after))
     if q.before:
-        sql += " AND m.date < ?"
+        sql += " AND m.place < ?"
         args.append(dates.day_start(q.before))
     if q.not_words:
         sql += " AND m.rowid NOT IN (SELECT rowid FROM message_search WHERE message_search MATCH ?)"
@@ -238,9 +238,9 @@ def find(db, q: Query, where_sql: str = "", args: list[Any] | tuple = (), limit:
     by_date = "ASC" if order == "oldest" else "DESC"
     if not q.words:
         rows = db.execute(f"SELECT m.chat_id, m.message_id FROM messages m WHERE 1 = 1{where} "
-                          f"ORDER BY m.date {by_date} LIMIT ?", (*every, limit)).fetchall()
+                          f"ORDER BY m.place {by_date} LIMIT ?", (*every, limit)).fetchall()
         return Found([(r[0], r[1]) for r in rows], {}, {})
-    ranked = "rank" if order == "relevance" else f"m.date {by_date}"
+    ranked = "rank" if order == "relevance" else f"m.place {by_date}"
     rows = db.execute(
         "SELECT m.chat_id, m.message_id, snippet(message_search, -1, ?, ?, '…', 18), s.rowid FROM message_search s "
         f"JOIN messages m ON m.rowid = s.rowid WHERE message_search MATCH ?{where} ORDER BY {ranked} LIMIT ?",
@@ -280,7 +280,7 @@ def _by_date(db, keys: list[tuple[int, int]], newest: bool) -> list[tuple[int, i
         chunk = keys[start:start + 400]
         marks = ",".join("(?, ?)" for _ in chunk)
         dates.update(((c, m), d) for c, m, d in db.execute(
-            f"SELECT chat_id, message_id, date FROM messages WHERE (chat_id, message_id) IN (VALUES {marks})",
+            f"SELECT chat_id, message_id, place FROM messages WHERE (chat_id, message_id) IN (VALUES {marks})",
             [v for key in chunk for v in key]))
     return sorted(keys, key=lambda k: (dates.get(k, 0), k), reverse=newest)
 

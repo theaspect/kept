@@ -76,6 +76,13 @@ class PlacesTest(unittest.TestCase):
         chat_settings.change(self.db, CHAT, "forwards_at_original", True)
         self.assertEqual(self.placed()[4], NOW - DAY)
 
+    def test_search_dates_are_the_dates_shown(self):  # Q177
+        from kept.store import smart
+        found = smart.find(self.db, smart.parse("after:2025-12-01"), " AND m.chat_id = ?", [CHAT])
+        self.assertEqual(sorted(m >> 20 for _, m in found.keys), [1, 2])  # 3 stands 400 days back, where it is shown
+        newest = smart.find(self.db, smart.parse(""), " AND m.chat_id = ?", [CHAT], order="newest")
+        self.assertEqual([m >> 20 for _, m in newest.keys], [1, 2, 3])  # by place; by their own times 3, 2, 1
+
     def test_the_upgrade_places_an_older_archives_messages(self):
         from kept import upgrade
         db = self.db  # this archive taken back to schema 38: no places, no origin times

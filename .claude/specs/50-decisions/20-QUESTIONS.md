@@ -4,6 +4,8 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| — | 2026-12-20 | Caching messages for speed ("is it possible to cache messages? we could have settings for it to speedup even more") | the user's idea | a pool of read connections kept warm, its memory a setting (D166); a page cache per chat state left for later |
+| Q177 | 2026-12-20 | Search's `after:`/`before:`, its newest-first order and `kept messages list` by place, as the pages, or by the time each was forwarded | "Q177 yes" | by place (D165) |
 | Q176 | 2026-12-20 | A forward made long after its original (1% of them 692 days or more, up to 7 years): moved to its original's time too, or only within a limit (a day, say) | "make configurable ... 176 by default no limit" | a setting, the longest move in days, 0 (no limit) by default |
 | Q175 | 2026-12-20 | Forwards at their original's time (investigated: 50,017 forwards, 90% the same day): in every chat, or a chat setting (on for Saved Messages) | "q175 and 176 make confgurable, by default 175 for all" | a setting, on for every chat, each chat able to turn it off |
 | Q174 | 2026-12-20 | What next: ready to build (1) quieter runs of messages, the folding half, (2) the Jobs page shows who holds what, (3) faster lists: search trimmed, heavy parts drawn when near; or one needing a decision (mailbox, articles re-checked, forwards reordered, people, own order) | "do what's ready to build" | 1, 2 and 3, in that order |

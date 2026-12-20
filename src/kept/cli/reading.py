@@ -68,21 +68,22 @@ def messages_list(r, a: dict[str, Any]) -> dict[str, Any]:
 
 
 def messages_timeline(r, a: dict[str, Any]) -> dict[str, Any]:
-    """Every archived chat's messages by date, newest first (the Timeline, /all), paged by (date, chat, message)."""
+    """Every archived chat's messages by date, newest first (the Timeline, /all), paged by (date, chat, message): the
+    date a message stands at, its place (a forward at its original's time, D165, Q177)."""
     from kept.core import dates
-    sql, args = "SELECT date, chat_id, message_id FROM messages WHERE 1 = 1", []
+    sql, args = "SELECT place, chat_id, message_id FROM messages WHERE 1 = 1", []
     if a.get("from"):
-        sql += " AND date >= ?"
+        sql += " AND place >= ?"
         args.append(dates.day_start(a["from"]))
     if a.get("to"):
-        sql += " AND date < ?"
+        sql += " AND place < ?"
         args.append(dates.day_start(a["to"]) + 86400)
     after = _untoken(a.get("starting_token"))
     if after:
-        sql += " AND (date, chat_id, message_id) < (?, ?, ?)"
+        sql += " AND (place, chat_id, message_id) < (?, ?, ?)"
         args += [after["date"], after["chat"], after["message"]]
     limit = a.get("max_items") or 50
-    rows = r.db.execute(sql + " ORDER BY date DESC, chat_id DESC, message_id DESC LIMIT ?", (*args, limit)).fetchall()
+    rows = r.db.execute(sql + " ORDER BY place DESC, chat_id DESC, message_id DESC LIMIT ?", (*args, limit)).fetchall()
     answer: dict[str, Any] = {"messages": [m for m in (r.message(c, i) for _, c, i in rows) if m]}
     if len(rows) == limit:
         date, chat, message = rows[-1]
