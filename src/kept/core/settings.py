@@ -335,7 +335,7 @@ class Settings:
     secrets: SecretsSettings = field(default_factory=SecretsSettings)
     sections: dict[str, Any] = field(default_factory=dict)
 
-    def __init__(self, sections: dict[str, Any] | None = None, **given: Any):
+    def __init__(self, sections: dict[str, Any] | None = None, **given: Any) -> None:
         for f in fields(self):
             if f.name != "sections":
                 object.__setattr__(self, f.name, given.pop(f.name) if f.name in given else f.default_factory())

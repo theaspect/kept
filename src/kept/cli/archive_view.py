@@ -32,7 +32,7 @@ def _short(text: str, limit: int = MAX_TEXT) -> str:
 class Reader:
     """One command's view of the archive: every archived chat, read only."""
 
-    def __init__(self, db: sqlite3.Connection, max_results: int = 1000):
+    def __init__(self, db: sqlite3.Connection, max_results: int = 1000) -> None:
         from kept.core import settings
 
         self.db, self.max_results = db, max_results

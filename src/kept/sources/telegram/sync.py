@@ -1222,7 +1222,7 @@ class Leftover:
         label: str,
         chat_id: int | None,
         make: Callable[[], list],
-    ):
+    ) -> None:
         self.runner, self.worker, self.label, self.chat_id, self.make = runner, worker, label, chat_id, make
 
     @classmethod

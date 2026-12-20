@@ -231,7 +231,7 @@ def _ahead(one: dict[str, Any], other: dict[str, Any]) -> bool:
 
 
 class Lease:
-    def __init__(self, entry: dict[str, Any]):
+    def __init__(self, entry: dict[str, Any]) -> None:
         self.entry = entry
         self.since = time.monotonic()
 

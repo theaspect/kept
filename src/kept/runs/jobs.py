@@ -21,7 +21,7 @@ import sys
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Never
 
 from kept.core import config, limits, units
 from kept.core.shapes import CHATS, Job, Param  # noqa: F401  (the shapes live beside the registry: lean core item 16)
@@ -52,13 +52,13 @@ class _Jobs(dict):
     def __getitem__(self, key):
         return dict.__getitem__(self._with_modules(), key)
 
-    def __contains__(self, key):
+    def __contains__(self, key) -> bool:
         return dict.__contains__(self._with_modules(), key)
 
     def __iter__(self):
         return dict.__iter__(self._with_modules())
 
-    def __len__(self):
+    def __len__(self) -> int:
         return dict.__len__(self._with_modules())
 
     def values(self):
@@ -757,7 +757,7 @@ def ctrl_break_as_interrupt() -> None:
     """In a job's process: CTRL_BREAK (Stop on the page, Windows) acts as Ctrl+C."""
     if hasattr(signal, "SIGBREAK"):
 
-        def interrupt(signum, frame):
+        def interrupt(signum, frame) -> Never:
             global stopped_by
             stopped_by = STOP_ASKED
             raise KeyboardInterrupt

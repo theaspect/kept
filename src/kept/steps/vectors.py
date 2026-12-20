@@ -138,7 +138,7 @@ class LlamaCli:
 
     name = "llama.cpp"
 
-    def __init__(self, model: Path, device: str = "gpu"):
+    def __init__(self, model: Path, device: str = "gpu") -> None:
         self.exe = LLAMA_BIN / "llama-embedding.exe"
         if not self.exe.exists():
             raise Unavailable("llama.cpp is not built (scripts\\build-llama.cmd)")
@@ -213,7 +213,7 @@ class LlamaServer:
     name = "llama.cpp"
     IDLE_SECONDS = 1800.0
 
-    def __init__(self, model: Path):
+    def __init__(self, model: Path) -> None:
         self.exe = LLAMA_BIN / "llama-server.exe"
         if not self.exe.exists():
             raise Unavailable("llama.cpp is not built (scripts\\build-llama.cmd)")
@@ -424,7 +424,7 @@ class EmbeddingStep:
     seconds_each = 0.05  # a passage, until this run measures its own pace
     batch = 32
 
-    def __init__(self, engine):
+    def __init__(self, engine) -> None:
         self.engine = engine
         self.uses = ("gpu",) if getattr(engine, "uses_gpu", False) else ("cpu",)
         self._loaded = False

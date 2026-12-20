@@ -310,7 +310,7 @@ def errors_list(r, a: dict[str, Any]) -> dict[str, Any]:
 def _errors_text(answer: dict[str, Any]) -> str:
     from kept.core import units
 
-    def where(m):
+    def where(m) -> str:
         return f"{m['chat']} #{m['number']} ({m['chat_id']} {m['message_id']})"
 
     lines = [f"Failed downloads ({len(answer['failed'])}), retried by the next sync:"]

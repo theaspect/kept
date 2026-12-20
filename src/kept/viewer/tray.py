@@ -73,7 +73,7 @@ class Tray:
         on_backup_folder: Callable[[], None] | None = None,
         on_unlock: Callable[[], None] | None = None,
         state: Callable[[], icon.State] | None = None,
-    ):
+    ) -> None:
         self.url, self.on_open, self.on_lock, self.on_stop, self.is_open = url, on_open, on_lock, on_stop, is_open
         self.on_unlock = on_unlock
         self.on_app_folder, self.on_backup_folder = on_app_folder, on_backup_folder

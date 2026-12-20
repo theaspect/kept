@@ -219,7 +219,7 @@ class _Beside:
     there (a high step only while the power level allows it, D132); then, while Telegram's part goes on, it looks
     again every OFFLINE_LOOK_SECONDS: new files, or Full power chosen meanwhile. `finish` waits for a last round."""
 
-    def __init__(self, settings, say: Callable[[str], None]):
+    def __init__(self, settings, say: Callable[[str], None]) -> None:
         import threading
 
         self.settings, self.say = settings, say

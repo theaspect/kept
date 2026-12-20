@@ -37,7 +37,7 @@ class Unavailable(Exception):
     """The engine cannot read at all here (its DLL, or no OCR language installed). `problem` is the short reason;
     `where` and `commands` say how to fix it; str() gives all of it, for the log."""
 
-    def __init__(self, problem: str, where: str = "", commands: tuple[str, ...] = ()):
+    def __init__(self, problem: str, where: str = "", commands: tuple[str, ...] = ()) -> None:
         self.problem, self.where, self.commands = problem, where, tuple(commands)
         fix = f". To fix it, run in {where}:\n  " + "\n  ".join(commands) if commands else ""
         super().__init__(problem + fix)
@@ -119,7 +119,7 @@ class WindowsEngine:
     name, version = "windows", "1"
     DLL_PATH = config.BIN_DIR / "win_ocr.dll"
 
-    def __init__(self, languages: tuple[str, ...] = ()):
+    def __init__(self, languages: tuple[str, ...] = ()) -> None:
         if not self.DLL_PATH.exists():
             raise Unavailable(
                 f"the OCR helper {self.DLL_PATH.name} is not built", PROJECT_CMD, ("scripts\\build-win-ocr.cmd",)
@@ -218,7 +218,7 @@ class FrameGrabber:
 
     DLL_PATH = config.BIN_DIR / "win_audio.dll"
 
-    def __init__(self):
+    def __init__(self) -> None:
         if not self.DLL_PATH.exists():
             raise Unavailable(
                 f"the media helper {self.DLL_PATH.name} is not built", PROJECT_CMD, ("scripts\\build-win-audio.cmd",)
@@ -318,7 +318,7 @@ class OcrStep:
         frames: FrameGrabber | None = None,
         every_seconds: float = 0,
         frame_count: int = 1,
-    ):
+    ) -> None:
         self.engine, self.chat_id, self.frames = engine, chat_id, frames
         self.every_seconds, self.frame_count = every_seconds, frame_count
         self.uses = ("gpu",) if getattr(engine, "uses_gpu", False) else ("cpu",)

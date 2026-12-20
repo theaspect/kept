@@ -71,7 +71,7 @@ def entity(offset: int, length: int, kind: str, **extra: Any) -> dict[str, Any]:
 class Files:
     """An export's files by their path inside it, from a folder or a .zip (its one top folder taken off)."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path) -> None:
         self.path = path
         self.zip: zipfile.ZipFile | None = None
         if path.is_file() and path.suffix.lower() == ".zip":
@@ -286,7 +286,7 @@ class _Page(HTMLParser):
     """One page of an HTML export: its messages, in order. A "joined" message (the same sender as the one before)
     names no sender: it takes the one before's."""
 
-    def __init__(self, sender: str = ""):
+    def __init__(self, sender: str = "") -> None:
         super().__init__(convert_charrefs=True)
         self.messages: list[Message] = []
         self.title = ""
@@ -591,7 +591,7 @@ class Export:
     `chat_id` (TDLib's id of the chat, JSON only), `messages` (in order), `service` (service lines skipped),
     `files` (its files). Use as a context manager."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path) -> None:
         self.path = Path(path)
         self.files = Files(self.path)
         self.title, self.chat_id, self.kind, self.service = "", None, "", 0

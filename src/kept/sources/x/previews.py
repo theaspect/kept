@@ -210,7 +210,7 @@ class PreviewStep:
     doctor = "liked X posts without their preview (author, pictures, videos)"
     accepts, produces = (), ("capture:x_post",)
 
-    def __init__(self, chat_id: int | None = None, language=None):
+    def __init__(self, chat_id: int | None = None, language=None) -> None:
         # language: the first of Settings' translation tabs, asked in the same request (D141)
         self.chat_id, self.language, self.errors = chat_id, language, 0
 
@@ -255,7 +255,7 @@ class FileStep:
     doctor = "liked X posts' pictures and videos not downloaded"
     accepts, produces = ("capture:x_post",), ("file:image", "file:video")
 
-    def __init__(self, via_fxembed: bool = False, chat_id: int | None = None):
+    def __init__(self, via_fxembed: bool = False, chat_id: int | None = None) -> None:
         self.via_fxembed, self.chat_id, self.errors = via_fxembed, chat_id, 0
 
     def chat_of(self, db: sqlite3.Connection):

@@ -71,7 +71,7 @@ class LoginError(Exception):
 class Login:
     """The one login of this viewer: its state for the page, and the thread that talks to TDLib."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._lock = threading.Lock()
         self._answers: queue.Queue[str | None] = queue.Queue()
         self._thread: threading.Thread | None = None

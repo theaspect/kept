@@ -115,7 +115,7 @@ class Resources:
         limits: dict[str, Any] | None = None,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
-    ):
+    ) -> None:
         self.cpu_slots = cpu_slots or max(1, (os.cpu_count() or 2) // 2)
         self.limits = dict(limits or {})
         self.clock, self.sleep = clock, sleep
@@ -216,7 +216,7 @@ class Runner:
         resources: Resources | None = None,
         label: str = "",
         chat_id: int | None = None,
-    ):
+    ) -> None:
         if resources is None:
             from kept.steps import modules
 

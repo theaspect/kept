@@ -175,7 +175,7 @@ class _KeyCell:
 
     SIZE = 32
 
-    def __init__(self):
+    def __init__(self) -> None:
         import ctypes
 
         self._ctypes = ctypes
@@ -229,7 +229,7 @@ def idle_seconds() -> int:
 class Vault:
     """One open (or closed) secret store; thread-safe, so the viewer's requests can share it."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._key = _KeyCell()
         self._used = 0.0  # the last use (time.time()): idle_seconds() later, the key is forgotten
         self._guard = threading.Lock()

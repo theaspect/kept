@@ -45,7 +45,7 @@ def _x_time(text: str) -> int:
 
 
 class Export:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path) -> None:
         self.path = Path(path)
         try:
             self.zip = zipfile.ZipFile(self.path)

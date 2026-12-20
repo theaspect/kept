@@ -64,7 +64,7 @@ class WhisperEngine:
         batch: int = 16,
         gpu_device: int = -1,
         backend: str = "cpu",
-    ):
+    ) -> None:
         helper = config.BIN_DIR / "win_audio.dll"
         for path, how in (
             (cli, "scripts\\build-whisper.cmd"),
@@ -243,7 +243,7 @@ class SpeechStep:
         voice: bool = False,
         telegram_first: bool = True,
         label: str = "",
-    ):
+    ) -> None:
         self.engine, self.chat_id, self.voice, self.telegram_first, self.label = (
             engine,
             chat_id,

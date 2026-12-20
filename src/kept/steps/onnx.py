@@ -75,7 +75,7 @@ class Runtime:
     _lock = threading.Lock()
     _loaded: "Runtime | None" = None
 
-    def __init__(self, dll_path: Path):
+    def __init__(self, dll_path: Path) -> None:
         os.environ["ORT_DISABLE_TELEMETRY"] = "1"  # before the DLL starts: its uploader is never made
         self.dll = ctypes.CDLL(str(dll_path))
         self.dll.OrtGetApiBase.restype = POINTER(_ApiBase)
@@ -115,7 +115,7 @@ class Runtime:
 class Session:
     """One model, run on the processor with `threads` threads (0: ORT's own choice)."""
 
-    def __init__(self, runtime: Runtime, model: Path, threads: int = 0):
+    def __init__(self, runtime: Runtime, model: Path, threads: int = 0) -> None:
         self.rt = runtime
         fn = runtime.fn
         options = c_void_p()

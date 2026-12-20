@@ -97,7 +97,7 @@ def _unit(values) -> list[float]:
 class Groups:
     """The automatic groups: each one's summed fingerprints, so a new face is compared with every group's average."""
 
-    def __init__(self, threshold: float):
+    def __init__(self, threshold: float) -> None:
         self.threshold = threshold
         self.sums: dict[int, list[float]] = {}
         self.means: dict[int, list[float]] = {}
@@ -178,7 +178,7 @@ class FacesStep:
     phase = "finding faces in pictures"
     doctor = "pictures not looked at for faces yet"
 
-    def __init__(self, engine, threshold: float, chat_id: int | None = None):
+    def __init__(self, engine, threshold: float, chat_id: int | None = None) -> None:
         self.engine, self.threshold, self.chat_id = engine, threshold, chat_id
         self._groups: Groups | None = None
 

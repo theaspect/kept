@@ -191,7 +191,7 @@ def run(parent_pid: int | None = None) -> int:
 class AgentClient:
     """The secret store as the agent holds it: the same calls as vault.Vault, answered by the agent."""
 
-    def __init__(self, port: int, token: str, who: str = ""):
+    def __init__(self, port: int, token: str, who: str = "") -> None:
         self.port, self.token, self.who = port, token, who
 
     def _ask(self, op: str, **fields: Any) -> Any:

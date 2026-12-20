@@ -243,7 +243,7 @@ def _blocker(
 class Hold:
     """A name taken: release it (or leave the `with`); a process that ends without releasing is dropped."""
 
-    def __init__(self, entry: dict[str, Any]):
+    def __init__(self, entry: dict[str, Any]) -> None:
         self.entry = entry
         self._released = False
 

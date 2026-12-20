@@ -181,7 +181,7 @@ class Progress:
         phase: str = "",
         chat_id: int | None = None,
         total_bytes: int = 0,
-    ):
+    ) -> None:
         self.label, self.total, self.unit = label, total, unit
         self.every_seconds, self.clock, self.logger = every_seconds, clock, logger
         self.phase, self.chat_id, self.total_bytes = phase, chat_id, total_bytes

@@ -183,7 +183,7 @@ class Scheduler(threading.Thread):
     """The background loop of `serve`: the queue every QUEUE_TICK seconds, the schedules every TICK, until
     stopped."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(name="scheduler", daemon=True)
         self._stop_event = threading.Event()
         self.last_tick = float("-inf")

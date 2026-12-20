@@ -76,7 +76,7 @@ def _memory_mb() -> int:
 
 
 class Reader:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path) -> None:
         self.path = Path(path)
         self.db = _open(self.path)
         self._titles: dict[int, str] | None = None

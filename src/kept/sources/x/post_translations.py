@@ -127,7 +127,7 @@ class TranslationStep:
     doctor = "X posts and liked posts not translated yet"
     accepts, produces = (), ("capture:x_translation",)  # its text indexed as it is kept: no step waits
 
-    def __init__(self, languages, chat_id: int | None = None):
+    def __init__(self, languages, chat_id: int | None = None) -> None:
         self.languages, self.chat_id, self.errors = tuple(languages), chat_id, 0
         self._found: list | None = None
         self._at = 0.0

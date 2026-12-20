@@ -56,7 +56,7 @@ def _load() -> ctypes.CDLL:
 class TdError(SourceError):
     """TDLib's answer of an error: its code (429: a flood wait, which the throttle honours) and message."""
 
-    def __init__(self, code: int, message: str):
+    def __init__(self, code: int, message: str) -> None:
         super().__init__(code, message, prefix="TDLib error")
 
 
@@ -64,7 +64,7 @@ class TdTimeout(TdError, TimeoutError):
     """No answer within the time given: a failed request like any other (408), so one slow link preview does not
     end a sync."""
 
-    def __init__(self, request_type: str, seconds: float):
+    def __init__(self, request_type: str, seconds: float) -> None:
         super().__init__(408, f"no answer to {request_type} within {seconds:.0f} s (timeout)")
 
 

@@ -334,7 +334,7 @@ SOURCE_MARKS = {
 class Archive(Reader):
     """Read-only queries for one request: the store's reader (store/reader.py), with what the pages draw of it."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path) -> None:
         super().__init__(path)
         self._kinds: dict[int, str] | None = None
 
@@ -2290,7 +2290,7 @@ def _tag_text(a: Archive, tag: dict[str, Any]) -> str:
 def _tag_label(a: Archive, tag: dict[str, Any]) -> str:
     """An icon in a fixed-width box, then the name: emoji differ in width, and the names should line up."""
 
-    def icon(inner):
+    def icon(inner) -> str:
         return f'<span class="tag-icon">{inner}</span>'
 
     if tag["label"]:
@@ -2573,7 +2573,7 @@ def _timeline_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
         found = list(reversed(found))
     rows = _latest_of(a, found)
 
-    def place(r):
+    def place(r) -> str:
         return f"{r['place']}_{r['chat_id']}_{r['message_id']}"
 
     def exists(op, r):

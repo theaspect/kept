@@ -44,7 +44,7 @@ class Decoder:
 
     DLL_PATH = config.BIN_DIR / "win_ocr.dll"
 
-    def __init__(self):
+    def __init__(self) -> None:
         if not self.DLL_PATH.exists():
             raise Unavailable(f"the picture decoder {self.DLL_PATH.name} is not built (scripts\\build-win-ocr.cmd)")
         self.dll = ctypes.CDLL(str(self.DLL_PATH))
@@ -191,7 +191,7 @@ class Engine:
         threads: int = 0,
         max_side: int = 1280,
         min_face: int = 40,
-    ):
+    ) -> None:
         from kept.steps import onnx
 
         for path in (runtime_dll, detector, recognizer):

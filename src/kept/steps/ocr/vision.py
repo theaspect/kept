@@ -304,7 +304,7 @@ class VisionEngine:
     languages = ()
     uses_gpu = True
 
-    def __init__(self, key: str, prompts: dict[str, str] | None = None):
+    def __init__(self, key: str, prompts: dict[str, str] | None = None) -> None:
         if key not in MODELS:
             raise Unavailable(f"unknown vision model {key!r}")
         self.name = key

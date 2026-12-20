@@ -76,13 +76,13 @@ class _Catalog(dict):
     def __getitem__(self, key):
         return dict.__getitem__(self._filled(), key)
 
-    def __contains__(self, key):
+    def __contains__(self, key) -> bool:
         return dict.__contains__(self._filled(), key)
 
     def __iter__(self):
         return dict.__iter__(self._filled())
 
-    def __len__(self):
+    def __len__(self) -> int:
         return dict.__len__(self._filled())
 
     def values(self):

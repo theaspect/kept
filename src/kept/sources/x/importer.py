@@ -47,7 +47,7 @@ class Importer:
         with_media: bool = True,
         say: Callable[[str], None] = print,
         progress=None,
-    ):
+    ) -> None:
         self.db, self.export, self.with_media, self.say, self.progress = db, export, with_media, say, progress
         self.at = export.generated_iso  # every version, state and sighting is dated by the export itself
         self.counts: dict[str, int] = {}

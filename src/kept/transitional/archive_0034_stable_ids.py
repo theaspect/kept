@@ -140,7 +140,7 @@ INDEXES_AND_VIEWS = [
 class _Ids:
     """The registry as this transition fills it."""
 
-    def __init__(self, db: sqlite3.Connection, source_no: int):
+    def __init__(self, db: sqlite3.Connection, source_no: int) -> None:
         self.db, self.source_no = db, source_no
         self.boxes = {int(e): c for e, c in db.execute("SELECT external_id, container_id FROM registry_containers")}
         self.items = {

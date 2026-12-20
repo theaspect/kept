@@ -28,16 +28,17 @@ exclude = ["*.md"]
 
 [tool.ruff.lint]
 # pycodestyle, pyflakes, import order, today's idioms, likely bugs, simpler forms
-select = ["E", "W", "F", "I", "UP", "B", "SIM"]
+select = ["E", "W", "F", "I", "UP", "B", "SIM", "ANN"]  # ... and every function annotated (D181)
 ignore = [
     "E501",    # long lines: with the formatter's decision (Q184)
     "SIM108",  # an if/else with a comment on each branch reads better than one long conditional expression
+    "ANN401",  # Any: JSON-shaped data is dict[str, Any], honestly (D181)
 ]
 
 [tool.ruff.lint.per-file-ignores]
 # tests and scripts put src on the path first (they run from a checkout), then import kept
-"tests/*" = ["E402", "SIM117"]  # and nested `with`s: they show which lock or patch holds inside which
-"scripts/*" = ["E402"]
+"tests/*" = ["E402", "SIM117", "ANN"]  # ANN: the tests are annotated last (D181, stage 3)  # and nested `with`s: they show which lock or patch holds inside which
+"scripts/*" = ["E402", "ANN"]  # ANN: with the tests (D181, stage 3)
 
 [tool.ruff.lint.isort]
 known-first-party = ["kept"]

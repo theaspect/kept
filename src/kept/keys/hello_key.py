@@ -32,7 +32,7 @@ _MESSAGES = {
 
 
 class HelloError(Exception):
-    def __init__(self, code: int, hresult: int = 0):
+    def __init__(self, code: int, hresult: int = 0) -> None:
         message = _MESSAGES.get(code, f"WinRT error HRESULT 0x{hresult & 0xFFFFFFFF:08X}")
         super().__init__(message)
         self.code = code

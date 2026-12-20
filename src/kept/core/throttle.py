@@ -22,7 +22,7 @@ _RETRY_AFTER = re.compile(r"retry after (\d+)", re.IGNORECASE)
 class SourceError(Exception):
     """An error a source's client answers with: a code and a message (TDLib's TdError is one: 429 is a flood wait)."""
 
-    def __init__(self, code: int, message: str, prefix: str = "error"):
+    def __init__(self, code: int, message: str, prefix: str = "error") -> None:
         super().__init__(f"{prefix} {code}: {message}")
         self.code = code
         self.message = message
@@ -37,7 +37,7 @@ class Client(Protocol):
 class FloodWaitTooLong(Exception):
     """Telegram asked to wait longer than max_flood_wait_seconds: the run stops instead of hanging."""
 
-    def __init__(self, seconds: int, request_type: str):
+    def __init__(self, seconds: int, request_type: str) -> None:
         super().__init__(
             f"Telegram asks to wait {seconds} s before more {request_type} requests; stopping. "
             f"Try again later, or raise max_flood_wait_seconds in settings.toml."
@@ -59,7 +59,7 @@ class Throttle:
         rules: ThrottleSettings,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
-    ):
+    ) -> None:
         self.rules = rules
         self.clock = clock
         self.sleep = sleep
