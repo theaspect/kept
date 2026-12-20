@@ -104,13 +104,20 @@ def check_signatures(folder: Path) -> None:
         "Write-Output ($s.Status.ToString() + '|' + $s.SignerCertificate.Subject)"
     )
     for file in files:
-        line = subprocess.run(
+        done = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-            env={**os.environ, "KEPT_FILE": str(file)},
+            env={
+                **{k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"},
+                "KEPT_FILE": str(file),
+            },  # PowerShell 7's module path broke Windows PowerShell's own (CI)
             capture_output=True,
             text=True,
-            check=True,
-        ).stdout.strip()
+        )
+        if done.returncode:
+            raise SystemExit(
+                f"{file.name}: Windows could not check its signature: {' '.join(done.stderr.split())[:400]}"
+            )
+        line = done.stdout.strip()
         status, _, subject = line.partition("|")
         if status != "Valid" or SIGNER not in subject:
             raise SystemExit(f"{file.name}: signature {status!r} by {subject!r}, not a valid {SIGNER} one: stopped")

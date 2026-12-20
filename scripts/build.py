@@ -143,13 +143,18 @@ def check_signature(path: Path, signer: str) -> None:
         "$ErrorActionPreference='Stop'; $s = Get-AuthenticodeSignature -LiteralPath $env:KEPT_FILE; "
         "Write-Output ($s.Status.ToString() + '|' + $s.SignerCertificate.Subject)"
     )
-    line = subprocess.run(
+    done = subprocess.run(
         ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-        env={**os.environ, "KEPT_FILE": str(path)},
+        env={
+            **{k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"},
+            "KEPT_FILE": str(path),
+        },  # PowerShell 7's module path broke Windows PowerShell's own (CI)
         capture_output=True,
         text=True,
-        check=True,
-    ).stdout.strip()
+    )
+    if done.returncode:
+        raise Stop(f"{path.name}: Windows could not check its signature: {' '.join(done.stderr.split())[:400]}")
+    line = done.stdout.strip()
     status, _, subject = line.partition("|")
     if status != "Valid" or signer not in subject:
         path.unlink(missing_ok=True)
