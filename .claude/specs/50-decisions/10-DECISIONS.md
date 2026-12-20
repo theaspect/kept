@@ -20,6 +20,15 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D152 Only the installed modules count (2026-12-20, lean core item 14)
+
+A module registered itself when imported, so one left out of installed.py still counted if anything imported it.
+`registry.modules()` now keeps the manifests registered from the packages installed.py names; any other is left
+out (logged). A test registers its made-up manifests for its length with `registry.trial`. A test keeps every
+module's code out of the core: a file outside the module packages importing one (`from kept.steps import speech`)
+fails it (Telegram's own test stays). *Why not refuse the registration itself:* `register` runs at import time,
+before the build's list is read, and a refusal there would break an import.
+
 ## D151 A chat not archived yet dropped into Hidden chats leaves the page (2026-12-20)
 
 The user, dragging a ★ chat not archived yet: "I can't drag into archived" (D147 kept such a chat among the ★,

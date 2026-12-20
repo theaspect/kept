@@ -15,7 +15,7 @@ it").** Each item the recommended way, one commit each with a decision, the test
 named where there was one. In this order: 14 first (the registry the others build on), 17 last (the largest). Each
 ends with the check that says it is done.
 
-- [ ] **14. Only installed modules register.** A module left out of installed.py still registers when imported
+- [x] **14. Only installed modules register** (D152). A module left out of installed.py still registers when imported
   (module-level `registry.register`).
   - `registry.modules()` keeps only the manifests registered from the packages installed.py names.
   - A test (like `REACHING_INTO_TELEGRAM`) keeps the step modules' imports out of the core.

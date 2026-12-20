@@ -4,14 +4,20 @@ A module registers its manifest: the data it accepts and the results it produces
 `text:transcript`), the services it publishes and consumes (`search:meaning`, `gpu`), its settings section, and a
 factory for the runner steps that do its work when it can run here. The runner orders steps by type: a step waits for
 every step or outside producer whose results match what it accepts. Which modules exist is said in one place,
-`kept.installed` (the composition of this build); the core imports that list and nothing else.
+`kept.installed` (the composition of this build); the core imports that list and nothing else. A module left out of
+it counts for nothing even when something imports it (D152): `modules()` keeps the manifests registered from the
+installed packages, and those a test registers for its length (`trial`).
 """
 
 import importlib
+import logging
 import threading
 from collections.abc import Callable
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
+
+log = logging.getLogger("kept.registry")
 
 
 class Unavailable(Exception):
@@ -86,6 +92,7 @@ _ordered: list[Manifest] | None = None  # modules() in the build's order, until 
 _loaded = False
 _single: dict[str, Callable] = {}  # service(): the provider of each service asked for, until the next register()
 _guard = threading.Lock()
+_trials: set[str] = set()  # manifests a test registered (trial): counted as installed for its length
 
 
 def register(manifest: Manifest) -> Manifest:
@@ -112,14 +119,40 @@ def load() -> None:
 
 
 def modules() -> list[Manifest]:
-    """Every registered module, in the build's order (kept.installed), whatever order they were imported in."""
+    """Every installed module, in the build's order (kept.installed), whatever order they were imported in: a
+    manifest registered from a package installed.py does not name is left out (D152), but a test's (`trial`)."""
     global _ordered
     load()
     if _ordered is None:  # asked for every message a sync records: sorted once
         from kept import installed
         place = {name: i for i, name in enumerate(installed.MODULES)}
-        _ordered = sorted(_modules.values(), key=lambda m: place.get(_from.get(m.name, ""), len(place)))
+        kept = [m for m in _modules.values() if _from.get(m.name, "") in place or m.name in _trials]
+        for m in _modules.values():
+            if m not in kept:
+                log.debug("module %s (from %s) is not in installed.py: left out", m.name, _from.get(m.name, "?"))
+        _ordered = sorted(kept, key=lambda m: place.get(_from.get(m.name, ""), len(place)))
     return list(_ordered)
+
+
+@contextmanager
+def trial(*manifests: Manifest):
+    """Register made-up manifests for a test's length, counted as installed; then they are gone again."""
+    global _ordered
+    for manifest in manifests:
+        _modules[manifest.name] = manifest
+        _from[manifest.name] = "a test"
+        _trials.add(manifest.name)
+    _ordered = None
+    _single.clear()
+    try:
+        yield manifests[0] if len(manifests) == 1 else manifests
+    finally:
+        for manifest in manifests:
+            _modules.pop(manifest.name, None)
+            _from.pop(manifest.name, None)
+            _trials.discard(manifest.name)
+        _ordered = None
+        _single.clear()
 
 
 def services(name: str) -> list[Callable]:

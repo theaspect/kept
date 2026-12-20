@@ -46,15 +46,9 @@ class RegistryTest(unittest.TestCase):
             raise AssertionError("a module not taking text was asked for its steps")
         made = [registry.Manifest("made-up-text", "Made-up", accepts=("text:",), steps=lambda *_: ["indexing"]),
                 registry.Manifest("made-up-files", "Made-up", accepts=("file:image",), steps=refuse)]
-        try:
-            for manifest in made:
-                registry.register(manifest)
+        with registry.trial(*made):
             self.assertEqual(registry.steps(Settings(search=SearchSettings(meaning=False)), accepting="text:"),
                              ["indexing"])
-        finally:
-            for manifest in made:
-                registry._modules.pop(manifest.name, None)
-            registry._ordered = None
 
     def test_a_modules_commands_go_by_its_own_name(self):  # Q165: "each module have the same name between cli and module"
         from kept.cli import tree
@@ -103,25 +97,56 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(items.links_of(message), ["https://example.com/a"])
         with self.assertRaises(registry.Unavailable):
             registry.service("made-up-service")
-        first = registry.register(registry.Manifest("fake-source", "Made up", services={"made-up-service": lambda: 1}))
-        try:
+        with registry.trial(registry.Manifest("fake-source", "Made up", services={"made-up-service": lambda: 1})):
             self.assertEqual(registry.service("made-up-service")(), 1)
-            registry.register(registry.Manifest("fake-source", "Made up", services={"made-up-service": lambda: 2}))
-            self.assertEqual(registry.service("made-up-service")(), 2)  # registering again replaces it
+            with registry.trial(registry.Manifest("fake-source", "Made up", services={"made-up-service": lambda: 2})):
+                self.assertEqual(registry.service("made-up-service")(), 2)  # registering again replaces it
+
+    def test_only_the_installed_modules_count(self):  # lean core item 14 (D152)
+        before = [m.name for m in registry.modules()]
+        stray = registry.register(registry.Manifest("stray-module", "Made up, not in installed.py",
+                                                    services={"made-up-stray": lambda: 1}))
+        try:
+            self.assertEqual([m.name for m in registry.modules()], before)  # imported, yet it counts for nothing
+            with self.assertRaises(registry.Unavailable):
+                registry.service("made-up-stray")
         finally:
-            registry._modules.pop(first.name, None)
+            registry._modules.pop(stray.name, None)
+            registry._from.pop(stray.name, None)
             registry._ordered = None
-            registry._single.clear()
+
+    def test_the_core_imports_no_modules_code(self):  # lean core item 14: only installed.py names them
+        import re
+        from kept import installed
+        src = Path(__file__).resolve().parents[1] / "src" / "kept"
+        packages = []
+        for name in installed.MODULES:  # each module's package: "kept.steps.ocr.ocr" -> kept.steps.ocr
+            parent, _, leaf = name.rpartition(".")
+            packages.append(parent if leaf in ("module", parent.rpartition(".")[2]) else name)
+        found = set()
+        for package in packages:
+            parent, _, leaf = package.rpartition(".")
+            pattern = re.compile(rf"\b{re.escape(package)}\b|from {re.escape(parent)} import [^\n#]*\b{leaf}\b")
+            inside = package.removeprefix("kept.").replace(".", "/")
+            for f in src.rglob("*.py"):
+                rel = str(f.relative_to(src)).replace("\\", "/")
+                if rel == "installed.py" or rel == inside + ".py" or rel.startswith(inside + "/"):
+                    continue
+                if any(rel == other.removeprefix("kept.").replace(".", "/") + ".py"
+                       or rel.startswith(other.removeprefix("kept.").replace(".", "/") + "/") for other in packages):
+                    continue  # one module calling another goes through services; its own test is Telegram's
+                if pattern.search(f.read_text(encoding="utf-8")):
+                    found.add((rel, package))
+        self.assertEqual(found, set(), "the core imports a module's code: ask for its service instead")
 
     def test_a_modules_commands_join_the_tree(self):  # D101 step 5
         import contextlib
         import io
         from kept.cli import tree
         ran = []
-        fake = registry.register(registry.Manifest("fake-commands", "Made up", commands={
-            "made-up": ("a made-up group", {"go": tree.Action("[--far]", "go somewhere made up",
-                                                              lambda rest: ran.append(rest) or 0)})}))
-        try:
+        with registry.trial(registry.Manifest("fake-commands", "Made up", commands={
+                "made-up": ("a made-up group", {"go": tree.Action("[--far]", "go somewhere made up",
+                                                                  lambda rest: ran.append(rest) or 0)})})):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 self.assertEqual(tree.dispatch(["help"]), 0)
@@ -134,10 +159,6 @@ class RegistryTest(unittest.TestCase):
             modules = [g for m in registry.modules() for g in m.commands]
             self.assertEqual(names[:len(modules)], modules)
             self.assertTrue({"telegram", "x", "ocr", "whisper", "compare", "people"} <= set(modules))
-        finally:
-            registry._modules.pop(fake.name, None)
-            registry._ordered = None
-            registry._single.clear()
 
     def test_a_modules_routes_answer_in_the_viewer(self):  # D101 step 5
         import json
@@ -152,11 +173,12 @@ class RegistryTest(unittest.TestCase):
         def refuse(db, request):
             raise registry.Refused("a made-up reason")
 
-        fake = registry.register(registry.Manifest("fake-pages", "Made up", routes={
+        fake = registry.trial(registry.Manifest("fake-pages", "Made up", routes={
             "GET /api/made-up": lambda db, request: {"asked": request.get("q"), "chats": db.execute(
                 "SELECT count(*) FROM chats").fetchone()[0]},
             "POST /api/made-up/echo": lambda db, request: {"echo": request.get("value")},
             "POST /api/made-up/refuse": refuse}))
+        fake.__enter__()
         tmp = tempfile.TemporaryDirectory()
         saved = config.OUTPUT_DIR, config.DATA_DIR
         config.OUTPUT_DIR = config.DATA_DIR = Path(tmp.name)
@@ -184,9 +206,7 @@ class RegistryTest(unittest.TestCase):
             server.server_close()
             config.OUTPUT_DIR, config.DATA_DIR = saved
             tmp.cleanup()
-            registry._modules.pop(fake.name, None)
-            registry._ordered = None
-            registry._single.clear()
+            fake.__exit__(None, None, None)
         self.assertIsNotNone(registry.route("GET", "/api/telegram"))  # Telegram's login state, its own route
         self.assertIsNotNone(registry.route("POST", "/api/telegram/start"))
 
@@ -249,16 +269,12 @@ class RegistryTest(unittest.TestCase):
                          + archive.search_schema().replace("derived.", "") +  # the word index's own columns
                          "INSERT INTO messages VALUES (7, 1, 1), (7, 2, 2), (7, 3, 3);"
                          "INSERT INTO message_search (rowid, text, chat_id, message_id) VALUES (1, 'made-up words', 7, 1)")
-        smart_hits = registry.register(registry.Manifest("fake-search", "A made-up search", publishes=("search:sound",),
-                                                         services={"search": lambda *a: [(7, 2), (7, 1)]}))
-        off = registry.register(registry.Manifest("off-search", "Off", publishes=("search:smell",), services={
-            "search": lambda *a: (_ for _ in ()).throw(registry.Unavailable("switched off here"))}))
-        try:
+        smart_hits = registry.Manifest("fake-search", "A made-up search", publishes=("search:sound",),
+                                       services={"search": lambda *a: [(7, 2), (7, 1)]})
+        off = registry.Manifest("off-search", "Off", publishes=("search:smell",), services={
+            "search": lambda *a: (_ for _ in ()).throw(registry.Unavailable("switched off here"))})
+        with registry.trial(smart_hits, off):
             found = smart.find(db, smart.parse("words"))
-        finally:
-            for name in (smart_hits.name, off.name):
-                registry._modules.pop(name, None)
-            registry._ordered = None
         self.assertEqual(found.keys[0], (7, 1))                      # by words and by the provider: first
         self.assertEqual(found.how[(7, 1)], "both")
         self.assertEqual(found.how[(7, 2)], "sound")                 # the provider's own label
