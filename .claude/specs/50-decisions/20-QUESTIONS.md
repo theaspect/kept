@@ -4,6 +4,8 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q172 | 2026-12-20 | The build with D159 is being made; run 59 (the background mend) holds Telegram and the GPU: (a) stop it and install, (b) wait for it | "Stop run 59 and install" | run 59 stopped, the build installed |
+| Q171 | 2026-12-20 | The pictures stored before D159 may be another file's (161 of 1,972 chat pictures are a message's file): (a) a job downloading each again and replacing the wrong ones, (b) each chat's own on its next sync, (c) forget them all | "Check-pictures job" | the "pictures" job, `kept telegram pictures` |
 | Q170 | 2026-12-20 | A ★ chat not archived yet dropped into Hidden chats ("I can't drag into archived"): (a) it loses its ★ and leaves the page, a note saying All your chats still has it; (b) it is archived on the drop, hidden; (c) refused, saying why | "a, backward move should also work with unarchive" | D151 |
 | Q169 | 2026-12-20 | Run 53 (its Telegram part done at 06:00, 1,396 pictures left, about 7 hours): (a) stop it and install D150 now, (b) let it finish | "a" | run 53 stopped, 1.1.0+20261220.6bd9578 installed |
 | Q168 | 2026-12-20 | Read and write locks ("work on slow import": run 53 held Telegram's session 5.5 hours for its pictures and the search index): (a) Telegram's session to write while it is open; `chat:<id>` to write by a sync, to read by the steps of one chat; `index` to write by the search index step; each part takes its lock when it starts and lets go when it ends; (b) the session and the jobs only; (c) something else | "let's do a" | D150 |
