@@ -327,11 +327,14 @@ class ViewerTest(unittest.TestCase):
     def test_search_merges_meaning_with_words(self):
         from kept.steps import vectors
 
-        with _mock.patch.object(vectors, "by_meaning", return_value=[(7, 2, 0.1), (7, 1, 0.2)]):
+        meant = [(7, 2, "", "final about dogs"), (7, 1, "", "first cats")]  # (chat, message, kind, passage)
+        with _mock.patch.object(vectors, "_searched", return_value=meant):
             found = self.search("cats")
         how = {r["message_id"]: r["how"] for r in found["items"]}
         self.assertIn("both", how.values())  # "first cats": words and meaning
         self.assertIn("meaning", how.values())  # dogs, by meaning
+        dogs = next(r for r in found["items"] if r["how"] == "meaning")  # D184: why it came, its passage
+        self.assertEqual("".join(text for text, _ in dogs["snippet"]), "final about dogs")
         plain = self.search("cats")  # no model here: words alone, and why
         self.assertTrue(plain["meaning_note"])
         self.assertEqual({r["how"] for r in plain["items"]}, {""})

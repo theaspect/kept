@@ -375,6 +375,20 @@ def resident(model: Path) -> LlamaServer:
         return _resident[model]
 
 
+def _searched(
+    db: sqlite3.Connection, query: str, where_sql: str, args: list[Any], limit: int
+) -> list[tuple[int, int, str, str]]:
+    """The `search` service (D101): (chat, message, kind of text, passage) by meaning, the search's filters applied."""
+    if not _settings_now().search.meaning:
+        raise Unavailable("search by meaning is off (Settings)")
+    engine = engine_from(_settings_now(), for_query=True)
+    if engine is None:
+        raise Unavailable("its model or llama.cpp is missing (Settings, This PC)")
+    hits = explained(db, engine, query, limit)
+    kept = {(c, m) for c, m, _ in filtered(db, [(c, m, 0.0) for c, m, _, _ in hits], where_sql, args)}
+    return [h for h in hits if (h[0], h[1]) in kept]
+
+
 def _keep_loaded() -> None:
     global RESIDENT_QUERIES
     RESIDENT_QUERIES = True
@@ -519,21 +533,52 @@ class EmbeddingStep:
 # ---------------------------------------------------------------- searching
 
 
-def nearest(db: sqlite3.Connection, vector: bytes, model: str, limit: int = 50) -> list[tuple[str, str, float]]:
-    """(kind, ref, distance) of the passages nearest a packed query vector, closest first, one per document."""
+def nearest_passages(
+    db: sqlite3.Connection, vector: bytes, model: str, limit: int = 50
+) -> list[tuple[str, str, int, float]]:
+    """(kind, ref, passage number, distance) of the passages nearest a packed query vector, closest first, the best
+    passage of each document."""
     rows = db.execute(
-        "SELECT d.kind, d.ref, vec1_cos_distance(?, i.vector) AS distance FROM "
+        "SELECT d.kind, d.ref, d.chunk, vec1_cos_distance(?, i.vector) AS distance FROM "
         "vector_index(?, json_object('K', ?)) i JOIN vector_docs d ON d.id = i.rowid WHERE d.model = ? "
         "ORDER BY distance",
         (vector, vector, limit * 3, model),
     ).fetchall()
-    found: list[tuple[str, str, float]] = []
+    found: list[tuple[str, str, int, float]] = []
     seen: set[tuple[str, str]] = set()
-    for kind, ref, distance in rows:
+    for kind, ref, chunk, distance in rows:
         if (kind, ref) not in seen:
             seen.add((kind, ref))
-            found.append((kind, ref, distance))
+            found.append((kind, ref, chunk, distance))
     return found[:limit]
+
+
+def nearest(db: sqlite3.Connection, vector: bytes, model: str, limit: int = 50) -> list[tuple[str, str, float]]:
+    """(kind, ref, distance) of the passages nearest a packed query vector, closest first, one per document."""
+    return [(kind, ref, distance) for kind, ref, _, distance in nearest_passages(db, vector, model, limit)]
+
+
+PASSAGE_KINDS = {"message": "", "picture_text": "text in a picture", "picture_description": "a picture's description",
+                 "transcript": "what is said"}  # fmt: skip
+
+
+def passage_text(db: sqlite3.Connection, kind: str, ref: str, chunk: int) -> str:
+    """The passage a search by meaning matched (D184): the same text the index embedded, cut the same way."""
+    if kind == "message":
+        chat, message = (int(x) for x in ref.split(":"))
+        row = db.execute(
+            "SELECT text FROM latest_versions WHERE chat_id = ? AND message_id = ?", (chat, message)
+        ).fetchone()
+        text = (row[0] if row else "") or ""
+    else:
+        from kept.core import registry
+
+        text = next(
+            (t for published in registry.services("documents") for k, r, t in published(db, ref) if k == kind),
+            "",
+        )
+    parts = passages(text)
+    return parts[chunk] if 0 <= chunk < len(parts) else (parts[0] if parts else "")
 
 
 def messages_of(db: sqlite3.Connection, hits: list[tuple[str, str, float]]) -> list[tuple[int, int, float]]:
@@ -572,6 +617,21 @@ def search(db: sqlite3.Connection, engine: Engine, query: str, limit: int = 50) 
     """Messages by meaning for a query: (chat_id, message_id, distance), closest first. Loads vec1 here."""
     load_vec1(db, create=False)
     return messages_of(db, nearest(db, query_vector(engine, query), engine.version, limit))[:limit]
+
+
+def explained(db: sqlite3.Connection, engine: Engine, query: str, limit: int = 50) -> list[tuple[int, int, str, str]]:
+    """Messages by meaning for a query, closest first, each with where its passage was and the passage itself:
+    (chat_id, message_id, kind of text, passage) (D184: a result by meaning shows why it came)."""
+    load_vec1(db, create=False)
+    found: list[tuple[int, int, str, str]] = []
+    seen: set[tuple[int, int]] = set()
+    for kind, ref, chunk, distance in nearest_passages(db, query_vector(engine, query), engine.version, limit):
+        text = passage_text(db, kind, ref, chunk)
+        for chat, message, _ in messages_of(db, [(kind, ref, distance)]):
+            if (chat, message) not in seen:
+                seen.add((chat, message))
+                found.append((chat, message, PASSAGE_KINDS.get(kind, kind), text))
+    return found[:limit]
 
 
 def filtered(
@@ -827,9 +887,7 @@ registry.register(
         consumes=("gpu",),
         settings="search",
         services={
-            "search": lambda db, query, where_sql, args, limit: [
-                (c, m) for c, m, _ in by_meaning(db, _settings_now(), query, where_sql, args, limit=limit)
-            ],
+            "search": lambda db, query, where_sql, args, limit: _searched(db, query, where_sql, args, limit),
             "search-keep-loaded": _keep_loaded,  # serve: its searches through a model kept loaded (D177)
             "search-warm": lambda: warm(_settings_now()),
         },  # the search box focused

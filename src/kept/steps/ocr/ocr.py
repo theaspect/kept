@@ -708,23 +708,28 @@ ENGINES = (  # the engines of ocr.engines (D068): each with its check and Test, 
 )
 
 
-def documents(db: sqlite3.Connection) -> list[tuple[str, str, str]]:
+def documents(db: sqlite3.Connection, sha256: str | None = None) -> list[tuple[str, str, str]]:
     """Its texts for the search index (a service, D101): each file's best reading (D090) and each picture's
-    description (Q72: search by meaning finds pictures by what they show)."""
+    description (Q72: search by meaning finds pictures by what they show); one file's alone with `sha256` (the
+    passage a search by meaning matched, D184)."""
     from kept.steps.ocr import readings
 
+    one, args = (" AND t.sha256 = ?", [sha256]) if sha256 else ("", [])
     found = [
         ("picture_text", sha, text)
         for sha, text in db.execute(
-            "SELECT t.sha256, t.text FROM media_text t WHERE trim(t.text) != '' AND " + readings.best_sql("t")
+            "SELECT t.sha256, t.text FROM media_text t WHERE trim(t.text) != '' AND " + readings.best_sql("t") + one,
+            args,
         )
     ]
     with contextlib.suppress(sqlite3.OperationalError):  # an archive from before migration 32
         found += [
             ("picture_description", sha, text)
             for sha, text in db.execute(
-                "SELECT sha256, group_concat(text, char(10)) FROM media_description WHERE trim(text) != '' "
-                "GROUP BY sha256"
+                "SELECT sha256, group_concat(text, char(10)) FROM media_description WHERE trim(text) != ''"
+                + one.replace("t.sha256", "sha256")
+                + " GROUP BY sha256",
+                args,
             )
         ]
     return found

@@ -2,6 +2,20 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D184 Words found in their other forms; a result by meaning shows the passage it came by (2026-12-21)
+
+The user: "кстати хорошая идея подсвечивать то что найдено", then "188 both". (a) A searched word loses a common
+Russian ending (cases, numbers, adjectives' agreement; an English plural's s) and is found by its beginning
+(`smart.stem`, `smart.term`): "проект" finds "проекта", "проектов", "проектинг"; a stem under 4 letters stays whole
+(the last word still by its beginning, as it is typed); a word in quotes stays as written; words left out (-word)
+stay as written. The cards mark each matched word whole, from the stem to the word's end. (b) A result found by
+meaning alone had nothing to mark (48 of 50 for "проект дизайн"): the search now keeps which passage of which
+text matched (the message's, a picture's text or description, a transcript) and shows it as the result's snippet,
+220 characters around the first searched word in it, the words marked, and where it was when not the message's own.
+*Why a light cut of endings, not a stemmer:* a full Russian stemmer is a dependency or a few hundred lines of rules;
+cutting the common endings and matching by the beginning finds the forms people type, and spelling variants
+("прожект") are left out: fuzzy matching is slower and noisier.
+
 ## D183 A reply is found by the words it quotes (2026-12-21)
 
 The user, beside Telegram's results for "проект дизайн": "а телеграм нашел". The post Telegram found was in

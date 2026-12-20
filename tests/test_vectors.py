@@ -77,6 +77,8 @@ class VectorTest(unittest.TestCase):
         try:
             hits = vectors.search(db, engine, "a kitten, a cat")
             self.assertEqual([(c, m >> 20) for c, m, _ in hits][:1], [(7, 1)])
+            why = vectors.explained(db, engine, "a kitten, a cat")[0]  # D184: the passage it came by
+            self.assertEqual((why[1] >> 20, why[2], why[3]), (1, "", "my cat sleeps all day"))
             raw_messages.record(db, message(3 << 20, "soup with a cat on the label"), "update")  # an edit: again
             db.commit()
         finally:

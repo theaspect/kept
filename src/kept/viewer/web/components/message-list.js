@@ -473,7 +473,9 @@ class KeptMessageList extends HTMLElement {
 function highlight(root, words) {
   const escaped = words.filter(Boolean).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   if (!escaped.length) return;
-  const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${escaped.join('|')})`, 'giu');
+  // each from a word's start to its end: the server sends what the forms of a word share (D184: "проект" marks
+  // all of "проектов")
+  const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${escaped.join('|')})[\\p{L}\\p{N}]*`, 'giu');
   const has = text => { pattern.lastIndex = 0; return pattern.test(text); };  // a global pattern remembers its place
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: node => node.parentElement && !node.parentElement.closest(NO_HIGHLIGHT) && has(node.data)

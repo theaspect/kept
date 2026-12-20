@@ -579,12 +579,14 @@ ENGINES = (  # Whisper among the transcript sources (D068): for videos and for v
 )
 
 
-def documents(db: sqlite3.Connection) -> list[tuple[str, str, str]]:
-    """Its texts for the search index (a service, D101): each file's transcript."""
+def documents(db: sqlite3.Connection, sha256: str | None = None) -> list[tuple[str, str, str]]:
+    """Its texts for the search index (a service, D101): each file's transcript; one file's with `sha256` (D184)."""
+    one, args = (" AND sha256 = ?", [sha256]) if sha256 else ("", [])
     return [
         ("transcript", sha, text)
         for sha, text in db.execute(
-            "SELECT sha256, group_concat(text, char(10)) FROM media_speech WHERE trim(text) != '' GROUP BY sha256"
+            f"SELECT sha256, group_concat(text, char(10)) FROM media_speech WHERE trim(text) != ''{one} GROUP BY sha256",
+            args,
         )
     ]
 

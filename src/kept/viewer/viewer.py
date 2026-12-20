@@ -2873,7 +2873,7 @@ def search_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
         "newer": "",
         "mode": "top",
         "sort": sort if sort in smart.ORDERS else "relevance",
-        "highlight": [w.strip('"') for w in q.words],
+        "highlight": smart.highlights(q),  # word beginnings: the page marks the whole word (D184)
     }
     if q.empty:  # nothing to search for: what was wrong with the query, if anything
         return found
@@ -2899,12 +2899,17 @@ def search_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
             (chat_id, message_id),
         ).fetchone()
         snip = hits.snippets.get((chat_id, message_id)) or ""
+        kind_of_text = ""
+        if not snip and (chat_id, message_id) in hits.passages:  # found by meaning: the passage that matched (D184)
+            kind_of_text, passage = hits.passages[(chat_id, message_id)]
+            snip = smart.passage_snippet(passage, found["highlight"])
         found["items"].append(
             {
                 "chat_id": chat_id,
                 "message_id": message_id,
                 "how": hits.how.get((chat_id, message_id), ""),
-                "seen": [smart.SEEN_LABELS.get(k, k) for k in hits.seen.get((chat_id, message_id), [])],
+                "seen": [smart.SEEN_LABELS.get(k, k) for k in hits.seen.get((chat_id, message_id), [])]
+                + ([kind_of_text] if kind_of_text else []),
                 # the snippet as (text, matched) parts: the page marks the matched words
                 "snippet": [
                     [part, i % 2 == 1]

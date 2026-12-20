@@ -43,6 +43,55 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(smart.quote("Новости"), "Новости")
 
 
+def message(number: int, text: str) -> dict:
+    return {"@type": "message", "id": number, "chat_id": 7, "date": 1767225600 + number, "edit_date": 0,
+            "is_outgoing": True, "sender_id": {"@type": "messageSenderUser", "user_id": 7},
+            "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": text, "entities": []}}}  # fmt: skip
+
+
+class WordFormsTest(unittest.TestCase):  # D184, Q188: a word found in its other forms, quoted ones as written
+    def test_a_word_comes_back_to_what_its_forms_share(self):
+        stems = {w: smart.stem(w) for w in ("проект", "проекта", "проектов", "дизайну", "кот", "videos", "glass")}
+        self.assertEqual(
+            stems,
+            {"проект": "проект", "проекта": "проект", "проектов": "проект", "дизайну": "дизайн",
+             "кот": "кот", "videos": "video", "glass": "glass"},
+        )  # fmt: skip
+
+    def test_quoted_words_stay_as_written_and_short_ones_whole(self):
+        q = smart.parse('проекта "дизайну" кот dog')
+        self.assertEqual(smart.fts(q.words, exact=q.exact), '"проект"* "дизайну" "кот" "dog"*')
+        self.assertEqual(smart.highlights(q), ["проект", "дизайну", "кот", "dog"])
+
+    def test_the_forms_are_found_in_the_archive(self):
+        import tempfile
+
+        from kept.core import config
+        from kept.store import archive
+
+        with tempfile.TemporaryDirectory() as folder:
+            saved = config.OUTPUT_DIR, config.DATA_DIR
+            config.OUTPUT_DIR = config.DATA_DIR = Path(folder)
+            try:
+                db = archive.connect()
+                for n, text in enumerate(("про проект", "нет проекта", "много проектов", "проектинг"), 1):
+                    raw_messages.record(db, message(n, text), "history")
+                db.commit()
+                found = lambda text: sorted(m for _, m in smart.find(db, smart.parse(text)).keys)  # noqa: E731
+                self.assertEqual(found("проект"), [1, 2, 3, 4])  # every form, and words it begins
+                self.assertEqual(found('"проект"'), [1])  # quoted: as written
+                db.close()
+            finally:
+                config.OUTPUT_DIR, config.DATA_DIR = saved
+
+    def test_a_passage_shows_around_the_words_marked(self):
+        text = "начало " * 60 + "про проекты и прочее " + "конец " * 60
+        shown = smart.passage_snippet(text, ["проект"])
+        self.assertIn(f"{smart.MARK_START}проекты{smart.MARK_END}", shown)
+        self.assertTrue(shown.startswith("…") and shown.endswith("…"))
+        self.assertLessEqual(len(shown), smart.PASSAGE_SHOWN + 2 + 4)
+
+
 class OwnTagTerm(unittest.TestCase):
     def test_tag_term_finds_own_tags(self):
         q = smart.parse("cats tag:Read_Later -tag:done")

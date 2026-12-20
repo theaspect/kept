@@ -93,6 +93,7 @@ class Query:
     hosts: list[tuple[str, bool]] = field(default_factory=list)  # site: any other site, part of its host name
     types: list[tuple[str, bool]] = field(default_factory=list)  # type: a file's extension ("pdf")
     seen: list[tuple[str, bool]] = field(default_factory=list)  # seen: where the words are (an index column)
+    exact: set[str] = field(default_factory=set)  # words the user put in quotes: found as written, no other forms
     after: str | None = None
     before: str | None = None
     problems: list[str] = field(default_factory=list)
@@ -127,6 +128,8 @@ def parse(text: str) -> Query:
                 q.tags.append((f"hashtag:{value[1:].lower()}", excluded))
             elif value:
                 (q.not_words if excluded else q.words).append(value)
+                if quoted is not None:
+                    q.exact.add(value)
             continue
         low = value.lower()
         if kind == "is" and low == "forwarded":
@@ -196,7 +199,7 @@ def matching(q: Query) -> str:
     columns = _columns()
     wanted = [c for c, excluded in q.seen if not excluded] or columns
     left = [c for c in wanted if c not in {c for c, excluded in q.seen if excluded}]
-    words = fts(q.words)
+    words = fts(q.words, exact=q.exact)
     if left == columns:
         return words
     if not left:  # every kind left out: nothing can match
@@ -205,12 +208,61 @@ def matching(q: Query) -> str:
     return f"{{{' '.join(left)}}} : ({words})"
 
 
-def fts(words: list[str], prefix_last: bool = True, joiner: str = " ") -> str:
-    """Words to a safe FTS5 query: each quoted; all must appear (or any, with joiner ' OR ')."""
-    quoted = [f'"{w.replace(chr(34), chr(34) * 2)}"' for w in words if w.strip()]
-    if quoted and prefix_last:
-        quoted[-1] += "*"
-    return joiner.join(quoted)
+# Endings a Russian word changes by (cases, numbers, adjectives' agreement), the longest first: "проекта", "проекты",
+# "проектов" all come back to "проект" (D184; the user: Telegram found "прожект-дизайну" for "дизайн"). A light
+# cut, not a full stemmer: the stem is then matched by its beginning, which finds the forms the list leaves out.
+RU_ENDINGS = tuple(sorted((
+    "иями", "ями", "ами", "иях", "ях", "ах", "ого", "его", "ому", "ему", "ыми", "ими", "ая", "яя", "ое", "ее", "ые",
+    "ие", "ую", "юю", "ой", "ей", "ий", "ый", "ом", "ем", "ам", "ям", "ов", "ев", "ью", "ия", "ть", "а", "я", "о", "е",
+    "ы", "и", "у", "ю", "ь", "й",
+), key=len, reverse=True))  # fmt: skip
+STEM_AT_LEAST = 4  # letters left after the cut; a shorter word is kept whole, and found by its beginning only if last
+
+
+def stem(word: str) -> str:
+    """The part of a word its other forms share: a Russian ending cut (keeping STEM_AT_LEAST letters), an English
+    plural's "s"; lower case."""
+    low = word.lower()
+    if re.search(r"[а-яё]", low):
+        for ending in RU_ENDINGS:
+            if low.endswith(ending) and len(low) - len(ending) >= STEM_AT_LEAST:
+                return low[: -len(ending)]
+        return low
+    if low.endswith("s") and not low.endswith("ss") and len(low) > STEM_AT_LEAST:
+        return low[:-1]
+    return low
+
+
+def term(word: str, exact: bool = False, last: bool = False) -> str:
+    """One word as FTS5 reads it, safely quoted: as written when quoted by the user (or a phrase), else its stem,
+    found by its beginning when long enough to mean something (or when it is the last word, still being typed)."""
+    if exact or " " in word.strip():
+        return f'"{word.replace(chr(34), chr(34) * 2)}"'
+    base = stem(word)
+    found_by_start = len(base) >= STEM_AT_LEAST or last
+    return f'"{base.replace(chr(34), chr(34) * 2)}"' + ("*" if found_by_start else "")
+
+
+def fts(
+    words: list[str], prefix_last: bool = True, joiner: str = " ", exact: set[str] | None = None, forms: bool = True
+) -> str:
+    """Words to a safe FTS5 query: all must appear (or any, with joiner ' OR '). With `forms` each is found in its other
+    forms (D184) unless in `exact`; without, each as written, the last by its beginning when `prefix_last`."""
+    kept = [w for w in words if w.strip()]
+    if not forms:
+        quoted = [term(w, exact=True) for w in kept]
+        if quoted and prefix_last:
+            quoted[-1] += "*"
+        return joiner.join(quoted)
+    return joiner.join(
+        term(w, w in (exact or set()), last=prefix_last and i == len(kept) - 1) for i, w in enumerate(kept)
+    )
+
+
+def highlights(q: Query) -> list[str]:
+    """What the cards mark, each the start of a word (the page marks the whole word): the stems searched for, and the
+    quoted words as written (D184)."""
+    return [w if w in q.exact or " " in w.strip() else stem(w) for w in q.words if w.strip()]
 
 
 def _named(column_sql: str, name: str) -> tuple[str, list[Any]]:
@@ -265,7 +317,7 @@ def conditions(q: Query) -> tuple[str, list[Any]]:
         args.append(dates.day_start(q.before))
     if q.not_words:
         sql += " AND m.rowid NOT IN (SELECT rowid FROM message_search WHERE message_search MATCH ?)"
-        args.append(fts(q.not_words, prefix_last=False, joiner=" OR "))
+        args.append(fts(q.not_words, prefix_last=False, joiner=" OR ", forms=False))  # left out: only as written
     return sql, args
 
 
@@ -283,6 +335,8 @@ class Found:
     how: dict[tuple[int, int], str]
     meaning_note: str = ""
     seen: dict[tuple[int, int], list[str]] = field(default_factory=dict)  # where the words were found, by kind
+    # what a result by meaning matched (D184): (the kind of text, "" for its own; the passage)
+    passages: dict[tuple[int, int], tuple[str, str]] = field(default_factory=dict)
 
 
 ORDERS = ("relevance", "newest", "oldest")  # how results come: the best match first, or by date (the user, 2026-12-17)
@@ -326,6 +380,7 @@ def find(
     from kept.core import registry
 
     rankings, found_by, notes = [words], {}, []
+    passages: dict[tuple[int, int], tuple[str, str]] = {}
     for module in registry.publishing("search"):  # every other way to search (D101): by meaning, today
         label = next((p.partition(":")[2] for p in module.publishes if p.startswith("search:")), module.name)
         try:
@@ -337,8 +392,10 @@ def find(
             log.warning("search by %s failed: %s", label, e)
             notes.append("it failed (see the log)")
             continue
-        rankings.append(hits)
-        for key in hits:
+        keys = [(h[0], h[1]) for h in hits]  # a service may say why each came: (chat, message, kind, passage)
+        passages.update({(h[0], h[1]): (h[2], h[3]) for h in hits if len(h) >= 4})
+        rankings.append(keys)
+        for key in keys:
             found_by.setdefault(key, label)
     if len(rankings) == 1:
         return Found(words, snippets, {}, "; ".join(notes), seen)
@@ -347,7 +404,27 @@ def find(
         fused = _by_date(db, fused, newest=order == "newest")
     fused = fused[:limit]
     how = {k: "both" if k in snippets and k in found_by else "words" if k in snippets else found_by[k] for k in fused}
-    return Found(fused, snippets, how, "; ".join(notes), seen)
+    return Found(fused, snippets, how, "; ".join(notes), seen, passages)
+
+
+PASSAGE_SHOWN = 220  # characters of a matched passage a result shows, around the searched words when they are in it
+
+
+def passage_snippet(text: str, marks: list[str]) -> str:
+    """A passage cut to PASSAGE_SHOWN around the first of the searched words in it (its start when none is), each of
+    them marked from its start to the word's end between MARK_START and MARK_END, as a word match's snippet."""
+    text = " ".join(text.split())
+    if not text:
+        return ""
+    found = [m for m in marks if m]
+    pattern = (
+        re.compile(r"(?<![\w])(?:" + "|".join(re.escape(m) for m in found) + r")\w*", re.IGNORECASE) if found else None
+    )
+    first = pattern.search(text) if pattern else None
+    start = max(0, first.start() - PASSAGE_SHOWN // 3) if first else 0
+    cut = text[start : start + PASSAGE_SHOWN]
+    cut = ("…" if start else "") + cut + ("…" if start + PASSAGE_SHOWN < len(text) else "")
+    return pattern.sub(lambda m: f"{MARK_START}{m.group(0)}{MARK_END}", cut) if pattern else cut
 
 
 def _by_date(db: sqlite3.Connection, keys: list[tuple[int, int]], newest: bool) -> list[tuple[int, int]]:
