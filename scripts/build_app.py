@@ -29,7 +29,7 @@ ROOT = Path(os.path.abspath(__file__)).parents[1]  # not resolve(): the build dr
 sys.path.insert(0, str(ROOT / "src"))
 
 from kept.core import build, config
-from kept.viewer import tray  # noqa: E402
+from kept.viewer import icon  # noqa: E402
 
 PYTHON_VERSION = "3.14.11"
 PYTHON_URL = f"https://www.python.org/ftp/python/{PYTHON_VERSION}/python-{PYTHON_VERSION}-embed-amd64.zip"
@@ -112,10 +112,10 @@ def check_signatures(folder: Path) -> None:
 
 
 def write_icon() -> None:
-    """build/launcher/kept.ico: the tray icon's drawing at 16, 32 and 48 pixels."""
+    """build/launcher/kept.ico: kept's icon (viewer/icon.py, as the tray draws it) at 16, 32 and 48 pixels."""
     images = []
     for size in (16, 32, 48):
-        rows = tray.pixels(size)
+        rows = icon.pixels(size)  # its plain state: Full power, idle, unlocked (D172)
         bottom_up = b"".join(rows[(size - 1 - y) * size * 4:(size - y) * size * 4] for y in range(size))
         mask_row = ((size + 31) // 32) * 4
         header = struct.pack("<IiiHHIIiiII", 40, size, size * 2, 1, 32, 0, 0, 0, 0, 0, 0)
