@@ -487,6 +487,26 @@ def setup_level(r, a: dict[str, Any]) -> dict[str, Any]:
     return {"level": a["level"], "download": missing}
 
 
+def setup_install(r, a: dict[str, Any]) -> dict[str, Any]:
+    """The guide's install step (D128): kept copied into a program folder, with its shortcuts."""
+    from kept.viewer import setup_page
+    try:
+        moved = setup_page.do_install(r.db, a["folder"], bool(a.get("start_menu")), bool(a.get("desktop")))
+    except ValueError as e:
+        raise Refused(str(e)) from None
+    return {"installed": str(moved) if moved is not None else "", "here": moved is None}
+
+
+def setup_hello(r, a: dict[str, Any]) -> dict[str, Any]:
+    """The guide's Windows Hello step: use kept's key found on this PC, recreate it, create one, or a passphrase."""
+    from kept.viewer import setup_page
+    try:
+        setup_page.choose_hello(r.db, a["choice"])
+    except ValueError as e:
+        raise Refused(str(e)) from None
+    return {"hello": a["choice"]}
+
+
 def setup_done(r, a: dict[str, Any]) -> dict[str, Any]:
     from kept.viewer import setup_page
     setup_page.finish(r.db)
@@ -494,6 +514,11 @@ def setup_done(r, a: dict[str, Any]) -> dict[str, Any]:
 
 
 def _setup_text(answer: dict[str, Any]) -> str:
+    if "installed" in answer:
+        return ("kept runs from that folder already." if answer["here"] else
+                f"Installed in {answer['installed']}: start kept from there (kept.exe, or the Start menu's kept).")
+    if "hello" in answer:
+        return f"Windows Hello: {answer['hello']} (the lock made next follows it)."
     if "download" in answer:
         fetch = "; ".join(f"kept models download {m}" for m in answer["download"])
         return f"level: {answer['level']}" + (f"\nmodels to fetch: {fetch}" if fetch else " (nothing to download)")
@@ -611,6 +636,16 @@ COMMANDS.update({
                                 "best; as the guide chooses it",
                                 (Opt("level", "text", "light, recommended or best", required=True),),
                                 setup_level, _setup_text, writes=True),
+    ("setup", "install"): Command(
+        "the guide's install step: kept copied into a program folder (it then runs from there), with its shortcuts",
+        (Opt("folder", "text", "the program folder, a full path", required=True),
+         Opt("start_menu", "flag", "a Start menu shortcut"), Opt("desktop", "flag", "a desktop shortcut")),
+        setup_install, _setup_text, writes=True),
+    ("setup", "hello"): Command(
+        "the guide's Windows Hello step: use (kept's key found on this PC), recreate (a new key: a store the old "
+        "one made opens with its recovery key only), create, or passphrase",
+        (Opt("choice", "text", "use, recreate, create or passphrase", required=True),), setup_hello, _setup_text,
+        writes=True),
     ("setup", "done"): Command("the guide is finished: the home page stops offering it", (), setup_done, _setup_text,
                                writes=True),
     ("status", ""): Command("the archive's numbers, all and by chat: messages, files, sizes, what is pending or failed, "

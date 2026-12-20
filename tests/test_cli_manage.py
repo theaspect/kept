@@ -258,6 +258,27 @@ class ManageTest(unittest.TestCase):
         self.assertEqual(self.kept("setup", "level", "everything")[0], 1)
         self.kept("setup", "done")
         self.assertTrue(json.loads(self.kept("setup", "show", "--output", "json")[1])["done"])
+        self.assertIn("Windows Hello: passphrase", self.kept("setup", "hello", "passphrase")[1])  # the guide's step
+        self.assertEqual(self.kept("setup", "hello", "maybe")[0], 1)
+        from kept.viewer import setup_page
+        with mock.patch.object(setup_page, "do_install", return_value=Path("D:/Programs/kept")) as install:
+            self.assertIn("start kept from there", self.kept("setup", "install", "D:/Programs/kept", "--start-menu")[1])
+        self.assertEqual(install.call_args.args[1:], ("D:/Programs/kept", True, False))
+
+    def test_remove_kept_from_the_command_line(self):  # Settings > Remove kept, from the command line
+        from kept.core import install
+        from kept.keys import agent
+        with mock.patch.object(agent, "client", return_value=object()):  # serve runs: not while it holds the files
+            code, _, err = self.kept("uninstall", "--yes")
+        self.assertEqual((code, "stop it first" in err), (1, True))
+        with mock.patch.object(agent, "client", return_value=None), \
+                mock.patch.object(install, "removal_state", return_value={"possible": "", "program": "D:/kept",
+                                                                          "data": "E:/data"}), \
+                mock.patch.object(install, "remove", return_value=Path("D:/kept")) as remove:
+            code, out, _ = self.kept("uninstall", "--yes")
+        self.assertEqual(code, 0)
+        self.assertIn("E:/data stays", out)
+        remove.assert_called_once()
 
     def test_the_secret_store_by_names_only(self):
         from kept.keys import agent, vault

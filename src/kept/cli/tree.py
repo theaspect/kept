@@ -79,6 +79,33 @@ def _version(rest: list[str]) -> int:
     return data.version()
 
 
+def _uninstall(rest: list[str]) -> int:
+    """Remove kept from this PC, as Settings > Remove kept: the program folder and its shortcuts go once this command
+    has ended; the data folder stays. Not while serve runs (it holds the program's files): stop it first."""
+    from kept.core import install
+    from kept.keys import agent
+    if agent.client("command line") is not None:
+        print("kept is running: stop it first (the tray icon's Stop serve), or use Settings > Remove kept, which "
+              "stops it.", file=sys.stderr)
+        return 1
+    state = install.removal_state()
+    if state["possible"]:
+        print(f"Not removed: {state['possible']}", file=sys.stderr)
+        return 1
+    print(f"This removes the program folder {state['program']} and kept's shortcuts. The data folder "
+          f"{state['data']} stays (your archive, the secret store, the login).")
+    if "--yes" not in rest and input("Remove kept from this PC? [y/N] ").strip().lower() not in ("y", "yes"):
+        print("Nothing removed.")
+        return 1
+    try:
+        program = install.remove()
+    except install.InstallError as e:
+        print(f"Not removed: {e}", file=sys.stderr)
+        return 1
+    print(f"Removing {install.shown(program)} once this command has ended.")
+    return 0
+
+
 def _upgrade(rest: list[str]) -> int:  # the upgrade itself ran before any command (__main__)
     print("The data is in this build's formats.")
     return 0
@@ -165,6 +192,8 @@ TOP: dict[str, Action] = {
                       "kept is published, and how to update", _version),
     "upgrade": Action("[--check]", "bring the data to this build's formats (every command does it first, after a "
                       "backup); --check says what would be done", _upgrade),
+    "uninstall": Action("[--yes]", "remove kept from this PC (the program folder and its shortcuts; the data "
+                        "folder stays), as Settings > Remove kept", _uninstall),
     "agent": Action("--parent PID", "the key agent, started by serve", _agent, hidden=True),
 }
 def groups() -> dict[str, tuple[str, dict[str, Action]]]:
