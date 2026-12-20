@@ -11,11 +11,7 @@ setlocal
 set "ROOT=%~dp0.."
 pushd "%ROOT%" || exit /b 1
 
-set "VSDEV=C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat"
-if not exist "%VSDEV%" (echo VsDevCmd.bat not found: %VSDEV% & exit /b 1)
-call "%VSDEV%" -arch=amd64 -host_arch=amd64 -no_logo || exit /b 1
-set "CMAKE_DIR=C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\CMake"
-set "PATH=%CMAKE_DIR%\CMake\bin;%CMAKE_DIR%\Ninja;%PATH%"
+call "%~dp0vsdev.cmd" || exit /b 1
 
 if not exist third_party\llama.cpp\CMakeLists.txt (echo third_party\llama.cpp missing: see ALLOWLIST.md & exit /b 1)
 set "VK=%ROOT%\third_party\vcpkg\installed\x64-windows"

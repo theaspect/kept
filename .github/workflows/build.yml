@@ -1,0 +1,96 @@
+# kept's build on GitHub's Windows machines (D175): lint and test, then everything scripts\build.cmd builds, from
+# the pinned sources, with the cache keeping what takes long (TDLib, vcpkg's packages, the GPU parts). The app zip is
+# kept as the run's artifact, never published from here (publishing is the user's word: scripts/publish.py).
+# Every action is pinned by commit, approved in .claude/ALLOWLIST.md (Q182); nothing here holds a secret.
+name: build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: lint and test
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Python 3.12
+        run: python -c "import sys; print(sys.version); assert sys.version_info[:2] == (3, 12), 'kept needs Python 3.12'"
+      - name: Development tools, pinned by hash
+        run: |
+          python -m venv .venv
+          .venv\Scripts\python -m pip install --disable-pip-version-check --require-hashes --no-deps --only-binary :all: -r requirements-dev.txt
+      - name: ruff
+        run: .venv\Scripts\ruff check --output-format github
+      - name: Tests, with coverage
+        run: |
+          .venv\Scripts\python -m coverage run -m unittest discover -s tests
+          .venv\Scripts\python -m coverage report --skip-covered --sort=cover
+
+  build:
+    name: build the app
+    needs: check
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 360
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ runner.temp }}\vcpkg-archives
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: What the native parts are built from
+        id: inputs
+        run: |
+          # the submodules' pinned commits and every file the parts' stamps read (scripts/build.py, Part.key)
+          $pins = git ls-tree HEAD third_party | Out-String
+          $files = Get-ChildItem -Recurse -File scripts/*.cmd, scripts/build.py, scripts/ports, scripts/triplets, patches, native |
+            Sort-Object FullName | ForEach-Object { (Get-FileHash $_.FullName -Algorithm SHA256).Hash }
+          $all = [System.Text.Encoding]::UTF8.GetBytes($pins + ($files -join "`n"))
+          $hash = [System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData($all)).Replace('-', '').Substring(0, 16)
+          "hash=$hash" >> $env:GITHUB_OUTPUT
+          New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
+      - name: Restore the native parts
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            build/bin
+            build/llama/bin
+            build/stamps
+            third_party/vcpkg/installed
+            ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: native-${{ steps.inputs.outputs.hash }}-${{ github.run_id }}
+          restore-keys: |
+            native-${{ steps.inputs.outputs.hash }}-
+            native-
+      - name: Build (the parts not built from these inputs yet, then the app, tested on its own Python)
+        run: python scripts/build.py
+      - name: Keep the native parts for the next run (also after a failure: a long build is not lost)
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            build/bin
+            build/llama/bin
+            build/stamps
+            third_party/vcpkg/installed
+            ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: native-${{ steps.inputs.outputs.hash }}-${{ github.run_id }}
+      - name: The app zip
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: kept-win64
+          path: dist/kept-*-win64.zip
+          if-no-files-found: error
+          retention-days: 14

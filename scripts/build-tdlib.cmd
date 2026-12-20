@@ -1,14 +1,12 @@
 @echo off
 rem Builds tdjson.dll from the pinned TDLib checkout (third_party\td) with the pinned vcpkg (third_party\vcpkg).
 rem Output: build\bin\tdjson.dll plus the OpenSSL and zlib DLLs it needs.
-rem Needs Visual Studio 2022 with the C++ workload (MSVC, CMake, Ninja). See .claude\specs\20-technical\10-ARCHITECTURE.md.
+rem Needs Visual Studio 2022 or later with the C++ workload and the MSVC 14.44 toolset (vsdev.cmd) (MSVC, CMake, Ninja). See .claude\specs\20-technical\10-ARCHITECTURE.md.
 setlocal
 set "ROOT=%~dp0.."
 pushd "%ROOT%" || exit /b 1
 
-set "VSDEV=C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat"
-if not exist "%VSDEV%" (echo VsDevCmd.bat not found: %VSDEV% & exit /b 1)
-call "%VSDEV%" -arch=amd64 -host_arch=amd64 -no_logo || exit /b 1
+call "%~dp0vsdev.cmd" || exit /b 1
 
 set "VCPKG=%ROOT%\third_party\vcpkg\vcpkg.exe"
 if not exist "%VCPKG%" (echo Missing %VCPKG%: see the architecture spec & exit /b 1)

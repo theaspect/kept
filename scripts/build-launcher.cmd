@@ -6,9 +6,7 @@ setlocal
 set "ROOT=%~dp0.."
 pushd "%ROOT%" || exit /b 1
 
-set "VSDEV=C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat"
-if not exist "%VSDEV%" (echo VsDevCmd.bat not found: %VSDEV% & exit /b 1)
-call "%VSDEV%" -arch=amd64 -host_arch=amd64 -no_logo || exit /b 1
+call "%~dp0vsdev.cmd" || exit /b 1
 
 if not exist build\launcher mkdir build\launcher
 if not exist build\launcher\kept.ico (echo build\launcher\kept.ico missing: run scripts\build_app.py & exit /b 1)

@@ -2,6 +2,21 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D175 The build on GitHub's Windows machines, with a cache (2026-12-21)
+
+The user: "запиши в туду что надо будет сделать билд на гитхаб сиай", "вопрос только как сделать его для винды",
+"for ci yes we should use cache", "yes, let's target to 2025" (Q182, Q183). `.github/workflows/build.yml` on
+`windows-2025-vs2026`: a job that runs ruff and the tests with coverage, then one that runs `scripts/build.py` (the
+native parts, then the app tested on its own Python) and keeps the app zip as the run's artifact (14 days; never
+published from CI). The cache keeps the parts' outputs and stamps, vcpkg's installed packages and its binary
+archives, keyed by the submodules' commits and every file the stamps read; it is restored from the newest entry and
+saved after every run, a failed one too, so a long build that breaks late is not built again from nothing. The
+actions are pinned by commit (Q182); the checkout keeps no token. The build scripts found Visual Studio 2022
+Community at a fixed path: `scripts/vsdev.cmd` finds Visual Studio with vswhere and takes the MSVC 14.44 toolset by
+name, which the 2026 image has too; every part's stamp reads it. Rebuilt here through it: the 21 DLLs and programs
+are the same bytes as before (D124). *Why the newest image with the old toolset, not windows-2022:* the same
+compiler as this PC, on the image GitHub keeps longest.
+
 ## D174 ruff and coverage.py, development tools only; the code passes ruff (2026-12-21)
 
 The user: "ты покрытие тестами считаешь? используешь линтер форматтер и стайл чек стандартный для питона?" (neither:

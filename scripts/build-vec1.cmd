@@ -4,9 +4,7 @@ rem D053) into build\bin\vec1.dll, loaded into the archive's SQLite with load_ex
 setlocal
 set "ROOT=%~dp0.."
 pushd "%ROOT%" || exit /b 1
-set "VSDEV=C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat"
-if not exist "%VSDEV%" (echo VsDevCmd.bat not found: %VSDEV% & exit /b 1)
-call "%VSDEV%" -arch=amd64 -host_arch=amd64 -no_logo || exit /b 1
+call "%~dp0vsdev.cmd" || exit /b 1
 if not exist third_party\vec1\vec1.c (echo third_party\vec1\vec1.c missing: see ALLOWLIST.md & exit /b 1)
 if not exist build\bin mkdir build\bin
 if not exist build\vec1 mkdir build\vec1

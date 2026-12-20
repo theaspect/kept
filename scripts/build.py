@@ -19,7 +19,6 @@ Outputs that exist without a stamp (built before this script) are taken as built
 import hashlib
 import json
 import os
-import shutil
 import subprocess
 import sys
 import urllib.request
@@ -179,6 +178,9 @@ def _files_key(*paths: Path) -> str:
     return digest.hexdigest()[:16]
 
 
+EVERY_PART_READS = ["scripts/vsdev.cmd"]  # the compiler it chooses (D175): a change rebuilds every part
+
+
 @dataclass
 class Part:
     name: str
@@ -190,7 +192,7 @@ class Part:
     setup: object = None                              # a function run before the sources' checks (vcpkg)
 
     def key(self) -> str:
-        own = _files_key(*(ROOT / i for i in self.inputs)) if self.inputs else ""
+        own = _files_key(*(ROOT / i for i in [*self.inputs, *EVERY_PART_READS])) if self.inputs else ""
         return "|".join([RECIPE, *(s.key() for s in self.sources), own])
 
     def stamp(self) -> Path:
