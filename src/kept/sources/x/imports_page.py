@@ -158,7 +158,21 @@ def _processed() -> int:
     return 0
 
 
+def exports_command(argv: list[str]) -> int:
+    """`kept x exports`: the X exports in the Downloads folder, as the Import page lists them."""
+    from kept.core import units
+    found = exports(None, {})
+    if not found["exports"]:
+        print(f"No X export (twitter-....zip) in {found['folder']}.")
+        return 0
+    for export in found["exports"]:
+        print(f"{units.size(export['bytes']):>10}  {export['path']}")
+    return 0
+
+
 GROUPS = {"x": ("X (Twitter): import its data exports", {
+    "exports": Action("", "the X exports in your Downloads folder (twitter-....zip), newest first, as the Import "
+                      "page lists them", exports_command),
     "import": Action("PATH [--dry-run] [--no-media]",
                      "import an X data export (.zip): your posts, replies and reposts, likes, direct messages, with "
                      "their pictures and videos; several exports merge, nothing an older one had is dropped; "

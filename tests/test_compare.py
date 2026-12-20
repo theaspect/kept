@@ -97,6 +97,33 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(set(refused), {"b", "c1", "gone"})
         self.assertEqual(compare.removable(found, ["c2"])[0], ["c2"])
 
+    def test_the_result_and_the_recycle_bin_from_the_command_line(self):  # what the page does, the CLI does
+        import contextlib
+        import io
+        import json
+        from unittest import mock
+        from kept.cli import tree
+        from kept.extensions.compare import module
+        found = {"folder": str(self.folder), "compared_at": "2026-12-20 12:00", "counts": {"kept": 1, "only": 1},
+                 "files": [{"path": "trip/a.jpg", "state": "kept", "same_as": []},
+                           {"path": "d.txt", "state": "only", "same_as": []}]}
+        compare.result_path(self.folder).parent.mkdir(parents=True, exist_ok=True)
+        compare.result_path(self.folder).write_text(json.dumps(found), encoding="utf-8")
+
+        def kept(*words):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                return tree.dispatch(list(words)), out.getvalue()
+        code, out = kept("compare", "result", str(self.folder), "--state", "kept")
+        self.assertEqual(code, 0)
+        self.assertIn("kept   trip/a.jpg", out)
+        self.assertNotIn("d.txt", out)
+        with mock.patch.object(module.compare, "recycle", return_value={"moved": ["trip/a.jpg"], "refused": {}}) as bin_:
+            self.assertEqual(kept("compare", "recycle", str(self.folder), "--state", "kept", "--yes")[0], 0)
+        self.assertEqual(bin_.call_args.args[2], ["trip/a.jpg"])           # what the page would tick: checked there
+        self.assertEqual(kept("compare", "recycle", str(self.folder))[0], 2)  # which files?
+        self.assertEqual(kept("compare", "result", str(self.folder / "trip"))[0], 1)  # not compared
+
 
 class ExtensionTest(unittest.TestCase):
     """The core serves the extension's job, page and browser file without knowing it by name."""

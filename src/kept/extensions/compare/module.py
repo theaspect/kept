@@ -58,13 +58,85 @@ def command(rest: list[str]) -> int:
     return 0
 
 
+def _state_files(found: dict[str, Any], state: str) -> list[str]:
+    if state not in compare.STATES:
+        raise ValueError(f"no state {state!r}: {', '.join(compare.STATES)}")
+    return [f["path"] for f in found["files"] if f["state"] == state]
+
+
+WHAT = {"kept": "kept keeps the same bytes", "looks": "looks like a picture kept keeps",
+        "repeat": "repeats in this folder", "only": "found nowhere else"}
+
+
+def result_command(rest: list[str]) -> int:
+    """`kept compare result FOLDER [--state S]`: the last comparison, as the Compare page shows it."""
+    from kept.cli import options
+    words = [w for w in rest if not w.startswith("--") and w != options.option(rest, "--state")]
+    if len(words) != 1:
+        print("kept compare result FOLDER [--state kept|looks|repeat|only]", file=sys.stderr)
+        return 2
+    found = compare.result(Path(words[0]))
+    if not found:
+        print("Not compared yet: kept compare folder PATH", file=sys.stderr)
+        return 1
+    state = options.option(rest, "--state")
+    try:
+        shown = set(_state_files(found, state)) if state else None
+    except ValueError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    print(f"{found['folder']}, compared {found['compared_at']}: " + ", ".join(
+        f"{found['counts'].get(s, 0):,} {WHAT[s]}" for s in compare.STATES))
+    for f in found["files"]:
+        if shown is None or f["path"] in shown:
+            print(f"  {f['state']:<6} {f['path']}")
+    return 0
+
+
+def recycle_command(rest: list[str]) -> int:
+    """`kept compare recycle FOLDER (FILE... | --state S) [--yes]`: as the Compare page's Move to the Recycle Bin:
+    each file checked again first; never one found nowhere else, never the last copy of a repeat."""
+    from kept.cli import options
+    state = options.option(rest, "--state")
+    words = [w for w in rest if not w.startswith("--") and w != state]
+    if len(words) < 1 or (len(words) == 1 and not state):
+        print("kept compare recycle FOLDER (FILE... | --state kept|looks|repeat) [--yes]: FILE as `kept compare "
+              "result` lists it", file=sys.stderr)
+        return 2
+    folder = Path(words[0])
+    found = compare.result(folder)
+    if not found:
+        print("Not compared yet: kept compare folder PATH", file=sys.stderr)
+        return 1
+    try:
+        chosen = words[1:] + (_state_files(found, state) if state else [])
+    except ValueError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    if "--yes" not in rest and input(f"Move {len(chosen):,} files to the Recycle Bin? [y/N] ").strip().lower() not in (
+            "y", "yes"):
+        print("Nothing moved.")
+        return 1
+    done = compare.recycle(folder, found, chosen)
+    print(f"Moved to the Recycle Bin: {len(done['moved']):,}.")
+    for path, why in done["refused"].items():
+        print(f"  not moved: {path}: {why}")
+    return 0 if not done["refused"] else 1
+
+
 registry.register(registry.Manifest(
     name="compare", title="Compare a folder",
     schema=compare.TABLE,
     commands={"compare": ("a folder on this PC compared with the archive", {
         "folder": Action("PATH [--output json]", "which of the folder's files kept keeps already (the same bytes), "
                           "which pictures look like one it keeps, which repeat in the folder; nothing is copied or "
-                          "removed (the Compare page moves what you tick to the Recycle Bin)", command),
+                          "removed (`recycle` or the Compare page moves what you choose to the Recycle Bin)",
+                          command),
+        "result": Action("FOLDER [--state kept|looks|repeat|only]", "the last comparison of a folder, as the Compare "
+                         "page shows it", result_command),
+        "recycle": Action("FOLDER (FILE... | --state S) [--yes]", "move files of the last comparison to the Recycle "
+                          "Bin, each checked again: never one found nowhere else, never the last copy of a repeat",
+                          recycle_command),
     })},
     routes={"GET /api/compare/result": result, "POST /api/compare/start": start,
             "POST /api/compare/recycle": recycle},
