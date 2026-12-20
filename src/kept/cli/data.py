@@ -24,6 +24,8 @@ def media(argv: list[str]) -> int:
             args = argv[1:]
             exts = [args[i + 1] for i, a in enumerate(args) if a == "--ext" and i + 1 < len(args)]
             min_size = next((int(args[i + 1]) for i, a in enumerate(args) if a == "--min-size"), None)
+            if "--min-mb" in args:  # the Jobs page's "Smallest" (MB)
+                min_size = int(args[args.index("--min-mb") + 1]) * 1_000_000
             hashes = [a for a in args if len(a) == 64 and all(c in "0123456789abcdef" for c in a)]
             if exts or min_size is not None:
                 hashes += media.select(db, extensions=exts or None, min_size=min_size)
@@ -36,7 +38,7 @@ def media(argv: list[str]) -> int:
             return 0
     finally:
         db.close()
-    print("usage: media stats | rebalance | move-out|move-in SHA... | --ext .pdf [--min-size BYTES]")
+    print("usage: media stats | rebalance | move-out|move-in SHA... | --ext .pdf [--min-size BYTES | --min-mb MB]")
     return 2
 
 

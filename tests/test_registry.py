@@ -152,7 +152,7 @@ class RegistryTest(unittest.TestCase):
                 self.assertEqual(tree.dispatch(["help"]), 0)
                 self.assertEqual(tree.dispatch(["made-up", "go", "--far"]), 0)
                 self.assertEqual(tree.dispatch(["made-up", "help"]), 0)
-            self.assertIn("made-up   a made-up group: go", out.getvalue())
+            self.assertRegex(out.getvalue(), r"made-up +a made-up group: go")
             self.assertIn("kept made-up go [--far]", out.getvalue())
             self.assertEqual(ran, [["--far"]])
             names = list(tree.groups())  # the modules' own groups first, in the build's order, then the core's

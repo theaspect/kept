@@ -34,7 +34,7 @@ JOB_RUN_ENV = limits.RUN_ENV  # set by the page for its child: the run's row id,
 class Param:
     name: str
     label: str
-    kind: str               # chats, date, flag, int, choice, path (an existing .zip file), folder
+    kind: str               # chats, date, flag, int, choice, path (an existing .zip file), folder, text (a word)
     help: str = ""
     options: tuple[tuple[str, str], ...] = ()  # a choice's (value, label), the value given as a word
 
@@ -85,6 +85,11 @@ class Job:
                 if not Path(str(value)).is_dir():
                     raise ValueError(f"{param.label}: {value!r} is not a folder")
                 words.append(str(Path(str(value))))
+            elif param.kind == "text":  # one short word: no spaces, never read as an option
+                text = str(value).strip()
+                if not text or len(text) > 32 or text.startswith("-") or any(c.isspace() for c in text):
+                    raise ValueError(f"{param.label}: {value!r} is not one short word")
+                words += [f"--{param.name}", text]
             elif param.kind == "choice":
                 if str(value) not in {v for v, _ in param.options}:
                     raise ValueError(f"{param.label}: {value!r} is not one of {', '.join(v for v, _ in param.options)}")
@@ -172,6 +177,14 @@ JOBS: dict[str, Job] = _Jobs({job.name: job for job in (
         holds=("source:telegram",), yields=True, power="low+high"),
     Job("rebalance", "Rebalance media", "Move media between the database and files as the settings say.",
         ("media", "rebalance")),
+    *(Job(f"media-{way}", title, f"Move files of one kind (an extension) {where}; recorded as your own choice, "
+          "which Rebalance never undoes.", ("media", way),
+          (Param("ext", "Extension", "text", "the kind of file: .pdf, .mp4, .jpg"),
+           Param("min-mb", "Smallest", "int", "only files of at least this many MB")), holds=("media",))
+      for way, title, where in (("move-out", "Move files out of the database", "into files beside the database"),
+                                ("move-in", "Move files into the database", "into the database"))),
+    Job("models-check", "Check the models", "Hash every downloaded model file against its pinned SHA-256: a damaged "
+        "one is named.", ("models", "check"), holds=("models",)),
     Job("chats", "Refresh the chat list", "Ask Telegram for the list of chats and folders again.", ("telegram", "chats"),
         (Param("refresh", "Refresh", "flag"),), holds=("source:telegram",), extra={"refresh": "--refresh"}),
     Job("models", "Download a model", "Fetch a model into the data folder (downloadable/models), checked by its "

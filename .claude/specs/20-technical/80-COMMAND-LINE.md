@@ -1,7 +1,9 @@
 # The command line
 
 **Rule (D093, the user 2026-12-16): everything the UI does, the command line does too**, for people in a terminal and
-for agents. A new page or button comes with its command; this table says where each stands.
+for agents; and the other way (D153, the user 2026-12-20: "every single command should be available both in UI and
+CLI"): a command comes with its page, button or job. A new page or button comes with its command; this table says
+where each stands, and the end of it what has one side only, and why.
 
 Shape (D092): `kept GROUP ACTION [options]`, help at every level, exit 0 done / 1 refused / 2 a wrong command line.
 The commands that answer (answers.py) take `--output text|json|table|off` (or KEPT_OUTPUT), `--cli-input-json` and
@@ -12,6 +14,9 @@ The commands that answer (answers.py) take `--output text|json|table|off` (or KE
 | Page or control | What it does | Command | State |
 | --- | --- | --- | --- |
 | Home: archived chats | the chats with their numbers and sizes | `kept chats list` | done (the page: a component over /api/home; the same numbers, `archive.archived_chats`, D095) |
+| Home: the ★ list and Hidden chats, dragging; ★ in All chats | the two lists in your order; a chat moved, into the other list, ★ on and off | `kept chats home|move CHAT [--to N] [--hidden|--starred]|star|unstar` | done (D153) |
+| The menu and the tray: Background work | Off, Low power, Full power | `kept background show|off|low|full` | done (D153) |
+| The menu: kept on GitHub | the repository, in a new tab | - | the page only: a link |
 | Home and /status | what is pending, failed, syncing; per-chat numbers | `kept status` | done (the page: a component drawing the same JSON, D095) |
 | /errors | downloads and links to retry, the log's warnings | `kept errors list [--all]` | done (the page: a component, D095) |
 | All chats (/chats) | every chat in Telegram, filterable | `kept telegram chats [TEXT] [--refresh]` | done |
@@ -37,6 +42,19 @@ The commands that answer (answers.py) take `--output text|json|table|off` (or KE
 | Settings: Data folder → Move | move the data to another folder | `kept data show|move PATH|cancel-move` | done |
 | Settings: Links → Mirrors | the known mirrors, a link's mirrors, a mirror's Test | `kept links mirrors|expand|test` | done |
 | Secrets: the secret store | create, unlock, lock, recovery key, passphrase, Windows Hello | `kept secrets status|unlock|lock|create [--hello]|add-unlock --passphrase|--hello|remove-unlock ID` | done (passphrases and the recovery key typed hidden, twice, never shown; passkeys only on the page: they live in the browser) |
-| Secrets: Telegram | API keys, log in, the proxy's secret | `kept telegram keys|login|logout|proxy-secret` | done |
-| Setup guide | what to do with photos and videos (Light, Recommended, Best), finish | `kept setup show|level NAME|done` | done |
+| Secrets: Telegram | API keys, log in, Log out on this PC, the proxy's secret | `kept telegram keys|login [--reset]|logout|proxy-secret` | done (Log out on the page: D153; neither while Telegram's session is open) |
+| Secrets: a secret saved, removed | any secret by name and kind | `kept secrets put NAME [--kind] [--account]|remove NAME` | done (D153: the value typed hidden) |
+| Setup guide | what to do with photos and videos (Light, Recommended, Best), the program folder, Windows Hello, finish | `kept setup show|level NAME|install FOLDER [--start-menu] [--desktop]|hello CHOICE|done` | done (install and hello: D153) |
+| Settings: Remove kept | the program folder and its shortcuts; the data stays | `kept uninstall [--yes]` | done (D153: not while serve runs) |
+| People | the people, one person's faces; name, merge, hide, a face moved or taken out | `kept people list|faces KEY|name|merge|hide|show|move SHA N --to KEY|--out` | done (faces, move: D153) |
+| Compare | a folder compared; its result; the ticked files to the Recycle Bin | `kept compare folder|result FOLDER [--state]|recycle FOLDER FILE...|--state S` | done (result, recycle: D153) |
+| Import: the exports in Downloads | the X exports found | `kept x exports` | done (D153) |
+| Settings: Data and models: Files; Check the files | where the files are (inside the database, beside it); the models hashed again | `kept media stats`, `kept models check` (the job Check the models) | done (the page: D153) |
+| Jobs: Move files out of / into the database | a kind of file moved by hand | `kept media move-out|move-in --ext .pdf [--min-mb N]` | done (the jobs: D153) |
 | AI assistants | removed (D114): an assistant runs the reading commands | - | removed |
+
+**One side only, by nature (D153):** Windows' folder picker in the setup guide (a command takes the path), a passkey
+(it lives in the browser), Open the data folder and Terminal here (a terminal is there already), a login step's
+Cancel (Ctrl+C), the tray's Open the viewer (`kept serve`, `kept view`), the menu's link to GitHub. **Not yet:** the
+tray's Stop serve has no command and no page button (serve has no way to be asked to stop but its window message):
+30-TODO.

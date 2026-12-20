@@ -2827,7 +2827,16 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/data":  # the data folder: its parts' sizes and the models (D074)
                 from kept.steps import models
                 from kept.store import datafolder
-                found = {**datafolder.summary(), "models": models.listing()}
+                from kept.store import media
+                try:
+                    db = archive.connect_readonly()
+                    try:
+                        stored = [{"storage": s, "items": n, "bytes": b} for s, n, b in media.stats(db)]
+                    finally:
+                        db.close()
+                except (sqlite3.Error, OSError, archive.ArchiveError):
+                    stored = []
+                found = {**datafolder.summary(), "models": models.listing(), "media": stored}
                 return self.send_json(json.dumps(found, ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/vault/status":  # names, kinds and ways in; never a value
                 from kept.viewer import vault_page

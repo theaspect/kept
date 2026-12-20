@@ -72,7 +72,7 @@ class TreeTest(unittest.TestCase):
     def test_help_at_every_level(self):
         code, out, _ = self.kept("help")
         self.assertEqual(code, 0)
-        self.assertIn("telegram  what talks to Telegram", out)
+        self.assertRegex(out, r"telegram +what talks to Telegram")  # the names in one column, however wide
         self.assertIn("messages", out)
         self.assertEqual(self.kept()[0], 2)  # nothing asked: the help, as a wrong command line
         code, out, _ = self.kept("telegram", "help")

@@ -20,6 +20,22 @@ messages' own drag handle on each row's right edge. Archive schema 36 turns each
 not two switches (★ and the eye):* the user merged them. *Why not storing ★ for every archived chat:* the
 default (archived means ★) needs no row for the many, and a new archive shows at once.
 
+## D153 Every command in the UI and on the command line (2026-12-20)
+
+The user: "every single command should be available both in UI and CLI, walk over it and synchronize" (D093 said
+the UI's on the command line; this adds the other way). An inventory of both sides (80-COMMAND-LINE) found:
+- **On the page, not the command line:** the main page's lists (`kept chats home|move|star|unstar`), the background
+  level (`kept background show|off|low|full`, its tips now `power.TIPS`), a secret saved or removed (`kept secrets
+  put|remove`), one person's faces and a face moved (`kept people faces|move`), Compare's result and Recycle Bin
+  (`kept compare result|recycle`), the X exports found (`kept x exports`), the guide's install and Windows Hello
+  steps (`kept setup install|hello`), Remove kept (`kept uninstall`, not while serve runs).
+- **On the command line, not the page:** Log out of Telegram (the Secrets page's Log out…, confirmed; it and the
+  command now refuse while Telegram's session is open, where the command used to delete TDLib's database under a
+  sync), the models hashed again and moving a kind of file by hand (jobs: Check the models, Move files out of / into
+  the database, with a job parameter of one word, `text`), where the files are (Data and models).
+What only one side can do, by its nature, is listed in 80-COMMAND-LINE; the tray's Stop serve is left (30-TODO).
+*Why jobs for the models' check and the moves:* they read gigabytes; a job has its log and its Stop.
+
 ## D152 Only the installed modules count (2026-12-20, lean core item 14)
 
 A module registered itself when imported, so one left out of installed.py still counted if anything imported it.

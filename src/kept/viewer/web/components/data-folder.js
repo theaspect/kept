@@ -94,6 +94,12 @@ class KeptDataFolder extends LitElement {
     this.refresh();
   }
 
+  async startJob(job, values = {}) {  // a job of the Jobs page, its log linked here
+    const answer = await post('/api/jobs/start', { job, values });
+    this.note = answer.error ? `⚠ ${answer.error}` : answer.run ? html`Started: <a href="/jobs/${answer.run}/log">its log</a>`
+      : `Queued: ${answer.why || 'it starts when what it needs is free'}`;
+  }
+
   async download(model) {
     const answer = await post('/api/jobs/start', { job: 'models', values: { model: model.key } });
     if (answer.error) { this.note = `⚠ ${answer.error}`; return; }
@@ -131,6 +137,9 @@ class KeptDataFolder extends LitElement {
         ${this.note ? html`<p>${this.note}</p>` : nothing}
         <div class="parts">${d.parts.map(p => html`<div class="part"><b>${p.name} · ${size(p.bytes)}</b>
           <span>${p.about}</span></div>`)}</div>
+        ${(d.media || []).length ? html`<p>Files: ${d.media.map(m => `${m.items.toLocaleString('en-US')} ${
+          m.storage === 'inline' ? 'inside the database' : 'beside it'} (${size(m.bytes)})`).join(' · ')}. Settings,
+          Media decides which; <a href="/jobs">Jobs</a>: Rebalance, or Move files by hand.</p>` : nothing}
         ${d.pending ? html`<wa-callout variant="warning">The data moves to <code>${d.pending}</code> when kept starts
             next: stop kept from its tray icon, then start it again.
             <wa-button size="s" appearance="outlined" @click=${this.cancelMove}>Cancel</wa-button></wa-callout>`
@@ -139,6 +148,9 @@ class KeptDataFolder extends LitElement {
               <p class="move-hint">a new or empty folder; the data moves when kept starts next</p>`}
         <table><tr><th>Model</th><th>Size</th><th></th><th></th></tr>
           ${d.models.map(m => this.renderModel(m))}</table>
+        <div class="row"><wa-button size="s" appearance="outlined" @click=${() => this.startJob('models-check')}
+          title="hash every downloaded model file against its pinned SHA-256 (kept models check)">Check the
+          files</wa-button></div>
         <p>Downloaded from Hugging Face at the versions ALLOWLIST approved, checked by SHA-256; a partial download
           resumes.</p>` : html`<p>Reading the data folder…</p>`}
     </section>`;

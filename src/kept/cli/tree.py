@@ -177,10 +177,11 @@ GROUPS: dict[str, tuple[str, dict[str, Action]]] = {
         "stats": Action("", "how much is inside SQLite and how much in files", _data("media", "stats")),
         "rebalance": Action("", "apply the current settings to everything not placed by hand",
                             _data("media", "rebalance")),
-        "move-out": Action("SHA... | --ext .pdf [--min-size BYTES]", "move items into files by hand (recorded; "
-                           "never undone by rebalance)", _data("media", "move-out")),
-        "move-in": Action("SHA... | --ext .pdf [--min-size BYTES]", "move items into the database by hand",
-                          _data("media", "move-in")),
+        "move-out": Action("SHA... | --ext .pdf [--min-size BYTES | --min-mb MB]", "move items into files by hand "
+                           "(recorded; never undone by rebalance; the Jobs page's Move files by hand)",
+                           _data("media", "move-out")),
+        "move-in": Action("SHA... | --ext .pdf [--min-size BYTES | --min-mb MB]", "move items into the database by "
+                          "hand", _data("media", "move-in")),
     }),
 }
 TOP: dict[str, Action] = {

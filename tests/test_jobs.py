@@ -49,6 +49,13 @@ class JobsTest(unittest.TestCase):
             sync.argv({"chats": ["7; rm -rf /"]})                 # only chat ids
         with self.assertRaises(ValueError):
             sync.argv({"chats": "loaded", "from": "yesterday"})
+        move = jobs.JOBS["media-move-out"]  # the Jobs page's Move files by hand, as kept media move-out
+        self.assertEqual(move.argv({"ext": ".pdf", "min-mb": 5}), ["media", "move-out", "--ext", ".pdf", "--min-mb", "5"])
+        for word in ("two words", "--all", ""):
+            if word:
+                with self.assertRaises(ValueError):
+                    move.argv({"ext": word})                          # one short word, never an option
+        self.assertEqual(jobs.JOBS["models-check"].argv({}), ["models", "check"])
 
     def test_the_command_line_is_recognised_as_its_job(self):
         self.assertEqual(jobs.job_of(["kept", "media", "rebalance"]).name, "rebalance")
@@ -57,6 +64,8 @@ class JobsTest(unittest.TestCase):
         self.assertIsNone(jobs.job_of(["kept", "messages", "search", "cats"]))  # reading is not a job
         self.assertIsNone(jobs.job_of(["kept", "view"]))
         self.assertIsNone(jobs.job_of(["kept", "media", "stats"]))
+        self.assertEqual(jobs.job_of(["kept", "media", "move-in", "--ext", ".pdf"]).name, "media-move-in")
+        self.assertEqual(jobs.job_of(["kept", "models", "check"]).name, "models-check")
 
     def test_a_start_runs_the_same_command_and_is_recorded(self):
         with mock.patch("subprocess.Popen", return_value=FakeChild()) as popen:

@@ -156,6 +156,7 @@ class KeptJobs extends LitElement {
     }
     if (param.kind === 'date') return html`<wa-input size="s" class="half" data-param=${param.name} type="date" label=${param.label} title=${tip}></wa-input>`;
     if (param.kind === 'int') return html`<wa-input size="s" class="half" data-param=${param.name} type="number" min="0" label=${param.label} title=${tip}></wa-input>`;
+    if (param.kind === 'text') return html`<wa-input size="s" class="half" data-param=${param.name} label=${param.label} placeholder=${tip} title=${tip}></wa-input>`;
     if (param.kind === 'choice') {
       return html`<wa-select size="s" data-param=${param.name} label=${param.label} title=${tip}
         value=${param.options[0] ? param.options[0][0] : ''}>

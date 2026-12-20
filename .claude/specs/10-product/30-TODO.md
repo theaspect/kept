@@ -50,6 +50,12 @@ ends with the check that says it is done.
   - Large: its own pull request.
   - Done when: cli/manage.py and runs/mend.py import nothing from the viewer.
 
+## Stop serve from the page and the command line (2026-12-20, after D153)
+
+The tray's Stop serve is the only way to end serve (its window message); the command line and the pages have none
+(D153 needs both). Ideas: a stop request the key agent passes on (it knows serve's port and token), or a file serve's
+scheduler looks for; `kept stop` and a Settings button, saying what runs and stops with it.
+
 ## Mail: import a mailbox (2026-12-20, the user)
 
 "As a todo we could take mailbox import from Google", "or other mailboxes". To decide when picked up: Google
