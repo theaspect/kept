@@ -2,6 +2,22 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D163 Quieter runs of messages: each card says what changed since the one above (2026-12-20, Q174)
+
+The user (2026-12-16, with screenshots): "very distractive: if the user is the same we could hide the title
+information but allow to see it on hover; same for a chat discussion", "message numbers are even incremental". In a
+list, a card now folds what the card above it said: the date once a day (then only the time), the number when it is
+the previous one + 1, the sender for consecutive messages by one person, "Forwarded from X" for a run from one origin
+(its `key`), the Timeline's chat for a run of one chat. What is folded is the header's tooltip ("... (said once
+above)"). `web/components/quiet.js` marks the cards (same-day, next-no, same-sender, same-origin, same-chat), the
+stylesheet hides what they name; the list folds right after cards land, before it measures the page, and its first
+card keeps its marks (a page trimmed above it would otherwise make it grow out of sight and move the view).
+*A card names its sender now:* it never did, and in a group who said what is the point; in groups and private chats
+(`SHOWS_SENDER`), not in a channel (it is the channel) nor in Saved Messages (it is you). The neutral item has a
+`sender` ("user:ID" or "chat:ID", D060), Telegram's from `sender_id`. *Why folded, not faded:* a faded part keeps its
+space, and the run stays as tall as before. *Why the tooltip, not shown on hover:* a header growing under the mouse
+moves what is below it.
+
 ## D162 The command line takes nothing from the viewer (2026-12-20, lean core item 17b, Q173)
 
 `kept status`, `kept errors list` and `kept setup ...` read the viewer's Archive, its status and errors data and the

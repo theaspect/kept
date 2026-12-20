@@ -29,7 +29,18 @@ def item_of(message: dict[str, Any]) -> items.Item:
                       title=str(preview.get("title") or ""), previewed=bool(preview),
                       group=int(message.get("media_album_id") or 0),
                       reply=_reply(message), forward=_forward(message),
-                      hashtags=tuple(hashtags_of(message)), transcribed=_transcribed(content))
+                      hashtags=tuple(hashtags_of(message)), transcribed=_transcribed(content),
+                      sender=_sender(message))
+
+
+def _sender(message: dict[str, Any]) -> str:
+    """Who sent it: "user:ID" or "chat:ID" (a channel's post, or a group's admin posting as the group)."""
+    sender = message.get("sender_id") or {}
+    if sender.get("@type") == "messageSenderUser":
+        return f"user:{sender.get('user_id')}"
+    if sender.get("@type") == "messageSenderChat":
+        return f"chat:{sender.get('chat_id')}"
+    return ""
 
 
 def hashtags_in(formatted_json: str | None) -> list[str]:

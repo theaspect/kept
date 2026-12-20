@@ -48,7 +48,7 @@ ends with the check that says it is done.
 - [x] **17b. What the command line still takes from the viewer** (D162: store/reader.py, store/status.py,
   store/smart.py, kept/guide.py; core/progress.live_states, core/log.problems; the layers in DEVELOPMENT.md).
 
-## Mail: import a mailbox (2026-12-20, the user)
+## Mail: import a mailbox (2026-12-20, the user; postponed: "inbox you can postpone for later")
 
 "As a todo we could take mailbox import from Google", "or other mailboxes". To decide when picked up: Google
 Takeout's Gmail export (one `.mbox` file, standard library `mailbox`) as the first source, read like an X export
@@ -120,7 +120,7 @@ To decide: the pace, and whether every Instant View or only article sites.
 
 ## Quieter runs of messages, and forwards in their original order (2026-12-16, the user, with screenshots)
 
-- **Fold what repeats in a run of cards:** "very distractive: if the user is the same we could hide the title
+- [x] **Fold what repeats in a run of cards** (D163: quiet.js; a card names its sender in groups and private chats): "very distractive: if the user is the same we could hide the title
   information but allow to see it on hover; same for a chat discussion, technically the same chat going on"; "even if
   users are different we could relax a bit"; "message numbers are even incremental". In a run (a block, or
   consecutive cards): the date shown once (then only the time when it changes), the number hidden when it is the

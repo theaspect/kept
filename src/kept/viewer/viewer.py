@@ -293,12 +293,17 @@ _PLANE = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M4.6
           '</svg>')
 _X = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M15.9 5.5h2.2l-4.8 5.5 5.6 7.5h-4.4l-3.5-4.5-4 '
       '4.5H4.8l5.2-5.9-5.4-7.1h4.5l3.1 4.1zm-.8 11.7h1.2L8.5 6.7H7.2z"/></svg>')
+SHOWS_SENDER = ("private", "group", "supergroup", "secret")  # chats where a card names who sent it (D163)
 SOURCE_MARKS = {"telegram": ("source-telegram", "Telegram", _PLANE), "x": ("source-x", "X (Twitter): an import of your data export", _X),
                 "telegram-export": ("source-telegram", "Telegram: imported from an export", _PLANE)}
 
 
 class Archive(Reader):
     """Read-only queries for one request: the store's reader (store/reader.py), with what the pages draw of it."""
+
+    def __init__(self, path: Path):
+        super().__init__(path)
+        self._kinds: dict[int, str] | None = None
 
     def avatar(self, chat_id: int, size: int = 40) -> str:
         """The chat's photo in a circle, or Telegram-style initials on the chat's accent colour."""
@@ -369,6 +374,27 @@ class Archive(Reader):
 
     def origin_avatar(self, kind: str, owner_id: int) -> str:
         return self.user_avatar(owner_id) if kind == "user" else self.avatar(owner_id, 20)
+
+    def chat_kind(self, chat_id: int) -> str:
+        """private, group, supergroup, channel, secret, saved (an import's: its own word, D115)."""
+        if self._kinds is None:
+            self._kinds = {r["chat_id"]: r["kind"] for r in self.db.execute("SELECT chat_id, kind FROM chats")}
+        return self._kinds.get(chat_id, "")
+
+    def sender(self, item: items.Item) -> dict[str, Any] | None:
+        """Who sent it, as the card's head names it: in a group or a private chat, where it tells who said what;
+        not in a channel (it is the channel) nor in Saved Messages (it is you) (D163)."""
+        if not item.sender or self.chat_kind(item.chat) not in SHOWS_SENDER:
+            return None
+        kind, _, number = item.sender.partition(":")
+        owner = int(number)
+        if kind == "user":
+            return {"t": "sender", "key": item.sender, "name": self.user_name(owner) or f"user {owner}",
+                    "avatar": self.user_avatar(owner, 16)}
+        if owner == item.chat:  # an admin posting as the group itself
+            return {"t": "sender", "key": item.sender, "name": self.chat_title(owner) or str(owner), "avatar": ""}
+        return {"t": "sender", "key": item.sender, "name": self.chat_title(owner) or f"chat {owner}",
+                "avatar": self.avatar(owner, 16)}
 
     def kind_icon(self, chat_id: int) -> str:
         row = self.db.execute("SELECT kind FROM chats WHERE chat_id = ?", (chat_id,)).fetchone()
@@ -679,6 +705,8 @@ def message_part(a: Archive, row: sqlite3.Row, urls: dict[tuple[int, str], str],
     chat = row["chat_id"]
     head: list[dict[str, Any]] = [{"t": "date", "href": f"/message/{a.item_id(chat, message_id)}",
                                    "when": render.when(item.time)}]
+    if (sender := a.sender(item)) is not None:  # who said it, in a group or a private chat (D163)
+        head.insert(0, sender)
     if in_chat:  # the timeline: which chat this message is in, a link to it there
         head.insert(0, {"t": "in_chat", "chat": chat, "container": a.box(chat), "where": a.chat_title(chat) or str(chat),
                         "avatar": a.avatar(chat, 16)})

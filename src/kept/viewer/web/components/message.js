@@ -17,11 +17,14 @@ const HINT = 'drag onto another message to join them, out of a block to detach; 
   'Ctrl+click one more';
 
 // The header's marks, one kind each
+// The date in two parts: a run of one day shows it once, then only the time (quiet.js, D163)
+const when = w => html`<span class="when-day">${w.slice(0, 10)} </span><span class="when-time">${w.slice(11)}</span>`;
 const HEAD = {
+  sender: h => html`<span class="msg-sender">${unsafeHTML(h.avatar || '')}<b>${h.name}</b></span>`,
   date: (h, c) => {
     const site = h.site || 'its source', no = h.no || '';  // the number and its link: the source's own
-    if (!no) return html`<a href=${h.href}>${h.when}</a>`;
-    return html`<a href=${h.href}>${h.when}</a>${h.no_href
+    if (!no) return html`<a href=${h.href}>${when(h.when)}</a>`;
+    return html`<a href=${h.href}>${when(h.when)}</a>${h.no_href
       ? html`<a class="msg-no" href=${h.no_href} target="_blank" rel="noopener noreferrer" title="open it in ${site}">#${no}</a>`
       : html`<span class="msg-no" title="message number in ${site}">#${no}</span>`}`;
   },

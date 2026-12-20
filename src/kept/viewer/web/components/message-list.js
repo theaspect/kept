@@ -10,6 +10,7 @@
 import { draw } from '@kept/message-parts.js';  // the cards, blocks, placeholders, gap notes (D100)
 import { editBlocks } from '@kept/block-edit.js';
 import { track } from '@kept/activity.js';  // the bottom line: what loads, and how long it took
+import { fold } from '@kept/quiet.js';  // each card says only what changed since the one above (D163)
 
 const TEXT = {
   older: {more: 'scroll up for older messages', end: 'beginning of the archive', loading: 'loading older messages…'},
@@ -140,6 +141,7 @@ class KeptMessageList extends HTMLElement {
     this.list.dataset.mode = page.mode;
     const items = this.nodes(page);
     this.list.append(...items);
+    fold(this.list);
     this.mark(items, page);
     this.setEnd(this.olderEnd, page.older);
     this.setEnd(this.newerEnd, page.newer);
@@ -230,7 +232,7 @@ class KeptMessageList extends HTMLElement {
       const page = await this.fetchPage(link, undefined, older ? 'older messages' : 'newer messages');
       const items = this.nodes(page);
       if (older) this.prependKeepingView(items);
-      else this.list.append(...items);
+      else { this.list.append(...items); fold(this.list); }
       this.mark(items, page);
       this.trim(older);
       this.setEnd(sentinel, older ? page.older : page.newer);
@@ -249,6 +251,7 @@ class KeptMessageList extends HTMLElement {
   prependKeepingView(items) {
     const before = document.documentElement.scrollHeight;
     this.list.prepend(...items);
+    fold(this.list);  // before measuring: what it folds changes the height above the view
     this.own(() => window.scrollBy(0, document.documentElement.scrollHeight - before));
   }
 
@@ -317,6 +320,7 @@ class KeptMessageList extends HTMLElement {
     try { page = await this.fetchPage(url.pathname + url.search, signal, 'the day chosen'); } catch (e) { return false; }
     if (!still()) return false;
     this.list.replaceChildren(...this.nodes(page));
+    fold(this.list);
     this.setEnd(this.olderEnd, page.older);
     this.setEnd(this.newerEnd, page.newer);
     return true;
@@ -328,6 +332,7 @@ class KeptMessageList extends HTMLElement {
     url.searchParams.set('last', last);
     const page = await this.fetchPage(url.pathname + url.search, undefined, 'drawing the change');
     this.list.replaceChildren(...this.nodes(page));
+    fold(this.list);
   }
 
   // ---- a chat's list: the address bar, and a running sync
@@ -406,6 +411,7 @@ class KeptMessageList extends HTMLElement {
         this.prependKeepingView(items);
       } else {
         this.list.append(...items);
+        fold(this.list);
       }
       this.setEnd(sentinel, older ? page.older : page.newer);
     } finally {
@@ -452,6 +458,7 @@ class KeptMessageList extends HTMLElement {
       if (fresh && fresh.classList.contains('msg')) card.replaceWith(fresh);
       else delete card.dataset.redraw;  // drawn elsewhere (a block's place): the next visit shows it
     });
+    fold(this.list);
   }
 }
 

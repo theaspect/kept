@@ -35,7 +35,7 @@ class Forward:
 class Item:
     """A message (D060's item) as the core reads it, whatever its source: its place, times, kind, text (or
     caption), the title of the link preview it shows (`previewed`), its album (`group`, 0 none), what it answers,
-    where it was forwarded from."""
+    where it was forwarded from, who sent it (`sender`: "user:ID" or "chat:ID", "" unknown)."""
     chat: int
     id: int
     time: int               # sent (Unix time; 0 unknown)
@@ -49,6 +49,7 @@ class Item:
     forward: Forward | None = None
     hashtags: tuple[str, ...] = ()   # marked by the source in its own text, lowercase, without '#'
     transcribed: bool = False        # the source gave its own transcript of it (Telegram's of a voice message)
+    sender: str = ""                 # "user:ID" (a person) or "chat:ID" (a channel or group posting as itself)
 
 
 TELEGRAM = "telegram"

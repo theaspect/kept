@@ -987,6 +987,29 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(viewer._decode(viewer._encode(([[1, 2]], {5: 6}))), [[[1, 2]], {5: 6}])
 
+    def test_a_card_names_its_sender_in_a_group_not_in_a_channel(self):  # D163
+        from kept.store import items
+        db = archive.connect()
+        db.execute("INSERT INTO chats VALUES (-1005550007, 'supergroup', 'Made-up group', '[]', '{}', 'now')")
+        db.execute("INSERT INTO users (user_id, first_name, last_name, username, raw, fetched_at) VALUES "
+                   "(1111117, 'Someone', '', '', '{}', 'now')")
+        db.commit()
+        a = viewer.Archive(archive.path())
+        try:
+            said = lambda chat, sender: a.sender(items.Item(chat=chat, id=1 << 20, time=0, edited=0, kind="text",
+                                                            text="", sender=sender))
+            self.assertEqual({k: v for k, v in said(-1005550007, "user:1111117").items() if k != "avatar"},
+                             {"t": "sender", "key": "user:1111117", "name": "Someone"})
+            self.assertEqual(said(-1005550007, "chat:-1005550007")["name"], "Made-up group")  # posting as the group
+            self.assertIsNone(said(7, "user:1111117"))  # Saved Messages: it is you
+            self.assertIsNone(said(-1005550007, ""))    # the source does not say
+        finally:
+            a.close()
+            db.execute("DELETE FROM chats WHERE chat_id = -1005550007")
+            db.execute("DELETE FROM users WHERE user_id = 1111117")
+            db.commit()
+            db.close()
+
     def test_a_result_under_way_is_waited_for_not_computed_again(self):  # D161
         from unittest import mock
         started, release, calls = threading.Event(), threading.Event(), []
