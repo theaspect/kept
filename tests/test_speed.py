@@ -16,7 +16,6 @@ commit it with the change:
 
 import json
 import os
-import sqlite3
 import sys
 import tempfile
 import time
@@ -96,7 +95,8 @@ class SpeedTest(unittest.TestCase):
                     raise
                 cls.unavailable[name] = str(e)
         if os.environ.get("KEPT_SPEED_BASELINE") == "write":
-            BASELINE.write_text(json.dumps(cls.found, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+            BASELINE.write_text(json.dumps(cls.found, indent=1, ensure_ascii=False) + "\n", encoding="utf-8",
+                                newline="\n")
 
     @classmethod
     def tearDownClass(cls):
