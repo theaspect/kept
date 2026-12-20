@@ -7,7 +7,7 @@ Newest on top. Each says what was decided and why, naming the rejected alternati
 The user: a group's picture in Kept was not the group's. The pictures of chats and people that messages mention
 are downloaded by the file id in their chat or user object as saved earlier; after a new login (12-18) that id
 named another file, stored under the group's photo id. `store_small_photo` now checks the answer's unique id, as
-message files do (D-series on reused ids, `WrongFile`), and renews the id from the photo's remote id. *Why not
+message files' downloads do (`WrongFile`), and renews the id from the photo's remote id. *Why not
 always ask `getRemoteFile` first:* the saved id is right within a session, and the check costs nothing. Pictures
 stored before this fix are not known to be right (161 of 1,972 chat pictures are also a message's file); their
 repair is Q171.
