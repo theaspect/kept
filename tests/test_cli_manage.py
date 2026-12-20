@@ -272,6 +272,17 @@ class ManageTest(unittest.TestCase):
             self.assertIn("proxy/home", out)
             self.assertNotIn("a made-up password", out)  # never a value
             self.assertIn("kept serve is not running", self.kept("secrets", "unlock")[1])
+            from kept.cli import secret_store
+            answers = iter(["a made-up passphrase", "a made-up token"])  # typed hidden: the store opened, the value
+            with mock.patch.object(secret_store, "ask", side_effect=lambda prompt: next(answers)):
+                code, out, _ = self.kept("secrets", "put", "worker/home", "--kind", "worker-token", "--account", "someone")
+            self.assertEqual(code, 0)
+            self.assertNotIn("a made-up token", out)                            # never shown
+            self.assertEqual(store.get("worker/home"), b"a made-up token")
+            self.assertEqual(self.kept("secrets", "put", "worker/x", "--kind", "colour")[0], 2)
+            self.assertEqual(self.kept("secrets", "remove", "worker/home", "--yes")[0], 0)
+            self.assertNotIn("worker/home", self.kept("secrets", "status")[1])
+            self.assertEqual(self.kept("secrets", "remove", "worker/home", "--yes")[0], 1)  # no such secret
             self.assertEqual(self.kept("secrets", "lock")[0], 0)
             store.lock()
 

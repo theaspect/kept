@@ -1,4 +1,5 @@
-"""`kept secrets status|unlock|lock|create|add-unlock|remove-unlock`: the secret store from the command line (D093),
+"""`kept secrets status|unlock|lock|create|add-unlock|remove-unlock|put|remove`: the secret store from the command
+line (D093),
 as the Secrets page has it. While `kept serve` runs, its key agent keeps the open store for every command (D072):
 these act on that one. Without serve, each command opens the store itself when it needs a secret, so unlocking here
 would end with this command. Never a secret's value: names, kinds and dates only; a passphrase or recovery key is
@@ -110,6 +111,56 @@ def remove_unlock(rest: list[str]) -> int:
         print(f"Not removed: {e}")
         return 1
     print(f"Removed: {wanted}.")
+    return 0
+
+
+def put(rest: list[str]) -> int:
+    """A secret saved under NAME (as the Secrets page's form): its value typed hidden, never shown again."""
+    from kept.keys import vault
+    name = next((word for word in rest if not word.startswith("--") and word not in (
+        _option(rest, "--kind"), _option(rest, "--account"))), "")
+    if not name:
+        print("Which name: lower case letters, digits and . _ @ + -, up to four parts joined by / (proxy/home).")
+        return 2
+    kind = _option(rest, "--kind") or "other"
+    if kind not in vault.KINDS:
+        print(f"No kind {kind!r}: " + ", ".join(vault.KINDS))
+        return 2
+    store = _opened()
+    if store is None:
+        return 1
+    value = ask(f"The value of {name} (hidden): ")
+    try:
+        store.put(name, value, kind, _option(rest, "--account"))
+    except vault.VaultError as e:
+        print(f"Not saved: {e}")
+        return 1
+    print(f"Saved: {name} ({vault.KINDS[kind]}).")
+    return 0
+
+
+def remove(rest: list[str]) -> int:
+    """A secret removed by name (as the Secrets page's Remove), after a yes."""
+    from kept.keys import vault
+    name = next((word for word in rest if not word.startswith("--")), "")
+    if not name:
+        print("Which one: its name, as `kept secrets status` shows it.")
+        return 2
+    store = _opened()
+    if store is None:
+        return 1
+    if "--yes" not in rest and input(f"Remove {name}? It cannot be undone [y/N] ").strip().lower() not in ("y", "yes"):
+        print("Nothing removed.")
+        return 1
+    try:
+        removed = store.remove(name)
+    except vault.VaultError as e:
+        print(f"Not removed: {e}")
+        return 1
+    if not removed:
+        print(f"No secret {name}: `kept secrets status` lists them.")
+        return 1
+    print(f"Removed: {name}.")
     return 0
 
 

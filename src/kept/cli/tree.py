@@ -108,6 +108,10 @@ GROUPS: dict[str, tuple[str, dict[str, Action]]] = {
                              "passkeys on the Secrets page", _secret_store("add_unlock")),
         "remove-unlock": Action("ID", "remove a way in, by the id `status` shows (never the last one)",
                                 _secret_store("remove_unlock")),
+        "put": Action("NAME [--kind KIND] [--account TEXT]", "save a secret under NAME (proxy/home): its value typed "
+                      "hidden, never shown again; kinds: telegram-api, proxy, google-cookies, mail-password, api-key, "
+                      "worker-token, other", _secret_store("put")),
+        "remove": Action("NAME [--yes]", "remove a secret, by the name `status` shows", _secret_store("remove")),
     }),
     "steps": ("the offline steps over the archive, every module's at once (one module's: kept ocr read, kept "
               "whisper transcribe); no Telegram", {
