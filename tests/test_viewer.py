@@ -986,6 +986,41 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(viewer._decode(viewer._encode(([[1, 2]], {5: 6}))), [[[1, 2]], {5: 6}])
 
+    def test_a_result_under_way_is_waited_for_not_computed_again(self):  # D161
+        from unittest import mock
+        started, release, calls = threading.Event(), threading.Event(), []
+
+        def slow():
+            calls.append(1)
+            started.set()
+            release.wait(5)
+            return "made"
+        found = []
+        with mock.patch.object(viewer, "chat_stamp", lambda db, chat: (("m",), ("f",))):
+            viewer._memo.pop(("slow", str(archive.path()), 98), None)
+            first = threading.Thread(target=lambda: found.append(viewer.remembered(None, 98, "slow", slow)))
+            first.start()
+            started.wait(5)
+            second = threading.Thread(target=lambda: found.append(viewer.remembered(None, 98, "slow", slow)))
+            second.start()
+            release.set()
+            first.join(5)
+            second.join(5)
+        self.assertEqual((found, len(calls)), (["made", "made"], 1))
+
+    def test_serve_makes_the_chats_results_ahead_of_their_visit(self):  # D161
+        viewer._memo.clear()
+        db = viewer._cache_db()
+        db.execute("DELETE FROM memo")
+        db.commit()
+        db.close()
+        warmer = viewer.Warmer()
+        self.assertGreater(warmer.round(), 0)  # nothing made yet: chat 7's grouping, tags and counts
+        self.assertEqual(warmer.round(), 0)    # nothing changed since: nothing to make
+        before = viewer.computed
+        self.seen("/chat/7")                   # its page finds them ready
+        self.assertEqual(viewer.computed, before)
+
     def test_deleted_post_is_marked_and_collapsed_when_nothing_is_left(self):
         tweet = "https://x.com/someone/status/1111?s=52&t=AbCd"
         gone = {"id": 1, "kind": "mirror_preview", "status": "unavailable", "url": "https://fixupx.com/someone/status/1111",

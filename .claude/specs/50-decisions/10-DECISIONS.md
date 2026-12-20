@@ -2,6 +2,19 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D161 The Timeline's first visit: one computation at a time, and made ahead (2026-12-20, Q173)
+
+A chat's derived results (grouping, stored files, tags, tag counts; `remembered`) took 1.5, 0.8 and 0.85 s for the
+biggest chat (70,748 messages) alone, but 10 to 19 s in the log: the Timeline's requests computed the same result at
+once (one chat's tags four times in parallel at 03:13, 2026-12-20), each slowing the others. And every install made
+them all again (the code's stamp). Now: one computation per result at a time, a request finding it under way waiting
+for it (`_one_at_a_time`); and serve's warmer makes them ahead, 20 s after it starts and then every 5 minutes, the
+most recent chats first, skipping what is still good (a round with nothing to make: 0.2 s for 57 chats), not while
+the background work is off. *Why in serve, not the background run (the to-do's idea):* serve owns the cache and
+its code's stamp; a job of another build would make results serve throws away. *Not done:* stopping on the server a
+request the reader left (a rail jump replaced by the next): with one computation at a time, its result is the next
+request's. *Rejected:* a cheaper chat stamp (0.2 s for every chat: not where the time goes).
+
 ## D160 Stop kept from the page and the command line (2026-12-20, Q173)
 
 The tray's Stop serve was the only way to end serve (D153 wants every action on both sides). Serve now writes

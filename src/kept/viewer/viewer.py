@@ -6,6 +6,7 @@ each request opens its own read-only connection, so a sync can write at the same
 
 import hmac
 import contextvars
+import functools
 import json
 import logging
 import mimetypes
@@ -196,20 +197,52 @@ def _persist(name: str, chat_id: int, held: tuple) -> None:
         log.debug("viewer: cache file not written: %s", e)
 
 
+_computing: dict[tuple, threading.Lock] = {}  # one lock per result: whoever computes it now holds it
+_computing_guard = threading.Lock()
+computed = 0  # results computed since serve started (the warmer counts its own)
+
+
+def _one_at_a_time(key: tuple) -> threading.Lock:
+    with _computing_guard:
+        return _computing.setdefault(key, threading.Lock())
+
+
 def remembered(db: sqlite3.Connection, chat_id: int, name: str, compute):
     """compute() once per state of the chat, kept across restarts (output/viewer-cache.sqlite). A firm change
     recalculates at once; sync noise only when the result is older than NOISE_HOLD_SECONDS (a running sync would
-    otherwise make every page and scroll recalculate)."""
+    otherwise make every page and scroll recalculate). One computation of a result at a time: a request finding it
+    under way waits for it (D161: four requests computed one chat's tags at once, 10 to 15 s each instead of 1)."""
     where = str(archive.path())  # tests (and --test) use other archives with the same chat ids
     key = (name, where, chat_id)
+    stamp = functools.cache(lambda: _stamp_once(db, chat_id))  # the chat's state, looked at once (if at all)
+    held = _still_good(chat_id, name, key, stamp)
+    if held is not None:
+        return held[3]
+    with _one_at_a_time(key):
+        held = _still_good(chat_id, name, key, stamp)  # made meanwhile by the request this one waited for
+        return held[3] if held is not None else _compute(chat_id, name, key, stamp, compute)
+
+
+def _still_good(chat_id: int, name: str, key: tuple, stamp: Callable[[], tuple]) -> tuple | None:
+    """The result kept (in memory, or in the cache file), if the chat's state still allows it; else None."""
     held = _memo.get(key) or _persisted(name, chat_id)
-    if held is not None and time.time() - held[2] < _hold.get():  # the Timeline: recent enough as it is
+    if held is None:
+        return None
+    if time.time() - held[2] < _hold.get():  # the Timeline: recent enough as it is
         _memo[key] = held
-        return held[3]
-    firm, noise = _stamp_once(db, chat_id)
-    if held is not None and held[0] == firm and (held[1] == noise or time.time() - held[2] < NOISE_HOLD_SECONDS):
+        return held
+    firm, noise = stamp()
+    if held[0] == firm and (held[1] == noise or time.time() - held[2] < NOISE_HOLD_SECONDS):
         _memo[key] = held
-        return held[3]
+        return held
+    return None
+
+
+def _compute(chat_id: int, name: str, key: tuple, stamp: Callable[[], tuple], compute):
+    global computed
+    held = _memo.get(key) or _persisted(name, chat_id)
+    firm, noise = stamp()
+    computed += 1
     started = time.perf_counter()
     value = compute()
     took = (time.perf_counter() - started) * 1000
@@ -858,8 +891,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
     copy_of: dict[int, int] = {}  # a later copy inside a block or group -> its first copy there
     copy_why: dict[int, str] = {}  # ... and why it counts as one
     part_why: dict[int, str] = {}  # why each part is in its block or group: the tooltip of its tab
-    stored = {m: set(s) for m, s in remembered(a.db, chat_id, "stored_files", lambda: {
-        m: sorted(s) for m, s in duplicates.stored_files(a.db, chat_id).items()}).items()} if copies or dups else {}
+    stored = {m: set(s) for m, s in stored_files(a, chat_id).items()} if copies or dups else {}
 
     def note_copies(ids_in: list[int]) -> list[str]:
         """Mark later copies among these parts; returns every reason found (for the group's bar)."""
@@ -893,7 +925,7 @@ def cards(a: Archive, chat_id: int, rows: list[sqlite3.Row], state: blocks.State
         urls.setdefault(key, error)
     histories, states, downloads = a.histories(chat_id, message_ids), a.states(chat_id, message_ids), a.downloads(chat_id, message_ids)
     read_texts = registry.ask("texts-by-file", a.db, chat_id, message_ids, missing={})  # each picture's text, and by what
-    tagged = remembered(a.db, chat_id, "message_tags", lambda: tags.of_messages(a.db, chat_id))
+    tagged = message_tags(a, chat_id)
     heard = registry.ask("transcripts-of", a.db, chat_id, message_ids, missing={})  # what is said in the videos
     # The timeline: forwards of posts archived in another chat (the originals are on the timeline too), and the groups
     # made only of such forwards whose originals are one group there as well (the same, or a part of it)
@@ -1900,7 +1932,7 @@ def tag_sidebar(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any
     """Generated tags as quick filters, with counts within the current filter; click to add or remove one."""
     path = chat_path(chat_id)
     sections: dict[str, list[dict[str, Any]]] = {}
-    for tag in remembered(a.db, chat_id, "counts", lambda: tags.counts(a.db, chat_id, [])):  # whole chat: stays put
+    for tag in tag_counts(a, chat_id):  # whole chat: stays put
         on = tag["key"] in active
         if not tag["count"]:
             continue
@@ -1920,10 +1952,91 @@ def tag_sidebar(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any
 def active_filter(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any]) -> str:
     if not active:
         return ""
-    labels = {t["key"]: _tag_label(a, t) for t in remembered(a.db, chat_id, "counts", lambda: tags.counts(a.db, chat_id, []))}
+    labels = {t["key"]: _tag_label(a, t) for t in tag_counts(a, chat_id)}
     chips = " ".join(f'<span class="chip">{labels.get(k, esc(k))}</span>' for k in active)
     return (f'<div class="active-filter">filtered: {chips} <a href="{esc(_link(chat_path(chat_id), {**keep, "tags": None}))}">'
             f'clear</a></div>')
+
+
+def stored_files(a: Archive, chat_id: int) -> dict[int, list]:
+    """message id -> its stored files' hashes (copies are told by them), remembered per the chat's state."""
+    return remembered(a.db, chat_id, "stored_files", lambda: {
+        m: sorted(s) for m, s in duplicates.stored_files(a.db, chat_id).items()})
+
+
+def message_tags(a: Archive, chat_id: int) -> Any:
+    """Each message's generated tags, remembered per the chat's state."""
+    return remembered(a.db, chat_id, "message_tags", lambda: tags.of_messages(a.db, chat_id))
+
+
+def tag_counts(a: Archive, chat_id: int) -> Any:
+    """The whole chat's tag counts (its tag bar), remembered per the chat's state."""
+    return remembered(a.db, chat_id, "counts", lambda: tags.counts(a.db, chat_id, []))
+
+
+def warm(a: Archive, chat_id: int) -> None:
+    """A chat's derived results made now, if its next visit (the Timeline, its page) would have to make them."""
+    stamps = _request_stamps.set({})  # its state looked at once for the four
+    try:
+        dups, copies, _, _ = chat_grouping(a, chat_id, blocks.load(a.db, chat_id))
+        if copies or dups:
+            stored_files(a, chat_id)
+        message_tags(a, chat_id)
+        tag_counts(a, chat_id)
+    finally:
+        _request_stamps.reset(stamps)
+
+
+WARM_FIRST, WARM_EVERY = 20.0, 300.0  # serve's warmer: a first round soon after it starts, then every 5 minutes
+
+
+class Warmer:
+    """Serve's own thread making the chats' derived results ahead of their visit (D161): after an install (a new
+    build makes its results again) and after the background run changed a chat, the Timeline's first visit found
+    them missing and made them while the user waited (6 to 19 s). The most recent chats first; a round that finds
+    nothing to make costs a fifth of a second (57 chats). Not while the background work is off."""
+
+    def __init__(self) -> None:
+        self.stopping = threading.Event()
+        self.thread = threading.Thread(target=self.run, name="warmer", daemon=True)
+
+    def start(self) -> None:
+        self.thread.start()
+
+    def stop(self) -> None:
+        self.stopping.set()
+
+    def run(self) -> None:
+        wait = WARM_FIRST
+        while not self.stopping.wait(wait):
+            wait = WARM_EVERY
+            try:
+                self.round()
+            except Exception as e:  # the archive busy or moving: the next round
+                log.warning("viewer: the chats' results were not made ahead: %s", e)
+
+    def round(self) -> int:
+        """One pass over the chats, the most recent first; returns how many had results to make."""
+        from kept.core import power
+        if power.level() == "off":
+            return 0
+        a = Archive(archive.path())
+        made, started = 0, time.perf_counter()
+        try:
+            order = a.db.execute("SELECT chat_id FROM messages GROUP BY chat_id ORDER BY max(date) DESC").fetchall()
+            for (chat_id,) in order:
+                if self.stopping.is_set():
+                    break
+                before = computed
+                warm(a, chat_id)
+                made += computed > before
+        finally:
+            a.close()
+        if made:
+            log.info("viewer: made %s ahead of their visit in %.1f s", units.count(made, "chat's results",
+                                                                             "chats' results"),
+                     time.perf_counter() - started)
+        return made
 
 
 def chat_grouping(a: Archive, chat_id: int, state: blocks.State) -> tuple:
@@ -3066,6 +3179,8 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
     else:
         vault.VAULT = held  # unlocked once here, the store serves jobs and terminal commands too (D072)
         print("Key agent: on (unlock the secret store once; jobs and commands use it while serve runs)")
+    warmer = Warmer()
+    warmer.start()
     ticker = None
     if with_scheduler:
         from kept.runs import scheduler
@@ -3127,6 +3242,7 @@ def serve(port: int | None = None, open_browser: bool = True, with_scheduler: bo
             icon.stop()
         if ticker is not None:
             ticker.stop()
+        warmer.stop()
         server.server_close()
         runfiles.remove_own(config.serve_info())
         _stop_own_jobs()  # before the agent goes: a stopping job may still ask it for a key

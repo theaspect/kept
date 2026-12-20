@@ -62,14 +62,6 @@ the secret store, `mail/<account>/password`, already a kind there); threads as c
 attachments into the media store; labels as tags; what an incremental fetch keeps per folder (UIDVALIDITY, the
 highest UID).
 
-## The Timeline's first visit (2026-12-20, after D149)
-
-A page whose chats were seen in the last 10 minutes takes under a second; the first visit to chats the background
-run changed meanwhile still takes 6 to 9 s (their groups recalculated: a duplicate scan of 2 s a big chat). Ideas:
-a cheaper chat state (one counter per chat kept by triggers instead of seven aggregates), the groups recalculated by
-the background run when it changes a chat rather than by the page, and a request the reader left (a rail jump
-replaced by the next) stopped on the server too.
-
 ## The key across an install (2026-12-19, Q162: "let's postpone it for now")
 
 Every install restarts serve, and the key agent (a child of serve, D072) ends with it: the store is locked until
