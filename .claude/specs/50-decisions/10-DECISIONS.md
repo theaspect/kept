@@ -2,6 +2,17 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D182 Times that sync wrote as Unix seconds, made ISO again (2026-12-21)
+
+Found by the type checker (D181): sync.py defined `_now` twice, and the later one (Unix seconds, for the incremental
+sync's cutoff) replaced the earlier (an ISO 8601 time), so every row sync wrote since got digits for its time: on the
+user's archive 64,874 of 103,105 file rows, 3 chat pictures, 1 recovery. The readers expect ISO: a chat was not seen
+as syncing from its file changes, orderings by these times mixed digits with dates, the picture check took such
+rows for old. Sync writes ISO again (`_stamp`, the cutoff keeps `_now`), and archive schema 41
+(`archive_0041_iso_times`) rewrites a value of digits alone as the ISO time it means, leaving every other value.
+*Why an upgrade, not leaving them:* the readers would go on misreading them until each row is written again,
+which for a stored file is never.
+
 ## D181 Types checked by ty; every function annotated (2026-12-21)
 
 The user: "btw it's better to annotate all types and check it", "ok ty" (Q186, Q187). ty 1.2.0, pinned by hash in
@@ -9,7 +20,8 @@ The user: "btw it's better to annotate all types and check it", "ok ty" (Q186, Q
 code as it was it found 392 problems (133 in src, 7 in scripts, 252 in tests: mostly an optional value used as if
 present, and dicts typed narrower than they are used). In three stages: src and scripts pass ty, and CI runs it;
 ruff's ANN rules on for src, its 516 missing annotations added (`Any` allowed, ANN401 off: JSON-shaped data is
-`dict[str, Any]` honestly); then the tests. *Why ty:* one binary from ruff's publisher, no dependencies; mypy
+`dict[str, Any]` honestly); then the tests. Stages 1 and 2 done the same night (five agents, one area each):
+ty and ruff pass on src and scripts, CI runs both. *Why ty:* one binary from ruff's publisher, no dependencies; mypy
 needed five packages more (Q186).
 
 ## D180 Telegram's part starts when the store is unlocked during a background run (2026-12-21)

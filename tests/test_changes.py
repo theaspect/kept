@@ -175,5 +175,35 @@ class ChangesTest(unittest.TestCase):
         )
 
 
+class IsoTimesTest(unittest.TestCase):  # D182: rows sync wrote with Unix seconds for their time, made ISO again
+    def test_the_upgrade_makes_digits_iso_and_leaves_iso_alone(self):
+        from datetime import UTC, datetime
+
+        from kept import upgrade
+
+        with tempfile.TemporaryDirectory() as folder:
+            saved = config.OUTPUT_DIR, config.DATA_DIR
+            config.OUTPUT_DIR = config.DATA_DIR = Path(folder)
+            try:
+                db = archive.connect()
+                add = (
+                    "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, "
+                    "status, updated_at) VALUES (1, ?, ?, 'photo', 1, 'image/jpeg', 1, 'stored', ?)"
+                )
+                db.execute(add, (1, "u1", "1766300000"))
+                db.execute(add, (2, "u2", "2026-12-01T10:00:00+00:00"))
+                db.execute("PRAGMA user_version = 40")
+                db.commit()
+                db.close()
+                upgrade.prepare(say=lambda *_: None)
+                db = archive.connect()
+                found = dict(db.execute("SELECT unique_id, updated_at FROM message_files").fetchall())
+                db.close()
+            finally:
+                config.OUTPUT_DIR, config.DATA_DIR = saved
+        expected = datetime.fromtimestamp(1766300000, UTC).isoformat(timespec="seconds")  # as sync writes it now
+        self.assertEqual(found, {"u1": expected, "u2": "2026-12-01T10:00:00+00:00"})
+
+
 if __name__ == "__main__":
     unittest.main()

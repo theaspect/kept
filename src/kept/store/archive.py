@@ -26,7 +26,7 @@ from kept.store import changes, places
 log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 3
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
-SCHEMA_VERSION = 40  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
+SCHEMA_VERSION = 41  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
 
 
 class ArchiveError(Exception):
