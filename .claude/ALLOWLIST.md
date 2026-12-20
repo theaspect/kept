@@ -37,6 +37,7 @@ developer machine during the build).
 | [ruff](#ruff) | `>=0.17.6,<0.18`, pick 0.17.6 | tool (development only, never in the app) | approved 2026-12-21 (Q182) | MIT |
 | [coverage.py](#coveragepy) | `>=7.18.0,<8`, pick 7.18.0 | tool (development only, never in the app) | approved 2026-12-21 (Q182) | Apache-2.0 |
 | [GitHub Actions: checkout, cache, upload-artifact](#github-actions) | by commit SHA: checkout v7.0.1, cache v6.1.0, upload-artifact v7.0.2 | tool (CI only) | approved 2026-12-21 (Q182) | MIT |
+| [ty](#ty) | `>=1.2.0,<2`, pick 1.2.0 | tool (development only, never in the app) | approved 2026-12-21 (Q187) | MIT |
 
 **Licenses read from the license file at the picked version (2026-12-14):** TDLib `LICENSE_1_0.txt` (Boost 1.0),
 vcpkg `LICENSE.txt` (MIT), OpenSSL `LICENSE.txt` (Apache-2.0), zlib `LICENSE` (zlib), NASM `LICENSE` (BSD-2-Clause),
@@ -516,3 +517,27 @@ tag (a tag can be moved).
 - **Pulls in:** nothing at run time: each runs on the runner's own Node 24 (`using: node24`) with its code bundled
   in `dist/` (GitHub's `@actions/*` libraries; upload-artifact and cache also Azure's storage client).
 - **Range:** these commits; a newer one gets the age and OSV checks and its new commit SHA.
+
+## ty
+
+The type checker (the user: "btw it's better to annotate all types and check it", "ok ty"): checks the type
+annotations ruff's ANN rules require. Installed from `requirements-dev.txt` by hash, in a development environment
+only; the app stays standard library only (D003).
+
+**Trust analysis (2026-12-21, Q186, Q187, approved: "ok ty"):**
+- **Publisher:** Astral, as ruff (approved, Q182). Repository https://github.com/astral-sh/ty (its checker's code is
+  in https://github.com/astral-sh/ruff's crates); package https://pypi.org/project/ty/.
+- **Project:** first release 2025-04-30, 1.0 on 2026-12-01; the ty repository 20,718 stars, 58 contributors (ruff's,
+  where the code lives, 1,052); active (pushed 2026-12-18); a release every few days. 60 million downloads last
+  month (pypistats). MIT.
+- **Pick: 1.2.0**, released 2026-12-05 (16 days old on 2026-12-21; 1.3.0 to 1.5.0 were under two weeks).
+  `ty-1.2.0-py3-none-win_amd64.whl`, 15,620,468 bytes, SHA-256
+  `1b419b704d3cecec92759ec1ea29d6dddd34e55dfbf4a7fa366493e3fa5d22f2`.
+- **OSV (2026-12-21):** none, for 1.2.0 and for any version of ty.
+- **Pulls in:** nothing (no `requires_dist`): a compiled Rust binary.
+- **Weighed against mypy 2.4.1** (Q186): mypy is older and the reference, but needs five packages more
+  (typing_extensions, mypy_extensions, pathspec, librt, ast-serialize; the last two under a year old, 8 and 9
+  contributors); ty adds one binary from a publisher already approved. Its risk is its youth: re-check its pick more
+  often than the others'.
+- **Range:** `>=1.2.0,<2`; a later 1.x gets the age and OSV checks, and its new diagnostics a look before it is
+  taken (a minor release may add checks).

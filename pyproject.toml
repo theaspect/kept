@@ -10,6 +10,13 @@ dependencies = []  # standard library only (D003)
 [tool.pyright]
 extraPaths = ["src"]
 
+[tool.ty.environment]  # the type checker (D181): `.venv\Scripts	y check`
+python-version = "3.12"
+root = ["src", "scripts", "tests"]  # where `import kept`, `import build`, `import made_up_archive` resolve
+
+[tool.ty.src]
+exclude = ["third_party", "build", "dist", "dev-data"]
+
 [tool.ruff]  # lint and format (D174); `.venv\Scripts\ruff check` (requirements-dev.txt)
 line-length = 120
 target-version = "py312"

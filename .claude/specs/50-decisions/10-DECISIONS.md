@@ -2,6 +2,16 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D181 Types checked by ty; every function annotated (2026-12-21)
+
+The user: "btw it's better to annotate all types and check it", "ok ty" (Q186, Q187). ty 1.2.0, pinned by hash in
+`requirements-dev.txt` like ruff (D174), checks `src`, `scripts` and `tests` (pyproject.toml `[tool.ty]`). On the
+code as it was it found 392 problems (133 in src, 7 in scripts, 252 in tests: mostly an optional value used as if
+present, and dicts typed narrower than they are used). In three stages: src and scripts pass ty, and CI runs it;
+ruff's ANN rules on for src, its 516 missing annotations added (`Any` allowed, ANN401 off: JSON-shaped data is
+`dict[str, Any]` honestly); then the tests. *Why ty:* one binary from ruff's publisher, no dependencies; mypy
+needed five packages more (Q186).
+
 ## D180 Telegram's part starts when the store is unlocked during a background run (2026-12-21)
 
 The user, on "Telegram waits: the secret store is locked" (it had been unlocked meanwhile): "saying that telegrams
