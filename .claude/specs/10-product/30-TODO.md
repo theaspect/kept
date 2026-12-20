@@ -82,6 +82,31 @@ this PC.
   user turns it off. To decide: how many failures and in what time, and which errors count (a site's 404 or a
   Telegram FLOOD_WAIT does not: the network works).
 
+**Made generic: conditions (proposed, 2026-12-20; the user: "let's think how to make it generic. i feel could be
+route provides global setting changes and module could consume it and modify. namely telegram. if many network
+errors -> turn offline"; Q178 to Q180 open).** One core notion, a *condition*: a state of this PC that work depends
+on, set by the user or by kept itself. Offline is the first; the power level, the secret store's lock (the ad hoc
+"Telegram waits while locked") and later the battery or a nearly full disk fit the same shape.
+- **Reports, from anyone:** `conditions.report("network", ok, source, detail)`. `core/web.get` reports every outside
+  request on its own (so every module using it counts, with nothing to write); Telegram's session reports TDLib's
+  `updateConnectionState` (`connectionStateWaitingForNetwork` is TDLib itself saying this PC has no network). Jobs
+  run in processes of their own, so a report is a row in the archive (`condition_reports`), read by serve.
+- **Rules, in one place:** a condition declares what turns it on by itself: network: offline after N failed requests
+  in a row, from two sources or more, with no success between (or TDLib waiting for network for a minute); a 404, a
+  site's refusal or FLOOD_WAIT is not a failure (the network answered). A watcher thread in serve (as the scheduler)
+  applies the rules and records each change with its reason ("offline: 6 requests failed since 14:02, Telegram and
+  x.com").
+- **Two layers:** the user's choice (a setting, `background.offline`, as `background.power`) and kept's own (the
+  condition's state, apart from the settings: the Settings page's changes stay the user's). In force: offline if
+  either says so. Kept lifts only what kept set: a light probe every few minutes (each source declares its own:
+  TDLib's state, an HTTPS request to a site it uses), online again when it answers.
+- **Consumers, declared:** a job or step says what it needs (`needs=("network",)`, beside `power`); `jobs.held`
+  becomes "a condition this job needs is not met", the power level one case of it. A module can also act on a
+  change (`on_change("network", fn)`): Telegram's sync stops after its batch and closes the session. Running jobs see
+  it at their checkpoints, as they see a stop request.
+- **Shown:** the status line and the ☰ menu ("offline since 14:02: the network failed; trying again every 5 min"),
+  `kept background show`, and the log.
+
 **To decide when picked up:** whether going offline stops a running sync at once (as Off does) or after its batch;
 whether the models' local engines (llama.cpp, Whisper) count as offline (they do: they never reach out); off by
 default.

@@ -4,6 +4,9 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q180 | 2026-12-20 | Conditions (the offline switch made generic): only the network now, or also move the power level and the secret store's lock onto them (and later the battery, a full disk) | open | |
+| Q179 | 2026-12-20 | Where kept's own offline lives: (a) a condition's state apart from the settings, the user's Offline a setting, either one taking kept offline; (b) a settings change made by kept (shown on the Settings page as a change, its history in the settings' log) | open (recommended: a) | |
+| Q178 | 2026-12-20 | Who decides that kept is offline: (a) modules and `core/web` report each request's outcome, one rule in the core decides (several failures from two sources or more, or TDLib waiting for network); (b) each module turns offline itself (Telegram after its own errors) | open (recommended: a) | |
 | — | 2026-12-20 | Caching messages for speed ("is it possible to cache messages? we could have settings for it to speedup even more") | the user's idea | a pool of read connections kept warm, its memory a setting (D166); a page cache per chat state left for later |
 | Q177 | 2026-12-20 | Search's `after:`/`before:`, its newest-first order and `kept messages list` by place, as the pages, or by the time each was forwarded | "Q177 yes" | by place (D165) |
 | Q176 | 2026-12-20 | A forward made long after its original (1% of them 692 days or more, up to 7 years): moved to its original's time too, or only within a limit (a day, say) | "make configurable ... 176 by default no limit" | a setting, the longest move in days, 0 (no limit) by default |
