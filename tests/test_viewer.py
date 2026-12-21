@@ -5,6 +5,7 @@ import re
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.parse
@@ -452,7 +453,8 @@ class ViewerTest(unittest.TestCase):
             gap = body.index("<gap ")
             self.assertLess(body.index('id="m5"'), gap)
             self.assertLess(gap, body.index('id="m6"'))
-            self.assertIn('<gap first="6" chat="7" from="2026-01-01 16:33" to="2026-01-01 19:20"', body)  # the
+            local = lambda ts: time.strftime("%Y-%m-%d %H:%M", time.localtime(ts))  # noqa: E731 (CI runs in UTC)
+            self.assertIn(f'<gap first="6" chat="7" from="{local(1767260000)}" to="{local(1767270000)}"', body)  # the
             # note's text (kept telegram sync --chat 7 --from ... --to ...) is message-parts.js's
             self.assertIn('<gap first="6"', self.seen("/chat/7?after=5"))  # at a page edge
             db.execute("UPDATE sync_coverage SET low_id = 1 WHERE low_id = 6")
