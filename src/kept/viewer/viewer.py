@@ -3257,6 +3257,16 @@ class Handler(BaseHTTPRequestHandler):
             except (datafolder.MoveError, ValueError, OSError) as e:
                 return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
             return self.send_json(b'{"ok": true}')
+        if urlsplit(self.path).path == "/api/open":  # the ☰ menu: the app folder, the backup folder, the log (D189)
+            from kept.store import datafolder
+
+            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                what = (json.loads(self.rfile.read(length)) if 0 < length <= 1 << 10 else {}).get("what", "")
+                datafolder.open_place(str(what))
+            except (ValueError, OSError) as e:
+                return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+            return self.send_json(b'{"ok": true}')
         if urlsplit(self.path).path in ("/api/data/open", "/api/data/terminal"):
             from kept.store import datafolder
 
@@ -4023,6 +4033,7 @@ def serve(
             on_background=switch_background if with_scheduler else None,
             on_app_folder=lambda: datafolder.open_folder(config.ROOT),
             on_backup_folder=lambda: datafolder.open_folder(config.backup_dir()),
+            on_log=datafolder.open_log,
             state=icon_state,
         )
         if icon is not None:

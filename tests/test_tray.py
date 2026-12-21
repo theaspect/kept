@@ -19,6 +19,7 @@ class TrayTest(unittest.TestCase):
                 (tray.OPEN, True),
                 (tray.APP_FOLDER, True),
                 (tray.BACKUP_FOLDER, True),
+                (tray.LOG, True),
                 (0, False),
                 (tray.LOCK, True),
                 (0, False),
@@ -70,10 +71,11 @@ class TrayTest(unittest.TestCase):
         icon._look()
         self.assertEqual(icon.shown, State())
 
-    def test_the_folder_items_open_the_app_and_the_backup_folder(self):
+    def test_the_folder_items_open_the_app_and_the_backup_folder(self):  # and the log (D189)
         labels = {c: label for c, label, _, _ in tray.menu_items(True)}
         self.assertEqual(
-            (labels[tray.APP_FOLDER], labels[tray.BACKUP_FOLDER]), ("Open the app folder", "Open the backup folder")
+            (labels[tray.APP_FOLDER], labels[tray.BACKUP_FOLDER], labels[tray.LOG]),
+            ("Open the app folder", "Open the backup folder", "Open the log"),
         )
         opened = []
         icon = tray.Tray(
@@ -84,10 +86,12 @@ class TrayTest(unittest.TestCase):
             is_open=lambda: True,
             on_app_folder=lambda: opened.append("app"),
             on_backup_folder=lambda: opened.append("backup"),
+            on_log=lambda: opened.append("log"),
         )
         icon._do(tray.BACKUP_FOLDER)
         icon._do(tray.APP_FOLDER)
-        self.assertEqual(opened, ["backup", "app"])
+        icon._do(tray.LOG)
+        self.assertEqual(opened, ["backup", "app", "log"])
 
     def test_the_background_work_has_three_levels_when_serve_has_a_scheduler(self):
         checked = {c: on for c, _, _, on in tray.menu_items(True, background="low")}

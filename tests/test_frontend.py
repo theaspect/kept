@@ -199,6 +199,29 @@ class FrontendTest(unittest.TestCase):
             self.assertEqual(named.get(title), key, f"places.js does not link Settings > {title}")
         self.assertLessEqual(set(named.values()), set(catalog.SECTIONS) | {"data", "chats"})  # no anchor not there
 
+    def test_the_menu_opens_three_places_by_name_and_no_path(self):  # D189
+        from kept.store import datafolder
+        from kept.viewer import viewer as v
+
+        token = {"X-Token": v.WRITE_TOKEN, "Content-Type": "application/json"}
+
+        def ask(what: str) -> int:
+            body = json.dumps({"what": what}).encode()
+            request = urllib.request.Request(self.base + "/api/open", data=body, method="POST", headers=token)
+            try:
+                return urllib.request.urlopen(request).status
+            except urllib.error.HTTPError as e:
+                return e.code
+
+        opened = []
+        with (
+            mock.patch.object(datafolder, "open_folder", side_effect=lambda folder=None: opened.append(folder)),
+            mock.patch.object(datafolder, "open_log", side_effect=lambda: opened.append("log")),
+        ):
+            self.assertEqual([ask(w) for w in ("app", "backup", "log")], [200, 200, 200])
+            self.assertEqual(ask(r"C:\Windows"), 400)  # a path is not a place's name
+        self.assertEqual(opened, [config.ROOT, config.backup_dir(), "log"])
+
     def test_opening_the_folder_needs_the_pages_token(self):
         for path in ("/api/data/open", "/api/data/terminal"):
             request = urllib.request.Request(

@@ -535,6 +535,7 @@ header a.settings-link { color:var(--text); text-decoration:none; font-size:14px
                          padding:0 10px; border-radius:6px; }
 header a.settings-link:hover { background:var(--bg); color:var(--accent); }
 header .menu-levels { border-top:1px solid var(--line); margin-top:6px; padding-top:6px; display:flex; flex-direction:column; }
+header .menu-places { border-top:1px solid var(--line); margin-top:6px; padding-top:6px; display:flex; flex-direction:column; }
 header .menu-source { border-top:1px solid var(--line); margin-top:6px; padding-top:6px; display:flex; flex-direction:column; }
 header .menu-title { font-size:12px; color:var(--muted); padding:4px 10px; text-transform:uppercase; letter-spacing:.04em; }
 header .level-choice { all:unset; cursor:pointer; font-size:14px; padding:0 10px; border-radius:6px; color:var(--text); }
@@ -554,6 +555,11 @@ header .menu-lock { all:unset; cursor:pointer; font-size:14px; padding:0 10px; b
 header .menu-lock[hidden] { display:none; }
 header .menu-lock:hover { background:var(--bg); color:var(--accent); }
 header .menu-lock:disabled { cursor:wait; opacity:.7; }
+/* this PC's places (D189), rows like the lock's */
+header .menu-open { all:unset; cursor:pointer; font-size:14px; padding:0 10px; border-radius:6px; color:var(--text);
+                    display:flex; align-items:center; gap:10px; height:34px; line-height:20px; box-sizing:border-box;
+                    white-space:nowrap; }
+header .menu-open:hover { background:var(--bg); color:var(--accent); }
 header .level-choice.on { color:var(--accent); font-weight:600; }
 /* A narrow screen (a phone): the links on the first lines, the search box on a row of its own under them */
 @media (max-width: 640px) { header { gap:6px 14px; } header form { order:4; flex-basis:100%; } }

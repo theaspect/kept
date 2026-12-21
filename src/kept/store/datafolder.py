@@ -140,6 +140,34 @@ def open_folder(folder: Path | None = None) -> None:
         subprocess.Popen(["xdg-open", str(folder)])
 
 
+def open_log() -> None:
+    """kept's log in this PC's viewer for text files (Notepad, unless another is chosen); its folder when there is
+    no log yet (D189)."""
+    log_file = config.logs_dir() / "kept.log"
+    if not log_file.exists():
+        open_folder(config.logs_dir())
+        return
+    if sys.platform == "win32":
+        os.startfile(log_file)  # noqa: S606 (a text file: its viewer opens it)
+    else:
+        subprocess.Popen(["xdg-open", str(log_file)])
+
+
+PLACES = {"app": "the app folder", "backup": "the backup folder", "log": "the log"}  # what the page may open (D189)
+
+
+def open_place(what: str) -> None:
+    """One of PLACES, by its name: the page names a place, never a path."""
+    if what == "app":
+        open_folder(config.ROOT)
+    elif what == "backup":
+        open_folder(config.backup_dir())
+    elif what == "log":
+        open_log()
+    else:
+        raise ValueError(f"nothing to open called {what!r}: {', '.join(PLACES)}")
+
+
 def open_terminal() -> None:
     """A terminal in the data folder where `kept` works: the app's folder on its PATH (from the source tree,
     `python -m kept` with src on PYTHONPATH)."""

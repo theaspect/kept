@@ -9,6 +9,11 @@
 import { LitElement, html, nothing } from 'lit';
 import { post } from '@kept/base.js';
 
+const PLACES = [  // what the ☰ menu opens on this PC, as the tray does (D189)
+  ['app', '📁', 'Open the app folder', 'where kept is installed: its program and its own Python'],
+  ['backup', '🗄', 'Open the backup folder', 'what to back up: the archive, the media, the secret store'],
+  ['log', '📜', 'Open the log', "kept's log, in this PC's viewer for text files"],
+];
 const LOCKED_TIP = "The secret store is locked: Telegram's syncs and downloads wait. Click to unlock it";
 
 class KeptMenu extends LitElement {
@@ -68,6 +73,13 @@ class KeptMenu extends LitElement {
     this.look();
   }
 
+  async openPlace(what) {  // opens on this PC (Explorer, Notepad); a failure says itself in the item for a moment
+    const answer = await post('/api/open', {what});
+    if (!answer.error) return;
+    this.said = {place: what, text: 'could not open it: see the log'};
+    setTimeout(() => { this.said = null; }, 4000);
+  }
+
   async setLevel(level) {
     const answer = await post('/api/background-level', {level});
     if (answer.error) { this.said = {level, text: 'kept did not answer: try again'}; return; }
@@ -96,12 +108,17 @@ class KeptMenu extends LitElement {
           @click=${() => this.setLevel(l.level)}><span class="menu-icon" aria-hidden="true">${on ? '●' : '○'}</span><span
           class="menu-name">${l.label}</span></button>`;
       })}</div>` : nothing;
+    // this PC's places, as the tray opens them (D189): the page names one, kept opens it here
+    const places = html`<div class="menu-places" role="group" aria-label="This PC"><div class="menu-title">This PC</div>${
+      PLACES.map(([what, icon, name, tip]) => html`<button type="button" class="menu-open" title=${tip}
+        @click=${() => this.openPlace(what)}><span class="menu-icon" aria-hidden="true">${icon}</span><span
+        class="menu-name">${this.said && this.said.place === what ? this.said.text : name}</span></button>`)}</div>`;
     const source = v.source ? html`<div class="menu-source"><a class="settings-link" href=${v.source.href}
       title=${v.source.tip} target="_blank" rel="noopener noreferrer"><span class="menu-icon"
       aria-hidden="true">${v.source.icon}</span><span class="menu-name">${v.source.name}</span></a></div>` : nothing;
     return html`${unlockButton}<details class="menu"><summary title="Settings, jobs and more" aria-label="Menu">☰</summary><nav>${
       (v.links || []).map(l => html`<a class="settings-link" href=${l.href} title=${l.tip}><span class="menu-icon"
-        aria-hidden="true">${l.icon}</span><span class="menu-name">${l.name}</span></a>`)}${lockRow}${levels}${
+        aria-hidden="true">${l.icon}</span><span class="menu-name">${l.name}</span></a>`)}${lockRow}${levels}${places}${
       source}</nav></details>`;
   }
 }

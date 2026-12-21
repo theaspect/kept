@@ -2,6 +2,15 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D189 The log from the tray; this PC's places in the ☰ menu too (2026-12-21)
+
+The user, on the tray's "Open the app folder", "Open the backup folder": "i want also show log, and duplicate it
+into burger menu". The tray has a third item, "Open the log" (kept.log in this PC's viewer for text files, its
+folder when there is no log yet), and the ☰ menu a "This PC" group with the same three. The page asks
+`POST /api/open` with a place's name ("app", "backup", "log"), never a path: anything else is refused
+(`datafolder.open_place`). *Why names, not paths:* a page that could open any path on this PC would be a way for
+anything reaching the page to run things here.
+
 ## D188 The searched words together come first (2026-12-21)
 
 The user, searching "green door" for a lampwick post that has it as written: "why it's not top post?", "it's only roughly
