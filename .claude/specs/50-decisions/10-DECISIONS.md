@@ -2,6 +2,29 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D188 The searched words together come first (2026-12-21)
+
+The user, searching "green door" for a lampwick post that has it as written: "why it's not top post?", "it's only roughly
+after 15% scroll" (14th of 122: word ranking favours short texts holding both words anywhere, and the merge with
+meaning put results by meaning between). Results holding the words together, at most two words apart in any order
+(FTS5 NEAR), now come before every other: before those with the words apart, and before anything found by meaning
+alone. The post: 5th archive-wide, behind other texts with "green door" side by side; 1st with `in:`/`from:` lampwick.
+
+## D187 A filtered search by meaning ranks the filtered messages (2026-12-21)
+
+The user's searches by meaning with `from:"lampwick"` found nothing: the archive's nearest 100 passages (of 341,000)
+were taken, then filtered, and lampwick's post, 33rd of lampwick's own 1,792 passages, was not among the 100. With filters,
+the passages of the messages they keep, and the texts found in their files, are now ranked one by one (`within`:
+a chat's 1,792 in 0.2 s); a filter keeping more than 30,000 messages falls back to the archive's nearest, twenty
+times as many, filtered after. Found then: 30th to 65th, by meaning.
+
+## D186 from: is who it is from (2026-12-21)
+
+The user: "search quality is bad i can't find" (`from:"lampwick" ...` for lampwick's own post), "leteral match failed"
+(`green door from:"lampwick"`: 0 results). `from:` had meant forwarded from alone; a channel's own posts were never
+`from:` it. It now means who it is from, as in Telegram: the sender (a person in a group, a channel posting:
+`messages.sender_id`) or, for a forward, the original's chat or person; `-from:` leaves out both.
+
 ## D185 vcpkg builds release only (2026-12-21)
 
 The user, on CI's log of a cold build ("Building x64-windows-dbg", then "-rel", for SPIRV-Tools, then shaderc):

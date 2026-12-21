@@ -194,12 +194,18 @@ def _columns() -> list[str]:
     return archive.search_columns()
 
 
-def matching(q: Query) -> str:
-    """The FTS query of the words, within the columns `seen:` asks for (all when it asks for none)."""
+NEAR_WORDS = 2  # words at most between the searched ones for a result to count as having them together (D188)
+
+
+def matching(q: Query, near: bool = False) -> str:
+    """The FTS query of the words, within the columns `seen:` asks for (all when it asks for none); `near`: only where
+    they stand together, at most NEAR_WORDS words apart (D188)."""
     columns = _columns()
     wanted = [c for c, excluded in q.seen if not excluded] or columns
     left = [c for c in wanted if c not in {c for c, excluded in q.seen if excluded}]
     words = fts(q.words, exact=q.exact)
+    if near:
+        words = f"NEAR({words}, {NEAR_WORDS})"
     if left == columns:
         return words
     if not left:  # every kind left out: nothing can match
@@ -276,20 +282,34 @@ def _named(column_sql: str, name: str) -> tuple[str, list[Any]]:
     ), [like, like, like]
 
 
+def _sender(name: str) -> tuple[str, list[Any]]:
+    """The message's sender is a chat or person by id, or one whose name contains the text: a channel's own posts
+    come from the channel, a group's messages from their people (`messages.sender_id`, "chat:<id>" or "user:<id>").
+    The user searched `from:"lampwick"` for lampwick's own post, and from: had meant forwarded from it alone (D186)."""
+    if name.lstrip("-").isdigit():
+        return "m.sender_id IN (?, ?)", [f"chat:{int(name)}", f"user:{int(name)}"]
+    like = f"%{name}%"
+    return (
+        "(m.sender_id IN (SELECT 'chat:' || chat_id FROM chats WHERE title LIKE ?) OR m.sender_id IN (SELECT 'user:' "
+        "|| user_id FROM users WHERE trim(first_name || ' ' || last_name) LIKE ? OR username LIKE ?))"
+    ), [like, like, like]
+
+
 def conditions(q: Query) -> tuple[str, list[Any]]:
     """SQL conditions on `m` (messages) for every filter of the query (not the words), and their parameters."""
     sql, args = "", []
     pair = "(m.chat_id, m.message_id)"
     for key, excluded in q.tags:
         sql += f" AND {pair} {'NOT ' if excluded else ''}IN ({tags.every_chat_sql(key)})"
-    for name, excluded in q.sources:
+    for name, excluded in q.sources:  # who it is from: its sender, or the original's when forwarded (D186)
         chat_cond, chat_args = _named("origin_chat", name)
         user_cond, user_args = _named("origin_user", name)
+        sender_cond, sender_args = _sender(name)
         sql += (
-            f" AND {pair} {'NOT ' if excluded else ''}IN (SELECT chat_id, message_id FROM message_facts WHERE "
-            f"forwarded = 1 AND ({chat_cond} OR {user_cond} OR origin_name LIKE ?))"
+            f" AND {'NOT ' if excluded else ''}({sender_cond} OR {pair} IN (SELECT chat_id, message_id FROM "
+            f"message_facts WHERE forwarded = 1 AND ({chat_cond} OR {user_cond} OR origin_name LIKE ?)))"
         )
-        args += [*chat_args, *user_args, f"%{name}%"]
+        args += [*sender_args, *chat_args, *user_args, f"%{name}%"]
     for name, excluded in q.chats:
         if name.lstrip("-").isdigit():
             sql += f" AND m.chat_id {'!=' if excluded else '='} ?"
@@ -374,6 +394,16 @@ def find(
         f"JOIN messages m ON m.rowid = s.rowid WHERE message_search MATCH ?{where} ORDER BY {ranked} LIMIT ?",
         (MARK_START, MARK_END, matching(q), *every, limit),
     ).fetchall()
+    together: set[int] = set()  # rowids holding the words together (D188)
+    if order == "relevance" and len(q.words) > 1:  # the words together first: "green door" as written, not each anywhere
+        together = {
+            r[0]
+            for r in db.execute(
+                "SELECT rowid FROM message_search WHERE message_search MATCH ?", (matching(q, near=True),)
+            )
+        }  # the user's post with "green door" was 14th of 122 under texts holding both words apart (D188)
+        rows = sorted(rows, key=lambda r: r[3] not in together)  # stable: each part keeps its own order
+    first = [(r[0], r[1]) for r in rows if r[3] in together]
     snippets = {(r[0], r[1]): r[2] for r in rows}
     words = list(snippets)
     seen = _seen_in(db, q, {r[3]: (r[0], r[1]) for r in rows})
@@ -400,6 +430,8 @@ def find(
     if len(rankings) == 1:
         return Found(words, snippets, {}, "; ".join(notes), seen)
     fused = fuse(*rankings)
+    if first:  # the words together, as typed, before anything found by meaning or with the words apart (D188)
+        fused = first + [k for k in fused if k not in set(first)]
     if order != "relevance":  # every match, by its date
         fused = _by_date(db, fused, newest=order == "newest")
     fused = fused[:limit]

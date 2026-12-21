@@ -92,6 +92,45 @@ class WordFormsTest(unittest.TestCase):  # D184, Q188: a word found in its other
         self.assertLessEqual(len(shown), smart.PASSAGE_SHOWN + 2 + 4)
 
 
+class SearchOrderTest(unittest.TestCase):  # D186, D188: from: is the sender too; the words together come first
+    def setUp(self):
+        import tempfile
+
+        from kept.core import config
+        from kept.store import archive
+
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = config.OUTPUT_DIR, config.DATA_DIR
+        config.OUTPUT_DIR = config.DATA_DIR = Path(self.tmp.name)
+        self.db = archive.connect()
+        self.db.execute("INSERT INTO chats VALUES (-1005550009, 'channel', 'Made-up Channel', '[]', '{}', 'now')")
+        own = message(1, "knock twice on the green door")  # the channel's own post: its sender is the channel
+        own.update(chat_id=-1005550009, sender_id={"@type": "messageSenderChat", "chat_id": -1005550009})
+        raw_messages.record(self.db, own, "history")
+        raw_messages.record(self.db, message(2, "green paint, and a door for the night"), "history")
+        raw_messages.record(self.db, message(3, "a note"), "history")
+        self.db.commit()
+
+    def tearDown(self):
+        from kept.core import config
+
+        self.db.close()
+        config.OUTPUT_DIR, config.DATA_DIR = self.saved
+        self.tmp.cleanup()
+
+    def found(self, text: str) -> list[int]:
+        return [m for _, m in smart.find(self.db, smart.parse(text)).keys]
+
+    def test_from_finds_what_a_chat_wrote_itself(self):
+        self.assertEqual(self.found('from:"Made-up Channel"'), [1])
+        self.assertEqual(self.found("from:-1005550009"), [1])
+        self.assertEqual(sorted(self.found('-from:"Made-up Channel"')), [2, 3])
+
+    def test_the_words_together_come_first(self):
+        self.assertEqual(self.found("green door"), [1, 2])  # "green door" side by side before "green ... door" further apart
+        self.assertEqual(self.found("door green"), [1, 2])  # together in any order
+
+
 class OwnTagTerm(unittest.TestCase):
     def test_tag_term_finds_own_tags(self):
         q = smart.parse("cats tag:Read_Later -tag:done")

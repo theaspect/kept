@@ -384,9 +384,9 @@ def _searched(
     engine = engine_from(_settings_now(), for_query=True)
     if engine is None:
         raise Unavailable("its model or llama.cpp is missing (Settings, This PC)")
-    hits = explained(db, engine, query, limit)
+    hits = explained(db, engine, query, limit, where_sql, args)
     kept = {(c, m) for c, m, _ in filtered(db, [(c, m, 0.0) for c, m, _, _ in hits], where_sql, args)}
-    return [h for h in hits if (h[0], h[1]) in kept]
+    return [h for h in hits if (h[0], h[1]) in kept][:limit]  # a file's other messages may fall outside the filters
 
 
 def _keep_loaded() -> None:
@@ -619,19 +619,79 @@ def search(db: sqlite3.Connection, engine: Engine, query: str, limit: int = 50) 
     return messages_of(db, nearest(db, query_vector(engine, query), engine.version, limit))[:limit]
 
 
-def explained(db: sqlite3.Connection, engine: Engine, query: str, limit: int = 50) -> list[tuple[int, int, str, str]]:
+WITHIN_AT_MOST = 30_000  # filtered messages whose passages are ranked one by one (a chat: 0.2 s); more: the index's
+WIDER = 20  # ... and then the index's nearest, this many times the results asked for, before the filters (D187)
+
+
+def within(
+    db: sqlite3.Connection, vector: bytes, model: str, where_sql: str, args: list[Any], limit: int
+) -> list[tuple[str, str, int, float]] | None:
+    """(kind, ref, passage number, distance) of the nearest passages among the messages a search's filters keep, and
+    the texts found in their stored files; None when the filters keep more than WITHIN_AT_MOST (ranking them one by one
+    would be slow). The archive's nearest 100 filtered afterwards missed what the user looked for: lampwick's post was 33rd
+    of lampwick's own 1,792 passages and far from the archive's first 100 (D187)."""
+    kept = db.execute(f"SELECT m.chat_id, m.message_id FROM messages m WHERE 1 = 1{where_sql}", args).fetchmany(
+        WITHIN_AT_MOST + 1
+    )
+    if len(kept) > WITHIN_AT_MOST:
+        return None
+    db.execute("CREATE TEMP TABLE IF NOT EXISTS meaning_within (kind TEXT NOT NULL, ref TEXT NOT NULL)")
+    db.execute("DELETE FROM temp.meaning_within")
+    db.executemany("INSERT INTO temp.meaning_within VALUES ('message', ?)", [(f"{c}:{m}",) for c, m in kept])
+    files = {
+        sha
+        for start in range(0, len(kept), 400)
+        for (sha,) in db.execute(
+            "SELECT DISTINCT sha256 FROM message_files WHERE status = 'stored' AND (chat_id, message_id) IN "
+            f"(VALUES {','.join('(?, ?)' for _ in kept[start : start + 400])})",
+            [x for pair in kept[start : start + 400] for x in pair],
+        )
+    }
+    db.executemany(
+        "INSERT INTO temp.meaning_within VALUES (?, ?)",
+        [(kind, sha) for sha in files for kind in PASSAGE_KINDS if kind != "message"],
+    )
+    rows = db.execute(
+        "SELECT d.kind, d.ref, d.chunk, vec1_cos_distance(?, i.vector) AS distance FROM temp.meaning_within w "
+        "JOIN vector_docs d ON d.kind = w.kind AND d.ref = w.ref AND d.model = ? JOIN vector_index i ON i.rowid = d.id "
+        "ORDER BY distance LIMIT ?",
+        (vector, model, limit * 3),
+    ).fetchall()
+    db.execute("DELETE FROM temp.meaning_within")
+    found: list[tuple[str, str, int, float]] = []
+    seen: set[tuple[str, str]] = set()
+    for kind, ref, chunk, distance in rows:
+        if (kind, ref) not in seen:
+            seen.add((kind, ref))
+            found.append((kind, ref, chunk, distance))
+    return found[:limit]
+
+
+def explained(
+    db: sqlite3.Connection,
+    engine: Engine,
+    query: str,
+    limit: int = 50,
+    where_sql: str = "",
+    args: list[Any] | None = None,
+) -> list[tuple[int, int, str, str]]:
     """Messages by meaning for a query, closest first, each with where its passage was and the passage itself:
-    (chat_id, message_id, kind of text, passage) (D184: a result by meaning shows why it came)."""
+    (chat_id, message_id, kind of text, passage) (D184: a result by meaning shows why it came). With a search's
+    filters, among the messages they keep (D187)."""
     load_vec1(db, create=False)
+    vector = query_vector(engine, query)
+    hits = within(db, vector, engine.version, where_sql, args or [], limit) if where_sql else None
+    if hits is None:  # no filters, or too wide for one by one: the index's nearest, more of them when filtered after
+        hits = nearest_passages(db, vector, engine.version, limit * WIDER if where_sql else limit)
     found: list[tuple[int, int, str, str]] = []
     seen: set[tuple[int, int]] = set()
-    for kind, ref, chunk, distance in nearest_passages(db, query_vector(engine, query), engine.version, limit):
+    for kind, ref, chunk, distance in hits:
         text = passage_text(db, kind, ref, chunk)
         for chat, message, _ in messages_of(db, [(kind, ref, distance)]):
             if (chat, message) not in seen:
                 seen.add((chat, message))
                 found.append((chat, message, PASSAGE_KINDS.get(kind, kind), text))
-    return found[:limit]
+    return found[: limit * WIDER if where_sql else limit]  # filtered after: the wider set, for the filters to cut
 
 
 def filtered(

@@ -129,6 +129,14 @@ on, set by the user or by kept itself. Offline is the first; the power level, th
 whether the models' local engines (llama.cpp, Whisper) count as offline (they do: they never reach out); off by
 default.
 
+## Links to Telegram posts in X posts, expanded as in Telegram's chats (2026-12-21)
+
+The user: "i see a lnk but link doesn't expanded" (an X post of theirs linking t.me/example/1111, a lampwick post in the
+archive). A link to a Telegram post is expanded (`getMessageLinkInfo`, kind `message_link`, D-links step 4) for
+Telegram's messages only: 1,514 so far; of the X posts, 140 link a Telegram post and none was asked about. Every
+source is processed alike (the user's rule): the background run asks Telegram about the post links in X posts too,
+and the card shows the post (and links the archive's own copy when the chat is archived).
+
 ## Search inside a chat (2026-12-21, the user: "кстати не нашел поиск в чате")
 
 The search language has it (`in:"Saved Messages"`), but a chat's page offers no way in. A search box in the chat's
