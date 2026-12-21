@@ -77,10 +77,11 @@ class KeptHome extends LitElement {
     return this.data.chats.filter(c => c.favourite === favourite);
   }
 
-  // ---- dragging a row by its handle (as messages in a chat), within its list or into the other one (D147). The place
-  // is where the line shows: under the row it would follow (under the Timeline for the top of the ★ list; on the
-  // Hidden chats button for the top of that list), kept while the pointer crosses the gaps between rows, so a release
-  // on the line itself lands there. `target` is the list it lands in: true ★, false hidden.
+  // ---- dragging a row, by any part of it or its handle, within its list or into the other one (D147; D190: the
+  // handle alone, at the row's right end, was far from Hidden chats at the left); a click without a move opens the
+  // chat. The place is where the line shows: under the row it would follow (under the Timeline for the top of the ★
+  // list; on the Hidden chats button for the top of that list), kept while the pointer crosses the gaps between rows,
+  // so a release on the line itself lands there. `target` is the list it lands in: true ★, false hidden.
   dragStart(e, c) {
     e.stopPropagation();
     this.dragging = c;
@@ -89,6 +90,8 @@ class KeptHome extends LitElement {
     this.dragOn = true;  // the Hidden chats button shows, as a place to drop, even with none hidden
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', String(c.chat_id));
+    const row = e.currentTarget.closest?.('[data-row]');  // the row as the picture, not the avatar grabbed
+    if (row) e.dataTransfer.setDragImage(row, Math.min(e.offsetX || 24, 200), 24);
     requestAnimationFrame(() => this.querySelector(`[data-row="${c.chat_id}"]`)?.classList.add('dragging'));
   }
 
@@ -194,12 +197,12 @@ class KeptHome extends LitElement {
         : 'Drag to change its place, or into Hidden chats to take it off this page (not archived yet)'}
       @dragstart=${e => this.dragStart(e, c)} @click=${e => { e.preventDefault(); e.stopPropagation(); }}></span>`;
     if (!c.archived) {  // starred in All chats, not archived yet: its Archive button
-      return html`<div class="home-row not-yet" data-row=${c.chat_id}>${unsafeHTML(c.avatar)}<span class="chat-info">
+      return html`<div class="home-row not-yet" data-row=${c.chat_id} draggable="true" @dragstart=${e => this.dragStart(e, c)}>${unsafeHTML(c.avatar)}<span class="chat-info">
         <span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>
         <span class="meta"><span>not archived yet · <kept-sync-button chat=${c.chat_id}></kept-sync-button></span></span>
         </span>${grip}</div>`;
     }
-    return html`<a href="/chat/${c.container}" data-row=${c.chat_id} draggable="false"
+    return html`<a href="/chat/${c.container}" data-row=${c.chat_id} draggable="true" @dragstart=${e => this.dragStart(e, c)}
       class=${c.favourite ? '' : 'hidden-chat'}>${unsafeHTML(c.avatar)}<span class="chat-info">
       <span class="name-line"><span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>${appLink(c)}${span(c)}</span>
       <span class="meta"><span>${numbers(c)}</span></span>

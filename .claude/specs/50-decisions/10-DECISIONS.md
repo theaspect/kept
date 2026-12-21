@@ -2,6 +2,13 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D190 A main page row is dragged by any part of it (2026-12-22)
+
+The user, dragging a chat from its handle at the row's right end to Hidden chats at the left: "it's not convenient
+to dragg all way to the right". The whole row is draggable now (its picture: the row, not the avatar grabbed); a
+click without a move still opens the chat; the handle stays, as a sign that rows move. *Why not a Hide button:* the
+drag also orders the ★ list, and one gesture for both is simpler than a second control.
+
 ## D189 The log from the tray; this PC's places in the ☰ menu too (2026-12-21)
 
 The user, on the tray's "Open the app folder", "Open the backup folder": "i want also show log, and duplicate it
