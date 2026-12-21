@@ -129,6 +129,14 @@ on, set by the user or by kept itself. Offline is the first; the power level, th
 whether the models' local engines (llama.cpp, Whisper) count as offline (they do: they never reach out); off by
 default.
 
+## The same zip here and on CI (2026-12-21, found at 1.1.0's release)
+
+One commit builds to the same bytes anywhere (D124), proven between two clones on this PC. 1.1.0's zip from CI
+(SHA-256 950a6cfc...) differs from the one built here from the same commit a7b40cf (320efd75...): CI's machine has
+Visual Studio 2026 with the 14.44 toolset, this PC 2022. Compare the two zips file by file (the native DLLs, the
+launchers, kept.zip) to find what differs, then make it the same or say in 70-RELEASES what is and is not
+reproducible across machines.
+
 ## Links to Telegram posts in X posts, expanded as in Telegram's chats (2026-12-21)
 
 The user: "i see a lnk but link doesn't expanded" (an X post of theirs linking t.me/example/1111, a lampwick post in the
