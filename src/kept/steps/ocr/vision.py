@@ -31,8 +31,11 @@ VISION_DESCRIPTION_PROMPT = (
 # Two questions about each picture, each with its own forced shape and answer limit. The picture comes first in both,
 # so llama-server reuses the first question's work on it for the second.
 # The questions' wording is a setting (ocr.vision_text_prompt, ocr.vision_description_prompt): these are the
-# built-in ones; the answer limits stay here.
-ASKS = {"text": (VISION_TEXT_PROMPT, 600), "description": (VISION_DESCRIPTION_PROMPT, 80)}
+# built-in ones; the answer limits stay here. The text's was 600 tokens (about 1,800 characters): long screenshots were
+# cut there, the rest never read (Q192: 1,000; a loop is still stopped as it shows, so it costs no more).
+ASKS = {"text": (VISION_TEXT_PROMPT, 1000), "description": (VISION_DESCRIPTION_PROMPT, 80)}
+CONTEXT = 4608  # tokens: a picture's (IMAGE_TOKENS at most), the question's, then the longest answer (4,096 was short)
+IMAGE_TOKENS = 3072
 SAMPLING = {
     "temperature": 0,
     "repeat_penalty": 1.1,
@@ -367,9 +370,9 @@ class VisionEngine:
             "--offline",
             "--jinja",
             "-c",
-            "4096",
+            str(CONTEXT),
             "--image-max-tokens",
-            "3072",
+            str(IMAGE_TOKENS),
             "--chat-template-kwargs",
             json.dumps({"enable_thinking": False}),
         ]

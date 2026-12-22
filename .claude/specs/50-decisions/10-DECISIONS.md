@@ -19,7 +19,8 @@ Looking into the slow pictures (the same report) found two things saying the wro
   seconds the step worked (`Progress.worked`); the time it took is still the clock's.
 - "The model looped" was said for 14 pictures, of which 12 were long screenshots stopped by the text answer's limit
   (600 tokens, about 1,800 characters), their text as varied as any reading. A reading now says why it is not whole:
-  `loop` or `limit`, and the log and the OCR test page say which. Whether to raise the limit: Q192.
+  `loop` or `limit`, and the log and the OCR test page say which. Q192: the limit raised to 1,000 tokens
+  (the server's context to 4,608, so a picture and the longest answer fit).
 
 ## D192 The speed test's time is not checked on CI (2026-12-22)
 

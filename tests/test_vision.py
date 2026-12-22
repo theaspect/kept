@@ -60,6 +60,10 @@ class VisionTest(unittest.TestCase):
         self.assertEqual(vision.clean_reading(looped)[2], vision.LOOP)
         self.assertEqual(vision.clean_reading("{not json at all")[0], "{not json at all")
 
+    def test_the_context_holds_a_picture_and_the_longest_answer(self):  # Q192: the limit raised to 1,000 tokens
+        question = 200  # the built-in question and the chat template, with room to spare
+        self.assertGreaterEqual(vision.CONTEXT, vision.IMAGE_TOKENS + question + vision.ASKS["text"][1])
+
     def test_none_and_plain_readings(self):
         self.assertEqual(vision.clean_reading("TEXT:\nNONE\nDESCRIPTION: a monument."), ("", "a monument.", ""))
         text, _, cut = vision.clean_reading("TEXT:\nВторое правило\nполивать утром\nDESCRIPTION: a screenshot.")
