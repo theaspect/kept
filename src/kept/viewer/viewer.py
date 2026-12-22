@@ -1646,7 +1646,9 @@ def _stage_tip(stage: dict[str, Any]) -> str:
     parts = [STAGE_SAID.get(stage["state"], stage["state"])]
     done, total, unit = stage.get("done") or 0, stage.get("total"), stage.get("unit") or ""
     if total:
-        parts.append(f"{done:,} of {total:,} {unit} ({100 * done / total:.0f}%)".replace("  ", " ").strip())
+        parts.append(
+            f"{done:,} of {total:,} {unit} ({100 * done // total}%)".replace("  ", " ").strip()
+        )  # rounded down: 100% only when done
     elif done:
         parts.append(f"{done:,} {unit}".strip())
     if stage.get("failed"):

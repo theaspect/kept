@@ -819,7 +819,7 @@ class ViewerTest(unittest.TestCase):
         self.assertAlmostEqual(files["failed_percent"], 100 * 506 / 458_603)
         self.assertEqual(
             files["tip"],
-            "running · 412,000 of 458,603 files (90%) · 506 failed · about 30:00:00 left · "
+            "running · 412,000 of 458,603 files (89%) · 506 failed · about 30:00:00 left · "
             "46,097 files (86.7 GB) to download",
         )
         self.assertEqual((pictures["state"], pictures["left"]), ("blocked", "51k left"))  # waits for the card
@@ -835,6 +835,11 @@ class ViewerTest(unittest.TestCase):
         (shown,) = viewer.progress_view(state)["pipeline"]
         self.assertEqual((shown["state"], shown["left"]), ("done", "done"))  # nothing left now: ticked, not grey
         self.assertEqual(shown["tip"], "done · 7,653 of 7,653 videos (100%) · 1 failed · waits for new ones")
+        almost = {"stage": "making the search index", "state": "running", "why": "", "done": 384_578,
+                  "total": 384_679, "unit": "passages"}  # fmt: skip
+        state["pipeline"] = [almost]
+        (shown,) = viewer.progress_view(state)["pipeline"]
+        self.assertIn("(99%)", shown["tip"])  # 101 left is not 100% (rounded down)
 
     def test_each_stage_has_its_own_share_for_its_ring(self):  # the user, 2026-12-16: a filling circle per step
         pipeline = [
