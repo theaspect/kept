@@ -20,11 +20,12 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from kept.core import units
 from kept.runs import jobs
 from kept.store import archive
 
 if TYPE_CHECKING:  # loaded where used, as before
-    from kept.core.settings import Settings
+    from kept.core.settings import BackgroundSettings, Settings
 
 log = logging.getLogger("kept.scheduler")
 TICK = 30.0  # schedules: seconds between looks
@@ -154,6 +155,28 @@ def _ended_by_itself(db: sqlite3.Connection) -> bool:
     return row is not None and not row[0] and row[1] == 0
 
 
+def due_beside(db: sqlite3.Connection, b: "BackgroundSettings", now: datetime | None = None) -> int:
+    """How many chats wait for their new messages while another job runs (D193): the background run then starts
+    beside it, once Telegram's session is free and the secret store open, so a job of hours (a chat's pictures read
+    one by one) no longer holds every chat's new messages back. 0: not now. Its own offline work waits for the card
+    behind the other job's, as any step does."""
+    from kept.runs import mend
+    from kept.store.chat_settings import loaded_chats
+
+    if b.sync_every_hours <= 0:
+        return 0
+    if any(row["job"] == "mend" for row in [*jobs.running(db), *jobs.queued(db)]):
+        return 0
+    if jobs.why_not_now(db, "mend"):  # a sync reading Telegram, or one queued for it
+        return 0
+    last = db.execute("SELECT max(finished_at) FROM job_runs WHERE job = 'mend'").fetchone()[0]
+    if last and (now or _now()) - datetime.fromisoformat(last) < timedelta(minutes=b.again_minutes):
+        return 0
+    if not mend.telegram_open():  # nothing here asks for it
+        return 0
+    return len(mend.due_chats(db, b.sync_every_hours, loaded_chats(db), now))
+
+
 def background(
     db: sqlite3.Connection,
     now: datetime | None = None,
@@ -161,21 +184,23 @@ def background(
     unlocked: bool = False,
 ) -> dict[str, Any] | None:
     """Start the background run (D106: the mend job) once nothing has run for [background] after_idle_minutes (after
-    a background run that ended by itself, [background] again_minutes); `unlocked`: the secret store was just
-    unlocked, so Telegram's part, which waited for it, starts now if nothing runs. Returns jobs.submit's answer, or
-    None."""
+    a background run that ended by itself, [background] again_minutes), or beside another job when chats are due for
+    their new messages and Telegram is free (D193); `unlocked`: the secret store was just unlocked, so Telegram's
+    part, which waited for it, starts now if nothing runs. Returns jobs.submit's answer, or None."""
     from kept.core import settings
 
     b = settings.load().background
     if not b.enabled:
         return None
     since = idle_since(db)
-    last = db.execute(
-        "SELECT job FROM job_runs WHERE finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1"
-    ).fetchone()
-    pause = b.again_minutes if last and last[0] == "mend" else b.after_idle_minutes  # the user: "1 minute"
-    if since is None or (not unlocked and (now or _now()) - since < timedelta(minutes=pause)):
-        return None
+    due = 0 if since is not None else due_beside(db, b, now)
+    if not due:
+        last = db.execute(
+            "SELECT job FROM job_runs WHERE finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1"
+        ).fetchone()
+        pause = b.again_minutes if last and last[0] == "mend" else b.after_idle_minutes  # the user: "1 minute"
+        if since is None or (not unlocked and (now or _now()) - since < timedelta(minutes=pause)):
+            return None
     global _last_look
     look = fingerprint(db)
     if not unlocked and look == _last_look and _ended_by_itself(db):  # nothing new since: no full count (D136)
@@ -183,8 +208,10 @@ def background(
     _last_look = look
     answer = (submit or jobs.submit)(db, "mend", {}, how="background")
     log.info(
-        "scheduler: idle since %s: the background run started (%s)",
-        _iso(since),
+        "scheduler: %s: the background run started (%s)",
+        f"{units.count(due, 'chat')} due for new messages, beside another job"
+        if due
+        else f"idle since {_iso(since or _now())}",
         f"run {answer['run']}" if "run" in answer else answer.get("why", "queued"),
     )
     return answer

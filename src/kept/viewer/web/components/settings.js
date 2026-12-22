@@ -294,7 +294,8 @@ class KeptSettings extends LitElement {
         <div class="sample"><img src=${sample.url} loading="lazy" alt="">
           <pre>${sample.text || '(no text)'}</pre>
           <div class="muted">${sample.description ? `${sample.description} · ` : ''}${sample.seconds} s${
-            sample.cut ? ' · a loop was cut' : ''}</div></div>`)}</div>` : nothing}</span>`;
+            sample.cut === 'limit' ? ' · its text is longer than the answer limit: the rest is not read'
+              : sample.cut ? ' · a loop was cut' : ''}</div></div>`)}</div>` : nothing}</span>`;
   }
 
   // ---- ordered modules: drag to reorder, switch off to skip ----

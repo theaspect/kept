@@ -189,6 +189,10 @@ class Progress:
         self.live_name = f"{os.getpid()}-{next(_LIVE_NUMBERS)}"  # one file per Progress: steps run at once
         self.counters: Counter[str] = Counter()
         self.started = self.last_report = clock()
+        # the seconds it has worked, when its owner knows them (a step that waits for the graphics card): its pace
+        # and the time left come from them, not from the clock. 39 hours left at 0/min, 4 pictures a minute in fact:
+        # six hours of waiting for the card were counted as work (2026-12-22)
+        self.worked: float | None = None
         self.last_published = float("-inf")
         self.current: dict | None = None  # the file being downloaded: what, got, of (bytes)
         self.activity = ""
@@ -229,8 +233,12 @@ class Progress:
         if self.clock() - self.last_report >= self.every_seconds:
             self.report()
 
+    def _working(self) -> float:
+        """The seconds its pace is measured over: the work's own, or since it began."""
+        return self.worked if self.worked is not None else self.clock() - self.started
+
     def left_seconds(self) -> float | None:
-        elapsed = self.clock() - self.started
+        elapsed = self._working()
         got = self.counters["bytes"] + (self.current["got"] if self.current else 0)
         if self.total_bytes and got and elapsed > 0:  # by bytes: files differ hugely in size
             return max(0.0, (self.total_bytes - got) / (got / elapsed))
@@ -300,7 +308,7 @@ class Progress:
         are known). The log said "1,316 of 10,998 files, 9 h left" while the page said "15,462 of 25,158, 17 h
         left" for the same files (2026-12-17)."""
         elapsed = max(self.clock() - self.started, 1e-9)
-        rate = self.done / elapsed
+        rate = self.done / max(self._working(), 1e-9)
         done, total, unit = self.done, self.total, self.unit
         got = self.counters["bytes"] + (self.current["got"] if self.current else 0)
         total_bytes = self.total_bytes

@@ -539,6 +539,7 @@ class Runner:
                     state.failed += len(done) - len(ok)
                     state.seconds += time.monotonic() - started
                     state.items += len(batch)
+                    progress.worked = state.seconds  # its pace, not its waits for the card
                     progress.update(len(batch), kept=len(ok), failed=len(done) - len(ok))
                     shared_at = self._share(step, db, progress, shared_at)
                     log.debug("%s: batch of %d in %.0f ms", step.name, len(batch), (time.monotonic() - started) * 1000)

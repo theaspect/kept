@@ -30,6 +30,10 @@ if TYPE_CHECKING:
     from kept.steps.pipeline import Done, Work
 
 log = logging.getLogger("kept.ocr")
+CUT_WORDS = {  # why a vision model's reading is not whole, in the log's words
+    "loop": "the model looped; the repeat was cut",
+    "limit": "its text is longer than the answer limit; the rest is not read",
+}
 
 
 class Engine(Protocol):
@@ -405,7 +409,7 @@ class OcrStep:
                         if read_full is not None:  # a vision model: a description too
                             text, language, description, cut = read_full(data)
                             if cut:
-                                log.info("OCR of picture %s: the model looped; the repeat was cut", item.key[:12])
+                                log.info("OCR of picture %s: %s", item.key[:12], CUT_WORDS.get(cut, cut))
                         else:
                             text, language = self.engine.read(data)
                         log.debug(
@@ -668,7 +672,7 @@ def _ocr_engine(key: str) -> Callable[["Settings", bool], dict[str, _Any]]:
                 if read_full is not None:
                     text, _, description, cut = read_full(data)
                 else:
-                    (text, _), description, cut = engine.read(data), "", False
+                    (text, _), description, cut = engine.read(data), "", ""
                 samples.append(
                     {
                         "url": f"/media/{sha}",

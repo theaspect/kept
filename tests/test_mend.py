@@ -94,6 +94,29 @@ class MendTest(unittest.TestCase):
             self.db.commit()
             self.assertTrue(self.background(look=True))  # a new message: a run
 
+    def test_chats_due_for_new_messages_start_it_beside_another_job(self):  # D193, Q190
+        # a sync of one chat read Telegram in seconds, then its pictures for hours: every chat waited a day. Here the
+        # offline steps' own job, which never holds Telegram (a sync past its Telegram part holds it no more, D150)
+        self.run_row("work", alive=True)
+        due = mock.patch.object(mend, "due_chats", return_value=[1, 2])
+        with due, mock.patch.object(mend, "telegram_open", return_value=True):
+            self.assertTrue(self.background())  # Telegram is free: it starts now
+            self.assertFalse(self.background(sync_every_hours=0))  # never checked by itself
+            with mock.patch.object(jobs, "why_not_now", return_value="run 7 holds Telegram's session"):
+                self.assertFalse(self.background())  # a sync reading Telegram: it waits for that
+            mended = self.run_row("mend", NOW - timedelta(seconds=30))
+            self.assertFalse(self.background())  # its own last run ended half a minute ago: again_minutes
+            self.db.execute("DELETE FROM job_runs WHERE id = ?", (mended,))
+            self.run_row("mend", alive=True)
+            self.assertFalse(self.background())  # one runs already
+        with (
+            mock.patch.object(mend, "due_chats", return_value=[]),
+            mock.patch.object(mend, "telegram_open", return_value=True),
+        ):
+            self.assertFalse(self.background())  # nothing due: it waits for kept to be idle, as before
+        with due, mock.patch.object(mend, "telegram_open", return_value=False):
+            self.assertFalse(self.background())  # the secret store locked: nothing asks for it
+
     def test_unlocking_the_secret_store_starts_the_waiting_run_at_once(self):
         self.run_row("mend", NOW - timedelta(minutes=2))  # its Telegram part waited for the lock
         self.assertFalse(self.background(again_minutes=30))  # half an hour after its own run, as set

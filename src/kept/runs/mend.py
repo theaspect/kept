@@ -9,9 +9,9 @@ then, as the [background] settings allow:
    beside), the links never asked about, then an incremental sync of each chat not checked for `sync_every_hours`;
 3. the offline steps left (text in pictures, transcripts, the search index).
 
-The scheduler starts it once no job has run for `after_idle_minutes`; a job the user starts that needs Telegram's
-session asks it to stop (it gives way: jobs.Job.yields), and it comes back later. What it did stays; the next run
-goes on from there.
+The scheduler starts it once no job has run for `after_idle_minutes`, or beside another job when chats are due for
+their new messages and Telegram's session is free (D193); a job the user starts that needs Telegram's session asks it
+to stop (it gives way: jobs.Job.yields), and it comes back later. What it did stays; the next run goes on from there.
 """
 
 import ctypes

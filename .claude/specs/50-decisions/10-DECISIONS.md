@@ -2,6 +2,25 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D193 New messages are checked beside another job; a step's pace is its own work (2026-12-22)
+
+The user, on chats "read 1d ago": "why messages aren't refreshed for so long? ... we decided to every hour walk over
+messages". The background run started only when nothing ran at all (D134's "if something is running now don't
+start"), and from the afternoon of 2026-12-21, 17 syncs of one chat each, queued from the page, ran back to back:
+each read its chat in seconds, then its pictures, transcripts and search index for 7 to 8 hours. No chat's new
+messages were read for a day. Q190 (a): the background run also starts beside another job when chats are due
+(`sync_every_hours`), Telegram's session is free (a sync that closed its session holds it no more, D150) and the
+secret store is open; not while one runs or waits for Telegram, nor within `again_minutes` of its own last run. Its
+offline steps wait for the card behind the other job's, as any step does. *Why not a messages-only pass:* the run
+already reads messages first (D133) and gives way to any job needing Telegram; a second job would duplicate it.
+Looking into the slow pictures (the same report) found two things saying the wrong thing:
+- A step's bar measured its pace from its creation, before it waited for the card: run 93 read 4 pictures a minute
+  alone, and its log said "0/min, about 94 hours left" after six hours of waiting. The pipeline gives the bar the
+  seconds the step worked (`Progress.worked`); the time it took is still the clock's.
+- "The model looped" was said for 14 pictures, of which 12 were long screenshots stopped by the text answer's limit
+  (600 tokens, about 1,800 characters), their text as varied as any reading. A reading now says why it is not whole:
+  `loop` or `limit`, and the log and the OCR test page say which. Whether to raise the limit: Q192.
+
 ## D192 The speed test's time is not checked on CI (2026-12-22)
 
 The user: "also previous build failed". CI's run of D190 failed the speed test (D170) on time alone: the timeline's

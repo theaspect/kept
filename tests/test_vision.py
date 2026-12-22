@@ -16,13 +16,13 @@ class VisionTest(unittest.TestCase):
         text, description, cut = vision.clean_reading(answer)
         self.assertEqual(text, "4 made-up ways\nBARCODE\nDATA\n0101010")
         self.assertEqual(description, "a stand with gadgets.")
-        self.assertTrue(cut)
+        self.assertEqual(cut, vision.LOOP)
 
     def test_an_invented_counting_list_is_dropped(self):
         answer = "The text visible in the image is:\n\n" + "\n".join(f"{i}. {1944 + i}" for i in range(1, 30))
         text, _, cut = vision.clean_reading(answer)
         self.assertEqual(text, "")
-        self.assertTrue(cut)
+        self.assertEqual(cut, vision.LOOP)
 
     def test_letters_spelt_out_in_a_cycle_are_cut(self):
         spelt = ["SEND A", "SOLENOID", "MO", "T", "O", "R", "E", "D"] + ["A", "N", "D"] * 10
@@ -36,9 +36,9 @@ class VisionTest(unittest.TestCase):
 
         answer = json.dumps({"text": "Второе правило\n" + "0101\n" * 9, "description": "  a  screenshot. "})
         text, description, cut = vision.clean_reading(answer)
-        self.assertEqual((text, description, cut), ("Второе правило\n0101", "a screenshot.", True))
+        self.assertEqual((text, description, cut), ("Второе правило\n0101", "a screenshot.", vision.LOOP))
         self.assertEqual(
-            vision.clean_reading(json.dumps({"text": "", "description": "a monument."})), ("", "a monument.", False)
+            vision.clean_reading(json.dumps({"text": "", "description": "a monument."})), ("", "a monument.", "")
         )
 
     def test_a_split_emoji_is_joined_and_a_lone_half_replaced(self):
@@ -48,22 +48,24 @@ class VisionTest(unittest.TestCase):
         self.assertEqual(description, "a face \ufffd")
         text.encode("utf-8")  # nothing left that UTF-8 refuses
 
-    def test_an_answer_cut_off_by_the_token_limit_keeps_its_text(self):
+    def test_an_answer_cut_off_by_the_token_limit_keeps_its_text_and_says_so(self):  # not a loop (2026-12-22)
         for answer in ('{"text": "LIST\\n1\\n2\\n3', '{"text": "LIST\\n1\\n2\\n3\\', '{"text": "LIST\\n1\\n2\\n3\\u00'):
             text, description, cut = vision.clean_reading(answer)
             self.assertEqual(text, "LIST\n1\n2\n3")
             self.assertEqual(description, "")
-            self.assertTrue(cut)
+            self.assertEqual(cut, vision.LIMIT)
         text, description, cut = vision.clean_reading('{"text": "Hello", "description": "A sign on a wa')
-        self.assertEqual((text, description, cut), ("Hello", "A sign on a wa", True))
+        self.assertEqual((text, description, cut), ("Hello", "A sign on a wa", vision.LIMIT))
+        looped = '{"text": "LIST\\n' + "0101\\n" * 9  # a loop the limit also stopped: a loop
+        self.assertEqual(vision.clean_reading(looped)[2], vision.LOOP)
         self.assertEqual(vision.clean_reading("{not json at all")[0], "{not json at all")
 
     def test_none_and_plain_readings(self):
-        self.assertEqual(vision.clean_reading("TEXT:\nNONE\nDESCRIPTION: a monument."), ("", "a monument.", False))
+        self.assertEqual(vision.clean_reading("TEXT:\nNONE\nDESCRIPTION: a monument."), ("", "a monument.", ""))
         text, _, cut = vision.clean_reading("TEXT:\nВторое правило\nполивать утром\nDESCRIPTION: a screenshot.")
-        self.assertEqual((text, cut), ("Второе правило\nполивать утром", False))
+        self.assertEqual((text, cut), ("Второе правило\nполивать утром", ""))
         text, _, cut = vision.clean_reading("TEXT:\n1\n2\n3\nDESCRIPTION: a short list.")  # three is not a loop
-        self.assertEqual((text, cut), ("1\n2\n3", False))
+        self.assertEqual((text, cut), ("1\n2\n3", ""))
 
 
 class _Stream:
@@ -105,7 +107,7 @@ class AskTest(unittest.TestCase):
         stream = _Stream(['{"text": "LIST\\n1205'] + [f"\\n{n}" for n in range(126, 400)])
         answer = vision.ask(stream, "http://127.0.0.1:1", "k", b"BM")
         self.assertLess(stream.read, 15)  # not 275 pieces
-        self.assertEqual(vision.clean_reading(answer), ("LIST\n1205", "", True))
+        self.assertEqual(vision.clean_reading(answer), ("LIST\n1205", "", vision.LOOP))
 
     def test_a_looping_description_is_stopped_and_cut_to_one_round(self):
         stream = _Stream(['{"description": "Two students', " and a desk"] + [" and a desk"] * 100)
@@ -139,7 +141,7 @@ class AskTest(unittest.TestCase):
         opener = TwoAnswers()
         self.assertEqual(
             vision.read_picture(opener, "http://127.0.0.1:1", "k", b"BM"),
-            ("LIST\n1205", "Two students at desks.", True),
+            ("LIST\n1205", "Two students at desks.", vision.LOOP),
         )
         self.assertEqual(opener.asked, ["description", "text"])
 

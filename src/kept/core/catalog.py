@@ -298,7 +298,8 @@ SETTINGS: dict[str, dict[str, Any]] = {
         max=24 * 31,
         unit="hours",
         help="An incremental sync of each archived chat no sync has checked for this "
-        "long: new messages, edits, deletions. 0: never.",
+        "long: new messages, edits, deletions. It starts even while another job runs, "
+        "once that job is done reading Telegram. 0: never.",
         applies="now",
     ),
     "secrets.forget_after_hours": dict(

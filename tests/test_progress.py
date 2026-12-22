@@ -40,6 +40,14 @@ class ProgressTest(unittest.TestCase):
             "Saved Messages: 20 of 100 messages (20%) · 2.0/s · about 0:40 left · 10 new versions",
         )
 
+    def test_the_pace_of_a_step_that_waited_for_the_card_is_its_work_alone(self):  # 0/min, 39 h left (2026-12-22)
+        p = Progress("chat", total=100, unit="pictures", every_seconds=1, clock=lambda: self.now, logger=self.logger)
+        self.now = 6 * 3600.0  # six hours waiting for the graphics card
+        p.worked = 300.0  # then five minutes of reading: 20 pictures
+        p.update(20)
+        self.assertEqual(p.left_seconds(), 1200.0)  # 80 more at 4 a minute, not 80 more at 20 in six hours
+        self.assertIn("· 4/min · about 20:00 left", self.capture.lines[-1])
+
     def test_the_log_counts_as_the_page_does(self):  # the whole chat, its bytes, one estimate (2026-12-17)
         from kept.viewer import viewer
 

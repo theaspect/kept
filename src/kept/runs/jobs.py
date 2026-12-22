@@ -169,9 +169,10 @@ JOBS: dict[str, Job] = _Jobs(
             Job(
                 "mend",
                 "Mend the archive",
-                "What kept does by itself while nothing else runs (Settings, In the background): "
-                "the files and history still missing, links never asked about, the offline steps, then a quick sync of each "
-                "chat not checked for a while. Low priority; a job you start makes it stop.",
+                "What kept does by itself while nothing else runs, or beside another job when chats are due for their "
+                "new messages (Settings, In the background): the files and history still missing, links never asked "
+                "about, the offline steps, then a quick sync of each chat not checked for a while. Low priority; a job "
+                "you start that reads Telegram makes it stop.",
                 ("doctor", "mend"),
                 holds=("source:telegram",),
                 yields=True,
@@ -547,6 +548,12 @@ def _busy(db: sqlite3.Connection, job: Job) -> str:
         if len(held) >= limits.slots(resource):
             return f"{held[0]['what']} holds {describe(resource)}"
     return ""
+
+
+def why_not_now(db: sqlite3.Connection, name: str) -> str:
+    """Why the job would not start this moment (what it needs is held, or jobs queued before it need it), or ""."""
+    job = JOBS[name]
+    return _busy(db, job) or ("jobs queued before it" if _ahead(db, job) else "")
 
 
 def _holding(name: str) -> list[dict[str, Any]]:

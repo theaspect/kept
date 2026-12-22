@@ -10,7 +10,7 @@ dependencies = []  # standard library only (D003)
 [tool.pyright]
 extraPaths = ["src"]
 
-[tool.ty.environment]  # the type checker (D181): `.venv\Scripts	y check`
+[tool.ty.environment]  # the type checker (D181): `.venv\Scripts\ty check`
 python-version = "3.12"
 root = ["src", "scripts", "tests"]  # where `import kept`, `import build`, `import made_up_archive` resolve
 

@@ -41,6 +41,7 @@ SAMPLING = {
     "dry_base": 1.75,
     "dry_allowed_length": 2,
 }
+LOOP, LIMIT = "loop", "limit"  # why a reading is not whole: a loop was cut, or the answer limit stopped it
 PHRASE = (4, 100)  # a phrase this many characters long (from, to) said REPEATS times in a row: a description loop
 REPEATS = 3  # the same line, or the same short cycle of lines, this many times in a row: a loop
 CYCLE = 4  # cycles up to this many lines long ("D / A / N / D / A / N ...")
@@ -218,21 +219,23 @@ def read_picture(
     key: str,
     picture_bmp: bytes,
     prompts: dict[str, str] | None = None,
-) -> tuple[str, str, bool]:
+) -> tuple[str, str, str]:
     """(text, description, cut) of one picture: the two questions (`prompts`, else the built-in ones), each cleaned;
-    `cut` if either was."""
+    `cut` as clean_reading's, or LOOP when the description's loop was cut."""
     prompts = prompts or {}
     description, description_cut = clean_description(
         ask(opener, base, key, picture_bmp, "description", prompt=prompts.get("description"))
     )
     text, _, text_cut = clean_reading(ask(opener, base, key, picture_bmp, "text", prompt=prompts.get("text")))
-    return text, description, text_cut or description_cut
+    return text, description, text_cut or (LOOP if description_cut else "")
 
 
-def clean_reading(answer: str) -> tuple[str, str, bool]:
+def clean_reading(answer: str) -> tuple[str, str, str]:
     """(text, description, cut) from a model's answer: the text without lead-ins and loops ("" when there is none),
-    the description, and whether a loop was cut (the text is then not to be trusted whole). The answer is the forced
-    JSON (`SCHEMA`); a plain `TEXT:` / `DESCRIPTION:` answer is still understood (a server without the schema)."""
+    the description, and why the text is not whole: LOOP (a loop was cut), LIMIT (the answer limit stopped a long
+    text), or "". Twelve of fourteen "loops" in one chat's log were long screenshots at the limit (2026-12-22). The
+    answer is the forced JSON (`SCHEMA`); a plain `TEXT:` / `DESCRIPTION:` answer is still understood (a server without
+    the schema)."""
     answer = _whole(answer.strip())
     short = False
     try:
@@ -246,7 +249,8 @@ def clean_reading(answer: str) -> tuple[str, str, bool]:
         if len(lines) == 1 and lines[0].strip().upper() in ("NONE", "NONE.", "(NONE)", "NO TEXT"):
             lines = []
         kept, cut = _cut_loops(lines)
-        return "\n".join(kept).strip(), " ".join(_whole(str(found.get("description") or "")).split()), cut or short
+        why = LOOP if cut else (LIMIT if short else "")
+        return "\n".join(kept).strip(), " ".join(_whole(str(found.get("description") or "")).split()), why
     description = ""
     found = re.search(r"^\s*DESCRIPTION:\s*(.*)$", answer, re.IGNORECASE | re.MULTILINE)
     if found:
@@ -257,9 +261,9 @@ def clean_reading(answer: str) -> tuple[str, str, bool]:
     while lines and not lines[0].strip():
         lines.pop(0)
     if len(lines) == 1 and lines[0].strip().upper() in ("NONE", "NONE.", "(NONE)", "NO TEXT"):
-        return "", description, False
+        return "", description, ""
     kept, cut = _cut_loops(lines)
-    return "\n".join(kept).strip(), description, cut
+    return "\n".join(kept).strip(), description, LOOP if cut else ""
 
 
 # ---------------------------------------------------------------- the engine (an OCR engine of the settings' list)
@@ -391,8 +395,8 @@ class VisionEngine:
                 time.sleep(1)
         raise RuntimeError(f"{self.title}: llama-server did not get ready in 5 minutes")
 
-    def read_full(self, data: bytes) -> tuple[str, str, str, bool]:
-        """(text, language, description, loop cut) of one picture."""
+    def read_full(self, data: bytes) -> tuple[str, str, str, str]:
+        """(text, language, description, why it is not whole: LOOP, LIMIT or "") of one picture."""
         if self._server is None or self._server.poll() is not None:
             self._start()
         text, description, cut = read_picture(self._opener, self._base, self._key, to_bmp(data), self.prompts)
