@@ -33,15 +33,15 @@ const quiet = (c, text, tag, tip, cls = '') => html`<span class="row-link ${cls}
 
 const LINKED = [['images', 'image', 'photo'], ['videos', 'video', 'video'], ['files', 'file', 'document']];
 
-// A chat's numbers, each a link to its messages of that kind, then its failed downloads (the badge's part)
+// A chat's numbers, each a link to its messages of that kind, its failed downloads (the badge's part), then its size
 const linkedNumbers = c => {
   const failed = (c.badge || []).find(([cls]) => cls === 'failed');
   const parts = [
     quiet(c, counted(c.messages, 'message'), '', 'open the chat'),
     ...LINKED.filter(([k]) => c[k]).map(([k, w, tag]) => quiet(c, counted(c[k], w), tag, `show its messages with ${w}s`)),
-    ...(c.size ? [c.size] : []),
     ...(failed ? [quiet(c, failed[1], 'failed', failed[2] || 'show the messages whose files failed to download',
       'failed')] : []),
+    ...(c.size ? [c.size] : []),  // last: the one figure that opens nothing (the user: "swap errors with size")
   ];
   return parts.map((part, i) => html`${i ? ' · ' : ''}${part}`);
 };
