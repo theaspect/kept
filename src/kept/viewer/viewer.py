@@ -1612,6 +1612,11 @@ def _stage(stage: dict[str, Any], states: list[dict[str, Any]]) -> dict[str, Any
         if own.get("activity") and not stage.get("why"):
             stage["why"] = own["activity"]
     done, total, failed = stage.get("done") or 0, stage.get("total"), stage.get("failed") or 0
+    if total and done >= total and stage["state"] in ("running", "sleeping", "blocked"):
+        # nothing left now, only waiting for new work: done, as the messages between two looks ("why done are
+        # different?": Transcripts at 7,653 of 7,653 showed grey, "about 0:00 left")
+        stage["state"] = "done"
+        stage["why"] = stage.get("why") or "waits for new ones"
     if stage["state"] == "done":
         stage["percent"] = 100.0
     elif total:

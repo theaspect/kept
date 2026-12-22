@@ -829,6 +829,12 @@ class ViewerTest(unittest.TestCase):
             "waits for the card: the search index holds it",
         )
         self.assertEqual((index["left"], index["percent"], index["tip"]), ("done", 100.0, "done"))
+        caught_up = {"stage": "transcribing", "state": "sleeping", "why": "", "done": 7653, "total": 7653,
+                     "unit": "videos", "failed": 1, "seconds_left": 0.0}  # fmt: skip
+        state["pipeline"] = [caught_up]
+        (shown,) = viewer.progress_view(state)["pipeline"]
+        self.assertEqual((shown["state"], shown["left"]), ("done", "done"))  # nothing left now: ticked, not grey
+        self.assertEqual(shown["tip"], "done · 7,653 of 7,653 videos (100%) · 1 failed · waits for new ones")
 
     def test_each_stage_has_its_own_share_for_its_ring(self):  # the user, 2026-12-16: a filling circle per step
         pipeline = [
