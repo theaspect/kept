@@ -2,6 +2,17 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D200 A public channel's post links to its public address too (2026-12-23)
+
+The user, comparing a card's link with Telegram's "Copy link": "why telegram link is different" (Q196: "for publish
+show both"). A card's ↗ Telegram is t.me/c/<chat>/<number>, made from ids alone: it opens for members, private
+chat or public, and survives a rename. A channel or group with a public username now shows t.me/<username>/<number>
+beside it, which opens for anyone. The username comes from TDLib's supergroup (`getSupergroup`, offline for a
+user: no request to Telegram) when the chat list is refreshed and each time a chat is synced, kept in
+`chat_usernames` (schema 43), and forgotten when the chat goes private.
+*Why a table of its own, not a column of `chats`:* 53 places write `chats` by position; *why both, not the public
+one alone:* it breaks on a rename, which t.me/c never does.
+
 ## D199 Telegram's rich messages are drawn, searched and fetched whole (2026-12-23)
 
 The user, on a card showing only "[RichMessage]": "why rich message wasn't loaded?". Telegram added a content type,

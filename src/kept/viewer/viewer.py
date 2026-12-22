@@ -955,6 +955,9 @@ def message_part(
     head[-1].update(no=own["number"], no_href=href, site=own["site"])
     if href:
         head.append({"t": "web", "href": href, "site": own["site"]})
+    if href and (public := items.public_link(a.db, chat, message_id)):  # both (Q196: "for publish show both")
+        head.append({"t": "web", "href": public, "site": own["site"], "label": public.split("://", 1)[-1],
+                     "tip": "the public post: opens for anyone, not only the channel's members"})  # fmt: skip
     if item.edited:
         head.append({"t": "edited", "when": render.when(item.edited)})
     if dead := captures.dead_posts(caps or []):

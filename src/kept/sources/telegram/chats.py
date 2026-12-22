@@ -22,6 +22,7 @@ class ChatInfo:
     title: str
     lists: list[str] = field(default_factory=list)  # "main", "archive", folder names
     raw: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)  # TDLib's chat object
+    username: str = ""  # a public channel's or group's (D200)
 
 
 def _load_list(td: TdClient, chat_list: dict[str, Any], limit: int = 1000) -> list[int]:
@@ -50,6 +51,31 @@ def _kind(chat: dict[str, Any], my_id: int) -> str:
     return chat_type["@type"]
 
 
+def public_username(td: TdClient, chat: dict[str, Any]) -> str:
+    """A channel's or supergroup's first active @username (without '@'), '' for a private one or another kind of
+    chat. getSupergroup answers from TDLib's own database (an offline method for a user): no request to Telegram."""
+    chat_type = chat.get("type") or {}
+    if chat_type.get("@type") != "chatTypeSupergroup":
+        return ""
+    try:
+        group = td.request({"@type": "getSupergroup", "supergroup_id": chat_type["supergroup_id"]})
+    except TdError:
+        return ""
+    return next(iter((group.get("usernames") or {}).get("active_usernames") or []), "")
+
+
+def save_username(db: Any, chat_id: int, username: str) -> None:
+    """Keep the chat's public username (D200); none: forgotten (it went private, or gave its name up)."""
+    if username:
+        db.execute(
+            "INSERT INTO chat_usernames (chat_id, username) VALUES (?, ?) "
+            "ON CONFLICT (chat_id) DO UPDATE SET username = excluded.username",
+            (chat_id, username),
+        )
+    else:
+        db.execute("DELETE FROM chat_usernames WHERE chat_id = ?", (chat_id,))
+
+
 def folders(td: TdClient) -> list[tuple[int, str]]:
     """The user's Telegram chat folders as (id, name)."""
     update = td.wait_for("updateChatFolders")
@@ -67,7 +93,8 @@ def list_chats(td: TdClient) -> list[ChatInfo]:
             if chat_id not in infos:
                 chat = td.request({"@type": "getChat", "chat_id": chat_id})
                 title = "Saved Messages" if _kind(chat, my_id) == "saved" else chat["title"]
-                infos[chat_id] = ChatInfo(chat_id, _kind(chat, my_id), title, raw=chat)
+                infos[chat_id] = ChatInfo(chat_id, _kind(chat, my_id), title, raw=chat,
+                                          username=public_username(td, chat))  # fmt: skip
             infos[chat_id].lists.append(list_name)
 
     add(_load_list(td, MAIN), "main")
@@ -106,8 +133,9 @@ def save_cache(rows: list[ChatInfo]) -> None:
             db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('chats_fetched_at', ?)", (fetched_at,))
             from kept.store import ids
 
-            for c in rows:  # each chat's stable id (D111)
+            for c in rows:  # each chat's stable id (D111), its public username (D200)
                 ids.container(db, c.id)
+                save_username(db, c.id, c.username)
     finally:
         db.close()
 

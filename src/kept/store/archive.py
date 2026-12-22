@@ -27,7 +27,7 @@ from kept.store import changes, places
 log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 3
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
-SCHEMA_VERSION = 42  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
+SCHEMA_VERSION = 43  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
 
 
 class ArchiveError(Exception):
@@ -44,6 +44,11 @@ CREATE TABLE chats (
         lists       TEXT NOT NULL,          -- JSON array: "main", "archive", folder names
         raw         TEXT NOT NULL,          -- TDLib's chat object (JSON)
         fetched_at  TEXT NOT NULL           -- UTC, ISO 8601
+    );
+
+CREATE TABLE chat_usernames (          -- a public channel's or group's @username (D200): its posts' public links
+        chat_id     INTEGER PRIMARY KEY,
+        username    TEXT NOT NULL           -- its first active username, without '@'
     );
 
 CREATE TABLE meta (

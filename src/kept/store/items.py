@@ -166,6 +166,15 @@ def chat_link(db: sqlite3.Connection, chat: int) -> str:
         return ""
 
 
+def public_link(db: sqlite3.Connection, chat: int, message: int) -> str:
+    """The message's public address on its source's web, which opens for anyone (D200: a public channel's post), ''
+    when it has none."""
+    try:
+        return registry.service("public-link", source_of_chat(chat))(db, chat, message)
+    except registry.Unavailable:
+        return ""
+
+
 def message_link(message: dict[str, Any]) -> dict[str, str] | None:
     """The message's link target, as its source gives it: {number (the source's own, "" for none), href (its address
     on the source's web, "" for none), site (its name)}; None when the source publishes none."""

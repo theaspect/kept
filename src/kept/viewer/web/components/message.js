@@ -32,7 +32,7 @@ const HEAD = {
       : html`<span class="msg-no" title="message number in ${site}">#${no}</span>`}`;
   },
   in_chat: (h, c) => html`<a class="in-chat" href="/chat/${h.container}?before=${c.id + 1}#m${c.id}" title="open it in ${h.where}">${unsafeHTML(h.avatar)}${h.where}</a>`,
-  web: h => html`<a class="tg-link" href=${h.href} target="_blank" rel="noopener noreferrer" title="open it on ${h.site}">↗ ${h.site}</a>`,
+  web: h => html`<a class="tg-link" href=${h.href} target="_blank" rel="noopener noreferrer" title=${h.tip || `open it on ${h.site}`}>↗ ${h.label || h.site}</a>`,
   edited: h => html`<span>edited ${h.when}</span>`,
   dead: h => html`<span class="dead-post" title=${'Deleted (or its account went private or was suspended): these sites ' +
     'show any post that exists. It cannot be recovered; what is archived here is all there is, and it is not asked ' +

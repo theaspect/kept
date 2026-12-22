@@ -164,6 +164,13 @@ def web_link(chat_id: int, message_id: int) -> str | None:
     return f"https://t.me/c/{-chat_id - 1000000000000}/{message_id >> 20}"
 
 
+def public_link(db: sqlite3.Connection, chat_id: int, message_id: int) -> str:
+    """The message's public address (D200): t.me/<username>/<number> in a channel or group with a public username,
+    which opens for anyone, not only its members; '' in any other chat."""
+    row = db.execute("SELECT username FROM chat_usernames WHERE chat_id = ?", (chat_id,)).fetchone()
+    return f"https://t.me/{row[0]}/{message_id >> 20}" if row and message_id else ""
+
+
 def chat_link(db: sqlite3.Connection, chat_id: int) -> str:
     """Where Telegram opens a chat (D173, the home page's ↗; the user: "add telegram link somewhere to the right of
     name"), or '' where its ids give none: a person by their @username (t.me) or their id (tg://user, the app); a

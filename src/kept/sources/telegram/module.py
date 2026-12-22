@@ -72,6 +72,7 @@ registry.register(
             "picture-preview",
             "index-text",
             "chat-link",
+            "public-link",
         ),
         engines=ENGINES,
         services={
@@ -100,6 +101,7 @@ registry.register(
             "picture-preview": card.picture_preview,
             "index-text": raw_messages.search_text,
             "chat-link": card.chat_link,
+            "public-link": card.public_link,  # a public post's address (D200)
         },  # where Telegram opens a chat (the home page's ↗, D173)
         commands=commands.GROUPS,
         routes=pages.ROUTES,

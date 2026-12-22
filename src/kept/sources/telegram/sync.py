@@ -1023,6 +1023,7 @@ def refresh_chat(td: TdClient, db: sqlite3.Connection, chat_id: int, throttle: T
     from kept.store import ids
 
     ids.container(db, chat_id)  # its stable id (D111)
+    chats.save_username(db, chat_id, chats.public_username(td, chat))  # its posts' public links (D200)
     db.commit()  # before the avatar download
     small = (chat.get("photo") or {}).get("small") or {}
     unique_id = (small.get("remote") or {}).get("unique_id")

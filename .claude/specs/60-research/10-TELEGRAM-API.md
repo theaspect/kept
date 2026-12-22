@@ -134,6 +134,15 @@ Checked facts carry their source and date. Anything from memory is marked *unver
 - **Unverified:** when Telegram sends a rich message's start only (a long one, presumably), and whether a forward
   keeps the whole.
 
+## Message addresses (checked 2026-12-23 on the user's archive and td_api.tl at b04fce4)
+
+- t.me/c/<supergroup id>/<message id >> 20> opens a post for the chat's members, public or private chat;
+  t.me/<username>/<number> opens it for anyone, in a chat with a public username only.
+- Telegram's "Copy link" on an album gives its first message's number (the one with the caption): 1545 for an album
+  of 1545-1547.
+- A chat's username is not on the chat object: `getSupergroup` gives `usernames.active_usernames` (offline for a
+  user, per td_api.tl).
+
 ## Text entity offsets are UTF-16 (checked 2026-12-14 with the built tdjson.dll)
 
 `getTextEntities("see https://example.com 🙂 @durov")` returned the mention at offset **27**, length 6. In Python
