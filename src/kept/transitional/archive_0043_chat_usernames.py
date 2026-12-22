@@ -10,7 +10,7 @@ synced.
 from kept.transitional import ARCHIVE
 
 ARCHIVE[43] = """
-CREATE TABLE chat_usernames (          -- a public channel's or group's @username (D200): its posts' public links
+CREATE TABLE IF NOT EXISTS chat_usernames (          -- a public channel's or group's @username (D200): its posts' public links
         chat_id     INTEGER PRIMARY KEY,
         username    TEXT NOT NULL           -- its first active username, without '@'
     );

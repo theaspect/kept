@@ -80,6 +80,7 @@ class Reader:
         self.path = Path(path)
         self.db = _open(self.path)
         self._titles: dict[int, str] | None = None
+        self._usernames: dict[int, str] | None = None
         self._boxes: dict[int, int] | None = None
 
     def box(self, chat_id: int | None) -> int | None:
@@ -101,6 +102,12 @@ class Reader:
         if self._titles is None:
             self._titles = {r["chat_id"]: r["title"] for r in self.db.execute("SELECT chat_id, title FROM chats")}
         return self._titles.get(chat_id) if chat_id is not None else None
+
+    def username(self, chat_id: int) -> str:
+        """A public channel's or group's username (D200), '' for any other chat: read once, as the titles."""
+        if self._usernames is None:
+            self._usernames = dict(self.db.execute("SELECT chat_id, username FROM chat_usernames").fetchall())
+        return self._usernames.get(chat_id, "")
 
     def user_name(self, user_id: int | None) -> str | None:
         row = self.db.execute(

@@ -54,21 +54,25 @@ class LinkTest(unittest.TestCase):
         config.OUTPUT_DIR, config.DATA_DIR = self.saved
         self.tmp.cleanup()
 
+    def names(self) -> dict[int, str]:
+        return dict(self.db.execute("SELECT chat_id, username FROM chat_usernames").fetchall())
+
     def test_a_public_post_has_its_address(self):
         chats.save_username(self.db, CHANNEL, "someone_news")
-        self.assertEqual(items.public_link(self.db, CHANNEL, 1546 << 20), "https://t.me/someone_news/1546")
-        self.assertEqual(items.public_link(self.db, PRIVATE, 1546 << 20), "")
+        name = self.names().get(CHANNEL, "")
+        self.assertEqual(items.public_link(name, CHANNEL, 1546 << 20), "https://t.me/someone_news/1546")
+        self.assertEqual(items.public_link(self.names().get(PRIVATE, ""), PRIVATE, 1546 << 20), "")
         self.assertEqual(items.web_link(CHANNEL, 1546 << 20), "https://t.me/c/1111111111/1546")  # still there
 
     def test_a_name_given_up_is_forgotten(self):
         chats.save_username(self.db, CHANNEL, "someone_news")
         chats.save_username(self.db, CHANNEL, "someone_else")
-        self.assertEqual(items.public_link(self.db, CHANNEL, 1 << 20), "https://t.me/someone_else/1")
+        self.assertEqual(self.names(), {CHANNEL: "someone_else"})
         chats.save_username(self.db, CHANNEL, "")
-        self.assertEqual(items.public_link(self.db, CHANNEL, 1 << 20), "")
+        self.assertEqual(self.names(), {})
 
     def test_another_source_has_none(self):
-        self.assertEqual(items.public_link(self.db, -7_000_000_000_000_001, 1), "")  # an X export's chat
+        self.assertEqual(items.public_link("someone", -7_000_000_000_000_001, 1), "")  # an X export's chat
 
 
 if __name__ == "__main__":

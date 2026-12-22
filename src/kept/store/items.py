@@ -166,11 +166,13 @@ def chat_link(db: sqlite3.Connection, chat: int) -> str:
         return ""
 
 
-def public_link(db: sqlite3.Connection, chat: int, message: int) -> str:
-    """The message's public address on its source's web, which opens for anyone (D200: a public channel's post), ''
-    when it has none."""
+def public_link(username: str, chat: int, message: int) -> str:
+    """The message's public address on its source's web, which opens for anyone (D200: a public channel's post),
+    from its chat's public username (`chat_usernames`); '' when it has none."""
+    if not username:
+        return ""
     try:
-        return registry.service("public-link", source_of_chat(chat))(db, chat, message)
+        return registry.service("public-link", source_of_chat(chat))(username, message)
     except registry.Unavailable:
         return ""
 

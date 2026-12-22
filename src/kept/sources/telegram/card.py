@@ -164,11 +164,10 @@ def web_link(chat_id: int, message_id: int) -> str | None:
     return f"https://t.me/c/{-chat_id - 1000000000000}/{message_id >> 20}"
 
 
-def public_link(db: sqlite3.Connection, chat_id: int, message_id: int) -> str:
+def public_link(username: str, message_id: int) -> str:
     """The message's public address (D200): t.me/<username>/<number> in a channel or group with a public username,
-    which opens for anyone, not only its members; '' in any other chat."""
-    row = db.execute("SELECT username FROM chat_usernames WHERE chat_id = ?", (chat_id,)).fetchone()
-    return f"https://t.me/{row[0]}/{message_id >> 20}" if row and message_id else ""
+    which opens for anyone, not only its members."""
+    return f"https://t.me/{username}/{message_id >> 20}"
 
 
 def chat_link(db: sqlite3.Connection, chat_id: int) -> str:

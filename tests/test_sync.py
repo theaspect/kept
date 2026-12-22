@@ -244,6 +244,8 @@ class FakeTelegram:
                     "small": {"@type": "file", "id": 900, "size": 3, "remote": {"unique_id": self.avatar_unique_id}},
                 }
             return chat
+        if kind == "getSupergroup":  # its public username (D200): none
+            return {"@type": "supergroup", "id": request.get("supergroup_id"), "usernames": None}
         raise AssertionError(f"unexpected request {kind}")
 
 
