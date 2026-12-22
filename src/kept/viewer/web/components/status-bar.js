@@ -10,10 +10,11 @@ const short = n => n >= 1e6 ? `${+(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}M`  // '1.6
   : n >= 1e3 ? `${+(n / 1e3).toFixed(n < 1e4 ? 1 : 0)}k` : count(n);
 const NBSP = ' ';
 
-// Each running job's log: several syncs run at once (D150), so each says its chats and whether it still asks
-// Telegram or only finishes its offline steps
+// Each running job's log: "log" alone (the user, 2026-12-23: "just log could be enough and it won't wrap"), its run's
+// number beside it when several run at once (D150); the tip names the job, its chats, whether it still asks Telegram
 const runs = list => (list || []).map(r => html` <a class="run-log" href="/jobs/${r.run}/log"
-  title="what run ${r.run} is doing, as it writes">${r.title}${r.what ? ` (${r.what})` : ''}: log</a>`);
+  title="${r.title}${r.what ? ` (${r.what})` : ''}: what run ${r.run} is doing, as it writes">log${
+  list.length > 1 ? `${NBSP}${r.run}` : ''}</a>`);
 
 const bar = (key, progress) => html`<kept-progress class="sync-progress" key=${key}
   data-view=${JSON.stringify(progress ?? null)} ?hidden=${!progress}></kept-progress>`;
