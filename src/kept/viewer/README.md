@@ -137,9 +137,10 @@ search index by meaning, if it is built, and each hit says whether it matched by
 | `after:2026-01-01` `before:2026-02-01` | sent on or after, before a day |
 | `-is:deleted` `-cats` | a minus excludes a filter or a word |
 
-Quotes keep spaces in a value (`in:"Saved Messages"`). An unknown `key:value` is searched as words, so a pasted
-address such as `https://example.com/page` still works. `kept messages search` runs the same search on the command
-line.
+On a chat's page the box starts with `in:"<that chat>"`: words typed after it search that chat; delete it to search
+everywhere. Quotes keep spaces in a value (`in:"Saved Messages"`). An unknown `key:value` is searched as words, so a
+pasted address such as `https://example.com/page` still works. `kept messages search` runs the same search on the
+command line.
 
 ## Settings
 

@@ -2,6 +2,15 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D198 A chat's search box starts at that chat (2026-12-23)
+
+The user: "when i inside chat search bar should automatically put from:chat name". A chat page's search box holds
+`in:"<chat>" ` (with the sidebar's filter after it, if one is on), the caret at its end, so typed words search that
+chat; clearing the filter searches everywhere. `in:`, not `from:`: `from:` already means forwarded from a chat or
+person.
+*Why:* filled only while a sidebar filter was on, a search from a chat left it for the whole archive; a separate
+"this chat only" toggle beside the box was rejected: the query would no longer say what it searches.
+
 ## D197 The strip's circles say how much is left; the details in their tips (2026-12-22)
 
 The user, on the main page's sync row: "numbers are too big and hard to read and comprehend, i want to see just how

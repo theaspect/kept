@@ -35,6 +35,7 @@ class KeptSearchTips extends LitElement {
     const form = this.closest('form');
     const box = form?.querySelector('input[name="q"]');
     if (box) {  // the page's autofocus opens nothing; the user's click or key does
+      box.setSelectionRange(box.value.length, box.value.length);  // a chat's in:"..." filled in: words go after it
       box.addEventListener('pointerdown', () => { this.toggleAttribute('open', true); });
       box.addEventListener('keydown', e => { this.toggleAttribute('open', e.key !== 'Escape'); });
       form.addEventListener('focusout', e => { if (!form.contains(e.relatedTarget)) this.removeAttribute('open'); });

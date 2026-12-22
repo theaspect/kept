@@ -2893,7 +2893,9 @@ def chat(a: Archive, chat_id: int, params: dict[str, str]) -> bytes:
         f"{date_rail(a, chat_id, date_sql, date_args, keep, tags.filter_sql(active, chat_id, 'm.message_id')[0], tag_args)}"
         f"{message_list(_link('/api/list' + chat_path(chat_id), _query(params, 'part')), 'chat', chat_id)}"
     )
-    query = (f"in:{smart.quote(title)} " + " ".join(search_term(a, k) for k in active)) if active else ""
+    # The search box starts at this chat, the sidebar's filter after it: words typed search here (the user,
+    # 2026-12-23: "when i inside chat search bar should automatically put" the chat); a space ends it, for the words
+    query = " ".join([f"in:{smart.quote(title)}", *(search_term(a, k) for k in active)]) + " "
     return page(title, body, query)
 
 

@@ -952,7 +952,11 @@ class ViewerTest(unittest.TestCase):
 
     def test_chat_tag_shows_as_a_search_term(self):
         body = self.seen("/chat/7?tags=video")
-        self.assertIn('value="in:&quot;Saved Messages&quot; has:video"', body)
+        self.assertIn('value="in:&quot;Saved Messages&quot; has:video "', body)
+
+    def test_chat_page_searches_in_the_chat(self):
+        self.assertIn('value="in:&quot;Saved Messages&quot; "', self.seen("/chat/7"))
+        self.assertIn('value=""', self.get("/all")[2].decode())  # elsewhere: empty
 
     def test_media_streams_whole_and_by_range(self):
         status, headers, body = self.get(f"/media/{self.sha}")
