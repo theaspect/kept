@@ -37,7 +37,8 @@ const bar = view => view.pipeline || view.percent === null || view.percent === u
   : html`<div class="bar"><span style="width: ${view.percent.toFixed(1)}%"></span></div>`;
 
 class KeptProgress extends LitElement {
-  static properties = { key: { type: String }, view: { attribute: false }, compact: { type: Boolean, reflect: true } };
+  static properties = { key: { type: String }, view: { attribute: false }, compact: { type: Boolean, reflect: true },
+    hovered: { state: true } };
 
   static styles = css`
     :host { display: block; width: 100%; }
@@ -74,6 +75,12 @@ class KeptProgress extends LitElement {
     .waiting .dot, .sleeping .dot { opacity: .55; filter: grayscale(1); }
     .blocked .dot { border-style: dashed; }
     .left { font-size: 10.5px; opacity: .85; white-space: nowrap; }
+    /* its own tip, drawn with each reading: the browser's title stayed as it was while open (the user: "tooltip is
+       outdated should be refreshed consistently and don't lie to user about what is going on", 2026-12-22) */
+    .tip { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); z-index: 10;
+      width: max-content; max-width: 280px; padding: 5px 8px; border-radius: 6px; text-align: left;
+      font-size: 12px; font-weight: 400; line-height: 1.35; white-space: normal; pointer-events: none;
+      color: var(--card, #fff); background: var(--text, #222); box-shadow: 0 2px 8px rgb(0 0 0 / .2); }
     .off .dot { opacity: .35; filter: grayscale(1); border-style: dashed; }
     .off .name { text-decoration: line-through; opacity: .6; }
     @keyframes glow {
@@ -129,7 +136,10 @@ class KeptProgress extends LitElement {
       ${view.pipeline ? html`<div class="program" role="list" aria-label="the run's stages">${view.pipeline.map(stage => {
         const [icon, name] = STAGES[stage.stage] || ['•', stage.stage];
         const tip = tipOf(stage, name);
-        return html`<div class="stage ${stage.state}" role="listitem" title=${tip} aria-label=${tip}>
+        return html`<div class="stage ${stage.state}" role="listitem" tabindex="0" aria-label=${tip}
+          @mouseenter=${() => { this.hovered = stage.stage; }} @mouseleave=${() => { this.hovered = null; }}
+          @focus=${() => { this.hovered = stage.stage; }} @blur=${() => { this.hovered = null; }}>
+          ${this.hovered === stage.stage ? html`<span class="tip" role="tooltip">${tip}</span>` : nothing}
           ${dot(stage, icon)}<span class="name">${name}</span>${
             stage.left ? html`<span class="left">${stage.left}</span>` : nothing}</div>`;
       })}</div>` : nothing}

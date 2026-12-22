@@ -137,7 +137,9 @@ def run(settings: "Settings", say: Callable[[str], None] = print) -> int:
         beside = _Beside(settings, say) if offline else None  # the graphics card's work, beside Telegram's (D135)
         if telegram and not telegram_open():
             for stage in TELEGRAM_STAGES:
-                progress.track(stage, mode="blocked", detail="the secret store is locked: unlock it once")
+                # `why`, which every later state of the stage replaces: as `detail` it stayed beside "counting" once
+                # the store was open (the user: "don't lie to user about what is going on", 2026-12-22)
+                progress.track(stage, mode="blocked", why="the secret store is locked: unlock it once")
             say("Telegram's part waits: the secret store is locked (unlock it once; nothing here asks for it)")
             note = _waiting_note(
                 "the secret store is locked: unlock it once in kept, and the files and history waiting here are fetched"
@@ -147,6 +149,8 @@ def run(settings: "Settings", say: Callable[[str], None] = print) -> int:
                 note()
                 note = None
                 say("the secret store was unlocked: Telegram's part starts")
+                for stage in TELEGRAM_STAGES:  # at once, not when each track begins
+                    progress.track(stage, mode="running", why="starting", left="")
         if telegram:  # Stop ends the run here: the steps' thread ends with the process, no last round
             _telegram(db, settings, work, say, lambda own: doctor.check(own, settings, say=lambda _: None))
         if beside is not None:

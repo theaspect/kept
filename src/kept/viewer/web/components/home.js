@@ -25,13 +25,25 @@ const numbers = c => [
   ...(c.size ? [c.size] : []),
 ].join(' · ');
 
-// The failed downloads at the end of the numbers, as quiet as they are, a link to the failed messages (a link inside
-// the row's link, chat.js): red and underlined on the badge's line they stood out more than they should (the user,
-// 2026-12-22: "33 failed looks off and more important than it should, you can wrap to the first line")
-const failedOf = c => {
-  const found = (c.badge || []).find(([cls]) => cls === 'failed');
-  return found ? html` · <span class="failed-count" role="link" tabindex="0" data-href=${`/chat/${c.container}?tags=failed`}
-    title=${found[2] || 'show the messages whose files failed to download'}>${found[1]}</span>` : nothing;
+// A row's number as a quiet link to the chat filtered to what it counts (a link inside the row's link, chat.js): the
+// user, 2026-12-22: "failed is clickable link other should be links too if possible". Underlined on hover only, the
+// failed one red then: red and underlined on the badge's line it stood out more than it should.
+const quiet = (c, text, tag, tip, cls = '') => html`<span class="row-link ${cls}" role="link" tabindex="0"
+  data-href=${`/chat/${c.container}${tag ? `?tags=${tag}` : ''}`} title=${tip}>${text}</span>`;
+
+const LINKED = [['images', 'image', 'photo'], ['videos', 'video', 'video'], ['files', 'file', 'document']];
+
+// A chat's numbers, each a link to its messages of that kind, then its failed downloads (the badge's part)
+const linkedNumbers = c => {
+  const failed = (c.badge || []).find(([cls]) => cls === 'failed');
+  const parts = [
+    quiet(c, counted(c.messages, 'message'), '', 'open the chat'),
+    ...LINKED.filter(([k]) => c[k]).map(([k, w, tag]) => quiet(c, counted(c[k], w), tag, `show its messages with ${w}s`)),
+    ...(c.size ? [c.size] : []),
+    ...(failed ? [quiet(c, failed[1], 'failed', failed[2] || 'show the messages whose files failed to download',
+      'failed')] : []),
+  ];
+  return parts.map((part, i) => html`${i ? ' · ' : ''}${part}`);
 };
 
 // The dates a chat spans, on its name's line, right: one date when only one is known (an export of likes has none)
@@ -194,9 +206,11 @@ class KeptHome extends LitElement {
   badge(c) {  // the chat's state; the failed part opens its failed messages (a link inside the row's link). The
     // coverage and how long ago it was read stand at the right, one column down the page (the user: "align ... to
     // the right so it will be aligned for eye scan")
-    const parts = c.badge.filter(([cls]) => cls !== 'failed');  // the failed count: on the numbers' line (failedOf)
+    const parts = c.badge.filter(([cls]) => cls !== 'failed');  // the failed count: on the numbers' line (linkedNumbers)
     const right = parts.findIndex(([cls]) => RIGHT_PARTS.has(cls));
-    return parts.map(([cls, text, tip], i) => html`${i ? ' ' : ''}<span class="badge-part ${cls} ${i === right ? 'right-start' : ''}" title=${tip || this.data.tips[cls] || nothing}>${text}</span>`);
+    return parts.map(([cls, text, tip], i) => cls === 'pending'  // what waits to download: those messages
+      ? html`${i ? ' ' : ''}${quiet(c, text, 'pending', tip || this.data.tips[cls] || 'show the messages whose files wait to download', `badge-part ${cls}`)}`
+      : html`${i ? ' ' : ''}<span class="badge-part ${cls} ${i === right ? 'right-start' : ''}" title=${tip || this.data.tips[cls] || nothing}>${text}</span>`);
   }
 
   row(c) {
@@ -213,7 +227,7 @@ class KeptHome extends LitElement {
     return html`<a href="/chat/${c.container}" data-row=${c.chat_id} draggable="true" @dragstart=${e => this.dragStart(e, c)}
       class=${c.favourite ? '' : 'hidden-chat'}>${unsafeHTML(c.avatar)}<span class="chat-info">
       <span class="name-line"><span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>${appLink(c)}${span(c)}</span>
-      <span class="meta"><span>${numbers(c)}${failedOf(c)}</span></span>
+      <span class="meta"><span>${linkedNumbers(c)}</span></span>
       <span class="chat-badge" data-chat=${c.chat_id}>${this.badge(c)}</span>
       <kept-progress class="sync-progress" key=${c.chat_id} data-view=${JSON.stringify(c.progress ?? null)}
         ?hidden=${!c.progress}></kept-progress></span>${grip}</a>`;

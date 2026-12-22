@@ -169,7 +169,8 @@ h1:has(> .all-chats-link) { display:flex; align-items:baseline; gap:12px; flex-w
 .badge-part.syncing, .badge-part.complete { color:var(--ok); font-weight:600; }
 .badge-part.pending, .badge-part.gaps, .badge-part.partial { color:var(--warn); }
 .badge-part.failed { color:var(--danger); text-decoration:underline; cursor:pointer; }
-.failed-count { cursor:pointer; } .failed-count:hover, .failed-count:focus { color:var(--danger); text-decoration:underline; }
+.row-link { cursor:pointer; } .row-link:hover, .row-link:focus { text-decoration:underline; }
+.row-link.failed:hover, .row-link.failed:focus { color:var(--danger); }
 .failed-link { color:var(--danger); white-space:nowrap; }
 .chat-filters { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin:10px 0 14px; }
 .chat-filters input { padding:6px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card);

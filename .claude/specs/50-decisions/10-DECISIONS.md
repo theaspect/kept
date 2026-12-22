@@ -26,6 +26,11 @@ basically no text under circles", "we moved all information".
   looks are done (ticked), not sleeping. The main page's line wraps whole items, evenly ("wrapping log link looks
   bad"); a row's failed count is a quiet link at the end of its numbers ("33 failed looks off and more important
   than it should, you can wrap to the first line").
+- Then ("tooltip saying it's locked. and it's already counting ... don't lie to user about what is going on"): a
+  stage's reason is one field each new state replaces (the locked note had stayed beside "counting"), and the tip
+  is the strip's own, drawn with each reading (the browser's title stays as it was while shown). Every number on a
+  row is a quiet link to the chat filtered to it: messages, images, videos, files, failed, to download ("failed is
+  clickable link other should be links too").
 
 ## D196 Search marks the words that say something, a short one only whole (2026-12-22)
 
