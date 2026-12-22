@@ -1,0 +1,7 @@
+#!/bin/sh
+# Blocks a commit whose staged changes hold the user's private Telegram content (.claude/CLAUDE.md, Secrets): a name,
+# a handle or a link from the archive, or a run of words a message holds (scripts/privacy_scan.py). On a PC without
+# kept's archive it lets the commit through, saying so.
+# Install once per clone: sh scripts/hooks/install
+PY=$(command -v python3 || command -v python)
+exec "$PY" -I scripts/privacy_scan.py scan --staged

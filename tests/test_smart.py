@@ -127,7 +127,7 @@ class SearchOrderTest(unittest.TestCase):  # D186, D188: from: is the sender too
         self.assertEqual(sorted(self.found('-from:"Made-up Channel"')), [2, 3])
 
     def test_the_words_together_come_first(self):
-        self.assertEqual(self.found("green door"), [1, 2])  # "green door" side by side before "green ... door" further apart
+        self.assertEqual(self.found("green door"), [1, 2])  # side by side before further apart
         self.assertEqual(self.found("door green"), [1, 2])  # together in any order
 
 

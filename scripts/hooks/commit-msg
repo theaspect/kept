@@ -1,0 +1,4 @@
+#!/bin/sh
+# The same check on the commit message (scripts/hooks/pre-commit).
+PY=$(command -v python3 || command -v python)
+exec "$PY" -I scripts/privacy_scan.py scan --message "$1"

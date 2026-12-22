@@ -65,3 +65,6 @@ third_party/python/
 .coverage
 .coverage.*
 htmlcov/
+
+# The privacy check's verdicts and extra terms (scripts/privacy_scan.py): they name the user's chats
+.private/

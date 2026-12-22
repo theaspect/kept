@@ -72,6 +72,9 @@ the standard library.
 - **Before every commit**, check the staged list: no `dev-data/`, `dist/`, `build/`, nothing under `third_party/` but the four submodule
   pointers (their commits as ALLOWLIST approved), no `.env`,
   logs, or anything holding keys or message content.
+- **The privacy hooks** (`scripts/hooks`, D191; install once per clone: `sh scripts/hooks/install`) check the
+  staged lines and the message against the archive's names, links and messages. A hit is a leak until judged:
+  fix it, or record why not (`python -I scripts/privacy_scan.py decide`). Never skip them (`--no-verify`).
 - No other state-changing git commands (`push`, `rebase`, `merge`, `commit --amend`, branches) without asking.
   Read-only inspection is fine.
 

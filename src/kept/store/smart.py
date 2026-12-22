@@ -395,7 +395,7 @@ def find(
         (MARK_START, MARK_END, matching(q), *every, limit),
     ).fetchall()
     together: set[int] = set()  # rowids holding the words together (D188)
-    if order == "relevance" and len(q.words) > 1:  # the words together first: "green door" as written, not each anywhere
+    if order == "relevance" and len(q.words) > 1:  # the words together first, not each anywhere
         together = {
             r[0]
             for r in db.execute(

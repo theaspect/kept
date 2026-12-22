@@ -2,6 +2,20 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D191 A commit is checked against the archive for private content; history cleaned (2026-12-22)
+
+Real names had reached the public repository: a channel's name and its post's address, the user's searches and the
+post's words, used as examples in the specs, comments and tests. The user: "do the cleanup, and force push and do
+like gda precommit hook to filter out private messages". Every commit, tags included, was rewritten with made-up
+stand-ins (`git fast-export` and `fast-import`, built in), the search tests kept testing the same forms, and master
+and the tags force-pushed; the published 1.1.0 build stays as it was. Hooks in `scripts/hooks` (installed per clone
+by `sh scripts/hooks/install`) run `scripts/privacy_scan.py` on the staged lines and the message. Its terms come from
+the archive itself at each run, never written down: chat titles, people's names and @usernames, t.me and X handles,
+kept links, and any run of 8 words a message holds (6 matched common English; a run the last commit holds already is
+not new). A term judged harmless (a chat titled "Telegram") is recorded in the git-ignored `.private/decisions.tsv`.
+*Why the archive, not a term list as in gda:* the archive already knows every private name and grows; a list made
+once would miss each new chat, and kept in the repository it would itself be the leak.
+
 ## D190 A main page row is dragged by any part of it (2026-12-22)
 
 The user, dragging a chat from its handle at the row's right end to Hidden chats at the left: "it's not convenient
