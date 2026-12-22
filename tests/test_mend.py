@@ -19,6 +19,7 @@ from kept.sources.telegram import raw_messages
 from kept.store import archive
 
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+ONE_AFTER_ANOTHER = Settings(background=BackgroundSettings(tracks_together=False))  # D133's passes, not D195's tracks
 
 
 class MendTest(unittest.TestCase):
@@ -269,6 +270,56 @@ class MendTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             settings.parse({"background": {"links": "yes"}})
 
+    def test_messages_links_and_files_run_as_three_tracks(self):  # D195: "so they won't lock each other"
+        import threading
+        import time
+        from types import SimpleNamespace
+
+        from kept.core import progress
+        from kept.sources.telegram import background, session, sync
+
+        guard, now, done, overlap, strips = threading.Lock(), {}, [], [0], []
+
+        def working(phase, chat):
+            with guard:
+                self.assertNotIn(chat, now)  # one track at a time per chat
+                now[chat] = phase
+                overlap[0] = max(overlap[0], len(now))
+                strips.append([s["stage"] for s in progress.pipeline() or []])
+            time.sleep(0.05)
+            with guard:
+                del now[chat]
+                done.append((phase, chat))
+
+        def reading(td, db, chat, title, since, until, settings, throttle, with_media=True, **_):
+            working("files" if with_media else "messages", chat)
+            return SimpleNamespace(messages=1, files_stored=0)
+
+        def linking(td, db, chat, title, settings, throttle, with_media=True, no_files=""):
+            working("links", chat)
+
+        asked: dict[str, int] = {}
+
+        def chats_for(phase):  # the links' and files' second pass finds nothing new
+            asked[phase] = asked.get(phase, 0) + 1
+            first = {"messages": [1, 2], "links": [2, 3], "downloads": [2, 4]}
+            return first.get(phase, []) if asked[phase] == 1 else []
+
+        with (
+            mock.patch.object(session, "open_session"),
+            mock.patch.object(session, "close"),
+            mock.patch.object(sync, "sync_chat", side_effect=reading),
+            mock.patch.object(sync, "capture_links", side_effect=linking),
+        ):
+            background.sync_and_capture(self.db, Settings(), chats_for, lambda _: None)
+        self.assertEqual(
+            sorted(done),
+            [("files", 2), ("files", 4), ("links", 2), ("links", 3), ("messages", 1), ("messages", 2)],
+        )
+        self.assertGreater(overlap[0], 1)  # the tracks ran at once
+        self.assertEqual({tuple(s) for s in strips}, {("reading messages", "checking links", "downloading files")})
+        self.assertIsNone(progress.pipeline())  # the strip goes with the run
+
     def test_a_long_pass_reads_the_chats_due_meanwhile_once_a_period(self):  # D194: "mend reads messages every hour"
         from types import SimpleNamespace
 
@@ -287,7 +338,7 @@ class MendTest(unittest.TestCase):
             mock.patch.object(session, "close"),
             mock.patch.object(sync, "sync_chat", side_effect=reading),
         ):
-            background.sync_and_capture(self.db, Settings(), lambda phase: plan.get(phase, []), lambda _: None)
+            background.sync_and_capture(self.db, ONE_AFTER_ANOTHER, lambda phase: plan.get(phase, []), lambda _: None)
         self.assertEqual(done, [("messages", 7), ("files", 2), ("files", 3), ("files", 4)])  # once, not before each
 
     def test_the_rounds_go_on_while_there_is_work(self):  # D194: messages, then each step its turn, again
@@ -322,7 +373,7 @@ class MendTest(unittest.TestCase):
                 messages=1, files_stored=0
             )
 
-        def linking(td, db, chat, title, settings, throttle, with_media=True):
+        def linking(td, db, chat, title, settings, throttle, with_media=True, no_files=""):
             return done.append(("links", chat)) or SimpleNamespace(files_stored=0)
 
         plan = {"messages": [2, 1], "links": [1, 2], "downloads": [2]}
@@ -332,7 +383,7 @@ class MendTest(unittest.TestCase):
             mock.patch.object(sync, "sync_chat", side_effect=reading),
             mock.patch.object(sync, "capture_links", side_effect=linking),
         ):
-            background.sync_and_capture(self.db, Settings(), lambda phase: plan.get(phase, []), lambda _: None)
+            background.sync_and_capture(self.db, ONE_AFTER_ANOTHER, lambda phase: plan.get(phase, []), lambda _: None)
         self.assertEqual(done, [("messages", 2), ("messages", 1), ("links", 1), ("links", 2), ("files", 2)])
 
     def test_the_offline_steps_run_beside_telegrams_part_and_look_again(self):  # D135

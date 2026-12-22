@@ -315,6 +315,7 @@ class BackgroundSettings:
     sync_every_hours: int = 1  # new messages: each chat no sync has checked for this long, even beside another job
     # once Telegram is free (D193); 0: never (D134)
     card_turn_minutes: int = 60  # a model keeps the graphics card this long while it has work, if another waits (D194)
+    tracks_together: bool = True  # messages, links and files at once in one session; off: one after another (D195)
     power: str = "full"  # "low": the high-power parts (pictures, transcripts, the search index) wait (D132)
     own_jobs: bool = True  # the jobs the user starts follow the power level too (Q154)
 

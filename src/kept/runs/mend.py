@@ -142,7 +142,7 @@ def run(settings: "Settings", say: Callable[[str], None] = print) -> int:
                 note = None
                 say("the secret store was unlocked: Telegram's part starts")
         if telegram:  # Stop ends the run here: the steps' thread ends with the process, no last round
-            _telegram(db, settings, work, say, lambda: doctor.check(db, settings, say=lambda _: None))
+            _telegram(db, settings, work, say, lambda own: doctor.check(own, settings, say=lambda _: None))
         if beside is not None:
             beside.finish()
             _rounds(db, settings, say)
@@ -205,19 +205,24 @@ def _telegram(
     settings: "Settings",
     first: dict[str, list[int]],
     say: Callable[[str], None],
-    check: Callable[[], list],
+    check: Callable[[sqlite3.Connection], list],
 ) -> None:
-    """The source's part, in three passes over every chat (PHASES): the messages, then the links, then the files.
-    The first pass's chats are the plan's; each later pass asks again, after the passes before it (new messages bring
-    new links and files)."""
+    """The source's part, over every chat (PHASES): the messages, the links, the files, at once or one after another
+    (D195). The messages' chats are the plan's; the links' and the files' are asked again when their pass starts (new
+    messages bring new links and files)."""
     from kept.core import limits, registry
+    from kept.store import archive
 
     def chats_for(phase: str) -> list[int]:
         if phase == PHASES[0]:
             return first[phase]
-        if phase == DUE:  # between two chats of a long pass: the chats an hour has passed for (D194)
-            return _due(db, settings)
-        return plan(db, settings, check(), lambda _: None)[phase]
+        own = archive.connect()  # asked from the tracks' threads too (D195): a connection stays in its thread
+        try:
+            if phase == DUE:  # the chats an hour has passed for since their messages were read (D194)
+                return _due(own, settings)
+            return plan(own, settings, check(own), lambda _: None)[phase]
+        finally:
+            own.close()
 
     try:
         registry.service("sync-and-capture")(db, settings, chats_for, say)

@@ -2,6 +2,21 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D195 Messages, links and files run as three tracks in one session (2026-12-22)
+
+The user, on the page showing links at work and the files crossed out: "does download runig now or waiting? it could
+run in parallel with models". The files waited for the links pass over 22 chats (hours; D133's order), not for the
+models. Q194: "ok let's run together, but we need some way of configuring it", "so messages could also run as a third
+track", "so they won't lock each other". With `background.tracks_together` (on by default) the background run's
+Telegram part runs three threads in its one session, sharing its client and throttle as a sync's downloads do beside
+its reading (D103): messages (the plan's chats, then the chats due, hour after hour, while the others go on), links
+and files (each a second pass after the messages' first, for what they brought). A chat is with one track at a time;
+a track that finds its chat with another sets it aside and comes back to it, never waits. One strip on the page for
+the three (`progress.pin`): each chat's sync drew its own, over the others'. Off: one after another, as D133, the
+chats due read between two chats. The links pass no longer shows the files as "off for this run (--no-media)": "the
+files pass downloads them". *Why not more threads:* one Telegram session and one throttle either way; three tracks are
+what waits on different things (Telegram's history, the sites, the bandwidth).
+
 ## D194 A model keeps the card for its turn; the background run goes in rounds (2026-12-22)
 
 The card holds one 4B model at a time (the picture reader or the search index's), and each swap loads a model in

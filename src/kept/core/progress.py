@@ -72,9 +72,31 @@ def step_of(phase: str) -> int:
     return next((i + 1 for i, step in enumerate(STEPS) if phase.startswith(step)), 0)
 
 
-def plan(steps: list[str], off: dict[str, str] | None = None) -> None:
-    """A run's program: the stages it runs, in order, and the ones it does not, with why; [] ends it."""
+_pinned = False  # a run of several tracks drew its own strip: each chat's plan leaves it alone (D195)
+
+
+def pin(steps: list[str], off: dict[str, str] | None = None) -> None:
+    """One strip for a run whose tracks go at once (the background run's messages, links and files, D195): each
+    chat's sync would plan its own, and three at once redrew it over each other. `unpin` ends it."""
+    global _pinned
+    plan(steps, off)
     with _LOCK:
+        _pinned = True
+
+
+def unpin() -> None:
+    global _pinned
+    with _LOCK:
+        _pinned = False
+    plan([])
+
+
+def plan(steps: list[str], off: dict[str, str] | None = None) -> None:
+    """A run's program: the stages it runs, in order, and the ones it does not, with why; [] ends it. Left alone while
+    a strip is pinned."""
+    with _LOCK:
+        if _pinned:
+            return
         STEPS[:] = steps
         OFF.clear()
         OFF.update(off or {})
@@ -83,16 +105,21 @@ def plan(steps: list[str], off: dict[str, str] | None = None) -> None:
 
 
 def drop(stage: str, why: str) -> None:
-    """A planned stage that turns out not to run (its engine cannot run here, say)."""
+    """A planned stage that turns out not to run (its engine cannot run here, say); not on a pinned strip."""
     with _LOCK:
+        if _pinned:
+            return
         if stage in STEPS:
             STEPS.remove(stage)
             OFF[stage] = why
 
 
-def mark_done(phase: str) -> None:
-    """A step ended (with or without work): its stage shows done once no phase of it runs."""
+def mark_done(phase: str, pinned: bool = False) -> None:
+    """A step ended (with or without work): its stage shows done once no phase of it runs. While a strip is pinned,
+    only its own run says so (`pinned`): one chat's reading done is not the track's."""
     with _LOCK:
+        if _pinned and not pinned:
+            return
         _DONE.add(phase)
 
 

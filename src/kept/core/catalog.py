@@ -302,6 +302,15 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "once that job is done reading Telegram. 0: never.",
         applies="now",
     ),
+    "background.tracks_together": dict(
+        label="Messages, links and files at once",
+        kind="bool",
+        help="On: the background run reads new messages, captures links and downloads "
+        "files at the same time, each chat by one of them at a time; new messages are "
+        "still read every hour. Off: one after another, every chat's messages, then "
+        "links, then files.",
+        applies="now",
+    ),
     "background.card_turn_minutes": dict(
         label="Each model keeps the graphics card for",
         kind="int",

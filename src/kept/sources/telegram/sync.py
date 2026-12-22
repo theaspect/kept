@@ -1032,15 +1032,17 @@ def capture_links(
     settings: Settings,
     throttle: Throttle,
     with_media: bool = True,
+    no_files: str = "off for this run (--no-media)",
 ) -> SyncResult:
     """The links of every message already archived, without reading the history again: only links not yet
-    captured (or failed) reach Telegram. Then the files found are downloaded, unless with_media is False."""
+    captured (or failed) reach Telegram. Then the files found are downloaded, unless with_media is False (`no_files`
+    says why on the page: the background run's files pass downloads them, 2026-12-22)."""
     result = SyncResult()
     rows = db.execute("SELECT raw FROM latest_versions WHERE chat_id = ? ORDER BY message_id DESC", (chat_id,))
     found = rows.fetchall()
     program.plan(
         ["checking links", *(["downloading files"] if with_media else [])],
-        {} if with_media else {"downloading files": "off for this run (--no-media)"},
+        {} if with_media else {"downloading files": no_files},
     )
     progress = Progress(
         f"{label} links", total=len(found), unit="messages checked", phase="checking links", chat_id=chat_id
