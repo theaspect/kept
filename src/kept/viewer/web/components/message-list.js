@@ -98,7 +98,7 @@ class KeptMessageList extends HTMLElement {
   }
 
   mark(nodes, page) {  // search's words, once the cards are on the page and have drawn their text
-    if (page.highlight && page.highlight.length) nodes.forEach(n => highlight(n, page.highlight));
+    if (page.highlight) nodes.forEach(n => highlight(n, page.highlight));
   }
 
   reason(item) {  // why a result came up: words, meaning or both, and the words where they matched
@@ -468,14 +468,18 @@ class KeptMessageList extends HTMLElement {
   }
 }
 
-// The query's words marked in a card's own text, captions, previews, text in pictures and transcripts: each where a
-// word starts (the last word of a search is a prefix; other forms of a word start the same way often enough).
-function highlight(root, words) {
-  const escaped = words.filter(Boolean).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  if (!escaped.length) return;
-  // each from a word's start to its end: the server sends what the forms of a word share (D184: "проект" marks
-  // all of "проектов")
-  const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${escaped.join('|')})[\\p{L}\\p{N}]*`, 'giu');
+// The query's words marked in a card's own text, captions, previews, text in pictures and transcripts (D184): `starts`
+// from where a word starts to its end (what the forms of a word share: "проект" marks all of "проектов"), `words` only
+// whole (quoted, or short: "of" marked "offer"). The server leaves out "this", "and" and their like (2026-12-22).
+function highlight(root, marks) {
+  const escape = list => (list || []).filter(Boolean).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const starts = escape(marks.starts), words = escape(marks.words);
+  if (!starts.length && !words.length) return;
+  const either = [
+    ...(starts.length ? [`(?:${starts.join('|')})[\\p{L}\\p{N}]*`] : []),
+    ...(words.length ? [`(?:${words.join('|')})(?![\\p{L}\\p{N}])`] : []),
+  ];
+  const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${either.join('|')})`, 'giu');
   const has = text => { pattern.lastIndex = 0; return pattern.test(text); };  // a global pattern remembers its place
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: node => node.parentElement && !node.parentElement.closest(NO_HIGHLIGHT) && has(node.data)

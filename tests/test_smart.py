@@ -61,7 +61,16 @@ class WordFormsTest(unittest.TestCase):  # D184, Q188: a word found in its other
     def test_quoted_words_stay_as_written_and_short_ones_whole(self):
         q = smart.parse('проекта "дизайну" кот dog')
         self.assertEqual(smart.fts(q.words, exact=q.exact), '"проект"* "дизайну" "кот" "dog"*')
-        self.assertEqual(smart.highlights(q), ["проект", "дизайну", "кот", "dog"])
+        self.assertEqual(smart.highlights(q), smart.Marks(starts=["проект", "dog"], words=["дизайну", "кот"]))
+
+    def test_words_that_say_nothing_alone_are_not_marked(self):  # "it highlights irrelevant parts" (2026-12-22)
+        q = smart.parse("woman post this and wonder dawn of civilization")
+        self.assertEqual(smart.highlights(q).starts, ["woman", "post", "wonder", "dawn", "civilization"])
+        only = smart.highlights(smart.parse("this and that"))  # nothing but them: kept
+        self.assertEqual(only, smart.Marks(starts=["this", "that"], words=["and"]))
+        pattern = smart.mark_pattern(smart.Marks(starts=["civiliz"], words=["of"]))
+        marked = pattern.findall("dawn of civilizations, offers of peace")
+        self.assertEqual(marked, ["of", "civilizations", "of"])  # "of" whole: not "offers"
 
     def test_the_forms_are_found_in_the_archive(self):
         import tempfile
@@ -86,7 +95,7 @@ class WordFormsTest(unittest.TestCase):  # D184, Q188: a word found in its other
 
     def test_a_passage_shows_around_the_words_marked(self):
         text = "начало " * 60 + "про проекты и прочее " + "конец " * 60
-        shown = smart.passage_snippet(text, ["проект"])
+        shown = smart.passage_snippet(text, smart.Marks(["проект"], []))
         self.assertIn(f"{smart.MARK_START}проекты{smart.MARK_END}", shown)
         self.assertTrue(shown.startswith("…") and shown.endswith("…"))
         self.assertLessEqual(len(shown), smart.PASSAGE_SHOWN + 2 + 4)

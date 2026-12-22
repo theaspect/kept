@@ -2,6 +2,17 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D196 Search marks the words that say something, a short one only whole (2026-12-22)
+
+The user, on a result of "woman post this shit and wonder dawn of civilization" (a paraphrase, found by meaning) with
+every "This" and "and" marked: "it highlights irrelevant parts of the text". The cards marked every word of the query
+from wherever a word began with it (D184): function words everywhere, and "of" in "offers". Now `smart.highlights`
+leaves out function words (English and Russian: `FUNCTION_WORDS`) unless the query is only them, and sends two lists:
+`starts`, marked to the word's end (the stems the search found by their beginning), and `words`, marked only whole
+(quoted, or shorter than STEM_AT_LEAST and not last: searched whole, so marked whole). The passage snippet of a result
+by meaning uses the same pattern. *Why not leave them out of the search too:* they cost nothing there, and a quoted
+phrase needs them.
+
 ## D195 Messages, links and files run as three tracks in one session (2026-12-22)
 
 The user, on the page showing links at work and the files crossed out: "does download runig now or waiting? it could

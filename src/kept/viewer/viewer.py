@@ -2873,7 +2873,7 @@ def search_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
         "newer": "",
         "mode": "top",
         "sort": sort if sort in smart.ORDERS else "relevance",
-        "highlight": smart.highlights(q),  # word beginnings: the page marks the whole word (D184)
+        "highlight": smart.highlights(q)._asdict(),  # starts marked to the word's end, words whole (D184)
     }
     if q.empty:  # nothing to search for: what was wrong with the query, if anything
         return found
@@ -2902,7 +2902,7 @@ def search_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
         kind_of_text = ""
         if not snip and (chat_id, message_id) in hits.passages:  # found by meaning: the passage that matched (D184)
             kind_of_text, passage = hits.passages[(chat_id, message_id)]
-            snip = smart.passage_snippet(passage, found["highlight"])
+            snip = smart.passage_snippet(passage, smart.Marks(**found["highlight"]))
         found["items"].append(
             {
                 "chat_id": chat_id,

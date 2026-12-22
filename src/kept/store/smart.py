@@ -20,7 +20,7 @@ import logging
 import re
 import sqlite3
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, NamedTuple
 
 from kept.core import dates
 from kept.store import tags
@@ -265,10 +265,190 @@ def fts(
     )
 
 
-def highlights(q: Query) -> list[str]:
-    """What the cards mark, each the start of a word (the page marks the whole word): the stems searched for, and the
-    quoted words as written (D184)."""
-    return [w if w in q.exact or " " in w.strip() else stem(w) for w in q.words if w.strip()]
+# Words that say nothing alone: never marked unless the query is only them. The user searched "woman post this shit and
+# wonder dawn of civilization" (a paraphrase, found by meaning) and every "this" and "and" was marked: "it highlights
+# irrelevant parts of the text" (2026-12-22).
+FUNCTION_WORDS = frozenset(
+    [
+        "a",
+        "an",
+        "the",
+        "and",
+        "or",
+        "but",
+        "nor",
+        "of",
+        "to",
+        "in",
+        "on",
+        "at",
+        "by",
+        "for",
+        "from",
+        "with",
+        "as",
+        "is",
+        "are",
+        "was",
+        "were",
+        "be",
+        "been",
+        "being",
+        "am",
+        "do",
+        "does",
+        "did",
+        "this",
+        "that",
+        "these",
+        "those",
+        "it",
+        "its",
+        "i",
+        "me",
+        "my",
+        "we",
+        "our",
+        "you",
+        "your",
+        "he",
+        "him",
+        "his",
+        "she",
+        "her",
+        "they",
+        "them",
+        "their",
+        "what",
+        "which",
+        "who",
+        "whom",
+        "whose",
+        "not",
+        "no",
+        "so",
+        "if",
+        "then",
+        "than",
+        "too",
+        "very",
+        "can",
+        "will",
+        "just",
+        "there",
+        "here",
+        "about",
+        "into",
+        "over",
+        "out",
+        "up",
+        "down",
+        "и",
+        "а",
+        "но",
+        "или",
+        "да",
+        "не",
+        "ни",
+        "в",
+        "во",
+        "на",
+        "по",
+        "к",
+        "ко",
+        "с",
+        "со",
+        "у",
+        "о",
+        "об",
+        "от",
+        "до",
+        "из",
+        "за",
+        "для",
+        "при",
+        "про",
+        "без",
+        "над",
+        "под",
+        "это",
+        "этот",
+        "эта",
+        "эти",
+        "то",
+        "тот",
+        "та",
+        "те",
+        "что",
+        "как",
+        "так",
+        "же",
+        "ли",
+        "бы",
+        "вот",
+        "уже",
+        "еще",
+        "ещё",
+        "он",
+        "она",
+        "оно",
+        "они",
+        "я",
+        "мы",
+        "ты",
+        "вы",
+        "его",
+        "ее",
+        "её",
+        "их",
+        "мне",
+        "меня",
+        "нас",
+        "вас",
+        "был",
+        "была",
+        "было",
+        "были",
+        "быть",
+        "есть",
+    ]
+)
+
+
+class Marks(NamedTuple):
+    """What the cards mark (D184): `starts`, each the start of a word, marked to the word's end (the stems searched
+    for, found by their beginning); `words`, marked only whole (quoted, or too short to be found by their beginning)."""
+
+    starts: list[str]
+    words: list[str]
+
+
+def highlights(q: Query) -> Marks:
+    """The query's words as the search found them, function words left out unless there is nothing else."""
+    kept = [w for w in q.words if w.strip()]
+    meaningful = [w for w in kept if w.lower() not in FUNCTION_WORDS] or kept
+    marks = Marks([], [])
+    for i, word in enumerate(kept):
+        if word not in meaningful:
+            continue
+        if word in q.exact or " " in word.strip():
+            marks.words.append(word)
+            continue
+        base = stem(word)
+        by_start = len(base) >= STEM_AT_LEAST or i == len(kept) - 1  # as `term` searches it
+        (marks.starts if by_start else marks.words).append(base)
+    return marks
+
+
+def mark_pattern(marks: Marks) -> "re.Pattern[str] | None":
+    """The marks as one pattern: a start and the rest of its word, or a word whole."""
+    starts = [re.escape(m) for m in marks.starts if m]
+    words = [re.escape(m) for m in marks.words if m]
+    if not (starts or words):
+        return None
+    either = [f"(?:{'|'.join(starts)})\\w*"] if starts else []
+    either += [f"(?:{'|'.join(words)})(?!\\w)"] if words else []
+    return re.compile(r"(?<!\w)(?:" + "|".join(either) + ")", re.IGNORECASE)
 
 
 def _named(column_sql: str, name: str) -> tuple[str, list[Any]]:
@@ -442,16 +622,13 @@ def find(
 PASSAGE_SHOWN = 220  # characters of a matched passage a result shows, around the searched words when they are in it
 
 
-def passage_snippet(text: str, marks: list[str]) -> str:
+def passage_snippet(text: str, marks: Marks) -> str:
     """A passage cut to PASSAGE_SHOWN around the first of the searched words in it (its start when none is), each of
-    them marked from its start to the word's end between MARK_START and MARK_END, as a word match's snippet."""
+    them marked between MARK_START and MARK_END (`mark_pattern`), as a word match's snippet."""
     text = " ".join(text.split())
     if not text:
         return ""
-    found = [m for m in marks if m]
-    pattern = (
-        re.compile(r"(?<![\w])(?:" + "|".join(re.escape(m) for m in found) + r")\w*", re.IGNORECASE) if found else None
-    )
+    pattern = mark_pattern(marks)
     first = pattern.search(text) if pattern else None
     start = max(0, first.start() - PASSAGE_SHOWN // 3) if first else 0
     cut = text[start : start + PASSAGE_SHOWN]

@@ -141,22 +141,27 @@ class BrowserCardsTest(unittest.TestCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             profile = Path(cls.tmp.name) / "edge"
-            dom = subprocess.run(
-                [
-                    str(EDGE),
-                    "--headless=new",
-                    "--disable-gpu",
-                    f"--user-data-dir={profile}",
-                    "--no-first-run",
-                    "--virtual-time-budget=8000",
-                    "--dump-dom",
-                    f"http://127.0.0.1:{server.server_address[1]}/chat/{cls.box}",
-                ],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                timeout=120,
-            ).stdout
+
+            def dump(path: str) -> str:
+                return subprocess.run(
+                    [
+                        str(EDGE),
+                        "--headless=new",
+                        "--disable-gpu",
+                        f"--user-data-dir={profile}",
+                        "--no-first-run",
+                        "--virtual-time-budget=8000",
+                        "--dump-dom",
+                        f"http://127.0.0.1:{server.server_address[1]}{path}",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    timeout=120,
+                ).stdout
+
+            dom = dump(f"/chat/{cls.box}")
+            cls.search = re.sub(r"<!--.*?-->", "", dump("/search?q=example+and"), flags=re.S)
         finally:
             server.shutdown()
             server.server_close()
@@ -173,6 +178,11 @@ class BrowserCardsTest(unittest.TestCase):
 
     def test_every_card_is_drawn(self):
         self.assertEqual(sorted(self.cards), sorted(MESSAGES))
+
+    def test_search_marks_the_words_that_say_something(self):  # "it highlights irrelevant parts" (2026-12-22)
+        marked = re.findall(r'<mark class="hit">(.*?)</mark>', self.search)
+        self.assertIn("example", marked)  # "read https://example.com/a/1, and http://example.org."
+        self.assertNotIn("and", [m.lower() for m in marked])
 
     def test_offsets_are_utf16(self):
         card = self.cards[1]

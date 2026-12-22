@@ -416,9 +416,9 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual((len(first["items"]), len(second["items"])), (1, 1))
         self.assertNotEqual(first["items"][0]["message_id"], second["items"][0]["message_id"])
         self.assertEqual(
-            (first["highlight"], first["mode"], first["older"]), ([], "top", "")
+            (first["highlight"], first["mode"], first["older"]), ({"starts": [], "words": []}, "top", "")
         )  # filters: nothing to mark
-        self.assertEqual(self.search("about dogs")["highlight"], ["about", "dogs"])
+        self.assertEqual(self.search("about dogs")["highlight"], {"starts": ["dogs"], "words": []})  # not "about"
         page = self.get("/search?q=dogs")[2].decode()
         self.assertIn('<kept-message-list kind="search" src="/api/search?q=dogs">', page)
 
