@@ -33,6 +33,9 @@ BASELINE = Path(__file__).resolve().parent / "speed_baseline.json"
 STEP = 1000  # SQLite instructions a count of work stands for
 # What may grow before a test fails: a share of the baseline, and a floor for small numbers
 MARGINS = {"kilosteps": (0.10, 50), "statements": (0.10, 5), "bytes": (0.10, 2000), "ms": (3.0, 150)}
+# A shared CI runner's time says nothing: the timeline's first page took 17.5 s there against 3 s (2026-12-21), its
+# work the same. There the counts alone are compared; they catch what time would, the same on every machine.
+TIMED = not os.environ.get("GITHUB_ACTIONS")
 
 
 def _size(found) -> int:
@@ -120,6 +123,8 @@ class SpeedTest(unittest.TestCase):
                 continue
             for run, now in runs.items():
                 for measure_name, (share, floor) in MARGINS.items():
+                    if measure_name == "ms" and not TIMED:
+                        continue
                     was = baseline[name][run][measure_name]
                     if now[measure_name] > was * (1 + share) + floor:
                         grew.append(f"{name}, {run}: {measure_name} {was:,} -> {now[measure_name]:,}")

@@ -2,6 +2,13 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D192 The speed test's time is not checked on CI (2026-12-22)
+
+The user: "also previous build failed". CI's run of D190 failed the speed test (D170) on time alone: the timeline's
+first page took 17.5 s against its 3 s baseline, its SQLite work, statements and answer the same. A shared runner's
+time varies more than any margin allows; on CI (`GITHUB_ACTIONS`) the counts alone are compared, on a PC the time
+too. *Why not a wider margin:* any margin wide enough for the runner would never fail on a PC either.
+
 ## D191 A commit is checked against the archive for private content; history cleaned (2026-12-22)
 
 Real names had reached the public repository: a channel's name and its post's address, the user's searches and the
