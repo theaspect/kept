@@ -21,6 +21,11 @@ basically no text under circles", "we moved all information".
 - The figures: the tracks' own (messages in chats, links in messages to check, the archive's files counted every
   30 s), the offline steps' from their live state. `progress.track` keeps them; `Progress.mode` says blocked or
   sleeping.
+- Then ("why links and ocr are empty", "why done are different?"): a step waiting for one that goes first shows its
+  figures as blocked, a track says it counts while it works out what is left, and the messages between two hourly
+  looks are done (ticked), not sleeping. The main page's line wraps whole items, evenly ("wrapping log link looks
+  bad"); a row's failed count is a quiet link at the end of its numbers ("33 failed looks off and more important
+  than it should, you can wrap to the first line").
 
 ## D196 Search marks the words that say something, a short one only whole (2026-12-22)
 

@@ -516,7 +516,6 @@ class Runner:
                     with self._changed:
                         self._changed.wait(self.IDLE_WAIT)
                     continue
-                self._say_mode(progress, "")  # awake: its rest, if it had one, is over
                 work = in_page_order(db, step, [w for w in step.pending(db) if w.key not in tried])
                 self._left(state, len(work))
                 if work and (ahead := self._outranked(step, lease)):  # its turn after theirs (D176): the card too
@@ -525,6 +524,12 @@ class Runner:
                         self._close(step)
                         lease.release()
                         lease = None
+                    if progress is None:  # its circle says how much waits, and why (D197: OCR was blank)
+                        progress = self._progress(step, db, work)
+                        shared_at = self._share(step, db, progress, 0.0)
+                    if progress.mode != "blocked":
+                        progress.activity = f"waits for {ahead.replace('_', ' ')}, which goes first"
+                        self._say_mode(progress, "blocked")
                     with self._changed:
                         self._changed.wait(self.IDLE_WAIT)
                     continue
@@ -560,6 +565,9 @@ class Runner:
                     shared_at = self._share(step, db, progress, 0.0)
                 elif progress.done + len(work) > (progress.total or 0):
                     progress.total = progress.done + len(work)
+                if progress.mode:  # at work again: no longer blocked, nor resting (D197)
+                    progress.activity = ""
+                    self._say_mode(progress, "")
                 for start in range(0, len(work), step.batch):
                     if self._stop.is_set() or not self._power_allows(step) or self._outranked(step, lease):
                         break  # outranked: it looks again, and waits while the other has work

@@ -61,10 +61,13 @@ class KeptStatusBar extends LitElement {
     // with the run's circles shown, the numbers are under them and in their tips (D197: "numbers are too big and
     // hard to read"); else the line
     const circles = Boolean(v.progress && v.progress.pipeline);
-    return html`${circles ? nothing : html`<a href="/status" class="status-link" title="every number, by chat"><span
-      id="status-line">${v.short || 'nothing pending'}</span></a> `}${v.syncing ? html`<span class="syncing">● syncing now</span>` : nothing}${
-      v.problems ? html` <a class="errors-link" href="/errors" title=${`${count(v.problems)} downloads and links the next sync tries again`}>↻ ${
-        short(v.problems)} to retry</a>` : nothing}${runs(v.runs)}${bar('all', v.progress)}`;
+    // one row that wraps between its items, each whole and evenly spaced: the log's link wrapped indented under the
+    // numbers (the user, 2026-12-22: "wrapping log link looks bad")
+    return html`<span class="bar-line">${circles ? nothing : html`<a href="/status" class="status-link"
+      title="every number, by chat"><span id="status-line">${v.short || 'nothing pending'}</span></a>`}${
+      v.syncing ? html`<span class="syncing">● syncing now</span>` : nothing}${
+      v.problems ? html`<a class="errors-link" href="/errors" title=${`${count(v.problems)} downloads and links the next sync tries again`}>↻ ${
+        short(v.problems)} to retry</a>` : nothing}${runs(v.runs)}</span>${bar('all', v.progress)}`;
   }
 }
 

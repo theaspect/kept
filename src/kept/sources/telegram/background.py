@@ -155,6 +155,13 @@ class _Passes:
             done += weights.get(chat, 0)
             self.figure(phase, "running", done, total, pace)
 
+    def chats(self, phase: str) -> list[int]:
+        """The pass's chats; its circle says it counts meanwhile (a minute for the links: Links was blank, D197)."""
+        from kept.core import progress
+
+        progress.track(STAGES[phase], mode="running", left="counting", why="counting what is left")
+        return self.chats_for(phase)
+
     def weights(self, db: sqlite3.Connection, phase: str, chats: list[int]) -> dict[int, int]:
         """Each chat's share of the pass: a chat for the messages, its messages to check for the links."""
         if phase != "links" or not chats:
@@ -229,11 +236,12 @@ class _Passes:
             self.sleeps()
 
     def sleeps(self) -> None:
-        """The messages track between two hourly looks (D197): done for now, it wakes for the chats due."""
+        """The messages track between two hourly looks (D197): done for now, as any stage with nothing left (it showed
+        grey as sleeping beside a done one with its tick: "why done are different?"); it wakes for the chats due."""
         from kept.core import progress
 
         progress.track(
-            STAGES["messages"], mode="sleeping", left="done", seconds_left=None, why="reads the chats due every hour"
+            STAGES["messages"], mode="done", left="done", seconds_left=None, why="reads the chats due every hour"
         )
 
     # ---- one after another (D133)
@@ -243,7 +251,7 @@ class _Passes:
 
         for phase in PHASES:
             between = (lambda: None) if phase == "messages" else (lambda: self.due_again(db))
-            self.each(db, phase, self.chats_for(phase), between)
+            self.each(db, phase, self.chats(phase), between)
             progress.track(STAGES[phase], mode="done", why="")
             progress.mark_done(STAGES[phase], pinned=True)
 
@@ -256,7 +264,7 @@ class _Passes:
         read_once, later_done, failed = threading.Event(), threading.Event(), []
 
         def messages(db: sqlite3.Connection) -> None:
-            self.each(db, "messages", self.chats_for("messages"))
+            self.each(db, "messages", self.chats("messages"))
             read_once.set()
             self.sleeps()
             while not later_done.wait(DUE_LOOK):  # while links and files go on: the chats due, hour after hour
@@ -264,9 +272,9 @@ class _Passes:
 
         def later(phase: str) -> Callable[[sqlite3.Connection], None]:
             def track(db: sqlite3.Connection) -> None:
-                self.each(db, phase, self.chats_for(phase))
+                self.each(db, phase, self.chats(phase))
                 read_once.wait()
-                self.each(db, phase, self.chats_for(phase))  # what the messages read meanwhile brought
+                self.each(db, phase, self.chats(phase))  # what the messages read meanwhile brought
                 progress.track(STAGES[phase], mode="done", why="")
                 progress.mark_done(STAGES[phase], pinned=True)
 

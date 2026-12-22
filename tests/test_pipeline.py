@@ -110,6 +110,26 @@ class RunnerTest(unittest.TestCase):
         # pictures may slip in one batch before the index says it has work; none after that until the index is done
         self.assertLessEqual(order[:last_index].count("ocr"), 1, order)
 
+    def test_a_step_waiting_for_a_lower_rank_says_so_with_its_figures(self):  # D197: OCR's circle was blank
+        from kept.core import progress
+
+        said = []
+
+        class Seen(progress.Progress):
+            def publish(self):
+                if self.phase == "ocr":
+                    said.append((self.mode, self.total, self.activity))
+                super().publish()
+
+        index, pictures = FakeStep("index", "abcdef", batch=1, seconds=0.03), FakeStep("ocr", "uvwxyz", batch=1)
+        pictures.rank = 1
+        runner = pipeline.Runner(memory, pipeline.Resources(cpu_slots=2))
+        runner.IDLE_WAIT = 0.02
+        with mock.patch.object(progress, "Progress", Seen):
+            runner.run([pictures, index])
+        self.assertIn(("blocked", 6, "waits for index, which goes first"), said)  # how much waits, and why
+        self.assertEqual(said[-1][0], "")  # at work in the end: no longer blocked
+
     def test_the_card_goes_to_the_lower_rank_first(self):  # D176, across kept's processes
         from kept.steps import gpu
 
