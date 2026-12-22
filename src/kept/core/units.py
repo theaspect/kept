@@ -21,6 +21,18 @@ def count(n: int, word: str = "", plural: str = "") -> str:
     return f"{n:,} {word if n == 1 else (plural or word + 's')}"
 
 
+def short(n: int) -> str:
+    """'950', '2.9k', '47k', '1.2M': a count at a glance, under a stage's circle (the user, 2026-12-22: "numbers are
+    too big and hard to read"); the exact figure goes in its tip."""
+    n = int(n or 0)
+    for limit, unit in ((1_000_000, "M"), (1_000, "k")):
+        if abs(n) >= limit:
+            value = n / limit
+            text = f"{value:.1f}" if abs(value) < 10 else f"{value:.0f}"
+            return text.removesuffix(".0") + unit
+    return str(n)
+
+
 def ago(seconds: float) -> str:
     """How long ago, short (the user, 2026-12-20: "how long ago was read. like 2d ago"): 'now', '5m ago', '3h ago',
     '2d ago', '5w ago', '3mo ago', '2y ago'; each unit from its first whole one."""

@@ -19,6 +19,20 @@ DUE = "due"  # the chats an hour has passed for since their messages were read (
 STAGES = {"messages": "reading messages", "links": "checking links", "downloads": "downloading files"}
 DUE_LOOK = 60.0  # seconds between two looks of the messages track for chats due, while the others go on
 FILES_LATER = "the files pass downloads them"
+FIGURES_EVERY = 30.0  # seconds between two counts of the files left, for the strip (D197)
+
+
+class _Pace:
+    """A track's pace since it began, for its time left (D197: "how much time left estimated")."""
+
+    def __init__(self, done: float = 0.0) -> None:
+        self.started, self.first = time.monotonic(), done
+
+    def left(self, done: float, total: float) -> float | None:
+        gained, elapsed = done - self.first, time.monotonic() - self.started
+        if gained <= 0 or elapsed <= 0:
+            return None
+        return max(0.0, (total - done) * elapsed / gained)
 
 
 def sync_and_capture(
@@ -42,12 +56,17 @@ def sync_and_capture(
     titles = dict(db.execute("SELECT chat_id, title FROM chats").fetchall())
     td = session.open_session(interactive=False)
     passes = _Passes(td, settings, Throttle(settings.throttle), titles, chats_for, say)
+    counting = threading.Event()
+    files = threading.Thread(target=passes.files_figures, args=(counting,), name="files-figures", daemon=True)
+    files.start()
     try:
         if settings.background.tracks_together:
             passes.together()
         else:
             passes.one_after_another(db)
     finally:
+        counting.set()
+        files.join(30)  # it closes its connection as it ends (a count takes a moment at most)
         session.close(td)
 
 
@@ -118,30 +137,115 @@ class _Passes:
     def each(
         self, db: sqlite3.Connection, phase: str, chats: list[int], between: Callable[[], None] = lambda: None
     ) -> None:
-        """Every chat of the pass; one another track works on waits at the end of the line, never for that track."""
+        """Every chat of the pass; one another track works on waits at the end of the line, never for that track.
+        Its stage's figures said as it goes (D197)."""
         line = list(chats)
+        weights = self.weights(db, phase, line)
+        total, done, pace = sum(weights.values()), 0, _Pace()
+        self.figure(phase, "running", done, total, pace)
         while line:
             between()
             chat = line.pop(0)
             if not self.one(db, phase, chat):
                 line.append(chat)
                 if all(c in self.busy for c in line):  # every one left is another track's now: a moment for them
+                    self.figure(phase, "blocked", done, total, pace, "its chats are with another track now")
                     time.sleep(waiting.jittered(1.0))
+                continue
+            done += weights.get(chat, 0)
+            self.figure(phase, "running", done, total, pace)
+
+    def weights(self, db: sqlite3.Connection, phase: str, chats: list[int]) -> dict[int, int]:
+        """Each chat's share of the pass: a chat for the messages, its messages to check for the links."""
+        if phase != "links" or not chats:
+            return dict.fromkeys(chats, 1)
+        from kept.sources.telegram import links
+
+        counted = links.never_asked(db, self.settings, set())
+        return {chat: counted.get(chat, 0) for chat in chats}
+
+    def figure(self, phase: str, mode: str, done: int, total: int, pace: _Pace, detail: str = "") -> None:
+        """The stage's own figures (D197): the messages in chats, the links in messages; the files count their own."""
+        from kept.core import progress, units
+
+        if phase == "downloads":  # files_figures counts them
+            progress.track(STAGES[phase], mode=mode, why=detail)
+            return
+        left = total - done
+        progress.track(
+            STAGES[phase],
+            mode=mode,
+            done=done,
+            total=total,
+            unit="chats" if phase == "messages" else "messages",
+            left=f"{units.short(left)} left" if left > 0 else "done",
+            seconds_left=pace.left(done, total),
+            why=detail,
+        )
+
+    def files_figures(self, stop: threading.Event) -> None:
+        """The files of the whole archive, counted every FIGURES_EVERY seconds while the passes go on: stored of all,
+        failed, and the size left with its time at this run's pace (D197)."""
+        from kept.core import progress, units
+        from kept.store import archive
+
+        own = archive.connect()  # a connection stays in its thread
+        pace = None
+        try:
+            while True:
+                stored, total, failed, pending, left, got = own.execute(
+                    "SELECT coalesce(sum(status = 'stored'), 0), count(*), coalesce(sum(status = 'failed'), 0), "
+                    "coalesce(sum(status = 'pending'), 0), "
+                    "coalesce(sum(CASE WHEN status = 'pending' THEN size END), 0), "
+                    "coalesce(sum(CASE WHEN status = 'stored' THEN size END), 0) FROM message_files"
+                ).fetchone()
+                pace = pace or _Pace(got)
+                progress.track(
+                    STAGES["downloads"],
+                    done=stored,
+                    total=total,
+                    failed=failed,
+                    unit="files",
+                    left=f"{units.size(left)} left" if left else "done",
+                    seconds_left=pace.left(got, got + left),
+                    detail=f"{units.count(pending, 'file')} ({units.size(left)}) to download",
+                )
+                if stop.wait(FIGURES_EVERY):
+                    return
+        except sqlite3.Error as e:  # the figures are a nicety: the passes go on
+            self.say(f"the files' figures stopped: {e}")
+        finally:
+            own.close()
 
     def due_again(self, db: sqlite3.Connection) -> None:
         """The chats due for their new messages, each once a period."""
-        for chat in self.chats_for(DUE):
-            if time.monotonic() - self.again.get(chat, -self.period) < self.period:
-                continue
+        due = [c for c in self.chats_for(DUE) if time.monotonic() - self.again.get(c, -self.period) >= self.period]
+        if due:
+            self.figure("messages", "running", 0, len(due), _Pace())
+        for chat in due:
             if self.one(db, "messages", chat):  # another track's now: asked again at the next look
                 self.again[chat] = time.monotonic()
+        if due:
+            self.sleeps()
+
+    def sleeps(self) -> None:
+        """The messages track between two hourly looks (D197): done for now, it wakes for the chats due."""
+        from kept.core import progress
+
+        progress.track(
+            STAGES["messages"], mode="sleeping", left="done", seconds_left=None, why="reads the chats due every hour"
+        )
 
     # ---- one after another (D133)
 
     def one_after_another(self, db: sqlite3.Connection) -> None:
+        from kept.core import progress
+
         for phase in PHASES:
             between = (lambda: None) if phase == "messages" else (lambda: self.due_again(db))
             self.each(db, phase, self.chats_for(phase), between)
+            progress.track(STAGES[phase], mode="done", why="")
+            progress.mark_done(STAGES[phase], pinned=True)
 
     # ---- three tracks at once (D195)
 
@@ -154,7 +258,7 @@ class _Passes:
         def messages(db: sqlite3.Connection) -> None:
             self.each(db, "messages", self.chats_for("messages"))
             read_once.set()
-            progress.mark_done(STAGES["messages"], pinned=True)
+            self.sleeps()
             while not later_done.wait(DUE_LOOK):  # while links and files go on: the chats due, hour after hour
                 self.due_again(db)
 
@@ -163,6 +267,7 @@ class _Passes:
                 self.each(db, phase, self.chats_for(phase))
                 read_once.wait()
                 self.each(db, phase, self.chats_for(phase))  # what the messages read meanwhile brought
+                progress.track(STAGES[phase], mode="done", why="")
                 progress.mark_done(STAGES[phase], pinned=True)
 
             return track
@@ -179,7 +284,9 @@ class _Passes:
             finally:
                 own.close()
 
-        progress.pin(list(STAGES.values()))  # one strip for the three: each chat's own would redraw it
+        own_strip = not progress.pinned()  # the background run pins its whole strip itself (D197)
+        if own_strip:
+            progress.pin(list(STAGES.values()))  # one strip for the three: each chat's own would redraw it
         try:
             first = threading.Thread(target=run, args=(messages,), name="messages", daemon=True)
             others = [
@@ -193,6 +300,7 @@ class _Passes:
             later_done.set()
             pipeline.join(first)
         finally:
-            progress.unpin()
+            if own_strip:
+                progress.unpin()
         if failed:
             raise failed[0]

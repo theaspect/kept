@@ -352,6 +352,7 @@ class Runner:
             if progress is None:  # never: passed only with a bar
                 return
             progress.activity = f"waits for the card: {why}"
+            progress.mode = "blocked"  # its circle says so (D197)
             progress.publish()
 
         found = gpu.take(
@@ -365,6 +366,7 @@ class Runner:
         )
         if progress is not None and progress.activity:
             progress.activity = ""  # its turn came
+            progress.mode = ""
             progress.publish()
         return found
 
@@ -443,6 +445,14 @@ class Runner:
                 "",
             )
 
+    @staticmethod
+    def _say_mode(progress: "Progress | None", mode: str) -> None:
+        """The step's circle: 'sleeping' while it rests a turn, '' at work (D197)."""
+        if progress is None or progress.mode == mode:
+            return
+        progress.mode = mode
+        progress.publish()
+
     def _rest(self, state: "_State", resting: bool) -> None:
         with self._changed:
             if state.resting != resting:
@@ -506,6 +516,7 @@ class Runner:
                     with self._changed:
                         self._changed.wait(self.IDLE_WAIT)
                     continue
+                self._say_mode(progress, "")  # awake: its rest, if it had one, is over
                 work = in_page_order(db, step, [w for w in step.pending(db) if w.key not in tried])
                 self._left(state, len(work))
                 if work and (ahead := self._outranked(step, lease)):  # its turn after theirs (D176): the card too
@@ -527,6 +538,7 @@ class Runner:
                         if lease.on_card:  # no coming back for a few new items: its work waits a turn (D194)
                             rested_until = time.monotonic() + lease.turn
                             self._rest(state, True)
+                            self._say_mode(progress, "sleeping")
                         lease = None
                     with self._changed:
                         if not self._upstream_running(step):
@@ -603,7 +615,8 @@ class Runner:
                 progress.finish()
             from kept.core.progress import mark_done
 
-            mark_done(step.phase)  # its stage shows done, with or without work
+            if not state.done_for_now:  # its turn of the round over, with work left: it sleeps, it is not done
+                mark_done(step.phase)  # its stage shows done, with or without work
             with self._changed:
                 state.running = False
                 state.left = 0

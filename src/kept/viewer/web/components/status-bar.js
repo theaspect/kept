@@ -6,6 +6,8 @@
 import { LitElement, html, nothing } from 'lit';
 
 const count = n => (n || 0).toLocaleString('en-US');
+const short = n => n >= 1e6 ? `${+(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}M`  // '1.6k', '47k': at a glance (D197)
+  : n >= 1e3 ? `${+(n / 1e3).toFixed(n < 1e4 ? 1 : 0)}k` : count(n);
 const NBSP = ' ';
 
 // Each running job's log: several syncs run at once (D150), so each says its chats and whether it still asks
@@ -56,10 +58,13 @@ class KeptStatusBar extends LitElement {
         ?hidden=${!v.failed}>⚠${NBSP}${count(v.failed)}${NBSP}failed</a> <span class="syncing">${
         v.syncing ? (v.live_word || '● syncing now') : ''}</span>${runs(v.runs)}${bar(chat, v.progress)}`;
     }
-    return html`<a href="/status" class="status-link" title="every number, by chat"><span id="status-line">${
-      v.short || 'nothing pending'}</span></a> ${v.syncing ? html`<span class="syncing">● syncing now</span>` : nothing}${
-      v.problems ? html` <a class="errors-link" href="/errors" title="downloads and links the next sync tries again">↻ ${
-        count(v.problems)} to retry</a>` : nothing}${runs(v.runs)}${bar('all', v.progress)}`;
+    // with the run's circles shown, the numbers are under them and in their tips (D197: "numbers are too big and
+    // hard to read"); else the line
+    const circles = Boolean(v.progress && v.progress.pipeline);
+    return html`${circles ? nothing : html`<a href="/status" class="status-link" title="every number, by chat"><span
+      id="status-line">${v.short || 'nothing pending'}</span></a> `}${v.syncing ? html`<span class="syncing">● syncing now</span>` : nothing}${
+      v.problems ? html` <a class="errors-link" href="/errors" title=${`${count(v.problems)} downloads and links the next sync tries again`}>↻ ${
+        short(v.problems)} to retry</a>` : nothing}${runs(v.runs)}${bar('all', v.progress)}`;
   }
 }
 

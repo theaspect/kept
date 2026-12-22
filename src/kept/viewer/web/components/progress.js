@@ -19,12 +19,18 @@ const STAGES = {  // progress.STAGES: the pictogram and the short name of each
   'making the search index': ['🧭', 'Search index'],
 };
 const LONG = { 'reading text in pictures': 'text in pictures' };  // a short name's meaning, in its tip
-const SAID = { done: 'done', running: 'running now', waiting: 'waiting for its turn', off: 'off' };
+const SAID = { done: 'done', running: 'running', blocked: 'blocked', sleeping: 'sleeping',
+  waiting: 'not started yet', off: 'off' };
 
-// A stage's circle; a running one with a known share fills a ring around it
-const dot = (stage, icon) => stage.state === 'running' && typeof stage.percent === 'number'
-  ? html`<span class="dot share" style="--p: ${stage.percent.toFixed(1)}">${icon}</span>`
+// A stage's circle; one with a known share fills a ring around it, its failed share in red after it (D197: "keep
+// the progress disc", "render failed sector too")
+const dot = (stage, icon) => typeof stage.percent === 'number' && stage.state !== 'done' && stage.state !== 'off'
+  ? html`<span class="dot share" style="--p: ${stage.percent.toFixed(1)}; --f: ${(stage.failed_percent || 0).toFixed(1)}">${icon}</span>`
   : html`<span class="dot">${icon}</span>`;
+
+// The tip of a stage: everything about it (D197: "on hover you can show in tooltip detailed info")
+const tipOf = (stage, name) => `${name}${LONG[stage.stage] ? ` (${LONG[stage.stage]})` : ''}: ${
+  stage.tip || `${SAID[stage.state] || stage.state}${stage.why ? ` (${stage.why})` : ''}`}`;
 
 // The bar: only for a run without a program (its circles show how far each stage is) and with a share to show
 const bar = view => view.pipeline || view.percent === null || view.percent === undefined ? nothing
@@ -60,11 +66,14 @@ class KeptProgress extends LitElement {
     .dot.share { border-color: transparent; }
     .dot.share::before { content: ""; position: absolute; inset: -2px; border-radius: 50%;
       background: conic-gradient(var(--accent, #2563eb) calc(var(--p) * 1%),
+                                 var(--danger, #c33) 0 calc((var(--p) + var(--f, 0)) * 1%),
                                  color-mix(in srgb, var(--accent, #2563eb) 18%, transparent) 0);
       -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
               mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px)); }
     .running { color: var(--text, inherit); font-weight: 600; }
-    .waiting .dot { opacity: .55; filter: grayscale(1); }
+    .waiting .dot, .sleeping .dot { opacity: .55; filter: grayscale(1); }
+    .blocked .dot { border-style: dashed; }
+    .left { font-size: 10.5px; opacity: .85; white-space: nowrap; }
     .off .dot { opacity: .35; filter: grayscale(1); border-style: dashed; }
     .off .name { text-decoration: line-through; opacity: .6; }
     @keyframes glow {
@@ -119,12 +128,13 @@ class KeptProgress extends LitElement {
     return html`
       ${view.pipeline ? html`<div class="program" role="list" aria-label="the run's stages">${view.pipeline.map(stage => {
         const [icon, name] = STAGES[stage.stage] || ['•', stage.stage];
-        const tip = `${name}${LONG[stage.stage] ? ` (${LONG[stage.stage]})` : ''}: ${SAID[stage.state] || stage.state}${stage.why ? ` (${stage.why})` : ''}`;
+        const tip = tipOf(stage, name);
         return html`<div class="stage ${stage.state}" role="listitem" title=${tip} aria-label=${tip}>
-          ${dot(stage, icon)}<span class="name">${name}</span></div>`;
+          ${dot(stage, icon)}<span class="name">${name}</span>${
+            stage.left ? html`<span class="left">${stage.left}</span>` : nothing}</div>`;
       })}</div>` : nothing}
       ${bar(view)}
-      <div class="text">${view.text}</div>`;
+      ${view.pipeline ? nothing : html`<div class="text">${view.text}</div>`}`;  // with circles, all of it in their tips
   }
 }
 
@@ -134,7 +144,7 @@ KeptProgress.prototype.mini = function mini(view) {
   return html`<div class="mini" title=${view.text}>
     ${view.pipeline ? html`<div class="program" role="list" aria-label="the run's stages">${view.pipeline.map(stage => {
       const [icon, name] = STAGES[stage.stage] || ['•', stage.stage];
-      const tip = `${name}${LONG[stage.stage] ? ` (${LONG[stage.stage]})` : ''}: ${SAID[stage.state] || stage.state}${stage.why ? ` (${stage.why})` : ''}`;
+      const tip = tipOf(stage, name);
       return html`<div class="stage ${stage.state}" role="listitem" title=${tip} aria-label=${tip}>
         ${dot(stage, icon)}</div>`;
     })}</div>` : nothing}

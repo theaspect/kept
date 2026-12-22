@@ -341,6 +341,30 @@ class MendTest(unittest.TestCase):
             background.sync_and_capture(self.db, ONE_AFTER_ANOTHER, lambda phase: plan.get(phase, []), lambda _: None)
         self.assertEqual(done, [("messages", 7), ("files", 2), ("files", 3), ("files", 4)])  # once, not before each
 
+    def test_the_strip_shows_every_stage_of_the_run(self):  # D197: "why no circle for search index?"
+        from types import SimpleNamespace
+
+        from kept.core import progress, registry
+
+        steps = [SimpleNamespace(phase="reading text in pictures"), SimpleNamespace(phase="making the search index")]
+        with mock.patch.object(registry, "steps", return_value=steps):
+            self.assertTrue(mend._strip(Settings(), telegram=True, offline=True))
+            try:
+                self.assertFalse(mend._strip(Settings(), telegram=True, offline=True))  # pinned already: not again
+                self.assertEqual(
+                    [s["stage"] for s in progress.pipeline() or []],
+                    [
+                        "reading messages",
+                        "checking links",
+                        "downloading files",
+                        "reading text in pictures",
+                        "making the search index",
+                    ],
+                )
+            finally:
+                progress.unpin()
+            self.assertFalse(mend._strip(Settings(), telegram=False, offline=False))  # nothing to show
+
     def test_the_rounds_go_on_while_there_is_work(self):  # D194: messages, then each step its turn, again
         said, rounds = [], iter([5, 3, 0])  # items kept by each round of the steps
         due = iter([[7], [], []])

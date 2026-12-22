@@ -801,6 +801,35 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("4.9 GB of 12.0 GB (41%)", view["text"])
         self.assertAlmostEqual(view["percent"], 100 * 4.9 / 12, places=0)
 
+    def test_a_circle_says_how_much_is_left_and_its_tip_the_rest(self):  # D197
+        pipeline = [
+            {"stage": "downloading files", "state": "running", "why": "", "done": 412_000, "total": 458_603,
+             "failed": 506, "unit": "files", "left": "87 GB left", "seconds_left": 3600 * 30,
+             "detail": "46,097 files (86.7 GB) to download"},
+            {"stage": "reading text in pictures", "state": "running", "why": ""},
+            {"stage": "making the search index", "state": "done", "why": ""},
+        ]  # fmt: skip
+        state = {
+            "phase": "reading text in pictures", "done": 1234, "total": 52_404, "unit": "pictures",
+            "counters": {"failed": 12}, "left_seconds": 7200, "mode": "blocked",
+            "activity": "waits for the card: the search index holds it", "pipeline": pipeline, "updated": 1,
+        }  # fmt: skip
+        files, pictures, index = viewer.progress_view(state)["pipeline"]
+        self.assertEqual(files["left"], "87 GB left")  # the track's own
+        self.assertAlmostEqual(files["failed_percent"], 100 * 506 / 458_603)
+        self.assertEqual(
+            files["tip"],
+            "running · 412,000 of 458,603 files (90%) · 506 failed · about 30:00:00 left · "
+            "46,097 files (86.7 GB) to download",
+        )
+        self.assertEqual((pictures["state"], pictures["left"]), ("blocked", "51k left"))  # waits for the card
+        self.assertEqual(
+            pictures["tip"],
+            "blocked · 1,234 of 52,404 pictures (2%) · 12 failed · about 2:00:00 left · "
+            "waits for the card: the search index holds it",
+        )
+        self.assertEqual((index["left"], index["percent"], index["tip"]), ("done", 100.0, "done"))
+
     def test_each_stage_has_its_own_share_for_its_ring(self):  # the user, 2026-12-16: a filling circle per step
         pipeline = [
             {"stage": "reading text in pictures", "state": "running", "why": ""},

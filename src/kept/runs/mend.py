@@ -67,6 +67,7 @@ def telegram_open() -> bool:
         return False
 
 
+TELEGRAM_STAGES = ("reading messages", "checking links", "downloading files")  # progress.STAGES of PHASES
 PHASES = ("messages", "links", "downloads")  # the user: "messages > links > downloads", each over every chat
 DUE = "due"  # asked between two chats of the later passes: the chats whose new messages are due meanwhile
 
@@ -116,6 +117,7 @@ def plan(db: sqlite3.Connection, settings: "Settings", found: list, say: Callabl
 
 def run(settings: "Settings", say: Callable[[str], None] = print) -> int:
     """One background run; 0 when it did all it could (or there was nothing to do)."""
+    from kept.core import progress
     from kept.runs import doctor
     from kept.store import archive
 
@@ -124,14 +126,18 @@ def run(settings: "Settings", say: Callable[[str], None] = print) -> int:
     started = time.monotonic()
     db = archive.connect()
     note = None
+    strip = False
     try:
         found = doctor.check(db, settings, say=lambda line: log.debug("mend: %s", line))
         made = doctor.make_quick(db, found, say)
         work = plan(db, settings, found, say)
         telegram = any(work.values())
         offline = b.offline and any(f.fix == doctor.WORK and f.total for f in found)
+        strip = _strip(settings, telegram, offline)
         beside = _Beside(settings, say) if offline else None  # the graphics card's work, beside Telegram's (D135)
         if telegram and not telegram_open():
+            for stage in TELEGRAM_STAGES:
+                progress.track(stage, mode="blocked", detail="the secret store is locked: unlock it once")
             say("Telegram's part waits: the secret store is locked (unlock it once; nothing here asks for it)")
             note = _waiting_note(
                 "the secret store is locked: unlock it once in kept, and the files and history waiting here are fetched"
@@ -151,6 +157,8 @@ def run(settings: "Settings", say: Callable[[str], None] = print) -> int:
         log.info("mend: done in %.0f s", time.monotonic() - started)
         return 0
     finally:
+        if strip:
+            progress.unpin()
         if note is not None:
             note()
         try:  # SQLite's statistics after what this run wrote, where stale (D167); never a reason to fail the run
@@ -228,6 +236,23 @@ def _telegram(
         registry.service("sync-and-capture")(db, settings, chats_for, say)
     except limits.Busy as e:  # Telegram's session stayed taken (D118): the offline part still runs
         say(f"Telegram's part skipped: {e}")
+
+
+def _strip(settings: "Settings", telegram: bool, offline: bool) -> bool:
+    """The page's strip for the whole run (D197, the user: 'why no circle for search index?'): Telegram's three
+    stages and the offline steps that can run here, each with how much is left. True when this run pinned it."""
+    from kept.core import progress, registry
+
+    if progress.pinned():
+        return False
+    stages = list(TELEGRAM_STAGES) if telegram else []
+    if offline:
+        phases = [getattr(step, "phase", "") for step in registry.steps(settings)]
+        stages += [s for s in progress.STAGES if s not in TELEGRAM_STAGES and any(p.startswith(s) for p in phases)]
+    if not stages:
+        return False
+    progress.pin(stages)
+    return True
 
 
 def _due(db: sqlite3.Connection, settings: "Settings") -> list[int]:

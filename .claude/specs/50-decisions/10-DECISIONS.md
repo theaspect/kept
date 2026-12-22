@@ -2,6 +2,26 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D197 The strip's circles say how much is left; the details in their tips (2026-12-22)
+
+The user, on the main page's sync row: "numbers are too big and hard to read and comprehend, i want to see just how
+much left without details under each circle" (Q195: the first layout), "why no circle for search index?", "on hover
+you can show in tooltip detailed info", "running or blocked or sleeping 1234 out of 1234123 5%", "keep the progress
+disc", "in the circle if it possible you can render failed sector too", "and also how much time left estimated", "so
+basically no text under circles", "we moved all information".
+- The background run pins one strip for its whole length: Telegram's three stages and every offline step that can
+  run here (the search index had none: only the three tracks were pinned).
+- Under each circle its name and what is left at a glance ("2.9k left", "87 GB left", "done"; `units.short`).
+- Its tip: the state (running, blocked: waiting for the card or another track, sleeping: resting its turn or waiting
+  for the next hourly look, done, not started yet), how far ("1,234 of 52,404 pictures (2%)"), how many failed, the
+  time left at its pace, and why it waits.
+- Its ring: the share done, then the failed share in red; on any stage with figures, not only a running one.
+- No sentence under the strip, and no numbers line above it while the circles show; the retry link stays, short
+  ("↻ 1.6k to retry"). A run without circles keeps its sentence.
+- The figures: the tracks' own (messages in chats, links in messages to check, the archive's files counted every
+  30 s), the offline steps' from their live state. `progress.track` keeps them; `Progress.mode` says blocked or
+  sleeping.
+
 ## D196 Search marks the words that say something, a short one only whole (2026-12-22)
 
 The user, on a result of "woman post this shit and wonder dawn of civilization" (a paraphrase, found by meaning) with

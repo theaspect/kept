@@ -22,6 +22,13 @@ class UnitsTest(unittest.TestCase):
         self.assertEqual(units.count(1743), "1,743")
         self.assertEqual(units.count(2, "reply", "replies"), "2 replies")
 
+    def test_a_count_at_a_glance(self):  # under a stage's circle (D197: "numbers are too big")
+        self.assertEqual(
+            [units.short(n) for n in (950, 1000, 2978, 46603, 999_000, 1_234_567, 12_345_678)],
+            ["950", "1k", "3k", "47k", "999k", "1.2M", "12M"],
+        )
+        self.assertEqual(units.short(1640), "1.6k")
+
     def test_how_long_ago_short(self):
         minute, hour, day = 60, 3600, 86400
         self.assertEqual(

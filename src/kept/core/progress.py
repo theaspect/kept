@@ -64,6 +64,10 @@ STAGES = (
 OFF: dict[str, str] = {}  # the stages not run this time -> why
 _RUNNING: Counter[str] = Counter()  # phases published now (steps run at once, D061)
 _DONE: set[str] = set()  # phases finished, or ended with nothing to do
+_SEEN: set[str] = set()  # phases that published in this run: one not running now sleeps, it is not blocked
+# a stage's own figures and state, from the part of the run that owns it (the background run's tracks, D197):
+# {mode: running | blocked | sleeping | done, done, total, unit, left, detail}
+_TRACKS: dict[str, dict[str, Any]] = {}
 _LOCK = threading.Lock()
 
 
@@ -84,6 +88,11 @@ def pin(steps: list[str], off: dict[str, str] | None = None) -> None:
         _pinned = True
 
 
+def pinned() -> bool:
+    with _LOCK:
+        return _pinned
+
+
 def unpin() -> None:
     global _pinned
     with _LOCK:
@@ -102,6 +111,15 @@ def plan(steps: list[str], off: dict[str, str] | None = None) -> None:
         OFF.update(off or {})
         _RUNNING.clear()
         _DONE.clear()
+        _SEEN.clear()
+        _TRACKS.clear()
+
+
+def track(stage: str, **figures: Any) -> None:
+    """A stage's own figures, from the part of the run that owns it (D197: under its circle how much is left, in its
+    tip whether it runs, is blocked or sleeps, and how far): mode, done, total, unit, left, detail."""
+    with _LOCK:
+        _TRACKS.setdefault(stage, {}).update(figures)
 
 
 def drop(stage: str, why: str) -> None:
@@ -118,14 +136,15 @@ def mark_done(phase: str, pinned: bool = False) -> None:
     """A step ended (with or without work): its stage shows done once no phase of it runs. While a strip is pinned,
     only its own run says so (`pinned`): one chat's reading done is not the track's."""
     with _LOCK:
-        if _pinned and not pinned:
-            return
+        if _pinned and not pinned and any(phase.startswith(stage) for stage in _TRACKS):
+            return  # a track's stage: its own run says when it is done
         _DONE.add(phase)
 
 
 def pipeline() -> list[dict[str, str]] | None:
-    """The program as the viewer draws it: [{stage, state: done | running | waiting | off, why}], or None outside
-    a planned run."""
+    """The program as the viewer draws it: [{stage, state, why, and its own figures}], or None outside a planned
+    run. The state: running, done, sleeping (it ran in this run, and waits for its next turn), waiting (not yet),
+    off; a track's own mode first (D197)."""
     with _LOCK:
         if not STEPS:
             return None
@@ -137,9 +156,12 @@ def pipeline() -> list[dict[str, str]] | None:
                     if any(p.startswith(stage) for p in +_RUNNING)
                     else "done"
                     if any(p.startswith(stage) for p in _DONE)
+                    else "sleeping"
+                    if any(p.startswith(stage) for p in _SEEN)
                     else "waiting"
                 )
-                found.append({"stage": stage, "state": state, "why": ""})
+                own = dict(_TRACKS.get(stage) or {})
+                found.append({"stage": stage, "why": "", **own, "state": own.pop("mode", None) or state})
             elif stage in OFF:
                 found.append({"stage": stage, "state": "off", "why": OFF[stage]})
         return found
@@ -223,6 +245,7 @@ class Progress:
         self.last_published = float("-inf")
         self.current: dict | None = None  # the file being downloaded: what, got, of (bytes)
         self.activity = ""
+        self.mode = ""  # "blocked": waits for the card or a lock; "sleeping": rests a turn (D194, D197)
         # for the live bar only (the terminal line keeps exact figures): an expected total when `total` is unknown,
         # or how far through, 0..1, when even that is unknown
         self.estimate: int = 0
@@ -284,6 +307,7 @@ class Progress:
         if self.last_published == float("-inf"):
             with _LOCK:
                 _RUNNING[self.phase] += 1
+                _SEEN.add(self.phase)
         self.last_published = self.clock()
         state = {
             "pid": os.getpid(),
@@ -304,6 +328,7 @@ class Progress:
             "share": self.share,
             "step": step_of(self.phase),
             "activity": self.activity,
+            "mode": self.mode,  # "" at work, "blocked" waiting for the card, "sleeping" resting a turn (D197)
             "steps": len(STEPS),
             "pipeline": pipeline(),
             "counters": {k: v for k, v in self.counters.items() if k != "bytes"},

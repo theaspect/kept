@@ -1573,28 +1573,83 @@ def progress_view(state: dict[str, Any] | None, archived: int = 0) -> dict[str, 
     return {"percent": percent, "text": " · ".join(parts), "pipeline": stage_shares(latest.get("pipeline"), state)}
 
 
+STAGE_SAID = {  # a stage's state in its tip (D197: "running or blocked or sleeping")
+    "running": "running",
+    "blocked": "blocked",
+    "sleeping": "sleeping",
+    "done": "done",
+    "waiting": "not started yet",
+    "off": "off",
+}
+
+
 def stage_shares(pipeline: list[dict[str, Any]] | None, state: dict[str, Any]) -> list[dict[str, Any]] | None:
-    """Each stage with its own share (`percent`), for the ring around its circle: a running stage from its own live
-    state (the reading, a step running beside it), a finished one full."""
+    """Each stage as its circle shows it (D197; the user: "i want to see just how much left without details under each
+    circle", "on hover you can show in tooltip detailed info", "running or blocked or sleeping 1234 out of 1234123 5%",
+    "how much time left estimated", "keep the progress disc", "render failed sector too"): `percent` and
+    `failed_percent` for its ring, `left` under it, `tip` with the rest. Its figures are its track's (the background
+    run's), else its own live state's."""
     if not pipeline:
         return pipeline
     states = [state, *(state.get("others") or [])]
-    shown = []
-    for stage in pipeline:
-        stage = dict(stage)
-        if stage.get("state") == "done":
-            stage["percent"] = 100.0
-        elif stage.get("state") == "running":
-            own = next((s for s in states if (s.get("phase") or "").startswith(stage["stage"])), None)
-            if own is not None:
-                if own.get("share") is not None:  # in messages (Q118), as the job counted them
-                    stage["percent"] = 100 * own["share"]
-                else:  # its own figures only
-                    alone = {k: v for k, v in own.items() if k not in ("others", "pipeline")}
-                    view = progress_view(alone)  # never None: `alone` holds the phase at least
-                    stage["percent"] = view["percent"] if view else None
-        shown.append(stage)
-    return shown
+    return [_stage(dict(stage), states) for stage in pipeline]
+
+
+def _stage(stage: dict[str, Any], states: list[dict[str, Any]]) -> dict[str, Any]:
+    own = next((s for s in states if (s.get("phase") or "").startswith(stage["stage"])), None)
+    tracked = "total" in stage
+    if own is not None and not tracked:  # its figures from its live state, against the whole as the bar counts
+        earlier = (own.get("earlier") or {}).get("done", 0) if own.get("total") else 0
+        stage.update(
+            done=(own.get("done") or 0) + earlier,
+            total=own["total"] + earlier if own.get("total") else None,
+            unit=own.get("unit", ""),
+            failed=(own.get("counters") or {}).get("failed", 0),
+            seconds_left=own.get("left_seconds"),
+        )
+        if own.get("mode") and stage["state"] == "running":  # waiting for the card, or resting its turn
+            stage["state"] = own["mode"]
+        if own.get("activity") and not stage.get("why"):
+            stage["why"] = own["activity"]
+    done, total, failed = stage.get("done") or 0, stage.get("total"), stage.get("failed") or 0
+    if stage["state"] == "done":
+        stage["percent"] = 100.0
+    elif total:
+        stage["percent"] = min(100.0, 100 * done / total)
+    elif own is not None and own.get("share") is not None:  # in messages (Q118), as the job counted them
+        stage["percent"] = 100 * own["share"]
+    elif own is not None:  # its own figures only (bytes, an estimate)
+        alone = {k: v for k, v in own.items() if k not in ("others", "pipeline")}
+        view = progress_view(alone)
+        stage["percent"] = view["percent"] if view else None
+    if total and failed:
+        stage["failed_percent"] = min(100.0 - (stage.get("percent") or 0), 100 * failed / total)
+    if "left" not in stage:
+        stage["left"] = (
+            "done"
+            if stage["state"] == "done"
+            else f"{units.short(total - done)} left"
+            if total and total > done
+            else ""
+        )
+    stage["tip"] = _stage_tip(stage)
+    return stage
+
+
+def _stage_tip(stage: dict[str, Any]) -> str:
+    """'running · 1,234 of 1,234,123 pictures (5%) · 12 failed · about 3:10:00 left · ...'"""
+    parts = [STAGE_SAID.get(stage["state"], stage["state"])]
+    done, total, unit = stage.get("done") or 0, stage.get("total"), stage.get("unit") or ""
+    if total:
+        parts.append(f"{done:,} of {total:,} {unit} ({100 * done / total:.0f}%)".replace("  ", " ").strip())
+    elif done:
+        parts.append(f"{done:,} {unit}".strip())
+    if stage.get("failed"):
+        parts.append(f"{stage['failed']:,} failed")
+    if stage.get("seconds_left") is not None and stage["state"] not in ("done", "off"):
+        parts.append(f"about {_clock(stage['seconds_left'])} left")
+    parts += [text for text in (stage.get("detail"), stage.get("why")) if text]
+    return " · ".join(parts)
 
 
 def status_data(a: Archive) -> dict[str, Any]:

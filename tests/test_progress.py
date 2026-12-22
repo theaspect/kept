@@ -99,6 +99,27 @@ class ProgressTest(unittest.TestCase):
             self.capture.lines[-1], "media: 3 of 10 files (30%) · 18/min · about 0:23 left · 2 stored, 1 failed, 4.2 GB"
         )
 
+    def test_a_tracks_figures_and_mode_reach_its_circle(self):  # D197: the background run's tracks
+        from kept.core import progress
+
+        progress.pin(["reading messages", "downloading files", "making the search index"])
+        try:
+            progress.track("reading messages", mode="sleeping", left="done", why="reads the chats due every hour")
+            progress.track("downloading files", done=5, total=10, unit="files", left="5 left")
+            progress.mark_done("reading messages")  # one chat's reading: not the track's
+            progress.plan(["checking links"])  # one chat's own plan: the pinned strip stays
+            stages = {s["stage"]: s for s in progress.pipeline() or []}
+            self.assertEqual(list(stages), ["reading messages", "downloading files", "making the search index"])
+            self.assertEqual(stages["reading messages"]["state"], "sleeping")
+            self.assertEqual(
+                (stages["downloading files"]["state"], stages["downloading files"]["total"]), ("waiting", 10)
+            )
+            progress.mark_done("making the search index")  # an offline step's end: not a track's, so done
+            self.assertEqual(progress.pipeline()[2]["state"], "done")
+        finally:
+            progress.unpin()
+        self.assertIsNone(progress.pipeline())
+
     def test_the_runs_program_shows_each_stage_like_a_washing_machine(self):
         import tempfile
 
