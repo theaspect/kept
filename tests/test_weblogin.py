@@ -201,6 +201,11 @@ class WebLoginTest(unittest.TestCase):
         self.login.cancel()
         self.wait_for("cancelled")
         self.assertLess(time.monotonic() - started, 5)  # at once, not after 2 minutes
+        for _ in range(40):  # its thread lets go of the session after it says so: the record is written then, and the
+            if not self.held():  # folder removed under it failed the build once (2026-12-22)
+                break
+            time.sleep(0.05)
+        self.assertFalse(self.held())
 
     def test_nothing_is_answered_when_nothing_is_asked(self):
         with self.assertRaises(weblogin.LoginError):
