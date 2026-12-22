@@ -83,7 +83,8 @@ def _utf16_slice(text: str, offset: int, length: int) -> str:
 
 
 def urls_of(message: dict[str, Any]) -> list[str]:
-    """Links in the message: its preview's URL, then URLs and text links in the text or caption, in order."""
+    """Links in the message: its preview's URL, then URLs and text links in the text or caption (or a rich
+    message's blocks), in order."""
     content = message.get("content") or {}
     found: list[str] = []
     preview_url = (content.get("link_preview") or {}).get("url")
@@ -100,7 +101,20 @@ def urls_of(message: dict[str, Any]) -> list[str]:
                 found.append(url if "://" in url else "https://" + url)
             elif kind == "textEntityTypeTextUrl":
                 found.append(entity["type"].get("url", ""))
+    if content.get("@type") == "messageRichMessage":  # a rich message's links (D199), in order
+        found += _rich_urls(content.get("message"))
     return list(dict.fromkeys(u for u in found if u))
+
+
+def _rich_urls(value: Any) -> list[str]:
+    """The links in a rich message's blocks: its URL texts and embedded pages."""
+    if isinstance(value, list):
+        return [u for v in value for u in _rich_urls(v)]
+    if not isinstance(value, dict):
+        return []
+    kind = value.get("@type", "")
+    own = [value.get("url") or ""] if kind in ("richTextUrl", "pageBlockEmbedded", "pageBlockEmbeddedPost") else []
+    return own + [u for v in value.values() for u in _rich_urls(v)]
 
 
 MESSAGE_LINK = re.compile(

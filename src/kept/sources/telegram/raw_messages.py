@@ -98,8 +98,42 @@ def state_of(message: dict[str, Any]) -> dict[str, Any]:
     return _normalize({k: message.get(k) for k in STATE_FIELDS})
 
 
+# A rich message (D199): a post made of an Instant View's page blocks, Telegram's since December 2026
+RICH = "messageRichMessage"
+
+
+def rich_message_text(content: dict[str, Any]) -> str:
+    """A rich message's words: each block's text on its own line, in order (a nested block after its parent's)."""
+    lines: list[list[str]] = []
+
+    def walk(value: Any, line: list[str]) -> None:
+        if isinstance(value, list):
+            for v in value:
+                walk(v, line)
+            return
+        if not isinstance(value, dict):
+            return
+        kind = value.get("@type", "")
+        if kind == "richTextPlain":
+            line.append(value.get("text") or "")
+        elif kind == "richTextMathematicalExpression":
+            line.append(value.get("expression") or "")
+        elif kind.startswith("pageBlock"):  # a block, a list item, a table cell, a caption: a line of its own
+            own: list[str] = []
+            lines.append(own)
+            for v in value.values():
+                walk(v, own)
+        else:
+            for v in value.values():
+                walk(v, line)
+
+    if content.get("@type") == RICH:
+        walk((content.get("message") or {}).get("blocks") or [], [])
+    return "\n".join(t for t in ("".join(line).strip() for line in lines) if t)
+
+
 def plain_text(message: dict[str, Any], with_transcript: bool = True) -> str:
-    """Text and caption, the part of another message a reply quotes, the link preview's title and description (and
+    """Text and caption (a rich message's blocks, D199), the part of another message a reply quotes, the link preview's title and description (and
     Telegram's transcript of a voice message), for search. The quote as Telegram finds it too (D183: a post replying
     with a quote was not found by its quoted words)."""
     content = message.get("content") or {}
@@ -108,6 +142,8 @@ def plain_text(message: dict[str, Any], with_transcript: bool = True) -> str:
         formatted = content.get(key)
         if isinstance(formatted, dict) and formatted.get("text"):
             parts.append(formatted["text"])
+    if rich := rich_message_text(content):
+        parts.append(rich)
     quote = ((message.get("reply_to") or {}).get("quote") or {}).get("text") or {}
     if isinstance(quote, dict) and quote.get("text"):
         parts.append(quote["text"])

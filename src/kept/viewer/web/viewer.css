@@ -600,6 +600,10 @@ header .level-choice.on { color:var(--accent); font-weight:600; }
 a.lp-iv { display:inline-block; margin-top:4px; font-size:13px; }
 article.iv { background:var(--card); border-radius:12px; padding:8px 20px 20px; margin-top:12px; line-height:1.6; }
 article.iv figure { margin:12px 0; } article.iv figcaption { font-size:13px; color:var(--muted); }
+.rich-message { line-height:1.5; } .rich-message > :first-child { margin-top:0; }
+.rich-message figure { margin:8px 0; } .rich-message figcaption { font-size:13px; color:var(--muted); }
+.rich-message img, .rich-message video { max-width:100%; height:auto; }
+.rich-message blockquote { margin:8px 0; padding-left:10px; border-left:3px solid var(--line); }
 .iv-subtitle { font-size:17px; color:var(--muted); } .iv-embed { padding:8px; border:1px dashed var(--line); }
 .iv-table { border-collapse:collapse; } .iv-table td, .iv-table th { border:1px solid var(--line); padding:4px 8px; }
 blockquote.pull { font-size:18px; font-style:italic; }

@@ -2,6 +2,21 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D199 Telegram's rich messages are drawn, searched and fetched whole (2026-12-23)
+
+The user, on a card showing only "[RichMessage]": "why rich message wasn't loaded?". Telegram added a content type,
+`messageRichMessage`: a post made of an Instant View's page blocks (10-TELEGRAM-API). Kept stored it whole and
+downloaded its photos, but knew nothing else about it.
+- The card draws its blocks with the Instant View renderer (`instant_view.page_blocks`); a start-only one says so.
+- It is a text message (`items.Item.kind`), its words its blocks' (`raw_messages.rich_message_text`, each block a
+  line): the word index, the search by meaning, snippets. Its URL texts and embeds are its links.
+- A start-only one (`is_full` false) is completed with `getFullRichMessage` as sync reads it, and when a download
+  fetches the message again (`sync.whole_rich_message`); the start is kept when the whole cannot be had.
+- The archive kept before: schema 42 (`archive_0042_rich_text`) gives the stored versions their words (what the
+  search by meaning embeds); the index's text version 2 indexes them again with their facts (kind, links), once.
+*Why the Instant View renderer, not a renderer of its own:* the blocks are the same type, and one renderer keeps
+both alike; a full rebuild of the index or the facts was rejected: 6 messages changed.
+
 ## D198 A chat's search box starts at that chat (2026-12-23)
 
 The user: "when i inside chat search bar should automatically put from:chat name". A chat page's search box holds

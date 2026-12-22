@@ -28,6 +28,7 @@ MODULES: list[str] = [  # the transitions' module names, imported by load() so e
     "archive_0039_places",
     "archive_0040_change_counters",
     "archive_0041_iso_times",
+    "archive_0042_rich_text",
 ]
 
 

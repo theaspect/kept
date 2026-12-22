@@ -259,6 +259,7 @@ def sync_history(
                 message = raw_messages.placeholder(message)  # no content, no files, no links
                 result.self_destructing += 1
                 progress.update(0, self_destructing=1)
+            message = whole_rich_message(td, throttle, message)
             (_, added), pending = archive.writing(  # the page's first write waits for other jobs' (logged)
                 db,
                 lambda m=message: (raw_messages.record(db, m, "history"), _register_files(db, m)),
@@ -602,6 +603,26 @@ def _save_file_id(db: sqlite3.Connection, chat_id: int, row: sqlite3.Row, file_i
     log.debug("renewed file id for %s: %s -> %s", row["unique_id"], row["tdlib_file_id"], file_id)
 
 
+def whole_rich_message(td: TdClient, throttle: Throttle, message: dict) -> dict:
+    """The message with its whole rich content (D199): Telegram may send a long rich message's start only
+    (`is_full` false), the rest asked for with getFullRichMessage. Any other message as it is; the start when the
+    whole cannot be had."""
+    content = message.get("content") or {}
+    rich = content.get("message") or {}
+    if content.get("@type") != raw_messages.RICH or rich.get("is_full") is not False:
+        return message
+    try:
+        whole = throttle.request(
+            td,
+            {"@type": "getFullRichMessage", "chat_id": message["chat_id"], "message_id": message["id"]},
+            expected_errors=frozenset({400, 404}),
+        )
+    except TdError as e:
+        log.info("message %s: only the start of its rich content kept (%s)", message["id"] >> 20, e.message)
+        return message
+    return {**message, "content": {**content, "message": whole}}
+
+
 def _record_fresh(db: sqlite3.Connection, fresh: dict) -> int | None:
     """The message as getMessage has it now, kept as a new version when it differs (a link preview Telegram
     rebuilt, an edit), and its new files queued. The version number in force, or None when it may not be kept."""
@@ -663,6 +684,7 @@ def renew_from_message(
     except TdError as e:
         log.debug("getMessage %s for its file %s: %s", row["message_id"], row["unique_id"], e.message)
         return None
+    fresh = whole_rich_message(td, throttle, fresh)  # its start alone would be a version of its own
     version_no = _record_fresh(db, fresh)
     file = files.find_file(fresh, row["unique_id"])
     if file is None:

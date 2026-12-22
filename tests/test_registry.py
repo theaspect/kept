@@ -328,8 +328,9 @@ class RegistryTest(unittest.TestCase):
     READING_TDLIB_JSON = {
         "core/throttle.py",
         "store/archive.py",
-        "transitional/archive_0039_places.py",
-    }  # a migration's frozen SQL: the forwards' original times (D165)
+        "transitional/archive_0039_places.py",  # a migration's frozen SQL: the forwards' original times (D165)
+        "transitional/archive_0042_rich_text.py",  # a migration's frozen code: a rich message's words (D199)
+    }
 
     def test_only_the_listed_files_read_tdlibs_json(self):
         import re

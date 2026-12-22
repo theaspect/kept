@@ -12,6 +12,7 @@ rebuildable/before-upgrade/, D064, 70-RELEASES) before anything opens it; `conne
 version, untouched. A schema change edits the constants, bumps SCHEMA_VERSION and adds the transition to it.
 """
 
+import json
 import logging
 import re
 import shutil
@@ -26,7 +27,7 @@ from kept.store import changes, places
 log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 3
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
-SCHEMA_VERSION = 41  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
+SCHEMA_VERSION = 42  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
 
 
 class ArchiveError(Exception):
@@ -656,28 +657,39 @@ def _ensure_facts_index(db: sqlite3.Connection) -> None:
     db.commit()
 
 
-INDEX_TEXT = 1  # what a message's words in the index are (derived.sqlite's user_version): 1, with a reply's quote
+# what a message's words in the index are (derived.sqlite's user_version): 1, with a reply's quote; 2, with a rich
+# message's blocks (D199)
+INDEX_TEXT = 2
+
+# each version's messages to index again: those whose words it added
+_INDEX_TEXT_GREW = {
+    1: "json_extract(raw, '$.reply_to.quote.text.text') IS NOT NULL",
+    2: "json_extract(raw, '$.content.@type') = 'messageRichMessage'",
+}
 
 
 def _ensure_index_text(db: sqlite3.Connection) -> None:
     """The word index of the messages whose searchable text grew since it was made, made again once (D183: a reply's
-    quote, 141 messages of 316,967 on the user's archive); a derived.sqlite made at this version has it already."""
+    quote, 141 messages of 316,967 on the user's archive; D199: a rich message's blocks, 6), their facts too (a rich
+    message's kind and links); a derived.sqlite made at this version has it already."""
     if db.execute("PRAGMA derived.user_version").fetchone()[0] >= INDEX_TEXT:
         return
-    from kept.store import versions
+    from kept.store import facts, versions
 
     db.execute("BEGIN IMMEDIATE")
     try:
-        if db.execute("PRAGMA derived.user_version").fetchone()[0] < INDEX_TEXT:  # not done meanwhile
-            quoted = db.execute(
-                "SELECT chat_id, message_id FROM latest_versions "
-                "WHERE json_extract(raw, '$.reply_to.quote.text.text') IS NOT NULL"
+        made = db.execute("PRAGMA derived.user_version").fetchone()[0]  # read again: not done meanwhile
+        grew = " OR ".join(f"({where})" for version, where in _INDEX_TEXT_GREW.items() if version > made)
+        if grew:
+            again = db.execute(
+                f"SELECT chat_id, message_id, version_no, raw FROM latest_versions WHERE {grew}"
             ).fetchall()
-            for chat_id, message_id in quoted:
+            for chat_id, message_id, version_no, raw in again:
                 versions.reindex(db, chat_id, message_id)
+                facts.store(db, json.loads(raw), version_no)
             db.execute(f"PRAGMA derived.user_version = {INDEX_TEXT}")
-            if quoted:
-                log.info("archive: %d replies made findable by the words they quote", len(quoted))
+            if again:
+                log.info("archive: %d messages indexed again with the words they hold", len(again))
         db.commit()
     except BaseException:
         db.rollback()

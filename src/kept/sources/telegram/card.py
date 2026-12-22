@@ -8,11 +8,12 @@ import sqlite3
 from typing import Any
 
 from kept.core.message_data import MediaUrl, where
-from kept.sources.telegram import raw_messages
+from kept.sources.telegram import instant_view, raw_messages
 from kept.store import items
 
 KINDS = {
     "messageText": "text",
+    "messageRichMessage": "text",  # D199: a post of blocks
     "messagePhoto": "photo",
     "messageVideo": "video",
     "messageAnimation": "animation",
@@ -38,7 +39,7 @@ def item_of(message: dict[str, Any]) -> items.Item:
         time=int(message.get("date") or 0),
         edited=int(message.get("edit_date") or 0),
         kind=KINDS.get(kind) or kind.removeprefix("message").lower() or "message",
-        text=(formatted.get("text") if isinstance(formatted, dict) else "") or "",
+        text=(formatted.get("text") if isinstance(formatted, dict) else "") or raw_messages.rich_message_text(content),
         title=str(preview.get("title") or ""),
         previewed=bool(preview),
         group=int(message.get("media_album_id") or 0),
@@ -420,7 +421,8 @@ def transcript(content: dict[str, Any]) -> dict[str, Any] | None:
 
 def body(message: dict[str, Any], media_url: MediaUrl) -> dict[str, Any]:
     """What the message holds: its kind (Text, Photo, Video, VoiceNote...), its text or caption, its file, Telegram's
-    transcript, and `above` (the caption above the media, or a text's link preview above the text)."""
+    transcript, and `above` (the caption above the media, or a text's link preview above the text); a rich
+    message's blocks as HTML (`page`)."""
     content = message.get("content") or {}
     kind = content.get("@type", "")
     if kind == "tgsyncSelfDestructing":  # the API terms: not archived; what it was
@@ -434,6 +436,13 @@ def body(message: dict[str, Any], media_url: MediaUrl) -> dict[str, Any]:
         found["transcript"] = heard
     if kind == "messageText" and (shown := preview(content.get("link_preview"), media_url)):
         found["preview"] = shown
+    if kind == raw_messages.RICH:  # its blocks drawn as an Instant View's (D199)
+        rich = content.get("message") or {}
+        found["page"] = instant_view.page_blocks(rich.get("blocks"), media_url)
+        if rich.get("is_rtl"):
+            found["rtl"] = True
+        if rich.get("is_full") is False:  # Telegram's start of it only: the whole could not be had
+            found["part"] = True
     above = (
         content.get("show_caption_above_media")
         or (content.get("link_preview_options") or {}).get("show_above_text")

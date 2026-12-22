@@ -123,6 +123,17 @@ Checked facts carry their source and date. Anything from memory is marked *unver
 - A telegra.ph article's Instant View is complete (`is_full` true on all 28 in the archive, 2026-12-17);
   `telegra.ph/file/...` links are pictures, previewed as `linkPreviewTypePhoto` with no Instant View.
 
+## Rich messages (checked 2026-12-23 in td_api.tl at b04fce4, and the user's archive)
+
+- **Checked (schema):** `messageRichMessage message:richMessage` is a message content: `richMessage blocks:vector<PageBlock>
+  is_rtl:Bool is_full:Bool`, the same `PageBlock`s as an Instant View page. With `is_full` false the object holds
+  only the start; `getFullRichMessage chat_id message_id` returns the whole `RichMessage`. Users send them as
+  `inputMessageRichMessage` (blocks; Markdown or HTML for bots only).
+- **Checked (archive):** 6 rich messages arrived through `getChatHistory` in December 2026, all with `is_full` true,
+  with paragraph, divider, photo and block quote blocks; a photo block's file was found and downloaded as any other.
+- **Unverified:** when Telegram sends a rich message's start only (a long one, presumably), and whether a forward
+  keeps the whole.
+
 ## Text entity offsets are UTF-16 (checked 2026-12-14 with the built tdjson.dll)
 
 `getTextEntities("see https://example.com 🙂 @durov")` returned the mention at offset **27**, length 6. In Python
