@@ -12,8 +12,9 @@ model did not fit on a 4 GB card together (2026-12-16). Now each step takes a le
   the card still runs, alone;
 - the shortest work first per key and per card (each asks with how long its pending work should take; ties: first
   come, first served): transcripts and the search index go before hours of text in pictures (the user, 2026-12-16:
-  "transcripts much faster and could go first"); a holder that held its card YIELD_AFTER seconds while another waits
-  gives it up after its batch (its model server stops) and queues again, so a long reading does not starve Whisper.
+  "transcripts much faster and could go first"); a holder keeps its card for its turn (turn_seconds, an hour by
+  default, D194) while it has work, whoever waits; then it gives it up after its batch (its model server stops) and
+  queues again, so a long reading does not starve Whisper, and a model is not swapped for a few seconds of another's.
 
 The record is a JSON file in the data folder's rebuildable/ (`users.json`) changed under a lock file; an entry whose
 process is gone is dropped. A card's memory comes from vulkaninfo (part of the graphics drivers); unknown, a card
@@ -234,10 +235,32 @@ def _ahead(one: dict[str, Any], other: dict[str, Any]) -> bool:
     )
 
 
+def turn_seconds() -> float:
+    """How long a model keeps its card while others wait ([background] card_turn_minutes, D194): the user, "we
+    definitely don't want to swap back and forth"; the search index took the card 122 times in one run, a few seconds
+    of work each, and the picture reader was loaded 91 times (2026-12-22)."""
+    from kept.core import settings
+
+    try:
+        return settings.load().background.card_turn_minutes * 60.0
+    except Exception as e:  # noqa: BLE001 (a settings file that cannot be read: the default turn)
+        log.debug("gpu: the turn's length not read: %s", e)
+        return YIELD_AFTER
+
+
 class Lease:
-    def __init__(self, entry: dict[str, Any]) -> None:
+    def __init__(self, entry: dict[str, Any], turn: float | None = None) -> None:
         self.entry = entry
         self.since = time.monotonic()
+        self.turn = YIELD_AFTER if turn is None else turn
+
+    @property
+    def on_card(self) -> bool:
+        return self.entry.get("device") is not None
+
+    def within_turn(self) -> bool:
+        """Its turn is not over: it keeps the card while it has work, whoever waits (D194)."""
+        return time.monotonic() - self.since < self.turn
 
     def others_waiting(self) -> bool:
         """Someone waits for this lease's key or card."""
@@ -252,8 +275,8 @@ class Lease:
             )
 
     def turn_over(self) -> bool:
-        """Held YIELD_AFTER seconds while another waits: time to give it up."""
-        return time.monotonic() - self.since >= YIELD_AFTER and self.others_waiting()
+        """Held its turn while another waits: time to give it up."""
+        return not self.within_turn() and self.others_waiting()
 
     def release(self) -> None:
         with _locked():
@@ -302,7 +325,7 @@ def take(
                     _save([me if e["id"] == me["id"] else e for e in entries])
                     if said:
                         log.info("%s: its turn came", need.what)
-                    return Lease(me)
+                    return Lease(me, turn_seconds())
                 _save(entries)
             gone = (stop is not None and stop.is_set()) or (leave is not None and leave(blocker))
             if not gone and nothing_left is not None and time.monotonic() - looked >= GIVE_UP_LOOK:

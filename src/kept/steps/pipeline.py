@@ -190,6 +190,8 @@ class _State:
     failed: int = 0
     seconds: float = 0.0  # spent processing, and on how many items: the step's pace (the GPU queue's shortest first)
     left: int = 0  # its work not tried yet, as it last looked: a step of a higher rank waits for it (D176)
+    resting: bool = False  # gave the card to a model that waited: it asks again after a turn (D194)
+    done_for_now: bool = False  # had its turn in this round (Runner.step_limit): its work waits for the next
     items: int = 0
 
 
@@ -230,6 +232,7 @@ class Runner:
         resources: Resources | None = None,
         label: str = "",
         chat_id: int | None = None,
+        step_limit: float | None = None,
     ) -> None:
         if resources is None:
             from kept.steps import modules
@@ -237,6 +240,9 @@ class Runner:
             resources = Resources(limits=modules.limits())  # the limits the modules declare (D068)
         self.connect, self.resources = connect, resources
         self.label, self.chat_id = label, chat_id
+        # seconds of work a step does in this run at most (the background run's rounds, D194: "have an upper limit
+        # for each step run during mend"); None: until its work is done
+        self.step_limit = step_limit
         self.leases = LEASES
         self._states: dict[str, _State] = {}
         self._produces: dict[str, tuple[str, ...]] = {}  # each step's and producer's result types (D101)
@@ -419,19 +425,36 @@ class Runner:
                 state.left = left
                 self._changed.notify_all()  # a step waiting for this one may go on
 
-    def _outranked(self, step: Step) -> str:
+    def _outranked(self, step: Step, lease: "Lease | None" = None) -> str:
         """The step of a lower rank in this run that still has work, which goes first (D176: the search index and
-        transcripts before text in pictures and faces, those before X's translations); '' when none."""
+        transcripts before text in pictures and faces, those before X's translations); '' when none. A step within
+        its turn on the card keeps it (D194: the search index took the card after every batch of pictures, each
+        time a model unloaded and another loaded), and a resting step goes first only once it asks again."""
+        if lease is not None and lease.within_turn():
+            return ""
         rank = self._ranks.get(step.name, 0)
         with self._changed:
             return next(
                 (
                     name
                     for name, other in self._states.items()
-                    if other.running and other.left and self._ranks.get(name, 0) < rank
+                    if other.running and other.left and not other.resting and self._ranks.get(name, 0) < rank
                 ),
                 "",
             )
+
+    def _rest(self, state: "_State", resting: bool) -> None:
+        with self._changed:
+            if state.resting != resting:
+                state.resting = resting
+                self._changed.notify_all()  # a step it outranked may go on
+
+    def _resting(self, state: "_State", until: float, step: Step) -> bool:
+        """Whether the step still rests (D194): its turn of rest not over, and what feeds it still at work (when that
+        ends, its last round comes at once)."""
+        resting = time.monotonic() < until and self._upstream_running(step)
+        self._rest(state, resting)
+        return resting
 
     def _upstream_running(self, step: Step) -> bool:
         after = self._after.get(step.name, getattr(step, "after", ()))
@@ -474,13 +497,18 @@ class Runner:
         lease = None
         locks = None  # the step's own names across kept's processes (D150), taken with its first work
         state = self._states[step.name]
+        rested_until = 0.0  # it gave the card to a model that waited: it asks again after this (D194)
         try:
             while not self._stop.is_set():
                 if not self._power_allows(step):  # before it looks for work or asks for the card (D132)
                     break
+                if self._resting(state, rested_until, step):
+                    with self._changed:
+                        self._changed.wait(self.IDLE_WAIT)
+                    continue
                 work = in_page_order(db, step, [w for w in step.pending(db) if w.key not in tried])
                 self._left(state, len(work))
-                if work and (ahead := self._outranked(step)):  # its turn after theirs (D176): the card too
+                if work and (ahead := self._outranked(step, lease)):  # its turn after theirs (D176): the card too
                     if lease is not None:
                         log.info("%s: waits for %s, which goes first", step.name, ahead)
                         self._close(step)
@@ -496,6 +524,9 @@ class Runner:
                         log.info("%s: nothing to do yet: gives the card to the next in line", step.name)
                         self._close(step)
                         lease.release()
+                        if lease.on_card:  # no coming back for a few new items: its work waits a turn (D194)
+                            rested_until = time.monotonic() + lease.turn
+                            self._rest(state, True)
                         lease = None
                     with self._changed:
                         if not self._upstream_running(step):
@@ -518,7 +549,7 @@ class Runner:
                 elif progress.done + len(work) > (progress.total or 0):
                     progress.total = progress.done + len(work)
                 for start in range(0, len(work), step.batch):
-                    if self._stop.is_set() or not self._power_allows(step) or self._outranked(step):
+                    if self._stop.is_set() or not self._power_allows(step) or self._outranked(step, lease):
                         break  # outranked: it looks again, and waits while the other has work
                     batch = work[start : start + step.batch]
                     tried.update(w.key for w in batch)
@@ -551,6 +582,12 @@ class Runner:
                         lease.release()
                         lease = None
                         break
+                    if self.step_limit is not None and state.seconds >= self.step_limit:
+                        log.info("%s: had its turn in this round; the rest waits for the next", step.name)
+                        state.done_for_now = True
+                        break
+                if state.done_for_now:
+                    break
         except Left as e:  # another run does this work (D150): said once, not an error
             log.info("%s: %s", step.name, e)
         except Exception as e:  # one step failing must not stop the others: logged in full, reported

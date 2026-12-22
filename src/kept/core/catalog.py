@@ -302,6 +302,18 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "once that job is done reading Telegram. 0: never.",
         applies="now",
     ),
+    "background.card_turn_minutes": dict(
+        label="Each model keeps the graphics card for",
+        kind="int",
+        min=1,
+        max=24 * 60,
+        unit="minutes",
+        help="The card holds one model at a time, and loading another takes seconds. A "
+        "model at work (reading pictures, the search index, transcripts) keeps it this "
+        "long while others wait, then the next takes over; one that runs out of work "
+        "hands it over at once.",
+        applies="now",
+    ),
     "secrets.forget_after_hours": dict(
         label="Locks itself after",
         kind="int",

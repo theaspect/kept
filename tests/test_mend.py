@@ -269,6 +269,45 @@ class MendTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             settings.parse({"background": {"links": "yes"}})
 
+    def test_a_long_pass_reads_the_chats_due_meanwhile_once_a_period(self):  # D194: "mend reads messages every hour"
+        from types import SimpleNamespace
+
+        from kept.sources.telegram import background, session, sync
+
+        done = []
+
+        def reading(td, db, chat, title, since, until, settings, throttle, with_media=True, **_):
+            return done.append(("files" if with_media else "messages", chat)) or SimpleNamespace(
+                messages=1, files_stored=0
+            )
+
+        plan = {"downloads": [2, 3, 4], "due": [7]}  # chat 7's hour passed during the downloads (its read failed)
+        with (
+            mock.patch.object(session, "open_session"),
+            mock.patch.object(session, "close"),
+            mock.patch.object(sync, "sync_chat", side_effect=reading),
+        ):
+            background.sync_and_capture(self.db, Settings(), lambda phase: plan.get(phase, []), lambda _: None)
+        self.assertEqual(done, [("messages", 7), ("files", 2), ("files", 3), ("files", 4)])  # once, not before each
+
+    def test_the_rounds_go_on_while_there_is_work(self):  # D194: messages, then each step its turn, again
+        said, rounds = [], iter([5, 3, 0])  # items kept by each round of the steps
+        due = iter([[7], [], []])
+        read = []
+        with (
+            mock.patch.object(mend, "telegram_open", return_value=True),
+            mock.patch.object(mend, "_due", side_effect=lambda db, settings: next(due)),
+            mock.patch.object(mend, "_offline", side_effect=lambda settings, say, limit: next(rounds)),
+            mock.patch(
+                "kept.core.registry.service",
+                return_value=lambda db, settings, chats_for, say: read.append(chats_for("messages")),
+            ),
+        ):
+            mend._rounds(self.db, Settings(), said.append)
+        self.assertEqual(read, [[7]])  # the chat due, before the first round
+        self.assertEqual(said, ["1 chat due for new messages"])
+        self.assertRaises(StopIteration, next, rounds)  # three rounds: the last kept nothing, and nothing was due
+
     def test_telegrams_part_reads_every_chat_then_links_then_files(self):  # "messages > links > downloads"
         from types import SimpleNamespace
 
@@ -293,7 +332,7 @@ class MendTest(unittest.TestCase):
             mock.patch.object(sync, "sync_chat", side_effect=reading),
             mock.patch.object(sync, "capture_links", side_effect=linking),
         ):
-            background.sync_and_capture(self.db, Settings(), plan.get, lambda _: None)
+            background.sync_and_capture(self.db, Settings(), lambda phase: plan.get(phase, []), lambda _: None)
         self.assertEqual(done, [("messages", 2), ("messages", 1), ("links", 1), ("links", 2), ("files", 2)])
 
     def test_the_offline_steps_run_beside_telegrams_part_and_look_again(self):  # D135
@@ -301,7 +340,7 @@ class MendTest(unittest.TestCase):
 
         rounds, done_flags, telegram_running = [], [], threading.Event()
 
-        def offline(settings, say, sources_done=True):
+        def offline(settings, say, sources_done=True, limit=None):
             rounds.append(telegram_running.is_set())
             done_flags.append(sources_done)
 

@@ -8,6 +8,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -87,6 +88,33 @@ class LeaseTest(unittest.TestCase):
         self.assertIsNotNone(other_card)
         vision.release()
         self.assertIsNotNone(gpu.take(gpu.Need("speech:whisper", "Whisper", 1, int(1.2 * GB))))
+
+    def test_a_model_keeps_the_card_for_its_turn_only_when_another_waits(self):  # D194: "only if models doesn't fit"
+        from kept.core import settings
+        from kept.core.settings import BackgroundSettings, Settings
+
+        with mock.patch.object(
+            settings, "load", return_value=Settings(background=BackgroundSettings(card_turn_minutes=1))
+        ):
+            vision = gpu.take(gpu.Need("ocr:vision-4b", "Qwen3.5-4B", 1, int(3 * GB)))
+        self.assertEqual(vision.turn, 60.0)
+        self.assertTrue(vision.within_turn())
+        vision.since -= 61
+        self.assertFalse(vision.within_turn())
+        self.assertFalse(vision.turn_over())  # its turn is over, but nothing waits: it keeps the card
+        whisper = gpu.take(gpu.Need("speech:whisper", "Whisper", 0, int(1.2 * GB)))  # the other card: no turn needed
+        self.assertFalse(vision.turn_over())
+        whisper.release()
+        index = gpu.Need("embeddings:4b", "embedding 4B", 1, int(2.5 * GB))  # does not fit beside it: waits
+        waiting = threading.Thread(target=gpu.take, args=(index,), kwargs={"stop": threading.Event()}, daemon=True)
+        waiting.start()
+        deadline = time.monotonic() + 5
+        while not vision.others_waiting() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertTrue(vision.turn_over())  # its turn over and a model waits: it hands the card over
+        vision.release()
+        waiting.join(5)
+        self.assertFalse(waiting.is_alive())  # the index got the card
 
     def test_the_shortest_work_waiting_goes_first(self):  # "transcripts much faster and could go first", 2026-12-16
         long = {"id": "a", "key": "ocr:vision-4b", "device": 1, "state": "waits", "since": 1.0, "expected": 25000.0}

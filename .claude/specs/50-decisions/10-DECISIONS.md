@@ -2,6 +2,26 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D194 A model keeps the card for its turn; the background run goes in rounds (2026-12-22)
+
+The card holds one 4B model at a time (the picture reader or the search index's), and each swap loads a model in
+about 10 s. The search index went first (D176) whenever it had work, and each batch of pictures read gave it some:
+in one run it took the card 122 times and gave it back with nothing left to do 129 times, and the picture reader was
+loaded 91 times across five syncs. The user (Q193 a): "we definitely don't want to swap back and forth every
+message", "then ocr works for 1 hour, then indexing, also 1 hour", "if no work then stop and wait for 1 hour", "this
+is relevant only if models doesn't fit", "have an upper limit for each step run during mend".
+- **A turn** (`background.card_turn_minutes`, 60): a model at work keeps the card that long, whatever waits, the
+  search index included; then it hands it over after its batch, if a model that does not fit beside it waits. One
+  that runs out of work hands it over at once (gpu.Lease.within_turn, turn_over).
+- **A rest:** a model that handed the card to one that waited does not ask again for a turn, unless what feeds it
+  ends (the pictures read: the index's last round comes at once). Models that fit together never wait, so neither
+  rule touches them.
+- **The background run in rounds:** after Telegram's passes, it repeats: the chats due for new messages, then a
+  round of the offline steps, each working a turn at most (`Runner.step_limit`), while a round keeps anything. A
+  long links or downloads pass reads the chats due meanwhile between two chats, each once a period.
+*Why not one worker for all offline work (Q193 b):* bigger; the turns remove the swaps, and the jobs the user starts
+keep their own steps.
+
 ## D193 New messages are checked beside another job; a step's pace is its own work (2026-12-22)
 
 The user, on chats "read 1d ago": "why messages aren't refreshed for so long? ... we decided to every hour walk over

@@ -158,9 +158,56 @@ class RunnerTest(unittest.TestCase):
         """A runner as in a job's process (D150: its steps take turns across processes), the card's lease granted."""
         runner = pipeline.Runner(memory, chat_id=chat_id)
         runner.leases = True
-        lease = mock.Mock(others_waiting=lambda: False, turn_over=lambda: False)
+        lease = mock.Mock(others_waiting=lambda: False, turn_over=lambda: False, within_turn=lambda: False)
+        lease.on_card, lease.turn = False, 0.0
         runner._take = lambda *a, **k: lease
         return runner
+
+    def test_a_model_within_its_turn_keeps_the_card(self):  # D194: not swapped for a few seconds of the index
+        runner = pipeline.Runner(memory)
+        pictures = FakeStep("ocr", "ab")
+        runner._states = {"ocr": pipeline._State(), "index": pipeline._State(left=3)}
+        runner._ranks = {"ocr": 1, "index": 0}
+        self.assertEqual(runner._outranked(pictures), "index")  # the index goes first when the card changes hands
+        turn = mock.Mock(within_turn=lambda: True)
+        self.assertEqual(runner._outranked(pictures, turn), "")  # not within the pictures' turn
+        runner._states["index"].resting = True
+        self.assertEqual(runner._outranked(pictures), "")  # nor while it rests
+
+    def test_a_model_that_gave_the_card_away_rests_a_turn(self):  # D194: "if no work then stop and wait"
+        runner = self.leased()
+        runner.IDLE_WAIT = 0.02
+        lease = runner._take()
+        lease.on_card, lease.turn, lease.others_waiting = True, 3600.0, lambda: True  # another model waits
+        runner.producer("ocr")
+        index = FakeStep("index", "ab", after=("ocr",))
+        took, resting = [], []
+        runner._take = lambda *a, **k: took.append(1) or lease
+
+        def pictures_read():
+            time.sleep(0.1)  # its first work done and given away: it rests
+            with index.lock:
+                index.items += ["c", "d"]  # new passages: it does not come back for them
+            runner.produced("ocr")
+            time.sleep(0.1)
+            resting.append(sorted(index.kept))
+            runner.finished("ocr")  # what feeds it ended: its last round at once, not an hour later
+
+        feeder = threading.Thread(target=pictures_read)
+        feeder.start()
+        runner.run([index])
+        feeder.join()
+        self.assertEqual(resting, [["a", "b"]])
+        self.assertEqual(sorted(index.kept), ["a", "b", "c", "d"])
+        self.assertEqual(len(took), 2)  # the card asked for twice: its first work, then its last round
+
+    def test_a_round_gives_each_step_its_turn_at_most(self):  # D194: the background run's rounds
+        step = FakeStep("ocr", "abcdefgh", batch=1, seconds=0.03)
+        report = pipeline.Runner(memory, step_limit=0.07).run([step])
+        self.assertLess(report.kept["ocr"], 8)  # stopped after its turn
+        self.assertGreater(report.kept["ocr"], 0)
+        pipeline.Runner(memory).run([step])  # the next round goes on
+        self.assertEqual(sorted(step.kept), list("abcdefgh"))
 
     def test_a_step_leaves_what_another_run_writes_to_it(self):  # D150: one run makes the search index
         from kept.core import limits

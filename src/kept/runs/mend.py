@@ -7,7 +7,10 @@ then, as the [background] settings allow:
 2. Telegram, only while the secret store is open in serve's key agent (never a prompt): an incremental sync of each
    chat with files to download or history to read (its files download while it reads, D103; its offline steps run
    beside), the links never asked about, then an incremental sync of each chat not checked for `sync_every_hours`;
-3. the offline steps left (text in pictures, transcripts, the search index).
+3. the offline steps left (text in pictures, transcripts, the search index), in rounds (D194): each step works its
+   turn at most ([background] card_turn_minutes), then the chats due for their new messages are read, then the
+   next round, while there is work. The user: "mend reads messages every hour, then ocr works for 1 hour, then
+   indexing, also 1 hour".
 
 The scheduler starts it once no job has run for `after_idle_minutes`, or beside another job when chats are due for
 their new messages and Telegram's session is free (D193); a job the user starts that needs Telegram's session asks it
@@ -65,6 +68,7 @@ def telegram_open() -> bool:
 
 
 PHASES = ("messages", "links", "downloads")  # the user: "messages > links > downloads", each over every chat
+DUE = "due"  # asked between two chats of the later passes: the chats whose new messages are due meanwhile
 
 
 def plan(db: sqlite3.Connection, settings: "Settings", found: list, say: Callable[[str], None]) -> dict[str, list[int]]:
@@ -141,6 +145,7 @@ def run(settings: "Settings", say: Callable[[str], None] = print) -> int:
             _telegram(db, settings, work, say, lambda: doctor.check(db, settings, say=lambda _: None))
         if beside is not None:
             beside.finish()
+            _rounds(db, settings, say)
         if not (made or telegram or offline):
             say("nothing to mend")
         log.info("mend: done in %.0f s", time.monotonic() - started)
@@ -210,12 +215,40 @@ def _telegram(
     def chats_for(phase: str) -> list[int]:
         if phase == PHASES[0]:
             return first[phase]
+        if phase == DUE:  # between two chats of a long pass: the chats an hour has passed for (D194)
+            return _due(db, settings)
         return plan(db, settings, check(), lambda _: None)[phase]
 
     try:
         registry.service("sync-and-capture")(db, settings, chats_for, say)
     except limits.Busy as e:  # Telegram's session stayed taken (D118): the offline part still runs
         say(f"Telegram's part skipped: {e}")
+
+
+def _due(db: sqlite3.Connection, settings: "Settings") -> list[int]:
+    from kept.store.chat_settings import loaded_chats
+
+    return due_chats(db, settings.background.sync_every_hours, loaded_chats(db))
+
+
+def _rounds(db: sqlite3.Connection, settings: "Settings", say: Callable[[str], None]) -> None:
+    """After Telegram's passes, while the offline steps keep finding work (D194): the chats due for their new
+    messages, then one round of the steps, each its turn at most. A run of hours read no chat again: the user's
+    "mend reads messages every hour". Ends when a round keeps nothing and no chat was read."""
+    from kept.core import registry
+    from kept.steps import gpu
+
+    turn = gpu.turn_seconds()
+    while True:
+        due = _due(db, settings) if telegram_open() else []
+        if due:
+            say(f"{units.count(len(due), 'chat')} due for new messages")
+            registry.service("sync-and-capture")(
+                db, settings, lambda phase, due=due: due if phase == PHASES[0] else [], say
+            )
+        kept = _offline(settings, say, limit=turn)
+        if not kept and not due:
+            return
 
 
 OFFLINE_LOOK_SECONDS = 60.0  # beside Telegram's passes: how often the offline steps look again (new files, the level)
@@ -230,7 +263,10 @@ class _Beside:
     def __init__(self, settings: "Settings", say: Callable[[str], None]) -> None:
         import threading
 
+        from kept.steps import gpu
+
         self.settings, self.say = settings, say
+        self.turn = gpu.turn_seconds()
         self.done = threading.Event()
         self.idle = False  # a round found nothing to do: a run waiting for the lock need not wait longer (D180)
         self.thread = threading.Thread(target=self._run, name="offline-beside", daemon=True)
@@ -239,7 +275,7 @@ class _Beside:
     def _run(self) -> None:
         while True:
             last = self.done.is_set()  # Telegram's part had ended before this round: nothing new comes after it
-            self.idle = not _offline(self.settings, self.say, sources_done=last)
+            self.idle = not _offline(self.settings, self.say, sources_done=last, limit=self.turn)
             if last:
                 return
             self.done.wait(OFFLINE_LOOK_SECONDS)
@@ -252,9 +288,12 @@ class _Beside:
         pipeline.join(self.thread)  # in short waits: Stop reaches this thread (D089)
 
 
-def _offline(settings: "Settings", say: Callable[[str], None], sources_done: bool = True) -> int:
-    """One round of the offline steps. While Telegram's passes still go on (`sources_done` False), the steps that
-    yield to the messages and files waiting there (`after_sources`: X's translations, D176) wait for a later round."""
+def _offline(
+    settings: "Settings", say: Callable[[str], None], sources_done: bool = True, limit: float | None = None
+) -> int:
+    """One round of the offline steps, each working `limit` seconds at most (D194); returns the items kept. While
+    Telegram's passes still go on (`sources_done` False), the steps that yield to the messages and files waiting
+    there (`after_sources`: X's translations, D176) wait for a later round."""
     from kept.core import registry
     from kept.steps import pipeline
     from kept.store import archive
@@ -264,10 +303,10 @@ def _offline(settings: "Settings", say: Callable[[str], None], sources_done: boo
         steps = [s for s in steps if not getattr(s, "after_sources", False)]
     if not steps:
         return 0
-    report = pipeline.Runner(archive.connect, label="background").run(steps)
+    report = pipeline.Runner(archive.connect, label="background", step_limit=limit).run(steps)
     for name, why in report.errors.items():
         say(f"the {name} step stopped: {why}")
-    return sum(report.kept.values()) + sum(report.failed.values())  # items it worked on this round
+    return sum(report.kept.values())  # a picture failing again each round is no reason for another
 
 
 def switch(db: sqlite3.Connection, level: str, how: str = "tray") -> None:
