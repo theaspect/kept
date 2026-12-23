@@ -61,8 +61,13 @@ class KeptStatusBar extends LitElement {
     this.timer = setTimeout(() => this.poll(), syncing ? 2000 : 15000);
   }
 
+  updated() {  // the main page with a Timeline row: that row says it all (Q204); this element only polls
+    this.hidden = this.getAttribute('strip') === 'timeline';
+  }
+
   render() {
     const v = this.view || {};
+    if (this.getAttribute('strip') === 'timeline') return nothing;
     const chat = this.getAttribute('chat');
     if (chat) {  // a chat's head: its numbers, its failed files as a link, what runs on it
       // marked while kept adds to it, or while a run of this chat alone works on it (its offline steps)

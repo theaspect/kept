@@ -92,7 +92,30 @@ class KeptHome extends LitElement {
       changed = true;
       return { ...c, badge, runs };
     });
+    const t = this.data.timeline, totals = status.totals || {};
+    const now = t && { syncing: Boolean(totals.syncing), problems: totals.problems || 0, runs: totals.runs || [] };
+    if (now && JSON.stringify(now) !== JSON.stringify(t.status)) {  // the Timeline row's mark and retry link
+      changed = true;
+      this.data = { ...this.data, chats, timeline: { ...t, status: now } };
+      return;
+    }
     if (changed) this.data = { ...this.data, chats };
+  }
+
+  // The archive's state at the Timeline row's top right, as each chat's row has its own: "syncing now" opening the
+  // run's log (or the Jobs page for several), what can be retried opening the Errors page (Q204)
+  timelineStatus(t) {
+    const s = t.status || {};
+    const target = runTarget(s.runs || []);
+    const word = s.syncing ? '● syncing now' : target ? '● working now' : '';
+    const mark = !word ? nothing : target
+      ? html`<span class="badge-part syncing row-link" role="link" tabindex="0" data-href=${target.href}
+          title=${target.tip}>${word}</span>`
+      : html`<span class="badge-part syncing">${word}</span>`;
+    const retry = s.problems ? html`<span class="badge-part errors-link row-link" role="link" tabindex="0"
+      data-href="/errors" title="${s.problems.toLocaleString('en-US')} downloads and links the next sync tries again: the Errors page">↻ ${
+      short(s.problems)} to retry</span>` : nothing;
+    return word || s.problems ? html`<span class="row-status">${mark}${retry}</span>` : nothing;
   }
 
   load() {
@@ -266,10 +289,11 @@ class KeptHome extends LitElement {
 
   timeline(t) {  // every chat in one, by date: a chat of chats
     return html`<a href="/all" class="timeline-row" title="every archived message by date, from every chat">
-      ${unsafeHTML(t.avatar)}<span class="chat-info"><span class="name-line"><span class="chat-name">Timeline</span>${span(t)}</span>
+      ${unsafeHTML(t.avatar)}<span class="chat-info"><span class="name-line"><span class="chat-name">Timeline</span><span
+        class="timeline-hint">every chat in one, by date</span>${this.timelineStatus(t)}</span>
       <span class="meta"><span title="${numbers(t, exactly)} · ${exactly(t.chats, 'chat')}">${numbers(t)} · ${
         brief(t.chats, 'chat')}</span></span>
-      <span class="chat-badge muted">every chat in one, by date</span>
+      <span class="chat-badge">${t.from || t.to ? html`<span class="badge-part right-start">${span(t)}</span>` : nothing}</span>
       <kept-progress class="sync-progress" key="all" data-view=${JSON.stringify(t.progress ?? null)}
         ?hidden=${!t.progress}></kept-progress></span></a>`;
   }

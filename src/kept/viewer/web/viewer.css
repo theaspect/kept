@@ -45,6 +45,8 @@ a { color:var(--accent); }
 h1 .chat-filter { font-size:14px; font-weight:400; padding:5px 10px; margin-left:auto; width:200px; max-width:40vw; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--text); vertical-align:middle; }  /* the main page's quick filter */
 .chats .name-line { display:flex; justify-content:space-between; align-items:baseline; gap:12px; min-width:0; }
 .chats .name-line .span { flex:none; white-space:nowrap; color:var(--muted); font-size:13px; margin-left:auto; }
+.chats .name-line .timeline-hint { color:var(--muted); font-size:13px; white-space:nowrap; margin-left:-4px; }
+.row-status .errors-link { color:var(--danger); }  /* the Timeline row's retry link (Q204) */
 .chats .name-line .row-status { flex:none; display:flex; gap:10px; margin-left:auto; font-size:12px; white-space:nowrap; }  /* coverage and age, beside the name */
 .chat-badge .badge-part.right-start .span { font-size:12px; }  /* the dates, under them */
 /* the chat in its own app (D173): quiet beside the name, plain under the pointer */

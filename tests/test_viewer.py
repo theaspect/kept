@@ -1576,6 +1576,12 @@ class ViewerTest(unittest.TestCase):
 
         home = self.get("/")[2].decode()
         self.assertNotIn("messages", self.bar(home)["short"])  # the counts are in the rows and the Timeline row
+        timeline = json.loads(self.get("/api/home")[2])["timeline"]
+        if timeline:  # the Timeline row carries the strip and the status (Q204): the bar only polls
+            self.assertIn('strip="timeline"', home)
+            self.assertEqual(set(timeline["status"]), {"syncing", "problems", "runs"})
+        else:  # one chat: no Timeline row, the bar as before
+            self.assertNotIn('strip="timeline"', home)
         status = self.get("/status")[2].decode()  # a component drawing /status.json (D095)
         self.assertIn("<kept-status></kept-status>", status)
         self.assertIn("/static/components/status.js", status)

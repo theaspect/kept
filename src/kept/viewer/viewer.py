@@ -2106,6 +2106,13 @@ def home_data(a: Archive) -> dict[str, Any]:
             "from": min((c["from"] for c in kept_chats if c["from"]), default=""),  # not a chat with no date
             "to": max((c["to"] for c in kept_chats if c["to"]), default=""),
             "progress": now["totals"]["progress"],  # the whole run's strip (Q204), live from the status poll
+            # what the main page's bar said, at the row's top right (the user, 2026-12-23: "do we need this row? we
+            # can move syncing to the top right and all counts are already under circles")
+            "status": {
+                "syncing": now["totals"]["syncing"],
+                "problems": now["totals"]["failed"] + now["totals"]["captures_error"],
+                "runs": [{"run": r["run"], "title": r["title"], "what": r["what"]} for r in running],
+            },
         }
     return {
         "chats": chats,
