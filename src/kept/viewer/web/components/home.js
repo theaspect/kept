@@ -269,7 +269,9 @@ class KeptHome extends LitElement {
       ${unsafeHTML(t.avatar)}<span class="chat-info"><span class="name-line"><span class="chat-name">Timeline</span>${span(t)}</span>
       <span class="meta"><span title="${numbers(t, exactly)} · ${exactly(t.chats, 'chat')}">${numbers(t)} · ${
         brief(t.chats, 'chat')}</span></span>
-      <span class="chat-badge muted">every chat in one, by date</span></span></a>`;
+      <span class="chat-badge muted">every chat in one, by date</span>
+      <kept-progress class="sync-progress" key="all" data-view=${JSON.stringify(t.progress ?? null)}
+        ?hidden=${!t.progress}></kept-progress></span></a>`;
   }
 
   render() {

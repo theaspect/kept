@@ -55,7 +55,12 @@ class KeptProgress extends LitElement {
       line-height: 1.2; }
     .stage + .stage::before { content: ""; position: absolute; top: 15px; right: calc(50% + 17px); width: calc(100% - 34px);
       height: 2px; background: var(--line, #ccc); }
-    .stage.done + .stage::before, .stage.done + .stage.running::before { background: var(--accent, #2563eb); }
+    /* what is done steps back, what is left stands out (the user, 2026-12-23: "three rows and it's distracting now.
+       whatever is done should be dimmed. but think how to differentiate done with waiting"): done is faded and solid,
+       with its tick and no word under it; waiting is full strength with a dashed outline and how much is left; the
+       running one alone is bright and glowing */
+    .stage.done { opacity: .35; }
+    .stage.done .left { display: none; }
     .dot { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 15px;
       border: 2px solid var(--line, #ccc); background: var(--card, #fff); position: relative; box-sizing: border-box; }
     .done .dot { border-color: var(--accent, #2563eb);
@@ -73,8 +78,8 @@ class KeptProgress extends LitElement {
       -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
               mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px)); }
     .running { color: var(--text, inherit); font-weight: 600; }
-    .waiting .dot, .sleeping .dot { opacity: .55; filter: grayscale(1); }
-    .blocked .dot { border-style: dashed; }
+    .waiting .dot, .sleeping .dot, .blocked .dot { border-style: dashed; border-color: var(--muted, #888); }
+    .waiting .dot, .sleeping .dot { filter: grayscale(1); }
     .left { font-size: 10.5px; opacity: .85; white-space: nowrap; }
     /* its own tip, drawn with each reading: the browser's title stayed as it was while open (the user: "tooltip is
        outdated should be refreshed consistently and don't lie to user about what is going on", 2026-12-22) */

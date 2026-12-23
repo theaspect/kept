@@ -124,6 +124,19 @@ def through(settings: "Settings") -> str | None:
     return settings.youtube.proxy or youtube.proxy_of(settings.proxy)
 
 
+def stages_off(settings: "Settings") -> dict[str, str]:
+    """Its circle on the run's strip, crossed out with why while it cannot run (the user, 2026-12-23: "don't see
+    youtube": a stage that is off was left out, so the feature did not seem to exist)."""
+    rules = settings.youtube
+    if not rules.enabled:
+        why = "off: Settings, YouTube videos turns it on"
+    elif tools() is None:
+        why = "its downloads are missing (Settings, Data and models)"
+    else:
+        why = _cookies_problem(rules)
+    return {youtube.VideoStep.phase: why} if why else {}
+
+
 def _cannot_run(settings: "Settings", running: set[str]) -> list[tuple[str, str, str, str]]:
     """The Doctor's line when YouTube videos is on but cannot run here."""
     if not settings.youtube.enabled or youtube.VideoStep.name in running:
@@ -218,7 +231,7 @@ registry.register(
         health=health,
         steps=_steps,
         limits={"net:youtube.com": Limit(1, EVERY)},  # one video at a time, 30 s between two starts
-        services={"card-parts": {youtube.CAPTURE: youtube.card_part}},
+        services={"card-parts": {youtube.CAPTURE: youtube.card_part}, "stages-off": stages_off},
         models=(TOOLS,),
         doctor=_cannot_run,
     )

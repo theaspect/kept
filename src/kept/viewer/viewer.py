@@ -1835,8 +1835,11 @@ def _status_tag(view: dict[str, Any], attrs: str = "", cls: str = "status-bar") 
 
 
 def status_bar(a: Archive) -> str:
-    """The main page's line: the archive's numbers, what syncs, what to retry, the running jobs, the bar."""
-    return _status_tag(status_json(a)["totals"])
+    """The main page's line: the archive's numbers, what syncs, what to retry, the running jobs; the whole run's
+    strip too when there is no Timeline row to carry it (Q204: "yes do with timeline strip": every chat in one, the
+    archive's own row, shows the archive's circles as each chat's row shows its own)."""
+    timeline = sum(1 for _ in archived_chats(a)) > 1
+    return _status_tag(status_json(a)["totals"], ' strip="timeline"' if timeline else "")
 
 
 def chat_head(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any]) -> str:
@@ -2043,7 +2046,8 @@ def home_data(a: Archive) -> dict[str, Any]:
     from kept import guide
     from kept.store import chat_settings
 
-    states = {c["chat_id"]: c for c in status_data(a)["chats"]}
+    now = status_data(a)
+    states = {c["chat_id"]: c for c in now["chats"]}
     running = running_jobs(a)  # each row's "syncing now" opens its run's log
     found = {c["chat_id"]: c for c in archived_chats(a)}
     starred, hidden = chat_settings.home_lists(a.db, list(found))
@@ -2101,6 +2105,7 @@ def home_data(a: Archive) -> dict[str, Any]:
             "size": units.size(total["bytes"]) if total["bytes"] else "",
             "from": min((c["from"] for c in kept_chats if c["from"]), default=""),  # not a chat with no date
             "to": max((c["to"] for c in kept_chats if c["to"]), default=""),
+            "progress": now["totals"]["progress"],  # the whole run's strip (Q204), live from the status poll
         }
     return {
         "chats": chats,

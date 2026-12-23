@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q204 | 2026-12-23 | The whole run's strip on the Timeline row (every chat in one, as each chat's row shows its own), the bar keeping the mark and the retry link; in the bar still with one chat (no Timeline row)? | "yes do with timline strip" | the strip on the Timeline row (home.js), the bar's `strip="timeline"` |
 | Q203 | 2026-12-23 | Direct, this PC cannot reach YouTube (its name does not resolve), and kept now goes direct (D203): (a) a proxy of YouTube's own in its settings, the rest of kept direct; (b) kept's web proxy for all | "a" | `youtube.proxy`: empty follows Settings > Proxy, else the address yt-dlp is given |
 | Q202 | 2026-12-23 | "swap range and status, status is more important one": on the main page's chat rows, the coverage and how long ago it was read beside the name, the dates on the badge line? | a screenshot of a row, arrows from the dates to the status and back | the swap made (home.js `status()`) |
 | Q201 | 2026-12-23 | 720p needs ffmpeg to join YouTube's separate video and audio; kept has none on Windows: (a) use one on the PATH, else the best single file (often 360p); (b) FFmpeg as one of kept's own downloads (Gyan 9.0.2 essentials, pinned); (c) 360p, no ffmpeg | "b" | FFmpeg 9.0.2's `ffmpeg.exe` downloaded on demand, pinned, in both allowlists (D202) |

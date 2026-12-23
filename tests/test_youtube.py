@@ -202,6 +202,17 @@ class WordsTest(unittest.TestCase):
             self.assertEqual(module._steps(own)[0].proxy, "http://127.0.0.1:8118")
             self.assertIn("through http://127.0.0.1:8118", module.health(own)[0]["detail"])
 
+    def test_its_circle_says_why_it_does_not_run(self):  # "don't see youtube"
+        from kept.core import settings
+
+        current = settings.load()
+        self.assertIn("turns it on", module.stages_off(current)["downloading YouTube videos"])
+        on = current.with_section("youtube", RULES)
+        with mock.patch.object(module, "tools", return_value=None):
+            self.assertIn("downloads are missing", module.stages_off(on)["downloading YouTube videos"])
+        with mock.patch.object(module, "tools", return_value=TOOLS):
+            self.assertEqual(module.stages_off(on), {})  # it runs: its circle is a running one
+
     def test_settings_parse_and_are_held_in_range(self):
         found = module.parse_settings({"enabled": True, "max_height": 99999, "cookies": "chrome"})
         self.assertEqual((found.enabled, found.max_height, found.cookies), (True, 2160, "none"))

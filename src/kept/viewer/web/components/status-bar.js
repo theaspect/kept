@@ -80,9 +80,10 @@ class KeptStatusBar extends LitElement {
         title="${exact(v.failed)} files failed: show the messages whose files failed to download"
         ?hidden=${!v.failed}>⚠${NBSP}${short(v.failed)}${NBSP}failed</a>${bar(chat, v.progress)}`;
     }
-    // with the run's circles shown, the numbers are under them and in their tips (D197: "numbers are too big and
-    // hard to read"); else the line
-    const circles = Boolean(v.progress && v.progress.pipeline);
+    // the whole run's circles: on the Timeline's row when the page has one (Q204), else here; with them here, the
+    // numbers are under them and in their tips (D197: "numbers are too big and hard to read"); else the line
+    const onTimeline = this.getAttribute('strip') === 'timeline';
+    const circles = !onTimeline && Boolean(v.progress && v.progress.pipeline);
     // one row that wraps between its items, each whole and evenly spaced: the log's link wrapped indented under the
     // numbers (the user, 2026-12-22: "wrapping log link looks bad")
     // marked while kept adds to the archive, or while any run works (reading pictures adds no message)
@@ -92,7 +93,7 @@ class KeptStatusBar extends LitElement {
       title="${v.exact ? `${v.exact} · ` : ''}every number, by chat"><span id="status-line">${
       v.short || 'nothing pending'}</span></a>`}${
       v.problems ? html`<a class="errors-link" href="/errors" title=${`${exact(v.problems)} downloads and links the next sync tries again`}>↻ ${
-        short(v.problems)} to retry</a>` : nothing}</span>${bar('all', v.progress)}`;
+        short(v.problems)} to retry</a>` : nothing}</span>${onTimeline ? nothing : bar('all', v.progress)}`;
   }
 }
 
