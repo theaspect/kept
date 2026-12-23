@@ -62,6 +62,7 @@ const span = c => c.from || c.to ? html`<span class="span">${[c.from, c.to].filt
 
 class KeptHome extends LitElement {
   static properties = { data: { state: true }, error: { state: true }, showHidden: { state: true },
+                        filter: { state: true },
                         dragOn: { state: true }, note: { state: true } };
 
   createRenderRoot() { return this; }
@@ -108,7 +109,21 @@ class KeptHome extends LitElement {
   // chat. The place is where the line shows: under the row it would follow (under the Timeline for the top of the ★
   // list; on the Hidden chats button for the top of that list), kept while the pointer crosses the gaps between rows,
   // so a release on the line itself lands there. `target` is the list it lands in: true ★, false hidden.
+  // ---- the quick filter (the user, 2026-12-23: "also a quick filter here"): the rows whose name holds every word
+  // typed, the hidden ones included, as they are typed. Dragging waits until it is cleared: a place among the rows
+  // shown is not a place in the whole list.
+
+  filtered(list) {
+    const words = (this.filter || '').toLowerCase().replaceAll('ё', 'е').split(/\s+/).filter(Boolean);
+    if (!words.length) return list;
+    return list.filter(c => {
+      const name = String(c.title || '').toLowerCase().replaceAll('ё', 'е');
+      return words.every(w => name.includes(w));
+    });
+  }
+
   dragStart(e, c) {
+    if (this.filter) { e.preventDefault(); return; }
     e.stopPropagation();
     this.dragging = c;
     this.place = null;
@@ -261,26 +276,33 @@ class KeptHome extends LitElement {
     if (this.error) return html`<p class="muted">Cannot read the archive: ${this.error}</p>`;
     if (!this.data) return html`<p class="muted">Reading the archive…</p>`;
     const d = this.data;
-    const shown = this.list(true), hidden = this.list(false);
+    const filtering = Boolean((this.filter || '').trim());
+    const shown = this.filtered(this.list(true)), hidden = this.filtered(this.list(false));
     return html`
       ${d.setup_needed ? html`<a class="setup-invite" href="/setup"><b>👋 Finish setting up kept</b><span>A few
         questions, each explained: a lock for your Telegram login, connecting Telegram, what to do with photos and
         videos. About ten minutes.</span><span class="go">Open the setup guide ›</span></a>` : nothing}
-      <h1>Archived chats <a class="all-chats-link" href="/chats">All your chats (${short(d.known)}) →</a></h1>
+      <h1>Archived chats <input class="chat-filter" type="search" placeholder="Filter by name" .value=${this.filter || ''}
+        @input=${e => { this.filter = e.target.value; }} aria-label="show only the chats whose name holds these words"
+        title="show only the chats whose name holds these words; Esc clears"
+        @keydown=${e => { if (e.key === 'Escape') { this.filter = ''; e.target.value = ''; } }}>
+        <a class="all-chats-link" href="/chats">All your chats (${short(d.known)}) →</a></h1>
       ${this.note ? html`<p class="muted home-note">${this.note} left this page: it was not archived yet, and Hidden
         chats lists archived chats. It is still in <a href="/chats">All your chats</a>, where ★ brings it back.
         <button class="link" @click=${() => { this.note = ''; }} title="hide this note">✕</button></p>` : nothing}
       <div class="chats" @dragover=${e => this.dragOver(e)} @drop=${e => this.drop(e)}
-        @dragend=${() => this.endDrag()}>${d.timeline ? this.timeline(d.timeline) : nothing}
+        @dragend=${() => this.endDrag()}>${d.timeline && !filtering ? this.timeline(d.timeline) : nothing}
         ${repeat(shown, c => c.chat_id, c => this.row(c))}
         ${d.chats.length ? nothing : html`<p class="muted">Nothing archived yet.</p>`}
-        ${d.chats.length && !shown.length ? html`<p class="muted no-stars">No ★ chats: star one in All your chats,
+        ${filtering && !shown.length && !hidden.length ? html`<p class="muted">No archived chat's name holds
+          “${this.filter.trim()}”. <a href="/chats">All your chats</a> lists the others.</p>` : nothing}
+        ${d.chats.length && !shown.length && !filtering ? html`<p class="muted no-stars">No ★ chats: star one in All your chats,
           or drag one here from Hidden chats.</p>` : nothing}</div>
-      ${hidden.length || this.dragOn ? html`<button class="hidden-toggle" @click=${() => { this.showHidden = !this.showHidden; }}
+      ${hidden.length || (this.dragOn && !filtering) ? html`<button class="hidden-toggle" @click=${() => { this.showHidden = !this.showHidden; }}
         @dragover=${e => this.dragOver(e)} @drop=${e => this.drop(e)}
         title="drop a chat here to hide it: it leaves the ★ list, at the top of Hidden chats">
-        ${this.showHidden ? '▾' : '▸'} Hidden chats (${hidden.length})</button>
-        ${this.showHidden ? html`<div class="chats" @dragover=${e => this.dragOver(e)} @drop=${e => this.drop(e)}
+        ${this.showHidden || filtering ? '▾' : '▸'} Hidden chats (${hidden.length})</button>
+        ${this.showHidden || filtering ? html`<div class="chats" @dragover=${e => this.dragOver(e)} @drop=${e => this.drop(e)}
           @dragend=${() => this.endDrag()}>${repeat(hidden, c => c.chat_id, c => this.row(c))}</div>`
           : nothing}` : nothing}`;
   }

@@ -33,7 +33,7 @@ class KeptSettings extends LitElement {
     data: { state: true }, health: { state: true }, errors: { state: true }, toast: { state: true },
     modules: { state: true }, testing: { state: true }, drafts: { state: true }, mirrors: { state: true },
     dragging: { state: true }, current: { state: true }, mirrorChecks: { state: true },
-    mirrorTesting: { state: true },
+    mirrorTesting: { state: true }, query: { state: true },
   };
 
   static styles = css`
@@ -53,6 +53,8 @@ class KeptSettings extends LitElement {
       box-shadow: inset 3px 0 0 var(--accent); }
     h1 { margin: 4px 0 4px; font-size: 28px; letter-spacing: -.01em; }
     .muted { color: var(--muted); }
+    .find { display: block; max-width: 420px; margin: 12px 0 4px; }
+    .found-none { margin: 18px 0; }
     .layers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 18px; font-size: 13px; }
     .layer { padding: 4px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); }
     .layer.off { color: var(--muted); border-style: dashed; }
@@ -566,17 +568,37 @@ class KeptSettings extends LitElement {
     return section.settings.filter(s => s.state.source === 'page').length;
   }
 
+  // ---- search (the user, 2026-12-23: "you should have search in configs"): every word of it in a setting's name,
+  // help, key, default or choices; a section's own title or description matching shows all of it
+
+  words() {
+    return (this.query || '').toLowerCase().split(/\s+/).filter(Boolean);
+  }
+
+  matching(section) {
+    const words = this.words();
+    if (!words.length) return section.settings;
+    const has = text => words.every(w => text.toLowerCase().includes(w));
+    if (has(`${section.title} ${section.about}`)) return section.settings;
+    return section.settings.filter(s => has([s.label, s.help, s.name, s.default_text,
+      ...(s.options || []).map(o => (Array.isArray(o) ? o.join(' ') : String(o))),
+      ...Object.values(s.choices || {})].join(' ')));
+  }
+
   renderSection(section) {
+    const shown = this.matching(section);
+    if (!shown.length) return nothing;
+    const searching = this.words().length > 0;
     const count = this.changedIn(section);
     const badge = count ? html`<span class="count" title="changed in this page">${count}</span>` : nothing;
     const head = html`<div class="card-head"><span class="icon">${section.icon}</span>
       <div><h2>${section.title}${badge}</h2><p>${section.about}</p></div></div>`;
-    const plain = section.settings.filter(s => !s.advanced);
-    const folded = section.settings.filter(s => s.advanced);
+    const plain = shown.filter(s => searching || !s.advanced);  // a search shows the rarely changed ones it finds
+    const folded = shown.filter(s => !searching && s.advanced);
     const rows = html`${plain.map(s => this.renderSetting(s))}${folded.length ? html`<details class="more">
       <summary>More: ${folded.length} rarely changed</summary>${folded.map(s => this.renderSetting(s))}</details>` : nothing}`;
-    if (section.advanced) {  // folded until opened (opened when it holds a change)
-      return html`<details class="card" id=${section.key} ?open=${count > 0}><summary>${head}
+    if (section.advanced) {  // folded until opened (opened when it holds a change, or a search finds in it)
+      return html`<details class="card" id=${section.key} ?open=${count > 0 || searching}><summary>${head}
         <span class="open-hint">Advanced · show</span></summary>${rows}</details>`;
     }
     return html`<section class="card" id=${section.key}>${head}${rows}</section>`;
@@ -599,16 +621,19 @@ class KeptSettings extends LitElement {
       return this.toast ? html`<p class="toast error">${this.toast.text}</p>` : html`<p class="muted">Loading the settings…</p>`;
     }
     const changes = this.all().filter(s => s.state.source === 'page').length;
+    const searching = this.words().length > 0;
+    const found = this.data.sections.filter(section => this.matching(section).length);
     const jump = (e, id) => {  // the clicked one stays lit while the page glides there (the last ones end the page)
       e.preventDefault(); history.replaceState(null, '', `#${id}`); this.current = id; this.spyHold = Date.now() + 1200;
       this.goTo(id);
     };
     return html`<div class="layout">
-      <nav><a href="#data" class=${this.current === 'data' ? 'current' : ''} @click=${e => jump(e, 'data')}
-          aria-current=${this.current === 'data' ? 'true' : 'false'}><span>🗂</span>Data and models</a>
+      <nav>${searching ? nothing : html`<a href="#data" class=${this.current === 'data' ? 'current' : ''}
+          @click=${e => jump(e, 'data')} aria-current=${this.current === 'data' ? 'true' : 'false'}><span>🗂</span>Data and
+          models</a>
         <a href="#chats" class=${this.current === 'chats' ? 'current' : ''} @click=${e => jump(e, 'chats')}
-          aria-current=${this.current === 'chats' ? 'true' : 'false'}><span>💬</span>Chats</a>
-        ${this.data.sections.map(section => {
+          aria-current=${this.current === 'chats' ? 'true' : 'false'}><span>💬</span>Chats</a>`}
+        ${found.map(section => {
           const count = this.changedIn(section);
           return html`<a href="#${section.key}" class=${this.current === section.key ? 'current' : ''}
             aria-current=${this.current === section.key ? 'true' : 'false'}
@@ -617,6 +642,9 @@ class KeptSettings extends LitElement {
         })}</nav>
       <div class="main">
         <h1>Settings</h1>
+        <wa-input class="find" type="search" size="s" placeholder="Search the settings: proxy, quality, cookies…"
+          with-clear .value=${this.query || ''} @input=${e => { this.query = e.target.value; }}
+          @wa-clear=${() => { this.query = ''; }}></wa-input>
         <p class="muted">Changes save as you make them and are kept in the archive; the settings files are never
           written. Each value says when it takes effect. New to kept? The <a href="/setup">setup guide</a> walks
           through the essentials.</p>
@@ -624,14 +652,15 @@ class KeptSettings extends LitElement {
           ${this.data.files.map(f => html`<span class="layer ${f.exists ? '' : 'off'}" title=${f.path}>${f.label}${
             f.exists ? '' : ' (none: optional)'}</span><span class="arrow">›</span>`)}
           <span class="layer top">this page · ${changes} change${changes === 1 ? '' : 's'}</span></div>
+        <div ?hidden=${searching}>  <!-- while searching, only the settings that match -->
         <section class="card" id="health"><div class="card-head"><span class="icon">🩺</span>
           <div><h2>This PC</h2><p>What the settings depend on.</p></div></div>
           <div class="health-list">${this.renderHealth()}</div></section>
         <kept-data-folder id="data"></kept-data-folder>
-        <kept-chat-list id="chats"></kept-chat-list>
+        <kept-chat-list id="chats"></kept-chat-list></div>
         ${this.data.sections.map(section => this.renderSection(section))}
-        <kept-stop></kept-stop>
-        <kept-uninstall></kept-uninstall>
+        ${searching && !found.length ? html`<p class="muted found-none">No setting matches “${this.query}”.</p>` : nothing}
+        <div ?hidden=${searching}><kept-stop></kept-stop><kept-uninstall></kept-uninstall></div>
       </div></div>
       ${this.toast ? html`<div class="toast ${this.toast.error ? 'error' : ''}" role="status">${this.toast.text}</div>` : nothing}`;
   }

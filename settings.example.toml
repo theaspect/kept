@@ -96,9 +96,10 @@ telegram = "none"
 telegram_host = ""
 telegram_port = 0
 telegram_user = ""
-# Other sites the sync asks (FxEmbed, X's video server): "system" (Windows' proxy setting and HTTPS_PROXY / NO_PROXY),
-# "none", or "http" with `web_url` (e.g. "http://127.0.0.1:8118").
-web = "system"
+# Other sites kept asks (FxEmbed, X's video server, YouTube, the downloads): "none" (direct, the default: D203),
+# "system" (HTTPS_PROXY / NO_PROXY when set, else Windows' proxy setting), or "http" with `web_url`
+# (e.g. "http://127.0.0.1:8118").
+web = "none"
 web_url = ""
 
 [links]

@@ -14,6 +14,7 @@ day later. Five errors in a row, or YouTube asking to sign in to prove this is n
 
 import json
 import logging
+import os
 import re
 import shutil
 import sqlite3
@@ -155,13 +156,19 @@ def _link_at(raw: str, start: int, end: int) -> str:
 # ---- fetching one video
 
 
-def command(tools: Tools, video: str, folder: Path, rules: "YouTubeSettings", cookies: Path | None) -> list[str]:
+def command(
+    tools: Tools, video: str, folder: Path, rules: "YouTubeSettings", cookies: Path | None, proxy: str | None = None
+) -> list[str]:
     """yt-dlp's words for one video: at most `max_height` (H.264 and AAC first, which every browser plays), joined
-    into one MP4 by FFmpeg, its facts printed as JSON once it is in place; no config file of the PC's, no playlist."""
+    into one MP4 by FFmpeg, its facts printed as JSON once it is in place; no config file of the PC's, no playlist.
+    `proxy`, as kept's own web requests go (Settings, Network): None for Windows' and the environment's (yt-dlp
+    looks them up itself), "" for none, else the proxy's address."""
     height = rules.max_height
     words = [
         str(tools.ytdlp),
         "--ignore-config",
+        "--encoding",
+        "utf-8",  # its own output; it follows the Windows locale otherwise, whatever Python is told
         "--no-playlist",
         "--no-progress",
         "--no-mtime",
@@ -182,6 +189,8 @@ def command(tools: Tools, video: str, folder: Path, rules: "YouTubeSettings", co
         "--print",
         "after_move:%(.{id,title,channel,uploader,duration,width,height,upload_date,ext,filepath})j",
     ]
+    if proxy is not None:
+        words += ["--proxy", proxy]
     if rules.cookies == "firefox":
         words += ["--cookies-from-browser", "firefox"]
     elif cookies is not None:
@@ -193,8 +202,12 @@ Runner = Callable[[list[str], float], tuple[int, str, str]]  # (words, timeout) 
 
 
 def _run(words: list[str], timeout: float) -> tuple[int, str, str]:
+    """yt-dlp's exe (a bundled Python) writes in the Windows code page unless told otherwise: its curly apostrophe
+    came back as a replacement character, and a Russian title would have been lost. UTF-8 asked for, as it is
+    read (2026-12-23)."""
     done = subprocess.run(
         words,
+        env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"},
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -207,7 +220,7 @@ def _run(words: list[str], timeout: float) -> tuple[int, str, str]:
 
 
 def fetch(
-    tools: Tools, video: str, rules: "YouTubeSettings", run: Runner = _run
+    tools: Tools, video: str, rules: "YouTubeSettings", run: Runner = _run, proxy: str | None = None
 ) -> tuple[str, str, dict[str, Any] | None, Path | None]:
     """(status, detail, facts, the file) of one video: "ok" with its facts and the MP4 in a folder of its own (the
     caller moves it into the media store and removes the folder), "unavailable" or "error" with yt-dlp's reason."""
@@ -222,7 +235,7 @@ def fetch(
             shutil.rmtree(folder, ignore_errors=True)
             return "error", f"the cookies file cannot be read: {e}", None, None
     try:
-        code, out, err = run(command(tools, video, folder, rules, cookies), RUN_SECONDS)
+        code, out, err = run(command(tools, video, folder, rules, cookies, proxy), RUN_SECONDS)
     except subprocess.TimeoutExpired:
         shutil.rmtree(folder, ignore_errors=True)
         return "error", f"yt-dlp took more than {RUN_SECONDS // 3600} hours", None, None
@@ -322,8 +335,15 @@ class VideoStep:
     doctor = "YouTube videos linked and not downloaded"
     accepts, produces = (), ("file:video",)
 
-    def __init__(self, tools: Tools, rules: "YouTubeSettings", chat_id: int | None = None, run: Runner = _run) -> None:
-        self.tools, self.rules, self.chat_id, self.run = tools, rules, chat_id, run
+    def __init__(
+        self,
+        tools: Tools,
+        rules: "YouTubeSettings",
+        chat_id: int | None = None,
+        run: Runner = _run,
+        proxy: str | None = None,
+    ) -> None:
+        self.tools, self.rules, self.chat_id, self.run, self.proxy = tools, rules, chat_id, run, proxy
         self.errors = 0
 
     def chat_of(self, db: sqlite3.Connection) -> Callable[["Work"], int]:
@@ -342,7 +362,7 @@ class VideoStep:
         found = []
         for work in batch:
             video, where = work.payload
-            status, detail, facts, path = fetch(self.tools, video, self.rules, self.run)
+            status, detail, facts, path = fetch(self.tools, video, self.rules, self.run, self.proxy)
             self.errors = self.errors + 1 if status == "error" else 0
             if status == "error" and refused(detail):
                 self.errors = IN_A_ROW  # this PC is refused for now: the next batch ends the step
@@ -356,6 +376,15 @@ class VideoStep:
 
 
 # ---- on the card
+
+
+def proxy_of(rules: Any) -> str | None:
+    """kept's web proxy setting (ProxySettings) as yt-dlp's --proxy: None for the system's, "" for none."""
+    if rules.web == "none":
+        return ""
+    if rules.web == "http" and rules.web_url:
+        return rules.web_url
+    return None
 
 
 def card_part(capture: sqlite3.Row, card: Any = None) -> dict[str, Any] | None:

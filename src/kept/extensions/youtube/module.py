@@ -112,7 +112,7 @@ def _steps(settings: "Settings", chat_id: int | None = None, label: str = "") ->
     if problem := _cookies_problem(rules):
         log.warning("YouTube videos cannot run here: %s", problem)
         return []
-    return [youtube.VideoStep(found, rules, chat_id)]
+    return [youtube.VideoStep(found, rules, chat_id, proxy=youtube.proxy_of(settings.proxy))]
 
 
 def _cannot_run(settings: "Settings", running: set[str]) -> list[tuple[str, str, str, str]]:

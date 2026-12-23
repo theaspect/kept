@@ -23,6 +23,13 @@ class FakeResponse(io.BytesIO):
 
 
 class WebTest(unittest.TestCase):
+    def setUp(self):  # the system's proxy path, which goes through urllib's urlopen (mocked here): never the network
+        self.saved = web._opener, web._configured
+        web._opener, web._configured = None, True
+
+    def tearDown(self):
+        web._opener, web._configured = self.saved
+
     def test_an_answer_is_logged_with_its_size(self):
         with (
             mock.patch("urllib.request.urlopen", return_value=FakeResponse(b"x" * 2048)),

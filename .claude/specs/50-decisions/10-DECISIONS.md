@@ -2,6 +2,16 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D203 kept's web requests go direct unless a proxy is set in its own settings (2026-12-23)
+
+The user, on learning kept's requests to outside sites followed this PC's HTTPS_PROXY: "it's a new information that
+kept uses proxy", "i assumed it should not if not configured explicitly". `proxy.web` now defaults to `none`
+(direct); `system` (the HTTPS_PROXY variable when set, else Windows' proxy when on) and an HTTP proxy of its own stay
+as choices, direct listed first. yt-dlp follows the same setting (`--proxy ""` for none, the address for an HTTP
+proxy, nothing for the system's), as do the model downloads. Telegram was already direct unless set (TDLib's own).
+*Why not keep `system`:* a proxy the user set for other programs carried kept's downloads unasked, and its tunnel's
+failures looked like kept's (today's cut downloads, YouTube's bot check at the tunnel's exit). Amends D058.
+
 ## D202 The YouTube videos the chats link to, downloaded with yt-dlp (2026-12-23)
 
 The archive linked to 3,413 YouTube videos; Telegram gave 235 of them as files, 315 more were queued, the rest never

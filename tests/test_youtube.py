@@ -154,6 +154,15 @@ class WordsTest(unittest.TestCase):
         self.assertIn("--ignore-config", words)
         self.assertEqual(words[-2:], ["--", f"https://www.youtube.com/watch?v={ONE}"])
         self.assertNotIn("--cookies", words)
+        self.assertNotIn("--proxy", words)  # the system's: yt-dlp looks it up itself
+        direct = youtube.command(TOOLS, ONE, folder, RULES, None, proxy="")
+        self.assertEqual(direct[direct.index("--proxy") + 1], "")  # Settings, Network: none
+        from kept.core.settings import ProxySettings
+
+        self.assertEqual(youtube.proxy_of(ProxySettings(web="http", web_url="http://127.0.0.1:8118")),
+                         "http://127.0.0.1:8118")  # fmt: skip
+        self.assertEqual(youtube.proxy_of(ProxySettings()), "")  # direct by default (D203)
+        self.assertIsNone(youtube.proxy_of(ProxySettings(web="system")))  # yt-dlp looks it up itself
         self.assertNotIn("--cookies-from-browser", words)
         firefox = youtube.command(TOOLS, ONE, folder, module.YouTubeSettings(cookies="firefox"), None)
         self.assertEqual(firefox[firefox.index("--cookies-from-browser") + 1], "firefox")

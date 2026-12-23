@@ -239,7 +239,9 @@ class ProxySettings:
     telegram_host: str = ""
     telegram_port: int = 0
     telegram_user: str = ""  # SOCKS5 / HTTP login name, if the proxy wants one
-    web: str = "system"  # our requests to outside sites: system (Windows / HTTPS_PROXY) | none | http
+    # our requests to outside sites: none (direct) | system (Windows / HTTPS_PROXY) | http. Direct unless set here
+    # (D203, the user: "i assumed it should not if not configured explicitly"): HTTPS_PROXY was followed unasked
+    web: str = "none"
     web_url: str = ""  # web = http: e.g. http://127.0.0.1:8118
 
 

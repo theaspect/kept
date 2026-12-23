@@ -160,8 +160,10 @@ SETTINGS: dict[str, dict[str, Any]] = {
     "proxy.web": dict(
         label="Other sites through",
         kind="choice",
-        choices={"system": "Windows / HTTPS_PROXY setting", "none": "No proxy (direct)", "http": "This HTTP proxy"},
-        help="FxEmbed, X's video server and other sites the sync asks; not Telegram.",
+        choices={"none": "No proxy (direct)", "system": "This PC's (HTTPS_PROXY, Windows)", "http": "This HTTP proxy"},
+        help="FxEmbed, X's video server, YouTube, the downloads and other sites kept asks; not Telegram. Direct "
+        "unless you choose otherwise. This PC's: the HTTPS_PROXY variable when it is set, else Windows' proxy "
+        "when it is on.",
         applies="sync",
     ),
     "proxy.web_url": dict(
