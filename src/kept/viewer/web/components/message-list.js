@@ -89,6 +89,7 @@ class KeptMessageList extends HTMLElement {
       const cards = draw(item.parts);
       if (this.kind !== 'search') { found.push(...cards); continue; }
       const result = element('div', 'result');
+      result.dataset.page = page.page || 0;  // the address names it while it is read (followResults)
       const head = this.reason(item);
       if (head) result.append(head);
       result.append(...cards);
@@ -147,11 +148,13 @@ class KeptMessageList extends HTMLElement {
     this.setEnd(this.olderEnd, page.older);
     this.setEnd(this.newerEnd, page.newer);
     this.dispatchEvent(new CustomEvent('kept-list-page', {bubbles: true, detail: page}));
+    if (this.kind === 'search') await this.reopenResults();
     this.target = location.hash.startsWith('#m') ? document.getElementById(location.hash.slice(1)) : null;
     this.holdPlace();
     this.watchEnds();
     this.markStuckHeaders();
     if (this.kind === 'chat') { this.followAddress(); this.followSync(); }
+    if (this.kind === 'search') this.followResults();
     if (this.kind === 'chat') editBlocks(this);  // joining and cutting blocks (block-edit.js)
     this.ready = true;  // for whoever comes later than the event (the rail's script may load after it)
     this.dispatchEvent(new CustomEvent('kept-list-ready', {bubbles: true}));
@@ -358,6 +361,36 @@ class KeptMessageList extends HTMLElement {
       history.replaceState(null, '', url.pathname + url.search + url.hash);
     };
     window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(follow); } });
+  }
+
+  // ---- search: the address bar follows the result being read (the user, 2026-12-23: "search scrolling should also
+  // change url"): ?page=N#m<id>, so reloading, going back or sharing it opens the results right there
+
+  followResults() {
+    let lastId = null, ticking = false;
+    const follow = () => {
+      ticking = false;
+      if (this.pinned) return;
+      const probe = window.innerHeight / 3;
+      const result = [...this.list.querySelectorAll('.result')].find(r => r.getBoundingClientRect().bottom > probe);
+      const card = result && result.querySelector('[data-day]');
+      if (!card || card.id === lastId) return;
+      lastId = card.id;
+      const url = new URL(location.href);
+      url.searchParams.delete('page');
+      if (+result.dataset.page) url.searchParams.set('page', result.dataset.page);
+      url.hash = card.id;
+      history.replaceState(null, '', url.pathname + url.search + url.hash);
+    };
+    window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(follow); } });
+  }
+
+  // Opened at a result further down (the address followResults wrote): the pages up to it load first, then it is
+  // held in view as a chat's linked message is (holdPlace)
+  async reopenResults() {
+    const wanted = +(new URL(location.href).searchParams.get('page') || 0);
+    for (let n = 0; n < wanted && this.newerEnd.dataset.href; n++) await this.load(false);
+    if (wanted && location.hash.startsWith('#m')) this.mode = 'result';
   }
 
   // While a sync runs (the status poll's kept-status event), every 10 s and once more when it ends: an end of the list

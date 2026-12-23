@@ -39,7 +39,13 @@ export function fold(list) {
   const cards = [...list.querySelectorAll('kept-message')]
     .filter(el => el.data && !el.classList.contains('hidden-part') && !el.classList.contains('opened-copy'));
   for (let i = 1; i < cards.length; i++) {
-    const el = cards[i], on = marks(el.data, cards[i - 1].data);
+    const el = cards[i];
+    // a search result stands alone, under its own snippet: nothing folds from the result above it. Its chat's link
+    // was folded away after a result from the same chat, and the card had no way into its chat (the user,
+    // 2026-12-23: "why i can't navigate?")
+    const apart = el.closest('.result') !== cards[i - 1].closest('.result');
+    const on = apart ? Object.fromEntries(Object.keys(marks(el.data, el.data)).map(k => [k, false]))
+      : marks(el.data, cards[i - 1].data);
     for (const [name, value] of Object.entries(on)) el.classList.toggle(name, value);
     const head = el.querySelector(':scope > .msg-top > .msg-head');
     const folded = said(el.data, on);
