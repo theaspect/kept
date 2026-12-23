@@ -195,32 +195,31 @@ def status_data(a: Reader, live: dict[int | None, dict[str, Any]] | None = None)
     return {"totals": totals, "chats": sorted(per_chat.values(), key=lambda c: c["last_change"], reverse=True)}
 
 
-def status_line(t: dict[str, Any], failed: bool = True, counts: bool = True) -> str:
+def status_line(t: dict[str, Any], failed: bool = True, counts: bool = True, brief: bool = False) -> str:
     """`failed=False` for a chat's own line: there the failed count is a link of its own (status-bar.js). `counts=False`
-    for the home page's bar: only what is under way or to retry (the chats and the Timeline row show the counts)."""
+    for the home page's bar: only what is under way or to retry (the chats and the Timeline row show the counts).
+    `brief`: the counts at a glance, 38k (the pages' lines; the exact line in their tip), not 38,883."""
+    said = units.brief if brief else units.count
     parts = (
         [
-            _counted(t["messages"], "message"),
-            _counted(t["images"], "image"),
-            _counted(t["videos"], "video"),
-            _counted(t["files"], "file"),
+            said(t["messages"], "message"),
+            said(t["images"], "image"),
+            said(t["videos"], "video"),
+            said(t["files"], "file"),
             f"{units.size(t['stored_mb'] * 1e6)} stored",
         ]
         if counts
         else []
     )
     if t["pending"]:
-        parts.append(f"{units.count(t['pending'], 'file')} to download ({units.size(t['pending_mb'] * 1e6)})")
+        parts.append(f"{said(t['pending'], 'file')} to download ({units.size(t['pending_mb'] * 1e6)})")
     if t["failed"] and failed:
-        parts.append(f"{units.count(t['failed'])} failed")
+        parts.append(f"{units.short(t['failed']) if brief else units.count(t['failed'])} failed")
     if t["captures_error"]:
-        parts.append(units.count(t["captures_error"], "link to retry", "links to retry"))
+        parts.append(said(t["captures_error"], "link to retry", "links to retry"))
     # Each figure stays on one line ("1 failed", not "1" and "failed"); lines break only between figures.
     return " · ".join(part.replace(" ", " ") for part in parts)
 
-
-def _counted(n: int, word: str) -> str:
-    return f"{n:,} {word}{'' if n == 1 else 's'}"
 
 
 def errors_data(a: Reader, show_all: bool = False) -> dict[str, Any]:

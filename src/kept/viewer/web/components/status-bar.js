@@ -4,17 +4,20 @@
 // reading to the page (`kept-status`): the progress bars, the main page's rows, the message list's ends and tints, and
 // a chat's rail each take their own from it (bug pattern 5c: nothing writes into another's part).
 import { LitElement, html, nothing } from 'lit';
+import { exact, short } from '@kept/numbers.js';
 
-const count = n => (n || 0).toLocaleString('en-US');
-const short = n => n >= 1e6 ? `${+(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}M`  // '1.6k', '47k': at a glance (D197)
-  : n >= 1e3 ? `${+(n / 1e3).toFixed(n < 1e4 ? 1 : 0)}k` : count(n);
 const NBSP = ' ';
 
-// Each running job's log: "log" alone (the user, 2026-12-23: "just log could be enough and it won't wrap"), its run's
-// number beside it when several run at once (D150); the tip names the job, its chats, whether it still asks Telegram
-const runs = list => (list || []).map(r => html` <a class="run-log" href="/jobs/${r.run}/log"
-  title="${r.title}${r.what ? ` (${r.what})` : ''}: what run ${r.run} is doing, as it writes">log${
-  list.length > 1 ? `${NBSP}${r.run}` : ''}</a>`);
+// What runs, as its "now" mark, which opens the run's log (the user, 2026-12-23: "make syncing now opens log instead
+// of separate log link"): the first run's (one of this chat before one of every chat), the others beside it as
+// "+run N" when several run at once (D150). The tip names the job, its chats, whether it still asks Telegram.
+const tipOf = r => `${r.title}${r.what ? ` (${r.what})` : ''}: open its log, what run ${r.run} is doing, as it writes`;
+const mark = (word, list) => {
+  if (!list || !list.length) return html`<span class="syncing">${word}</span>`;
+  const [first, ...rest] = list;
+  return html`<a class="syncing run-log" href="/jobs/${first.run}/log" title=${tipOf(first)}>${word}</a>${
+    rest.map(r => html` <a class="run-log more" href="/jobs/${r.run}/log" title=${tipOf(r)}>+run${NBSP}${r.run}</a>`)}`;
+};
 
 const bar = (key, progress) => html`<kept-progress class="sync-progress" key=${key}
   data-view=${JSON.stringify(progress ?? null)} ?hidden=${!progress}></kept-progress>`;
@@ -54,21 +57,30 @@ class KeptStatusBar extends LitElement {
     const v = this.view || {};
     const chat = this.getAttribute('chat');
     if (chat) {  // a chat's head: its numbers, its failed files as a link, what runs on it
-      return html`<span id="status-line">${v.line || ''}</span> <a class="failed-link"
-        href="/chat/${this.getAttribute('container')}?tags=failed" title="show the messages whose files failed to download"
-        ?hidden=${!v.failed}>⚠${NBSP}${count(v.failed)}${NBSP}failed</a> <span class="syncing">${
-        v.syncing ? (v.live_word || '● syncing now') : ''}</span>${runs(v.runs)}${bar(chat, v.progress)}`;
+      // marked while kept adds to it, or while a run of this chat alone works on it (its offline steps)
+      const own = (v.runs || []).filter(r => r.own);
+      const now = v.syncing ? mark(v.live_word || '● syncing now', v.runs) : own.length ? mark('● working now', own)
+        : nothing;
+      // the mark first, as on the main page's bar and its rows (the user, 2026-12-23: "syncing now in the left and
+      // there in the right")
+      return html`${now}${now === nothing ? '' : ' '}<span id="status-line" title=${v.exact || nothing}>${
+        v.line || ''}</span> <a class="failed-link" href="/chat/${this.getAttribute('container')}?tags=failed"
+        title="${exact(v.failed)} files failed: show the messages whose files failed to download"
+        ?hidden=${!v.failed}>⚠${NBSP}${short(v.failed)}${NBSP}failed</a>${bar(chat, v.progress)}`;
     }
     // with the run's circles shown, the numbers are under them and in their tips (D197: "numbers are too big and
     // hard to read"); else the line
     const circles = Boolean(v.progress && v.progress.pipeline);
     // one row that wraps between its items, each whole and evenly spaced: the log's link wrapped indented under the
     // numbers (the user, 2026-12-22: "wrapping log link looks bad")
-    return html`<span class="bar-line">${circles ? nothing : html`<a href="/status" class="status-link"
-      title="every number, by chat"><span id="status-line">${v.short || 'nothing pending'}</span></a>`}${
-      v.syncing ? html`<span class="syncing">● syncing now</span>` : nothing}${
-      v.problems ? html`<a class="errors-link" href="/errors" title=${`${count(v.problems)} downloads and links the next sync tries again`}>↻ ${
-        short(v.problems)} to retry</a>` : nothing}${runs(v.runs)}</span>${bar('all', v.progress)}`;
+    // marked while kept adds to the archive, or while any run works (reading pictures adds no message)
+    const now = v.syncing ? mark('● syncing now', v.runs) : (v.runs || []).length ? mark('● working now', v.runs)
+      : nothing;
+    return html`<span class="bar-line">${now}${circles ? nothing : html`<a href="/status" class="status-link"
+      title="${v.exact ? `${v.exact} · ` : ''}every number, by chat"><span id="status-line">${
+      v.short || 'nothing pending'}</span></a>`}${
+      v.problems ? html`<a class="errors-link" href="/errors" title=${`${exact(v.problems)} downloads and links the next sync tries again`}>↻ ${
+        short(v.problems)} to retry</a>` : nothing}</span>${bar('all', v.progress)}`;
   }
 }
 

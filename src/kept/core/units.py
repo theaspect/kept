@@ -33,6 +33,12 @@ def short(n: int) -> str:
     return str(n)
 
 
+def brief(n: int, word: str, plural: str = "") -> str:
+    """'38k files', '1 file', '711 failed': a count at a glance with its word (the user, 2026-12-23: "38,000 should
+    be human readable 38k like everywhere"); the exact figure goes in its tip."""
+    return f"{short(n)} {word if n == 1 else (plural or word + 's')}"
+
+
 def ago(seconds: float) -> str:
     """How long ago, short (the user, 2026-12-20: "how long ago was read. like 2d ago"): 'now', '5m ago', '3h ago',
     '2d ago', '5w ago', '3mo ago', '2y ago'; each unit from its first whole one."""

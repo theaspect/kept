@@ -28,6 +28,8 @@ class UnitsTest(unittest.TestCase):
             ["950", "1k", "3k", "47k", "999k", "1.2M", "12M"],
         )
         self.assertEqual(units.short(1640), "1.6k")
+        self.assertEqual(units.brief(38_883, "file"), "39k files")  # the user: "38,000 should be ... 38k"
+        self.assertEqual(units.brief(1, "link to retry", "links to retry"), "1 link to retry")
 
     def test_how_long_ago_short(self):
         minute, hour, day = 60, 3600, 86400

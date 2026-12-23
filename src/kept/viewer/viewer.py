@@ -1740,18 +1740,28 @@ def status_json(a: Archive) -> dict[str, Any]:
     data = status_data(a)
     t, running = data["totals"], running_jobs(a)
     t["line"] = status_line(t)
-    t["short"] = status_line(t, counts=False) or "nothing pending"
+    t["short"] = status_line(t, counts=False, brief=True) or "nothing pending"  # at a glance: 38k
+    t["exact"] = status_line(t, counts=False)  # its tip: 38,883
     t["problems"] = t["failed"] + t["captures_error"]  # only what can still be fixed: retried by the next sync
     t["runs"] = [{"run": r["run"], "title": r["title"], "what": r["what"]} for r in running]
     for c in data["chats"]:
-        c["line"] = status_line(c, failed=False)  # a chat page shows its failed count as a link
+        c["line"] = status_line(c, failed=False, brief=True)  # a chat page shows its failed count as a link
+        c["exact"] = status_line(c, failed=False)
         c["badge"] = chat_badge(a, c)
-        c["runs"] = [
-            {"run": r["run"], "title": r["title"], "what": r["what"]}
-            for r in running
-            if r["chats"] is None or c["chat_id"] in r["chats"]
-        ]
+        c["runs"] = chat_runs(running, c["chat_id"])
     return with_containers(a, data)
+
+
+def chat_runs(running: list[dict[str, Any]], chat_id: int) -> list[dict[str, Any]]:
+    """The runs working on a chat, for its "syncing now" mark, which opens the first one's log (the user,
+    2026-12-23: "make syncing now opens log instead of separate log link"): a run of this chat first, then one of
+    every chat (`own` says which)."""
+    found = [
+        {"run": r["run"], "title": r["title"], "what": r["what"], "own": r["chats"] is not None}
+        for r in running
+        if r["chats"] is None or chat_id in r["chats"]
+    ]
+    return sorted(found, key=lambda r: not r["own"])
 
 
 def running_jobs(a: Archive) -> list[dict[str, Any]]:
@@ -1933,15 +1943,23 @@ def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, ...]]:
     parts: list[tuple[str, ...]] = []
     if c.get("syncing"):
         parts.append(("syncing", live_word(c["chat_id"])))
-    if c.get("pending"):
+    if c.get("pending"):  # at a glance, 1.1k; the exact count in its tip
+        size = units.size(c["pending_mb"] * 1e6)
         parts.append(
             (
                 "pending",
-                f"{c['pending']:,}\u00a0to\u00a0download ({units.size(c['pending_mb'] * 1e6)})".replace(" ", "\u00a0"),
+                f"{units.short(c['pending'])} to download ({size})".replace(" ", "\u00a0"),
+                f"{units.count(c['pending'], 'file')} ({size}): {BADGE_TIPS['pending']}",
             )
         )
     if c.get("failed"):
-        parts.append(("failed", f"{c['failed']:,}\u00a0failed"))
+        parts.append(
+            (
+                "failed",
+                f"{units.short(c['failed'])}\u00a0failed",
+                f"{units.count(c['failed'], 'file')} failed: {BADGE_TIPS['failed']}",
+            )
+        )
     if not from_telegram(c["chat_id"]):  # an export holds what it holds: no history to read, no coverage
         return parts
     cov = coverage.summary(a.db, c["chat_id"])
@@ -2013,6 +2031,7 @@ def home_data(a: Archive) -> dict[str, Any]:
     from kept.store import chat_settings
 
     states = {c["chat_id"]: c for c in status_data(a)["chats"]}
+    running = running_jobs(a)  # each row's "syncing now" opens its run's log
     found = {c["chat_id"]: c for c in archived_chats(a)}
     starred, hidden = chat_settings.home_lists(a.db, list(found))
     chats: list[dict[str, Any]] = []
@@ -2053,6 +2072,7 @@ def home_data(a: Archive) -> dict[str, Any]:
                 "to": render.when(c["last"])[:10],
                 "size": units.size(c["bytes"]) if c["bytes"] else "",
                 "badge": chat_badge(a, states.get(chat_id)),
+                "runs": chat_runs(running, chat_id),
                 "progress": state.get("progress"),
                 "app_link": items.chat_link(a.db, chat_id),
             }
@@ -2192,7 +2212,7 @@ def all_chats(a: Archive) -> bytes:
         "and start by themselves.</p><p><kept-chats-refresh reload></kept-chats-refresh></p>"
     )
     body = (
-        f'<a class="back" href="/">← Archived chats</a><h1>All your chats ({known:,})</h1>{note}'
+        f'<a class="back" href="/">← Archived chats</a><h1 title="{known:,} chats">All your chats ({units.short(known)})</h1>{note}'
         f"<kept-all-chats></kept-all-chats>"
         f'<script type="module" src="/static/components/chats-refresh.js"></script>'
         f'<script type="module" src="/static/components/all-chats.js"></script>'

@@ -14,14 +14,15 @@ import { LitElement, html, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { getJSON, post } from '@kept/base.js';
+import { brief, exactly, short } from '@kept/numbers.js';
 import './sync-button.js';
 
-const counted = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
-
-// "1,234 messages · 56 images · 2 videos · 1.2 GB": what a chat holds, the kinds it has none of left out
-const numbers = c => [
-  counted(c.messages, 'message'),
-  ...[['images', 'image'], ['videos', 'video'], ['files', 'file']].filter(([k]) => c[k]).map(([k, w]) => counted(c[k], w)),
+// "375k messages · 56k images · 12k videos · 133 GB": what the Timeline holds at a glance (the user, 2026-12-23: "here
+// too big numbers not human readable"), the kinds it has none of left out; `say` exactly gives the tip's 374,827
+const KINDS = [['images', 'image'], ['videos', 'video'], ['files', 'file']];
+const numbers = (c, say = brief) => [
+  say(c.messages, 'message'),
+  ...KINDS.filter(([k]) => c[k]).map(([k, w]) => say(c[k], w)),
   ...(c.size ? [c.size] : []),
 ].join(' · ');
 
@@ -37,8 +38,9 @@ const LINKED = [['images', 'image', 'photo'], ['videos', 'video', 'video'], ['fi
 const linkedNumbers = c => {
   const failed = (c.badge || []).find(([cls]) => cls === 'failed');
   const parts = [
-    quiet(c, counted(c.messages, 'message'), '', 'open the chat'),
-    ...LINKED.filter(([k]) => c[k]).map(([k, w, tag]) => quiet(c, counted(c[k], w), tag, `show its messages with ${w}s`)),
+    quiet(c, brief(c.messages, 'message'), '', `${exactly(c.messages, 'message')}: open the chat`),
+    ...LINKED.filter(([k]) => c[k]).map(([k, w, tag]) => quiet(c, brief(c[k], w), tag,
+      `${exactly(c[k], w)}: show its messages with ${w}s`)),
     ...(failed ? [quiet(c, failed[1], 'failed', failed[2] || 'show the messages whose files failed to download',
       'failed')] : []),
     ...(c.size ? [c.size] : []),  // last: the one figure that opens nothing (the user: "swap errors with size")
@@ -78,13 +80,15 @@ class KeptHome extends LitElement {
   /** The status poll's reading: each chat's badge (its state, what is pending or failed), drawn by this component. */
   takeStatus(status) {
     if (!this.data || !status || !status.chats) return;
-    const badges = new Map(status.chats.filter(c => c.badge).map(c => [String(c.chat_id), c.badge]));
+    const states = new Map(status.chats.filter(c => c.badge).map(c => [String(c.chat_id), c]));
     let changed = false;
     const chats = this.data.chats.map(c => {
-      const badge = badges.get(String(c.chat_id));
-      if (!badge || JSON.stringify(badge) === JSON.stringify(c.badge)) return c;
+      const state = states.get(String(c.chat_id));
+      if (!state) return c;
+      const { badge, runs = [] } = state;  // its state, and the runs its "syncing now" opens
+      if (JSON.stringify([badge, runs]) === JSON.stringify([c.badge, c.runs || []])) return c;
       changed = true;
-      return { ...c, badge };
+      return { ...c, badge, runs };
     });
     if (changed) this.data = { ...this.data, chats };
   }
@@ -210,6 +214,9 @@ class KeptHome extends LitElement {
     const right = parts.findIndex(([cls]) => RIGHT_PARTS.has(cls));
     return parts.map(([cls, text, tip], i) => cls === 'pending'  // what waits to download: those messages
       ? html`${i ? ' ' : ''}${quiet(c, text, 'pending', tip || this.data.tips[cls] || 'show the messages whose files wait to download', `badge-part ${cls}`)}`
+      : cls === 'syncing' && (c.runs || []).length  // opens its run's log (the user: "syncing now opens log")
+      ? html`${i ? ' ' : ''}<span class="badge-part syncing row-link" role="link" tabindex="0"
+        data-href="/jobs/${c.runs[0].run}/log" title="${c.runs[0].title}${c.runs[0].what ? ` (${c.runs[0].what})` : ''}: open its log, what run ${c.runs[0].run} is doing">${text}</span>`
       : html`${i ? ' ' : ''}<span class="badge-part ${cls} ${i === right ? 'right-start' : ''}" title=${tip || this.data.tips[cls] || nothing}>${text}</span>`);
   }
 
@@ -236,7 +243,8 @@ class KeptHome extends LitElement {
   timeline(t) {  // every chat in one, by date: a chat of chats
     return html`<a href="/all" class="timeline-row" title="every archived message by date, from every chat">
       ${unsafeHTML(t.avatar)}<span class="chat-info"><span class="name-line"><span class="chat-name">Timeline</span>${span(t)}</span>
-      <span class="meta"><span>${numbers(t)} · ${t.chats} chats</span></span>
+      <span class="meta"><span title="${numbers(t, exactly)} · ${exactly(t.chats, 'chat')}">${numbers(t)} · ${
+        brief(t.chats, 'chat')}</span></span>
       <span class="chat-badge muted">every chat in one, by date</span></span></a>`;
   }
 
@@ -249,7 +257,7 @@ class KeptHome extends LitElement {
       ${d.setup_needed ? html`<a class="setup-invite" href="/setup"><b>👋 Finish setting up kept</b><span>A few
         questions, each explained: a lock for your Telegram login, connecting Telegram, what to do with photos and
         videos. About ten minutes.</span><span class="go">Open the setup guide ›</span></a>` : nothing}
-      <h1>Archived chats <a class="all-chats-link" href="/chats">All your chats (${d.known.toLocaleString('en-US')}) →</a></h1>
+      <h1>Archived chats <a class="all-chats-link" href="/chats">All your chats (${short(d.known)}) →</a></h1>
       ${this.note ? html`<p class="muted home-note">${this.note} left this page: it was not archived yet, and Hidden
         chats lists archived chats. It is still in <a href="/chats">All your chats</a>, where ★ brings it back.
         <button class="link" @click=${() => { this.note = ''; }} title="hide this note">✕</button></p>` : nothing}

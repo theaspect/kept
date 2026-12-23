@@ -1586,6 +1586,34 @@ class ViewerTest(unittest.TestCase):
         self.assertTrue(data["totals"]["line"].startswith("9 messages"))
         self.assertNotIn("messages", data["totals"]["short"])  # the home bar's live line
 
+    def test_big_counts_read_at_a_glance_the_exact_in_the_tip(self):  # the user, 2026-12-23
+        from kept.store import status
+
+        t = {"messages": 374_827, "images": 55_618, "videos": 12_488, "files": 1184, "stored_mb": 133_000.0,
+             "pending": 38_883, "pending_mb": 66_000.0, "failed": 711, "captures_error": 1176}  # fmt: skip
+        self.assertEqual(
+            status.status_line(t, counts=False, brief=True),
+            "39k files to download (66.0 GB) · 711 failed · 1.2k links to retry".replace(" ", " ").replace(
+                " · ", " · "
+            ),
+        )
+        self.assertIn("38,883", status.status_line(t, counts=False))  # its tip
+        self.assertIn("375k messages", status.status_line(t, brief=True))
+        a = viewer.Archive(archive.path())
+        try:
+            pending, failed = viewer.chat_badge(a, {"chat_id": 7, **t})[:2]
+        finally:
+            a.close()
+        self.assertEqual(pending[1].replace(" ", " "), "39k to download (66.0 GB)")
+        self.assertTrue(pending[2].startswith("38,883 files (66.0 GB): "))
+        self.assertEqual((failed[1], failed[2][:16]), ("711 failed", "711 files failed"))
+
+    def test_the_syncing_mark_opens_the_runs_log(self):  # the user: "make syncing now opens log"
+        running = [{"run": 5, "title": "Mend the archive", "what": "", "chats": None},
+                   {"run": 6, "title": "Sync", "what": "someone", "chats": {7}}]  # fmt: skip
+        self.assertEqual([r["run"] for r in viewer.chat_runs(running, 7)], [6, 5])  # its own run first
+        self.assertEqual([r["run"] for r in viewer.chat_runs(running, 8)], [5])
+
     def test_cards_show_the_message_number(self):
         self.assertEqual(self.heads_in("/chat/7")[0]["t"], "date")  # the date, then "#<number>" (the id >> 20)
 
