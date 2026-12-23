@@ -146,6 +146,7 @@ class _Passes:
         while line:
             between()
             chat = line.pop(0)
+            self.in_line(phase, line, weights)  # the one it takes now shows its own sync's figures
             if not self.one(db, phase, chat):
                 line.append(chat)
                 if all(c in self.busy for c in line):  # every one left is another track's now: a moment for them
@@ -154,6 +155,17 @@ class _Passes:
                 continue
             done += weights.get(chat, 0)
             self.figure(phase, "running", done, total, pace)
+        self.in_line(phase, [], weights)
+
+    @staticmethod
+    def in_line(phase: str, line: list[int], weights: dict[int, int]) -> None:
+        """The chats the pass still has to do, each with its share (its messages to check, for the links), for each
+        chat's card (D201: the run's strip said "2.7k left" under every chat). The files' come from the archive's
+        counts."""
+        from kept.core import progress
+
+        if phase != "downloads":
+            progress.track(STAGES[phase], chats={str(chat): weights[chat] for chat in line if weights.get(chat)})
 
     def chats(self, phase: str) -> list[int]:
         """The pass's chats; its circle says it counts meanwhile (a minute for the links: Links was blank, D197)."""

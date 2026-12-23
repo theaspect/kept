@@ -365,6 +365,20 @@ class MendTest(unittest.TestCase):
                 progress.unpin()
             self.assertFalse(mend._strip(Settings(), telegram=False, offline=False))  # nothing to show
 
+    def test_a_pass_says_the_chats_still_in_its_line(self):  # D201: each chat's card says its own part
+        from kept.core import progress
+        from kept.sources.telegram import background
+
+        progress.pin(["reading messages", "checking links", "downloading files"])
+        try:
+            background._Passes.in_line("links", [7, 8], {7: 30, 8: 0, 9: 5})
+            background._Passes.in_line("downloads", [7], {7: 1})  # the files: the archive's own counts
+            stages = {s["stage"]: s for s in progress.pipeline() or []}
+            self.assertEqual(stages["checking links"]["chats"], {"7": 30})  # 8 has nothing to check, 9 is done
+            self.assertNotIn("chats", stages["downloading files"])
+        finally:
+            progress.unpin()
+
     def test_the_rounds_go_on_while_there_is_work(self):  # D194: messages, then each step its turn, again
         said, rounds = [], iter([5, 3, 0])  # items kept by each round of the steps
         due = iter([[7], [], []])
@@ -475,7 +489,10 @@ class MendTest(unittest.TestCase):
                 return lambda work: int(work.key.split(":")[0])
 
         work = [pipeline.Work("7:a"), pipeline.Work("9:b"), pipeline.Work("8:c"), pipeline.Work("7:d")]
-        self.assertEqual([w.key for w in pipeline.in_page_order(self.db, Step(), work)], ["8:c", "7:a", "7:d", "9:b"])
+        ordered, of = pipeline.in_page_order(self.db, Step(), work)
+        self.assertEqual([w.key for w in ordered], ["8:c", "7:a", "7:d", "9:b"])
+        self.assertEqual(pipeline.per_chat(ordered, of), {7: 2, 8: 1, 9: 1})  # each chat's card says its own (D201)
+        self.assertEqual(pipeline.per_chat(ordered, None), {})  # a step that cannot tell: none known
 
     def test_it_works_through_the_chats_in_the_main_pages_order(self):  # "higher priority chats ... first"
         from types import SimpleNamespace

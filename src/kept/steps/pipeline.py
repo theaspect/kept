@@ -15,6 +15,7 @@ import os
 import sqlite3
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable, Generator, Iterable, Sequence
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
@@ -103,19 +104,29 @@ def file_chats(db: sqlite3.Connection) -> dict[str, int]:
     return found
 
 
-def in_page_order(db: sqlite3.Connection, step: Step, work: list[Work]) -> list[Work]:
+def in_page_order(
+    db: sqlite3.Connection, step: Step, work: list[Work]
+) -> tuple[list[Work], Callable[[Work], int | None] | None]:
     """A step's work in the main page's order (D135, the user: "the LLM track should also start from the top chat"):
     the items of the ★ chats from the top first, then the hidden ones', then the rest; a step says each item's chat
-    (`chat_of(db)` -> a function of a Work). Within a chat, as the step listed them."""
+    (`chat_of(db)` -> a function of a Work). Within a chat, as the step listed them. With that function, or None when
+    the step does not say (each chat's card says what the step does for it, D201)."""
     chat_of = getattr(step, "chat_of", None)
-    if chat_of is None or len(work) < 2:
-        return work
+    if chat_of is None or not work:
+        return work, None
     from kept.store.chat_settings import home_rank
 
     rank = home_rank(db)
     last = len(rank)
     of = chat_of(db)
-    return sorted(work, key=lambda w: rank.get(of(w), last))
+    return sorted(work, key=lambda w: rank.get(of(w), last)), of
+
+
+def per_chat(work: list[Work], of: Callable[[Work], int | None] | None) -> Counter[int]:
+    """How many of these items each chat has (D201); none known without the step's `chat_of`."""
+    if of is None:
+        return Counter()
+    return Counter(chat for chat in map(of, work) if chat is not None)
 
 
 class Resources:
@@ -470,6 +481,19 @@ class Runner:
         after = self._after.get(step.name, getattr(step, "after", ()))
         return any(self._states[name].running for name in after if name in self._states)
 
+    def _each_chat(self, progress: "Progress", work: list[Work], of: Callable[[Work], int | None] | None) -> None:
+        """A step over every chat: the items each chat has left, for its card (D201)."""
+        if self.chat_id is None and of is not None:
+            progress.chats = per_chat(work, of)
+
+    def _working_on(self, progress: "Progress", chats: list[int]) -> None:
+        """The chats of the batch at work (D201), said at once: a batch of pictures takes a while, and the throttled
+        update after it would say it too late (85-BUG-PATTERNS 7b)."""
+        if self.chat_id is not None or progress.on == chats:
+            return
+        progress.on = chats
+        progress.publish()
+
     SHARE_EVERY = 30.0  # seconds between two counts of a step's ring in messages (Q118): cheap, not free
 
     @staticmethod
@@ -516,7 +540,7 @@ class Runner:
                     with self._changed:
                         self._changed.wait(self.IDLE_WAIT)
                     continue
-                work = in_page_order(db, step, [w for w in step.pending(db) if w.key not in tried])
+                work, of = in_page_order(db, step, [w for w in step.pending(db) if w.key not in tried])
                 self._left(state, len(work))
                 if work and (ahead := self._outranked(step, lease)):  # its turn after theirs (D176): the card too
                     if lease is not None:
@@ -527,6 +551,7 @@ class Runner:
                     if progress is None:  # its circle says how much waits, and why (D197: OCR was blank)
                         progress = self._progress(step, db, work)
                         shared_at = self._share(step, db, progress, 0.0)
+                    self._each_chat(progress, work, of)
                     if progress.mode != "blocked":
                         progress.activity = f"waits for {ahead.replace('_', ' ')}, which goes first"
                         self._say_mode(progress, "blocked")
@@ -568,11 +593,13 @@ class Runner:
                 if progress.mode:  # at work again: no longer blocked, nor resting (D197)
                     progress.activity = ""
                     self._say_mode(progress, "")
+                self._each_chat(progress, work, of)
                 for start in range(0, len(work), step.batch):
                     if self._stop.is_set() or not self._power_allows(step) or self._outranked(step, lease):
                         break  # outranked: it looks again, and waits while the other has work
                     batch = work[start : start + step.batch]
                     tried.update(w.key for w in batch)
+                    self._working_on(progress, sorted(per_chat(batch, of)))
                     started = time.monotonic()
                     with self._reading(step):
                         with self.resources.hold([u for u in step.uses if not (self.leases and u == "gpu")]):
@@ -591,6 +618,8 @@ class Runner:
                     state.seconds += time.monotonic() - started
                     state.items += len(batch)
                     progress.worked = state.seconds  # its pace, not its waits for the card
+                    if isinstance(progress.chats, Counter):  # a step over every chat: this batch's are done
+                        progress.chats.subtract(per_chat(batch, of))
                     progress.update(len(batch), kept=len(ok), failed=len(done) - len(ok))
                     shared_at = self._share(step, db, progress, shared_at)
                     log.debug("%s: batch of %d in %.0f ms", step.name, len(batch), (time.monotonic() - started) * 1000)
@@ -606,6 +635,7 @@ class Runner:
                         log.info("%s: had its turn in this round; the rest waits for the next", step.name)
                         state.done_for_now = True
                         break
+                self._working_on(progress, [])  # between two lists of its work: on no chat
                 if state.done_for_now:
                     break
         except Left as e:  # another run does this work (D150): said once, not an error

@@ -801,6 +801,52 @@ class ViewerTest(unittest.TestCase):
         self.assertIn("4.9 GB of 12.0 GB (41%)", view["text"])
         self.assertAlmostEqual(view["percent"], 100 * 4.9 / 12, places=0)
 
+    def test_a_chats_card_shows_what_the_run_does_for_it_alone(self):  # D201, Q197: "tell truth to users"
+        pipeline = [  # the background run's strip, with its whole figures
+            {"stage": "reading messages", "state": "done", "why": "", "chats": {}},
+            {"stage": "checking links", "state": "running", "why": "", "done": 10, "total": 2700,
+             "left": "2.7k left", "chats": {"2222": 300}},
+            {"stage": "downloading files", "state": "running", "why": "", "left": "68.2 GB left"},
+            {"stage": "reading text in pictures", "state": "running", "why": ""},
+            {"stage": "transcribing", "state": "off", "why": "turned off"},
+        ]  # fmt: skip
+        ocr = {"phase": "reading text in pictures", "done": 264, "total": 36_767, "unit": "pictures", "mode": "",
+               "chats": {"1111": 40, "2222": 7}, "on": [1111], "pipeline": pipeline, "updated": 2}  # fmt: skip
+        run = {**ocr, "others": []}
+        links = {"phase": "checking links", "done": 1869, "total": 2034, "unit": "messages", "chat_id": 1111,
+                 "pipeline": pipeline, "updated": 1, "others": []}  # fmt: skip
+        mine = {"chat_id": 1111, "messages": 2034, "pending": 3, "pending_mb": 1.5}
+        view = viewer.chat_progress(links, run, mine)
+        by = {s["stage"]: s for s in view["pipeline"]}
+        self.assertEqual((by["checking links"]["state"], by["checking links"]["left"]), ("running", "165 left"))
+        self.assertEqual(by["reading text in pictures"]["state"], "running")  # its batch is this chat's
+        self.assertEqual(by["reading text in pictures"]["left"], "40 left")  # not the run's 36k
+        self.assertEqual(by["downloading files"]["state"], "waiting")  # not this chat's files now
+        self.assertEqual(by["downloading files"]["left"], "1.5 MB left")  # its own, not the run's 68.2 GB
+        self.assertEqual(by["transcribing"]["state"], "off")
+        self.assertEqual(by["reading messages"]["state"], "done")
+
+        other = {"chat_id": 2222, "messages": 50, "pending": 0, "pending_mb": 0.0}
+        files = {"phase": "downloading files", "done": 1, "total": 2, "unit": "files", "chat_id": 2222,
+                 "pipeline": pipeline, "updated": 1, "others": []}  # fmt: skip
+        by = {s["stage"]: s for s in viewer.chat_progress(files, run, other)["pipeline"]}
+        self.assertEqual(by["reading text in pictures"]["state"], "waiting")  # 7 left, the run on another chat
+        self.assertEqual(
+            by["reading text in pictures"]["tip"],
+            "waits its turn · 7 pictures of this chat left · the run is on other chats now",
+        )
+        self.assertEqual((by["checking links"]["state"], by["checking links"]["left"]), ("waiting", "300 left"))
+        self.assertEqual(by["downloading files"]["state"], "running")  # its own sync's
+
+        idle = {"chat_id": 3333, "messages": 9, "pending": 0, "pending_mb": 0.0}
+        self.assertIsNone(viewer.chat_progress(None, run, idle))  # nothing works on it: no strip
+        run["on"] = [3333]
+        by = {s["stage"]: s for s in viewer.chat_progress(None, run, idle)["pipeline"]}
+        self.assertEqual(by["reading text in pictures"]["state"], "running")
+        self.assertEqual(by["checking links"]["state"], "done")  # nothing of it left in this chat
+        run["mode"] = "blocked"  # waiting for the card: on no chat
+        self.assertIsNone(viewer.chat_progress(None, run, idle))
+
     def test_a_circle_says_how_much_is_left_and_its_tip_the_rest(self):  # D197
         pipeline = [
             {"stage": "downloading files", "state": "running", "why": "", "done": 412_000, "total": 458_603,

@@ -174,6 +174,32 @@ class RunnerTest(unittest.TestCase):
             pipeline.Runner(memory).run([step])
         self.assertEqual((made[0].total, made[0].earlier), (3, {"done": 40, "of": "this chat"}))
 
+    def test_a_step_over_every_chat_says_each_chats_part(self):  # D201: each chat's card says its own
+        from kept.core import progress
+        from kept.store import chat_settings
+
+        said = []
+
+        class Seen(progress.Progress):
+            def publish(self):
+                said.append((list(self.on), {c: n for c, n in (self.chats or {}).items() if n > 0}))
+                super().publish()
+
+        step = FakeStep("ocr", ["1:a", "1:b", "2:c"], batch=2)
+        step.chat_of = lambda db: lambda work: int(work.key.split(":")[0])
+        with mock.patch.object(progress, "Progress", Seen), mock.patch.object(chat_settings, "home_rank", lambda db: {}):
+            pipeline.Runner(memory).run([step])
+        self.assertIn(([1], {1: 2, 2: 1}), said)  # the first batch, the first chat's two
+        self.assertIn(([2], {2: 1}), said)  # the second: the first chat's done
+        self.assertEqual(said[-1][0], [])  # its work done: on no chat
+
+        mine, said[:] = FakeStep("ocr", ["1:a"]), []  # a step of one chat's sync: its card has it all
+        mine.chat_of = step.chat_of
+        with mock.patch.object(progress, "Progress", Seen), mock.patch.object(chat_settings, "home_rank", lambda db: {}):
+            pipeline.Runner(memory, chat_id=1).run([mine])
+        self.assertTrue(said)
+        self.assertEqual({tuple(on) for on, _ in said}, {()})  # nor which chat
+
     def leased(self, chat_id=None):
         """A runner as in a job's process (D150: its steps take turns across processes), the card's lease granted."""
         runner = pipeline.Runner(memory, chat_id=chat_id)

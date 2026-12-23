@@ -2,6 +2,21 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D201 A chat's card shows what the runs do for that chat alone (2026-12-23)
+
+The user, on two chats' cards in the background run: "why both blinking? files and ocr" (Q197: "yes, we should tell
+truth to users"). Each card drew the run's whole strip: OCR lit on a chat whose pictures it was not reading, and
+"2.7k left" and "68.2 GB left", the run's, under every chat. Now a card's circles are its chat's:
+- lit while a step works on this chat: its own sync's step, or a batch of a step over every chat (the runner says
+  which chats its batch is from, `Progress.on`, from the step's `chat_of`);
+- grey while this chat waits its turn, its tip saying what it has left and that the run is on other chats;
+- ticked when nothing is left for this chat, said only when the run knows each chat's share (the runner's
+  `Progress.chats` from `chat_of`, the links pass's chats in line, the archive's files to download).
+Its "left" is this chat's: its files' size to download, its pictures, its messages to check. The whole run's strip
+stays in the status bar and on the Jobs page.
+*Why not one strip for the run under the chats it works on:* it lit stages that did nothing for that chat and gave
+every chat the same figures.
+
 ## D200 A public channel's post links to its public address too (2026-12-23)
 
 The user, comparing a card's link with Telegram's "Copy link": "why telegram link is different" (Q196: "for publish

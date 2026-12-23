@@ -1595,7 +1595,68 @@ def stage_shares(pipeline: list[dict[str, Any]] | None, state: dict[str, Any]) -
     if not pipeline:
         return pipeline
     states = [state, *(state.get("others") or [])]
-    return [_stage(dict(stage), states) for stage in pipeline]
+    return [_stage({k: v for k, v in stage.items() if k != "chats"}, states) for stage in pipeline]
+
+
+def chat_progress(
+    own: dict[str, Any] | None, run: dict[str, Any] | None, chat: dict[str, Any]
+) -> dict[str, Any] | None:
+    """A chat's card: its own steps' sentence, and the strip of what the runs do for this chat alone (D201, Q197: "we
+    should tell truth to users"). The background run's strip, under every chat it worked on, lit OCR on a chat whose
+    pictures it was not reading, and said the whole run's "2.7k left" and "68.2 GB left" under each. None when no
+    step works on this chat now."""
+    here = [own, *(own.get("others") or [])] if own else []
+    everywhere = [run, *(run.get("others") or [])] if run else []
+    on_it = [s for s in everywhere if not s.get("mode") and chat["chat_id"] in (s.get("on") or [])]
+    if not here and not on_it:
+        return None
+    latest = max([*here, *everywhere], key=lambda s: s.get("updated") or 0)
+    strip = [_chat_stage(stage, here, everywhere, chat) for stage in latest.get("pipeline") or []] or None
+    if own:
+        return {**progress_view(own, chat["messages"]), "pipeline": strip}
+    said = [f"{(s.get('phase') or 'working').capitalize()}: this chat's {s.get('unit') or 'items'}" for s in on_it]
+    return {"percent": None, "text": " · ".join(said), "pipeline": strip}
+
+
+def _chat_stage(
+    stage: dict[str, Any], here: list[dict[str, Any]], everywhere: list[dict[str, Any]], chat: dict[str, Any]
+) -> dict[str, Any]:
+    """One circle of a chat's strip (D201): lit while a step works on this chat (its own sync's, or a batch of a step
+    over every chat), with this chat's figures; grey while this chat waits its turn, with what it has left; ticked
+    when nothing is left for it."""
+    name, run_state = stage["stage"], stage["state"]
+    shown: dict[str, Any] = {"stage": name, "state": run_state, "why": stage.get("why") or ""}
+    if run_state == "off":
+        return _stage(shown, [])
+    if any((s.get("phase") or "").startswith(name) for s in here):  # its own sync's step: its figures
+        shown.update(state="running", why="")
+        return _stage(shown, here)
+    steps = [s for s in everywhere if (s.get("phase") or "").startswith(name)]
+    key = str(chat["chat_id"])
+    # whether the run knows this chat's share of the stage: a step that cannot tell an item's chat never ticks one
+    known = name == "downloading files" or "chats" in stage or any(s.get("chats") is not None for s in steps)
+    left = sum((s.get("chats") or {}).get(key, 0) for s in steps) + (stage.get("chats") or {}).get(key, 0)
+    unit = next((s.get("unit") for s in steps if s.get("unit")), "messages" if name == "checking links" else "")
+    label = f"{units.short(left)} left" if left else ""
+    said = f"{left:,} {unit} of this chat left".replace("  ", " ") if left else ""
+    if name == "reading messages" and left:  # the pass reads a chat at a time: no count to give
+        label, said = "", "in line to be read"
+    if name == "downloading files" and chat.get("pending"):  # the archive's own count of its files
+        label = f"{units.size(chat['pending_mb'] * 1e6)} left"
+        said = f"{units.count(chat['pending'], 'file')} of this chat ({label[:-5]}) to download"
+    if any(not s.get("mode") and chat["chat_id"] in (s.get("on") or []) for s in steps):
+        shown.update(state="running", left=label, why=f"now on this chat · {said}" if said else "now on this chat")
+    elif said:
+        shown.update(state="waiting", left=label, why=f"{said} · the run is on other chats now"
+                     if run_state in ("running", "blocked") else said)  # fmt: skip
+    elif run_state == "done" or (known and run_state in ("running", "blocked", "sleeping")):
+        shown.update(state="done", left="done", why="nothing left in this chat")
+    else:
+        shown["left"] = ""
+    shown["tip"] = _stage_tip(shown)
+    if shown["state"] == "waiting" and said:  # begun, only not on this chat yet: "not started yet" would mislead
+        shown["tip"] = f"waits its turn · {shown['why']}"
+    return shown
 
 
 def _stage(stage: dict[str, Any], states: list[dict[str, Any]]) -> dict[str, Any]:
@@ -1666,9 +1727,9 @@ def status_data(a: Archive) -> dict[str, Any]:
     """The archive's numbers (store/status.py), each with its live progress as the pages draw it."""
     live = progress.live_states()
     data = status.status_data(a, live)
-    for c in data["chats"]:
-        c["progress"] = progress_view(live.get(c["chat_id"]), c["messages"])
-    data["totals"]["progress"] = progress_view(live.get(None))
+    for c in data["chats"]:  # what the runs do for this chat alone (D201)
+        c["progress"] = chat_progress(live.get(c["chat_id"]), live.get(None), c)
+    data["totals"]["progress"] = progress_view(live.get(None))  # the whole run's
     return data
 
 

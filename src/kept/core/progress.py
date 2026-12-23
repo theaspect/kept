@@ -257,6 +257,10 @@ class Progress:
         self.earlier: dict[str, Any] = {}  # {done, bytes: counts; of: what they are of, "this chat"}
         # the stage's ring (Q118): messages whose part of this stage is done, of those that need it, 0..1
         self.share: float | None = None
+        # a step over every chat (D201): the items each chat still has, and the chats of the batch at work now, so
+        # each chat's card says what this step does for it, not for the whole run (Q197)
+        self.chats: dict[int, int] | None = None  # None: not known (a step of one chat, or one that cannot tell)
+        self.on: list[int] = []
         self.publish()
 
     def doing(self, activity: str) -> None:
@@ -332,6 +336,8 @@ class Progress:
             "steps": len(STEPS),
             "pipeline": pipeline(),
             "counters": {k: v for k, v in self.counters.items() if k != "bytes"},
+            "chats": None if self.chats is None else {str(c): n for c, n in self.chats.items() if n > 0},
+            "on": self.on,
         }
         path = live_dir() / f"{self.live_name}.json"
         try:

@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q197 | 2026-12-23 | Each chat's card drew the background run's whole strip (OCR lit on a chat it was not reading; the run's "2.7k left" and "68.2 GB left" under every chat): show each chat its own (lit only while a step works on it, its own figures), the whole run's in the status bar and on the Jobs page? | "yes, we should tell truth to users" | D201 |
 | Q196 | 2026-12-23 | A card's Telegram link is t.me/c/<chat>/<number> (from ids alone: members only, never breaks), Telegram's "Copy link" t.me/<username>/<number> (anyone, a public chat only, breaks when it is renamed); the user asked why they differ (and 1545 vs 1546: an album, Telegram links its first message, kept each one's own). (a) a public chat's posts linked by its username; (b) as is | "for publish show both" | D200: both, the public one beside |
 | Q195 | 2026-12-22 | The main page's sync row: the long numbers line replaced by a short "left" under each circle; which layout (left under circles with only the syncing mark and the retry link above; files as a count; or a short line kept)? | "Left under circles" | D197 |
 | Q194 | 2026-12-22 | The files wait for the links pass over every chat (D133's order), hours: run the files pass at the same time as the links pass, in the one session? | "ok let's run together, but we need some way of configuring it", "so messages could also run as a third track", "so they won't lock each other" | D195 |
