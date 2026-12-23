@@ -109,7 +109,7 @@ class DoctorTest(unittest.TestCase):
         from kept.core import registry
 
         hooks = {m.name for m in registry.modules() if m.doctor is not None}
-        self.assertEqual(hooks, {"ocr", "whisper", "embeddings", "people"})
+        self.assertEqual(hooks, {"ocr", "whisper", "embeddings", "people", "youtube"})
         source = Path(doctor.__file__).read_text(encoding="utf-8")
         for name in ("ocr", "speech", "voice", "embeddings", "faces", "whisper"):
             self.assertIsNone(re.search(rf'"{name}"', source), name)

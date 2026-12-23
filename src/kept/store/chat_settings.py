@@ -51,6 +51,14 @@ DECLARED: dict[str, dict[str, Any]] = {
         default=True,
         help="Transcribe this chat's videos and voice messages (Telegram, X captions, Whisper).",
     ),
+    "youtube": dict(
+        label="YouTube videos",
+        kind="choice",
+        default="star",
+        choices={"star": "With ★", "on": "On", "off": "Off"},
+        help="Download the YouTube videos this chat links to (Settings, YouTube videos, when it is on). With ★: "
+        "while the chat is ★ on the main page.",
+    ),
     "favourite": dict(
         label="★ On the main page",
         kind="bool",

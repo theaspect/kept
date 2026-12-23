@@ -98,6 +98,7 @@ kept is a small core with modules around it. Each module brings its own commands
 | [Secret store](src/kept/keys/README.md) | keeps API keys, the Telegram database key and passwords, sealed; Windows Hello, passkeys, passphrase | `kept secrets` |
 | [Compare a folder](src/kept/extensions/compare/README.md) | which files in a folder on this PC kept already keeps | `kept compare` |
 | [People](src/kept/extensions/people/README.md) | faces in the pictures grouped into people you name, merge and split; off until turned on | `kept people` |
+| [YouTube videos](src/kept/extensions/youtube/README.md) | the YouTube videos your chats link to, downloaded with yt-dlp when Telegram gave no file; off until turned on | |
 
 The core has a few commands of its own: `kept data show`, `kept data move TO` (the data folder), `kept media stats`
 and `kept media rebalance` (files inside the database or beside it), `kept health` (this PC's checks), `kept version` (`kept version check`: is a newer kept published?)

@@ -7,7 +7,7 @@ import { html } from 'lit';
 /** Each part of the Settings page a text may name, by the words texts use, and its anchor there. */
 export const SETTINGS = {
   'Data and models': 'data', 'Chats': 'chats', 'Transcripts': 'transcripts', 'Text in pictures': 'ocr',
-  'Search by meaning': 'search', 'People': 'faces', 'Links': 'links', 'Copies and similar pictures': 'duplicates',
+  'Search by meaning': 'search', 'People': 'faces', 'YouTube videos': 'youtube', 'Links': 'links', 'Copies and similar pictures': 'duplicates',
   'Copies': 'duplicates', 'In the background': 'background', 'Sync': 'sync', 'Media storage': 'media',
   'Media': 'media', 'Proxy': 'proxy', 'Pace and limits': 'throttle', 'Logging': 'logging', 'Viewer': 'viewer',
   'Secret store': 'secrets',

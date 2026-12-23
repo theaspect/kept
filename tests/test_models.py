@@ -42,6 +42,9 @@ APPROVED_HOSTS = (
     "https://huggingface.co/",
     "https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/",
     "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/",
+    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/",  # Q199, Q200
+    "https://github.com/denoland/deno/releases/download/v2.9.9/",
+    "https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/",  # Q201
 )
 
 
@@ -137,6 +140,7 @@ class ModelsTest(unittest.TestCase):
                     "embedding-4b": "embeddings",
                     "embedding-0.6b": "embeddings",
                     "faces": "people",
+                    "youtube": "youtube",
                 },
             )
             source = Path(models.__file__).read_text(encoding="utf-8")

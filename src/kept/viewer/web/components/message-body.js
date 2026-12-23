@@ -292,6 +292,9 @@ export const versions = (list, card) =>
 // ---- what was captured about the message's links (D100 slice 4): typed parts (D101), each drawn by its renderer.
 // A module contributing a new kind of part adds its renderer here: PARTS[type] = (part, card) => template.
 const ICON = {Photo: '🖼 ', Video: '🎬 ', Animation: '🎬 ', Document: '📄 ', VoiceNote: '🎙 ', Audio: '🎵 '};
+// a length: '4:05', '1:02:09'
+const clock = s => (s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}`)
+  + `:${String(s % 60).padStart(2, '0')}`;
 
 export const PARTS = {
   'capture:none': p => p.what === 'linked post'
@@ -306,6 +309,12 @@ export const PARTS = {
       ? html`<div class="thread-post this"><div class="linked-head">${post.when} · this post</div></div>`
       : html`<div class="thread-post"><div class="linked-head"><a href=${post.url} target="_blank" rel="noopener">${post.when}</a></div>${
         post.preview ? linkPreview(post.preview, card) : html`<div class="text">${post.text}</div>`}</div>`)}</details>`,
+  // a linked YouTube video, downloaded with yt-dlp (D202): the player under its title, channel, length and height
+  'capture:youtube': (p, card) => html`<div class="linked-post youtube" title="downloaded from YouTube on ${p.day}"><div class="linked-head">▶️ <a
+    href=${p.url} target="_blank" rel="noopener noreferrer" title="open it on YouTube">${p.title || 'YouTube video'}</a>${
+    [p.channel, p.seconds ? clock(p.seconds) : '', p.height ? `${p.height}p` : ''].filter(Boolean).map(w => ` · ${w}`).join('')}</div>${
+    video({url: p.file, width: p.width || undefined, height: p.height || undefined}, card && card.files)}</div>`,
+  'capture:youtube-gone': p => html`<div class="capture none" title=${p.url}>▶️ The YouTube video cannot be had: ${p.why} (checked on ${p.day})</div>`,
   'capture:captions': p => p.tracks.map(t => html`<details class="picture-text"><summary>💬 Captions · ${t.label}</summary><div class="text">${t.text}</div></details>`),
   'capture:story': (p, card) => html`<div class="linked-post story" title="the story, loaded on ${p.day}"><div class="linked-head">📖 Story of ${p.where} · ${p.when}</div>${body(p.body, card)}</div>`,
   'capture:post': (p, card) => html`<details class="linked-post" title="the linked post, loaded on ${p.day}"><summary><span class="linked-head">↪ <a

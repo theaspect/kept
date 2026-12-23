@@ -2,6 +2,29 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D202 The YouTube videos the chats link to, downloaded with yt-dlp (2026-12-23)
+
+The archive linked to 3,413 YouTube videos; Telegram gave 235 of them as files, 315 more were queued, the rest never
+(only the link). The user: "let's think about yt-dlp library that could use session from the browser" (Q199-Q201).
+A module of its own (`extensions/youtube`), off until turned on:
+- **A step** goes through the messages linking to YouTube in the chats switched on, and fetches each video once
+  however many messages link it, as one MP4 at the quality cap (720p by default), kept as a file of each of those
+  messages (`youtube:<id>`, role `youtube.video`): the card plays it, and the picture reader, Whisper and the search
+  take it like any video. A message whose link preview Telegram gave a video for is left alone.
+- **Its answers** are link captures (kind `youtube`): `ok` with the video's facts; `unavailable` (private, removed,
+  members only) never asked again; `error` asked again a day later. YouTube asking to prove this is not a bot, or five
+  errors in a row, end the step for the run. One video at a time, 30 s between two starts (`net:youtube.com`).
+- **Which chats:** each chat's own setting `youtube`: With ★ (the default), On or Off ("c configurable, start with
+  stars").
+- **Signed in with:** none (the default), Firefox's cookies, or a cookies.txt file (a copy is handed to yt-dlp: it
+  writes its jar back). Chrome's and Edge's cannot be read on Windows (app-bound encryption).
+- **Its downloads**, on demand and pinned (ALLOWLIST.md): yt-dlp 2026.12.06's Windows exe (bundling yt-dlp-ejs 0.9.0),
+  Deno 2.9.9 (runs yt-dlp-ejs's answer to YouTube's JavaScript challenge), FFmpeg 9.0.2's `ffmpeg.exe` (joins the
+  separate video and audio streams 720p comes in).
+*Why yt-dlp as a program, not a Python package:* the Python side stays on the standard library, and its exe bundles
+what it needs; *why FFmpeg of kept's own, not one found on the PATH:* 720p on any PC (Q201: "b"); *why not Chrome's
+cookies:* Windows locks them to the browser since Chrome 127.
+
 ## D201 A chat's card shows what the runs do for that chat alone (2026-12-23)
 
 The user, on two chats' cards in the background run: "why both blinking? files and ocr" (Q197: "yes, we should tell
