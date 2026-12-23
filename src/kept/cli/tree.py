@@ -243,6 +243,11 @@ GROUPS: dict[str, tuple[str, dict[str, Action]]] = {
             ),
             "stop": Action("RUN [RUN ...]", "stop runs by number: within seconds; what they kept stays", _jobs("stop")),
             "log": Action("RUN [LINES]", "the end of a run's log (200 lines)", _jobs("log")),
+            "wait": Action(
+                "[RUN ...] [--hours N]",
+                "return when these runs end, saying how; none: when nothing runs or waits (12 hours at most)",
+                _jobs("wait"),
+            ),
             "start": Action(
                 "[NAME [options]]",
                 "start a job now, or queue it behind the run holding what it needs; no NAME: "

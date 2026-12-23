@@ -130,6 +130,35 @@ class JobsCliTest(unittest.TestCase):
         self.assertEqual(self.said("stop")[0], 2)
         self.assertEqual(self.said("restart")[0], 2)
 
+    def test_wait_returns_when_the_run_ends(self):  # the user: "so you can easily wait without checking"
+        db = archive.connect()
+        try:
+            now = [0.0]
+            looks = []
+
+            def sleep(seconds):  # the run ends while it waits
+                looks.append(seconds)
+                now[0] += seconds
+                jobs.record_finish(db, self.run, 0)
+
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = runs._wait(db, [str(self.run)], clock=lambda: now[0], sleep=sleep)
+            self.assertEqual(code, 0)
+            self.assertEqual(len(looks), 1)  # one wait, then it saw the end
+            self.assertRegex(out.getvalue(), rf"run {self.run} \(Offline steps\) ended at .+: done")
+
+            def long_sleep(seconds):
+                now[0] += 4000
+
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):  # nothing runs, but a job waits in the queue: its end comes first
+                code = runs._wait(db, ["--hours", "1"], clock=lambda: now[0], sleep=long_sleep)
+            self.assertEqual((code, out.getvalue().strip()), (1, "still running after 1 hour: the queue"))
+            self.assertEqual(self.said("wait", "x")[0], 2)
+        finally:
+            db.close()
+
 
 if __name__ == "__main__":
     unittest.main()

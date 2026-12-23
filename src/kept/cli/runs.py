@@ -6,6 +6,7 @@ import json
 import os
 import sqlite3
 from datetime import UTC, datetime
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from kept.core import units
@@ -17,11 +18,12 @@ USAGE = (
     "usage: kept jobs [list]          what runs, what is queued, which steps hold or wait for a graphics card\n"
     "       kept jobs stop RUN [RUN...]  stop runs (as Stop on the Jobs page: within seconds; what they kept stays)\n"
     "       kept jobs log RUN [LINES]    the end of a run's log (200 lines)\n"
+    "       kept jobs wait [RUN...] [--hours N]  return when these runs end (none: when nothing runs or waits)\n"
     "       kept jobs start [NAME [options]]  start a job now, or queue it (no NAME: the jobs and their options)\n"
     "       kept jobs cancel N           take a job out of the queue\n"
     "       kept jobs schedules | schedule NAME --every MINUTES [options] | unschedule|enable|disable N"
 )
-ACTIONS = ("list", "start", "cancel", "stop", "log", "schedules", "schedule", "unschedule", "enable", "disable")
+ACTIONS = ("list", "start", "cancel", "stop", "log", "wait", "schedules", "schedule", "unschedule", "enable", "disable")
 
 
 def _when(utc: str | None) -> str:
@@ -46,6 +48,8 @@ def jobs(argv: list[str]) -> int:
             return _stop(db, argv[1:])
         if action == "log":
             return _log(db, argv[1:])
+        if action == "wait":
+            return _wait(db, argv[1:])
         if action in ("start", "schedule"):
             return _start(db, argv[1:], schedule=action == "schedule")
         if action in ("cancel", "unschedule", "enable", "disable"):
@@ -221,6 +225,70 @@ def _stop(db: sqlite3.Connection, given: list[str]) -> int:
     for run in map(int, given):
         print(f"run {run}: {jobs.stop(db, run)}")
     return 0
+
+
+WAIT_LOOK = 5.0  # seconds between two looks at the runs, jittered
+
+
+def _wait(
+    db: sqlite3.Connection,
+    given: list[str],
+    clock: Callable[[], float] | None = None,
+    sleep: Callable[[float], None] | None = None,
+) -> int:
+    """Return when the runs named have ended, saying how each ended; none named: when nothing runs nor waits in the
+    queue (the user, 2026-12-23: "some kind of webhook or callback so you can easily wait without checking"). For a
+    terminal or a script to wait on, started in the background. Its end: --hours (12 by default; 85-BUG-PATTERNS 2),
+    1 when it came first; 0 when everything ended."""
+    import time
+
+    from kept.cli import options
+    from kept.core import waiting
+    from kept.runs import jobs
+
+    clock, sleep = clock or time.monotonic, sleep or time.sleep
+    hours = options.option(given, "--hours") or "12"
+    words = [w for i, w in enumerate(given) if w != "--hours" and (i == 0 or given[i - 1] != "--hours")]
+    if not all(w.isdigit() for w in words) or not hours.replace(".", "", 1).isdigit():
+        print("Which runs? kept jobs wait [RUN...] [--hours N] (the numbers kept jobs lists)")
+        return 2
+    wanted = [int(w) for w in words]
+    until = clock() + float(hours) * 3600
+    said: set[int] = set()
+    while True:
+        db.commit()  # each look sees what the runs wrote since
+        open_runs = {row["id"] for row in jobs.running(db)}  # closes runs whose process is gone
+        for run in [w for w in wanted if w not in open_runs and w not in said]:
+            said.add(run)
+            print(_ended(db, run), flush=True)
+        if not wanted and not open_runs and not jobs.queued(db):
+            print("nothing runs, nothing waits", flush=True)
+            return 0
+        if wanted and said >= set(wanted):
+            return 0
+        if clock() >= until:
+            left = sorted(open_runs & set(wanted)) if wanted else sorted(open_runs)
+            print(f"still running after {hours} hour{'' if float(hours) == 1 else 's'}: {', '.join(f'run {r}' for r in left) or 'the queue'}", flush=True)
+            return 1
+        sleep(waiting.jittered(WAIT_LOOK))
+
+
+def _ended(db: sqlite3.Connection, run: int) -> str:
+    """'run 109 (Sync) ended at 12:58: done', or failed (exit 1), or no such run."""
+    from kept.runs import jobs
+
+    row = db.execute("SELECT job, finished_at, exit_code FROM job_runs WHERE id = ?", (run,)).fetchone()
+    if row is None:
+        return f"run {run}: no such run"
+    job = jobs.JOBS.get(row["job"])
+    code = row["exit_code"]
+    if code == 0:
+        how = "done"
+    elif code in (None, -1):
+        how = "ended without saying how (its process is gone)"
+    else:
+        how = f"failed (exit {code})"
+    return f"run {run} ({job.title if job else row['job']}) ended at {_when(row['finished_at'])}: {how}"
 
 
 def _log(db: sqlite3.Connection, given: list[str]) -> int:
