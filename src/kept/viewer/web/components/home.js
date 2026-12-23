@@ -208,17 +208,25 @@ class KeptHome extends LitElement {
     if (answer.error) { this.error = answer.error; this.note = ''; this.load(); }
   }
 
-  badge(c) {  // the chat's state; the failed part opens its failed messages (a link inside the row's link). The
-    // coverage and how long ago it was read stand at the right, one column down the page (the user: "align ... to
-    // the right so it will be aligned for eye scan")
-    const parts = c.badge.filter(([cls]) => cls !== 'failed');  // the failed count: on the numbers' line (linkedNumbers)
-    const right = parts.findIndex(([cls]) => RIGHT_PARTS.has(cls));
-    return parts.map(([cls, text, tip], i) => cls === 'pending'  // what waits to download: those messages
+  badge(c) {  // the chat's state; the failed part opens its failed messages (a link inside the row's link); the dates
+    // it spans at the right, one column down the page (the user: "align ... to the right so it will be aligned for
+    // eye scan"). Its coverage and age stand beside its name (status())
+    const parts = c.badge.filter(([cls]) => cls !== 'failed' && !RIGHT_PARTS.has(cls));  // failed: on the numbers' line
+    return html`${parts.map(([cls, text, tip], i) => cls === 'pending'  // what waits to download: those messages
       ? html`${i ? ' ' : ''}${quiet(c, text, 'pending', [tip, this.data.tips[cls] || 'show the messages whose files wait to download'].filter(Boolean).join(': '), `badge-part ${cls}`)}`
       : cls === 'syncing' && runTarget(c.runs)  // opens its run's log, or the Jobs page for several (status-bar.js)
       ? html`${i ? ' ' : ''}<span class="badge-part syncing row-link" role="link" tabindex="0"
         data-href=${runTarget(c.runs).href} title=${runTarget(c.runs).tip}>${text}</span>`
-      : html`${i ? ' ' : ''}<span class="badge-part ${cls} ${i === right ? 'right-start' : ''}" title=${tip || this.data.tips[cls] || nothing}>${text}</span>`);
+      : html`${i ? ' ' : ''}<span class="badge-part ${cls}" title=${tip || this.data.tips[cls] || nothing}>${text}</span>`)}${
+      c.from || c.to ? html` <span class="badge-part right-start">${span(c)}</span>` : nothing}`;
+  }
+
+  // Its coverage and how long ago it was read, beside its name: what is most worth a glance (the user, 2026-12-23:
+  // "swap range and status, status is more important one")
+  status(c) {
+    const parts = c.badge.filter(([cls]) => RIGHT_PARTS.has(cls));
+    return parts.length ? html`<span class="row-status">${parts.map(([cls, text, tip]) =>
+      html`<span class="badge-part ${cls}" title=${tip || this.data.tips[cls] || nothing}>${text}</span>`)}</span>` : nothing;
   }
 
   row(c) {
@@ -234,7 +242,7 @@ class KeptHome extends LitElement {
     }
     return html`<a href="/chat/${c.container}" data-row=${c.chat_id} draggable="true" @dragstart=${e => this.dragStart(e, c)}
       class=${c.favourite ? '' : 'hidden-chat'}>${unsafeHTML(c.avatar)}<span class="chat-info">
-      <span class="name-line"><span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>${appLink(c)}${span(c)}</span>
+      <span class="name-line"><span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>${appLink(c)}${this.status(c)}</span>
       <span class="meta"><span>${linkedNumbers(c, this.data.tips)}</span></span>
       <span class="chat-badge" data-chat=${c.chat_id}>${this.badge(c)}</span>
       <kept-progress class="sync-progress" key=${c.chat_id} data-view=${JSON.stringify(c.progress ?? null)}

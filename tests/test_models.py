@@ -100,6 +100,14 @@ class ModelsTest(unittest.TestCase):
         self.assertEqual(Server.requests, ["bytes=300000-"])  # only the rest was asked for
         self.assertEqual(self.target().read_bytes(), BODY)
 
+    def test_a_cut_connection_says_to_resume(self):  # it said only "urlopen error ... EOF" (2026-12-23)
+        import urllib.error
+
+        with mock.patch.object(web, "stream", side_effect=urllib.error.URLError("EOF occurred")):
+            with self.assertRaises(models.ModelError) as caught:
+                models.download("made-up", say=lambda *_: None)
+        self.assertIn("run the download again to resume", str(caught.exception))
+
     def test_a_file_that_is_not_the_pinned_one_is_deleted_never_used(self):
         with mock.patch.object(Server, "body", b"x" * len(BODY)):
             with self.assertRaises(models.ModelError) as caught:

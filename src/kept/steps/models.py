@@ -17,6 +17,7 @@ model (the `models` job, so it runs like any job, with its progress and its log)
 """
 
 import hashlib
+import http.client
 import logging
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -173,19 +174,23 @@ def _fetch(f: File, progress: "Progress") -> None:
         have = 0
     if have < size:
         headers = {"User-Agent": "kept models"} | ({"Range": f"bytes={have}-"} if have else {})
-        with web.stream(f.url, headers, timeout=60) as response:
-            if have and response.status != 206:  # the server ignored the range: start again
-                have = 0
-            with open(part, "ab" if have else "wb") as out:
-                got = have
-                for block in iter(lambda: response.read(CHUNK), b""):
-                    out.write(block)
-                    got += len(block)
-                    progress.current_file(f.name, got, size)
-                    progress.publish()
-    if part.stat().st_size != size:
+        try:
+            with web.stream(f.url, headers, timeout=60) as response:
+                if have and response.status != 206:  # the server ignored the range: start again
+                    have = 0
+                with open(part, "ab" if have else "wb") as out:
+                    got = have
+                    for block in iter(lambda: response.read(CHUNK), b""):
+                        out.write(block)
+                        got += len(block)
+                        progress.current_file(f.name, got, size)
+                        progress.publish()
+        except (OSError, http.client.HTTPException) as e:  # a connection cut (URLError is an OSError): as a short file
+            log.info("models: %s: the connection broke: %s", f.name, e)
+    arrived = part.stat().st_size if part.exists() else 0  # nothing at all when the first connection broke
+    if arrived != size:
         raise ModelError(
-            f"{f.name}: {units.size(part.stat().st_size)} arrived, {units.size(size)} expected; run "
+            f"{f.name}: {units.size(arrived)} arrived, {units.size(size)} expected; run "
             f"the download again to resume"
         )
     progress.doing(f"checking {f.name}")

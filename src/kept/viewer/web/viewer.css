@@ -44,6 +44,8 @@ a { color:var(--accent); }
 .chats .meta { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; }
 .chats .name-line { display:flex; justify-content:space-between; align-items:baseline; gap:12px; min-width:0; }
 .chats .name-line .span { flex:none; white-space:nowrap; color:var(--muted); font-size:13px; margin-left:auto; }
+.chats .name-line .row-status { flex:none; display:flex; gap:10px; margin-left:auto; font-size:12px; white-space:nowrap; }  /* coverage and age, beside the name */
+.chat-badge .badge-part.right-start .span { font-size:12px; }  /* the dates, under them */
 /* the chat in its own app (D173): quiet beside the name, plain under the pointer */
 .chats .name-line .app-link { flex:none; margin-left:-6px; color:var(--muted); opacity:.45; font-size:12px;
                               cursor:pointer; text-decoration:none; }
