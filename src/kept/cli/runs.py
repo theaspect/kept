@@ -18,7 +18,7 @@ USAGE = (
     "usage: kept jobs [list]          what runs, what is queued, which steps hold or wait for a graphics card\n"
     "       kept jobs stop RUN [RUN...]  stop runs (as Stop on the Jobs page: within seconds; what they kept stays)\n"
     "       kept jobs log RUN [LINES]    the end of a run's log (200 lines)\n"
-    "       kept jobs wait [RUN...] [--hours N]  return when these runs end (none: when nothing runs or waits)\n"
+    "       kept jobs wait [RUN...] [--timeout MINUTES]  return when these runs end (none: when nothing runs or waits)\n"
     "       kept jobs start [NAME [options]]  start a job now, or queue it (no NAME: the jobs and their options)\n"
     "       kept jobs cancel N           take a job out of the queue\n"
     "       kept jobs schedules | schedule NAME --every MINUTES [options] | unschedule|enable|disable N"
@@ -228,6 +228,8 @@ def _stop(db: sqlite3.Connection, given: list[str]) -> int:
 
 
 WAIT_LOOK = 5.0  # seconds between two looks at the runs, jittered
+WAIT_MINUTES = 12 * 60  # its end when none is given (85-BUG-PATTERNS 2: every wait has one)
+WAITED, FAILED, TIMED_OUT = 0, 3, 1  # its exit codes (2: what it was given made no sense)
 
 
 def _wait(
@@ -236,10 +238,12 @@ def _wait(
     clock: Callable[[], float] | None = None,
     sleep: Callable[[float], None] | None = None,
 ) -> int:
-    """Return when the runs named have ended, saying how each ended; none named: when nothing runs nor waits in the
-    queue (the user, 2026-12-23: "some kind of webhook or callback so you can easily wait without checking"). For a
-    terminal or a script to wait on, started in the background. Its end: --hours (12 by default; 85-BUG-PATTERNS 2),
-    1 when it came first; 0 when everything ended."""
+    """`kept jobs wait [RUN...] [--timeout MINUTES]`: return when the runs named have ended, a line for each saying
+    how; with none named, when nothing runs nor waits in the queue (the user, 2026-12-23: "some kind of webhook or
+    callback so you can easily wait without checking"; "a timeout and a specific job id ... as optional params"; "it
+    should return clearly if already completed"). For a terminal or a script to wait on, started in the background.
+    A run over already says so at once. Exit: 0 every run ended well, 3 one failed or is not known, 1 the timeout
+    came first (12 hours unless given), 2 the words made no sense."""
     import time
 
     from kept.cli import options
@@ -247,39 +251,44 @@ def _wait(
     from kept.runs import jobs
 
     clock, sleep = clock or time.monotonic, sleep or time.sleep
-    hours = options.option(given, "--hours") or "12"
-    words = [w for i, w in enumerate(given) if w != "--hours" and (i == 0 or given[i - 1] != "--hours")]
-    if not all(w.isdigit() for w in words) or not hours.replace(".", "", 1).isdigit():
-        print("Which runs? kept jobs wait [RUN...] [--hours N] (the numbers kept jobs lists)")
+    minutes = options.option(given, "--timeout") or str(WAIT_MINUTES)
+    words = [w for i, w in enumerate(given) if w != "--timeout" and (i == 0 or given[i - 1] != "--timeout")]
+    if not all(w.isdigit() for w in words) or not minutes.replace(".", "", 1).isdigit():
+        print("usage: kept jobs wait [RUN...] [--timeout MINUTES] (the run numbers kept jobs lists)")
         return 2
-    wanted = [int(w) for w in words]
-    until = clock() + float(hours) * 3600
-    said: set[int] = set()
+    wanted = list(dict.fromkeys(int(w) for w in words))
+    until = clock() + float(minutes) * 60
+    said: dict[int, bool] = {}  # each run that ended -> whether it ended well
+    first = True
     while True:
         db.commit()  # each look sees what the runs wrote since
         open_runs = {row["id"] for row in jobs.running(db)}  # closes runs whose process is gone
         for run in [w for w in wanted if w not in open_runs and w not in said]:
-            said.add(run)
-            print(_ended(db, run), flush=True)
+            line, well = _ended(db, run, already=first)
+            said[run] = well
+            print(line, flush=True)
+        first = False
+        if wanted and len(said) == len(wanted):
+            return WAITED if all(said.values()) else FAILED
         if not wanted and not open_runs and not jobs.queued(db):
             print("nothing runs, nothing waits", flush=True)
-            return 0
-        if wanted and said >= set(wanted):
-            return 0
+            return WAITED
         if clock() >= until:
             left = sorted(open_runs & set(wanted)) if wanted else sorted(open_runs)
-            print(f"still running after {hours} hour{'' if float(hours) == 1 else 's'}: {', '.join(f'run {r}' for r in left) or 'the queue'}", flush=True)
-            return 1
+            print(f"timed out after {minutes} minutes, still running: "
+                  f"{', '.join(f'run {r}' for r in left) or 'the queue'}", flush=True)  # fmt: skip
+            return TIMED_OUT
         sleep(waiting.jittered(WAIT_LOOK))
 
 
-def _ended(db: sqlite3.Connection, run: int) -> str:
-    """'run 109 (Sync) ended at 12:58: done', or failed (exit 1), or no such run."""
+def _ended(db: sqlite3.Connection, run: int, already: bool = False) -> tuple[str, bool]:
+    """('run 109 (Sync) ended at 12:58: done', True); 'already ended' when it was over before the wait began;
+    failed (exit 1), or no such run: False."""
     from kept.runs import jobs
 
     row = db.execute("SELECT job, finished_at, exit_code FROM job_runs WHERE id = ?", (run,)).fetchone()
     if row is None:
-        return f"run {run}: no such run"
+        return f"run {run}: no such run", False
     job = jobs.JOBS.get(row["job"])
     code = row["exit_code"]
     if code == 0:
@@ -288,7 +297,8 @@ def _ended(db: sqlite3.Connection, run: int) -> str:
         how = "ended without saying how (its process is gone)"
     else:
         how = f"failed (exit {code})"
-    return f"run {run} ({job.title if job else row['job']}) ended at {_when(row['finished_at'])}: {how}"
+    when = "already ended" if already else "ended"
+    return f"run {run} ({job.title if job else row['job']}) {when} at {_when(row['finished_at'])}: {how}", code == 0
 
 
 def _log(db: sqlite3.Connection, given: list[str]) -> int:

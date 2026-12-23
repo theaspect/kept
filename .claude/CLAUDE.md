@@ -84,6 +84,9 @@ the standard library.
   `C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\`; MSVC
   14.44 needs a developer environment (`VsDevCmd.bat -arch=amd64` or `vcvars64.bat`). Windows SDK 10.0.22621 and
   10.0.26100 are installed.
+- **Waiting for a run of the installed kept** (to install after it, say): start
+  `"$LOCALAPPDATA/Programs/kept/kept.com" jobs wait RUN [--timeout MINUTES]` in the background and be told when it
+  ends; never look again and again with `jobs list`. Exit 0 done, 3 failed, 1 timed out; a run over already says so.
 - **Multi-line edits.** Write a Python script to the scratchpad with the Write tool and run it with `python -I`, or
   use the Edit tool. Never pass code containing backslash escapes (`\n`, `\r`, `\t`) through a bash heredoc: they
   arrive as real control characters and break the file (twice in tests, 2026-12-14). After such an edit, a

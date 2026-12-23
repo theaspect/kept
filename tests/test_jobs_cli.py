@@ -144,21 +144,30 @@ class JobsCliTest(unittest.TestCase):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 code = runs._wait(db, [str(self.run)], clock=lambda: now[0], sleep=sleep)
-            self.assertEqual(code, 0)
+            self.assertEqual(code, runs.WAITED)
             self.assertEqual(len(looks), 1)  # one wait, then it saw the end
             self.assertRegex(out.getvalue(), rf"run {self.run} \(Offline steps\) ended at .+: done")
+
+            # "it should return clearly if already completed": at once, saying so
+            code, out = self.said("wait", str(self.run))
+            self.assertEqual(code, runs.WAITED)
+            self.assertRegex(out, rf"run {self.run} \(Offline steps\) already ended at .+: done")
+            code, out = self.said("wait", "999")
+            self.assertEqual((code, out.strip()), (runs.FAILED, "run 999: no such run"))
 
             def long_sleep(seconds):
                 now[0] += 4000
 
             out = io.StringIO()
-            with contextlib.redirect_stdout(out):  # nothing runs, but a job waits in the queue: its end comes first
-                code = runs._wait(db, ["--hours", "1"], clock=lambda: now[0], sleep=long_sleep)
-            self.assertEqual((code, out.getvalue().strip()), (1, "still running after 1 hour: the queue"))
+            with contextlib.redirect_stdout(out):  # nothing runs, but a job waits in the queue: the timeout comes
+                code = runs._wait(db, ["--timeout", "60"], clock=lambda: now[0], sleep=long_sleep)
+            self.assertEqual(
+                (code, out.getvalue().strip()), (runs.TIMED_OUT, "timed out after 60 minutes, still running: the queue")
+            )
             self.assertEqual(self.said("wait", "x")[0], 2)
+            self.assertEqual(self.said("wait", "--timeout", "soon")[0], 2)
         finally:
             db.close()
-
 
 if __name__ == "__main__":
     unittest.main()

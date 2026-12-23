@@ -1,8 +1,9 @@
 # Bug Patterns
 
 The kinds of bugs kept has had, where they came from, and the check that catches each one. It is drawn from the
-fixes of 2026-12-14 to 2026-12-17 (the commits named below). Read it before a refactor, a new wait or thread, or a
-new progress bar. Add a pattern when a bug fits none of these.
+fixes of 2026-12-14 to 2026-12-23 (the commits named below). Read it before a refactor, a new wait or thread, a
+new progress bar, a page that lists many things, or a number shown to the user. Add a pattern when a bug fits none
+of these.
 
 ## 1. A failure that leaves no trace
 
@@ -48,10 +49,14 @@ A local `TimeoutError` passed every `except TdError`, so one silent link preview
 test's fake TDLib raised `TdError(500, "Request timeout exceeded")`, which is Telegram's server timeout, not what
 our client raised. The fake encoded the assumption the code got wrong.
 
+A new request to TDLib (`getSupergroup`, for a channel's public name) failed 49 sync tests at once: the fake
+TDLib answers only the requests it knows (5eac123, 2026-12-23).
+
 **Check:**
 - A client raises one family of errors for "the request failed" (`TdError`, now with `TdTimeout`).
 - A fake raises what the real client raises: build it from the client's code, not from the API's docs.
 - One item failing (a link, a file) must not end the run. Check the blast radius of each `raise`.
+- A new request to TDLib gets its answer in the tests' fake in the same change.
 
 ## 4. A local name hides a module
 
@@ -115,10 +120,16 @@ The user reads the bars and counts; a wrong one costs trust even when the work i
 - A bar counted this run alone, not the whole chat (e8c2d53, 3f8b1f3).
 - Red was shown for what could no longer be fixed (ad676d2).
 
+- Each chat's card drew the background run's strip: OCR lit on a chat whose pictures it was not reading, and the
+  run's "2.7k left" and "68.2 GB left" under every chat alike (the user: "why both blinking?", D201, 862f6b4).
+
 **Check:**
 - Every bar says what its whole is.
 - A step at 100% that may get more is not the main bar.
 - An unknown total shows a count, never a made-up share.
+- A figure under a chat is that chat's, and a stage is lit there only while it works on that chat. The whole run's
+  figures belong to the run's own places (the status bar, the Jobs page).
+- Tick "done" only when the run can tell; a step that cannot say which chat an item is in never ticks one.
 
 ## 7. Telegram and the sites do not behave as documented
 
@@ -128,8 +139,13 @@ These are learned only on the real account (60-research/10-TELEGRAM-API):
 - `getLinkPreview` waiting 120 s for a site that never answers, or not answering at all;
 - 404s for deleted posts.
 
+- Telegram added a content type, `messageRichMessage`: kept stored it whole but the card said only "[RichMessage]",
+  its text was not searchable and its links not found (D199, fca820b).
+
 **Check:**
 - Trust nothing Telegram declares about a file until it is checked against what arrived.
+- A card showing a bare `[TypeName]` is a content type kept does not know yet: draw it, give it words (search) and
+  links in the same change, and note it in the research notes.
 - Every request has a timeout, and the second timeout for the same thing settles it.
 - Record each surprise in the research notes, checked facts apart from unverified ones.
 
@@ -146,9 +162,75 @@ browser's own caching); a value set once goes through the unthrottled path.
 
 Code passed through a bash heredoc arrived with real control characters (ebffed3, 5957b6f). The project's
 CLAUDE.md now forbids it: write a Python script with the Write tool and run it with `python -I`, or use Edit.
+It happened twice more on 2026-12-23, with a quoted `<<'EOF'` too: a script's `\u00a0` and `\n` arrived changed,
+and its exact-match edits failed (they asserted, so nothing broke). The rule holds for any script that contains a
+backslash, quoted heredoc or not.
 
 ## 9. Fixed in the repository, not on the machine
 
 A fix is done when the installed kept runs it (memory: reinstall after each fix). Installing stops kept and its
 running jobs: stop a run with `kept jobs stop N` first so it records its end, then rebuild, install and start
 kept again.
+
+## 10. One query per item, where the items have no bound
+
+A page that asked the database once per item was fast with a few items and slow with the user's real numbers. All
+chats ran 6,416 statements for 3,205 chats (two per chat, its avatar and its kind); the Errors page 2,870 for its
+failures; each card asked twice for its own link (b924523, 2026-12-23).
+
+Measured on the real archive (SQLite's trace callback over each page's data, read-only), the lesson was not "batch
+everything":
+- A statement costs about 20 to 60 microseconds in process: the main page's 152 avatar lookups took 10 ms in all.
+  Preloading every chat's look instead, as All chats does, would read 3,205 records to draw 37 rows: slower.
+- What costs is a statement whose own work grows: the status poll (every 2 s while a sync runs) counted every chat's
+  messages outside its read stretches on each look, a tenth of a second; held until that chat's count or stretches
+  change, it is free.
+- A page of 100 cards is bounded: one query for the page is tidy, not urgent.
+
+What was done (statements and time per request, on the real archive):
+
+| Page | Before | After | How |
+| --- | --- | --- | --- |
+| All chats | 6,416, 0.6 to 0.8 s | 6, 0.34 s | every chat's look from the one query reading the chats; the main page's held counts instead of a recount |
+| Errors | 2,870, 0.84 s | 6, 0.33 s | every message and mirror in one query (`json_each` of the pairs) |
+| Main page | 345, 2.5 s | 305, 0.22 s | the coverage counts held per chat |
+| Status poll | 117, 0.34 s | 80, 0.21 s | the same |
+| A chat's page, the Timeline | 175 and 226 | 75 and 126 | the page's links in one query (`Reader.preload_items`) |
+
+Still open: a search for a short word ("test") took 3.2 s, nearly all of it SQLite's full-text prefix lookup (19,000
+of its own internal statements), not kept's queries.
+
+**Check:**
+- A page listing what grows with the archive (chats, failures, files) reads it in a fixed number of queries.
+- Measure before batching: trace a page's statements on the real archive (`db.set_trace_callback`, read-only) and
+  time them. Fix where N has no bound, or where one statement's own work grows (a count, a scan) and runs often.
+- A cache keyed on what its answer depends on, never on time alone.
+- `tests/test_speed.py` counts statements and bytes per page: run it before committing a change to a page, and
+  write the baseline again after a change that makes something cheaper.
+
+## 11. One thing, said two ways
+
+The same thing looked different from place to place, and each place was right by itself:
+- counts: "38,883 files to download" in the bar, "2.7k left" under the circles, "374,827 messages" on the Timeline
+  (the user: "38,000 should be human readable 38k like everywhere", d0d8d86);
+- the "syncing now" mark at the left of a chat's row and at the right of the main page's bar, with a separate "log"
+  link that wrapped onto its own line (the user: "syncing now in the left and there in the right").
+
+**Check:**
+- A count where the eye scans goes through one helper: `units.short`/`units.brief` on the server, `numbers.js` in
+  the page; the exact figure goes in its tip. Pages meant to give every number (/status, `kept status`) stay exact.
+- A mark or link that appears on several pages has one place in each (first), one look (`a.syncing`), one target.
+- Before adding a figure or a mark, grep the pages for where it is already drawn and match it.
+
+## 12. Tested the module, not the suite
+
+d0d8d86 was committed after its own modules' tests passed; the speed test, which it made fail (the status poll's
+answer grew from 27k to 40k bytes), ran only with the next change. An archive migration passed its own test and
+failed four upgrade tests, which build an old archive from today's schema ("table chat_usernames already exists",
+5eac123).
+
+**Check:**
+- Before a commit, run the whole suite (`python -m unittest discover` from `tests/`, or `scripts\build.cmd`), not
+  just the tests of the files touched.
+- A migration is idempotent and tolerates what exists already: `CREATE TABLE IF NOT EXISTS`, a column added only
+  when missing.
