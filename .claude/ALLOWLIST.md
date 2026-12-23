@@ -40,6 +40,7 @@ developer machine during the build).
 | [ty](#ty) | `>=1.2.0,<2`, pick 1.2.0 | tool (development only, never in the app) | approved 2026-12-21 (Q187) | MIT |
 | [yt-dlp](#yt-dlp) (`yt-dlp.exe`, the Windows standalone; bundles yt-dlp-ejs) | `[2026.12.06, 2027.12)`, pick: `2026.12.06` | tool (downloaded on demand) | approved 2026-12-23 (Q199, Q200) | Unlicense; the exe as built GPL-3.0-or-later |
 | [Deno](#deno) (`deno.exe`, runs yt-dlp-ejs's challenge solver) | `[2.9.9, 3.0)`, pick: `v2.9.9` | tool (downloaded on demand) | approved 2026-12-23 (Q199, Q200) | MIT |
+| [FFmpeg for yt-dlp](#ffmpeg-for-yt-dlp) (Windows: `ffmpeg.exe` from Gyan's essentials build) | `[9.0.1, 9.1)`, pick: `9.0.2` | tool (downloaded on demand) | approved 2026-12-23 (Q201) | GPL-3.0-or-later (Gyan's build) |
 
 **Licenses read from the license file at the picked version (2026-12-14):** TDLib `LICENSE_1_0.txt` (Boost 1.0),
 vcpkg `LICENSE.txt` (MIT), OpenSSL `LICENSE.txt` (Apache-2.0), zlib `LICENSE` (zlib), NASM `LICENSE` (BSD-2-Clause),
@@ -460,7 +461,9 @@ into the data folder (D074), never packed (the exe as built is GPL-3.0-or-later)
 - **Bundled (the exe holds Python and yt-dlp's `default` extras, pinned in its pyproject.toml at the tag):**
   yt-dlp-ejs ==0.9.0 (below), brotli, certifi >=2026.10.19, mutagen, pycryptodomex, requests >=2.32.2,<3,
   urllib3 >=2.0.2,<3, websockets >=13.0, and curl_cffi (browser impersonation). Their exact versions are read from
-  the exe at the download and get the OSV check then.
+  the exe at the download and get the OSV check then. Read on 2026-12-23 (the download matched GitHub's
+  digest): curl_cffi 0.17.0 and websockets 17.4, OSV none for both; the other packages are compressed inside
+  the exe (PyInstaller), their versions not readable without unpacking it.
 - **yt-dlp-ejs 0.9.0** (bundled; https://github.com/yt-dlp/ejs, https://pypi.org/project/yt-dlp-ejs): the same team
   (Simon Sawicki "Grub4K", bashonly), uploaded 2026-12-05 (18 days old), Unlicense AND MIT AND ISC (bundles astring
   and meriyah). Solves YouTube's JavaScript challenge; "required for full YouTube support"; needs a JavaScript
@@ -491,7 +494,32 @@ QuickJS). Downloaded on demand beside yt-dlp, never packed.
   only yt-dlp-ejs's own solver script, which yt-dlp hands it.
 - **Pulls in:** nothing fetched (Deno's own downloads are of JavaScript modules a script imports; the solver
   imports none).
+- **Pinned file (read from the zip, 2026-12-23):** `deno.exe`, 101,419,296 bytes, SHA-256
+  `0c4af03c7512cd49fb3133539a75d4df13359ea4dc60fbf0029c8303ec061b88`; the zip matched GitHub's digest.
 - **Range:** `[2.9.9, 3.0)`.
+
+## FFmpeg for yt-dlp
+
+Joins the separate video and audio streams YouTube serves above 360p into one MP4 (yt-dlp's `--ffmpeg-location`;
+the 720p cap, Q199). Only `ffmpeg.exe` is taken out of the zip; downloaded on demand beside yt-dlp, never packed.
+
+**Trust analysis (2026-12-23, Q201, approved: "b"; reuses the global analysis of 2026-11-10 for the Gyan build,
+the age and OSV checks done again):**
+- **Publisher:** Gyan Doshi (gyan.dev), the Windows build ffmpeg.org's download page links to, built from FFmpeg's
+  own sources. Repository https://github.com/GyanD/codexffmpeg (builds, since 2020-10-24, 2,700 stars, one
+  maintainer); https://github.com/FFmpeg/FFmpeg (sources).
+- **Pick: 9.0.2**, released 2026-09-20 (94 days old; 9.1 of 2026-11-20 is outside the range).
+  `ffmpeg-9.0.2-essentials_build.zip`, 114,768,076 bytes, SHA-256
+  `60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba` (GitHub's digest, matched by the download;
+  575,809 downloads). Inside: `ffmpeg-9.0.2-essentials_build/bin/ffmpeg.exe`, 105,423,872 bytes, SHA-256
+  `3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec`.
+- **Licence:** GPL-3.0-or-later as built (`--enable-gpl --enable-version3`); FFmpeg itself LGPL-2.1+. Not shipped
+  inside kept: fetched by the user's own kept.
+- **Pulls in:** nothing fetched; the libraries are linked statically.
+- **OSV (2026-12-23):** none for 9.0.2 (OSS-Fuzz `ffmpeg`). OSV tracks FFmpeg by commit, so weak evidence.
+  **Accepted:** FFmpeg's decoders get CVEs regularly; here it only copies YouTube's streams into one file (no
+  re-encoding), from the videos yt-dlp fetched.
+- **Range:** `[9.0.1, 9.1)`.
 
 ## Python, embeddable
 
