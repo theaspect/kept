@@ -152,6 +152,11 @@ class JobsCliTest(unittest.TestCase):
             code, out = self.said("wait", str(self.run))
             self.assertEqual(code, runs.WAITED)
             self.assertRegex(out, rf"run {self.run} \(Offline steps\) already ended at .+: done")
+            db.execute("UPDATE job_runs SET stop_requested = 'asked', exit_code = 130 WHERE id = ?", (self.run,))
+            db.commit()  # stopped on request: an end as asked, not a failure
+            code, out = self.said("wait", str(self.run))
+            self.assertEqual(code, runs.WAITED)
+            self.assertIn("stopped, as asked", out)
             code, out = self.said("wait", "999")
             self.assertEqual((code, out.strip()), (runs.FAILED, "run 999: no such run"))
 

@@ -283,22 +283,28 @@ def _wait(
 
 def _ended(db: sqlite3.Connection, run: int, already: bool = False) -> tuple[str, bool]:
     """('run 109 (Sync) ended at 12:58: done', True); 'already ended' when it was over before the wait began;
+    'stopped' when asked to (Stop, `kept jobs stop`: an end as asked, not a failure, though it exits with 130);
     failed (exit 1), or no such run: False."""
     from kept.runs import jobs
 
-    row = db.execute("SELECT job, finished_at, exit_code FROM job_runs WHERE id = ?", (run,)).fetchone()
+    row = db.execute(
+        "SELECT job, finished_at, exit_code, stop_requested FROM job_runs WHERE id = ?", (run,)
+    ).fetchone()
     if row is None:
         return f"run {run}: no such run", False
     job = jobs.JOBS.get(row["job"])
     code = row["exit_code"]
+    stopped = bool(row["stop_requested"]) and code != 0
     if code == 0:
         how = "done"
+    elif stopped:
+        how = "stopped, as asked"
     elif code in (None, -1):
         how = "ended without saying how (its process is gone)"
     else:
         how = f"failed (exit {code})"
     when = "already ended" if already else "ended"
-    return f"run {run} ({job.title if job else row['job']}) {when} at {_when(row['finished_at'])}: {how}", code == 0
+    return f"run {run} ({job.title if job else row['job']}) {when} at {_when(row['finished_at'])}: {how}", code == 0 or stopped
 
 
 def _log(db: sqlite3.Connection, given: list[str]) -> int:
