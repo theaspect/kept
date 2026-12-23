@@ -683,6 +683,17 @@ class SyncTest(unittest.TestCase):
         self.assertEqual((result.files_replaced, result.files_gone), (0, 1))
         self.assertEqual(self.files()["V70"][0], "gone")
 
+    def test_a_preview_taken_away_since_is_gone_not_retried_for_ever(self):  # a YouTube preview's video, 2026-12-23
+        self.td.messages = [message_with_preview(7, 50, 70)]
+        self.run_sync(with_media=False)  # version 1 holds the preview's video, queued
+        without = message(7, 50, "cat")  # then Telegram took the preview away: version 2 has none
+        self.td.messages = [without]
+        self.td.stale = {70}
+        self.td.refetched[(CHAT, 7)] = without
+        result = self.run_sync()
+        self.assertEqual((result.files_failed, result.files_gone), (0, 1))
+        self.assertEqual(self.files()["V70"][0], "gone")
+
     def test_file_the_message_no_longer_holds_is_gone_not_failed(self):
         self.td.stale = {7}
         self.td.refetched[(CHAT, 3)] = message(3, 10, "cat")  # the photo is gone from the message

@@ -669,11 +669,12 @@ def renew_from_message(
     TDLib can refresh an expired file reference (getRemoteFile's ids fail with "File source is not found" in
     tdlib.log). The fresh message is kept as a version when it changed. None if the message cannot be had;
     FileReplaced or FileGone if it no longer holds the file (_missing). Files of link captures (mirrors, linked
-    posts, previews built later) were never in the message: None."""
-    stored = db.execute(
-        "SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ?", (chat_id, row["message_id"])
-    ).fetchone()
-    if stored is None or files.find_file(json.loads(stored[0]), row["unique_id"]) is None:
+    posts, previews built later) were never in the message: None.
+    The file is looked for in every kept version, newest first: one that an older version held and the newest does
+    not (a link preview Telegram took away) was retried as failed on every sync, for ever (a YouTube preview's
+    video, 2026-12-23), when it is gone."""
+    held = _version_holding(db, chat_id, row["message_id"], row["unique_id"])
+    if held is None:
         return None
     try:
         fresh = throttle.request(
@@ -688,10 +689,22 @@ def renew_from_message(
     version_no = _record_fresh(db, fresh)
     file = files.find_file(fresh, row["unique_id"])
     if file is None:
-        raise _missing(td, db, row, json.loads(stored[0]), fresh, version_no, throttle)
+        raise _missing(td, db, row, held, fresh, version_no, throttle)
     _save_file_id(db, chat_id, row, file["id"], (file.get("remote") or {}).get("id") or row["remote_id"])
     _given(td, (chat_id, row["message_id"], row["unique_id"]), file["id"])
     return file["id"]
+
+
+def _version_holding(db: sqlite3.Connection, chat_id: int, message_id: int, unique_id: str) -> dict | None:
+    """The newest kept version of the message holding this file, None when none did (a link capture's file)."""
+    for (raw,) in db.execute(
+        "SELECT raw FROM message_versions WHERE chat_id = ? AND message_id = ? ORDER BY version_no DESC",
+        (chat_id, message_id),
+    ):
+        message = json.loads(raw)
+        if files.find_file(message, unique_id) is not None:
+            return message
+    return None
 
 
 def renew_file_id(
