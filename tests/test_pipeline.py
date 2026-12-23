@@ -130,6 +130,15 @@ class RunnerTest(unittest.TestCase):
         self.assertIn(("blocked", 6, "waits for index, which goes first"), said)  # how much waits, and why
         self.assertEqual(said[-1][0], "")  # at work in the end: no longer blocked
 
+    def test_a_blocked_step_names_the_one_it_waits_for_now(self):  # "why ocr blocked not transcripts running"
+        published = []
+        progress = mock.Mock(mode="", activity="", publish=lambda: published.append(progress.activity))
+        pipeline.Runner._behind(progress, "speech")
+        pipeline.Runner._behind(progress, "speech")  # the same: said once
+        pipeline.Runner._behind(progress, "embeddings")  # another goes first now: said again
+        self.assertEqual(published, ["waits for speech, which goes first", "waits for embeddings, which goes first"])
+        self.assertEqual(progress.mode, "blocked")
+
     def test_the_card_goes_to_the_lower_rank_first(self):  # D176, across kept's processes
         from kept.steps import gpu
 

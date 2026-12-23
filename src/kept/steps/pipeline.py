@@ -457,6 +457,17 @@ class Runner:
             )
 
     @staticmethod
+    def _behind(progress: "Progress", ahead: str) -> None:
+        """Blocked behind a step of a lower rank (D176), saying which one, again whenever it changes: written once, it
+        said "waits for speech" for minutes after the search index had taken the card (the user, 2026-12-23: "why ocr
+        blocked not transcripts running")."""
+        why = f"waits for {ahead.replace('_', ' ')}, which goes first"
+        if progress.mode == "blocked" and progress.activity == why:
+            return
+        progress.activity, progress.mode = why, "blocked"
+        progress.publish()
+
+    @staticmethod
     def _say_mode(progress: "Progress | None", mode: str) -> None:
         """The step's circle: 'sleeping' while it rests a turn, '' at work (D197)."""
         if progress is None or progress.mode == mode:
@@ -552,9 +563,7 @@ class Runner:
                         progress = self._progress(step, db, work)
                         shared_at = self._share(step, db, progress, 0.0)
                     self._each_chat(progress, work, of)
-                    if progress.mode != "blocked":
-                        progress.activity = f"waits for {ahead.replace('_', ' ')}, which goes first"
-                        self._say_mode(progress, "blocked")
+                    self._behind(progress, ahead)
                     with self._changed:
                         self._changed.wait(self.IDLE_WAIT)
                     continue

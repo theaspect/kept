@@ -263,8 +263,10 @@ class KeptHome extends LitElement {
   // "swap range and status, status is more important one")
   status(c) {
     const parts = c.badge.filter(([cls]) => RIGHT_PARTS.has(cls));
-    return parts.length ? html`<span class="row-status">${parts.map(([cls, text, tip]) =>
-      html`<span class="badge-part ${cls}" title=${tip || this.data.tips[cls] || nothing}>${text}</span>`)}</span>` : nothing;
+    return parts.length ? html`<span class="row-status">${parts.map(([cls, text, tip, href]) => href  // its sync's log
+      ? html`<span class="badge-part ${cls} row-link" role="link" tabindex="0" data-href=${href}
+          title="${tip || this.data.tips[cls] || ''}\n\nClick: the log of the sync that read it">${text}</span>`
+      : html`<span class="badge-part ${cls}" title=${tip || this.data.tips[cls] || nothing}>${text}</span>`)}</span>` : nothing;
   }
 
   row(c) {

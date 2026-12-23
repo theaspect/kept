@@ -342,7 +342,8 @@ class Archive(Reader):
     def __init__(self, path: Path) -> None:
         super().__init__(path)
         self._kinds: dict[int, str] | None = None
-        self._looks: dict[int, sqlite3.Row] | None = None  # every chat's title, kind, colour and photo, when preloaded
+        self._looks: dict[int, sqlite3.Row] | None = None
+        self._runs: list[tuple[int, set[int] | None, str, str]] | None = None  # the runs with a log (run_log)  # every chat's title, kind, colour and photo, when preloaded
 
     LOOK = (
         "SELECT c.chat_id, c.title, c.kind, json_extract(c.raw, '$.accent_color_id') AS accent, "
@@ -359,6 +360,25 @@ class Archive(Reader):
         if self._looks is not None:
             return self._looks.get(chat_id)
         return self.db.execute(self.LOOK + " WHERE c.chat_id = ?", (chat_id,)).fetchone()
+
+    def run_log(self, chat_id: int, when: str) -> str:
+        """The log of the run that read the chat at `when` (a UTC ISO time): the newest one running then that names
+        it or every chat; '' when none (a sync typed in a terminal keeps no log). Every run read once a request."""
+        if self._runs is None:
+            from kept.viewer.viewer import chats_of_run
+
+            self._runs = [
+                (run, chats_of_run(json.loads(argv or "[]")), started, finished or "9999")
+                for run, argv, started, finished in self.db.execute(
+                    "SELECT id, argv, started_at, finished_at FROM job_runs WHERE log != '' ORDER BY id DESC"
+                )
+            ]
+        found = next(
+            (run for run, chats, started, finished in self._runs
+             if started <= when <= finished and (chats is None or chat_id in chats)),
+            None,
+        )  # fmt: skip
+        return f"/jobs/{found}/log" if found else ""
 
     def avatar(self, chat_id: int, size: int = 40) -> str:
         """The chat's photo in a circle, or Telegram-style initials on the chat's accent colour."""
@@ -1777,6 +1797,13 @@ def chat_runs(running: list[dict[str, Any]], chat_id: int) -> list[dict[str, Any
     return sorted(found, key=lambda r: not r["own"])
 
 
+def chats_of_run(words: list[str]) -> set[int] | None:
+    """The chats a run's command line names (--chat ID ...), None when it names none (every chat)."""
+    if "--chat" not in words:
+        return None
+    return {int(words[i + 1]) for i, w in enumerate(words[:-1]) if w == "--chat" and words[i + 1].lstrip("-").isdigit()}
+
+
 def running_jobs(a: Archive) -> list[dict[str, Any]]:
     """Each running job with a log: its run, title, the chats it works on (None: every chat, no --chat), and what tells
     it apart (several syncs run at once since D150): its chats' names, and whether it still asks Telegram or only
@@ -1792,15 +1819,7 @@ def running_jobs(a: Archive) -> list[dict[str, Any]]:
         if not jobs.alive(pid):
             continue
         words = json.loads(argv or "[]")
-        chats = (
-            {
-                int(words[i + 1])
-                for i, w in enumerate(words[:-1])
-                if w == "--chat" and words[i + 1].lstrip("-").isdigit()
-            }
-            if "--chat" in words
-            else None
-        )
+        chats = chats_of_run(words)
         names = [a.chat_title(c) or str(c) for c in sorted(chats)][:2] if chats else []
         what = ", ".join(names) + (f" and {len(chats) - 2} more" if chats and len(chats) > 2 else "")
         if job in ("sync", "links"):  # a Telegram job: asking Telegram, or its offline steps after (D150)
@@ -1983,20 +2002,28 @@ def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, ...]]:
         parts.append(("unknown", "coverage unknown"))
         return parts
     synced = f"\n\nLast synced {_local_time(cov['checked_at'])}"  # on hover: when a sync last read the chat
-    read = _read_ago(cov["checked_at"])  # and how long ago, on the row (the user: "like 2d ago")
+    # each opens the log of the run that read the chat then (the user, 2026-12-23: "all messages isn't clickable to
+    # go to logs")
+    log = a.run_log(c["chat_id"], cov["checked_at"])
+    read = _read_ago(cov["checked_at"], log)  # and how long ago, on the row (the user: "like 2d ago")
     if cov["complete"]:
-        parts.append(("complete", "✓\u00a0all\u00a0messages", BADGE_TIPS["complete"] + synced))
+        parts.append(("complete", "✓\u00a0all\u00a0messages", BADGE_TIPS["complete"] + synced, log))
         return parts + read
     if cov["gaps"]:
         parts.append(
-            ("gaps", f"⚠\u00a0{cov['gaps']}\u00a0gap{'s' if cov['gaps'] != 1 else ''}", BADGE_TIPS["gaps"] + synced)
+            (
+                "gaps",
+                f"⚠\u00a0{cov['gaps']}\u00a0gap{'s' if cov['gaps'] != 1 else ''}",
+                BADGE_TIPS["gaps"] + synced,
+                log,
+            )
         )
     if not cov["to_start"]:
-        parts.append(("partial", "older not loaded", BADGE_TIPS["partial"] + synced))
+        parts.append(("partial", "older not loaded", BADGE_TIPS["partial"] + synced, log))
     return parts + read
 
 
-def _read_ago(stamp: str) -> list[tuple[str, str, str]]:
+def _read_ago(stamp: str, log: str = "") -> list[tuple[str, ...]]:
     """The badge's last part: how long ago a sync last read the chat ('read 2d ago'), the time itself on hover."""
     from datetime import datetime
 
@@ -2012,6 +2039,7 @@ def _read_ago(stamp: str) -> list[tuple[str, str, str]]:
             "read",
             "read" + chr(0xA0) + units.ago(seconds).replace(" ", chr(0xA0)),
             f"Last synced {_local_time(stamp)}: when a sync last read this chat from Telegram",
+            log,
         )
     ]
 
@@ -2030,8 +2058,9 @@ def badge_html(chat_id: int, parts: list[tuple]) -> str:
     """The failed part opens the chat's failed messages: a span acting as a link, the row itself being one. A part may
     carry its own tip (cls, text, tip): the chat's last sync on its coverage."""
 
-    def part(cls: str, text: str, own: str = "") -> str:
-        link = f' role="link" tabindex="0" data-href="{chat_path(chat_id)}?tags=failed"' if cls == "failed" else ""
+    def part(cls: str, text: str, own: str = "", href: str = "") -> str:
+        target = f"{chat_path(chat_id)}?tags=failed" if cls == "failed" else href  # the coverage: its sync's log
+        link = f' role="link" tabindex="0" data-href="{target}"' if target else ""
         tip = f"{own}: {BADGE_TIPS[cls]}" if own and cls in ("pending", "failed") else own or BADGE_TIPS.get(cls, "")
         return f'<span class="badge-part {cls}"{link}{f" title={chr(34)}{esc(tip)}{chr(34)}" if tip else ""}>{esc(text)}</span>'
 

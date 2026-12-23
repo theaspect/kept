@@ -1614,6 +1614,30 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(pending[2], "38,883 files (66.0 GB)")  # the page joins the general tip after it
         self.assertEqual((failed[1], failed[2]), ("711 failed", "711 files failed"))
 
+    def test_the_coverage_opens_the_log_of_the_sync_that_read_it(self):  # "all messages isn't clickable"
+        db = archive.connect()
+        try:
+            rows = [
+                (901, "sync", '["kept", "telegram", "sync", "--chat", "7"]', "2026-01-01T00:00:00+00:00",
+                 "2026-01-01T01:00:00+00:00", "logs/jobs/901.log"),
+                (902, "mend", '["kept", "doctor", "mend"]', "2026-01-01T02:00:00+00:00", None, "logs/jobs/902.log"),
+                (903, "sync", '["kept", "telegram", "sync"]', "2026-01-01T02:30:00+00:00", None, ""),  # a terminal's
+            ]  # fmt: skip
+            db.executemany(
+                "INSERT INTO job_runs (id, job, argv, how, started_at, finished_at, log) VALUES (?, ?, ?, 'test', ?, ?, ?)",
+                rows,
+            )
+            db.commit()
+        finally:
+            db.close()
+        a = viewer.Archive(archive.path())
+        try:
+            self.assertEqual(a.run_log(7, "2026-01-01T00:30:00+00:00"), "/jobs/901/log")  # its own sync
+            self.assertEqual(a.run_log(8, "2026-01-01T00:30:00+00:00"), "")  # that sync was of chat 7 alone
+            self.assertEqual(a.run_log(8, "2026-01-01T03:00:00+00:00"), "/jobs/902/log")  # every chat's, still running
+        finally:
+            a.close()
+
     def test_the_syncing_mark_opens_the_runs_log(self):  # the user: "make syncing now opens log"
         running = [{"run": 5, "title": "Mend the archive", "what": "", "chats": None},
                    {"run": 6, "title": "Sync", "what": "someone", "chats": {7}}]  # fmt: skip
