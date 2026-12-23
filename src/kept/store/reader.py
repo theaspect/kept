@@ -82,6 +82,7 @@ class Reader:
         self._titles: dict[int, str] | None = None
         self._usernames: dict[int, str] | None = None
         self._boxes: dict[int, int] | None = None
+        self._items: dict[tuple[int, int], int | None] = {}  # (chat, message) -> item id, as asked or preloaded
 
     def box(self, chat_id: int | None) -> int | None:
         """The chat's container id (D111)."""
@@ -91,8 +92,19 @@ class Reader:
 
     def item_id(self, chat_id: int, message_id: int) -> int | None:
         """The message's item id (D111): its page is /message/<it>."""
+        if (chat_id, message_id) not in self._items:
+            self.preload_items(chat_id, [message_id])
+        return self._items[(chat_id, message_id)]
+
+    def preload_items(self, chat_id: int, message_ids: list[int]) -> None:
+        """The item ids of a page's messages in one query: each card asked for its own, twice (200 queries for a page
+        of 100, 85-BUG-PATTERNS 10)."""
+        wanted = [m for m in message_ids if (chat_id, m) not in self._items]
+        if not wanted:
+            return
         box = self.box(chat_id)
-        return ids.known(self.db, box, [message_id]).get(message_id) if box is not None else None
+        found = ids.known(self.db, box, wanted) if box is not None else {}
+        self._items.update(((chat_id, m), found.get(m)) for m in wanted)
 
     def close(self) -> None:
         """Given back to the pool, open for the next reader."""

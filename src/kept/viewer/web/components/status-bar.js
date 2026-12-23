@@ -4,7 +4,7 @@
 // reading to the page (`kept-status`): the progress bars, the main page's rows, the message list's ends and tints, and
 // a chat's rail each take their own from it (bug pattern 5c: nothing writes into another's part).
 import { LitElement, html, nothing } from 'lit';
-import { exact, short } from '@kept/numbers.js';
+import { exact, exactly, short } from '@kept/numbers.js';
 
 const NBSP = ' ';
 
@@ -63,7 +63,11 @@ class KeptStatusBar extends LitElement {
         : nothing;
       // the mark first, as on the main page's bar and its rows (the user, 2026-12-23: "syncing now in the left and
       // there in the right")
-      return html`${now}${now === nothing ? '' : ' '}<span id="status-line" title=${v.exact || nothing}>${
+      // the exact counts in its tip, from the numbers the reading has (a line of its own for each chat grew each poll)
+      const whole = [[v.messages, 'message'], [v.images, 'image'], [v.videos, 'video'], [v.files, 'file']]
+        .filter(([n], i) => i === 0 || n).map(([n, w]) => exactly(n || 0, w))
+        .concat(v.pending ? [`${exactly(v.pending, 'file')} to download`] : []).join(' · ');
+      return html`${now}${now === nothing ? '' : ' '}<span id="status-line" title=${v.messages !== undefined ? whole : nothing}>${
         v.line || ''}</span> <a class="failed-link" href="/chat/${this.getAttribute('container')}?tags=failed"
         title="${exact(v.failed)} files failed: show the messages whose files failed to download"
         ?hidden=${!v.failed}>⚠${NBSP}${short(v.failed)}${NBSP}failed</a>${bar(chat, v.progress)}`;

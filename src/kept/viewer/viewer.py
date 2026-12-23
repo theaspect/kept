@@ -342,14 +342,27 @@ class Archive(Reader):
     def __init__(self, path: Path) -> None:
         super().__init__(path)
         self._kinds: dict[int, str] | None = None
+        self._looks: dict[int, sqlite3.Row] | None = None  # every chat's title, kind, colour and photo, when preloaded
+
+    LOOK = (
+        "SELECT c.chat_id, c.title, c.kind, json_extract(c.raw, '$.accent_color_id') AS accent, "
+        "p.sha256 FROM chats c LEFT JOIN chat_photos p USING (chat_id)"
+    )
+
+    def preload_looks(self, rows: list[sqlite3.Row] | None = None) -> None:
+        """Every chat's look at once (`rows` read already, with the LOOK's columns), for a page drawing them all:
+        All chats asked twice per chat, 6,416 queries for 3,205 chats (the user, 2026-12-23: "why all chats are so
+        slow?")."""
+        self._looks = {r["chat_id"]: r for r in (rows if rows is not None else self.db.execute(self.LOOK))}
+
+    def _look(self, chat_id: int) -> sqlite3.Row | None:
+        if self._looks is not None:
+            return self._looks.get(chat_id)
+        return self.db.execute(self.LOOK + " WHERE c.chat_id = ?", (chat_id,)).fetchone()
 
     def avatar(self, chat_id: int, size: int = 40) -> str:
         """The chat's photo in a circle, or Telegram-style initials on the chat's accent colour."""
-        row = self.db.execute(
-            "SELECT c.title, c.kind, json_extract(c.raw, '$.accent_color_id') AS accent, "
-            "p.sha256 FROM chats c LEFT JOIN chat_photos p USING (chat_id) WHERE c.chat_id = ?",
-            (chat_id,),
-        ).fetchone()
+        row = self._look(chat_id)
         title, kind, accent, sha = (
             (row["title"], row["kind"], row["accent"], row["sha256"]) if row else (str(chat_id), "", None, None)
         )
@@ -463,7 +476,7 @@ class Archive(Reader):
         }
 
     def kind_icon(self, chat_id: int) -> str:
-        row = self.db.execute("SELECT kind FROM chats WHERE chat_id = ?", (chat_id,)).fetchone()
+        row = self._look(chat_id)
         icon = {"channel": "📢", "supergroup": "👥", "group": "👥", "secret": "🔒"}.get(row["kind"] if row else "")
         return f'<span class="kind" title="{esc(row["kind"])}">{icon}</span> ' if icon else ""
 
@@ -1193,6 +1206,7 @@ def cards(
     state = state or blocks.empty()
     members = blocks.member_of(state)
     replies = replies or {}
+    a.preload_items(chat_id, [r["message_id"] for r in rows])  # each card's link, in one query for the page
     # Only the duplicate groups this page's messages are in (their order kept: a message in two keeps the first): every
     # group of the chat was looked at for each chat on a Timeline page, 30,000 in the biggest (0.25 s, 2026-12-20)
     shown_ids = {r["message_id"] for r in rows}
@@ -1746,7 +1760,6 @@ def status_json(a: Archive) -> dict[str, Any]:
     t["runs"] = [{"run": r["run"], "title": r["title"], "what": r["what"]} for r in running]
     for c in data["chats"]:
         c["line"] = status_line(c, failed=False, brief=True)  # a chat page shows its failed count as a link
-        c["exact"] = status_line(c, failed=False)
         c["badge"] = chat_badge(a, c)
         c["runs"] = chat_runs(running, c["chat_id"])
     return with_containers(a, data)
@@ -1949,7 +1962,7 @@ def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, ...]]:
             (
                 "pending",
                 f"{units.short(c['pending'])} to download ({size})".replace(" ", "\u00a0"),
-                f"{units.count(c['pending'], 'file')} ({size}): {BADGE_TIPS['pending']}",
+                f"{units.count(c['pending'], 'file')} ({size})",  # the general tip joined by the page
             )
         )
     if c.get("failed"):
@@ -1957,12 +1970,12 @@ def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, ...]]:
             (
                 "failed",
                 f"{units.short(c['failed'])}\u00a0failed",
-                f"{units.count(c['failed'], 'file')} failed: {BADGE_TIPS['failed']}",
+                f"{units.count(c['failed'], 'file')} failed",
             )
         )
     if not from_telegram(c["chat_id"]):  # an export holds what it holds: no history to read, no coverage
         return parts
-    cov = coverage.summary(a.db, c["chat_id"])
+    cov = coverage.summary(a.db, c["chat_id"], c.get("messages"))  # its count known: held
     if not cov["tracked"]:
         parts.append(("unknown", "coverage unknown"))
         return parts
@@ -2016,7 +2029,7 @@ def badge_html(chat_id: int, parts: list[tuple]) -> str:
 
     def part(cls: str, text: str, own: str = "") -> str:
         link = f' role="link" tabindex="0" data-href="{chat_path(chat_id)}?tags=failed"' if cls == "failed" else ""
-        tip = own or BADGE_TIPS.get(cls, "")
+        tip = f"{own}: {BADGE_TIPS[cls]}" if own and cls in ("pending", "failed") else own or BADGE_TIPS.get(cls, "")
         return f'<span class="badge-part {cls}"{link}{f" title={chr(34)}{esc(tip)}{chr(34)}" if tip else ""}>{esc(text)}</span>'
 
     return " ".join(part(*p) for p in parts)
@@ -2121,14 +2134,18 @@ def all_chats_data(a: Archive) -> dict[str, Any]:
     """Every chat the archive knows (the chat list from `chats --refresh`, plus chats seen as forward sources), as
     <kept-all-chats> draws them (/api/chats/all): archived ones with their numbers, archived first, then your main
     list, the archive, the rest; the kinds and folders to filter by."""
-    archived = {
-        r[0]: (r[1], r[2]) for r in a.db.execute("SELECT chat_id, count(*), max(date) FROM messages GROUP BY chat_id")
-    }
+    # the counts the main page holds (a count of every message on each visit took a quarter second)
+    held = archived_chats(a)  # the most recently active first
+    archived = {c["chat_id"]: (c["messages"], c["last"]) for c in held}
+    # each chat's raw record read once, its look (the avatars' colour and photo) with the rest (the user, 2026-12-23:
+    # "why all chats are so slow?": 6,416 queries for 3,205 chats, the raw records read twice)
     rows = a.db.execute(
-        "SELECT chat_id, kind, title, lists, coalesce(json_extract(raw, '$.last_message.date'), 0) "
-        "AS last, coalesce(json_extract(raw, '$.message_auto_delete_time'), 0) AS timer "
-        "FROM chats"
+        "SELECT c.chat_id, c.kind, c.title, c.lists, coalesce(json_extract(c.raw, '$.last_message.date'), 0) "
+        "AS last, coalesce(json_extract(c.raw, '$.message_auto_delete_time'), 0) AS timer, "
+        "json_extract(c.raw, '$.accent_color_id') AS accent, p.sha256 "
+        "FROM chats c LEFT JOIN chat_photos p USING (chat_id)"
     ).fetchall()
+    a.preload_looks(rows)
 
     def order(r: sqlite3.Row) -> tuple:
         lists = json.loads(r["lists"] or "[]")
@@ -2137,7 +2154,7 @@ def all_chats_data(a: Archive) -> dict[str, Any]:
 
     from kept.store import chat_settings
 
-    starred = set(chat_settings.home_lists(a.db)[0])
+    starred = set(chat_settings.home_lists(a.db, [c["chat_id"] for c in held])[0])
     # two chats with one name (the same person's two accounts, two contacts saved alike): each says which it is
     names: dict[str, int] = {}
     for r in rows:

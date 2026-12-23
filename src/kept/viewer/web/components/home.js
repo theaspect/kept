@@ -35,13 +35,13 @@ const quiet = (c, text, tag, tip, cls = '') => html`<span class="row-link ${cls}
 const LINKED = [['images', 'image', 'photo'], ['videos', 'video', 'video'], ['files', 'file', 'document']];
 
 // A chat's numbers, each a link to its messages of that kind, its failed downloads (the badge's part), then its size
-const linkedNumbers = c => {
+const linkedNumbers = (c, tips = {}) => {
   const failed = (c.badge || []).find(([cls]) => cls === 'failed');
   const parts = [
     quiet(c, brief(c.messages, 'message'), '', `${exactly(c.messages, 'message')}: open the chat`),
     ...LINKED.filter(([k]) => c[k]).map(([k, w, tag]) => quiet(c, brief(c[k], w), tag,
       `${exactly(c[k], w)}: show its messages with ${w}s`)),
-    ...(failed ? [quiet(c, failed[1], 'failed', failed[2] || 'show the messages whose files failed to download',
+    ...(failed ? [quiet(c, failed[1], 'failed', [failed[2], tips.failed || 'show the messages whose files failed to download'].filter(Boolean).join(': '),
       'failed')] : []),
     ...(c.size ? [c.size] : []),  // last: the one figure that opens nothing (the user: "swap errors with size")
   ];
@@ -213,7 +213,7 @@ class KeptHome extends LitElement {
     const parts = c.badge.filter(([cls]) => cls !== 'failed');  // the failed count: on the numbers' line (linkedNumbers)
     const right = parts.findIndex(([cls]) => RIGHT_PARTS.has(cls));
     return parts.map(([cls, text, tip], i) => cls === 'pending'  // what waits to download: those messages
-      ? html`${i ? ' ' : ''}${quiet(c, text, 'pending', tip || this.data.tips[cls] || 'show the messages whose files wait to download', `badge-part ${cls}`)}`
+      ? html`${i ? ' ' : ''}${quiet(c, text, 'pending', [tip, this.data.tips[cls] || 'show the messages whose files wait to download'].filter(Boolean).join(': '), `badge-part ${cls}`)}`
       : cls === 'syncing' && (c.runs || []).length  // opens its run's log (the user: "syncing now opens log")
       ? html`${i ? ' ' : ''}<span class="badge-part syncing row-link" role="link" tabindex="0"
         data-href="/jobs/${c.runs[0].run}/log" title="${c.runs[0].title}${c.runs[0].what ? ` (${c.runs[0].what})` : ''}: open its log, what run ${c.runs[0].run} is doing">${text}</span>`
@@ -234,7 +234,7 @@ class KeptHome extends LitElement {
     return html`<a href="/chat/${c.container}" data-row=${c.chat_id} draggable="true" @dragstart=${e => this.dragStart(e, c)}
       class=${c.favourite ? '' : 'hidden-chat'}>${unsafeHTML(c.avatar)}<span class="chat-info">
       <span class="name-line"><span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>${appLink(c)}${span(c)}</span>
-      <span class="meta"><span>${linkedNumbers(c)}</span></span>
+      <span class="meta"><span>${linkedNumbers(c, this.data.tips)}</span></span>
       <span class="chat-badge" data-chat=${c.chat_id}>${this.badge(c)}</span>
       <kept-progress class="sync-progress" key=${c.chat_id} data-view=${JSON.stringify(c.progress ?? null)}
         ?hidden=${!c.progress}></kept-progress></span>${grip}</a>`;

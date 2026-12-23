@@ -3,6 +3,7 @@ kind, downloads waiting or failed, links to retry, whether it syncs now), and th
 with the log's recent warnings. The Status page, the status bar and the Errors page draw them (viewer.py);
 `kept status` and `kept errors list` print them."""
 
+import json
 import time
 from datetime import datetime
 from typing import Any
@@ -221,19 +222,55 @@ def status_line(t: dict[str, Any], failed: bool = True, counts: bool = True, bri
     return " · ".join(part.replace(" ", " ") for part in parts)
 
 
-
 def errors_data(a: Reader, show_all: bool = False) -> dict[str, Any]:
     """What /errors shows (D095), for its component and `kept errors list`: the failed downloads and link captures
     (retried by the next sync), with show_all also what failed earlier and has since recovered, and the log's recent
-    warnings and errors."""
+    warnings and errors. Each message's date, text and mirror read in one query for all (2,870 queries for 2,124
+    failures, one per message: 85-BUG-PATTERNS 10)."""
+    failed_rows = a.db.execute(
+        "SELECT chat_id, message_id, role, error, updated_at, size FROM message_files "
+        "WHERE status = 'failed' ORDER BY updated_at DESC"
+    ).fetchall()
+    capture_rows = a.db.execute(
+        "SELECT c.chat_id, c.message_id, c.kind, c.url, c.detail, c.captured_at FROM link_captures c "
+        "WHERE c.status = 'error' AND c.id = (SELECT max(id) FROM link_captures x WHERE x.url = c.url "
+        "AND x.kind = c.kind) ORDER BY c.captured_at DESC"
+    ).fetchall()
+    recovered_files = a.db.execute(
+        "SELECT chat_id, message_id, role, error, failed_at, recovered_at FROM "
+        "download_recoveries ORDER BY recovered_at DESC LIMIT 200"
+    ).fetchall()
+    recovered_links = a.db.execute(
+        "SELECT e.chat_id, e.message_id, e.kind, e.url, e.detail, e.captured_at AS failed_at, "
+        "min(o.captured_at) AS recovered_at FROM link_captures e JOIN link_captures o ON o.url = e.url "
+        "AND o.kind = e.kind AND o.status IN ('ok', 'unavailable') AND o.id > e.id WHERE e.status = "
+        "'error' GROUP BY e.id ORDER BY recovered_at DESC LIMIT 200"
+    ).fetchall()
+    pairs = json.dumps(
+        sorted({(r["chat_id"], r["message_id"]) for r in [*failed_rows, *capture_rows, *recovered_files, *recovered_links]})
+    )
+    known = {
+        (r["chat_id"], r["message_id"]): r
+        for r in a.db.execute(
+            "SELECT m.chat_id, m.message_id, m.date, l.text FROM json_each(?) j JOIN messages m "
+            "ON m.chat_id = json_extract(j.value, '$[0]') AND m.message_id = json_extract(j.value, '$[1]') "
+            "LEFT JOIN latest_versions l ON l.chat_id = m.chat_id AND l.message_id = m.message_id",
+            (pairs,),
+        )
+    }
+    mirrors = {  # the newest mirror of each, for the file's name (a tweet's video, say)
+        (r["chat_id"], r["message_id"]): r["detail"] or ""
+        for r in a.db.execute(
+            "SELECT c.chat_id, c.message_id, c.detail FROM json_each(?) j JOIN link_captures c "
+            "ON c.chat_id = json_extract(j.value, '$[0]') AND c.message_id = json_extract(j.value, '$[1]') "
+            "WHERE c.kind = 'mirror_preview' AND c.status = 'ok' ORDER BY c.id",
+            (pairs,),
+        )
+    }
 
     def message(chat_id: int, message_id: int) -> dict[str, Any]:
         """The message as a reader recognizes it: chat, date and time, number, the start of its text."""
-        row = a.db.execute(
-            "SELECT m.date, l.text FROM messages m LEFT JOIN latest_versions l USING (chat_id, "
-            "message_id) WHERE m.chat_id = ? AND m.message_id = ?",
-            (chat_id, message_id),
-        ).fetchone()
+        row = known.get((chat_id, message_id))
         text = " ".join((row["text"] or "").split()) if row else ""
         return {
             "chat_id": chat_id,
@@ -245,12 +282,7 @@ def errors_data(a: Reader, show_all: bool = False) -> dict[str, Any]:
         }
 
     def mirror_of(chat_id: int, message_id: int) -> str:
-        row = a.db.execute(
-            "SELECT detail FROM link_captures WHERE chat_id = ? AND message_id = ? AND "
-            "kind = 'mirror_preview' AND status = 'ok' ORDER BY id DESC LIMIT 1",
-            (chat_id, message_id),
-        ).fetchone()
-        return row["detail"] if row and row["detail"] else ""
+        return mirrors.get((chat_id, message_id), "")
 
     def when(stamp: str | None) -> str:
         return (stamp or "")[:19].replace("T", " ")
@@ -264,10 +296,7 @@ def errors_data(a: Reader, show_all: bool = False) -> dict[str, Any]:
             "bytes": r["size"] or 0,
             "error": r["error"] or "",
         }
-        for r in a.db.execute(
-            "SELECT chat_id, message_id, role, error, updated_at, size FROM message_files "
-            "WHERE status = 'failed' ORDER BY updated_at DESC"
-        )
+        for r in failed_rows
     ]
     captures = [
         {
@@ -277,11 +306,7 @@ def errors_data(a: Reader, show_all: bool = False) -> dict[str, Any]:
             "url": r["url"],
             "error": r["detail"] or "",
         }
-        for r in a.db.execute(
-            "SELECT c.chat_id, c.message_id, c.kind, c.url, c.detail, c.captured_at FROM link_captures c "
-            "WHERE c.status = 'error' AND c.id = (SELECT max(id) FROM link_captures x WHERE x.url = c.url "
-            "AND x.kind = c.kind) ORDER BY c.captured_at DESC"
-        )
+        for r in capture_rows
     ]
     recovered = [
         {
@@ -292,10 +317,7 @@ def errors_data(a: Reader, show_all: bool = False) -> dict[str, Any]:
             "url": "",
             "was": r["error"] or "",
         }
-        for r in a.db.execute(
-            "SELECT chat_id, message_id, role, error, failed_at, recovered_at FROM "
-            "download_recoveries ORDER BY recovered_at DESC LIMIT 200"
-        )
+        for r in recovered_files
     ]
     recovered += [
         {
@@ -306,12 +328,7 @@ def errors_data(a: Reader, show_all: bool = False) -> dict[str, Any]:
             "url": r["url"],
             "was": r["detail"] or "",
         }
-        for r in a.db.execute(
-            "SELECT e.chat_id, e.message_id, e.kind, e.url, e.detail, e.captured_at AS failed_at, "
-            "min(o.captured_at) AS recovered_at FROM link_captures e JOIN link_captures o ON o.url = e.url "
-            "AND o.kind = e.kind AND o.status IN ('ok', 'unavailable') AND o.id > e.id WHERE e.status = "
-            "'error' GROUP BY e.id ORDER BY recovered_at DESC LIMIT 200"
-        )
+        for r in recovered_links
     ]
     retry = sorted({e["chat_id"] for e in failed + captures if from_telegram(e["chat_id"])})  # a sync retries them
     return {

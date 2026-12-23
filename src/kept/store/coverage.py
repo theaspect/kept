@@ -103,8 +103,14 @@ def gap_between(found: list[Span], older: int, newer: int) -> bool:
     return a is not None and b is not None and a is not b
 
 
-def summary(db: sqlite3.Connection, chat_id: int) -> dict:
-    """For the chat's status: tracked at all, complete, gaps, how far back it is loaded, when last checked."""
+_untracked: dict[int, tuple[tuple, int]] = {}  # chat -> (what its count depends on, the count)
+
+
+def summary(db: sqlite3.Connection, chat_id: int, messages: int | None = None) -> dict:
+    """For the chat's status: tracked at all, complete, gaps, how far back it is loaded, when last checked.
+    `messages`, the chat's count when the caller knows it: its messages outside the read stretches are counted again
+    only when that count or the stretches change. Counted on each status poll, every 2 s while a sync runs, it read
+    every chat's messages each time: a tenth of a second (85-BUG-PATTERNS 10)."""
     found = spans(db, chat_id)
     if not found:
         return {"tracked": False}
@@ -112,12 +118,18 @@ def summary(db: sqlite3.Connection, chat_id: int) -> dict:
         "SELECT min(message_id), max(message_id) FROM messages WHERE chat_id = ?", (chat_id,)
     ).fetchone()
     first = span_of(found, oldest[0]) if oldest and oldest[0] is not None else None
-    untracked = db.execute(
-        "SELECT count(*) FROM messages WHERE chat_id = ? AND NOT ("
-        + (" OR ".join("message_id BETWEEN ? AND ?" for _ in found))
-        + ")",
-        (chat_id, *[x for s in found for x in (s.low, s.high)]),
-    ).fetchone()[0]
+    key = (messages, tuple(oldest or ()), tuple((s.low, s.high) for s in found))
+    held = _untracked.get(chat_id)
+    if messages is not None and held and held[0] == key:
+        untracked = held[1]
+    else:
+        untracked = db.execute(
+            "SELECT count(*) FROM messages WHERE chat_id = ? AND NOT ("
+            + (" OR ".join("message_id BETWEEN ? AND ?" for _ in found))
+            + ")",
+            (chat_id, *[x for s in found for x in (s.low, s.high)]),
+        ).fetchone()[0]
+        _untracked[chat_id] = (key, untracked)
     return {
         "tracked": True,
         "gaps": len(found) - 1,

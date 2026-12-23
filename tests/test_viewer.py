@@ -1605,8 +1605,8 @@ class ViewerTest(unittest.TestCase):
         finally:
             a.close()
         self.assertEqual(pending[1].replace(" ", " "), "39k to download (66.0 GB)")
-        self.assertTrue(pending[2].startswith("38,883 files (66.0 GB): "))
-        self.assertEqual((failed[1], failed[2][:16]), ("711 failed", "711 files failed"))
+        self.assertEqual(pending[2], "38,883 files (66.0 GB)")  # the page joins the general tip after it
+        self.assertEqual((failed[1], failed[2]), ("711 failed", "711 files failed"))
 
     def test_the_syncing_mark_opens_the_runs_log(self):  # the user: "make syncing now opens log"
         running = [{"run": 5, "title": "Mend the archive", "what": "", "chats": None},
