@@ -8,15 +8,23 @@ import { exact, exactly, short } from '@kept/numbers.js';
 
 const NBSP = ' ';
 
-// What runs, as its "now" mark, which opens the run's log (the user, 2026-12-23: "make syncing now opens log instead
-// of separate log link"): the first run's (one of this chat before one of every chat), the others beside it as
-// "+run N" when several run at once (D150). The tip names the job, its chats, whether it still asks Telegram.
-const tipOf = r => `${r.title}${r.what ? ` (${r.what})` : ''}: open its log, what run ${r.run} is doing, as it writes`;
+// What runs, as its "now" mark, one link (the user, 2026-12-23: "make syncing now opens log instead of separate log
+// link"; three runs drew three "log N"): one run, its log; several at once (D150), the Jobs page, which lists each
+// with its log. A chat's own runs come before a run of every chat. The tip names each job, its chats, whether it
+// still asks Telegram.
+const tipOf = r => `run ${r.run}, ${r.title}${r.what ? ` (${r.what})` : ''}`;
+export const runTarget = (list = []) => {
+  const own = list.filter(r => r.own);
+  const shown = own.length ? own : list;
+  if (!shown.length) return null;
+  return shown.length === 1
+    ? { href: `/jobs/${shown[0].run}/log`, tip: `${tipOf(shown[0])}: open its log, what it is doing, as it writes` }
+    : { href: '/jobs', tip: `${shown.map(tipOf).join('; ')}: open the Jobs page, each run with its log` };
+};
 const mark = (word, list) => {
-  if (!list || !list.length) return html`<span class="syncing">${word}</span>`;
-  const [first, ...rest] = list;
-  return html`<a class="syncing run-log" href="/jobs/${first.run}/log" title=${tipOf(first)}>${word}</a>${
-    rest.map(r => html` <a class="run-log more" href="/jobs/${r.run}/log" title=${tipOf(r)}>+run${NBSP}${r.run}</a>`)}`;
+  const target = runTarget(list || []);
+  return target ? html`<a class="syncing run-log" href=${target.href} title=${target.tip}>${word}</a>`
+    : html`<span class="syncing">${word}</span>`;
 };
 
 const bar = (key, progress) => html`<kept-progress class="sync-progress" key=${key}

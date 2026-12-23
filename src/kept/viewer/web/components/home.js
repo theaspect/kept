@@ -15,6 +15,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { getJSON, post } from '@kept/base.js';
 import { brief, exactly, short } from '@kept/numbers.js';
+import { runTarget } from '@kept/status-bar.js';
 import './sync-button.js';
 
 // "375k messages · 56k images · 12k videos · 133 GB": what the Timeline holds at a glance (the user, 2026-12-23: "here
@@ -214,9 +215,9 @@ class KeptHome extends LitElement {
     const right = parts.findIndex(([cls]) => RIGHT_PARTS.has(cls));
     return parts.map(([cls, text, tip], i) => cls === 'pending'  // what waits to download: those messages
       ? html`${i ? ' ' : ''}${quiet(c, text, 'pending', [tip, this.data.tips[cls] || 'show the messages whose files wait to download'].filter(Boolean).join(': '), `badge-part ${cls}`)}`
-      : cls === 'syncing' && (c.runs || []).length  // opens its run's log (the user: "syncing now opens log")
+      : cls === 'syncing' && runTarget(c.runs)  // opens its run's log, or the Jobs page for several (status-bar.js)
       ? html`${i ? ' ' : ''}<span class="badge-part syncing row-link" role="link" tabindex="0"
-        data-href="/jobs/${c.runs[0].run}/log" title="${c.runs[0].title}${c.runs[0].what ? ` (${c.runs[0].what})` : ''}: open its log, what run ${c.runs[0].run} is doing">${text}</span>`
+        data-href=${runTarget(c.runs).href} title=${runTarget(c.runs).tip}>${text}</span>`
       : html`${i ? ' ' : ''}<span class="badge-part ${cls} ${i === right ? 'right-start' : ''}" title=${tip || this.data.tips[cls] || nothing}>${text}</span>`);
   }
 

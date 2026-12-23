@@ -278,7 +278,7 @@ a.tg-link { font-size:12px; color:var(--muted); text-decoration:none; } a.tg-lin
 /* the mark opens the run's log (2026-12-23): green as before, underlined on hover only */
 a.syncing { color:var(--ok); font-weight:600; text-decoration:none; }
 a.syncing:hover, a.syncing:focus, .badge-part.syncing.row-link:hover { text-decoration:underline; }
-a.syncing.run-log { margin-left:0; } a.run-log.more { font-size:12px; }
+a.syncing.run-log { margin-left:0; }
 /* the main page's line: its items wrap whole, evenly spaced, each new line starting at the left edge */
 .status-bar .bar-line { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:12px; row-gap:2px; }
 .status-bar .bar-line > a { margin-left:0; white-space:nowrap; }
