@@ -57,6 +57,7 @@ STAGES = (
     "reading messages",
     "checking links",
     "downloading files",
+    "downloading YouTube videos",  # its own circle (the user, 2026-12-23: "youtube deserves it's own bubble", D202)
     "reading text in pictures",
     "transcribing",
     "making the search index",

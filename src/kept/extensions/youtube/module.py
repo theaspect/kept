@@ -27,6 +27,9 @@ class YouTubeSettings:
     max_height: int = 720  # the quality cap (Q199: "720 is ok")
     cookies: str = "none"  # none | firefox | file (Q200: all three)
     cookies_file: str = ""  # a Netscape cookies.txt, with cookies "file"
+    # its own proxy (Q203: "a"), for a YouTube this PC reaches only through one while the rest of kept goes direct
+    # (D203): "" follows Settings > Proxy; else its address, http://host:port or socks5://host:port
+    proxy: str = ""
 
 
 EVERY = 30.0  # seconds between two videos' starts: YouTube is asked at an unhurried pace (the module's limit)
@@ -40,6 +43,7 @@ def parse_settings(values: dict[str, Any]) -> YouTubeSettings:
         max_height=min(2160, max(144, int(values.get("max_height", d.max_height)))),
         cookies=cookies if cookies in COOKIES else d.cookies,
         cookies_file=str(values.get("cookies_file", d.cookies_file)),
+        proxy=str(values.get("proxy", d.proxy)).strip(),
     )
 
 
@@ -112,7 +116,12 @@ def _steps(settings: "Settings", chat_id: int | None = None, label: str = "") ->
     if problem := _cookies_problem(rules):
         log.warning("YouTube videos cannot run here: %s", problem)
         return []
-    return [youtube.VideoStep(found, rules, chat_id, proxy=youtube.proxy_of(settings.proxy))]
+    return [youtube.VideoStep(found, rules, chat_id, proxy=through(settings))]
+
+
+def through(settings: "Settings") -> str | None:
+    """yt-dlp's --proxy: YouTube's own when set, else as kept's other web requests go."""
+    return settings.youtube.proxy or youtube.proxy_of(settings.proxy)
 
 
 def _cannot_run(settings: "Settings", running: set[str]) -> list[tuple[str, str, str, str]]:
@@ -136,8 +145,10 @@ def health(current: "Settings") -> list[dict[str, Any]]:
     if problem := _cookies_problem(rules):
         return [{"what": "YouTube videos", "state": "warn", "detail": problem}]
     said = {"none": "without cookies", "firefox": "with Firefox's cookies", "file": "with the cookies file"}
+    via = through(current)
+    route = "direct" if via == "" else "through this PC's proxy" if via is None else f"through {via}"
     return [{"what": "YouTube videos", "state": "ok", "detail": f"yt-dlp, up to {rules.max_height}p, "
-             f"{said[rules.cookies]}"}]  # fmt: skip
+             f"{said[rules.cookies]}, {route}"}]  # fmt: skip
 
 
 SECTION = (
@@ -173,6 +184,14 @@ DECLARES = {
         "cannot be read on Windows). A file: a cookies.txt you exported, best from a private window. Videos "
         "you can see only when signed in (age-restricted, members only) need one; many downloads under your "
         "account may get it asked to prove it is not a bot.",
+        applies="sync",
+    ),
+    "youtube.proxy": dict(
+        label="Through a proxy of its own",
+        kind="text",
+        placeholder="http://127.0.0.1:8118",
+        help="For a YouTube this PC reaches only through a proxy, while the rest of kept goes direct. Empty: as "
+        "Settings, Proxy says. Else its address: http://host:port or socks5://host:port.",
         applies="sync",
     ),
     "youtube.cookies_file": dict(

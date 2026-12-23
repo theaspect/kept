@@ -23,6 +23,9 @@ on the main page), **On** or **Off**.
 
 ## Settings
 
+- **Through a proxy of its own:** for when this PC reaches YouTube only through a proxy (its name does not even
+  resolve here) while the rest of kept goes direct. Empty: as Settings, Proxy says. Else its address, e.g.
+  `http://127.0.0.1:8118` or `socks5://127.0.0.1:1080`.
 - **Best quality:** the height to download at or below (720 by default: about 0.5 to 1 GB an hour of video).
 - **Signed in with:**
   - **None** (the default): as anyone, for public videos.

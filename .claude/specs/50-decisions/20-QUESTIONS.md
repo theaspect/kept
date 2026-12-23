@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q203 | 2026-12-23 | Direct, this PC cannot reach YouTube (its name does not resolve), and kept now goes direct (D203): (a) a proxy of YouTube's own in its settings, the rest of kept direct; (b) kept's web proxy for all | "a" | `youtube.proxy`: empty follows Settings > Proxy, else the address yt-dlp is given |
 | Q202 | 2026-12-23 | "swap range and status, status is more important one": on the main page's chat rows, the coverage and how long ago it was read beside the name, the dates on the badge line? | a screenshot of a row, arrows from the dates to the status and back | the swap made (home.js `status()`) |
 | Q201 | 2026-12-23 | 720p needs ffmpeg to join YouTube's separate video and audio; kept has none on Windows: (a) use one on the PATH, else the best single file (often 360p); (b) FFmpeg as one of kept's own downloads (Gyan 9.0.2 essentials, pinned); (c) 360p, no ffmpeg | "b" | FFmpeg 9.0.2's `ffmpeg.exe` downloaded on demand, pinned, in both allowlists (D202) |
 | Q200 | 2026-12-23 | "a - all" (Q199): all three cookie ways, or yes to the three downloads? | "yes to all three downloads and all three cookie options" | yt-dlp 2026.12.06 (bundling yt-dlp-ejs 0.9.0) and Deno 2.9.9 approved, in both allowlists; cookies: none (default), Firefox, or a cookies.txt file, chosen in Settings (D202) |

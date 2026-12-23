@@ -14,6 +14,7 @@ const STAGES = {  // progress.STAGES: the pictogram and the short name of each
   'reading messages': ['💬', 'Messages'],
   'checking links': ['🔗', 'Links'],
   'downloading files': ['⬇', 'Files'],
+  'downloading YouTube videos': ['▶', 'YouTube'],
   'reading text in pictures': ['🔤', 'OCR'],  // short, so the name never wraps under the circle
   'transcribing': ['🎙', 'Transcripts'],
   'making the search index': ['🧭', 'Search index'],

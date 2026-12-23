@@ -191,6 +191,17 @@ class WordsTest(unittest.TestCase):
             finally:
                 config.OUTPUT_DIR, config.DATA_DIR = saved
 
+    def test_its_own_proxy_else_kepts(self):  # Q203: "a"
+        from kept.core import settings
+
+        current = settings.load()
+        own = current.with_section("youtube", module.YouTubeSettings(enabled=True, proxy="http://127.0.0.1:8118"))
+        self.assertEqual(module.through(own), "http://127.0.0.1:8118")
+        self.assertEqual(module.through(current.with_section("youtube", RULES)), "")  # kept's: direct (D203)
+        with mock.patch.object(module, "tools", return_value=TOOLS):
+            self.assertEqual(module._steps(own)[0].proxy, "http://127.0.0.1:8118")
+            self.assertIn("through http://127.0.0.1:8118", module.health(own)[0]["detail"])
+
     def test_settings_parse_and_are_held_in_range(self):
         found = module.parse_settings({"enabled": True, "max_height": 99999, "cookies": "chrome"})
         self.assertEqual((found.enabled, found.max_height, found.cookies), (True, 2160, "none"))
