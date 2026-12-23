@@ -38,6 +38,8 @@ developer machine during the build).
 | [coverage.py](#coveragepy) | `>=7.18.0,<8`, pick 7.18.0 | tool (development only, never in the app) | approved 2026-12-21 (Q182) | Apache-2.0 |
 | [GitHub Actions: checkout, cache, upload-artifact](#github-actions) | by commit SHA: checkout v7.0.1, cache v6.1.0, upload-artifact v7.0.2 | tool (CI only) | approved 2026-12-21 (Q182) | MIT |
 | [ty](#ty) | `>=1.2.0,<2`, pick 1.2.0 | tool (development only, never in the app) | approved 2026-12-21 (Q187) | MIT |
+| [yt-dlp](#yt-dlp) (`yt-dlp.exe`, the Windows standalone; bundles yt-dlp-ejs) | `[2026.12.06, 2027.12)`, pick: `2026.12.06` | tool (downloaded on demand) | approved 2026-12-23 (Q199, Q200) | Unlicense; the exe as built GPL-3.0-or-later |
+| [Deno](#deno) (`deno.exe`, runs yt-dlp-ejs's challenge solver) | `[2.9.9, 3.0)`, pick: `v2.9.9` | tool (downloaded on demand) | approved 2026-12-23 (Q199, Q200) | MIT |
 
 **Licenses read from the license file at the picked version (2026-12-14):** TDLib `LICENSE_1_0.txt` (Boost 1.0),
 vcpkg `LICENSE.txt` (MIT), OpenSSL `LICENSE.txt` (Apache-2.0), zlib `LICENSE` (zlib), NASM `LICENSE` (BSD-2-Clause),
@@ -438,6 +440,58 @@ commit `48b10fa505aeb51fbd127fc60a5c660040e823b7` (main on 2026-10-20) through G
 - **Rejected:** InsightFace's models (SCRFD, ArcFace "buffalo"): "ALL models are available for non-commercial
   research purposes only". AuraFace (fal, Apache-2.0) ships InsightFace's SCRFD detector beside its own
   recognizer: mixed licences.
+
+## yt-dlp
+
+Downloads the YouTube videos the archive links to that Telegram gave no file for (3,413 linked, 235 kept, 2026-12-23;
+D202). Run as its own program, like ffmpeg, so the Python side stays on the standard library; downloaded on demand
+into the data folder (D074), never packed (the exe as built is GPL-3.0-or-later).
+
+**Trust analysis (2026-12-23, Q199, approved Q200: "yes to all three downloads and all three cookie options"):**
+- **Publisher:** the yt-dlp organization (Grub4K, bashonly, seproDev, pukkandan and others). Repository
+  https://github.com/yt-dlp/yt-dlp; package https://pypi.org/project/yt-dlp (not used: the standalone exe).
+- **Project:** since 2020-10-26 (a fork of youtube-dl), 217.6k stars, 19.3k forks, pushed 2026-12-22, many
+  maintainers. Releases every few days: YouTube changes often.
+- **Pick: 2026.12.06**, released 2026-12-06 (17 days old; 2026.12.12 too new). `yt-dlp.exe`, 23,634,477 bytes,
+  SHA-256 `ac8abef21e2c2a6a341cff7969b05497aad40390b22beb5ab1bd1cdcf8792df5` (GitHub's digest of the asset; checked
+  again by the download). The release also signs `SHA2-256SUMS` (`SHA2-256SUMS.sig`).
+- **Licence:** Unlicense for the project; the PyInstaller exe includes GPL-3.0-or-later code, so the combined work
+  is GPL-3.0-or-later (README, "LICENSE"). Not shipped inside kept: fetched by the user's own kept.
+- **Bundled (the exe holds Python and yt-dlp's `default` extras, pinned in its pyproject.toml at the tag):**
+  yt-dlp-ejs ==0.9.0 (below), brotli, certifi >=2026.10.19, mutagen, pycryptodomex, requests >=2.32.2,<3,
+  urllib3 >=2.0.2,<3, websockets >=13.0, and curl_cffi (browser impersonation). Their exact versions are read from
+  the exe at the download and get the OSV check then.
+- **yt-dlp-ejs 0.9.0** (bundled; https://github.com/yt-dlp/ejs, https://pypi.org/project/yt-dlp-ejs): the same team
+  (Simon Sawicki "Grub4K", bashonly), uploaded 2026-12-05 (18 days old), Unlicense AND MIT AND ISC (bundles astring
+  and meriyah). Solves YouTube's JavaScript challenge; "required for full YouTube support"; needs a JavaScript
+  runtime (Deno, below).
+- **OSV (2026-12-23):** none for yt-dlp 2026.12.6 nor yt-dlp-ejs 0.9.0. yt-dlp has 22 older entries (11 GHSA, 11
+  PYSEC duplicates), all fixed by 2026.7.4: `--exec` and `--netrc-cmd` command injection, aria2c manifest downloads,
+  cookie leaks through the external downloaders, file-name sanitization. **Accepted:** fixed in the pick, and kept
+  uses none of those options (no `--exec`, no `--netrc-cmd`, no external downloader, its own output names).
+- **Cookies (Q200: all three ways, chosen in Settings):** none (the default); `--cookies-from-browser firefox`;
+  a `cookies.txt` file. Chrome and Edge on Windows cannot be read since app-bound encryption (Chrome 127+; yt-dlp
+  issues #10927, #15636).
+- **Range:** `[2026.12.06, 2027.12)`: a later release gets the age (two weeks) and OSV checks, and its digest from
+  GitHub, before it replaces this one.
+
+## Deno
+
+The JavaScript runtime yt-dlp-ejs runs its challenge solver in (yt-dlp's recommended one, of deno, node.js, bun,
+QuickJS). Downloaded on demand beside yt-dlp, never packed.
+
+**Trust analysis (2026-12-23, Q199, approved Q200):**
+- **Publisher:** Deno Land Inc. Repository https://github.com/denoland/deno; site https://deno.land.
+- **Project:** since 2018-05-15, 109k stars, MIT, many maintainers.
+- **Pick: v2.9.9**, released 2026-12-09 (14 days old; v2.9.10 is from 2026-12-22). `deno-x86_64-pc-windows-msvc.zip`,
+  44,360,302 bytes, SHA-256 `efdeb5d780faba02b4af2dddaaae6b360c188f97f0e43774df56e0240b7aeade` (GitHub's digest;
+  checked again by the download). Inside: `deno.exe`, one self-contained program.
+- **OSV (2026-12-23):** none for 2.9.9 (crates.io `deno`). 39 older entries, all fixed by 2.8.1: permission
+  bypasses, Windows command injection through `spawn`, sandbox escapes. **Accepted:** fixed in the pick; Deno runs
+  only yt-dlp-ejs's own solver script, which yt-dlp hands it.
+- **Pulls in:** nothing fetched (Deno's own downloads are of JavaScript modules a script imports; the solver
+  imports none).
+- **Range:** `[2.9.9, 3.0)`.
 
 ## Python, embeddable
 
