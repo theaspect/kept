@@ -66,6 +66,17 @@ def ask(x_id: str, language: str = "") -> tuple[str, str, dict[str, Any] | None]
     return "ok", "", status
 
 
+def original_size(url: str) -> str:
+    """A picture's address on X's file server at its original size: one `name=orig`, whatever the address had.
+    FxEmbed's addresses came to carry it already, and one more made `?name=orig&name=orig`, which X answers 404: all
+    100 pictures tried on 2026-12-24, and the step stopped after 5 in a row."""
+    from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+    parts = urlsplit(url)
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "name"] + [("name", "orig")]
+    return urlunsplit(parts._replace(query=urlencode(query)))
+
+
 def files_of(post: dict[str, Any]) -> list[dict[str, Any]]:
     """A post's pictures and videos as the card draws them ({key, type, width, height}), with where to fetch each:
     `url` (X's file server: a picture at its original size, a video's best MP4) and `fx` (FxEmbed's copy)."""
@@ -79,7 +90,7 @@ def files_of(post: dict[str, Any]) -> list[dict[str, Any]]:
                     "type": "animation" if photo.get("type") == "gif" else "photo",
                     "width": photo.get("width"),
                     "height": photo.get("height"),
-                    "url": photo["url"] + ("&" if "?" in photo["url"] else "?") + "name=orig",
+                    "url": original_size(photo["url"]),
                     "fx": FX_FILE.format(id=post.get("id"), kind="photo", n=n),
                     "mime": "image/jpeg",
                     "size": 0,
@@ -284,7 +295,10 @@ class FileStep:
             "SELECT raw FROM latest_versions WHERE chat_id = ? AND message_id = ?", (chat, message)
         ).fetchone()
         entry = next((f for f in (json.loads(row[0]).get("files") or []) if f.get("key") == key), {}) if row else {}
-        return [u for u in (entry.get("url"), entry.get("fx") if self.via_fxembed else None) if u]
+        url = entry.get("url")
+        if url and entry.get("mime") == "image/jpeg":  # kept before the fix with name=orig twice: once
+            url = original_size(url)
+        return [u for u in (url, entry.get("fx") if self.via_fxembed else None) if u]
 
     def process(self, db: sqlite3.Connection, batch: list) -> list:
         from kept.steps.pipeline import Done

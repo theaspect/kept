@@ -95,6 +95,14 @@ class XPreviewsTest(unittest.TestCase):
         self.assertEqual(importer.run(self.zip, with_media=False, say=lambda _: None).get("likes same"), 1)
         self.assertEqual(self.latest().get("preview", {}).get("text"), POST["text"])  # the import kept it
 
+    def test_a_picture_is_asked_at_its_original_size_once(self):  # name=orig twice: X answered 404 (2026-12-24)
+        for given in ("https://pbs.twimg.com/media/made-up.jpg", "https://pbs.twimg.com/media/made-up.jpg?name=orig",
+                      "https://pbs.twimg.com/media/made-up.jpg?name=orig&name=orig",
+                      "https://pbs.twimg.com/media/made-up.jpg?format=jpg&name=small"):  # fmt: skip
+            self.assertEqual(previews.original_size(given).count("name="), 1, given)
+            self.assertTrue(previews.original_size(given).endswith("name=orig"), given)
+        self.assertIn("format=jpg", previews.original_size("https://pbs.twimg.com/media/made-up.jpg?format=jpg"))
+
     def test_a_deleted_post_is_not_asked_again_and_an_error_is_asked_a_day_later(self):
         step = previews.PreviewStep()
         with mock.patch.object(previews, "ask", return_value=("error", "503 Service Unavailable", None)):
