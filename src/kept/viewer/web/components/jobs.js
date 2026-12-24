@@ -28,7 +28,7 @@ const STATES = {
 
 // The chats a run works on, by name, each a link (the user, on bare ids in the queue: "isn't clear which job")
 const named = r => (r.chats || []).length ? html`: ${r.chats.map((c, i) => html`${i ? ', ' : ''}<a href=${c.href}
-  >${c.title}</a>`)}` : nothing;
+  >${c.title}</a>${c.about ? html` <span class="muted chat-about">${c.about}</span>` : nothing}`)}` : nothing;
 
 class KeptJobs extends LitElement {
   static properties = {

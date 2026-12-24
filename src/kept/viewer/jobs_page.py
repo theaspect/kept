@@ -122,8 +122,11 @@ def _named(db: sqlite3.Connection, words: list[str], titles: dict[int, str]) -> 
     All chats filtered to it (the user, on the queue's bare ids: "isn't clear which job")."""
     from urllib.parse import quote
 
-    from kept.store import ids
+    from kept.core import render, units
+    from kept.store import ids, status
+    from kept.viewer import viewer
 
+    counts = status.held_counts(db)
     found = []
     for i, word in enumerate(words[:-1]):
         if word != "--chat" or not words[i + 1].lstrip("-").isdigit():
@@ -131,8 +134,30 @@ def _named(db: sqlite3.Connection, words: list[str], titles: dict[int, str]) -> 
         chat = int(words[i + 1])
         title = titles.get(chat) or str(chat)
         box = ids.container_of(db, chat)
-        kept = box is not None and db.execute("SELECT 1 FROM messages WHERE chat_id = ? LIMIT 1", (chat,)).fetchone()
-        found.append({"title": title, "href": f"/chat/{box}" if kept else f"/chats?q={quote(title.lower())}"})
+        held = counts.get(chat, (0, 0))  # what kept holds of it (the user: "also give more information in jobs page")
+        row = db.execute(
+            "SELECT kind, lists, coalesce(json_extract(raw, '$.last_message.id'), 0), "
+            "coalesce(json_extract(raw, '$.last_message.date'), 0) FROM chats WHERE chat_id = ?",
+            (chat,),
+        ).fetchone()
+        kind, lists, last_id, last_date = row if row else ("", "[]", 0, 0)
+        about = []
+        if held[0]:
+            about.append(f"{units.short(held[0])} messages in kept")
+        elif kind in ("channel", "supergroup") and last_id:
+            about.append(f"~{units.short(last_id >> 20)} messages")  # its last message's number: about all ever posted
+        if last_date:
+            about.append(f"last {render.when(last_date)[:10]}")
+        place = viewer.telegram_place(chat, kind, json.loads(lists or "[]"), bool(held[0]), titles.get(chat) or "")
+        about.append({"active": "", "archived": "Telegram's Archived", "deleted": "deleted in Telegram",
+                      "none": "not in your Telegram", "gone": "account deleted"}.get(place, ""))  # fmt: skip
+        found.append(
+            {
+                "title": title,
+                "href": f"/chat/{box}" if held[0] and box is not None else f"/chats?q={quote(title.lower())}",
+                "about": " · ".join(a for a in about if a),
+            }
+        )
     return found
 
 

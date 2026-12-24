@@ -4,6 +4,7 @@ with the log's recent warnings. The Status page, the status bar and the Errors p
 `kept status` and `kept errors list` print them."""
 
 import json
+import sqlite3
 import time
 from datetime import datetime
 from typing import Any
@@ -75,6 +76,18 @@ STORED = (
     "sum(m.mime NOT LIKE 'image/%' AND m.mime NOT LIKE 'video/%'), sum(m.size) "
     "FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored' GROUP BY f.chat_id"
 )
+
+
+def held_counts(db: sqlite3.Connection) -> dict[int, tuple[int, int]]:
+    """Each chat's messages in kept and its newest message's date, from the held aggregate (the Jobs page, polled every
+    2 s, counted each chat it named anew: 600 ms, 2026-12-25)."""
+
+    class _Held:  # what _aggregate reads of a Reader: its connection
+        def __init__(self, connection: sqlite3.Connection) -> None:
+            self.db = connection
+
+    rows = _aggregate(_Held(db), "chat-dates", GROWS.format("messages"), CHAT_DATES)  # type: ignore[arg-type]
+    return {chat: (count, last) for chat, count, _, last in rows}
 
 
 def archived_chats(a: Reader) -> list[dict[str, Any]]:
@@ -250,7 +263,9 @@ def errors_data(a: Reader, show_all: bool = False) -> dict[str, Any]:
         "'error' GROUP BY e.id ORDER BY recovered_at DESC LIMIT 200"
     ).fetchall()
     pairs = json.dumps(
-        sorted({(r["chat_id"], r["message_id"]) for r in [*failed_rows, *capture_rows, *recovered_files, *recovered_links]})
+        sorted(
+            {(r["chat_id"], r["message_id"]) for r in [*failed_rows, *capture_rows, *recovered_files, *recovered_links]}
+        )
     )
     known = {
         (r["chat_id"], r["message_id"]): r
