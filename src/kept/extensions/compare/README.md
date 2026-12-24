@@ -47,7 +47,10 @@ folder): its media are the archive's own copies, every one of them "also in kept
 
 It has no settings. What it remembers about the folder's files (their hashes, by path, size and time) is in
 `rebuildable\compare\files.sqlite`, a database of its own: never archived nor backed up, and made again by reading
-the files when lost.
+the files when lost. Each folder's last comparison is kept there too, a row a file, so the page asks for what it shows:
+the files not in kept only when ticked, the biggest 5,000 of the size chosen. A file also in kept, or a picture like
+one in kept, opens a preview in place (▸ before its name): kept's own copy, the same bytes, or the picture it looks
+like.
 
 ## What it sends outside this PC
 

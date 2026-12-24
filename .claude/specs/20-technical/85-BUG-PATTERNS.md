@@ -200,8 +200,15 @@ What was done (statements and time per request, on the real archive):
 Still open: a search for a short word ("test") took 3.2 s, nearly all of it SQLite's full-text prefix lookup (19,000
 of its own internal statements), not kept's queries.
 
+The same holds for what a page is sent. The Compare page got a folder's whole comparison as one JSON file: 233 MB
+for the home folder (1.1 million files, nearly all of a kind the page hides), a minute before anything showed
+(2026-12-24). Now it is kept a row a file and the page asks for what it shows.
+
 **Check:**
 - A page listing what grows with the archive (chats, failures, files) reads it in a fixed number of queries.
+- A page is sent what it shows, never the whole of something that grows: what is hidden is counted, not sent, and a
+  list with no bound is cut (the biggest first) with the rest counted.
+- Every request is on the bottom line (`getJSON`, `post`): a slow one shows its time and size there.
 - Measure before batching: trace a page's statements on the real archive (`db.set_trace_callback`, read-only) and
   time them. Fix where N has no bound, or where one statement's own work grows (a count, a scan) and runs often.
 - A cache keyed on what its answer depends on, never on time alone.

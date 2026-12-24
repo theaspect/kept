@@ -78,8 +78,13 @@ def _short(where: Path, home: Path) -> str:
 
 
 def result(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
-    """The last comparison of a folder; {} before any."""
-    return compare.result(expanded(str(request["folder"]))) or {} if request.get("folder") else {}
+    """The last comparison of a folder as the page shows it; {} before any. `only`: the size from which files not in
+    kept are listed too (none when empty), the biggest first."""
+    if not request.get("folder"):
+        return {}
+    only = str(request.get("only") or "").strip()
+    only_from = int(only) if only.isdigit() else None
+    return compare.result(expanded(str(request["folder"])), only_from, compare.ONLY_LISTED) or {}
 
 
 def start(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
@@ -124,11 +129,10 @@ def run_state(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]
 def recycle(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
     """Move what was ticked to the Recycle Bin, each checked again first."""
     folder = _folder(request)
-    found = compare.result(folder)
-    if not found:
+    if not compare.result(folder, None):
         raise registry.Refused("compare the folder first")
     chosen = [str(p) for p in request.get("paths") or []][:100000]
-    return compare.recycle(folder, found, chosen)
+    return compare.recycle(folder, chosen)
 
 
 def command(rest: list[str]) -> int:
@@ -216,7 +220,7 @@ def recycle_command(rest: list[str]) -> int:
     ):
         print("Nothing moved.")
         return 1
-    done = compare.recycle(folder, found, chosen)
+    done = compare.recycle(folder, chosen)
     print(f"Moved to the Recycle Bin: {len(done['moved']):,}.")
     for path, why in done["refused"].items():
         print(f"  not moved: {path}: {why}")

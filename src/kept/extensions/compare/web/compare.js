@@ -7,6 +7,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { getJSON, post } from '@kept/base.js';
 import { localDay, localTime } from '@kept/when.js';
+import { exact, short } from '@kept/numbers.js';
 
 const size = bytes => {  // as units.size says it: one decimal below 100, none above (885 KB, 15.5 GB)
   for (const [unit, n] of [['TB', 1e12], ['GB', 1e9], ['MB', 1e6], ['KB', 1e3]]) {
@@ -19,10 +20,15 @@ const STATES = {
   // what each means for the file in the folder (Q205; the user: "naming is unclear")
   // facts about each file, nothing implying the folder is meant for kept (the user: "be clear in wording. i put a
   // folder downloads that isn't related to kept and not meant to be archived")
-  kept: ['✓', 'also in kept', 'the same file is in kept too: safe to delete here'],
-  looks: ['≈', 'similar to a picture in kept', 'a resized or re-saved copy of a picture in kept: look before deleting'],
+  kept: ['✓', 'in kept', 'the same file is in kept too: safe to delete here'],
+  looks: ['≈', 'similar', 'a resized or re-saved copy of a picture in kept: look before deleting'],
   only: ['•', 'not in kept', 'kept has no copy: never moved to the Recycle Bin'],
 };
+// a file's preview, by its name: kept's copy of it (the same bytes), or the picture in kept it looks like (the user:
+// "i want to be able to preview in-place")
+const KINDS = [['image', /\.(jpe?g|png|gif|webp|bmp|heic)$/i], ['video', /\.(mp4|mov|m4v|webm|mkv|avi)$/i],
+  ['audio', /\.(mp3|m4a|ogg|oga|opus|wav|flac)$/i]];
+const kindOf = name => (KINDS.find(([, re]) => re.test(name)) || [''])[0];
 const SAVED = 'kept-compare-folder';
 // the folders compared before, newest first, offered under the box by the browser's own <datalist> (the user:
 // "this field should remember previous inputs for fast run. can we use standard browser capability"; its form
@@ -74,7 +80,8 @@ class KeptCompare extends LitElement {
                         open: { state: true }, shown: { state: true }, busy: { state: true }, note: { state: true },
                         confirm: { state: true }, order: { state: true }, run: { state: true },
                         smallest: { state: true }, places: { state: true }, copied: { state: true },
-                        recent: { state: true } };
+                        recent: { state: true },
+                        previewing: { state: true } };
 
   static styles = css`
     .run { margin: 10px 0 4px; } .run p { margin: 0 0 4px; }
@@ -95,8 +102,16 @@ class KeptCompare extends LitElement {
     .nobox { width: 13px; flex: none; margin: 3px 3px 0; }  /* where a box would be: the names stay in line */
     button.copy { border: 0; background: none; padding: 0 4px; margin-left: 4px; color: var(--muted); cursor: pointer;
       font-size: 12px; opacity: .5; } button.copy:hover { opacity: 1; color: var(--accent); }
-    .slider { width: 180px; accent-color: var(--accent); }
-    .slider-value { min-width: 4.5em; }
+    .slider-box { position: relative; display: inline-block; width: 260px; padding-bottom: 16px; }
+    .slider { width: 100%; margin: 0; accent-color: var(--accent); }
+    .ticks { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; font-size: 11px; color: var(--muted); }
+    .ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+    .ticks span.on { color: var(--text); font-weight: 600; }  /* the size chosen */
+    .hidden-count { min-width: 12em; }
+    .eye { border: 0; background: none; padding: 0 4px 0 0; cursor: pointer; color: var(--muted); font: inherit; }
+    .preview { margin: 6px 0 2px; }
+    .preview img, .preview video { display: block; max-width: 100%; max-height: 420px; border-radius: 6px; }
+    .preview audio { width: 100%; max-width: 420px; }
     .empty { margin: 12px 0; } .empty button { margin-left: 6px; }
     .places button.on { border-color: var(--accent); color: var(--accent); }
     .line.set { background: color-mix(in srgb, var(--accent) 6%, transparent); font-weight: 600; }
@@ -140,6 +155,7 @@ class KeptCompare extends LitElement {
       this.recent = JSON.parse(localStorage.getItem(RECENT) || '[]').filter(f => typeof f === 'string');
     } catch (e) { /* no storage: home, nothing remembered */ }
     this.ticked = new Set();
+    this.previewing = new Set();
     this.open = new Set(['']);
     // the kinds there is something to do about; the files found nowhere else stay unticked and off the list until
     // asked for (the user: "not archived should be off by default then"; named "not in kept")
@@ -156,6 +172,14 @@ class KeptCompare extends LitElement {
   setSmallest(n) {
     this.smallest = n;
     try { localStorage.setItem(SMALLEST, String(n)); } catch (e) { /* not remembered */ }
+    if (this.shown.has('only')) this.load();  // files not in kept come from the viewer by size: asked again
+  }
+
+  setShown(key, on) {
+    const next = new Set(this.shown);
+    on ? next.add(key) : next.delete(key);
+    this.shown = next;
+    if (key === 'only') this.load();  // sent only when shown: 1.1 million of them in a home folder
   }
 
   setOrder(order) {
@@ -190,7 +214,9 @@ class KeptCompare extends LitElement {
   }
 
   async load() {
-    const found = await getJSON(`/api/compare/result?folder=${encodeURIComponent(this.folder)}`);
+    const only = this.shown.has('only') ? this.smallest : '';
+    const found = await getJSON(`/api/compare/result?folder=${encodeURIComponent(this.folder)}&only=${only}`,
+      `Compare: ${this.folder}`);
     this.found = found && found.files ? found : null;
   }
 
@@ -284,6 +310,7 @@ class KeptCompare extends LitElement {
       not: ${refused.slice(0, 5).map(([p, why]) => html`<div class="muted">· ${p}: ${why}</div>`)}` : nothing}`;
     const gone = new Set(answer.moved);
     this.found = { ...this.found, files: this.found.files.filter(f => !gone.has(f.path)) };
+    if (gone.size) this.load();  // the figures counted again by the viewer
     this.ticked = new Set([...this.ticked].filter(p => !gone.has(p) && !answer.refused?.[p]));
   }
 
@@ -315,21 +342,30 @@ class KeptCompare extends LitElement {
     const kinds = files.filter(f => this.shown.has(f.state));
     const listed = kinds.filter(f => f.size >= this.smallest);
     const hidden = kinds.filter(f => f.size < this.smallest);
+    // the files not in kept under the size were never sent: their count comes from the viewer
+    const smaller = this.shown.has('only') && found.only_smaller ? found.only_smaller : { count: 0, bytes: 0 };
+    const hiddenCount = hidden.length + smaller.count;
+    const hiddenBytes = hidden.reduce((n, f) => n + f.size, 0) + smaller.bytes;
+    const at = Math.max(0, SMALL.findIndex(([n]) => n === this.smallest));
     return html`<div class="bar">
         <div class="row" role="group" aria-label="Show in the list">
           <span class="muted">Show</span>${Object.entries(STATES).map(([key, [mark, label, tip]]) => html`<label
-          class="shown" title=${tip}><input type="checkbox" .checked=${this.shown.has(key)} @change=${e => {
-            const next = new Set(this.shown); e.target.checked ? next.add(key) : next.delete(key); this.shown = next; }}>
-          ${mark} ${count(found.counts[key])} ${label} · ${size(found.bytes[key])}</label>`)}</div>
+          class="shown" title=${`${exact(found.counts[key])} files: ${tip}`}><input type="checkbox"
+            .checked=${this.shown.has(key)} @change=${e => this.setShown(key, e.target.checked)}>
+          ${mark} ${short(found.counts[key] || 0)} ${label} · ${size(found.bytes[key])}</label>`)}</div>
         <div class="row">
           <label class="muted" for="smallest">Hide smaller than</label>
-          <input id="smallest" class="slider" type="range" min="0" max=${SMALL.length - 1} step="1"
-            .value=${String(Math.max(0, SMALL.findIndex(([n]) => n === this.smallest)))}
-            aria-valuetext=${(SMALL.find(([n]) => n === this.smallest) || SMALL[0])[1]}
-            @input=${e => this.setSmallest(SMALL[Number(e.target.value)][0])}>
-          <b class="slider-value">${(SMALL.find(([n]) => n === this.smallest) || SMALL[0])[1]}</b>
-          ${hidden.length ? html`<span class="muted">${count(hidden.length)} smaller files hidden · ${size(
-            hidden.reduce((n, f) => n + f.size, 0))}</span>` : nothing}
+          <span class="slider-box">
+            <input id="smallest" class="slider" type="range" min="0" max=${SMALL.length - 1} step="1" list="sizes"
+              .value=${String(at)} aria-valuetext=${SMALL[at][1]}
+              @input=${e => this.setSmallest(SMALL[Number(e.target.value)][0])}>
+            <datalist id="sizes">${SMALL.map((_, i) => html`<option value=${i}></option>`)}</datalist>
+            <span class="ticks" aria-hidden="true">${SMALL.map(([, label], i) => html`<span class=${i === at ? 'on' : ''}
+              style=${`left:calc(8px + (100% - 16px) * ${i / (SMALL.length - 1)})`}>${label}</span>`)}</span>
+          </span>
+          <!-- always there, the same place: the controls never move (the user: "UI controls should not jump around") -->
+          <span class="muted hidden-count" title=${hiddenCount ? `${exact(hiddenCount)} files hidden` : ''}>${hiddenCount
+            ? `${short(hiddenCount)} hidden · ${size(hiddenBytes)}` : 'nothing hidden'}</span>
         </div>
         <div class="row">
           <span class="muted">Order</span><span class="order" role="group" aria-label="Order">${ORDERS.map(([key, label, tip]) =>
@@ -344,12 +380,15 @@ class KeptCompare extends LitElement {
               : `Move ${count(ticked.length)} ticked (${size(tickedBytes)}) to the Recycle Bin`}</button>
         </div>
       </div>
-      ${listed.length ? nothing : html`<p class="empty">${hidden.length
-        ? html`Nothing of ${size(this.smallest)} or more. ${count(hidden.length)} smaller files are hidden
-          (${size(hidden.reduce((n, f) => n + f.size, 0))}). <button @click=${() => this.setSmallest(0)}>Show them</button>`
+      ${listed.length ? nothing : html`<p class="empty">${hiddenCount
+        ? html`Nothing of ${size(this.smallest)} or more. <button @click=${() => this.setSmallest(0)}>Show the
+          ${short(hiddenCount)} smaller</button>`
         : html`Nothing to show: no file of the kinds ticked above.`}</p>`}
       <div class="tree" ?hidden=${!listed.length}>${this.order === 'folders' ? this.node(tree(listed), 0)
-        : this.flat(listed)}</div>`;
+        : this.flat(listed)}</div>
+      ${this.shown.has('only') && found.only_unlisted > 0 ? html`<p class="muted">The ${short(listed.filter(f =>
+        f.state === 'only').length)} biggest files not in kept are listed; ${short(found.only_unlisted)} smaller ones
+        of ${size(this.smallest)} or more are not.</p>` : nothing}`;
   }
 
   flat(files) {  // one list across the folders: the biggest, or the newest, first; each with its folder
@@ -413,11 +452,40 @@ class KeptCompare extends LitElement {
         : html`<input type="checkbox" .checked=${this.ticked.has(f.path)}
           @mousedown=${e => { if (e.shiftKey) e.preventDefault(); }} @click=${e => this.clicked(e, f)}>`}
       <span class="mark">${mark}</span>
-      <div class="body"><div class="name">${f.path.split('/').pop()}${this.copyButton(f.path, 'the file')}</div>
+      <div class="body"><div class="name">${this.previewButton(f)}${f.path.split('/').pop()}${this.copyButton(f.path,
+        'the file')}</div>
         <div class="sub">${folder ? html`<span class="where">${folder}</span>${this.copyButton(folder.slice(0, -1),
           'the folder')} · ` : nothing}<span class="why">${why}</span>
-          · <span class="when" title="last changed">${day(f.modified)}</span></div></div>
+          · <span class="when" title="last changed">${day(f.modified)}</span></div>
+        ${this.previewing.has(f.path) ? this.preview(f) : nothing}</div>
       <span class="size">${size(f.size)}</span></div>`;
+  }
+
+  // What a preview shows: kept's copy of the file (the same bytes), or the picture in kept it looks like
+  shownCopy(f) {
+    if (f.state === 'kept' && f.sha256) return { sha: f.sha256, kind: kindOf(f.path) };
+    const like = f.state === 'looks' && (f.looks || []).find(k => k.sha256);
+    return like ? { sha: like.sha256, kind: 'image', like } : null;
+  }
+
+  previewButton(f) {
+    const copy = this.shownCopy(f);
+    if (!copy || !copy.kind) return nothing;
+    const open = this.previewing.has(f.path);
+    return html`<button class="eye" aria-expanded=${open} title=${open ? 'Close the preview'
+      : copy.like ? 'Preview the picture in kept it looks like' : "Preview it (kept's copy: the same file)"}
+      @click=${() => { const next = new Set(this.previewing); open ? next.delete(f.path) : next.add(f.path);
+        this.previewing = next; }}>${open ? '▾' : '▸'}</button>`;
+  }
+
+  preview(f) {
+    const { sha, kind, like } = this.shownCopy(f);
+    const src = `/media/${sha}`;
+    const media = kind === 'image' ? html`<img src=${src} alt="" loading="lazy">`
+      : kind === 'video' ? html`<video src=${src} controls preload="metadata"></video>`
+      : html`<audio src=${src} controls preload="metadata"></audio>`;
+    return html`<div class="preview">${media}${like ? html`<div class="muted">The picture in kept it looks like
+      (${like.distance} bits apart)</div>` : nothing}</div>`;
   }
 }
 

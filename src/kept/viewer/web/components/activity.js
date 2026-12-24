@@ -13,14 +13,15 @@ const seconds = ms => ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixe
 const size = bytes => !bytes ? '' : bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`;
 
 /** Report a request: `what` in words ("Timeline: older messages"); the promise's answer passes through. A Response
- * answer gives its size. */
+ * answer gives its size, as does one with `bytes` (base.js's, read whole). */
 export async function track(what, promise) {
   const id = ++next;
   running.set(id, { what, started: performance.now() });
   document.dispatchEvent(new CustomEvent('kept-activity'));
   try {
     const answer = await promise;
-    const bytes = answer instanceof Response ? Number(answer.headers.get('Content-Length')) || 0 : 0;
+    const bytes = answer instanceof Response ? Number(answer.headers.get('Content-Length')) || 0
+      : Number(answer && answer.bytes) || 0;
     last = { what, ms: performance.now() - running.get(id).started, bytes };
     return answer;
   } catch (e) {
@@ -70,4 +71,15 @@ class KeptActivity extends LitElement {
 }
 
 customElements.define('kept-activity', KeptActivity);
+
+// The page itself: how long it took to come and be drawn, until a request of its own says more
+const pageLoaded = () => {
+  const nav = performance.getEntriesByType('navigation')[0];
+  if (last || running.size || !nav) return;
+  last = { what: 'this page', ms: nav.loadEventStart || nav.domContentLoadedEventEnd || nav.responseEnd,
+           bytes: nav.transferSize || 0 };
+  document.dispatchEvent(new CustomEvent('kept-activity'));
+};
+if (document.readyState === 'complete') setTimeout(pageLoaded);
+else addEventListener('load', () => setTimeout(pageLoaded));
 if (!document.querySelector('kept-activity')) document.body.append(document.createElement('kept-activity'));

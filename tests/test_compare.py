@@ -146,7 +146,6 @@ class CompareTest(unittest.TestCase):
         self.assertFalse(compare.RECYCLE_FLAGS & 0x10)  # FOF_NOCONFIRMATION silenced that and deleted outright
 
     def test_kepts_own_folder_is_never_compared_listed_or_removed(self):  # the archive offered itself, 2026-12-24
-        import json
         from unittest import mock
 
         data = self.folder / "AppData" / "kept"
@@ -158,15 +157,8 @@ class CompareTest(unittest.TestCase):
             self.assertEqual([f["rel"] for f in scanned], ["a.jpg"])  # kept's data folder never walked
             with self.assertRaises(ValueError):
                 compare.run(data / "backup")  # nor compared by itself
-            older = {"folder": str(self.folder), "counts": {"kept": 2, "looks": 0, "only": 0},
-                     "bytes": {"kept": 6, "looks": 0, "only": 0},
-                     "files": [{"path": "a.jpg", "size": 3, "state": "kept"},
-                               {"path": "AppData/kept/backup/media/a.jpg", "size": 3, "state": "kept"}]}  # fmt: skip
-            compare.result_path(self.folder).parent.mkdir(parents=True, exist_ok=True)
-            compare.result_path(self.folder).write_text(json.dumps(older), encoding="utf-8")
-            found = compare.result(self.folder)  # made before: kept's own files dropped from it
-            self.assertEqual([f["path"] for f in found["files"]], ["a.jpg"])
-            self.assertEqual((found["counts"]["kept"], found["bytes"]["kept"]), (1, 3))
+            older = {"folder": str(self.folder), "files": [{"path": "a.jpg", "size": 3, "state": "kept"},
+                     {"path": "AppData/kept/backup/media/a.jpg", "size": 3, "state": "kept"}]}  # fmt: skip
             ok, refused = compare.removable(older, ["a.jpg", "AppData/kept/backup/media/a.jpg"])
             self.assertEqual(ok, ["a.jpg"])
             self.assertIn("kept's own", refused["AppData/kept/backup/media/a.jpg"])
@@ -179,37 +171,38 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(ok, ["a", "c"])
         self.assertEqual(set(refused), {"b", "gone"})
 
-    def test_a_result_kept_before_reads_its_copies_as_not_in_kept(self):  # Q209
-        import json
+    def save(self, files):
+        found = {"folder": str(self.folder.resolve()), "compared_at": "2026-12-20T12:00:00+00:00",
+                 "counts": {st: sum(1 for f in files if f["state"] == st) for st in compare.STATES},
+                 "bytes": {st: sum(f["size"] for f in files if f["state"] == st) for st in compare.STATES},
+                 "files": [{"modified": 1, "kept": [], "looks": [], "sha256": None, **f} for f in files]}  # fmt: skip
+        compare.save(self.hashes, found)
 
-        older = {"files": [{"path": "c1", "state": "repeat", "same_as": ["c2"]}], "counts": {"repeat": 2, "only": 1},
-                 "bytes": {"repeat": 20, "only": 5}}  # fmt: skip
-        compare.result_path(self.folder).parent.mkdir(parents=True, exist_ok=True)
-        compare.result_path(self.folder).write_text(json.dumps(older), encoding="utf-8")
-        found = compare.result(self.folder)
-        self.assertEqual((found["files"][0]["state"], found["counts"], found["bytes"]),
-                         ("only", {"only": 3}, {"only": 25}))  # fmt: skip
+    def test_the_page_gets_what_it_shows(self):  # 233 MB for a home folder, a minute to load (2026-12-24)
+        self.save([{"path": "a.mp4", "size": 500, "state": "kept", "sha256": "a" * 64},
+                   {"path": "b.jpg", "size": 5, "state": "looks"},
+                   *({"path": f"n{i}.bin", "size": 10 * i, "state": "only"} for i in range(1, 11))])  # fmt: skip
+        found = compare.result(self.folder, None)  # "not in kept" unticked: none of them sent
+        self.assertEqual(sorted(f["path"] for f in found["files"]), ["a.mp4", "b.jpg"])
+        self.assertEqual((found["counts"]["only"], found["bytes"]["only"]), (10, 550))  # still counted
+        self.assertEqual(found["files"][0]["sha256"], "a" * 64)  # kept's copy: the preview
+        found = compare.result(self.folder, 50, 3)  # from 50 bytes, 3 at most: the biggest
+        only = [f["path"] for f in found["files"] if f["state"] == "only"]
+        self.assertEqual(only, ["n10.bin", "n9.bin", "n8.bin"])
+        self.assertEqual(found["only_smaller"], {"count": 4, "bytes": 100})  # 10 to 40 bytes
+        self.assertEqual(found["only_unlisted"], 3)  # 50 to 70 bytes: past the limit
+        self.assertEqual(len(compare.result(self.folder)["files"]), 12)  # the command line: all
+        self.assertIsNone(compare.result(self.folder / "trip"))  # never compared
 
     def test_the_result_and_the_recycle_bin_from_the_command_line(self):  # what the page does, the CLI does
         import contextlib
         import io
-        import json
         from unittest import mock
 
         from kept.cli import tree
         from kept.extensions.compare import module
 
-        found = {
-            "folder": str(self.folder),
-            "compared_at": "2026-12-20 12:00",
-            "counts": {"kept": 1, "only": 1},
-            "files": [
-                {"path": "trip/a.jpg", "state": "kept", "same_as": []},
-                {"path": "d.txt", "state": "only", "same_as": []},
-            ],
-        }
-        compare.result_path(self.folder).parent.mkdir(parents=True, exist_ok=True)
-        compare.result_path(self.folder).write_text(json.dumps(found), encoding="utf-8")
+        self.save([{"path": "trip/a.jpg", "size": 3, "state": "kept"}, {"path": "d.txt", "size": 3, "state": "only"}])
 
         def kept(*words):
             out = io.StringIO()
@@ -224,7 +217,7 @@ class CompareTest(unittest.TestCase):
             module.compare, "recycle", return_value={"moved": ["trip/a.jpg"], "refused": {}}
         ) as bin_:
             self.assertEqual(kept("compare", "recycle", str(self.folder), "--state", "kept", "--yes")[0], 0)
-        self.assertEqual(bin_.call_args.args[2], ["trip/a.jpg"])  # what the page would tick: checked there
+        self.assertEqual(bin_.call_args.args[1], ["trip/a.jpg"])  # what the page would tick: checked there
         self.assertEqual(kept("compare", "recycle", str(self.folder))[0], 2)  # which files?
         self.assertEqual(kept("compare", "result", str(self.folder / "trip"))[0], 1)  # not compared
 

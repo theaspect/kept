@@ -22,6 +22,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from kept.core import units
+
 if TYPE_CHECKING:
     from kept.core.progress import Progress
 
@@ -138,6 +140,8 @@ def picture_print(path: Path) -> tuple[int, float] | None:
 
 def ensure_table(db: sqlite3.Connection) -> None:
     db.execute(TABLE)
+    for statement in RESULTS:
+        db.execute(statement)
 
 
 def files_path() -> Path:
@@ -256,8 +260,11 @@ class _Rows:
         self.rows, self.since = [], time.monotonic()
 
 
-def scan(db: sqlite3.Connection, folder: Path, progress: "Progress | None" = None) -> list[dict[str, Any]]:
-    """Every file under `folder`: path, size, its hash and picture print (read again only when changed)."""
+def scan(
+    db: sqlite3.Connection, folder: Path, progress: "Progress | None" = None, kept: set[str] | None = None
+) -> list[dict[str, Any]]:
+    """Every file under `folder`: path, size, its hash and picture print (read again only when changed). With `kept`
+    (`stored()`), the bar says as it goes how many are also in kept (the user: "i don't see ... found matches so far")."""
     from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 
     ensure_table(db)
@@ -266,6 +273,7 @@ def scan(db: sqlite3.Connection, folder: Path, progress: "Progress | None" = Non
     if progress is not None:
         progress.total = len(listing)
     found: list[dict[str, Any]] = []
+    matched = [0, 0]  # files also in kept so far, their bytes
 
     def done(path: str, size: int, mtime_ns: int, sha: str, value: int | None, aspect: float | None) -> None:
         found.append(
@@ -278,8 +286,13 @@ def scan(db: sqlite3.Connection, folder: Path, progress: "Progress | None" = Non
                 "print": (value + (1 << 63), aspect) if value is not None else None,
             }
         )
-        if progress is not None:
-            progress.update(1, bytes=size)
+        if progress is None:
+            return
+        if kept is not None and sha in kept:
+            matched[0] += 1
+            matched[1] += size
+            progress.doing(f"{matched[0]:,} files also in kept so far ({units.size(matched[1])})")
+        progress.update(1, bytes=size)
 
     def collect(finished: set[Future]) -> None:
         for future in finished:
@@ -352,7 +365,9 @@ def compare(
     for a, b, d in picture.close_pairs(found, within, aspect_tolerance):
         if a < base <= b:  # one of the archive's, one of the folder's
             chat, message = archive_prints[a][:2]
-            looks.setdefault(b - base, []).append({**_where(db, titles, chat, message), "distance": d})
+            looks.setdefault(b - base, []).append(
+                {**_where(db, titles, chat, message), "distance": d, "sha256": _picture(db, chat, message)}
+            )
     counts = {s: 0 for s in STATES}
     out: list[dict[str, Any]] = []
     for i, f in enumerate(files):
@@ -366,6 +381,7 @@ def compare(
                 "state": state,
                 "kept": kept.get(f["sha256"], [])[:5],
                 "looks": sorted(looks.get(i, []), key=lambda x: x["distance"])[:5],
+                "sha256": f["sha256"] if state == "kept" else None,  # kept's copy, the same bytes: its preview
             }
         )
     return {
@@ -375,6 +391,16 @@ def compare(
         "files": out,
         "bytes": {s: sum(f["size"] for f in out if f["state"] == s) for s in STATES},
     }
+
+
+def _picture(db: sqlite3.Connection, chat: int, message: int) -> str | None:
+    """The SHA-256 of the picture kept holds for a message: the preview of a file that looks like it."""
+    row = db.execute(
+        "SELECT f.sha256 FROM message_files f JOIN media m USING (sha256) WHERE f.chat_id = ? AND f.message_id = ? "
+        "AND f.status = 'stored' AND m.mime LIKE 'image/%' LIMIT 1",
+        (chat, message),
+    ).fetchone()
+    return row[0] if row else None
 
 
 def _where(db: sqlite3.Connection, titles: dict[int, str], chat: int, message: int) -> dict[str, Any]:
@@ -387,41 +413,164 @@ def _where(db: sqlite3.Connection, titles: dict[int, str], chat: int, message: i
 
 # ---------------------------------------------------------------- the result, kept for the page
 
+# Each folder's last comparison, in the hashes' database: one row a file, so the page asks for what it shows. Kept as
+# one JSON file it was 233 MB for the home folder (1.1 million files, nearly all not in kept), a minute to load
+# (2026-12-24: "it took like a minute to load").
+RESULTS = (
+    """CREATE TABLE IF NOT EXISTS comparisons (
+        id          INTEGER PRIMARY KEY,
+        folder      TEXT NOT NULL UNIQUE,   -- absolute, resolved
+        compared_at TEXT NOT NULL,
+        counts      TEXT NOT NULL,          -- JSON: files per state
+        bytes       TEXT NOT NULL           -- JSON: bytes per state
+    );""",
+    """CREATE TABLE IF NOT EXISTS compared_files (
+        comparison  INTEGER NOT NULL,
+        path        TEXT NOT NULL,          -- inside the folder, with /
+        size        INTEGER NOT NULL,
+        modified    INTEGER NOT NULL,       -- Unix seconds
+        state       TEXT NOT NULL,          -- kept, looks, only
+        kept        TEXT,                   -- JSON: the messages keeping the same bytes (5 at most); NULL: none
+        looks       TEXT,                   -- JSON: the kept pictures it looks like (5 at most); NULL: none
+        sha256      TEXT,                   -- a file also in kept: its hash, kept's copy shown as its preview
+        PRIMARY KEY (comparison, path)
+    ) WITHOUT ROWID;""",
+    "CREATE INDEX IF NOT EXISTS compared_by_size ON compared_files (comparison, state, size);",
+)
+ONLY_LISTED = 5000  # files not in kept sent to the page at most: the biggest of the size asked for
 
-def result_path(folder: Path) -> Path:
-    from kept.core import config
 
-    key = hashlib.sha1(str(Path(folder).resolve()).lower().encode("utf-8")).hexdigest()[:16]
-    return config.rebuild_dir() / "compare" / f"{key}.json"
+def _key(folder: Path) -> str:
+    return str(Path(folder).resolve())
 
 
-def result(folder: Path) -> dict[str, Any] | None:
-    """The folder's last comparison; one kept before Q209 reads its copies inside the folder ("repeat") as not in kept."""
+def save(db: sqlite3.Connection, found: dict[str, Any]) -> None:
+    """A comparison kept, in place of the folder's last."""
+    folder = found["folder"]
+    db.execute("DELETE FROM compared_files WHERE comparison = (SELECT id FROM comparisons WHERE folder = ?)", (folder,))
+    db.execute(
+        "INSERT INTO comparisons (folder, compared_at, counts, bytes) VALUES (?, ?, ?, ?) ON CONFLICT (folder) DO "
+        "UPDATE SET compared_at = excluded.compared_at, counts = excluded.counts, bytes = excluded.bytes",
+        (folder, found["compared_at"], json.dumps(found["counts"]), json.dumps(found["bytes"])),
+    )
+    (comparison,) = db.execute("SELECT id FROM comparisons WHERE folder = ?", (folder,)).fetchone()
+    db.executemany(
+        "INSERT INTO compared_files VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            (
+                comparison,
+                f["path"],
+                f["size"],
+                f["modified"],
+                f["state"],
+                json.dumps(f["kept"], ensure_ascii=False) if f.get("kept") else None,
+                json.dumps(f["looks"], ensure_ascii=False) if f.get("looks") else None,
+                f.get("sha256"),
+            )  # fmt: skip
+            for f in found["files"]
+        ),
+    )
+    db.commit()
+
+
+def _file(row: sqlite3.Row | tuple[Any, ...]) -> dict[str, Any]:
+    path, size, modified, state, kept, looks, sha = row
+    return {"path": path, "size": size, "modified": modified, "state": state, "sha256": sha,
+            "kept": json.loads(kept) if kept else [], "looks": json.loads(looks) if looks else []}  # fmt: skip
+
+
+COLUMNS = "path, size, modified, state, kept, looks, sha256"
+
+
+def result(folder: Path, only_from: int | None = 0, only_limit: int | None = None) -> dict[str, Any] | None:
+    """The folder's last comparison, None before any: every file also in kept or like a picture in kept; of those not
+    in kept, the ones of `only_from` bytes or more (None: none), the biggest first, `only_limit` at most. What is left
+    out of them is counted: `only_smaller` (under `only_from`) and `only_unlisted` (past the limit)."""
+    db = files_db()
     try:
-        found = json.loads(result_path(folder).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    for f in found.get("files") or []:
-        if f.get("state") == "repeat":
-            f["state"] = "only"
-    for figures in (found.get("counts") or {}, found.get("bytes") or {}):
-        if "repeat" in figures:
-            figures["only"] = figures.get("only", 0) + figures.pop("repeat")
-    return _without_kept_own(found)
-
-
-def _without_kept_own(found: dict[str, Any]) -> dict[str, Any]:
-    """A comparison made before kept's own folders were left out: theirs dropped, the figures counted again."""
-    own = kept_folders()
-    base = Path(found.get("folder") or "").resolve()
-    files = found.get("files") or []
-    kept = [f for f in files if not is_kept_own(base / f["path"], own)]
-    if len(kept) == len(files):
+        head = db.execute(
+            "SELECT id, folder, compared_at, counts, bytes FROM comparisons WHERE folder = ?", (_key(folder),)
+        ).fetchone()
+        if not head:
+            return None
+        comparison, key, at, counts, sizes = head
+        files = [
+            _file(r)
+            for r in db.execute(
+                f"SELECT {COLUMNS} FROM compared_files WHERE comparison = ? AND state != 'only'", (comparison,)
+            )
+        ]
+        found = {"folder": key, "compared_at": at, "counts": json.loads(counts), "bytes": json.loads(sizes)}
+        if only_from is not None:
+            listed = [
+                _file(r)
+                for r in db.execute(
+                    f"SELECT {COLUMNS} FROM compared_files WHERE comparison = ? AND state = 'only' AND size >= ? "
+                    "ORDER BY size DESC LIMIT ?",
+                    (comparison, only_from, -1 if only_limit is None else only_limit),
+                )
+            ]
+            n, b = db.execute(
+                "SELECT count(*), coalesce(sum(size), 0) FROM compared_files WHERE comparison = ? AND state = 'only' "
+                "AND size < ?",
+                (comparison, only_from),
+            ).fetchone()
+            files += listed
+            found["only_smaller"] = {"count": n, "bytes": b}
+            found["only_unlisted"] = found["counts"].get("only", 0) - n - len(listed)
+        found["files"] = files
         return found
-    found["files"] = kept
-    found["counts"] = {s: sum(1 for f in kept if f["state"] == s) for s in STATES}
-    found["bytes"] = {s: sum(f["size"] for f in kept if f["state"] == s) for s in STATES}
-    return found
+    finally:
+        db.close()
+
+
+def chosen_files(folder: Path, chosen: list[str]) -> dict[str, Any]:
+    """The chosen files' rows of the folder's last comparison (those it holds), as `result` gives them."""
+    db = files_db()
+    try:
+        head = db.execute("SELECT id FROM comparisons WHERE folder = ?", (_key(folder),)).fetchone()
+        files: list[dict[str, Any]] = []
+        for start in range(0, len(chosen) if head else 0, 400):
+            part = chosen[start : start + 400]
+            files += [
+                _file(r)
+                for r in db.execute(
+                    f"SELECT {COLUMNS} FROM compared_files WHERE comparison = ? AND path IN "
+                    f"({','.join('?' * len(part))})",
+                    (head[0], *part),
+                )
+            ]
+        return {"folder": _key(folder), "files": files}
+    finally:
+        db.close()
+
+
+def _forget(db: sqlite3.Connection, folder: Path, gone: list[str]) -> None:
+    """Files moved to the Recycle Bin, out of the folder's comparison, its figures counted again."""
+    head = db.execute("SELECT id FROM comparisons WHERE folder = ?", (_key(folder),)).fetchone()
+    if not head or not gone:
+        return
+    db.executemany("DELETE FROM compared_files WHERE comparison = ? AND path = ?", ((head[0], g) for g in gone))
+    counts = {s: 0 for s in STATES}
+    sizes = {s: 0 for s in STATES}
+    for state, n, b in db.execute(
+        "SELECT state, count(*), coalesce(sum(size), 0) FROM compared_files WHERE comparison = ? GROUP BY state",
+        (head[0],),
+    ):
+        counts[state], sizes[state] = n, b
+    db.execute(
+        "UPDATE comparisons SET counts = ?, bytes = ? WHERE id = ?", (json.dumps(counts), json.dumps(sizes), head[0])
+    )
+
+
+def stored(db: sqlite3.Connection) -> set[str]:
+    """The SHA-256 of every file kept holds: a file with one of them is also in kept."""
+    return {
+        r[0]
+        for r in db.execute(
+            "SELECT DISTINCT f.sha256 FROM message_files f JOIN media m USING (sha256) WHERE f.status = 'stored'"
+        )
+    }
 
 
 def run(folder: Path, say: Callable[[str], None] = print) -> dict[str, Any]:
@@ -439,18 +588,16 @@ def run(folder: Path, say: Callable[[str], None] = print) -> dict[str, Any]:
     hashes = files_db()
     progress = Progress(f"{folder.name}", unit="files", phase="comparing a folder")
     try:
-        files = scan(hashes, folder, progress)
         db = archive.connect()
         try:
+            files = scan(hashes, folder, progress, stored(db))
             found = compare(db, folder, files, rules.picture_similar_distance, rules.picture_aspect_tolerance)
         finally:
             db.close()
+        save(hashes, found)
     finally:
         progress.finish()
         hashes.close()
-    target = result_path(folder)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(found, ensure_ascii=False), encoding="utf-8")
     say(f"{folder}: {', '.join(f'{n:,} {s}' for s, n in found['counts'].items())}")
     return found
 
@@ -460,7 +607,7 @@ def run(folder: Path, say: Callable[[str], None] = print) -> dict[str, Any]:
 
 def removable(found: dict[str, Any], chosen: list[str]) -> tuple[list[str], dict[str, str]]:
     """Which of the chosen files may go, and why the others may not: a file kept keeps, or one similar to a picture
-    in kept; never a file not in kept (Q209: the page is for removing what kept has)."""
+    in kept; never a file not in kept (Q209: the page is for removing what kept has), nor one of kept's own."""
     by_path = {f["path"]: f for f in found["files"]}
     own = kept_folders()
     base = Path(found.get("folder") or "").resolve()
@@ -479,11 +626,11 @@ def removable(found: dict[str, Any], chosen: list[str]) -> tuple[list[str], dict
     return ok, refused
 
 
-def recycle(folder: Path, found: dict[str, Any], chosen: list[str]) -> dict[str, Any]:
+def recycle(folder: Path, chosen: list[str]) -> dict[str, Any]:
     """Move the chosen files to the Recycle Bin (never deleting outright), each checked first: inside the folder,
     unchanged since the comparison (size and time), allowed (`removable`)."""
     folder = Path(folder).resolve()
-    ok, refused = removable(found, chosen)
+    ok, refused = removable(chosen_files(folder, chosen), chosen)
     db = files_db()
     moved: list[str] = []
     try:
@@ -508,11 +655,10 @@ def recycle(folder: Path, found: dict[str, Any], chosen: list[str]) -> dict[str,
                 log.info("compare: moved to the Recycle Bin: %s (%s bytes, sha256 %s)", path, stat.st_size, row[2])
             else:
                 refused[rel] = "Windows did not move it"
+        _forget(db, folder, moved)
         db.commit()
     finally:
         db.close()
-    found["files"] = [f for f in found["files"] if f["path"] not in set(moved)]
-    result_path(folder).write_text(json.dumps(found, ensure_ascii=False), encoding="utf-8")
     return {"moved": moved, "refused": refused}
 
 
