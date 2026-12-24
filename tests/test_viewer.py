@@ -837,6 +837,9 @@ class ViewerTest(unittest.TestCase):
         )
         self.assertEqual((by["checking links"]["state"], by["checking links"]["left"]), ("waiting", "300 left"))
         self.assertEqual(by["downloading files"]["state"], "running")  # its own sync's
+        other_waiting = {**other, "pending": 4, "pending_mb": 0.29}  # its sync counts files; the circle says bytes
+        by = {s["stage"]: s for s in viewer.chat_progress(files, run, other_waiting)["pipeline"]}
+        self.assertEqual(by["downloading files"]["left"], "290 KB left")  # as every Files circle: a size
 
         idle = {"chat_id": 3333, "messages": 9, "pending": 0, "pending_mb": 0.0}
         self.assertIsNone(viewer.chat_progress(None, run, idle))  # nothing works on it: no strip

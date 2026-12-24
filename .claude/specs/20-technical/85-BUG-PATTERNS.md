@@ -214,12 +214,18 @@ The same thing looked different from place to place, and each place was right by
 - counts: "38,883 files to download" in the bar, "2.7k left" under the circles, "374,827 messages" on the Timeline
   (the user: "38,000 should be human readable 38k like everywhere", d0d8d86);
 - the "syncing now" mark at the left of a chat's row and at the right of the main page's bar, with a separate "log"
-  link that wrapped onto its own line (the user: "syncing now in the left and there in the right").
+  link that wrapped onto its own line (the user: "syncing now in the left and there in the right");
+- the Files circle saying "4 left" (its sync's count of files) on one row and "286 KB left" (the bytes left) on the
+  next; a row's "syncing now" on its lower line while its coverage stood beside its name (the user: "UI should be
+  consistent everywhere and controls should not jump around depending on the state").
 
 **Check:**
 - A count where the eye scans goes through one helper: `units.short`/`units.brief` on the server, `numbers.js` in
   the page; the exact figure goes in its tip. Pages meant to give every number (/status, `kept status`) stay exact.
 - A mark or link that appears on several pages has one place in each (first), one look (`a.syncing`), one target.
+- A state takes a place, it does not make one: what a row says of its state (syncing, or its coverage) stands in
+  the one place for it, whatever the state; a figure under a circle is in one unit, whichever part of the run
+  gives it.
 - Before adding a figure or a mark, grep the pages for where it is already drawn and match it.
 
 ## 12. Tested the module, not the suite

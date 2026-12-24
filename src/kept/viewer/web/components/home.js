@@ -249,12 +249,10 @@ class KeptHome extends LitElement {
   badge(c) {  // the chat's state; the failed part opens its failed messages (a link inside the row's link); the dates
     // it spans at the right, one column down the page (the user: "align ... to the right so it will be aligned for
     // eye scan"). Its coverage and age stand beside its name (status())
-    const parts = c.badge.filter(([cls]) => cls !== 'failed' && !RIGHT_PARTS.has(cls));  // failed: on the numbers' line
+    // failed: on the numbers' line; syncing: beside the name (status())
+    const parts = c.badge.filter(([cls]) => cls !== 'failed' && cls !== 'syncing' && !RIGHT_PARTS.has(cls));
     return html`${parts.map(([cls, text, tip], i) => cls === 'pending'  // what waits to download: those messages
       ? html`${i ? ' ' : ''}${quiet(c, text, 'pending', [tip, this.data.tips[cls] || 'show the messages whose files wait to download'].filter(Boolean).join(': '), `badge-part ${cls}`)}`
-      : cls === 'syncing' && runTarget(c.runs)  // opens its run's log, or the Jobs page for several (status-bar.js)
-      ? html`${i ? ' ' : ''}<span class="badge-part syncing row-link" role="link" tabindex="0"
-        data-href=${runTarget(c.runs).href} title=${runTarget(c.runs).tip}>${text}</span>`
       : html`${i ? ' ' : ''}<span class="badge-part ${cls}" title=${tip || this.data.tips[cls] || nothing}>${text}</span>`)}${
       c.from || c.to ? html` <span class="badge-part right-start">${span(c)}</span>` : nothing}`;
   }
@@ -262,6 +260,16 @@ class KeptHome extends LitElement {
   // Its coverage and how long ago it was read, beside its name: what is most worth a glance (the user, 2026-12-23:
   // "swap range and status, status is more important one")
   status(c) {
+    // while kept adds to the chat, "syncing now" (its run's log) stands where its coverage does (the user,
+    // 2026-12-23: "when it's syncing it should came instead of all messages")
+    const syncing = c.badge.find(([cls]) => cls === 'syncing');
+    if (syncing) {
+      const target = runTarget(c.runs || []);
+      const mark = target ? html`<span class="badge-part syncing row-link" role="link" tabindex="0"
+          data-href=${target.href} title=${target.tip}>${syncing[1]}</span>`
+        : html`<span class="badge-part syncing" title=${syncing[2] || this.data.tips.syncing || nothing}>${syncing[1]}</span>`;
+      return html`<span class="row-status">${mark}</span>`;
+    }
     const parts = c.badge.filter(([cls]) => RIGHT_PARTS.has(cls));
     return parts.length ? html`<span class="row-status">${parts.map(([cls, text, tip, href]) => href  // its sync's log
       ? html`<span class="badge-part ${cls} row-link" role="link" tabindex="0" data-href=${href}

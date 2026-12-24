@@ -1664,7 +1664,12 @@ def _chat_stage(
         return _stage(shown, [])
     if any((s.get("phase") or "").startswith(name) for s in here):  # its own sync's step: its figures
         shown.update(state="running", why="")
-        return _stage(shown, here)
+        found = _stage(shown, here)
+        if name == "downloading files" and chat.get("pending") and found["state"] != "done":
+            # a size, as every Files circle says (the user, 2026-12-23: "some files bubble report size and another
+            # report count"): its sync counted files ("4 left"), the others the bytes left ("286 KB left")
+            found["left"] = f"{units.size(chat['pending_mb'] * 1e6)} left"
+        return found
     steps = [s for s in everywhere if (s.get("phase") or "").startswith(name)]
     key = str(chat["chat_id"])
     # whether the run knows this chat's share of the stage: a step that cannot tell an item's chat never ticks one
