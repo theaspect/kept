@@ -12,8 +12,8 @@ User-Agent (nothing about the user):
   not be fetched is tried again a day later.
 """
 
-import hashlib
 import contextlib
+import hashlib
 import json
 import logging
 import sqlite3
