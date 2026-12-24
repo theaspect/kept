@@ -673,8 +673,25 @@ def passage_text(db: sqlite3.Connection, kind: str, ref: str, chunk: int) -> str
     return parts[chunk] if 0 <= chunk < len(parts) else (parts[0] if parts else "")
 
 
+def _holding(db: sqlite3.Connection, files: set[str]) -> dict[str, list[tuple[int, int]]]:
+    """The messages holding each file, in one query: asked one file at a time, each walked every stored file (no
+    index by hash), 45 ms a file, 4.5 s of a search (2026-12-24, 87-SLOW-PLACES)."""
+    found: dict[str, list[tuple[int, int]]] = {}
+    shas = sorted(files)
+    for start in range(0, len(shas), 400):
+        chunk = shas[start : start + 400]
+        for sha, chat, message in db.execute(
+            "SELECT DISTINCT sha256, chat_id, message_id FROM message_files WHERE status = 'stored' AND sha256 IN "
+            f"({','.join('?' * len(chunk))}) ORDER BY chat_id, message_id",
+            chunk,
+        ):
+            found.setdefault(sha, []).append((chat, message))
+    return found
+
+
 def messages_of(db: sqlite3.Connection, hits: list[tuple[str, str, float]]) -> list[tuple[int, int, float]]:
     """(chat_id, message_id, distance) for passage hits: a message's own, and every message holding a file."""
+    holding = _holding(db, {ref for kind, ref, _ in hits if kind != "message"})
     found: list[tuple[int, int, float]] = []
     seen: set[tuple[int, int]] = set()
     for kind, ref, distance in hits:
@@ -682,9 +699,7 @@ def messages_of(db: sqlite3.Connection, hits: list[tuple[str, str, float]]) -> l
             chat, message = (int(x) for x in ref.split(":"))
             pairs = [(chat, message)]
         else:
-            pairs = db.execute(
-                "SELECT DISTINCT chat_id, message_id FROM message_files WHERE sha256 = ? AND status = 'stored'", (ref,)
-            ).fetchall()
+            pairs = holding.get(ref, [])
         for pair in pairs:
             if tuple(pair) not in seen:
                 seen.add(tuple(pair))
@@ -778,9 +793,11 @@ def explained(
         hits = nearest_passages(db, vector, engine.version, limit * WIDER if where_sql else limit, exhaustive)
     found: list[tuple[int, int, str, str]] = []
     seen: set[tuple[int, int]] = set()
-    for kind, ref, chunk, distance in hits:
+    holding = _holding(db, {ref for kind, ref, _, _ in hits if kind != "message"})
+    for kind, ref, chunk, _ in hits:
         text = passage_text(db, kind, ref, chunk)
-        for chat, message, _ in messages_of(db, [(kind, ref, distance)]):
+        own = [tuple(int(x) for x in ref.split(":"))] if kind == "message" else holding.get(ref, [])
+        for chat, message in own:
             if (chat, message) not in seen:
                 seen.add((chat, message))
                 found.append((chat, message, PASSAGE_KINDS.get(kind, kind), text))
