@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
+from kept.core import render
 from kept.core.urls import clean_url, on_previewer
 
 
@@ -66,5 +67,5 @@ def dead_posts(caps: list[sqlite3.Row]) -> dict[str, tuple[str, str]]:
         if c["status"] == "ok":
             alive.add(post)
         elif c["status"] == "unavailable":
-            dead[post] = (urlsplit(c["url"]).hostname or "a previewer", c["captured_at"][:10])
+            dead[post] = (urlsplit(c["url"]).hostname or "a previewer", render.local(c["captured_at"], day=True))
     return {post: why for post, why in dead.items() if post not in alive}

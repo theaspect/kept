@@ -31,10 +31,10 @@ def _folder(request: dict[str, Any]) -> Path:
 
 # Windows' own record of where these are (a Desktop or Documents moved into OneDrive is found there): the names under
 # User Shell Folders, each with %USERPROFILE% in its value
-KNOWN = (
+KNOWN = (  # in the order offered (the user: "home, desktop, documents, downloads, telegram")
     ("Desktop", "Desktop"),
-    ("Downloads", "{374DE290-123F-4565-9164-39C4925E467B}"),
     ("Documents", "Personal"),
+    ("Downloads", "{374DE290-123F-4565-9164-39C4925E467B}"),
 )
 
 
@@ -44,7 +44,7 @@ def places(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
     import os
 
     home = Path.home()
-    found = []
+    found = [{"label": "Home", "folder": "~", "tip": "every file under your home folder: hours the first time"}]
     for label, name in KNOWN:
         where = home / ("Downloads" if label == "Downloads" else label)
         if os.name == "nt":
@@ -63,10 +63,9 @@ def places(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
     # its own default, under Downloads, else one of the other usual places
     for where in (home / "Downloads" / "Telegram Desktop", home / "Documents" / "Telegram Desktop"):
         if where.is_dir():
-            found.append({"label": "Telegram Desktop", "folder": _short(where, home),
+            found.append({"label": "Telegram", "folder": _short(where, home),
                           "tip": "where Telegram Desktop saves the files you download"})  # fmt: skip
             break
-    found.append({"label": "Home", "folder": "~", "tip": "every file under your home folder: hours the first time"})
     return {"places": found}
 
 

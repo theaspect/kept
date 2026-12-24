@@ -80,7 +80,7 @@ class CompareTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"KEPT_TEST_FOLDER": str(self.folder)}):
             self.assertEqual(module.expanded("%KEPT_TEST_FOLDER%" if os.name == "nt" else "$KEPT_TEST_FOLDER"), self.folder)
         found = module.places(self.db, {})["places"]
-        self.assertEqual(found[-1]["folder"], "~")  # the whole home folder, always offered
+        self.assertEqual(found[0]["folder"], "~")  # the whole home folder, always offered, first
         for place in found:
             self.assertNotIn(Path.home().name, place["folder"])  # never the user's own folder name
             self.assertTrue(module.expanded(place["folder"]).is_dir())

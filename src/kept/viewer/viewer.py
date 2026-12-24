@@ -451,7 +451,7 @@ class Archive(Reader):
         if check and check["status"] == "deleted":
             return {
                 "local": local,
-                "deleted": {"source": self.chat_title(chat_id) or "the source chat", "day": check["checked_at"][:10]},
+                "deleted": {"source": self.chat_title(chat_id) or "the source chat", "day": render.local(check["checked_at"], day=True)},
             }
         if check and check["status"] == "inaccessible":
             return {"local": local}
@@ -460,7 +460,7 @@ class Archive(Reader):
         return {
             "local": local,
             "telegram": telegram,
-            "stats": {"parts": numbers, "day": check["checked_at"][:10]} if numbers else None,
+            "stats": {"parts": numbers, "day": render.local(check["checked_at"], day=True)} if numbers else None,
         }
 
     def origin_avatar(self, kind: str, owner_id: int) -> str:
@@ -950,7 +950,7 @@ def message_part(
                 {
                     "label": f"v{v['version_no']}",
                     "body": shaped(this),
-                    "tip": f"captured {v['captured_at'][:16].replace('T', ' ')} · {items.change(this, before)}",
+                    "tip": f"captured {render.local(v['captured_at'])} · {items.change(this, before)}",
                 }
             )
     else:
@@ -1899,7 +1899,7 @@ def coverage_line(a: Archive, chat_id: int) -> str:
             "records it.</div>"
         )
     if c["complete"]:
-        return f'<div class="coverage ok">✓ Complete history, checked {esc(c["checked_at"][:10])}</div>'
+        return f'<div class="coverage ok">✓ Complete history, checked {esc(render.local(c["checked_at"], day=True))}</div>'
     parts = []
     if c["gaps"]:
         parts.append(f"⚠ {c['gaps']} gap{'s' if c['gaps'] != 1 else ''} (marked in the timeline)")
@@ -2051,12 +2051,7 @@ def _read_ago(stamp: str, log: str = "") -> list[tuple[str, ...]]:
 
 def _local_time(stamp: str) -> str:
     """An ISO time (UTC) as this PC's clock shows it: 2026-12-17 23:10."""
-    from datetime import datetime
-
-    try:
-        return datetime.fromisoformat(stamp).astimezone().strftime("%Y-%m-%d %H:%M")
-    except (TypeError, ValueError):
-        return stamp or "never"
+    return render.local(stamp) or "never"
 
 
 def badge_html(chat_id: int, parts: list[tuple]) -> str:
@@ -3186,7 +3181,7 @@ def message_history(a: Archive, chat_id: int, message_id: int) -> bytes:
         numbers = items.numbers(render.raw_json(snap["state"]))
         reactions = " ".join(render.stats_parts({"reactions": numbers["reactions"]}))
         rows_html.append(
-            f"<tr><td>{esc(snap['captured_at'][:16].replace('T', ' '))}</td>"
+            f"<tr><td>{esc(render.local(snap['captured_at']))}</td>"
             f"<td>{numbers['views']}</td><td>{numbers['forwards']}</td>"
             f"<td>{numbers['replies']}</td><td>{esc(reactions)}</td>"
             f"<td>{'📌' if numbers['pinned'] else ''}</td></tr>"
@@ -3229,7 +3224,7 @@ def instant_view(a: Archive, capture_id: int) -> bytes:
         f'<div class="back-row"><a class="back" href="/" title="the list of all archived chats">← All chats</a>'
         f'<a class="back" href="{back}" title="the message this article came from">← Back to the message</a></div>'
         f'<div class="muted">Instant View of <a href="{esc(original)}" target="_blank" rel="noopener noreferrer">'
-        f"{esc(c['url'])}</a> · archived {esc(c['captured_at'][:10])}</div>"
+        f"{esc(c['url'])}</a> · archived {esc(render.local(c['captured_at'], day=True))}</div>"
     )
     versions = a.db.execute(
         "SELECT id, captured_at FROM link_captures WHERE chat_id = ? AND message_id = ? AND "

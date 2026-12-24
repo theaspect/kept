@@ -96,16 +96,16 @@ def capture_parts(
             )
             card = card_of(preview, iv_by_url.get(preview.get("url") or c["url"]))
             others.setdefault(clean_url(c["source_url"]), []).append(
-                (name, card, f"{c['url']} · captured {c['captured_at'][:10]}")
+                (name, card, f"{c['url']} · captured {render.local(c['captured_at'], day=True)}")
             )
             continue
-        day = c["captured_at"][:10]
+        day = render.local(c["captured_at"], day=True)
         ok, gone = c["status"] == "ok", c["status"] == "unavailable"
         if c["kind"] == "mirror_preview" and ok:
             preview = render.raw_json(c["raw"])
             card = card_of(preview, iv_by_url.get(preview.get("url") or c["url"]))
             name = c["detail"] or urlsplit(c["url"]).hostname or "mirror"  # rule name; older captures: the host
-            variants.append((name, card, f"{c['url']} · captured {c['captured_at'][:10]}"))
+            variants.append((name, card, f"{c['url']} · captured {render.local(c['captured_at'], day=True)}"))
             scores.append(score(preview, media_url) if score else (0, 0))
         elif c["kind"] == "mirror_preview" and gone and clean_url(c["source_url"]) in dead:
             continue
@@ -121,7 +121,7 @@ def capture_parts(
                 (
                     c["detail"] or "translation",
                     card,
-                    f"translated by FxEmbed: {c['url']} · captured {c['captured_at'][:10]}",
+                    f"translated by FxEmbed: {c['url']} · captured {render.local(c['captured_at'], day=True)}",
                 )
             )
             scores.append(score(preview, media_url) if score else (0, 0))
@@ -223,7 +223,7 @@ def story_part(story: dict[str, Any], media_url: MediaUrl, captured_at: str) -> 
         "type": "capture:story",
         "where": story.get("tgsync_chat_title") or "a chat",
         "when": render.when(story.get("date", 0)),
-        "day": captured_at[:10],
+        "day": render.local(captured_at, day=True),
         "body": items.body({"content": shaped}, media_url),
     }
 
@@ -247,7 +247,7 @@ def linked_part(
         "url": url,
         "where": info.get("tgsync_chat_title") or "Telegram",
         "when": render.when(post.get("date", 0)),
-        "day": captured_at[:10],
+        "day": render.local(captured_at, day=True),
         "words": words if len(words) <= 90 else words[:89] + "…",
         "jump": _jump(chat, number, archived),
         "body": items.body(post, media_url),

@@ -285,7 +285,7 @@ def errors_data(a: Reader, show_all: bool = False) -> dict[str, Any]:
         return mirrors.get((chat_id, message_id), "")
 
     def when(stamp: str | None) -> str:
-        return (stamp or "")[:19].replace("T", " ")
+        return render.local(stamp)  # local time, as every time shown
 
     failed = [
         {

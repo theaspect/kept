@@ -2,6 +2,7 @@
 // draws /status.json, the same numbers `kept status` prints, and reads it again every 2 s while a sync runs.
 import { LitElement, html, css, nothing } from 'lit';
 import { getJSON } from '@kept/base.js';
+import { localTime } from '@kept/when.js';
 
 const count = n => (n || 0).toLocaleString('en');
 const size = mb => {
@@ -57,7 +58,7 @@ class KeptStatus extends LitElement {
       <td>${count(c.images)}</td><td>${count(c.videos)}</td><td>${count(c.files)}</td><td>${size(c.stored_mb)}</td>
       <td>${count(c.pending)} (${size(c.pending_mb)})</td><td>${count(c.failed)}</td>
       <td>${count(c.captures_ok)} / ${count(c.captures_none)} / ${count(c.captures_error)}</td>
-      <td>${total ? '' : (c.last_change || '').slice(0, 19).replace('T', ' ')}</td></tr>`;
+      <td>${total ? '' : localTime(c.last_change)}</td></tr>`;
   }
 
   render() {

@@ -398,7 +398,7 @@ def card_part(capture: sqlite3.Row, card: Any = None) -> dict[str, Any] | None:
             "type": "capture:youtube-gone",
             "url": capture["url"],
             "why": capture["detail"],
-            "day": capture["captured_at"][:10],
+            "day": render.local(capture["captured_at"], day=True),
         }
     if capture["status"] != "ok" or card is None:
         return None
@@ -415,7 +415,7 @@ def card_part(capture: sqlite3.Row, card: Any = None) -> dict[str, Any] | None:
         "seconds": int(facts.get("duration") or 0),
         "height": facts.get("height") or 0,
         "width": facts.get("width") or 0,
-        "day": capture["captured_at"][:10],
+        "day": render.local(capture["captured_at"], day=True),
     }
 
 

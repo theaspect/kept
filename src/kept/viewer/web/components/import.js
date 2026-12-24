@@ -3,6 +3,7 @@
 // imports of that account: a range missing from one export shows there), then the import as a job, followed on Jobs.
 import { LitElement, html, css, nothing } from 'lit';
 import { getJSON, post } from '@kept/base.js';
+import { localDay } from '@kept/when.js';
 
 const size = bytes => {
   for (const [unit, n] of [['GB', 1e9], ['MB', 1e6], ['KB', 1e3]]) {
@@ -11,7 +12,7 @@ const size = bytes => {
   return `${bytes || 0} B`;
 };
 const count = n => (n || 0).toLocaleString('en-US');
-const day = unix => unix ? new Date(unix * 1000).toISOString().slice(0, 10) : '?';
+const day = unix => (unix ? localDay(unix) : '?');  // local, as every date shown
 
 class KeptImport extends LitElement {
   static properties = { found: { state: true }, path: { state: true }, look: { state: true },
@@ -108,7 +109,7 @@ class KeptImport extends LitElement {
     const total = (posts.posts || 0) + (posts.replies || 0) + (posts.reposts || 0) + (x.deleted || 0) + (x.community || 0);
     return html`<div class="card">
       <div><b>@${x.account.username}</b> <span class="muted">${x.account.name}</span></div>
-      <div class="muted">Made by X on ${x.generated.slice(0, 10)}${x.partial ? ' · a partial export' : ''} · posts from
+      <div class="muted">Made by X on ${localDay(x.generated)}${x.partial ? ' · a partial export' : ''} · posts from
         ${day(x.first)} to ${day(x.last)}</div>
       <table>
         <tr><th>In this export</th><th></th><th>New to the archive</th></tr>
@@ -121,7 +122,7 @@ class KeptImport extends LitElement {
         <tr><td>Pictures and videos</td><td class="n">${count(x.media_files)} · ${size(x.media_bytes)}</td><td></td></tr>
       </table>
       ${x.earlier.length ? html`<div class="muted">Imported before for this account:
-        ${x.earlier.map(e => html`<div>· ${e.file}: made ${e.generated.slice(0, 10)}, imported ${e.imported.slice(0, 10)}</div>`)}
+        ${x.earlier.map(e => html`<div>· ${e.file}: made ${localDay(e.generated)}, imported ${localDay(e.imported)}</div>`)}
         A post an earlier export had and this one lacks stays in the archive.</div>`
         : html`<div class="muted">The first export of this account.</div>`}
       <div class="row" style="margin-top:10px">

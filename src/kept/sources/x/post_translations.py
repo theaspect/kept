@@ -17,6 +17,7 @@ from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from kept.core import render
 from kept.core.message_data import MediaUrl
 from kept.core.settings import Translation
 from kept.sources.x import previews
@@ -208,7 +209,7 @@ def capture_parts(
             "type": "capture:translation",
             "name": kept.get("label") or kept.get("language") or "translation",
             "text": said.get("text") or "",
-            "tip": f"translated from {source}{by}, through FxEmbed · {c['captured_at'][:10]}",
+            "tip": f"translated from {source}{by}, through FxEmbed · {render.local(c['captured_at'], day=True)}",
         }
     return None, [], list(newest.values()), 0, []
 

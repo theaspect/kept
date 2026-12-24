@@ -11,6 +11,7 @@
 import { html, render, nothing } from 'lit';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { body, versions, moreLinks, parts, forward, quote, heard, pictureText } from '@kept/message-body.js';
+import { localDay, localTime } from '@kept/when.js';
 
 const number = id => Math.floor(id / 1048576);  // a message's number in Telegram (its id is that shifted by 20 bits)
 const HINT = 'drag onto another message to join them, out of a block to detach; Shift+click selects a range, ' +
@@ -57,8 +58,8 @@ const grip = (g, id) => html`<span class="handle" draggable="true" data-id=${id}
   title=${(g.why ? `${g.why}\n\n` : '') + HINT}></span><button type="button" class="part-cut" data-id=${id} title="cut this message out of the block">✂</button>`;
 
 const deletion = ([event, at]) => event === 'deleted_by_cleanup'
-  ? html`<div class="deletion cleanup">📦 Removed from Telegram by archive cleanup on ${at.slice(0, 10)}. The archived copy is kept.</div>`
-  : html`<div class="deletion elsewhere">🗑 Deleted in Telegram, not by this archive. Noticed on ${at.slice(0, 10)} while syncing. The archived copy is kept.</div>`;
+  ? html`<div class="deletion cleanup">📦 Removed from Telegram by archive cleanup on ${localDay(at)}. The archived copy is kept.</div>`
+  : html`<div class="deletion elsewhere">🗑 Deleted in Telegram, not by this archive. Noticed on ${localDay(at)} while syncing. The archived copy is kept.</div>`;
 
 // ---- a card's own tags (D056): the names to suggest, asked once per page and shared by every card
 let tagNames = null;
@@ -91,7 +92,7 @@ const tags = (list, c, el) => html`<div class="msg-tags" data-chat=${c.chat} dat
     @blur=${() => el.tagBlur()}>` : nothing}</div>`;
 
 const foot = (c, el) => c.stats || c.tags
-  ? html`<div class="msg-foot">${c.stats ? html`<div class="stats" title=${c.stats.at ? `as of ${c.stats.at.slice(0, 16).replace('T', ' ')}` : nothing}>${c.stats.parts.join(' · ')}</div>` : nothing}${
+  ? html`<div class="msg-foot">${c.stats ? html`<div class="stats" title=${c.stats.at ? `as of ${localTime(c.stats.at)}` : nothing}>${c.stats.parts.join(' · ')}</div>` : nothing}${
     c.tags ? tags(c.tags, c, el) : nothing}</div>`
   : nothing;
 

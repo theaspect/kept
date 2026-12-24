@@ -22,6 +22,7 @@ import 'webawesome/components/input/input.js';
 import 'webawesome/components/textarea/textarea.js';
 import 'webawesome/components/button/button.js';
 import 'webawesome/components/copy-button/copy-button.js';
+import { localTime } from '@kept/when.js';
 
 const APPLIES_SAID = { sync: 'applies to the next sync', now: 'applies now', restart: 'applies after a restart' };
 const MODULE_MARK = { ok: '✓ ', warn: '⚠ ' };
@@ -541,7 +542,7 @@ class KeptSettings extends LitElement {
     const st = s.state;
     const fileName = (this.data.files.find(f => f.key === st.file) || {}).label || 'settings.toml';
     if (st.source === 'page') {
-      return html`<span class="source page" title="changed in this page on ${st.set_at.slice(0, 16).replace('T', ' ')} UTC"
+      return html`<span class="source page" title="changed in this page on ${localTime(st.set_at)}"
         >changed</span><button type="button" class="reset" title="drop this change: back to ${
         st.in_file ? fileName : 'the default'}" @click=${() => this.save(s, null, true)}>Reset</button>`;
     }

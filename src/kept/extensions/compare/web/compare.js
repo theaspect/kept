@@ -6,6 +6,7 @@
 // kept never goes.
 import { LitElement, html, css, nothing } from 'lit';
 import { getJSON, post } from '@kept/base.js';
+import { localDay, localTime } from '@kept/when.js';
 
 const size = bytes => {  // as units.size says it: one decimal below 100, none above (885 KB, 15.5 GB)
   for (const [unit, n] of [['TB', 1e12], ['GB', 1e9], ['MB', 1e6], ['KB', 1e3]]) {
@@ -27,14 +28,16 @@ const ORDER = 'kept-compare-order';
 const SMALLEST = 'kept-compare-smallest';
 // What the list leaves out, by size (the user, 2026-12-24: "fast and simple identification of what could be deleted
 // ... top down from the biggest ... i don't care about small files"; "let's start with 100mb", then "change to 10 mb")
-const SMALL = [[0, 'All'], [1e6, '1 MB'], [1e7, '10 MB'], [1e8, '100 MB']];
+// a slider's steps (the user: "instead of radio buttons i want a slider")
+const SMALL = [[0, 'All'], [1e6, '1 MB'], [1e7, '10 MB'], [1e8, '100 MB'], [1e9, '1 GB']];
 
 // How the files are listed: in their folders, or one list across them, the biggest or the newest first (so the
 // biggest copies go to the Recycle Bin first, the user, 2026-12-19)
-const ORDERS = [['folders', 'Folders', 'in their folders, by name'],
-                ['size', 'Biggest first', 'every file in one list, the biggest first'],
-                ['date', 'Newest first', 'every file in one list, the most recently changed first']];
-const day = unix => unix ? new Date(unix * 1000).toISOString().slice(0, 10) : '';
+// in this order (the user: "biggest > newest > tree")
+const ORDERS = [['size', 'Biggest first', 'every file in one list, the biggest first'],
+                ['date', 'Newest first', 'every file in one list, the most recently changed first'],
+                ['folders', 'Folders', 'in their folders, by name']];
+const day = unix => (unix ? localDay(unix) : '');  // local, as every date shown
 
 // The flat list as a tree: {name, files: [...], folders: {name: node}}
 function tree(files) {
@@ -86,6 +89,9 @@ class KeptCompare extends LitElement {
     .nobox { width: 13px; flex: none; margin: 3px 3px 0; }  /* where a box would be: the names stay in line */
     button.copy { border: 0; background: none; padding: 0 4px; margin-left: 4px; color: var(--muted); cursor: pointer;
       font-size: 12px; opacity: .5; } button.copy:hover { opacity: 1; color: var(--accent); }
+    .slider { width: 180px; accent-color: var(--accent); }
+    .slider-value { min-width: 4.5em; }
+    .empty { margin: 12px 0; } .empty button { margin-left: 6px; }
     .places button.on { border-color: var(--accent); color: var(--accent); }
     .line.set { background: color-mix(in srgb, var(--accent) 6%, transparent); font-weight: 600; }
     .line.set button.small { padding: 0 8px; font-size: 12px; font-weight: 400; }
@@ -122,7 +128,8 @@ class KeptCompare extends LitElement {
   constructor() {
     super();
     this.folder = '';
-    try { this.folder = localStorage.getItem(SAVED) || ''; } catch (e) { /* no storage: start empty */ }
+    this.folder = '~';  // the home folder unless another was chosen (the user: "by default home")
+    try { this.folder = localStorage.getItem(SAVED) || '~'; } catch (e) { /* no storage: home */ }
     this.ticked = new Set();
     this.open = new Set(['']);
     // the kinds there is something to do about; the files found nowhere else stay unticked and off the list until
@@ -259,15 +266,14 @@ class KeptCompare extends LitElement {
 
   render() {
     return html`<h1>Compare a folder</h1>
-      <p class="muted">Any folder on this PC, checked against kept: which of its files are also in kept, which
-        pictures are similar to one in kept (Telegram recompresses what it is sent), and which files are duplicated in
-        the folder. Nothing is copied into kept; what you tick goes to the Recycle Bin, never a file that is not in
-        kept.</p>
+      <p class="muted">Any folder on this PC, checked against kept: which of its files are also in kept, and which
+        pictures are similar to one in kept (Telegram recompresses what it is sent). Nothing is copied into kept; what
+        you tick goes to the Recycle Bin, never a file that is not in kept.</p>
       <div class="row">
         <input type="text" placeholder="the folder: ~\\Downloads, D:\\Photos, %USERPROFILE%\\Desktop" .value=${this.folder}
           @input=${e => { this.folder = e.target.value; }} @keydown=${e => { if (e.key === 'Enter') this.compare(); }}>
         <button class="main" ?disabled=${this.busy || !this.folder} @click=${() => this.compare()}>Compare</button>
-        ${this.found ? html`<span class="muted">compared ${this.found.compared_at.slice(0, 16).replace('T', ' ')}</span>` : nothing}
+        ${this.found ? html`<span class="muted">compared ${localTime(this.found.compared_at)}</span>` : nothing}
       </div>
       ${(this.places || []).length ? html`<div class="row places"><span class="muted">Folders</span>${this.places.map(p =>
         html`<button class=${this.folder === p.folder ? 'on' : ''} title=${p.tip || p.folder}
@@ -290,10 +296,13 @@ class KeptCompare extends LitElement {
           class="shown" title=${tip}><input type="checkbox" .checked=${this.shown.has(key)} @change=${e => {
             const next = new Set(this.shown); e.target.checked ? next.add(key) : next.delete(key); this.shown = next; }}>
           ${mark} ${count(found.counts[key])} ${label} · ${size(found.bytes[key])}</label>`)}</div>
-        <div class="row" role="group" aria-label="Hide smaller than">
-          <span class="muted">Hide smaller than</span><span class="order">${SMALL.map(([n, label]) =>
-            html`<button class=${this.smallest === n ? 'on' : ''} aria-pressed=${this.smallest === n}
-              @click=${() => this.setSmallest(n)}>${label}</button>`)}</span>
+        <div class="row">
+          <label class="muted" for="smallest">Hide smaller than</label>
+          <input id="smallest" class="slider" type="range" min="0" max=${SMALL.length - 1} step="1"
+            .value=${String(Math.max(0, SMALL.findIndex(([n]) => n === this.smallest)))}
+            aria-valuetext=${(SMALL.find(([n]) => n === this.smallest) || SMALL[0])[1]}
+            @input=${e => this.setSmallest(SMALL[Number(e.target.value)][0])}>
+          <b class="slider-value">${(SMALL.find(([n]) => n === this.smallest) || SMALL[0])[1]}</b>
           ${hidden.length ? html`<span class="muted">${count(hidden.length)} smaller files hidden · ${size(
             hidden.reduce((n, f) => n + f.size, 0))}</span>` : nothing}
         </div>
@@ -310,7 +319,12 @@ class KeptCompare extends LitElement {
               : `Move ${count(ticked.length)} ticked (${size(tickedBytes)}) to the Recycle Bin`}</button>
         </div>
       </div>
-      <div class="tree">${this.order === 'folders' ? this.node(tree(listed), 0) : this.flat(listed)}</div>`;
+      ${listed.length ? nothing : html`<p class="empty">${hidden.length
+        ? html`Nothing of ${size(this.smallest)} or more. ${count(hidden.length)} smaller files are hidden
+          (${size(hidden.reduce((n, f) => n + f.size, 0))}). <button @click=${() => this.setSmallest(0)}>Show them</button>`
+        : html`Nothing to show: no file of the kinds ticked above.`}</p>`}
+      <div class="tree" ?hidden=${!listed.length}>${this.order === 'folders' ? this.node(tree(listed), 0)
+        : this.flat(listed)}</div>`;
   }
 
   flat(files) {  // one list across the folders: the biggest, or the newest, first; each with its folder

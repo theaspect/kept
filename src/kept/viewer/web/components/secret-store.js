@@ -13,6 +13,7 @@ import 'webawesome/components/checkbox/checkbox.js';
 import 'webawesome/components/textarea/textarea.js';
 import 'webawesome/components/callout/callout.js';
 import 'webawesome/components/badge/badge.js';
+import { localDay, localTime } from '@kept/when.js';
 
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -200,7 +201,7 @@ class KeptSecretStore extends LitElement {
     return html`
       <section class="box">
         <h3>Ways to open it</h3>
-        <ul>${s.unlockers.map(u => html`<li>${u.label} <span class="muted">(${u.kind}, added ${(u.added || '').slice(0, 10)})</span>
+        <ul>${s.unlockers.map(u => html`<li>${u.label} <span class="muted">(${u.kind}, added ${localDay(u.added)})</span>
           ${s.open && s.unlockers.length > 1 ? html`<wa-button size="s" appearance="plain" variant="danger"
             ?loading=${this.busy === 'remove-unlock:' + u.id}
             @click=${() => this.act('ways', 'remove-unlock', { id: u.id })}>Remove</wa-button>` : nothing}</li>`)}</ul>
@@ -285,7 +286,7 @@ class KeptSecretStore extends LitElement {
         <tr><th>name</th><th>kind</th><th>account</th><th>saved</th><th>size</th><th></th></tr>
         ${s.secrets.map(x => html`<tr>
           <td><code>${x.name}</code></td><td>${s.kinds[x.kind] || x.kind}</td><td>${x.account}</td>
-          <td>${(x.updated || '').slice(0, 16).replace('T', ' ')}</td><td>${x.size.toLocaleString('en')} bytes</td>
+          <td>${localTime(x.updated)}</td><td>${x.size.toLocaleString('en')} bytes</td>
           <td><wa-button size="s" appearance="plain" variant="danger" ?disabled=${!s.open} title="remove it for good"
             @click=${() => this.act('secrets', 'remove', { name: x.name })}>Remove</wa-button></td></tr>`)}
       </table>

@@ -40,6 +40,23 @@ def when(unix: int) -> str:
     return datetime.fromtimestamp(unix).strftime("%Y-%m-%d %H:%M") if unix else ""
 
 
+def local(stamp: str | None, day: bool = False) -> str:
+    """A stored time (ISO, UTC) as this PC's clock shows it: '2026-12-24 11:35', or its day alone. Every date and
+    time shown is local (the user, 2026-12-24: "always show date local everywhere"); one that cannot be read is
+    shown as it is."""
+    if not stamp:
+        return ""
+    try:
+        moment = datetime.fromisoformat(stamp)
+    except ValueError:
+        return stamp[:10] if day else stamp
+    if moment.tzinfo is None:  # kept stores UTC; one written without its zone is UTC too
+        from datetime import UTC
+
+        moment = moment.replace(tzinfo=UTC)
+    return moment.astimezone().strftime("%Y-%m-%d" if day else "%Y-%m-%d %H:%M")
+
+
 # Set per request by the viewer: media URL -> "H.264 · 720×1280 · 2:10 · 11.8 MB" (or "").
 MEDIA_CAPTION: contextvars.ContextVar[Callable[[str], str]] = contextvars.ContextVar(
     "media_caption", default=lambda url: ""
