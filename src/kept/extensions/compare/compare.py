@@ -15,6 +15,7 @@ import logging
 import os
 import sqlite3
 import struct
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -166,54 +167,132 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+# The scan's pace (measured 2026-12-24 on a home folder, 1.15 million files): about 50 files a second whatever their
+# size, so the time went on each file, not on its bytes: a commit per file (a disk sync each, waiting its turn beside
+# the mend's writes), a stat and a resolve per file, and one file read at a time while Windows' virus check looked at
+# each open. Now: the size and time from the folder's own listing, files read by several threads at once, their rows
+# written in batches.
+READERS = min(8, os.cpu_count() or 4)
+BATCH = 500  # rows written in one transaction
+BATCH_SECONDS = 2.0  # or this often, whichever comes first
+
+
+def _listing(folder: Path, own: list[str]) -> list[tuple[str, int, int]]:
+    """(path, size, mtime_ns) of every file under `folder`, from the directory listing alone (Windows gives the size
+    and time with each name), sorted. kept's own folders, links and junctions are never walked."""
+    found: list[tuple[str, int, int]] = []
+    stack = [str(folder)]
+    while stack:
+        try:
+            with os.scandir(stack.pop()) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_symlink() or entry.is_junction():
+                            continue
+                        if entry.is_dir():
+                            if not is_kept_own(entry.path, own):
+                                stack.append(entry.path)
+                        elif entry.is_file():
+                            stat = entry.stat()
+                            found.append((entry.path, stat.st_size, stat.st_mtime_ns))
+                    except OSError:
+                        continue
+        except OSError:
+            continue  # a folder this account may not open
+    found.sort()
+    return found
+
+
+def _read(path: str) -> tuple[str, int, int, str, int | None, float | None] | None:
+    """One file read (in a reader thread): its size and time as the file says, its hash, its picture print."""
+    try:
+        stat = os.stat(path)
+        sha = _sha256(Path(path))
+    except OSError:
+        return None
+    printed = picture_print(Path(path)) if os.path.splitext(path)[1].lower() in PICTURES else None
+    value, aspect = (printed[0] - (1 << 63), printed[1]) if printed else (None, None)
+    return path, stat.st_size, stat.st_mtime_ns, sha, value, aspect
+
+
+class _Rows:
+    """The read files' rows, written a batch at a time: the write lock held only while writing."""
+
+    def __init__(self, db: sqlite3.Connection) -> None:
+        self.db, self.rows, self.since = db, [], time.monotonic()
+
+    def add(self, row: tuple[Any, ...]) -> None:
+        self.rows.append((*row, _now()))
+        if len(self.rows) >= BATCH or time.monotonic() - self.since >= BATCH_SECONDS:
+            self.flush()
+
+    def flush(self) -> None:
+        if self.rows:
+            self.db.executemany(
+                "INSERT OR REPLACE INTO folder_files (path, size, mtime_ns, sha256, fingerprint, aspect, read_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                self.rows,
+            )
+            self.db.commit()
+        self.rows, self.since = [], time.monotonic()
+
+
 def scan(db: sqlite3.Connection, folder: Path, progress: "Progress | None" = None) -> list[dict[str, Any]]:
     """Every file under `folder`: path, size, its hash and picture print (read again only when changed)."""
+    from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+
     ensure_table(db)
     folder = Path(folder).resolve()  # as kept's own folders are named, for the walk to know them
-    found: list[dict[str, Any]] = []
-    own = kept_folders()
-    paths = []
-    for root, dirs, names in os.walk(folder):
-        dirs[:] = [d for d in dirs if not is_kept_own(os.path.join(root, d), own)]  # kept's own: never walked
-        paths.extend(Path(root) / name for name in names)
+    listing = _listing(folder, kept_folders())
     if progress is not None:
-        progress.total = len(paths)
-    for path in sorted(paths):
-        try:
-            stat = path.stat()
-        except OSError:
-            continue
-        key = str(path.resolve())
-        row = db.execute(
-            "SELECT size, mtime_ns, sha256, fingerprint, aspect FROM folder_files WHERE path = ?", (key,)
-        ).fetchone()
-        if row and row[0] == stat.st_size and row[1] == stat.st_mtime_ns:
-            sha, value, aspect = row[2], row[3], row[4]
-        else:
-            try:
-                sha = _sha256(path)
-            except OSError:
-                continue
-            printed = picture_print(path) if path.suffix.lower() in PICTURES else None
-            value, aspect = (printed[0] - (1 << 63), printed[1]) if printed else (None, None)
-            db.execute(
-                "INSERT OR REPLACE INTO folder_files (path, size, mtime_ns, sha256, fingerprint, aspect, "
-                "read_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (key, stat.st_size, stat.st_mtime_ns, sha, value, aspect, _now()),
-            )
-            db.commit()
+        progress.total = len(listing)
+    found: list[dict[str, Any]] = []
+
+    def done(path: str, size: int, mtime_ns: int, sha: str, value: int | None, aspect: float | None) -> None:
         found.append(
             {
-                "path": key,
-                "rel": str(path.relative_to(folder)).replace("\\", "/"),
-                "size": stat.st_size,
-                "mtime_ns": stat.st_mtime_ns,
+                "path": path,
+                "rel": os.path.relpath(path, folder).replace("\\", "/"),
+                "size": size,
+                "mtime_ns": mtime_ns,
                 "sha256": sha,
                 "print": (value + (1 << 63), aspect) if value is not None else None,
             }
         )
         if progress is not None:
-            progress.update(1, bytes=stat.st_size)
+            progress.update(1, bytes=size)
+
+    def collect(finished: set[Future]) -> None:
+        for future in finished:
+            row = future.result()  # an error other than the file's own goes up, with its traceback
+            if row is None:
+                if progress is not None:
+                    progress.update(1)
+                continue
+            rows.add(row)
+            done(*row)
+
+    rows = _Rows(db)
+    pending: set[Future] = set()
+    pool = ThreadPoolExecutor(READERS, thread_name_prefix="compare-read")
+    try:
+        for path, size, mtime_ns in listing:
+            cached = db.execute(
+                "SELECT size, mtime_ns, sha256, fingerprint, aspect FROM folder_files WHERE path = ?", (path,)
+            ).fetchone()
+            if cached and (cached[0], cached[1]) == (size, mtime_ns):
+                done(path, size, mtime_ns, cached[2], cached[3], cached[4])
+                continue
+            pending.add(pool.submit(_read, path))
+            if len(pending) >= READERS * 4:  # a few queued for each reader, never the whole folder at once
+                finished, pending = wait(pending, return_when=FIRST_COMPLETED)
+                collect(finished)
+        collect(wait(pending).done)
+        pending = set()
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+        rows.flush()  # what was read stays read, even when the run stops
+    found.sort(key=lambda f: f["path"])
     return found
 
 
