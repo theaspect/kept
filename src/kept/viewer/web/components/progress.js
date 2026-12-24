@@ -14,7 +14,7 @@ const STAGES = {  // progress.STAGES: the pictogram and the short name of each
   'reading messages': ['💬', 'Messages'],
   'checking links': ['🔗', 'Links'],
   'downloading files': ['⬇', 'Files'],
-  'downloading YouTube videos': ['▶', 'YouTube'],
+  'downloading YouTube videos': ['▶', 'YouTube', 'nudge-play'],
   'reading text in pictures': ['🔤', 'OCR'],  // short, so the name never wraps under the circle
   'transcribing': ['🎙', 'Transcripts'],
   'making the search index': ['🧭', 'Search index'],
@@ -25,9 +25,13 @@ const SAID = { done: 'done', running: 'running', blocked: 'blocked', sleeping: '
 
 // A stage's circle; one with a known share fills a ring around it, its failed share in red after it (D197: "keep
 // the progress disc", "render failed sector too")
-const dot = (stage, icon) => typeof stage.percent === 'number' && stage.state !== 'done' && stage.state !== 'off'
-  ? html`<span class="dot share" style="--p: ${stage.percent.toFixed(1)}; --f: ${(stage.failed_percent || 0).toFixed(1)}">${icon}</span>`
-  : html`<span class="dot">${icon}</span>`;
+// Each pictogram centred by eye, not by its box (the user: "all icons should be properly centered visually"):
+// measured in Edge, every glyph's ink sits 0.5 to 1 px under its box's middle, so all go up a pixel; a play
+// triangle's weight is a third of the way from its flat side, so it goes right too
+const glyph = (icon, nudge) => html`<span class="glyph ${nudge || ''}">${icon}</span>`;
+const dot = (stage, icon, nudge) => typeof stage.percent === 'number' && stage.state !== 'done' && stage.state !== 'off'
+  ? html`<span class="dot share" style="--p: ${stage.percent.toFixed(1)}; --f: ${(stage.failed_percent || 0).toFixed(1)}">${glyph(icon, nudge)}</span>`
+  : html`<span class="dot">${glyph(icon, nudge)}</span>`;
 
 // The tip of a stage: everything about it (D197: "on hover you can show in tooltip detailed info")
 const tipOf = (stage, name) => `${name}${LONG[stage.stage] ? ` (${LONG[stage.stage]})` : ''}: ${
@@ -63,6 +67,8 @@ class KeptProgress extends LitElement {
     .stage.done .left { display: none; }
     .dot { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 15px;
       border: 2px solid var(--line, #ccc); background: var(--card, #fff); position: relative; box-sizing: border-box; }
+    .glyph { display: block; line-height: 1; transform: translateY(-1px); }
+    .glyph.nudge-play { transform: translate(1.5px, -1px); }
     .done .dot { border-color: var(--accent, #2563eb);
       background: color-mix(in srgb, var(--accent, #2563eb) 14%, var(--card, #fff)); }
     .done .dot::after { content: "✓"; position: absolute; right: -5px; bottom: -4px; width: 14px; height: 14px;
@@ -140,13 +146,13 @@ class KeptProgress extends LitElement {
     if (this.compact) return this.mini(view);
     return html`
       ${view.pipeline ? html`<div class="program" role="list" aria-label="the run's stages">${view.pipeline.map(stage => {
-        const [icon, name] = STAGES[stage.stage] || ['•', stage.stage];
+        const [icon, name, nudge] = STAGES[stage.stage] || ['•', stage.stage];
         const tip = tipOf(stage, name);
         return html`<div class="stage ${stage.state}" role="listitem" tabindex="0" aria-label=${tip}
           @mouseenter=${() => { this.hovered = stage.stage; }} @mouseleave=${() => { this.hovered = null; }}
           @focus=${() => { this.hovered = stage.stage; }} @blur=${() => { this.hovered = null; }}>
           ${this.hovered === stage.stage ? html`<span class="tip" role="tooltip">${tip}</span>` : nothing}
-          ${dot(stage, icon)}<span class="name">${name}</span>${
+          ${dot(stage, icon, nudge)}<span class="name">${name}</span>${
             stage.left ? html`<span class="left">${stage.left}</span>` : nothing}</div>`;
       })}</div>` : nothing}
       ${bar(view)}
@@ -159,10 +165,10 @@ KeptProgress.prototype.mini = function mini(view) {
   const short = view.text.split(' · ').slice(0, 2).join(' · ');
   return html`<div class="mini" title=${view.text}>
     ${view.pipeline ? html`<div class="program" role="list" aria-label="the run's stages">${view.pipeline.map(stage => {
-      const [icon, name] = STAGES[stage.stage] || ['•', stage.stage];
+      const [icon, name, nudge] = STAGES[stage.stage] || ['•', stage.stage];
       const tip = tipOf(stage, name);
       return html`<div class="stage ${stage.state}" role="listitem" title=${tip} aria-label=${tip}>
-        ${dot(stage, icon)}</div>`;
+        ${dot(stage, icon, nudge)}</div>`;
     })}</div>` : nothing}
     ${bar(view)}
     <span class="short">${short}</span>
