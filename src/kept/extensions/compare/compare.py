@@ -9,9 +9,9 @@ archive's own pictures (store/picture.py). Hashes are kept by path, size and tim
 look reads only what changed.
 """
 
-import logging
 import hashlib
 import json
+import logging
 import os
 import sqlite3
 import struct
@@ -138,6 +138,26 @@ def ensure_table(db: sqlite3.Connection) -> None:
     db.execute(TABLE)
 
 
+def _key(path: Path | str) -> str:
+    return os.path.normcase(os.path.abspath(path))
+
+
+def kept_folders() -> list[str]:
+    """kept's own folders, never compared, listed or removed: its data folder (the archive's media are kept's own
+    copies, so every one matched kept: comparing the home folder offered 145 GB of the archive itself for the Recycle
+    Bin, 2026-12-24), wherever it is configured, its folder in the profile (the default), and the folder it is moving
+    to when kept starts next."""
+    from kept.core import config
+
+    folders = [Path(config.DATA_DIR), config.home(), *(Path(f) for f in [config.pending_move()] if f)]
+    return sorted({_key(f.resolve()) for f in folders})  # long names, not 8.3
+
+
+def is_kept_own(path: Path | str, own: list[str] | None = None) -> bool:
+    key = _key(path)
+    return any(key == f or key.startswith(f.rstrip(os.sep) + os.sep) for f in own or kept_folders())
+
+
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as f:
@@ -149,8 +169,13 @@ def _sha256(path: Path) -> str:
 def scan(db: sqlite3.Connection, folder: Path, progress: "Progress | None" = None) -> list[dict[str, Any]]:
     """Every file under `folder`: path, size, its hash and picture print (read again only when changed)."""
     ensure_table(db)
+    folder = Path(folder).resolve()  # as kept's own folders are named, for the walk to know them
     found: list[dict[str, Any]] = []
-    paths = [Path(root) / name for root, _, names in os.walk(folder) for name in names]
+    own = kept_folders()
+    paths = []
+    for root, dirs, names in os.walk(folder):
+        dirs[:] = [d for d in dirs if not is_kept_own(os.path.join(root, d), own)]  # kept's own: never walked
+        paths.extend(Path(root) / name for name in names)
     if progress is not None:
         progress.total = len(paths)
     for path in sorted(paths):
@@ -284,6 +309,20 @@ def result(folder: Path) -> dict[str, Any] | None:
     for figures in (found.get("counts") or {}, found.get("bytes") or {}):
         if "repeat" in figures:
             figures["only"] = figures.get("only", 0) + figures.pop("repeat")
+    return _without_kept_own(found)
+
+
+def _without_kept_own(found: dict[str, Any]) -> dict[str, Any]:
+    """A comparison made before kept's own folders were left out: theirs dropped, the figures counted again."""
+    own = kept_folders()
+    base = Path(found.get("folder") or "").resolve()
+    files = found.get("files") or []
+    kept = [f for f in files if not is_kept_own(base / f["path"], own)]
+    if len(kept) == len(files):
+        return found
+    found["files"] = kept
+    found["counts"] = {s: sum(1 for f in kept if f["state"] == s) for s in STATES}
+    found["bytes"] = {s: sum(f["size"] for f in kept if f["state"] == s) for s in STATES}
     return found
 
 
@@ -296,6 +335,8 @@ def run(folder: Path, say: Callable[[str], None] = print) -> dict[str, Any]:
     folder = Path(folder).resolve()
     if not folder.is_dir():
         raise ValueError(f"{folder} is not a folder")
+    if is_kept_own(folder):
+        raise ValueError(f"{folder} is kept's own folder: its files are kept's copies, never compared")
     rules = settings.load().duplicates
     db = archive.connect()
     progress = Progress(f"{folder.name}", unit="files", phase="comparing a folder")
@@ -319,11 +360,15 @@ def removable(found: dict[str, Any], chosen: list[str]) -> tuple[list[str], dict
     """Which of the chosen files may go, and why the others may not: a file kept keeps, or one similar to a picture
     in kept; never a file not in kept (Q209: the page is for removing what kept has)."""
     by_path = {f["path"]: f for f in found["files"]}
+    own = kept_folders()
+    base = Path(found.get("folder") or "").resolve()
     ok: list[str] = []
     refused: dict[str, str] = {}
     for path in chosen:
         f = by_path.get(path)
-        if f is None:
+        if is_kept_own(base / path, own):
+            refused[path] = "kept's own file: never removed"
+        elif f is None:
             refused[path] = "not in the last comparison: compare again"
         elif f["state"] == "only":
             refused[path] = "not in kept: not removed (kept has no copy of it)"

@@ -78,7 +78,9 @@ class CompareTest(unittest.TestCase):
 
         self.assertEqual(module.expanded("~"), Path.home())
         with mock.patch.dict(os.environ, {"KEPT_TEST_FOLDER": str(self.folder)}):
-            self.assertEqual(module.expanded("%KEPT_TEST_FOLDER%" if os.name == "nt" else "$KEPT_TEST_FOLDER"), self.folder)
+            self.assertEqual(
+                module.expanded("%KEPT_TEST_FOLDER%" if os.name == "nt" else "$KEPT_TEST_FOLDER"), self.folder
+            )
         found = module.places(self.db, {})["places"]
         self.assertEqual(found[0]["folder"], "~")  # the whole home folder, always offered, first
         for place in found:
@@ -141,8 +143,36 @@ class CompareTest(unittest.TestCase):
         self.assertTrue(compare.RECYCLE_FLAGS & compare.FOF_WANTNUKEWARNING)  # too big to recycle: Windows asks
         self.assertFalse(compare.RECYCLE_FLAGS & 0x10)  # FOF_NOCONFIRMATION silenced that and deleted outright
 
+    def test_kepts_own_folder_is_never_compared_listed_or_removed(self):  # the archive offered itself, 2026-12-24
+        import json
+        from unittest import mock
+
+        data = self.folder / "AppData" / "kept"
+        (data / "backup" / "media").mkdir(parents=True)
+        (data / "backup" / "media" / "a.jpg").write_bytes(b"aaa")  # the archive's own copy
+        (self.folder / "a.jpg").write_bytes(b"aaa")  # the user's
+        with mock.patch.object(config, "DATA_DIR", data):
+            scanned = compare.scan(self.db, self.folder)
+            self.assertEqual([f["rel"] for f in scanned], ["a.jpg"])  # kept's data folder never walked
+            with self.assertRaises(ValueError):
+                compare.run(data / "backup")  # nor compared by itself
+            older = {"folder": str(self.folder), "counts": {"kept": 2, "looks": 0, "only": 0},
+                     "bytes": {"kept": 6, "looks": 0, "only": 0},
+                     "files": [{"path": "a.jpg", "size": 3, "state": "kept"},
+                               {"path": "AppData/kept/backup/media/a.jpg", "size": 3, "state": "kept"}]}  # fmt: skip
+            compare.result_path(self.folder).parent.mkdir(parents=True, exist_ok=True)
+            compare.result_path(self.folder).write_text(json.dumps(older), encoding="utf-8")
+            found = compare.result(self.folder)  # made before: kept's own files dropped from it
+            self.assertEqual([f["path"] for f in found["files"]], ["a.jpg"])
+            self.assertEqual((found["counts"]["kept"], found["bytes"]["kept"]), (1, 3))
+            ok, refused = compare.removable(older, ["a.jpg", "AppData/kept/backup/media/a.jpg"])
+            self.assertEqual(ok, ["a.jpg"])
+            self.assertIn("kept's own", refused["AppData/kept/backup/media/a.jpg"])
+
     def test_never_a_file_not_in_kept(self):
-        found = {"files": [{"path": "a", "state": "kept"}, {"path": "b", "state": "only"}, {"path": "c", "state": "looks"}]}
+        found = {
+            "files": [{"path": "a", "state": "kept"}, {"path": "b", "state": "only"}, {"path": "c", "state": "looks"}]
+        }
         ok, refused = compare.removable(found, ["a", "b", "c", "gone"])
         self.assertEqual(ok, ["a", "c"])
         self.assertEqual(set(refused), {"b", "gone"})

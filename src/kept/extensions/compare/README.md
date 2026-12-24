@@ -42,6 +42,9 @@ compared by their bytes only.
 | --- | --- |
 | `kept compare folder PATH [--output json]` | compare a folder with the archive; nothing is copied or removed (the page moves what you tick to the Recycle Bin) |
 
+kept's own data folder is never compared, listed or removed, even under a folder that holds it (the home
+folder): its media are the archive's own copies, every one of them "also in kept".
+
 It has no settings. What it remembers about the folder's files (their hashes, by path, size and time) is in
 `rebuildable\derived.sqlite`, and can be made again.
 

@@ -253,3 +253,17 @@ list of them was left (2026-12-24; kept held every one of them, which is why the
   (`FOF_WANTNUKEWARNING`, never `FOF_NOCONFIRMATION`), and its success is not taken on its word alone.
 - Before removing anything, write down what will go: each path, its size and hash, in the log.
 - A record of what was removed is kept until the user has seen it, never dropped in the same step.
+
+## 14. kept's own files among the user's
+
+Comparing the home folder walked into kept's own data folder (`%LOCALAPPDATA%\kept`). The archive's media are kept's
+copies, so all of them matched kept: 15,842 files, 145 GB, listed as "also in kept" and one "Tick everything also in
+kept" away from the Recycle Bin, the archive deleting itself (2026-12-24, caught while the run was half done).
+
+**Check:**
+- A feature that walks, lists or removes the user's files leaves out kept's own folders (its data folder, wherever
+  moved, and its folder in the profile): `compare.kept_folders()` / `is_kept_own()`.
+- The refusal is made where the files are removed as well as where they are found, so a result saved before the
+  fix cannot remove them either.
+- Paths compared as Windows names them in full (`Path.resolve()`), never as typed: `C:\Users\CONSTA~1` (an 8.3
+  name) and `C:\Users\Constantine` are one folder.
