@@ -26,7 +26,7 @@ const ORDER = 'kept-compare-order';
 const SMALLEST = 'kept-compare-smallest';
 // What the list leaves out, by the space a line frees (the user, 2026-12-24: "fast and simple identification of what
 // could be deleted ... top down from the biggest doubles ... i don't care about small files"; "let's start with
-// 100mb"): a file's size, or for a set of copies, all but one of them
+// 100mb", then "change to 10 mb"): a file's size, or for a set of copies, all but one of them
 const SMALL = [[0, 'All'], [1e6, '1 MB'], [1e7, '10 MB'], [1e8, '100 MB']];
 
 // The sets of copies among duplicates: each file names its twins (same_as), so every copy of a set has one key
@@ -99,10 +99,14 @@ class KeptCompare extends LitElement {
     .line.set button.small { padding: 0 8px; font-size: 12px; font-weight: 400; }
     .shown { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
     .shown input { margin: 0; cursor: pointer; }
-    .tree { border: 1px solid var(--line); border-radius: 8px; background: var(--card); font-size: 13px;
-      font-family: ui-monospace, Consolas, monospace; overflow-x: auto; }
-    .line { display: flex; align-items: center; gap: 8px; padding: 2px 10px; border-bottom: 1px solid var(--line);
-      white-space: nowrap; }
+    /* each file in full on two lines, in the page's own font (the user, 2026-12-24: "not fit and it's hard to
+       decide"): its name, then where it is, which chats hold its copy and its date; the size at the right */
+    .tree { border: 1px solid var(--line); border-radius: 8px; background: var(--card); font-size: 14px; }
+    .line { display: flex; align-items: flex-start; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+    .line input { margin-top: 3px; }
+    .line .body { flex: 1; min-width: 0; }
+    .line .sub { color: var(--muted); font-size: 12px; margin-top: 1px; }
+    .line .sub a { color: inherit; }
     .line:last-child { border-bottom: 0; }
     .line.folder { background: color-mix(in srgb, var(--card), var(--line) 40%); font-weight: 600; cursor: pointer; }
     .line.kept { background: color-mix(in srgb, var(--card), #2da44e 10%); }
@@ -111,14 +115,11 @@ class KeptCompare extends LitElement {
     .mark { width: 1.2em; text-align: center; }
     .kept .mark { color: #2da44e; } .looks .mark { color: #bf8700; } .repeat .mark { color: #8250df; }
     .only .mark { color: var(--muted); }
-    .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .name { overflow-wrap: anywhere; }
     .size { color: var(--muted); margin-left: auto; font-variant-numeric: tabular-nums; }
-    .why { color: var(--muted); font-family: system-ui, sans-serif; font-size: 12px; overflow: hidden;
-      text-overflow: ellipsis; max-width: 45%; }
+    .why { color: inherit; }
     .counts span { margin-left: 8px; font-weight: 400; font-size: 12px; }
-    .when { color: var(--muted); font-variant-numeric: tabular-nums; width: 7em; text-align: right; flex: none;
-      margin-left: auto; }  /* the date and the size: two columns at the right end, whatever the name's length */
-    .size { width: 6.5em; text-align: right; flex: none; margin-left: 0; }
+    .size { width: 6.5em; text-align: right; flex: none; margin-left: 0; }  /* one column at the right end */
     .where { color: var(--muted); }
     .order { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
     .order button { border: 0; border-radius: 0; border-left: 1px solid var(--line); }
@@ -137,7 +138,7 @@ class KeptCompare extends LitElement {
     // asked for (the user: "not archived should be off by default then"; named "not in kept")
     this.shown = new Set(['kept', 'looks', 'repeat']);
     this.order = 'size';  // biggest first unless chosen otherwise (Q206)
-    this.smallest = 1e8;
+    this.smallest = 1e7;
     try {
       this.order = localStorage.getItem(ORDER) || 'size';
       const kept = localStorage.getItem(SMALLEST);
@@ -213,6 +214,23 @@ class KeptCompare extends LitElement {
     }[r.state] || html`${r.state}${log}`;
     return html`<div class="run ${r.state}"><p>${said}</p>${r.view
       ? html`<kept-progress .view=${r.view}></kept-progress>` : nothing}</div>`;
+  }
+
+  // A box clicked; with Shift, every file from the one clicked last to this one takes its state, in the order the
+  // list shows them (the user, 2026-12-24: "multiple checkboxes should work with shift + click")
+  clicked(e, f) {
+    const on = e.target.checked;
+    const lines = [...this.renderRoot.querySelectorAll('.line[data-path]')].map(line => line.dataset.path);
+    const from = e.shiftKey && this.lastClicked ? lines.indexOf(this.lastClicked) : -1;
+    const to = lines.indexOf(f.path);
+    if (from !== -1 && to !== -1) {
+      const byPath = new Map(this.found.files.map(x => [x.path, x]));
+      const range = lines.slice(Math.min(from, to), Math.max(from, to) + 1);
+      this.tick(range.map(path => byPath.get(path)).filter(Boolean), on);
+    } else {
+      this.tick([f], on);
+    }
+    this.lastClicked = f.path;
   }
 
   tick(files, on) {
@@ -360,13 +378,16 @@ class KeptCompare extends LitElement {
         href="/message/${k.item}" target="_blank">${k.chat}</a> (${k.distance} bits apart)`)}`
       : f.state === 'repeat' ? html`same as ${f.same_as[0]}${f.same_as.length > 1 ? ` and ${f.same_as.length - 1} more` : ''}`
       : label;
-    return html`<div class="line ${f.state}" style=${`padding-left:${10 + depth * 18}px`} title=${label}>
+    const folder = withFolder && f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/') + 1) : '';
+    return html`<div class="line ${f.state}" data-path=${f.path} style=${`padding-left:${10 + depth * 18}px`}
+      title=${label}>
       <input type="checkbox" ?disabled=${f.state === 'only'} .checked=${this.ticked.has(f.path)}
-        @change=${e => this.tick([f], e.target.checked)}>
-      <span class="mark">${mark}</span><span class="name">${withFolder && f.path.includes('/')
-        ? html`<span class="where">${f.path.slice(0, f.path.lastIndexOf('/') + 1)}</span>` : nothing}${f.path.split('/').pop()}</span>
-      <span class="why">${why}</span><span class="when" title="last changed">${day(f.modified)}</span><span
-        class="size">${size(f.size)}</span></div>`;
+        @mousedown=${e => { if (e.shiftKey) e.preventDefault(); }} @click=${e => this.clicked(e, f)}>
+      <span class="mark">${mark}</span>
+      <div class="body"><div class="name">${f.path.split('/').pop()}</div>
+        <div class="sub">${folder ? html`<span class="where">${folder}</span> · ` : nothing}<span class="why">${why}</span>
+          · <span class="when" title="last changed">${day(f.modified)}</span></div></div>
+      <span class="size">${size(f.size)}</span></div>`;
   }
 }
 
