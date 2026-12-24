@@ -16,6 +16,7 @@ import contextlib
 import hashlib
 import json
 import logging
+import re
 import sqlite3
 import tempfile
 import urllib.error
@@ -40,6 +41,8 @@ CAPTURE = "x_post"
 FILE_KEY = "xpost:"  # message_files.unique_id of a previewed post's file: the prefix, then its address
 IN_A_ROW = 5  # errors in a row that end a step's run: the service is down, nothing more is asked this time
 RETRY_AFTER = "-1 day"  # an error or a failed file is tried again this long after
+TRIES = 3  # then skipped and passed over (the user: "should also be limited, after few retries mark as skipped and
+# go on"): a post becomes unavailable, a file gone, each saying why
 
 
 def _now() -> str:
@@ -179,6 +182,13 @@ def keep_answer(
     version and its files to download, and its translation when asked with a `language` (D141). The caller
     commits."""
     x_id = str(raw.get("x_id") or "")
+    if status == "error":
+        before = db.execute(
+            "SELECT count(*) FROM link_captures WHERE chat_id = ? AND message_id = ? AND kind = ? AND status = 'error'",
+            (chat, message, CAPTURE),
+        ).fetchone()[0]
+        if before + 1 >= TRIES:
+            status, detail = "unavailable", f"skipped after {TRIES} tries: {detail}"
     db.execute(
         "INSERT INTO link_captures (chat_id, message_id, url, kind, source_url, captured_at, status, detail, raw) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -334,12 +344,20 @@ class FileStep:
         rules = settings.load().media
         for d in done:
             chat, message, key, body, error = d.result
-            if body is None:  # tried again a day later
+            if body is None:  # tried again a day later, TRIES times in all, then gone (its error says why)
+                row = db.execute(
+                    "SELECT error FROM message_files WHERE chat_id = ? AND message_id = ? AND unique_id = ?",
+                    (chat, message, key),
+                ).fetchone()
+                tried = re.match(r"try (\d+): ", (row[0] or "") if row else "")
+                n = (int(tried.group(1)) if tried else 0) + 1
+                gone = n >= TRIES
                 db.execute(
-                    "UPDATE message_files SET status = 'failed', error = ?, updated_at = ? WHERE chat_id = ? AND "
+                    "UPDATE message_files SET status = ?, error = ?, updated_at = ? WHERE chat_id = ? AND "
                     "message_id = ? AND unique_id = ?",
-                    (error, _now(), chat, message, key),
-                )
+                    ("gone" if gone else "failed", (f"skipped after {TRIES} tries: " if gone else f"try {n}: ")
+                     + error[:180], _now(), chat, message, key),
+                )  # fmt: skip
                 continue
             suffix = ".mp4" if b"ftyp" in body[:16] else ".jpg"
             with tempfile.TemporaryDirectory(dir=config.temp_dir(), prefix=".xfile-") as folder:

@@ -133,6 +133,29 @@ class XPreviewsTest(unittest.TestCase):
             self.assertIn("logged in", detail)
             self.assertIn("PRIVATE_TWEET", detail)  # FxEmbed's own word kept
 
+    def test_after_three_tries_a_post_or_a_file_is_skipped(self):  # "after few retries mark as skipped and go on"
+        step = previews.PreviewStep()
+        for _ in range(previews.TRIES):
+            self.db.execute("UPDATE link_captures SET captured_at = '2020-01-01T00:00:00+00:00'")  # a day later
+            with mock.patch.object(previews, "ask", return_value=("error", "503 Service Unavailable", None)):
+                step.keep(self.db, step.process(self.db, step.pending(self.db)))
+        status, detail = self.db.execute("SELECT status, detail FROM link_captures ORDER BY id DESC LIMIT 1").fetchone()
+        self.assertEqual((status, detail), ("unavailable", "skipped after 3 tries: 503 Service Unavailable"))
+        self.db.execute("UPDATE link_captures SET captured_at = '2020-01-01T00:00:00+00:00'")
+        self.assertEqual(step.pending(self.db), [])  # never again
+        with mock.patch.object(previews, "ask", return_value=("ok", "", POST)):
+            self.db.execute("DELETE FROM link_captures")
+            step.keep(self.db, step.process(self.db, step.pending(self.db)))
+        files = previews.FileStep()
+        work = files.pending(self.db)[:1]
+        for n in range(1, previews.TRIES + 1):
+            files.keep(self.db, [mock.Mock(result=(*work[0].payload, None, "x.com: 503"))])
+            status, error = self.db.execute(
+                "SELECT status, error FROM message_files WHERE unique_id = ?", (work[0].payload[2],)
+            ).fetchone()
+            self.assertEqual(status, "gone" if n == previews.TRIES else "failed")
+        self.assertEqual(error, "skipped after 3 tries: x.com: 503")
+
     def test_five_errors_in_a_row_end_the_step_for_the_run(self):
         step = previews.PreviewStep()
         step.errors = previews.IN_A_ROW
