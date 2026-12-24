@@ -117,10 +117,30 @@ def catalog_json(db: sqlite3.Connection) -> dict[str, Any]:
     }
 
 
+def _named(db: sqlite3.Connection, words: list[str], titles: dict[int, str]) -> list[dict[str, str]]:
+    """The chats a run's command names (--chat ID), by their names, each a link: its page when kept holds it, else
+    All chats filtered to it (the user, on the queue's bare ids: "isn't clear which job")."""
+    from urllib.parse import quote
+
+    from kept.store import ids
+
+    found = []
+    for i, word in enumerate(words[:-1]):
+        if word != "--chat" or not words[i + 1].lstrip("-").isdigit():
+            continue
+        chat = int(words[i + 1])
+        title = titles.get(chat) or str(chat)
+        box = ids.container_of(db, chat)
+        kept = box is not None and db.execute("SELECT 1 FROM messages WHERE chat_id = ? LIMIT 1", (chat,)).fetchone()
+        found.append({"title": title, "href": f"/chat/{box}" if kept else f"/chats?q={quote(title.lower())}"})
+    return found
+
+
 def state_json(db: sqlite3.Connection) -> dict[str, Any]:
     """The runs (running first in the list's own order: newest first, the last 30) and the schedules."""
     from kept.runs import scheduler
 
+    titles = dict(db.execute("SELECT chat_id, title FROM chats").fetchall())
     runs = []
     for row in db.execute("SELECT * FROM job_runs ORDER BY id DESC LIMIT 30").fetchall():
         live = row["finished_at"] is None and jobs.alive(row["pid"])
@@ -131,6 +151,7 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
                 "job": row["job"],
                 "title": job.title if job else row["job"],
                 "argv": " ".join(json.loads(row["argv"])[1:]) if row["argv"] else "",
+                "chats": _named(db, json.loads(row["argv"] or "[]"), titles),
                 "how": row["how"],
                 "started": _when(row["started_at"]),
                 "took": _took(row),
@@ -180,6 +201,7 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
                 "position": position,
                 "title": job.title if job else row["job"],
                 "argv": argv,
+                "chats": _named(db, argv.split(), titles),
                 "how": row["how"],
                 "queued": _when(row["queued_at"]),
                 "waits_for": (jobs.held(job, row["how"]) or ", ".join(jobs.describe(h) for h in job.holds))
@@ -187,7 +209,6 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
                 else "",
             }
         )
-    titles = dict(db.execute("SELECT chat_id, title FROM chats").fetchall())
     return {
         "runs": runs,
         "schedules": schedules,

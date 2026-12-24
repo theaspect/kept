@@ -25,7 +25,7 @@ running at the same time.
 | GET /api/compare/result | 12 | 138 ms | 36 s | 2 | fixed: 0e74a2a, results a row a file, the page sent what it shows |
 | POST /api/vault/unlock | 17 | 3.1 s | 7.7 s | 17 | to investigate (the key derivation may be the point) |
 | GET /api/glance | 107 | 231 ms | 5.4 s | 58 | measured 5 ms: it waited behind the other requests of the same process (the status poll's 330 ms from each open page); watch the log |
-| GET /api/home | 59 | 275 ms | 1.5 s | 45 | faster: 50 ms warm, through the status's fixes |
+| GET /api/home | 59 | 275 ms | 1.5 s | 45 | faster: 50 ms warm, through the status's fixes. 113 ms while syncs write (2026-12-25): each chat's read stretches (`coverage.spans`) take 3 ms instead of 0.05 then; watch |
 | GET /api/data | 2 | 8.7 s | 11.7 s | 2 | to investigate |
 | POST /api/compare/recycle | 2 | 3.7 s | 6.4 s | 2 | to investigate (Windows' Recycle Bin call per file) |
 | GET /api/chats/all | 6 | 732 ms | 1.6 s | 6 | to investigate |

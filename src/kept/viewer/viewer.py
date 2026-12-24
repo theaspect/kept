@@ -2092,7 +2092,13 @@ def home_data(a: Archive) -> dict[str, Any]:
     running = running_jobs(a)  # each row's "syncing now" opens its run's log
     found = {c["chat_id"]: c for c in archived_chats(a)}
     starred, hidden = chat_settings.home_lists(a.db, list(found))
-    telegram = {r[0]: (r[1], json.loads(r[2] or "[]")) for r in a.db.execute("SELECT chat_id, kind, lists FROM chats")}
+    ids = list(found) + [c for c in starred + hidden if c not in found]  # the page's chats alone, not all 3,000
+    telegram = {
+        r[0]: (r[1], json.loads(r[2] or "[]"), r[3])
+        for r in a.db.execute(
+            f"SELECT chat_id, kind, lists, title FROM chats WHERE chat_id IN ({','.join('?' * len(ids))})", ids
+        )
+    }
     chats: list[dict[str, Any]] = []
     for chat_id in starred + hidden:
         c = found.get(chat_id)
@@ -2103,8 +2109,9 @@ def home_data(a: Archive) -> dict[str, Any]:
             "icon": a.kind_icon(chat_id),
             "favourite": chat_id not in hidden,
             "archived": c is not None,
-            "telegram": telegram_place(chat_id, *telegram.get(chat_id, ("", [])), c is not None),
-            "folders": [n for n in telegram.get(chat_id, ("", []))[1] if n not in TELEGRAM_LISTS],
+            "telegram": telegram_place(chat_id, *telegram.get(chat_id, ("", [], "-"))[:2], c is not None,
+                                       telegram.get(chat_id, ("", [], "-"))[2]),  # fmt: skip
+            "folders": [n for n in telegram.get(chat_id, ("", [], ""))[1] if n not in TELEGRAM_LISTS],
         }
         if c is None:  # starred in All chats before it was archived: its Archive button on the main page
             chats.append(

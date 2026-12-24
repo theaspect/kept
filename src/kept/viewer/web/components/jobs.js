@@ -26,6 +26,10 @@ const STATES = {
   stopped: ['warning', 'stopped'], failed: ['danger', 'failed'], ended: ['neutral', 'ended without saying'],
 };
 
+// The chats a run works on, by name, each a link (the user, on bare ids in the queue: "isn't clear which job")
+const named = r => (r.chats || []).length ? html`: ${r.chats.map((c, i) => html`${i ? ', ' : ''}<a href=${c.href}
+  >${c.title}</a>`)}` : nothing;
+
 class KeptJobs extends LitElement {
   static properties = {
     catalog: { state: true }, state: { state: true }, errors: { state: true }, busy: { state: true },
@@ -224,7 +228,7 @@ class KeptJobs extends LitElement {
     if (!rows.length) return html`<p class="muted">Nothing waiting: a job that needs a session another run holds
       waits here, and starts by itself when that run ends.</p>`;
     return html`<table><tr><th>#</th><th>job</th><th>waits for</th><th>queued from</th><th>queued</th><th></th></tr>
-      ${rows.map(q => html`<tr data-queued=${q.id}><td>${q.position}</td><td>${q.title}<div class="live">${q.argv}</div></td>
+      ${rows.map(q => html`<tr data-queued=${q.id}><td>${q.position}</td><td>${q.title}${named(q)}<div class="live">${q.argv}</div></td>
         <td>${q.waits_for}</td><td>${q.how}</td><td>${q.queued}</td>
         <td><wa-button size="s" appearance="plain" variant="danger" title="take it out of the queue"
           ?loading=${this.busy === `cancel:${q.id}`} @click=${() => this.cancel(q)}>Cancel</wa-button></td></tr>`)}</table>`;
@@ -237,7 +241,7 @@ class KeptJobs extends LitElement {
       ${rows.map(r => {
         const [variant, word] = STATES[r.state] || ['neutral', r.state];
         const label = r.state === 'failed' ? `${word} (${r.code})` : word;
-        return html`<tr><td>${r.title}<div class="live">${r.argv}</div></td><td>${r.how}</td><td>${r.started}</td>
+        return html`<tr><td>${r.title}${named(r)}<div class="live">${r.argv}</div></td><td>${r.how}</td><td>${r.started}</td>
           <td>${r.took}</td><td><wa-badge variant=${variant}>${label}</wa-badge>
             ${r.progress ? html`<kept-progress .view=${r.progress}></kept-progress>` : nothing}</td>
           <td><div class="acts">${r.log ? html`<a href="/jobs/${r.id}/log">log</a>`
