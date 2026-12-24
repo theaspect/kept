@@ -20,11 +20,11 @@ running at the same time.
 | --- | --- | --- | --- | --- | --- |
 | GET /status.json (each page's poll, every 2 s) | 5,696 | 216 ms | 4.4 s | 3,267 | faster: 331 ms to 62 ms warm. The files' change check counted the whole table twice a poll (87 ms each): now a row id, the failed count by its index and the chats' change counters. A chat's first and last message read together walked all its messages (60 ms for 41 chats): now apart, 1 ms. The first poll after a start still counts everything once (about 3 s) |
 | GET /api/search | 7 | 18.5 s | 121 s | 7 | to investigate |
-| GET / (the main page) | 62 | 1.6 s | 33.5 s | 58 | to investigate |
+| GET / (the main page) | 62 | 1.6 s | 33.5 s | 58 | faster: 40 ms warm, it draws the status bar, as the status poll. The first page after a start counts everything once (about 2 s) |
 | GET /api/compare/result | 12 | 138 ms | 36 s | 2 | fixed: 0e74a2a, results a row a file, the page sent what it shows |
 | POST /api/vault/unlock | 17 | 3.1 s | 7.7 s | 17 | to investigate (the key derivation may be the point) |
-| GET /api/glance | 107 | 231 ms | 5.4 s | 58 | to investigate |
-| GET /api/home | 59 | 275 ms | 1.5 s | 45 | to investigate |
+| GET /api/glance | 107 | 231 ms | 5.4 s | 58 | measured 5 ms: it waited behind the other requests of the same process (the status poll's 330 ms from each open page); watch the log |
+| GET /api/home | 59 | 275 ms | 1.5 s | 45 | faster: 50 ms warm, through the status's fixes |
 | GET /api/data | 2 | 8.7 s | 11.7 s | 2 | to investigate |
 | POST /api/compare/recycle | 2 | 3.7 s | 6.4 s | 2 | to investigate (Windows' Recycle Bin call per file) |
 | GET /api/chats/all | 6 | 732 ms | 1.6 s | 6 | to investigate |
