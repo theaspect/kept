@@ -19,7 +19,7 @@ running at the same time.
 | Route | Slow requests | Median | Worst | Over 200 ms | State |
 | --- | --- | --- | --- | --- | --- |
 | GET /status.json (each page's poll, every 2 s) | 5,696 | 216 ms | 4.4 s | 3,267 | faster: 331 ms to 62 ms warm. The files' change check counted the whole table twice a poll (87 ms each): now a row id, the failed count by its index and the chats' change counters. A chat's first and last message read together walked all its messages (60 ms for 41 chats): now apart, 1 ms. The first poll after a start still counts everything once (about 3 s) |
-| GET /api/search | 7 | 18.5 s | 121 s | 7 | to investigate |
+| GET /api/search | 7 | 18.5 s | 121 s | 7 | measured 3.9 s warm for a made-up word, 26 s cold: 3.2 s is the search by meaning, vec1 comparing the query with all 410,989 vectors (1.7 GB of 1,024 numbers each), its index never trained (`vector_index_idx` empty); 0.4 s the full-text prefix lookups. A trained index (vec1_train: IVF buckets) would look at a few buckets only, approximate: the user's decision, Q213 |
 | GET / (the main page) | 62 | 1.6 s | 33.5 s | 58 | faster: 40 ms warm, it draws the status bar, as the status poll. The first page after a start counts everything once (about 2 s) |
 | GET /api/compare/result | 12 | 138 ms | 36 s | 2 | fixed: 0e74a2a, results a row a file, the page sent what it shows |
 | POST /api/vault/unlock | 17 | 3.1 s | 7.7 s | 17 | to investigate (the key derivation may be the point) |
