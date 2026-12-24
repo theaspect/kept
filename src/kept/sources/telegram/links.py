@@ -32,7 +32,7 @@ from urllib.parse import urlsplit
 
 from kept.core.settings import DEFAULT_MIRRORS, LinkSettings, MirrorRule, Settings
 from kept.core.throttle import Throttle
-from kept.core.urls import clean_url, mirrors_of, on_previewer
+from kept.core.urls import clean_url, is_short, mirrors_of, on_previewer
 from kept.sources.telegram import files
 from kept.sources.telegram.tdjson import TdClient, TdError
 from kept.store import captures, items
@@ -161,6 +161,26 @@ def _gone(db: sqlite3.Connection, url: str, rules: tuple[MirrorRule, ...]) -> bo
         if last is not None and last[0] == "unavailable":
             return True
     return False
+
+
+def short_target(db: sqlite3.Connection, url: str) -> str:
+    """Where a short link (t.co) leads, as Telegram's preview of it says (display_url, without its scheme); "" when
+    it is not short or Telegram's preview of it was not asked yet or named nothing."""
+    if not is_short(url):
+        return ""
+    row = db.execute(
+        "SELECT json_extract(raw, '$.display_url') FROM link_captures WHERE url = ? AND kind = 'link_preview' "
+        "AND status = 'ok' ORDER BY id DESC LIMIT 1",
+        (url,),
+    ).fetchone()
+    shown = (row[0] or "") if row else ""
+    return clean_url(shown if "://" in shown else f"https://{shown}") if shown else ""
+
+
+def _mirrors(db: sqlite3.Connection, url: str, rules: tuple[MirrorRule, ...]) -> list[tuple[MirrorRule, str]]:
+    """The link's mirrors, and for a short link those of where it leads (t.co to an x.com post: FixupX)."""
+    target = short_target(db, url)
+    return mirrors_of(url, rules) + (mirrors_of(target, rules) if target else [])
 
 
 def _queue_files(db: sqlite3.Connection, message: dict[str, Any], obj: Any, role_prefix: str) -> int:
@@ -425,7 +445,7 @@ def capture(
                 if built and built.get("instant_view_version"):
                     add(_instant_view(td, throttle, db, message, built.get("url") or asked, url, "instant_view"))
                 preview = preview or built
-        for rule, mirror in mirrors_of(url, rules):
+        for rule, mirror in _mirrors(db, url, rules):  # a t.co link's target's too, its preview asked above
             more, built = preview_of(td, throttle, db, message, mirror, "mirror_preview", url, note=rule.name)
             add(more)
             if built and built.get("instant_view_version"):
@@ -499,7 +519,7 @@ def never_asked(db: sqlite3.Connection, settings: Settings, left_out: set[int]) 
                 and (url, "instant_view") not in gone
             ):
                 missing_article = True
-            mirrors = [(mirror, "mirror_preview") for _, mirror in mirrors_of(url, rules)]
+            mirrors = [(mirror, "mirror_preview") for _, mirror in _mirrors(db, url, rules)]
             if any(m in gone for m in mirrors if tells_deleted(m[0])) or (
                 on_previewer(url) and (url, "link_preview") in gone
             ):

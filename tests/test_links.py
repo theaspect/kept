@@ -135,6 +135,20 @@ class LinksTest(unittest.TestCase):
     def roles(self):
         return sorted(r[0] for r in self.db.execute("SELECT role FROM message_files"))
 
+    def test_a_short_link_gets_the_mirrors_of_where_it_leads(self):  # "expand short twitter links ... fixupx"
+        from kept.store import captures
+
+        self.db.execute("PRAGMA foreign_keys = OFF")  # a capture alone, no message behind it
+        message = {"chat_id": 7, "id": 1 << 20}
+        short = "https://t.co/madeup1"
+        self.assertEqual(links.short_target(self.db, short), "")  # Telegram not asked yet: nothing known
+        captures.record(self.db, message, short, "link_preview", short, "ok", "",
+                        {"url": short, "display_url": "x.com/someone/status/1111111111111111111"})  # fmt: skip
+        self.assertEqual(links.short_target(self.db, short), "https://x.com/someone/status/1111111111111111111")
+        found = [mirror for _, mirror in links._mirrors(self.db, short, DEFAULT_MIRRORS)]
+        self.assertEqual(found, ["https://fixupx.com/someone/status/1111111111111111111"])
+        self.assertEqual(links.short_target(self.db, "https://example.com/madeup"), "")  # not a shortener
+
     def test_mirror_of_tweets(self):
         self.assertEqual(
             urls.mirror_of("https://x.com/someone/status/1111111111111111111?a=2&s=20"),

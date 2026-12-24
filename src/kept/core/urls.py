@@ -27,6 +27,16 @@ SITES: dict[str, tuple[str, ...]] = {
 }
 
 
+# Link shorteners whose target Telegram's preview names (its display_url): the target gets the mirrors a link to it
+# would (the user: "we can expand short twitter links and pass it through the fixupx"). Asked by Telegram, never
+# directly: t.co does not answer this PC (its connection is cut, 2026-12-25).
+SHORTENERS = ("t.co",)
+
+
+def is_short(url: str) -> bool:
+    return (urlsplit(url).hostname or "").lower() in SHORTENERS
+
+
 # Query parameters that only say who shared a link and where from; anywhere.
 TRACKERS = re.compile(
     r"^(utm_\w+|fbclid|gclid|yclid|dclid|msclkid|mc_cid|mc_eid|igsh|igshid|si|mibextid|ref_src|"
