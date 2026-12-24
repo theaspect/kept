@@ -2195,7 +2195,8 @@ def all_chats_data(a: Archive) -> dict[str, Any]:
     rows = a.db.execute(
         "SELECT c.chat_id, c.kind, c.title, c.lists, coalesce(json_extract(c.raw, '$.last_message.date'), 0) "
         "AS last, coalesce(json_extract(c.raw, '$.message_auto_delete_time'), 0) AS timer, "
-        "json_extract(c.raw, '$.accent_color_id') AS accent, p.sha256 "
+        "json_extract(c.raw, '$.accent_color_id') AS accent, p.sha256, "
+        "coalesce(json_extract(c.raw, '$.last_message.id'), 0) AS last_id "
         "FROM chats c LEFT JOIN chat_photos p USING (chat_id)"
     ).fetchall()
     a.preload_looks(rows)
@@ -2247,6 +2248,10 @@ def all_chats_data(a: Archive) -> dict[str, Any]:
                 "lists": lists,
                 "archived": chat_id in archived,
                 "count": count,
+                # not archived: about how many messages a channel or group ever had, its last message's number
+                # (theirs are numbered per chat; a private chat's are not: no guess). The user, deciding which
+                # chats to archive: "i want to estimate the need for the chat"
+                "posted": (r["last_id"] >> 20) if r["kind"] in ("channel", "supergroup") else 0,
                 "last": render.when(last)[:10] if last else "",
                 # Telegram deletes its messages after a while: not to be kept (API terms 1.4)
                 "timer": render.duration(r["timer"]) if r["timer"] and chat_id not in archived else "",
