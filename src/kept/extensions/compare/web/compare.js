@@ -196,13 +196,13 @@ class KeptCompare extends LitElement {
     history.replaceState(null, '', url.pathname + url.search + url.hash);  // no reload, no extra history entries
   }
 
-  // The file at a third of the window's height names the place, as a chat's and the search's lists do
+  // The first file under the sticky controls names the place: openAt puts it back there, so a reload never creeps
   followScrolling() {
     let ticking = false;
     const follow = () => {
       ticking = false;
       if (this.at) return;  // still opening at the address's file
-      const probe = window.innerHeight / 3;
+      const probe = this.controlsBottom() + 1;
       const line = [...this.renderRoot.querySelectorAll('.line[data-path]')]
         .find(l => l.getBoundingClientRect().bottom > probe);
       const reading = line ? line.dataset.path : '';
@@ -211,6 +211,12 @@ class KeptCompare extends LitElement {
       this.toAddress();
     };
     window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(follow); } });
+  }
+
+  // Where the sticky controls end on the screen (the top bar, then the list's own controls)
+  controlsBottom() {
+    const bar = this.renderRoot.querySelector('.bar');
+    return bar ? bar.getBoundingClientRect().bottom : 0;
   }
 
   // Opened with ?at=: its folders opened, the list scrolled to it under the sticky controls
@@ -222,9 +228,7 @@ class KeptCompare extends LitElement {
     await this.updateComplete;
     const line = this.renderRoot.querySelector(`.line[data-path="${CSS.escape(at)}"]`);
     if (line) {
-      const bar = this.renderRoot.querySelector('.bar');
-      window.scrollTo({ top: window.scrollY + line.getBoundingClientRect().top - (bar ? bar.offsetHeight : 0)
-        - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-height')) || 57) });
+      window.scrollTo({ top: window.scrollY + line.getBoundingClientRect().top - this.controlsBottom() });
       this.reading = at;
     }
     this.at = '';
