@@ -55,9 +55,11 @@ function filesUnder(node) {
 class KeptCompare extends LitElement {
   static properties = { folder: { state: true }, found: { state: true }, ticked: { state: true },
                         open: { state: true }, shown: { state: true }, busy: { state: true }, note: { state: true },
-                        confirm: { state: true }, order: { state: true } };
+                        confirm: { state: true }, order: { state: true }, run: { state: true } };
 
   static styles = css`
+    .run { margin: 10px 0 4px; } .run p { margin: 0 0 4px; }
+    .run.failed p, .run.ended p { color: var(--danger, #c33); }  /* how a comparison ended, when badly */
     :host { display: block; max-width: 1100px; }
     h1 { margin: 4px 0 6px; font-size: 26px; }
     a { color: var(--accent); } .muted { color: var(--muted); } .err { color: var(--danger); }
@@ -117,7 +119,7 @@ class KeptCompare extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    if (this.folder) this.load();
+    if (this.folder) this.load().then(() => this.follow());  // a comparison still going: shown, followed
   }
 
   async load() {
@@ -132,19 +134,47 @@ class KeptCompare extends LitElement {
     const before = this.found?.compared_at;
     const answer = await post('/api/compare/start', { folder: this.folder });
     if (answer.error) { this.note = `⚠ ${answer.error}`; return; }
-    this.busy = true;
-    this.note = html`Comparing… its bar is on <a href="/jobs">Jobs</a>; a big folder takes a while the first time.`;
-    const poll = async () => {
+    this.run = { state: answer.queued ? 'queued' : 'starting', why: answer.why || '' };
+    this.follow(before);
+  }
+
+  // The comparison as it goes, every 2 s until it ends (the user, 2026-12-24: "i want to see some progress"):
+  // waiting and why, its bar while it runs, and how it ended, its log a click away
+  async follow(before = this.found?.compared_at) {
+    const run = await getJSON(`/api/compare/run?folder=${encodeURIComponent(this.folder)}`);
+    if (run.error) { this.note = `⚠ ${run.error}`; return; }
+    const going = ['queued', 'starting', 'running', 'stopping'].includes(run.state)
+      || (this.run && this.run.state === 'starting' && !run.state);  // started, not listed yet
+    if (going) {
+      this.busy = true;
+      this.run = run.state ? run : this.run;
+      setTimeout(() => this.follow(before), 2000);
+      return;
+    }
+    this.busy = false;
+    if (this.run && run.state === 'done') {
       await this.load();
-      if (this.found && this.found.compared_at !== before) {
-        this.busy = false;
-        this.note = '';
-        this.ticked = new Set();
-        return;
-      }
-      setTimeout(poll, 2000);
-    };
-    setTimeout(poll, 1500);
+      if (this.found && this.found.compared_at !== before) this.ticked = new Set();
+    }
+    this.run = this.run ? run : null;  // how it ended, when this page saw it run
+  }
+
+  runLine() {  // what the comparison is doing, in words, with its bar
+    const r = this.run;
+    if (!r || !r.state) return nothing;
+    const log = r.log ? html` · <a href=${r.log}>log</a>` : nothing;
+    const said = {
+      queued: html`Waiting to start${r.why ? html`: ${r.why}` : ''}.`,
+      starting: html`Starting…`,
+      running: html`Comparing${log}. A big folder takes a while the first time: each file is read once.`,
+      stopping: html`Stopping${log}.`,
+      done: html`Compared${log}.`,
+      stopped: html`Stopped before the end${log}.`,
+      failed: html`⚠ The comparison failed (exit ${r.exit})${log}.`,
+      ended: html`⚠ The comparison ended without saying how${log}.`,
+    }[r.state] || html`${r.state}${log}`;
+    return html`<div class="run ${r.state}"><p>${said}</p>${r.view
+      ? html`<kept-progress .view=${r.view}></kept-progress>` : nothing}</div>`;
   }
 
   tick(files, on) {
@@ -190,6 +220,7 @@ class KeptCompare extends LitElement {
         <button class="main" ?disabled=${this.busy || !this.folder} @click=${() => this.compare()}>Compare</button>
         ${this.found ? html`<span class="muted">compared ${this.found.compared_at.slice(0, 16).replace('T', ' ')}</span>` : nothing}
       </div>
+      ${this.runLine()}
       ${this.note ? html`<p>${this.note}</p>` : nothing}
       ${this.found ? this.result(this.found) : nothing}`;
   }

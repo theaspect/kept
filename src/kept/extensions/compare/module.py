@@ -35,6 +35,35 @@ def start(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
         raise registry.Refused(str(e)) from None
 
 
+def run_state(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
+    """The comparison of a folder as it goes (the user, 2026-12-24: "i want to see some progress. currently i don't
+    see if it failed stuck or don't even started"): queued (and why), running with its bar, or how it ended, with its
+    log; {} when the folder was never compared by a run."""
+    import json
+
+    from kept.runs import jobs
+    from kept.viewer import jobs_page
+
+    folder = str(Path(str(request.get("folder") or "")).expanduser())
+    if not folder.strip():
+        return {}
+    for row in jobs.queued(db):
+        if row["job"] == "folder-compare" and json.loads(row["params"] or "{}").get("path") == folder:
+            return {"state": "queued", "why": jobs.held(jobs.JOBS["folder-compare"], row["how"]) or ""}
+    for row in db.execute("SELECT * FROM job_runs WHERE job = 'folder-compare' ORDER BY id DESC LIMIT 50"):
+        if folder not in json.loads(row["argv"] or "[]"):
+            continue
+        live = row["finished_at"] is None and jobs.alive(row["pid"])
+        return {
+            "run": row["id"],
+            "state": jobs_page._state(row, live),
+            "view": jobs_page._live_view(row["pid"]) if live else None,
+            "log": f"/jobs/{row['id']}/log" if row["log"] else "",
+            "exit": row["exit_code"],
+        }
+    return {}
+
+
 def recycle(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
     """Move what was ticked to the Recycle Bin, each checked again first."""
     folder = _folder(request)
@@ -170,6 +199,7 @@ registry.register(
         },
         routes={
             "GET /api/compare/result": result,
+            "GET /api/compare/run": run_state,
             "POST /api/compare/start": start,
             "POST /api/compare/recycle": recycle,
         },

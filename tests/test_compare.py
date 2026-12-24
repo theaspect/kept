@@ -70,6 +70,32 @@ class CompareTest(unittest.TestCase):
             (chat, message, f"U{message}", sha),
         )
 
+    def test_the_page_follows_its_run(self):  # "i don't see if it failed stuck or don't even started"
+        import json
+        import os
+
+        from kept.extensions.compare import module
+
+        folder = str(self.folder)
+        self.assertEqual(module.run_state(self.db, {"folder": folder}), {})  # never compared by a run
+        self.db.execute(
+            "INSERT INTO job_queue (job, params, how, queued_at) VALUES ('folder-compare', ?, 'web page', 'now')",
+            (json.dumps({"path": folder}),),
+        )
+        self.assertEqual(module.run_state(self.db, {"folder": folder})["state"], "queued")
+        self.db.execute("DELETE FROM job_queue")
+        argv = json.dumps(["kept", "compare", "folder", folder])
+        self.db.execute(
+            "INSERT INTO job_runs (id, job, argv, how, pid, started_at, log) VALUES (71, 'folder-compare', ?, "
+            "'web page', ?, '2026-01-01T00:00:00+00:00', 'logs/jobs/71.log')",
+            (argv, os.getpid()),  # this test's own process: alive
+        )
+        found = module.run_state(self.db, {"folder": folder})
+        self.assertEqual((found["state"], found["run"], found["log"]), ("running", 71, "/jobs/71/log"))
+        self.db.execute("UPDATE job_runs SET finished_at = 'later', exit_code = 1 WHERE id = 71")
+        found = module.run_state(self.db, {"folder": folder})
+        self.assertEqual((found["state"], found["exit"]), ("failed", 1))  # said, with its log a click away
+
     def test_each_file_is_kept_looks_repeat_or_only(self):
         files = {"trip/a.jpg": b"aaa", "trip/b.jpg": b"bbb", "c.txt": b"ccc", "copy/c.txt": b"ccc", "d.txt": b"ddd"}
         for rel, data in files.items():
