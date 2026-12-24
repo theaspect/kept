@@ -343,7 +343,9 @@ class Archive(Reader):
         super().__init__(path)
         self._kinds: dict[int, str] | None = None
         self._looks: dict[int, sqlite3.Row] | None = None
-        self._runs: list[tuple[int, set[int] | None, str, str]] | None = None  # the runs with a log (run_log)  # every chat's title, kind, colour and photo, when preloaded
+        self._runs: list[tuple[int, set[int] | None, str, str]] | None = (
+            None  # the runs with a log (run_log)  # every chat's title, kind, colour and photo, when preloaded
+        )
 
     LOOK = (
         "SELECT c.chat_id, c.title, c.kind, json_extract(c.raw, '$.accent_color_id') AS accent, "
@@ -451,7 +453,10 @@ class Archive(Reader):
         if check and check["status"] == "deleted":
             return {
                 "local": local,
-                "deleted": {"source": self.chat_title(chat_id) or "the source chat", "day": render.local(check["checked_at"], day=True)},
+                "deleted": {
+                    "source": self.chat_title(chat_id) or "the source chat",
+                    "day": render.local(check["checked_at"], day=True),
+                },
             }
         if check and check["status"] == "inaccessible":
             return {"local": local}
@@ -988,7 +993,9 @@ def message_part(
     head[-1].update(no=own["number"], no_href=href, site=own["site"])
     if href:
         head.append({"t": "web", "href": href, "site": own["site"]})
-    if href and (public := items.public_link(a.username(chat), chat, message_id)):  # both (Q196: "for publish show both")
+    if href and (
+        public := items.public_link(a.username(chat), chat, message_id)
+    ):  # both (Q196: "for publish show both")
         head.append({"t": "web", "href": public, "site": own["site"], "label": public.split("://", 1)[-1],
                      "tip": "the public post: opens for anyone, not only the channel's members"})  # fmt: skip
     if item.edited:
@@ -1590,8 +1597,11 @@ def progress_view(state: dict[str, Any] | None, archived: int = 0) -> dict[str, 
         )
     if state.get("activity") and (done or total or estimate or fraction is not None):
         parts.append(f"now {state['activity']}")
-    # the whole program, as a washing machine shows it: from the state written last (steps run at once)
-    latest = max([state, *(state.get("others") or [])], key=lambda s: s.get("updated") or 0)
+    # the whole program, as a washing machine shows it: from the state written last that has one (steps run at once).
+    # A job of no stages (a folder comparison) written later left the Timeline with no circles, its bar and sentence
+    # instead (2026-12-24: "no bubbles and i see the long text instead").
+    staged = [s for s in [state, *(state.get("others") or [])] if s.get("pipeline")]
+    latest = max(staged, key=lambda s: s.get("updated") or 0) if staged else state
     for other in state.get("others") or []:  # steps running at the same time (D061): one short clause each
         if other.get("activity") and not other.get("done") and not other.get("total"):  # a note, nothing counted
             parts.append(f"also {other.get('phase') or 'working'}: {other['activity']}")
@@ -1899,7 +1909,9 @@ def coverage_line(a: Archive, chat_id: int) -> str:
             "records it.</div>"
         )
     if c["complete"]:
-        return f'<div class="coverage ok">✓ Complete history, checked {esc(render.local(c["checked_at"], day=True))}</div>'
+        return (
+            f'<div class="coverage ok">✓ Complete history, checked {esc(render.local(c["checked_at"], day=True))}</div>'
+        )
     parts = []
     if c["gaps"]:
         parts.append(f"⚠ {c['gaps']} gap{'s' if c['gaps'] != 1 else ''} (marked in the timeline)")

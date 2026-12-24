@@ -890,6 +890,15 @@ class ViewerTest(unittest.TestCase):
         (shown,) = viewer.progress_view(state)["pipeline"]
         self.assertIn("(99%)", shown["tip"])  # 101 left is not 100% (rounded down)
 
+    def test_a_job_of_no_stages_never_hides_the_runs_circles(self):  # "no bubbles and i see the long text instead"
+        pipeline = [{"stage": "reading text in pictures", "state": "running", "why": ""}]
+        state = {"phase": "reading text in pictures", "done": 5, "total": 10, "unit": "pictures", "pipeline": pipeline,
+                 "updated": 1,
+                 "others": [{"phase": "comparing a folder", "done": 3, "total": 9, "unit": "files", "updated": 2}]}  # fmt: skip
+        view = viewer.progress_view(state)
+        self.assertEqual([s["stage"] for s in view["pipeline"]], ["reading text in pictures"])  # the newer has none
+        self.assertIn("also comparing a folder: 3 of 9 files", view["text"])
+
     def test_each_stage_has_its_own_share_for_its_ring(self):  # the user, 2026-12-16: a filling circle per step
         pipeline = [
             {"stage": "reading text in pictures", "state": "running", "why": ""},
