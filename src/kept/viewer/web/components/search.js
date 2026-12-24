@@ -4,9 +4,12 @@
 // numbers. Drawn into the page itself, as the list is.
 import { LitElement, html, nothing } from 'lit';
 import { HELP } from '@kept/search-help.js';
+import { getJSON } from '@kept/base.js';
+
+const key = item => `${item.chat_id}:${item.message_id}`;
 
 class KeptSearch extends LitElement {
-  static properties = { data: { state: true } };
+  static properties = { data: { state: true }, whole: { state: true } };
 
   createRenderRoot() { return this; }
 
@@ -15,8 +18,33 @@ class KeptSearch extends LitElement {
     // The results' list (<kept-message-list kind="search">, after this element) loads the pages; its first page
     // carries what the heading says
     document.addEventListener('kept-list-page', e => {
-      if (e.target.getAttribute('kind') === 'search' && !this.data) this.data = e.detail;
+      if (e.target.getAttribute('kind') !== 'search' || this.data) return;
+      this.data = e.detail;
+      if (this.data.approximate) this.checkEveryBucket();
     });
+  }
+
+  // By meaning, the first answer came from the index's nearest buckets; the whole one, from every bucket, follows here
+  // (Q213, the user: "can we do a immediately and then run b in background?"). The list never moves under the reader:
+  // what the whole answer adds is said, and shown when asked.
+  async checkEveryBucket() {
+    this.whole = { checking: true };
+    const asked = new URLSearchParams(location.search);
+    asked.set('exhaustive', '1');
+    const found = await getJSON(`/api/search?${asked}`, 'Search: every bucket');
+    if (found.error) { this.whole = null; return; }
+    const shown = new Set((this.data.items || []).map(key));
+    const more = (found.items || []).filter(item => !shown.has(key(item)));
+    this.whole = { more: more.length, href: `${location.pathname}?${asked}` };
+  }
+
+  wholeLine() {
+    const w = this.whole;
+    if (!w) return nothing;
+    if (w.checking) return html`<p class="muted search-whole">Checking every part of the index for closer matches…</p>`;
+    if (!w.more) return html`<p class="muted search-whole">Every part of the index checked: nothing closer.</p>`;
+    return html`<p class="search-whole">${w.more} closer match${w.more === 1 ? '' : 'es'} found by checking every part
+      of the index. <a href=${w.href}>Show them</a></p>`;
   }
 
   render() {
@@ -33,6 +61,7 @@ class KeptSearch extends LitElement {
       ${this.sorting(d.sort || 'relevance')}
       ${problems}
       ${d.meaning_note ? html`<p class="muted">Words only: ${d.meaning_note}.</p>` : nothing}
+      ${this.wholeLine()}
       ${HELP}
       ${d.capped ? html`<p class="muted">${d.sort === 'relevance' && d.words ? `The best ${d.count}`
         : `The ${d.sort === 'oldest' ? 'oldest' : 'newest'} ${d.count}`}; narrow the query to see others.</p>` : nothing}`;

@@ -8,7 +8,9 @@ alone), normalised, so one table serves either model; a different model re-embed
 
 Storage, in derived.sqlite (D066): `vector_docs` (migration 29) says what each vector is; the vec1 table
 `vector_index` (created with the extension loaded, never by a migration: a connection without vec1 cannot create it)
-holds the vectors, rowid = vector_docs.id, searched exactly (no trained index: new rows count at once).
+holds the vectors, rowid = vector_docs.id. Past TRAIN_FROM vectors they are sorted into buckets (vec1's trained
+index, `vector_index_trained` says when): a search looks in the nearest FAST_BUCKETS first, then in all of them (the
+exact answer) in the background; a vector added later goes to its bucket at once.
 """
 
 import array
@@ -17,6 +19,7 @@ import hashlib
 import json
 import logging
 import math
+import os
 import secrets
 import socket
 import sqlite3
@@ -75,6 +78,73 @@ def load_vec1(db: sqlite3.Connection, create: bool = True) -> None:
         db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS derived.vector_index USING vec1(vector)")
     elif not db.execute("SELECT 1 FROM derived.sqlite_master WHERE name = 'vector_index'").fetchone():
         raise Unavailable("no search index yet: the sync (or `kept steps run`) makes it")
+
+
+# The index's buckets (Q213; the user: "can we do a immediately and then run b in background?"). Measured on 411k
+# vectors (2026-12-24): every vector looked at, 2.6 s a search; trained into 1,024 buckets (6 minutes), the nearest
+# 16 of them 72 ms, with 84% of the exact 50 nearest; all of them, exact, 5.2 s. A vector added after training is in
+# its bucket at once.
+TRAIN_FROM = 20_000  # fewer vectors: each one looked at is fast enough
+FAST_BUCKETS = 16
+TRAINED = (
+    "CREATE TABLE IF NOT EXISTS vector_index_trained (vectors INTEGER NOT NULL, buckets INTEGER NOT NULL, "
+    "at TEXT NOT NULL)"
+)
+
+
+def buckets(db: sqlite3.Connection) -> int:
+    """How many buckets the index was trained into; 0 before it was."""
+    try:
+        row = db.execute("SELECT buckets FROM derived.vector_index_trained").fetchone()
+    except sqlite3.Error:
+        return 0
+    return row[0] if row else 0
+
+
+def to_train(db: sqlite3.Connection) -> int:
+    """The vectors to train the index on now, 0 when not: never trained and past TRAIN_FROM, or twice as many as when
+    it was (its buckets drawn for the archive of then)."""
+    vectors = db.execute("SELECT count(*) FROM vector_docs").fetchone()[0]
+    try:
+        row = db.execute("SELECT vectors FROM derived.vector_index_trained").fetchone()
+    except sqlite3.Error:
+        row = None
+    if vectors < TRAIN_FROM or (row and vectors < 2 * row[0]):
+        return 0
+    return vectors
+
+
+def train(vectors: int) -> None:
+    """Sort the index's vectors into buckets (vec1_train, then its rebuild), on a connection of derived.sqlite alone:
+    its two minutes of writing never hold the archive."""
+    from kept.store import archive
+
+    # about 1.6 x the square root (1,026 for 411k vectors), never so many that a bucket would hold under 40
+    count = max(1, min(4096, round(math.sqrt(vectors) * 1.6), vectors // 40))
+    log.info(
+        "search index: sorting %s vectors into %s buckets, so a search looks at a few of them (a few minutes)",
+        units.count(vectors), units.count(count),
+    )  # fmt: skip
+    started = time.monotonic()
+    db = sqlite3.connect(archive._file(archive.DERIVED_FILE), timeout=60)
+    try:
+        db.enable_load_extension(True)
+        db.load_extension(str(VEC1_DLL))
+        db.enable_load_extension(False)
+        db.execute(TRAINED)
+        model = db.execute(
+            "SELECT vec1_train(vector, json_object('nbucket', ?, 'nthread', ?)) FROM vector_index_base",
+            (count, max(1, (os.cpu_count() or 2) // 2)),
+        ).fetchone()[0]
+        db.execute("INSERT INTO vector_index (cmd, vector) VALUES ('rebuild', ?)", (model,))
+        db.execute("DELETE FROM vector_index_trained")
+        db.execute("INSERT INTO vector_index_trained VALUES (?, ?, datetime('now'))", (vectors, count))
+        db.commit()
+    finally:
+        db.close()
+    log.info(
+        "search index: sorted into %s buckets in %.1f minutes", units.count(count), (time.monotonic() - started) / 60
+    )
 
 
 def pack(vector: list[float]) -> bytes:
@@ -376,7 +446,7 @@ def resident(model: Path) -> LlamaServer:
 
 
 def _searched(
-    db: sqlite3.Connection, query: str, where_sql: str, args: list[Any], limit: int
+    db: sqlite3.Connection, query: str, where_sql: str, args: list[Any], limit: int, exhaustive: bool = False
 ) -> list[tuple[int, int, str, str]]:
     """The `search` service (D101): (chat, message, kind of text, passage) by meaning, the search's filters applied."""
     if not _settings_now().search.meaning:
@@ -384,7 +454,7 @@ def _searched(
     engine = engine_from(_settings_now(), for_query=True)
     if engine is None:
         raise Unavailable("its model or llama.cpp is missing (Settings, This PC)")
-    hits = explained(db, engine, query, limit, where_sql, args)
+    hits = explained(db, engine, query, limit, where_sql, args, exhaustive)
     kept = {(c, m) for c, m, _ in filtered(db, [(c, m, 0.0) for c, m, _, _ in hits], where_sql, args)}
     return [h for h in hits if (h[0], h[1]) in kept][:limit]  # a file's other messages may fall outside the filters
 
@@ -485,6 +555,12 @@ class EmbeddingStep:
     def pending(self, db: sqlite3.Connection) -> "list[Work]":
         from kept.steps.pipeline import Work
 
+        if vectors := to_train(db):  # the buckets first: searches look in a few of them (Q213)
+            try:
+                train(vectors)
+            except sqlite3.Error as e:  # searched one by one meanwhile: slower, never wrong
+                log.warning("search index: not sorted into buckets: %s", e)
+
         done = {
             (kind, ref, chunk): text_hash
             for kind, ref, chunk, text_hash in db.execute(
@@ -533,16 +609,27 @@ class EmbeddingStep:
 # ---------------------------------------------------------------- searching
 
 
+_EXHAUSTIVE: dict[tuple[bytes, str, int], tuple[float, list[tuple[str, str, int, float]]]] = {}
+EXHAUSTIVE_HOLD_SECONDS = 600  # the background's exact answer, kept for the page that asks for it next
+
+
 def nearest_passages(
-    db: sqlite3.Connection, vector: bytes, model: str, limit: int = 50
+    db: sqlite3.Connection, vector: bytes, model: str, limit: int = 50, exhaustive: bool = False
 ) -> list[tuple[str, str, int, float]]:
     """(kind, ref, passage number, distance) of the passages nearest a packed query vector, closest first, the best
-    passage of each document."""
+    passage of each document. A trained index looks in its nearest FAST_BUCKETS buckets; `exhaustive`, in every one (5 s
+    on 411k vectors, so held a while)."""
+    trained = buckets(db)
+    key = (vector, model, limit)
+    if exhaustive and trained:
+        held = _EXHAUSTIVE.get(key)
+        if held and time.monotonic() - held[0] < EXHAUSTIVE_HOLD_SECONDS:
+            return held[1]
     rows = db.execute(
         "SELECT d.kind, d.ref, d.chunk, vec1_cos_distance(?, i.vector) AS distance FROM "
-        "vector_index(?, json_object('K', ?)) i JOIN vector_docs d ON d.id = i.rowid WHERE d.model = ? "
+        "vector_index(?, json_object('K', ?, 'nprobe', ?)) i JOIN vector_docs d ON d.id = i.rowid WHERE d.model = ? "
         "ORDER BY distance",
-        (vector, vector, limit * 3, model),
+        (vector, vector, limit * 3, (trained if exhaustive else FAST_BUCKETS) or FAST_BUCKETS, model),
     ).fetchall()
     found: list[tuple[str, str, int, float]] = []
     seen: set[tuple[str, str]] = set()
@@ -550,6 +637,11 @@ def nearest_passages(
         if (kind, ref) not in seen:
             seen.add((kind, ref))
             found.append((kind, ref, chunk, distance))
+    if exhaustive and trained:
+        for old in [k for k, (at, _) in _EXHAUSTIVE.items() if time.monotonic() - at >= EXHAUSTIVE_HOLD_SECONDS]:
+            del _EXHAUSTIVE[old]
+        _EXHAUSTIVE[key] = (time.monotonic(), found[:limit])
+        return _EXHAUSTIVE[key][1]
     return found[:limit]
 
 
@@ -674,6 +766,7 @@ def explained(
     limit: int = 50,
     where_sql: str = "",
     args: list[Any] | None = None,
+    exhaustive: bool = False,
 ) -> list[tuple[int, int, str, str]]:
     """Messages by meaning for a query, closest first, each with where its passage was and the passage itself:
     (chat_id, message_id, kind of text, passage) (D184: a result by meaning shows why it came). With a search's
@@ -682,7 +775,7 @@ def explained(
     vector = query_vector(engine, query)
     hits = within(db, vector, engine.version, where_sql, args or [], limit) if where_sql else None
     if hits is None:  # no filters, or too wide for one by one: the index's nearest, more of them when filtered after
-        hits = nearest_passages(db, vector, engine.version, limit * WIDER if where_sql else limit)
+        hits = nearest_passages(db, vector, engine.version, limit * WIDER if where_sql else limit, exhaustive)
     found: list[tuple[int, int, str, str]] = []
     seen: set[tuple[int, int]] = set()
     for kind, ref, chunk, distance in hits:
@@ -947,7 +1040,10 @@ registry.register(
         consumes=("gpu",),
         settings="search",
         services={
-            "search": lambda db, query, where_sql, args, limit: _searched(db, query, where_sql, args, limit),
+            "search": lambda db, query, where_sql, args, limit, exhaustive=False: _searched(
+                db, query, where_sql, args, limit, exhaustive
+            ),
+            "search-approximate": lambda db: buckets(db) > 0,  # a first answer from the nearest buckets (Q213)
             "search-keep-loaded": _keep_loaded,  # serve: its searches through a model kept loaded (D177)
             "search-warm": lambda: warm(_settings_now()),
         },  # the search box focused

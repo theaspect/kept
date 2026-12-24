@@ -87,6 +87,31 @@ class VectorTest(unittest.TestCase):
             db.close()
         self.assertEqual(self.index(engine), 1)
 
+    def test_the_index_in_buckets_answers_at_once_then_in_whole(self):  # Q213: "do a immediately and then b"
+        from unittest import mock
+
+        db = archive.connect()
+        raw_messages.record(db, message(4 << 20, "a second cat"), "history")  # vec1 trains on 4 at least
+        db.commit()
+        db.close()
+        engine = FakeEngine()
+        with mock.patch.object(vectors, "TRAIN_FROM", 4):
+            self.index(engine)  # embedded, then sorted into buckets when the step looks for more work
+        db = archive.connect()
+        try:
+            self.assertEqual(vectors.buckets(db), 1)
+            with mock.patch.object(vectors, "TRAIN_FROM", 4):
+                self.assertEqual(vectors.to_train(db), 0)  # until twice as many
+            vectors.load_vec1(db, create=False)
+            vector = vectors.query_vector(engine, "a kitten, a cat")
+            fast = vectors.nearest_passages(db, vector, engine.version)
+            whole = vectors.nearest_passages(db, vector, engine.version, exhaustive=True)
+            self.assertEqual({ref for _, ref, _, _ in fast[:2]}, {f"7:{1 << 20}", f"7:{4 << 20}"})  # the two cats
+            self.assertEqual(whole, fast)  # one bucket: the same answer
+            self.assertIs(vectors.nearest_passages(db, vector, engine.version, exhaustive=True), whole)  # held
+        finally:
+            db.close()
+
     def test_a_new_model_embeds_everything_again(self):
         self.index(FakeEngine())
         other = FakeEngine()

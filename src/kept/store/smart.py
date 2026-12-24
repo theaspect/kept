@@ -550,6 +550,7 @@ def find(
     limit: int = 200,
     meaning_limit: int | None = None,
     order: str = "relevance",
+    exhaustive: bool = False,
 ) -> Found:
     """Messages matching the query within `where_sql` (more conditions on `m`, with `args`): by words, merged with
     matches by meaning (D053) and each labelled words, meaning or both. `order`: "relevance" (the best first; newest
@@ -594,7 +595,7 @@ def find(
     for module in registry.publishing("search"):  # every other way to search (D101): by meaning, today
         label = next((p.partition(":")[2] for p in module.publishes if p.startswith("search:")), module.name)
         try:
-            hits = module.services["search"](db, " ".join(q.words), where, every, meaning_limit or limit)
+            hits = module.services["search"](db, " ".join(q.words), where, every, meaning_limit or limit, exhaustive)
         except registry.Unavailable as e:
             notes.append(str(e))
             continue

@@ -2,6 +2,18 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D204 Search by meaning: the nearest buckets at once, every bucket in the background (2026-12-24)
+
+A search by meaning took 3.2 s of its 3.9 s comparing the query with every one of 411k vectors: vec1's index had
+never been trained. Past 20,000 vectors the indexing step now sorts them into buckets (`vec1_train`, about 1.6 x the
+square root of their number: 1,026 for 411k, 6 minutes), and again at twice as many. A search looks in the nearest
+16 buckets first (72 ms, 84% of the exact 50 nearest, measured on a copy); the Search page then asks for every
+bucket (`exhaustive=1`, 5 s, exact, held 10 minutes) and says when it found closer matches, with a link to them:
+the list never reorders under the reader. A vector added after training is in its bucket at once. The user (Q213):
+"can we do a immediately and then run b in background?" *Why not exact only:* 3 to 4 s every search, 26 s cold.
+*Why not the buckets only:* a sixth of the nearest would never be seen. *Why not reorder the list in place:* the
+user's rule that the page never jumps under them.
+
 ## D203 kept's web requests go direct unless a proxy is set in its own settings (2026-12-23)
 
 The user, on learning kept's requests to outside sites followed this PC's HTTPS_PROXY: "it's a new information that

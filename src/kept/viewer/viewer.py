@@ -3092,12 +3092,19 @@ def search_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
         "mode": "top",
         "sort": sort if sort in smart.ORDERS else "relevance",
         "highlight": smart.highlights(q)._asdict(),  # starts marked to the word's end, words whole (D184)
+        # by meaning: the nearest buckets first, every one when asked (Q213: "do a immediately and then run b in
+        # background"); `approximate` tells the page to ask for the whole answer after
+        "exhaustive": params.get("exhaustive") == "1",
+        "approximate": False,
     }
     if q.empty:  # nothing to search for: what was wrong with the query, if anything
         return found
     date_sql, date_args, found["date_words"] = _date_filter(params)  # ?from= and ?to= still work
     try:
-        hits = smart.find(a.db, q, date_sql, date_args, limit=SEARCH_LIMIT, meaning_limit=100, order=found["sort"])
+        hits = smart.find(
+            a.db, q, date_sql, date_args, limit=SEARCH_LIMIT, meaning_limit=100, order=found["sort"],
+            exhaustive=found["exhaustive"],
+        )  # fmt: skip
     except sqlite3.OperationalError as e:
         log.info("viewer: search %r failed: %s", text, e)
         found["error"] = str(e)
@@ -3110,6 +3117,12 @@ def search_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
         "" if count == 1 else "s",
     )
     found.update(count=count, capped=count == SEARCH_LIMIT, meaning_note=hits.meaning_note)
+    found["approximate"] = bool(
+        q.words
+        and not found["exhaustive"]
+        and not hits.meaning_note  # meaning took part
+        and any(m.services.get("search-approximate", lambda db: False)(a.db) for m in registry.publishing("search"))
+    )
     for chat_id, message_id in hits.keys[page_no * SEARCH_PAGE : (page_no + 1) * SEARCH_PAGE]:
         row = a.db.execute(
             "SELECT l.chat_id, l.message_id, l.version_no, l.raw, m.date FROM latest_versions l "
