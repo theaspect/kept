@@ -28,8 +28,9 @@ first. A file is refused if it changed since the comparison, or if it is not in 
 
 It is for removing what kept has, not for tidying the folder in general: files repeated inside the folder are simply
 *not in kept* unless kept has them (Q209). The list opens with the biggest first and hides files under 10 MB (both
-remembered), and offers the usual folders at a click (Desktop, Downloads, Documents, Telegram Desktop's, the whole
-home folder), written `~\\...` so the page never holds your user name.
+remembered), and offers the usual folders at a click (the whole home folder, Desktop, Documents, Downloads, Telegram
+Desktop's), written `~\\...` so the page never holds your user name. The last 10 folders compared drop down under
+the box (the browser's own list, kept in this browser); taking one shows its last comparison at once.
 
 Pictures are compared by the small thumbnail a camera or a phone stores inside a JPEG, with the same fingerprint the
 archive uses for its own pictures, so a big folder does not need every picture decoded. Pictures in other formats are

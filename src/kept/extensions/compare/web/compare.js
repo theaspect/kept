@@ -24,6 +24,11 @@ const STATES = {
   only: ['•', 'not in kept', 'kept has no copy: never moved to the Recycle Bin'],
 };
 const SAVED = 'kept-compare-folder';
+// the folders compared before, newest first, offered under the box by the browser's own <datalist> (the user:
+// "this field should remember previous inputs for fast run. can we use standard browser capability"; its form
+// history is saved only when a form is submitted and the page moves on, which this page never does)
+const RECENT = 'kept-compare-recent';
+const RECENT_KEPT = 10;
 const ORDER = 'kept-compare-order';
 const SMALLEST = 'kept-compare-smallest';
 // What the list leaves out, by size (the user, 2026-12-24: "fast and simple identification of what could be deleted
@@ -68,7 +73,8 @@ class KeptCompare extends LitElement {
   static properties = { folder: { state: true }, found: { state: true }, ticked: { state: true },
                         open: { state: true }, shown: { state: true }, busy: { state: true }, note: { state: true },
                         confirm: { state: true }, order: { state: true }, run: { state: true },
-                        smallest: { state: true }, places: { state: true }, copied: { state: true } };
+                        smallest: { state: true }, places: { state: true }, copied: { state: true },
+                        recent: { state: true } };
 
   static styles = css`
     .run { margin: 10px 0 4px; } .run p { margin: 0 0 4px; }
@@ -127,9 +133,12 @@ class KeptCompare extends LitElement {
 
   constructor() {
     super();
-    this.folder = '';
     this.folder = '~';  // the home folder unless another was chosen (the user: "by default home")
-    try { this.folder = localStorage.getItem(SAVED) || '~'; } catch (e) { /* no storage: home */ }
+    this.recent = [];
+    try {
+      this.folder = localStorage.getItem(SAVED) || '~';
+      this.recent = JSON.parse(localStorage.getItem(RECENT) || '[]').filter(f => typeof f === 'string');
+    } catch (e) { /* no storage: home, nothing remembered */ }
     this.ticked = new Set();
     this.open = new Set(['']);
     // the kinds there is something to do about; the files found nowhere else stay unticked and off the list until
@@ -170,6 +179,16 @@ class KeptCompare extends LitElement {
     this.load().then(() => this.follow());
   }
 
+  // Typed, or one of the folders compared before taken from the list: that one's last comparison shown at once
+  typed(e) {
+    const value = e.target.value;
+    if (e.inputType !== 'insertReplacementText' && !(e.inputType === undefined && this.recent.includes(value))) {
+      this.folder = value;
+      return;
+    }
+    this.pick(value);
+  }
+
   async load() {
     const found = await getJSON(`/api/compare/result?folder=${encodeURIComponent(this.folder)}`);
     this.found = found && found.files ? found : null;
@@ -177,7 +196,11 @@ class KeptCompare extends LitElement {
 
   async compare() {
     if (!this.folder) return;
-    try { localStorage.setItem(SAVED, this.folder); } catch (e) { /* the folder is not remembered */ }
+    this.recent = [this.folder, ...this.recent.filter(f => f !== this.folder)].slice(0, RECENT_KEPT);
+    try {
+      localStorage.setItem(SAVED, this.folder);
+      localStorage.setItem(RECENT, JSON.stringify(this.recent));
+    } catch (e) { /* the folder is not remembered */ }
     this.note = '';
     const before = this.found?.compared_at;
     const answer = await post('/api/compare/start', { folder: this.folder });
@@ -271,7 +294,9 @@ class KeptCompare extends LitElement {
         you tick goes to the Recycle Bin, never a file that is not in kept.</p>
       <div class="row">
         <input type="text" placeholder="the folder: ~\\Downloads, D:\\Photos, %USERPROFILE%\\Desktop" .value=${this.folder}
-          @input=${e => { this.folder = e.target.value; }} @keydown=${e => { if (e.key === 'Enter') this.compare(); }}>
+          list="recent" title="the folders compared before drop down under the box (arrow down, or a double click)"
+          @input=${e => this.typed(e)} @keydown=${e => { if (e.key === 'Enter') this.compare(); }}>
+        <datalist id="recent">${this.recent.map(f => html`<option value=${f}></option>`)}</datalist>
         <button class="main" ?disabled=${this.busy || !this.folder} @click=${() => this.compare()}>Compare</button>
         ${this.found ? html`<span class="muted">compared ${localTime(this.found.compared_at)}</span>` : nothing}
       </div>
