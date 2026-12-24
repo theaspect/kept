@@ -231,6 +231,15 @@ def idle_seconds() -> int:
     return int(_idle["seconds"])  # always whole: hours times 3600; the dict also holds a float time
 
 
+_UNLOCKING = threading.Lock()  # one unlock at a time in this process (the agent's, or a command's own)
+_dismissed = 0.0  # when Windows Hello's prompt was last cancelled: the asks waiting behind it end with it
+
+
+def wanted_hello(passphrase: str | None, kind: str | None, prf: bytes | None) -> bool:
+    """Whether an unlock asks Windows Hello (no passphrase, no passkey given)."""
+    return (kind or ("webauthn" if prf else "passphrase" if passphrase else "hello")) == "hello"
+
+
 class Vault:
     """One open (or closed) secret store; thread-safe, so the viewer's requests can share it."""
 
@@ -319,7 +328,24 @@ class Vault:
         unlocker: str | None = None,
     ) -> None:
         """Open the store with one of its unlockers: the passphrase if one is given, a passkey's PRF secret (with its
-        unlocker id), else Windows Hello."""
+        unlocker id), else Windows Hello. One at a time: a second ask while Windows Hello's prompt is up waits for it,
+        and finds the store open (two prompts showed at once, 2026-12-25: "it shows 2 for some reason")."""
+        global _dismissed
+        asked = time.monotonic()
+        with _UNLOCKING:
+            hello = wanted_hello(passphrase, kind, prf)
+            if hello and self.is_open():
+                return  # opened by the ask before this one: no second prompt
+            if hello and _dismissed > asked:  # the prompt this one waited behind was cancelled: so is this one
+                raise VaultError("the Windows Hello prompt was dismissed")  # (the user: "it opens again after i close")
+            try:
+                self._unlock(passphrase, kind, prf, unlocker)
+            except Exception as e:
+                if hello and getattr(e, "code", None) == -3:  # hello_key.CANCELED
+                    _dismissed = time.monotonic()
+                raise
+
+    def _unlock(self, passphrase: str | None, kind: str | None, prf: bytes | None, unlocker: str | None) -> None:
         data = _load()
         wanted = kind or ("webauthn" if prf else "passphrase" if passphrase else "hello")
         candidates = [u for u in data["unlockers"] if u["kind"] == wanted and (unlocker is None or u["id"] == unlocker)]

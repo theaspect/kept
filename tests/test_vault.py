@@ -160,6 +160,61 @@ class VaultTest(unittest.TestCase):
         store.unlock("Kasun tibom dekol!")  # the recovery key alone opens it
         self.assertEqual(store.get("api/one"), b"made-up")
 
+    def test_one_windows_hello_prompt_however_many_ask_at_once(self):  # "it shows 2", "it opens again after i close"
+        import threading
+        import time
+
+        from kept.keys import hello_key
+
+        real_derive = vault._derive
+        prompts, answer, up = [], {"cancel": False}, threading.Event()
+
+        def derive(record, passphrase, prf=None):  # the prompt, up until the test answers it
+            if record["kind"] != "hello":
+                return real_derive(record, passphrase, prf)
+            prompts.append(1)
+            up.set()
+            release.wait(5)
+            if answer["cancel"]:
+                raise hello_key.HelloError(hello_key.CANCELED)
+            return b"\x05" * 32
+
+        vault.path().unlink()
+        store = vault.Vault()
+        with mock.patch.object(vault, "_derive", side_effect=derive):
+            release = threading.Event()
+            release.set()
+            store.create("hello", recovery="Kasun tibom dekol!")
+            for cancel, opened in ((True, False), (False, True)):
+                store.lock()
+                prompts.clear()
+                up.clear()
+                release = threading.Event()
+                answer["cancel"] = cancel
+                ended = []
+
+                def ask(ended=ended):  # this round's list
+                    try:
+                        store.unlock()
+                        ended.append("open")
+                    except vault.VaultError:
+                        ended.append("not")
+                    except hello_key.HelloError:
+                        ended.append("cancelled")
+
+                first = threading.Thread(target=ask)
+                first.start()
+                up.wait(5)  # its prompt is up
+                second = threading.Thread(target=ask)  # the tray, or a second click, meanwhile
+                second.start()
+                time.sleep(0.3)  # it waits behind the prompt that is up
+                release.set()  # the user answers
+                first.join(5)
+                second.join(5)
+                self.assertEqual(len(prompts), 1)  # one prompt, never a second after it
+                self.assertEqual(store.is_open(), opened)
+                self.assertEqual(sorted(ended), ["open", "open"] if opened else ["cancelled", "not"])
+
     def test_creating_from_the_page_needs_the_key_saved(self):
         from kept.viewer import vault_page
 
