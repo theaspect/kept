@@ -42,6 +42,7 @@ The commands that answer (answers.py) take `--output text|json|table|off` (or KE
 | Settings: a module's Test | an engine read three of your pictures, a site answers | `kept models test NAME` | done |
 | Settings: Data and models | the models; download | `kept models list|download|check` | done |
 | Settings: Data folder → Move | move the data to another folder | `kept data show|move PATH|cancel-move` | done |
+| All chats: Remove from kept, Keep | hide a chat everywhere and stop its jobs; bring it back | `kept chats remove|keep --chat ID` | done |
 | Settings: Data folder → Caches → Empty | empty a cache kept made to save time (search queries' vectors, folder comparisons) | `kept data empty CACHE` | done |
 | Settings: Links → Mirrors | the known mirrors, a link's mirrors, a mirror's Test | `kept links mirrors|expand|test` | done |
 | Secrets: the secret store | create, unlock, lock, recovery key, passphrase, Windows Hello | `kept secrets status|unlock|lock|create [--hello]|add-unlock --passphrase|--hello|remove-unlock ID` | done (passphrases and the recovery key typed hidden, twice, never shown; passkeys only on the page: they live in the browser) |

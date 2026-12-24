@@ -673,6 +673,46 @@ def enqueue(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str)
     return {"queued": entry, "position": len(ahead) + 1, "why": why}
 
 
+def _names_chat(words: list[str], chat: int) -> bool:
+    return any(w == "--chat" and words[i + 1] == str(chat) for i, w in enumerate(words[:-1]))
+
+
+def remove_chat(db: sqlite3.Connection, chat: int, how: str = "viewer") -> dict[str, Any]:
+    """Remove a chat from kept (Q217: hidden, nothing deleted; the user: "should also stop any jobs related to that
+    chat"): off the main page, the Timeline and search, no more work for it; its queued jobs cancelled and its runs
+    stopped. What was stopped and cancelled, for the page to say."""
+    from kept.store import chat_settings
+
+    chat_settings.change(db, chat, "kept", False, how)
+    chat_settings.change(db, chat, "favourite", False, how)
+    db.commit()
+    cancelled = 0
+    for row in queued(db):
+        job = JOBS.get(row["job"])
+        try:
+            words = job.argv(json.loads(row["params"] or "{}")) if job else []
+        except ValueError:
+            continue
+        if _names_chat(words, chat):
+            cancelled += cancel(db, row["id"])
+    stopped = []
+    for run, argv in db.execute("SELECT id, argv FROM job_runs WHERE finished_at IS NULL").fetchall():
+        if _names_chat(json.loads(argv or "[]"), chat) and stop(db, run) != "not running":
+            stopped.append(run)
+    log.info(
+        "jobs: chat %s removed from kept (%s): %d queued cancelled, runs stopped: %s", chat, how, cancelled, stopped
+    )
+    return {"cancelled": cancelled, "stopped": stopped}
+
+
+def keep_chat(db: sqlite3.Connection, chat: int, how: str = "viewer") -> None:
+    """A chat removed from kept brought back (Keep, or ★ on): shown and worked on again. The caller commits."""
+    from kept.store import chat_settings
+
+    if chat in chat_settings.removed(db):
+        chat_settings.change(db, chat, "kept", True, how)
+
+
 def cancel(db: sqlite3.Connection, entry: int) -> bool:
     """Take a job out of the queue (one already started is stopped with Stop)."""
     gone = db.execute("DELETE FROM job_queue WHERE id = ?", (entry,)).rowcount

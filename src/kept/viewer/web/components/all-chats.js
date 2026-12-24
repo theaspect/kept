@@ -9,7 +9,7 @@ import { HIDDEN_PLACES, PLACES, placeChips } from '@kept/telegram-place.js';
 import { LitElement, html, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
-import { getJSON } from '@kept/base.js';
+import { getJSON, post } from '@kept/base.js';
 import '@kept/sync-button.js';
 import '@kept/star-button.js';
 
@@ -49,6 +49,16 @@ class KeptAllChats extends LitElement {
       kept: p.archived === undefined ? '' : p.archived ? 'yes' : 'no', sort: this.sort === 'order' ? '' : this.sort });
   }
 
+  // Remove from kept, asked twice (Q217: hidden, nothing deleted; "should also stop any jobs related to that chat")
+  async remove(c) {
+    if (this.removing !== c.chat_id) { this.removing = c.chat_id; this.requestUpdate(); return; }
+    this.removing = null;
+    const answer = await post('/api/jobs/remove-chat', { chat: c.chat_id });
+    if (answer.error) { this.error = answer.error; return; }
+    c.removed = true;
+    this.requestUpdate();
+  }
+
   pick(key, value) {
     const picked = {...this.picked};
     if (picked[key] === value) delete picked[key]; else picked[key] = value;
@@ -72,9 +82,14 @@ class KeptAllChats extends LitElement {
 
   row(c) {
     const chips = placeChips(c);
-    const state = c.archived
+    const state = c.removed  // removed from kept (Q217): nothing deleted, Keep brings it back
+      ? html`<span class="not-archived removed-state" title=${`${exact(c.count)} messages, hidden everywhere`}>removed
+          from kept · <kept-sync-button chat=${c.chat_id} star></kept-sync-button></span>`
+      : c.archived
       ? html`<span class="archived-state" title=${`${exact(c.count)} messages in kept`}>${short(c.count)} message${
-          c.count === 1 ? '' : 's'} in kept · last ${c.last}</span>`
+          c.count === 1 ? '' : 's'} in kept · last ${c.last} · <button type="button" class="remove ${this.removing ===
+          c.chat_id ? 'really' : ''}" title="hide it everywhere in kept and stop its jobs; nothing is deleted, Keep brings it back"
+          @click=${() => this.remove(c)}>${this.removing === c.chat_id ? 'Really remove?' : 'Remove from kept'}</button></span>`
       : c.timer
         ? html`<span class="not-archived timed" title="Telegram's API terms forbid keeping messages from disappearing, so a sync skips this chat">⏱ messages disappear after ${c.timer} · not archived</span>`
         : html`<span class="not-archived">${c.posted ? html`<span title=${`its last message is number ${

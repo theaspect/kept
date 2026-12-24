@@ -114,11 +114,14 @@ def in_page_order(
     chat_of = getattr(step, "chat_of", None)
     if chat_of is None or not work:
         return work, None
-    from kept.store.chat_settings import home_rank
+    from kept.store.chat_settings import home_rank, removed
 
     rank = home_rank(db)
     last = len(rank)
     of = chat_of(db)
+    gone = removed(db)  # removed from kept (Q217): its items are not worked on
+    if gone:
+        work = [w for w in work if of(w) not in gone]
     return sorted(work, key=lambda w: rank.get(of(w), last)), of
 
 

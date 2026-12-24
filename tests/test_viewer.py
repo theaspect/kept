@@ -518,7 +518,9 @@ class ViewerTest(unittest.TestCase):
         try:
             deleted, forwarded = self.known_chat(1111), self.known_chat(-1005550003)
             self.assertEqual(deleted["title"], "deleted account")  # not its id: Telegram gives no name
-            self.assertEqual((deleted["kind"], deleted["telegram"]), ("private", "gone"))  # an account deleted: its own group
+            self.assertEqual(
+                (deleted["kind"], deleted["telegram"]), ("private", "gone")
+            )  # an account deleted: its own group
             self.assertEqual((forwarded["kind"], forwarded["telegram"]), ("channel", "none"))  # only a forward's origin
             self.assertEqual(viewer.telegram_place(-1005550003, "channel", [], True), "deleted")  # kept holds it
         finally:
@@ -573,6 +575,34 @@ class ViewerTest(unittest.TestCase):
         finally:
             self.post_home("star", {"chat_id": 7, "on": True})
         self.assertTrue(self.chat_on_home()["favourite"])
+
+    def test_a_chat_removed_from_kept_is_hidden_everywhere_its_jobs_cancelled_until_kept_again(self):  # Q217
+        from kept.runs import jobs
+        from kept.store import chat_settings
+
+        db = archive.connect()
+        try:
+            db.execute(
+                "INSERT INTO job_queue (job, params, how, queued_at) VALUES ('sync', ?, 'web page', 'now')",
+                (json.dumps({"chats": [7]}),),
+            )
+            db.commit()
+            done = jobs.remove_chat(db, 7, how="test")
+            self.assertEqual(done["cancelled"], 1)  # its queued sync gone (no run of it was going)
+            self.assertEqual(db.execute("SELECT count(*) FROM job_queue").fetchone()[0], 0)
+            home = json.loads(self.get("/api/home")[2])["chats"]
+            self.assertNotIn(7, [c["chat_id"] for c in home])  # off the main page
+            listed = json.loads(self.get("/api/list/all")[2])["items"]
+            self.assertEqual(sum(len(i["parts"]) for i in listed), 0)  # out of the Timeline: chat 7 is the only one
+            self.assertTrue(self.known_chat(7)["removed"])  # All chats says so, with Keep
+            self.assertGreater(db.execute("SELECT count(*) FROM messages WHERE chat_id = 7").fetchone()[0], 0)  # kept
+        finally:
+            jobs.keep_chat(db, 7, how="test")
+            chat_settings.star(db, 7, True)
+            db.commit()
+            db.close()
+        self.assertFalse(self.known_chat(7)["removed"])
+        self.assertTrue(self.chat_on_home()["favourite"])  # back
 
     def test_a_chat_starred_before_it_is_archived_is_on_the_main_page(self):
         db = archive.connect()

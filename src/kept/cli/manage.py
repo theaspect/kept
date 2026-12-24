@@ -455,6 +455,24 @@ def chats_star(on: bool) -> Handler:
     return run
 
 
+def chats_remove(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
+    """Remove a chat from kept (Q217): hidden from the main page, the Timeline and search, no more work for it; its
+    queued jobs cancelled and its runs stopped. Nothing is deleted: `kept chats keep` brings it back."""
+    from kept.runs import jobs
+
+    done = jobs.remove_chat(r.db, _known(r, a["chat"]), how="command line")
+    return {**chats_home(r, a), "removed": a["chat"], **done}
+
+
+def chats_keep(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
+    """Bring a chat removed from kept back (as Keep, without starting a sync)."""
+    from kept.runs import jobs
+
+    jobs.keep_chat(r.db, _known(r, a["chat"]), how="command line")
+    r.db.commit()
+    return chats_home(r, a)
+
+
 def chats_move(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     """A chat to a place in its list, or into the other one (as dragging it on the main page, D147): the ★ list or
     Hidden chats; a chat not archived yet moved into Hidden chats leaves the main page (D151)."""
@@ -802,6 +820,23 @@ COMMANDS.update(
             "take a chat's ★ away: to the top of Hidden chats, or off the main page when it is not archived yet",
             (Opt("chat", "int", "the chat's id", required=True),),
             chats_star(False),
+            _home_text,
+            rows="chats",
+            writes=True,
+        ),
+        ("chats", "remove"): Command(
+            "remove a chat from kept: hidden everywhere, nothing synced or worked on, its jobs stopped; nothing is "
+            "deleted (kept chats keep brings it back)",
+            (Opt("chat", "int", "the chat's id", required=True),),
+            chats_remove,
+            _home_text,
+            rows="chats",
+            writes=True,
+        ),
+        ("chats", "keep"): Command(
+            "bring a chat removed from kept back: shown and worked on again",
+            (Opt("chat", "int", "the chat's id", required=True),),
+            chats_keep,
             _home_text,
             rows="chats",
             writes=True,

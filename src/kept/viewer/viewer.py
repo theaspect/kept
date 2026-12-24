@@ -2109,8 +2109,12 @@ def home_data(a: Archive) -> dict[str, Any]:
             "icon": a.kind_icon(chat_id),
             "favourite": chat_id not in hidden,
             "archived": c is not None,
-            "telegram": telegram_place(chat_id, *telegram.get(chat_id, ("", [], "-"))[:2], c is not None,
-                                       telegram.get(chat_id, ("", [], "-"))[2]),  # fmt: skip
+            "telegram": telegram_place(
+                chat_id,
+                *telegram.get(chat_id, ("", [], "-"))[:2],
+                c is not None,
+                telegram.get(chat_id, ("", [], "-"))[2],
+            ),  # fmt: skip
             "folders": [n for n in telegram.get(chat_id, ("", [], ""))[1] if n not in TELEGRAM_LISTS],
         }
         if c is None:  # starred in All chats before it was archived: its Archive button on the main page
@@ -2241,6 +2245,7 @@ def all_chats_data(a: Archive) -> dict[str, Any]:
     from kept.store import chat_settings
 
     starred = set(chat_settings.home_lists(a.db, [c["chat_id"] for c in held])[0])
+    removed = chat_settings.removed(a.db)  # removed from kept (Q217): its messages stay, hidden
     # two chats with one name (the same person's two accounts, two contacts saved alike): each says which it is
     names: dict[str, int] = {}
     for r in rows:
@@ -2279,6 +2284,7 @@ def all_chats_data(a: Archive) -> dict[str, Any]:
                 "kind_name": KIND_NAMES.get(r["kind"], r["kind"]),
                 "lists": lists,
                 "archived": chat_id in archived,
+                "removed": chat_id in removed,
                 "count": count,
                 # not archived: about how many messages a channel or group ever had, its last message's number
                 # (theirs are numbered per chat; a private chat's are not: no guess). The user, deciding which
@@ -2822,7 +2828,7 @@ def _timeline_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
     date_sql, date_args, _ = _date_filter(params)
     # The messages in time order first (their index, schema 37), then the latest version of those alone: joining
     # every version before sorting read the whole archive for a page of 50 (0.65 s, 2026-12-19)
-    base = "FROM messages m WHERE 1 = 1" + date_sql + _without_hidden(params, "m.chat_id")
+    base = "FROM messages m WHERE 1 = 1" + date_sql + _without_hidden(a.db, params, "m.chat_id")
     select = "SELECT m.chat_id, m.message_id, m.place, m.date " + base  # by place (D165)
     before, after = _timeline_cursor(params.get("before")), _timeline_cursor(params.get("after"))
     if after is not None:
@@ -2906,11 +2912,13 @@ def _latest_of(a: Archive, found: list[sqlite3.Row]) -> list[dict[str, Any]]:
     ]
 
 
-def _without_hidden(params: dict[str, str], column: str = "l.chat_id") -> str:
-    """The Timeline's ?hidden=0: the ★ chats only, those without ★ left out (Q139: shown unless asked; D130)."""
+def _without_hidden(db: sqlite3.Connection, params: dict[str, str], column: str = "l.chat_id") -> str:
+    """The Timeline's ?hidden=0: the ★ chats only, those without ★ left out (Q139: shown unless asked; D130). A chat
+    removed from kept is never in it (Q217)."""
     from kept.store import chat_settings
 
-    return f" AND {column} NOT IN ({chat_settings.UNSTARRED_SQL})" if params.get("hidden") == "0" else ""
+    unstarred = f" AND {column} NOT IN ({chat_settings.UNSTARRED_SQL})" if params.get("hidden") == "0" else ""
+    return unstarred + chat_settings.not_removed_sql(column, db)
 
 
 def timeline(a: Archive, params: dict[str, str]) -> bytes:
@@ -2918,15 +2926,15 @@ def timeline(a: Archive, params: dict[str, str]) -> bytes:
     from kept.store import chat_settings
 
     date_sql, date_args, date_words = _date_filter(params)
-    without = _without_hidden(params)
+    without = _without_hidden(a.db, params)
     total = a.db.execute(
-        "SELECT count(*) FROM messages m WHERE 1 = 1" + date_sql + _without_hidden(params, "m.chat_id"), date_args
+        "SELECT count(*) FROM messages m WHERE 1 = 1" + date_sql + _without_hidden(a.db, params, "m.chat_id"), date_args
     ).fetchone()[0]
     chats = a.db.execute("SELECT count(DISTINCT chat_id) FROM messages l WHERE 1 = 1" + without).fetchone()[0]
     hidden = len(chat_settings.home_lists(a.db)[1])
     switch = None
     if hidden:  # a link flipping ?hidden=0, the other parameters kept
-        out = without != ""
+        out = params.get("hidden") == "0"  # the ★ chats only (a chat removed from kept is never in it)
         switch = {
             "href": _link("/all", {**_query(params, "hidden"), **({} if out else {"hidden": "0"})}),
             "text": f"{'show the' if out else 'leave out the'} {hidden} chat{'s' if hidden != 1 else ''} without ★",
@@ -2935,7 +2943,7 @@ def timeline(a: Archive, params: dict[str, str]) -> bytes:
     body = (
         f'<kept-timeline-head class="chat-head" data-view="{esc(json.dumps(view, ensure_ascii=False))}">'
         f"</kept-timeline-head>"
-        f"{date_rail(a, None, date_sql, date_args, _query(params, 'before', 'after'), _without_hidden(params, 'm.chat_id'))}"
+        f"{date_rail(a, None, date_sql, date_args, _query(params, 'before', 'after'), _without_hidden(a.db, params, 'm.chat_id'))}"
         f"{message_list(_link('/api/list/all', _query(params)), 'all')}"
     )
     return page("Timeline", body)
@@ -3140,6 +3148,9 @@ def search_page(a: Archive, params: dict[str, str]) -> dict[str, Any]:
     if q.empty:  # nothing to search for: what was wrong with the query, if anything
         return found
     date_sql, date_args, found["date_words"] = _date_filter(params)  # ?from= and ?to= still work
+    from kept.store import chat_settings
+
+    date_sql += chat_settings.not_removed_sql("m.chat_id", a.db)  # a chat removed from kept is not searched (Q217)
     try:
         hits = smart.find(
             a.db, q, date_sql, date_args, limit=SEARCH_LIMIT, meaning_limit=100, order=found["sort"],
@@ -3558,7 +3569,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(b'{"ok": true}')
         if urlsplit(self.path).path.startswith("/api/vault/"):
             return self._post_vault(urlsplit(self.path).path.rsplit("/", 1)[1])
-        if urlsplit(self.path).path in ("/api/jobs/start", "/api/jobs/stop", "/api/jobs/cancel"):
+        if urlsplit(self.path).path in (
+            "/api/jobs/start",
+            "/api/jobs/stop",
+            "/api/jobs/cancel",
+            "/api/jobs/remove-chat",
+        ):
             return self._post_job(urlsplit(self.path).path.rsplit("/", 1)[1])
         if urlsplit(self.path).path in ("/api/schedules/add", "/api/schedules/toggle", "/api/schedules/remove"):
             return self._post_schedule(urlsplit(self.path).path.rsplit("/", 1)[1])
@@ -3782,14 +3798,20 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if action == "start":  # now, or queued behind the run holding what it needs (D081)
                 name, values = jobs_page.start_request(request)
+                if name == "sync":  # Keep: a chat removed from kept comes back (Q217)
+                    for chat in values.get("chats") or []:
+                        jobs.keep_chat(db, int(chat))
+                    db.commit()
                 return self.send_json(json.dumps(jobs.submit(db, name, values)).encode("utf-8"))
+            if action == "remove-chat":  # Remove from kept (Q217): hidden, its jobs stopped
+                return self.send_json(json.dumps(jobs.remove_chat(db, int(request["chat"]))).encode("utf-8"))
             if action == "cancel":
                 if not jobs.cancel(db, int(request.get("queued") or 0)):
                     return self.send_json(b'{"error": "no longer queued: it started or was cancelled"}', 400)
                 return self.send_json(b'{"ok": true}')
             message = jobs.stop(db, int(request.get("run") or 0))
             return self.send_json(json.dumps({"message": message}).encode("utf-8"))
-        except (ValueError, TypeError, OSError) as e:
+        except (ValueError, TypeError, KeyError, OSError) as e:
             return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
         finally:
             db.close()

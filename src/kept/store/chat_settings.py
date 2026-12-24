@@ -15,6 +15,14 @@ MB = 1 << 20
 
 # name: label, kind (bool | choice | int), default, help; a choice's choices; a number's min, max, unit
 DECLARED: dict[str, dict[str, Any]] = {
+    "kept": dict(
+        label="In kept",
+        kind="bool",
+        default=True,
+        internal=True,  # switched by Remove from kept and Keep, which also stop its jobs (Q217)
+        help="Off: removed from kept. Its messages stay, hidden from the main page, the Timeline and search; nothing "
+        "more is synced or worked on for it. Keep brings it back.",
+    ),
     "in_all": dict(
         label="In all chats",
         kind="bool",
@@ -176,8 +184,13 @@ def home_lists(db: sqlite3.Connection, archived: list[int] | None = None) -> tup
     """The main page's two lists (D130), each in the user's order: the ★ chats (an archived chat unless unstarred,
     and any chat starred), then the hidden ones (archived, unstarred). A chat never dragged comes after the dragged
     ones of its list, the most recently active first."""
-    archived = archived_order(db) if archived is None else archived
-    stars = dict(db.execute("SELECT chat_id, value FROM chat_settings WHERE name = 'favourite'").fetchall())
+    gone = removed(db)  # removed from kept: on neither list
+    archived = [c for c in (archived_order(db) if archived is None else archived) if c not in gone]
+    stars = {
+        c: v
+        for c, v in db.execute("SELECT chat_id, value FROM chat_settings WHERE name = 'favourite'").fetchall()
+        if c not in gone
+    }
     orders = {
         c: int(v)
         for c, v in db.execute("SELECT chat_id, value FROM chat_settings WHERE name = 'home_order'")
@@ -208,6 +221,8 @@ def star(db: sqlite3.Connection, chat_id: int, on: bool, how: str = "viewer") ->
     orders = dict(db.execute("SELECT chat_id, value FROM chat_settings WHERE name = 'home_order'").fetchall())
     others = [c for c in (starred if on else hidden) if c != chat_id]
     known = [int(orders[c]) for c in others if c in orders]
+    if on and chat_id in removed(db):  # ★ brings a chat removed from kept back (Q217)
+        change(db, chat_id, "kept", True, how)
     place = (max(known, default=0) + 1 if len(known) == len(others) else None) if on else min(known, default=1) - 1
     change(db, chat_id, "favourite", on, how)
     if place is None:  # the list was never dragged: it keeps its order, and this one goes to its end
@@ -225,9 +240,33 @@ def reorder(db: sqlite3.Connection, chat_ids: list[int], how: str = "viewer") ->
             change(db, chat_id, "home_order", place, how)
 
 
+# The chats removed from kept (Q217: hidden, nothing deleted): a query's condition leaves them out with this
+REMOVED_SQL = "SELECT chat_id FROM chat_settings WHERE name = 'kept' AND value = '0'"
+
+
+def removed(db: sqlite3.Connection) -> set[int]:
+    """The chats removed from kept (hidden everywhere, no work for them; Keep brings them back). A database without
+    the settings (a step's own test archive) has none."""
+    try:
+        return {r[0] for r in db.execute(REMOVED_SQL)}
+    except sqlite3.OperationalError:
+        return set()
+
+
+def not_removed_sql(column: str, db: sqlite3.Connection | None = None) -> str:
+    """A condition leaving out the chats removed from kept. With `db`: none when no chat is removed, else their ids
+    as a list (a page's query: the subquery on each row cost a search 33% more steps when nothing was removed)."""
+    if db is None:
+        return f" AND {column} NOT IN ({REMOVED_SQL})"
+    gone = removed(db)
+    return f" AND {column} NOT IN ({','.join(str(int(c)) for c in sorted(gone))})" if gone else ""
+
+
 def left_out_of_all(db: sqlite3.Connection) -> set[int]:
-    """The chats switched out of "all chats"."""
-    return {r[0] for r in db.execute("SELECT chat_id FROM chat_settings WHERE name = 'in_all' AND value = '0'")}
+    """The chats switched out of "all chats", and those removed from kept."""
+    return {
+        r[0] for r in db.execute("SELECT chat_id FROM chat_settings WHERE name = 'in_all' AND value = '0'")
+    } | removed(db)
 
 
 def loaded_chats(db: sqlite3.Connection) -> list[int]:
@@ -248,7 +287,10 @@ def loaded_chats(db: sqlite3.Connection) -> list[int]:
 def off_sql(name: str, column: str = "f.chat_id") -> str:
     """A query's condition passing over the chats with this switch off ('ocr', 'transcripts')."""
     assert name in DECLARED and DECLARED[name]["kind"] == "bool"
-    return f" AND {column} NOT IN (SELECT chat_id FROM chat_settings WHERE name = '{name}' AND value = '0')"
+    return (
+        f" AND {column} NOT IN (SELECT chat_id FROM chat_settings WHERE name = '{name}' AND value = '0')"
+        + not_removed_sql(column)  # a chat removed from kept gets no work at all
+    )
 
 
 def file_cap(chosen: dict[str, Any]) -> int | None:

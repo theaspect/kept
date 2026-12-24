@@ -2,6 +2,17 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D206 Remove from kept hides a chat and stops its work; nothing is deleted (2026-12-25)
+
+The user (Q217): "let's do c for now but should also stop any jobs related to that chat". A chat's `kept` switch off
+(`chat_settings.removed`): off the main page's lists, out of the Timeline and search, no work for it in any step (the
+runner drops its items, `off_sql` and the all-chats syncs pass over it); its queued jobs cancelled and its runs
+stopped (`jobs.remove_chat`). Its messages and files stay; All chats says "removed from kept" with Keep, and Keep or
+★ brings it back (`jobs.keep_chat`). On All chats (Remove from kept, asked twice) and `kept chats remove|keep
+--chat ID`. *Why not delete:* the user chose hiding for now; deleting from the only full copy needs its own design
+(a copy first, files to the Recycle Bin). *Why a list of ids in the pages' queries:* the subquery on every row cost
+a search 33% more steps with nothing removed.
+
 ## D205 "In kept" for kept's chats, Telegram's lists named as Telegram's (2026-12-25)
 
 The user: "there's terminology mix: kept archived and telegram archived. two different sets" (Q215). Kept's own
