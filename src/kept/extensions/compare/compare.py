@@ -5,8 +5,9 @@ user ticks to the Recycle Bin.
 
 Every file is hashed (SHA-256); a JPEG is fingerprinted from the small thumbnail a camera or a phone puts in its EXIF
 (decoding the whole picture with the standard library would take minutes), the same 64-bit difference hash as the
-archive's own pictures (store/picture.py). Hashes are kept by path, size and time (`folder_files`, derived): a second
-look reads only what changed.
+archive's own pictures (store/picture.py). Hashes are kept by path, size and time in a database of their own
+(`folder_files` in rebuildable/compare/files.sqlite; the user: "it's not a thing i want to archive"): a second look
+reads only what changed, and the scan's writes never wait for the archive's.
 """
 
 import hashlib
@@ -33,7 +34,7 @@ STATES = (
 )  # in kept (same bytes); similar to a picture in kept; not in kept. Copies inside the folder are no kind of their own
 # (Q209: the page is for removing what kept has); a result kept before says "repeat", read as "only" (result())
 
-TABLE = """CREATE TABLE IF NOT EXISTS derived.folder_files (
+TABLE = """CREATE TABLE IF NOT EXISTS folder_files (
         path        TEXT PRIMARY KEY,       -- absolute
         size        INTEGER NOT NULL,
         mtime_ns    INTEGER NOT NULL,
@@ -137,6 +138,24 @@ def picture_print(path: Path) -> tuple[int, float] | None:
 
 def ensure_table(db: sqlite3.Connection) -> None:
     db.execute(TABLE)
+
+
+def files_path() -> Path:
+    """The folder hashes' own database: rebuildable (a lost one means reading the files again), never archived."""
+    from kept.core import config
+
+    return config.rebuild_dir() / "compare" / "files.sqlite"
+
+
+def files_db() -> sqlite3.Connection:
+    """The folder hashes' database, made on first use. Only the comparison writes it; a lost write is read again."""
+    path = files_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path, timeout=30)
+    db.execute("PRAGMA journal_mode = WAL")
+    db.execute("PRAGMA synchronous = NORMAL")
+    ensure_table(db)
+    return db
 
 
 def _key(path: Path | str) -> str:
@@ -417,14 +436,18 @@ def run(folder: Path, say: Callable[[str], None] = print) -> dict[str, Any]:
     if is_kept_own(folder):
         raise ValueError(f"{folder} is kept's own folder: its files are kept's copies, never compared")
     rules = settings.load().duplicates
-    db = archive.connect()
+    hashes = files_db()
     progress = Progress(f"{folder.name}", unit="files", phase="comparing a folder")
     try:
-        files = scan(db, folder, progress)
-        found = compare(db, folder, files, rules.picture_similar_distance, rules.picture_aspect_tolerance)
+        files = scan(hashes, folder, progress)
+        db = archive.connect()
+        try:
+            found = compare(db, folder, files, rules.picture_similar_distance, rules.picture_aspect_tolerance)
+        finally:
+            db.close()
     finally:
         progress.finish()
-        db.close()
+        hashes.close()
     target = result_path(folder)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(found, ensure_ascii=False), encoding="utf-8")
@@ -459,14 +482,11 @@ def removable(found: dict[str, Any], chosen: list[str]) -> tuple[list[str], dict
 def recycle(folder: Path, found: dict[str, Any], chosen: list[str]) -> dict[str, Any]:
     """Move the chosen files to the Recycle Bin (never deleting outright), each checked first: inside the folder,
     unchanged since the comparison (size and time), allowed (`removable`)."""
-    from kept.store import archive
-
     folder = Path(folder).resolve()
     ok, refused = removable(found, chosen)
-    db = archive.connect()
+    db = files_db()
     moved: list[str] = []
     try:
-        ensure_table(db)
         for rel in ok:
             path = (folder / rel).resolve()
             if folder not in path.parents:

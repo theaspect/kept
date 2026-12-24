@@ -1,6 +1,6 @@
 """The folder comparison as a module of its own (D116; the user: "an extension that we could keep separately"): its
 command (`kept compare folder`), its job, its page (/compare, with its header link), its routes, its table
-(`folder_files` in derived.sqlite) and its browser file, all in this folder. The core knows none of it by name."""
+(`folder_files`, in a database of its own: rebuildable/compare/files.sqlite) and its browser file, all in this folder. The core knows none of it by name."""
 
 import json
 import sqlite3
@@ -227,7 +227,6 @@ registry.register(
     registry.Manifest(
         name="compare",
         title="Compare a folder",
-        schema=compare.TABLE,
         commands={
             "compare": (
                 "a folder on this PC compared with the archive",

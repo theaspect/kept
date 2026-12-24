@@ -49,10 +49,12 @@ class CompareTest(unittest.TestCase):
         config.OUTPUT_DIR = Path(self.tmp.name) / "output"
         self.db = archive.connect()
         self.db.execute("PRAGMA foreign_keys = OFF")
+        self.hashes = compare.files_db()  # the folder hashes' own database, never the archive's
         self.folder = Path(self.tmp.name) / "photos"
         (self.folder / "trip").mkdir(parents=True)
 
     def tearDown(self):
+        self.hashes.close()
         self.db.close()
         config.OUTPUT_DIR = self.saved
         self.tmp.cleanup()
@@ -118,7 +120,7 @@ class CompareTest(unittest.TestCase):
         for rel, data in files.items():
             (self.folder / rel).parent.mkdir(parents=True, exist_ok=True)
             (self.folder / rel).write_bytes(data)
-        scanned = compare.scan(self.db, self.folder)
+        scanned = compare.scan(self.hashes, self.folder)
         sha = {f["rel"]: f["sha256"] for f in scanned}
         self.keep(sha["trip/a.jpg"])  # the same bytes in a message
         print_b = 0x0F0F_0F0F_0F0F_0F0F
@@ -135,7 +137,7 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(next(f for f in found["files"] if f["state"] == "looks")["looks"][0]["distance"], 2)
         d = self.folder / "d.txt"  # its date, for the page's "Newest first" (and its size, for "Biggest first")
         self.assertEqual(next(f for f in found["files"] if f["path"] == "d.txt")["modified"], int(d.stat().st_mtime))
-        again = compare.scan(self.db, self.folder)  # unchanged: read from the table
+        again = compare.scan(self.hashes, self.folder)  # unchanged: read from the table
         self.assertEqual({f["rel"]: f["sha256"] for f in again}, sha)
 
     def test_the_recycle_bin_is_asked_so_windows_warns_before_deleting_outright(self):  # 3.3 GB lost, 2026-12-24
@@ -152,7 +154,7 @@ class CompareTest(unittest.TestCase):
         (data / "backup" / "media" / "a.jpg").write_bytes(b"aaa")  # the archive's own copy
         (self.folder / "a.jpg").write_bytes(b"aaa")  # the user's
         with mock.patch.object(config, "DATA_DIR", data):
-            scanned = compare.scan(self.db, self.folder)
+            scanned = compare.scan(self.hashes, self.folder)
             self.assertEqual([f["rel"] for f in scanned], ["a.jpg"])  # kept's data folder never walked
             with self.assertRaises(ValueError):
                 compare.run(data / "backup")  # nor compared by itself

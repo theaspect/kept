@@ -46,7 +46,8 @@ kept's own data folder is never compared, listed or removed, even under a folder
 folder): its media are the archive's own copies, every one of them "also in kept".
 
 It has no settings. What it remembers about the folder's files (their hashes, by path, size and time) is in
-`rebuildable\derived.sqlite`, and can be made again.
+`rebuildable\compare\files.sqlite`, a database of its own: never archived nor backed up, and made again by reading
+the files when lost.
 
 ## What it sends outside this PC
 
