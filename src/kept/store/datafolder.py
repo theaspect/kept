@@ -36,7 +36,46 @@ def summary() -> dict[str, Any]:
         "chosen": bool(config.chosen_data_folder()),
         "pending": config.pending_move(),
         "parts": [{"name": name, "about": about, "bytes": _size(config.DATA_DIR / name)} for name, about in PARTS],
+        "caches": caches(),
     }
+
+
+def _cache_files(path: Path) -> list[Path]:
+    return [path, path.with_name(path.name + "-wal"), path.with_name(path.name + "-shm")]
+
+
+def caches() -> list[dict[str, Any]]:
+    """The modules' caches (registry.Cache): each with its size, 0 when empty."""
+    from kept.core import registry
+
+    found = []
+    for module in registry.modules():
+        for key, cache in module.caches.items():
+            size = sum(f.stat().st_size for f in _cache_files(cache.path()) if f.exists())
+            found.append({"key": key, "title": cache.title, "about": cache.about, "bytes": size})
+    return found
+
+
+def empty(key: str) -> int:
+    """Empty one cache: its file deleted, what its module holds in memory dropped; the bytes freed. ValueError for no
+    such cache, OSError when a run holds its file (try again when it ends)."""
+    from kept.core import registry
+
+    cache = next((m.caches[key] for m in registry.modules() if key in m.caches), None)
+    if cache is None:
+        raise ValueError(f"no cache {key!r}: {', '.join(c['key'] for c in caches())}")
+    freed = 0
+    for f in _cache_files(cache.path()):
+        if f.exists():
+            size = f.stat().st_size
+            try:
+                f.unlink()
+            except PermissionError as e:
+                raise OSError(f"{cache.title}: in use by a run; empty it when the run ends") from e
+            freed += size
+    if cache.forget is not None:
+        cache.forget()
+    return freed
 
 
 # What a move carries: the data's own parts (kept's home also holds run/, which stays with the program's user).

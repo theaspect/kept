@@ -3475,6 +3475,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_setup(urlsplit(self.path).path.rsplit("/", 1)[1])
         if handler := registry.route("POST", urlsplit(self.path).path):  # a module's own (D101 step 5)
             return self._post_module(handler)
+        if urlsplit(self.path).path == "/api/data/empty":  # a module's cache emptied on demand (registry.Cache)
+            from kept.store import datafolder
+
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                request = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 10 else {}
+                freed = datafolder.empty(str(request.get("cache") or ""))
+            except (ValueError, OSError) as e:
+                return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+            return self.send_json(json.dumps({"ok": True, "freed": freed}).encode("utf-8"))
         if urlsplit(self.path).path in ("/api/data/move", "/api/data/move-cancel"):
             from kept.store import datafolder
 

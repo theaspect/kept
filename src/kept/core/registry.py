@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:  # importlib.resources is loaded where a folder is asked for
     from importlib.resources.abc import Traversable
+    from pathlib import Path
 
 log = logging.getLogger("kept.registry")
 
@@ -67,9 +68,21 @@ class Manifest:
     doctor: Callable[..., list] | None = None  # (settings, running step names) -> [(key, what, unit, why)]: its steps
     # on in Settings that cannot run here (lean core item 18)
     pages: dict = field(default_factory=dict)  # "/path" -> Page: its own page in the viewer, with its header link
+    caches: dict = field(default_factory=dict)  # key -> Cache: its files kept to save time, emptied on demand
     static: str = ""  # its own browser files: a folder beside the code registering it ("web"),
     # served at /static/modules/<name>/
     offer: "Offer | None" = None  # the setup guide offers to turn it on, apart from the levels (D169)
+
+
+@dataclass(frozen=True)
+class Cache:
+    """A file of its own a module keeps to save time, made again when lost, emptied on demand from the Data folder
+    page or `kept data empty` (the user, 2026-12-24: "make sure that db is purgeable", "on demand")."""
+
+    title: str  # "Search queries' vectors"
+    about: str  # what is lost when it is emptied
+    path: Callable[[], "Path"]  # the file (its -wal and -shm go with it)
+    forget: Callable[[], None] | None = None  # what the module holds of it in memory, dropped too
 
 
 @dataclass(frozen=True)

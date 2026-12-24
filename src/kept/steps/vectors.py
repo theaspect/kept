@@ -709,15 +709,48 @@ def messages_of(db: sqlite3.Connection, hits: list[tuple[str, str, float]]) -> l
 
 _QUERY_CACHE: dict[tuple[str, str], bytes] = {}  # (model, query) -> packed vector: a repeated search is instant
 _QUERY_CACHE_SIZE = 200
+QUERIES_KEPT = 5000  # on disk: a query's vector costs a second on the CPU (the user: "you can cache search vectors")
+
+
+def queries_path() -> Path:
+    return config.rebuild_dir() / "search" / "queries.sqlite"
+
+
+def _forget_queries() -> None:
+    _QUERY_CACHE.clear()
+
+
+def _queries() -> sqlite3.Connection:
+    """The queries' vectors on disk, kept across restarts: by a hash of the model and the query, never its words."""
+    path = queries_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path, timeout=5)
+    db.execute("CREATE TABLE IF NOT EXISTS queries (key TEXT PRIMARY KEY, vector BLOB NOT NULL, used REAL NOT NULL)")
+    return db
 
 
 def query_vector(engine: Engine, query: str) -> bytes:
+    """The query's vector: from memory, else from disk, else made (a second on the CPU: the card is the index's)."""
     key = (engine.version, " ".join(query.lower().split()))
-    if key not in _QUERY_CACHE:
-        if len(_QUERY_CACHE) >= _QUERY_CACHE_SIZE:
-            _QUERY_CACHE.pop(next(iter(_QUERY_CACHE)))
-        _QUERY_CACHE[key] = pack(engine.embed([query], query=True)[0])
-    return _QUERY_CACHE[key]
+    if key in _QUERY_CACHE:
+        return _QUERY_CACHE[key]
+    digest = hashlib.sha256("\n".join(key).encode("utf-8")).hexdigest()
+    vector = None
+    with contextlib.suppress(sqlite3.Error, OSError), contextlib.closing(_queries()) as db:
+        row = db.execute("SELECT vector FROM queries WHERE key = ?", (digest,)).fetchone()
+        vector = row[0] if row else None
+    if vector is None:
+        vector = pack(engine.embed([query], query=True)[0])
+    with contextlib.suppress(sqlite3.Error, OSError), contextlib.closing(_queries()) as db:  # a cache: never in the way
+        db.execute("INSERT OR REPLACE INTO queries VALUES (?, ?, ?)", (digest, vector, time.time()))
+        db.execute(
+            "DELETE FROM queries WHERE key NOT IN (SELECT key FROM queries ORDER BY used DESC LIMIT ?)", (QUERIES_KEPT,)
+        )
+        db.commit()
+    if len(_QUERY_CACHE) >= _QUERY_CACHE_SIZE:
+        _QUERY_CACHE.pop(next(iter(_QUERY_CACHE)))
+    _QUERY_CACHE[key] = vector
+    return vector
 
 
 def search(db: sqlite3.Connection, engine: Engine, query: str, limit: int = 50) -> list[tuple[int, int, float]]:
@@ -1074,5 +1107,14 @@ registry.register(
         steps=_steps,
         models=DOWNLOADS,
         doctor=_cannot_run,
+        caches={
+            "search-queries": registry.Cache(
+                "Search queries' vectors",
+                "each search's vector by meaning (a hash of its words, never the words): a search asked again skips "
+                "the model's second",
+                queries_path,
+                _forget_queries,
+            )
+        },
     )
 )

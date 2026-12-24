@@ -112,6 +112,15 @@ class VectorTest(unittest.TestCase):
         finally:
             db.close()
 
+    def test_a_query_is_turned_into_a_vector_once_even_across_restarts(self):  # "you can cache search vectors"
+        engine = FakeEngine()
+        first = vectors.query_vector(engine, "Soup  for supper")
+        vectors._QUERY_CACHE.clear()  # as after a restart
+        self.assertEqual(vectors.query_vector(engine, "soup for supper"), first)  # from disk
+        self.assertEqual(engine.calls, [(1, True)])  # made once
+        stored = (config.rebuild_dir() / "search" / "queries.sqlite").read_bytes()
+        self.assertNotIn(b"supper", stored)  # its hash only, never the words
+
     def test_a_new_model_embeds_everything_again(self):
         self.index(FakeEngine())
         other = FakeEngine()

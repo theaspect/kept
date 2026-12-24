@@ -556,7 +556,21 @@ def data_show(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     from kept.store import datafolder
 
     found = datafolder.summary()
-    return {"folder": found["folder"], "move_to": found["pending"] or "", "parts": found["parts"]}
+    return {"folder": found["folder"], "move_to": found["pending"] or "", "parts": found["parts"],
+            "caches": found["caches"]}  # fmt: skip
+
+
+def data_empty(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
+    """Empty a cache (kept data show lists them): made again as it is needed."""
+    from kept.store import datafolder
+
+    try:
+        datafolder.empty(a["cache"])
+    except ValueError as e:
+        raise Refused(str(e)) from None
+    except OSError as e:
+        raise Refused(str(e)) from None
+    return data_show(r, a)
 
 
 def data_move(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
@@ -584,6 +598,11 @@ def _data_text(answer: dict[str, Any]) -> str:
 
     lines = [f"the data: {answer['folder']}"]
     lines += [f"  {p['name']:<13} {units.size(p['bytes']):>10}  {p['about']}" for p in answer["parts"]]
+    if answer.get("caches"):
+        lines.append("caches (kept data empty CACHE):")
+        lines += [
+            f"  {c['key']:<15} {units.size(c['bytes']):>10}  {c['title']}: {c['about']}" for c in answer["caches"]
+        ]
     if answer["move_to"]:
         lines.append(f"moving to {answer['move_to']} when kept starts next (kept data cancel-move to stay)")
     return "\n".join(lines)
@@ -895,6 +914,13 @@ COMMANDS.update(
             (Opt("to", "text", "the new folder, a full path (D:\\kept)", required=True),),
             data_move,
             _data_text,
+        ),
+        ("data", "empty"): Command(
+            "empty a cache kept made to save time (kept data show lists them): made again as it is needed",
+            (Opt("cache", "text", "which: its key, as kept data show lists it", required=True),),
+            data_empty,
+            _data_text,
+            writes=True,
         ),
         ("data", "cancel-move"): Command(
             "stay where the data is: forget a move waiting for the next start", (), data_cancel_move, _data_text

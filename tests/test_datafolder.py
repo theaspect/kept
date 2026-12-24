@@ -94,3 +94,33 @@ class MoveTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CacheTest(unittest.TestCase):  # the user: "make sure that db is purgeable", "on demand"
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = config.OUTPUT_DIR
+        config.OUTPUT_DIR = Path(self.tmp.name)
+
+    def tearDown(self):
+        config.OUTPUT_DIR = self.saved
+        self.tmp.cleanup()
+
+    def test_a_cache_is_emptied_on_demand_with_what_is_held_in_memory(self):
+        import kept.installed  # noqa: F401  # every module registered, as in the program
+        from kept.steps import vectors
+
+        path = vectors.queries_path()
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"made-up" * 100)
+        path.with_name(path.name + "-wal").write_bytes(b"x" * 50)
+        vectors._QUERY_CACHE[("model", "made-up query")] = b"vector"
+        listed = {c["key"]: c for c in datafolder.caches()}
+        self.assertEqual(listed["search-queries"]["bytes"], 750)
+        self.assertIn("compare-files", listed)  # the comparison's hashes too
+        self.assertEqual(datafolder.empty("search-queries"), 750)
+        self.assertFalse(path.exists())
+        self.assertEqual(vectors._QUERY_CACHE, {})  # and the copy in memory
+        self.assertEqual({c["key"]: c["bytes"] for c in datafolder.caches()}["search-queries"], 0)
+        with self.assertRaises(ValueError):
+            datafolder.empty("no-such-cache")

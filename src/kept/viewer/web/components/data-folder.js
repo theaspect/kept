@@ -76,6 +76,15 @@ class KeptDataFolder extends LitElement {
     if (downloading) this.timer = setTimeout(() => this.refresh(), 3000);
   }
 
+  // A cache emptied on demand (the user: "make sure that db is purgeable", "on demand"): asked twice, as a removal
+  async empty(cache) {
+    if (this.emptying !== cache.key) { this.emptying = cache.key; this.requestUpdate(); return; }
+    this.emptying = '';
+    const answer = await post('/api/data/empty', { cache: cache.key });
+    this.note = answer.error ? `⚠ ${answer.error}` : `${cache.title}: emptied, ${size(answer.freed)} freed.`;
+    this.refresh();
+  }
+
   async open(what) {
     const answer = await post(`/api/data/${what}`, {});
     this.note = answer.error ? `⚠ ${answer.error}` : '';
@@ -137,6 +146,12 @@ class KeptDataFolder extends LitElement {
         ${this.note ? html`<p>${this.note}</p>` : nothing}
         <div class="parts">${d.parts.map(p => html`<div class="part"><b>${p.name} · ${size(p.bytes)}</b>
           <span>${p.about}</span></div>`)}</div>
+        ${(d.caches || []).length ? html`<h3>Caches</h3><p class="move-hint">Kept to save time, made again as needed.</p>
+          <table class="caches">${d.caches.map(c => html`<tr><td><b>${c.title}</b><br><span class="move-hint">${c.about}
+            </span></td><td>${size(c.bytes)}</td><td><wa-button size="s" appearance="outlined"
+            variant=${this.emptying === c.key ? 'danger' : 'neutral'} ?disabled=${!c.bytes}
+            @click=${() => this.empty(c)}>${this.emptying === c.key ? 'Really empty?' : 'Empty'}</wa-button></td></tr>`)}
+          </table>` : nothing}
         ${(d.media || []).length ? html`<p>Files: ${d.media.map(m => `${m.items.toLocaleString('en-US')} ${
           m.storage === 'inline' ? 'inside the database' : 'beside it'} (${size(m.bytes)})`).join(' · ')}.
           <a href="/settings#media">Settings > Media storage</a> decides which; <a href="/jobs">Jobs</a>: Rebalance, or Move files by hand.</p>` : nothing}

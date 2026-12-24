@@ -231,6 +231,14 @@ registry.register(
     registry.Manifest(
         name="compare",
         title="Compare a folder",
+        caches={
+            "compare-files": registry.Cache(
+                "Folder comparisons",
+                "each compared file's hash, by path, and each folder's last result: a folder is read whole again "
+                "the next time",
+                compare.files_path,
+            )
+        },
         commands={
             "compare": (
                 "a folder on this PC compared with the archive",
