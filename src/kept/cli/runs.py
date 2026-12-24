@@ -128,7 +128,7 @@ def _start(db: sqlite3.Connection, words: list[str], schedule: bool) -> int:
     if found.get("run"):
         print(f"run {found['run']}: {job.title} started (kept jobs log {found['run']})")
     else:
-        print(f"queued as {found['queued']}, number {found['position']}: {found['why']}")
+        print(f"queued as {found['queued']} ({found['position']} in line): {found['why']}")
     return 0
 
 

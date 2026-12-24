@@ -48,7 +48,7 @@ class KeptJobButton extends LitElement {
     }
     if (this.queued) {
       return html`<a href="/jobs" title="${this.queued.why}; it starts by itself when that ends (cancel it on the Jobs page)"
-        >queued · number ${this.queued.position} ›</a>`;
+        >queued · #${this.queued.queued} ›</a>`;
     }
     return html`<button type="button" ?disabled=${this.busy} title=${this.tip || nothing} @click=${() => this.start()}
         >${this.busy ? 'starting…' : this.label}</button>

@@ -56,7 +56,7 @@ class KeptSyncButton extends LitElement {
     }
     if (this.queued) {
       return html`<a href="/jobs" title="${this.queued.why}; it starts by itself when that ends (cancel it on the Jobs page)"
-        >queued · number ${this.queued.position} ›</a>`;
+        >queued · #${this.queued.queued} ›</a>`;
     }
     return html`<button type="button" ?disabled=${Boolean(this.busy)}
         title="start the Sync job for this chat (kept telegram sync --chat ${this.chat}): ${this.full

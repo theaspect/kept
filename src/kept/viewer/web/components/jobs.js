@@ -117,7 +117,7 @@ class KeptJobs extends LitElement {
     this.busy = '';
     this.say(job.name, answer.error || '');
     this.notes = { ...this.notes, [job.name]: answer.queued
-      ? `Queued, number ${answer.position}: ${answer.why}. It starts by itself when that ends.` : '' };
+      ? `Queued as #${answer.queued}, ${answer.position} in line: ${answer.why}. It starts by itself when that ends.` : '' };
     if (!answer.error) this.refresh();
   }
 
@@ -228,7 +228,7 @@ class KeptJobs extends LitElement {
     if (!rows.length) return html`<p class="muted">Nothing waiting: a job that needs a session another run holds
       waits here, and starts by itself when that run ends.</p>`;
     return html`<table><tr><th>#</th><th>job</th><th>waits for</th><th>queued from</th><th>queued</th><th></th></tr>
-      ${rows.map(q => html`<tr data-queued=${q.id}><td>${q.position}</td><td>${q.title}${named(q)}<div class="live">${q.argv}</div></td>
+      ${rows.map(q => html`<tr data-queued=${q.id}><td title=${`${q.position} in line`}>${q.id}</td><td>${q.title}${named(q)}<div class="live">${q.argv}</div></td>
         <td>${q.waits_for}</td><td>${q.how}</td><td>${q.queued}</td>
         <td><wa-button size="s" appearance="plain" variant="danger" title="take it out of the queue"
           ?loading=${this.busy === `cancel:${q.id}`} @click=${() => this.cancel(q)}>Cancel</wa-button></td></tr>`)}</table>`;
