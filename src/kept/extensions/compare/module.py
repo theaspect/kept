@@ -95,10 +95,10 @@ def _state_files(found: dict[str, Any], state: str) -> list[str]:
 
 
 WHAT = {
-    "kept": "kept keeps the same bytes",
-    "looks": "looks like a picture kept keeps",
-    "repeat": "repeats in this folder",
-    "only": "found nowhere else",
+    "kept": "also in kept",
+    "looks": "similar to a picture in kept",
+    "repeat": "duplicates in this folder",
+    "only": "not in kept",
 }
 
 
@@ -178,8 +178,8 @@ registry.register(
                 {
                     "folder": Action(
                         "PATH [--output json]",
-                        "which of the folder's files kept keeps already (the same bytes), "
-                        "which pictures look like one it keeps, which repeat in the folder; nothing is copied or "
+                        "which of the folder's files are also in kept (the same bytes), "
+                        "which pictures are similar to one in kept, which are duplicated in the folder; nothing is copied or "
                         "removed (`recycle` or the Compare page moves what you choose to the Recycle Bin)",
                         command,
                     ),
@@ -191,7 +191,7 @@ registry.register(
                     "recycle": Action(
                         "FOLDER (FILE... | --state S) [--yes]",
                         "move files of the last comparison to the Recycle "
-                        "Bin, each checked again: never one found nowhere else, never the last copy of a repeat",
+                        "Bin, each checked again: never one not in kept, never the last copy of a duplicate",
                         recycle_command,
                     ),
                 },
@@ -207,8 +207,8 @@ registry.register(
             Job(
                 "folder-compare",
                 "Compare a folder",
-                "A folder on this PC against the archive: which files kept "
-                "keeps already, which pictures look like one it keeps, which repeat in the folder (D116). Nothing is "
+                "Any folder on this PC checked against kept: which of its files are also in kept, which "
+                "pictures are similar to one in kept, which are duplicated in the folder (D116). Nothing is "
                 "copied.",
                 ("compare", "folder"),
                 (Param("path", "Folder", "folder", "the folder to compare"),),
@@ -219,7 +219,7 @@ registry.register(
             "/compare": registry.Page(
                 "Compare a folder",
                 "🔍 Compare",
-                "a folder on this PC against the archive: what kept keeps already",
+                "any folder on this PC checked against kept: which of its files kept has too",
                 "kept-compare",
                 "compare.js",
             )

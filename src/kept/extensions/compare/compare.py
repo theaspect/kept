@@ -321,7 +321,7 @@ def removable(found: dict[str, Any], chosen: list[str]) -> tuple[list[str], dict
         if f is None:
             refused[path] = "not in the last comparison: compare again"
         elif f["state"] == "only":
-            refused[path] = "found nowhere else: not removed"
+            refused[path] = "not in kept: not removed (kept has no copy of it)"
         elif f["state"] == "repeat" and all(t in chosen_set for t in f["same_as"]):
             refused[path] = "every copy here was chosen: one stays"
             chosen_set.discard(path)
