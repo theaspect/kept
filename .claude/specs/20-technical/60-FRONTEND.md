@@ -20,6 +20,14 @@ Today the viewer's pages are HTML built in Python with inline CSS and JavaScript
   the server stops writing HTML strings for anything interactive.
 - **Server rendering stays where it is cheap and fast** (the long chat timeline): a component can upgrade
   server-rendered markup rather than rebuild it, so a page of 200 messages still paints at once.
+- **The address holds the place** on every page that scrolls or filters (the user, 2026-12-23 and 2026-12-24:
+  "search scrolling should also change url", "compare should also update url. record it for all scrollable pages
+  as guidance"): what is shown (its filters, sort, folder or chat) and the item at a third of the window's height,
+  written with `history.replaceState` as it changes (no reload, no extra history entries), so reloading, going back
+  or sharing the address opens the page right there. The address wins over what the browser remembers
+  (`localStorage` keeps only the defaults for a bare address). Opening at an item loads what lies before it, opens
+  what hides it (a folder, a fold), and scrolls it under the sticky controls. Done: a chat and the Timeline
+  (`before`, `#m<id>`), search (`page`, `#m<id>`), Compare (`folder`, `show`, `min`, `order`, `at`).
 
 ## Moving there
 

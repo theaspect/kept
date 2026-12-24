@@ -167,11 +167,73 @@ class KeptCompare extends LitElement {
       const kept = localStorage.getItem(SMALLEST);
       if (kept !== null && SMALL.some(([n]) => String(n) === kept)) this.smallest = Number(kept);
     } catch (e) { /* no storage: the defaults */ }
+    this.fromAddress();
+  }
+
+  // ---- the address: what is shown and where (the user, 2026-12-24: "compare should also update url"). The folder,
+  // the kinds, the size, the order and the file being read, so reloading, going back or sharing opens it right there.
+  // The address wins over what this browser remembers.
+
+  fromAddress() {
+    const asked = new URLSearchParams(location.search);
+    if (asked.get('folder')) this.folder = asked.get('folder');
+    const show = (asked.get('show') || '').split(',').filter(k => k in STATES);
+    if (asked.has('show')) this.shown = new Set(show);
+    const min = asked.get('min');
+    if (min !== null && SMALL.some(([n]) => String(n) === min)) this.smallest = Number(min);
+    if (ORDERS.some(([key]) => key === asked.get('order'))) this.order = asked.get('order');
+    this.at = asked.get('at') || '';  // a file to open the list at, once it is drawn
+  }
+
+  toAddress() {
+    const url = new URL(location.href);
+    const set = (key, value) => (value ? url.searchParams.set(key, value) : url.searchParams.delete(key));
+    set('folder', this.folder);
+    set('show', [...this.shown].join(',') || 'none');
+    set('min', String(this.smallest));
+    set('order', this.order);
+    set('at', this.reading || '');
+    history.replaceState(null, '', url.pathname + url.search + url.hash);  // no reload, no extra history entries
+  }
+
+  // The file at a third of the window's height names the place, as a chat's and the search's lists do
+  followScrolling() {
+    let ticking = false;
+    const follow = () => {
+      ticking = false;
+      if (this.at) return;  // still opening at the address's file
+      const probe = window.innerHeight / 3;
+      const line = [...this.renderRoot.querySelectorAll('.line[data-path]')]
+        .find(l => l.getBoundingClientRect().bottom > probe);
+      const reading = line ? line.dataset.path : '';
+      if (reading === this.reading) return;
+      this.reading = reading;
+      this.toAddress();
+    };
+    window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(follow); } });
+  }
+
+  // Opened with ?at=: its folders opened, the list scrolled to it under the sticky controls
+  async openAt() {
+    const at = this.at;
+    if (!at || !this.found) return;
+    const parts = at.split('/');
+    this.open = new Set([...this.open, ...parts.slice(1).map((_, i) => parts.slice(0, i + 1).join('/'))]);
+    await this.updateComplete;
+    const line = this.renderRoot.querySelector(`.line[data-path="${CSS.escape(at)}"]`);
+    if (line) {
+      const bar = this.renderRoot.querySelector('.bar');
+      window.scrollTo({ top: window.scrollY + line.getBoundingClientRect().top - (bar ? bar.offsetHeight : 0)
+        - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-height')) || 57) });
+      this.reading = at;
+    }
+    this.at = '';
   }
 
   setSmallest(n) {
     this.smallest = n;
     try { localStorage.setItem(SMALLEST, String(n)); } catch (e) { /* not remembered */ }
+    this.toAddress();
     if (this.shown.has('only')) this.load();  // files not in kept come from the viewer by size: asked again
   }
 
@@ -179,18 +241,22 @@ class KeptCompare extends LitElement {
     const next = new Set(this.shown);
     on ? next.add(key) : next.delete(key);
     this.shown = next;
+    this.toAddress();
     if (key === 'only') this.load();  // sent only when shown: 1.1 million of them in a home folder
   }
 
   setOrder(order) {
     this.order = order;
     try { localStorage.setItem(ORDER, order); } catch (e) { /* not remembered */ }
+    this.toAddress();
   }
 
   connectedCallback() {
     super.connectedCallback();
-    if (this.folder) this.load().then(() => this.follow());  // a comparison still going: shown, followed
+    if (this.folder) this.load().then(() => this.openAt()).then(() => this.follow());  // a comparison going: followed
     getJSON('/api/compare/places').then(found => { this.places = found.places || []; });
+    this.toAddress();
+    this.followScrolling();
   }
 
   // A suggested folder (the user: "propose some default folders like desktop and downloads, documents whole home"):
@@ -200,6 +266,8 @@ class KeptCompare extends LitElement {
     this.found = null;
     this.run = null;
     this.ticked = new Set();
+    this.reading = '';
+    this.toAddress();
     this.load().then(() => this.follow());
   }
 
@@ -223,6 +291,7 @@ class KeptCompare extends LitElement {
   async compare() {
     if (!this.folder) return;
     this.recent = [this.folder, ...this.recent.filter(f => f !== this.folder)].slice(0, RECENT_KEPT);
+    this.toAddress();
     try {
       localStorage.setItem(SAVED, this.folder);
       localStorage.setItem(RECENT, JSON.stringify(this.recent));
