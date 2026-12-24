@@ -1,7 +1,9 @@
 // <kept-compare>: a folder on this PC against the archive, as a tree (/compare, D116; the user: "a tree-like list of
 // files so I can remove them from the folder and keep them in kept; think of GitHub's diff"). Each file: in kept (the
-// same bytes), looks like a kept picture, repeats in the folder, or nowhere else. Ticked files go to the Recycle Bin,
-// checked again by the viewer first; a file found nowhere else, or the last copy of a repeat, never goes.
+// same bytes), similar to a picture in kept, or not in kept. It is for removing what kept has (the user, 2026-12-24:
+// "it's not about comparison between the files, it's about removing what [is] kept", Q209): copies inside the folder
+// are not a kind of their own. Ticked files go to the Recycle Bin, checked again by the viewer first; a file not in
+// kept never goes.
 import { LitElement, html, css, nothing } from 'lit';
 import { getJSON, post } from '@kept/base.js';
 
@@ -18,29 +20,15 @@ const STATES = {
   // folder downloads that isn't related to kept and not meant to be archived")
   kept: ['✓', 'also in kept', 'the same file is in kept too: safe to delete here'],
   looks: ['≈', 'similar to a picture in kept', 'a resized or re-saved copy of a picture in kept: look before deleting'],
-  repeat: ['⧉', 'extra copies in this folder', 'the same file more than once here: deleting all but one copy frees this; one copy always stays'],
   only: ['•', 'not in kept', 'kept has no copy: never moved to the Recycle Bin'],
 };
 const SAVED = 'kept-compare-folder';
 const ORDER = 'kept-compare-order';
 const SMALLEST = 'kept-compare-smallest';
-// What the list leaves out, by the space a line frees (the user, 2026-12-24: "fast and simple identification of what
-// could be deleted ... top down from the biggest doubles ... i don't care about small files"; "let's start with
-// 100mb", then "change to 10 mb"): a file's size, or for a set of copies, all but one of them
+// What the list leaves out, by size (the user, 2026-12-24: "fast and simple identification of what could be deleted
+// ... top down from the biggest ... i don't care about small files"; "let's start with 100mb", then "change to 10 mb")
 const SMALL = [[0, 'All'], [1e6, '1 MB'], [1e7, '10 MB'], [1e8, '100 MB']];
 
-// The sets of copies among duplicates: each file names its twins (same_as), so every copy of a set has one key
-const setKey = f => [f.path, ...(f.same_as || [])].sort().join('\n');
-function copySets(files) {
-  const sets = new Map();
-  for (const f of files.filter(x => x.state === 'repeat')) {
-    const key = setKey(f);
-    if (!sets.has(key)) sets.set(key, []);
-    sets.get(key).push(f);
-  }
-  return [...sets.values()];
-}
-const frees = set => set[0].size * (set.length - 1);  // all but one copy
 // How the files are listed: in their folders, or one list across them, the biggest or the newest first (so the
 // biggest copies go to the Recycle Bin first, the user, 2026-12-19)
 const ORDERS = [['folders', 'Folders', 'in their folders, by name'],
@@ -63,7 +51,7 @@ function tree(files) {
   return root;
 }
 
-function tally(node, out = { kept: 0, looks: 0, repeat: 0, only: 0, bytes: 0 }) {
+function tally(node, out = { kept: 0, looks: 0, only: 0, bytes: 0 }) {
   node.files.forEach(f => { out[f.state] += 1; });
   Object.values(node.folders).forEach(child => tally(child, out));
   return out;
@@ -77,7 +65,7 @@ class KeptCompare extends LitElement {
   static properties = { folder: { state: true }, found: { state: true }, ticked: { state: true },
                         open: { state: true }, shown: { state: true }, busy: { state: true }, note: { state: true },
                         confirm: { state: true }, order: { state: true }, run: { state: true },
-                        smallest: { state: true } };
+                        smallest: { state: true }, places: { state: true } };
 
   static styles = css`
     .run { margin: 10px 0 4px; } .run p { margin: 0 0 4px; }
@@ -95,6 +83,7 @@ class KeptCompare extends LitElement {
     button:disabled { opacity: .5; cursor: default; }
     /* which kinds the list shows: checkboxes, plainly on or off (the user, 2026-12-24: "is it toggles? should be
        checkboxes"); they were pills that only faded when off */
+    .places button.on { border-color: var(--accent); color: var(--accent); }
     .line.set { background: color-mix(in srgb, var(--accent) 6%, transparent); font-weight: 600; }
     .line.set button.small { padding: 0 8px; font-size: 12px; font-weight: 400; }
     .shown { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
@@ -111,9 +100,8 @@ class KeptCompare extends LitElement {
     .line.folder { background: color-mix(in srgb, var(--card), var(--line) 40%); font-weight: 600; cursor: pointer; }
     .line.kept { background: color-mix(in srgb, var(--card), #2da44e 10%); }
     .line.looks { background: color-mix(in srgb, var(--card), #d4a72c 12%); }
-    .line.repeat { background: color-mix(in srgb, var(--card), #8250df 8%); }
     .mark { width: 1.2em; text-align: center; }
-    .kept .mark { color: #2da44e; } .looks .mark { color: #bf8700; } .repeat .mark { color: #8250df; }
+    .kept .mark { color: #2da44e; } .looks .mark { color: #bf8700; }
     .only .mark { color: var(--muted); }
     .name { overflow-wrap: anywhere; }
     .size { color: var(--muted); margin-left: auto; font-variant-numeric: tabular-nums; }
@@ -136,7 +124,7 @@ class KeptCompare extends LitElement {
     this.open = new Set(['']);
     // the kinds there is something to do about; the files found nowhere else stay unticked and off the list until
     // asked for (the user: "not archived should be off by default then"; named "not in kept")
-    this.shown = new Set(['kept', 'looks', 'repeat']);
+    this.shown = new Set(['kept', 'looks']);
     this.order = 'size';  // biggest first unless chosen otherwise (Q206)
     this.smallest = 1e7;
     try {
@@ -159,6 +147,17 @@ class KeptCompare extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     if (this.folder) this.load().then(() => this.follow());  // a comparison still going: shown, followed
+    getJSON('/api/compare/places').then(found => { this.places = found.places || []; });
+  }
+
+  // A suggested folder (the user: "propose some default folders like desktop and downloads, documents whole home"):
+  // in the box as ~\\..., its last comparison shown if there is one
+  pick(folder) {
+    this.folder = folder;
+    this.found = null;
+    this.run = null;
+    this.ticked = new Set();
+    this.load().then(() => this.follow());
   }
 
   async load() {
@@ -240,16 +239,6 @@ class KeptCompare extends LitElement {
     this.confirm = false;
   }
 
-  tickRepeats() {  // every repeat but the first of its group (by path): one copy stays
-    const keep = new Set();
-    const next = new Set(this.ticked);
-    for (const f of this.found.files.filter(x => x.state === 'repeat').sort((a, b) => a.path.localeCompare(b.path))) {
-      const group = [f.path, ...f.same_as].sort()[0];
-      if (keep.has(group) || f.path !== group) next.add(f.path); else keep.add(group);
-    }
-    this.ticked = next;
-  }
-
   async recycle() {
     if (!this.confirm) { this.confirm = true; return; }
     this.confirm = false;
@@ -272,11 +261,14 @@ class KeptCompare extends LitElement {
         the folder. Nothing is copied into kept; what you tick goes to the Recycle Bin, never a file that is not in
         kept.</p>
       <div class="row">
-        <input type="text" placeholder="the folder, e.g. D:\\Photos" .value=${this.folder}
+        <input type="text" placeholder="the folder: ~\\Downloads, D:\\Photos, %USERPROFILE%\\Desktop" .value=${this.folder}
           @input=${e => { this.folder = e.target.value; }} @keydown=${e => { if (e.key === 'Enter') this.compare(); }}>
         <button class="main" ?disabled=${this.busy || !this.folder} @click=${() => this.compare()}>Compare</button>
         ${this.found ? html`<span class="muted">compared ${this.found.compared_at.slice(0, 16).replace('T', ' ')}</span>` : nothing}
       </div>
+      ${(this.places || []).length ? html`<div class="row places"><span class="muted">Folders</span>${this.places.map(p =>
+        html`<button class=${this.folder === p.folder ? 'on' : ''} title=${p.tip || p.folder}
+          @click=${() => this.pick(p.folder)}>${p.label}</button>`)}</div>` : nothing}
       ${this.runLine()}
       ${this.note ? html`<p>${this.note}</p>` : nothing}
       ${this.found ? this.result(this.found) : nothing}`;
@@ -286,22 +278,15 @@ class KeptCompare extends LitElement {
     const files = found.files;
     const ticked = files.filter(f => this.ticked.has(f.path));
     const tickedBytes = ticked.reduce((n, f) => n + f.size, 0);
-    const sets = copySets(files);
-    const setFrees = new Map(sets.flatMap(set => set.map(f => [f.path, frees(set)])));
-    const worth = f => (f.state === 'repeat' ? setFrees.get(f.path) || 0 : f.size);  // the space its line frees
     const kinds = files.filter(f => this.shown.has(f.state));
-    const listed = kinds.filter(f => worth(f) >= this.smallest);
-    const hidden = kinds.filter(f => worth(f) < this.smallest);
-    // the duplicates' figure is what deleting them frees: the extra copies, not every copy
-    const figure = key => key === 'repeat'
-      ? [sets.reduce((n, set) => n + set.length - 1, 0), sets.reduce((n, set) => n + frees(set), 0)]
-      : [found.counts[key], found.bytes[key]];
+    const listed = kinds.filter(f => f.size >= this.smallest);
+    const hidden = kinds.filter(f => f.size < this.smallest);
     return html`<div class="bar">
         <div class="row" role="group" aria-label="Show in the list">
           <span class="muted">Show</span>${Object.entries(STATES).map(([key, [mark, label, tip]]) => html`<label
           class="shown" title=${tip}><input type="checkbox" .checked=${this.shown.has(key)} @change=${e => {
             const next = new Set(this.shown); e.target.checked ? next.add(key) : next.delete(key); this.shown = next; }}>
-          ${mark} ${count(figure(key)[0])} ${label} · ${size(figure(key)[1])}</label>`)}</div>
+          ${mark} ${count(found.counts[key])} ${label} · ${size(found.bytes[key])}</label>`)}</div>
         <div class="row" role="group" aria-label="Hide smaller than">
           <span class="muted">Hide smaller than</span><span class="order">${SMALL.map(([n, label]) =>
             html`<button class=${this.smallest === n ? 'on' : ''} aria-pressed=${this.smallest === n}
@@ -316,7 +301,6 @@ class KeptCompare extends LitElement {
         </div>
         <div class="row">
           <button @click=${() => this.tick(files.filter(f => f.state === 'kept'), true)}>Tick everything also in kept</button>
-          <button @click=${() => this.tickRepeats()}>Tick extra copies (one stays)</button>
           <button ?disabled=${!ticked.length} @click=${() => { this.ticked = new Set(); this.confirm = false; }}>Clear</button>
           <button class=${this.confirm ? 'danger' : 'main'} ?disabled=${!ticked.length || this.busy}
             @click=${() => this.recycle()}>${this.confirm ? `Really move ${count(ticked.length)} files?`
@@ -326,28 +310,10 @@ class KeptCompare extends LitElement {
       <div class="tree">${this.order === 'folders' ? this.node(tree(listed), 0) : this.flat(listed)}</div>`;
   }
 
-  flat(files) {  // one list across the folders, the biggest or the newest first; a set of copies is one line, by the
-    // space deleting all but one of them frees (Q206), its copies under it
-    const sets = copySets(files);
-    const inSet = new Set(sets.flat().map(f => f.path));
-    const items = [
-      ...files.filter(f => !inSet.has(f.path)).map(f => ({ worth: f.size, when: f.modified || 0, file: f })),
-      ...sets.map(set => ({ worth: frees(set), when: Math.max(...set.map(f => f.modified || 0)), set })),
-    ];
-    const key = this.order === 'size' ? i => i.worth : i => i.when;
-    items.sort((a, b) => key(b) - key(a));
-    return items.map(i => (i.file ? this.file(i.file, 0, true) : this.copies(i.set)));
-  }
-
-  copies(set) {  // a set of copies: what deleting all but one frees, a button doing that, the copies under it
-    const ordered = [...set].sort((a, b) => a.path.localeCompare(b.path));
-    const rest = ordered.slice(1);
-    const allButOne = rest.every(f => this.ticked.has(f.path)) && !this.ticked.has(ordered[0].path);
-    return html`<div class="line set"><span class="mark">⧉</span><span class="name">${count(set.length)} copies of
-        ${ordered[0].path.split('/').pop()}</span><button class="small" ?disabled=${allButOne}
-        @click=${() => { this.tick([ordered[0]], false); this.tick(rest, true); }}>Tick all but one</button>
-        <span class="why">frees</span><span class="size">${size(frees(set))}</span></div>
-      ${ordered.map(f => this.file(f, 1, true))}`;
+  flat(files) {  // one list across the folders: the biggest, or the newest, first; each with its folder
+    const key = this.order === 'size' ? f => f.size : f => f.modified || 0;
+    const sorted = [...files].sort((a, b) => key(b) - key(a) || a.path.localeCompare(b.path));
+    return sorted.map(f => this.file(f, 0, true));
   }
 
   node(n, depth) {
@@ -376,7 +342,6 @@ class KeptCompare extends LitElement {
         target="_blank">${k.chat}</a>`)}`
       : f.state === 'looks' ? html`looks like ${f.looks.slice(0, 2).map((k, i) => html`${i ? ', ' : ''}<a
         href="/message/${k.item}" target="_blank">${k.chat}</a> (${k.distance} bits apart)`)}`
-      : f.state === 'repeat' ? html`same as ${f.same_as[0]}${f.same_as.length > 1 ? ` and ${f.same_as.length - 1} more` : ''}`
       : label;
     const folder = withFolder && f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/') + 1) : '';
     return html`<div class="line ${f.state}" data-path=${f.path} style=${`padding-left:${10 + depth * 18}px`}

@@ -1,6 +1,6 @@
-"""A folder on this PC compared with the archive (D116, Q128-Q131): which of its files kept already keeps (the same
-bytes), which pictures look like one kept keeps (re-saved, resized: Telegram recompresses what it is sent), and which
-repeat inside the folder. Nothing is copied into the archive; the page shows the folder as a tree and moves what the
+"""A folder on this PC compared with the archive (D116, Q128-Q131): which of its files are also in kept (the same
+bytes), which pictures are similar to one in kept (re-saved, resized: Telegram recompresses what it is sent), and which
+are not in kept. It is for removing what kept has (Q209). Nothing is copied into the archive; the page shows the folder as a tree and moves what the
 user ticks to the Recycle Bin.
 
 Every file is hashed (SHA-256); a JPEG is fingerprinted from the small thumbnail a camera or a phone puts in its EXIF
@@ -25,9 +25,9 @@ if TYPE_CHECKING:
 STATES = (
     "kept",
     "looks",
-    "repeat",
     "only",
-)  # in kept (same bytes); looks like a kept picture; repeats here; nowhere else
+)  # in kept (same bytes); similar to a picture in kept; not in kept. Copies inside the folder are no kind of their own
+# (Q209: the page is for removing what kept has); a result kept before says "repeat", read as "only" (result())
 
 TABLE = """CREATE TABLE IF NOT EXISTS derived.folder_files (
         path        TEXT PRIMARY KEY,       -- absolute
@@ -227,14 +227,10 @@ def compare(
         if a < base <= b:  # one of the archive's, one of the folder's
             chat, message = archive_prints[a][:2]
             looks.setdefault(b - base, []).append({**_where(db, titles, chat, message), "distance": d})
-    same: dict[str, list[int]] = {}
-    for i, f in enumerate(files):
-        same.setdefault(f["sha256"], []).append(i)
     counts = {s: 0 for s in STATES}
     out: list[dict[str, Any]] = []
     for i, f in enumerate(files):
-        twins = [files[j]["rel"] for j in same[f["sha256"]] if j != i]
-        state = "kept" if f["sha256"] in kept else "looks" if i in looks else "repeat" if twins else "only"
+        state = "kept" if f["sha256"] in kept else "looks" if i in looks else "only"
         counts[state] += 1
         out.append(
             {
@@ -244,7 +240,6 @@ def compare(
                 "state": state,
                 "kept": kept.get(f["sha256"], [])[:5],
                 "looks": sorted(looks.get(i, []), key=lambda x: x["distance"])[:5],
-                "same_as": twins[:10],
             }
         )
     return {
@@ -275,10 +270,18 @@ def result_path(folder: Path) -> Path:
 
 
 def result(folder: Path) -> dict[str, Any] | None:
+    """The folder's last comparison; one kept before Q209 reads its copies inside the folder ("repeat") as not in kept."""
     try:
-        return json.loads(result_path(folder).read_text(encoding="utf-8"))
+        found = json.loads(result_path(folder).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+    for f in found.get("files") or []:
+        if f.get("state") == "repeat":
+            f["state"] = "only"
+    for figures in (found.get("counts") or {}, found.get("bytes") or {}):
+        if "repeat" in figures:
+            figures["only"] = figures.get("only", 0) + figures.pop("repeat")
+    return found
 
 
 def run(folder: Path, say: Callable[[str], None] = print) -> dict[str, Any]:
@@ -310,10 +313,9 @@ def run(folder: Path, say: Callable[[str], None] = print) -> dict[str, Any]:
 
 
 def removable(found: dict[str, Any], chosen: list[str]) -> tuple[list[str], dict[str, str]]:
-    """Which of the chosen files may go, and why the others may not: only a file kept keeps, one that looks like a
-    kept picture, or a repeat whose last copy here stays; never a file found nowhere else."""
+    """Which of the chosen files may go, and why the others may not: a file kept keeps, or one similar to a picture
+    in kept; never a file not in kept (Q209: the page is for removing what kept has)."""
     by_path = {f["path"]: f for f in found["files"]}
-    chosen_set = set(chosen)
     ok: list[str] = []
     refused: dict[str, str] = {}
     for path in chosen:
@@ -322,9 +324,6 @@ def removable(found: dict[str, Any], chosen: list[str]) -> tuple[list[str], dict
             refused[path] = "not in the last comparison: compare again"
         elif f["state"] == "only":
             refused[path] = "not in kept: not removed (kept has no copy of it)"
-        elif f["state"] == "repeat" and all(t in chosen_set for t in f["same_as"]):
-            refused[path] = "every copy here was chosen: one stays"
-            chosen_set.discard(path)
         else:
             ok.append(path)
     return ok, refused

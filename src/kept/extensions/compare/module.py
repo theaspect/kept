@@ -13,16 +13,74 @@ from kept.core.shapes import Action, Job, Param
 from kept.extensions.compare import compare
 
 
+def expanded(text: str) -> Path:
+    """A folder as typed: ~ for the home folder, %VARIABLES% (Windows) or $VARIABLES expanded, so the page shows and
+    keeps ~\\Downloads, never the user's name (the user, 2026-12-24: "use substitution patterns to avoid putting the
+    user's name")."""
+    import os
+
+    return Path(os.path.expandvars(text.strip())).expanduser()
+
+
 def _folder(request: dict[str, Any]) -> Path:
-    folder = Path(str(request.get("folder") or "")).expanduser()
+    folder = expanded(str(request.get("folder") or ""))
     if not str(request.get("folder") or "").strip() or not folder.is_dir():
         raise registry.Refused("give a folder on this PC")
     return folder
 
 
+# Windows' own record of where these are (a Desktop or Documents moved into OneDrive is found there): the names under
+# User Shell Folders, each with %USERPROFILE% in its value
+KNOWN = (
+    ("Desktop", "Desktop"),
+    ("Downloads", "{374DE290-123F-4565-9164-39C4925E467B}"),
+    ("Documents", "Personal"),
+)
+
+
+def places(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
+    """The folders offered at a click (the user, 2026-12-24: "propose some default folders like desktop and downloads,
+    documents whole home"): those that exist, each as ~\\..., the home folder as ~."""
+    import os
+
+    home = Path.home()
+    found = []
+    for label, name in KNOWN:
+        where = home / ("Downloads" if label == "Downloads" else label)
+        if os.name == "nt":
+            import winreg
+
+            try:
+                with winreg.OpenKey(
+                    winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+                ) as key:
+                    where = expanded(winreg.QueryValueEx(key, name)[0])
+            except OSError:
+                pass
+        if where.is_dir():
+            found.append({"label": label, "folder": _short(where, home)})
+    # where Telegram Desktop saves what you download (the user: "most of files for cleanup is from telegram folder"):
+    # its own default, under Downloads, else one of the other usual places
+    for where in (home / "Downloads" / "Telegram Desktop", home / "Documents" / "Telegram Desktop"):
+        if where.is_dir():
+            found.append({"label": "Telegram Desktop", "folder": _short(where, home),
+                          "tip": "where Telegram Desktop saves the files you download"})  # fmt: skip
+            break
+    found.append({"label": "Home", "folder": "~", "tip": "every file under your home folder: hours the first time"})
+    return {"places": found}
+
+
+def _short(where: Path, home: Path) -> str:
+    """~\\Downloads for a folder under the home folder; any other as it is."""
+    try:
+        return str(Path("~") / where.relative_to(home))
+    except ValueError:
+        return str(where)
+
+
 def result(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
     """The last comparison of a folder; {} before any."""
-    return compare.result(Path(request["folder"])) or {} if request.get("folder") else {}
+    return compare.result(expanded(str(request["folder"]))) or {} if request.get("folder") else {}
 
 
 def start(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]:
@@ -44,7 +102,7 @@ def run_state(db: sqlite3.Connection, request: dict[str, Any]) -> dict[str, Any]
     from kept.runs import jobs
     from kept.viewer import jobs_page
 
-    folder = str(Path(str(request.get("folder") or "")).expanduser())
+    folder = str(expanded(str(request.get("folder") or "")))
     if not folder.strip():
         return {}
     for row in jobs.queued(db):
@@ -97,7 +155,6 @@ def _state_files(found: dict[str, Any], state: str) -> list[str]:
 WHAT = {
     "kept": "also in kept",
     "looks": "similar to a picture in kept",
-    "repeat": "duplicates in this folder",
     "only": "not in kept",
 }
 
@@ -108,7 +165,7 @@ def result_command(rest: list[str]) -> int:
 
     words = [w for w in rest if not w.startswith("--") and w != options.option(rest, "--state")]
     if len(words) != 1:
-        print("kept compare result FOLDER [--state kept|looks|repeat|only]", file=sys.stderr)
+        print("kept compare result FOLDER [--state kept|looks|only]", file=sys.stderr)
         return 2
     found = compare.result(Path(words[0]))
     if not found:
@@ -132,14 +189,14 @@ def result_command(rest: list[str]) -> int:
 
 def recycle_command(rest: list[str]) -> int:
     """`kept compare recycle FOLDER (FILE... | --state S) [--yes]`: as the Compare page's Move to the Recycle Bin:
-    each file checked again first; never one found nowhere else, never the last copy of a repeat."""
+    each file checked again first; never a file not in kept."""
     from kept.core import shapes as options
 
     state = options.option(rest, "--state")
     words = [w for w in rest if not w.startswith("--") and w != state]
     if len(words) < 1 or (len(words) == 1 and not state):
         print(
-            "kept compare recycle FOLDER (FILE... | --state kept|looks|repeat) [--yes]: FILE as `kept compare "
+            "kept compare recycle FOLDER (FILE... | --state kept|looks) [--yes]: FILE as `kept compare "
             "result` lists it",
             file=sys.stderr,
         )
@@ -179,19 +236,19 @@ registry.register(
                     "folder": Action(
                         "PATH [--output json]",
                         "which of the folder's files are also in kept (the same bytes), "
-                        "which pictures are similar to one in kept, which are duplicated in the folder; nothing is copied or "
+                        "which pictures are similar to one in kept, which are not in kept; nothing is copied or "
                         "removed (`recycle` or the Compare page moves what you choose to the Recycle Bin)",
                         command,
                     ),
                     "result": Action(
-                        "FOLDER [--state kept|looks|repeat|only]",
+                        "FOLDER [--state kept|looks|only]",
                         "the last comparison of a folder, as the Compare page shows it",
                         result_command,
                     ),
                     "recycle": Action(
                         "FOLDER (FILE... | --state S) [--yes]",
                         "move files of the last comparison to the Recycle "
-                        "Bin, each checked again: never one not in kept, never the last copy of a duplicate",
+                        "Bin, each checked again: never a file not in kept",
                         recycle_command,
                     ),
                 },
@@ -200,6 +257,7 @@ registry.register(
         routes={
             "GET /api/compare/result": result,
             "GET /api/compare/run": run_state,
+            "GET /api/compare/places": places,
             "POST /api/compare/start": start,
             "POST /api/compare/recycle": recycle,
         },
@@ -208,7 +266,7 @@ registry.register(
                 "folder-compare",
                 "Compare a folder",
                 "Any folder on this PC checked against kept: which of its files are also in kept, which "
-                "pictures are similar to one in kept, which are duplicated in the folder (D116). Nothing is "
+                "pictures are similar to one in kept, which are not in kept (D116). Nothing is "
                 "copied.",
                 ("compare", "folder"),
                 (Param("path", "Folder", "folder", "the folder to compare"),),

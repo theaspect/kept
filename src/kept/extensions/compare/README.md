@@ -19,14 +19,17 @@ Each file gets one of four states:
 | --- | --- |
 | ✓ **also in kept** | kept has the very same bytes; the page names the messages that hold them |
 | ≈ **similar to a picture in kept** | a resized or re-saved copy of a picture in kept (Telegram recompresses what it is sent): look before deleting |
-| ⧉ **duplicates in this folder** | the same bytes are elsewhere in this folder; one copy always stays |
 | • **not in kept** | kept has no copy: it stays in the folder, never moved to the Recycle Bin |
 
 Checkboxes above the list choose which of these it shows; *not in kept* is off at first, as there is nothing to do
 about those files. The page shows the folder as a tree. Tick files one by one, or use *Tick everything also in
-kept* and *Tick duplicates (one stays)*, then move what you ticked to the **Recycle Bin**. Nothing is deleted outright, and each file is checked again
-first. A file is refused if it changed since the comparison, if it is found nowhere else, or if it is the last copy of a
-repeat.
+kept*, then move what you ticked to the **Recycle Bin**. Nothing is deleted outright, and each file is checked again
+first. A file is refused if it changed since the comparison, or if it is not in kept.
+
+It is for removing what kept has, not for tidying the folder in general: files repeated inside the folder are simply
+*not in kept* unless kept has them (Q209). The list opens with the biggest first and hides files under 10 MB (both
+remembered), and offers the usual folders at a click (Desktop, Downloads, Documents, Telegram Desktop's, the whole
+home folder), written `~\\...` so the page never holds your user name.
 
 Pictures are compared by the small thumbnail a camera or a phone stores inside a JPEG, with the same fingerprint the
 archive uses for its own pictures, so a big folder does not need every picture decoded. Pictures in other formats are

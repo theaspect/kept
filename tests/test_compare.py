@@ -1,5 +1,5 @@
 """A folder compared with the archive (D116): the EXIF thumbnail read without decoding, each file's state (kept,
-looks, repeat, only), what may go to the Recycle Bin, and the extension's own job, page and browser file. Made-up
+looks, only), what may go to the Recycle Bin, and the extension's own job, page and browser file. Made-up
 files and messages."""
 
 import struct
@@ -70,6 +70,21 @@ class CompareTest(unittest.TestCase):
             (chat, message, f"U{message}", sha),
         )
 
+    def test_folders_are_named_without_the_users_name(self):  # "use substitution patterns"
+        import os
+        from unittest import mock
+
+        from kept.extensions.compare import module
+
+        self.assertEqual(module.expanded("~"), Path.home())
+        with mock.patch.dict(os.environ, {"KEPT_TEST_FOLDER": str(self.folder)}):
+            self.assertEqual(module.expanded("%KEPT_TEST_FOLDER%" if os.name == "nt" else "$KEPT_TEST_FOLDER"), self.folder)
+        found = module.places(self.db, {})["places"]
+        self.assertEqual(found[-1]["folder"], "~")  # the whole home folder, always offered
+        for place in found:
+            self.assertNotIn(Path.home().name, place["folder"])  # never the user's own folder name
+            self.assertTrue(module.expanded(place["folder"]).is_dir())
+
     def test_the_page_follows_its_run(self):  # "i don't see if it failed stuck or don't even started"
         import json
         import os
@@ -96,7 +111,7 @@ class CompareTest(unittest.TestCase):
         found = module.run_state(self.db, {"folder": folder})
         self.assertEqual((found["state"], found["exit"]), ("failed", 1))  # said, with its log a click away
 
-    def test_each_file_is_kept_looks_repeat_or_only(self):
+    def test_each_file_is_kept_looks_or_only(self):  # copies inside the folder: no kind of their own (Q209)
         files = {"trip/a.jpg": b"aaa", "trip/b.jpg": b"bbb", "c.txt": b"ccc", "copy/c.txt": b"ccc", "d.txt": b"ddd"}
         for rel, data in files.items():
             (self.folder / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -112,28 +127,31 @@ class CompareTest(unittest.TestCase):
         state = {f["path"]: f["state"] for f in found["files"]}
         self.assertEqual(
             state,
-            {"trip/a.jpg": "kept", "trip/b.jpg": "looks", "c.txt": "repeat", "copy/c.txt": "repeat", "d.txt": "only"},
+            {"trip/a.jpg": "kept", "trip/b.jpg": "looks", "c.txt": "only", "copy/c.txt": "only", "d.txt": "only"},
         )
-        self.assertEqual(found["counts"], {"kept": 1, "looks": 1, "repeat": 2, "only": 1})
+        self.assertEqual(found["counts"], {"kept": 1, "looks": 1, "only": 3})
         self.assertEqual(next(f for f in found["files"] if f["state"] == "looks")["looks"][0]["distance"], 2)
         d = self.folder / "d.txt"  # its date, for the page's "Newest first" (and its size, for "Biggest first")
         self.assertEqual(next(f for f in found["files"] if f["path"] == "d.txt")["modified"], int(d.stat().st_mtime))
         again = compare.scan(self.db, self.folder)  # unchanged: read from the table
         self.assertEqual({f["rel"]: f["sha256"] for f in again}, sha)
 
-    def test_never_a_file_found_nowhere_else_and_one_copy_of_a_repeat_stays(self):
-        found = {
-            "files": [
-                {"path": "a", "state": "kept", "same_as": []},
-                {"path": "b", "state": "only", "same_as": []},
-                {"path": "c1", "state": "repeat", "same_as": ["c2"]},
-                {"path": "c2", "state": "repeat", "same_as": ["c1"]},
-            ]
-        }
-        ok, refused = compare.removable(found, ["a", "b", "c1", "c2", "gone"])
-        self.assertEqual(ok, ["a", "c2"])  # c1 refused, so c2 may go
-        self.assertEqual(set(refused), {"b", "c1", "gone"})
-        self.assertEqual(compare.removable(found, ["c2"])[0], ["c2"])
+    def test_never_a_file_not_in_kept(self):
+        found = {"files": [{"path": "a", "state": "kept"}, {"path": "b", "state": "only"}, {"path": "c", "state": "looks"}]}
+        ok, refused = compare.removable(found, ["a", "b", "c", "gone"])
+        self.assertEqual(ok, ["a", "c"])
+        self.assertEqual(set(refused), {"b", "gone"})
+
+    def test_a_result_kept_before_reads_its_copies_as_not_in_kept(self):  # Q209
+        import json
+
+        older = {"files": [{"path": "c1", "state": "repeat", "same_as": ["c2"]}], "counts": {"repeat": 2, "only": 1},
+                 "bytes": {"repeat": 20, "only": 5}}  # fmt: skip
+        compare.result_path(self.folder).parent.mkdir(parents=True, exist_ok=True)
+        compare.result_path(self.folder).write_text(json.dumps(older), encoding="utf-8")
+        found = compare.result(self.folder)
+        self.assertEqual((found["files"][0]["state"], found["counts"], found["bytes"]),
+                         ("only", {"only": 3}, {"only": 25}))  # fmt: skip
 
     def test_the_result_and_the_recycle_bin_from_the_command_line(self):  # what the page does, the CLI does
         import contextlib
