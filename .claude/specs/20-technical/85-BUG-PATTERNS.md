@@ -240,3 +240,16 @@ failed four upgrade tests, which build an old archive from today's schema ("tabl
   just the tests of the files touched.
 - A migration is idempotent and tolerates what exists already: `CREATE TABLE IF NOT EXISTS`, a column added only
   when missing.
+
+## 13. A destructive call trusted on its word
+
+The Compare page's "Move to the Recycle Bin" called Windows with "allow undo" and "no confirmation, no error
+dialogs". A file too big for the Recycle Bin was then deleted outright, and the call still reported success: about 80
+files, 3.3 GB, gone from a Downloads folder, and kept dropped them from its cache and saved result, so not even the
+list of them was left (2026-12-24; kept held every one of them, which is why they could be ticked).
+
+**Check:**
+- A call that removes or overwrites the user's files is made so that the platform's own warnings can show
+  (`FOF_WANTNUKEWARNING`, never `FOF_NOCONFIRMATION`), and its success is not taken on its word alone.
+- Before removing anything, write down what will go: each path, its size and hash, in the log.
+- A record of what was removed is kept until the user has seen it, never dropped in the same step.

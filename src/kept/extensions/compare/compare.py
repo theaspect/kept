@@ -9,6 +9,7 @@ archive's own pictures (store/picture.py). Hashes are kept by path, size and tim
 look reads only what changed.
 """
 
+import logging
 import hashlib
 import json
 import os
@@ -21,6 +22,8 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from kept.core.progress import Progress
+
+log = logging.getLogger("kept.compare")
 
 STATES = (
     "kept",
@@ -345,7 +348,7 @@ def recycle(folder: Path, found: dict[str, Any], chosen: list[str]) -> dict[str,
             if folder not in path.parents:
                 refused[rel] = "outside the folder"
                 continue
-            row = db.execute("SELECT size, mtime_ns FROM folder_files WHERE path = ?", (str(path),)).fetchone()
+            row = db.execute("SELECT size, mtime_ns, sha256 FROM folder_files WHERE path = ?", (str(path),)).fetchone()
             try:
                 stat = path.stat()
             except OSError:
@@ -357,6 +360,8 @@ def recycle(folder: Path, found: dict[str, Any], chosen: list[str]) -> dict[str,
             if _to_recycle_bin(path):
                 db.execute("DELETE FROM folder_files WHERE path = ?", (str(path),))
                 moved.append(rel)
+                # each one by its whole path: what went where, should it be needed back (none was written before)
+                log.info("compare: moved to the Recycle Bin: %s (%s bytes, sha256 %s)", path, stat.st_size, row[2])
             else:
                 refused[rel] = "Windows did not move it"
         db.commit()
@@ -365,6 +370,14 @@ def recycle(folder: Path, found: dict[str, Any], chosen: list[str]) -> dict[str,
     found["files"] = [f for f in found["files"] if f["path"] not in set(moved)]
     result_path(folder).write_text(json.dumps(found, ensure_ascii=False), encoding="utf-8")
     return {"moved": moved, "refused": refused}
+
+
+# SHFileOperationW's flags: to the Recycle Bin (undo), no progress window, and Windows' own warning when a file is
+# too big for the Recycle Bin. With "no confirmation" Windows deleted such a file outright and still reported success:
+# 80 files, 3.3 GB, were lost from a Downloads folder that way (2026-12-24; kept held them all). Never add
+# FOF_NOCONFIRMATION (0x10) here: it silences that warning.
+FO_DELETE, FOF_SILENT, FOF_ALLOWUNDO, FOF_NOERRORUI, FOF_WANTNUKEWARNING = 3, 0x4, 0x40, 0x400, 0x4000
+RECYCLE_FLAGS = FOF_ALLOWUNDO | FOF_WANTNUKEWARNING | FOF_SILENT | FOF_NOERRORUI
 
 
 def _to_recycle_bin(path: Path) -> bool:
@@ -384,13 +397,12 @@ def _to_recycle_bin(path: Path) -> bool:
             ("lpszProgressTitle", wintypes.LPCWSTR),
         ]
 
-    FO_DELETE, FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI = 3, 0x4, 0x10, 0x40, 0x400
     operation = SHFILEOPSTRUCTW(
         None,
         FO_DELETE,
         str(path) + "\0",
         None,
-        FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI,
+        RECYCLE_FLAGS,
         False,
         None,
         None,

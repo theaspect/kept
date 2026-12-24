@@ -136,6 +136,11 @@ class CompareTest(unittest.TestCase):
         again = compare.scan(self.db, self.folder)  # unchanged: read from the table
         self.assertEqual({f["rel"]: f["sha256"] for f in again}, sha)
 
+    def test_the_recycle_bin_is_asked_so_windows_warns_before_deleting_outright(self):  # 3.3 GB lost, 2026-12-24
+        self.assertTrue(compare.RECYCLE_FLAGS & compare.FOF_ALLOWUNDO)
+        self.assertTrue(compare.RECYCLE_FLAGS & compare.FOF_WANTNUKEWARNING)  # too big to recycle: Windows asks
+        self.assertFalse(compare.RECYCLE_FLAGS & 0x10)  # FOF_NOCONFIRMATION silenced that and deleted outright
+
     def test_never_a_file_not_in_kept(self):
         found = {"files": [{"path": "a", "state": "kept"}, {"path": "b", "state": "only"}, {"path": "c", "state": "looks"}]}
         ok, refused = compare.removable(found, ["a", "b", "c", "gone"])
