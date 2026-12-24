@@ -1,0 +1,44 @@
+# Slow places
+
+Anything that takes more than 200 ms to load is investigated: made faster, or confirmed as hard to improve and
+listed here with the reason (the user, 2026-12-24: "if something took more than 200ms to load you should investigate
+and either confirm that we cant improve it and specify in the list of slow places or improve it. monitor app log
+for slow queries").
+
+**Where to look:** `kept.log` marks each viewer request of 100 ms or more with "(slow)" (`viewer.SLOW_MS`). Group
+them by route, without the query string, which can hold search words or folder names. Each page's bottom line shows
+what it loads and how long it took (`activity.js`). Measure on the real archive before changing anything
+([bug pattern 10](85-BUG-PATTERNS.md)), and say when a time was taken under load (OCR, the search index or a folder
+comparison running).
+
+## From the log, 2026-12-23 to 2026-12-24
+
+Requests of 100 ms or more in `kept.log` and `kept.log.1`, mostly with OCR, the search index and folder comparisons
+running at the same time.
+
+| Route | Slow requests | Median | Worst | Over 200 ms | State |
+| --- | --- | --- | --- | --- | --- |
+| GET /status.json (each page's poll, every 2 s) | 5,696 | 216 ms | 4.4 s | 3,267 | to investigate |
+| GET /api/search | 7 | 18.5 s | 121 s | 7 | to investigate |
+| GET / (the main page) | 62 | 1.6 s | 33.5 s | 58 | to investigate |
+| GET /api/compare/result | 12 | 138 ms | 36 s | 2 | fixed: 0e74a2a, results a row a file, the page sent what it shows |
+| POST /api/vault/unlock | 17 | 3.1 s | 7.7 s | 17 | to investigate (the key derivation may be the point) |
+| GET /api/glance | 107 | 231 ms | 5.4 s | 58 | to investigate |
+| GET /api/home | 59 | 275 ms | 1.5 s | 45 | to investigate |
+| GET /api/data | 2 | 8.7 s | 11.7 s | 2 | to investigate |
+| POST /api/compare/recycle | 2 | 3.7 s | 6.4 s | 2 | to investigate (Windows' Recycle Bin call per file) |
+| GET /api/chats/all | 6 | 732 ms | 1.6 s | 6 | to investigate |
+| GET /api/compare/run | 21 | 191 ms | 602 ms | 9 | to investigate |
+| GET /chat/N | 2 | 1.5 s | 2.4 s | 2 | to investigate |
+| GET /api/settings/health | 2 | 1.1 s | 1.3 s | 2 | to investigate |
+| GET /api/uninstall | 2 | 892 ms | 1.2 s | 2 | to investigate |
+| GET /all | 1 | 1.7 s | 1.7 s | 1 | to investigate |
+| GET /api/settings | 2 | 844 ms | 980 ms | 2 | to investigate |
+| GET /api/list/all, /api/list/chat/N | 3 | 272 ms | 366 ms | 2 | to investigate |
+| GET /api/modules/test | 5 | 161 ms | 271 ms | 2 | to investigate |
+| GET /api/serve/stop | 1 | 611 ms | 611 ms | 1 | to investigate |
+| GET /compare | 1 | 442 ms | 442 ms | 1 | to investigate |
+
+## Confirmed slow
+
+What cannot be made faster, and why. None yet.
