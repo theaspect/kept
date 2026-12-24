@@ -65,7 +65,7 @@ class KeptCompare extends LitElement {
   static properties = { folder: { state: true }, found: { state: true }, ticked: { state: true },
                         open: { state: true }, shown: { state: true }, busy: { state: true }, note: { state: true },
                         confirm: { state: true }, order: { state: true }, run: { state: true },
-                        smallest: { state: true }, places: { state: true } };
+                        smallest: { state: true }, places: { state: true }, copied: { state: true } };
 
   static styles = css`
     .run { margin: 10px 0 4px; } .run p { margin: 0 0 4px; }
@@ -83,6 +83,9 @@ class KeptCompare extends LitElement {
     button:disabled { opacity: .5; cursor: default; }
     /* which kinds the list shows: checkboxes, plainly on or off (the user, 2026-12-24: "is it toggles? should be
        checkboxes"); they were pills that only faded when off */
+    .nobox { width: 13px; flex: none; margin: 3px 3px 0; }  /* where a box would be: the names stay in line */
+    button.copy { border: 0; background: none; padding: 0 4px; margin-left: 4px; color: var(--muted); cursor: pointer;
+      font-size: 12px; opacity: .5; } button.copy:hover { opacity: 1; color: var(--accent); }
     .places button.on { border-color: var(--accent); color: var(--accent); }
     .line.set { background: color-mix(in srgb, var(--accent) 6%, transparent); font-weight: 600; }
     .line.set button.small { padding: 0 8px; font-size: 12px; font-weight: 400; }
@@ -321,12 +324,13 @@ class KeptCompare extends LitElement {
     const folders = Object.values(n.folders).sort((a, b) => a.name.localeCompare(b.name));
     const isOpen = this.open.has(n.path);
     const under = depth || n.path ? filesUnder(n) : [];
+    const deletable = under.filter(f => f.state !== 'only');
     const head = n.path ? html`<div class="line folder" style=${pad} @click=${e => {
-        if (e.target.type === 'checkbox') return;
+        if (e.target.type === 'checkbox' || e.target.closest('button')) return;
         const next = new Set(this.open); isOpen ? next.delete(n.path) : next.add(n.path); this.open = next; }}>
-        <input type="checkbox" .checked=${under.some(f => f.state !== 'only') && under.filter(f => f.state !== 'only')
-          .every(f => this.ticked.has(f.path))} @change=${e => this.tick(under, e.target.checked)}>
-        <span>${isOpen ? '▾' : '▸'} ${n.name}/</span>
+        ${deletable.length ? html`<input type="checkbox" .checked=${deletable.every(f => this.ticked.has(f.path))}
+          @change=${e => this.tick(under, e.target.checked)}>` : html`<span class="nobox"></span>`}
+        <span>${isOpen ? '▾' : '▸'} ${n.name}/</span>${this.copyButton(n.path, 'the folder')}
         <span class="counts">${Object.entries(tally(n)).filter(([k, v]) => v && k !== 'bytes').map(([k, v]) =>
           html`<span title=${STATES[k][1]}>${STATES[k][0]} ${count(v)}</span>`)}</span>
       </div>` : nothing;
@@ -334,6 +338,26 @@ class KeptCompare extends LitElement {
     const files = [...n.files].sort((a, b) => a.path.localeCompare(b.path));
     return html`${head}${folders.map(child => this.node(child, n.path ? depth + 1 : depth))}${files.map(f =>
       this.file(f, n.path ? depth + 1 : depth))}`;
+  }
+
+  // A path on this PC, the compared folder's own joined to one inside it, as Windows writes it
+  full(inside) {
+    const base = (this.found && this.found.folder) || '';
+    const sep = base.includes('\\') ? '\\' : '/';
+    return [base.replace(/[\\/]+$/, ''), ...inside.split('/').filter(Boolean)].join(sep);
+  }
+
+  // Copy a file's or a folder's whole path (the user, 2026-12-24: "i want to be able to copy file path or folder
+  // path"): a small button beside it, a tick once it is on the clipboard
+  copyButton(inside, what) {
+    const path = this.full(inside);
+    return html`<button class="copy" title="copy ${what}'s path: ${path}" @click=${e => {
+      e.preventDefault(); e.stopPropagation();
+      navigator.clipboard.writeText(path).then(() => {
+        this.copied = path;
+        setTimeout(() => { if (this.copied === path) this.copied = ''; }, 1500);
+      }, () => { this.note = '⚠ the browser did not allow copying'; });
+    }}>${this.copied === path ? '✓' : '⧉'}</button>`;
   }
 
   file(f, depth, withFolder = false) {
@@ -346,11 +370,13 @@ class KeptCompare extends LitElement {
     const folder = withFolder && f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/') + 1) : '';
     return html`<div class="line ${f.state}" data-path=${f.path} style=${`padding-left:${10 + depth * 18}px`}
       title=${label}>
-      <input type="checkbox" ?disabled=${f.state === 'only'} .checked=${this.ticked.has(f.path)}
-        @mousedown=${e => { if (e.shiftKey) e.preventDefault(); }} @click=${e => this.clicked(e, f)}>
+      ${f.state === 'only' ? html`<span class="nobox"></span>`  /* never deleted: no box to tick (the user, 2026-12-24) */
+        : html`<input type="checkbox" .checked=${this.ticked.has(f.path)}
+          @mousedown=${e => { if (e.shiftKey) e.preventDefault(); }} @click=${e => this.clicked(e, f)}>`}
       <span class="mark">${mark}</span>
-      <div class="body"><div class="name">${f.path.split('/').pop()}</div>
-        <div class="sub">${folder ? html`<span class="where">${folder}</span> · ` : nothing}<span class="why">${why}</span>
+      <div class="body"><div class="name">${f.path.split('/').pop()}${this.copyButton(f.path, 'the file')}</div>
+        <div class="sub">${folder ? html`<span class="where">${folder}</span>${this.copyButton(folder.slice(0, -1),
+          'the folder')} · ` : nothing}<span class="why">${why}</span>
           · <span class="when" title="last changed">${day(f.modified)}</span></div></div>
       <span class="size">${size(f.size)}</span></div>`;
   }
