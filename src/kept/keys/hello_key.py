@@ -11,11 +11,9 @@ scripts/build-hello-key.cmd into build/bin/hello_key.dll.
     python -m kept.hello_key delete     # remove the test key from the Windows Hello container
 """
 
-import contextlib
 import ctypes
 import hmac
 import sys
-from collections.abc import Iterator
 
 from kept.core import config
 
@@ -77,68 +75,15 @@ def is_supported() -> bool:
     return code == 1
 
 
-@contextlib.contextmanager
-def _in_front() -> Iterator[None]:
-    """Kept in front while the prompt is asked for, the window that was there given back after (the user,
-    2026-12-24: "why fingerprint doesn't show at a top anymore and i have to click it", "i unlock via browser").
-    The prompt is asked for by serve, behind the browser the Unlock was clicked in, and Windows lets a process behind
-    bring nothing forward: it opened behind. So a 1x1 window, invisible, is put in front first (its thread joined to
-    the front window's input for the moment, as Windows allows), and the prompt allowed to come forward."""
-    if sys.platform != "win32":
-        yield
-        return
-    from ctypes import wintypes
-
-    user32, kernel32 = ctypes.WinDLL("user32", use_last_error=True), ctypes.WinDLL("kernel32")
-    user32.GetForegroundWindow.restype = wintypes.HWND
-    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.c_void_p]
-    user32.GetWindowThreadProcessId.restype = wintypes.DWORD
-    user32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
-                                       ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND,
-                                       wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID]  # fmt: skip
-    user32.CreateWindowExW.restype = wintypes.HWND
-    for name in ("SetForegroundWindow", "BringWindowToTop", "DestroyWindow"):
-        getattr(user32, name).argtypes = [wintypes.HWND]
-    user32.SetLayeredWindowAttributes.argtypes = [wintypes.HWND, wintypes.DWORD, wintypes.BYTE, wintypes.DWORD]
-    user32.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
-    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_LAYERED, WS_POPUP = 0x80, 0x8, 0x80000, 0x80000000
-    SW_SHOW, LWA_ALPHA, ASFW_ANY = 5, 0x2, 0xFFFFFFFF
-    before = user32.GetForegroundWindow()
-    window = user32.CreateWindowExW(
-        WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED, "Static", "kept", WS_POPUP, 0, 0, 1, 1, None, None, None, None
-    )
-    try:
-        if window:
-            user32.SetLayeredWindowAttributes(window, 0, 0, LWA_ALPHA)  # never seen
-            user32.ShowWindow(window, SW_SHOW)
-            mine, theirs = kernel32.GetCurrentThreadId(), user32.GetWindowThreadProcessId(before, None) if before else 0
-            joined = bool(theirs and theirs != mine and user32.AttachThreadInput(mine, theirs, True))
-            try:
-                user32.SetForegroundWindow(window)
-                user32.BringWindowToTop(window)
-            finally:
-                if joined:
-                    user32.AttachThreadInput(mine, theirs, False)
-            user32.AllowSetForegroundWindow(ASFW_ANY)  # the prompt's own process may come forward
-        yield
-    finally:
-        if window:
-            if before:
-                user32.SetForegroundWindow(before)  # the browser again, where the Unlock was clicked
-            user32.DestroyWindow(window)
-
-
 def sign(challenge: bytes, name: str = KEY_NAME, create: bool = False) -> bytes:
-    """Sign `challenge` with the Hello key `name`; shows the Windows Hello prompt, in front."""
+    """Sign `challenge` with the Hello key `name`; shows the Windows Hello prompt."""
     dll = _load()
     size = ctypes.c_uint32(512)
     out = ctypes.create_string_buffer(size.value)
-    with _in_front():
+    code = dll.hk_sign(name, challenge, len(challenge), int(create), out, ctypes.byref(size))
+    if code == BUFFER_TOO_SMALL:
+        out = ctypes.create_string_buffer(size.value)
         code = dll.hk_sign(name, challenge, len(challenge), int(create), out, ctypes.byref(size))
-        if code == BUFFER_TOO_SMALL:
-            out = ctypes.create_string_buffer(size.value)
-            code = dll.hk_sign(name, challenge, len(challenge), int(create), out, ctypes.byref(size))
     _check(dll, code)
     return out.raw[: size.value]
 
