@@ -115,6 +115,24 @@ class XPreviewsTest(unittest.TestCase):
         self.db.execute("UPDATE link_captures SET captured_at = '2020-01-01T00:00:00+00:00'")
         self.assertEqual(step.pending(self.db), [])  # deleted: never again
 
+    def test_a_post_shown_only_when_logged_in_is_not_asked_again(self):  # 133 of 159 answers were 401 (2026-12-25)
+        import io
+        import urllib.error
+
+        for code in (401, 403):
+            refused = urllib.error.HTTPError(
+                "https://api.fxtwitter.com/2/status/1",
+                code,
+                "Unauthorized",
+                {},
+                io.BytesIO(b'{"message": "PRIVATE_TWEET"}'),
+            )
+            with mock.patch.object(previews.web, "get", side_effect=refused):
+                status, detail, post = previews.ask("1111111111111111111")
+            self.assertEqual((status, post), ("unavailable", None))  # not an error: never asked again
+            self.assertIn("logged in", detail)
+            self.assertIn("PRIVATE_TWEET", detail)  # FxEmbed's own word kept
+
     def test_five_errors_in_a_row_end_the_step_for_the_run(self):
         step = previews.PreviewStep()
         step.errors = previews.IN_A_ROW

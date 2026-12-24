@@ -13,6 +13,7 @@ User-Agent (nothing about the user):
 """
 
 import hashlib
+import contextlib
 import json
 import logging
 import sqlite3
@@ -55,6 +56,13 @@ def ask(x_id: str, language: str = "") -> tuple[str, str, dict[str, Any] | None]
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return "unavailable", "404: FxEmbed has no such post", None
+        if e.code in (401, 403):  # X shows it only to someone logged in (a protected account, a sensitive post): it
+            # stays so. As an error it was asked again daily, and five in a row stopped every other post's turn
+            # (133 of 159 answers on 2026-12-25)
+            said = ""
+            with contextlib.suppress(ValueError, OSError, AttributeError):
+                said = str((json.loads(e.read() or b"{}") or {}).get("message") or "")[:80]
+            return "unavailable", f"{e.code}: X shows it only when logged in" + (f" ({said})" if said else ""), None
         return "error", f"{e.code} {e.reason}", None
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
         return "error", str(e)[:200], None
