@@ -2189,14 +2189,17 @@ KIND_NAMES = {
 TELEGRAM_LISTS = ("main", "archive")  # Telegram's own lists; any other name in `chats.lists` is a folder of the user's
 
 
-def telegram_place(chat_id: int, kind: str, lists: list[str], in_kept: bool) -> str:
+def telegram_place(chat_id: int, kind: str, lists: list[str], in_kept: bool, title: str = "-") -> str:
     """Where a chat stands in the user's Telegram (Q215; the user: "mark somehow reference level: active, archived,
     deleted, not in telegram"): "active" in the main list, "archived" in Telegram's Archived, "deleted" when kept
     holds it but it is in none of the lists (Telegram drops a deleted private chat from them), "none" when it never was
     in them as far as kept can tell (a channel seen in a forward: left and never joined look alike), "" for a chat
-    that is not Telegram's (an import)."""
+    that is not Telegram's (an import); "gone" for a private chat whose account was deleted (Telegram gives it no
+    name: 118 of them, all left in Telegram's Archived; the user: "have a separate group and hide by default")."""
     if not from_telegram(chat_id):
         return ""
+    if kind == "private" and not title:
+        return "gone"
     if "main" in lists:
         return "active"
     if "archive" in lists:
@@ -2225,7 +2228,8 @@ def all_chats_data(a: Archive) -> dict[str, Any]:
     def order(r: sqlite3.Row) -> tuple:
         lists = json.loads(r["lists"] or "[]")
         place = 0 if r["chat_id"] in archived else 1 if "main" in lists else 2 if "archive" in lists else 3
-        return place, -(archived.get(r["chat_id"], (0, 0))[1]), r["title"].lower()
+        gone = r["kind"] == "private" and not r["title"]  # a deleted account: last (the user: "rate in the bottom")
+        return gone, place, -(archived.get(r["chat_id"], (0, 0))[1]), r["title"].lower()
 
     from kept.store import chat_settings
 
@@ -2278,7 +2282,7 @@ def all_chats_data(a: Archive) -> dict[str, Any]:
                 "timer": render.duration(r["timer"]) if r["timer"] and chat_id not in archived else "",
                 "active": active,
                 "active_day": render.when(active)[:10] if active else "",
-                "telegram": telegram_place(chat_id, r["kind"], lists, chat_id in archived),
+                "telegram": telegram_place(chat_id, r["kind"], lists, chat_id in archived, r["title"]),
                 "folders": [n for n in lists if n not in TELEGRAM_LISTS],  # the user's own folders
                 "order": len(chats),
             }
@@ -2290,7 +2294,9 @@ def all_chats_data(a: Archive) -> dict[str, Any]:
         "folders": [  # the user's own Telegram folders, to filter by ("my chats are in custom ... folders")
             {"name": n, "count": c} for n, c in sorted(lists_seen.items()) if n not in TELEGRAM_LISTS
         ],
-        "places": {p: sum(1 for c in chats if c["telegram"] == p) for p in ("active", "archived", "deleted", "none")},
+        "places": {
+            p: sum(1 for c in chats if c["telegram"] == p) for p in ("active", "archived", "deleted", "none", "gone")
+        },
     }
 
 

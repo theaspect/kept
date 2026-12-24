@@ -9,7 +9,11 @@ export const PLACES = {
   deleted: ['deleted in Telegram', 'kept has it; it is in none of your Telegram lists any more'],
   none: ['not in your Telegram', 'never in your chat lists as far as kept can tell: a channel or group seen as the origin '
     + 'of forwarded messages (one you left looks the same)'],
+  gone: ['account deleted', 'the other person deleted their Telegram account; Telegram keeps the chat without a name'],
 };
+
+// Shown only when picked (the user: "hide by default but possible to see")
+export const HIDDEN_PLACES = ['none', 'gone'];
 
 /** A chat's place and folders as chips; `quiet`: an active chat's place unsaid (the main page: most are active). */
 export const placeChips = (c, quiet = false) => {

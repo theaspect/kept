@@ -5,7 +5,7 @@
 // archived first, by the newest message, or by name. It opens on your own chats.
 import { followRows, openAt, param, setParams } from '@kept/address.js';
 import { exact, short } from '@kept/numbers.js';
-import { PLACES, placeChips } from '@kept/telegram-place.js';
+import { HIDDEN_PLACES, PLACES, placeChips } from '@kept/telegram-place.js';
 import { LitElement, html, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
@@ -13,10 +13,11 @@ import { getJSON } from '@kept/base.js';
 import '@kept/sync-button.js';
 import '@kept/star-button.js';
 
+const gone = c => (c.telegram === 'gone' ? 1 : 0);  // deleted accounts last, whatever the order
 const SORTS = {
   order: (x, y) => x.order - y.order,
-  date: (x, y) => y.active - x.active || x.title.localeCompare(y.title),
-  name: (x, y) => x.title.localeCompare(y.title),
+  date: (x, y) => gone(x) - gone(y) || y.active - x.active || x.title.localeCompare(y.title),
+  name: (x, y) => gone(x) - gone(y) || x.title.localeCompare(y.title),
 };
 
 class KeptAllChats extends LitElement {
@@ -58,7 +59,7 @@ class KeptAllChats extends LitElement {
   shows(c) {
     const p = this.picked;
     return (!this.words || c.title.includes(this.words))
-      && (p.place === undefined ? c.telegram !== 'none' : c.telegram === p.place)
+      && (p.place === undefined ? !HIDDEN_PLACES.includes(c.telegram) : c.telegram === p.place)
       && (p.archived === undefined || c.archived === p.archived)
       && (p.kind === undefined || c.kind === p.kind)
       && (p.folder === undefined || c.folders.includes(p.folder));

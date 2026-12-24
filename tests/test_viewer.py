@@ -518,7 +518,7 @@ class ViewerTest(unittest.TestCase):
         try:
             deleted, forwarded = self.known_chat(1111), self.known_chat(-1005550003)
             self.assertEqual(deleted["title"], "deleted account")  # not its id: Telegram gives no name
-            self.assertEqual((deleted["kind"], deleted["telegram"]), ("private", "archived"))  # Telegram's Archived
+            self.assertEqual((deleted["kind"], deleted["telegram"]), ("private", "gone"))  # an account deleted: its own group
             self.assertEqual((forwarded["kind"], forwarded["telegram"]), ("channel", "none"))  # only a forward's origin
             self.assertEqual(viewer.telegram_place(-1005550003, "channel", [], True), "deleted")  # kept holds it
         finally:
