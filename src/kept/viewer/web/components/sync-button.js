@@ -1,5 +1,5 @@
-// <kept-sync-button chat="id" [label="Archive"] [full]>: starts the Sync job for one chat (the same as
-// `kept telegram sync --chat id`), then links to the run on the Jobs page. On the all-chats page it reads "Archive" (a first
+// <kept-sync-button chat="id" [label="Keep"] [full]>: starts the Sync job for one chat (the same as
+// `kept telegram sync --chat id`), then links to the run on the Jobs page. On the all-chats page it reads "Keep" (a first
 // sync reads the whole history); in a chat's header "⟳ Sync" (incremental unless the chat is set to full, D079) with
 // `full`: a second button reads every message again (`--full`). While another run holds Telegram's session the
 // job is queued (D081) and the button says its place; a refusal is said beside the buttons. With `star` (All chats),
@@ -27,7 +27,7 @@ class KeptSyncButton extends LitElement {
 
   constructor() {
     super();
-    this.label = 'Archive';
+    this.label = 'Keep';  // into kept (Q215: never "Archive", Telegram's word)
     this.full = false;
     this.run = 0;
     this.queued = null;

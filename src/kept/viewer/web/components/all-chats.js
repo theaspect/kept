@@ -4,6 +4,7 @@
 // toggles each narrows by yours, archived, kind or folder (one pick per row, a second click clears it); sorted
 // archived first, by the newest message, or by name. It opens on your own chats.
 import { exact, short } from '@kept/numbers.js';
+import { PLACES, placeChips } from '@kept/telegram-place.js';
 import { LitElement, html, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
@@ -17,10 +18,6 @@ const SORTS = {
   name: (x, y) => x.title.localeCompare(y.title),
 };
 
-// Telegram's own lists by their names in Telegram: its Archived folder is not kept's archive (the user, 2026-12-25:
-// "somehow mark deleted chats, \"telegram\" archived ones")
-const listName = n => ({ main: 'main list', archive: "Telegram's Archived" })[n] || n;
-
 class KeptAllChats extends LitElement {
   static properties = { data: { state: true }, error: { state: true }, words: { state: true },
                         picked: { state: true }, sort: { state: true } };
@@ -30,7 +27,7 @@ class KeptAllChats extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this.words = '';
-    this.picked = {yours: true};  // the page opens on your own chats, not the channels seen in forwards
+    this.picked = {};  // every chat but those not in your Telegram (the user: "hidden by default but possible to see")
     this.sort = 'order';
     getJSON('/api/chats/all', 'All your chats').then(d => { if (d.error) this.error = d.error; else this.data = d; });
   }
@@ -44,10 +41,10 @@ class KeptAllChats extends LitElement {
   shows(c) {
     const p = this.picked;
     return (!this.words || c.title.includes(this.words))
-      && (p.yours === undefined || c.yours === p.yours)
+      && (p.place === undefined ? c.telegram !== 'none' : c.telegram === p.place)
       && (p.archived === undefined || c.archived === p.archived)
       && (p.kind === undefined || c.kind === p.kind)
-      && (p.list === undefined || c.lists.includes(p.list));
+      && (p.folder === undefined || c.folders.includes(p.folder));
   }
 
   toggle(key, value, label, tip) {
@@ -56,15 +53,15 @@ class KeptAllChats extends LitElement {
   }
 
   row(c) {
-    const chips = c.lists.length ? c.lists.map(n => html`<span class="list-chip">${listName(n)}</span>`)
-      : html`<span class="list-chip faint">seen as a forward source</span>`;
+    const chips = placeChips(c);
     const state = c.archived
-      ? html`<span class="archived-state">${c.count.toLocaleString('en-US')} message${c.count === 1 ? '' : 's'} · last ${c.last}</span>`
+      ? html`<span class="archived-state" title=${`${exact(c.count)} messages in kept`}>${short(c.count)} message${
+          c.count === 1 ? '' : 's'} in kept · last ${c.last}</span>`
       : c.timer
         ? html`<span class="not-archived timed" title="Telegram's API terms forbid keeping messages from disappearing, so a sync skips this chat">⏱ messages disappear after ${c.timer} · not archived</span>`
         : html`<span class="not-archived">${c.posted ? html`<span title=${`its last message is number ${
           exact(c.posted)}: about that many were ever posted, deleted ones included`}>~${short(c.posted)} messages</span>
-          · ` : nothing}not archived · <kept-sync-button chat=${c.chat_id} star></kept-sync-button></span>`;
+          · ` : nothing}not in kept · <kept-sync-button chat=${c.chat_id} star></kept-sync-button></span>`;
     const name = c.href ? html`<a href=${c.href}>${unsafeHTML(c.name_html)}</a>` : unsafeHTML(c.name_html);
     return html`<div class="known-chat">${unsafeHTML(c.avatar)}<span class="chat-info"><span class="chat-line"><span
       class="chat-name"><kept-star chat=${c.chat_id} ?on=${c.starred}></kept-star>${name}</span>${c.active_day
@@ -79,12 +76,13 @@ class KeptAllChats extends LitElement {
     const shown = d.chats.filter(c => this.shows(c)).sort(SORTS[this.sort]);
     return html`<div class="chat-filters"><input id="chat-filter" type="search" placeholder="Filter by name"
       autocomplete="off" @input=${e => { this.words = e.target.value.trim().toLowerCase(); }}><span class="filter-group">${
-      this.toggle('yours', true, 'in your chats', 'the chats in your chat list (any folder, the archive too) and the archived ones')}${
-      this.toggle('yours', false, 'only seen in forwards', 'channels and groups you are not in: kept saw them only as the origin of forwarded messages')}</span><span
-      class="filter-group">${this.toggle('archived', true, 'archived')}${this.toggle('archived', false, 'not archived')}</span><span
+      Object.entries(PLACES).map(([key, [label, tip]]) => this.toggle('place', key,
+        `${label} (${(d.places[key] || 0).toLocaleString('en-US')})`, tip))}</span><span
+      class="filter-group">${this.toggle('archived', true, 'in kept')}${this.toggle('archived', false, 'not in kept')}</span><span
       class="filter-group">${d.kinds.map(k => this.toggle('kind', k.kind, k.name))}</span><span class="filter-group">${
-      d.lists.map(l => this.toggle('list', l.name, `${listName(l.name)} (${l.count})`))}</span><span class="filter-group sort-group">sort: ${
-      [['order', 'archived first'], ['date', 'recent'], ['name', 'name']].map(([key, label]) => html`<button type="button"
+      d.folders.map(l => this.toggle('folder', l.name, `${l.name} (${l.count})`, 'your Telegram folder'))}</span><span
+      class="filter-group sort-group">sort: ${
+      [['order', 'in kept first'], ['date', 'recent'], ['name', 'name']].map(([key, label]) => html`<button type="button"
         class="sort ${this.sort === key ? 'on' : ''}" @click=${() => { this.sort = key; }}>${label}</button>`)}</span><span
       id="chat-count" class="muted">${shown.length.toLocaleString('en-US')} shown</span></div><div id="all-chats">${
       repeat(shown, c => c.chat_id, c => this.row(c))}</div>`;

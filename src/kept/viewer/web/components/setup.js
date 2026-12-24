@@ -606,7 +606,7 @@ class KeptSetup extends LitElement {
         ${this.started ? html`<p class="ok">✓ Started: <a href="/jobs">follow it on the Jobs page ›</a></p>`
           : s.saved_chat ? html`<wa-button variant="brand" ?loading=${this.busy === 'saved'}
             @click=${() => this.archiveSaved()}>Archive Saved Messages now</wa-button>` : nothing}
-        <p>Then pick more on <a href="/chats">All your chats</a>: press <b>Archive</b> next to each one. A big chat
+        <p>Then pick more on <a href="/chats">All your chats</a>: press <b>Keep</b> next to each one. A big chat
           can take hours the first time; later syncs only fetch what's new.</p>`}
       <p class="muted">You can come back to this guide from the settings page.</p>`;
   }

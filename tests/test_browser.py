@@ -211,7 +211,7 @@ class BrowserCardsTest(unittest.TestCase):
 
     def test_a_self_destructing_message_says_what_it_was(self):
         self.assertIn("Self-destructing video", self.cards[8])
-        self.assertIn("not archived", self.cards[8])
+        self.assertIn("not kept", self.cards[8])
 
     def test_text_links_and_code(self):
         self.assertIn('href="https://a.b/?q=1&amp;r=2"', self.cards[9])

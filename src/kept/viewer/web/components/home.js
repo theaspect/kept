@@ -10,6 +10,7 @@
 // (<kept-progress>) takes its own. Nothing else writes into these rows: chat.js rewriting a badge removed Lit's
 // markers in it, and the next render (a row moved) stopped halfway, a chat shown twice (2026-12-19).
 // The rows are keyed by chat (repeat): a moved row is the same element, its bar and state with it.
+import { placeChips } from '@kept/telegram-place.js';  // Telegram's lists and your folders (Q215)
 import { LitElement, html, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
@@ -119,7 +120,7 @@ class KeptHome extends LitElement {
   }
 
   load() {
-    getJSON('/api/home', 'Archived chats').then(d => { this.data = d; }, e => { this.error = String(e); });
+    getJSON('/api/home', 'Chats in kept').then(d => { this.data = d; }, e => { this.error = String(e); });
   }
 
   /** The chats of one list, as shown: ★ or hidden. */
@@ -280,17 +281,18 @@ class KeptHome extends LitElement {
   row(c) {
     const grip = html`<span class="handle" draggable="true"
       title=${c.archived ? 'Drag to change its place, or into Hidden chats and back'
-        : 'Drag to change its place, or into Hidden chats to take it off this page (not archived yet)'}
+        : 'Drag to change its place, or into Hidden chats to take it off this page (not in kept yet)'}
       @dragstart=${e => this.dragStart(e, c)} @click=${e => { e.preventDefault(); e.stopPropagation(); }}></span>`;
     if (!c.archived) {  // starred in All chats, not archived yet: its Archive button
       return html`<div class="home-row not-yet" data-row=${c.chat_id} draggable="true" @dragstart=${e => this.dragStart(e, c)}>${unsafeHTML(c.avatar)}<span class="chat-info">
         <span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>
-        <span class="meta"><span>not archived yet · <kept-sync-button chat=${c.chat_id}></kept-sync-button></span></span>
+        <span class="meta"><span>not in kept yet · <kept-sync-button chat=${c.chat_id}></kept-sync-button></span></span>
         </span>${grip}</div>`;
     }
     return html`<a href="/chat/${c.container}" data-row=${c.chat_id} draggable="true" @dragstart=${e => this.dragStart(e, c)}
       class=${c.favourite ? '' : 'hidden-chat'}>${unsafeHTML(c.avatar)}<span class="chat-info">
-      <span class="name-line"><span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>${appLink(c)}${this.status(c)}</span>
+      <span class="name-line"><span class="chat-name">${unsafeHTML(c.icon)}${c.title}</span>${appLink(c)}<span
+        class="tg-place">${placeChips(c, true)}</span>${this.status(c)}</span>
       <span class="meta"><span>${linkedNumbers(c, this.data.tips)}</span></span>
       <span class="chat-badge" data-chat=${c.chat_id}>${this.badge(c)}</span>
       <kept-progress class="sync-progress" key=${c.chat_id} data-view=${JSON.stringify(c.progress ?? null)}
@@ -298,7 +300,7 @@ class KeptHome extends LitElement {
   }
 
   timeline(t) {  // every chat in one, by date: a chat of chats
-    return html`<a href="/all" class="timeline-row" title="every archived message by date, from every chat">
+    return html`<a href="/all" class="timeline-row" title="every message in kept by date, from every chat">
       ${unsafeHTML(t.avatar)}<span class="chat-info"><span class="name-line"><span class="chat-name">Timeline</span><span
         class="timeline-hint">every chat in one, by date</span>${this.timelineStatus(t)}</span>
       <span class="meta"><span title="${numbers(t, exactly)} · ${exactly(t.chats, 'chat')}">${numbers(t)} · ${
@@ -318,19 +320,19 @@ class KeptHome extends LitElement {
       ${d.setup_needed ? html`<a class="setup-invite" href="/setup"><b>👋 Finish setting up kept</b><span>A few
         questions, each explained: a lock for your Telegram login, connecting Telegram, what to do with photos and
         videos. About ten minutes.</span><span class="go">Open the setup guide ›</span></a>` : nothing}
-      <h1>Archived chats <input class="chat-filter" type="search" placeholder="Filter by name" .value=${this.filter || ''}
+      <h1>Chats in kept <input class="chat-filter" type="search" placeholder="Filter by name" .value=${this.filter || ''}
         @input=${e => { this.filter = e.target.value; }} aria-label="show only the chats whose name holds these words"
         title="show only the chats whose name holds these words; Esc clears"
         @keydown=${e => { if (e.key === 'Escape') { this.filter = ''; e.target.value = ''; } }}>
         <a class="all-chats-link" href="/chats">All your chats (${short(d.known)}) →</a></h1>
-      ${this.note ? html`<p class="muted home-note">${this.note} left this page: it was not archived yet, and Hidden
-        chats lists archived chats. It is still in <a href="/chats">All your chats</a>, where ★ brings it back.
+      ${this.note ? html`<p class="muted home-note">${this.note} left this page: it was not in kept yet, and Hidden
+        chats lists chats in kept. It is still in <a href="/chats">All your chats</a>, where ★ brings it back.
         <button class="link" @click=${() => { this.note = ''; }} title="hide this note">✕</button></p>` : nothing}
       <div class="chats" @dragover=${e => this.dragOver(e)} @drop=${e => this.drop(e)}
         @dragend=${() => this.endDrag()}>${d.timeline && !filtering ? this.timeline(d.timeline) : nothing}
         ${repeat(shown, c => c.chat_id, c => this.row(c))}
-        ${d.chats.length ? nothing : html`<p class="muted">Nothing archived yet.</p>`}
-        ${filtering && !shown.length && !hidden.length ? html`<p class="muted">No archived chat's name holds
+        ${d.chats.length ? nothing : html`<p class="muted">Nothing in kept yet.</p>`}
+        ${filtering && !shown.length && !hidden.length ? html`<p class="muted">No chat in kept has a name holding
           “${this.filter.trim()}”. <a href="/chats">All your chats</a> lists the others.</p>` : nothing}
         ${d.chats.length && !shown.length && !filtering ? html`<p class="muted no-stars">No ★ chats: star one in All your chats,
           or drag one here from Hidden chats.</p>` : nothing}</div>

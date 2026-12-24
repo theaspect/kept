@@ -36,7 +36,7 @@ const HEAD = {
   web: h => html`<a class="tg-link" href=${h.href} target="_blank" rel="noopener noreferrer" title=${h.tip || `open it on ${h.site}`}>↗ ${h.label || h.site}</a>`,
   edited: h => html`<span>edited ${h.when}</span>`,
   dead: h => html`<span class="dead-post" title=${'Deleted (or its account went private or was suspended): these sites ' +
-    'show any post that exists. It cannot be recovered; what is archived here is all there is, and it is not asked ' +
+    'show any post that exists. It cannot be recovered; what kept has is all there is, and it is not asked ' +
     'about again.\n\n' + h.posts.map(p => `${p.post}: ${p.host} had nothing for it on ${p.day}`).join('\n')}>🚫 ${
     h.n === 1 ? 'post deleted' : `${h.n} posts deleted`}</span>`,
   story_gone: () => html`<span class="dead-post" title="the story shared here expired or was deleted: Telegram no longer has it, and it is not asked about again">🚫 story gone</span>`,

@@ -186,7 +186,7 @@ function previewFile(f, extras) {
   if (f.type === 'video' || f.type === 'animation') return video(f, extras, f.type === 'animation');
   if (f.type === 'document') {
     const said = `📄 ${f.name}` + (f.size ? ` · ${size(f.size)}` : '');
-    return f.url ? html`<a class="document" href=${f.url} target="_blank" rel="noopener" title="open the file as archived">${said}</a>`
+    return f.url ? html`<a class="document" href=${f.url} target="_blank" rel="noopener" title="open the file as kept has it">${said}</a>`
       : html`<div class="missing">${said} · not downloaded</div>`;
   }
   return image(f, f.title || '', extras);
@@ -211,7 +211,7 @@ export function linkPreview(p, card) {
                    : html`<div class="lp-title">${p.title}</div>`) : nothing}${
     p.author ? html`<div class="lp-author">${p.author}</div>` : nothing}${
     p.description ? html`<div class="lp-desc text">${formatted(p.description, card.hashtag)}</div>` : nothing}${
-    p.iv && p.iv_href ? html`<a class="lp-iv" href=${p.iv_href}>📖 Instant View archived · read</a>`
+    p.iv && p.iv_href ? html`<a class="lp-iv" href=${p.iv_href}>📖 Instant View kept · read</a>`
       : p.iv ? html`<div class="lp-iv" title="Telegram has a full-article version of this page (the INSTANT VIEW button in Telegram). Archiving it comes with the page-capture step.">Instant View exists in Telegram · not archived yet</div>`
       : nothing}`;
   const inner = p.media_above ? html`${media}${parts}` : html`${parts}${media}`;
@@ -255,7 +255,7 @@ export const moreLinks = (list, card) => (list || []).map(l => {
 // The body: a text and its link preview, or a file and its caption, in the order the sender chose
 export function body(b, card) {
   if (b.kind === 'SelfDestructing') {
-    return html`<div class="text self-destructing">⏱ Self-destructing ${b.was}: its content is not archived (Telegram's API terms).</div>`;
+    return html`<div class="text self-destructing">⏱ Self-destructing ${b.was}: its content is not kept (Telegram's API terms).</div>`;
   }
   const own = html`<div class="text">${formatted(b.text, card.hashtag)}</div>`;
   // its translations (an X post's, D141): tabs beside the text, the original open

@@ -2092,6 +2092,7 @@ def home_data(a: Archive) -> dict[str, Any]:
     running = running_jobs(a)  # each row's "syncing now" opens its run's log
     found = {c["chat_id"]: c for c in archived_chats(a)}
     starred, hidden = chat_settings.home_lists(a.db, list(found))
+    telegram = {r[0]: (r[1], json.loads(r[2] or "[]")) for r in a.db.execute("SELECT chat_id, kind, lists FROM chats")}
     chats: list[dict[str, Any]] = []
     for chat_id in starred + hidden:
         c = found.get(chat_id)
@@ -2102,6 +2103,8 @@ def home_data(a: Archive) -> dict[str, Any]:
             "icon": a.kind_icon(chat_id),
             "favourite": chat_id not in hidden,
             "archived": c is not None,
+            "telegram": telegram_place(chat_id, *telegram.get(chat_id, ("", [])), c is not None),
+            "folders": [n for n in telegram.get(chat_id, ("", []))[1] if n not in TELEGRAM_LISTS],
         }
         if c is None:  # starred in All chats before it was archived: its Archive button on the main page
             chats.append(
@@ -2183,6 +2186,24 @@ KIND_NAMES = {
 }
 
 
+TELEGRAM_LISTS = ("main", "archive")  # Telegram's own lists; any other name in `chats.lists` is a folder of the user's
+
+
+def telegram_place(chat_id: int, kind: str, lists: list[str], in_kept: bool) -> str:
+    """Where a chat stands in the user's Telegram (Q215; the user: "mark somehow reference level: active, archived,
+    deleted, not in telegram"): "active" in the main list, "archived" in Telegram's Archived, "deleted" when kept
+    holds it but it is in none of the lists (Telegram drops a deleted private chat from them), "none" when it never was
+    in them as far as kept can tell (a channel seen in a forward: left and never joined look alike), "" for a chat
+    that is not Telegram's (an import)."""
+    if not from_telegram(chat_id):
+        return ""
+    if "main" in lists:
+        return "active"
+    if "archive" in lists:
+        return "archived"
+    return "deleted" if in_kept or kind in ("private", "group", "secret") else "none"
+
+
 def all_chats_data(a: Archive) -> dict[str, Any]:
     """Every chat the archive knows (the chat list from `chats --refresh`, plus chats seen as forward sources), as
     <kept-all-chats> draws them (/api/chats/all): archived ones with their numbers, archived first, then your main
@@ -2257,7 +2278,8 @@ def all_chats_data(a: Archive) -> dict[str, Any]:
                 "timer": render.duration(r["timer"]) if r["timer"] and chat_id not in archived else "",
                 "active": active,
                 "active_day": render.when(active)[:10] if active else "",
-                "yours": bool(lists) or chat_id in archived,  # in your chat list (a folder, main, archive), or archived
+                "telegram": telegram_place(chat_id, r["kind"], lists, chat_id in archived),
+                "folders": [n for n in lists if n not in TELEGRAM_LISTS],  # the user's own folders
                 "order": len(chats),
             }
         )
@@ -2265,10 +2287,10 @@ def all_chats_data(a: Archive) -> dict[str, Any]:
     return {
         "chats": chats,
         "kinds": [{"kind": k, "name": KIND_NAMES.get(k, k)} for k in kinds],
-        "lists": [
-            {"name": n, "count": c}
-            for n, c in sorted(lists_seen.items(), key=lambda i: (i[0] not in ("main", "archive"), i[0]))
+        "folders": [  # the user's own Telegram folders, to filter by ("my chats are in custom ... folders")
+            {"name": n, "count": c} for n, c in sorted(lists_seen.items()) if n not in TELEGRAM_LISTS
         ],
+        "places": {p: sum(1 for c in chats if c["telegram"] == p) for p in ("active", "archived", "deleted", "none")},
     }
 
 
@@ -2282,12 +2304,12 @@ def all_chats(a: Archive) -> bytes:
         else ""
     )
     note = (
-        f'{empty}<p class="muted">From your chat list and the chats messages were forwarded from. Archive starts '
+        f'{empty}<p class="muted">From your chat list and the chats messages were forwarded from. Keep starts '
         "the Sync job for a chat; press it on several: one sync runs at a time, the others wait in the queue (Jobs) "
         "and start by themselves.</p><p><kept-chats-refresh reload></kept-chats-refresh></p>"
     )
     body = (
-        f'<a class="back" href="/">← Archived chats</a><h1 title="{known:,} chats">All your chats ({units.short(known)})</h1>{note}'
+        f'<a class="back" href="/">← Chats in kept</a><h1 title="{known:,} chats">All your chats ({units.short(known)})</h1>{note}'
         f"<kept-all-chats></kept-all-chats>"
         f'<script type="module" src="/static/components/chats-refresh.js"></script>'
         f'<script type="module" src="/static/components/all-chats.js"></script>'
@@ -3231,7 +3253,7 @@ def message_history(a: Archive, chat_id: int, message_id: int) -> bytes:
     event_html = "".join(f"<li>{esc(e['event'])} · {esc(e['at'])}</li>" for e in events)
     title = a.chat_title(chat_id) or str(chat_id)
     body = (
-        f'<a class="back" href="/" title="the list of all archived chats">← All chats</a><h1><a href="{chat_path(chat_id)}?before={message_id + 1}#m{message_id}">{esc(title)}</a> · message '
+        f'<a class="back" href="/" title="the list of chats in kept">← All chats</a><h1><a href="{chat_path(chat_id)}?before={message_id + 1}#m{message_id}">{esc(title)}</a> · message '
         f"{message_id}</h1>{''.join(parts)}{stats_html}" + (f"<h2>Events</h2><ul>{event_html}</ul>" if events else "")
     )
     return page(f"Message {message_id}", body)
@@ -3251,7 +3273,7 @@ def instant_view(a: Archive, capture_id: int) -> bytes:
     original = render.safe_url(c["source_url"]) or ""
     back = f"{chat_path(c['chat_id'])}?before={c['message_id'] + 1}#m{c['message_id']}"
     head = (
-        f'<div class="back-row"><a class="back" href="/" title="the list of all archived chats">← All chats</a>'
+        f'<div class="back-row"><a class="back" href="/" title="the list of chats in kept">← All chats</a>'
         f'<a class="back" href="{back}" title="the message this article came from">← Back to the message</a></div>'
         f'<div class="muted">Instant View of <a href="{esc(original)}" target="_blank" rel="noopener noreferrer">'
         f"{esc(c['url'])}</a> · archived {esc(render.local(c['captured_at'], day=True))}</div>"

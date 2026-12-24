@@ -1,9 +1,10 @@
 # Slow places
 
-Anything that takes more than 200 ms to load is investigated: made faster, or confirmed as hard to improve and
+Anything that takes more than 100 ms to load is investigated: made faster, or confirmed as hard to improve and
 listed here with the reason (the user, 2026-12-24: "if something took more than 200ms to load you should investigate
 and either confirm that we cant improve it and specify in the list of slow places or improve it. monitor app log
-for slow queries").
+for slow queries"; lowered on 2026-12-25: "let's lower optimization threshold to 100ms"). The log marks the same
+100 ms (`viewer.SLOW_MS`).
 
 **Where to look:** `kept.log` marks each viewer request of 100 ms or more with "(slow)" (`viewer.SLOW_MS`). Group
 them by route, without the query string, which can hold search words or folder names. Each page's bottom line shows

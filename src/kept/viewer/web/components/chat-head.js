@@ -38,7 +38,7 @@ class KeptChatHead extends LitElement {
 
   render() {
     const v = this.view || {}, s = v.status;
-    return html`<a class="back" href="/" title="the list of all archived chats">← All chats</a><h1
+    return html`<a class="back" href="/" title="the list of chats in kept">← All chats</a><h1
       class="chat-title">${unsafeHTML(v.avatar || '')}<span class="title-text" title=${v.title || ''}>${
       unsafeHTML(v.icon || '')}${v.title || ''}</span><span class="head-actions">${v.sync
       ? html`<kept-sync-button chat=${v.chat} label="⟳ Sync" full></kept-sync-button>` : nothing}<kept-chat-settings
@@ -68,7 +68,7 @@ class KeptTimelineHead extends LitElement {
 
   render() {
     const v = this.view || {};
-    return html`<a class="back" href="/" title="the list of all archived chats">← All chats</a><h1 class="chat-title">${
+    return html`<a class="back" href="/" title="the list of chats in kept">← All chats</a><h1 class="chat-title">${
       unsafeHTML(v.avatar || '')}Timeline</h1><div class="muted">${(v.total || 0).toLocaleString('en-US')} messages from ${
       v.chats || 0} chats by date${v.dates ? ` · ${v.dates}` : ''}; each chat keeps its own groups; join and cut in the
       chat itself${v.switch ? html` · <a href=${v.switch.href}

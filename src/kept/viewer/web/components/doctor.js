@@ -136,7 +136,7 @@ class KeptDoctor extends LitElement {
     if (!this.state) return this.error ? html`<p class="error">${this.error}</p>` : html`<p class="muted">Loading…</p>`;
     const report = this.state.report;
     return html`
-      <p class="muted">Walks through everything archived and counts what kept would make or fetch and has not yet,
+      <p class="muted">Walks through everything in kept and counts what kept would make or fetch and has not yet,
         as your settings and each chat's own settings ask.</p>
       ${this.buttons()}
       ${!report ? html`<p class="muted">Never checked yet: press Check.</p>` : html`

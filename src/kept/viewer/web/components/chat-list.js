@@ -60,7 +60,7 @@ class KeptChatList extends LitElement {
 
   render() {
     const head = html`<div class="head"><span class="icon">💬</span><div><h2>Chats</h2>
-      <p>Each archived chat's own settings: in "all chats", incremental or full sync, which files, text in pictures,
+      <p>Each chat in kept, its own settings: in "all chats", incremental or full sync, which files, text in pictures,
         transcripts. The same as ⚙ in the chat's header.</p></div></div>`;
     if (!this.data) {
       return html`<div class="card">${head}<p>${this.errors[''] || 'Loading the chats…'}</p></div>`;
@@ -84,7 +84,7 @@ class KeptChatList extends LitElement {
           <td><div class="files">${cell(chat, 'files')}${cell(chat, 'files_max_mb')}</div></td>
           <td class="switch">${cell(chat, 'ocr')}</td><td class="switch">${cell(chat, 'transcripts')}</td>
         </tr>`)}</tbody></table></div>
-      ${chats.length ? nothing : html`<p>No chat ${words ? 'has that in its title' : 'is archived yet'}.</p>`}
+      ${chats.length ? nothing : html`<p>No chat ${words ? 'has that in its title' : 'is in kept yet'}.</p>`}
     </div>`;
   }
 }

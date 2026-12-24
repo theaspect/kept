@@ -500,7 +500,8 @@ class ViewerTest(unittest.TestCase):
             self.assertEqual(
                 (channel["title"], channel["archived"], channel["timer"]), ("made-up channel", False, "")
             )  # not archived: Sync, and ★ it
-            self.assertIn({"name": "News", "count": 1}, found["lists"])
+            self.assertIn({"name": "News", "count": 1}, found["folders"])  # the user's own folder
+            self.assertEqual((channel["telegram"], channel["folders"]), ("active", ["News"]))
             order = [c["chat_id"] for c in found["chats"]]
             self.assertLess(order.index(7), order.index(-1005550001))  # archived chats first
             self.assertTrue(all(c["active"] >= 0 and c["order"] == i for i, c in enumerate(found["chats"])))  # sorts
@@ -517,8 +518,9 @@ class ViewerTest(unittest.TestCase):
         try:
             deleted, forwarded = self.known_chat(1111), self.known_chat(-1005550003)
             self.assertEqual(deleted["title"], "deleted account")  # not its id: Telegram gives no name
-            self.assertEqual((deleted["kind"], deleted["yours"]), ("private", True))
-            self.assertEqual((forwarded["kind"], forwarded["yours"]), ("channel", False))  # only a forward's origin
+            self.assertEqual((deleted["kind"], deleted["telegram"]), ("private", "archived"))  # Telegram's Archived
+            self.assertEqual((forwarded["kind"], forwarded["telegram"]), ("channel", "none"))  # only a forward's origin
+            self.assertEqual(viewer.telegram_place(-1005550003, "channel", [], True), "deleted")  # kept holds it
         finally:
             db.execute("DELETE FROM chats WHERE chat_id IN (1111, -1005550003)")
             db.commit()

@@ -2,6 +2,17 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D205 "In kept" for kept's chats, Telegram's lists named as Telegram's (2026-12-25)
+
+The user: "there's terminology mix: kept archived and telegram archived. two different sets" (Q215). Kept's own
+state is "in kept" / "not in kept" (the main page's "Chats in kept", "12k messages in kept", the **Keep** button);
+"the archive" stays as the noun for kept's store where it never meets Telegram's folder. Each chat's place in your
+Telegram is shown apart (`viewer.telegram_place`): active (main list), Telegram's Archived, deleted in Telegram
+(kept holds it, no list has it), not in your Telegram (a channel seen in a forward; left and never joined look the
+same in its record), with your own folders as chips on All chats and the main page. All chats hides "not in your
+Telegram" until picked. *Why not keep "archived":* the same word named both sets. *Why not tell left from never
+joined:* the chat's record cannot (every one of 2,228 such channels has a read marker).
+
 ## D204 Search by meaning: the nearest buckets at once, every bucket in the background (2026-12-24)
 
 A search by meaning took 3.2 s of its 3.9 s comparing the query with every one of 411k vectors: vec1's index had

@@ -152,7 +152,7 @@ class KeptJobs extends LitElement {
           placeholder=${job.chats_required ? 'choose chats' : 'all'}>
           ${this.catalog.chats.map(([id, title]) => html`<wa-option value=${String(id)}>${title}</wa-option>`)}
         </wa-select>
-        ${job.chats_required ? html`<wa-checkbox size="s" data-all-chats>all archived chats</wa-checkbox>` : nothing}`;
+        ${job.chats_required ? html`<wa-checkbox size="s" data-all-chats>all chats in kept</wa-checkbox>` : nothing}`;
     }
     if (param.kind === 'date') return html`<wa-input size="s" class="half" data-param=${param.name} type="date" label=${param.label} title=${tip}></wa-input>`;
     if (param.kind === 'int') return html`<wa-input size="s" class="half" data-param=${param.name} type="number" min="0" label=${param.label} title=${tip}></wa-input>`;
