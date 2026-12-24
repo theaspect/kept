@@ -10,6 +10,7 @@
 // (<kept-progress>) takes its own. Nothing else writes into these rows: chat.js rewriting a badge removed Lit's
 // markers in it, and the next render (a row moved) stopped halfway, a chat shown twice (2026-12-19).
 // The rows are keyed by chat (repeat): a moved row is the same element, its bar and state with it.
+import { followRows, openAt, param, setParams } from '@kept/address.js';
 import { placeChips } from '@kept/telegram-place.js';  // Telegram's lists and your folders (Q215)
 import { LitElement, html, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
@@ -72,7 +73,26 @@ class KeptHome extends LitElement {
     super.connectedCallback();
     this.onStatus = e => this.takeStatus(e.detail);
     document.addEventListener('kept-status', this.onStatus);
+    // the address holds the filter, Hidden chats unfolded and the chat being read (60-FRONTEND)
+    this.filter = param('q');
+    this.showHidden = param('hidden') === '1';
     this.load();
+  }
+
+  updated() {
+    if (this.opened || !this.data) return;
+    this.opened = openAt(this, '[data-row]', 'row');
+    if (this.opened) followRows(this, '[data-row]', 'row');
+  }
+
+  setFilter(words) {
+    this.filter = words;
+    setParams({ q: words.trim() });
+  }
+
+  setShowHidden(on) {
+    this.showHidden = on;
+    setParams({ hidden: on ? '1' : '' });
   }
 
   disconnectedCallback() {
@@ -205,7 +225,7 @@ class KeptHome extends LitElement {
     if (found !== null) {
       [this.target, this.place] = found;
       this.mark(this.target, this.place);
-      if (!this.target && !this.showHidden && e.target.closest?.('.hidden-toggle')) this.showHidden = true;  // unfold
+      if (!this.target && !this.showHidden && e.target.closest?.('.hidden-toggle')) this.setShowHidden(true);  // unfold
     }
     if (this.place !== null) e.preventDefault();  // a release anywhere in the list lands on the line shown
     if (e.clientY < 80) window.scrollBy(0, -20);  // towards an edge to scroll, as in a chat
@@ -321,9 +341,9 @@ class KeptHome extends LitElement {
         questions, each explained: a lock for your Telegram login, connecting Telegram, what to do with photos and
         videos. About ten minutes.</span><span class="go">Open the setup guide ›</span></a>` : nothing}
       <h1>Chats in kept <input class="chat-filter" type="search" placeholder="Filter by name" .value=${this.filter || ''}
-        @input=${e => { this.filter = e.target.value; }} aria-label="show only the chats whose name holds these words"
+        @input=${e => this.setFilter(e.target.value)} aria-label="show only the chats whose name holds these words"
         title="show only the chats whose name holds these words; Esc clears"
-        @keydown=${e => { if (e.key === 'Escape') { this.filter = ''; e.target.value = ''; } }}>
+        @keydown=${e => { if (e.key === 'Escape') { this.setFilter(''); e.target.value = ''; } }}>
         <a class="all-chats-link" href="/chats">All your chats (${short(d.known)}) →</a></h1>
       ${this.note ? html`<p class="muted home-note">${this.note} left this page: it was not in kept yet, and Hidden
         chats lists chats in kept. It is still in <a href="/chats">All your chats</a>, where ★ brings it back.
@@ -336,7 +356,7 @@ class KeptHome extends LitElement {
           “${this.filter.trim()}”. <a href="/chats">All your chats</a> lists the others.</p>` : nothing}
         ${d.chats.length && !shown.length && !filtering ? html`<p class="muted no-stars">No ★ chats: star one in All your chats,
           or drag one here from Hidden chats.</p>` : nothing}</div>
-      ${hidden.length || (this.dragOn && !filtering) ? html`<button class="hidden-toggle" @click=${() => { this.showHidden = !this.showHidden; }}
+      ${hidden.length || (this.dragOn && !filtering) ? html`<button class="hidden-toggle" @click=${() => this.setShowHidden(!this.showHidden)}
         @dragover=${e => this.dragOver(e)} @drop=${e => this.drop(e)}
         title="drop a chat here to hide it: it leaves the ★ list, at the top of Hidden chats">
         ${this.showHidden || filtering ? '▾' : '▸'} Hidden chats (${hidden.length})</button>

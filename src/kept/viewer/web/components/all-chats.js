@@ -3,6 +3,7 @@
 // rest with Archive (a sync, starring it), a chat whose messages disappear said so. Typing filters by name; a row of
 // toggles each narrows by yours, archived, kind or folder (one pick per row, a second click clears it); sorted
 // archived first, by the newest message, or by name. It opens on your own chats.
+import { followRows, openAt, param, setParams } from '@kept/address.js';
 import { exact, short } from '@kept/numbers.js';
 import { PLACES, placeChips } from '@kept/telegram-place.js';
 import { LitElement, html, nothing } from 'lit';
@@ -26,16 +27,32 @@ class KeptAllChats extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this.words = '';
+    // the address holds the words, the picks, the order and the chat being read (60-FRONTEND)
+    this.words = param('q').toLowerCase();
     this.picked = {};  // every chat but those not in your Telegram (the user: "hidden by default but possible to see")
-    this.sort = 'order';
+    for (const key of ['place', 'kind', 'folder']) if (param(key)) this.picked[key] = param(key);
+    if (param('kept')) this.picked.archived = param('kept') === 'yes';
+    this.sort = SORTS[param('sort')] ? param('sort') : 'order';
     getJSON('/api/chats/all', 'All your chats').then(d => { if (d.error) this.error = d.error; else this.data = d; });
+  }
+
+  updated() {
+    if (this.opened || !this.data) return;
+    this.opened = openAt(this, '[data-row]', 'row');
+    if (this.opened) followRows(this, '[data-row]', 'row');
+  }
+
+  toAddress() {
+    const p = this.picked;
+    setParams({ q: this.words, place: p.place, kind: p.kind, folder: p.folder,
+      kept: p.archived === undefined ? '' : p.archived ? 'yes' : 'no', sort: this.sort === 'order' ? '' : this.sort });
   }
 
   pick(key, value) {
     const picked = {...this.picked};
     if (picked[key] === value) delete picked[key]; else picked[key] = value;
     this.picked = picked;
+    this.toAddress();
   }
 
   shows(c) {
@@ -63,7 +80,7 @@ class KeptAllChats extends LitElement {
           exact(c.posted)}: about that many were ever posted, deleted ones included`}>~${short(c.posted)} messages</span>
           · ` : nothing}not in kept · <kept-sync-button chat=${c.chat_id} star></kept-sync-button></span>`;
     const name = c.href ? html`<a href=${c.href}>${unsafeHTML(c.name_html)}</a>` : unsafeHTML(c.name_html);
-    return html`<div class="known-chat">${unsafeHTML(c.avatar)}<span class="chat-info"><span class="chat-line"><span
+    return html`<div class="known-chat" data-row=${c.chat_id}>${unsafeHTML(c.avatar)}<span class="chat-info"><span class="chat-line"><span
       class="chat-name"><kept-star chat=${c.chat_id} ?on=${c.starred}></kept-star>${name}</span>${c.active_day
       ? html`<span class="last-active">${c.active_day}</span>` : nothing}</span><span class="meta"><span
       class="chips"><span class="kind-name">${c.kind_name}</span>${chips}</span>${state}</span></span></div>`;
@@ -75,7 +92,8 @@ class KeptAllChats extends LitElement {
     const d = this.data;
     const shown = d.chats.filter(c => this.shows(c)).sort(SORTS[this.sort]);
     return html`<div class="chat-filters"><input id="chat-filter" type="search" placeholder="Filter by name"
-      autocomplete="off" @input=${e => { this.words = e.target.value.trim().toLowerCase(); }}><span class="filter-group">${
+      autocomplete="off" .value=${this.words} @input=${e => { this.words = e.target.value.trim().toLowerCase();
+        this.toAddress(); }}><span class="filter-group">${
       Object.entries(PLACES).map(([key, [label, tip]]) => this.toggle('place', key,
         `${label} (${(d.places[key] || 0).toLocaleString('en-US')})`, tip))}</span><span
       class="filter-group">${this.toggle('archived', true, 'in kept')}${this.toggle('archived', false, 'not in kept')}</span><span
@@ -83,7 +101,7 @@ class KeptAllChats extends LitElement {
       d.folders.map(l => this.toggle('folder', l.name, `${l.name} (${l.count})`, 'your Telegram folder'))}</span><span
       class="filter-group sort-group">sort: ${
       [['order', 'in kept first'], ['date', 'recent'], ['name', 'name']].map(([key, label]) => html`<button type="button"
-        class="sort ${this.sort === key ? 'on' : ''}" @click=${() => { this.sort = key; }}>${label}</button>`)}</span><span
+        class="sort ${this.sort === key ? 'on' : ''}" @click=${() => { this.sort = key; this.toAddress(); }}>${label}</button>`)}</span><span
       id="chat-count" class="muted">${shown.length.toLocaleString('en-US')} shown</span></div><div id="all-chats">${
       repeat(shown, c => c.chat_id, c => this.row(c))}</div>`;
   }

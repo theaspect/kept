@@ -27,7 +27,7 @@ Today the viewer's pages are HTML built in Python with inline CSS and JavaScript
   or sharing the address opens the page right there. The address wins over what the browser remembers
   (`localStorage` keeps only the defaults for a bare address). Opening at an item loads what lies before it, opens
   what hides it (a folder, a fold), and scrolls it under the sticky controls. Done: a chat and the Timeline
-  (`before`, `#m<id>`), search (`page`, `#m<id>`), Compare (`folder`, `show`, `min`, `order`, `at`).
+  (`before`, `#m<id>`), search (`page`, `#m<id>`), Compare (`folder`, `show`, `min`, `order`, `at`), the main page (`q`, `hidden`, `at`), All chats (`q`, `place`, `kept`, `kind`, `folder`, `sort`, `at`); a new page uses `address.js` (`setParams`, `followRows`, `openAt`).
 
 ## Moving there
 
