@@ -114,8 +114,12 @@ def summary(db: sqlite3.Connection, chat_id: int, messages: int | None = None) -
     found = spans(db, chat_id)
     if not found:
         return {"tracked": False}
+    # min and max apart: together in one SELECT, SQLite reads all of the chat's messages (60 ms for 41 chats each
+    # status poll); each alone is one look at the index (1 ms for all, 2026-12-24)
     oldest = db.execute(
-        "SELECT min(message_id), max(message_id) FROM messages WHERE chat_id = ?", (chat_id,)
+        "SELECT (SELECT min(message_id) FROM messages WHERE chat_id = ?1), "
+        "(SELECT max(message_id) FROM messages WHERE chat_id = ?1)",
+        (chat_id,),
     ).fetchone()
     first = span_of(found, oldest[0]) if oldest and oldest[0] is not None else None
     key = (messages, tuple(oldest or ()), tuple((s.low, s.high) for s in found))

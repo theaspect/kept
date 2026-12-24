@@ -18,7 +18,7 @@ running at the same time.
 
 | Route | Slow requests | Median | Worst | Over 200 ms | State |
 | --- | --- | --- | --- | --- | --- |
-| GET /status.json (each page's poll, every 2 s) | 5,696 | 216 ms | 4.4 s | 3,267 | to investigate |
+| GET /status.json (each page's poll, every 2 s) | 5,696 | 216 ms | 4.4 s | 3,267 | faster: 331 ms to 62 ms warm. The files' change check counted the whole table twice a poll (87 ms each): now a row id, the failed count by its index and the chats' change counters. A chat's first and last message read together walked all its messages (60 ms for 41 chats): now apart, 1 ms. The first poll after a start still counts everything once (about 3 s) |
 | GET /api/search | 7 | 18.5 s | 121 s | 7 | to investigate |
 | GET / (the main page) | 62 | 1.6 s | 33.5 s | 58 | to investigate |
 | GET /api/compare/result | 12 | 138 ms | 36 s | 2 | fixed: 0e74a2a, results a row a file, the page sent what it shows |

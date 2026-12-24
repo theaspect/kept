@@ -31,13 +31,16 @@ _aggregates: dict[tuple[str, str], tuple[tuple, list[tuple], float]] = {}
 AGGREGATE_HOLD_SECONDS = 10.0  # the numbers may be this old: the pages ask again every few seconds
 
 
-# What tells, cheaply, that an aggregate's table changed: the versions, captures and messages only grow; a file's
-# row changes its status and time when it is stored or fails.
+# What tells, cheaply, that an aggregate's table changed: the versions, captures and messages only grow. The files: a
+# new row (its rowid), the failed ones (by the status index), and the chats' change counters (D171: a file stored,
+# failed or gone counts one in its chat's `noise`). Counting the files themselves took 87 ms, twice a status poll
+# (2026-12-24, 87-SLOW-PLACES); these take a tenth of a millisecond.
 GROWS = "SELECT max(rowid) FROM {}"
 
 
 FILES_CHANGED = (
-    "SELECT count(*), total(status = 'stored'), total(status = 'failed'), max(updated_at) FROM message_files"
+    "SELECT (SELECT max(rowid) FROM message_files), "
+    "(SELECT count(*) FROM message_files WHERE status = 'failed'), (SELECT total(noise) FROM chat_changes)"
 )
 
 
@@ -50,12 +53,12 @@ def _aggregate(a: Reader, name: str, stamp_sql: str, sql: str) -> list[tuple]:
     stamp = tuple(a.db.execute(stamp_sql).fetchone())
     if held is not None and held[0] == stamp:
         return held[1]
-    # While a sync runs, files are stored every second, and each recount took 0.25 s of every page: a file stored
-    # or its time shows within AGGREGATE_HOLD_SECONDS; a new file, or one that failed, at once
+    # While a sync runs, files are stored every second, and each recount took 0.25 s of every page: a file stored or
+    # gone shows within AGGREGATE_HOLD_SECONDS; a new file, or one that failed, at once
     if (
         held is not None
         and stamp_sql is FILES_CHANGED
-        and (held[0][0], held[0][2]) == (stamp[0], stamp[2])
+        and held[0][:2] == stamp[:2]
         and now - held[2] < AGGREGATE_HOLD_SECONDS
     ):
         return held[1]
