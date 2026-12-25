@@ -87,6 +87,11 @@ the standard library.
 - **Waiting for a run of the installed kept** (to install after it, say): start
   `"$LOCALAPPDATA/Programs/kept/kept.com" jobs wait RUN [--timeout MINUTES]` in the background and be told when it
   ends; never look again and again with `jobs list`. Exit 0 done, 3 failed, 1 timed out; a run over already says so.
+- **Lint with the pinned tools, as CI does:** `.venv/Scripts/ruff check`, `.venv/Scripts/ruff format --check`,
+  `.venv/Scripts/ty check src scripts` over the whole repo, never the PATH's `ruff` (0.16: it formats differently from
+  the pinned 0.17.6, and CI was red for 18 commits, 2026-12-25). `build.cmd` runs them before its tests.
+- **After every push, watch its CI run to the end** (`gh run watch` with theaspect's token, in the background) and
+  fix a red one at once (the user: "you should monitor it after each push").
 - **Multi-line edits.** Write a Python script to the scratchpad with the Write tool and run it with `python -I`, or
   use the Edit tool. Never pass code containing backslash escapes (`\n`, `\r`, `\t`) through a bash heredoc: they
   arrive as real control characters and break the file (twice in tests, 2026-12-14). After such an edit, a

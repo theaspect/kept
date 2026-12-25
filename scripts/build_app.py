@@ -328,6 +328,28 @@ def make_zip() -> Path:
     return target
 
 
+def run_lint() -> None:
+    """CI's checks before the tests, with the same pinned tools (.venv, requirements-dev.txt): the PATH's ruff 0.16
+    formatted differently from CI's 0.17.6, and 18 commits went up with CI red (2026-12-25)."""
+    tools = ROOT / ".venv" / "Scripts"
+    if not (tools / "ruff.exe").is_file():
+        say("Lint skipped: no .venv with the pinned tools (BUILD.md); CI checks it")
+        return
+    for command in (["ruff", "check"], ["ruff", "format", "--check"], ["ty", "check", "src", "scripts"]):
+        result = subprocess.run(
+            [str(tools / f"{command[0]}.exe"), *command[1:]],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        if result.returncode:
+            say("\n".join((result.stdout + result.stderr).strip().splitlines()[-30:]))
+            raise SystemExit(f"{' '.join(command)} failed: CI would fail too")
+    say("Lint: ruff and ty as CI runs them, clean")
+
+
 def run_tests() -> None:
     say(f"Testing on the bundled Python {PYTHON_VERSION}...")
     result = subprocess.run(
@@ -407,6 +429,7 @@ def main(argv: list[str]) -> int:
     assemble(python_zip)
     smoke(release_build())
     if "--check" in argv:
+        run_lint()
         run_tests()
     make_zip()
     if "--install" in argv:
