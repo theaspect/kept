@@ -2,6 +2,19 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D212 Modules provide the circles of a run's strip (2026-12-26)
+
+The second of the places the core knew a module. `progress.STAGES` named every stage (YouTube's among them), the
+page's progress.js held each one's pictogram and short name, and Telegram's sync said why text in pictures,
+transcripts and the search index were off. Now a manifest's `stages` holds its `registry.Stage`s: the name (the
+start of its steps' phases), pictogram, short name, place on the strip (`order`), its meaning for the tip, a nudge,
+whether it needs files, and `off(settings, chosen)`: why it does not run, for one chat (its own settings) or for a
+run over every chat (None). `progress.stages()` lists them in order; each page gets their looks in
+`window.KEPT_STAGES`. A chat's sync now shows YouTube's circle too (crossed out with why while off, lit while its
+step runs: it ran without a circle before), and the background run's strip crosses out any stage that cannot run,
+not only YouTube's (the "stages-off" service is gone). *Why not keep the table in the core:* every new step needed
+an edit of progress.py and progress.js to get a circle.
+
 ## D211 Modules provide each chat's own switches (2026-12-26)
 
 The user, on the list of places the core still knew a module (all to be done, "one by one"). A chat's text in

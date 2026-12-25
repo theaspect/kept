@@ -10,16 +10,9 @@
 // 2026-12-16: "no need in progress bar as we move to circles"); a run without one keeps the bar.
 import { LitElement, html, css, nothing } from 'lit';
 
-const STAGES = {  // progress.STAGES: the pictogram and the short name of each
-  'reading messages': ['💬', 'Messages'],
-  'checking links': ['🔗', 'Links'],
-  'downloading files': ['⬇', 'Files'],
-  'downloading YouTube videos': ['▶', 'YouTube', 'nudge-play'],
-  'reading text in pictures': ['🔤', 'OCR'],  // short, so the name never wraps under the circle
-  'transcribing': ['🎙', 'Transcripts'],
-  'making the search index': ['🧭', 'Search index'],
-};
-const LONG = { 'reading text in pictures': 'text in pictures' };  // a short name's meaning, in its tip
+// Each stage's pictogram, short name, meaning and nudge, as its module declares it (registry.Stage, D212): the page
+// puts them in window.KEPT_STAGES; a stage it does not know is a dot with its own name
+const looks = name => (window.KEPT_STAGES || {})[name] || { icon: '•', short: name, long: '', nudge: '' };
 const SAID = { done: 'done', running: 'running', blocked: 'blocked', sleeping: 'sleeping',
   waiting: 'not started yet', off: 'off' };
 
@@ -34,7 +27,7 @@ const dot = (stage, icon, nudge) => typeof stage.percent === 'number' && stage.s
   : html`<span class="dot">${glyph(icon, nudge)}</span>`;
 
 // The tip of a stage: everything about it (D197: "on hover you can show in tooltip detailed info")
-const tipOf = (stage, name) => `${name}${LONG[stage.stage] ? ` (${LONG[stage.stage]})` : ''}: ${
+const tipOf = (stage, name) => `${name}${looks(stage.stage).long ? ` (${looks(stage.stage).long})` : ''}: ${
   stage.tip || `${SAID[stage.state] || stage.state}${stage.why ? ` (${stage.why})` : ''}`}`;
 
 // The bar: only for a run without a program (its circles show how far each stage is) and with a share to show
@@ -146,7 +139,7 @@ class KeptProgress extends LitElement {
     if (this.compact) return this.mini(view);
     return html`
       ${view.pipeline ? html`<div class="program" role="list" aria-label="the run's stages">${view.pipeline.map(stage => {
-        const [icon, name, nudge] = STAGES[stage.stage] || ['•', stage.stage];
+        const { icon, short: name, nudge } = looks(stage.stage);
         const tip = tipOf(stage, name);
         return html`<div class="stage ${stage.state}" role="listitem" tabindex="0" aria-label=${tip}
           @mouseenter=${() => { this.hovered = stage.stage; }} @mouseleave=${() => { this.hovered = null; }}
@@ -165,7 +158,7 @@ KeptProgress.prototype.mini = function mini(view) {
   const short = view.text.split(' · ').slice(0, 2).join(' · ');
   return html`<div class="mini" title=${view.text}>
     ${view.pipeline ? html`<div class="program" role="list" aria-label="the run's stages">${view.pipeline.map(stage => {
-      const [icon, name, nudge] = STAGES[stage.stage] || ['•', stage.stage];
+      const { icon, short: name, nudge } = looks(stage.stage);
       const tip = tipOf(stage, name);
       return html`<div class="stage ${stage.state}" role="listitem" title=${tip} aria-label=${tip}>
         ${dot(stage, icon, nudge)}</div>`;

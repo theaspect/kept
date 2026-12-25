@@ -821,6 +821,14 @@ def _chat_off(settings: "Settings", on: bool) -> "Settings":
     return settings.with_section("links", dataclasses.replace(settings.links, transcripts=False))
 
 
+def _stage_off(settings: "Settings", chosen: dict | None) -> str:
+    """Why its circle is crossed out (D212): off in the chat's own settings, or Whisper not among the sources."""
+    if chosen is not None and not chosen.get("transcripts", True):
+        return "off in this chat's settings"
+    t = settings.transcripts
+    return "Whisper is off in Settings" if "whisper" not in (*t.sources, *t.voice_sources) else ""
+
+
 CHAT_SETTINGS = {
     "transcripts": dict(
         label="Transcripts",
@@ -841,6 +849,7 @@ registry.register(
         publishes=("text-in-file", "card-part:heard"),
         consumes=("gpu",),
         settings="transcripts",
+        stages=(registry.Stage("transcribing", "🎙", "Transcripts", 60, needs_files=True, off=_stage_off),),
         chat_settings=CHAT_SETTINGS,
         section=SECTION,
         declares=DECLARES,

@@ -174,7 +174,7 @@ def _processed() -> int:
             print("Nothing to run: OCR and Whisper are both off or cannot run here (see logs/kept.log).")
             return 1
         runner = pipeline.Runner(archive.connect, label=title, chat_id=chat_id)
-        progress.plan([stage for stage in progress.STAGES if any(s.phase.startswith(stage) for s in steps)])
+        progress.plan([stage for stage in progress.stages() if any(s.phase.startswith(stage) for s in steps)])
         try:
             report = runner.run(steps)
         except KeyboardInterrupt:

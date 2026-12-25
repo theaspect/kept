@@ -214,12 +214,17 @@ class WordsTest(unittest.TestCase):
         from kept.core import settings
 
         current = settings.load()
-        self.assertIn("turns it on", module.stages_off(current)["downloading YouTube videos"])
+        self.assertIn("turns it on", module.stage_off(current))
         on = current.with_section("youtube", RULES)
         with mock.patch.object(module, "tools", return_value=None):
-            self.assertIn("downloads are missing", module.stages_off(on)["downloading YouTube videos"])
+            self.assertIn("downloads are missing", module.stage_off(on))
         with mock.patch.object(module, "tools", return_value=TOOLS):
-            self.assertEqual(module.stages_off(on), {})  # it runs: its circle is a running one
+            self.assertEqual(module.stage_off(on), "")  # it runs: its circle is a running one
+            self.assertEqual(module.stage_off(on, {"youtube": "off"}), "off in this chat's settings")
+        stage = next(
+            s for s in module.MANIFEST.stages if s.name == "downloading YouTube videos"
+        )  # D212: its own circle
+        self.assertEqual((stage.icon, stage.short, stage.off), ("▶", "YouTube", module.stage_off))
 
     def test_settings_parse_and_are_held_in_range(self):
         found = module.parse_settings({"enabled": True, "max_height": 99999, "cookies": "chrome"})

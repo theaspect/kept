@@ -133,7 +133,13 @@ class ProgressTest(unittest.TestCase):
             steps,
             ["reading messages", "checking links", "downloading files", "transcribing", "making the search index"],
         )  # links: a stage of their own (Q103)
-        self.assertEqual(off, {"reading text in pictures": "off in this chat's settings"})
+        self.assertEqual(  # each stage's reason its module's (D212); YouTube's circle shown crossed out, not left out
+            off,
+            {
+                "reading text in pictures": "off in this chat's settings",
+                "downloading YouTube videos": "off: Settings, YouTube videos turns it on",
+            },
+        )
         no_files = _program(Settings(), defaults(), "no downloads asked for this run")
         self.assertEqual(no_files[1]["transcribing"], "no files this run")
         self.assertIn("making the search index", no_files[0])  # the messages' texts need no files
@@ -153,6 +159,7 @@ class ProgressTest(unittest.TestCase):
                         "reading messages": "running",
                         "checking links": "waiting",
                         "downloading files": "waiting",
+                        "downloading YouTube videos": "off",
                         "reading text in pictures": "off",
                         "transcribing": "waiting",
                         "making the search index": "waiting",
@@ -165,12 +172,38 @@ class ProgressTest(unittest.TestCase):
                 self.assertEqual([states[s] for s in steps], ["done", "waiting", "running", "done", "waiting"])
                 files.finish()
                 progress.drop("transcribing", "cannot run on this PC (Settings, This PC)")
-                self.assertEqual(progress.pipeline()[4]["why"], "cannot run on this PC (Settings, This PC)")
+                transcribing = next(s for s in progress.pipeline() if s["stage"] == "transcribing")
+                self.assertEqual(transcribing["why"], "cannot run on this PC (Settings, This PC)")
                 progress.plan([])
                 self.assertIsNone(progress.pipeline())  # outside a run: no program
             finally:
                 progress.plan([])
                 config.OUTPUT_DIR = saved
+
+    def test_a_modules_stage_takes_its_place_with_its_own_look(self):  # D212: modules provide the circles
+        from kept.core import progress, registry
+
+        stage = registry.Stage("weighing made-up things", "⚖", "Weights", 45, long="made-up weights")
+        with registry.trial(registry.Manifest(name="made-up", title="Made up", stages=(stage,))):
+            names = progress.stages()
+            self.assertEqual(names.index("weighing made-up things"), names.index("downloading YouTube videos") + 1)
+            self.assertEqual(
+                registry.stage_looks()["weighing made-up things"],
+                {"icon": "⚖", "short": "Weights", "long": "made-up weights", "nudge": ""},
+            )
+        self.assertNotIn("weighing made-up things", progress.stages())
+        self.assertEqual(  # the core names none: each from its module, in order
+            progress.stages(),
+            (
+                "reading messages",
+                "checking links",
+                "downloading files",
+                "downloading YouTube videos",
+                "reading text in pictures",
+                "transcribing",
+                "making the search index",
+            ),
+        )
 
     def test_a_phase_is_published_for_the_viewer_and_removed_at_the_end(self):
         import json

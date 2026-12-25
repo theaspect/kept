@@ -52,16 +52,17 @@ LIVE_EVERY = 2.0  # seconds between rewrites of the live file
 STEPS: list[str] = []  # the running sync's steps in order (set by sync_chat): the live state says "step 2 of 4"
 
 # The whole program of a run, as a washing machine shows it: every stage in order, each done, running, waiting, or
-# off (with why). A stage is named by the start of its steps' phases ("transcribing" for "transcribing videos").
-STAGES = (
-    "reading messages",
-    "checking links",
-    "downloading files",
-    "downloading YouTube videos",  # its own circle (the user, 2026-12-23: "youtube deserves it's own bubble", D202)
-    "reading text in pictures",
-    "transcribing",
-    "making the search index",
-)  # links: their own stage, beside the reading (Q103)
+# off (with why). A stage is named by the start of its steps' phases ("transcribing" for "transcribing videos"); the
+# modules provide them (registry.Stage, D212).
+
+
+def stages() -> tuple[str, ...]:
+    """Every stage's name, in its order on the strip."""
+    from kept.core import registry
+
+    return tuple(s.name for s in registry.stages())
+
+
 OFF: dict[str, str] = {}  # the stages not run this time -> why
 _RUNNING: Counter[str] = Counter()  # phases published now (steps run at once, D061)
 _DONE: set[str] = set()  # phases finished, or ended with nothing to do
@@ -146,11 +147,12 @@ def pipeline() -> list[dict[str, str]] | None:
     """The program as the viewer draws it: [{stage, state, why, and its own figures}], or None outside a planned
     run. The state: running, done, sleeping (it ran in this run, and waits for its next turn), waiting (not yet),
     off; a track's own mode first (D197)."""
+    every = stages()  # read before the lock: loading the modules may report progress
     with _LOCK:
         if not STEPS:
             return None
         found = []
-        for stage in STAGES:
+        for stage in every:
             if stage in STEPS:
                 state = (
                     "running"

@@ -980,6 +980,13 @@ def _chat_off(settings: "Settings", on: bool) -> "Settings":
     return settings if on else settings.with_section("ocr", dataclasses.replace(settings.ocr, engines=()))
 
 
+def _stage_off(settings: "Settings", chosen: dict | None) -> str:
+    """Why its circle is crossed out (D212): off in the chat's own settings, or no engine chosen."""
+    if chosen is not None and not chosen.get("ocr", True):
+        return "off in this chat's settings"
+    return "off in Settings" if not settings.ocr.engines else ""
+
+
 CHAT_SETTINGS = {
     "ocr": dict(
         label="Text in pictures",
@@ -1000,6 +1007,11 @@ registry.register(
         publishes=("text-in-file", "card-part:file-text"),
         consumes=("gpu",),
         settings="ocr",
+        stages=(  # short, so the name never wraps under the circle
+            registry.Stage(
+                "reading text in pictures", "🔤", "OCR", 50, "text in pictures", needs_files=True, off=_stage_off
+            ),
+        ),
         chat_settings=CHAT_SETTINGS,
         section=SECTION,
         declares=DECLARES,

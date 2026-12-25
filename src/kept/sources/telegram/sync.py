@@ -1336,27 +1336,22 @@ class Leftover:
         self.finish()
 
 
+FILES_ORDER = 30  # the downloads' place on the strip (module.py's stages): the offline steps' come after
+
+
 def _program(asked: Settings, chosen: dict, no_files: str, no_links: str = "") -> tuple[list[str], dict[str, str]]:
-    """A chat's sync as stages (progress.STAGES): the ones it runs, and the others with why they do not run."""
-    t = asked.transcripts
-    wanted = {
-        "downloading files": no_files,
-        "reading text in pictures": "no files this run"
-        if no_files
-        else "off in this chat's settings"
-        if not chosen["ocr"]
-        else "off in Settings"
-        if not asked.ocr.engines
-        else "",
-        "transcribing": "no files this run"
-        if no_files
-        else "off in this chat's settings"
-        if not chosen["transcripts"]
-        else "Whisper is off in Settings"
-        if "whisper" not in (*t.sources, *t.voice_sources)
-        else "",
-        "making the search index": "off in Settings" if not asked.search.meaning else "",  # texts need no files
-    }
+    """A chat's sync as stages (progress.stages()): the ones it runs, and the others with why they do not run; each
+    stage after the downloads says its own reason (registry.Stage.off, D212)."""
+    from kept.core import registry
+
+    wanted = {"downloading files": no_files}
+    for stage in registry.stages():
+        if stage.order <= FILES_ORDER:  # Telegram's own: said above
+            continue
+        if stage.needs_files and no_files:
+            wanted[stage.name] = "no files this run"
+            continue
+        wanted[stage.name] = stage.off(asked, chosen) if stage.off is not None else ""
     steps = ["reading messages", *(["checking links"] if not no_links else [])] + [
         stage for stage, why in wanted.items() if not why
     ]
@@ -1441,7 +1436,8 @@ def _sync_steps(
         return offline_steps(settings, chat_id, label) if with_steps else []
 
     steps = make()
-    offline = program.STAGES[program.STAGES.index("downloading files") + 1 :]
+    every = program.stages()
+    offline = every[every.index("downloading files") + 1 :]
     for stage in offline:  # planned, but its engine cannot run here (or the background run does them beside)
         if not any(step.phase.startswith(stage) for step in steps):
             program.drop(

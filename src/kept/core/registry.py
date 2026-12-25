@@ -73,6 +73,7 @@ class Manifest:
     # served at /static/modules/<name>/
     offer: "Offer | None" = None  # the setup guide offers to turn it on, apart from the levels (D169)
     tray: tuple = ()  # its TrayItem entries in the tray icon's menu (D210: modules provide, the tray only shows)
+    stages: tuple = ()  # its Stage entries: its circles on a run's strip (D212)
     chat_settings: dict = field(default_factory=dict)  # each chat's own switches it adds (D211): name -> label, kind,
     # default, help, short (the All chats table's header), choices; "applies": (settings, value) -> the settings a
     # sync of that chat runs with
@@ -87,6 +88,33 @@ class Cache:
     about: str  # what is lost when it is emptied
     path: Callable[[], "Path"]  # the file (its -wal and -shm go with it)
     forget: Callable[[], None] | None = None  # what the module holds of it in memory, dropped too
+
+
+@dataclass(frozen=True)
+class Stage:
+    """A circle on a run's strip (D212), as a washing machine shows its program: the module whose steps make it up says
+    how it looks, where it goes and why it does not run; the core's progress and the page only draw it."""
+
+    name: str  # the start of its steps' phases: "reading text in pictures"
+    icon: str  # its pictogram: "🔤"
+    short: str  # its name under the circle, short so it never wraps: "OCR"
+    order: int  # its place on the strip: messages 10, links 20, files 30, YouTube 40, text in pictures 50,
+    # transcripts 60, the search index 70
+    long: str = ""  # what a short name means, in its tip: "text in pictures"
+    nudge: str = ""  # a pictogram centred by eye: "nudge-play" (a play triangle's weight is off its middle)
+    needs_files: bool = False  # a chat's sync without downloads does not run it
+    off: Callable[[Any, "dict | None"], str] | None = None  # (settings, the chat's own settings, or None for a run
+    # over every chat) -> why it does not run, "" when it does
+
+
+def stages() -> list[Stage]:
+    """Every module's stages in their order on the strip."""
+    return sorted((s for m in modules() for s in m.stages), key=lambda s: s.order)
+
+
+def stage_looks() -> dict[str, dict[str, str]]:
+    """How each stage looks, for the pages (the strip's pictograms and names)."""
+    return {s.name: {"icon": s.icon, "short": s.short, "long": s.long, "nudge": s.nudge} for s in stages()}
 
 
 @dataclass(frozen=True)

@@ -46,6 +46,11 @@ registry.register(
     registry.Manifest(
         name="telegram",
         title="Telegram",
+        stages=(  # its three tracks' circles (D212); links their own, beside the reading (Q103)
+            registry.Stage("reading messages", "💬", "Messages", 10),
+            registry.Stage("checking links", "🔗", "Links", 20),
+            registry.Stage("downloading files", "⬇", "Files", 30),
+        ),
         produces=("message:", "file:", "text:transcript"),
         publishes=(
             "files-in",

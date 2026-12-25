@@ -813,7 +813,8 @@ def page(title: str, body: str, query: str = "", components: bool = True) -> byt
 <form action="/search"><input name="q" value="{esc(query)}" placeholder="Search messages, captions, link previews"
  autocomplete="off" autofocus><button>Search</button><kept-search-tips></kept-search-tips></form>
 <kept-menu data-view="{esc(json.dumps(menu_view(), ensure_ascii=False))}"></kept-menu></header>
-<main>{body}</main><script>const BADGE_TIPS = {json.dumps(BADGE_TIPS)};</script>
+<main>{body}</main><script>const BADGE_TIPS = {json.dumps(BADGE_TIPS)};
+window.KEPT_STAGES = {json.dumps(registry.stage_looks(), ensure_ascii=False)};</script>
 <script src="/static/chat.js?v={ASSET_VERSION}"></script></body></html>""".encode()
 
 

@@ -21,7 +21,7 @@ def work(argv: list[str], titles: dict[int, str] | None = None) -> int:
         runner = pipeline.Runner(archive.connect, label=label, chat_id=chat_id)
         from kept.core import progress
 
-        progress.plan([stage for stage in progress.STAGES if any(s.phase.startswith(stage) for s in steps)])
+        progress.plan([stage for stage in progress.stages() if any(s.phase.startswith(stage) for s in steps)])
         try:
             report = runner.run(steps)
         except KeyboardInterrupt:
