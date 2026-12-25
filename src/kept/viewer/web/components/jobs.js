@@ -1,9 +1,13 @@
-// <kept-jobs>: the Jobs page (D065, 60-FRONTEND step 2). A card per job (its fields, Run, Schedule every N hours), the
-// schedules (turn on or off, remove) and the runs (what each is doing, Stop, its log). It reads the jobs once from
+// <kept-jobs>: the Jobs page (D065, 60-FRONTEND step 2), two views apart, each with its search (the user: "jobs admin
+// cards and jobs queue should be separated", "and both searchable"): Runs (who holds what, the queue, the runs: what
+// each is doing, Stop, its log) and Start a job (a card per job: its fields, Run, Schedule every N hours; the
+// schedules: turn on or off, remove). The view and both searches are in the address (?view=start, ?q=, ?find=); a
+// hidden card keeps what was typed in it. It reads the jobs once from
 // /api/jobs, and the runs and schedules from /api/jobs/state, again every 2 s while a run is under way. Every job
 // runs the same command as the command line (the card says which).
 import { LitElement, html, css, nothing } from 'lit';
 import { getJSON, post } from '@kept/base.js';
+import { param, setParams } from '@kept/address.js';
 import 'webawesome/components/button/button.js';
 import 'webawesome/components/input/input.js';
 import 'webawesome/components/select/select.js';
@@ -30,10 +34,22 @@ const STATES = {
 const named = r => (r.chats || []).length ? html`: ${r.chats.map((c, i) => html`${i ? ', ' : ''}<a href=${c.href}
   >${c.title}</a>${c.about ? html` <span class="muted chat-about">${c.about}</span>` : nothing}`)}` : nothing;
 
+// Whether every word of the search is somewhere in these texts (any case); no words: everything matches
+const matches = (words, ...texts) => {
+  if (!words.length) return true;
+  const hay = texts.flat().filter(Boolean).join(' ').toLowerCase();
+  return words.every(w => hay.includes(w));
+};
+const wordsOf = text => text.toLowerCase().split(/\s+/).filter(Boolean);
+const chatsOf = r => (r.chats || []).flatMap(c => [c.title, c.about]);
+// "Runs (3 of 40)" while a search hides some
+const counted = (title, shown, all) => html`<h2>${title}${shown < all ? html` <span class="muted"
+  >(${shown} of ${all})</span>` : nothing}</h2>`;
+
 class KeptJobs extends LitElement {
   static properties = {
     catalog: { state: true }, state: { state: true }, errors: { state: true }, busy: { state: true },
-    notes: { state: true },
+    notes: { state: true }, view: { state: true }, q: { state: true }, find: { state: true },
   };
 
   static styles = css`
@@ -58,6 +74,16 @@ class KeptJobs extends LitElement {
       vertical-align: top; }
     th { color: var(--muted, var(--wa-color-text-quiet)); font-weight: 600; }
     .live { color: var(--muted, var(--wa-color-text-quiet)); font-size: 12.5px; margin-top: 2px; }
+    .bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 4px 0 10px; }
+    .toggle { display: inline-flex; border: 1px solid var(--line, var(--wa-color-surface-border)); border-radius: 8px;
+      overflow: hidden; }
+    .toggle button { font: inherit; font-size: 13px; border: 0; padding: 5px 14px; cursor: pointer;
+      background: var(--card, var(--wa-color-surface-raised)); color: var(--muted, var(--wa-color-text-quiet)); }
+    .toggle button.on { background: var(--accent); color: var(--on-accent); }
+    input[type=search] { font: inherit; font-size: 13px; padding: 5px 10px; width: 260px; max-width: 70vw;
+      border: 1px solid var(--line, var(--wa-color-surface-border)); border-radius: 8px;
+      background: var(--card, var(--wa-color-surface-raised)); color: inherit; }
+    [hidden] { display: none !important; }
   `;
 
   constructor() {
@@ -67,6 +93,26 @@ class KeptJobs extends LitElement {
     this.errors = {};
     this.notes = {};
     this.busy = '';
+    this.view = param('view') === 'start' ? 'start' : 'runs';
+    this.q = param('q');
+    this.find = param('find');
+  }
+
+  show(view) {
+    this.view = view;
+    setParams({ view: view === 'start' ? 'start' : '' });
+  }
+
+  search(key, value) {
+    this[key] = value;
+    setParams({ [key]: value.trim() });
+  }
+
+  // The view's search box: as you type; Esc clears
+  searchBox(key, placeholder, tip) {
+    return html`<input type="search" placeholder=${placeholder} title=${`${tip}; Esc clears`} aria-label=${tip}
+      autocomplete="off" .value=${this[key]} @input=${e => this.search(key, e.target.value)}
+      @keydown=${e => { if (e.key === 'Escape') { e.target.value = ''; this.search(key, ''); } }}>`;
   }
 
   connectedCallback() {
@@ -171,7 +217,8 @@ class KeptJobs extends LitElement {
 
   renderCard(job) {
     const error = this.errors[job.name];
-    return html`<section class="card" data-job=${job.name}>
+    const hidden = !matches(wordsOf(this.find), job.title, job.help, job.command, job.name, job.holds);
+    return html`<section class="card" data-job=${job.name} ?hidden=${hidden}>
       <h3>${job.title}${job.holds.map(h => html`<wa-badge variant="warning" appearance="outlined"
         title="one run at a time holds it">${h}</wa-badge>`)}<wa-badge appearance="outlined"
         variant=${job.power === 'low' ? 'success' : 'neutral'} title=${POWER_TIPS[job.power]}>${job.power_mark}</wa-badge></h3>
@@ -193,12 +240,14 @@ class KeptJobs extends LitElement {
   }
 
   renderSchedules() {
-    const rows = this.state.schedules;
-    if (!rows.length) {
-      return html`<p class="muted">No schedules yet: give a job an interval above and press Schedule. Scheduled jobs
-        run while kept runs.</p>`;
+    const all = this.state.schedules;
+    const rows = all.filter(s => matches(wordsOf(this.find), s.title, s.argv, s.every));
+    if (!all.length) {
+      return html`<h2>Schedules</h2><p class="muted">No schedules yet: give a job an interval above and press
+        Schedule. Scheduled jobs run while kept runs.</p>`;
     }
-    return html`<p class="muted">They run while kept runs; a run missed while it was off runs at the next start.</p>
+    return html`${counted('Schedules', rows.length, all.length)}
+      <p class="muted">They run while kept runs; a run missed while it was off runs at the next start.</p>
       <table><tr><th>job</th><th>how often</th><th>last run</th><th>next run</th><th></th></tr>
       ${rows.map(s => html`<tr><td>${s.title}<div class="live">${s.argv}</div></td><td>${s.every}</td>
         <td>${s.last}</td><td>${s.next}</td>
@@ -211,10 +260,12 @@ class KeptJobs extends LitElement {
   // Who holds what (D164): Telegram's session, a chat, the search index (read or written, D150), a graphics card;
   // and who waits for it. As `kept jobs list` prints it.
   renderTurns() {
-    const rows = this.state.turns || [];
-    if (!rows.length) return html`<p class="muted">Nothing held: a job started now runs at once.</p>`;
+    const all = this.state.turns || [];
+    const rows = all.filter(t => matches(wordsOf(this.q), t.name, t.card, t.what, t.run && `run ${t.run}`));
+    if (!all.length) return html`<h2>Who holds what</h2><p class="muted">Nothing held: a job started now runs at once.</p>`;
     const who = t => t.run ? html`<a href="/jobs/${t.run}/log">run ${t.run}</a>` : html`process ${t.pid}`;
-    return html`<table><tr><th></th><th>what</th><th>by</th><th>doing</th></tr>
+    return html`${counted('Who holds what', rows.length, all.length)}
+      <table><tr><th></th><th>what</th><th>by</th><th>doing</th></tr>
       ${rows.map(t => html`<tr><td><wa-badge variant=${t.state === 'holds' ? 'brand' : 'neutral'}
           appearance=${t.state === 'holds' ? 'accent' : 'outlined'}>${t.state === 'holds' ? 'holds' : 'waits for'}</wa-badge></td>
         <td>${t.name}${t.mode ? html` <span class="muted" title=${t.mode === 'reads'
@@ -224,10 +275,11 @@ class KeptJobs extends LitElement {
   }
 
   renderQueue() {
-    const rows = this.state.queue || [];
-    if (!rows.length) return html`<p class="muted">Nothing waiting: a job that needs a session another run holds
-      waits here, and starts by itself when that run ends.</p>`;
-    return html`<table><tr><th>#</th><th>job</th><th>waits for</th><th>queued from</th><th>queued</th><th></th></tr>
+    const all = this.state.queue || [];
+    const rows = all.filter(q => matches(wordsOf(this.q), q.title, q.argv, q.waits_for, q.how, `#${q.id}`, chatsOf(q)));
+    if (!all.length) return html`<h2>Queue</h2><p class="muted">Nothing waiting: a job that needs a session another
+      run holds waits here, and starts by itself when that run ends.</p>`;
+    return html`${counted('Queue', rows.length, all.length)}<table><tr><th>#</th><th>job</th><th>waits for</th><th>queued from</th><th>queued</th><th></th></tr>
       ${rows.map(q => html`<tr data-queued=${q.id}><td title=${`${q.position} in line`}>${q.id}</td><td>${q.title}${named(q)}<div class="live">${q.argv}</div></td>
         <td>${q.waits_for}</td><td>${q.how}</td><td>${q.queued}</td>
         <td><wa-button size="s" appearance="plain" variant="danger" title="take it out of the queue"
@@ -235,9 +287,11 @@ class KeptJobs extends LitElement {
   }
 
   renderRuns() {
-    const rows = this.state.runs;
-    if (!rows.length) return html`<p class="muted">No runs yet.</p>`;
-    return html`<table><tr><th>job</th><th>started from</th><th>started</th><th>took</th><th>state</th><th></th></tr>
+    const all = this.state.runs;
+    const rows = all.filter(r => matches(wordsOf(this.q), r.title, r.argv, r.how, r.started, `run ${r.id}`,
+      (STATES[r.state] || [])[1] || r.state, chatsOf(r)));
+    if (!all.length) return html`<h2>Runs</h2><p class="muted">No runs yet.</p>`;
+    return html`${counted('Runs', rows.length, all.length)}<table><tr><th>job</th><th>started from</th><th>started</th><th>took</th><th>state</th><th></th></tr>
       ${rows.map(r => {
         const [variant, word] = STATES[r.state] || ['neutral', r.state];
         const label = r.state === 'failed' ? `${word} (${r.code})` : word;
@@ -255,12 +309,25 @@ class KeptJobs extends LitElement {
   render() {
     if (!this.catalog || !this.state) return html`<p class="muted">Reading the jobs…</p>`;
     if (this.catalog.error) return html`<wa-callout variant="danger">${this.catalog.error}</wa-callout>`;
+    const runs = this.view === 'runs';
+    const running = this.state.runs.filter(r => r.state === 'running').length;
+    const queued = (this.state.queue || []).length;
+    const shownJobs = this.catalog.jobs.filter(j => matches(wordsOf(this.find), j.title, j.help, j.command, j.name, j.holds));
     return html`
-      <div class="grid">${this.catalog.jobs.map(job => this.renderCard(job))}</div>
-      <h2>Who holds what</h2>${this.renderTurns()}
-      <h2>Queue</h2>${this.renderQueue()}
-      <h2>Runs</h2>${this.renderRuns()}
-      <h2>Schedules</h2>${this.renderSchedules()}`;
+      <div class="bar"><div class="toggle" role="tablist">
+        <button role="tab" class=${runs ? 'on' : ''} aria-selected=${runs} @click=${() => this.show('runs')}
+          >Runs and queue${running || queued ? ` · ${[running && `${running} running`, queued && `${queued} queued`]
+            .filter(Boolean).join(', ')}` : ''}</button>
+        <button role="tab" class=${runs ? '' : 'on'} aria-selected=${!runs} @click=${() => this.show('start')}
+          >Start a job</button></div>
+        ${runs ? this.searchBox('q', 'Search runs and queue', 'show only the runs and queued jobs whose job, chats or command hold these words')
+          : this.searchBox('find', 'Search jobs', 'show only the jobs and schedules whose name, description or command hold these words')}
+      </div>
+      <div ?hidden=${!runs}>${this.renderTurns()}${this.renderQueue()}${this.renderRuns()}</div>
+      <div ?hidden=${runs}>
+        <div class="grid">${this.catalog.jobs.map(job => this.renderCard(job))}</div>
+        ${shownJobs.length ? nothing : html`<p class="muted">No job matches “${this.find}”.</p>`}
+        ${this.renderSchedules()}</div>`;
   }
 }
 

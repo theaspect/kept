@@ -72,6 +72,12 @@ every 2 s while a run is under way); starting, stopping and scheduling use the e
 log stays a plain page. Checked in headless Edge: the page drawn with no console error; a refused Run shows its
 reason on its card; Schedule, Turn off and Remove work.
 
+**Two views, each searchable (2026-12-25):** the user: "jobs admin cards and jobs queue should be separated", "and
+both searchable". Runs and queue (who holds what, the queue, the runs; its tab says how many run and wait) and Start
+a job (the cards, the schedules), each with a search box that keeps the rows or cards holding every word typed (job,
+chats, command, description). The view and the searches are in the address (`?view=start`, `?q=`, `?find=`); a card
+the search hides keeps what was typed in it.
+
 **The live progress bar (2026-12-15):** `progress.js` (`<kept-progress>`): the server writes the element with its
 first view (`data-view`, {percent, text}); the older pages' status poll sends each reading as the `kept-status` event
 and each bar takes its own key's view ("all", or a chat id); inside a component it takes `.view` (the Jobs page's

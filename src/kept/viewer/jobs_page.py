@@ -249,7 +249,7 @@ def page_html(db: sqlite3.Connection) -> str:
     return (
         "<style>body:has(kept-jobs) main { max-width:1140px; }</style>"
         '<h1>Jobs</h1><p class="muted">Every job here runs the same command as the command line, and every run '
-        "from either shows below.</p><kept-jobs></kept-jobs>"
+        "from either shows in Runs and queue.</p><kept-jobs></kept-jobs>"
         '<script type="module" src="/static/components/jobs.js"></script>'
     )
 
