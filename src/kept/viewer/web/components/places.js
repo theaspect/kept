@@ -4,18 +4,19 @@
 // nothing links; a page's own texts write their <a> themselves.
 import { html } from 'lit';
 
-/** Each part of the Settings page a text may name, by the words texts use, and its anchor there. */
+// Every Settings section by its title and every module's page, the core's and the modules' (D213): the page puts
+// them in window.KEPT_PLACES (viewer.places_view), so a module's section or page links with no change here
+const PLACES = window.KEPT_PLACES || { settings: {}, pages: {} };
+
+/** Each part of the Settings page a text may name, by the words texts use, and its anchor there: the sections, and
+ * the core's parts that are no section (the data folder, the chats' table) and shorter names texts use. */
 export const SETTINGS = {
-  'Data and models': 'data', 'Chats': 'chats', 'Transcripts': 'transcripts', 'Text in pictures': 'ocr',
-  'Search by meaning': 'search', 'People': 'faces', 'YouTube videos': 'youtube', 'Links': 'links', 'Copies and similar pictures': 'duplicates',
-  'Copies': 'duplicates', 'In the background': 'background', 'Sync': 'sync', 'Media storage': 'media',
-  'Media': 'media', 'Proxy': 'proxy', 'Pace and limits': 'throttle', 'Logging': 'logging', 'Viewer': 'viewer',
-  'Secret store': 'secrets',
+  'Data and models': 'data', 'Chats': 'chats', 'Copies': 'duplicates', 'Media': 'media', ...PLACES.settings,
 };
 
-/** The pages a text may name ("the Jobs page"), and where they are. */
-const PAGES = { 'Jobs page': '/jobs', 'Secrets page': '/secrets', 'People page': '/people', 'Doctor page': '/doctor',
-  'Settings page': '/settings' };
+/** The pages a text may name ("the Jobs page"), and where they are: the core's, then the modules'. */
+const PAGES = { 'Jobs page': '/jobs', 'Secrets page': '/secrets', 'Doctor page': '/doctor', 'Settings page': '/settings',
+  ...PLACES.pages };
 
 const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const longestFirst = words => [...words].sort((a, b) => b.length - a.length).map(escape).join('|');

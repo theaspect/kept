@@ -20,6 +20,19 @@ from test_pipeline import FakeStep, memory
 
 
 class RegistryTest(unittest.TestCase):
+    def test_the_places_a_text_names_come_from_the_sections_and_the_modules_pages(self):  # D213
+        from kept.viewer import viewer
+
+        places = viewer.places_view()
+        self.assertEqual(places["settings"]["People"], "faces")  # a module's section, by its title
+        self.assertEqual(places["settings"]["YouTube videos"], "youtube")
+        self.assertEqual(places["settings"]["Proxy"], "proxy")  # the core's own
+        self.assertEqual(places["pages"]["People page"], "/people")  # a module's page
+        self.assertEqual(places["pages"]["Compare page"], "/compare")  # by its menu's words ("🔍 Compare")
+        page = registry.Page("Made up", "🧪 Made up", "made-up", "kept-made-up", "made-up.js")
+        with registry.trial(registry.Manifest(name="made-up", title="Made up", pages={"/made-up": page})):
+            self.assertEqual(viewer.places_view()["pages"]["Made up page"], "/made-up")
+
     def test_types_match_by_family(self):
         self.assertTrue(registry.matches("text:", "text:ocr"))
         self.assertTrue(registry.matches("file:video", "file:"))

@@ -2,6 +2,16 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D213 The places a text names: every section and module page, from the server (2026-12-26)
+
+The third of the places the core knew a module. places.js (D168) held every Settings section's title and anchor,
+the modules' among them (People, YouTube videos, Text in pictures), and "the People page". Now each page is told
+them in `window.KEPT_PLACES` (`viewer.places_view`): every section of `catalog.SECTIONS` by its title (the core's
+and the modules'), and every module's page by its title and by its menu's words ("the Compare page", which never
+linked before: its title is "Compare a folder"). places.js keeps only the core's own: the parts of Settings that are
+no section (Data and models, Chats), shorter names texts use (Copies, Media), and the core's pages. *Why not a
+request for them:* every page needs them at once, as it needs the stages' looks (D212).
+
 ## D212 Modules provide the circles of a run's strip (2026-12-26)
 
 The second of the places the core knew a module. `progress.STAGES` named every stage (YouTube's among them), the

@@ -803,6 +803,19 @@ def glance_json(db: sqlite3.Connection) -> dict[str, Any]:
     }
 
 
+def places_view() -> dict[str, dict[str, str]]:
+    """The places a text may name, for places.js (D213): every Settings section by its title, the core's and the
+    modules' (catalog.SECTIONS, their anchors), and every module's page by its title and by its menu's words ("the
+    Compare page", whose title is "Compare a folder")."""
+    from kept.core import catalog
+
+    pages = {}
+    for path, (_, page) in registry.pages().items():
+        words = page.link.lstrip("".join(c for c in page.link if not c.isalnum())).strip()  # "🔍 Compare": "Compare"
+        pages.update({f"{page.title} page": path, f"{words} page": path})
+    return {"settings": {section[1]: key for key, section in catalog.SECTIONS.items()}, "pages": pages}
+
+
 def page(title: str, body: str, query: str = "", components: bool = True) -> bytes:
     root = ' data-webawesome="/static/vendor/webawesome"' if components else ""
     return f"""<!doctype html><html lang="en"{root}><head><meta charset="utf-8"><meta name="kept-token" content="{WRITE_TOKEN}">
@@ -814,7 +827,8 @@ def page(title: str, body: str, query: str = "", components: bool = True) -> byt
  autocomplete="off" autofocus><button>Search</button><kept-search-tips></kept-search-tips></form>
 <kept-menu data-view="{esc(json.dumps(menu_view(), ensure_ascii=False))}"></kept-menu></header>
 <main>{body}</main><script>const BADGE_TIPS = {json.dumps(BADGE_TIPS)};
-window.KEPT_STAGES = {json.dumps(registry.stage_looks(), ensure_ascii=False)};</script>
+window.KEPT_STAGES = {json.dumps(registry.stage_looks(), ensure_ascii=False)};
+window.KEPT_PLACES = {json.dumps(places_view(), ensure_ascii=False)};</script>
 <script src="/static/chat.js?v={ASSET_VERSION}"></script></body></html>""".encode()
 
 

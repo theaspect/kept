@@ -195,8 +195,11 @@ class FrontendTest(unittest.TestCase):
         named = dict(
             re.findall(r"'([A-Z][^']*)': '([a-z]+)'", text.partition("export const SETTINGS")[2].partition("};")[0])
         )
+        given = viewer.places_view()["settings"]  # every section, from the server (D213): window.KEPT_PLACES
         for key, (_, title, *_) in catalog.SECTIONS.items():
-            self.assertEqual(named.get(title), key, f"places.js does not link Settings > {title}")
+            self.assertEqual(given.get(title), key, f"the page is not told of Settings > {title}")
+        self.assertIn("window.KEPT_PLACES", self.get("/settings")[2].decode())
+        self.assertIn("...PLACES.settings", text)
         self.assertLessEqual(set(named.values()), set(catalog.SECTIONS) | {"data", "chats"})  # no anchor not there
 
     def test_the_menu_opens_three_places_by_name_and_no_path(self):  # D189
