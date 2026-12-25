@@ -317,7 +317,7 @@ def _errors_text(answer: dict[str, Any]) -> str:
     def where(m: dict[str, Any]) -> str:
         return f"{m['chat']} #{m['number']} ({m['chat_id']} {m['message_id']})"
 
-    lines = [f"Failed downloads ({len(answer['failed'])}), retried by the next sync:"]
+    lines = [f"Failed downloads ({len(answer['failed'])}), tried again by the next syncs (3 days, then skipped):"]
     lines += [f"  {f['at']}  {where(f)}  {f['file']} {units.size(f['bytes'])}: {f['error']}" for f in answer["failed"]]
     lines += ["", f"Link capture errors ({len(answer['captures'])}):"]
     lines += [f"  {c['at']}  {where(c)}  {c['kind']} {c['url']}: {c['error']}" for c in answer["captures"]]

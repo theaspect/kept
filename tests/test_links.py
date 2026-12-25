@@ -574,6 +574,34 @@ class LinksTest(unittest.TestCase):
         self.capture(text_message(7, url))
         self.assertEqual([c[2] for c in self.captures()], ["error", "ok"])
 
+    def test_an_error_on_three_days_is_skipped_not_a_deleted_post(self):  # "after few retries mark as skipped"
+        from kept.store import captures
+
+        url = "https://x.com/someone/status/1111111111111111111"
+        original = self.td.request
+        self.td.request = lambda request, **kw: (_ for _ in ()).throw(TdError(500, "Internal"))
+        for day, message in ((3, 6), (3, 7), (2, 8)):  # two syncs on one day count as one try
+            self.capture(text_message(message, url))
+            self.db.execute(  # what this run asked, made as long ago as its day
+                "UPDATE link_captures SET captured_at = datetime(captured_at, ?) WHERE chat_id = ? AND message_id = ?",
+                (f"-{day} days", 5, message),
+            )  # fmt: skip
+            self.db.commit()
+        self.assertNotIn("unavailable", [c[2] for c in self.captures()])  # three tries on two days: asked again
+        self.capture(text_message(10, url))  # today: the third day
+        self.td.request = original
+        last = self.db.execute("SELECT status, detail FROM link_captures WHERE url = ? AND kind = 'link_preview' "
+                               "ORDER BY id DESC LIMIT 1", (url,)).fetchone()  # fmt: skip
+        self.assertEqual(last[0], "unavailable")
+        self.assertTrue(last[1].startswith("skipped after 3 tries: 500 Internal"), last[1])
+        self.assertTrue(captures.settled(self.db, url, "link_preview"))
+        asked = len(self.captures())
+        self.capture(text_message(11, url))
+        self.assertEqual(len(self.captures()), asked)  # settled: not asked again
+        caps = self.db.execute("SELECT * FROM link_captures").fetchall()
+        self.assertEqual(captures.dead_posts(caps), {})  # not a deleted post: it could not be asked
+        self.assertFalse(links._gone(self.db, url, DEFAULT_MIRRORS))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,7 +2,18 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
-## D206 Remove from kept hides a chat and stops its work; nothing is deleted (2026-12-25)
+## D207 A failure is tried on three days, then skipped (2026-12-25)
+
+The user: "should also be limited, after few retries mark as skipped and go on", then for Telegram's own "yes do the
+same" (Q218). A download or a link capture that fails is tried again by the next syncs, counted by day (several syncs
+on one day are one try): on the third day (`captures.TRIES`) a file becomes gone, its error "skipped after 3 tries:
+<the last error>" (the tries between say "try N: "), and a capture unavailable with that detail, neither asked again.
+The same for X's previews and files (FxEmbed, a day apart). A skipped capture says nothing about the post
+(`captures.skipped`): not a deleted post, a broken link nor an expired story. *Why by day, not by sync:* one bad
+hour (Telegram or the network down) would use up every try of everything it touched. *Why not a status of its own:*
+every query that asks what is settled already reads unavailable; only the few that read it as "deleted" check.
+
+Remove from kept hides a chat and stops its work; nothing is deleted (2026-12-25)
 
 The user (Q217): "let's do c for now but should also stop any jobs related to that chat". A chat's `kept` switch off
 (`chat_settings.removed`): off the main page's lists, out of the Timeline and search, no work for it in any step (the

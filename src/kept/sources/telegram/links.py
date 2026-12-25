@@ -156,9 +156,10 @@ def _gone(db: sqlite3.Connection, url: str, rules: tuple[MirrorRule, ...]) -> bo
         asked.append((url, "link_preview"))
     for target, kind in asked:
         last = db.execute(
-            "SELECT status FROM link_captures WHERE url = ? AND kind = ? ORDER BY id DESC LIMIT 1", (target, kind)
+            "SELECT status, detail FROM link_captures WHERE url = ? AND kind = ? ORDER BY id DESC LIMIT 1",
+            (target, kind),
         ).fetchone()
-        if last is not None and last[0] == "unavailable":
+        if last is not None and last[0] == "unavailable" and not captures.skipped(last[1]):
             return True
     return False
 
@@ -473,11 +474,11 @@ def never_asked(db: sqlite3.Connection, settings: Settings, left_out: set[int]) 
     from collections import Counter
 
     settled, gone = set(), set()
-    for url, kind, status in db.execute(
-        "SELECT DISTINCT url, kind, status FROM link_captures WHERE status IN ('ok', 'unavailable')"
+    for url, kind, status, detail in db.execute(
+        "SELECT DISTINCT url, kind, status, detail FROM link_captures WHERE status IN ('ok', 'unavailable')"
     ):
         settled.add((url, kind))
-        if status == "unavailable":
+        if status == "unavailable" and not captures.skipped(detail):
             gone.add((url, kind))
     sites = settings.links.articles
     articles = (

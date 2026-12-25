@@ -96,7 +96,8 @@ class KeptErrors extends LitElement {
     return html`<a class="back" href="/">← All chats</a><h1>Errors</h1>
       <div class="toggle"><button class=${this.all ? '' : 'on'} @click=${() => this.show(false)}>Unrecovered</button>
         <button class=${this.all ? 'on' : ''} @click=${() => this.show(true)}>All</button></div>
-      <p class="muted">Failed downloads and link captures are retried on the next sync. The same list:
+      <p class="muted">Failed downloads and link captures are tried again by the next syncs, on up to 3 days in all,
+        then skipped. The same list:
         <code>kept errors list${this.all ? ' --all' : ''}</code>.</p>
       ${this.retryBar(d)}
       <h2>Failed downloads (${d.failed.length})</h2>

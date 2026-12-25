@@ -4,6 +4,7 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q218 | 2026-12-25 | Telegram's own failed downloads (and link captures) still retried on every sync: the same 3-tries limit as X? | "yes do the same" | D207 |
 | Q217 | 2026-12-25 | Remove from kept: (a) deleted, a copy of the archive first and files to the Recycle Bin; (b) deleted outright; (c) hidden only, nothing deleted | "let's do c for now but should also stop any jobs related to that chat" | D206 |
 | Q216 | 2026-12-25 | A Remove from kept for a chat already in kept (its messages, versions, tags, search entries, the files no other chat holds)? | "we should be able to remove chats from kept too" | how: Q217 |
 | Q215 | 2026-12-25 | Kept's "archived" and Telegram's Archived named alike: (a) kept's side "in kept" / "not in kept", the Archive button "Keep", Telegram's folder always "Telegram's Archived"; "the archive" as a noun kept or replaced? | "215 let's use kept where it make sense. let's mark somehow reference level: active, archived, deleted, not in telegram. also my chats are in custom ... folders, good to have it seen"; "make none of your lists hidden by default but possible to see" | D205 |

@@ -99,7 +99,7 @@ FIXED: dict[str, tuple[str, str, str]] = {
         "Links",
         "⛓️‍💥 broken link",
         "SELECT {cols} FROM link_captures c WHERE {chat} AND kind IN ('link_preview', "
-        "'mirror_preview') AND status = 'unavailable' AND NOT EXISTS (SELECT 1 FROM link_captures o "
+        "'mirror_preview') AND status = 'unavailable' AND coalesce(detail, '') NOT LIKE 'skipped after %' AND NOT EXISTS (SELECT 1 FROM link_captures o "
         "WHERE o.url = c.url AND o.kind = c.kind AND o.status = 'ok' AND o.id > c.id)",
     ),
     "edited": (

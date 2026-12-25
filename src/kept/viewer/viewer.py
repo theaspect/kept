@@ -1002,7 +1002,8 @@ def message_part(
         head.append({"t": "edited", "when": render.when(item.edited)})
     if dead := captures.dead_posts(caps or []):
         head.append(dead_mark(dead))
-    if any(c["kind"] == "story" and c["status"] == "unavailable" for c in caps or []):
+    if any(c["kind"] == "story" and c["status"] == "unavailable" and not captures.skipped(c["detail"])
+           for c in caps or []):  # fmt: skip
         head.append({"t": "story_gone"})
     if row["version_no"] > 1:
         head.append({"t": "versions", "n": row["version_no"]})
@@ -1979,7 +1980,7 @@ BADGE_TIPS = {  # what each part of a home row's state means
     "syncing": "kept is adding to this chat right now: a sync reading its messages or downloading its files, or an "
     "import",
     "pending": "files found in messages and not downloaded yet; the next sync (or the running one) gets them",
-    "failed": "show the messages whose files failed to download (retried on every sync)",
+    "failed": "show the messages whose files failed to download (tried again by the next syncs, on 3 days, then skipped)",
     "complete": "every message from the chat's first to its newest is archived, without gaps; files may still be "
     "downloading",
     "gaps": "stretches of the history no sync has read yet (marked in the chat's timeline)",

@@ -10,6 +10,7 @@ Messages that cannot be saved (content protection) are skipped and counted (Q13,
 
 import json
 import logging
+import re
 import sqlite3
 import threading
 import time
@@ -27,7 +28,7 @@ from kept.core.throttle import Throttle
 from kept.sources.telegram import extras, files, links, origins, people, raw_messages
 from kept.sources.telegram.tdjson import TdClient, TdError, TdTimeout
 from kept.steps import pipeline
-from kept.store import archive, chat_settings, coverage, facts, media, picture, places, versions
+from kept.store import archive, captures, chat_settings, coverage, facts, media, picture, places, versions
 
 log = logging.getLogger("kept.sync")
 DOWNLOAD_TIMEOUT = 6 * 3600  # one file; big videos on a slow line
@@ -50,6 +51,20 @@ class SyncResult:
 
 def _stamp() -> str:  # the time a row changed, as every table keeps it (ISO 8601, UTC)
     return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def _failure(row: sqlite3.Row, error: str) -> tuple[str, str]:
+    """(status, error) for a download that failed: "try N: why", tried again by the next sync; tries counted by day
+    (another sync the same day is the same try), so on the TRIES-th day it is gone, "skipped after 3 tries: why".
+    A failure from before tries were counted is the first."""
+    tried = 0
+    if row["status"] == "failed":
+        said = re.match(r"try (\d+): ", row["error"] or "")
+        tried = int(said.group(1)) if said else 1
+        if (row["updated_at"] or "")[:10] == _stamp()[:10]:
+            tried -= 1  # failed already today: this is the same try
+    n = tried + 1
+    return ("gone", captures.skipped_after(error)) if n >= captures.TRIES else ("failed", f"try {n}: {error}")
 
 
 # TDLib's file ids last one session (one TdClient) and are then reused for other files. The ids this session gave, by
@@ -969,14 +984,20 @@ def download_pending(
             log.info("%s: file %s of message %s is gone: %s", label, row["role"], row["message_id"], e)
             progress.update(1, gone=1)
         except (TdError, RuntimeError, OSError, WrongFile) as e:
+            status, error = _failure(row, str(e))
             db.execute(
-                "UPDATE message_files SET status = 'failed', error = ?, updated_at = ? "
+                "UPDATE message_files SET status = ?, error = ?, updated_at = ? "
                 "WHERE chat_id = ? AND message_id = ? AND unique_id = ?",
-                (str(e), _stamp(), *key),
+                (status, error, _stamp(), *key),
             )
             db.commit()
+            if status == "gone":
+                result.files_gone += 1
+                log.warning("%s: file %s of message %s %s", label, row["role"], row["message_id"], error)
+                progress.update(1, gone=1)
+                continue
             result.files_failed += 1
-            log.warning("%s: file %s of message %s failed: %s", label, row["role"], row["message_id"], e)
+            log.warning("%s: file %s of message %s failed (%s)", label, row["role"], row["message_id"], error)
             progress.update(1, failed=1)
     progress.finish()
     if replaced and only is None:

@@ -830,6 +830,33 @@ class SyncTest(unittest.TestCase):
         self.td.fail_downloads = set()
         self.assertEqual(self.run_sync().files_stored, 1)
 
+    def test_a_download_failing_on_three_days_is_skipped(self):  # "after few retries mark as skipped and go on"
+        self.td.fail_downloads = {7, 7000}
+
+        def errors():
+            return self.db.execute("SELECT status, error FROM message_files").fetchone()
+
+        def a_day_passes():
+            self.db.execute("UPDATE message_files SET updated_at = datetime(updated_at, '-1 day')")
+            self.db.commit()
+
+        self.assertEqual(self.run_sync().files_failed, 1)
+        self.assertTrue(errors()[1].startswith("try 1: "), errors())
+        self.run_sync()  # the same day: the same try
+        self.assertTrue(errors()[1].startswith("try 1: "), errors())
+        a_day_passes()
+        self.run_sync()
+        self.assertTrue(errors()[1].startswith("try 2: "), errors())
+        a_day_passes()
+        result = self.run_sync()
+        self.assertEqual((result.files_failed, result.files_gone), (0, 1))
+        status, error = errors()
+        self.assertEqual(status, "gone")
+        self.assertTrue(error.startswith("skipped after 3 tries: "), error)
+        self.assertNotIn("try ", error)
+        self.td.fail_downloads = set()
+        self.assertEqual(self.run_sync().files_stored, 0)  # passed over from now on
+
     def capped(self, **rules):
         clock = {"now": 0.0}
         self.settings = Settings(

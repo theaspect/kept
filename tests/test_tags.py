@@ -78,17 +78,20 @@ class LinkTagsTest(unittest.TestCase):
         self.assertEqual(self.ids("link"), [1, 3, 4, 6, 7])  # bare hosts without an entity are not links
 
     def test_broken_link_until_a_later_capture_succeeds(self):
-        self.db.execute("CREATE TABLE link_captures (id INTEGER PRIMARY KEY, chat_id, message_id, url, kind, status)")
+        self.db.execute(
+            "CREATE TABLE link_captures (id INTEGER PRIMARY KEY, chat_id, message_id, url, kind, status, detail)"
+        )
         self.db.executemany(
-            "INSERT INTO link_captures (chat_id, message_id, url, kind, status) VALUES (7, ?, ?, ?, ?)",
+            "INSERT INTO link_captures (chat_id, message_id, url, kind, status, detail) VALUES (7, ?, ?, ?, ?, ?)",
             [
-                (7, "https://example.org/page", "link_preview", "unavailable"),
-                (1, "https://fixupx.com/a/status/1", "mirror_preview", "unavailable"),
-                (1, "https://fixupx.com/a/status/1", "mirror_preview", "ok"),
-                (3, "https://www.youtube.com/watch?v=abc", "instant_view", "unavailable"),
+                (7, "https://example.org/page", "link_preview", "unavailable", None),
+                (1, "https://fixupx.com/a/status/1", "mirror_preview", "unavailable", None),
+                (1, "https://fixupx.com/a/status/1", "mirror_preview", "ok", None),
+                (3, "https://www.youtube.com/watch?v=abc", "instant_view", "unavailable", None),
+                (4, "https://example.org/slow", "link_preview", "unavailable", "skipped after 3 tries: 500 Internal"),
             ],
         )
-        self.assertEqual(self.ids("broken"), [7])
+        self.assertEqual(self.ids("broken"), [7])  # not 4: it could not be asked, it may well be there
 
 
 class HashtagTest(unittest.TestCase):

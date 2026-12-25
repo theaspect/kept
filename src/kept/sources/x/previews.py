@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any
 from kept.core import config, web
 from kept.core.settings import Settings, Translation
 from kept.sources.x import posts
+from kept.store import captures
 
 if TYPE_CHECKING:
     from kept.steps.pipeline import Work
@@ -41,8 +42,7 @@ CAPTURE = "x_post"
 FILE_KEY = "xpost:"  # message_files.unique_id of a previewed post's file: the prefix, then its address
 IN_A_ROW = 5  # errors in a row that end a step's run: the service is down, nothing more is asked this time
 RETRY_AFTER = "-1 day"  # an error or a failed file is tried again this long after
-TRIES = 3  # then skipped and passed over (the user: "should also be limited, after few retries mark as skipped and
-# go on"): a post becomes unavailable, a file gone, each saying why
+TRIES = captures.TRIES  # then skipped and passed over: a post becomes unavailable, a file gone, each saying why
 
 
 def _now() -> str:
