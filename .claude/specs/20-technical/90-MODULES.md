@@ -170,6 +170,8 @@ The options weighed:
    build's list (`installed.py`) names it now. Still Telegram's in the frontend: its login component
    (`telegram.js`) inside the Secrets page and the guide's Telegram step; the top bar links no module's page yet
    (none has one).
+   A module's items in the tray icon's menu are its own too (D210): its manifest's `tray` (`registry.TrayItem`),
+   drawn by the tray above Stop serve without knowing them (Start with Windows, `extensions/startup`).
 
 Each step keeps the tests green and the archive working; each module gets its own tests against fakes of the services
 it consumes.

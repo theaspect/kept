@@ -93,6 +93,48 @@ class TrayTest(unittest.TestCase):
         icon._do(tray.LOG)
         self.assertEqual(opened, ["backup", "app", "log"])
 
+    def test_the_modules_items_are_drawn_above_stop_serve_and_chosen(self):  # D210: modules provide, the tray shows
+        from kept.core import registry
+
+        chosen = []
+        items = [
+            registry.TrayItem("A made-up switch", lambda: chosen.append("switch"), lambda: True),
+            registry.TrayItem("Not here", lambda: chosen.append("never"), lambda: None),  # left out this time
+            registry.TrayItem("A plain item", lambda: chosen.append("plain")),
+            registry.TrayItem("Failing", lambda: None, lambda: 1 / 0),  # its state unreadable: left out
+        ]
+        provided = tray.shown(items)
+        self.assertEqual([(i.label, t) for i, t in provided], [("A made-up switch", True), ("A plain item", False)])
+        menu = tray.menu_items(True, provided=[(i.label, t) for i, t in provided])
+        self.assertEqual(
+            [(c, label, on) for c, label, _, on in menu[-3:]],
+            [
+                (tray.PROVIDED, "A made-up switch", True),
+                (tray.PROVIDED + 1, "A plain item", False),
+                (tray.STOP, "Stop serve", False),
+            ],
+        )
+        icon = tray.Tray("http://localhost:8766/", on_open=None, on_lock=None, on_stop=None, is_open=lambda: True)
+        icon._do(tray.PROVIDED + 1, None, [i for i, _ in provided])
+        self.assertEqual(chosen, ["plain"])
+        with registry.trial(registry.Manifest(name="made-up", title="Made up", tray=(items[2],))):
+            self.assertIn(items[2], icon._provided())
+        broken = registry.TrayItem("Broken", lambda: 1 / 0)
+        icon._do(tray.PROVIDED, None, [broken])  # a failing click never takes serve down
+
+    def test_start_with_windows_is_a_modules_item(self):  # D209: "should be in tray menu"
+        from kept.core import install, registry
+        from kept.extensions.startup import module
+
+        self.assertIn(module.MANIFEST.tray[0], registry.tray_items())
+        with mock.patch.object(install, "startup_state", return_value={"possible": "", "on": False}):
+            self.assertIs(module.ticked(), False)
+            with mock.patch.object(install, "set_startup", return_value=True) as switch:
+                module.switch()
+        switch.assert_called_once_with(True)
+        with mock.patch.object(install, "startup_state", return_value={"possible": "only on Windows", "on": False}):
+            self.assertIsNone(module.ticked())  # the source tree: not in the menu
+
     def test_the_background_work_has_three_levels_when_serve_has_a_scheduler(self):
         checked = {c: on for c, _, _, on in tray.menu_items(True, background="low")}
         self.assertEqual([tray.LEVEL_ITEMS[c] for c in tray.LEVEL_ITEMS if checked[c]], ["low"])  # the one in force

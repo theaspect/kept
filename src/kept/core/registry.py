@@ -72,6 +72,7 @@ class Manifest:
     static: str = ""  # its own browser files: a folder beside the code registering it ("web"),
     # served at /static/modules/<name>/
     offer: "Offer | None" = None  # the setup guide offers to turn it on, apart from the levels (D169)
+    tray: tuple = ()  # its TrayItem entries in the tray icon's menu (D210: modules provide, the tray only shows)
 
 
 @dataclass(frozen=True)
@@ -83,6 +84,22 @@ class Cache:
     about: str  # what is lost when it is emptied
     path: Callable[[], "Path"]  # the file (its -wal and -shm go with it)
     forget: Callable[[], None] | None = None  # what the module holds of it in memory, dropped too
+
+
+@dataclass(frozen=True)
+class TrayItem:
+    """A module's item in the tray icon's menu (D210): the tray draws what the modules provide, in the build's order
+    above Stop serve, and knows none of them. Read each time the menu opens, so never stale."""
+
+    label: str  # "Start with Windows"
+    choose: Callable[[], object]  # a click; a failure is logged and serve goes on
+    ticked: Callable[[], bool | None] | None = None  # a switch: ticked or not; None from it leaves the item out this
+    # time (it cannot be used here: the source tree, say). No function: a plain item, always shown
+
+
+def tray_items() -> list[TrayItem]:
+    """Every module's tray menu items, in the build's order."""
+    return [item for m in modules() for item in m.tray]
 
 
 @dataclass(frozen=True)

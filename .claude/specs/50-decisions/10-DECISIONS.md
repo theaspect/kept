@@ -2,13 +2,23 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D210 Modules provide the tray menu's items; the tray only shows them (2026-12-26)
+
+The user: "just to be sure the modules are tray menu providers and tray menu is a consumer". A manifest's `tray`
+holds its `registry.TrayItem`s (label, what a click does, and for a switch whether it is ticked, None leaving it out
+where it cannot be used); the tray reads `registry.tray_items()` each time its menu opens and draws them above Stop
+serve, in the build's order, knowing none of them. The first is Start with Windows (`extensions/startup`). Serve's
+own items (the viewer, the folders, the log, the levels, the secret store, Stop serve) stay the tray's: they are
+serve's, not a module's. *Why not the tray calling each feature:* the core would know every module's features, which
+D101 forbids.
+
 ## D209 kept starts when you sign in to Windows: a shortcut in the Startup folder (2026-12-26)
 
 The user: "we don't have a configuration param to run the kept with the system". A third shortcut beside the Start
 menu's and the desktop's, in Windows' Startup folder (`shell:startup`), to the program's kept.exe with `serve
 --no-browser`: the tray icon and the background run, no browser tab at each sign-in. Switched in the guide's install
-step (ticked on a first install, as the Start menu's), in Settings > Start with Windows, and with `kept setup startup
---on|--off`; Remove kept deletes it with the others. Shown in the installed app only: from the source tree there is
+step (ticked on a first install, as the Start menu's), in Settings > Start with Windows, in the tray menu (ticked
+when on, above Stop serve; the user: "should be in tray menu"), and with `kept setup startup --on|--off`; Remove kept deletes it with the others. Shown in the installed app only: from the source tree there is
 no kept.exe to start. *Why a shortcut, not the registry's Run key:* the Start menu's and the desktop's are made the
 same way, Windows' Startup apps page lists and switches either, and the removal script already deletes shortcuts;
 *why not a setting in settings.toml:* the state lives in Windows, and a copy of it could disagree.

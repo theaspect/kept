@@ -1,6 +1,7 @@
 """The notification-area icon of `kept serve` on Windows (D073): left click opens the viewer; right click gives
 the viewer, the app's and the backup folder, the background work's level (Off, Low or Full power: D106, D132),
-locking or unlocking the secret store and stopping serve. The icon says the level, whether a job runs and whether
+locking or unlocking the secret store and stopping serve; above Stop serve, the items the modules provide
+(`registry.TrayItem`, D210: Start with Windows), which the tray draws without knowing them. The icon says the level, whether a job runs and whether
 the store is locked (icon.py, D172; the tab's icon is the same), its tooltip the same in words. Windows' own
 Shell_NotifyIcon through ctypes, on a thread of its own with a hidden window; no dependency. The icon comes back
 when Explorer restarts. Elsewhere (Linux, Docker) there is no tray: `start` returns None.
@@ -12,8 +13,12 @@ import sys
 import threading
 from collections.abc import Callable
 from ctypes import wintypes
+from typing import TYPE_CHECKING
 
 from kept.viewer import icon
+
+if TYPE_CHECKING:  # the registry is loaded when the menu first opens
+    from kept.core import registry
 
 log = logging.getLogger("kept.tray")
 
@@ -21,6 +26,7 @@ OPEN, LOCK, STOP, UNLOCK, APP_FOLDER, BACKUP_FOLDER, LOG = 1, 2, 3, 4, 5, 6, 11 
 LEVEL_ITEMS = {7: "off", 8: "low", 9: "full"}  # the background work's levels, one menu item each (D132)
 LEVEL_LABELS = {"off": "Off: pause everything", "low": "Low power", "full": "Full power"}
 HEADING = 10  # "Background work:", greyed
+PROVIDED = 100  # the modules' items: 100, 101... in the order given
 CALLBACK = 0x8000 + 1  # WM_APP + 1: what the icon sends its window
 WM_DESTROY, WM_CLOSE, WM_NULL, WM_COMMAND, WM_TIMER = 0x0002, 0x0010, 0x0000, 0x0111, 0x0113
 WM_LBUTTONUP, WM_RBUTTONUP, WM_CONTEXTMENU = 0x0202, 0x0205, 0x007B
@@ -33,9 +39,12 @@ LOOK_MS = 3000  # how often the icon looks at what it shows (the level, a job ru
 LOCKED_HINT = ": Telegram waits. Right-click to unlock"
 
 
-def menu_items(store_open: bool, background: str | None = None) -> list[tuple[int, str, bool, bool]]:
+def menu_items(
+    store_open: bool, background: str | None = None, provided: list[tuple[str, bool]] | None = None
+) -> list[tuple[int, str, bool, bool]]:
     """(command, label, enabled, checked) of the right-click menu, 0 for a separator; the background work's three
-    levels, the one in force ticked, only when serve runs its scheduler (`background` is the level, not None)."""
+    levels, the one in force ticked, only when serve runs its scheduler (`background` is the level, not None); the
+    modules' items shown now, (label, ticked) each, above Stop serve (`shown`)."""
     items = [
         (OPEN, "Open the viewer", True, False),
         (APP_FOLDER, "Open the app folder", True, False),
@@ -54,8 +63,24 @@ def menu_items(store_open: bool, background: str | None = None) -> list[tuple[in
         if store_open
         else (UNLOCK, "🔒 Unlock the secret store…", True, False),
         (0, "", False, False),
+        *((PROVIDED + i, label, True, ticked) for i, (label, ticked) in enumerate(provided or [])),
         (STOP, "Stop serve", True, False),
     ]
+
+
+def shown(items: "list[registry.TrayItem]") -> "list[tuple[registry.TrayItem, bool]]":
+    """The modules' items to show now, each with whether it is ticked: an item whose `ticked` says None, or fails,
+    is left out this time."""
+    found = []
+    for item in items:
+        try:
+            ticked = item.ticked() if item.ticked is not None else False
+        except Exception as e:  # what it reads is busy or gone: left out, the menu still opens
+            log.warning("tray: %s could not be read: %s", item.label, e)
+            continue
+        if ticked is not None:
+            found.append((item, bool(ticked)))
+    return found
 
 
 class Tray:
@@ -207,8 +232,9 @@ class Tray:
     def _menu(self) -> None:
         store_open = self._store_open()
         background = self._background_on()
+        provided = shown(self._provided())
         menu = self.user32.CreatePopupMenu()
-        for command, label, enabled, checked in menu_items(store_open, background):
+        for command, label, enabled, checked in menu_items(store_open, background, [(i.label, t) for i, t in provided]):
             if command == 0:
                 self.user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
                 continue
@@ -222,7 +248,17 @@ class Tray:
         )
         self.user32.PostMessageW(self.hwnd, WM_NULL, 0, 0)
         self.user32.DestroyMenu(menu)
-        self._do(chosen, background)
+        self._do(chosen, background, [item for item, _ in provided])
+
+    def _provided(self) -> "list[registry.TrayItem]":
+        """The modules' tray items (D210); none when the registry cannot be read."""
+        from kept.core import registry
+
+        try:
+            return registry.tray_items()
+        except Exception as e:  # a module failing to load never keeps the menu from opening
+            log.warning("tray: the modules' items could not be read: %s", e)
+            return []
 
     def _background_on(self) -> str | None:
         """The background work's level ("off", "low", "full"); None when there is none to set (no scheduler) or it
@@ -235,7 +271,9 @@ class Tray:
             log.warning("tray: the background setting could not be read: %s", e)
             return None
 
-    def _do(self, command: int, background: str | None = None) -> None:
+    def _do(
+        self, command: int, background: str | None = None, provided: "list[registry.TrayItem] | None" = None
+    ) -> None:
         actions = {
             OPEN: self.on_open,
             LOCK: self.on_lock,
@@ -245,6 +283,9 @@ class Tray:
             BACKUP_FOLDER: self.on_backup_folder,
             LOG: self.on_log,
         }
+        names = {}
+        for i, item in enumerate(provided or []):  # the modules' items, as shown
+            actions[PROVIDED + i], names[PROVIDED + i] = item.choose, item.label
         on_background = self.on_background
         if background is not None and on_background is not None:
             for item, level in LEVEL_ITEMS.items():  # each level's item sets it
@@ -266,6 +307,7 @@ class Tray:
                     APP_FOLDER: "the app folder",
                     BACKUP_FOLDER: "the backup folder",
                     LOG: "the log",
+                    **names,
                 }[command],
                 e,
             )

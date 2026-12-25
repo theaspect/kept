@@ -10,4 +10,5 @@ MODULES = (
     "kept.extensions.compare.module",  # a folder on this PC against the archive (D116)
     "kept.extensions.people.module",  # faces in the pictures, grouped into people (D144)
     "kept.extensions.youtube.module",  # the YouTube videos the chats link to, with yt-dlp (D202)
+    "kept.extensions.startup.module",  # kept started when the user signs in to Windows: its tray item (D209, D210)
 )

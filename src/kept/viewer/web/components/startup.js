@@ -38,7 +38,7 @@ class KeptStartup extends LitElement {
       <wa-switch .checked=${d.on} ?disabled=${this.busy} @change=${e => this.change(e.target.checked)}>
         Start kept when I sign in to Windows</wa-switch>
       <p>kept starts in the tray, without opening the browser, and the background run goes on from there (also
-        <code>kept setup startup --on</code> or <code>--off</code>).</p>
+        the tray icon's menu, or <code>kept setup startup --on</code> or <code>--off</code>).</p>
       ${this.error ? html`<wa-callout variant="danger">${this.error}</wa-callout>` : nothing}</section>`;
   }
 }
