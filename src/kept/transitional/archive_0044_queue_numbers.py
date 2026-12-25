@@ -3,7 +3,7 @@ and permanent"): AUTOINCREMENT, and its place in line in a column of its own (a 
 without a number below the others'). The jobs queued now keep their numbers and order.
 
 - From: schema 43. To: schema 44 (job_queue made again).
-- Introduced in: 1.1.0.
+- Introduced in: 1.2.0.
 - Remove: at the first MAJOR release after the next MINOR (70-RELEASES, the support window).
 """
 

@@ -4,7 +4,7 @@ meaning embeds, was empty: their words are in the blocks, which `plain_text` did
 text gets its blocks' words, after what it had (a reply's quote). 6 versions on the user's archive.
 
 - From: schema 41. To: schema 42 (no table changes: values only).
-- Introduced in: 1.1.0.
+- Introduced in: 1.2.0.
 - Remove: at the first MAJOR release after the next MINOR (70-RELEASES, the support window).
 """
 

@@ -3,7 +3,7 @@
 synced.
 
 - From: schema 42. To: schema 43 (a new table).
-- Introduced in: 1.1.0.
+- Introduced in: 1.2.0.
 - Remove: at the first MAJOR release after the next MINOR (70-RELEASES, the support window).
 """
 
