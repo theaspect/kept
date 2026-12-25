@@ -1,5 +1,5 @@
 // <kept-setup>: the setup guide (D085). Nine steps in order, each saying what it is for in plain words: welcome,
-// installing kept on this PC (a program folder, Start menu and desktop shortcuts, D128), where the archive lives, a lock for the Telegram login (the secret store's essentials), connecting Telegram (its API keys
+// installing kept on this PC (a program folder, Start menu and desktop shortcuts, D128; kept started at sign-in, D209), where the archive lives, a lock for the Telegram login (the secret store's essentials), connecting Telegram (its API keys
 // and the login), what to do with photos and videos (three levels: the settings and the models), the checks, and a
 // first chat. It reads /api/setup (again every 3 s while a model downloads), reuses <kept-secret-store essentials>
 // and <kept-telegram> (whose kept-vault and kept-telegram events tick the steps), and finishes with /api/setup/done.
@@ -258,6 +258,7 @@ class KeptSetup extends LitElement {
     const answer = await post('/api/setup/install', {
       folder, start_menu: this.renderRoot.querySelector('#start-menu').checked,
       desktop: this.renderRoot.querySelector('#desktop').checked,
+      startup: this.renderRoot.querySelector('#startup').checked,
     });
     this.busy = '';
     if (answer.error) { this.error = answer.error; return; }
@@ -371,6 +372,8 @@ class KeptSetup extends LitElement {
         A shortcut in the Start menu</label>
       <label class="check"><input type="checkbox" id="desktop" ?checked=${i.shortcuts.desktop}>
         A shortcut on the desktop</label>
+      <label class="check"><input type="checkbox" id="startup" ?checked=${!i.done || i.shortcuts.startup}>
+        Start kept when I sign in to Windows (in the tray, without opening the browser)</label>
       <p><wa-button variant="brand" ?loading=${this.busy === 'install'} @click=${() => this.install()}>
         ${i.done ? 'Install again' : 'Install'}</wa-button></p>
       ${i.done ? html`<p class="ok">✓ Installed${i.shortcuts.start_menu ? ': kept is in the Start menu' : ''}.</p>`

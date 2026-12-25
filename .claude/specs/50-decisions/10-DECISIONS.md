@@ -2,6 +2,17 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D209 kept starts when you sign in to Windows: a shortcut in the Startup folder (2026-12-26)
+
+The user: "we don't have a configuration param to run the kept with the system". A third shortcut beside the Start
+menu's and the desktop's, in Windows' Startup folder (`shell:startup`), to the program's kept.exe with `serve
+--no-browser`: the tray icon and the background run, no browser tab at each sign-in. Switched in the guide's install
+step (ticked on a first install, as the Start menu's), in Settings > Start with Windows, and with `kept setup startup
+--on|--off`; Remove kept deletes it with the others. Shown in the installed app only: from the source tree there is
+no kept.exe to start. *Why a shortcut, not the registry's Run key:* the Start menu's and the desktop's are made the
+same way, Windows' Startup apps page lists and switches either, and the removal script already deletes shortcuts;
+*why not a setting in settings.toml:* the state lives in Windows, and a copy of it could disagree.
+
 ## D208 A queued job's number is never given twice (2026-12-25)
 
 The user: "job numbers should be continious and permanent". The queue's numbers were SQLite row ids: an empty queue

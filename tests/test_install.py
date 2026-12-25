@@ -66,6 +66,7 @@ class InstallTest(unittest.TestCase):
         links = {
             "start_menu": Path(self.tmp.name) / "menu" / "kept.lnk",
             "desktop": Path(self.tmp.name) / "desk" / "kept.lnk",
+            "startup": Path(self.tmp.name) / "startup" / "kept.lnk",
         }
         links["desktop"].parent.mkdir()
         links["desktop"].write_text("an old shortcut", encoding="utf-8")
@@ -73,12 +74,49 @@ class InstallTest(unittest.TestCase):
         with (
             mock.patch.object(install, "possible", return_value=""),
             mock.patch.object(install, "shortcut_paths", return_value=links),
-            mock.patch.object(install, "make_shortcut", side_effect=lambda link, program: made.append((link, program))),
+            mock.patch.object(install, "make_shortcut", side_effect=lambda *made_with: made.append(made_with)),
         ):
-            self.assertTrue(install.install(self.target, start_menu=True, desktop=False))
+            self.assertTrue(install.install(self.target, start_menu=True, desktop=False, startup=True))
             self.assertFalse(install.install(self.unzipped, start_menu=True, desktop=False))  # here: no restart
-        self.assertEqual(made[0], (links["start_menu"], self.target.resolve()))
+        self.assertEqual(made[0], (links["start_menu"], self.target.resolve(), ""))
+        self.assertEqual(made[1], (links["startup"], self.target.resolve(), "serve --no-browser"))  # D209: no tab
+        self.assertEqual(len(made), 3)  # the second install: the Start menu's alone
         self.assertFalse(links["desktop"].exists())  # unticked: the old one removed
+
+    def test_kept_started_at_sign_in_switched_on_and_off(self):  # D209: "a configuration param to run kept"
+        link = Path(self.tmp.name) / "Startup" / "kept.lnk"
+        made = []
+
+        def make(at, program, arguments=""):
+            made.append((program, arguments))
+            at.parent.mkdir(parents=True, exist_ok=True)
+            at.write_text("a made-up shortcut", encoding="utf-8")
+
+        with (
+            mock.patch.object(install, "possible", return_value=""),
+            mock.patch.object(install.sys, "platform", "win32"),
+            mock.patch.object(
+                install,
+                "shortcut_paths",
+                return_value={
+                    "start_menu": link.with_name("m.lnk"),
+                    "desktop": link.with_name("d.lnk"),
+                    "startup": link,
+                },
+            ),
+            mock.patch.object(install, "make_shortcut", side_effect=make),
+        ):
+            self.assertEqual(install.startup_state(), {"possible": "", "on": False})
+            self.assertTrue(install.set_startup(True))
+            self.assertEqual(made, [(self.unzipped.resolve(), "serve --no-browser")])  # the program running now
+            self.assertTrue(install.startup_state()["on"])
+            self.assertFalse(install.set_startup(False))
+            self.assertFalse(link.exists())
+            config.ROOT = Path(self.tmp.name) / "Documents"  # not a kept program folder (the source tree)
+            config.ROOT.mkdir()
+            self.assertIn("does not look like", install.startup_state()["possible"])
+            with self.assertRaises(install.InstallError):
+                install.set_startup(True)
 
     def test_install_is_refused_where_it_cannot_be_done(self):
         with mock.patch.object(install, "possible", return_value="only on Windows"):

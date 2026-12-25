@@ -691,10 +691,26 @@ def setup_install(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]
     from kept import guide
 
     try:
-        moved = guide.do_install(r.db, a["folder"], bool(a.get("start_menu")), bool(a.get("desktop")))
+        moved = guide.do_install(
+            r.db, a["folder"], bool(a.get("start_menu")), bool(a.get("desktop")), bool(a.get("startup"))
+        )
     except ValueError as e:
         raise Refused(str(e)) from None
     return {"installed": str(moved) if moved is not None else "", "here": moved is None}
+
+
+def setup_startup(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
+    """kept started when you sign in to Windows, or no longer (D209): the Startup folder's shortcut."""
+    from kept.core import install
+
+    if a.get("on") and a.get("off"):
+        raise Refused("--on or --off, not both")
+    if not a.get("on") and not a.get("off"):
+        return {"startup": install.startup_state()["on"], "changed": False}
+    try:
+        return {"startup": install.set_startup(bool(a.get("on"))), "changed": True}
+    except install.InstallError as e:
+        raise Refused(str(e)) from None
 
 
 def setup_hello(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
@@ -721,6 +737,13 @@ def _setup_text(answer: dict[str, Any]) -> str:
             "kept runs from that folder already."
             if answer["here"]
             else f"Installed in {answer['installed']}: start kept from there (kept.exe, or the Start menu's kept)."
+        )
+    if "startup" in answer:
+        return (
+            "kept starts when you sign in to Windows (in the tray, no browser tab)."
+            if answer["startup"]
+            else "kept does not start when you sign in to Windows"
+            + ("." if answer["changed"] else " (--on to start it).")
         )
     if "hello" in answer:
         return f"Windows Hello: {answer['hello']} (the lock made next follows it)."
@@ -1012,8 +1035,17 @@ COMMANDS.update(
                 Opt("folder", "text", "the program folder, a full path", required=True),
                 Opt("start_menu", "flag", "a Start menu shortcut"),
                 Opt("desktop", "flag", "a desktop shortcut"),
+                Opt("startup", "flag", "start kept when you sign in to Windows"),
             ),
             setup_install,
+            _setup_text,
+            writes=True,
+        ),
+        ("setup", "startup"): Command(
+            "start kept when you sign in to Windows (in the tray, no browser tab), or no longer; with neither, says "
+            "which",
+            (Opt("on", "flag", "start it at sign-in"), Opt("off", "flag", "no longer")),
+            setup_startup,
             _setup_text,
             writes=True,
         ),

@@ -11,6 +11,7 @@ import { getJSON, post } from '@kept/base.js';
 import { linked } from '@kept/places.js';
 import '@kept/data-folder.js';
 import '@kept/stop.js';
+import '@kept/startup.js';
 import '@kept/uninstall.js';
 import '@kept/chat-list.js';
 import 'webawesome/components/switch/switch.js';
@@ -661,7 +662,7 @@ class KeptSettings extends LitElement {
         <kept-chat-list id="chats"></kept-chat-list></div>
         ${this.data.sections.map(section => this.renderSection(section))}
         ${searching && !found.length ? html`<p class="muted found-none">No setting matches “${this.query}”.</p>` : nothing}
-        <div ?hidden=${searching}><kept-stop></kept-stop><kept-uninstall></kept-uninstall></div>
+        <div ?hidden=${searching}><kept-startup></kept-startup><kept-stop></kept-stop><kept-uninstall></kept-uninstall></div>
       </div></div>
       ${this.toast ? html`<div class="toast ${this.toast.error ? 'error' : ''}" role="status">${this.toast.text}</div>` : nothing}`;
   }

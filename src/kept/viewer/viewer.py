@@ -3482,6 +3482,17 @@ class Handler(BaseHTTPRequestHandler):
             sent = self.send_json(b'{"stopping": true}')
             threading.Thread(target=self.server.shutdown, name="stop", daemon=True).start()
             return sent
+        if urlsplit(self.path).path == "/api/startup":  # kept started at sign-in, or no longer (D209)
+            from kept.core import install
+
+            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                asked = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 12 else {}
+                on = install.set_startup(asked.get("on") is True)
+            except (ValueError, install.InstallError) as e:
+                return self.send_json(json.dumps({"error": str(e)}).encode("utf-8"), 400)
+            log.info("viewer: kept %s when the user signs in (Settings)", "starts" if on else "no longer starts")
+            return self.send_json(json.dumps({**install.startup_state(), "on": on}).encode("utf-8"))
         if urlsplit(self.path).path == "/api/uninstall":  # Remove kept from this PC (D137): then serve ends
             from kept.core import install
 
@@ -3730,7 +3741,11 @@ class Handler(BaseHTTPRequestHandler):
                 guide.choose_hello(db, str(request.get("choice") or ""))
             if action == "install":
                 restart_from = guide.do_install(
-                    db, str(request.get("folder") or ""), bool(request.get("start_menu")), bool(request.get("desktop"))
+                    db,
+                    str(request.get("folder") or ""),
+                    bool(request.get("start_menu")),
+                    bool(request.get("desktop")),
+                    bool(request.get("startup")),
                 )
             if action == "data-folder":
                 guide.choose_data_folder(str(request.get("folder") or ""))
@@ -4069,6 +4084,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(json.dumps(guide.state_json(a.db), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/serve/stop":  # what Stop kept ends (D160)
                 return self.send_json(json.dumps(stopping_with_serve(a), ensure_ascii=False).encode("utf-8"))
+            if url.path == "/api/startup":  # whether kept starts when the user signs in to Windows (D209)
+                from kept.core import install
+
+                return self.send_json(json.dumps(install.startup_state(), ensure_ascii=False).encode("utf-8"))
             if url.path == "/api/uninstall":  # what Remove kept would delete, what stays (D137)
                 from kept.core import install
 

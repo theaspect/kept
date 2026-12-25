@@ -341,7 +341,21 @@ class ManageTest(unittest.TestCase):
 
         with mock.patch.object(guide, "do_install", return_value=Path("D:/Programs/kept")) as install:
             self.assertIn("start kept from there", self.kept("setup", "install", "D:/Programs/kept", "--start-menu")[1])
-        self.assertEqual(install.call_args.args[1:], ("D:/Programs/kept", True, False))
+        self.assertEqual(install.call_args.args[1:], ("D:/Programs/kept", True, False, False))
+
+    def test_kept_started_at_sign_in_from_the_command_line(self):  # D209, as Settings > Start with Windows
+        from kept.core import install
+
+        with mock.patch.object(install, "startup_state", return_value={"possible": "", "on": False}):
+            self.assertIn("--on to start it", self.kept("setup", "startup")[1])
+        with mock.patch.object(install, "set_startup", return_value=True) as switch:
+            self.assertIn("starts when you sign in", self.kept("setup", "startup", "--on")[1])
+        switch.assert_called_once_with(True)
+        self.assertEqual(self.kept("setup", "startup", "--on", "--off")[0], 1)
+        with mock.patch.object(install, "set_startup", side_effect=install.InstallError("only on Windows")):
+            code, _, err = self.kept("setup", "startup", "--off")
+        self.assertEqual(code, 1)
+        self.assertIn("only on Windows", err)
 
     def test_remove_kept_from_the_command_line(self):  # Settings > Remove kept, from the command line
         from kept.core import install

@@ -211,7 +211,9 @@ def install_state(db: sqlite3.Connection) -> dict[str, Any]:
     }
 
 
-def do_install(db: sqlite3.Connection, folder: str, start_menu: bool, desktop: bool) -> Path | None:
+def do_install(
+    db: sqlite3.Connection, folder: str, start_menu: bool, desktop: bool, startup: bool = False
+) -> Path | None:
     """Install as the step asks; the program folder kept must restart from, or None (it runs from there already).
     The caller commits."""
     from kept.core import install
@@ -220,7 +222,7 @@ def do_install(db: sqlite3.Connection, folder: str, start_menu: bool, desktop: b
         raise ValueError("a program folder, please")
     target = install.expand(folder)
     try:
-        moved = install.install(target, start_menu, desktop)
+        moved = install.install(target, start_menu, desktop, startup)
     except install.InstallError as e:
         raise ValueError(str(e)) from None
     target = target.resolve()

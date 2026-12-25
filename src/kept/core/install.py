@@ -1,6 +1,6 @@
 """Installing kept on this PC from the setup guide (D128, Q146, Q147): the unzipped program copied to a program folder
 of the user's choice (default %LOCALAPPDATA%\\Programs\\kept), a Start-menu and a desktop shortcut to its kept.exe, and
-kept started again from there. The same restart lets a fresh install move its data folder before anything is in it.
+kept started again from there. A third shortcut, in Windows' Startup folder, starts kept when the user signs in (D209). The same restart lets a fresh install move its data folder before anything is in it.
 
 The restart: the running serve starts the new kept.exe with KEPT_AFTER (its own process id) and ends; the new one
 waits for it and its key agent to be gone before it opens the data (a data move needs nothing holding it open), and
@@ -14,10 +14,13 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 from kept.core import config
 
 AFTER_ENV = "KEPT_AFTER"
+STARTUP_ARGUMENTS = "serve --no-browser"  # at sign-in: the tray icon and the background run, no browser tab (D209)
+SHORTCUTS = ("start_menu", "desktop", "startup")
 PROGRAM_PARTS = ("python", "app", "bin", "LICENSES")  # the folders a program folder holds, replaced whole
 WAIT_SECONDS = 60.0
 
@@ -120,14 +123,19 @@ def _shell_folder(name: str) -> Path:
 
 @functools.lru_cache(maxsize=1)  # asked of Windows once: the guide reads the state every few seconds
 def shortcut_paths() -> dict[str, Path]:
-    return {"start_menu": _shell_folder("Programs") / "kept.lnk", "desktop": _shell_folder("Desktop") / "kept.lnk"}
+    return {
+        "start_menu": _shell_folder("Programs") / "kept.lnk",
+        "desktop": _shell_folder("Desktop") / "kept.lnk",
+        "startup": _shell_folder("Startup") / "kept.lnk",  # Windows starts what is here when the user signs in
+    }
 
 
-def make_shortcut(link: Path, program: Path) -> None:
-    """A shortcut at `link` to the program's kept.exe, with its icon."""
+def make_shortcut(link: Path, program: Path, arguments: str = "") -> None:
+    """A shortcut at `link` to the program's kept.exe, with its icon, and the arguments given."""
     exe = program / "kept.exe"
     script = (
         "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:KEPT_LINK); $s.TargetPath = $env:KEPT_EXE; "
+        "$s.Arguments = $env:KEPT_ARGS; "
         "$s.WorkingDirectory = $env:KEPT_DIR; $s.IconLocation = $env:KEPT_EXE + ',0'; "
         "$s.Description = 'kept: your Telegram, kept on this PC'; $s.Save()"
     )
@@ -137,7 +145,13 @@ def make_shortcut(link: Path, program: Path) -> None:
         capture_output=True,
         text=True,
         timeout=60,
-        env={**os.environ, "KEPT_LINK": str(link), "KEPT_EXE": str(exe), "KEPT_DIR": str(program)},
+        env={
+            **os.environ,
+            "KEPT_LINK": str(link),
+            "KEPT_EXE": str(exe),
+            "KEPT_DIR": str(program),
+            "KEPT_ARGS": arguments,
+        },
     )
     if result.returncode:
         raise InstallError(f"the shortcut {link} was not made: {result.stderr.strip()[:300]}")
@@ -145,15 +159,16 @@ def make_shortcut(link: Path, program: Path) -> None:
 
 def shortcuts_state() -> dict[str, bool]:
     """Which shortcuts exist (to kept anywhere; Windows keeps where each points)."""
+    none = dict.fromkeys(SHORTCUTS, False)
     if sys.platform != "win32":
-        return {"start_menu": False, "desktop": False}
+        return none
     try:
         return {key: path.exists() for key, path in shortcut_paths().items()}
     except (InstallError, OSError, subprocess.SubprocessError):
-        return {"start_menu": False, "desktop": False}
+        return none
 
 
-def install(target: Path, start_menu: bool, desktop: bool) -> bool:
+def install(target: Path, start_menu: bool, desktop: bool, startup: bool = False) -> bool:
     """Copy the program to `target` and make the shortcuts chosen; True when kept must restart from there."""
     problem = possible()
     if problem:
@@ -161,12 +176,32 @@ def install(target: Path, start_menu: bool, desktop: bool) -> bool:
     copy_program(target)
     program = target.resolve()
     links = shortcut_paths()
-    for key, wanted in (("start_menu", start_menu), ("desktop", desktop)):
-        if wanted:
-            make_shortcut(links[key], program)
-        else:
+    for key, wanted in (("start_menu", start_menu), ("desktop", desktop), ("startup", startup)):
+        if not wanted:
             links[key].unlink(missing_ok=True)  # unticked: no shortcut left from before
+            continue
+        make_shortcut(links[key], program, STARTUP_ARGUMENTS if key == "startup" else "")
     return program != config.ROOT.resolve()
+
+
+def startup_state() -> dict[str, Any]:
+    """Whether kept starts when the user signs in to Windows, and why it cannot be switched here ("" when it can)."""
+    why = possible() or ("" if _is_program(config.ROOT) else "this folder does not look like kept's program folder")
+    return {"possible": why, "on": shortcuts_state()["startup"]}
+
+
+def set_startup(on: bool) -> bool:
+    """kept started when the user signs in to Windows, or no longer (the Startup folder's shortcut, to the program
+    running now, without a browser tab); whether it is on after."""
+    why = startup_state()["possible"]
+    if why:
+        raise InstallError(why)
+    link = shortcut_paths()["startup"]
+    if not on:
+        link.unlink(missing_ok=True)
+        return link.exists()
+    make_shortcut(link, config.ROOT.resolve(), STARTUP_ARGUMENTS)
+    return link.exists()
 
 
 def pick_folder(start: str, title: str) -> str:
@@ -194,7 +229,8 @@ def pick_folder(start: str, title: str) -> str:
 
 REMOVE_SCRIPT = """@echo off
 chcp 65001 >nul
-rem kept removes itself (D137): waits for kept to end, deletes the program folder and the shortcuts, then this file.
+rem kept removes itself (D137): waits for kept to end, deletes the program folder and the shortcuts (Start menu,
+rem desktop, Startup), then this file.
 rem Windows' find.exe by its path: another find on the PATH (Git's) would never match, and nothing would wait.
 :wait
 tasklist /FI "PID eq {pid}" /NH | "%SystemRoot%\\System32\\find.exe" "{pid}" >nul

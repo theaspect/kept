@@ -41,7 +41,8 @@ class KeptUninstall extends LitElement {
         archive stays in <code>${d.data}</code>: delete that folder too if you want it gone. Thank you for using
         kept.</p></section>`;
     }
-    const links = [d.shortcuts.start_menu && 'the Start menu', d.shortcuts.desktop && 'the desktop'].filter(Boolean);
+    const links = [d.shortcuts.start_menu && 'the Start menu', d.shortcuts.desktop && 'the desktop',
+                   d.shortcuts.startup && "Windows' Startup folder"].filter(Boolean);
     return html`<section id="remove"><h2>Remove kept from this PC</h2>
       <p>Deletes the program, <code>${d.program}</code>${links.length ? html`, and its shortcuts in ${links.join(' and ')}`
         : nothing}. kept stops first; a job running stops and saves its work.</p>
