@@ -74,6 +74,8 @@ class Manifest:
     offer: "Offer | None" = None  # the setup guide offers to turn it on, apart from the levels (D169)
     tray: tuple = ()  # its TrayItem entries in the tray icon's menu (D210: modules provide, the tray only shows)
     stages: tuple = ()  # its Stage entries: its circles on a run's strip (D212)
+    card_parts: str = ""  # the file in its `static` folder drawing its parts of a message card (D214): it exports
+    # parts(kit) -> {type: (part, card) => template}
     chat_settings: dict = field(default_factory=dict)  # each chat's own switches it adds (D211): name -> label, kind,
     # default, help, short (the All chats table's header), choices; "applies": (settings, value) -> the settings a
     # sync of that chat runs with
@@ -154,6 +156,11 @@ class Page:
     tip: str
     component: str  # its element: "kept-compare"
     script: str  # its file in the module's static folder: "compare.js"
+
+
+def card_part_scripts() -> list[str]:
+    """Each module's card-parts file, as the page loads it (D214), in the build's order."""
+    return [f"/static/modules/{m.name}/{m.card_parts}" for m in modules() if m.card_parts and m.static]
 
 
 def pages() -> dict[str, tuple[Manifest, Page]]:

@@ -174,7 +174,8 @@ The options weighed:
    drawn by the tray above Stop serve without knowing them (Start with Windows, `extensions/startup`). So are its
    switches per chat (D211): its manifest's `chat_settings`, shown in the chat's ⚙ and the All chats table; and its
    circles on a run's strip (D212): its manifest's `stages`, each with its look, place and reason to be off. Its
-   section and page are linked wherever a text names them (D213), with no change to places.js.
+   section and page are linked wherever a text names them (D213), with no change to places.js. Its parts of a
+   message card are drawn by its own `card_parts` file (D214).
 
 Each step keeps the tests green and the archive working; each module gets its own tests against fakes of the services
 it consumes.

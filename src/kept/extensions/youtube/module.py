@@ -222,6 +222,8 @@ MANIFEST = registry.register(
     registry.Manifest(
         name="youtube",
         title="YouTube videos",
+        static="web",
+        card_parts="card-parts.js",
         accepts=youtube.VideoStep.accepts,
         produces=youtube.VideoStep.produces + ("capture:youtube",),
         consumes=("net:youtube.com",),

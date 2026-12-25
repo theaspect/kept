@@ -46,6 +46,8 @@ registry.register(
     registry.Manifest(
         name="telegram",
         title="Telegram",
+        static="web",
+        card_parts="card-parts.js",
         stages=(  # its three tracks' circles (D212); links their own, beside the reading (Q103)
             registry.Stage("reading messages", "💬", "Messages", 10),
             registry.Stage("checking links", "🔗", "Links", 20),

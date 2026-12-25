@@ -107,11 +107,8 @@ function missing(f, what) {
   return f.url ? null : html`<div class="missing">${what} not downloaded</div>`;
 }
 
-// The text read in a picture or a video's frames: the best reading, the other engines' folded inside (D090, D094)
-export const pictureText = r => html`<details class="picture-text"><summary>📝 Text in the ${r.where}${
-  r.by ? ` · ${r.by}` : ''}${r.others.length ? ` · ${r.others.length} more reading${r.others.length > 1 ? 's' : ''}` : ''}</summary>${
-  r.text ? html`<div class="text">${r.text}</div>` : html`<div class="muted">${r.by || 'the best engine'} found no text</div>`}${
-  r.others.map(o => html`<details class="other"><summary>also read by ${o.by}</summary><div class="text">${o.text}</div></details>`)}</details>`;
+// The text read in a picture or a video's frames: drawn by the module that read it (D214), none without it
+export const pictureText = r => (PARTS['file-text'] ? PARTS['file-text'](r) : nothing);
 
 // Under a file: its codec line, and the text read in it
 const under = (url, extras) => {
@@ -290,38 +287,12 @@ export const versions = (list, card) =>
 
 
 // ---- what was captured about the message's links (D100 slice 4): typed parts (D101), each drawn by its renderer.
-// A module contributing a new kind of part adds its renderer here: PARTS[type] = (part, card) => template.
+// A module contributing a new kind of part draws it in its own card-parts.js (D214): PARTS[type] = (part, card) => template.
 const ICON = {Photo: '🖼 ', Video: '🎬 ', Animation: '🎬 ', Document: '📄 ', VoiceNote: '🎙 ', Audio: '🎵 '};
-// a length: '4:05', '1:02:09'
-const clock = s => (s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}`)
-  + `:${String(s % 60).padStart(2, '0')}`;
 
-export const PARTS = {
-  'capture:none': p => p.what === 'linked post'
-    ? html`<div class="capture none">Linked post not available: ${p.why} (checked on ${p.day})</div>`
-    : html`<div class="capture none">No ${p.what}: Telegram has none for ${p.url || 'this link'} (checked on ${p.day})</div>`,
-  'capture:story-gone': p => html`<div class="capture none">🚫 The story is gone: Telegram no longer has it (checked on ${p.day})</div>`,
-  'capture:iv-gone': p => html`<div class="capture gone">Instant View no longer available (checked on ${p.day})</div>`,
-  'capture:caption-preview': (p, card) => html`<div class="caption-preview"
-    title="Telegram shows no preview for a link in a caption; this one was asked for on ${p.day}">${linkPreview(p.preview, card)}</div>`,
-  'capture:thread': (p, card) => html`<details class="thread" open><summary>🧵 Thread · ${p.posts.length} posts by @${p.who}</summary>${
-    p.posts.map(post => post.this
-      ? html`<div class="thread-post this"><div class="linked-head">${post.when} · this post</div></div>`
-      : html`<div class="thread-post"><div class="linked-head"><a href=${post.url} target="_blank" rel="noopener">${post.when}</a></div>${
-        post.preview ? linkPreview(post.preview, card) : html`<div class="text">${post.text}</div>`}</div>`)}</details>`,
-  // a linked YouTube video, downloaded with yt-dlp (D202): the player under its title, channel, length and height
-  'capture:youtube': (p, card) => html`<div class="linked-post youtube" title="downloaded from YouTube on ${p.day}"><div class="linked-head">▶️ <a
-    href=${p.url} target="_blank" rel="noopener noreferrer" title="open it on YouTube">${p.title || 'YouTube video'}</a>${
-    [p.channel, p.seconds ? clock(p.seconds) : '', p.height ? `${p.height}p` : ''].filter(Boolean).map(w => ` · ${w}`).join('')}</div>${
-    video({url: p.file, width: p.width || undefined, height: p.height || undefined}, card && card.files)}</div>`,
-  'capture:youtube-gone': p => html`<div class="capture none" title=${p.url}>▶️ The YouTube video cannot be had: ${p.why} (checked on ${p.day})</div>`,
-  'capture:captions': p => p.tracks.map(t => html`<details class="picture-text"><summary>💬 Captions · ${t.label}</summary><div class="text">${t.text}</div></details>`),
-  'capture:story': (p, card) => html`<div class="linked-post story" title="the story, loaded on ${p.day}"><div class="linked-head">📖 Story of ${p.where} · ${p.when}</div>${body(p.body, card)}</div>`,
-  'capture:post': (p, card) => html`<details class="linked-post" title="the linked post, loaded on ${p.day}"><summary><span class="linked-head">↪ <a
-    href=${p.url} target="_blank" rel="noopener" title="open it in Telegram">${p.where}</a> · ${p.when}${p.jump
-    ? html` <a class="jump linked-jump" data-target="m${p.jump.id}" href="/chat/${p.jump.container}?before=${p.jump.id + 1}#m${p.jump.id}" title="go to it in the archive">go to it ↪</a>`
-    : nothing}</span> <span class="linked-words">${ICON[p.body.kind] || ''}${p.words}</span></summary>${body(p.body, card)}</details>`,
-};
+// Each part's renderer, from the modules that make the parts (D214): each module's card-parts.js, named by the page in
+// window.KEPT_CARD_PARTS, gives its renderers the helpers below; loaded once, at the end of this file
+export const PARTS = {};
 
 export const parts = (list, card) => (list || []).map(p => PARTS[p.type] ? PARTS[p.type](p, card) : nothing);
 
@@ -343,5 +314,15 @@ export const quote = (q, card) => q
   ? html`<blockquote class="reply-quote" title="quoted from the message it answers">${formatted(q, card.hashtag)}</blockquote>`
   : nothing;
 
-export const heard = list => (list || []).map(h => html`<details class="picture-text"><summary>🗣 What is said${
-  h.language ? ` · ${h.language}` : ''} (Whisper)</summary><div class="text">${h.text}</div></details>`);
+export const heard = list => (list || []).map(h => (PARTS.heard ? PARTS.heard(h) : nothing));
+
+
+// The modules' renderers (D214), last: each card-parts.js gets the helpers above, so none imports this file (an import
+// going round would wait for itself). Top-level await: a card is drawn only once they are here.
+const KIT = { html, nothing, unsafeHTML, video, image, linkPreview, body, formatted, ICON };
+// One that fails to load is left out (its parts not drawn), never every card with it.
+const SCRIPTS = window.KEPT_CARD_PARTS || [];
+for (const [i, found] of (await Promise.allSettled(SCRIPTS.map(url => import(url)))).entries()) {
+  if (found.status === 'fulfilled') Object.assign(PARTS, found.value.parts(KIT));
+  else console.error(`kept: ${SCRIPTS[i]} did not load; its parts of the cards are not drawn`, found.reason);
+}

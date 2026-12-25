@@ -123,6 +123,8 @@ registry.register(
     registry.Manifest(
         name="x",
         title="X (Twitter)",
+        static="web",
+        card_parts="card-parts.js",
         accepts=("link:",),
         produces=("capture:thread", "capture:captions", "capture:x_translation", "text:captions"),
         consumes=("net:api.fxtwitter.com", "net:video.twimg.com"),
