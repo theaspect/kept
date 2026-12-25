@@ -27,7 +27,7 @@ from kept.store import changes, places
 log = logging.getLogger("kept.archive")
 BACKUPS_KEPT = 3
 MEDIA_FILE, DERIVED_FILE = "media.sqlite", "derived.sqlite"
-SCHEMA_VERSION = 43  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
+SCHEMA_VERSION = 44  # the current schema: a new archive is made at it; kept.upgrade brings an older one here
 
 
 class ArchiveError(Exception):
@@ -289,8 +289,9 @@ CREATE TABLE job_runs (
         stop_requested  INTEGER NOT NULL DEFAULT 0
     );
 
-CREATE TABLE job_queue (                -- jobs waiting for a resource another run holds (D081), oldest first
-        id          INTEGER PRIMARY KEY,
+CREATE TABLE job_queue (                -- jobs waiting for a resource another run holds (D081), in `place` order
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,  -- its number, never given twice (the user: "job numbers should be continious and permanent")
+        place       REAL NOT NULL,          -- its place in line: a paused run goes first (below the smallest)
         job         TEXT NOT NULL,          -- a job of jobs.JOBS
         params      TEXT NOT NULL,          -- JSON: the job's parameters, as the Jobs page sends them
         how         TEXT NOT NULL,          -- "web page", "schedule"

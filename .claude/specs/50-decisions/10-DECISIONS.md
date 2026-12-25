@@ -2,6 +2,15 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D208 A queued job's number is never given twice (2026-12-25)
+
+The user: "job numbers should be continious and permanent". The queue's numbers were SQLite row ids: an empty queue
+began again at 1, and a run paused for Low power went first as the smallest number minus one (0, -1). Now
+`job_queue.id` is AUTOINCREMENT (never reused) and the order is a column of its own, `place` (schema 44). The jobs
+queued at the upgrade keep their numbers; the ones given before it and gone cannot be known, so the count goes on from
+the highest still queued. *Why not count from the runs' numbers:* a queued job is not a run yet, and many never are
+(cancelled).
+
 ## D207 A failure is tried on three days, then skipped (2026-12-25)
 
 The user: "should also be limited, after few retries mark as skipped and go on", then for Telegram's own "yes do the

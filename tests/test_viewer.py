@@ -583,7 +583,7 @@ class ViewerTest(unittest.TestCase):
         db = archive.connect()
         try:
             db.execute(
-                "INSERT INTO job_queue (job, params, how, queued_at) VALUES ('sync', ?, 'web page', 'now')",
+                "INSERT INTO job_queue (place, job, params, how, queued_at) VALUES (1, 'sync', ?, 'web page', 'now')",
                 (json.dumps({"chats": [7]}),),
             )
             db.commit()

@@ -98,7 +98,7 @@ class CompareTest(unittest.TestCase):
         folder = str(self.folder)
         self.assertEqual(module.run_state(self.db, {"folder": folder}), {})  # never compared by a run
         self.db.execute(
-            "INSERT INTO job_queue (job, params, how, queued_at) VALUES ('folder-compare', ?, 'web page', 'now')",
+            "INSERT INTO job_queue (place, job, params, how, queued_at) VALUES (1, 'folder-compare', ?, 'web page', 'now')",
             (json.dumps({"path": folder}),),
         )
         self.assertEqual(module.run_state(self.db, {"folder": folder})["state"], "queued")

@@ -479,9 +479,9 @@ def pause(db: sqlite3.Connection) -> list[int]:
         asked.append(row["id"])
         if values is None or how == "background":
             continue
-        first = db.execute("SELECT coalesce(min(id), 1) FROM job_queue").fetchone()[0]
-        db.execute(
-            "INSERT INTO job_queue (id, job, params, how, queued_at) VALUES (?, ?, ?, ?, ?)",
+        first = db.execute("SELECT coalesce(min(place), 1) FROM job_queue").fetchone()[0]
+        db.execute(  # first in line; its number the next, as any
+            "INSERT INTO job_queue (place, job, params, how, queued_at) VALUES (?, ?, ?, ?, ?)",
             (first - 1, name, json.dumps(values, sort_keys=True), how, _now()),
         )
         db.commit()
@@ -583,7 +583,7 @@ limits.held_elsewhere(_holding)
 
 
 def queued(db: sqlite3.Connection) -> list[sqlite3.Row]:
-    return db.execute("SELECT * FROM job_queue ORDER BY id").fetchall()
+    return db.execute("SELECT * FROM job_queue ORDER BY place, id").fetchall()
 
 
 def submit(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str = "web page") -> dict[str, Any]:
@@ -665,7 +665,8 @@ def enqueue(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str)
         return {"queued": same["id"], "position": position, "why": "already queued"}
     why = _busy(db, job) or ("jobs queued before it" if ahead else "starts within seconds while kept runs")
     entry = db.execute(
-        "INSERT INTO job_queue (job, params, how, queued_at) VALUES (?, ?, ?, ?)",
+        "INSERT INTO job_queue (place, job, params, how, queued_at) VALUES "
+        "((SELECT coalesce(max(place), 0) + 1 FROM job_queue), ?, ?, ?, ?)",
         (name, json.dumps(values, sort_keys=True), how, _now()),
     ).lastrowid
     db.commit()

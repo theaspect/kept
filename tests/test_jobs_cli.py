@@ -29,7 +29,7 @@ class JobsCliTest(unittest.TestCase):
         db = archive.connect()
         self.run = jobs.record_start(db, jobs.JOBS["work"], ["kept", "work"], "doctor, queued", os.getpid())
         db.execute(
-            "INSERT INTO job_queue (job, params, how, queued_at) VALUES ('sync', ?, 'web page', "
+            "INSERT INTO job_queue (place, job, params, how, queued_at) VALUES (1, 'sync', ?, 'web page', "
             "'2026-12-16T02:15:57+00:00')",
             (json.dumps({"chats": ["-1001111"]}),),
         )
@@ -173,6 +173,7 @@ class JobsCliTest(unittest.TestCase):
             self.assertEqual(self.said("wait", "--timeout", "soon")[0], 2)
         finally:
             db.close()
+
 
 if __name__ == "__main__":
     unittest.main()

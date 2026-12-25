@@ -188,11 +188,20 @@ class JobsTest(unittest.TestCase):
         queue = [(row["job"], row["params"]) for row in jobs.queued(self.db)]
         self.assertEqual(queue[0], ("sync", '{"chats": ["1111"]}'))  # first, with its values
         self.assertEqual([row["id"] for row in jobs.queued(self.db)][1], waiting)
+        self.assertGreater(jobs.queued(self.db)[0]["id"], waiting)  # first in line, its number the next all the same
         self.assertNotIn("mend", [job for job, _ in queue])  # it starts again by itself
         with off, mock.patch.object(jobs, "start") as start:
             answer = jobs.submit(self.db, "verify", {}, "web page")
         self.assertFalse(start.called)  # a job from a page waits while paused
         self.assertIn("paused", answer["why"])
+
+    def test_a_queued_jobs_number_is_never_given_again(self):  # "job numbers should be continuous and permanent"
+        first = jobs.enqueue(self.db, "ocr", {"chats": ["1111"]}, "web page")["queued"]
+        second = jobs.enqueue(self.db, "ocr", {"chats": ["2222"]}, "web page")["queued"]
+        jobs.cancel(self.db, second)
+        jobs.cancel(self.db, first)  # the queue empty
+        third = jobs.enqueue(self.db, "ocr", {"chats": ["3333"]}, "web page")["queued"]
+        self.assertEqual((first, second, third), (first, first + 1, first + 2))
 
 
 if __name__ == "__main__":
