@@ -502,7 +502,9 @@ class Archive(Reader):
 
     def kind_icon(self, chat_id: int) -> str:
         row = self._look(chat_id)
-        icon = {"channel": "📢", "supergroup": "👥", "group": "👥", "secret": "🔒"}.get(row["kind"] if row else "")
+        if row is None:
+            return ""
+        icon = {"channel": "📢", "supergroup": "👥", "group": "👥", "secret": "🔒"}.get(row["kind"])
         return f'<span class="kind" title="{esc(row["kind"])}">{icon}</span> ' if icon else ""
 
     def media_urls(self, chat_id: int, message_ids: list[int]) -> dict[tuple[int, str], str]:
@@ -1658,7 +1660,7 @@ def chat_progress(
     latest = max([*here, *everywhere], key=lambda s: s.get("updated") or 0)
     strip = [_chat_stage(stage, here, everywhere, chat) for stage in latest.get("pipeline") or []] or None
     if own:
-        return {**progress_view(own, chat["messages"]), "pipeline": strip}
+        return {**(progress_view(own, chat["messages"]) or {}), "pipeline": strip}
     said = [f"{(s.get('phase') or 'working').capitalize()}: this chat's {s.get('unit') or 'items'}" for s in on_it]
     return {"percent": None, "text": " · ".join(said), "pipeline": strip}
 

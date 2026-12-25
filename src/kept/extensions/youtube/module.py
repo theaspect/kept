@@ -141,8 +141,10 @@ def _cannot_run(settings: "Settings", running: set[str]) -> list[tuple[str, str,
     """The Doctor's line when YouTube videos is on but cannot run here."""
     if not settings.youtube.enabled or youtube.VideoStep.name in running:
         return []
-    why = "its downloads are missing (Settings, Data and models)" if tools() is None else _cookies_problem(
-        settings.youtube
+    why = (
+        "its downloads are missing (Settings, Data and models)"
+        if tools() is None
+        else _cookies_problem(settings.youtube)
     )
     return [(youtube.VideoStep.name, youtube.VideoStep.doctor, "video", why)] if why else []
 

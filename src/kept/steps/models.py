@@ -190,8 +190,7 @@ def _fetch(f: File, progress: "Progress") -> None:
     arrived = part.stat().st_size if part.exists() else 0  # nothing at all when the first connection broke
     if arrived != size:
         raise ModelError(
-            f"{f.name}: {units.size(arrived)} arrived, {units.size(size)} expected; run "
-            f"the download again to resume"
+            f"{f.name}: {units.size(arrived)} arrived, {units.size(size)} expected; run the download again to resume"
         )
     progress.doing(f"checking {f.name}")
     found = _sha256(part)

@@ -178,7 +178,7 @@ def kept_folders() -> list[str]:
 
 
 def is_kept_own(path: Path | str, own: list[str] | None = None) -> bool:
-    key = _key(path)
+    key = _key(Path(path))
     return any(key == f or key.startswith(f.rstrip(os.sep) + os.sep) for f in own or kept_folders())
 
 

@@ -346,8 +346,11 @@ class MendTest(unittest.TestCase):
 
         from kept.core import progress, registry
 
-        steps = [SimpleNamespace(phase="reading text in pictures"), SimpleNamespace(phase="making the search index"),
-                 SimpleNamespace(phase="downloading YouTube videos")]  # its own circle (D202)
+        steps = [
+            SimpleNamespace(phase="reading text in pictures"),
+            SimpleNamespace(phase="making the search index"),
+            SimpleNamespace(phase="downloading YouTube videos"),
+        ]  # its own circle (D202)
         with mock.patch.object(registry, "steps", return_value=steps):
             self.assertTrue(mend._strip(Settings(), telegram=True, offline=True))
             try:

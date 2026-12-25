@@ -5,8 +5,8 @@ queued one; Stop by run number; the end of a run's log; the schedules."""
 import json
 import os
 import sqlite3
-from datetime import UTC, datetime
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from kept.core import units
@@ -287,9 +287,7 @@ def _ended(db: sqlite3.Connection, run: int, already: bool = False) -> tuple[str
     failed (exit 1), or no such run: False."""
     from kept.runs import jobs
 
-    row = db.execute(
-        "SELECT job, finished_at, exit_code, stop_requested FROM job_runs WHERE id = ?", (run,)
-    ).fetchone()
+    row = db.execute("SELECT job, finished_at, exit_code, stop_requested FROM job_runs WHERE id = ?", (run,)).fetchone()
     if row is None:
         return f"run {run}: no such run", False
     job = jobs.JOBS.get(row["job"])
@@ -304,7 +302,10 @@ def _ended(db: sqlite3.Connection, run: int, already: bool = False) -> tuple[str
     else:
         how = f"failed (exit {code})"
     when = "already ended" if already else "ended"
-    return f"run {run} ({job.title if job else row['job']}) {when} at {_when(row['finished_at'])}: {how}", code == 0 or stopped
+    return (
+        f"run {run} ({job.title if job else row['job']}) {when} at {_when(row['finished_at'])}: {how}",
+        code == 0 or stopped,
+    )
 
 
 def _log(db: sqlite3.Connection, given: list[str]) -> int:

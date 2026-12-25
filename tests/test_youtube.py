@@ -47,7 +47,9 @@ class ArchiveTest(unittest.TestCase):
         config.OUTPUT_DIR = config.DATA_DIR = Path(self.tmp.name)
         self.db = archive.connect()
         raw_messages.record(self.db, message(STARRED, 1, f"look https://www.youtube.com/watch?v={ONE}&t=5"), "history")
-        raw_messages.record(self.db, message(STARRED, 2, f"again youtu.be/{ONE} and https://youtube.com/shorts/{TWO}"), "history")
+        raw_messages.record(
+            self.db, message(STARRED, 2, f"again youtu.be/{ONE} and https://youtube.com/shorts/{TWO}"), "history"
+        )
         raw_messages.record(self.db, message(HIDDEN, 1, f"https://youtu.be/{TWO}"), "history")
         chat_settings.star(self.db, HIDDEN, False)  # unstarred: under Hidden chats
         self.db.commit()
@@ -115,13 +117,19 @@ class ArchiveTest(unittest.TestCase):
 
     def test_its_answers_sorted(self):
         answers = {
-            ONE: (1, "", f"WARNING: slow\nERROR: [youtube] {ONE}: Private video. Sign in if you've been granted access"),
+            ONE: (
+                1,
+                "",
+                f"WARNING: slow\nERROR: [youtube] {ONE}: Private video. Sign in if you've been granted access",
+            ),
             TWO: (1, "", "ERROR: unable to download video data: HTTP Error 503: Service Unavailable"),
         }
         step = youtube.VideoStep(TOOLS, RULES, run=lambda words, timeout: answers[words[-1][-11:]])
         step.keep(self.db, step.process(self.db, step.pending(self.db)))
         said = dict(self.db.execute("SELECT url, status || ': ' || detail FROM link_captures").fetchall())
-        self.assertEqual(said[youtube.WATCH.format(id=ONE)], "unavailable: Private video. Sign in if you've been granted access")
+        self.assertEqual(
+            said[youtube.WATCH.format(id=ONE)], "unavailable: Private video. Sign in if you've been granted access"
+        )
         self.assertIn("error: unable to download", said[youtube.WATCH.format(id=TWO)])
         self.assertEqual(youtube.wanted(self.db), {})  # neither asked again today
         self.db.execute("UPDATE link_captures SET captured_at = '2000-01-01T00:00:00+00:00'")

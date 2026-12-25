@@ -204,7 +204,6 @@ class SearchQueryTest(unittest.TestCase):
         self.assertEqual(fts_query("   "), "")
 
 
-
 class LocalTimeTest(unittest.TestCase):  # "always show date local everywhere"
     def test_a_stored_utc_time_shows_as_this_pcs_clock(self):
         from datetime import UTC, datetime
@@ -215,6 +214,7 @@ class LocalTimeTest(unittest.TestCase):  # "always show date local everywhere"
         self.assertEqual(render.local(stamp, day=True), local.strftime("%Y-%m-%d"))
         self.assertEqual(render.local("2026-12-24T04:35:00"), render.local(stamp))  # no zone written: UTC
         self.assertEqual((render.local(""), render.local(None), render.local("soon")), ("", "", "soon"))
+
 
 if __name__ == "__main__":
     unittest.main()

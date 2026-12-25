@@ -196,7 +196,10 @@ class RunnerTest(unittest.TestCase):
 
         step = FakeStep("ocr", ["1:a", "1:b", "2:c"], batch=2)
         step.chat_of = lambda db: lambda work: int(work.key.split(":")[0])
-        with mock.patch.object(progress, "Progress", Seen), mock.patch.object(chat_settings, "home_rank", lambda db: {}):
+        with (
+            mock.patch.object(progress, "Progress", Seen),
+            mock.patch.object(chat_settings, "home_rank", lambda db: {}),
+        ):
             pipeline.Runner(memory).run([step])
         self.assertIn(([1], {1: 2, 2: 1}), said)  # the first batch, the first chat's two
         self.assertIn(([2], {2: 1}), said)  # the second: the first chat's done
@@ -204,7 +207,10 @@ class RunnerTest(unittest.TestCase):
 
         mine, said[:] = FakeStep("ocr", ["1:a"]), []  # a step of one chat's sync: its card has it all
         mine.chat_of = step.chat_of
-        with mock.patch.object(progress, "Progress", Seen), mock.patch.object(chat_settings, "home_rank", lambda db: {}):
+        with (
+            mock.patch.object(progress, "Progress", Seen),
+            mock.patch.object(chat_settings, "home_rank", lambda db: {}),
+        ):
             pipeline.Runner(memory, chat_id=1).run([mine])
         self.assertTrue(said)
         self.assertEqual({tuple(on) for on, _ in said}, {()})  # nor which chat

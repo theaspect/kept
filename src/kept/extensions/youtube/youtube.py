@@ -89,7 +89,9 @@ def chats_on(db: sqlite3.Connection) -> set[int]:
 
     chosen = dict(db.execute("SELECT chat_id, value FROM chat_settings WHERE name = 'youtube'").fetchall())
     starred = set(chat_settings.home_lists(db)[0])
-    linking = {r[0] for r in db.execute("SELECT DISTINCT chat_id FROM message_facts WHERE instr(sites, ',youtube,') > 0")}
+    linking = {
+        r[0] for r in db.execute("SELECT DISTINCT chat_id FROM message_facts WHERE instr(sites, ',youtube,') > 0")
+    }
 
     def on(chat: int) -> bool:
         choice = chosen.get(chat, "star")
@@ -244,7 +246,7 @@ def fetch(
         return "error", f"yt-dlp did not start: {e}", None, None
     facts = _facts(out)
     path = Path(facts["filepath"]) if facts and facts.get("filepath") else None
-    if code == 0 and path is not None and path.is_file():
+    if code == 0 and facts and path is not None and path.is_file():
         return "ok", "", {k: v for k, v in facts.items() if k != "filepath"}, path
     shutil.rmtree(folder, ignore_errors=True)
     why = _reason(err) or f"yt-dlp ended with {code} and no video"
@@ -417,5 +419,3 @@ def card_part(capture: sqlite3.Row, card: Any = None) -> dict[str, Any] | None:
         "width": facts.get("width") or 0,
         "day": render.local(capture["captured_at"], day=True),
     }
-
-
