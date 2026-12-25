@@ -20,6 +20,7 @@ The commands that answer (answers.py) take `--output text|json|table|off` (or KE
 | The menu: kept on GitHub | the repository, in a new tab | - | the page only: a link |
 | Home and /status | what is pending, failed, syncing; per-chat numbers | `kept status` | done (the page: a component drawing the same JSON, D095) |
 | /errors | downloads and links to retry, the log's warnings | `kept errors list [--all]` | done (the page: a component, D095) |
+| Errors: Skipped after 3 tries → Try again, Try all again | skipped downloads waiting again, their tries from zero; the page starts a sync of their chats | `kept errors retry [--chat ID]` | done |
 | All chats (/chats) | every chat in Telegram, filterable | `kept telegram chats [TEXT] [--refresh]` | done |
 | Chat page | the messages, newest first, by dates | `kept messages list CHAT [--from] [--to]` | done |
 | Timeline (/all) | every chat by date | `kept messages timeline [--from] [--to]` | done |

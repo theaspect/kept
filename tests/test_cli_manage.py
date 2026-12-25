@@ -152,6 +152,29 @@ class ManageTest(unittest.TestCase):
         self.assertTrue(json.loads(self.kept("errors", "list", "--all", "--output", "json")[1])["all"])
         self.assertIn("Failed downloads (1)", self.kept("errors", "list")[1])
 
+    def test_a_skipped_download_is_listed_and_tried_again_by_hand(self):  # "you still should be able to manually retry"
+        db = archive.connect()
+        db.execute(
+            "INSERT INTO message_files (chat_id, message_id, unique_id, role, size, mime, tdlib_file_id, status, "
+            "error, updated_at) VALUES (7, ?, 'SKIPPED', 'photo', 2000, 'image/jpeg', 1, 'gone', "
+            "'skipped after 3 tries: TDLib error 400: made-up', '2026-12-14T01:00:00+00:00')",
+            (1 << 20,),
+        )
+        db.commit()
+        db.close()
+        found = json.loads(self.kept("errors", "list", "--output", "json")[1])
+        self.assertEqual([(f["file"], f["unique_id"]) for f in found["skipped"]], [("photo", "SKIPPED")])
+        self.assertEqual(found["failed"], [])
+        self.assertIn("Skipped after 3 tries (1)", self.kept("errors", "list")[1])
+        code, out, _ = self.kept("errors", "retry")
+        self.assertEqual(code, 0)
+        self.assertIn("1 skipped download to try again", out)
+        self.assertIn("kept jobs start sync --chat 7", out)
+        db = archive.connect()
+        self.assertEqual(tuple(db.execute("SELECT status, error FROM message_files").fetchone()), ("pending", None))
+        db.close()
+        self.assertIn("No skipped downloads", self.kept("errors", "retry")[1])
+
     def test_a_chats_own_settings(self):
         found = json.loads(self.kept("chats", "settings", "--chat", "7", "--output", "json")[1])["chats"][0]
         self.assertEqual((found["chat_id"], found["values"]["sync_mode"]), (7, "incremental"))

@@ -27,6 +27,33 @@ def skipped_after(error: str) -> str:
     return f"{SKIPPED}{TRIES} tries: {error}"
 
 
+SKIPPED_FILES = f"status = 'gone' AND error LIKE '{SKIPPED}%'"  # message_files skipped after TRIES failures
+
+
+def retry_skipped(
+    db: sqlite3.Connection, chat: int | None = None, files: list[tuple[int, int, str]] | None = None
+) -> tuple[int, list[int]]:
+    """Downloads skipped after TRIES failures, asked for again by hand (the user: "for download you still should be
+    able to manually retry"): pending again, their tries from zero. `files`: (chat, message, unique id); `chat`: that
+    chat's; neither: every skipped one. (how many, the chats they are in). The caller commits."""
+    where, args = SKIPPED_FILES, []
+    if chat is not None:
+        where += " AND chat_id = ?"
+        args.append(chat)
+    if files is not None:
+        where += (
+            " AND (chat_id, message_id, unique_id) IN (SELECT json_extract(value, '$[0]'), "
+            "json_extract(value, '$[1]'), json_extract(value, '$[2]') FROM json_each(?))"
+        )
+        args.append(json.dumps([list(f) for f in files]))
+    chats = [r[0] for r in db.execute(f"SELECT DISTINCT chat_id FROM message_files WHERE {where}", args)]
+    done = db.execute(
+        f"UPDATE message_files SET status = 'pending', error = NULL, updated_at = ? WHERE {where}",
+        [datetime.now(UTC).isoformat(timespec="seconds"), *args],
+    ).rowcount
+    return done, sorted(chats)
+
+
 def settled(db: sqlite3.Connection, url: str, kind: str) -> bool:
     """Already captured ok, or known to be unavailable: not asked again."""
     return (

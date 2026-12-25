@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Any
 
 from kept.core import log, progress, render, units
-from kept.store import archive, items
+from kept.store import archive, captures, items
 from kept.store.reader import Reader
 
 SYNCING_WINDOW = 30  # seconds: the archive changed this recently -> "syncing now"
@@ -247,6 +247,10 @@ def errors_data(a: Reader, show_all: bool = False) -> dict[str, Any]:
         "SELECT chat_id, message_id, role, error, updated_at, size FROM message_files "
         "WHERE status = 'failed' ORDER BY updated_at DESC"
     ).fetchall()
+    skipped_rows = a.db.execute(
+        "SELECT chat_id, message_id, unique_id, role, error, updated_at, size FROM message_files "
+        f"WHERE {captures.SKIPPED_FILES} ORDER BY updated_at DESC"
+    ).fetchall()
     capture_rows = a.db.execute(
         "SELECT c.chat_id, c.message_id, c.kind, c.url, c.detail, c.captured_at FROM link_captures c "
         "WHERE c.status = 'error' AND c.id = (SELECT max(id) FROM link_captures x WHERE x.url = c.url "
@@ -264,7 +268,10 @@ def errors_data(a: Reader, show_all: bool = False) -> dict[str, Any]:
     ).fetchall()
     pairs = json.dumps(
         sorted(
-            {(r["chat_id"], r["message_id"]) for r in [*failed_rows, *capture_rows, *recovered_files, *recovered_links]}
+            {
+                (r["chat_id"], r["message_id"])
+                for r in [*failed_rows, *skipped_rows, *capture_rows, *recovered_files, *recovered_links]
+            }
         )
     )
     known = {
@@ -316,7 +323,19 @@ def errors_data(a: Reader, show_all: bool = False) -> dict[str, Any]:
         }
         for r in failed_rows
     ]
-    captures = [
+    skipped = [  # tried on TRIES days; Try again (kept errors retry) makes them pending again
+        {
+            **message(r["chat_id"], r["message_id"]),
+            "unique_id": r["unique_id"],
+            "at": when(r["updated_at"]),
+            "role": r["role"],
+            "file": items.file_role(r["role"], mirror_of(r["chat_id"], r["message_id"])),
+            "bytes": r["size"] or 0,
+            "error": r["error"] or "",
+        }
+        for r in skipped_rows
+    ]
+    links = [
         {
             **message(r["chat_id"], r["message_id"]),
             "at": when(r["captured_at"]),
@@ -348,10 +367,11 @@ def errors_data(a: Reader, show_all: bool = False) -> dict[str, Any]:
         }
         for r in recovered_links
     ]
-    retry = sorted({e["chat_id"] for e in failed + captures if from_telegram(e["chat_id"])})  # a sync retries them
+    retry = sorted({e["chat_id"] for e in failed + links if from_telegram(e["chat_id"])})  # a sync retries them
     return {
         "failed": failed,
-        "captures": captures,
+        "skipped": skipped,
+        "captures": links,
         "retry_chats": retry,
         "recovered_count": len(recovered),
         "recovered": recovered if show_all else [],

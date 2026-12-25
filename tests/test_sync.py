@@ -21,7 +21,7 @@ from kept.sources.telegram.tdjson import TdError
 from kept.sources.x import threads as _threads
 from kept.steps.ocr.ocr import OcrSettings
 from kept.steps.speech import TranscriptSettings
-from kept.store import archive, coverage
+from kept.store import archive, captures, coverage
 
 # Tests never call an outside site: any attempt fails the test that made it
 _mock.patch.object(_threads, "_get_json", side_effect=AssertionError("tests never call outside sites")).start()
@@ -856,6 +856,10 @@ class SyncTest(unittest.TestCase):
         self.assertNotIn("try ", error)
         self.td.fail_downloads = set()
         self.assertEqual(self.run_sync().files_stored, 0)  # passed over from now on
+        self.assertEqual(captures.retry_skipped(self.db, chat=999), (0, []))  # another chat's: none
+        self.assertEqual(captures.retry_skipped(self.db), (1, [CHAT]))  # Try again, by hand
+        self.db.commit()
+        self.assertEqual(self.run_sync().files_stored, 1)
 
     def capped(self, **rules):
         clock = {"now": 0.0}

@@ -37,6 +37,10 @@ class KeptErrors extends LitElement {
     p.retry button { font: inherit; font-size: 14px; border: 0; border-radius: 8px; padding: 7px 14px; cursor: pointer;
       background: var(--accent); color: var(--on-accent); }
     p.retry button[disabled] { opacity: .6; cursor: default; }
+    button.again { font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; padding: 3px 10px;
+      cursor: pointer; background: var(--card); color: inherit; white-space: nowrap; }
+    button.again[disabled] { opacity: .6; cursor: default; }
+    td.size { white-space: nowrap; }
   `;
 
   constructor() {
@@ -66,16 +70,35 @@ class KeptErrors extends LitElement {
     this.started = answer;
   }
 
+  /** Try again: skipped downloads pending again (`files`, or every one), then a sync of their chats fetches them. */
+  async again(files) {
+    this.busy = true;
+    const answer = await post('/api/errors/retry', files ? { files } : { all: true });
+    if (answer.error) {
+      this.busy = false;
+      this.started = answer;
+      return;
+    }
+    this.started = answer.chats.length
+      ? await post('/api/jobs/start', { job: 'sync', values: { chats: answer.chats.map(String) } })
+      : { note: `${answer.retried} to try again: kept fetches them when it next works on that X archive.` };
+    this.busy = false;
+    this.load();
+  }
+
   retryBar(d) {
     const chats = d.retry_chats.length;
-    if (!chats) return nothing;
     const s = this.started;
-    const said = !s ? nothing : s.error ? html`<span class="err">${s.error}</span>`
-      : s.run ? html`<span>Started: <a href="/jobs">run ${s.run} on the Jobs page ›</a></span>`
-      : html`<span>Queued: ${s.why}. <a href="/jobs">Jobs ›</a></span>`;
+    if (!chats) return s ? html`<p class="retry">${this.said(s)}</p>` : nothing;
     return html`<p class="retry"><button type="button" ?disabled=${this.busy || (s && !s.error)}
       @click=${() => this.retry()}>${this.busy ? 'Starting…' : `↻ Retry now (sync ${chats} chat${chats === 1 ? '' : 's'})`}
-      </button> ${said}</p>`;
+      </button> ${this.said(s)}</p>`;
+  }
+
+  said(s) {
+    return !s ? nothing : s.error ? html`<span class="err">${s.error}</span>` : s.note ? html`<span>${s.note}</span>`
+      : s.run ? html`<span>Started: <a href="/jobs">run ${s.run} on the Jobs page ›</a></span>`
+      : html`<span>Queued: ${s.why}. <a href="/jobs">Jobs ›</a></span>`;
   }
 
   show(all) {
@@ -104,7 +127,18 @@ class KeptErrors extends LitElement {
       ${d.failed.length ? html`<div class="wrap"><table>
         <tr><th>when</th><th>message</th><th>file</th><th>size</th><th>error</th></tr>
         ${d.failed.map(f => html`<tr><td class="when">${f.at}</td><td>${this.message(f)}</td>
-          <td title=${f.role}>${f.file}</td><td>${size(f.bytes)}</td><td class="err">${f.error}</td></tr>`)}
+          <td title=${f.role}>${f.file}</td><td class="size">${size(f.bytes)}</td><td class="err">${f.error}</td></tr>`)}
+      </table></div>` : html`<p class="muted">None.</p>`}
+      <h2>Skipped after 3 tries (${d.skipped.length})</h2>
+      ${d.skipped.length ? html`<p class="muted">Not tried again by itself. Try again: waiting for download again, its
+        tries from zero, and a sync of its chat started. <button type="button" class="again" ?disabled=${this.busy}
+        @click=${() => this.again(null)}>↻ Try all ${d.skipped.length} again</button></p>
+      <div class="wrap"><table>
+        <tr><th>when</th><th>message</th><th>file</th><th>size</th><th>why</th><th></th></tr>
+        ${d.skipped.map(f => html`<tr><td class="when">${f.at}</td><td>${this.message(f)}</td>
+          <td title=${f.role}>${f.file}</td><td class="size">${size(f.bytes)}</td><td class="err">${f.error}</td>
+          <td><button type="button" class="again" ?disabled=${this.busy}
+            @click=${() => this.again([[f.chat_id, f.message_id, f.unique_id]])}>Try again</button></td></tr>`)}
       </table></div>` : html`<p class="muted">None.</p>`}
       <h2>Link capture errors (${d.captures.length})</h2>
       ${d.captures.length ? html`<div class="wrap"><table>

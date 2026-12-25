@@ -12,6 +12,10 @@ The same for X's previews and files (FxEmbed, a day apart). A skipped capture sa
 (`captures.skipped`): not a deleted post, a broken link nor an expired story. *Why by day, not by sync:* one bad
 hour (Telegram or the network down) would use up every try of everything it touched. *Why not a status of its own:*
 every query that asks what is settled already reads unavailable; only the few that read it as "deleted" check.
+A skipped download is tried again by hand (the user: "for download you still should be able to manually retry"):
+the Errors page lists them (Skipped after 3 tries) with Try again on each and Try all again, and `kept errors retry
+[--chat ID]`; the file waits for download again, its tries from zero (`captures.retry_skipped`), and the page starts
+a sync of its chats.
 
 Remove from kept hides a chat and stops its work; nothing is deleted (2026-12-25)
 

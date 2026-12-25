@@ -311,6 +311,28 @@ def errors_list(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
         store.close()
 
 
+def errors_retry(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
+    """Downloads skipped after 3 tries, to be tried again (the Errors page's Try again): pending, their tries from
+    zero; the next sync of their chats fetches them (an X import's: the next run of its steps)."""
+    from kept.store import captures
+
+    done, chats = captures.retry_skipped(r.db, chat=_known(r, a["chat"]) if a.get("chat") else None)
+    r.db.commit()
+    return {"retried": done, "chats": chats}
+
+
+def _retry_text(answer: dict[str, Any]) -> str:
+    from kept.core import units
+
+    if not answer["retried"]:
+        return "No skipped downloads to try again."
+    chats = " ".join(f"--chat {c}" for c in answer["chats"])
+    return (
+        f"{units.count(answer['retried'], 'skipped download')} to try again: the next sync of "
+        f"{units.count(len(answer['chats']), 'chat')} fetches them (now: kept jobs start sync {chats})."
+    )
+
+
 def _errors_text(answer: dict[str, Any]) -> str:
     from kept.core import units
 
@@ -319,6 +341,8 @@ def _errors_text(answer: dict[str, Any]) -> str:
 
     lines = [f"Failed downloads ({len(answer['failed'])}), tried again by the next syncs (3 days, then skipped):"]
     lines += [f"  {f['at']}  {where(f)}  {f['file']} {units.size(f['bytes'])}: {f['error']}" for f in answer["failed"]]
+    lines += ["", f"Skipped after 3 tries ({len(answer['skipped'])}), tried again by kept errors retry:"]
+    lines += [f"  {f['at']}  {where(f)}  {f['file']} {units.size(f['bytes'])}: {f['error']}" for f in answer["skipped"]]
     lines += ["", f"Link capture errors ({len(answer['captures'])}):"]
     lines += [f"  {c['at']}  {where(c)}  {c['kind']} {c['url']}: {c['error']}" for c in answer["captures"]]
     if answer["all"]:
@@ -1019,6 +1043,14 @@ COMMANDS.update(
             errors_list,
             _errors_text,
             rows="failed",
+        ),
+        ("errors", "retry"): Command(
+            "try the downloads skipped after 3 tries again: pending, their tries from zero; the next sync of their "
+            "chats fetches them (the Errors page's Try again)",
+            (Opt("chat", "int", "only this chat's"),),
+            errors_retry,
+            _retry_text,
+            writes=True,
         ),
         ("health", ""): Command(
             "this PC's checks, as the settings page shows them: the GPU, Whisper, Windows OCR, the "

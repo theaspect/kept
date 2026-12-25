@@ -3464,6 +3464,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_tag()
         if urlsplit(self.path).path == "/api/chat-settings":
             return self._post_chat_setting()
+        if urlsplit(self.path).path == "/api/errors/retry":  # skipped downloads, Try again (kept errors retry)
+            return self._post_retry()
         if urlsplit(self.path).path in ("/api/home/star", "/api/home/order"):  # the main page's ★ and order (D130)
             return self._post_home(urlsplit(self.path).path.rsplit("/", 1)[1])
         if urlsplit(self.path).path == "/api/serve/stop":  # Stop kept (D160): Settings and `kept stop`, as the tray
@@ -3848,6 +3850,31 @@ class Handler(BaseHTTPRequestHandler):
             db.close()
         log.info("viewer: chat %s: %s -> %r", chat_id, name, found[name])
         self.send_json(json.dumps({"chat_id": chat_id, "values": found}).encode("utf-8"))
+
+    def _post_retry(self) -> None:
+        """Skipped downloads pending again (`files`: [[chat, message, unique id]], or `all`); answers how many and
+        the Telegram chats a sync is to fetch them from (the page starts it, as Retry now)."""
+        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            request = json.loads(self.rfile.read(length)) if 0 < length <= 1 << 20 else {}
+            files = None if request.get("all") is True else [(int(c), int(m), str(u)) for c, m, u in request["files"]]
+        except (ValueError, KeyError, TypeError) as e:
+            return self.send_json(json.dumps({"error": f"not understood: {e}"}).encode("utf-8"), 400)
+        db = archive.connect()
+        db.execute(f"PRAGMA busy_timeout = {self.write_wait_ms}")
+        try:
+            done, chats = captures.retry_skipped(db, files=files)
+            db.commit()
+        except sqlite3.OperationalError as e:
+            db.rollback()
+            if "locked" not in str(e) and "busy" not in str(e):
+                raise
+            return self.send_json(b'{"error": "the archive is busy (a sync is writing): try again in a moment"}', 503)
+        finally:
+            db.close()
+        log.info("viewer: %d skipped downloads to try again", done)
+        found = {"retried": done, "chats": [c for c in chats if from_telegram(c)]}
+        return self.send_json(json.dumps(found).encode("utf-8"))
 
     def _post_tag(self) -> None:
         """Add or remove one of the user's own tags on a message (D056); answers with the tag and its count in the chat."""
