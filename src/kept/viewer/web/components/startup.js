@@ -14,7 +14,7 @@ class KeptStartup extends LitElement {
     section { background: var(--card); border-radius: 12px; padding: 16px 18px; margin: 18px 0; }
     h2 { margin: 0 0 6px; font-size: 18px; }
     p { margin: 8px 0; }
-    code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+    code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; white-space: nowrap; }
   `;
 
   connectedCallback() {
