@@ -73,6 +73,9 @@ class Manifest:
     # served at /static/modules/<name>/
     offer: "Offer | None" = None  # the setup guide offers to turn it on, apart from the levels (D169)
     tray: tuple = ()  # its TrayItem entries in the tray icon's menu (D210: modules provide, the tray only shows)
+    chat_settings: dict = field(default_factory=dict)  # each chat's own switches it adds (D211): name -> label, kind,
+    # default, help, short (the All chats table's header), choices; "applies": (settings, value) -> the settings a
+    # sync of that chat runs with
 
 
 @dataclass(frozen=True)

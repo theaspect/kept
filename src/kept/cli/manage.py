@@ -396,9 +396,10 @@ def chats_set(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     from kept.store import chat_settings
 
     chat = _archived(r, a["chat"])
-    spec = chat_settings.DECLARED.get(a["name"])
+    every = chat_settings.declared()
+    spec = every.get(a["name"])
     if spec is None:
-        raise Refused(f"no chat setting {a['name']!r}: {', '.join(chat_settings.DECLARED)}")
+        raise Refused(f"no chat setting {a['name']!r}: {', '.join(every)}")
     try:
         chat_settings.change(r.db, chat, a["name"], _chat_value(spec, a["value"]), how="command line")
     except chat_settings.Invalid as e:

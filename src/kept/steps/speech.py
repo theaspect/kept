@@ -808,6 +808,30 @@ DOWNLOADS = (
     ),
 )
 
+
+def _chat_off(settings: "Settings", on: bool) -> "Settings":
+    """A chat with transcripts off: no source transcribes its videos and voice messages, nor its links' (D080, D211)."""
+    import dataclasses
+
+    if on:
+        return settings
+    settings = settings.with_section(
+        "transcripts", dataclasses.replace(settings.transcripts, sources=(), voice_sources=())
+    )
+    return settings.with_section("links", dataclasses.replace(settings.links, transcripts=False))
+
+
+CHAT_SETTINGS = {
+    "transcripts": dict(
+        label="Transcripts",
+        kind="bool",
+        default=True,
+        short="Transcripts",
+        help="Transcribe this chat's videos and voice messages (Telegram, X captions, Whisper).",
+        applies=_chat_off,
+    )
+}
+
 registry.register(
     registry.Manifest(
         "whisper",
@@ -817,6 +841,7 @@ registry.register(
         publishes=("text-in-file", "card-part:heard"),
         consumes=("gpu",),
         settings="transcripts",
+        chat_settings=CHAT_SETTINGS,
         section=SECTION,
         declares=DECLARES,
         settings_type=TranscriptSettings,

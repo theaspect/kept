@@ -2,6 +2,16 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D211 Modules provide each chat's own switches (2026-12-26)
+
+The user, on the list of places the core still knew a module (all to be done, "one by one"). A chat's text in
+pictures, transcripts and YouTube videos switches were the core's (`chat_settings.DECLARED`), and the All chats
+table named its columns. Now a manifest's `chat_settings` declares its own (label, kind, default, help, `short` for
+its column, and `applies`: what the switch changes in the settings a sync of that chat runs with); the core keeps
+its own (in all chats, sync, files, ★, forwards, place) and `chat_settings.declared()` adds the modules' in the build's
+order. The table draws a column for each with a short header. Stored as before (`overlay_chat_settings`, by name),
+so no data changes. *Why not keep them in the core:* a new module had to edit it to get a switch per chat.
+
 ## D210 Modules provide the tray menu's items; the tray only shows them (2026-12-26)
 
 The user: "just to be sure the modules are tray menu providers and tray menu is a consumer". A manifest's `tray`

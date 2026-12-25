@@ -973,6 +973,24 @@ def _cannot_run(settings: "Settings", running: set[str]) -> list[tuple[str, str,
     return [(OcrStep.name, OcrStep.doctor, "picture", "no OCR engine can run on this PC (Settings, Text in pictures)")]
 
 
+def _chat_off(settings: "Settings", on: bool) -> "Settings":
+    """A chat with text in pictures off: no engine reads its pictures (D080, D211)."""
+    import dataclasses
+
+    return settings if on else settings.with_section("ocr", dataclasses.replace(settings.ocr, engines=()))
+
+
+CHAT_SETTINGS = {
+    "ocr": dict(
+        label="Text in pictures",
+        kind="bool",
+        default=True,
+        short="Text in pictures",
+        help="Read the text in this chat's pictures and video frames.",
+        applies=_chat_off,
+    )
+}
+
 registry.register(
     registry.Manifest(
         "ocr",
@@ -982,6 +1000,7 @@ registry.register(
         publishes=("text-in-file", "card-part:file-text"),
         consumes=("gpu",),
         settings="ocr",
+        chat_settings=CHAT_SETTINGS,
         section=SECTION,
         declares=DECLARES,
         settings_type=OcrSettings,

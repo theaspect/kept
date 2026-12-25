@@ -171,7 +171,8 @@ The options weighed:
    (`telegram.js`) inside the Secrets page and the guide's Telegram step; the top bar links no module's page yet
    (none has one).
    A module's items in the tray icon's menu are its own too (D210): its manifest's `tray` (`registry.TrayItem`),
-   drawn by the tray above Stop serve without knowing them (Start with Windows, `extensions/startup`).
+   drawn by the tray above Stop serve without knowing them (Start with Windows, `extensions/startup`). So are its
+   switches per chat (D211): its manifest's `chat_settings`, shown in the chat's ⚙ and the All chats table.
 
 Each step keeps the tests green and the archive working; each module gets its own tests against fakes of the services
 it consumes.

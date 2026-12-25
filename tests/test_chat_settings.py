@@ -106,6 +106,34 @@ class ChatSettingsTest(unittest.TestCase):
         self.assertEqual(chat_settings.file_cap({**chosen, "files": "none"}), 0)
         self.assertEqual(chat_settings.file_cap({**chosen, "files": "small", "files_max_mb": 5}), 5 << 20)
 
+    def test_a_module_adds_its_own_chat_setting(self):  # D211: the modules provide, the chat settings show
+        from kept.core import registry
+
+        seen = []
+        spec = dict(
+            label="A made-up switch",
+            kind="bool",
+            default=True,
+            short="Made up",
+            help="made-up",
+            applies=lambda settings, on: seen.append(on) or settings,
+        )
+        with registry.trial(registry.Manifest(name="made-up", title="Made up", chat_settings={"made_up": spec})):
+            self.assertTrue(chat_settings.defaults()["made_up"])
+            chat_settings.change(self.db, CHANNEL, "made_up", False)
+            self.assertFalse(chat_settings.values(self.db, CHANNEL)["made_up"])
+            chat_settings.applied(Settings(), chat_settings.values(self.db, CHANNEL))
+            self.assertEqual(seen, [False])
+            shown = {d["name"]: d for d in chat_settings.declared_json()}
+            self.assertEqual(shown["made_up"]["short"], "Made up")  # a column of the All chats table
+            self.assertNotIn("applies", shown["made_up"])  # nothing of the code goes to the page
+            json.dumps(chat_settings.declared_json())
+        self.assertNotIn("made_up", chat_settings.defaults())  # gone with the module
+        self.assertEqual(  # the modules' own, from their manifests
+            {n: s["label"] for n, s in chat_settings.declared().items() if n in ("ocr", "transcripts", "youtube")},
+            {"ocr": "Text in pictures", "transcripts": "Transcripts", "youtube": "YouTube videos"},
+        )
+
     def test_the_offline_steps_pass_over_a_chat_switched_off(self):
         self.db.execute("CREATE TEMP TABLE f (chat_id)")
         self.db.executemany("INSERT INTO f VALUES (?)", [(CHANNEL,), (GROUP,)])

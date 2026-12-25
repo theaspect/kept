@@ -5,9 +5,9 @@ import { getJSON } from '@kept/base.js';
 import { chatControl, saveChatSetting, controlStyles } from '@kept/chat-settings.js';
 import 'webawesome/components/input/input.js';
 
-// the table's columns, with short headers (each header's tip has the full label and its help)
-const COLUMNS = { in_all: 'In all', sync_mode: 'Sync', files: 'Files', ocr: 'Text in pictures',
-                  transcripts: 'Transcripts' };
+// the table's columns: every declared setting with a short header (the core's and the modules', D211); each header's
+// tip has the full label and its help. The largest file goes in the Files column, beside its choice.
+const columns = declared => declared.filter(spec => spec.short);
 
 class KeptChatList extends LitElement {
   static properties = { data: { state: true }, filter: { state: true }, errors: { state: true } };
@@ -66,6 +66,7 @@ class KeptChatList extends LitElement {
       return html`<div class="card">${head}<p>${this.errors[''] || 'Loading the chats…'}</p></div>`;
     }
     const specs = Object.fromEntries(this.data.declared.map(spec => [spec.name, spec]));
+    const shown = columns(this.data.declared);
     const words = this.filter.trim().toLowerCase();
     const chats = this.data.chats.filter(c => !words || c.title.toLowerCase().includes(words));
     const cell = (chat, name) => chatControl(specs[name], chat.values, v => this.set(chat, name, v));
@@ -73,16 +74,16 @@ class KeptChatList extends LitElement {
       <wa-input class="filter" size="s" placeholder="Filter by title" with-clear
         @input=${e => { this.filter = e.target.value || ''; }}></wa-input>
       <div class="scroll"><table>
-        <thead><tr><th>Chat</th>${Object.entries(COLUMNS).map(([name, short]) => html`
-          <th class=${specs[name].kind === 'bool' ? 'switch' : ''} title="${specs[name].label}: ${specs[name].help}"
-            >${short}</th>`)}</tr></thead>
+        <thead><tr><th>Chat</th>${shown.map(spec => html`
+          <th class=${spec.kind === 'bool' ? 'switch' : ''} title="${spec.label}: ${spec.help}"
+            >${spec.short}</th>`)}</tr></thead>
         <tbody>${chats.map(chat => html`<tr data-chat=${chat.chat_id}>
           <td class="title"><a href="/chat/${chat.container}">${chat.title}</a>
             <div class="count">${chat.messages.toLocaleString('en-US')} message${chat.messages === 1 ? '' : 's'}</div>
             ${this.errors[chat.chat_id] ? html`<div class="error">${this.errors[chat.chat_id]}</div>` : nothing}</td>
-          <td class="switch">${cell(chat, 'in_all')}</td><td>${cell(chat, 'sync_mode')}</td>
-          <td><div class="files">${cell(chat, 'files')}${cell(chat, 'files_max_mb')}</div></td>
-          <td class="switch">${cell(chat, 'ocr')}</td><td class="switch">${cell(chat, 'transcripts')}</td>
+          ${shown.map(spec => spec.name === 'files'
+            ? html`<td><div class="files">${cell(chat, 'files')}${cell(chat, 'files_max_mb')}</div></td>`
+            : html`<td class=${spec.kind === 'bool' ? 'switch' : ''}>${cell(chat, spec.name)}</td>`)}
         </tr>`)}</tbody></table></div>
       ${chats.length ? nothing : html`<p>No chat ${words ? 'has that in its title' : 'is in kept yet'}.</p>`}
     </div>`;
