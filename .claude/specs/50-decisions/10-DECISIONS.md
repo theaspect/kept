@@ -2,6 +2,17 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D215 Modules say their part of the guide's levels and checks (2026-12-26)
+
+The fifth of the places the core knew a module. guide.LEVELS spelled out each module's settings and models for
+Light, Recommended and Best, and setup.js named Whisper's checks and gave every check its plain words. Now a
+manifest's `levels` holds its part of each level (its settings, its downloads) and `guide_checks` its checks the
+guide shows (what -> plain words, and whether it matters only with models, left out on Light); `guide.levels()` and
+`guide.checks()` gather them in the build's order, and the guide's state carries the checks. The core keeps the three
+levels' names and words, and its own check (Reaching Telegram). The downloads of a level are listed in the modules'
+order now (Whisper, the picture model, the search model). *Why not keep them in the guide:* a new module with a
+model had to edit guide.py and setup.js to be offered.
+
 ## D214 Modules draw their own parts of a message card (2026-12-26)
 
 The fourth of the places the core knew a module. The parts' data was already the modules' (`card-parts`,

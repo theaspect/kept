@@ -18,39 +18,34 @@ from typing import Any
 from kept.core import config
 from kept.core import settings as settings_file
 
-# What kept does with files, in three sizes: the settings each sets, the models each needs (steps/models.py)
-LEVELS: dict[str, dict[str, Any]] = {
-    "light": {
-        "settings": {
-            "transcripts.sources": ["fxembed", "x"],
-            "transcripts.voice_sources": ["telegram"],
-            "search.meaning": False,
-            "ocr.engines": ["windows"],
-        },
-        "models": [],
-    },
-    "recommended": {
-        "settings": {
-            "transcripts.sources": ["fxembed", "x", "whisper"],
-            "transcripts.voice_sources": ["telegram", "whisper"],
-            "search.meaning": True,
-            "search.embedding_model": "0.6b",
-            "ocr.engines": ["vision-4b", "windows"],
-        },
-        "models": ["whisper", "embedding-0.6b", "vision-4b"],  # the 4B picture model is the default (D087)
-    },
-    "best": {
-        "settings": {
-            "transcripts.sources": ["fxembed", "x", "whisper"],
-            "transcripts.voice_sources": ["telegram", "whisper"],
-            "search.meaning": True,
-            "search.embedding_model": "4b",
-            "ocr.engines": ["vision-4b", "windows"],
-        },
-        "models": ["whisper", "embedding-4b", "vision-4b"],
-    },
-}
+# What kept does with files, in three sizes; each module says its part of each (D215: its manifest's `levels`)
+LEVEL_NAMES = ("light", "recommended", "best")
 CHECKS_LEFT_OUT: tuple[str, ...] = ()  # optional extras: not part of getting started
+# the core's own checks the guide shows, in plain words (the modules': their manifests' `guide_checks`)
+CORE_CHECKS = {"Telegram connection": ("Reaching Telegram", False)}
+
+
+def levels() -> dict[str, dict[str, Any]]:
+    """Each level: the settings it sets and the models it needs, every module's part in the build's order."""
+    from kept.core import registry
+
+    found: dict[str, dict[str, Any]] = {name: {"settings": {}, "models": []} for name in LEVEL_NAMES}
+    for module in registry.modules():
+        for name, part in module.levels.items():
+            found[name]["settings"].update(part.get("settings", {}))
+            found[name]["models"] += [m for m in part.get("models", []) if m not in found[name]["models"]]
+    return found
+
+
+def checks() -> dict[str, dict[str, Any]]:
+    """The checks the guide shows (the settings page's, by their `what`): their plain words, and whether they matter
+    only with models (left out when Light is chosen)."""
+    from kept.core import registry
+
+    every = dict(CORE_CHECKS)
+    for module in registry.modules():
+        every.update(module.guide_checks)
+    return {what: {"plain": plain, "models": models} for what, (plain, models) in every.items()}
 
 
 def _meta(db: sqlite3.Connection, key: str) -> str | None:
@@ -70,20 +65,19 @@ def _free(folder: Path) -> int:
 
 
 def _level_now() -> str:
-    """Which of LEVELS the settings match now ("" for none: chosen by hand on the settings page)."""
+    """Which level the settings match now ("" for none: chosen by hand on the settings page)."""
     current = settings_file.load()
-    now = {
-        "transcripts.sources": list(current.transcripts.sources),
-        "transcripts.voice_sources": list(current.transcripts.voice_sources),
-        "search.meaning": current.search.meaning,
-        "search.embedding_model": current.search.embedding_model,
-        "ocr.engines": list(current.ocr.engines),
-    }
+
+    def now(name: str) -> Any:
+        section, _, field = name.partition(".")
+        value = getattr(getattr(current, section, None), field, None)
+        return list(value) if isinstance(value, tuple) else value
+
     return next(
         (
             key
-            for key, level in LEVELS.items()
-            if all(now.get(name) == value for name, value in level["settings"].items())
+            for key, level in levels().items()
+            if all(now(name) == value for name, value in level["settings"].items())
         ),
         "",
     )
@@ -109,7 +103,8 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
     chats = db.execute("SELECT count(*) FROM chats WHERE lists != '[]'").fetchone()[0]  # the user's own list
     level = _meta(db, "setup_level") or _level_now()
     states = {m["key"]: m for m in folder["models"]}
-    wanted = LEVELS.get(level, {}).get("models", [])
+    every = levels()
+    wanted = every.get(level, {}).get("models", [])
 
     def model(k: str) -> dict[str, Any]:
         return {
@@ -139,8 +134,9 @@ def state_json(db: sqlite3.Connection) -> dict[str, Any]:
                     states[k]["bytes_total"] for k in value["models"] if k in states and states[k]["state"] != "present"
                 ),
             }
-            for key, value in LEVELS.items()
+            for key, value in every.items()
         },
+        "checks": checks(),
         "models_ready": all(states.get(k, {}).get("state") == "present" for k in wanted),
         "offers": _offers(model, states),
         "saved_chat": saved[0] if saved else None,
@@ -249,13 +245,14 @@ def choose_level(db: sqlite3.Connection, level: str) -> list[str]:
     from kept.core import catalog
     from kept.steps import models
 
-    if level not in LEVELS:
+    chosen = levels().get(level)
+    if chosen is None:
         raise ValueError(f"no level {level!r}")
-    for name, value in LEVELS[level]["settings"].items():
+    for name, value in chosen["settings"].items():
         catalog.change(db, name, value)
     db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('setup_level', ?)", (level,))
     states = {m["key"]: m["state"] for m in models.listing()}
-    return [k for k in LEVELS[level]["models"] if states.get(k) != "present"]
+    return [k for k in chosen["models"] if states.get(k) != "present"]
 
 
 def _offers(model: Callable[[str], dict[str, Any]], states: dict) -> list[dict[str, Any]]:

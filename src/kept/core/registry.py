@@ -76,6 +76,10 @@ class Manifest:
     stages: tuple = ()  # its Stage entries: its circles on a run's strip (D212)
     card_parts: str = ""  # the file in its `static` folder drawing its parts of a message card (D214): it exports
     # parts(kit) -> {type: (part, card) => template}
+    levels: dict = field(default_factory=dict)  # its part of the guide's levels (D215): "light" | "recommended" |
+    # "best" -> {"settings": {"section.field": value}, "models": [its downloads]}
+    guide_checks: dict = field(default_factory=dict)  # its checks the guide shows (D215): what -> (plain words, needs
+    # models: left out when Light, which wants none, is chosen)
     chat_settings: dict = field(default_factory=dict)  # each chat's own switches it adds (D211): name -> label, kind,
     # default, help, short (the All chats table's header), choices; "applies": (settings, value) -> the settings a
     # sync of that chat runs with

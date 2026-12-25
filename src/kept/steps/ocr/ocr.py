@@ -1015,6 +1015,12 @@ registry.register(
             ),
         ),
         chat_settings=CHAT_SETTINGS,
+        levels={  # Light: Windows' own reader; the others the 4B picture model first, the default (D087, D215)
+            "light": {"settings": {"ocr.engines": ["windows"]}},
+            "recommended": {"settings": {"ocr.engines": ["vision-4b", "windows"]}, "models": ["vision-4b"]},
+            "best": {"settings": {"ocr.engines": ["vision-4b", "windows"]}, "models": ["vision-4b"]},
+        },
+        guide_checks={"Windows OCR": ("Reading text in pictures (Windows)", False)},
         section=SECTION,
         declares=DECLARES,
         settings_type=OcrSettings,

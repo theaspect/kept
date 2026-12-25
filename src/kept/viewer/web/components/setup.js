@@ -38,20 +38,8 @@ const LEVELS = [
     + 'often. Best with a graphics card.'],
 ];
 
-const WHISPER = new Set(['Whisper on the GPU', 'Whisper on the CPU', 'Whisper model']);
-const MODEL_CHECKS = new Set([...WHISPER, 'Search by meaning']);  // left out when Light was chosen: no models wanted
-
-// The checks of the settings page, in plain words
-const CHECKS = {
-  'Whisper on the GPU': 'Transcribing on the graphics card',
-  'Whisper on the CPU': 'Transcribing on the processor',
-  'Whisper model': 'The transcription model',
-  'GPU': 'Graphics card',
-  'Sound from videos': 'Reading the sound of videos',
-  'Windows OCR': 'Reading text in pictures (Windows)',
-  'Telegram connection': 'Reaching Telegram',
-  'Search by meaning': 'Search by meaning',
-};
+// The checks of the settings page the guide shows, in plain words, each saying whether it matters only with models:
+// state.checks, from the modules that make them (D215)
 
 const size = bytes => {
   for (const [unit, n] of [['GB', 1e9], ['MB', 1e6], ['KB', 1e3]]) {
@@ -160,13 +148,14 @@ class KeptSetup extends LitElement {
   async runChecks() {
     this.health = null;
     const found = await getJSON('/api/settings/health');
-    this.health = Array.isArray(found) ? found.filter(item => CHECKS[item.what]) : [];
+    this.health = Array.isArray(found) ? found : [];  // the guide's own among them: chosen when drawn (relevant)
   }
 
-  /** The checks that matter for what was chosen: Light transcribes nothing, so Whisper's parts are not asked for. */
+  /** The checks that matter for what was chosen: Light wants no models, so the checks of models are not asked for. */
   relevant() {
     const light = this.state && this.state.level === 'light';
-    return (this.health || []).filter(h => !(light && MODEL_CHECKS.has(h.what)));
+    const checks = (this.state && this.state.checks) || {};
+    return (this.health || []).filter(h => checks[h.what] && !(light && checks[h.what].models));
   }
 
   /** Whether a step is done, from the state (welcome and the folder: once seen). */
@@ -570,7 +559,7 @@ class KeptSetup extends LitElement {
         <ul class="plain">${this.relevant().map(h => html`<li>
           <span class=${h.state === 'ok' ? 'ok' : h.state === 'warn' ? 'warn' : 'muted'}>${h.state === 'ok' ? '✓' :
             h.state === 'warn' ? '⚠' : '–'}</span>
-          <span>${CHECKS[h.what]}<br><span class="detail">${h.detail}</span>
+          <span>${(this.state.checks[h.what] || {}).plain || h.what}<br><span class="detail">${h.detail}</span>
             ${h.commands ? html`<details class="tech"><summary>For whoever helps you set it up</summary>
               ${h.where ? html`In ${h.where}: ` : nothing}${h.commands.map(c => html`<br><code>${c}</code>`)}
               </details>` : nothing}</span></li>`)}</ul>

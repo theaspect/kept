@@ -670,7 +670,7 @@ def setup_level(r: "archive_view.Reader", a: dict[str, Any]) -> dict[str, Any]:
     try:
         missing = guide.choose_level(r.db, a["level"])
     except ValueError:
-        raise Refused(f"no level {a['level']!r}: {', '.join(guide.LEVELS)}") from None
+        raise Refused(f"no level {a['level']!r}: {', '.join(guide.LEVEL_NAMES)}") from None
     return {"level": a["level"], "download": missing}
 
 

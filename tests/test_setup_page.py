@@ -37,8 +37,8 @@ class SetupPageTest(unittest.TestCase):
         self.assertEqual(set(state["levels"]), {"light", "recommended", "best"})
         self.assertEqual(state["levels"]["light"]["models"], [])  # nothing to download
         self.assertEqual(
-            [m["key"] for m in state["levels"]["best"]["models"]], ["whisper", "embedding-4b", "vision-4b"]
-        )
+            [m["key"] for m in state["levels"]["best"]["models"]], ["whisper", "vision-4b", "embedding-4b"]
+        )  # the modules' order (D215)
         self.assertIn("vision-4b", [m["key"] for m in state["levels"]["recommended"]["models"]])  # the default (D087)
         self.assertEqual(settings_file.load().ocr.engines, ("vision-4b", "windows"))
         self.assertFalse(state["chosen"])  # the defaults match a level, but nothing was chosen yet
@@ -62,11 +62,31 @@ class SetupPageTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             guide.choose_level(self.db, "everything")
 
+    def test_the_levels_and_the_checks_are_the_modules(self):  # D215: each module its part
+        from kept.core import registry
+
+        every = guide.levels()
+        self.assertEqual(every["light"]["models"], [])
+        self.assertEqual(every["recommended"]["models"], ["whisper", "vision-4b", "embedding-0.6b"])  # build order
+        self.assertEqual(every["best"]["settings"]["search.embedding_model"], "4b")
+        checks = guide.checks()
+        self.assertEqual(checks["Whisper model"], {"plain": "The transcription model", "models": True})
+        self.assertEqual(checks["Telegram connection"]["plain"], "Reaching Telegram")  # the core's own
+        self.assertIn("checks", guide.state_json(self.db))
+        part = {"best": {"settings": {"made_up.on": True}, "models": ["made-up"]}}
+        made_up = registry.Manifest(
+            name="made-up", title="Made up", levels=part, guide_checks={"Made-up part": ("A made-up part", True)}
+        )
+        with registry.trial(made_up):
+            self.assertEqual(guide.levels()["best"]["models"][-1], "made-up")
+            self.assertTrue(guide.levels()["best"]["settings"]["made_up.on"])
+            self.assertEqual(guide.checks()["Made-up part"], {"plain": "A made-up part", "models": True})
+
     def test_finding_people_is_offered_apart_and_off_until_asked(self):  # D169: faces are biometric data
         offers = {o["name"]: o for o in guide.state_json(self.db)["offers"]}
         self.assertFalse(offers["people"]["on"])
         self.assertEqual([m["key"] for m in offers["people"]["models"]], ["faces"])
-        for level in guide.LEVELS.values():  # no level turns it on
+        for level in guide.levels().values():  # no level turns it on
             self.assertFalse(any(name.startswith("faces.") for name in level["settings"]))
         self.assertEqual(guide.choose_offer(self.db, "people", True), ["faces"])  # its download, named
         self.db.commit()

@@ -853,6 +853,30 @@ registry.register(
         card_parts="card-parts.js",
         stages=(registry.Stage("transcribing", "🎙", "Transcripts", 60, needs_files=True, off=_stage_off),),
         chat_settings=CHAT_SETTINGS,
+        levels={  # Light: the transcripts others give (X's captions, Telegram's own); the others add Whisper (D215)
+            "light": {"settings": {"transcripts.sources": ["fxembed", "x"], "transcripts.voice_sources": ["telegram"]}},
+            "recommended": {
+                "settings": {
+                    "transcripts.sources": ["fxembed", "x", "whisper"],
+                    "transcripts.voice_sources": ["telegram", "whisper"],
+                },
+                "models": ["whisper"],
+            },
+            "best": {
+                "settings": {
+                    "transcripts.sources": ["fxembed", "x", "whisper"],
+                    "transcripts.voice_sources": ["telegram", "whisper"],
+                },
+                "models": ["whisper"],
+            },
+        },
+        guide_checks={
+            "Whisper on the GPU": ("Transcribing on the graphics card", True),
+            "Whisper on the CPU": ("Transcribing on the processor", True),
+            "Whisper model": ("The transcription model", True),
+            "GPU": ("Graphics card", False),
+            "Sound from videos": ("Reading the sound of videos", False),
+        },
         section=SECTION,
         declares=DECLARES,
         settings_type=TranscriptSettings,
