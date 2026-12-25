@@ -9,7 +9,7 @@ Ids: X's ids pass 2^53, which a browser's numbers do not hold, and the page does
 message id is its time in milliseconds × 1024 plus its id's last ten bits (the time is in every id since late 2010:
 X's "snowflake"); an older id is its own message id (smaller than every later one: the order stays the time's).
 Either way the same post always gets the same id, so exports merge. Chats: a band of ids per account, below
-Telegram's (items.CHAT_BANDS): its posts, its likes, then one per conversation.
+Telegram's (BAND, below): its posts, its likes, then one per conversation.
 """
 
 import html
@@ -20,7 +20,10 @@ from kept.store import items
 
 SNOWFLAKE_EPOCH_MS = 1288834974657  # X's ids count milliseconds from here (2010-11-04)
 SNOWFLAKE_MIN = 10**15  # an id this big has its time in it; older ids are smaller
-BAND_TOP = items.CHAT_BANDS["x"][1]
+# its chats' ids (D115): below every Telegram id, and within what a browser's numbers hold; declared to the core in
+# its manifest (module.py, D217)
+BAND = (-8_999_999_999_999_999, -7_000_000_000_000_000)
+BAND_TOP = BAND[1]
 ACCOUNT_SPAN = 10_000_000  # chat ids per account: its posts, its likes, its conversations
 
 

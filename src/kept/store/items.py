@@ -69,21 +69,25 @@ def source_of(message: Any) -> str:
 
 def source_of_chat(chat_id: int) -> str:
     """The source a chat belongs to, from its id alone: each source other than Telegram keeps its chats in a band of
-    ids Telegram never gives (D115)."""
-    for source, (low, high) in CHAT_BANDS.items():
-        if low <= chat_id <= high:
-            return source
-    return TELEGRAM
+    ids Telegram never gives (D115), declared by its module (D217)."""
+    return registry.chat_source(chat_id)[0] or TELEGRAM
 
 
-# source -> (lowest, highest) chat id of its chats: below every Telegram id, and within what a browser's numbers hold
-CHAT_BANDS: dict[str, tuple[int, int]] = {"x": (-8_999_999_999_999_999, -7_000_000_000_000_000)}
+def chat_bands() -> dict[str, tuple[int, int]]:
+    """source -> (lowest, highest) chat id of its chats, for the sources with a band of their own (X's exports)."""
+    return {name: s.band for name, s in registry.chat_sources().items() if s.band is not None}
+
+
+def synced(chat_id: int) -> bool:
+    """Is the chat's history read by syncs (Telegram's: coverage tracked, failures retried by a sync), not an
+    import's (an X export holds what it holds)? Its source says (D217)."""
+    return registry.chat_source(chat_id)[1].synced
 
 
 def telegram_only(column: str = "chat_id") -> str:
     """A query's condition keeping Telegram's chats only: a sync, a link capture or the doctor's history never
     takes another source's chat to Telegram (an X export's chats have no history there, D115)."""
-    return "".join(f" AND {column} NOT BETWEEN {low} AND {high}" for low, high in CHAT_BANDS.values())
+    return "".join(f" AND {column} NOT BETWEEN {low} AND {high}" for low, high in chat_bands().values())
 
 
 def _of(name: str, message: Any) -> Callable:

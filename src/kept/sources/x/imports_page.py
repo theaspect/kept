@@ -153,10 +153,11 @@ def _processed() -> int:
     pictures and videos, speech, the search index) for the X chats, as a sync runs them for the chat it syncs. What
     was done before is skipped by each step. The registry's steps on the runner, as `kept steps run` does."""
     from kept.core import progress, registry, settings, units
+    from kept.sources.x import posts
     from kept.steps import pipeline
-    from kept.store import archive, items
+    from kept.store import archive
 
-    low, high = items.CHAT_BANDS["x"]
+    low, high = posts.BAND
     db = archive.connect_readonly()
     try:
         titles = {

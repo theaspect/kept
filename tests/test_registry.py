@@ -53,6 +53,21 @@ class RegistryTest(unittest.TestCase):
         with registry.trial(made_up):
             self.assertIn(("made_up", "made-up words"), registry.seen_kinds())
 
+    def test_a_chats_source_says_how_its_chats_behave(self):  # D217: never "is it Telegram?"
+        from kept.store import items, status
+
+        telegram, x = 1111, -7_000_000_000_000_005  # made-up ids: one of Telegram's, one in X's band
+        self.assertEqual((items.source_of_chat(telegram), items.source_of_chat(x)), ("telegram", "x"))
+        self.assertEqual((items.synced(telegram), items.synced(x)), (True, False))
+        self.assertEqual((status.live_word(telegram), status.live_word(x)), ("● syncing now", "● importing now"))
+        self.assertEqual(registry.chat_source(x)[1].mark[0], "source-x")
+        band = registry.ChatSource(band=(-6_000_000_000_000_010, -6_000_000_000_000_000), live="reading now")
+        with registry.trial(registry.Manifest(name="made-up", title="Made up", chats=band)):
+            chat = -6_000_000_000_000_001
+            self.assertEqual((items.source_of_chat(chat), status.live_word(chat)), ("made-up", "● reading now"))
+            self.assertIn(f"NOT BETWEEN {band.band[0]} AND {band.band[1]}", items.telegram_only())
+        self.assertEqual(items.source_of_chat(-6_000_000_000_000_001), "telegram")  # gone with it
+
     def test_types_match_by_family(self):
         self.assertTrue(registry.matches("text:", "text:ocr"))
         self.assertTrue(registry.matches("file:video", "file:"))

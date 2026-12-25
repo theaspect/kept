@@ -85,11 +85,11 @@ def plan(db: sqlite3.Connection, settings: "Settings", found: list, say: Callabl
     by_key = {f.key: f for f in found}
     b = settings.background
 
-    from kept.store.items import source_of_chat
+    from kept.store.items import synced
 
-    def ordered(counts: dict[int, int]) -> list[int]:  # Telegram's chats only: an export's files come otherwise
+    def ordered(counts: dict[int, int]) -> list[int]:  # the synced chats only: an export's files come otherwise
         return sorted(
-            (c for c in counts if source_of_chat(c) == "telegram"),
+            (c for c in counts if synced(c)),
             key=lambda chat: (rank.get(chat, last), -counts[chat]),
         )
 

@@ -177,7 +177,8 @@ The options weighed:
    section and page are linked wherever a text names them (D213), with no change to places.js. Its parts of a
    message card are drawn by its own `card_parts` file (D214), and its part of the guide's levels and checks is
    its manifest's `levels` and `guide_checks` (D215). Its kind of text is named in the search help by its
-   `text_words` (D216).
+   `text_words` (D216). A source declares how its chats behave (D217): its band of ids, synced or imported, its "now"
+   words and its mark (`chats`, a `registry.ChatSource`).
 
 Each step keeps the tests green and the archive working; each module gets its own tests against fakes of the services
 it consumes.

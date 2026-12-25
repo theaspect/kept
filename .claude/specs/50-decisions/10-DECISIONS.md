@@ -2,6 +2,17 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D217 A chat's source says how its chats behave, never "is it Telegram?" (2026-12-26)
+
+The last of the places the core knew a module. The pages asked `from_telegram(chat)` to choose "syncing now" or
+"importing now", whether to show history coverage and what a retry starts; the store held X's band of chat ids
+(`items.CHAT_BANDS`) and the viewer each source's mark on a chat's picture. Now a source's manifest declares its
+`chats` (`registry.ChatSource`): its band of ids (None: every other id, Telegram's), whether syncs read its chats
+(`synced`: coverage, retries), its "now" words and its mark. `registry.chat_source(chat)` answers for a chat;
+`items.synced`, `source_of_chat` and `telegram_only` read it. A chat's place in your Telegram (its lists) stays
+asked of Telegram's chats by name: it is Telegram's own notion. The unused "Telegram export" mark is gone. *Why not
+keep asking for Telegram:* a second synced source would have been shown as an import.
+
 ## D216 Help texts name no module: seen: from the modules, engines listed when asked (2026-12-26)
 
 The sixth of the places the core knew a module. The search help listed `seen:text|ocr|transcript|captions` with

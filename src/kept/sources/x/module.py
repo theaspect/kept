@@ -119,10 +119,22 @@ def texts_of_message(db: sqlite3.Connection, chat_id: int, message_id: int) -> l
     return found
 
 
+# its mark on a chat's picture (Archive.avatar_marked, D217)
+X_MARK = (
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M15.9 5.5h2.2l-4.8 5.5 5.6 7.5h-4.4l-3.5-4.5-4 '
+    '4.5H4.8l5.2-5.9-5.4-7.1h4.5l3.1 4.1zm-.8 11.7h1.2L8.5 6.7H7.2z"/></svg>'
+)
+
+
 registry.register(
     registry.Manifest(
         name="x",
         title="X (Twitter)",
+        chats=registry.ChatSource(  # its exports' chats: imported, never synced (D115, D217)
+            band=posts.BAND,
+            live="importing now",
+            mark=("source-x", "X (Twitter): an import of your data export", X_MARK),
+        ),
         text_words="a linked post's captions",
         static="web",
         card_parts="card-parts.js",

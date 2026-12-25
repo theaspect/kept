@@ -80,6 +80,7 @@ class Manifest:
     # "best" -> {"settings": {"section.field": value}, "models": [its downloads]}
     guide_checks: dict = field(default_factory=dict)  # its checks the guide shows (D215): what -> (plain words, needs
     # models: left out when Light, which wants none, is chosen)
+    chats: "ChatSource | None" = None  # a source's chats: their ids, synced or imported, their mark (D217)
     text_words: str = ""  # its kind of text in words, for the search help's seen: (D216): "text in its pictures"
     chat_settings: dict = field(default_factory=dict)  # each chat's own switches it adds (D211): name -> label, kind,
     # default, help, short (the All chats table's header), choices; "applies": (settings, value) -> the settings a
@@ -95,6 +96,38 @@ class Cache:
     about: str  # what is lost when it is emptied
     path: Callable[[], "Path"]  # the file (its -wal and -shm go with it)
     forget: Callable[[], None] | None = None  # what the module holds of it in memory, dropped too
+
+
+@dataclass(frozen=True)
+class ChatSource:
+    """How a source's chats behave (D217): the core asks the chat's source, never "is it Telegram?"."""
+
+    band: tuple[int, int] | None = None  # its chats' ids, a band Telegram never gives (D115); None: every other id
+    synced: bool = False  # its chats' history is read by syncs: coverage tracked, a failure retried by a sync
+    live: str = "importing now"  # its "now" mark while the archive changes: "syncing now"
+    mark: tuple[str, str, str] = ("", "", "")  # on a chat's picture: (class, words, the mark drawn as SVG)
+
+
+_sources: tuple[object, dict[str, ChatSource]] | None = None  # (the modules it was read from, name -> its chats)
+
+
+def chat_sources() -> dict[str, ChatSource]:
+    """Every source's chats, by its module's name, in the build's order (asked for each chat a page lists: read once
+    per set of modules)."""
+    global _sources
+    every = modules()
+    if _sources is None or _sources[0] is not _ordered:
+        _sources = (_ordered, {m.name: m.chats for m in every if m.chats is not None})
+    return _sources[1]
+
+
+def chat_source(chat_id: int) -> tuple[str, ChatSource]:
+    """The source a chat belongs to (by its id: its band, else the source with none) and how its chats behave."""
+    sources = chat_sources()
+    for name, source in sources.items():
+        if source.band is not None and source.band[0] <= chat_id <= source.band[1]:
+            return name, source
+    return next(((n, s) for n, s in sources.items() if s.band is None), ("", ChatSource()))
 
 
 @dataclass(frozen=True)

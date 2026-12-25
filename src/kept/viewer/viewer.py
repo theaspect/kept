@@ -49,7 +49,7 @@ from kept.store import (
     tags,
 )
 from kept.store.reader import Reader
-from kept.store.status import archived_chats, errors_data, from_telegram, live_word, status_line  # noqa: F401
+from kept.store.status import archived_chats, errors_data, live_word, status_line, synced  # noqa: F401
 from kept.viewer import settings_page
 from kept.viewer.icon import State as IconState
 
@@ -318,22 +318,7 @@ def with_containers(a: "Archive", found: Any) -> Any:
     return found
 
 
-# A chat's source, marked on its picture (Archive.avatar_marked): (class, words, the mark drawn)
-_PLANE = (
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M4.6 11.4 18.3 6.1c.6-.2 1.2.2 1 1l-2.3 '
-    '10.9c-.2.8-.7 1-1.4.6l-3.5-2.6-1.7 1.6c-.2.2-.4.3-.7.3l.2-3.6 6.5-5.9c.3-.3-.1-.4-.4-.2l-8 5-3.5-1.1c-.8-.2-.8-.8.1-1.1z"/>'
-    "</svg>"
-)
-_X = (
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M15.9 5.5h2.2l-4.8 5.5 5.6 7.5h-4.4l-3.5-4.5-4 '
-    '4.5H4.8l5.2-5.9-5.4-7.1h4.5l3.1 4.1zm-.8 11.7h1.2L8.5 6.7H7.2z"/></svg>'
-)
 SHOWS_SENDER = ("private", "group", "supergroup", "secret")  # chats where a card names who sent it (D163)
-SOURCE_MARKS = {
-    "telegram": ("source-telegram", "Telegram", _PLANE),
-    "x": ("source-x", "X (Twitter): an import of your data export", _X),
-    "telegram-export": ("source-telegram", "Telegram: imported from an export", _PLANE),
-}
 
 
 class Archive(Reader):
@@ -400,8 +385,8 @@ class Archive(Reader):
     def avatar_marked(self, chat_id: int, size: int = 40) -> str:
         """The chat's picture with its source's mark in the corner: where its messages come from (Telegram, X, a
         Telegram export), so a list of chats from several sources tells them apart (the user, 2026-12-19)."""
-        source = items.source_of_chat(chat_id)
-        mark = SOURCE_MARKS.get(source, SOURCE_MARKS[items.TELEGRAM])
+        css, words, drawn = registry.chat_source(chat_id)[1].mark  # its source's (D217)
+        mark = (css, words, drawn)
         return (
             f'<span class="avatar-marked" style="width:{size}px;height:{size}px">{self.avatar(chat_id, size)}'
             f'<span class="source-mark {mark[0]}" title="{esc(mark[1])}" aria-label="{esc(mark[1])}">{mark[2]}'
@@ -1907,7 +1892,7 @@ def chat_head(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any])
         "title": a.chat_title(chat_id) or str(chat_id),
         "avatar": a.avatar_marked(chat_id, 36),
         "icon": a.kind_icon(chat_id),
-        "sync": items.source_of_chat(chat_id) == items.TELEGRAM,
+        "sync": synced(chat_id),
         "status": status,
         "coverage": coverage_line(a, chat_id),
         "filter": active_filter(a, chat_id, active, keep),
@@ -1920,7 +1905,7 @@ def chat_head(a: Archive, chat_id: int, active: list[str], keep: dict[str, Any])
 
 def coverage_line(a: Archive, chat_id: int) -> str:
     """How much of the chat's history is loaded: complete, gaps, how far back, messages from before tracking."""
-    if not from_telegram(chat_id):  # an export's chat: no history to read
+    if not synced(chat_id):  # an export's chat: no history to read
         return '<div class="coverage"></div>'
     c = coverage.summary(a.db, chat_id)
     if not c["tracked"]:
@@ -2032,31 +2017,31 @@ def chat_badge(a: Archive, c: dict[str, Any] | None) -> list[tuple[str, ...]]:
                 f"{units.count(c['failed'], 'file')} failed",
             )
         )
-    if not from_telegram(c["chat_id"]):  # an export holds what it holds: no history to read, no coverage
+    if not synced(c["chat_id"]):  # an export holds what it holds: no history to read, no coverage
         return parts
     cov = coverage.summary(a.db, c["chat_id"], c.get("messages"))  # its count known: held
     if not cov["tracked"]:
         parts.append(("unknown", "coverage unknown"))
         return parts
-    synced = f"\n\nLast synced {_local_time(cov['checked_at'])}"  # on hover: when a sync last read the chat
+    last_read = f"\n\nLast synced {_local_time(cov['checked_at'])}"  # on hover: when a sync last read the chat
     # each opens the log of the run that read the chat then (the user, 2026-12-23: "all messages isn't clickable to
     # go to logs")
     log = a.run_log(c["chat_id"], cov["checked_at"])
     read = _read_ago(cov["checked_at"], log)  # and how long ago, on the row (the user: "like 2d ago")
     if cov["complete"]:
-        parts.append(("complete", "✓\u00a0all\u00a0messages", BADGE_TIPS["complete"] + synced, log))
+        parts.append(("complete", "✓\u00a0all\u00a0messages", BADGE_TIPS["complete"] + last_read, log))
         return parts + read
     if cov["gaps"]:
         parts.append(
             (
                 "gaps",
                 f"⚠\u00a0{cov['gaps']}\u00a0gap{'s' if cov['gaps'] != 1 else ''}",
-                BADGE_TIPS["gaps"] + synced,
+                BADGE_TIPS["gaps"] + last_read,
                 log,
             )
         )
     if not cov["to_start"]:
-        parts.append(("partial", "older not loaded", BADGE_TIPS["partial"] + synced, log))
+        parts.append(("partial", "older not loaded", BADGE_TIPS["partial"] + last_read, log))
     return parts + read
 
 
@@ -2227,7 +2212,7 @@ def telegram_place(chat_id: int, kind: str, lists: list[str], in_kept: bool, tit
     in them as far as kept can tell (a channel seen in a forward: left and never joined look alike), "" for a chat
     that is not Telegram's (an import); "gone" for a private chat whose account was deleted (Telegram gives it no
     name: 118 of them, all left in Telegram's Archived; the user: "have a separate group and hide by default")."""
-    if not from_telegram(chat_id):
+    if items.source_of_chat(chat_id) != items.TELEGRAM:  # its place in your Telegram: Telegram's chats only
         return ""
     if kind == "private" and not title:
         return "gone"
@@ -3907,7 +3892,7 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             db.close()
         log.info("viewer: %d skipped downloads to try again", done)
-        found = {"retried": done, "chats": [c for c in chats if from_telegram(c)]}
+        found = {"retried": done, "chats": [c for c in chats if synced(c)]}
         return self.send_json(json.dumps(found).encode("utf-8"))
 
     def _post_tag(self) -> None:

@@ -16,14 +16,16 @@ from kept.store.reader import Reader
 SYNCING_WINDOW = 30  # seconds: the archive changed this recently -> "syncing now"
 
 
-def from_telegram(chat_id: int) -> bool:
-    """Is the chat Telegram's (synced, its history's coverage tracked), not an import's (D115)?"""
-    return items.source_of_chat(chat_id) == items.TELEGRAM
+def synced(chat_id: int) -> bool:
+    """Is the chat's history read by syncs (coverage tracked), not an import's (D115)? Its source says (D217)."""
+    return items.synced(chat_id)
 
 
 def live_word(chat_id: int) -> str:
-    """What a chat's "now" mark says: a Telegram chat is synced, an imported one (an X export) is imported."""
-    return "● syncing now" if from_telegram(chat_id) else "● importing now"
+    """What a chat's "now" mark says, as its source words it (D217): a Telegram chat is synced, an X export's imported."""
+    from kept.core import registry
+
+    return f"● {registry.chat_source(chat_id)[1].live}"
 
 
 _aggregates: dict[tuple[str, str], tuple[tuple, list[tuple], float]] = {}
@@ -371,7 +373,7 @@ def errors_data(a: Reader, show_all: bool = False) -> dict[str, Any]:
         }
         for r in recovered_links
     ]
-    retry = sorted({e["chat_id"] for e in failed + links if from_telegram(e["chat_id"])})  # a sync retries them
+    retry = sorted({e["chat_id"] for e in failed + links if synced(e["chat_id"])})  # a sync retries them
     return {
         "failed": failed,
         "skipped": skipped,

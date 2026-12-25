@@ -42,10 +42,19 @@ def _logging(log_settings: LoggingSettings) -> None:
 
 from kept.core.shapes import Job, Param  # noqa: E402  (jobs reads the modules only when asked)
 
+# its mark on a chat's picture (Archive.avatar_marked, D217)
+PLANE = (
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M4.6 11.4 18.3 6.1c.6-.2 1.2.2 1 1l-2.3 '
+    '10.9c-.2.8-.7 1-1.4.6l-3.5-2.6-1.7 1.6c-.2.2-.4.3-.7.3l.2-3.6 6.5-5.9c.3-.3-.1-.4-.4-.2l-8 5-3.5-1.1c-.8-.2-.8-.8.1-1.1z"/>'
+    "</svg>"
+)
+
+
 registry.register(
     registry.Manifest(
         name="telegram",
         title="Telegram",
+        chats=registry.ChatSource(synced=True, live="syncing now", mark=("source-telegram", "Telegram", PLANE)),  # D217
         static="web",
         card_parts="card-parts.js",
         stages=(  # its three tracks' circles (D212); links their own, beside the reading (Q103)
