@@ -1007,6 +1007,7 @@ registry.register(
         publishes=("text-in-file", "card-part:file-text"),
         consumes=("gpu",),
         settings="ocr",
+        text_words="text in its pictures",
         static="web",
         card_parts="card-parts.js",
         stages=(  # short, so the name never wraps under the circle

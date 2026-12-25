@@ -2,6 +2,15 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D216 Help texts name no module: seen: from the modules, engines listed when asked (2026-12-26)
+
+The sixth of the places the core knew a module. The search help listed `seen:text|ocr|transcript|captions` with
+each one's words, and the command line's engine Test and checks named Whisper, Windows OCR and the vision models.
+Now a manifest's `text_words` says its kind of text in words ("text in its pictures"), `registry.seen_kinds()` lists
+them after the message's own text, and the page draws the seen: row from `window.KEPT_SEEN`. `kept models test`
+says "the engine's key": an unknown one already lists every engine, from the modules. *Why not keep the words in
+search-help.js:* the index's columns already came from the modules (D105); only their help did not.
+
 ## D215 Modules say their part of the guide's levels and checks (2026-12-26)
 
 The fifth of the places the core knew a module. guide.LEVELS spelled out each module's settings and models for

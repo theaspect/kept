@@ -123,6 +123,7 @@ registry.register(
     registry.Manifest(
         name="x",
         title="X (Twitter)",
+        text_words="a linked post's captions",
         static="web",
         card_parts="card-parts.js",
         accepts=("link:",),

@@ -80,6 +80,7 @@ class Manifest:
     # "best" -> {"settings": {"section.field": value}, "models": [its downloads]}
     guide_checks: dict = field(default_factory=dict)  # its checks the guide shows (D215): what -> (plain words, needs
     # models: left out when Light, which wants none, is chosen)
+    text_words: str = ""  # its kind of text in words, for the search help's seen: (D216): "text in its pictures"
     chat_settings: dict = field(default_factory=dict)  # each chat's own switches it adds (D211): name -> label, kind,
     # default, help, short (the All chats table's header), choices; "applies": (settings, value) -> the settings a
     # sync of that chat runs with
@@ -320,6 +321,17 @@ def text_kinds() -> list[tuple[str, Callable]]:
             continue
         kind = next((p.partition(":")[2] for p in m.produces if p.startswith("text:") and p != "text:"), m.name)
         found.append((kind, m.services["texts-of-message"]))
+    return found
+
+
+def seen_kinds() -> list[tuple[str, str]]:
+    """(kind, its words) for the search's seen: filter (D216): the message's own text, then each module's kind of
+    text, in the build's order."""
+    words = {m.name: m.text_words for m in modules()}
+    found = [("text", "the message's own text")]
+    for kind, service in text_kinds():
+        module = next((m for m in modules() if m.services.get("texts-of-message") is service), None)
+        found.append((kind, words.get(module.name, "") if module else ""))
     return found
 
 

@@ -849,6 +849,7 @@ registry.register(
         publishes=("text-in-file", "card-part:heard"),
         consumes=("gpu",),
         settings="transcripts",
+        text_words="what is said in it",
         static="web/speech",  # its package (steps) holds other modules: a folder of its own in steps/web
         card_parts="card-parts.js",
         stages=(registry.Stage("transcribing", "🎙", "Transcripts", 60, needs_files=True, off=_stage_off),),

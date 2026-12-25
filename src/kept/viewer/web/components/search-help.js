@@ -3,6 +3,12 @@
 // click on a filter adds it to the query. Escape folds them; they fold when the focus leaves the box.
 import { LitElement, html } from 'lit';
 
+// seen: where the words are, one kind of text each: the message's own, and each module's (D216), as the page says
+const SEEN = window.KEPT_SEEN || [['text', "the message's own text"]];
+const seenRow = html`<tr><td>${SEEN.map(([kind]) => html`<code>seen:${kind}</code> `)}</td>
+    <td>where the words are: ${SEEN.map(([, words]) => words).filter(Boolean).join(', ')} (with words;
+    <code>-seen:${SEEN[SEEN.length - 1][0]}</code> leaves one out)</td></tr>`;
+
 const FILTERS = html`<table>
   <tr><td><code>has:video</code> <code>has:photo</code> <code>has:voice</code> <code>has:audio</code>
     <code>has:document</code> <code>has:file</code> <code>has:link</code> <code>has:preview</code> <code>has:iv</code></td>
@@ -18,9 +24,7 @@ const FILTERS = html`<table>
   <tr><td><code>in:"Saved Messages"</code></td><td>only this chat</td></tr>
   <tr><td><code>#hashtag</code></td><td>messages Telegram marked with it (their own text, not previews)</td></tr>
   <tr><td><code>after:2026-01-01</code> <code>before:2026-02-01</code></td><td>sent on or after, before a day</td></tr>
-  <tr><td><code>seen:text</code> <code>seen:ocr</code> <code>seen:transcript</code> <code>seen:captions</code></td>
-    <td>where the words are: the message's own text, text in its pictures, what is said in it, a linked post's
-    captions (with words; <code>-seen:ocr</code> leaves one out)</td></tr>
+  ${seenRow}
   <tr><td><code>-is:deleted</code> <code>-cats</code></td><td>a minus excludes a filter or a word</td></tr>
   </table><p class="muted">Words search texts, captions and link previews; the last word may be a prefix. Everything must
   match.</p>`;

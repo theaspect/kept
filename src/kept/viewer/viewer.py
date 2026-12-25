@@ -829,7 +829,8 @@ def page(title: str, body: str, query: str = "", components: bool = True) -> byt
 <main>{body}</main><script>const BADGE_TIPS = {json.dumps(BADGE_TIPS)};
 window.KEPT_STAGES = {json.dumps(registry.stage_looks(), ensure_ascii=False)};
 window.KEPT_PLACES = {json.dumps(places_view(), ensure_ascii=False)};
-window.KEPT_CARD_PARTS = {json.dumps(registry.card_part_scripts())};</script>
+window.KEPT_CARD_PARTS = {json.dumps(registry.card_part_scripts())};
+window.KEPT_SEEN = {json.dumps(registry.seen_kinds(), ensure_ascii=False)};</script>
 <script src="/static/chat.js?v={ASSET_VERSION}"></script></body></html>""".encode()
 
 

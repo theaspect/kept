@@ -33,6 +33,26 @@ class RegistryTest(unittest.TestCase):
         with registry.trial(registry.Manifest(name="made-up", title="Made up", pages={"/made-up": page})):
             self.assertEqual(viewer.places_view()["pages"]["Made up page"], "/made-up")
 
+    def test_the_search_help_names_each_modules_kind_of_text(self):  # D216: seen: from the modules
+        self.assertEqual(
+            registry.seen_kinds(),
+            [
+                ("text", "the message's own text"),
+                ("transcript", "what is said in it"),
+                ("ocr", "text in its pictures"),
+                ("captions", "a linked post's captions"),
+            ],
+        )
+        made_up = registry.Manifest(
+            name="made-up",
+            title="Made up",
+            produces=("text:made_up",),
+            services={"texts-of-message": lambda *a: {}},
+            text_words="made-up words",
+        )
+        with registry.trial(made_up):
+            self.assertIn(("made_up", "made-up words"), registry.seen_kinds())
+
     def test_types_match_by_family(self):
         self.assertTrue(registry.matches("text:", "text:ocr"))
         self.assertTrue(registry.matches("file:video", "file:"))

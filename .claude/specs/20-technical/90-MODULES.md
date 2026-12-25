@@ -176,7 +176,8 @@ The options weighed:
    circles on a run's strip (D212): its manifest's `stages`, each with its look, place and reason to be off. Its
    section and page are linked wherever a text names them (D213), with no change to places.js. Its parts of a
    message card are drawn by its own `card_parts` file (D214), and its part of the guide's levels and checks is
-   its manifest's `levels` and `guide_checks` (D215).
+   its manifest's `levels` and `guide_checks` (D215). Its kind of text is named in the search help by its
+   `text_words` (D216).
 
 Each step keeps the tests green and the archive working; each module gets its own tests against fakes of the services
 it consumes.

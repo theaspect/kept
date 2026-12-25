@@ -1086,17 +1086,17 @@ COMMANDS.update(
             writes=True,
         ),
         ("health", ""): Command(
-            "this PC's checks, as the settings page shows them: the GPU, Whisper, Windows OCR, the "
-            "models, Telegram's connection, search by meaning",
+            "this PC's checks, as the settings page shows them: each module's (its programs, its models, the "
+            "graphics card), Telegram's connection, the settings files",
             (),
             health,
             _health_text,
             rows="checks",
         ),
         ("models", "test"): Command(
-            "an engine's Test, as on the settings page: a vision model or Windows OCR reads three of your pictures, "
-            "Whisper and the caption sources are checked",
-            (Opt("name", "text", "vision-4b, vision-0.8b, windows, whisper, fxembed, x, telegram", required=True),),
+            "an engine's Test, as on the settings page: a picture reader reads three of your pictures, a "
+            "transcript source is checked",
+            (Opt("name", "text", "the engine's key (an unknown one lists them all)", required=True),),
             models_test,
             _test_text,
             rows="samples",
