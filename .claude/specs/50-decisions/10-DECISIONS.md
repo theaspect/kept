@@ -10,8 +10,10 @@ Q245 all the user's editable messages, Q246 a dry run first, Q247 the "edited" m
 kept's tracker cleaning; Q249 "the script way, but keep this script and we need some way to tag this records in
 search", then "make script job visible in ui and registrable". The Telegram module's job *Relink your messages*
 (`kept telegram relink`, sources/telegram/relink.py; it holds Telegram's session like any sync):
-- The link (`urls.relinked`): TRACKERS dropped anywhere, x.com's `s`/`t`, an Instagram link's whole query; an X post's
-  link (`/<user>/status/<id>`, `/i/status/<id>`) on fixupx.com with its path; any other X link keeps x.com. Path, other
+- The link (`urls.relinked`): TRACKERS dropped anywhere, x.com's `s`/`t`, the whole query of an X post's link and an
+  Instagram link (their share tags change names: the first dry run on the real archive kept x.com's `?RO=…`/`?EC=…`,
+  2026-12-27); an X post's link (`/<user>/status/<id>`, `/i/status/<id>`) on fixupx.com with its path; any other X link
+  keeps x.com. Path, other
   parameters and fragment stay; a link with no scheme stays without.
 - The text: each `textEntityTypeUrl`'s text replaced, the entities after it moved and those around it stretched by what
   it gained, in UTF-16 units; a `textEntityTypeTextUrl`'s url replaced; a text's `link_preview_options` url too; a

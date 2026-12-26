@@ -30,6 +30,8 @@ class LinkRuleTest(unittest.TestCase):
         self.assertEqual(urls.relinked("https://mobile.twitter.com/someone/status/1111/photo/1"),
                          "https://fixupx.com/someone/status/1111/photo/1")  # fmt: skip
         self.assertEqual(urls.relinked("x.com/i/status/1111?s=20"), "fixupx.com/i/status/1111")  # no scheme stays so
+        self.assertEqual(urls.relinked("https://x.com/someone/status/1111?AB=madeUp_1&s=52"),
+                         "https://fixupx.com/someone/status/1111")  # a share tag under any name: a post needs no query  # fmt: skip
         self.assertEqual(urls.relinked("https://x.com/someone?s=21&t=x"), "https://x.com/someone")  # a profile: x.com
         self.assertEqual(urls.relinked("https://x.com/search?q=cats&s=1"), "https://x.com/search?q=cats")
         self.assertEqual(urls.relinked("https://youtu.be/abc?si=xyz&t=30"), "https://youtu.be/abc?t=30")

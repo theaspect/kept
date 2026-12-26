@@ -139,7 +139,8 @@ message. `--deep` hashes every file again, and `--repair` queues the suspicious 
 
 The one thing kept writes to Telegram, and only on your word (D229). *Relink your messages* (the Jobs page, or
 `kept telegram relink`) cleans the links in your own messages that Telegram lets you edit (`is:editable` in search):
-share trackers removed (`utm_…`, YouTube's `si=`, x.com's `?t=…&s=…`, an Instagram link's whole query), and links to
+share trackers removed (`utm_…`, YouTube's `si=`, the whole query of a link to an X post or Instagram, whose share
+tags keep changing names), and links to
 X posts moved to fixupx.com, whose preview shows the post. The rest of a link, and the message's formatting, stay.
 
 1. **Plan** (no choice: a dry run): from the archive alone, how many messages per chat would change, and a few links

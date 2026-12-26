@@ -69,21 +69,23 @@ _SCHEME = re.compile(r"[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 
 def relinked(url: str) -> str:
     """A link as the relink job writes it into the user's messages (D229, Q244, Q250): kept's share trackers dropped
-    (TRACKERS anywhere, x.com's s= and t=, an Instagram link's whole query), and an X post's host made fixupx.com (Q244:
+    (TRACKERS anywhere, x.com's s= and t=, the whole query of an X post's or an Instagram link: their share tags change
+    names, ?RO=… and ?EC=… on x.com, 2026-12-27), and an X post's host made fixupx.com (Q244:
     x.com, twitter.com, www. and mobile.). The path, the other parameters and the fragment stay; the link comes back
     exactly as written when nothing changes, and without a scheme when it had none."""
     bare = not _SCHEME.match(url)
     parts = urlsplit("https://" + url if bare else url)
     host = (parts.hostname or "").lower().removeprefix("www.").removeprefix("mobile.").removeprefix("m.")
     pairs = parse_qsl(parts.query, keep_blank_values=True)
-    if host in INSTAGRAM_HOSTS:
+    post = host in X_HOSTS and bool(X_POST.match(parts.path))
+    if host in INSTAGRAM_HOSTS or post:  # their share tag takes a new name every so often (x.com: ?RO=…, ?EC=…)
         kept_pairs = []
     else:
         kept_pairs = [
             (k, v) for k, v in pairs if not TRACKERS.match(k) and not (host in X_HOSTS and k.lower() in X_SHARE)
         ]
     query = parts.query if kept_pairs == pairs else urlencode(kept_pairs)
-    netloc = RELINK_HOST if host in X_HOSTS and X_POST.match(parts.path) else parts.netloc
+    netloc = RELINK_HOST if post else parts.netloc
     if query == parts.query and netloc == parts.netloc:
         return url
     found = urlunsplit((parts.scheme, netloc, parts.path, query, parts.fragment))
