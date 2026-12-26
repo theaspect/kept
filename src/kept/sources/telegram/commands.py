@@ -339,7 +339,8 @@ def relink(argv: list[str]) -> int:
     done = units.count(counts["undone" if undo else "edited"], "message")
     print(
         f"Relink: {done} {'put back' if undo else 'edited (tag:relinked finds them)'}, "
-        f"{units.count(counts['skipped'], 'message')} skipped (changed, or no longer editable), "
+        f"{units.count(counts['skipped'], 'message')} skipped (changed, no longer editable, or deleted in Telegram: "
+        f"{units.count(counts['deleted'], 'message')}, now is:deleted), "
         f"{units.count(counts['failed'], 'message')} refused by Telegram (kept.log says why)."
     )
     return 0

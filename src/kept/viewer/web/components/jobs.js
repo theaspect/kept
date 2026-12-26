@@ -186,24 +186,38 @@ class KeptJobs extends LitElement {
     return values;
   }
 
+  // One request at a time: busy is set before the first await, so a second click (a double click comes before the
+  // button redraws) finds it and does nothing; the user could start a job twice (2026-12-27)
   async run(job) {
+    if (this.busy) return;
     this.busy = `run:${job.name}`;
-    const answer = await post('/api/jobs/start', { job: job.name, values: this.valuesOf(job) });
-    this.busy = '';
-    this.say(job.name, answer.error || '');
-    this.notes = { ...this.notes, [job.name]: answer.queued
-      ? html`Queued as <a href="#queued-${answer.queued}" @click=${e => this.goTo(e, `queued-${answer.queued}`)}
-        >#${answer.queued}</a>, ${answer.position} in line: ${this.runLinks(answer.why)}. It starts by itself when that
-        ends.` : '' };
-    if (!answer.error) this.refresh();
+    try {
+      const answer = await post('/api/jobs/start', { job: job.name, values: this.valuesOf(job) });
+      this.say(job.name, answer.error || '');
+      this.notes = { ...this.notes, [job.name]: answer.queued
+        ? html`Queued as <a href="#queued-${answer.queued}" @click=${e => this.goTo(e, `queued-${answer.queued}`)}
+          >#${answer.queued}</a>, ${answer.position} in line: ${this.runLinks(answer.why)}. It starts by itself when
+          that ends.`
+        : answer.run ? html`Started as <a href="#run-${answer.run}" @click=${e => this.goTo(e, `run-${answer.run}`)}
+          >run ${answer.run}</a>: follow it there (its progress, its log, Stop).` : '' };
+      if (!answer.error) await this.refresh();
+    } finally {
+      this.busy = '';
+    }
   }
 
   async schedule(job) {
-    const hours = parseFloat(this.renderRoot.querySelector(`[data-job="${job.name}"] .every`).value);
-    const answer = await post('/api/schedules/add', { job: job.name, values: this.valuesOf(job),
-      every_minutes: Math.round(hours * 60) });
-    this.say(job.name, answer.error || '');
-    if (!answer.error) this.refresh();
+    if (this.busy) return;
+    this.busy = `schedule:${job.name}`;
+    try {
+      const hours = parseFloat(this.renderRoot.querySelector(`[data-job="${job.name}"] .every`).value);
+      const answer = await post('/api/schedules/add', { job: job.name, values: this.valuesOf(job),
+        every_minutes: Math.round(hours * 60) });
+      this.say(job.name, answer.error || '');
+      if (!answer.error) await this.refresh();
+    } finally {
+      this.busy = '';
+    }
   }
 
   async scheduleAction(action, id) {
@@ -212,17 +226,25 @@ class KeptJobs extends LitElement {
   }
 
   async cancel(entry) {
+    if (this.busy) return;
     this.busy = `cancel:${entry.id}`;
-    await post('/api/jobs/cancel', { queued: entry.id });
-    this.busy = '';
-    this.refresh();
+    try {
+      await post('/api/jobs/cancel', { queued: entry.id });
+      await this.refresh();
+    } finally {
+      this.busy = '';
+    }
   }
 
   async stop(run) {
+    if (this.busy) return;
     this.busy = `stop:${run.id}`;
-    await post('/api/jobs/stop', { run: run.id });
-    this.busy = '';
-    this.refresh();
+    try {
+      await post('/api/jobs/stop', { run: run.id });
+      await this.refresh();
+    } finally {
+      this.busy = '';
+    }
   }
 
   renderField(job, param) {
@@ -257,12 +279,14 @@ class KeptJobs extends LitElement {
       <div class="fields">${job.params.map(p => this.renderField(job, p))}</div>
       <p class="muted">same as <code>kept ${job.command} …</code></p>
       <div class="foot">
-      <wa-button size="s" variant="brand" ?loading=${this.busy === `run:${job.name}`} @click=${() => this.run(job)}>Run</wa-button>
+      <wa-button size="s" variant="brand" ?loading=${this.busy === `run:${job.name}`} ?disabled=${!!this.busy}
+        @click=${() => this.run(job)}>Run</wa-button>
       <div class="row">
         <span class="muted">or every</span>
         <wa-input size="s" class="every" type="number" min="0.1" step="0.5" value="6"></wa-input>
         <span class="muted">hours</span>
         <wa-button size="s" appearance="outlined" title="run it by itself while kept runs (a missed run catches up at the next start)"
+          ?loading=${this.busy === `schedule:${job.name}`} ?disabled=${!!this.busy}
           @click=${() => this.schedule(job)}>Schedule</wa-button>
       </div></div>
       ${error ? html`<wa-callout variant="danger">${error}</wa-callout>` : nothing}

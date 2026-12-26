@@ -186,6 +186,8 @@ was off are caught only by re-reading.
   document, game, paid media, photo, rich text, to-do list, video, voice note, widget. A live location and an open poll
   have their own "edits" (stop, close); a sticker, video note, contact, location, dice, story and every service
   message cannot be edited.
+- Checked on the first relink run (2026-12-27): `getMessage` answers `404 Not Found` for a message no longer in a
+  channel whose other messages it returns; the archive records it as deleted (D230).
 - Unverified: the server's `edit_time_limit` on this account (TDLib's default is assumed, D228); whether `is_outgoing`
   is set on posts you made in a channel you run (assumed, as the archive marks them).
 

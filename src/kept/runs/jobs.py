@@ -20,7 +20,7 @@ import subprocess
 import sys
 import types
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Never
 
@@ -589,6 +589,22 @@ def queued(db: sqlite3.Connection) -> list[sqlite3.Row]:
     return db.execute("SELECT * FROM job_queue ORDER BY place, id").fetchall()
 
 
+TWIN_SECONDS = 30
+
+
+def _just_started(db: sqlite3.Connection, name: str, words: list[str]) -> int | None:
+    """A run of this job with these same words started less than TWIN_SECONDS ago and still running: a second
+    start is a double click (2026-12-27: a Run clicked twice could queue the job behind itself)."""
+    since = (datetime.now(UTC) - timedelta(seconds=TWIN_SECONDS)).isoformat(timespec="seconds")
+    argv = json.dumps(["kept", *words])
+    found = db.execute(
+        "SELECT id, pid FROM job_runs WHERE job = ? AND argv = ? AND finished_at IS NULL AND started_at >= ? "
+        "ORDER BY id DESC LIMIT 1",
+        (name, argv, since),
+    ).fetchone()
+    return found[0] if found and alive(found[1]) else None
+
+
 def submit(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str = "web page") -> dict[str, Any]:
     """Start a job now, or queue it behind the runs holding what it needs: {"run": id} or {"queued": id,
     "position": n, "why": ...}. The same job with the same values already queued is not queued twice. A job with
@@ -596,7 +612,9 @@ def submit(db: sqlite3.Connection, name: str, values: dict[str, Any], how: str =
     job = JOBS.get(name)
     if job is None:
         raise ValueError(f"no job {name!r}")
-    job.argv(values)  # malformed values are refused now, not when their turn comes
+    words = job.argv(values)  # malformed values are refused now, not when their turn comes
+    if twin := _just_started(db, name, words):  # a double click, or a second tab: the run already under way
+        return {"run": twin, "why": "just started"}
     if why_held := held(job, how):
         answer = enqueue(db, name, values, how)
         return {**answer, "why": why_held}

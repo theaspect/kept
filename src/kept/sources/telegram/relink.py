@@ -238,6 +238,29 @@ def _request(change: Change, text: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# getMessage answers 404 Not Found for a message that is no longer there, in a chat whose other messages it returns
+# (the first run, 2026-12-27): the archive records it as deleted in Telegram, as a sync that misses it would
+GONE = "deleted in Telegram: it answers 404 Not Found"
+
+
+def _gone(db: sqlite3.Connection, change: Change) -> None:
+    """The message recorded as deleted in Telegram (is:deleted), once; the archived copy stays."""
+    from kept.store import archive, versions
+
+    def record() -> None:
+        known = db.execute(
+            "SELECT 1 FROM message_events WHERE chat_id = ? AND message_id = ? AND event IN ('deleted', "
+            "'deleted_by_cleanup')",
+            (change.chat_id, change.message_id),
+        ).fetchone()
+        if not known:
+            details = {"noticed_by": "relink: getMessage answered 404 Not Found"}
+            versions.record_deletion(db, change.chat_id, [change.message_id], details=details)
+            db.commit()
+
+    archive.writing(db, record, "relink: a message deleted in Telegram")
+
+
 def _current(td: Any, throttle: Any, change: Change) -> tuple[dict[str, Any] | None, str]:
     """The message's text now and whether Telegram lets the user edit it: (its formattedText, "") or (None, why not)."""
     from kept.sources.telegram.tdjson import TdError
@@ -250,7 +273,7 @@ def _current(td: Any, throttle: Any, change: Change) -> tuple[dict[str, Any] | N
             td, {"@type": "getMessageProperties", "chat_id": change.chat_id, "message_id": change.message_id}
         )
     except TdError as e:
-        return None, f"Telegram: {e}"
+        return None, GONE if e.code == 404 else f"Telegram: {e}"
     if not properties.get("can_be_edited"):
         return None, "Telegram no longer lets you edit it"
     return (message.get("content") or {}).get(change.field), ""
@@ -334,6 +357,9 @@ def apply(
         if not why and not _same(now, expected):
             why = "it reads differently now than when planned" if not undo else "it was changed after relinking"
         title = titles.get(change.chat_id, str(change.chat_id))
+        if why == GONE:
+            _gone(db, change)
+            counts["deleted"] += 1
         if why:
             log.info("relink: %s:%s skipped: %s", change.chat_id, change.message_id, why)
             _say(title, change, f"skipped ({why})", link=_link(db, change))

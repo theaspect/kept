@@ -2,6 +2,22 @@
 
 Newest on top. Each says what was decided and why, naming the rejected alternative.
 
+## D230 — The Jobs page: a started job's note links its run, one click starts one run (2026-12-27)
+
+The user, on "Queued as #4 … run 227 holds Telegram's session": "should be navgatable right away"; then "when i
+clicked the button it should immediately be blocked, otherwise i could doubleclick", and "it didn't get the job info
+immediately, when i switched to jobs the clicked job was running". After Run the card says "Started as run N" or
+"Queued as #N … run M holds …", each run and queue entry a link: the runs view, the row scrolled to and marked, the
+address keeping it (`/jobs#run-234`, `#queued-4`; the queue's "waits for" links too). Run, Schedule, Cancel and Stop
+take one request at a time: `busy` set before the first await (a double click comes before the redraw) and the
+buttons disabled meanwhile. The server too: a start of the same job with the same words while such a run, begun
+less than 30 s ago, is alive answers that run (`jobs._just_started`), from a second tab as well. And the relink job
+(D229) records a message `getMessage` answers 404 Not Found for as deleted in Telegram (`is:deleted`), once, as a
+sync that misses it would: its chat answers for the other messages (the user: "do you mark the message as probably
+deleted?").
+*Why:* a place named is a link there (D168), and a click that can start a job twice edits Telegram twice. Rejected:
+switching to the runs view by itself after Run (the card's note would be gone, and a queued job has no run yet).
+
 ## D229 — Relinking the user's messages: kept's first write to Telegram (2026-12-27)
 
 The user: "the goal is to find all x.com links in the archive and replace it with fixupx.com", "replace in the

@@ -117,6 +117,29 @@ class LinkInKeptTest(unittest.TestCase):
                 db.close()
 
 
+class DeletedTest(unittest.TestCase):
+    def test_a_message_telegram_no_longer_has_is_recorded_deleted_once(self):
+        from kept.store import archive
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(config, "OUTPUT_DIR", Path(folder)):
+            db = archive.connect()
+            try:
+                db.execute("PRAGMA foreign_keys = OFF")
+                db.execute(
+                    "INSERT INTO messages (chat_id, message_id, date, sender_id, is_outgoing, first_seen_at) "
+                    "VALUES (7, 9, 0, 'user:1111', 1, 'now')"
+                )
+                db.commit()
+                change = relink.Change(7, 9, "text", text_of("a"), text_of("b"))
+                relink._gone(db, change)
+                relink._gone(db, change)  # again: one event
+                rows = db.execute("SELECT event, details FROM message_events WHERE chat_id = 7").fetchall()
+                self.assertEqual([r[0] for r in rows], ["deleted"])
+                self.assertIn("relink", rows[0][1])
+            finally:
+                db.close()
+
+
 class FakeTelegram:
     """Messages by (chat, id), each with its text and whether it can be edited; edits change the text."""
 
@@ -127,7 +150,7 @@ class FakeTelegram:
     def request(self, td, request: dict) -> dict:
         key = (request["chat_id"], request["message_id"])
         if key not in self.messages:
-            raise TdError(400, "Message not found")
+            raise TdError(404, "Not Found")  # as Telegram answers for a deleted message
         text, editable = self.messages[key]
         kind = request["@type"]
         if kind == "getMessage":
@@ -171,6 +194,7 @@ class ApplyTest(unittest.TestCase):
         page = "http://localhost:8765/message/42"  # made up: kept's page of the message
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(config, "OUTPUT_DIR", Path(folder)), \
                 mock.patch.object(relink, "EDIT_GAP_SECONDS", 0), mock.patch.object(relink, "_link", return_value=page), \
+                mock.patch.object(relink, "_gone") as gone, \
                 mock.patch("kept.store.tags.set_custom") as tag, mock.patch("kept.core.progress.Progress"):  # fmt: skip
             db = mock.Mock()
             db.execute.return_value.fetchall.return_value = [(1, "A made-up chat")]
@@ -189,6 +213,9 @@ class ApplyTest(unittest.TestCase):
             self.assertIn(f"    before:\n      look {link}\n    after:\n      look https://fixupx.com/someone", shown)
             self.assertIn("skipped (it reads differently now than when planned): A made-up chat · message 2", shown)
             self.assertIn("skipped (Telegram no longer lets you edit it): A made-up chat · message 3", shown)
+            self.assertIn(f"skipped ({relink.GONE}): A made-up chat · message 4", shown)
+            self.assertEqual([c.args[1].message_id for c in gone.call_args_list], [4])  # recorded: is:deleted
+            self.assertEqual(counts["deleted"], 1)
             self.assertEqual(telegram.messages[(1, 1)][0]["text"], "look https://fixupx.com/someone/status/1111")
             tag.assert_called_once_with(db, 1, 1, "relinked", True, "relink")
             logged = [json.loads(line) for line in relink.log_path().read_text(encoding="utf-8").splitlines()]

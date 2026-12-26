@@ -195,6 +195,17 @@ class JobsTest(unittest.TestCase):
         self.assertFalse(start.called)  # a job from a page waits while paused
         self.assertIn("paused", answer["why"])
 
+    def test_a_double_click_gets_the_run_just_started_not_a_second_one(self):  # Run clicked twice (2026-12-27)
+        job = jobs.JOBS["verify"]
+        run = jobs.record_start(self.db, job, ["kept", *job.argv({})], "web page", pid=4242)
+        with mock.patch.object(jobs, "alive", return_value=True), mock.patch.object(jobs, "start") as start, \
+                mock.patch.object(jobs, "enqueue") as enqueue:  # fmt: skip
+            answer = jobs.submit(self.db, "verify", {}, "web page")
+        self.assertEqual(answer, {"run": run, "why": "just started"})
+        self.assertFalse(start.called or enqueue.called)
+        with mock.patch.object(jobs, "alive", return_value=False), mock.patch.object(jobs, "start", return_value=9):
+            self.assertNotEqual(jobs.submit(self.db, "verify", {}, "web page").get("why"), "just started")  # ended
+
     def test_a_queued_jobs_number_is_never_given_again(self):  # "job numbers should be continuous and permanent"
         first = jobs.enqueue(self.db, "ocr", {"chats": ["1111"]}, "web page")["queued"]
         second = jobs.enqueue(self.db, "ocr", {"chats": ["2222"]}, "web page")["queued"]
