@@ -68,6 +68,8 @@ class KeptJobs extends LitElement {
     .foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
     .fields > wa-checkbox[data-all-chats] { flex: 1 1 100%; }
     code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+    tr.pointed > td { background: var(--wa-color-brand-fill-quiet, rgba(80, 120, 230, 0.15)); }  /* gone to (#run-N) */
+    tr > td { transition: background 0.6s; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     .acts { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
     td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line, var(--wa-color-surface-border));
@@ -103,6 +105,31 @@ class KeptJobs extends LitElement {
     setParams({ view: view === 'start' ? 'start' : '' });
   }
 
+  // "run 227" in a text the server words (why a job waits), as a link to that run's row
+  runLinks(text) {
+    const parts = [];
+    let at = 0;
+    for (const found of String(text || '').matchAll(/\brun (\d+)\b/g)) {
+      parts.push(text.slice(at, found.index),
+        html`<a href="#run-${found[1]}" @click=${e => this.goTo(e, `run-${found[1]}`)}>${found[0]}</a>`);
+      at = found.index + found[0].length;
+    }
+    return parts.length ? [...parts, text.slice(at)] : text;
+  }
+
+  // A run's or a queue entry's row: the runs view, the row in view and marked for a moment; the address keeps it
+  async goTo(event, anchor) {
+    event?.preventDefault();
+    if (this.view !== 'runs') this.show('runs');
+    history.replaceState(history.state, '', `${location.pathname}${location.search}#${anchor}`);
+    await this.updateComplete;
+    const row = this.renderRoot.querySelector(`#${anchor}`);
+    if (!row) return;  // started or ended meanwhile: the runs view shows where it is now
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    row.classList.add('pointed');
+    setTimeout(() => row.classList.remove('pointed'), 2500);
+  }
+
   search(key, value) {
     this[key] = value;
     setParams({ [key]: value.trim() });
@@ -128,6 +155,8 @@ class KeptJobs extends LitElement {
   async load() {
     this.catalog = await getJSON('/api/jobs');
     await this.refresh();
+    const anchor = location.hash.slice(1);
+    if (/^(run|queued)-\d+$/.test(anchor)) this.goTo(null, anchor);
   }
 
   async refresh() {
@@ -163,7 +192,9 @@ class KeptJobs extends LitElement {
     this.busy = '';
     this.say(job.name, answer.error || '');
     this.notes = { ...this.notes, [job.name]: answer.queued
-      ? `Queued as #${answer.queued}, ${answer.position} in line: ${answer.why}. It starts by itself when that ends.` : '' };
+      ? html`Queued as <a href="#queued-${answer.queued}" @click=${e => this.goTo(e, `queued-${answer.queued}`)}
+        >#${answer.queued}</a>, ${answer.position} in line: ${this.runLinks(answer.why)}. It starts by itself when that
+        ends.` : '' };
     if (!answer.error) this.refresh();
   }
 
@@ -280,8 +311,8 @@ class KeptJobs extends LitElement {
     if (!all.length) return html`<h2>Queue</h2><p class="muted">Nothing waiting: a job that needs a session another
       run holds waits here, and starts by itself when that run ends.</p>`;
     return html`${counted('Queue', rows.length, all.length)}<table><tr><th>#</th><th>job</th><th>waits for</th><th>queued from</th><th>queued</th><th></th></tr>
-      ${rows.map(q => html`<tr data-queued=${q.id}><td title=${`${q.position} in line`}>${q.id}</td><td>${q.title}${named(q)}<div class="live">${q.argv}</div></td>
-        <td>${q.waits_for}</td><td>${q.how}</td><td>${q.queued}</td>
+      ${rows.map(q => html`<tr data-queued=${q.id} id="queued-${q.id}"><td title=${`${q.position} in line`}>${q.id}</td><td>${q.title}${named(q)}<div class="live">${q.argv}</div></td>
+        <td>${this.runLinks(q.waits_for)}</td><td>${q.how}</td><td>${q.queued}</td>
         <td><wa-button size="s" appearance="plain" variant="danger" title="take it out of the queue"
           ?loading=${this.busy === `cancel:${q.id}`} @click=${() => this.cancel(q)}>Cancel</wa-button></td></tr>`)}</table>`;
   }
@@ -295,7 +326,7 @@ class KeptJobs extends LitElement {
       ${rows.map(r => {
         const [variant, word] = STATES[r.state] || ['neutral', r.state];
         const label = r.state === 'failed' ? `${word} (${r.code})` : word;
-        return html`<tr><td>${r.title}${named(r)}<div class="live">${r.argv}</div></td><td>${r.how}</td><td>${r.started}</td>
+        return html`<tr id="run-${r.id}"><td>${r.title}${named(r)}<div class="live">${r.argv}</div></td><td>${r.how}</td><td>${r.started}</td>
           <td>${r.took}</td><td><wa-badge variant=${variant}>${label}</wa-badge>
             ${r.progress ? html`<kept-progress .view=${r.progress}></kept-progress>` : nothing}</td>
           <td><div class="acts">${r.log ? html`<a href="/jobs/${r.id}/log">log</a>`
