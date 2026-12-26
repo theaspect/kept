@@ -223,7 +223,12 @@ MANIFEST = registry.register(
         name="youtube",
         title="YouTube videos",
         resources="web",
-        card_parts="card-parts.js",
+        contributes={
+            "kept.card-parts": ("card-parts.js",),
+            "kept.stages": (  # its own circle (the user, 2026-12-23: "youtube deserves it's own bubble", D202)
+                registry.Stage(youtube.VideoStep.phase, "▶", "YouTube", 40, nudge="nudge-play", off=stage_off),
+            ),
+        },
         accepts=youtube.VideoStep.accepts,
         produces=youtube.VideoStep.produces + ("capture:youtube",),
         consumes=("net:youtube.com",),
@@ -247,9 +252,6 @@ MANIFEST = registry.register(
         steps=_steps,
         limits={"net:youtube.com": Limit(1, EVERY)},  # one video at a time, 30 s between two starts
         services={"card-parts": {youtube.CAPTURE: youtube.card_part}},
-        stages=(  # its own circle (the user, 2026-12-23: "youtube deserves it's own bubble", D202)
-            registry.Stage(youtube.VideoStep.phase, "▶", "YouTube", 40, nudge="nudge-play", off=stage_off),
-        ),
         models=(TOOLS,),
         doctor=_cannot_run,
     )

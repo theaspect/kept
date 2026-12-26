@@ -18,6 +18,9 @@ from kept.steps.speech import TranscriptSettings
 from kept.steps.vectors import SearchSettings
 from test_pipeline import FakeStep, memory
 
+# the modules declaring kept's extension points (D218): their consumers
+CONSUMERS = ("kept.viewer.tray", "kept.core.progress", "kept.viewer.viewer")
+
 
 class RegistryTest(unittest.TestCase):
     def test_the_places_a_text_names_come_from_the_sections_and_the_modules_pages(self):  # D213
@@ -216,6 +219,14 @@ class RegistryTest(unittest.TestCase):
                 self.assertIsNone(
                     re.search(r"^\s*(from kept\.viewer|import kept\.viewer)", text, re.M), path.relative_to(src)
                 )
+
+    def test_every_contribution_goes_to_a_declared_point(self):  # D218: a mistyped id would never be read
+        import importlib
+
+        for consumer in CONSUMERS:  # each declares its points when imported
+            importlib.import_module(consumer)
+        self.assertEqual(registry.REGISTRY.undeclared(), [])
+        self.assertTrue({"kept.tray", "kept.stages", "kept.card-parts"} <= {p.id for p in registry.REGISTRY.points()})
 
     def test_only_the_installed_modules_count(self):  # lean core item 14 (D152)
         before = [m.name for m in registry.modules()]

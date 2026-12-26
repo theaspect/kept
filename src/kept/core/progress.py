@@ -21,7 +21,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from kept.core import processes
+from kept.core import processes, registry
 
 log = logging.getLogger("kept.progress")
 
@@ -56,11 +56,23 @@ STEPS: list[str] = []  # the running sync's steps in order (set by sync_chat): t
 # modules provide them (registry.Stage, D212).
 
 
+# its point (D212, D218): the modules' stages, by their place on the strip
+STAGES = registry.declare(registry.Point("kept.stages", registry.Stage, order=lambda stage: stage.order))
+
+
+def every_stage() -> "list[registry.Stage]":
+    """Every module's stage, in its order on the strip."""
+    return registry.contributions(STAGES)
+
+
 def stages() -> tuple[str, ...]:
     """Every stage's name, in its order on the strip."""
-    from kept.core import registry
+    return tuple(s.name for s in every_stage())
 
-    return tuple(s.name for s in registry.stages())
+
+def stage_looks() -> dict[str, dict[str, str]]:
+    """How each stage looks, for the pages (the strip's pictograms and names)."""
+    return {s.name: {"icon": s.icon, "short": s.short, "long": s.long, "nudge": s.nudge} for s in every_stage()}
 
 
 OFF: dict[str, str] = {}  # the stages not run this time -> why

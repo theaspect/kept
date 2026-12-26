@@ -1009,12 +1009,14 @@ registry.register(
         settings="ocr",
         text_words="text in its pictures",
         resources="web",
-        card_parts="card-parts.js",
-        stages=(  # short, so the name never wraps under the circle
-            registry.Stage(
-                "reading text in pictures", "🔤", "OCR", 50, "text in pictures", needs_files=True, off=_stage_off
+        contributes={
+            "kept.card-parts": ("card-parts.js",),
+            "kept.stages": (  # short, so the name never wraps under the circle
+                registry.Stage(
+                    "reading text in pictures", "🔤", "OCR", 50, "text in pictures", needs_files=True, off=_stage_off
+                ),
             ),
-        ),
+        },
         chat_settings=CHAT_SETTINGS,
         levels={  # Light: Windows' own reader; the others the 4B picture model first, the default (D087, D215)
             "light": {"settings": {"ocr.engines": ["windows"]}},

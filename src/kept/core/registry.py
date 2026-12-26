@@ -70,10 +70,6 @@ class Manifest(Plugin):
     pages: dict = field(default_factory=dict)  # "/path" -> Page: its own page in the viewer, with its header link
     caches: dict = field(default_factory=dict)  # key -> Cache: its files kept to save time, emptied on demand
     offer: "Offer | None" = None  # the setup guide offers to turn it on, apart from the levels (D169)
-    tray: tuple = ()  # its TrayItem entries in the tray icon's menu (D210: modules provide, the tray only shows)
-    stages: tuple = ()  # its Stage entries: its circles on a run's strip (D212)
-    card_parts: str = ""  # the file in its `resources` folder drawing its parts of a message card (D214): it exports
-    # parts(kit) -> {type: (part, card) => template}
     levels: dict = field(default_factory=dict)  # its part of the guide's levels (D215): "light" | "recommended" |
     # "best" -> {"settings": {"section.field": value}, "models": [its downloads]}
     guide_checks: dict = field(default_factory=dict)  # its checks the guide shows (D215): what -> (plain words, needs
@@ -145,16 +141,6 @@ class Stage:
     # over every chat) -> why it does not run, "" when it does
 
 
-def stages() -> list[Stage]:
-    """Every module's stages in their order on the strip."""
-    return sorted((s for m in modules() for s in m.stages), key=lambda s: s.order)
-
-
-def stage_looks() -> dict[str, dict[str, str]]:
-    """How each stage looks, for the pages (the strip's pictograms and names)."""
-    return {s.name: {"icon": s.icon, "short": s.short, "long": s.long, "nudge": s.nudge} for s in stages()}
-
-
 @dataclass(frozen=True)
 class TrayItem:
     """A module's item in the tray icon's menu (D210): the tray draws what the modules provide, in the build's order
@@ -164,11 +150,6 @@ class TrayItem:
     choose: Callable[[], object]  # a click; a failure is logged and serve goes on
     ticked: Callable[[], bool | None] | None = None  # a switch: ticked or not; None from it leaves the item out this
     # time (it cannot be used here: the source tree, say). No function: a plain item, always shown
-
-
-def tray_items() -> list[TrayItem]:
-    """Every module's tray menu items, in the build's order."""
-    return [item for m in modules() for item in m.tray]
 
 
 @dataclass(frozen=True)
@@ -192,11 +173,6 @@ class Page:
     tip: str
     component: str  # its element: "kept-compare"
     script: str  # its file in the module's static folder: "compare.js"
-
-
-def card_part_scripts() -> list[str]:
-    """Each module's card-parts file, as the page loads it (D214), in the build's order."""
-    return [f"/static/modules/{m.name}/{m.card_parts}" for m in modules() if m.card_parts and m.resources]
 
 
 def pages() -> dict[str, tuple[Manifest, Page]]:
@@ -233,6 +209,11 @@ def modules() -> list[Manifest]:
 
 
 load = REGISTRY.load  # import the modules this build carries, once
+# extension points (D218): each declared by the code that consumes it, as Point(id, type of its contributions, ...);
+# a module contributes by the point's id in its manifest's `contributes`: {"kept.tray": (TrayItem(...),)}
+declare = REGISTRY.declare
+contributions = REGISTRY.contributions  # what was contributed to a point, in its order
+contributors = REGISTRY.contributors  # the same as (module, contribution)
 trial = REGISTRY.trial  # made-up manifests for a test's length, counted as installed
 services = REGISTRY.services  # every function published under a service name, in the build's order
 ask = REGISTRY.ask  # the one published function's answer, or `missing`

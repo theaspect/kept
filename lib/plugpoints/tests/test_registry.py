@@ -83,6 +83,15 @@ class PlugpointsTest(unittest.TestCase):
         self.assertEqual(registry.contributions(ITEMS), [])  # gone again, the cached lookup with it
         self.assertGreater(registry.generation, before)
 
+    def test_a_contribution_to_an_undeclared_point_is_found(self):
+        registry = made()
+        registry.register(
+            Plugin("a", "A", contributes={"test.items": (Item("x"),), "test.itmes": (Item("y"),)}), "first"
+        )
+        self.assertIs(registry.declare(ITEMS), ITEMS)
+        self.assertEqual(registry.points(), [ITEMS])
+        self.assertEqual(registry.undeclared(), [("a", "test.itmes")])  # the typo, never read
+
     def test_a_plugin_without_files_has_no_folder(self):
         registry = made()
         registry.register(Plugin("a", "A"), "first")

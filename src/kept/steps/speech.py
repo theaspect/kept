@@ -851,8 +851,10 @@ registry.register(
         settings="transcripts",
         text_words="what is said in it",
         resources="web/speech",  # its package (steps) holds other modules: a folder of its own in steps/web
-        card_parts="card-parts.js",
-        stages=(registry.Stage("transcribing", "🎙", "Transcripts", 60, needs_files=True, off=_stage_off),),
+        contributes={
+            "kept.card-parts": ("card-parts.js",),
+            "kept.stages": (registry.Stage("transcribing", "🎙", "Transcripts", 60, needs_files=True, off=_stage_off),),
+        },
         chat_settings=CHAT_SETTINGS,
         levels={  # Light: the transcripts others give (X's captions, Telegram's own); the others add Whisper (D215)
             "light": {"settings": {"transcripts.sources": ["fxembed", "x"], "transcripts.voice_sources": ["telegram"]}},

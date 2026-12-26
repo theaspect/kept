@@ -222,7 +222,7 @@ class WordsTest(unittest.TestCase):
             self.assertEqual(module.stage_off(on), "")  # it runs: its circle is a running one
             self.assertEqual(module.stage_off(on, {"youtube": "off"}), "off in this chat's settings")
         stage = next(
-            s for s in module.MANIFEST.stages if s.name == "downloading YouTube videos"
+            s for s in module.MANIFEST.contributes["kept.stages"] if s.name == "downloading YouTube videos"
         )  # D212: its own circle
         self.assertEqual((stage.icon, stage.short, stage.off), ("▶", "YouTube", module.stage_off))
 

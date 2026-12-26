@@ -184,11 +184,11 @@ class ProgressTest(unittest.TestCase):
         from kept.core import progress, registry
 
         stage = registry.Stage("weighing made-up things", "⚖", "Weights", 45, long="made-up weights")
-        with registry.trial(registry.Manifest(name="made-up", title="Made up", stages=(stage,))):
+        with registry.trial(registry.Manifest(name="made-up", title="Made up", contributes={"kept.stages": (stage,)})):
             names = progress.stages()
             self.assertEqual(names.index("weighing made-up things"), names.index("downloading YouTube videos") + 1)
             self.assertEqual(
-                registry.stage_looks()["weighing made-up things"],
+                progress.stage_looks()["weighing made-up things"],
                 {"icon": "⚖", "short": "Weights", "long": "made-up weights", "nudge": ""},
             )
         self.assertNotIn("weighing made-up things", progress.stages())

@@ -788,6 +788,16 @@ def glance_json(db: sqlite3.Connection) -> dict[str, Any]:
     }
 
 
+# its point (D214, D218): each module's file drawing its parts of a message card, in its own `resources` folder; the
+# file exports parts(kit) -> {type: (part, card) => template}, loaded by message-body.js
+CARD_PARTS = registry.declare(registry.Point("kept.card-parts", str))
+
+
+def card_part_scripts() -> list[str]:
+    """Each module's card-parts file, as the page loads it, in the build's order."""
+    return [f"/static/modules/{m.name}/{file}" for m, file in registry.contributors(CARD_PARTS) if m.resources]
+
+
 def places_view() -> dict[str, dict[str, str]]:
     """The places a text may name, for places.js (D213): every Settings section by its title, the core's and the
     modules' (catalog.SECTIONS, their anchors), and every module's page by its title and by its menu's words ("the
@@ -812,9 +822,9 @@ def page(title: str, body: str, query: str = "", components: bool = True) -> byt
  autocomplete="off" autofocus><button>Search</button><kept-search-tips></kept-search-tips></form>
 <kept-menu data-view="{esc(json.dumps(menu_view(), ensure_ascii=False))}"></kept-menu></header>
 <main>{body}</main><script>const BADGE_TIPS = {json.dumps(BADGE_TIPS)};
-window.KEPT_STAGES = {json.dumps(registry.stage_looks(), ensure_ascii=False)};
+window.KEPT_STAGES = {json.dumps(progress.stage_looks(), ensure_ascii=False)};
 window.KEPT_PLACES = {json.dumps(places_view(), ensure_ascii=False)};
-window.KEPT_CARD_PARTS = {json.dumps(registry.card_part_scripts())};
+window.KEPT_CARD_PARTS = {json.dumps(card_part_scripts())};
 window.KEPT_SEEN = {json.dumps(registry.seen_kinds(), ensure_ascii=False)};</script>
 <script src="/static/chat.js?v={ASSET_VERSION}"></script></body></html>""".encode()
 

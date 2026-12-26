@@ -254,7 +254,7 @@ def _strip(settings: "Settings", telegram: bool, offline: bool) -> bool:
     if offline:
         phases = [getattr(step, "phase", "") for step in registry.steps(settings)]
         stages += [s for s in progress.stages() if s not in TELEGRAM_STAGES and any(p.startswith(s) for p in phases)]
-        for stage in registry.stages():  # a module's stage that cannot run: crossed out, with why (D212)
+        for stage in progress.every_stage():  # a module's stage that cannot run: crossed out, with why (D212)
             why = stage.off(settings, None) if stage.off is not None and stage.name not in stages else ""
             if why:
                 off[stage.name] = why

@@ -1342,10 +1342,8 @@ FILES_ORDER = 30  # the downloads' place on the strip (module.py's stages): the 
 def _program(asked: Settings, chosen: dict, no_files: str, no_links: str = "") -> tuple[list[str], dict[str, str]]:
     """A chat's sync as stages (progress.stages()): the ones it runs, and the others with why they do not run; each
     stage after the downloads says its own reason (registry.Stage.off, D212)."""
-    from kept.core import registry
-
     wanted = {"downloading files": no_files}
-    for stage in registry.stages():
+    for stage in program.every_stage():
         if stage.order <= FILES_ORDER:  # Telegram's own: said above
             continue
         if stage.needs_files and no_files:

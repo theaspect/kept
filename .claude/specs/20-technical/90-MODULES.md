@@ -186,8 +186,10 @@ The options weighed:
    order); a `Plugin` contributes to points by id in `contributes`, publishes `services` and has its own files in
    `resources`; a `Registry` holds one build's plug-ins in the order its composition (`kept.installed`) gives.
    *Step 1 done 2026-12-26:* kept's `registry` runs on it (`registry.REGISTRY`), a `Manifest` is a Plugin with
-   kept's fields (`static` became `resources`), and app\kept.zip carries plugpoints beside kept. *Next:* each of
-   Manifest's own fields moved to a point declared by its consumer, a group at a time, until Manifest is gone.
+   kept's fields (`static` became `resources`), and app\kept.zip carries plugpoints beside kept. *Step 2, a group at a time:*
+   Manifest's own fields moved to points declared by their consumers (`registry.declare(Point(...))`), contributed by
+   id in `contributes`; test_registry checks no contribution goes to an undeclared id. Done: `kept.tray` (tray.py),
+   `kept.stages` (progress.py), `kept.card-parts` (viewer.py).
 
 Each step keeps the tests green and the archive working; each module gets its own tests against fakes of the services
 it consumes.

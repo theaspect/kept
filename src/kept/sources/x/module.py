@@ -137,7 +137,7 @@ registry.register(
         ),
         text_words="a linked post's captions",
         resources="web",
-        card_parts="card-parts.js",
+        contributes={"kept.card-parts": ("card-parts.js",)},
         accepts=("link:",),
         produces=("capture:thread", "capture:captions", "capture:x_translation", "text:captions"),
         consumes=("net:api.fxtwitter.com", "net:video.twimg.com"),

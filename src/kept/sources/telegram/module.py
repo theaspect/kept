@@ -56,12 +56,14 @@ registry.register(
         title="Telegram",
         chats=registry.ChatSource(synced=True, live="syncing now", mark=("source-telegram", "Telegram", PLANE)),  # D217
         resources="web",
-        card_parts="card-parts.js",
-        stages=(  # its three tracks' circles (D212); links their own, beside the reading (Q103)
-            registry.Stage("reading messages", "💬", "Messages", 10),
-            registry.Stage("checking links", "🔗", "Links", 20),
-            registry.Stage("downloading files", "⬇", "Files", 30),
-        ),
+        contributes={
+            "kept.card-parts": ("card-parts.js",),
+            "kept.stages": (  # its three tracks' circles (D212); links their own, beside the reading (Q103)
+                registry.Stage("reading messages", "💬", "Messages", 10),
+                registry.Stage("checking links", "🔗", "Links", 20),
+                registry.Stage("downloading files", "⬇", "Files", 30),
+            ),
+        },
         produces=("message:", "file:", "text:transcript"),
         publishes=(
             "files-in",

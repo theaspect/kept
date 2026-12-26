@@ -15,12 +15,15 @@ from collections.abc import Callable
 from ctypes import wintypes
 from typing import TYPE_CHECKING
 
+from kept.core import registry
 from kept.viewer import icon
 
 if TYPE_CHECKING:  # the registry is loaded when the menu first opens
     from kept.core import registry
 
 log = logging.getLogger("kept.tray")
+# its point (D210, D218): the modules' items in the menu, above Stop serve, in the build's order
+TRAY = registry.declare(registry.Point("kept.tray", registry.TrayItem))
 
 OPEN, LOCK, STOP, UNLOCK, APP_FOLDER, BACKUP_FOLDER, LOG = 1, 2, 3, 4, 5, 6, 11  # 7-10: the levels, a heading
 LEVEL_ITEMS = {7: "off", 8: "low", 9: "full"}  # the background work's levels, one menu item each (D132)
@@ -252,10 +255,8 @@ class Tray:
 
     def _provided(self) -> "list[registry.TrayItem]":
         """The modules' tray items (D210); none when the registry cannot be read."""
-        from kept.core import registry
-
         try:
-            return registry.tray_items()
+            return registry.contributions(TRAY)
         except Exception as e:  # a module failing to load never keeps the menu from opening
             log.warning("tray: the modules' items could not be read: %s", e)
             return []

@@ -24,6 +24,6 @@ MANIFEST = registry.register(
     registry.Manifest(
         name="startup",
         title="Start with Windows",
-        tray=(registry.TrayItem("Start with Windows", switch, ticked),),
+        contributes={"kept.tray": (registry.TrayItem("Start with Windows", switch, ticked),)},
     )
 )

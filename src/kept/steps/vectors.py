@@ -1093,15 +1093,17 @@ registry.register(
             "best": {"settings": {"search.meaning": True, "search.embedding_model": "4b"}, "models": ["embedding-4b"]},
         },
         guide_checks={"Search by meaning": ("Search by meaning", True)},
-        stages=(  # texts need no files: a sync without downloads still indexes what it read
-            registry.Stage(
-                "making the search index",
-                "🧭",
-                "Search index",
-                70,
-                off=lambda settings, chosen: "off in Settings" if not settings.search.meaning else "",
-            ),
-        ),
+        contributes={
+            "kept.stages": (  # texts need no files: a sync without downloads still indexes what it read
+                registry.Stage(
+                    "making the search index",
+                    "🧭",
+                    "Search index",
+                    70,
+                    off=lambda settings, chosen: "off in Settings" if not settings.search.meaning else "",
+                ),
+            )
+        },
         accepts=EmbeddingStep.accepts,
         produces=EmbeddingStep.produces,
         publishes=("search:meaning", "search-keep-loaded", "search-warm"),

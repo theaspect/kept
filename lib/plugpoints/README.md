@@ -86,7 +86,8 @@ Point(id, type=object, many=True, order=None)
 - `many`: `False` for a point that uses one contribution, the first in order (`registry.one(point)`).
 - `order`: a sort key over the contributions. Without it they come in the build's order.
 
-A point is a plain value: declare it next to the code that reads it.
+A point is a plain value: declare it next to the code that reads it, with `registry.declare(point)` so a
+test can find contributions to ids nobody declared (`registry.undeclared()`).
 
 ### Plugin
 
@@ -125,6 +126,8 @@ Registry(composition)
 | `one(point)` | the first contribution; `Unavailable` when there is none |
 | `services(name)` / `service(name, plugin=None)` / `ask(...)` | the services, as above |
 | `resources(name)` | a plug-in's own files |
+| `declare(point)` / `points()` | records a point as its consumer declares it / the declared ones |
+| `undeclared()` | `(plugin, id)` for each contribution to an id nobody declared: a typo, never read |
 | `trial(*plugins)` | a context manager: made-up plug-ins counted as in the build for a test's length |
 | `forget(name)` | takes a plug-in out |
 | `generation` | counts every change, for caches of your own |

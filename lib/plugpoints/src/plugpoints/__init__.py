@@ -67,6 +67,7 @@ class Registry:
         self._trials: set[str] = set()  # registered by a test (trial): counted as in the build for its length
         self._ordered: list[Plugin] | None = None  # plugins(), until the next change
         self._found: dict[str, Any] = {}  # what was looked up (services, contributions), until the next change
+        self._points: dict[str, Point] = {}  # the points their consumers declared, by id
         self._loaded = False
         self._guard = threading.Lock()
         self.generation = 0  # counted up at each change: a host's own caches compare it
@@ -133,6 +134,21 @@ class Registry:
                 self.forget(plugin.name)
 
     # ---------------------------------------------------------------- points
+    def declare(self, point: Point) -> Point:
+        """Record a point as its consumer declares it (when its module is imported), so that a contribution to an id
+        nobody declared can be found (`undeclared`). Declaring the same id again replaces it (a reload)."""
+        self._points[point.id] = point
+        return point
+
+    def points(self) -> list[Point]:
+        """The declared points, by id."""
+        return [self._points[key] for key in sorted(self._points)]
+
+    def undeclared(self) -> list[tuple[str, str]]:
+        """(plug-in, point id) for each contribution to a point nobody declared: a mistyped id, or a consumer whose
+        module was not imported. Contributions to such an id are never read."""
+        return [(p.name, key) for p in self.plugins() for key in p.contributes if key not in self._points]
+
     def contributors(self, point: Point) -> list[tuple[Plugin, Any]]:
         """(plug-in, contribution) for every contribution to the point, in its order. One of another type than the
         point's is refused: TypeError, naming the plug-in."""
