@@ -9,7 +9,8 @@
   the message or its previews), `site:twitter|x|youtube|yt`,
   `is:edited|deleted|failed|pending|broken|direct|forwarded`, `from:<name or id>` (a forward's origin, or
   `from:direct`), `in:<chat name or id>`, `after:<date>`, `before:<date>`: a date YYYY-MM-DD, or a relative time
-  as in Grafana, `after:now-1M`, `after:now-7d/d`, last month `after:now-1M/M before:now-1M/M` (core/dates.py, D226).
+  as in Grafana, `now` and the minus optional: `after:1M` (= now-1M), `after:7d/d`, last month `after:1M/M
+  before:1M/M` (core/dates.py, D226).
 - `seen:text|ocr|transcript|captions` (with words): where the words were found: the message's own text (caption, link
   preview), text read in its pictures, what is said in its videos and voice messages (`seen:speech` too), a linked
   post's captions; `-seen:ocr` leaves that kind out (D105).
@@ -149,7 +150,7 @@ def parse(text: str) -> Query:
             if dates.valid_moment(value):  # as typed: a relative time stays relative in the address (D226)
                 setattr(q, kind, value)
             else:
-                q.problems.append(f"{kind}:{value} is not a date (YYYY-MM-DD) nor a time like now-1M or now-7d/d")
+                q.problems.append(f"{kind}:{value} is not a date (YYYY-MM-DD) nor a time like 1M, 7d/d or now-2h")
         elif kind == "site" and re.fullmatch(r"[a-z0-9][a-z0-9.-]*", low):  # any site, by part of its address
             q.hosts.append((low, excluded))
         elif kind == "type" and re.fullmatch(r"\.?[a-z0-9]+", low):  # a file's type: its extension

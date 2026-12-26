@@ -12,7 +12,9 @@ rounding at a range's end gives the unit's end, as Grafana's "to" does (kept's `
 start), so `before:now/M` is the end of this month. Checked on the real archive: last month's results run from 1 to
 30 November. Local time; days, weeks, months and years by the calendar (31 March
 - 1M = 28 February), hours and less as elapsed time; a week starts on Monday (Grafana's follows the browser's locale).
-The query keeps the text as typed, so the address and a saved link stay relative (`core/dates.moment`).
+The query keeps the text as typed, so the address and a saved link stay relative (`core/dates.moment`). Then the
+user: "now should be optional and implied. just after:1M should be enough": `now` may be left out and the sign is
+minus unless `+` is written, so `after:1M` = `after:-1M` = `after:now-1M`, `after:7d/d`, `before:/d`.
 *Why:* the user named Grafana, whose syntax people already know and which needs no words to translate. Rejected:
 words (`after:"1 month ago"`, language-bound and longer); turning a relative time into a date when typed (a saved link
 would freeze).

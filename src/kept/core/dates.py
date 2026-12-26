@@ -2,7 +2,7 @@
 
 A search's `after:` and `before:` also take Grafana's relative times (D226): `now`, `now-1M`, `now-7d`, `now+2h`,
 with `/unit` rounding to the start of that unit (`now-1M/M`: the first of last month), or, at the end of a range, to its
-end (`before:now-1M/M`: before this month). Units as Grafana's: s m h d w M y (`m` minutes, `M` months); a week starts
+end (`before:now-1M/M`: before this month). `now` and the minus may be left out: `1M`, `7d/d`, `/d`. Units as Grafana's: s m h d w M y (`m` minutes, `M` months); a week starts
 on Monday. Months and years move by the calendar (31 March - 1M is 28 or 29 February), in local time.
 """
 
@@ -10,7 +10,8 @@ import calendar
 import re
 from datetime import datetime, timedelta
 
-RELATIVE = re.compile(r"now(?:([+-])(\d{1,5})([smhdwMy]))?(?:/([smhdwMy]))?")
+# `now` optional and the sign minus unless given (the user: "just after:1M should be enough"): 1M = -1M = now-1M
+RELATIVE = re.compile(r"(?=.)(?:now)?(?:([+-])?(\d{1,5})([smhdwMy]))?(?:/([smhdwMy]))?")
 _CLOCK = {"s": "seconds", "m": "minutes", "h": "hours", "d": "days", "w": "weeks"}
 
 
@@ -26,7 +27,7 @@ def moment(text: str | None, end: bool = False, now: datetime | None = None) -> 
     sign, amount, unit, rounding = found.groups()
     at = now or datetime.now()  # naive local time: days and months move by the calendar, across a clock change too
     if amount:
-        at = _moved(at, int(amount) * (-1 if sign == "-" else 1), unit)
+        at = _moved(at, int(amount) * (1 if sign == "+" else -1), unit)  # back in time unless + is written
     if rounding:
         at = _started(at, rounding)
         if end:

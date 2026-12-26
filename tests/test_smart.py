@@ -29,7 +29,7 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(q.words, ["https://x.com/a"])
         self.assertEqual(
             q.problems,
-            ["unknown filter has:nothing", "before:soon is not a date (YYYY-MM-DD) nor a time like now-1M or now-7d/d"],
+            ["unknown filter has:nothing", "before:soon is not a date (YYYY-MM-DD) nor a time like 1M, 7d/d or now-2h"],
         )
 
     def test_relative_times_as_in_grafana(self):  # D226
@@ -53,6 +53,14 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(at("now/w"), datetime(2026, 3, 30))  # weeks start on Monday
         self.assertEqual(at("now/d", end=True), datetime(2026, 4, 1))
         self.assertEqual(at("now-1y/y"), datetime(2025, 1, 1))
+        self.assertEqual(at("1M"), at("now-1M"))  # now and the minus implied
+        self.assertEqual(at("-1M"), at("now-1M"))
+        self.assertEqual(at("7d/d"), datetime(2026, 3, 24))
+        self.assertEqual(at("+2h"), datetime(2026, 3, 31, 17, 45, 30))  # forward only when written
+        self.assertEqual(at("/d"), datetime(2026, 3, 31))
+        self.assertEqual(smart.parse("after:1M").after, "1M")
+        for wrong in ("2026", "1", "M", "now-", "1MM", "/"):  # no unit, no number, nothing to round
+            self.assertFalse(dates.valid_moment(wrong), wrong)
         self.assertEqual(at("2026-01-15"), datetime(2026, 1, 15))  # a date as before
         self.assertEqual(at("2026-01-15", end=True), datetime(2026, 1, 15))  # before:: that day's start, exclusive
         self.assertEqual(dates.moment(""), None)
