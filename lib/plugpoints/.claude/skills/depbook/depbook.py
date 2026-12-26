@@ -35,7 +35,7 @@ from pathlib import Path
 
 OK, NO, UNSURE = 0, 1, 2  # exit codes; UNSURE is also argparse's code for a usage error
 HERE = Path(__file__).resolve().parent
-VERSION = "0.2.2"  # the same as in pyproject.toml, which projects don't get
+VERSION = "0.3.0"  # the same as in pyproject.toml, which projects don't get
 TOOL = ("depbook.py", "SKILL.md", "LICENSE")  # what install and update copy into a project
 TOOL_FOLDER = ".claude/skills/depbook"
 GITHUB_API = "https://api.github.com/"
@@ -403,19 +403,38 @@ def in_range(version: str, spec: str) -> bool | None:
     return together([holds(version, operator, bound) for operator, bound in found], all_of=True)
 
 
-def is_affected(version: str, spec: str, patched: str) -> bool | None:
-    """What an advisory's range and its fixes, "1.5.2, 2.0.1", say together. None when we can't tell."""
+def fixes_in(patched: str) -> list[str]:
+    """'>= 1.5.2, 2.0.1' -> ['1.5.2', '2.0.1']"""
+    return [fix.strip(" >=") for fix in patched.split(",") if fix.strip(" >=")]
+
+
+def is_affected(version: str, spec: str, patched: str, elsewhere: str = "") -> bool | None:
+    """What an advisory's range and its fixes, "1.5.2, 2.0.1", say together. None when we can't tell.
+
+    elsewhere: the fixes in all lines of the advisory, for a line that names none.
+    """
     found = bounds(spec) or []
-    fixes = [fix.strip(" >=") for fix in patched.split(",") if fix.strip(" >=")]
+    fixes = fixes_in(patched)
     reached = {holds(version, ">=", fix) for fix in fixes}
     inside = in_range(version, spec)
     is_read = all(number(bound) or build_tag(bound) for _, bound in found)
     if is_read and any(operator in ("<", "<=", "=", "==") for operator, _ in found):
-        past = any(operator in ("<", "<=") and holds(version, operator, bound) is False for operator, bound in found)
-        return None if past and reached == {False} else inside  # past its end but below the fix: one of them is wrong
+        # A bare 15.0.0 is an end too: people write it for all of 15
+        ends = [(operator, bound) for operator, bound in found if operator in ("<", "<=", "==")]
+        passed = [end for end in ends if holds(version, "<" if end[0] == "<" else "<=", end[1]) is False]
+        if passed and reached == {False}:  # past its end but below the fix: one of them is wrong
+            return None
+        if passed and not fixes and not any(is_fixed_after(version, *end, fixes_in(elsewhere)) for end in passed):
+            return None
+        return inside
     if reached == {True}:  # the range has no end, so the fix is the end
         return False
     return True if not spec.strip() and reached == {False} else inside
+
+
+def is_fixed_after(version: str, operator: str, end: str, fixes: list[str]) -> bool:
+    """Whether a range without a fix really ends there. "<= 1.5" may only be the last version somebody tried."""
+    return operator == "<" or any(holds(fix, ">", end) and holds(version, ">=", fix) for fix in fixes)
 
 
 def together(answers: Iterable[bool | None], all_of: bool) -> bool | None:
@@ -483,6 +502,7 @@ def osv_report(advisory: Table, ranges: list[Table]) -> Table:
     )
 
 
+@functools.cache  # several advisories ask about the same version
 def commit_of(repository: str, version: str) -> str:
     """The commit itself, or the one its tag points to: 1.9.6 may be tagged v1.9.6."""
     if re.fullmatch(r"[0-9a-f]{40}", version):
@@ -494,6 +514,26 @@ def commit_of(repository: str, version: str) -> str:
         except (OSError, ValueError) as error:
             problem = str(error)
     raise OSError(f"no commit found for {version}: {problem}. Ask with the commit as the version")
+
+
+def has_fix(repository: str, version: str, patched: str) -> tuple[bool | None, str]:
+    """Whether the version's history holds every commit named as the fix, and what to say about it.
+
+    Never False: a fix that isn't there may have been applied as another commit.
+    """
+    fixes = fixes_in(patched)
+    if not fixes or not all(re.fullmatch(r"(?=.*[a-f])[0-9a-f]{7,40}", fix) for fix in fixes):  # 20250622 is a date
+        return None, ""
+    for fix in fixes:
+        try:
+            # The second page leaves out the changed files, which can be megabytes
+            url = f"{GITHUB_API}repos/{repository}/compare/{fix}...{commit_of(repository, version)}?per_page=1&page=2"
+            status = fetch(url)[0].get("status")
+        except (OSError, ValueError) as error:
+            return None, f"nobody said whether {version} has {fix} ({error})"
+        if status not in ("ahead", "identical"):
+            return None, f"{fix} is not in the history of {version}"
+    return True, f"its fix {', '.join(fixes)} is in the history of {version}"
 
 
 def feed_reports(repository: str, name: str, version: str) -> tuple[list[Table], set[str]]:
@@ -512,18 +552,26 @@ def feed_reports(repository: str, name: str, version: str) -> tuple[list[Table],
         if not ours or advisory.get("withdrawn_at"):
             continue
         ranges = [(item.get("vulnerable_version_range") or "", item.get("patched_versions") or "") for item in ours]
-        affected = together([is_affected(version, spec, patched) for spec, patched in ranges], all_of=False)
+        verdicts, evidence, elsewhere = [], [], ",".join(patched for _, patched in ranges)
+        for spec, patched in ranges:
+            verdict = is_affected(version, spec, patched, elsewhere)
+            if verdict is None and whole:  # only then does the version surely name a commit of this repository
+                fixed, why = has_fix(repository, version, patched)
+                verdict = False if fixed else None
+                evidence += [why] if why else []
+            verdicts.append(verdict)
         fixes = {item["patched_versions"] for item in ours if item.get("patched_versions")}
         reports.append(
             report(
                 advisory["ghsa_id"],
                 [advisory.get("cve_id")],
-                affected,
+                together(verdicts, all_of=False),
                 fixes,
                 advisory.get("summary"),
                 advisory.get("severity"),
                 advisory.get("updated_at"),
             )
+            | {"evidence": "; ".join(evidence)}
         )
     return reports, named
 
@@ -618,9 +666,9 @@ def why_unknown(key: str, version: str, config: Table) -> str:
 
 
 def report_advisories(
-    key: str, version: str, facts: Table, config: Table, accepted: Iterable[str] = (), exists: bool = False
+    key: str, version: str, facts: Table, config: Table, decision: Table, exists: bool = False
 ) -> int:
-    """Asks every source and prints what each says. NO when any lists an advisory that isn't accepted, else UNSURE when
+    """Asks every source and prints what each says. NO when any lists an advisory the decision doesn't accept, else UNSURE when
     a source failed, couldn't be compared, or none could answer. exists: we already know that this version does."""
     ecosystem, name = key.split("/")[0], name_of(key)
     repositories, pages = feeds_of(key, facts)
@@ -659,6 +707,11 @@ def report_advisories(
             continue
         if name in named:
             answers[source] = reports
+            notes += [
+                f"{source}: {each['id']} NOT affected, {each['evidence']}"
+                for each in reports
+                if each["affected"] is False and each["evidence"]
+            ]
         elif named:
             notes.append(
                 f"{source}: its advisories name other packages: {', '.join(sorted(named)[:5])}"
@@ -670,18 +723,36 @@ def report_advisories(
         notes.append("the project's own feed: unknown, set repository or feeds in its book entry")
     notes += [f"read by hand: {page}" for page in pages]
 
-    groups = [group for group in same_advisory(answers) if any(each["affected"] is not False for _, each in group)]
+    groups, harmless = [], set()  # harmless: the names of what is fixed, and no source says that it affects us
+    for group in same_advisory(answers):
+        if any(each["affected"] is not False for _, each in group):
+            groups.append(group)
+        elif any(each["fixes"] for _, each in group):  # else its range may only end where somebody last looked
+            harmless |= {name for _, each in group for name in each["names"]}
+    acceptances = decision.get("accepted", {})
+    if not failed:  # a source that didn't answer might have said "affected"
+        notes += [
+            f"{name} is accepted, but doesn't affect {version}: accept ... --drop it, unless another version needs it"
+            for name in acceptances
+            if name in harmless
+        ]
     asked = ", ".join(answers) or "nobody could answer"
     print(f"Advisories for {key}@{version}: {len(groups) or 'none'} (asked: {asked})")
     verdicts = {OK if answers and not failed else UNSURE}
     for group in groups:
         identifier = min((each["id"] for _, each in group), key=lambda text: (not text.startswith("GHSA"), text))
-        is_accepted = any(each["names"] & set(accepted) for _, each in group)
+        lapses = [
+            why_lapsed(terms, version)
+            for name, terms in acceptances.items()
+            if any(name in each["names"] for _, each in group)
+        ]
+        is_accepted = "" in lapses
         lines = [f"    {source}: {says(each)}" for source, each in group]
         silent = [source for source in answers if source not in {source for source, _ in group}]
         lines += [f"    {source}: doesn't list it for this version" for source in silent]
         disagree = silent or any(each["affected"] is not True for _, each in group)
-        marks = (" [accepted]" if is_accepted else "") + (" [SOURCES DISAGREE]" if disagree else "")
+        marks = " [accepted]" if is_accepted else "".join(f" [{why}]" for why in lapses)
+        marks += " [SOURCES DISAGREE]" if disagree else ""
         print(f"  {identifier}{marks} {next((each['summary'] for _, each in group if each['summary']), '')}")
         print("\n".join(lines))
         if not is_accepted:
@@ -693,7 +764,7 @@ def report_advisories(
 
 def says(each: Table) -> str:
     verdict = {True: "affected", False: "NOT affected", None: "can't tell from its range and fix"}[each["affected"]]
-    return f"{each['id']} {verdict}, {each['details']}"
+    return ", ".join(filter(None, (f"{each['id']} {verdict}", each["details"], each.get("evidence"))))
 
 
 def same_advisory(answers: dict[str, list[Table]]) -> list[list[tuple[str, Table]]]:
@@ -1641,8 +1712,8 @@ def advisories_in_use(project: Path, config: Table, options: argparse.Namespace)
         if (key, version) in known and (key, version) not in listed and not feeds_of(key, facts)[0]:
             quiet += 1
             continue
-        accepted = accepted_here(decisions.get(key, {}))
-        verdicts.add(report_advisories(key, version, facts, config, accepted, exists=True))  # somebody installed it
+        decision = decisions.get(key, {})
+        verdicts.add(report_advisories(key, version, facts, config, decision, exists=True))  # somebody installed it
     print(f"{len(releases)} versions in use. For {quiet} of them OSV had nothing, and no other source is known")
     for note in unread(usage):
         verdicts.add(UNSURE)
@@ -1712,7 +1783,7 @@ def check(options: argparse.Namespace) -> int:
     decision = header(path) if path.exists() else {}
     approved, why = approval(decision, version)
     print(why)
-    facts, accepted = facts_of(project, config, key), accepted_here(decision)
+    facts, accepted = facts_of(project, config, key), accepted_here(decision, version)
     verdicts, release, problem = {approved}, Release(), ""
     try:
         release = look_up_release(key, version, config)
@@ -1731,12 +1802,21 @@ def check(options: argparse.Namespace) -> int:
         except (OSError, ValueError) as error:
             print(f"Project: no answer from github.com/{repository} ({error})")
             verdicts.add(UNSURE)
-    verdicts.add(report_advisories(key, version, facts, config, accepted, exists=bool(release.published)))
+    verdicts.add(report_advisories(key, version, facts, config, decision, exists=bool(release.published)))
     return worst(verdicts)
 
 
-def accepted_here(decision: Table) -> set[str]:
-    return {name for name, terms in decision.get("accepted", {}).items() if not expired(terms)}
+def accepted_here(decision: Table, version: str) -> set[str]:
+    return {name for name, terms in decision.get("accepted", {}).items() if not why_lapsed(terms, version)}
+
+
+def why_lapsed(terms: Table, version: str) -> str:
+    """Why an acceptance doesn't hold for this version today, or nothing when it does."""
+    if expired(terms):
+        return f"accepted until {terms['until']}"
+    if "versions" not in terms or together([in_range(version, spec) for spec in terms["versions"]], all_of=False):
+        return ""
+    return f"accepted only for {' or '.join(terms['versions'])}"
 
 
 def expired(terms: Table) -> bool:
@@ -1779,7 +1859,9 @@ def advisories(options: argparse.Namespace) -> int:
             print(f"Advisories for {key}: no version to ask about")
             verdicts.add(UNSURE)
             continue
-        verdicts.add(report_advisories(key, version, facts_of(project, config, key), config))
+        path = entry(project / "decisions", key) if project else None
+        decision = header(path) if path and path.exists() else {}
+        verdicts.add(report_advisories(key, version, facts_of(project, config, key), config, decision))
     return worst(verdicts)
 
 
@@ -1905,7 +1987,13 @@ def lint_decision(decision: Table) -> list[str]:
             problems.append(f"accepted {name} has no reason")
         elif type(terms.get("until", datetime.date.min)) is not datetime.date:
             problems.append(f"accepted {name}: until is not a date")
+        elif "versions" in terms and not is_readable_list(terms["versions"]):
+            problems.append(f"accepted {name}: can't read its versions, a list of ranges")
     return problems
+
+
+def is_readable_list(specs: typing.Any) -> bool:
+    return isinstance(specs, list) and bool(specs) and all(is_readable(spec) for spec in specs)
 
 
 def is_readable(spec: typing.Any) -> bool:
@@ -2098,7 +2186,8 @@ def accept(options: argparse.Namespace) -> int:
         if not options.reason:
             raise DepbookError("Say why it doesn't count for us")
         until = {"until": parse_day(options.until)} if options.until else {}
-        table[options.advisory] = until | {"reason": options.reason}
+        versions = {"versions": options.versions} if options.versions else {}
+        table[options.advisory] = until | versions | {"reason": options.reason}
 
     return change_decision(options.package, change)
 
@@ -2494,6 +2583,7 @@ def build_parser() -> argparse.ArgumentParser:
     accepting = command("accept", accept, "an advisory or a warning that doesn't count for us", "package", "advisory")
     accepting.add_argument("reason", nargs="?")
     accepting.add_argument("--until", help="YYYY-MM-DD, from when it counts again")
+    accepting.add_argument("--versions", action="append", help="a range, repeatable: it counts again for any other")
     reminding = command("remind", remind, "a note stale shows from that day on", "package", "day")
     reminding.add_argument("text", nargs="?")
     hurrying = command("early", early, "let one version skip the waiting time", "package")
