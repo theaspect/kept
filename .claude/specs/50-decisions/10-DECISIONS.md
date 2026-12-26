@@ -115,6 +115,11 @@ Visual Studio's compiler (14.52 on `windows-2025-vs2026`) where kept's own parts
 CI sets `core.autocrlf false` before each checkout, its native cache is keyed `native-lf-` so no CRLF-built part is
 restored, and the vcpkg triplet pins `v143` 14.44 (in vcpkg's ABI hash: every package built again once, here and in
 CI). `/Brepro` was set already: the link time stamps differed only because the contents did (Q234).
+Checked on 494ef63 (2026-12-27): 63 of 69 files alike, 6 apart (TDLib's license, tdjson.dll, libcrypto and three of
+llama.cpp's DLLs), the license CRLF in CI. `core.autocrlf false` still writes CRLF for the files a submodule's own
+`.gitattributes` marks `text` (TDLib's `* text=auto`, `*.cpp text`): those follow `core.eol`, native on Windows. CI
+now sets `core.autocrlf input`, as the PC has it, and its cache is keyed `native-eol-` (the `native-lf-` parts were
+built from CRLF after all).
 *Why:* the same commit should give the same bytes wherever it is built (D124), or nobody can check a release.
 Rejected: accepting the difference as "built on another machine".
 
