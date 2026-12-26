@@ -6,9 +6,9 @@ Newest on top. Each says what was decided and why, naming the rejected alternati
 
 The user's depbook (theaspect/depbook, installed in `.claude/skills/depbook/`, group `personal`) keeps one file per
 package: its public facts in `.depbook/book/`, this project's decision in `.depbook/decisions/`, and `check` asks for a
-version's approval, age (registries) and advisories (OSV, the project's own feed). ALLOWLIST.md's 29 entries became 38
+version's approval, age (registries) and advisories (OSV, the project's own feed). ALLOWLIST.md's 29 entries became 36
 packages (Lit's four npm packages, the two vision models and the three actions apart), through depbook's own commands:
-37 approved (each decision naming the date and question of the user's yes, which `approve` dates 2026-12-26), sqlite-vec
+35 approved (each decision naming the date and question of the user's yes, which `approve` dates 2026-12-26), sqlite-vec
 rejected as the unchosen alternative; the two-week exceptions (TDLib, vcpkg, vcpkg-tool, OpenSSL: Q4; Python: Q82) as
 `early`, the advisories excluded by build (whisper-server's CVE-2026-150756, llama.cpp's RPC GHSA-j8rj-fmpv-wcxw,
 glslang's OSV-2026-1137) as `accept`. The tests that check the submodule commits and the models' SHA-256 against the
