@@ -4,6 +4,9 @@ Newest on top. Numbers are unique across the whole project's conversations.
 
 | # | Date | Question | Answer | Led to |
 | --- | --- | --- | --- | --- |
+| Q240 | 2026-12-26 | Accept depbook 0.2.2's eight new findings, each checked against our pins: llama.cpp's two ggml-rpc CVEs (RPC off) and three GHSAs fixed before b12870; vcpkg's GHSA-p322 (openssldir no longer set at our commit); yt-dlp's two 2023 GHSAs | "240 yes", "and push" | .depbook decisions |
+| Q239 | 2026-12-26 | Update depbook to 0.2.2 in kept and plugpoints (the depbook session's relay), then `advisories --used` | "239 go" | depbook 0.2.2 |
+| Q238 | 2026-12-26 | Push hooks (D221), identical builds (D223) and the bigger original (D224)? | "push" | pushed, CI watched |
 | Q237 | 2026-12-26 | Push the three commits and send plugpoints' subtree? | "237 yes" | pushed, CI watched |
 | Q236 | 2026-12-26 | The privacy hooks: a pre-push hook, the noreply address checked, the user's shared word list beside the archive's terms, core.hooksPath, a test with real git, file names checked; and the history's own names and paths judged | "236 yes" | D221 |
 | Q235 | 2026-12-26 | A bigger copy of a kept picture from a compared folder (Q212 a): bigger by pixels; copied, not moved; attached to the picture (its hash), not one message; Telegram's copy stays on the card with a mark opening the original; approved per file or for several at once; removable; a camera's location kept, marked | "235 all" | D224 |
