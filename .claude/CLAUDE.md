@@ -75,6 +75,11 @@ the standard library.
 - **The privacy hooks** (`scripts/hooks`, D191; install once per clone: `sh scripts/hooks/install`) check the
   staged lines and the message against the archive's names, links and messages. A hit is a leak until judged:
   fix it, or record why not (`python -I scripts/privacy_scan.py decide`). Never skip them (`--no-verify`).
+- **`lib/plugpoints` is a git subtree** of theaspect/plugpoints (remote `plugpoints`, D218): change and commit it here
+  like any file; when kept's commits are pushed, send its own with
+  `git subtree push --prefix=lib/plugpoints plugpoints master` (theaspect's token) and watch that repo's CI too.
+  Its changes come back with `git subtree pull --prefix=lib/plugpoints plugpoints master`. Keep a commit touching it
+  readable on its own: its message becomes the plugpoints repo's.
 - No other state-changing git commands (`push`, `rebase`, `merge`, `commit --amend`, branches) without asking.
   Read-only inspection is fine.
 
