@@ -849,7 +849,6 @@ registry.register(
         publishes=("text-in-file", "card-part:heard"),
         consumes=("gpu",),
         settings="transcripts",
-        text_words="what is said in it",
         resources="web/speech",  # its package (steps) holds other modules: a folder of its own in steps/web
         contributes={
             "kept.card-parts": ("card-parts.js",),
@@ -884,8 +883,9 @@ registry.register(
                     "Sound from videos": ("Reading the sound of videos", False),
                 },
             ),
+            "kept.text-words": ("what is said in it",),
+            "kept.chat-settings": (CHAT_SETTINGS,),
         },
-        chat_settings=CHAT_SETTINGS,
         section=SECTION,
         declares=DECLARES,
         settings_type=TranscriptSettings,

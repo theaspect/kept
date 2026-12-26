@@ -19,7 +19,14 @@ from kept.steps.vectors import SearchSettings
 from test_pipeline import FakeStep, memory
 
 # the modules declaring kept's extension points (D218): their consumers
-CONSUMERS = ("kept.viewer.tray", "kept.core.progress", "kept.viewer.viewer", "kept.guide")
+CONSUMERS = (
+    "kept.viewer.tray",
+    "kept.core.progress",
+    "kept.viewer.viewer",
+    "kept.guide",
+    "kept.store.items",
+    "kept.store.chat_settings",
+)
 
 
 class RegistryTest(unittest.TestCase):
@@ -37,8 +44,10 @@ class RegistryTest(unittest.TestCase):
             self.assertEqual(viewer.places_view()["pages"]["Made up page"], "/made-up")
 
     def test_the_search_help_names_each_modules_kind_of_text(self):  # D216: seen: from the modules
+        from kept.viewer import viewer
+
         self.assertEqual(
-            registry.seen_kinds(),
+            viewer.seen_kinds(),
             [
                 ("text", "the message's own text"),
                 ("transcript", "what is said in it"),
@@ -51,10 +60,10 @@ class RegistryTest(unittest.TestCase):
             title="Made up",
             produces=("text:made_up",),
             services={"texts-of-message": lambda *a: {}},
-            text_words="made-up words",
+            contributes={"kept.text-words": ("made-up words",)},
         )
         with registry.trial(made_up):
-            self.assertIn(("made_up", "made-up words"), registry.seen_kinds())
+            self.assertIn(("made_up", "made-up words"), viewer.seen_kinds())
 
     def test_a_chats_source_says_how_its_chats_behave(self):  # D217: never "is it Telegram?"
         from kept.store import items, status
@@ -63,9 +72,9 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual((items.source_of_chat(telegram), items.source_of_chat(x)), ("telegram", "x"))
         self.assertEqual((items.synced(telegram), items.synced(x)), (True, False))
         self.assertEqual((status.live_word(telegram), status.live_word(x)), ("● syncing now", "● importing now"))
-        self.assertEqual(registry.chat_source(x)[1].mark[0], "source-x")
+        self.assertEqual(items.chat_source(x)[1].mark[0], "source-x")
         band = registry.ChatSource(band=(-6_000_000_000_000_010, -6_000_000_000_000_000), live="reading now")
-        with registry.trial(registry.Manifest(name="made-up", title="Made up", chats=band)):
+        with registry.trial(registry.Manifest(name="made-up", title="Made up", contributes={"kept.chats": (band,)})):
             chat = -6_000_000_000_000_001
             self.assertEqual((items.source_of_chat(chat), status.live_word(chat)), ("made-up", "● reading now"))
             self.assertIn(f"NOT BETWEEN {band.band[0]} AND {band.band[1]}", items.telegram_only())

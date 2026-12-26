@@ -67,21 +67,39 @@ def source_of(message: Any) -> str:
     return (message.get("@source") if isinstance(message, dict) else None) or TELEGRAM
 
 
+# its point (D217, D218): how each source's chats behave, one ChatSource a source
+CHATS = registry.declare(registry.Point("kept.chats", registry.ChatSource))
+
+
+def chat_sources() -> dict[str, registry.ChatSource]:
+    """Every source's chats, by its module's name, in the build's order."""
+    return {m.name: source for m, source in registry.contributors(CHATS)}
+
+
+def chat_source(chat_id: int) -> tuple[str, registry.ChatSource]:
+    """The source a chat belongs to (by its id: its band, else the source with none) and how its chats behave."""
+    sources = chat_sources()
+    for name, source in sources.items():
+        if source.band is not None and source.band[0] <= chat_id <= source.band[1]:
+            return name, source
+    return next(((n, s) for n, s in sources.items() if s.band is None), ("", registry.ChatSource()))
+
+
 def source_of_chat(chat_id: int) -> str:
     """The source a chat belongs to, from its id alone: each source other than Telegram keeps its chats in a band of
     ids Telegram never gives (D115), declared by its module (D217)."""
-    return registry.chat_source(chat_id)[0] or TELEGRAM
+    return chat_source(chat_id)[0] or TELEGRAM
 
 
 def chat_bands() -> dict[str, tuple[int, int]]:
     """source -> (lowest, highest) chat id of its chats, for the sources with a band of their own (X's exports)."""
-    return {name: s.band for name, s in registry.chat_sources().items() if s.band is not None}
+    return {name: s.band for name, s in chat_sources().items() if s.band is not None}
 
 
 def synced(chat_id: int) -> bool:
     """Is the chat's history read by syncs (Telegram's: coverage tracked, failures retried by a sync), not an
     import's (an X export holds what it holds)? Its source says (D217)."""
-    return registry.chat_source(chat_id)[1].synced
+    return chat_source(chat_id)[1].synced
 
 
 def telegram_only(column: str = "chat_id") -> str:

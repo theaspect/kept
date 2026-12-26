@@ -118,7 +118,9 @@ class ChatSettingsTest(unittest.TestCase):
             help="made-up",
             applies=lambda settings, on: seen.append(on) or settings,
         )
-        with registry.trial(registry.Manifest(name="made-up", title="Made up", chat_settings={"made_up": spec})):
+        with registry.trial(
+            registry.Manifest(name="made-up", title="Made up", contributes={"kept.chat-settings": ({"made_up": spec},)})
+        ):
             self.assertTrue(chat_settings.defaults()["made_up"])
             chat_settings.change(self.db, CHANNEL, "made_up", False)
             self.assertFalse(chat_settings.values(self.db, CHANNEL)["made_up"])

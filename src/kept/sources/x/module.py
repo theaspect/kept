@@ -130,14 +130,18 @@ registry.register(
     registry.Manifest(
         name="x",
         title="X (Twitter)",
-        chats=registry.ChatSource(  # its exports' chats: imported, never synced (D115, D217)
-            band=posts.BAND,
-            live="importing now",
-            mark=("source-x", "X (Twitter): an import of your data export", X_MARK),
-        ),
-        text_words="a linked post's captions",
         resources="web",
-        contributes={"kept.card-parts": ("card-parts.js",)},
+        contributes={
+            "kept.card-parts": ("card-parts.js",),
+            "kept.chats": (
+                registry.ChatSource(  # its exports' chats: imported, never synced (D115, D217)
+                    band=posts.BAND,
+                    live="importing now",
+                    mark=("source-x", "X (Twitter): an import of your data export", X_MARK),
+                ),
+            ),
+            "kept.text-words": ("a linked post's captions",),
+        },
         accepts=("link:",),
         produces=("capture:thread", "capture:captions", "capture:x_translation", "text:captions"),
         consumes=("net:api.fxtwitter.com", "net:video.twimg.com"),

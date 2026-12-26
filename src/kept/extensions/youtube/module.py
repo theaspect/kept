@@ -228,22 +228,24 @@ MANIFEST = registry.register(
             "kept.stages": (  # its own circle (the user, 2026-12-23: "youtube deserves it's own bubble", D202)
                 registry.Stage(youtube.VideoStep.phase, "▶", "YouTube", 40, nudge="nudge-play", off=stage_off),
             ),
+            "kept.chat-settings": (
+                {
+                    "youtube": dict(
+                        label="YouTube videos",
+                        kind="choice",
+                        default="star",
+                        short="YouTube",
+                        choices={"star": "With ★", "on": "On", "off": "Off"},
+                        help="Download the YouTube videos this chat links to (Settings, YouTube videos, when it is on). With "
+                        "★: while the chat is ★ on the main page.",
+                    )
+                },
+            ),
         },
         accepts=youtube.VideoStep.accepts,
         produces=youtube.VideoStep.produces + ("capture:youtube",),
         consumes=("net:youtube.com",),
         settings="youtube",
-        chat_settings={
-            "youtube": dict(
-                label="YouTube videos",
-                kind="choice",
-                default="star",
-                short="YouTube",
-                choices={"star": "With ★", "on": "On", "off": "Off"},
-                help="Download the YouTube videos this chat links to (Settings, YouTube videos, when it is on). With "
-                "★: while the chat is ★ on the main page.",
-            )
-        },
         section=SECTION,
         declares=DECLARES,
         settings_type=YouTubeSettings,

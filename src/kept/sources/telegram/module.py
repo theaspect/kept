@@ -54,7 +54,7 @@ registry.register(
     registry.Manifest(
         name="telegram",
         title="Telegram",
-        chats=registry.ChatSource(synced=True, live="syncing now", mark=("source-telegram", "Telegram", PLANE)),  # D217
+        # D217
         resources="web",
         contributes={
             "kept.card-parts": ("card-parts.js",),
@@ -62,6 +62,9 @@ registry.register(
                 registry.Stage("reading messages", "💬", "Messages", 10),
                 registry.Stage("checking links", "🔗", "Links", 20),
                 registry.Stage("downloading files", "⬇", "Files", 30),
+            ),
+            "kept.chats": (
+                registry.ChatSource(synced=True, live="syncing now", mark=("source-telegram", "Telegram", PLANE)),
             ),
         },
         produces=("message:", "file:", "text:transcript"),

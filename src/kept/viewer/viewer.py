@@ -385,7 +385,7 @@ class Archive(Reader):
     def avatar_marked(self, chat_id: int, size: int = 40) -> str:
         """The chat's picture with its source's mark in the corner: where its messages come from (Telegram, X, a
         Telegram export), so a list of chats from several sources tells them apart (the user, 2026-12-19)."""
-        css, words, drawn = registry.chat_source(chat_id)[1].mark  # its source's (D217)
+        css, words, drawn = items.chat_source(chat_id)[1].mark  # its source's (D217)
         mark = (css, words, drawn)
         return (
             f'<span class="avatar-marked" style="width:{size}px;height:{size}px">{self.avatar(chat_id, size)}'
@@ -793,6 +793,21 @@ def glance_json(db: sqlite3.Connection) -> dict[str, Any]:
 CARD_PARTS = registry.declare(registry.Point("kept.card-parts", str))
 
 
+# its point (D216, D218): each module's kind of text in words, for the search help's seen: ("text in its pictures")
+TEXT_WORDS = registry.declare(registry.Point("kept.text-words", str, many=True))
+
+
+def seen_kinds() -> list[tuple[str, str]]:
+    """(kind, its words) for the search's seen: filter: the message's own text, then each module's kind of text, in
+    the build's order."""
+    words = {m.name: w for m, w in registry.contributors(TEXT_WORDS)}
+    found = [("text", "the message's own text")]
+    for kind, service in registry.text_kinds():
+        module = next((m for m in registry.modules() if m.services.get("texts-of-message") is service), None)
+        found.append((kind, words.get(module.name, "") if module else ""))
+    return found
+
+
 def card_part_scripts() -> list[str]:
     """Each module's card-parts file, as the page loads it, in the build's order."""
     return [f"/static/modules/{m.name}/{file}" for m, file in registry.contributors(CARD_PARTS) if m.resources]
@@ -825,7 +840,7 @@ def page(title: str, body: str, query: str = "", components: bool = True) -> byt
 window.KEPT_STAGES = {json.dumps(progress.stage_looks(), ensure_ascii=False)};
 window.KEPT_PLACES = {json.dumps(places_view(), ensure_ascii=False)};
 window.KEPT_CARD_PARTS = {json.dumps(card_part_scripts())};
-window.KEPT_SEEN = {json.dumps(registry.seen_kinds(), ensure_ascii=False)};</script>
+window.KEPT_SEEN = {json.dumps(seen_kinds(), ensure_ascii=False)};</script>
 <script src="/static/chat.js?v={ASSET_VERSION}"></script></body></html>""".encode()
 
 

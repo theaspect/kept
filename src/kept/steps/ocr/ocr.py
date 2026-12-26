@@ -1007,7 +1007,6 @@ registry.register(
         publishes=("text-in-file", "card-part:file-text"),
         consumes=("gpu",),
         settings="ocr",
-        text_words="text in its pictures",
         resources="web",
         contributes={
             "kept.card-parts": ("card-parts.js",),
@@ -1024,8 +1023,9 @@ registry.register(
                 },
             ),
             "kept.guide-checks": ({"Windows OCR": ("Reading text in pictures (Windows)", False)},),
+            "kept.text-words": ("text in its pictures",),
+            "kept.chat-settings": (CHAT_SETTINGS,),
         },
-        chat_settings=CHAT_SETTINGS,
         section=SECTION,
         declares=DECLARES,
         settings_type=OcrSettings,

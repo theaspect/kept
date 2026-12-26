@@ -23,9 +23,7 @@ def synced(chat_id: int) -> bool:
 
 def live_word(chat_id: int) -> str:
     """What a chat's "now" mark says, as its source words it (D217): a Telegram chat is synced, an X export's imported."""
-    from kept.core import registry
-
-    return f"● {registry.chat_source(chat_id)[1].live}"
+    return f"● {items.chat_source(chat_id)[1].live}"
 
 
 _aggregates: dict[tuple[str, str], tuple[tuple, list[tuple], float]] = {}

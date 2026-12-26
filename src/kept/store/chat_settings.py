@@ -8,6 +8,7 @@ as words: "1"/"0" for a switch, the choice's key, digits for a number. A chat wi
 import sqlite3
 from typing import Any
 
+from kept.core import registry
 from kept.core.settings import Settings
 
 MB = 1 << 20
@@ -78,13 +79,16 @@ CORE: dict[str, dict[str, Any]] = {
 }
 
 
+# its point (D211, D218): each module's switches, name -> label, kind, default, help, short (the All chats table's
+# header), choices; "applies": (settings, value) -> the settings a sync of that chat runs with
+SWITCHES = registry.declare(registry.Point("kept.chat-settings", dict))
+
+
 def declared() -> dict[str, dict[str, Any]]:
     """Every chat setting: the core's, then each module's (D211), in the build's order."""
-    from kept.core import registry
-
     found = dict(CORE)
-    for module in registry.modules():
-        for name, spec in module.chat_settings.items():
+    for theirs in registry.contributions(SWITCHES):
+        for name, spec in theirs.items():
             found.setdefault(name, spec)
     return found
 

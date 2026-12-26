@@ -190,7 +190,8 @@ The options weighed:
    Manifest's own fields moved to points declared by their consumers (`registry.declare(Point(...))`), contributed by
    id in `contributes`; test_registry checks no contribution goes to an undeclared id. Done: `kept.tray` (tray.py),
    `kept.stages` (progress.py), `kept.card-parts` (viewer.py); `kept.levels`, `kept.guide-checks`, `kept.offer`
-   (guide.py).
+   (guide.py); `kept.chats` (store/items.py), `kept.chat-settings` (store/chat_settings.py), `kept.text-words`
+   (viewer.py).
 
 Each step keeps the tests green and the archive working; each module gets its own tests against fakes of the services
 it consumes.
