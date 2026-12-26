@@ -122,6 +122,13 @@ registry.register(
                     (
                         Param("apply", "Apply the plan", "flag", "edit the planned messages in Telegram"),
                         Param("undo", "Undo", "flag", "put every relinked message back as it was"),
+                        Param(
+                            "limit",
+                            "At most",
+                            "int",
+                            "messages in this run, to try it on a few (5, say); empty: all. The rest waits for a "
+                            "later run",
+                        ),
                     ),
                     holds=("source:telegram",),
                 ),

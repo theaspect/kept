@@ -300,6 +300,7 @@ def relink(argv: list[str]) -> int:
     """`kept telegram relink [--apply | --undo]`: the links in the user's editable messages without their trackers,
     X posts on fixupx.com (D229). Without an option a dry run: the plan, from the archive alone."""
     from kept.core import settings, units
+    from kept.core.shapes import int_option
     from kept.core.throttle import Throttle
     from kept.sources.telegram import relink as relinking
     from kept.store import archive
@@ -307,6 +308,11 @@ def relink(argv: list[str]) -> int:
     apply_it, undo = "--apply" in argv, "--undo" in argv
     if apply_it and undo:
         print("relink: --apply or --undo, not both")
+        return 2
+    try:
+        limit = int_option(argv, "--limit")  # at most this many edits in this run: a test on a few (the user)
+    except ValueError as e:
+        print(f"relink: {e}")
         return 2
     db = archive.connect()
     try:
@@ -322,7 +328,7 @@ def relink(argv: list[str]) -> int:
         rules = settings.load()
         td = session.open_session(interactive=False)
         try:
-            counts = relinking.apply(td, db, Throttle(rules.throttle), changes, undo=undo)
+            counts = relinking.apply(td, db, Throttle(rules.throttle), changes, undo=undo, limit=limit)
         finally:
             session.close(td)
     finally:
@@ -411,9 +417,10 @@ GROUPS = {  # `kept telegram ...`, drawn by cli/tree.py with the core's groups
                 pictures,
             ),
             "relink": Action(
-                "[--apply | --undo]",
+                "[--apply | --undo] [--limit N]",
                 "the links in your editable messages without share trackers, X posts on fixupx.com: without an "
-                "option a dry run (the plan); --apply edits the planned messages in Telegram, --undo puts them back",
+                "option a dry run (the plan); --apply edits the planned messages in Telegram, --undo puts them back; "
+                "--limit N: at most N of them in this run (a test), the rest on a later run",
                 relink,
             ),
             "verify-files": Action(

@@ -153,6 +153,9 @@ X posts moved to fixupx.com, whose preview shows the post. The rest of a link, a
    goes on where it left. Everyone in the chat sees "edited" on each one, and its preview becomes fixupx's.
 3. **Undo:** every relinked message put back, if it still reads as relinked.
 
+*At most* (`--limit N`) edits, or puts back, only the first N not done yet: try it on 5, look at them, then run it
+again without a limit for the rest.
+
 ## Account safety
 
 Telegram limits, and may flag, accounts that read history too fast. kept is paced on purpose: 1 request a second by
@@ -190,7 +193,7 @@ it.
 | `kept telegram capture-links --chat ... \| --loaded [--no-media]` | capture the links of archived messages |
 | `kept telegram article-again --capture N` | ask for an archived Instant View again |
 | `kept telegram verify-files [--deep] [--repair]` | check stored files |
-| `kept telegram relink [--apply \| --undo]` | clean the links in your editable messages: a dry run, then on your word |
+| `kept telegram relink [--apply \| --undo] [--limit N]` | clean the links in your editable messages: a dry run, then on your word; `--limit 5` tries it on 5 |
 | `kept links list CHAT MESSAGE` | a message's links: clean, their mirrors, what was captured |
 | `kept links expand URL` | what a link becomes; nothing is asked |
 | `kept links mirrors` | the known mirrors and your own |

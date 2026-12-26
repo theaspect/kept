@@ -28,6 +28,8 @@ search", then "make script job visible in ui and registrable". The Telegram modu
   refusal with why (the user: "i want to see an original message and new message in the log"); kept.log keeps
   message text out as before (D014's payloads switch).
 - `--undo`: each message whose last log line is an edit is put back if it still reads as relinked; the tag comes off.
+- `--limit N` (the job's *At most*): only the first N of the plan not done yet, or of the log for an undo (the
+  user: "i want a limit field to test on 5 records for example"); a later run does the rest.
 *Why:* the user chose a script kept in the repository, then a registered job (stoppable, on the Jobs page), and a tag
 to find the edited messages; a stored plan makes the dry run exactly what is applied. In the Telegram module because
 only it reads its raw records and session (90-MODULES). Rejected: a general change-set page first (bigger than the

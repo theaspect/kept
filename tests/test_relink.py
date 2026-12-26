@@ -140,6 +140,27 @@ class FakeTelegram:
 
 
 class ApplyTest(unittest.TestCase):
+    def test_a_limit_tries_a_few_and_a_later_run_does_the_rest(self):
+        import contextlib
+        import io
+
+        link = "https://x.com/someone/status/1111?s=20"
+        old = text_of(f"look {link}", entity("textEntityTypeUrl", 5, len(link)))
+        changes = [relink.change_of({"chat_id": 1, "id": n, "content": {"@type": "messageText", "text": old}})
+                   for n in range(1, 6)]  # fmt: skip
+        telegram = FakeTelegram({(1, n): (old, True) for n in range(1, 6)})
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(config, "OUTPUT_DIR", Path(folder)), \
+                mock.patch.object(relink, "EDIT_GAP_SECONDS", 0), mock.patch.object(relink, "_link", return_value=""), \
+                mock.patch("kept.store.tags.set_custom"), mock.patch("kept.core.progress.Progress"), \
+                contextlib.redirect_stdout(io.StringIO()):  # fmt: skip
+            db = mock.Mock()
+            db.execute.return_value.fetchall.return_value = []
+            self.assertEqual(relink.apply(None, db, telegram, changes, limit=2)["edited"], 2)
+            self.assertEqual([e["message_id"] for e in relink.applied()], [1, 2])  # the plan's first ones
+            self.assertEqual(relink.apply(None, db, telegram, changes)["edited"], 3)  # then the rest, none twice
+            self.assertEqual(relink.apply(None, db, telegram, [], undo=True, limit=1)["undone"], 1)
+            self.assertEqual(telegram.messages[(1, 1)][0], old)  # undone in the log's order: the first edit first
+
     def test_apply_checks_logs_tags_and_undo_puts_back(self):
         link = "https://x.com/someone/status/1111?s=20"
         old = text_of(f"look {link}", entity("textEntityTypeUrl", 5, len(link)))
@@ -156,6 +177,9 @@ class ApplyTest(unittest.TestCase):
             import contextlib
             import io
 
+            with contextlib.redirect_stdout(io.StringIO()):
+                tried = relink.apply(None, db, telegram, [changes[1]], limit=0)  # a limit of none: nothing looked at
+            self.assertEqual(sum(tried.values()), 0)
             said = io.StringIO()
             with contextlib.redirect_stdout(said):
                 counts = relink.apply(None, db, telegram, changes)

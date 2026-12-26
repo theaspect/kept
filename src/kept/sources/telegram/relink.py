@@ -301,8 +301,11 @@ def _titles(db: sqlite3.Connection) -> dict[int, str]:
     return {chat: title or str(chat) for chat, title in db.execute("SELECT chat_id, title FROM chats").fetchall()}
 
 
-def apply(td: Any, db: sqlite3.Connection, throttle: Any, changes: list[Change], undo: bool = False) -> Counter[str]:
-    """Edit each planned message (or put each logged one back), as the module's docstring says; returns the counts."""
+def apply(
+    td: Any, db: sqlite3.Connection, throttle: Any, changes: list[Change], undo: bool = False, limit: int | None = None
+) -> Counter[str]:
+    """Edit each planned message (or put each logged one back), as the module's docstring says; returns the counts.
+    `limit`: at most that many messages looked at in this run (the plan's first ones not done yet; a test on a few)."""
     from kept.core.progress import Progress
     from kept.sources.telegram.tdjson import TdError
     from kept.store import archive, tags
@@ -313,9 +316,12 @@ def apply(td: Any, db: sqlite3.Connection, throttle: Any, changes: list[Change],
     done = {key for key, entry in last_edit.items() if not entry.get("undone")}
     if undo:
         fields = Change.__dataclass_fields__
-        changes = [Change(**{k: v for k, v in last_edit[key].items() if k in fields}) for key in done]
+        ordered = [key for key in last_edit if key in done]  # the log's order: a limit takes the same ones each time
+        changes = [Change(**{k: v for k, v in last_edit[key].items() if k in fields}) for key in ordered]
     else:
         changes = [c for c in changes if (c.chat_id, c.message_id) not in done]
+    if limit is not None:
+        changes = changes[:limit]
     counts: Counter[str] = Counter()
     titles = _titles(db)
     progress = Progress(
